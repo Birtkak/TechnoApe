@@ -2544,7 +2544,7 @@ Known limits: a span ignores what lies between its poles (terrain, buildings); t
 walked through above its cell.
 Open: more than one high tier; a transformer's hum; a span's line cut by what falls on it.
 
-### The windmill: blades built on a bearing, turned by the live wind [draft, 2026-12-18]
+### The windmill: blades built on a bearing, turned by the live wind [0518, 2026-12-18]
 Context: the developer's pick for the Electric age's Big power, then "make the wind turbine work like the create mod" with "windmill
 blade blocks (which are also thin) ... since this will be a modern windmill", and on the first film "the windmill looks suuuuuper
 ugly" (the developer's calls, 2026-12-18); a fresh review of the first version.
