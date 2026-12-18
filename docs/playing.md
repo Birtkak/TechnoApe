@@ -403,6 +403,18 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   A `safety valve` set face to face with a pipe or tank lets out that cell's steam over 13 bar and blows off as the boiler's
   does: put it on the pipe beside a boiler with no valve of its own and that line stays under 16 bar. Check: `cargo test -p engine pipes::`, `cargo test -p server lagged`,
   `cargo test -p server valve`.
+  Any liquid in the pipes ([draft]): a line (pipes and tanks joined face to face) holds one liquid at a time, water or any other of
+  `data/fluids.toml` (oil, liquid nitrogen, ...). Shift and right click with a bucket that holds a liquid on the cell beside a pipe or
+  tank pours it into that line, filling it no higher than the cell it is poured at (what does not fit stays in the bucket); right
+  click with an empty or part full bucket there scoops from the line. A line that holds one liquid refuses another ("the line holds
+  oil: drain it before water goes in", in the chat): scoop it dry and it takes any. A liquid hotter than the line takes is refused too:
+  a copper pipe (bare, lagged, clear, a radiator) to 250 °C, a steel tank or a boiler's inlet to 450 °C, so lava and molten metals stay
+  out of copper; a pipe that would join two lines of two liquids, or a copper pipe onto a line too hot for it, is not laid. A liquid's
+  pressure is its head times its density (oil presses 0.85 of water); a viscous one runs slower. Pumps lift only water and steam is
+  water's alone: a boiler, a pump, a cooling tower or a well take or give nothing on a line of another liquid. A machine with an
+  empty bucket in an input slot beside a pipe fills it there, a full bucket at a time, when one of its works takes that liquid's full
+  bucket (the water bucket, or any liquid's full bucket a work names). Looking at a pipe names its liquid ("Oil 40%, ..."); a clear copper
+  pipe shows it in the liquid's colour. Check: `cargo test -p engine pipes::`, `cargo test -p server pipe_liquids`.
 - More on a shaft's line (ADR 0402). A wooden shaft placed on the top or the underside of a gearbox, or on the end of an upright shaft, stands: a line goes up and
   down. The `step gear` (4 bronze cogs, 3 iron plates, 2 wooden shafts) turns the end its arrow points to, away from what you put it on, twice as fast with half the
   torque; turned round it gives twice the torque at half the speed, so a boiler too weak for a load starts it. Gears that ask two speeds of one

@@ -415,7 +415,7 @@ impl Server {
                 if !boilers.is_empty() {
                     self.pipe_net();
                     // (the first with room: a wall may be two boilers', ADR 0477)
-                    let found = boilers.iter().map(|heart| engine::boiler::inlets(&self.world, *heart)).find(|inlets| inlets.iter().map(|b| {
+                    let found = boilers.iter().map(|heart| engine::boiler::inlets(&self.world, *heart)).filter(|inlets| inlets.iter().all(|b| self.pipes.net.takes(*b, engine::fluids::WATER))).find(|inlets| inlets.iter().map(|b| {
                         (self.pipes.net.full(*b).unwrap_or(0) - self.pipes.net.units(*b).unwrap_or(0)).max(0)
                     }).sum::<i64>() >= units);
                     if let Some(inlets) = found {
@@ -444,6 +444,10 @@ impl Server {
         }
         if !inside || self.clients[i].vitals.dead.is_some() || self.world.block_centre(at).distance(feet) > REACH || BLOCKS.solid(self.world.block(at)) {
             return false;
+        }
+        // a pipe or tank on a face of the cell: the bucket pours into its line or scoops from it ([draft], any liquid in the pipes)
+        if let Some(done) = self.bucket_pipe(i, at, fill) {
+            return done;
         }
         let col = World::col(at);
         // how far a pour falls to the first solid block under it: it lands after the fall's real time (`land_pours`)

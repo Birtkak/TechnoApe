@@ -232,13 +232,13 @@ impl Server {
                     let mut took = 0;
                     for d in super::pipes::FACES {
                         let c = Block { pos: b.pos + d, ..b };
-                        let n = self.pipes.net.units(c).unwrap_or(0).min(need - took);
+                        let n = self.pipes.net.water(c).unwrap_or(0).min(need - took);
                         if n > 0 {
                             self.pipes.net.add(c, -n);
                             took += n;
                         }
                     }
-                    let wet = super::pipes::FACES.iter().any(|d| self.pipes.net.units(Block { pos: b.pos + *d, ..b }).is_some_and(|n| n > 0));
+                    let wet = super::pipes::FACES.iter().any(|d| self.pipes.net.water(Block { pos: b.pos + *d, ..b }).is_some_and(|n| n > 0));
                     let water = if need > 0 { took as f64 / need as f64 } else { wet as u8 as f64 };
                     let used = want * water;
                     if used > 0.0 {

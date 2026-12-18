@@ -211,13 +211,14 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             let risk = if engine::boiler::formed(m) && !engine::boiler::safe(w, b) { format!("Bursts {:.0} bar, ", engine::boiler::bar(engine::boiler::burst(w, b))) } else { String::new() };
             // (a pipe: how full of water it is and its pressure over the air's, ADR 0418)
             let water = if engine::pipes::is_cell(m) {
-                let (fill, bar, steam, temp, _) = w.told_pipes.get(&b).copied().unwrap_or_default();
+                let (fill, bar, steam, temp, _, kind) = w.told_pipes.get(&b).copied().unwrap_or_default();
                 // (and its steam, ADR 0425: its heat from its pressure; and what it holds before it bursts, ADR 0427)
                 let holds = engine::pipes::burst(m) / 100;
                 let steam = if steam > 0 { format!("Steam {:.2} bar, Holds {holds} bar, ", steam as f32 / 100.0) } else { String::new() };
                 // (and its water's temperature, ADR 0445)
                 let warm = if fill > 0 { format!("Heat {temp} °C, ") } else { String::new() };
-                format!("Water {fill}%, Pressure {:.2} bar, {warm}{steam}", bar as f32 / 100.0)
+                // (and the liquid its line holds, [draft]: water, oil, ...)
+                format!("{} {fill}%, Pressure {:.2} bar, {warm}{steam}", liquid_name(kind), bar as f32 / 100.0)
             } else if engine::boiler::formed(m) {
                 // (a steel boiler: its water, and what holds it back, ADR 0430)
                 format!("{}, {}, ", boiler_water(w, b).map_or("Intake none".to_string(), |n| format!("Water {n}%")), boiler_holds(w, b, true))
@@ -3933,6 +3934,13 @@ fn creature_names(text: &str) -> Vec<String> {
     text.lines().filter_map(|l| l.trim().strip_prefix("name")?.trim_start().strip_prefix('=')?.trim().strip_prefix('"')?.split('"').next().map(str::to_string)).collect()
 }
 
+/// The name of liquid `kind` as the look-at panel writes it: its row's, its first letter upper case (`Water`, `Oil`).
+pub(crate) fn liquid_name(kind: u8) -> String {
+    let fluids = engine::fluids::FLUIDS.now();
+    let name = fluids.rows.get(kind as usize).map_or("Water", |f| f.name.as_str());
+    name[..1].to_uppercase() + &name[1..]
+}
+
 #[cfg(test)]
 mod complete_tests {
     use super::*;
@@ -4221,7 +4229,7 @@ mod looked_tests {
         w.told_boilers.remove(&b);
         assert_eq!(says(&w), ("At full power".to_string(), "Full".to_string()));
         let inlets = engine::boiler::inlets(&w, b);
-        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3])), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3])));
+        (w.told_pipes.insert(inlets[0], (80, 0, 0, 20, [0; 3], 0)), w.told_pipes.insert(inlets[1], (40, 0, 0, 20, [0; 3], 0)));
         assert_eq!(boiler_water(&w, b), Some(60));
         let note = looked(&w, edit::Look::Block(inlets[0]), Some(21.5)).note;
         assert!(note.contains("Water 60%, Full"), "{note}");

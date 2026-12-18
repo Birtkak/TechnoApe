@@ -2634,7 +2634,38 @@ Known limits (shortcuts): the hydrogen fluoride is no item, made and taken up in
 not followed (as for alumina); the gypsum is not given; a batch waits for 8 alumina.
 Open: aluminium fluoride and hydrogen fluoride as items, when another chain (etching, fluoropolymers) wants them.
 
-### The oil derrick and the refinery column [draft, 2026-12-18]
+### Any liquid in the pipes, one at a time [0525, 2026-12-18]
+The developer's call (2026-12-18): "Make it so any liquid can go through pipes." Decision:
+- A line (pipes and tanks joined face to face, `engine::pipes` network) holds one liquid of `data/fluids.toml` at a time, its kind;
+  an empty one takes the first that comes. A different liquid is refused at every way in (a bucket, a machine, a pump: water only),
+  told why in the chat; drained dry, the line takes any. Two liquids never mix in one line (mixing is not modelled): a pipe that would
+  join two lines of two liquids is not laid.
+- The liquid's own row sets what the pipes already use: its density scales the pressure shown and the bursting pressure's head
+  (oil 0.85 of water), its viscosity (times water's) the drag a link loses a step. No new data file: the rows of `data/fluids.toml`
+  and their schema and tests are the table.
+- Hot liquids are refused, not let fail the pipe (the simplest correct rule): a copper pipe (bare, lagged, clear, radiator) takes up
+  to 250 C, where copper has lost about half its strength (over the 201 C of steam at its 16 bar burst); a steel pressure tank, the
+  welded tank and a boiler's inlet up to 450 C, where carbon steel starts to creep. Lava (1150 C) and every molten metal stay out of
+  copper; molten tin and lead fit a steel tank alone. A copper pipe is not laid onto a line hotter than it takes.
+- A bucket on the cell beside a pipe or tank pours into or scoops from that line, the whole line filled no higher than the cell it is
+  poured at (`Pipes::put`), what does not fit left in the bucket. A machine (not a boiler) with an empty or part full bucket in an
+  input slot beside a pipe fills it to a full bucket at once from the line when one of its works takes that liquid's full bucket
+  (`Items::filled`): the recipe's liquid input comes by pipe, the bucket its vessel (no bucket made). Pumps lift only water; steam,
+  boilers, wells and cooling towers are water's alone.
+- Save: the liquid of each cell of a line other than water, `(Block, u8)` by cell, in a tail of its own after the pole lines, flagged
+  by bit 18 of the tails' flags word; a save without it loads its pipes as water (VERSION unchanged). Wire: `ToClient::Pipes` carries
+  each cell's liquid kind, protocol 0x7A_0024. The clear pipe draws a liquid other than water in its row's colour (3-3-2 bits in
+  `vs_model`'s piece word), and the look-at panel names it.
+Alternatives rejected: a pipe that softens and bursts under a hot liquid (more code, no play gained over a refusal); mixing in one line.
+Two lines of two liquids joined all the same (a drag's row is checked as one placement, so only two players' cells in one tick or a
+boiler's port formed between them): the joined line holds one liquid and a cell that held the other pours it out where it stands, as a
+dug pipe does (`Server::pipe_net`); nothing is relabelled, the water ledger holds.
+Known limits (shortcuts, the review): a machine's casing heats and a radiator cools any liquid as water (`cooling.rs`); a bucket used
+beside a pipe always goes to the line, refused or not (no pour on the ground there); a line's liquid is found by a pass over every cell
+(`Pipes::kind`), so loops over the cells are quadratic (row in `docs/perf-debt.md`).
+Open: cold limits (carbon steel brittle under about -30 C) and a liquid's own freeze or boil in a pipe; a tap block.
+
+### The oil derrick and the refinery column [0526, 2026-12-18]
 The developer's pick (2026-12-18). The `oil derrick` (block 1721; 15 kW by wire, `server::oil`) bores a cased well as the drill head
 does (`well casing`, 1.5 s a metre at full power, to 200 m) until the cell under it is oil-bearing limestone; then it pumps crude into
 its tank (16 buckets, kept with the works as the liquefiers' tanks, so no save change), U/30 units a second at full power while 256 or
@@ -2645,7 +2676,7 @@ the same field and no free crude; a field's cells are each one derrick's (two on
 as the `oil` liquid. An empty bucket used on it fills with a bucket of crude: the copper bucket's is a row, `crude oil bucket`
 (`full = ["oil", "bucket"]`, as the water bucket), any other bucket holds `oil` in its payload; its panel is a line of text (shortcut:
 said as a panel's message). Crude is the `oil` liquid and the cuts are liquids too (`data/fluids.toml`: `naphtha` 740 kg/m3,
-`diesel` 840, `lubricant` 880, viscosity 1, 3 and 100), so a bucket or, once pipes carry any liquid, a pipe holds them; the column
+`diesel` 840, `lubricant` 880, viscosity 1, 3 and 100), so a bucket or a pipe (0525, one liquid a line) holds them; the column
 still gives the cuts as cans (items) for crafting and burning (shortcut: no can poured into a bucket yet). A furnace work that takes a
 full bucket's row (the water bucket, the crude oil bucket) whole takes only a full one (or a /give's, its units uncounted), and any
 bucket kind holding a full bucket of that liquid stands for it, emptied where it stands (`furnace::is_input`; the review: a part-full
@@ -2660,8 +2691,12 @@ is the bulk route and Bakelite the early one; the water is what lets the 4 kg we
 `copper cable in plastic` (3 cables, as rubber's: a grid recipe weighs what it takes); both chip works take a plastic (their packages); `turn ball bearings with lubricant`
 (6 from a steel ingot, charcoal's 4); `asphalt` (block 1732, `["GBG"]` gravel and bitumen, 3), walked on `phys::ROAD` (1.3) times as
 fast (shortcut: one block by name). Draft models: tools/paint_oil.py.
-Alternatives rejected: a pipe network of several liquids (a kind per network is a change to the pipes' water and steam, another's
-area); a derrick on a shaft (the late Electric age is by wire).
+Alternatives rejected: a pipe network of several liquids at once (0525 keeps one a line); a derrick on a shaft (the late Electric age is by wire).
+A derrick over a field another derrick draws on stops at its rock and draws nothing, never boring through it (the review: that
+crude was lost). Known limits (shortcuts, the review): crude is counted from the field's cached cells before each is checked, so a
+player digging a field's last cells away can leave up to a quarter bucket more than they held; a field is looked for again after a
+load from the well's foot, a metre deeper, so its rate may differ a little; `furnace::is_input` asks every work that takes a whole
+water bucket for a full one, not only oil's.
 Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
 
 ## No longer holds
