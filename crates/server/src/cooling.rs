@@ -345,7 +345,12 @@ impl Server {
 
     /// The second of cooling, the pumps and the fabs' air (after the power step).
     pub(super) fn cooling(&mut self) {
-        if self.tick % TICK_HZ as u64 != 0 || self.elec.machines.is_empty() && self.cool.heat.is_empty() && self.pipes.cells.is_empty() {
+        if self.tick % TICK_HZ as u64 != 0 {
+            return;
+        }
+        if self.elec.machines.is_empty() && self.cool.heat.is_empty() && self.pipes.cells.is_empty() {
+            // (no machine, so no pump: a pump's pressure left from the last one gone is forgotten, not saved)
+            self.cool.pa.clear();
             return;
         }
         let dt = 1.0;

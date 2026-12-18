@@ -476,3 +476,16 @@ fn the_smelter_needs_its_cryolite_bath_and_uses_it_slowly() {
     assert!(f.slots[OUT].is_some_and(|x| x.item == ITEMS.named("aluminium ingot").unwrap() && x.n == 32), "{f:?}");
     assert_eq!((n(IN), n(IN3)), (8, 1), "8 alumina and 1 cryolite a batch");
 }
+
+/// A pump dug with the last machine leaves no pressure behind: the second of cooling forgets it though nothing else is left to cool.
+#[test]
+fn a_dug_pump_leaves_no_pressure_behind() {
+    let mut s = baked();
+    let at = over_land(&s);
+    put(&mut s, &[(at(0, 0, 0), "vacuum pump"), (at(0, 1, 0), "electric flywheel")]);
+    wait(&mut s, 3.0);
+    assert!(s.cool.pa.contains_key(&key(at(0, 0, 0))), "an idle pump holds the air's pressure");
+    put(&mut s, &[(at(0, 0, 0), "air"), (at(0, 1, 0), "air")]);
+    wait(&mut s, 3.0);
+    assert!(s.cool.pa.is_empty(), "{:?}", s.cool.pa);
+}

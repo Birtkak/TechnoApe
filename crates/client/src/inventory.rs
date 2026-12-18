@@ -1203,7 +1203,9 @@ fn a_machine_whose_works_give_two_shows_a_second_out_slot() {
         [IN3, OUT2, OUT3].map(|k| l.spots.iter().any(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k))
     };
     let empty = Furnace::default();
-    assert_eq!(shows("chemical reactor", &empty), [false, true, false]);
+    // (cryolite takes three inputs in the reactor and in the aluminium smelter: their third slot shows empty too)
+    assert_eq!(shows("chemical reactor", &empty), [true, true, false]);
+    assert_eq!(shows("aluminium smelter", &empty), [true, false, false]);
     assert_eq!(shows("crusher", &empty), [false, true, false]);
     // the bloomery, not the electric furnace: its 1500 C reaches taenite's two-output melt at 1460 (the meteorites)
     assert_eq!(shows("bloomery", &empty), [false, false, false]);
