@@ -134,6 +134,8 @@ pub(crate) struct App {
     pub(crate) aim: Option<(Block, Block)>,
     /// The rigid body aimed at when it is nearer than `aim`: its id, the distance, its cell hit and the one before.
     pub(crate) aim_body: Option<(u32, f64, glam::IVec3, glam::IVec3)>,
+    /// The pole line aimed at when it is nearer than `aim` ([draft]): its two poles. Looked at, it reads; a coil or a pick takes it down.
+    pub(crate) aim_line: Option<(Block, Block)>,
     /// Survival's break of `aim_body`'s block: the button held, and the block and clock it was begun at.
     pub(crate) body_held: bool,
     pub(crate) body_dig: Option<(u32, glam::IVec3, f64)>,

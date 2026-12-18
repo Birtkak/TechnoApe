@@ -1515,3 +1515,65 @@ fn a_line_leaves_with_its_pole_or_its_reach() {
     s.note_power(&[(b[1], wooden)]);
     assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "40 m is past a wooden pole's 24 m");
 }
+
+/// [draft] A span whose line would pass through something solid is refused, saying why (the developer, 2026-12-18): a wall of
+/// stone between the poles under the line's height.
+#[test]
+fn a_span_through_a_hill_is_refused() {
+    let (mut s, l) = server_with(1);
+    let put: Vec<(i32, i32, i32, &str)> = [(0, 0, 0, "wooden power pole"), (20, 0, 0, "wooden power pole")].into_iter().chain((0..8).map(|z| (10, 0, z, "granite"))).collect();
+    let b = machines_at(&mut s, &l[0], &put);
+    coils_in_hand(&mut s, 5);
+    let said = s.string(0, b[0], b[1]);
+    assert!(said.starts_with("blocked") && s.span_list().is_empty(), "{said}");
+    let h = s.clients[0].hand as usize;
+    assert_eq!(s.clients[0].slots[h].map(|st| st.n), Some(5), "no coil spent");
+}
+
+/// [draft] A block placed into a strung line's path is refused, as into a cell a player stands in; one beside it is placed.
+#[test]
+fn a_block_placed_into_a_line_is_refused() {
+    let (mut s, l, b, said) = pole_line(20, "transformer", true);
+    assert!(said.starts_with("strung"), "{said}");
+    let mid = engine::lines::curve(&s.world, b[2], b[3])[4];
+    let cell = s.world.block_at(mid);
+    s.clients[0].phys.pos = s.world.block_centre(cell) - engine::phys::up(&s.world, mid) * 3.0;
+    s.clients[0].player.pos = s.clients[0].phys.pos.to_array();
+    // looked at, the line reads as its own span: the lamp's 60 W
+    l[0].send(ToServer::LookSpan(b[2], b[3]));
+    s.tick();
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Cable { at, flow, .. } if *at == b[2] && (*flow - 60.0).abs() < 1e-3)), "the span read");
+    let stone = BLOCKS.id("granite");
+    let mut changed = Vec::new();
+    // (as into a cell a player stands in: the edit is taken and changes nothing)
+    s.edit(0, &engine::edit::Shape::one(cell), stone, None, &mut changed);
+    assert_eq!(s.world.block(cell), AIR, "nothing placed into the line");
+    let beside = Block { pos: cell.pos + glam::IVec3::Y * 2, ..cell };
+    s.edit(0, &engine::edit::Shape::one(beside), stone, None, &mut changed);
+    assert_eq!(s.world.block(beside), stone, "placed beside it");
+}
+
+/// [draft] The place button with a pick on a line looked at takes that one span down and gives its coil back (the developer,
+/// 2026-12-18); a pole's other span stays up. The look reads the span (its 60 W) as the multimeter reads a pole.
+#[test]
+fn a_pick_on_a_line_takes_that_span_down() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "wooden power pole"), (20, 0, 0, "wooden power pole"), (20, 20, 0, "wooden power pole")]);
+    coils_in_hand(&mut s, 2);
+    s.string(0, b[0], b[1]);
+    s.string(0, b[1], b[2]);
+    assert_eq!(s.span_list().len(), 2);
+    let h = s.clients[0].hand as usize;
+    s.clients[0].slots[h] = Some(items::Stack::new(ITEMS.named("flint pick").unwrap(), 1));
+    // under the first line's middle
+    let mid = engine::lines::curve(&s.world, b[0], b[1])[4];
+    let feet = mid - engine::phys::up(&s.world, mid) * 4.0;
+    l[0].send(ToServer::Move { pos: feet.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l[0].send(ToServer::UseSpan(b[0], b[1]));
+    s.tick();
+    assert_eq!(s.span_list().len(), 1, "that one span came down");
+    assert!(!s.span_list().iter().any(|sp| [sp.0, sp.1].contains(&b[0])), "the first span's");
+    let coils: u16 = s.clients[0].slots.iter().flatten().filter(|st| Some(st.item) == ITEMS.named(engine::power::COIL)).map(|st| st.n).sum();
+    assert_eq!(coils, 1, "its coil back");
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1)), "the clients told");
+}

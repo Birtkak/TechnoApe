@@ -2540,8 +2540,15 @@ Alternatives rejected: poles that link themselves to the nearest in reach (the f
 merged by accident, and the server and the client had to agree on ties and rounding); voltage as a number on every network (one tier is
 all a long line needs).
 Amends: 0303's "no voltage tiers" (vision-and-scope.md, progression.md: but this one).
-Known limits: a span ignores what lies between its poles (terrain, buildings); the spans go to clients whole, not as deltas; a pole is
-walked through above its cell.
+Known limits: the spans go to clients whole, not as deltas.
+Amended 2026-12-18 (the developer: lines interactive and with collision): each span's sagging line (its eight pieces, `engine::lines::curve`)
+and every pole's post (to 4.5 m over its cell's floor) and crossarm are thin capsules in `World::lines`, bucketed by 4 m cubes of space,
+kept by the server's world and each client's from the same spans: `phys::blocked` meets them (players, animals and bots' steps; not
+rigid bodies or vehicles yet), so a line is walked into and stood on and a pole is not walked through. A span whose line passes through
+a solid block is refused ("blocked"); a solid block is not placed in a line's, a post's or a crossarm's cell (`edit::changes`, as where
+a player stands). The aim's ray meets the lines (`Lines::ray`, 0.2 m round them): the line nearer than the aimed block is outlined,
+`ToServer::LookSpan` reads it as its own edge of the graph (`ToClient::Cable` at its first pole; panel: flow, loss, 11 kV, metres), and
+the place button on it with the coil or a pick, `ToServer::UseSpan`, takes that one span down and gives its coil back (PROTOCOL 0x7A_0023).
 Open: more than one high tier; a transformer's hum; a span's line cut by what falls on it.
 
 ## No longer holds

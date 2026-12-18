@@ -53,6 +53,7 @@ pub mod instruments;
 pub mod interior;
 pub mod items;
 pub mod journal;
+pub mod lines;
 pub mod liquid;
 pub mod live;
 pub mod map;

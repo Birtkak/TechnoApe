@@ -85,14 +85,15 @@ impl Shape {
 }
 
 /// What a shape does to the world, as (cell, block before): digging (`m` = air) clears every non-air cell,
-/// placing fills every air cell with `m` except those `keep_clear` names (where a player stands).
+/// placing fills every air cell with `m` except those `keep_clear` names (where a player stands); a solid block never goes
+/// where a pole line, post or crossarm passes ([draft], `lines::Lines::crosses`).
 pub fn changes(world: &World, shape: &Shape, m: u16, keep_clear: impl Fn(Block) -> bool) -> Vec<(Block, u16)> {
     shape
         .cells()
         .filter(|&b| !world.closed_floor(b))
         .filter_map(|b| {
             let old = world.block(b);
-            let does = if m == AIR { old != AIR } else { old == AIR && !(BLOCKS.solid(m) && keep_clear(b)) };
+            let does = if m == AIR { old != AIR } else { old == AIR && !(BLOCKS.solid(m) && (keep_clear(b) || world.lines.crosses(world, b))) };
             does.then_some((b, old))
         })
         .collect()

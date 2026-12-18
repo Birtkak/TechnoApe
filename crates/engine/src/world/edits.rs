@@ -415,6 +415,10 @@ impl World {
         } else {
             self.models.remove(&b);
         }
+        let (was, is) = (old.is_some_and(crate::lines::pole), crate::lines::pole(m));
+        if was || is {
+            self.note_pole(b, was, is);
+        }
     }
     /// The block rows changed under a running world (`live::apply`, ADR 0134): what `set_block` derived from
     /// them per placed block, its light and whether it is drawn as a model, is derived again.
@@ -440,6 +444,7 @@ impl World {
             self.lights_rev += 1;
         }
         self.models = models;
+        self.refresh_poles();
     }
     /// Puts back what `edit` returned: an edit, or (None) the generated block with no edit recorded.
     pub fn put_edit(&mut self, b: Block, e: Option<u16>) {
@@ -462,6 +467,9 @@ impl World {
                         self.lights_rev += self.lights.remove(&b).is_some() as u64;
                         self.models.remove(&b);
                         self.far_edit(b, old, None);
+                        if old.is_some_and(crate::lines::pole) {
+                            self.note_pole(b, true, false);
+                        }
                     }
                 }
             }

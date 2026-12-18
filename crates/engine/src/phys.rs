@@ -296,7 +296,8 @@ fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
 /// True when the player's box with its feet at `pos` overlaps a solid block.
 pub fn blocked(world: &World, pos: DVec3) -> bool {
     // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
-    in_ground(world, pos) || in_a_body(world, pos)
+    // (and the pole lines, their posts and crossarms, [draft]: a world with none pays one empty check)
+    in_ground(world, pos) || world.lines.hits(world, pos, WIDTH * 0.5, HEIGHT) || in_a_body(world, pos)
 }
 
 /// Where a player at `pos` standing on body `b` is taken by the body's move (bugs/2026-11-26_14-51-04: it slid off,
@@ -1141,6 +1142,109 @@ mod tests {
         assert!([-1, 10_000_000, i32::MIN].iter().all(|&x| hooked(&w, &p, &pull(Block { pos: glam::IVec3::new(x, 5, 100), ..feet })).is_none()), "off its face");
         p.pos = spot + up * 60.0;
         assert!(hooked(&w, &p, &pull(at(6, 7))).is_none());
+    }
+
+    /// A level floor of granite round the spawn, open air over it; `at(i, j, l)` a cell from the one over its middle.
+    fn floor_world() -> (World, impl Fn(i32, i32, i32) -> Block, DVec3) {
+        let mut w = world();
+        let spot = ground(&w);
+        let up = super::up(&w, spot);
+        let feet = w.block_at(spot + up * 0.3);
+        for (i, j, l) in (-3..9).flat_map(|i| (-7..8).flat_map(move |j| (-4..7).map(move |l| (i, j, l)))) {
+            w.set_block(Block { pos: feet.pos + glam::IVec3::new(i, j, l), ..feet }, if l < 0 { BLOCKS.id("granite") } else { crate::blocks::AIR });
+        }
+        (w, move |i, j, l| Block { pos: feet.pos + glam::IVec3::new(i, j, l), ..feet }, up)
+    }
+
+    /// [draft] Pole lines are solid (the developer, 2026-12-18): a walk into a line hung at chest height across its way stops in front
+    /// of it, and walks on past where none is strung; a pole's post over its cell is solid too.
+    #[test]
+    fn a_low_line_stops_a_walk_and_a_post_is_solid() {
+        let (mut w, at, up) = floor_world();
+        let pole = BLOCKS.id("wooden power pole");
+        // poles sunk three cells into the floor, 10 m apart across i = 3: their line some 1.7 m over the floor there
+        let (a, b) = (at(3, -5, -3), at(3, 5, -3));
+        w.set_block(a, pole);
+        w.set_block(b, pole);
+        let floor = |w: &World, c: Block| w.block_centre(c) - super::up(w, w.block_centre(c)) * 0.5;
+        let d = (w.block_centre(at(1, 0, 0)) - w.block_centre(at(0, 0, 0))).normalize();
+        let go = Input { mv: [1.0, 0.0], fwd: d.as_vec3().to_array(), ..Default::default() };
+        let start = floor(&w, at(0, 0, 0)) + up * 0.05;
+        let walked = |w: &World| {
+            let mut p = Player::at(start, tangent(d, up, DVec3::X));
+            run(w, &mut p, &go, 1.6);
+            (p.pos - start).dot(d)
+        };
+        assert!(walked(&w) > 4.0, "no line: the walk goes on, {:.2} m", walked(&w));
+        w.set_spans(vec![(a, b)]);
+        let to = walked(&w);
+        // (this small world's columns are wider than a metre)
+        let line = (crate::lines::curve(&w, a, b)[4] - start).dot(d);
+        assert!((line - 0.6..line - 0.3).contains(&to), "stopped in front of the line at {line:.2} m: {to:.2} m");
+        // a pole standing on the floor: the box in the cell over it meets its post
+        let c = at(0, 3, 0);
+        assert!(!blocked(&w, floor(&w, at(0, 3, 1))));
+        w.set_block(c, pole);
+        assert!(blocked(&w, floor(&w, at(0, 3, 1))), "its post over its cell");
+        assert!(blocked(&w, floor(&w, at(0, 3, 3))), "and higher up");
+        assert!(!blocked(&w, floor(&w, at(0, 3, 5))), "over its top, 4.5 m, is free");
+        w.set_block(c, crate::blocks::AIR);
+        assert!(!blocked(&w, floor(&w, at(0, 3, 1))), "dug, its post goes with it");
+    }
+
+    /// What the pole lines add to `blocked` ([draft], perf-debt.md): `Lines::hits` with no line, and with the box beside a line
+    /// (its bucket holding a span's pieces and two poles'). `cargo test -p engine --profile play line_hits_cost -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn line_hits_cost() {
+        let (mut w, at, up) = floor_world();
+        let feet = w.block_centre(at(3, 0, 0)) + up * 0.5;
+        let time = |w: &World| {
+            let t = std::time::Instant::now();
+            for k in 0..1_000_000 {
+                std::hint::black_box(w.lines.hits(w, feet + DVec3::X * (k % 7) as f64 * 1e-3, WIDTH * 0.5, HEIGHT));
+            }
+            t.elapsed().as_secs_f64() * 1e3
+        };
+        let none = time(&w);
+        let pole = BLOCKS.id("wooden power pole");
+        let (a, b) = (at(3, -5, -3), at(3, 5, -3));
+        w.set_block(a, pole);
+        w.set_block(b, pole);
+        w.set_spans(vec![(a, b)]);
+        let near = time(&w);
+        let blk = {
+            let t = std::time::Instant::now();
+            for k in 0..1_000_000 {
+                std::hint::black_box(blocked(&w, feet + DVec3::X * (k % 7) as f64 * 1e-3));
+            }
+            t.elapsed().as_secs_f64() * 1e3
+        };
+        eprintln!("Lines::hits: {:.1} ns with none, {:.1} ns beside a line; blocked there {:.1} ns", none, near, blk);
+    }
+
+    /// [draft] A solid block is not placed where a line passes (the developer, 2026-12-18: as into a cell a player stands in), and
+    /// the aim's ray picks the nearer of two lines it passes.
+    #[test]
+    fn a_line_keeps_its_cells_clear_and_the_ray_picks_the_nearest() {
+        let (mut w, at, _) = floor_world();
+        let pole = BLOCKS.id("wooden power pole");
+        let (a, b, c, e) = (at(3, -5, 0), at(3, 5, 0), at(6, -5, 0), at(6, 5, 0));
+        [a, b, c, e].into_iter().for_each(|p| w.set_block(p, pole));
+        w.set_spans(vec![(a, b), (c, e)]);
+        let stone = BLOCKS.id("granite");
+        let cell = w.block_at(crate::lines::curve(&w, a, b)[4]);
+        assert!(crate::edit::changes(&w, &crate::edit::Shape::one(cell), stone, |_| false).is_empty(), "the line's cell is kept clear");
+        let beside = Block { pos: cell.pos - glam::IVec3::new(0, 0, 2), ..cell };
+        assert_eq!(crate::edit::changes(&w, &crate::edit::Shape::one(beside), stone, |_| false).len(), 1, "one under it is not");
+        // a ray along i at the lines' height from i = 0: the line at 3 first, at 6 behind it
+        let mid = crate::lines::curve(&w, a, b)[4];
+        let eye = mid - (w.block_centre(at(3, 0, 0)) - w.block_centre(at(0, 0, 0)));
+        let dir = (mid - eye).normalize();
+        let (span, t) = w.lines.ray(eye, dir, 8.0).expect("a line aimed at");
+        assert_eq!(span, (a, b), "the nearer");
+        assert!((t - (mid - eye).length()).abs() < 0.25, "{t}");
+        assert!(w.lines.ray(eye, -dir, 8.0).is_none(), "nothing behind");
     }
 
     /// ADR 0420: a BlockCutter's slab is stood on at half a block and its upper half is open; stairs are walked up

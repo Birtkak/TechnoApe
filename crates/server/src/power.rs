@@ -10,6 +10,8 @@ use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
 use std::collections::{BTreeSet, HashMap};
 
+/// How far from the feet a pole line is taken down by hand, m ([draft]): the client aims 8 m from an eye 1.6 m up.
+const SPAN_REACH: f64 = 10.0;
 /// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
 const SUB: f64 = 60.0;
 const MAX_SUB: f64 = 128.0;
@@ -850,11 +852,50 @@ impl Server {
     pub(super) fn look_at_cable(&mut self, i: usize, at: Option<Block>) {
         let c = &mut self.clients[i];
         // (the look it has already: nothing to do)
-        if at == c.look || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
+        if at == c.look && c.look_span.is_none() || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
-        (c.look, c.told_cable, c.told_gauge) = (at, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge) = (at, None, None, None);
         self.tell_cable(i);
+    }
+
+    /// Client i looks at the pole line between `a` and `b` ([draft], `ToServer::LookSpan`): kept as a look at `a` read as that span.
+    pub(super) fn look_at_span(&mut self, i: usize, a: Block, b: Block) {
+        let pair = (key(a).min(key(b)), key(a).max(key(b)));
+        if self.clients[i].look_span == Some((a, b)) || ![a, b].iter().all(|p| engine::edit::Shape::one(*p).fits(&self.world)) || !self.elec.spans.contains(&pair) {
+            return;
+        }
+        let c = &mut self.clients[i];
+        (c.look, c.look_span, c.told_cable, c.told_gauge) = (Some(a), Some((a, b)), None, None);
+        self.tell_cable(i);
+    }
+
+    /// The reading of the pole line between `a` and `b` ([draft]): its own edge of its network's graph, as `cable_flow` reads a run.
+    pub fn span_flow(&self, a: Block, b: Block) -> Option<(f64, f64, f64, f64)> {
+        let net = self.elec.nets.as_ref()?.iter().find(|n| n.solved && n.cells.contains(&a))?;
+        let (i, j) = (net.cells.iter().position(|c| *c == a)?, net.cells.iter().position(|c| *c == b)?);
+        let node = |k: usize| match net.graph.at[k] {
+            At::Node(n) => Some(n),
+            _ => None,
+        };
+        let (na, nb) = (node(i)?, node(j)?);
+        // (a span's edge is the one with no cable cells between these two nodes)
+        let e = (0..net.graph.edges.len()).find(|&e| {
+            let x = &net.graph.edges[e];
+            x.cells.is_empty() && ((x.a, x.b) == (na, nb) || (x.a, x.b) == (nb, na))
+        })?;
+        let (f, edge) = (net.flow[e], &net.graph.edges[e]);
+        Some((f.abs(), edge.carries, edge.loss(f), 0.0))
+    }
+
+    /// The least distance from `p` to the line between poles `a` and `b`, m ([draft]).
+    fn span_distance(&self, a: Block, b: Block, p: DVec3) -> f64 {
+        let c = engine::lines::curve(&self.world, a, b);
+        c.windows(2).map(|s| {
+            let d = s[1] - s[0];
+            let t = ((p - s[0]).dot(d) / d.length_squared().max(1e-12)).clamp(0.0, 1.0);
+            p.distance(s[0] + d * t)
+        }).fold(f64::INFINITY, f64::min)
     }
 
     /// Every looking client's reading after a power step (ADR 0443).
@@ -869,6 +910,20 @@ impl Server {
     /// range or with no reading nothing is sent, the look kept. A dead or spectating player is read to too (no action).
     fn tell_cable(&mut self, i: usize) {
         let Some(at) = self.clients[i].look else { return };
+        // (a pole line, [draft]: its own reading, in range of the line, not of its pole)
+        if let Some((a, b)) = self.clients[i].look_span {
+            if self.span_distance(a, b, self.clients[i].phys.pos) > REACH {
+                return;
+            }
+            let Some((f, l, loss, _)) = self.span_flow(a, b) else { return };
+            let r = (f as f32, l as f32, loss as f32, 0, 0.0);
+            let c = &mut self.clients[i];
+            if c.told_cable != Some(r) {
+                c.told_cable = Some(r);
+                c.link.send(ToClient::Cable { at: a, flow: r.0, limit: r.1, loss: r.2, heat: 0, leak: 0.0 });
+            }
+            return;
+        }
         if self.world.block_centre(at).distance(self.clients[i].phys.pos) > REACH {
             return;
         }
@@ -1029,6 +1084,10 @@ impl Server {
         if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
             return format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b)));
         }
+        // (the line passes through nothing solid: a hill or a building between, [draft], the developer, 2026-12-18)
+        if !engine::lines::clear(&self.world, a, b) {
+            return "blocked: the line would pass through the ground or a building".into();
+        }
         // (in creative too: the coil comes back when the line comes down, so a free line would make one; the review, 2026-12-18)
         let c = &mut self.clients[i];
         let k = c.hand as usize;
@@ -1038,6 +1097,23 @@ impl Server {
         self.elec.spans.insert(pair);
         self.spans_changed();
         format!("strung: {d:.0} m of line")
+    }
+
+    /// Client i's place button on the line between poles `a` and `b` ([draft], `ToServer::UseSpan`): with the line coil or a pick in
+    /// hand, alive and within `SPAN_REACH` of the line, that one span comes down and its coil goes into the slots.
+    pub(super) fn use_span(&mut self, i: usize, a: Block, b: Block) {
+        let c = &self.clients[i];
+        let held = c.slots.get(c.hand as usize).copied().flatten();
+        let coil = held.is_some_and(|s| ITEMS.named(power::COIL) == Some(s.item));
+        let pick = items::tool(held).is_some_and(|t| t.kind.as_deref() == Some("pick"));
+        let pair = (key(a).min(key(b)), key(a).max(key(b)));
+        if c.vitals.dead.is_some() || c.spectator || !(coil || pick) || !self.elec.spans.contains(&pair) || self.span_distance(a, b, c.phys.pos) > SPAN_REACH {
+            return;
+        }
+        self.elec.spans.remove(&pair);
+        self.give_coils(Some(i), b, 1);
+        self.spans_changed();
+        self.clients[i].link.send(ToClient::Chat("the line taken down".into()));
     }
 
     /// Takes every line on pole `at` down ([draft]): how many there were.
@@ -1091,6 +1167,7 @@ impl Server {
     fn spans_changed(&mut self) {
         self.elec.nets = None;
         let v = self.span_list();
+        self.world.set_spans(v.clone());
         for c in &self.clients {
             c.link.send(ToClient::Spans(v.clone()));
         }
@@ -1106,5 +1183,6 @@ impl Server {
         let pole = |b: Block| !self.world.loaded(b.body as usize) || power::is_pole(self.world.block(b));
         self.elec.spans = spans.iter().filter(|(a, b)| pole(*a) && pole(*b)).map(|&(a, b)| (key(a).min(key(b)), key(a).max(key(b)))).collect();
         self.elec.nets = None;
+        self.world.set_spans(self.span_list());
     }
 }
