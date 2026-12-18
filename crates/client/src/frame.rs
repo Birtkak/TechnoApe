@@ -673,6 +673,13 @@ impl App {
                                 self.audio.play("cable.sizzle", p, 1.0, 1.0, false);
                             }
                         }
+                        // lightning ([draft]): its bolt from the clouds, a flash over the land and thunder as late as it is far
+                        if let engine::events::Event::Strike { at, from } = e {
+                            let ground = self.world.block_centre(*at);
+                            let far = ground.distance(self.me.pos);
+                            self.fall.strike(self.world.time, far);
+                            self.bolt(*at, ground, ground + DVec3::from_array(from.map(f64::from)), far);
+                        }
                         if let engine::events::Event::Boil { at, .. } = e {
                             self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
                         }
@@ -1666,7 +1673,7 @@ impl App {
         let open = self.fall.open;
         self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
         self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
-        let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(&self.sky, self.seed, &self.world, p.pos, wt, &mut self.audio) };
+        let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });
         self.audio.music(world_music);
@@ -2977,6 +2984,24 @@ impl crate::app::App {
         let vel = if mine { self.me.vel } else { DVec3::ZERO };
         self.fx.play_named("jet", &fx::At::point(body as u16, back - c, vel - up * 5.0, 0.0));
         self.audio.play("jet", (!mine).then_some(feet), 1.0, 1.0, false);
+    }
+
+    /// A strike's bolt ([draft] lightning, `weather::bolt`) from `top` to `ground` (world points), `far` m off: glowing dots
+    /// along its channel, spaced and sized up with the distance so a far one still reads as a line; sparks where it struck.
+    fn bolt(&mut self, at: Block, ground: DVec3, top: DVec3, far: f64) {
+        let body = at.body;
+        let c = self.world.bodies[body as usize].centre;
+        let seed = engine::world::fnv(engine::world::FNV0, &[at.pos.x, at.pos.y, at.pos.z, self.world.time as i32].map(|v| v.to_le_bytes()).concat());
+        let k = (far / 150.0).max(1.0);
+        let mut dots = Vec::new();
+        for (a, b) in crate::weather::bolt(seed, top, ground) {
+            let n = (a.distance(b) / (0.5 * k)).ceil().max(1.0) as usize;
+            dots.extend((0..n).map(|i| fx::At::point(body, a + (b - a) * (i as f64 / n as f64) - c, DVec3::ZERO, 0.0)));
+        }
+        self.fx.play_scaled_all("lightning bolt", &dots, k as f32);
+        if far < 300.0 {
+            self.fx.play(fx::id("sparks"), &fx::At::cell(&self.world, at, 0));
+        }
     }
 
     /// A death among the events (ADR 0231): an animal killed or a player died leaves its body where it fell, an

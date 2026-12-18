@@ -571,6 +571,7 @@ pub fn panel_section(p: &engine::instruments::Panel) -> Section {
                     ("Rain now", format!("{:.1} mm an hour", s.rain), if s.rain > 0.5 { 2 } else { 0 }),
                     ("Rain, last hour", format!("{:.2} mm", s.rain_hour), 0),
                     ("Smog", format!("{:.2}, {smog}", s.smog), if s.smog >= 0.5 { 3 } else if s.smog >= 0.1 { 2 } else { 0 }),
+                    ("Lightning, last hour", format!("{} within {} km", s.strikes, engine::instruments::STRIKES_M / 1000.0), if s.strikes > 0 { 2 } else { 0 }),
                     ("Forecast", s.forecast().to_string(), if falling { 2 } else { 1 }),
                 ],
                 graph: None,

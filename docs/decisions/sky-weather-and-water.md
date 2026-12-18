@@ -1653,6 +1653,45 @@ Alternatives rejected: a forecast read from the simulation's future (it would kn
 power (the screen's network row is the point).
 Open: the samples are not saved (a restart reads the trend again); forced weather (`/weather`) is not seen in its glass.
 
+### Lightning strikes what stands out, and a grounded rod takes it [0519, 2026-12-18]
+Context: the developer's pick for the Electric Age (2026-12-18): storms that strike, set fire, trip breakers and hurt, and a rod
+that keeps them off. Decision:
+- **The server strikes** (`engine::lightning::strikes`, `server::lightning`): each tick, the columns within 6 of every player on
+  the planet, in the world time since the last tick, from the air as the clients are sent it (`Server::sky`, the forced weather
+  in it), the seed and the slot alone; 1 a tick at most, the earliest (a search costs up to 7 ms; two
+  players' strikes rarely share a tick), and one each where players' columns overlap. A
+  tick strikes over its last 5 s of world time at most: under a time warp above 100 (20 ticks a second) only that share
+  of the storm strikes, and a jump of the clock strikes only its last 5 s. The clients no longer make their own: they draw the server's
+  `Event::Strike { at, from }` (told within 6 km, as an eruption). Nothing but state decides a strike, so the live weather's
+  replay limit is no worse: a replay of the same ticks with the same air strikes the same cells.
+- **The rate** follows the rain, the one field of the air both sides share (a storm's rain is its convection's): none under
+  2 mm/h, else 2/(40 x 169) of the 2 s slots times (rain / 8 mm)^2, at most 3 times. On the live 128 m columns (0.0139 km2) that
+  is 0.64 strikes a km2 a minute at 8 mm/h, 1.9 in `/weather storm` (20 mm/h), 0.16 at 4 mm/h: round a player every 40 s,
+  13 s and 2.5 minutes. Replaces 0076's 8 mm/h threshold and its twice at most.
+- **Where** (`target`): the leader comes down over a point of the column; the strike meets, of the ground's and plants' tops,
+  every built cell and the players' heads within 32 m across, the one whose height less d^2 / (2 x 45 m) is greatest (the
+  rolling sphere of IEC 62305's class III). Where water lies over the leader's point, its surface is a top too (higher
+  than the bed under it, so it wins over it): a strike on water does nothing below it (no fulgurite on a seabed), and hurts
+  a player within 4 m of where it meets the water. A grounded `lightning rod` (block 1700, a 1 m copper rod that stacks into a mast)
+  whose reach covers the point takes it first: 4 times its height over its column's generated ground, 32 m at most.
+- **Grounded**, kept simple: a path of conductors (rods, blocks of `metal` 0.5 or more, power wires) from the rod, cell beside
+  cell on its face, down or sideways to an unedited solid cell that does not burn, within 512 cells.
+- **What it does:** a grounded rod: nothing. Else what burns at the struck cell (or round an ungrounded rod) is set alight
+  (`Fires::light`), a struck sand cell turns to glass (a fulgurite), every breaker of a network with a cell within 2.5 m trips
+  (`Server::surge`), a struck player is hurt 14 of 20 before armour. Creative players and spectators are never struck.
+- **Look and sound** (client): the bolt starts at the clouds' base (250 m over the sea), or 125 m over the struck cell on
+  a peak higher than that; the bolt is the `lightning bolt` effect's glowing dots along a midpoint-displaced channel with
+  3 to 6 branches (`weather::bolt`), spaced and sized up with distance; the flash and the thunder as 0076, from the server's
+  strike (thunder `far / 343` s late, heard within 6 km).
+- `/strike [m]` (creative or spectator) strikes the ground m metres ahead now: to try a rod and to film a bolt.
+- A weather station counts the strikes within 2 km over the last game hour (`Station::strikes`; not saved).
+- PROTOCOL 0x7A_0021 (the event and the station's count). No save change.
+Alternatives rejected: strikes made by each client from the bytes (0076's way): a strike that burns and trips must be the
+server's; a rod by height alone (the rolling sphere decides the rest, the rod's reach is what a player can plan by).
+Open: a struck network without a breaker takes no harm yet (machines are not damaged); columns across a face's edge are not
+searched; strikes fall only round players; a struck network
+  with no breaker and machines take no harm.
+
 ## No longer holds
 
 - 0462's "the remnant of a fire's CO2 lies for minutes at 56 ppm over the rest" (open) and its rejected "left as the

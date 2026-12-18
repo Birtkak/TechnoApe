@@ -1287,3 +1287,6 @@ data/models/windmill bearing.png
 data/models/windmill hub.toml
 data/models/windmill hub.png
 data/textures/white steel.png
+
+data/models/lightning rod.toml
+data/models/lightning rod.png

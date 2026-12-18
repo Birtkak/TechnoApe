@@ -169,7 +169,36 @@ fn motor(m: u16) -> bool {
     matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Engine { .. }))
 }
 
+/// The block breaker `m` trips into, turned as it was (a breaker turned to its wall trips into the tripped breaker turned the
+/// same way, ADR 0419's twins); None for a block that is no breaker.
+pub(super) fn tripped(m: u16) -> Option<u16> {
+    let (_, to) = MACHINES.of(m).and_then(|m| m.trips)?;
+    let turn = BLOCKS.get(m).map_or(0, |d| d.turn);
+    Some(BLOCKS.placeable().find(|d| d.faces == Some(to) && d.turn == turn).map_or(to, |d| d.id))
+}
+
 impl Server {
+    /// A lightning strike's surge ([draft], `lightning`) into every network with a cell within `lightning::SURGE_M` of cell b:
+    /// each breaker on it trips. The breakers tripped.
+    /// shortcut: a network without a breaker takes the surge unharmed; its machines are not damaged yet.
+    pub(super) fn surge(&mut self, b: Block, changed: &mut Vec<(Block, u16)>) -> usize {
+        self.power_nets();
+        let Some(nets) = &self.elec.nets else { return 0 };
+        let mid = self.world.block_centre(b);
+        let w = &self.world;
+        let hit = |c: &Block| c.body == b.body && w.block_centre(*c).distance(mid) <= super::lightning::SURGE_M;
+        let trips: Vec<(Block, u16)> = nets.iter().filter(|n| n.cells.iter().any(hit)).flat_map(|n| n.cells.iter().filter_map(|&c| Some((c, tripped(w.block(c))?)))).collect();
+        for &(c, to) in &trips {
+            self.world.set_block(c, to);
+            changed.push((c, to));
+            self.elec.forget(key(c));
+        }
+        if !trips.is_empty() {
+            self.elec.nets = None;
+        }
+        trips.len()
+    }
+
     /// What the edits did to the machines (`changed`, or a save's edits): one put down joins, one taken away or
     /// built over leaves (its store's charge spilled); a store replaced by another machine loses its charge, and any
     /// machine replaced by another row makes the graphs stale. A lamp lit or put out stays where it was.
@@ -355,7 +384,7 @@ impl Server {
         // the heaters and vent fans at work, what each drew in the step (W) and the share it got ([draft])
         let mut deeds: Vec<(Block, power::Does, f64)> = Vec::new();
         // the breakers past their rating ([draft])
-        let mut tripped: Vec<(Block, u16)> = Vec::new();
+        let mut trips: Vec<(Block, u16)> = Vec::new();
         // (the blocks that trip, upright: the cells checked against them before any row is looked up)
         let breakers: Vec<u16> = MACHINES.rows.iter().filter(|m| m.trips.is_some()).flat_map(|m| m.blocks()).collect();
         // a lift's ride draws on the network at its base (ADR 0496 amended, [draft]); one at no network has no power
@@ -637,17 +666,14 @@ impl Server {
                 if !breakers.contains(&BLOCKS.get(m).map_or(m, |d| d.upright())) {
                     continue;
                 }
-                let Some((most, to)) = MACHINES.of(m).and_then(|m| m.trips) else { continue };
+                let Some((most, _)) = MACHINES.of(m).and_then(|m| m.trips) else { continue };
                 let through = match g.at[i] {
                     At::Run(e) => net.flow[e].abs(),
                     At::Node(n) => g.edges.iter().zip(&net.flow).map(|(e, f)| if e.b == n { f.max(0.0) } else if e.a == n { (-f).max(0.0) } else { 0.0 }).sum(),
                     At::Idle => 0.0,
                 };
                 if through > most {
-                    // (a breaker turned to its wall trips into the tripped breaker turned the same way, ADR 0419's twins)
-                    let turn = BLOCKS.get(m).map_or(0, |d| d.turn);
-                    let to = BLOCKS.placeable().find(|d| d.faces == Some(to) && d.turn == turn).map_or(to, |d| d.id);
-                    tripped.push((b, to));
+                    trips.extend(tripped(m).map(|to| (b, to)));
                 }
             }
             // what the network asks of its dynamos for the next step, every one alike: its machines' want, its runs' loss
@@ -691,7 +717,7 @@ impl Server {
         let now = self.world.time;
         self.elec.taps.retain(|_, t| now - *t < DRY_S);
         let melted = self.heat_cables(&nets, real * dt, changed);
-        for &(b, to) in &tripped {
+        for &(b, to) in &trips {
             self.world.set_block(b, to);
             changed.push((b, to));
             self.elec.forget(key(b));
@@ -704,7 +730,7 @@ impl Server {
             }
         }
         // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again next tick)
-        self.elec.nets = if stale || melted || !tripped.is_empty() { None } else { Some(nets) };
+        self.elec.nets = if stale || melted || !trips.is_empty() { None } else { Some(nets) };
     }
 
     /// What a heater or a vent fan at `b` does with `joules` drawn over the step ([draft]). A heater gives them to the air of the

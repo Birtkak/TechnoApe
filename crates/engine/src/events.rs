@@ -56,13 +56,16 @@ pub enum Event {
     /// The cable at `at` is over its limit and hot (ADR 0440): sent each second it smokes, and once as it melts
     /// (`melted`), when the cell is air.
     Cable { at: Block, melted: bool },
+    /// Lightning struck the cell `at` ([draft], `lightning`), from the clouds' base at `from` (m from its middle, the body's
+    /// frame): its bolt, its flash and its thunder. Seen as far as an eruption.
+    Strike { at: Block, from: [f32; 3] },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } | Event::Burst { at } | Event::Cable { at, .. } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } | Event::Burst { at } | Event::Cable { at, .. } | Event::Strike { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } => None,
         }
@@ -72,7 +75,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Jet { by } | Event::Laid { by, .. } | Event::Hook { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } | Event::Cable { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } | Event::Cable { .. } | Event::Strike { .. } => None,
         }
     }
 }
@@ -115,6 +118,7 @@ mod tests {
             (Event::Hook { at, by: 7 }, vec![15, 0, 2, 6, 7, 144, 3, 7]),
             (Event::Burst { at }, vec![16, 0, 2, 6, 7, 144, 3]),
             (Event::Cable { at, melted: true }, vec![17, 0, 2, 6, 7, 144, 3, 1]),
+            (Event::Strike { at, from: [0.0; 3] }, [vec![18, 0, 2, 6, 7, 144, 3], vec![0; 12]].concat()),
             (Event::Killed { id: 9, kind: 1, at, pos: [0.0; 3], fwd: [0.0; 3] }, [vec![12, 9, 1, 0, 2, 6, 7, 144, 3], vec![0; 36]].concat()),
         ];
         for (e, want) in cases {

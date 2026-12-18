@@ -3008,3 +3008,10 @@ name = "air filter"
 grid = ["AFA", "AMA", "AWA"]
 key = { A = "aluminium plate", F = "plant fibre", M = "electric motor", W = "copper wire" }
 out = ["air filter", 1]
+
+# The lightning rod ([draft], `engine::lightning`): three copper ingots drawn into two rods, stacked into a mast.
+[[recipe]]
+name = "lightning rod"
+grid = ["C", "C", "C"]
+key = { C = "copper ingot" }
+out = ["lightning rod", 2]

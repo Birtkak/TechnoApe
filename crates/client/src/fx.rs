@@ -1175,6 +1175,20 @@ impl Fx {
         self.play_by(name, at, Scale::of(k))
     }
 
+    /// `play_scaled` at each of `ats`, all under one scale (a lightning bolt's dots): one tag a row, as the scales kept are
+    /// 64 and a bolt is hundreds of bursts.
+    pub fn play_scaled_all(&mut self, name: &str, ats: &[At], k: f32) -> bool {
+        let Some(rows) = self.set.rows_of(name) else { return false };
+        for r in rows {
+            let tag = self.tag();
+            self.scale_tag(tag, Scale::of(k));
+            for at in ats {
+                self.burst(r, at, tag);
+            }
+        }
+        true
+    }
+
     /// The ground an impact throws, a crater `radius` m: the larger, the more blocks and the faster (a crater's ejecta
     /// leave as the root of its radius), each about a block, some metres from
     /// a crater seen from kilometres off. Drawn only: the server throws some that land.
