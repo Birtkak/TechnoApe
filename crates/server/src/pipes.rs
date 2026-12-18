@@ -302,7 +302,7 @@ impl Server {
                     let s = f.slots[k]?;
                     let d = ITEMS.get(s.item)?;
                     let empty = if d.melts.is_some() && ITEMS.held_fluid(s).is_none() { d.id } else { d.full.as_ref().filter(|w| w.0 == *name)?.1 };
-                    let full = ITEMS.filled(empty, name).filter(|&full| f.takes(def, &engine::recipes::RECIPES, full))?;
+                    let full = ITEMS.filled(empty, name).filter(|&full| f.takes(def, &engine::recipes::RECIPES, Stack { payload: U as u64, ..Stack::new(full, 1) }))?;
                     let has = if s.item == full { s.payload as i64 } else { 0 };
                     (has < U).then_some((k, s.item, full, U - has))
                 });
