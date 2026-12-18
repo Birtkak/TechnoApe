@@ -49,7 +49,7 @@ regrow = "year"
 name = "loose stone"
 kind = "pickup"
 gives = ["loose stone", 1]
-on = ["grass", "dirt", "sand", "gravel", "tundra grass", "scrub grass", "cold grass", "meadow grass", "stone"]
+on = ["grass", "dirt", "sand", "gravel", "tundra grass", "scrub grass", "cold grass", "meadow grass", "stone", "savanna grass", "jungle grass", "marsh grass", "mud"]
 
 [[clutter]]
 name = "flint"
