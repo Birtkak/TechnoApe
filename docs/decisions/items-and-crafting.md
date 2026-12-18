@@ -2599,6 +2599,23 @@ Alternatives rejected: a fixed turbine model on a tower that yaws (the developer
 Open: blades pass through what is in their way; no wake or shelter; a three-bladed rotor needs diagonals, which staircase; a turning
 mill's output follows the live weather, which a replay does not reproduce (as wind aloft and cable wetness already).
 
+### Battery hand tools: a drill, a chainsaw, an angle grinder and the pack they share [draft, 2026-12-18]
+The developer's pick (2026-12-18); the numbers are taste defaults.
+- A tool material may name `watts` (W drawn while it digs) and `metal` (it fits only blocks whose `sound` is `metal`: machines, metal
+  blocks, cables, rails; whatever `tool` they name). A battery tool is a tool only while a `battery pack` with charge left is carried
+  in the hotbar, the ape's rows or the offhand (`items::pack_carried`, the first such slot); with none it digs as a bare hand. Each block
+  it digs takes `watts * hardness / speed` J (its dig time) from that pack, the rest from the next if it runs dry (`items::drew`).
+- `battery pack`: an item row's `battery = J` (300 kJ, a big cordless pack's 80 Wh); its stack's payload is the whole joules drawn, so
+  one made is full, and moves, piles, chests, saves and the wire carry it as a tool's wear (no save or protocol change).
+- `electric drill` (pick), `chainsaw` (axe), `angle grinder` (pick, `metal`): speed 20 (2.5 times steel's 8, the most a material
+  may be), steel's grade 3, 6000 uses; 500 W, 2 kW and 1 kW. The drill takes rock's rubble at its speed too, as the steam drill does. Granite (9 s by hand) takes 0.45 s and 225 J with the drill, a log
+  0.1 s and 200 J with the chainsaw, a steel block 1.25 s and 1250 J with the grinder: about 1300 granite blocks a pack.
+- `charging bench` (block 1660): a chest's window and a `use` of 1 kW with `does = "charge"`: it draws only while a pack in its slots
+  is short of full, and what it gets at its network's share fills them, the first first (`server::power`).
+- In hand they shake as the steam drill does (the `drill` swing of `data/hand.toml`) and sound its `drill`; no steam puff.
+Alternatives rejected: the pack clipped into the tool (a swap is then a craft or a key, and a tool's payload already counts its wear);
+a pack worn in the back slot as steam is (it would take the pack's place).
+
 ## No longer holds
 - 0402's one-cell pump drawing from water in its own column or one beside it, up to 8 blocks under it through the ground: the
   offshore pump draws under its intake, following the water down to 24 (0516); an old save's pump still does.

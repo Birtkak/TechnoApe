@@ -932,11 +932,46 @@ def power_line():
     return m.write("coal", "a metre of a power pole's line")
 
 
+def charging_bench():
+    """[draft] The charging bench: a riveted steel cabinet; in the hatch on its front a gauge and two lamps (amber charging, green full);
+    on its top a steel plate with two cradles, a battery pack in one, a copper contact in the other; the gland on its side."""
+    m = Parts("charging bench", w=256)
+    iron = lambda key, base=None: metal(("charger", key), ramp="wrought iron", base=base)
+    m.box((1, 0, 1), (30, 3, 30), iron("plinth", 3.2))
+    m.box((2, 2.9, 2), (28, 14, 28), casing)
+    m.box((4, 5, 1.1), (24, 9, 1), hatch)
+    gauge(m, 6, 6, 0.6)
+    lamp(m, 16, 7.5, 0.6, "ember", 5.6, "charger charging")
+    lamp(m, 21, 7.5, 0.6, "glaze green", 5.4, "charger full")
+    m.box((1.5, 16.6, 1.5), (29, 2, 29), iron("top", 4.6))
+    case = lambda face, x, y, w, h: pc.R("coal lump", 2.0 if min(x, w - 1 - x, y, h - 1 - y) == 0 else 1.2)
+    for k, x in enumerate([4, 18]):
+        m.box((x, 18.5, 8), (10, 2, 14), iron(("cradle", k)), share="charger cradle")
+    m.box((21, 20.4, 13), (4, 1, 4), metal("charger contact", ramp="native copper"))
+    m.box((5, 20.4, 9), (8, 7, 12), case)
+    for k in range(3):
+        m.box((6 + 2.4 * k, 24, 8.4), (1, 1, 1), glow("glaze green", 5.4), share="charger pack lamp")
+    m.box((30, 8, 12), (2, 5, 5), metal("charger gland", ramp="bronze"))
+    m.box((31.6, 9.5, 13.5), (2, 2, 2), dark)
+    more = """
+[[point]]
+name = "lamps"
+part = "body"
+at = [0.6, 0.3, -0.1]
+
+[[state]]
+name = "working"
+light = { point = "lamps", colour = "lamp", strength = 0.4 }
+sound = "dynamo.hum"
+"""
+    return m.write("hematite", "a riveted steel cabinet, a gauge and two lamps in its hatch, two cradles on top with a battery pack in one", more=more)
+
+
 MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_drill, electric_furnace, lead_acid_battery, ore_washer, centrifuge,
           crystal_puller, compute_box, chemical_reactor,
           lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch, lambda: switch(True),
           lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift,
-          lambda: screen(False), lambda: screen(True), transformer, lambda: power_pole(False), lambda: power_pole(True), power_line, porcelain_insulator, line_coil]
+          lambda: screen(False), lambda: screen(True), transformer, lambda: power_pole(False), lambda: power_pole(True), power_line, porcelain_insulator, line_coil, charging_bench]
 
 
 def check(names):

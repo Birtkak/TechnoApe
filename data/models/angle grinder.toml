@@ -1,0 +1,69 @@
+# A draft angle grinder (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a dark barrel on a riveted motor, a gear head, a quartz-grit disc under its guard, a side handle); made by tools/paint_electric_items.py.
+colours = ["hematite"]
+item = 0.75
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 6.0, 12.5]
+size = [9, 3, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 9.0, 14.0]
+size = [7, 1, 4]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [1.5, 7.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [3.7, 7.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [5.9, 7.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [3.0, 10.0, 13.0]
+size = [14, 6, 6]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [9.0, 9.5, 13.5]
+size = [7, 7, 5]
+uv = [98, 0]
+
+[[part.boxes]]
+at = [17.0, 9.0, 12.0]
+size = [6, 8, 8]
+uv = [0, 12]
+
+[[part.boxes]]
+at = [19.0, 16.5, 9.0]
+size = [2, 2, 14]
+uv = [28, 12]
+
+[[part.boxes]]
+at = [14.0, 5.0, 10.0]
+size = [12, 1, 12]
+uv = [60, 12]
+
+[[part.boxes]]
+at = [14.0, 6.5, 10.0]
+size = [12, 1, 7]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [19.0, 6.0, 14.5]
+size = [2, 3, 2]
+uv = [38, 28]

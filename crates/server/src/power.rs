@@ -124,13 +124,15 @@ pub(super) struct Power {
     taps: BTreeMap<PileKey, f64>,
     /// How many times a network's graph was built: all of them at once, or one for a newly wet cell (a test's count).
     pub(super) builds: u64,
+    /// Each charging bench's part of a joule drawn and not yet put into a pack (the review: whole joules move).
+    charge_rest: BTreeMap<PileKey, f64>,
     /// The pole lines strung by hand ([draft], the developer, 2026-12-18): each span's two poles, the lesser key first (saved).
     pub(super) spans: BTreeSet<(PileKey, PileKey)>,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -147,6 +149,7 @@ impl Power {
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
+        self.charge_rest.remove(&k);
         self.screens.remove(&k);
     }
 
@@ -517,15 +520,18 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
-                    // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light)
+                    // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light);
+                    // a charging bench only while a pack in it is short of full
                     Kind::Use { watts, .. } if row.does.is_some() => {
                         self.elec.shares.remove(&key(b));
-                        want += watts * real;
-                        uses[node(i)] += watts * real;
-                        works.push(key(b));
-                        users.push((row.block, watts * real));
-                        meter.push((key(b), watts * real, 1));
-                        deeds.push((b, row.does.unwrap(), watts * real));
+                        if row.does != Some(power::Does::Charge) || self.charging(b) {
+                            want += watts * real;
+                            uses[node(i)] += watts * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * real));
+                            meter.push((key(b), watts * real, 1));
+                            deeds.push((b, row.does.unwrap(), watts * real));
+                        }
                     }
                     Kind::Use { watts, lit } => {
                         // (a lift's car: a standby trickle that keeps it lit while its network gives power; a ride draws at its base)
@@ -740,7 +746,7 @@ impl Server {
     /// vent fan pushes the air behind it (against its turn) out of its front: half a cubic metre a second at its full draw,
     /// with what that air holds over the air at rest (smoke, CO2, heat).
     /// shortcut: the fan's flow is a share of the cell behind it moved, not a face's speed in the gas's own step.
-    fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
+    pub(super) fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
         let g = self.world.ground();
         let col = |c: Block| (World::col(c), c.pos.z);
         match does {
@@ -758,7 +764,22 @@ impl Server {
                 let (from, to) = (Block { pos: b.pos - d, ..b }, Block { pos: b.pos + d, ..b });
                 self.gas.blow(&g, col(from), col(to), (0.5 * joules / watts).min(1.0));
             }
+            power::Does::Charge => {
+                // (whole joules into the packs; the part of one left over waits for the next step, the review)
+                let rest = self.elec.charge_rest.entry(key(b)).or_insert(0.0);
+                *rest += joules;
+                for st in self.chests.get_mut(&key(b)).into_iter().flatten().flatten() {
+                    *rest -= items::charge_pack(st, *rest);
+                }
+                // (full packs take nothing more: what is over a joule is lost, as a charger's heat)
+                *rest = rest.min(1.0);
+            }
         }
+    }
+
+    /// Whether the charging bench at `b` holds a battery pack short of full ([draft]): it draws only then.
+    pub(super) fn charging(&self, b: Block) -> bool {
+        self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::charge_left(*st).is_some_and(|j| Some(j) < ITEMS.get(st.item).and_then(|d| d.battery))))
     }
 
     /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell
