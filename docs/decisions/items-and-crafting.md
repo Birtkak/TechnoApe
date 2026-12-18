@@ -1792,7 +1792,9 @@ from its walls twice a tick (`docs/perf-debt.md`).
 The developer's call, settling 0514's open question: a formed arc furnace has water-cooled wall and roof panels, as a real electric arc
 furnace has; the aluminium smelter is air-cooled with no loop, as a real pot is (water is kept away from molten aluminium, its shell is
 cooled by air). In `server::cooling` a machine that needs its loop (`needs_loop`, by name: the arc furnace) has one cell's casing capacity
-(not its 18) and `LOOP_AIR` (a tenth) of a casing's air, while the water on any outer face of any of its cells still cools it. So alone,
+(not its 18) and `LOOP_AIR` (a tenth) of a casing's air, while the water on any outer face of any of its cells cools it if that water's
+network holds a radiator or a cooling tower (a bare pipe sheds some 2 kW/K by itself: a dead-end stub would do). Parted, its interface
+keeps the casing's heat, cooling in the air, so a wall put back does not cool it. So alone,
 its 10 kW of waste takes it past `HOT` in about 2 minutes (its silicon, wanting 95 % of its draw, stops there), to half its draw at 4 and a
 tenth at 10, settling just under `CUT`; with a copper pipe of water over its 9 roof cells to three radiators it holds at 24 C at full draw.
 Water poured in the world on its faces counts for nothing: only the pipes' water on a face cools a casing (0513). The smelter is unchanged.

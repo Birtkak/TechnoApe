@@ -340,12 +340,21 @@ impl Server {
         let keys: BTreeSet<PileKey> = self.cool.drawn.keys().chain(self.cool.heat.keys()).copied().collect();
         // (the water cells a casing warms, a radiator and a tower: the networks the water stirs on)
         let mut seeds: Vec<Block> = Vec::new();
+        let sinks: Vec<(Block, u16)> = self.pipes.cells.iter().filter(|c| pipes::is_radiator(*c.1) || is_tower(*c.1)).map(|c| (unkey(*c.0), *c.1)).collect();
+        // (the water a loop-cooled machine counts: on a network with a radiator or a tower; a bare pipe's own cooling is no loop)
+        // shortcut: found each second, only while such a machine is warm; cache it at the network's build if a base's pipes make it cost
+        let mut looped_water = None;
         for k in keys {
             let b = unkey(k);
             let m = self.world.block(b);
-            let Some(power::Kind::Use { watts, .. }) = MACHINES.of(m).map(|r| r.kind) else {
-                self.cool.heat.remove(&k);
-                continue;
+            let watts = match MACHINES.of(m).map(|r| r.kind) {
+                Some(power::Kind::Use { watts, .. }) => watts,
+                // (a multiblock's heart parted keeps its casing's heat, cooling, for when it forms again)
+                _ if engine::multiblocks::heart(m).is_some() && self.cool.heat.contains_key(&k) => 0.0,
+                _ => {
+                    self.cool.heat.remove(&k);
+                    continue;
+                }
             };
             let air = self.air_c(b);
             let t = self.cool.heat.get(&k).copied().unwrap_or(air);
@@ -357,7 +366,8 @@ impl Server {
             let n = if looped { 1.0 } else { cells.len() as f64 };
             let seen = if looped { t - LOOP_AIR * (t - air) } else { air };
             let outer = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).filter(|c| !cells.contains(c));
-            let water: Vec<(Block, f64)> = outer.filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
+            let ok = |c: &Block| !looped || looped_water.get_or_insert_with(|| self.pipes.net.joined(&sinks.iter().map(|s| s.0).collect::<Vec<_>>())).contains(c);
+            let water: Vec<(Block, f64)> = outer.filter(ok).filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
             let (t, took) = co::casing(t, seen, waste / n, &water.iter().map(|w| w.1).collect::<Vec<_>>(), dt);
             // (`casing` books the water's J against one cell's capacity; n cells share it)
             let t = t + took.iter().sum::<f64>() * (1.0 - 1.0 / n) / co::C_CASE;
@@ -374,7 +384,7 @@ impl Server {
             }
         }
         // the water: stirred along its loops, a radiator's given to the air, a tower's boiled into the sky
-        let cells: Vec<(Block, u16)> = self.pipes.cells.iter().filter(|c| pipes::is_radiator(*c.1) || is_tower(*c.1)).map(|c| (unkey(*c.0), *c.1)).collect();
+        let cells = sinks;
         seeds.extend(cells.iter().map(|c| c.0));
         if !seeds.is_empty() {
             self.pipes.net.mix(&seeds);

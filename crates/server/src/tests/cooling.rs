@@ -109,24 +109,63 @@ fn a_lone_arc_furnace_overheats_and_cuts_out() {
     assert!(at(600).1 > co::CUT - 10.0 && at(600).2 < 0.2, "near its cut-out, drawing little: {:?}", at(600));
 }
 
-/// The arc furnace with a loop on its roof (a copper pipe over each of its 9 top cells, full of water, and three radiators beside them)
-/// holds under `HOT` and draws all its power.
-#[test]
-fn an_arc_furnace_on_a_cooling_loop_runs_at_full_draw() {
-    let mut s = baked();
-    let at = over_land(&s);
+/// A copper pipe full of water at 20 C over each of the arc furnace's 9 roof cells, with three radiators beside them or none.
+fn roof(s: &mut Server, radiators: bool) {
+    let at = over_land(s);
     let mut v: Vec<(Block, &str)> = (0..3).flat_map(|x| (-1..2).map(move |y| (x, y))).map(|(x, y)| (at(x, y, 2), "copper pipe")).collect();
-    v.extend((0..3).map(|x| (at(x, 2, 2), "radiator")));
-    put(&mut s, &v);
+    if radiators {
+        v.extend((0..3).map(|x| (at(x, 2, 2), "radiator")));
+    }
+    put(s, &v);
     s.pipe_net();
     for (b, _) in &v {
         let n = s.pipes.net.full(*b).unwrap();
         s.pipes.net.add(*b, n);
         s.pipes.net.set_heat(*b, n * 20);
     }
+}
+
+/// The arc furnace with a loop on its roof (`roof`, its radiators) holds under `HOT` and draws all its power.
+#[test]
+fn an_arc_furnace_on_a_cooling_loop_runs_at_full_draw() {
+    let mut s = baked();
+    let at = over_land(&s);
+    roof(&mut s, true);
     let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 600);
     println!("the roof's water {} C, the radiators' {} C", s.pipes.net.temp(at(1, 0, 2)).unwrap(), s.pipes.net.temp(at(1, 2, 2)).unwrap());
     assert!(r.iter().all(|x| x.1 < co::HOT && x.2 > 0.99), "{r:?}");
+}
+
+/// The same roof of water with no radiator or tower on its network is no loop (a bare pipe's own cooling would hold it, so it is not
+/// counted): the arc furnace overheats as a lone one.
+#[test]
+fn an_arc_furnace_under_water_with_no_radiator_overheats() {
+    let mut s = baked();
+    roof(&mut s, false);
+    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 600);
+    let last = r.last().copied().unwrap();
+    assert!(last.1 > co::CUT - 10.0 && last.2 < 0.2, "{r:?}");
+}
+
+/// A wall of a hot arc furnace knocked out and put back: the interface keeps the casing's heat (cooling in the air) and the furnace
+/// formed again starts from it, not from the air's.
+#[test]
+fn a_reformed_arc_furnace_keeps_its_heat() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 300);
+    let hot = r.last().unwrap().1;
+    let (k, wall) = (key(at(0, 0, 0)), at(1, 0, 1));
+    put(&mut s, &[(wall, "air")]);
+    assert_eq!(s.world.block(at(0, 0, 0)), BLOCKS.id("arc furnace interface"), "parted");
+    wait(&mut s, 10.0);
+    let parted = s.cool.heat.get(&k).copied();
+    put(&mut s, &[(wall, "bus casing")]);
+    assert_eq!(s.world.block(at(0, 0, 0)), BLOCKS.id("arc furnace"), "formed again");
+    wait(&mut s, 2.0);
+    let again = s.cool.heat.get(&k).copied().unwrap_or(0.0);
+    println!("hot {hot:.0} C, parted 10 s {parted:?}, formed again {again:.0} C");
+    assert!(parted.is_some_and(|t| t > hot - 20.0 && t < hot) && again > hot - 25.0, "{hot} {parted:?} {again}");
 }
 
 /// The aluminium smelter stays air-cooled (water is kept from molten aluminium): with no loop its 50 kW of waste over its 24 cells holds
