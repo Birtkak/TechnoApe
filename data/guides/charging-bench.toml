@@ -1,0 +1,21 @@
+# Battery tools and the charging bench ([draft]; numbers docs/playing.md).
+title = "Battery tools"
+group = "Electricity"
+of = ["charging bench", "battery pack", "electric drill", "chainsaw", "angle grinder"]
+size = [3, 2, 3]
+floor = "grass"
+
+[[step]]
+text = "A battery pack is a lead-acid battery, copper wire and steel plates. It holds 300 kJ."
+place = [{ at = [1, 0, 1], block = "charging bench" }]
+callout = [{ at = [1, 0, 1], from = ["lead-acid battery"], to = ["battery pack"] }]
+
+[[step]]
+text = "Wire the charging bench and put packs in it: they fill at 1 kW, empty to full in 5 minutes."
+place = [{ at = [0, 0, 1], block = "copper cable" }]
+state = [{ at = [1, 0, 1], state = "working" }]
+callout = [{ at = [1, 0, 1], from = ["battery pack"], text = "1 kW" }]
+
+[[step]]
+text = "Carry a charged pack anywhere in your slots. The drill digs stone, the chainsaw wood, the grinder metal."
+callout = [{ at = [1, 0, 1], to = ["electric drill", "chainsaw", "angle grinder"] }]

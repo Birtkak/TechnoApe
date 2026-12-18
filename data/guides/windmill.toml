@@ -1,0 +1,33 @@
+# The windmill ([draft], server::wind; numbers docs/playing.md). The axle runs along z: tower at z 1, rotor in front at z 2.
+title = "Windmill"
+group = "Electricity"
+of = ["windmill bearing", "windmill blade", "windmill hub", "white steel"]
+size = [5, 8, 3]
+floor = "grass"
+
+[[step]]
+text = "Build a tower of any blocks. Four steel plates make 4 white steel; an iron ladder climbs it."
+place = [{ at = [2, 0, 1], to = [2, 4, 1], block = "white steel" }]
+callout = [{ at = [2, 2, 1], text = "white steel" }]
+
+[[step]]
+text = "Put a windmill bearing on top, its axle the way you look. Join a shaft to its back."
+place = [{ at = [2, 5, 1], block = "windmill bearing" }, { at = [2, 5, 0], block = "wooden shaft" }]
+callout = [{ at = [2, 5, 1], text = "windmill bearing" }]
+
+[[step]]
+text = "Build blades in front of it, joined through a hub. Blades in a row are drawn as one tapered blade."
+place = [
+    { at = [2, 5, 2], block = "windmill hub" },
+    { at = [2, 6, 2], to = [2, 7, 2], block = "windmill blade" },
+    { at = [2, 3, 2], to = [2, 4, 2], block = "windmill blade" },
+]
+callout = [{ at = [2, 5, 2], text = "hub" }, { at = [2, 7, 2], text = "blade" }]
+
+[[step]]
+text = "Right click the bearing: the rotor turns as one with the wind along its axle. Build it square to the wind."
+highlight = [[2, 5, 1]]
+
+[[step]]
+text = "Nothing under 3 m/s, full at 12, furled past 25. Higher up and on a hill the wind is stronger."
+highlight = [[2, 6, 2], [2, 7, 2], [2, 3, 2], [2, 4, 2]]
