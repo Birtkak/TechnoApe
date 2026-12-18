@@ -23,16 +23,19 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     let boiler = |id: u16| {
         crate::boiler::part(id) || crate::shaft::SHAFTS.of(id).is_some_and(|p| matches!(p.kind, crate::shaft::Kind::Engine { .. })) && crate::recipes::RECIPES.furnace(id).is_some()
     };
-    let pipe = crate::pipes::is_pipe(a) && (crate::pipes::is_cell(b) || named(b, "pump") || boiler(b));
+    let pump = |id: u16| crate::blocks::BLOCKS.get(id).is_some_and(|d| named(d.upright(), "pump") || named(d.upright(), "electric pump"));
+    let pipe = crate::pipes::is_pipe(a) && (crate::pipes::is_cell(b) || pump(b) || boiler(b));
     crate::shaft::linked(a, b, d) || fence || carpet || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
 }
 
 /// The quarter turns block `id`'s model is drawn by, `next` the block a grid step from it: its row's; a shaft's load (the
 /// crusher, whose shaft runs through it and which joins on its four sides) lies along the way it is joined, the grid's i
-/// where it is joined neither way or both.
+/// where it is joined neither way or both. A load that is half of a pair (the offshore pump's base, [draft]) with its other half there
+/// lies by its row's turn, in line with that half.
 pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
     let row = crate::blocks::BLOCKS.get(id).map_or(0, |d| d.turn);
-    if !crate::shaft::SHAFTS.of(id).is_some_and(|p| p.load()) {
+    let paired = crate::blocks::BLOCKS.get(id).and_then(|d| d.above).is_some_and(|a| next(IVec3::new(crate::edit::TURNS[row as usize][0], crate::edit::TURNS[row as usize][1], 0)) == a);
+    if paired || !crate::shaft::SHAFTS.of(id).is_some_and(|p| p.load()) {
         return row;
     }
     // (a shaft or a gearbox before another load beside it)
@@ -48,6 +51,24 @@ pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
 mod tests {
     use super::*;
     use crate::blocks::BLOCKS;
+
+    /// [draft] offshore pump: a pump's base with its intake is drawn by its own turn, in line with the intake, whichever side a shaft
+    /// joins it; one of an older save with no intake still lines up with the shaft. A pipe joins every pump's base, turned or electric.
+    #[test]
+    fn a_pump_is_drawn_by_its_turn_and_joins_pipes() {
+        let id = |n: &str| BLOCKS.id(n);
+        let side = crate::shaft::axis(id("wooden shaft 1")).unwrap();
+        for k in 0..4usize {
+            let pump = BLOCKS.placeable().find(|d| d.faces == Some(id("pump")) && d.turn as usize == k).unwrap().id;
+            let (intake, along) = (BLOCKS.get(pump).unwrap().above.unwrap(), IVec3::new(crate::edit::TURNS[k][0], crate::edit::TURNS[k][1], 0));
+            let drawn = turn(pump, |d| if d == along { intake } else if d == side || d == -side { id("wooden shaft 1") } else { 0 });
+            assert_eq!(drawn as usize, k, "pump {k}");
+            for p in [pump, id("electric pump")] {
+                assert!(linked(id("copper pipe"), p, side), "a pipe joins {}", BLOCKS.get(p).unwrap().name);
+            }
+        }
+        assert_eq!(turn(id("pump"), |d| if d == side { id("wooden shaft 1") } else { 0 }), 1, "an old pump along its shaft");
+    }
 
     /// A crusher turns its shaft in line with the one beside it, whichever side that is on; a shaft passing by its side
     /// and a block that is no shaft turn nothing, and a shaft keeps its own row's turn.

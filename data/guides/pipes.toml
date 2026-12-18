@@ -19,13 +19,13 @@ callout = [{ at = [1, 1, 1], text = "pump" }, { at = [1, 1, 2], text = "intake" 
 
 [[step]]
 text = "Connect a turning shaft; a portable boiler can drive the pump."
-place = [{ at = [2, 1, 1], block = "portable boiler" }]
-callout = [{ at = [2, 1, 1], text = "portable boiler" }]
+place = [{ at = [1, 1, 0], block = "portable boiler" }]
+callout = [{ at = [1, 1, 0], text = "portable boiler" }]
 
 [[step]]
 text = "The pump keeps a connected boiler filled. Supply only the first bucket."
-state = [{ at = [2, 1, 1], state = "working" }, { at = [1, 1, 1], state = "working" }]
-highlight = [[2, 1, 1]]
+state = [{ at = [1, 1, 0], state = "working" }, { at = [1, 1, 1], state = "working" }]
+highlight = [[1, 1, 0]]
 
 [[step]]
 text = "Connect copper pipes face-to-face. Water can rise about 9 blocks above the pump."

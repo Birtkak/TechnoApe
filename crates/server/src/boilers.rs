@@ -314,7 +314,7 @@ impl Server {
     }
 
     /// The cell of water the pump at `b` lifts from: the first water down the column under its intake (one cell on along its turn),
-    /// through nothing solid (its hose hangs to the lake's bed), at most `DEPTH` under it, so it follows a draining lake down layer after
+    /// through nothing solid but ice (its hose hangs to the lake's bed, `hose_through`), at most `DEPTH` under it, so it follows a draining lake down layer after
     /// layer ([draft] offshore pump). A one-cell pump of an older save (no intake beside it) from its own column or one beside it, through
     /// whatever is between, up to `LIFT` under it, as it did.
     pub(super) fn pump_water(&self, b: Block) -> Option<Block> {
@@ -323,10 +323,16 @@ impl Server {
         let World { bodies, edits, water, sky, time, .. } = &self.world;
         let g = engine::world::Solid::at(bodies, edits, sky, *time);
         if let Some(i) = engine::edit::partner(&self.world, b, self.world.block(b)) {
-            let hose = (1..=DEPTH).map(|z| Block { pos: i.pos - IVec3::Z * z, ..i }).take_while(|c| c.pos.z >= 0 && !BLOCKS.solid(self.world.block(*c)));
+            let hose = (1..=DEPTH).map(|z| Block { pos: i.pos - IVec3::Z * z, ..i }).take_while(|c| c.pos.z >= 0 && Self::hose_through(self.world.block(*c)));
             return hose.into_iter().find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER));
         }
         (0..=LIFT).flat_map(|z| cols.map(|p| Block { pos: p - IVec3::Z * z, ..b })).filter(|c| c.pos.z >= 0 && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER))
+    }
+
+    /// Whether an offshore pump's hose goes down through block `m`: anything not solid, and the ice a lake freezes into (water's
+    /// frozen block, `fluids::melt_of`), so a frozen lake still feeds it.
+    fn hose_through(m: u16) -> bool {
+        !BLOCKS.solid(m) || engine::fluids::melt_of(m).0 == engine::fluids::WATER
     }
 
     /// `units` of water put in the bucket of the boiler at `at` (`thirsty` found room there).

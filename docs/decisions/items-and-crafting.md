@@ -1614,13 +1614,18 @@ run dry when the lake it draws from drains a layer.
   The intake's cell must be free (air, no player) or nothing is placed; either half dug takes both and drops one pump. Not 0506's
   multiblock rows nor the chip fab's body (`cooling::fab_cells`): those are for shapes a player builds or a body of many cells; a pair
   already has placement, refusal, digging and drops. Nor a model wider than its cell: the cell over the water would stay free to build in.
-- **Its water** (`Server::pump_water`): the first water down the column under the intake, through nothing solid (its hose hangs to
-  the lake's bed), at most **24 blocks** under it (`DEPTH`); so as a lake drains it finds the next layer down. 24, three times the old
+- **Its water** (`Server::pump_water`): the first water down the column under the intake, through nothing solid but ice (its hose
+  hangs to the lake's bed; a lake frozen over still feeds it, the block water freezes into, `fluids::melt_of`), at most **24 blocks** under it (`DEPTH`); so as a lake drains it finds the next layer down. 24, three times the old
   8: a lake or a flooded pit is rarely deeper, and further would empty a lake from a hill.
 - **Deeper costs water, not shaft power** (taste default): full rate (a bucket in 30 s at full shaft speed) down to 8 blocks (`LIFT`),
   then 8 over the depth (a third at 24), the shaft's load the same: lifting water higher takes more work for the same flow (m g h).
 - **Old saves**: a pump of an older save is the base turned 0 with no intake beside it; it draws as before, from its own column or one
-  beside it up to 8 under it, through whatever is between.
+  beside it up to 8 under it, through whatever is between, and is drawn along the shaft joined to it as before. A `pump intake` set by
+  hand (`/place`, creative) in an old pump's +i cell becomes its intake, and digging the pump takes it with no drop; no placement
+  makes one there (a turn-0 intake's base is that very cell), so left as it is.
+- **Drawn by its turn**: a load that is half of a pair, its other half there, lies by its row's turn (`links::turn`), so base and
+  intake line up; a shaft still joins it on any side (a load's rule, kept for old pumps joined along j), its collars showing only
+  along its length. Pipes join every pump's base, turned or electric (`links::linked`).
 - The intake's model (`pump intake`, a draft of `tools/paint_machines.py`): a riveted casing arm out of the pump and a copper hose a
   metre down to a strainer, below its cell (a model may leave its block).
 - **The electric pump** (the developer, 2026-12-18; 1547, twins 1548 to 1550, its own `electric pump intake` 1551, twins 1552 to 1554,

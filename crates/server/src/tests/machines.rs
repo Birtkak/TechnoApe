@@ -1302,6 +1302,21 @@ fn an_offshore_pump_follows_the_water_down() {
     assert_eq!(seen, (3..=16).collect::<Vec<_>>(), "layer after layer, to the well's floor");
 }
 
+/// [draft] offshore pump: a lake frozen over still feeds it: its hose goes down through the ice to the water under it.
+#[test]
+fn an_offshore_pump_draws_under_the_ice() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let base = Block { pos: air.pos + glam::IVec3::new(0, 0, 2), ..air };
+    let pump = BLOCKS.id("pump");
+    let (intake, hid) = engine::edit::other_half(&s.world, base, pump).expect("an intake");
+    s.world.set_block(base, pump);
+    s.world.set_block(intake, hid);
+    well(&mut s, intake, 4, 8);
+    s.world.set_block(Block { pos: intake.pos - glam::IVec3::Z * 3, ..intake }, BLOCKS.id("ice"));
+    assert_eq!(s.pump_water(base).map(|w| intake.pos.z - w.pos.z), Some(4), "the water under the ice");
+}
+
 /// [draft] offshore pump: one turned on a water wheel's shaft lifts water from 10 under its intake into a pipe to a boiler, every unit
 /// counted (and a one-cell pump of an older save still does from under itself: `a_pump_fills_a_boiler_through_pipes`).
 #[test]
