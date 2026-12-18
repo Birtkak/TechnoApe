@@ -413,8 +413,8 @@ pub trait Ground {
     fn ground_water(&self) -> bool {
         false
     }
-    /// How many times faster ground water runs than the real rate (ADR 0190, the calendar's pace: it is rain-driven,
-    /// so it keeps the calendar's clock): the real year (`REAL_YEAR`) over the game's. Heat no longer uses it (ADR 0200).
+    /// How many times faster ground water runs between its cells than the real rate (ADR 0190, the calendar's pace: it
+    /// is rain-driven, so it keeps the calendar's clock; a well's own trade does not, ADR draft-ground-water-clear): the real year (`REAL_YEAR`) over the game's. Heat no longer uses it (ADR 0200).
     fn calendar(&self) -> f64 {
         1.0
     }
@@ -1381,11 +1381,14 @@ impl Liquids {
         }
     }
 
-    /// `dt` seconds of ground water (ADR 0190; the server's, once a second, at the calendar's pace, `Ground::calendar`):
+    /// `dt` seconds of ground water (ADR 0190; the server's, once a second):
     /// every stored gap of water alone whose floor lies under its column's table is a well in its map cell, and trades
-    /// with it by Peaceman's well index, Q = 2 pi K b / ln(0.198 dx / r_w) (head of the cell less the gap's), never
+    /// with it by Peaceman's well index, Q = 2 pi K b / ln(0.198 dx / r_w) (head of the cell less the gap's), b the
+    /// gap's wetted height in the aquifer, on the world's clock (ADR draft-ground-water-clear: a bucket outruns a
+    /// gallery's seep), never
     /// past the cell's head; whole units move, what is short of one waits in the cell. A touched cell draws from its
-    /// four neighbours by Darcy (K b, the harmonic mean of K and the mean thickness), each one untouched at its table's
+    /// four neighbours by Darcy (K b, the harmonic mean of K and the mean thickness; at the calendar's pace,
+    /// `Ground::calendar`), each one untouched at its table's
     /// rest; a touched cell back within 1/64 m of its rest with nothing owed is dropped, its last bit given to the rest.
     /// shortcut: the cell's head rises over the ground without seeping (water poured into a well runs off through the
     /// rim), only its four neighbours are drawn from (a pump's wider cone needs more), a layered gap takes no part.
@@ -1462,12 +1465,15 @@ impl Liquids {
                 if diff.abs() * (U as f64) < 1.0 {
                     continue;
                 }
-                let b = (aq.rest + lift - aq.base).max(0.0);
+                // the gap's own wetted height, not the aquifer's thickness: a gallery two blocks high is no well
+                // through 100 m of rock (ADR draft-ground-water-clear)
+                let b = (h.max(head).min(n.ceil as f64) - (n.floor as f64).max(aq.base)).max(0.0);
                 let wi = 2.0 * std::f64::consts::PI * aq.k * b / (0.198 * aq.dx / R_W).ln();
                 // never past the cell's head: an open gap rises a unit a unit, a full closed one K units of head a unit
                 let full = n.ceil != OPEN && n.fill() >= n.cap();
                 let most = ((diff.abs() * U as f64 / if full { K as f64 } else { 1.0 }) as i64) * SUB;
-                let mut q = ((wi * diff * dt * pace * um) as i64).clamp(-most, most);
+                // (on the world's clock: the calendar's pace is the cells' trade below, the rain's)
+                let mut q = ((wi * diff * dt * um) as i64).clamp(-most, most);
                 let owed = self.aquifer.get(&aq.cell).and_then(|x| x.owed.get(&(c, n.floor))).copied().unwrap_or(0);
                 if q > 0 {
                     // no more than the cell holds over the gap's floor
