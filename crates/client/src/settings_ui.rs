@@ -418,6 +418,10 @@ impl App {
     pub(crate) fn settings_head_click(&mut self) -> bool {
         let (lw, lh) = self.ui_size();
         let l = layout(lw, lh);
+        // a tab or Done clicked while typing keeps what was typed, as a click elsewhere does
+        if self.edit.is_some() && (l.tab_at(self.pointer).is_some() || inside(l.done, self.pointer)) {
+            self.submit();
+        }
         if let Some(t) = l.tab_at(self.pointer) {
             self.set_menu(Some(Menu::Page(t)));
             return true;

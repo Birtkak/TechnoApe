@@ -707,7 +707,7 @@ impl App {
             return;
         }
         // the settings screen's tabs and Done
-        if matches!(self.menu, Some(Menu::Page(_))) && self.edit.is_none() && self.settings_head_click() {
+        if matches!(self.menu, Some(Menu::Page(_))) && self.settings_head_click() {
             return;
         }
         // (the last drawn is on top: the map's Edit and Delete may lie over its other buttons)
@@ -974,7 +974,8 @@ impl App {
             (Some(Menu::Confirm), _) => self.undo_display(),
             (Some(Menu::Page(_)), k) => match self.page_row(k) {
                 Some(row) => self.change(row, back),
-                None => self.set_menu(Some(self.home())),
+                // (past the last row is nothing now: Done and Esc leave)
+                None => {}
             },
             _ => {}
         }
