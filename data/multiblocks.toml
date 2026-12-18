@@ -89,3 +89,19 @@ guide = [
 [multiblock.key]
 H = { placed = "cooling tower interface", formed = "cooling tower" }
 S = { placed = "tower slat", formed = "tower wall" }
+
+# The refinery column ([draft], oil): a still under five column sections, one block across and six high, its interface at the foot.
+# Powered at any section (a column tray carries power as a bus bar); crude buckets go in at its interface, the fractions come out there.
+[[multiblock]]
+name = "refinery column"
+heart = "H"
+layers = ["H", "C", "C", "C", "C", "C"]
+guide = [
+    "Put crude oil buckets in its interface: the still boils them at 350 C and the trays split the vapour by boiling range into naphtha, diesel and heavy residue.",
+    "Heavy residue put back in is boiled again at 400 C into lubricant and bitumen.",
+    "It draws 30 kW by wire into any of its sections. Short of power it stands warm and splits nothing.",
+]
+
+[multiblock.key]
+H = { placed = "refinery column interface", formed = "refinery column" }
+C = { placed = "column section", formed = "column tray" }

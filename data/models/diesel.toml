@@ -1,0 +1,29 @@
+# A draft diesel (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a steel can of diesel, a band of its colour); made by tools/paint_oil.py.
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 12.0]
+size = [14, 16, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.5, 6.0, 11.5]
+size = [15, 4, 1]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [11.0, 16.0, 14.0]
+size = [3, 3, 3]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [16.0, 16.0, 15.0]
+size = [6, 2, 2]
+uv = [88, 0]

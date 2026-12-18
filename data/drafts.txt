@@ -1258,3 +1258,25 @@ data/textures/tower wall.png
 data/textures/air filter.png
 data/models/chip fab body.toml
 data/models/chip fab body.png
+data/models/oil derrick.toml
+data/models/oil derrick.png
+data/models/column section.toml
+data/models/column section.png
+data/models/column tray.toml
+data/models/column tray.png
+data/models/refinery column interface.toml
+data/models/refinery column interface.png
+data/models/refinery column.toml
+data/models/refinery column.png
+data/models/bitumen.toml
+data/models/bitumen.png
+data/models/naphtha.toml
+data/models/naphtha.png
+data/models/diesel.toml
+data/models/diesel.png
+data/models/lubricant.toml
+data/models/lubricant.png
+data/models/heavy residue.toml
+data/models/heavy residue.png
+data/models/crude oil bucket.toml
+data/models/crude oil bucket.png

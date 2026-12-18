@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import paint_clutter as pc  # noqa: E402
 
 
-def bucket(name, fill, note, ramp="copper nugget", colours="copper"):
+def bucket(name, fill, note, ramp="copper nugget", colours="copper", liquid="water"):
     m = pc.Model(name)
     copper = pc.metal((name, "body"), None, ramp=ramp)
 
@@ -47,8 +47,8 @@ def bucket(name, fill, note, ramp="copper nugget", colours="copper"):
     # the water: a box in the mouth, as high as the bucket is full (none in the empty one)
     if fill > 0:
         h = max(1, int(round(10 * fill)))
-        water = pc.metal((name, "water"), None, ramp="water")
-        m.box((12, 2, 14), (8, h, 6), pc.topped(water, lambda face, x, y, w, hh: pc.R("water", 4.2 + 0.6 * ((x + y) % 3 == 0))))
+        water = pc.metal((name, "water"), None, ramp=liquid)
+        m.box((12, 2, 14), (8, h, 6), pc.topped(water, lambda face, x, y, w, hh: pc.R(liquid, 4.2 + 0.6 * ((x + y) % 3 == 0))))
         wet = len(m.boxes) - 1
     # the handle over the mouth
     for k, (at, size) in enumerate([((9, 14, 16.5), (1, 6, 1)), ((22, 14, 16.5), (1, 6, 1)), ((10, 19, 16.5), (12, 1, 1))]):

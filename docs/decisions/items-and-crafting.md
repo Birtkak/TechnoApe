@@ -2464,6 +2464,28 @@ Known limits: wetness comes from the live weather, so a replay can leak apart fr
 wind; the weather's hash shows it); worlds from before this entry find every cable a quarter lossier (old worlds may be dropped).
 Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
 
+### The oil derrick and the refinery column [draft, 2026-12-18]
+The developer's pick (2026-12-18). The `oil derrick` (block 1721; 15 kW by wire, `server::oil`) bores a cased well as the drill head
+does (`well casing`, 1.5 s a metre at full power, to 200 m) until the cell under it is oil-bearing limestone; then it pumps crude into
+its tank (16 buckets, kept with the works as the liquefiers' tanks, so no save change), U/30 units a second at full power while 256 or
+more oil cells lie within 16 m of the well's foot, that share of it with fewer (the field's pressure falling); each quarter bucket
+drained turns the nearest oil cell to limestone (the foot to casing): the blocks are the field's state. It draws only while it bores or
+pumps with room in its tank. An empty bucket used on it fills with a bucket of crude: the copper bucket's is a row, `crude oil bucket`
+(`full = ["oil", "bucket"]`, as the water bucket); its panel is a line of text (shortcut: said as a panel's message). Pipes carry water
+only (one kind a network, `engine::pipes`): crude goes by bucket. The `refinery column` is a multiblock (`data/multiblocks.toml`): its
+`refinery column interface` (1722) under five `column section`s (1730), one across and six high, formed into the `refinery column`
+(1726, a powered furnace to 450 C, 30 kW) and `column tray`s (1731, a wire of 600 mm2 as the smelter's walls, so power comes in at any
+section). Its works, round amounts (ADR 0490) on a light crude's cuts: `distil crude` (a crude oil bucket at 350 C, 30 s: a naphtha,
+a diesel, a heavy residue, the bucket back), `distil residue` (a heavy residue at 400 C: a lubricant, a bitumen). A work gives no more
+mass than it takes and a full bucket weighs its empty one (3 kg), so the cans weigh 1 kg, lubricant and bitumen 0.5. Uses: naphtha
+(200 MJ) and diesel (225 MJ, play amounts) are fuels, over three coal lumps; `plastic from naphtha` (chemical reactor, 850 C: a plastic);
+`copper cable in plastic` (3 cables, as rubber's: a grid recipe weighs what it takes); both chip works take a plastic (their packages); `turn ball bearings with lubricant`
+(6 from a steel ingot, charcoal's 4); `asphalt` (block 1732, `["GBG"]` gravel and bitumen, 3), walked on `phys::ROAD` (1.3) times as
+fast (shortcut: one block by name). Draft models: tools/paint_oil.py.
+Alternatives rejected: a pipe network of several liquids (a kind per network is a change to the pipes' water and steam, another's
+area); a derrick on a shaft (the late Electric age is by wire).
+Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

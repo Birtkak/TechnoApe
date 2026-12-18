@@ -613,7 +613,7 @@ impl Server {
         } else if near && c.vitals.dead.is_none() && window == Some("screen") {
             // an air liquefier filling an empty bucket in hand ([draft]), else a screen's panel (an instrument's own): told now, then once a
             // second while open
-            if self.fill_from_liquefier(i, at) {
+            if self.fill_from_liquefier(i, at) || self.fill_from_derrick(i, at) {
                 return;
             }
             let c = &mut self.clients[i];

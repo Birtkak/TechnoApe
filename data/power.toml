@@ -356,3 +356,22 @@ carries = 300000.0
 block = "air filter"
 kind = "use"
 watts = 300.0
+
+# Oil ([draft]): the oil derrick's drawworks and pump, 15 kW (taste default; a pumpjack's motor is 10 to 75 kW), drawn only while it bores
+# or pumps (`server::oil`); the refinery column's heaters, 30 kW, its heat the share of the way to its 450 C it gets. The column's sections
+# carry its power as the smelter's walls do, so a cable on any section reaches its still.
+[[machine]]
+block = "oil derrick"
+kind = "use"
+watts = 15000.0
+
+[[machine]]
+block = "refinery column"
+kind = "use"
+watts = 30000.0
+
+[[machine]]
+block = "column tray"
+kind = "wire"
+copper = 600.0
+carries = 300000.0

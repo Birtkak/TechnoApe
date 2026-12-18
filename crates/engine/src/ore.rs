@@ -83,6 +83,9 @@ struct RawKind {
     sample: Option<String>,
     pressure: Option<[f64; 2]>,
     heat: Option<[f64; 2]>,
+    seal: Option<String>,
+    #[serde(default)]
+    trap: f64,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +127,11 @@ pub struct Kind {
     /// only, its `count` is on that body's standard size (`bodies::columns` of the 4 km planet), and a ring from
     /// the spawn is the home's (row 0) alone.
     pub body: usize,
+    /// [draft] The rock a body rises under through its host (`seal`): placed, it rises until the rock over its top is no longer
+    /// its host, and that rock must be this (oil under shale).
+    pub seal: Option<u16>,
+    /// [draft] A body only where its column's fold (`fold`) stands at this share of its height or over: an anticline's crest; 0 any.
+    pub trap: f64,
 }
 
 impl Kind {
@@ -193,14 +201,18 @@ impl Minerals {
                 return Err(format!("kind '{}': a halo is for a body at a depth, one to three grades, halo_m over 0 and at most {HALO_MAX}", r.name));
             }
             let halo = r.halo.iter().map(|h| block(&r.name, h)).collect::<Result<Vec<u16>, String>>()?;
-            kinds.push(Kind { name: r.name.clone(), block: block(&r.name, &r.block)?, gives: r.gives.clone(), shape: r.shape, count: r.count, blocks: r.blocks, depth: r.depth, provinces, host, biomes, near: r.near, near_before_2: r.near_before_2, gravel, gossan: r.gossan, halo, halo_m: r.halo_m, sample: r.sample.clone(), pressure: r.pressure, heat: r.heat, body });
+            if r.seal.is_some() && host.is_none() || !(0.0..=1.0).contains(&r.trap) {
+                return Err(format!("kind '{}': a seal is over a host rock, a trap 0..1", r.name));
+            }
+            let seal = r.seal.as_ref().map(|h| block(&r.name, h)).transpose()?;
+            kinds.push(Kind { name: r.name.clone(), block: block(&r.name, &r.block)?, gives: r.gives.clone(), shape: r.shape, count: r.count, blocks: r.blocks, depth: r.depth, provinces, host, biomes, near: r.near, near_before_2: r.near_before_2, gravel, gossan: r.gossan, halo, halo_m: r.halo_m, sample: r.sample.clone(), pressure: r.pressure, heat: r.heat, body, seal, trap: r.trap });
         }
         if kinds.iter().map(|k| &k.name).collect::<std::collections::BTreeSet<_>>().len() != kinds.len() {
             return Err("two kinds share a name".into());
         }
         // the gossan after the crust's kinds, before the deep ones: its index (in every body of it) is as before
         let gossan = kinds.iter().position(|k| k.deep()).unwrap_or(kinds.len());
-        kinds.insert(gossan, Kind { name: "gossan".into(), block: BLOCKS.id("gossan"), gives: String::new(), shape: Shape::Blanket, count: 0, blocks: 1, depth: [0.5, 0.5], provinces: Vec::new(), host: None, biomes: Vec::new(), near: None, near_before_2: None, gravel: None, gossan: 0.0, halo: Vec::new(), halo_m: 0.0, sample: None, pressure: None, heat: None, body: 0 });
+        kinds.insert(gossan, Kind { name: "gossan".into(), block: BLOCKS.id("gossan"), gives: String::new(), shape: Shape::Blanket, count: 0, blocks: 1, depth: [0.5, 0.5], provinces: Vec::new(), host: None, biomes: Vec::new(), near: None, near_before_2: None, gravel: None, gossan: 0.0, halo: Vec::new(), halo_m: 0.0, sample: None, pressure: None, heat: None, body: 0, seal: None, trap: 0.0 });
         Ok(Minerals { kinds, gossan })
     }
 }
@@ -360,6 +372,13 @@ pub const FRAY: f64 = 0.15;
 const SEAM: f64 = 6.0;
 const SPAWN: f64 = 8.0;
 
+/// [draft] How high the fold stands in a column of `rock`: its layers' top over their unfolded datum, a share of its province's fold
+/// height (-1 in a trough to 1 on a crest; 0 without a fold).
+pub fn fold(b: &Body, rock: crate::rock::Rock) -> f64 {
+    let Some(p) = ROCKS.provinces.get(rock.province as usize).filter(|p| p.fold[0] > 0.0) else { return 0.0 };
+    (rock.top as f64 - (b.radius - SEA_DEPTH + ROCKS.datum as f64)) / p.fold[0] as f64
+}
+
 /// Every ore body of a baked planet, in a fixed order: kind by kind as the file lists them, each body's gravel
 /// and rusty ground after it. Counts are the file's on the 4 km planet, scaled by area (at least one).
 pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
@@ -386,12 +405,16 @@ pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
     let sea = if b.sea.is_some() { b.radius - SEA_DEPTH } else { f64::NEG_INFINITY };
     let fits = |out: &[OreBody], k: usize, face: usize, i: f64, j: f64, a: f64| -> Option<f64> {
         let kind = &MINERALS.kinds[k];
-        // (the spawn's keep-out is the home's: on another body nothing is placed for where a spawn is)
-        if i < SEAM + a || j < SEAM + a || i > n - SEAM - a || j > n - SEAM - a || (kind.body == 0 && face == sf && (i - si).hypot(j - sj) < SPAWN + a) {
+        // (the spawn's keep-out is the home's: on another body nothing is placed for where a spawn is; a sealed kind, oil, has none
+        // ([draft], the developer 2026-12-18: nothing is kept away from the spawn; the other kinds' keep-out is left as it was for now))
+        if i < SEAM + a || j < SEAM + a || i > n - SEAM - a || j > n - SEAM - a || (kind.body == 0 && kind.seal.is_none() && face == sf && (i - si).hypot(j - sj) < SPAWN + a) {
             return None;
         }
         let ground = b.ground_r(face, i, j);
-        if ground - sea < 2.0 || out.iter().any(|o| o.face as usize == face && (o.at.x - i).hypot(o.at.y - j) < o.a + a) {
+        // (a sealed kind lies deep under the shallow beds that follow the ground: those do not keep it away, so the copper a spawn
+        // draws near it never moves it)
+        let apart = |o: &OreBody| kind.seal.is_some() && MINERALS.kinds[o.kind as usize].shape.follows_ground();
+        if ground - sea < 2.0 || out.iter().any(|o| o.face as usize == face && (o.at.x - i).hypot(o.at.y - j) < o.a + a && !apart(o)) {
             return None;
         }
         let d = b.dir(face, i, j);
@@ -442,13 +465,30 @@ pub fn place(b: &Body, seed: u64) -> Vec<OreBody> {
             };
             let Some(ground) = fits(&out, k, face, i, j, a) else { continue };
             let depth = kind.depth[0] + rng.f() * (kind.depth[1] - kind.depth[0]);
-            let z = if kind.shape.follows_ground() { depth } else { b.layer_of(ground - depth) };
+            let mut z = if kind.shape.follows_ground() { depth } else { b.layer_of(ground - depth) };
             if let Some(host) = kind.host {
                 let rock = b.rock_at(face, i, j, b.dir(face, i, j));
                 // (the crust's kinds by the crust's layers alone, as before the mantle's rocks)
                 let here = if kind.deep() { b.rock(rock, b.layer_r(z) as f32, 0) } else { ROCKS.at(rock, b.layer_r(z) as f32, 0) };
                 if here != host {
                     continue;
+                }
+                // [draft] a sealed kind (oil) rises through its host until the rock over its top is not the host: that is its seal, on
+                // a fold's crest (an anticline), or it is no trap
+                if let Some(seal) = kind.seal {
+                    let at = |z: f64| ROCKS.at(rock, b.layer_r(z) as f32, 0);
+                    if fold(b, rock) < kind.trap {
+                        continue;
+                    }
+                    for _ in 0..200 {
+                        if at(z + h + 1.0) != host {
+                            break;
+                        }
+                        z += 1.0;
+                    }
+                    if at(z + h + 1.0) != seal {
+                        continue;
+                    }
                 }
             }
             // where the field at its middle lies in its window
@@ -824,6 +864,42 @@ mod tests {
         // the gossan's index is the crust's kinds' count, the deep kinds after it
         let m = &*MINERALS;
         assert!(m.kinds[..m.gossan].iter().all(|k| !k.deep() && k.body == 0) && m.kinds[m.gossan + 1..].iter().all(|k| k.deep() || k.body != 0) && m.kinds.iter().any(Kind::deep));
+    }
+
+    /// [draft] Oil lies in sedimentary traps: every oil field of a baked planet is in a basin, in its reservoir rock (limestone), risen
+    /// to right under its seal (shale) on the crest of a fold (an anticline); none is drawn to the spawn (no ring).
+    #[test]
+    fn oil_lies_only_in_sedimentary_traps_under_a_seal() {
+        let k = MINERALS.kinds.iter().position(|k| k.gives == "oil").expect("an oil kind");
+        let kind = &MINERALS.kinds[k];
+        assert!(kind.ring(255).is_none() && kind.seal.is_some() && kind.trap > 0.0, "{kind:?}");
+        let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
+        let b = &w.bodies[0];
+        let fields: Vec<&OreBody> = b.ores.iter().filter(|o| o.kind as usize == k).collect();
+        assert!(!fields.is_empty(), "some oil field");
+        for o in fields {
+            let rock = b.rock_at(o.face as usize, o.at.x, o.at.y, b.dir(o.face as usize, o.at.x, o.at.y));
+            let at = |z: f64| ROCKS.at(rock, b.layer_r(z) as f32, 0);
+            assert_eq!(NAMES[rock.province as usize], "basin", "{o:?}");
+            assert_eq!(at(o.at.z), kind.host.unwrap(), "in its reservoir: {o:?}");
+            assert_eq!(at(o.at.z + o.h + 1.0), kind.seal.unwrap(), "under its seal: {o:?}");
+            assert!(fold(b, rock) >= kind.trap, "on a crest: {o:?}");
+        }
+    }
+
+    /// [draft] Oil is placed by its rock alone (the developer, 2026-12-18: nothing is kept from the spawn): the spawn moved onto a
+    /// field's middle, the same fields lie where they lay.
+    #[test]
+    fn oil_does_not_move_with_the_spawn() {
+        let k = MINERALS.kinds.iter().position(|k| k.gives == "oil").unwrap() as u16;
+        let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
+        let seed = w.bodies[0].baked_seed().unwrap();
+        let oil = |o: &Vec<OreBody>| o.iter().filter(|o| o.kind == k).copied().collect::<Vec<_>>();
+        let was = oil(&w.bodies[0].ores);
+        let f = was[0];
+        let to = w.bodies[0].dir(f.face as usize, f.at.x, f.at.y);
+        w.body_mut(0).spawn = to;
+        assert_eq!(oil(&place(&w.bodies[0], seed)), was, "the oil with the spawn on a field");
     }
 
     /// The distance to an ellipsoid's surface is the nearest of its points, a sphere's and a thin vein's alike.

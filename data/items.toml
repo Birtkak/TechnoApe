@@ -63,6 +63,7 @@ machines = [
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter",
+    "oil derrick", "refinery column interface", "column section",
 ]
 
 [[item]]
@@ -1604,3 +1605,55 @@ name = "multimeter"
 stack = 1
 look = "copper"
 tip = ["Hold it and look at a wire or a machine", "Reads its watts, loss, leak and heat"]
+
+# Oil ([draft], the oil derrick and the refinery column). Crude in the copper bucket is a row of its own, as water is (what the column
+# takes); the column's fractions by boiling range, round play amounts (ADR 0490; a work gives no more than it takes, and a full bucket weighs its empty one, so a can of each weighs a
+# kilogram, lubricant and bitumen half): naphtha (the light end, about 30 to 180 C: petrol, and
+# the feed that is cracked into plastic), diesel (the middle, 180 to 350 C: kerosene and gas oil), the heavy residue, which boiled again
+# gives lubricating oil and bitumen, the tar a road is laid with. Tar lumps seep up over an oil field (data/minerals.toml).
+[[item]]
+name = "crude oil bucket"
+stack = 1
+look = "coal"
+full = ["oil", "bucket"]
+tip = ["yellow: Shift and right click pours it out", "A refinery column splits it"]
+
+[[item]]
+name = "naphtha"
+density = 740
+mass = 1.0
+stack = 16
+look = "amber glass"
+tip = ["The light end of crude: petrol", "A strong fuel; cracked into plastic"]
+
+[[item]]
+name = "diesel"
+density = 840
+mass = 1.0
+stack = 16
+look = "amber glass"
+tip = ["The middle of crude: kerosene and gas oil", "The strongest fuel for a boiler or a fire"]
+
+[[item]]
+name = "heavy residue"
+density = 980
+mass = 1.0
+stack = 16
+look = "coal"
+tip = ["What does not boil off crude", "Boiled again: lubricant and bitumen"]
+
+[[item]]
+name = "lubricant"
+density = 880
+mass = 0.5
+stack = 16
+look = "amber glass"
+tip = ["Heavy oil: cuts and cools on a lathe", "Half again the ball bearings from the steel"]
+
+[[item]]
+name = "bitumen"
+density = 1050
+mass = 0.5
+stack = 16
+look = "coal"
+tip = ["Tar: seeps up over an oil field", "Binds gravel into asphalt"]

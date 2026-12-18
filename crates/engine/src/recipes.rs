@@ -1351,4 +1351,35 @@ seconds=8
             assert!(watts(n) > 0.0 && RECIPES.furnace(block(n)).is_some_and(|f| f.driven), "{n}");
         }
     }
+    /// [draft] Oil's products have their uses: the refinery column splits a crude bucket into naphtha, diesel and heavy residue (the
+    /// bucket back) and the residue into lubricant and bitumen, both while heated by wire; naphtha and diesel burn stronger than coal;
+    /// naphtha cracks into plastic; plastic insulates cable (as rubber does) and packages chips; lubricant turns more ball bearings than charcoal; bitumen
+    /// binds asphalt.
+    #[test]
+    fn oils_products_have_their_uses() {
+        let block = |n: &str| crate::blocks::BLOCKS.id(n);
+        let work = |n: &str| RECIPES.works.iter().find(|w| w.name == n).unwrap_or_else(|| panic!("no work {n}"));
+        let outs = |w: &Work| w.outputs().collect::<Vec<_>>();
+        let crude = work("distil crude");
+        assert_eq!((crude.input, crude.leaves, crude.machine), ((id("crude oil bucket"), 1), Some(id("bucket")), Some(block("refinery column"))));
+        assert_eq!(outs(crude), [(id("naphtha"), 1), (id("diesel"), 1), (id("heavy residue"), 1)]);
+        let residue = work("distil residue");
+        assert_eq!((residue.input.0, residue.machine, outs(residue)), (id("heavy residue"), Some(block("refinery column")), vec![(id("lubricant"), 1), (id("bitumen"), 1)]));
+        let col = RECIPES.furnace(block("refinery column")).unwrap();
+        assert!(col.powered && col.top >= residue.heat && residue.heat > crude.heat, "{col:?}");
+        let coal = RECIPES.fuel(id("coal lump")).unwrap().energy;
+        for f in ["naphtha", "diesel"] {
+            assert!(RECIPES.fuel(id(f)).is_some_and(|f| f.energy > 3.0 * coal), "{f} burns strong");
+        }
+        let plastic = work("plastic from naphtha");
+        assert_eq!((plastic.input.0, plastic.out.0), (id("naphtha"), id("plastic")));
+        let takes = |r: &str, n: &str| RECIPES.named(r).unwrap().cells.iter().flatten().any(|c| c.contains(&id(n)));
+        assert!(takes("copper cable in plastic", "plastic") && RECIPES.named("copper cable in plastic").unwrap().out == (id("copper cable"), 3));
+        for chips in ["make chips", "make chips with aluminium"] {
+            assert!(work(chips).inputs().any(|i| i.0 == id("plastic")), "{chips} packages them in plastic");
+        }
+        let (lube, charcoal) = (work("turn ball bearings with lubricant"), work("turn ball bearings"));
+        assert!(lube.with == Some((id("lubricant"), 1)) && lube.out.1 > charcoal.out.1);
+        assert!(takes("asphalt", "bitumen") && RECIPES.named("asphalt").unwrap().out.0 == id("asphalt"));
+    }
 }

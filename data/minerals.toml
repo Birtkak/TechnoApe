@@ -16,6 +16,8 @@
 # `gossan`: rusty ground over each body, that many metres across (a sign of a deep body).
 # `halo`: the altered rock around a body at a depth (ADR 0095), its grades outermost first (blocks), the last
 #   next to the ore; `halo_m`: how far out it reaches, metres from the ore. Host rock with a look: no metal.
+# `seal` ([draft], oil): a body rises through its host until the rock over its top is no longer the host; that rock must be its seal.
+# `trap` ([draft]): a body only where its column's fold stands at this share of its height or over (an anticline's crest, 0..1).
 # `sample`: an item (data/items.toml) lying loose on the ground over each body, densest over its middle
 #   (ADR 0138; the density is `ore::SAMPLE_EVERY_M2`): for the bodies that show at the
 #   ground as no gravel, and copper gravel, whose nuggets lie on the stream's banks (bugs/2026-12-12_09-30-34). A sample holds no metal: the ledger never counts it.
@@ -189,6 +191,24 @@ host = "granite"
 halo = ["bleached rock", "iron-stained rock"]
 halo_m = 3.0
 sample = "pitchblende pebble"
+
+# Oil ([draft], the oil derrick): crude in the pores of a basin's limestone (a carbonate reservoir), which rose through it until the
+# shale over it sealed it in (`seal`), and gathered under the crest of a fold, an anticline (`trap`: the share of the fold's height
+# its middle must stand at). A lens 3 m thick under the seal; a few tar lumps seep up over each (`sample`). Real traps lie at 1 to
+# 4 km; here at the limestone's top, some 40 to 120 m down, as the landforms are exaggerated. Nothing draws it to the spawn.
+[[kind]]
+name = "oil field"
+block = "oil-bearing limestone"
+gives = "oil"
+shape = "layer"
+count = 12
+blocks = 8000
+depth = [40.0, 150.0]
+provinces = ["basin"]
+host = "limestone"
+seal = "shale"
+trap = 0.3
+sample = "bitumen"
 
 # The kinds that form by pressure and heat (ADR 0158) come last. `pressure` [min, max] MPa
 # and `heat` [min, max] C: a body only where `Body::pressure` and `Body::heat` at its middle lie in both; it may

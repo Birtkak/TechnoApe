@@ -48,6 +48,7 @@ mod pipes;
 mod carts;
 mod drills;
 mod instruments;
+mod oil;
 mod cooling;
 mod lifts;
 mod balloons;
@@ -677,6 +678,8 @@ pub struct Server {
     /// The weather stations, drill heads, well heads and air liquefiers ([draft], `instruments`): the rock's heat the wells took and the
     /// liquefiers' tanks kept beside the save as `<save>.works`.
     ins: instruments::Instruments,
+    /// The oil derricks' fields ([draft], `oil`): found again from the blocks, not saved.
+    oil: oil::Derricks,
     /// The machines' casings' heat, the vacuum pumps' pressure, the cooling towers and the chip fabs' air ([draft], `cooling`).
     cool: cooling::Cooling,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
