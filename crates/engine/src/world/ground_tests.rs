@@ -653,7 +653,7 @@ fn melted_ground_glows_and_cools_to_rock() {
     assert_eq!(w.bodies[0].melts().len(), 1, "a whole melt takes the sheets with it");
     let hot = tops(&w);
     // (an ore body's outcrop stands out of it)
-    let odd: std::collections::BTreeSet<&str> = hot.iter().zip(&was).filter(|(m, was)| ![magma, glowing, rock].contains(m) && m != was).map(|(m, _)| m).map(|m| BLOCKS.get(*m).map_or("air", |d| d.name.as_str())).collect();
+    let odd: std::collections::BTreeSet<&str> = hot.iter().zip(&was).filter(|(m, was)| ![magma, glowing, rock].contains(m) && m != was && !crate::survey::is_ore(**m)).map(|(m, _)| m).map(|m| BLOCKS.get(*m).map_or("air", |d| d.name.as_str())).collect();
     assert!(odd.is_empty(), "only melt and its crust on top: {odd:?}");
     assert!(hot.contains(&magma));
     for k in 0..400 {
