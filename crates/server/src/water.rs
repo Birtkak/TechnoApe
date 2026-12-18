@@ -415,7 +415,7 @@ impl Server {
                 if !boilers.is_empty() {
                     self.pipe_net();
                     // (the first with room: a wall may be two boilers', ADR 0477)
-                    let found = boilers.iter().map(|heart| engine::boiler::inlets(&self.world, *heart)).find(|inlets| inlets.iter().map(|b| {
+                    let found = boilers.iter().map(|heart| engine::boiler::inlets(&self.world, *heart)).filter(|inlets| inlets.iter().all(|b| self.pipes.net.takes(*b, engine::fluids::WATER))).find(|inlets| inlets.iter().map(|b| {
                         (self.pipes.net.full(*b).unwrap_or(0) - self.pipes.net.units(*b).unwrap_or(0)).max(0)
                     }).sum::<i64>() >= units);
                     if let Some(inlets) = found {

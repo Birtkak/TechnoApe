@@ -395,7 +395,8 @@ impl Server {
         for (b, m) in cells {
             let (Some(units), Some(t), Some(h)) = (self.pipes.net.units(b), self.pipes.net.temp(b), self.pipes.net.heat(b)) else { continue };
             let air = self.air_c(b);
-            if is_tower(m) {
+            // (a tower boils off water only)
+            if is_tower(m) && self.pipes.net.water(b) == Some(units) {
                 let (boil, shed) = co::tower(units as f64, t as f64, air, dt);
                 self.cool.shed += shed;
                 let n = co::whole(self.cool.rest.entry(key(b)).or_default(), shed / co::WATER_J_K);

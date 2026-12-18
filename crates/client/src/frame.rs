@@ -849,7 +849,7 @@ impl App {
                     let valve = engine::blocks::BLOCKS.id("safety valve");
                     let near = |b: Block| engine::pipes::FACES.map(|d| Block { pos: b.pos + d, ..b });
                     let mut valves = Vec::new();
-                    for (b, fill, bar, steam, temp, flow) in v {
+                    for (b, fill, bar, steam, temp, flow, kind) in v {
                         // a cooling tower steams while its water is warm ([draft]: the server cools it by boiling some off)
                         if BLOCKS.get(self.world.block(b)).and_then(|d| BLOCKS.get(d.upright())).is_some_and(|d| d.name == "cooling tower") {
                             self.models.set_state(b, (fill > 0 && temp >= 30).then_some("working"));
@@ -857,7 +857,7 @@ impl App {
                         if (fill, bar, steam) == (0, 0, 0) {
                             self.world.told_pipes.remove(&b);
                         } else {
-                            self.world.told_pipes.insert(b, (fill, bar, steam, temp, flow));
+                            self.world.told_pipes.insert(b, (fill, bar, steam, temp, flow, kind));
                         }
                         valves.extend(near(b).into_iter().filter(|n| self.world.block(*n) == valve));
                     }

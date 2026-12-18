@@ -300,7 +300,14 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     // (a body without a GPU slot, fx.rs `slot_word`, is not drawn)
     if (o.body == NO_BODY) { o.clip = vec4f(0.0, 0.0, -1.0, 1.0); }
     // hurt: its red flash over its colours, bits 8-15 of `_b` (models.rs `flash`, ADR 0349)
-    let c = unpack4x8unorm(q.z);
+    var c = unpack4x8unorm(q.z);
+    // a clear pipe's liquid other than water ([draft]): its colour, 3-3-2 bits in bits 24-31 of `_b` (models.rs `tint_of`), shaded as
+    // the water's painting is (by its brightest channel)
+    let tint = m._b >> 24u;
+    if (tint != 0u) {
+        let t = vec3f(f32((tint >> 5u) & 7u) / 7.0, f32((tint >> 2u) & 7u) / 7.0, f32(tint & 3u) / 3.0);
+        c = vec4f(t * max(c.r, max(c.g, c.b)), c.a);
+    }
     o.b = pack4x8unorm(vec4f(mix(c.rgb, vec3f(0.9, 0.06, 0.04), f32((m._b >> 8u) & 255u) / 255.0 * 0.6), c.a));
     // in hand (models.rs): the body it passes through, plus one (ADR 0119); the top bit, the first person's view model
     o.a = m._a | (m._b & 1u) << 31u;

@@ -162,7 +162,7 @@ impl Server {
             let hot = self.furnaces.get(&k).is_some_and(|f| f.burning() && f.heat >= 100.0);
             // (hot feed boils more: its inlets' water's temperature, ADR 0445)
             let inlets = boiler::inlets(&self.world, b);
-            let (w, h) = inlets.iter().fold((0, 0), |(w, h), c| (w + self.pipes.net.units(*c).unwrap_or(0), h + self.pipes.net.heat(*c).unwrap_or(0)));
+            let (w, h) = inlets.iter().fold((0, 0), |(w, h), c| (w + self.pipes.net.water(*c).unwrap_or(0), h + self.pipes.net.heat(*c).unwrap_or(0)));
             let feed = if w > 0 { h.div_euclid(w) } else { engine::pipes::COLD };
             let could = RECIPES.furnace(m).filter(|_| hot).map_or(0, |d| boiler::boils_fed((d.hrr * super::pipes::BOILS as f64 / 300_000.0) as i64, feed));
             fires.push((k, inlets, could));
@@ -172,7 +172,7 @@ impl Server {
             for &c in inlets {
                 // (those still to boil this second that drink from it too are left theirs)
                 let others = fires[i + 1..].iter().filter(|f| f.2 > 0 && f.1.contains(&c)).count() as i64;
-                let take = (self.pipes.net.units(c).unwrap_or(0) / (1 + others)).clamp(0, could - n);
+                let take = (self.pipes.net.water(c).unwrap_or(0) / (1 + others)).clamp(0, could - n);
                 self.pipes.net.add(c, -take);
                 n += take;
             }

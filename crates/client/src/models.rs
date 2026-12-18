@@ -188,6 +188,20 @@ pub struct Seen {
     pub moved: f32,
     /// How fast it moves now, m/s.
     pub speed: f32,
+    /// Its liquid's colour over the water's painting, `tint_of` (0: water's own).
+    pub tint: u32,
+}
+
+/// A clear pipe's liquid's colour as its water part is drawn in ([draft], any liquid in the pipes): 0 for water (its own painting),
+/// else the row's colour packed 3-3-2 bits over an 8-bit word (`vs_model`'s bits 24-31 of `_b`), never 0.
+fn tint_of(kind: u8) -> u32 {
+    if kind == engine::fluids::WATER {
+        return 0;
+    }
+    let fluids = engine::fluids::FLUIDS.now();
+    let Some(f) = fluids.rows.get(kind as usize) else { return 0 };
+    let q = |c: f32, n: u32| (c.clamp(0.0, 1.0) * n as f32).round() as u32;
+    (q(f.colour[0], 7) << 5 | q(f.colour[1], 7) << 2 | q(f.colour[2], 3)).max(1)
 }
 
 /// Where the bore lies across its pipe, the side of it, and how long its painting is before it comes round, pixels.
@@ -2198,7 +2212,7 @@ impl Models {
                     joined.insert((m, inst[m].len()), on);
                     if engine::pipes::is_clear(*id) {
                         // what the server last told of it (once a second): the level eases there, the water moves on at its speed
-                        let (fill, _, steam, _, flow) = world.told_pipes.get(b).copied().unwrap_or_default();
+                        let (fill, _, steam, _, flow, kind) = world.told_pipes.get(b).copied().unwrap_or_default();
                         // (the grid's j is the model's x and its i the z; `RUNS`' order)
                         let v = [flow[1], flow[0], flow[2]].map(|v| v as f32 / 16.0);
                         let want = fill as f32 / 100.0;
@@ -2207,7 +2221,7 @@ impl Models {
                         let axis = RUNS.iter().position(|r| *r == on).unwrap_or_else(|| (0..3).fold(s.axis, |a, k| if v[k].abs() > v[a].abs() + 0.15 { k } else { a }));
                         s.level += (want - s.level) * (dt as f32 * 3.0).min(1.0);
                         s.speed += (v[axis] - s.speed) * (dt as f32 * 3.0).min(1.0);
-                        (s.axis, s.steam) = (axis, steam > 0);
+                        (s.axis, s.steam, s.tint) = (axis, steam > 0, tint_of(kind));
                         s.moved = (s.moved + s.speed * 32.0 * dt as f32).rem_euclid(BORE[2]);
                         bores.insert((m, inst[m].len()), *s);
                     }
@@ -2637,7 +2651,9 @@ impl Models {
                     let mine = [held, held_off].contains(&Some((m, k)));
                     let hand = if mine { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
                     // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash, 16-23 its cracks; vs_model)
-                    let look = mine as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16;
+                    // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
+                    let tint = bores.get(&(m, k)).filter(|_| l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER)).map_or(0, |s| s.tint);
+                    let look = mine as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
                     self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {

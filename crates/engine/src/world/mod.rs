@@ -959,8 +959,8 @@ pub struct World {
     /// On the client, each warm furnace's heat as the server told it, C (`net::ToClient::Heats`): a boiler's is its pressure.
     pub told_heat: FxMap<Block, u16>,
     /// Each copper pipe's fill, percent, pressure and steam pressure (ADR 0425), hundredths of a bar, as the server told it (`ToClient::Pipes`,
-    /// ADR 0418); an empty one is not kept.
-    pub told_pipes: FxMap<Block, (u8, u16, u16, i16, [i8; 3])>,
+    /// ADR 0418), with its water's heat, what moves through it and its liquid ([draft]); an empty one is not kept.
+    pub told_pipes: FxMap<Block, (u8, u16, u16, i16, [i8; 3], u8)>,
     /// Each steel boiler's water and demand, percent of its full power, by its heart, as the server told it (`ToClient::Boilers`, ADR
     /// 0430); one at full power is not kept.
     pub told_boilers: FxMap<Block, (u8, u8)>,

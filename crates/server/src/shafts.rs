@@ -305,7 +305,7 @@ impl Server {
             // (a steel boiler's out of the first of its inlets that holds the whole take; none, no fill, ADR 0430)
             if engine::boiler::formed(self.world.block(unkey(*k))) {
                 let take = (engine::liquid::U as f64 * 0.1 * share) as i64;
-                let Some(i) = engine::boiler::inlets(&self.world, unkey(*k)).into_iter().find(|i| self.pipes.net.units(*i).unwrap_or(0) >= take) else { continue };
+                let Some(i) = engine::boiler::inlets(&self.world, unkey(*k)).into_iter().find(|i| self.pipes.net.water(*i).unwrap_or(0) >= take) else { continue };
                 self.pipes.net.add(i, -take);
                 self.removed += take;
                 c.inv_dirty |= items::use_steam(&mut c.slots, -share);
