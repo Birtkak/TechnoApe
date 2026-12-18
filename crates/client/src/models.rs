@@ -3387,7 +3387,7 @@ mod tests {
         // (model axis of `RUNS`' order)
         for (axis, along) in [(0, 0), (1, 2), (2, 1)] {
             for moved in [0.0, 0.7, 7.9, 23.5] {
-                let seen = Seen { level: 0.5, steam: true, axis, moved, speed: 0.0 };
+                let seen = Seen { level: 0.5, steam: true, axis, moved, speed: 0.0, tint: 0 };
                 let spans = |part: &str| -> Vec<[Vec3; 2]> {
                     bore(&m, RUNS[axis], seen).into_iter().filter(|(k, w)| boxes[*k].0 == part && boxes[*k].1.size[0] > 0 && w.x_axis != glam::Vec4::ZERO).map(|(k, w)| {
                         let b = boxes[k].1;

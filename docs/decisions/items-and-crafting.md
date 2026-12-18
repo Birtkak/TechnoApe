@@ -2654,7 +2654,7 @@ The developer's call (2026-12-18): "Make it so any liquid can go through pipes."
   boilers, wells and cooling towers are water's alone.
 - Save: the liquid of each cell of a line other than water, `(Block, u8)` by cell, in a tail of its own after the pole lines, flagged
   by bit 18 of the tails' flags word; a save without it loads its pipes as water (VERSION unchanged). Wire: `ToClient::Pipes` carries
-  each cell's liquid kind, protocol 0x7A_0023. The clear pipe draws a liquid other than water in its row's colour (3-3-2 bits in
+  each cell's liquid kind, protocol 0x7A_0024. The clear pipe draws a liquid other than water in its row's colour (3-3-2 bits in
   `vs_model`'s piece word), and the look-at panel names it.
 Alternatives rejected: a pipe that softens and bursts under a hot liquid (more code, no play gained over a refusal); mixing in one line.
 Open: cold limits (carbon steel brittle under about -30 C) and a liquid's own freeze or boil in a pipe; a tap block.

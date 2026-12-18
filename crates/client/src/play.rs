@@ -2609,14 +2609,7 @@ impl App {
         })
     }
 
-    /// The name of liquid `kind` as the look-at panel writes it: its row's, its first letter upper case (`Water`, `Oil`).
-pub(crate) fn liquid_name(kind: u8) -> String {
-    let fluids = engine::fluids::FLUIDS.now();
-    let name = fluids.rows.get(kind as usize).map_or("Water", |f| f.name.as_str());
-    name[..1].to_uppercase() + &name[1..]
-}
-
-/// A bucket in the hotbar slot in hand (ADR 0217): Some(true) an empty one, Some(false) a full one.
+    /// A bucket in the hotbar slot in hand (ADR 0217): Some(true) an empty one, Some(false) a full one.
     pub(crate) fn bucket_in_hand(&self) -> Option<bool> {
         let st = self.inv.get(self.slot).copied().flatten()?;
         let d = engine::items::ITEMS.get(st.item)?;
@@ -3939,6 +3932,13 @@ fn data_names() -> (Vec<String>, Vec<String>) {
 /// the file with the real reader).
 fn creature_names(text: &str) -> Vec<String> {
     text.lines().filter_map(|l| l.trim().strip_prefix("name")?.trim_start().strip_prefix('=')?.trim().strip_prefix('"')?.split('"').next().map(str::to_string)).collect()
+}
+
+/// The name of liquid `kind` as the look-at panel writes it: its row's, its first letter upper case (`Water`, `Oil`).
+pub(crate) fn liquid_name(kind: u8) -> String {
+    let fluids = engine::fluids::FLUIDS.now();
+    let name = fluids.rows.get(kind as usize).map_or("Water", |f| f.name.as_str());
+    name[..1].to_uppercase() + &name[1..]
 }
 
 #[cfg(test)]

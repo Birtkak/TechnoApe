@@ -592,7 +592,8 @@ impl Pipes {
         let &k = self.at.get(&b)?;
         let (full, h) = if self.tank[k] { (TANK, U) } else { (FULL, BORE_H) };
         let f = top - b.pos.z as i64 * U;
-        let w = if f <= h { f * full / h } else { full + (f - h) * full / (K * U) };
+        // (saturating: a pour with no head to it passes a top near i64::MAX)
+        let w = if f <= h { f * full / h } else { full.saturating_add((f - h).saturating_mul(full) / (K * U)) };
         Some((w - self.water[k]).max(0))
     }
 
@@ -1370,7 +1371,8 @@ mod tests {
             o.step();
         });
         let (pw, po) = (w.pressure(col[0]).unwrap(), o.pressure(col[0]).unwrap());
-        assert!(pw > 0 && (po * 1000 / pw - 850).abs() <= 10, "water {pw}, oil {po}");
+        // (pressure is whole hundredths of a bar: a short column rounds to within one)
+        assert!(pw > 0 && (po - pw * 850 / 1000).abs() <= 1, "water {pw}, oil {po}");
     }
 
     /// [draft] The hottest liquid a cell takes: copper well under lava's 1150 C, steel more than copper.

@@ -445,6 +445,10 @@ impl Server {
         if !inside || self.clients[i].vitals.dead.is_some() || self.world.block_centre(at).distance(feet) > REACH || BLOCKS.solid(self.world.block(at)) {
             return false;
         }
+        // a pipe or tank on a face of the cell: the bucket pours into its line or scoops from it ([draft], any liquid in the pipes)
+        if let Some(done) = self.bucket_pipe(i, at, fill) {
+            return done;
+        }
         let col = World::col(at);
         // how far a pour falls to the first solid block under it: it lands after the fall's real time (`land_pours`)
         // (to the first fluid too: a pour at a pool's top lands at once, and is refused at once when it does not fit)
