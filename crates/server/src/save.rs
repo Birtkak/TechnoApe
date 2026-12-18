@@ -45,7 +45,9 @@ use std::path::Path;
 /// amended: `dev_heat`, after `gen`); a 24 or older reads with none.
 /// 27 lies on disk as a 26 does: it says that a frozen sea's water is under its ice; a 26 or older has the water that
 /// lies on its sea ice taken back on loading (`Liquids::clear_sheets`).
-pub const VERSION: u32 = 27;
+/// 28 writes the flags of the tails after the rigid bodies (the `_BIT`s below) in a word of their own before the bodies;
+/// a 27 or older set them in the bodies' `next` (bits 21 to 31), which limited the ids (the review, 2026-12-18).
+pub const VERSION: u32 = 28;
 /// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0341).
 const LOOSE_BIT: u32 = 1 << 31;
 /// `next`'s bit that says the scars follow the bodies (ADR 0351).
@@ -153,7 +155,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     #[serde(skip)]
     pub land: Option<engine::hydro::State>,
     /// The scars on the bodies' land (ADR 0351): after the rigid bodies and their loose stacks, flagged by
-    /// `SCARS_BIT` in their `next`, so a save without them reads as it was.
+    /// `SCARS_BIT`, so a save without them reads as it was.
     #[serde(skip)]
     pub scars: Vec<(u16, engine::world::Scar)>,
     /// The carts on the rails (ADR 0402), after the scars, flagged by `CARTS_BIT`.
@@ -534,51 +536,51 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             b.extend(postcard::to_allocvec(&self.looks).expect("the looks serialise"));
         }
         if rigid {
-            // the loose stacks (ADR 0341) right after the bodies, when there are any: the top bit of `next` says so
-            // (an id never reaches it), so a save written before them reads as it was
+            // the loose stacks (ADR 0341) right after the bodies, when there are any: the top flag says so, so a save
+            // written before them reads as it was
             // (with which sleeping bodies fell asleep in a liquid, `Bodies::wet`)
             // (and the contacts' warm starts and deep pairs, so loaded bodies go on as the running ones do)
             let more = (self.rigid.loose(), self.rigid.wet(), self.rigid.contacts());
-            let mut bodies = self.rigid.clone();
-            assert!(bodies.next < SPANS_BIT, "rigid body ids reached 2^20: they would collide with the save's tail flags in `next`");
+            // (28 on: the tails' flags in a word of their own before the bodies, so no body id is ever limited by them)
+            let mut flags = 0u32;
             let flag = !more.0.is_empty() || !more.1.is_empty() || !more.2 .0.is_empty() || !more.2 .1.is_empty();
             if flag {
-                bodies.next |= LOOSE_BIT;
+                flags |= LOOSE_BIT;
             }
             if !self.scars.is_empty() {
-                bodies.next |= SCARS_BIT;
+                flags |= SCARS_BIT;
             }
             if !self.carts.is_empty() {
-                bodies.next |= CARTS_BIT;
+                flags |= CARTS_BIT;
             }
             if !self.melts.is_empty() {
-                bodies.next |= MELTS_BIT;
+                flags |= MELTS_BIT;
             }
             if !self.pipes.is_empty() {
-                bodies.next |= PIPES_BIT;
+                flags |= PIPES_BIT;
             }
             if steam {
-                bodies.next |= STEAM_BIT;
+                flags |= STEAM_BIT;
             }
             if !self.charge.is_empty() {
-                bodies.next |= CHARGE_BIT;
+                flags |= CHARGE_BIT;
             }
             if !self.cable_heat.is_empty() {
-                bodies.next |= CABLE_HEAT_BIT;
+                flags |= CABLE_HEAT_BIT;
             }
             if !self.pipe_heat.is_empty() {
-                bodies.next |= PIPE_HEAT_BIT;
+                flags |= PIPE_HEAT_BIT;
             }
             if self.works != Works::default() {
-                bodies.next |= WORKS_BIT;
+                flags |= WORKS_BIT;
             }
             if !self.balloons.is_empty() {
-                bodies.next |= BALLOONS_BIT;
+                flags |= BALLOONS_BIT;
             }
             if !self.spans.is_empty() {
-                bodies.next |= SPANS_BIT;
+                flags |= SPANS_BIT;
             }
-            b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
+            b.extend(postcard::to_allocvec(&(flags, &self.rigid)).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
             }
@@ -643,7 +645,7 @@ impl Save {
         // (a 24 or older has no dev heat: its tails follow as they do a 25's)
         let now = postcard::take_from_bytes::<Save>(b)
             .ok()
-            .filter(|s| s.0.version == VERSION || s.0.version == 26)
+            .filter(|s| (26..=VERSION).contains(&s.0.version))
             .or_else(|| {
                 postcard::take_from_bytes::<Save<[u8; 2]>>(b).ok().filter(|s| s.0.version == 25).map(|(s, rest)| {
                     let h = s.dev_heat.clone();
@@ -695,12 +697,11 @@ impl Save {
                                                                                                                             s.looks = l;
                                                                                                                             // the rigid bodies (ADR 0226): unread, the world loads without them
                                                                                                                             if !rigid.is_empty() {
-                                                                                                                                match postcard::take_from_bytes(rigid) {
-                                                                                                                                    Ok((r, land)) => {
+                                                                                                                                match rigid_tail(s.version, rigid) {
+                                                                                                                                    Ok(((flags, r), land)) => {
                                                                                                                                         s.rigid = r;
-                                                                                                                                        // the loose stacks (ADR 0341), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & LOOSE_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !LOOSE_BIT;
+                                                                                                                                        // the loose stacks (ADR 0341), flagged
+                                                                                                                                        let land = if flags & LOOSE_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<(Vec<(u32, engine::rigid::Loose)>, Vec<u32>, engine::rigid::Contacts)>(land) {
                                                                                                                                                 Ok(((l, wet, contacts), land)) => {
                                                                                                                                                     s.rigid.set_loose(&l);
@@ -717,9 +718,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the scars (ADR 0351), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & SCARS_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !SCARS_BIT;
+                                                                                                                                        // the scars (ADR 0351), flagged
+                                                                                                                                        let land = if flags & SCARS_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(u16, engine::world::Scar)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.scars = v;
@@ -733,9 +733,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the carts (ADR 0402), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & CARTS_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !CARTS_BIT;
+                                                                                                                                        // the carts (ADR 0402), flagged
+                                                                                                                                        let land = if flags & CARTS_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<engine::rail::Cart>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.carts = v;
@@ -749,9 +748,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the ground impacts melted, flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & MELTS_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !MELTS_BIT;
+                                                                                                                                        // the ground impacts melted, flagged
+                                                                                                                                        let land = if flags & MELTS_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(u16, engine::world::Melt)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.melts = v;
@@ -765,9 +763,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the pipes' water (ADR 0418), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & PIPES_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !PIPES_BIT;
+                                                                                                                                        // the pipes' water (ADR 0418), flagged
+                                                                                                                                        let land = if flags & PIPES_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.pipes = v;
@@ -781,9 +778,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the pipes' steam (ADR 0425), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & STEAM_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !STEAM_BIT;
+                                                                                                                                        // the pipes' steam (ADR 0425), flagged
+                                                                                                                                        let land = if flags & STEAM_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<(Vec<(Block, i64)>, i64)>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.steam = v;
@@ -797,9 +793,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the stores' charge (ADR 0438), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & CHARGE_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !CHARGE_BIT;
+                                                                                                                                        // the stores' charge (ADR 0438), flagged
+                                                                                                                                        let land = if flags & CHARGE_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, f64)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.charge = v;
@@ -813,9 +808,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the cables' heat (ADR 0441), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & CABLE_HEAT_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !CABLE_HEAT_BIT;
+                                                                                                                                        // the cables' heat (ADR 0441), flagged
+                                                                                                                                        let land = if flags & CABLE_HEAT_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, f64)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.cable_heat = v;
@@ -829,9 +823,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the heat of the pipes' water (ADR 0445), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & PIPE_HEAT_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !PIPE_HEAT_BIT;
+                                                                                                                                        // the heat of the pipes' water (ADR 0445), flagged
+                                                                                                                                        let land = if flags & PIPE_HEAT_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.pipe_heat = v;
@@ -845,9 +838,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the works ([draft]: the rock the wells cooled, the liquefiers' tanks), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & WORKS_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !WORKS_BIT;
+                                                                                                                                        // the works ([draft]: the rock the wells cooled, the liquefiers' tanks), flagged
+                                                                                                                                        let land = if flags & WORKS_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Works>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.works = v;
@@ -861,9 +853,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the balloons in flight ([draft]), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & BALLOONS_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !BALLOONS_BIT;
+                                                                                                                                        // the balloons in flight ([draft]), flagged
+                                                                                                                                        let land = if flags & BALLOONS_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(u32, engine::balloon::Flight, bool)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.balloons = v;
@@ -877,9 +868,8 @@ impl Save {
                                                                                                                                         } else {
                                                                                                                                             land
                                                                                                                                         };
-                                                                                                                                        // the pole lines strung by hand ([draft]), flagged in `next`
-                                                                                                                                        let land = if s.rigid.next & SPANS_BIT != 0 {
-                                                                                                                                            s.rigid.next &= !SPANS_BIT;
+                                                                                                                                        // the pole lines strung by hand ([draft]), flagged
+                                                                                                                                        let land = if flags & SPANS_BIT != 0 {
                                                                                                                                             match postcard::take_from_bytes::<Vec<(Block, Block)>>(land) {
                                                                                                                                                 Ok((v, land)) => {
                                                                                                                                                     s.spans = v;
@@ -1080,6 +1070,18 @@ impl Save {
     }
 }
 
+/// A save's rigid bodies and the flags of the tails after them: a 28 on writes the flags before the bodies, an older
+/// one in the top bits (21 to 31) of their `next`, its ids kept below 2^21 then.
+fn rigid_tail(version: u32, b: &[u8]) -> postcard::Result<((u32, engine::rigid::Bodies), &[u8])> {
+    if version >= 28 {
+        return postcard::take_from_bytes(b);
+    }
+    let (mut r, rest) = postcard::take_from_bytes::<engine::rigid::Bodies>(b)?;
+    let flags = r.next & (!0 << 21);
+    r.next &= !flags;
+    Ok(((flags, r), rest))
+}
+
 /// A region save's header starts with these bytes; a single-file save (every version before) starts with its version.
 const MAGIC: &[u8; 8] = b"TApeRgn1";
 /// Chunks per region edge (a region is 128 m on a side).
@@ -1245,9 +1247,35 @@ mod tests {
         let b = Block { body: 0, face: 4, pos: IVec3::new(255, 7, 90) };
         let dev_heat = (vec![(b, 1.5e9), (Block { face: 5, pos: IVec3::new(0, 7, 90), ..b }, 3.25)], vec![(2, 0.51), (3, 0.125)]);
         let s = Save { dev_heat, looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
-        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (27, s.clone()));
+        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (28, s.clone()));
         let old = Save { version: 24, ..s.clone() }.with([0u8; 2], ());
         assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 24, dev_heat: DevHeat::default(), ..s });
+    }
+
+    /// A body id past 2^20 (some 20 h of belts) saves and loads as it was, its tails with it (the review, 2026-12-18:
+    /// the tails' flags were bits of `next`, and a save past them panicked).
+    #[test]
+    fn a_save_with_body_ids_past_the_old_flags_round_trips() {
+        let mut s = Save::from(save(VERSION, registry()));
+        s.rigid.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("stone")], glam::DVec3::X * 100.0, glam::DQuat::IDENTITY, true);
+        s.rigid.next = (1 << 22) | (1 << 20) | 5;
+        let (a, b) = (Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) }, Block { body: 0, face: 2, pos: IVec3::new(25, 6, 7) });
+        s.spans = vec![(a, b)];
+        let back = Save::from_bytes(&s.to_bytes()).unwrap();
+        assert_eq!((back.rigid.next, back.rigid.list.len(), back.spans), (s.rigid.next, 1, s.spans));
+    }
+
+    /// A 27 kept its tails' flags in `next`'s bits 21 to 31: one whose `next` is between 2^20 and 2^21 loads it whole.
+    #[test]
+    fn a_27_with_body_ids_past_2_20_loads_them() {
+        let mut s = Save { version: 27, looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
+        // a 27's bytes: the save up to its looks, then its bodies with no flag set
+        let mut b = s.to_bytes();
+        s.rigid.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("stone")], glam::DVec3::X * 100.0, glam::DQuat::IDENTITY, true);
+        s.rigid.next = (1 << 20) + 3;
+        b.extend(postcard::to_allocvec(&s.rigid).unwrap());
+        let back = Save::from_bytes(&b).unwrap();
+        assert_eq!((back.version, back.rigid.next, back.rigid.list.len()), (27, (1 << 20) + 3, 1));
     }
 
     /// The review of 3815b871: a saved heat cell of no body here, or off its body's grid, is dropped on reading (it

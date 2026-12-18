@@ -786,7 +786,7 @@ impl App {
                 Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.world.cuts.put(id, c)),
                 Recv::Msg(ToClient::Designs(v)) => self.designs = v,
                 // the pole lines strung by hand ([draft]): their pieces worked out once here, drawn every frame
-                Recv::Msg(ToClient::Spans(v)) => self.models.lines = pole_lines(&self.world, &v),
+                Recv::Msg(ToClient::Spans(v)) => self.models.lines = pole_lines(&self.world, &[v, self.models.stand_spans.clone()].concat()),
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));
@@ -3711,7 +3711,7 @@ mod many_body_cost {
 
 /// The pole lines strung by hand ([draft]): each of `spans` from crossarm to crossarm `LINE_UP` over its poles' cells, sagging a fortieth
 /// of its length at its middle, in eight straight pieces (`Models::lines`).
-fn pole_lines(w: &engine::world::World, spans: &[(Block, Block)]) -> Vec<(usize, DVec3, DVec3)> {
+pub(crate) fn pole_lines(w: &engine::world::World, spans: &[(Block, Block)]) -> Vec<(usize, DVec3, DVec3)> {
     use engine::power::{self, LINE_UP};
     let mut out = Vec::with_capacity(spans.len() * 8);
     for &(a, b) in spans {

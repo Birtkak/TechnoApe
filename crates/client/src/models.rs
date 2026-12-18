@@ -1500,6 +1500,8 @@ pub struct Models {
     pub ropes: Vec<(usize, DVec3, DVec3)>,
     /// The power poles' lines this frame ([draft]): the body, and each straight piece of a sagging span from where to where, in its frame.
     pub lines: Vec<(usize, DVec3, DVec3)>,
+    /// A stand run's lines (`strung=1`): drawn with the server's, which knows nothing of the stand's poles.
+    pub stand_spans: Vec<(Block, Block)>,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
@@ -1613,6 +1615,7 @@ impl Models {
             figures: Vec::new(),
             ropes: Vec::new(),
             lines: Vec::new(),
+            stand_spans: Vec::new(),
             carts: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),

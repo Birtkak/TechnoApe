@@ -195,15 +195,12 @@ impl Server {
                 None => {}
             }
         }
-        // a pole dug or built over: its lines come down, their coils dropped where it stood ([draft])
-        for &(b, m) in changed {
+        // a pole dug, built over or swapped for one of less reach: its lines that no longer hold come down ([draft])
+        for &(b, _) in changed {
             if self.elec.spans.is_empty() {
                 break;
             }
-            if !power::is_pole(m) {
-                let n = self.unstring(b);
-                self.give_coils(None, b, n);
-            }
+            self.recheck_spans(b);
         }
     }
 
@@ -225,6 +222,7 @@ impl Server {
             }
             if MACHINES.of(self.world.block(b)).is_none() {
                 self.elec.forget(k);
+                self.recheck_spans(b);
                 continue;
             }
             cells.push(b);
@@ -696,6 +694,7 @@ impl Server {
             self.world.set_block(b, to);
             changed.push((b, to));
             self.elec.forget(key(b));
+            self.recheck_spans(b);
         }
         for (b, does, watts) in deeds {
             let share = self.elec.share(key(b)) as f64;
@@ -771,6 +770,7 @@ impl Server {
             self.world.set_block(w, AIR);
             changed.push((w, AIR));
             self.elec.forget(key(w));
+            self.recheck_spans(w);
             self.events.push(Event::Cable { at: w, melted: true });
         }
         !melted.is_empty()
@@ -1028,13 +1028,12 @@ impl Server {
         if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
             return format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b)));
         }
+        // (in creative too: the coil comes back when the line comes down, so a free line would make one; the review, 2026-12-18)
         let c = &mut self.clients[i];
-        if !c.creative {
-            let k = c.hand as usize;
-            c.slots[k] = c.slots[k].and_then(|s| (s.n > 1).then(|| Stack { n: s.n - 1, ..s }));
-            // (the items' ledger: a coil gone into the line, back when it comes down)
-            *self.item_made.entry(ITEMS.named(power::COIL).unwrap_or(0)).or_default() -= 1;
-        }
+        let k = c.hand as usize;
+        c.slots[k] = c.slots[k].and_then(|s| (s.n > 1).then(|| Stack { n: s.n - 1, ..s }));
+        // (the items' ledger: a coil gone into the line, back when it comes down)
+        *self.item_made.entry(ITEMS.named(power::COIL).unwrap_or(0)).or_default() -= 1;
         self.elec.spans.insert(pair);
         self.spans_changed();
         format!("strung: {d:.0} m of line")
@@ -1052,16 +1051,34 @@ impl Server {
         gone
     }
 
+    /// Takes the lines on cell `at` down that no longer hold ([draft]): every one when it is no pole now, those past its reach when it
+    /// is another pole; their coils laid where it stands.
+    fn recheck_spans(&mut self, at: Block) {
+        let k = key(at);
+        let reach = |p: Block| MACHINES.of(self.world.block(p)).and_then(|m| m.reach).unwrap_or(0.0);
+        let gone: Vec<(PileKey, PileKey)> = (self.elec.spans.iter())
+            .filter(|s| s.0 == k || s.1 == k)
+            .filter(|s| {
+                let (a, b) = (unkey(s.0), unkey(s.1));
+                !power::spannable(self.world.block_centre(a).distance(self.world.block_centre(b)), reach(a), reach(b))
+            })
+            .copied()
+            .collect();
+        if gone.is_empty() {
+            return;
+        }
+        gone.iter().for_each(|s| _ = self.elec.spans.remove(s));
+        self.spans_changed();
+        self.give_coils(None, at, gone.len() as u16);
+    }
+
     /// `n` line coils back ([draft]): into client i's slots, what does not fit (or all, with no client) laid at `at`.
     fn give_coils(&mut self, i: Option<usize>, at: Block, n: u16) {
         let Some(coil) = ITEMS.named(power::COIL).filter(|_| n > 0) else { return };
         let mut left = n;
-        if let Some(c) = i.map(|i| &mut self.clients[i]).filter(|c| !c.creative) {
+        if let Some(c) = i.map(|i| &mut self.clients[i]) {
             let len = c.slots.len();
             left = items::add(&mut c.slots, 0..len, Stack::new(coil, n));
-        } else if i.is_some() {
-            // (creative counts nothing)
-            return;
         }
         *self.item_made.entry(coil).or_default() += n as i64;
         if left > 0 {
@@ -1083,9 +1100,10 @@ impl Server {
         self.elec.spans.iter().map(|&(a, b)| (unkey(a), unkey(b))).collect()
     }
 
-    /// A save's pole lines ([draft]): each kept whose two cells are poles now.
+    /// A save's pole lines ([draft]): each kept whose two cells are poles now, or whose body is not loaded yet (it reads as air).
     pub(super) fn restore_spans(&mut self, spans: &[(Block, Block)]) {
-        self.elec.spans = spans.iter().filter(|(a, b)| power::is_pole(self.world.block(*a)) && power::is_pole(self.world.block(*b))).map(|&(a, b)| (key(a).min(key(b)), key(a).max(key(b)))).collect();
+        let pole = |b: Block| !self.world.loaded(b.body as usize) || power::is_pole(self.world.block(b));
+        self.elec.spans = spans.iter().filter(|(a, b)| pole(*a) && pole(*b)).map(|&(a, b)| (key(a).min(key(b)), key(a).max(key(b)))).collect();
         self.elec.nets = None;
     }
 }

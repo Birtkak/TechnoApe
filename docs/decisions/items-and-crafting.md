@@ -2482,18 +2482,21 @@ Decision:
   and then another strings a span between them, one coil a span, if they are on one body and their centres at most the shorter of
   their reaches apart (any two cells, side by side or across a corner, up to it; `power::spannable`, measured on the server). The coil
   used on a strung pair, or a pick used on a pole, takes the line down and gives the coil back; a pole dug or built over drops its
-  lines' coils where it stood. Only strung spans exist. Each span is an edge of the network's graph of its metres of line.
-- The spans are the server's (`Power::spans`), saved as a tail after the balloons flagged by bit 20 of the rigid bodies' `next`
-  (`SPANS_BIT`; body ids now below 2^20), and sent whole as `ToClient::Spans` on joining and after every change (PROTOCOL 0x7A_001C).
+  lines' coils where it stood, and one swapped for a pole of less reach drops those now past it. A creative player pays the coil too
+  (else a line strung free gave a coil back when taken down). Only strung spans exist. Each span is an edge of the network's graph of its metres of line.
+- The spans are the server's (`Power::spans`), saved as a tail after the balloons (`SPANS_BIT`), and sent whole as `ToClient::Spans` on joining and after every change (PROTOCOL 0x7A_001C).
   The client works out each span's eight pieces of sagging line once, when the list comes (a dark line crossarm to crossarm, 4.4 m over
-  each cell, `LINE_UP`, sagging a fortieth of its length), and draws them each frame.
+  each cell, `LINE_UP`, sagging a fortieth of its length), and draws them each frame. A span on a body not loaded yet is kept by a load.
+- Save version 28 (the review, 2026-12-18): the flags of the tails after the rigid bodies are a word of their own before the bodies;
+  27 and older kept them in the top bits of the bodies' `next` (bits 21 to 31), which capped the body ids (about a day of belts on
+  a busy server) and would have read an old save's ids past 2^20 as flags. Old saves read by their version, as before.
 - `porcelain insulator` (item): one clay fired at 1250 C for 60 s (a melt: a bloomery or an electric furnace, not a campfire).
 Alternatives rejected: poles that link themselves to the nearest in reach (the first version of this entry: two grids near each other
 merged by accident, and the server and the client had to agree on ties and rounding); voltage as a number on every network (one tier is
 all a long line needs).
 Amends: 0303's "no voltage tiers" (vision-and-scope.md, progression.md: but this one).
 Known limits: a span ignores what lies between its poles (terrain, buildings); the spans go to clients whole, not as deltas; a pole is
-walked through above its cell; creative strings without coils, and a creative player's dug pole still drops them.
+walked through above its cell.
 Open: more than one high tier; a transformer's hum; a span's line cut by what falls on it.
 
 ## No longer holds
