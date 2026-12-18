@@ -431,7 +431,7 @@ fn upright_shaft(m: u16) -> bool {
 /// Whether item `m` can go down as block `put` (`facing` gives it for some look and side): the server's check of a
 /// client's turn.
 pub fn turns_into(m: u16, put: u16) -> bool {
-    let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some()));
+    let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some() && d.faces.is_none()));
     // (a turn of the item's own row, ADR 0419: never its open twin, which only a swing makes)
     BLOCKS.get(put).is_some_and(|d| d.faces.is_none_or(|f| f == base)) && turned_of(put) == base && !two_cells
 }

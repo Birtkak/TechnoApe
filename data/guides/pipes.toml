@@ -1,5 +1,5 @@
 # The pump and the water's pipes (ADR 0453; the pump ADR 0402, pipes 0418; numbers docs/playing.md). The pond lies in the ground, a
-# block deep, with the pump over it; the line lies at turn 0, along z.
+# block deep, the offshore pump on its shore at turn 0, its intake over the water ([draft] offshore pump).
 title = "Pump and pipes"
 group = "Steam"
 of = ["pump", "copper pipe", "pressure tank"]
@@ -7,31 +7,32 @@ size = [4, 5, 4]
 floor = "dirt"
 
 [[step]]
-text = "Place the pump over water or up to 8 blocks above it."
+text = "Stand on the shore facing the water and place the pump: its intake hangs over the water and follows it down as the lake drains, up to 24 blocks."
 place = [
     { at = [0, 0, 2], to = [1, 0, 3], block = "water" },
     { at = [0, 0, 0], to = [3, 0, 1], block = "grass" },
     { at = [2, 0, 2], to = [3, 0, 3], block = "grass" },
-    { at = [1, 1, 2], block = "pump" },
+    { at = [1, 1, 1], block = "pump" },
+    { at = [1, 1, 2], block = "pump intake" },
 ]
-callout = [{ at = [1, 1, 2], text = "pump" }]
+callout = [{ at = [1, 1, 1], text = "pump" }, { at = [1, 1, 2], text = "intake" }]
 
 [[step]]
 text = "Connect a turning shaft; a portable boiler can drive the pump."
-place = [{ at = [1, 1, 1], block = "portable boiler" }]
-callout = [{ at = [1, 1, 1], text = "portable boiler" }]
+place = [{ at = [1, 1, 0], block = "portable boiler" }]
+callout = [{ at = [1, 1, 0], text = "portable boiler" }]
 
 [[step]]
 text = "The pump keeps a connected boiler filled. Supply only the first bucket."
-state = [{ at = [1, 1, 1], state = "working" }, { at = [1, 1, 2], state = "working" }]
-highlight = [[1, 1, 1]]
+state = [{ at = [1, 1, 0], state = "working" }, { at = [1, 1, 1], state = "working" }]
+highlight = [[1, 1, 0]]
 
 [[step]]
 text = "Connect copper pipes face-to-face. Water can rise about 9 blocks above the pump."
-place = [{ at = [2, 1, 2], to = [3, 1, 2], block = "copper pipe" }, { at = [3, 2, 2], block = "copper pipe" }]
-callout = [{ at = [3, 2, 2], text = "copper pipe" }]
+place = [{ at = [0, 1, 1], to = [0, 2, 1], block = "copper pipe" }]
+callout = [{ at = [0, 2, 1], text = "copper pipe" }]
 
 [[step]]
 text = "A pressure tank stores 1 block of water while the pump is stopped."
-place = [{ at = [3, 3, 2], block = "pressure tank" }]
-callout = [{ at = [3, 3, 2], text = "pressure tank" }]
+place = [{ at = [0, 3, 1], block = "pressure tank" }]
+callout = [{ at = [0, 3, 1], text = "pressure tank" }]

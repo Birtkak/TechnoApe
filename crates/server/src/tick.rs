@@ -251,6 +251,7 @@ impl Server {
                 hooked: None,
                 seat: None,
                 sent_seat: None,
+                strung: None,
                 rides: false,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -377,6 +378,8 @@ impl Server {
                             self.clients[i].link.send(ToClient::Charts(b.clone()));
                         }
                         self.send_designs(i);
+                        // the pole lines strung ([draft])
+                        self.clients[i].link.send(ToClient::Spans(self.span_list()));
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);

@@ -532,6 +532,10 @@ impl Server {
         if !self.exists(at) {
             return;
         }
+        // a power pole with the line coil or a pick in hand ([draft])
+        if self.use_pole(i, at) {
+            return;
+        }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         if let Some(car) = phys::lift_car(&self.world, at) {

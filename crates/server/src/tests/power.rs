@@ -1397,3 +1397,121 @@ fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     eprintln!("1,000 m of bare wire in rain ({wet} cells wet): the power step's tick {:.2} ms (median of 5), {:.2} ms most", each[2], each[4]);
     assert!(wet > 900, "{wet}");
 }
+
+/// [draft] The transformer and the power poles: a charged flywheel through a transformer onto a wooden pole, `gap` m to another pole and
+/// a transformer down to a lamp (`low` the first's place: the transformer, or a cable that cannot join a pole); the lines strung by
+/// client 0 from the first pole to the second when `strung`. The server, the cells (flywheel, low, pole, pole, transformer, lamp) and
+/// what stringing said.
+fn pole_line(gap: i32, low: &'static str, strung: bool) -> (Server, Vec<Link<ToServer, ToClient>>, Vec<Block>, String) {
+    let (mut s, l) = server_with(1);
+    let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "transformer"), (4 + gap, 0, 0, "electric lamp")];
+    let b = machines_at(&mut s, &l[0], &put);
+    coils_in_hand(&mut s, 5);
+    let said = if strung { s.string(0, b[2], b[3]) } else { String::new() };
+    wait(&mut s, 3.0);
+    (s, l, b, said)
+}
+
+/// Client 0 holds `n` line coils.
+fn coils_in_hand(s: &mut Server, n: u16) {
+    let h = s.clients[0].hand as usize;
+    s.clients[0].slots[h] = Some(items::Stack::new(ITEMS.named(engine::power::COIL).unwrap(), n));
+}
+
+/// The line coils lying loose.
+fn coils_lying(s: &Server) -> u16 {
+    let coil = ITEMS.named(engine::power::COIL).expect("the line coil");
+    s.world.rigid.loose().iter().filter(|l| l.1.stack.item == coil).map(|l| l.1.stack.n).sum()
+}
+
+/// [draft] A pole line carries power only where it is strung by hand (the developer, 2026-12-18): unstrung poles 20 m apart carry
+/// nothing; strung, the lamp lights and the multimeter on a pole reads its 60 W and next to no loss. 25 m (past a wooden pole's 24 m)
+/// is refused, and a pole touching the cable with no transformer carries nothing though strung.
+#[test]
+fn a_pole_line_carries_power_where_strung() {
+    let lit = |s: &Server, b: &[Block]| s.world.block(b[5]) == BLOCKS.id("electric lamp lit");
+    let (s, _l, b, _) = pole_line(20, "transformer", false);
+    assert!(!lit(&s, &b), "poles in reach but not strung");
+    let (s, l, b, said) = pole_line(20, "transformer", true);
+    assert!(lit(&s, &b), "lit across 20 m of line: {said}");
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1 && [v[0].0, v[0].1].contains(&b[2]) && [v[0].0, v[0].1].contains(&b[3]))), "the clients told");
+    let (flow, _, loss, _) = s.cable_flow(b[2]).expect("a pole reads its line");
+    eprintln!("the pole reads {flow} W, {loss} W lost");
+    assert!((flow - 60.0).abs() < 1e-6 && loss < 0.01, "{flow} {loss}");
+    let (s, _l, b, said) = pole_line(25, "transformer", true);
+    assert!(!lit(&s, &b) && said.starts_with("too far") && s.span_list().is_empty(), "25 m is past a wooden pole's reach: {said}");
+    let (s, _l, b, _) = pole_line(20, "copper cable", true);
+    assert!(!lit(&s, &b), "a pole joins a cable only through a transformer");
+}
+
+/// [draft] A strung span is kept by a save and found again by its load, the lamp across it lit again; a save without the tail has none.
+#[test]
+fn a_strung_span_survives_save_and_load() {
+    let (s, _l, b, _) = pole_line(20, "transformer", true);
+    let save = s.snapshot();
+    assert_eq!(save.spans.len(), 1);
+    let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.span_list(), s.span_list());
+    wait(&mut back, 3.0);
+    assert_eq!(back.world.block(b[5]), BLOCKS.id("electric lamp lit"), "lit again after the load");
+    let mut old = save;
+    old.spans.clear();
+    assert!(Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1).span_list().is_empty());
+}
+
+/// [draft] A pole dug takes its lines down: no span is left, the lamp goes dark, and the line's coil lies where the pole stood.
+#[test]
+fn digging_a_pole_drops_its_lines_coils() {
+    let (mut s, _l, b, _) = pole_line(20, "transformer", true);
+    let coils = coils_lying;
+    assert_eq!(coils(&s), 0);
+    s.world.set_block(b[3], AIR);
+    s.note_power(&[(b[3], AIR)]);
+    assert!(s.span_list().is_empty(), "its line came down");
+    assert_eq!(coils(&s), 1, "its coil dropped");
+    wait(&mut s, 3.0);
+    assert_ne!(s.world.block(b[5]), BLOCKS.id("electric lamp lit"));
+}
+
+/// [draft] A line strung in creative costs its coil as anywhere (the review, 2026-12-18: free there, a survival player took a coil out
+/// of nothing when they took it down).
+#[test]
+fn a_creative_player_pays_a_coil_for_a_line() {
+    let (s, _l, _b, said) = pole_line(20, "transformer", true);
+    assert!(s.clients[0].creative && said.starts_with("strung"), "{said}");
+    let h = s.clients[0].hand as usize;
+    assert_eq!(s.clients[0].slots[h].map(|st| st.n), Some(4), "one of the five coils went into the line");
+}
+
+/// [draft] A save's line on a body not loaded yet (Luna after a restart reads as air) is kept, not dropped with its coil (the review,
+/// 2026-12-18).
+#[test]
+fn a_line_on_an_unloaded_body_is_kept_by_a_load() {
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, channel().1);
+    let i = (0..s.world.lazy.len()).find(|i| s.world.lazy[*i].is_some()).expect("a lazy body");
+    s.world.lazy[i].as_mut().unwrap().loaded = false;
+    let (a, b) = (Block { body: i as _, face: 0, pos: glam::IVec3::new(5, 5, 5) }, Block { body: i as _, face: 0, pos: glam::IVec3::new(15, 5, 5) });
+    s.restore_spans(&[(a, b)]);
+    assert_eq!(s.span_list().len(), 1);
+    wait(&mut s, 1.0);
+    assert_eq!(Save::from_bytes(&s.snapshot().to_bytes()).unwrap().spans.len(), 1, "saved again");
+}
+
+/// [draft] A pole that leaves with no edit (built over unseen) takes its lines down, and one swapped for a pole of shorter reach drops
+/// the lines now past it, their coils on the ground (the review, 2026-12-18).
+#[test]
+fn a_line_leaves_with_its_pole_or_its_reach() {
+    let (mut s, _l, b, _) = pole_line(20, "transformer", true);
+    s.world.set_block(b[3], AIR);
+    wait(&mut s, 1.0);
+    assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "{:?} {}", s.span_list(), coils_lying(&s));
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "steel power pole"), (40, 0, 0, "steel power pole")]);
+    coils_in_hand(&mut s, 5);
+    let said = s.string(0, b[0], b[1]);
+    assert_eq!(s.span_list().len(), 1, "{said}");
+    let wooden = BLOCKS.id("wooden power pole");
+    s.world.set_block(b[1], wooden);
+    s.note_power(&[(b[1], wooden)]);
+    assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "40 m is past a wooden pole's 24 m");
+}

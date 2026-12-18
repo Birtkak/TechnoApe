@@ -462,7 +462,7 @@ impl Bot {
                     let k = (b.body, b.face, b.pos.to_array());
                     if s.iter().any(Option::is_some) { self.piles.insert(k, s); } else { self.piles.remove(&k); }
                 }),
-                Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Taken(_)) => {}
+                Recv::Msg(ToClient::Digging { .. } | ToClient::Map { .. } | ToClient::Taken(_) | ToClient::Spans(_)) => {}
                 // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
                 // survival can get it there
                 Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {

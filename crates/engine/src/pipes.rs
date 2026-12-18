@@ -477,13 +477,7 @@ impl Pipes {
     /// The heat is kept: what one gives the other takes.
     pub fn mix(&mut self, seeds: &[Block]) {
         // (only the networks a seed is on: a boiler's line apart from any cooling keeps its own heat where it is)
-        let mut on = vec![false; self.cells.len()];
-        let mut todo: Vec<usize> = seeds.iter().filter_map(|b| self.at.get(b).copied()).collect();
-        while let Some(a) = todo.pop() {
-            if !std::mem::replace(&mut on[a], true) {
-                todo.extend((self.first[a]..self.first[a + 1]).map(|l| self.links[l as usize].to as usize));
-            }
-        }
+        let on = self.on(seeds);
         for a in (0..self.cells.len()).filter(|a| on[*a]) {
             for l in self.first[a]..self.first[a + 1] {
                 let b = self.links[l as usize].to as usize;
@@ -497,6 +491,23 @@ impl Pipes {
                 self.heat[b] += q;
             }
         }
+    }
+
+    /// Which cells, in their order, are on a network one of the `seeds` cells is on.
+    fn on(&self, seeds: &[Block]) -> Vec<bool> {
+        let mut on = vec![false; self.cells.len()];
+        let mut todo: Vec<usize> = seeds.iter().filter_map(|b| self.at.get(b).copied()).collect();
+        while let Some(a) = todo.pop() {
+            if !std::mem::replace(&mut on[a], true) {
+                todo.extend((self.first[a]..self.first[a + 1]).map(|l| self.links[l as usize].to as usize));
+            }
+        }
+        on
+    }
+
+    /// The cells on a network one of the `seeds` cells is on.
+    pub fn joined(&self, seeds: &[Block]) -> std::collections::HashSet<Block> {
+        self.on(seeds).into_iter().zip(&self.cells).filter(|x| x.0).map(|x| *x.1).collect()
     }
 
     /// Every pipe and the units it holds, in their order.

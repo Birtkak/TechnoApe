@@ -1,0 +1,148 @@
+# A draft electric pump (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (the pump with a riveted motor box on its head's lid and a cable gland); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+turn = [0.0, -90.0, 0.0]
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 5, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 5.0, 3.0]
+size = [18, 27, 26]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [30.5, 9.0, 9.0]
+size = [1, 14, 14]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [1.0, 24.0, 5.0]
+size = [13, 3, 22]
+uv = [0, 53]
+
+[[part.boxes]]
+at = [1.0, 5.0, 5.0]
+size = [3, 19, 3]
+uv = [70, 53]
+
+[[part.boxes]]
+at = [3.3, 4.4, 5.5]
+size = [11, 20, 1]
+uv = [82, 53]
+
+[[part.boxes]]
+at = [3.0, 5.0, 1.0]
+size = [4, 14, 4]
+uv = [106, 53]
+
+[[part.boxes]]
+at = [1.0, 5.0, 24.0]
+size = [3, 19, 3]
+uv = [70, 53]
+
+[[part.boxes]]
+at = [3.3, 4.4, 25.5]
+size = [11, 20, 1]
+uv = [82, 53]
+
+[[part.boxes]]
+at = [3.0, 5.0, 27.0]
+size = [4, 14, 4]
+uv = [106, 53]
+
+[[part.boxes]]
+at = [9.0, 9.0, 0.0]
+size = [14, 14, 6]
+uv = [122, 53]
+
+[[part.boxes]]
+at = [9.0, 9.0, 26.0]
+size = [14, 14, 6]
+uv = [122, 53]
+
+[[part.boxes]]
+at = [1.5, 27.0, 6.0]
+size = [12, 8, 20]
+uv = [162, 53]
+
+[[part.boxes]]
+at = [5.0, 30.0, 25.5]
+size = [5, 3, 3]
+uv = [226, 53]
+
+[[part]]
+name = "shaft"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 12.53, 14.47]
+size = [28, 7, 3]
+uv = [0, 81]
+
+[[part.boxes]]
+at = [3.002, 14.53, 12.47]
+size = [28, 3, 7]
+uv = [62, 81]
+
+[[part.boxes]]
+at = [3.004, 12.53, 14.47]
+size = [28, 7, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 81]
+
+[[part.boxes]]
+at = [3.006, 14.53, 12.47]
+size = [28, 3, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [62, 81]
+
+[[part.boxes]]
+at = [5.0, 14.0, 8.0]
+size = [4, 4, 16]
+uv = [132, 81]
+
+[[part.boxes]]
+at = [5.0, 14.0, 8.0]
+size = [4, 4, 16]
+turn = [45.0, 0.0, 0.0]
+uv = [132, 81]
+
+[[part.boxes]]
+at = [5.0, 14.0, 8.0]
+size = [4, 4, 16]
+turn = [90.0, 0.0, 0.0]
+uv = [132, 81]
+
+[[part.boxes]]
+at = [5.0, 14.0, 8.0]
+size = [4, 4, 16]
+turn = [135.0, 0.0, 0.0]
+uv = [132, 81]
+
+# working: it turns while it has work and power by wire (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 4.0
+loop = true
+key = [
+  { part = "shaft", t = 0.0, turn = [0, 0, 0] },
+  { part = "shaft", t = 4.0, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "pump.chug"

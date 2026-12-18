@@ -229,7 +229,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   with a `multimeter` in hand ([draft]) it reads what it carries of its limit, what it loses and leaks, warming or smoking (`Flow 2100/3600 W, Loss 84 W, Leak 58 W`; ADR 0443), and any machine
   looked at its watts now of its rating (`Wire -45/60 W`). `bare wire` (three copper wire) is cheap but leaks to ground wet: about 58 W a metre in rain open
   to the sky, 960 W a metre touching water, enough in a stream to melt it; the coated cables never leak. `refined cable` (refined copper over rubber; the
-  electrolyser plates 8 copper ingots and a sulfuric acid into 8 refined copper at 60 C) carries 20 kW and loses a fifth less than thick cable; a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). Right click a `switch` to open it (the network parts there) and again to close it; a `circuit breaker` trips open by itself past 20 kW through it, and a right click resets it (or opens it by hand); an `electric heater` (2 kW) warms the air beside it while it has power, and a `vent fan` (200 W) pushes the air behind it, smoke and all, out of its front ([draft]). A `screen` placed touching a
+  electrolyser plates 8 copper ingots and a sulfuric acid into 8 refined copper at 60 C) carries 20 kW and loses a fifth less than thick cable; a `transformer` (100 kW) steps a network up to a pole line's 11 kV and a second one steps it down at the far end ([draft]): place `wooden power pole`s (24 m reach) or `steel power pole`s (48 m), one touching each transformer, and string them by hand: right click a pole with a `line coil` (two copper wire and a stick) in hand, then the next pole within reach (one coil a span, the line drawn sagging between; right click the same pole twice to let go); a coil used on a strung pair, or a right click with a pick on a pole, takes its lines down and gives the coils back, and a pole dug drops its lines' coils (creative pays its coil too); off-screen `run=stand strung=1 place=...` strings the placed poles each to the next. Only strung poles are joined: two lines side by side stay apart, a pole beside a cable with no transformer is not joined, a pole past the shorter reach is refused, and with the multimeter a pole reads the line through it (200 m at 10 kW loses some 19 W, against 467 W in thick cable); the `porcelain insulator` they take is clay fired at 1250 C in a bloomery or an electric furnace; a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). Right click a `switch` to open it (the network parts there) and again to close it; a `circuit breaker` trips open by itself past 20 kW through it, and a right click resets it (or opens it by hand); an `electric heater` (2 kW) warms the air beside it while it has power, and a `vent fan` (200 W) pushes the air behind it, smoke and all, out of its front ([draft]). A `screen` placed touching a
   `compute box` on a network lights while it has power (50 W, the box 30 W); a right click opens its panel: made, drawn and their
   balance, the batteries and the time to empty or full, the five biggest users and sources, and ten minutes of made and drawn,
   once a second; Back or Esc closes it ([draft]). A `weather station` (5 W; dark without power) read with a right click shows the live air where it
@@ -352,8 +352,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   with a full fire and full water it gives all 2500 W, short of steam it turns slower and gives less (half fed about 1100 W). Looking at it tells its own power.
   A chute onto it feeds its fire. Its shape is its row of `data/multiblocks.toml` (ADR 0429); `/guide steel-boiler` shows it built
   layer by layer (a guide drawn from the row).
-- The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402): beside a portable boiler, on a shaft (the end of the boiler's own will do), with water beside it
-  or up to 8 blocks under it, through the ground too. It keeps the boiler's bucket full; the boiler needs that first bucket from you.
+- The `pump` (2 bronze plates, a bronze cog, 3 copper pipes, a bucket; ADR 0402) is an offshore pump ([draft] offshore pump), two blocks
+  long like a bed: stand on the shore looking at the water and place it on the shore's edge. Its base, on a shaft (the end of the
+  boiler's own will do), goes in the cell you aim at, its intake one cell on over the water; refused if that cell is not free. Its hose
+  draws from the water under the intake and follows it down as the lake drains, up to 24 blocks, at its full rate down to 8 and
+  slower deeper (8 over the depth: a third at 24). Beside a portable boiler it keeps the boiler's bucket full; the boiler needs that first
+  bucket from you. A one-cell pump from an older save still draws from its own column or one beside it, up to 8 under it.
+- The `electric pump` (2 steel plates, an electric motor, 3 copper pipes, a bucket; [draft] electric pump): the same offshore pump run
+  by wire instead of a shaft, 700 W from a network on its base's faces, four times the shaft pump's water at its full share. It draws
+  only while it has water under its intake and a boiler or pipe to fill; with no power it stands. `/give electric pump 1`.
+  Check: `cargo test -p server pump`.
   Beside a steel boiler it fills only a pipe on it, which carries the water to an intake (ADR 0430).
   `/give boiler casing 26`, `/give boiler intake 2`, `/give shaft outlet 1`, `/give generator 1`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
 - The `copper pipe` is a block (3 from 3 copper plates; ADR 0418): pipes joined face to face carry counted water. A pump with no
@@ -463,7 +471,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; alumina and coke in its window give 4 aluminium
   ingots at 960 C. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
   power it stands warm and makes nothing. The arc furnace: its `arc furnace interface` (`["CTC", "SUS", "SSS"]`) in the middle of the front
-  of 17 bus casings, 3 by 3 by 2; quartz and coke as before, 20 kW into any wall. A lone old arc furnace block no longer forms anything:
+  of 17 bus casings, 3 by 3 by 2; quartz and coke as before, 20 kW into any wall. It needs a cooling loop, as a real one's water-cooled
+  walls do: alone it is past 60 C in about 2 minutes, makes no silicon and slows to a tenth of its draw; a copper pipe of water on its
+  walls or roof, running to radiators or a cooling tower, holds it cool at full draw. The smelter is cooled by air and needs no loop
+  (`cargo test -p server tests::cooling`). A lone old arc furnace block no longer forms anything:
   dig it and build the multiblock. The electrolyser no longer makes aluminium. `/give aluminium_smelter_interface`, `/give bus_casing 32`.
   Check: `cargo test -p server great_current`, `cargo test -p engine powered_through_their_walls`.
 

@@ -40,6 +40,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Block patterns: more of them, with coloured parts and sliders, designed on `tools/review/workbench.html` [0039].
 - Q drops one of the stack in hand, Ctrl+Q the stack; food and seeds are never put down by the place button; the
   copper bucket is the one bucket, creative's V bucket tool is gone [draft, the developer 2026-11-29 and 2026-11-30].
+- The arc furnace needs a cooling loop (water-cooled panels); the aluminium smelter is cooled by air [0515, the developer 2026-12-18].
 
 ## Items, slots and piles [0074]
 
@@ -1606,6 +1607,36 @@ sat on, 0.125 for the bedroll (the developer: "2 block long and less chunky"). T
 - Open: a cut piece in hand and as an icon shows as the plain cut block, not its shape and material; the material cut
   away could come back as dust; a piece that holds water out (and light) by its shape.
 
+### The pump is an offshore pump: two cells, its intake following the water down; the electric pump [0516, 2026-12-18]
+The developer's call (2026-12-18): the pump is placed on the shore, two blocks long, its pump part over the water, and it must not
+run dry when the lake it draws from drains a layer.
+- **Two cells, as a bed** (0287's pair, `above`/`below` with 0419's `turns`): the `pump` (383, its base and the shaft's load, turned
+  twins 1540 to 1542) and its `pump intake` (1543, twins 1544 to 1546) one cell on along its turn, which is the look's (`edit::facing`).
+  The intake's cell must be free (air, no player) or nothing is placed; either half dug takes both and drops one pump. Not 0506's
+  multiblock rows nor the chip fab's body (`cooling::fab_cells`): those are for shapes a player builds or a body of many cells; a pair
+  already has placement, refusal, digging and drops. Nor a model wider than its cell: the cell over the water would stay free to build in.
+- **Its water** (`Server::pump_water`): the first water down the column under the intake, through nothing solid but ice (its hose
+  hangs to the lake's bed; a lake frozen over still feeds it, the block water freezes into, `fluids::melt_of`), at most **24 blocks** under it (`DEPTH`); so as a lake drains it finds the next layer down. 24, three times the old
+  8: a lake or a flooded pit is rarely deeper, and further would empty a lake from a hill.
+- **Deeper costs water, not shaft power** (taste default): full rate (a bucket in 30 s at full shaft speed) down to 8 blocks (`LIFT`),
+  then 8 over the depth (a third at 24), the shaft's load the same: lifting water higher takes more work for the same flow (m g h).
+- **Old saves**: a pump of an older save is the base turned 0 with no intake beside it; it draws as before, from its own column or one
+  beside it up to 8 under it, through whatever is between, and is drawn along the shaft joined to it as before. A `pump intake` set by
+  hand (`/place`, creative) in an old pump's +i cell becomes its intake, and digging the pump takes it with no drop; no placement
+  makes one there (a turn-0 intake's base is that very cell), so left as it is.
+- **Drawn by its turn**: a load that is half of a pair, its other half there, lies by its row's turn (`links::turn`), so base and
+  intake line up; a shaft still joins it on any side (a load's rule, kept for old pumps joined along j), its collars showing only
+  along its length. Pipes join every pump's base, turned or electric (`links::linked`).
+- The intake's model (`pump intake`, a draft of `tools/paint_machines.py`): a riveted casing arm out of the pump and a copper hose a
+  metre down to a strainer, below its cell (a model may leave its block).
+- **The electric pump** (the developer, 2026-12-18; 1547, twins 1548 to 1550, its own `electric pump intake` 1551, twins 1552 to 1554,
+  drawn as the pump's intake: a row is `below` one row only): the same pair and the same water (`pump_water`), driven by wire, not a
+  shaft. A `use` of data/power.toml, 700 W (four times the shaft pump's 150 W through a motor of about 85 %), drawn only while it had
+  water and somewhere to put it at its last look (`pumps_now`); it lifts at its share of power times 4 (`ELECTRIC`): a bucket in 7.5 s
+  to 8 blocks, the same fall past that. Made from 2 steel plates, an electric motor, 3 copper pipes and a bucket; its model the pump's
+  with a riveted motor box and a cable gland, no shaft ends. Faster, not deeper: one depth rule for both keeps a lake's reach one number.
+Replaces: 0402's pump that draws from its own column or one beside it, up to 8 blocks under it (to "No longer holds").
+
 ### The pressure tank is a block that holds a block of water on the pipes [0421, 2026-12-09]
 - The next line of the power plan's pipes (`docs/plans/power.md` part 2). The `pressure tank` (7 steel plates and a
   pipe) was only an item, a part of the steam tank and the jetpack. It is a block now (434), as the pipe became one
@@ -1781,12 +1812,26 @@ Steps 4 and 7 of the Electric age (`progression.md`), the developer's picks.
   rule of its own in the network build, left until it matters in play. Items go in and out at the interface's window.
 - **Their casing** (the cooling loop's waste heat, `server::cooling`): a formed multiblock's casing is all its cells, each a casing's heat
   capacity and air, and water on any outer face of any cell cools it. So the smelter's 50 kW of waste over 24 cells holds some 35 C over
-  the air and runs without water, and the arc furnace's 10 kW over 18 never slows; the cooling test's hot machine is now the electrolyser.
-  A taste call open: whether the big pots should want the cooling loop instead (a smaller share of their cells as casing).
+  the air and runs without water; the cooling test's hot machine is now the electrolyser. The arc furnace wants its loop (below).
 Alternatives rejected: a welded steel pipe (a third pipe kind and model, no source past 23 bar yet); a cryolite item (no fluorine source in
 the ground; the bath is taken as part of the built pot); a precision gearbox (another model; the steel shaft shows the gain).
 Open: chutes into a multiblock's other cells; whether turbines built with bearings should lose less; a steel boiler's burst point read
 from its walls twice a tick (`docs/perf-debt.md`).
+
+### The arc furnace needs a cooling loop, the smelter is cooled by air [0515, 2026-12-18]
+The developer's call, settling 0514's open question: a formed arc furnace has water-cooled wall and roof panels, as a real electric arc
+furnace has; the aluminium smelter is air-cooled with no loop, as a real pot is (water is kept away from molten aluminium, its shell is
+cooled by air). In `server::cooling` a machine that needs its loop (`needs_loop`, by name: the arc furnace) has one cell's casing capacity
+(not its 18) and `LOOP_AIR` (a tenth) of a casing's air, while the water on any outer face of any of its cells cools it if that water's
+network holds a radiator or a cooling tower (a bare pipe sheds some 2 kW/K by itself: a dead-end stub would do). Parted, its interface
+keeps the casing's heat, cooling in the air, so a wall put back does not cool it. So alone,
+its 10 kW of waste takes it past `HOT` in about 2 minutes (its silicon, wanting 95 % of its draw, stops there), to half its draw at 4 and a
+tenth at 10, settling just under `CUT`; with a copper pipe of water over its 9 roof cells to three radiators it holds at 24 C at full draw.
+Water poured in the world on its faces counts for nothing: only the pipes' water on a face cools a casing (0513). The smelter is unchanged.
+Alternatives rejected: a share of every multiblock's cells as casing (the smelter would want a loop too); a latched thermal trip (a new
+rule; the casing's speed already falls to nothing at `CUT`).
+Open: the arc furnace reaches `HOT` in some 2 minutes because the casing's capacity (`cooling::C_CASE`) sets it; faster wants a smaller
+capacity for a loop's panels, kept off while the casing's explicit step must stay stable with water on all 42 faces.
 
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.
@@ -2464,6 +2509,41 @@ Known limits: wetness comes from the live weather, so a replay can leak apart fr
 wind; the weather's hash shows it); worlds from before this entry find every cable a quarter lossier (old worlds may be dropped).
 Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
 
+### Transformers and power poles: one high tier for long lines, strung by hand [0517, 2026-12-18]
+Context: the developer's pick (2026-12-18), Electric step 8 "Big power": lines between bases worth building, since power is the limit.
+Decision:
+- One more voltage, a pole line's 11 kV (`engine::power::HIGH_VOLTS`); every cable and machine stays at the one 240 V. A wire row may
+  say `high = true` (a pole) or `steps = true` (the `transformer`); its `Kind::Wire` carries a `tier` (Low, High, Steps). A high cell joins
+  by touch only another high one or a transformer (`power::joins`), so a pole beside a cable or a machine is not on its network.
+- The model stays watts at 240 V: a high wire's resistance is kept referred to 240 V, its copper's times (240 / 11000)^2 (the same
+  power at 11 kV is 1/46 the current), so the graph, the loss, the heat and the meter are unchanged. 200 m at 240 V: thin cable at
+  3 kW loses 448 W (15 %), thick at 10 kW 467 W (4.7 %); through a transformer at each end and 200 m of wooden-pole line at 10 kW, 19 W
+  (0.2 %), nearly all of it the transformers' windings.
+- `transformer` (1600; two porcelain insulators, two copper wire, five steel plate): 100 kW, its windings about 1 % at that (a metre
+  of 4 mm2 copper at 240 V). `wooden power pole` (1601; insulators, copper wire, two logs) 25 mm2 line, 1.5 MW, reach 24 m;
+  `steel power pole` (1602; insulators, copper wire, steel plate) 50 mm2, 2.5 MW, reach 48 m. The line is bare copper on porcelain:
+  it never leaks.
+- **Lines are strung by hand** (the developer's call, 2026-12-18): the `line coil` (item; two copper wire and a stick) used on one pole
+  and then another strings a span between them, one coil a span, if they are on one body and their centres at most the shorter of
+  their reaches apart (any two cells, side by side or across a corner, up to it; `power::spannable`, measured on the server). The coil
+  used on a strung pair, or a pick used on a pole, takes the line down and gives the coil back; a pole dug or built over drops its
+  lines' coils where it stood, and one swapped for a pole of less reach drops those now past it. A creative player pays the coil too
+  (else a line strung free gave a coil back when taken down). Only strung spans exist. Each span is an edge of the network's graph of its metres of line.
+- The spans are the server's (`Power::spans`), saved as a tail after the balloons (`SPANS_BIT`), and sent whole as `ToClient::Spans` on joining and after every change (PROTOCOL 0x7A_001C).
+  The client works out each span's eight pieces of sagging line once, when the list comes (a dark line crossarm to crossarm, 4.4 m over
+  each cell, `LINE_UP`, sagging a fortieth of its length), and draws them each frame. A span on a body not loaded yet is kept by a load.
+- Save version 28 (the review, 2026-12-18): the flags of the tails after the rigid bodies are a word of their own before the bodies;
+  27 and older kept them in the top bits of the bodies' `next` (bits 21 to 31), which capped the body ids (about a day of belts on
+  a busy server) and would have read an old save's ids past 2^20 as flags. Old saves read by their version, as before.
+- `porcelain insulator` (item): one clay fired at 1250 C for 60 s (a melt: a bloomery or an electric furnace, not a campfire).
+Alternatives rejected: poles that link themselves to the nearest in reach (the first version of this entry: two grids near each other
+merged by accident, and the server and the client had to agree on ties and rounding); voltage as a number on every network (one tier is
+all a long line needs).
+Amends: 0303's "no voltage tiers" (vision-and-scope.md, progression.md: but this one).
+Known limits: a span ignores what lies between its poles (terrain, buildings); the spans go to clients whole, not as deltas; a pole is
+walked through above its cell.
+Open: more than one high tier; a transformer's hum; a span's line cut by what falls on it.
+
 ### The windmill: blades built on a bearing, turned by the live wind [draft, 2026-12-18]
 Context: the developer's pick for the Electric age's Big power, then "make the wind turbine work like the create mod" with "windmill
 blade blocks (which are also thin) ... since this will be a modern windmill", and on the first film "the windmill looks suuuuuper
@@ -2504,6 +2584,8 @@ Open: blades pass through what is in their way; no wake or shelter; a three-blad
 mill's output follows the live weather, which a replay does not reproduce (as wind aloft and cable wetness already).
 
 ## No longer holds
+- 0402's one-cell pump drawing from water in its own column or one beside it, up to 8 blocks under it through the ground: the
+  offshore pump draws under its intake, following the water down to 24 (0516); an old save's pump still does.
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).
 - 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top

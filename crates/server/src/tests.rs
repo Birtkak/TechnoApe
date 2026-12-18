@@ -1459,6 +1459,58 @@ fn a_bed_is_two_cells_placed_along_the_look_and_dug_as_one() {
     assert_eq!(s.world.block(foot), AIR, "no room for its head");
 }
 
+/// [draft] offshore pump: the pump places its base in the aimed cell turned the way the player looks and its intake one cell on (over the
+/// water), one pump taken; refused when the intake's cell is taken; digging the intake takes both and drops one pump.
+#[test]
+fn an_offshore_pump_is_two_cells_and_refused_without_room_for_its_intake() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let pump = BLOCKS.id("pump");
+    let (pole, under) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    let base = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    let at = |b: Block, d: glam::IVec3| Block { pos: b.pos + d, ..b };
+    for di in -1..=1 {
+        for dj in -1..=1 {
+            for dl in 0..3 {
+                s.world.set_block(at(base, glam::IVec3::new(di, dj, dl)), AIR);
+            }
+            s.world.set_block(at(base, glam::IVec3::new(di, dj, -1)), BLOCKS.id("stone"));
+        }
+    }
+    l.send(ToServer::Chat("/give pump 2".into()));
+    s.tick();
+    let put = engine::edit::facing(&s.world, base, pump, s.clients[0].phys.fwd, None);
+    let (intake, hid) = engine::edit::other_half(&s.world, base, put).expect("an intake");
+    // (the client's turned pump is taken as it drew it, every turn)
+    for d in BLOCKS.placeable().filter(|d| d.faces == Some(pump)) {
+        assert!(engine::edit::turns_into(pump, d.id), "{}", d.name);
+    }
+    // refused where the intake's cell is taken
+    s.world.set_block(intake, BLOCKS.id("stone"));
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(base), material: pump, put: Some(put) });
+    s.tick();
+    assert_eq!(s.world.block(base), AIR, "no room for its intake");
+    s.world.set_block(intake, AIR);
+    l.send(ToServer::Edit { seq: 2, shape: Shape::one(base), material: pump, put: Some(put) });
+    s.tick();
+    assert_eq!((s.world.block(base), s.world.block(intake)), (put, hid), "base and intake");
+    assert_eq!(items::count(&s.clients[0].slots, pump), 1, "one pump taken");
+    // dug by its intake: both go, one pump drops
+    l.send(ToServer::Dig(Some(Shape::one(intake))));
+    s.tick();
+    let need = edit::dig_time(&s.world, &Shape::one(intake));
+    wait(&mut s, need * 1.05);
+    l.send(ToServer::Edit { seq: 3, shape: Shape::one(intake), material: AIR, put: None });
+    s.tick();
+    assert_eq!((s.world.block(base), s.world.block(intake)), (AIR, AIR));
+    let dropped: Vec<(u16, u16)> = lying(&s).iter().flatten().map(|x| (x.item, x.n)).collect();
+    assert_eq!(dropped, vec![(pump, 1)], "one pump drops");
+}
+
 /// A chair is sat on (ADR 0216, bug 2026-11-25_20-00-56): the place button on one within reach
 /// puts the feet on its seat and tells the client; walking moves it nowhere; the jump stands it up where it stood.
 #[test]
