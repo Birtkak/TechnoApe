@@ -193,6 +193,8 @@ impl Server {
                     // (a boiler has steam up while its water boils: a portable one's bucket, a steel one's inlets, ADR 0430)
                     // (a steel boiler's the share of its steam it got, ADR 0430; a portable boiler's all or none)
                     // (an electric motor's its power's share, [draft])
+                    // (a windmill bearing's, its sails' torque in the wind at its speed, [draft]: `wind`)
+                    Kind::Engine { .. } if crate::wind::is_bearing(m) => Now::Engine { steam: self.mill_steam(k) },
                     Kind::Engine { .. } if engine::power::MACHINES.of(m).is_some() => Now::Engine { steam: self.elec.share(k) as f64 },
                     // (a geothermal well head's, the heat its rock gave over its full, [draft])
                     Kind::Engine { .. } if crate::instruments::is_well(m) => Now::Engine { steam: self.well_steam(k) },

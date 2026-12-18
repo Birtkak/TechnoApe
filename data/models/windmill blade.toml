@@ -1,0 +1,23 @@
+# A draft windmill blade (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a slim aerofoil panel of white aluminium, a rounded leading edge and a steel spar); made by tools/paint_wind.py.
+colours = ["tin"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 14.5]
+size = [26, 32, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 0.0, 14.0]
+size = [3, 32, 4]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [10.0, 0.5, 13.5]
+size = [4, 31, 1]
+uv = [72, 0]

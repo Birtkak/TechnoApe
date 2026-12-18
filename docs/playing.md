@@ -280,6 +280,18 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   stack chutes for a longer drop. A whole line, top to bottom: a chest of rubble, a chute, the crusher (its shaft and
   wheel beside it), a chute, a lit campfire with a crucible and charcoal, a chute, a chest: ingots come out with no
   hand on them. Check: `cargo test -p server machines`, `cargo test -p engine shaft`.
+- The windmill ([draft], `server::wind`), as Create's: a `windmill bearing` (`["PIP", "ISI", "PIP"]`: planks, iron plates, a wooden
+  shaft) is a shaft part whose axle runs along the way you look as you place it; a `windmill blade` (`["A", "S", "A"]`: two aluminium
+  plates on a steel plate, makes 2) is a thin aluminium panel. Build blades in any pattern on either end of the bearing's axle, joined
+  to it through each other and through steel, iron, planks or logs (a hub, a spar), and join shafts to the other end. Right click the
+  bearing: up to 256 blocks within 12 m of its axle become one body that turns about it, driving the shaft line by the wind along its
+  axle (it does not turn to face the wind: build it square to the wind there): ½ ρ A v³ Cp at its best (Cp 0.45 once a sixth or more
+  of the disc its farthest blade sweeps is blade), none under 3 m/s, held at 12 m/s's, furled past 25 m/s; stronger with height over
+  the ground (the 1/7 law) and on a hill (the weather's higher layers). Right click again: it stops and settles back into blocks on
+  the nearest quarter turn. A turning one is saved as its body and turns on after a load. `/windmill` builds the sample three-bladed
+  rotor 8 m ahead (16 blades, 10 m across, a granite tower 7 m up, a shaft into a crusher) and sets it turning; `/weather storm` gives
+  12 m/s to try it. Film: `run=play save=0 seconds=14 acts="1:say:/weather storm,2:say:/windmill,3:pitch:25" gif=out/windmill.gif`.
+  Check: `cargo test -p server wind`.
 - The portable boiler (ADR 0384): the first boiler (`[" B ", "BKB", "SSS"]`: 3 bronze ingots, a bucket, 3 rubble of any rock, at a
   workbench), a block and a half tall. A shaft runs through it, laid as a shaft is (out of the side clicked, on a top
   along the look); join shafts or a crusher to either end. Right click: a water bucket in In, wood, coal or charcoal in

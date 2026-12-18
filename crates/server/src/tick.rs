@@ -712,11 +712,13 @@ impl Server {
         self.fly_ejecta(&mut changed);
         // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
         self.balloons(&mut changed);
+        // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
+        self.mills(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
-        let (flying, balloons) = (&self.flying, &self.balloons);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id)).collect();
+        let (flying, balloons, mills) = (&self.flying, &self.balloons, &self.mills);
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }

@@ -1258,3 +1258,6 @@ data/textures/tower wall.png
 data/textures/air filter.png
 data/models/chip fab body.toml
 data/models/chip fab body.png
+data/models/windmill blade.toml
+data/models/windmill blade.png
+data/textures/windmill bearing.png

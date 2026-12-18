@@ -2464,6 +2464,32 @@ Known limits: wetness comes from the live weather, so a replay can leak apart fr
 wind; the weather's hash shows it); worlds from before this entry find every cable a quarter lossier (old worlds may be dropped).
 Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
 
+### The windmill: blades built on a bearing, turned by the live wind [draft, 2026-12-18]
+Context: the developer's pick for the Electric age's Big power, then "make the wind turbine work like the create mod" with "windmill
+blade blocks (which are also thin) ... since this will be a modern windmill" (the developer's calls, 2026-12-18).
+Decision:
+- `windmill bearing` (1620, turned twin 1621) is a shaft engine of data/shafts.toml whose axle runs along its turn (torque 50000 N m,
+  speed 1000 rad/s, inertia 40). `windmill blade` (1622, twin 1623) is a thin aluminium panel (decor, model, as the glass pane).
+  Used, the bearing gathers the blades and frame (steel, iron, planks, logs) joined face to face from either end of its axle, at most
+  256 cells within 12 m of it, into one rigid body; used again, the body turns on to its nearest quarter turn and each cell goes back
+  by its grid steps from the bearing (into air only; one whose place is taken is lost). `/windmill` builds a sample three-bladed rotor.
+- The body is a build of `rigid::Bodies`, moved by the server about the bearing's axle at its shaft's speed and taken out of the
+  solver's step as a balloon is (`tick`): bodies already save, send and draw; a client group would have needed its own wire and
+  save. It is saved with the world's bodies; after a load each bearing takes the awake build in a cell on its axle (no save format
+  changed). Its axle is the body's own x or y, not the grid's j, so a quarter turn maps its cells onto themselves.
+- Physics: the blades sweep a disc to the farthest blade (R), the blades' count over the disc sets Cp = 0.45 x min(1, cover /
+  0.15). The wind along its axle v cos (it never yaws; either end) drives a torque T0 (1 - omega / omega_run) with
+  T0 = rho A v^2 R Cp / 7 and omega_run = 14 v / R (tip speed ratio 7 at best), whose best is 1/2 rho A v^3 Cp; none under
+  3 m/s along it, held at 12 m/s, furled past a hub wind of 25 m/s. The wind is the weather grid's layer at the hub's height over
+  the sea (a forced `/weather`'s at least), times (h / 10)^(1/7) for the hub's height over the land; rho from the station's pressure
+  and temperature there. The engine's drive is set each tick as its share of the row's torque (`mill_steam`).
+- The sample (16 blades, R 4.97 m, A 77.6 m2, cover 0.21): 0.58 kW at 3 m/s, 4.6 kW at 6, 21 kW at 10, 37 kW from 12 (taste: a
+  real 10 m rotor's).
+Alternatives rejected: a fixed turbine model on a tower that yaws (the developer's first brief, replaced the same day); cloth sails
+(the developer: a modern windmill).
+Open: blades pass through what is in their way; the blades' inertia is not the line's; no wake or shelter; a turning mill's output
+follows the live weather, which a replay does not reproduce (as wind aloft and cable wetness already).
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

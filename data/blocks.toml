@@ -6481,3 +6481,37 @@ loose = true
 sound = "metal"
 colour = [0.80, 0.81, 0.82]
 pattern = "plain"
+
+# The windmill ([draft], Big power; `server::wind`, ids 1620 to 1639), as Create's: the bearing is a shaft part whose axle runs along its
+# turn (data/shafts.toml); blades and plain frame (steel, iron, planks, logs) built on either end of it, in any pattern, are gathered when
+# it is used into one body that turns about its axle, driven by the wind. Used again, it stops and the body settles back into blocks.
+[[block]]
+id = 1620
+name = "windmill bearing"
+turns = [1621]
+tip = ["Build blades on its end, then use it to turn them", "Gives the wind's power to a shaft; use it again to stop"]
+hardness = 2.5
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.42, 0.42, 0.44]
+pattern = "frame"
+
+# A windmill blade ([draft]): a slim aerofoil panel of aluminium, thin as a glass pane (its model; turned across j as the pane is). It
+# catches the wind on a windmill bearing's body; alone it is a panel.
+[[block]]
+id = 1622
+name = "windmill blade"
+decor = true
+model = "windmill blade"
+turns = [1623]
+tip = ["An aluminium blade: catches the wind on a windmill", "Join blades to a windmill bearing, through steel, iron or planks"]
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.4
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"

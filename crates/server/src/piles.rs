@@ -553,6 +553,11 @@ impl Server {
             self.use_balloon(i, at, changed);
             return;
         }
+        // a windmill bearing ([draft]): its sails set turning, or stopped
+        if crate::wind::is_bearing(self.world.block(at)) {
+            self.use_bearing(i, at, changed);
+            return;
+        }
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive
         if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.seat) {
             let seat = phys::seat_at(&self.world, at);
