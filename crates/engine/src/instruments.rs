@@ -43,7 +43,12 @@ pub struct Station {
     pub rain_hour: f32,
     /// The column's dust and smoke as an optical depth (`Air::tau`): 0 clear, 1 a thick haze.
     pub smog: f32,
+    /// Lightning strikes within `STRIKES_M` over the last game hour ([draft], `lightning`).
+    pub strikes: u32,
 }
+
+/// How far from a weather station its strike counter counts, m.
+pub const STRIKES_M: f64 = 2000.0;
 
 /// A game hour, s (a day is `sky::DAY`), and the span a barometer's trend is read over: three hours, as the weather services' tendency.
 pub const HOUR: f64 = DAY / 24.0;

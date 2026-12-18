@@ -1258,6 +1258,38 @@ data/textures/tower wall.png
 data/textures/air filter.png
 data/models/chip fab body.toml
 data/models/chip fab body.png
+data/models/pump intake.toml
+data/models/pump intake.png
+data/models/electric pump.toml
+data/models/electric pump.png
+data/models/transformer.toml
+data/models/transformer.png
+data/models/wooden power pole.toml
+data/models/wooden power pole.png
+data/models/steel power pole.toml
+data/models/steel power pole.png
+data/models/power line.toml
+data/models/power line.png
+data/models/porcelain insulator.toml
+data/models/porcelain insulator.png
+data/models/line coil.toml
+data/models/line coil.png
+data/models/windmill blade.toml
+data/models/windmill blade.png
+data/models/windmill blade root.toml
+data/models/windmill blade root.png
+data/models/windmill blade middle.toml
+data/models/windmill blade middle.png
+data/models/windmill blade tip.toml
+data/models/windmill blade tip.png
+data/models/windmill bearing.toml
+data/models/windmill bearing.png
+data/models/windmill hub.toml
+data/models/windmill hub.png
+data/textures/white steel.png
+
+data/models/lightning rod.toml
+data/models/lightning rod.png
 data/models/battery pack.toml
 data/models/battery pack.png
 data/models/electric drill.toml

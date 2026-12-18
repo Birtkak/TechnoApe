@@ -152,6 +152,8 @@ impl Server {
             sky: Vec::new(),
             sky_at: None,
             force: None,
+            struck: f64::NAN,
+            strikes: Vec::new(),
             snow_always: false,
             piles: BTreeMap::new(),
             piles_changed: Vec::new(),
@@ -173,6 +175,8 @@ impl Server {
             drills: Default::default(),
             ins: Default::default(),
             cool: Default::default(),
+            mills: Vec::new(),
+            mills_found: false,
             mining: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
@@ -298,6 +302,8 @@ impl Server {
         s.restore_charges(&save.charge);
         // and the cables' heat (ADR 0441)
         s.restore_cable_heat(&save.cable_heat);
+        // and the pole lines strung ([draft])
+        s.restore_spans(&save.spans);
         // a lift saved on its way goes on, empty, to its next stop ([draft]): a ride is not saved, its car is
         for &(b, m) in &save.edits {
             if crate::lifts::is_lift(m) {
@@ -608,6 +614,7 @@ impl Server {
             pipe_heat: self.pipes.net.cells().filter(|c| c.1 > 0).map(|c| (c.0, self.pipes.net.heat(c.0).unwrap_or(0))).collect(),
             works: self.works_file(),
             balloons: self.balloons_file(),
+            spans: self.span_list(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -720,6 +727,10 @@ impl Server {
         }
         if !self.carts.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.carts).unwrap());
+        }
+        // the pole lines strung ([draft])
+        if !self.elec.spans.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.elec.spans).unwrap());
         }
         // the balloons' gas and ballast ([draft])
         if !self.balloons.is_empty() {

@@ -193,6 +193,8 @@ impl Server {
                     // (a boiler has steam up while its water boils: a portable one's bucket, a steel one's inlets, ADR 0430)
                     // (a steel boiler's the share of its steam it got, ADR 0430; a portable boiler's all or none)
                     // (an electric motor's its power's share, [draft])
+                    // (a windmill bearing's, its sails' torque in the wind at its speed, [draft]: `wind`)
+                    Kind::Engine { .. } if crate::wind::is_bearing(m) => self.mill_now(k),
                     Kind::Engine { .. } if engine::power::MACHINES.of(m).is_some() => Now::Engine { steam: self.elec.share(k) as f64 },
                     // (a geothermal well head's, the heat its rock gave over its full, [draft])
                     Kind::Engine { .. } if crate::instruments::is_well(m) => Now::Engine { steam: self.well_steam(k) },
@@ -219,11 +221,10 @@ impl Server {
             let (w, l) = shaft::step(w0, &parts, self.dt);
             self.shafts.ledger.add(l);
             // each engine's share of the line's work by the drive it gave (a well on a boiler's line pays for its own only)
-            let d = shaft::drives(w0, &parts);
-            let all: f64 = d.iter().sum();
+            let shares = shaft::shares(w0, w, &parts, &l, self.dt);
             for (i, (p, _, _)) in parts.iter().enumerate() {
                 if matches!(p.kind, Kind::Engine { .. }) {
-                    self.shafts.put.insert(keys[i], if all > 0.0 { l.put / self.dt * d[i] / all } else { 0.0 });
+                    self.shafts.put.insert(keys[i], shares[i]);
                 }
             }
             let was: Vec<(f64, u8)> = net.iter().map(|(b, r)| (*r, self.world.turning.get(b).copied().unwrap_or(0))).collect();

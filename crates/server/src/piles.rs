@@ -533,6 +533,10 @@ impl Server {
         if !self.exists(at) {
             return;
         }
+        // a power pole with the line coil or a pick in hand ([draft])
+        if self.use_pole(i, at) {
+            return;
+        }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         if let Some(car) = phys::lift_car(&self.world, at) {
@@ -552,6 +556,11 @@ impl Server {
         // the packed balloon ([draft]): filled from the hydrogen tank in hand and boarded
         if name == Some("balloon") {
             self.use_balloon(i, at, changed);
+            return;
+        }
+        // a windmill bearing ([draft]): its sails set turning, or stopped
+        if crate::wind::is_bearing(self.world.block(at)) {
+            self.use_bearing(i, at, changed);
             return;
         }
         // a chair (ADR 0216): sat on, from where it stood, within reach and alive

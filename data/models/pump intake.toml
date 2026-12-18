@@ -1,0 +1,43 @@
+# A draft pump intake (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a riveted casing arm out of the pump and a copper hose hanging a metre down to a strainer); made by tools/paint_machines.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 17.0, 0.0]
+size = [18, 12, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 14.0, 18.0]
+size = [22, 17, 12]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [9.0, 11.0, 2.0]
+size = [14, 6, 4]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [12.0, -30.0, 20.0]
+size = [8, 44, 8]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [10.5, 8.0, 18.5]
+size = [11, 3, 11]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [10.5, -12.0, 18.5]
+size = [11, 3, 11]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [9.0, -36.0, 17.0]
+size = [14, 7, 14]
+uv = [44, 52]

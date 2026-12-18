@@ -595,6 +595,14 @@ out = ["crucible", 1]
 heat = 500
 seconds = 30
 
+# The porcelain insulator ([draft]): clay fired to porcelain at 1250 C: a bloomery's or an electric furnace's heat, not a campfire's.
+[[melt]]
+name = "fire porcelain insulator"
+in = ["clay", 1]
+out = ["porcelain insulator", 1]
+heat = 1250
+seconds = 60
+
 [[melt]]
 name = "fire pick head mould"
 in = ["raw pick head mould", 1]
@@ -1726,6 +1734,32 @@ grid = ["S", "C"]
 key = { S = "wooden shaft", C = "boiler casing" }
 out = ["shaft outlet", 1]
 
+# The windmill ([draft], `server::wind`): the bearing a hub on a shaft in iron plates; a blade aluminium plate on a steel spar; the hub
+# aluminium round a steel plate; white steel four steel plates painted (taste defaults).
+[[recipe]]
+name = "windmill bearing"
+grid = ["PIP", "ISI", "PIP"]
+key = { P = "planks", I = "iron plate", S = "wooden shaft" }
+out = ["windmill bearing", 1]
+
+[[recipe]]
+name = "windmill blade"
+grid = ["A", "S", "A"]
+key = { A = "aluminium plate", S = "steel plate" }
+out = ["windmill blade", 2]
+
+[[recipe]]
+name = "windmill hub"
+grid = [" A ", "ASA", " A "]
+key = { A = "aluminium plate", S = "steel plate" }
+out = ["windmill hub", 1]
+
+[[recipe]]
+name = "white steel"
+grid = ["SS", "SS"]
+key = { S = "steel plate" }
+out = ["white steel", 4]
+
 # The steel boiler's steam turbine ([draft]): a generator in a steel case with a ring of bronze nozzles (taste default).
 [[recipe]]
 name = "steam turbine"
@@ -1745,6 +1779,13 @@ name = "pump"
 grid = ["BGB", "PKP", " P "]
 key = { B = "bronze plate", G = "bronze cog", P = "copper pipe", K = "bucket" }
 out = ["pump", 1]
+
+# The electric pump ([draft] electric pump): the pump's pipes and bucket on an electric motor in a steel case.
+[[recipe]]
+name = "electric pump"
+grid = ["SMS", "PKP", " P "]
+key = { S = "steel plate", M = "electric motor", P = "copper pipe", K = "bucket" }
+out = ["electric pump", 1]
 
 # More of the shafts' line (ADR 0402): an iron rim on a shaft; two leather faced plates with a lever; two pairs of toothed wheels.
 [[recipe]]
@@ -2251,6 +2292,33 @@ name = "circuit breaker"
 grid = ["SPS", "CWC"]
 key = { S = "steel plate", P = "plastic", C = "copper cable", W = "copper wire" }
 out = ["circuit breaker", 1]
+
+# The transformer and the power poles ([draft]): a transformer is coils of copper wire on a core of steel plate, porcelain bushings
+# on its top; a pole a log or steel plate, a crossarm of porcelain insulators and the copper of its line.
+[[recipe]]
+name = "transformer"
+grid = ["IWI", "SWS", "SSS"]
+key = { I = "porcelain insulator", W = "copper wire", S = "steel plate" }
+out = ["transformer", 1]
+
+# The line coil ([draft]): two coils of copper wire wound on a reel of sticks.
+[[recipe]]
+name = "line coil"
+grid = ["WSW"]
+key = { W = "copper wire", S = "stick" }
+out = ["line coil", 1]
+
+[[recipe]]
+name = "wooden power pole"
+grid = ["IWI", " L ", " L "]
+key = { I = "porcelain insulator", W = "copper wire", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] }
+out = ["wooden power pole", 1]
+
+[[recipe]]
+name = "steel power pole"
+grid = ["IWI", " S ", "SSS"]
+key = { I = "porcelain insulator", W = "copper wire", S = "steel plate" }
+out = ["steel power pole", 1]
 
 # The screen ([draft]): a glass pane over a circuit board in a steel plate case, copper wire to it.
 [[recipe]]
@@ -2940,6 +3008,13 @@ name = "air filter"
 grid = ["AFA", "AMA", "AWA"]
 key = { A = "aluminium plate", F = "plant fibre", M = "electric motor", W = "copper wire" }
 out = ["air filter", 1]
+
+# The lightning rod ([draft], `engine::lightning`): three copper ingots drawn into two rods, stacked into a mast.
+[[recipe]]
+name = "lightning rod"
+grid = ["C", "C", "C"]
+key = { C = "copper ingot" }
+out = ["lightning rod", 2]
 
 # Battery tools ([draft], the developer's pick 2026-12-18): the electric motor in a steel body, the machine shop's parts in its gearing.
 # The pack: a lead-acid battery's cells in a steel case, wired to a plug. The drill: a motor, a cut gear and a ball

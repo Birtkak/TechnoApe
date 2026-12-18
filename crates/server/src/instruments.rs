@@ -372,7 +372,8 @@ impl Server {
         let g = self.world.gravity(pos).length();
         let pa = engine::liquid::phases::pressure(&gases, over, here.temp as f64, g) as f32 + w.low(d);
         let (trend, rain_hour) = ins::trend(&self.ins.samples.get(&key(b)).map_or_else(Vec::new, |q| q.iter().copied().collect::<Vec<_>>()));
-        Ok(ins::Station { temp: here.temp, pa, trend, wind: here.wind, rain: here.rain, rain_hour, smog: w.tau(w.column(d)) })
+        let strikes = self.strikes.iter().filter(|s| s.1.distance(pos) <= ins::STRIKES_M).count() as u32;
+        Ok(ins::Station { temp: here.temp, pa, trend, wind: here.wind, rain: here.rain, rain_hour, smog: w.tau(w.column(d)), strikes })
     }
 
     /// The panel of the instrument at `b` (its own, or as a Compute Box's screen shows it), or why it has none; None for any other block.

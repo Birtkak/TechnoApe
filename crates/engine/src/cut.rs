@@ -298,6 +298,12 @@ impl Cuts {
 mod tests {
     use super::*;
 
+    /// White steel, a general block (the developer, 2026-12-18), goes into the cutter: a slim tower is its slabs and columns.
+    #[test]
+    fn white_steel_goes_into_the_cutter() {
+        assert!(cuttable(crate::blocks::BLOCKS.get(crate::blocks::BLOCKS.id("white steel")).unwrap()));
+    }
+
     /// The presets have the cubes they should: a slab and a vertical slab half the cell, the stairs three quarters,
     /// its step away from the placer.
     #[test]
