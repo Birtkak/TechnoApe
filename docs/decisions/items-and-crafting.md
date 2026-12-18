@@ -2546,9 +2546,10 @@ Open: more than one high tier; a transformer's hum; a span's line cut by what fa
 
 ### Cryolite: the smelter's bath, made from fluorite [draft, 2026-12-18]
 The developer's call (2026-12-18): the aluminium smelter works in a bath of molten cryolite (Na3AlF6), as a Hall-Heroult pot does.
-- **Fluorite** (block 64, CaF2, its rubble 199, the last id kept for rubble): hydrothermal veins in limestone of the basins and folded
-  belts (`fluorite vein` in data/minerals.toml: 6 veins of 500 blocks, 10 to 60 m down, a bleached and quartz-veined halo, no sample;
-  rock-minerals-and-ore.md), placed by its rock alone (nothing near the spawn but copper). It counts as `fluorite` to the prospector.
+- **Fluorite** (block 64, CaF2, its rubble 199, the last id kept for rubble): hydrothermal veins in the basins, folded belts and shields
+  (`fluorite vein` in data/minerals.toml, an appended kind: 80 veins of 200 blocks on the 4 km planet, 15 to 80 m down, a bleached and
+  quartz-veined halo, no sample; rock-minerals-and-ore.md), placed by its rock alone (nothing near the spawn but copper). Old worlds get
+  its veins in unedited rock on their next load. It counts as `fluorite` to the prospector.
 - **The chain** (data/recipes.toml): 3 fluorite rubble crush to 4 `crushed fluorite` (crusher, 12 s); 2 crushed fluorite, 2 sulfuric
   acid and 1 alumina give 2 `cryolite` in the chemical reactor at 250 C in 30 s (CaF2 + H2SO4 -> CaSO4 + 2 HF, then
   6 HF + Al(OH)3 + 3 NaOH -> Na3AlF6 + 6 H2O, real synthetic cryolite's route). The acid is the galena roast's (ADR 0490's chain).

@@ -454,8 +454,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `aluminium smelter` and the `arc furnace` are multiblocks ([draft], ADR 0506), built as the steel boiler is: hold the interface and its
   ghost shows the cells still to fill. The smelter: its `aluminium smelter interface` (`["SUS", "TCT", "SSS"]`) in the middle of the front of
   23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; 8 alumina, 8 coke and 1 `cryolite` in its window
-  give 32 aluminium ingots at 960 C in 240 s; without cryolite (its bath) it makes nothing ([draft]). Cryolite: dig `fluorite` (purple, in
-  hydrothermal veins in limestone, 10 to 60 m down in basins and folded belts), crush 3 rubble to 4 `crushed fluorite`, and in the
+  give 32 aluminium ingots at 960 C in 240 s; with fewer than 8 alumina, 8 coke and 1 cryolite (its bath) it stands warm and makes nothing ([draft]). Cryolite: dig `fluorite` (purple, in
+  hydrothermal veins 15 to 80 m down under any land; old worlds get them on their next load), crush 3 rubble to 4 `crushed fluorite`, and in the
   chemical reactor 2 crushed fluorite, 2 sulfuric acid and 1 alumina make 2 cryolite at 250 C. `/give cryolite 4`, `/give fluorite 16`.
   Check: `cargo test -p engine smelters_cryolite`, `cargo test -p server cryolite_bath`. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
   power it stands warm and makes nothing. The arc furnace: its `arc furnace interface` (`["CTC", "SUS", "SSS"]`) in the middle of the front
