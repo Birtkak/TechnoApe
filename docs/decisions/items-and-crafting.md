@@ -1606,6 +1606,25 @@ sat on, 0.125 for the bedroll (the developer: "2 block long and less chunky"). T
 - Open: a cut piece in hand and as an icon shows as the plain cut block, not its shape and material; the material cut
   away could come back as dust; a piece that holds water out (and light) by its shape.
 
+### The pump is an offshore pump: two cells, its intake following the water down [draft, 2026-12-18]
+The developer's call (2026-12-18): the pump is placed on the shore, two blocks long, its pump part over the water, and it must not
+run dry when the lake it draws from drains a layer.
+- **Two cells, as a bed** (0287's pair, `above`/`below` with 0419's `turns`): the `pump` (383, its base and the shaft's load, turned
+  twins 1540 to 1542) and its `pump intake` (1543, twins 1544 to 1546) one cell on along its turn, which is the look's (`edit::facing`).
+  The intake's cell must be free (air, no player) or nothing is placed; either half dug takes both and drops one pump. Not 0506's
+  multiblock rows nor the chip fab's body (`cooling::fab_cells`): those are for shapes a player builds or a body of many cells; a pair
+  already has placement, refusal, digging and drops. Nor a model wider than its cell: the cell over the water would stay free to build in.
+- **Its water** (`Server::pump_water`): the first water down the column under the intake, through nothing solid (its hose hangs to
+  the lake's bed), at most **24 blocks** under it (`DEPTH`); so as a lake drains it finds the next layer down. 24, three times the old
+  8: a lake or a flooded pit is rarely deeper, and further would empty a lake from a hill.
+- **Deeper costs water, not shaft power** (taste default): full rate (a bucket in 30 s at full shaft speed) down to 8 blocks (`LIFT`),
+  then 8 over the depth (a third at 24), the shaft's load the same: lifting water higher takes more work for the same flow (m g h).
+- **Old saves**: a pump of an older save is the base turned 0 with no intake beside it; it draws as before, from its own column or one
+  beside it up to 8 under it, through whatever is between.
+- The intake's model (`pump intake`, a draft of `tools/paint_machines.py`): a riveted casing arm out of the pump and a copper hose a
+  metre down to a strainer, below its cell (a model may leave its block).
+Replaces: 0402's pump that draws from its own column or one beside it, up to 8 blocks under it (to "No longer holds").
+
 ### The pressure tank is a block that holds a block of water on the pipes [0421, 2026-12-09]
 - The next line of the power plan's pipes (`docs/plans/power.md` part 2). The `pressure tank` (7 steel plates and a
   pipe) was only an item, a part of the steam tank and the jetpack. It is a block now (434), as the pipe became one
@@ -2465,6 +2484,8 @@ wind; the weather's hash shows it); worlds from before this entry find every cab
 Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
 
 ## No longer holds
+- 0402's one-cell pump drawing from water in its own column or one beside it, up to 8 blocks under it through the ground: the
+  offshore pump draws under its intake, following the water down to 24 ([draft] offshore pump); an old save's pump still does.
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).
 - 0430's and 0434's places for a boiler's parts (an intake over a fire door, a generator at an axle's end, the valve in the top

@@ -12,9 +12,12 @@ use glam::IVec3;
 /// How far a burst hurts, m, and the health it takes at the boiler, less further off.
 const BLAST: f64 = 8.0;
 const BLAST_HURTS: f64 = 24.0;
-/// A pump at its full rate fills a bucket in this many seconds, and lifts water from this many blocks under it.
+/// A pump at its full rate fills a bucket in this many seconds lifting water this many blocks (a one-cell pump of an older save no
+/// further); an offshore pump's intake follows the water down to `DEPTH` under it, its rate falling as `LIFT` over the depth past `LIFT`
+/// (its shaft's power the same, the water lifted less: [draft] offshore pump).
 const PUMP_S: f64 = 30.0;
 const LIFT: i32 = 8;
+const DEPTH: i32 = 24;
 
 #[derive(Default)]
 pub(super) struct Boilers {
@@ -272,23 +275,22 @@ impl Server {
             return;
         }
         let pump = BLOCKS.id("pump");
+        let is_pump = |m: u16| BLOCKS.get(m).is_some_and(|d| d.upright() == pump);
         let mut pumping = BTreeSet::new();
         self.pipe_net();
-        for b in self.shafts.cells().map(unkey).filter(|b| self.world.loaded(b.body as usize) && self.world.edit(*b) == Some(pump)).collect::<Vec<_>>() {
+        for b in self.shafts.cells().map(unkey).filter(|b| self.world.loaded(b.body as usize) && self.world.edit(*b).is_some_and(is_pump)).collect::<Vec<_>>() {
             let beside = self.thirsty(b, &[IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y]);
             let pipe = if beside.is_none() { self.pipe_to_fill(b) } else { None };
             if beside.is_none() && pipe.is_none() {
                 continue;
             }
             let room = beside.or(pipe).map_or(0, |x| x.1);
-            let cols = [IVec3::ZERO, IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| b.pos + d);
-            let n = self.world.bodies[b.body as usize].n;
+            let Some(wet) = self.pump_water(b) else { continue };
             let World { bodies, edits, water, sky, time, .. } = &mut self.world;
             let g = engine::world::Solid::at(bodies, edits, sky, *time);
-            let wet = (0..=LIFT).flat_map(|z| cols.map(|p| Block { pos: p - IVec3::Z * z, ..b })).filter(|c| c.pos.z >= 0 && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER));
-            let Some(wet) = wet else { continue };
             pumping.insert(key(b));
-            let dose = (U as f64 / PUMP_S * self.shafts.drive(key(b)) as f64) as i64;
+            let deep = (LIFT as f64 / (b.pos.z - wet.pos.z) as f64).min(1.0);
+            let dose = (U as f64 / PUMP_S * self.shafts.drive(key(b)) as f64 * deep) as i64;
             // (a pump that stands leaves the water asleep)
             let took = if dose > 0 { water.scoop(&g, World::col(wet), wet.pos.z, dose.min(room)) } else { 0 };
             match (beside, pipe) {
@@ -298,6 +300,22 @@ impl Server {
             }
         }
         self.boilers.pumping = pumping;
+    }
+
+    /// The cell of water the pump at `b` lifts from: the first water down the column under its intake (one cell on along its turn),
+    /// through nothing solid (its hose hangs to the lake's bed), at most `DEPTH` under it, so it follows a draining lake down layer after
+    /// layer ([draft] offshore pump). A one-cell pump of an older save (no intake beside it) from its own column or one beside it, through
+    /// whatever is between, up to `LIFT` under it, as it did.
+    pub(super) fn pump_water(&self, b: Block) -> Option<Block> {
+        let cols = [IVec3::ZERO, IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| b.pos + d);
+        let n = self.world.bodies[b.body as usize].n;
+        let World { bodies, edits, water, sky, time, .. } = &self.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        if let Some(i) = engine::edit::partner(&self.world, b, self.world.block(b)) {
+            let hose = (1..=DEPTH).map(|z| Block { pos: i.pos - IVec3::Z * z, ..i }).take_while(|c| c.pos.z >= 0 && !BLOCKS.solid(self.world.block(*c)));
+            return hose.into_iter().find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER));
+        }
+        (0..=LIFT).flat_map(|z| cols.map(|p| Block { pos: p - IVec3::Z * z, ..b })).filter(|c| c.pos.z >= 0 && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER))
     }
 
     /// `units` of water put in the bucket of the boiler at `at` (`thirsty` found room there).

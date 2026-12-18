@@ -1264,6 +1264,76 @@ fn a_pump_keeps_a_boiler_full() {
     }
 }
 
+/// A well walled in stone under `top`, open from 1 to `deep` cells under it, with water from `from` to `deep` under it, a unit a cell.
+fn well(s: &mut Server, top: Block, from: i32, deep: i32) {
+    let cell = |d: i32| Block { pos: top.pos - glam::IVec3::Z * d, ..top };
+    for d in 1..=deep + 1 {
+        for w in [glam::IVec3::X, -glam::IVec3::X, glam::IVec3::Y, -glam::IVec3::Y] {
+            s.world.set_block(Block { pos: cell(d).pos + w, ..top }, BLOCKS.id("stone"));
+        }
+        s.world.set_block(cell(d), if d > deep { BLOCKS.id("stone") } else { engine::blocks::AIR });
+    }
+    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+    let g = engine::world::Solid::at(bodies, edits, sky, *time);
+    for d in (from..=deep).rev() {
+        assert!(water.pour_kind(&g, World::col(cell(d)), cell(d).pos.z, engine::liquid::U, engine::fluids::WATER));
+    }
+}
+
+/// [draft] offshore pump: a pump on the shore draws from the water under its intake, one cell on along its turn, and follows it down as
+/// the well drains, layer after layer, past the old pump's 8 blocks.
+#[test]
+fn an_offshore_pump_follows_the_water_down() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let base = Block { pos: air.pos + glam::IVec3::new(0, 0, 2), ..air };
+    let pump = BLOCKS.id("pump");
+    let (intake, hid) = engine::edit::other_half(&s.world, base, pump).expect("an intake");
+    s.world.set_block(base, pump);
+    s.world.set_block(intake, hid);
+    well(&mut s, intake, 3, 16);
+    let mut seen = Vec::new();
+    while let Some(wet) = s.pump_water(base).filter(|_| seen.len() < 30) {
+        seen.push(intake.pos.z - wet.pos.z);
+        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        assert!(water.scoop(&g, World::col(wet), wet.pos.z, engine::liquid::U) > 0);
+    }
+    assert_eq!(seen, (3..=16).collect::<Vec<_>>(), "layer after layer, to the well's floor");
+}
+
+/// [draft] offshore pump: one turned on a water wheel's shaft lifts water from 10 under its intake into a pipe to a boiler, every unit
+/// counted (and a one-cell pump of an older save still does from under itself: `a_pump_fills_a_boiler_through_pipes`).
+#[test]
+fn an_offshore_pump_fills_a_boiler_through_pipes_from_deep() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |di: i32, dj: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 4), ..air };
+    let (base, boiler) = (at(0, 0), at(0, 4));
+    let put = BLOCKS.placeable().find(|d| d.faces == Some(BLOCKS.id("pump")) && d.turn == 2).unwrap().id;
+    let (intake, hid) = engine::edit::other_half(&s.world, base, put).unwrap();
+    assert_eq!(intake, at(-1, 0), "its intake one cell along its turn");
+    let edits = [(at(2, 0), BLOCKS.id("water wheel")), (at(1, 0), BLOCKS.id("wooden shaft")), (base, put), (intake, hid), (boiler, BLOCKS.id("portable boiler"))];
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.shafts.stream = Some(engine::shaft::stream(2.0, 0.002));
+    lay_pipes(&mut s, |k| at(0, k), 3);
+    well(&mut s, intake, 10, 12);
+    let u = engine::liquid::U;
+    let mut f = Furnace::default();
+    f.slots[IN] = Some(Stack { payload: (u / 2) as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+    s.furnaces.insert(key(boiler), f);
+    let left = |s: &Server| s.furnaces[&key(boiler)].slots[IN].map_or(0, |s| s.payload as i64);
+    let ledger = s.water_ledger();
+    for _ in 0..45 {
+        wait(&mut s, 1.0);
+        assert_eq!(s.water_ledger(), ledger, "no unit made or lost");
+    }
+    assert!(left(&s) > u * 5 / 8, "{} of {u} in the boiler", left(&s));
+}
+
 /// Copper pipes at `at(1)` to `at(n)`, set and noted.
 fn lay_pipes(s: &mut Server, at: impl Fn(i32) -> Block, n: i32) -> Vec<Block> {
     lay(s, at, n, "copper pipe")

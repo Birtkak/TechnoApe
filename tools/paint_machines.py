@@ -1272,6 +1272,30 @@ def pump():
     return m.write("copper", "a copper body in bronze trim on a dark bed, a grey head open in front, a bronze wheel turning in it", more=working(about("x", "shaft"), more='sound = "pump.chug"\n'))
 
 
+def pump_intake():
+    """The offshore pump's intake ([draft] offshore pump), the cell over the water one on from the pump: a riveted casing arm out of the
+    pump (its z 0), and at its end a copper hose hanging a metre down into the water to a strainer (a model may leave its block)."""
+    m = Parts("pump intake", w=256)
+    iron = lambda key: metal(("intake", key), ramp="wrought iron")
+    copper = lambda key: metal(("intake", key), ramp="copper nugget")
+
+    def strainer(face, x, y, w, h):
+        # (holes in rows, a lit rim)
+        i, j = x // 2, y // 2
+        if min(i, j, w // 2 - 1 - i, (h + 1) // 2 - 1 - j) == 0:
+            return tone("wrought iron", 4.4)
+        return pc.R("coal lump", 0) if (i + j) % 2 else tone("wrought iron", 2.6)
+
+    m.box((7, 17, 0), (18, 12, 22), hatch)
+    m.box((5, 14, 18), (22, 17, 12), hatch)
+    m.box((9, 11, 2), (14, 6, 4), iron("bracket"))
+    m.box((12, -30, 20), (8, 44, 8), copper("hose"))
+    for k, y in enumerate((8, -12)):
+        m.box((10.5, y, 18.5), (11, 3, 11), iron(("flange", k)), share="intake flange")
+    m.box((9, -36, 17), (14, 7, 14), strainer)
+    return m.write("copper", "a riveted casing arm out of the pump and a copper hose hanging a metre down to a strainer")
+
+
 def about(axis, part, secs=4.0, turn=360):
     """The keys of `part` turning evenly `turn` degrees about `axis` in a clip `secs` long."""
     end = ", ".join(str(turn if a == axis else 0) for a in "xyz")
@@ -2147,7 +2171,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + prospecting_drill() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + refined_cable() + bare_wire() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + pump_intake() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + prospecting_drill() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + refined_cable() + bare_wire() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")
