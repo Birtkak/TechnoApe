@@ -639,6 +639,33 @@ sea's bed lit cheaply under deep water (1.0 ms of the sea view, but the land's p
 by sea level alone a dry pit or mine under it would lose its shadows and lamps); the aurora asked for the night
 before its sines (no gain). `docs/perf-debt.md` has what the two views' time is now.
 
+### GPU round two: what was measured and why nothing was kept [0531, 2026-12-18]
+Nothing in the renderer changes. The list left by 0530 was gone down, largest first, each idea built and measured
+alone (play build, `gbsplit=1`, job slot); none saved 0.15 ms without changing the picture, so none is kept. What
+holds is the list's corrected sizes, and a third measured view, 150 m over a forest (`docs/perf-debt.md` has its
+run line), which is where the time is:
+
+| view (quick, planet 6144, seed 1337, defaults, play build) | GPU p50, ms | G-buffer | screen | trace | GPU p99 | frame p99 | frame thread's own work |
+|---|---|---|---|---|---|---|---|
+| `stand` (the sea) | 4.25 | 1.37 | 2.52 | 0.14 | 5.0 | 5.1 | 1.44 |
+| `fly` (dusk, an aurora's sliver) | 4.15 / 4.11 / 4.09 | 1.57 | 2.04 | 0.25 | 4.87 | 5.24 | 1.37 / 1.32 |
+| 150 m over a forest | 10.11 / 10.06 | 6.89 | 2.13 | 0.81 | 11.55 | 11.8 | 1.76 / 1.79 |
+
+| tried | measured | why not |
+|---|---|---|
+| the sea's bed without `light` where the sea is over 17 m deep (the bound) | `stand` 4.25 -> 3.91: 0.33 ms, not 0530's 1.0 (far land 1.04 -> 0.81, the rest is the bed's own drawing and 0.17 of sky) | knowing the water is there takes the sea's depth before the land, about 0.3 ms of its vertices again: nothing left; by sea level alone a dry shaft lights up |
+| the aurora clipped to the night's side of its ray and not marched behind an opaque cloud | `fly` 4.10 -> 4.03 | 0.07 ms; its 0.5 ms is the lit sliver's own march (in `comp_draw`), so only half size is left, a taste call |
+| the clouds' march capped at 48 steps (the bound) | half-size pass 0.72 -> 0.55, over the forest 0.71 -> 0.47 | the rows at the horizon need their 200 steps: far clouds go missing; the pass costs the same in all three views because the horizon is in all three |
+| a shadow ray ended at its second leaf face, the solid land asked by a second query | forest 10.06 -> 10.42 | slower |
+| no lookups for leaf candidates past the second face (the bound) | forest 10.06 -> 9.81 | 0.29 ms at most, and the exact test needs the lookups |
+| the light texels' table for far texels too | forest 10.11 -> 10.15; with requests out to 2 km 11.21 | nothing, then worse |
+| one sun ray on water behind a lower tier | not built | Shadows "sharp" is that tier already (one ray everywhere) |
+
+Alternatives rejected: the water's sky in its mirror (0.22 ms), reflection ray (0.17) and ripples (0.15) and the
+sky's pixels (0.15 to 0.19): each is its picture (the mirror's sky is the scattered air marched a pixel), nothing of
+them idle. Open: the canopy's shadow rays, 1.6 ms low over a forest, need the leaves apart from what stops a ray
+(`docs/perf-debt.md`); the forest's 1.67 M quads cost 2.4 ms of vertices, the mesh's levels' to lower.
+
 ## No longer holds
 
 - A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.
