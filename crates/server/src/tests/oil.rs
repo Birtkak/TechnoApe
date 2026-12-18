@@ -183,3 +183,21 @@ fn a_derrick_dug_up_pours_its_crude_out() {
     assert_eq!(s.world.water.total_of(oil) - was, 3 * U, "its crude poured out");
     assert!(s.ins.tanks.get(&key(d)).is_none() && s.oil.rate.get(&key(d)).is_none());
 }
+
+/// [draft] The review: a derrick put up over a field another derrick already draws on bores down to it and stops there, its well
+/// never through the other's oil rock (that crude would be lost), and draws no power standing so.
+#[test]
+fn a_derrick_does_not_bore_through_anothers_field() {
+    let (mut s, l) = server_with(1);
+    let (d, _) = field(&mut s, &l[0], 8, 3);
+    wait(&mut s, 30.0);
+    assert!(s.oil.field.get(&key(d)).is_some_and(|f| !f.is_empty()), "the first struck: {}", s.derrick_panel(d));
+    let e = Block { pos: d.pos + glam::IVec3::new(-1, -1, 0), ..d };
+    s.world.set_block(e, BLOCKS.id("oil derrick"));
+    s.note_power(&[(e, BLOCKS.id("oil derrick"))]);
+    s.note_instruments(&[(e, BLOCKS.id("oil derrick"))]);
+    wait(&mut s, 40.0);
+    let lens_cell = Block { pos: e.pos - glam::IVec3::Z * 8, ..e };
+    assert_ne!(s.world.block(lens_cell), BLOCKS.id("well casing"), "bored through the first's oil: {}", s.derrick_panel(e));
+    assert!(s.bore(e) <= 7 && !s.derrick_works(e), "it stands at the field, drawing nothing: {}", s.derrick_panel(e));
+}

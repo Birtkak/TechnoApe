@@ -86,7 +86,9 @@ impl Server {
             Some(f) if !f.is_empty() => true,
             // (a struck field not looked for yet since a load: its next step looks)
             None if self.ins.tanks.get(&k).is_some_and(|t| t[STRUCK] > 0.0) => true,
-            _ => self.world.block(self.foot(b)) == oil() || self.bores_now(b) && self.bore(b) < DEEPEST,
+            // (oil at the foot: its field not looked for yet; looked for and empty, it is another derrick's, never bored through)
+            None if self.world.block(self.foot(b)) == oil() => true,
+            _ => self.world.block(self.foot(b)) != oil() && self.bores_now(b) && self.bore(b) < DEEPEST,
         }
     }
 
@@ -129,8 +131,8 @@ impl Server {
         let has = self.oil.field.get(&k).is_some_and(|f| !f.is_empty());
         self.tank(k)[STRUCK] = has as u8 as f64;
         if !has {
-            // no oil in reach: bore on
-            if self.bore(b) >= DEEPEST || !self.bores_now(b) {
+            // no oil in reach: bore on, but never through oil rock another derrick draws on (its crude would be lost: the review)
+            if self.bore(b) >= DEEPEST || !self.bores_now(b) || self.world.block(foot) == oil() {
                 return;
             }
             let secs = self.ins.secs.entry(k).or_default();
