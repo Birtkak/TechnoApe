@@ -1287,3 +1287,22 @@ data/models/windmill bearing.png
 data/models/windmill hub.toml
 data/models/windmill hub.png
 data/textures/white steel.png
+
+data/models/lightning rod.toml
+data/models/lightning rod.png
+data/models/battery pack.toml
+data/models/battery pack.png
+data/models/electric drill.toml
+data/models/electric drill.png
+data/models/chainsaw.toml
+data/models/chainsaw.png
+data/models/angle grinder.toml
+data/models/angle grinder.png
+data/models/charging bench.toml
+data/models/charging bench.png
+data/textures/fluorite.png
+data/textures/fluorite rubble.png
+data/models/crushed fluorite.toml
+data/models/crushed fluorite.png
+data/models/cryolite.toml
+data/models/cryolite.png

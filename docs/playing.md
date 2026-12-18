@@ -145,6 +145,20 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - `clouds_res=full` marches the clouds for every pixel, `clouds_res=half` one ray for each 2 x 2 pixels
   (sky-weather-and-water.md "Clouds at half resolution"); the default marches a quarter of those a frame and takes the rest
   from the last picture (ADR 0400): take a shot of each to compare.
+- Lightning ([draft], `engine::lightning`): in rain of 2 mm an hour or more, more in heavier rain (a strike round you every
+  2.5 minutes in `/weather rain`'s 4 mm, every 40 s at 8 mm, every 13 s in `/weather storm`), the server strikes the tallest
+  thing near where each comes down: a tree, a tower, a pole, a player on a hilltop (rolling sphere: within 32 m, its height
+  less d^2/90). What burns is set alight (the rain may put it out), sand fuses to glass, the breakers of a power network
+  within 2.5 m trip, and a player is hurt 14 of 20 (armour helps; creative players and spectators are never struck). On
+  water it meets the surface (a swimmer within 4 m is hurt; nothing under it). A fast time warp (over 100) strikes only
+  a share of the storm. A
+  bolt runs down from the clouds, the land flashes, and the thunder comes a second later for every 343 m. A `lightning
+  rod` (3 copper ingots make 2; stack them into a mast) takes every strike within 4 times its height (32 m at most)
+  into the ground when it is grounded: rods, metal blocks or wires lead from it down or sideways to unedited ground that
+  does not burn (a rod on the soil is; one on a wooden roof needs a copper cable down the wall). Not grounded it is just
+  a tall thing to strike, and sets alight what burns round it. `/strike [m]` (creative or spectator) strikes the ground m
+  metres ahead (40 if left out) now, as a storm's strike would, and says what it met. Film it: `run=play save=0 time=900 seconds=40
+  acts="1:say:/weather storm" gif=out/storm.gif`.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from
   the start, `creatures=0` makes the local server keep no animals (no herd is made, live data is off, no save is read or written), so a fixed
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a
@@ -229,12 +243,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   with a `multimeter` in hand ([draft]) it reads what it carries of its limit, what it loses and leaks, warming or smoking (`Flow 2100/3600 W, Loss 84 W, Leak 58 W`; ADR 0443), and any machine
   looked at its watts now of its rating (`Wire -45/60 W`). `bare wire` (three copper wire) is cheap but leaks to ground wet: about 58 W a metre in rain open
   to the sky, 960 W a metre touching water, enough in a stream to melt it; the coated cables never leak. `refined cable` (refined copper over rubber; the
-  electrolyser plates 8 copper ingots and a sulfuric acid into 8 refined copper at 60 C) carries 20 kW and loses a fifth less than thick cable; a `transformer` (100 kW) steps a network up to a pole line's 11 kV and a second one steps it down at the far end ([draft]): place `wooden power pole`s (24 m reach) or `steel power pole`s (48 m), one touching each transformer, and string them by hand: right click a pole with a `line coil` (two copper wire and a stick) in hand, then the next pole within reach (one coil a span, the line drawn sagging between; right click the same pole twice to let go); a coil used on a strung pair, or a right click with a pick on a pole, takes its lines down and gives the coils back, and a pole dug drops its lines' coils (creative pays its coil too); off-screen `run=stand strung=1 place=...` strings the placed poles each to the next. Only strung poles are joined: two lines side by side stay apart, a pole beside a cable with no transformer is not joined, a pole past the shorter reach is refused, and with the multimeter a pole reads the line through it (200 m at 10 kW loses some 19 W, against 467 W in thick cable); the `porcelain insulator` they take is clay fired at 1250 C in a bloomery or an electric furnace; a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). Right click a `switch` to open it (the network parts there) and again to close it; a `circuit breaker` trips open by itself past 20 kW through it, and a right click resets it (or opens it by hand); an `electric heater` (2 kW) warms the air beside it while it has power, and a `vent fan` (200 W) pushes the air behind it, smoke and all, out of its front ([draft]). A `screen` placed touching a
+  electrolyser plates 8 copper ingots and a sulfuric acid into 8 refined copper at 60 C) carries 20 kW and loses a fifth less than thick cable; a `transformer` (100 kW) steps a network up to a pole line's 11 kV and a second one steps it down at the far end ([draft]): place `wooden power pole`s (24 m reach) or `steel power pole`s (48 m), one touching each transformer, and string them by hand: right click a pole with a `line coil` (two copper wire and a stick) in hand, then the next pole within reach (one coil a span, the line drawn sagging between; right click the same pole twice to let go); a coil used on a strung pair, or a right click with a pick on a pole, takes its lines down and gives the coils back, and a pole dug drops its lines' coils (creative pays its coil too); a line is solid (walked into, stood on) and so is a pole's post and crossarm, a line through the ground or a building is refused, and no block is placed in a line's way; looked at, a line is outlined and its panel reads its flow, loss, 11 kV and length, and a right click on it with a coil or a pick takes that one span down, its coil back; off-screen `run=stand strung=1 place=...` strings the placed poles each to the next. Only strung poles are joined: two lines side by side stay apart, a pole beside a cable with no transformer is not joined, a pole past the shorter reach is refused, and with the multimeter a pole reads the line through it (200 m at 10 kW loses some 19 W, against 467 W in thick cable); the `porcelain insulator` they take is clay fired at 1250 C in a bloomery or an electric furnace; a bot's `look dx dy dz` asks for it and its `report` gives it as `cable`. No keys: place them as any block (creative or `/give solar_tracker 4`). Right click a `switch` to open it (the network parts there) and again to close it; a `circuit breaker` trips open by itself past 20 kW through it, and a right click resets it (or opens it by hand); an `electric heater` (2 kW) warms the air beside it while it has power, and a `vent fan` (200 W) pushes the air behind it, smoke and all, out of its front ([draft]). A `screen` placed touching a
   `compute box` on a network lights while it has power (50 W, the box 30 W); a right click opens its panel: made, drawn and their
   balance, the batteries and the time to empty or full, the five biggest users and sources, and ten minutes of made and drawn,
   once a second; Back or Esc closes it ([draft]). A `weather station` (5 W; dark without power) read with a right click shows the live air where it
-  stands: heat, pressure, wind, rain now and over the last hour, smog, and a forecast from three hours of its glass (falling 1 hPa: rain
-  likely); on a network with a screen and Compute Box its rows show on the screen's panel too. A `drill head` on a turning shaft bores a
+  stands: heat, pressure, wind, rain now and over the last hour, smog, the lightning strikes within 2 km over the last game hour,
+  and a forecast from three hours of its glass (falling 1 hPa: rain likely); on a network with a screen and Compute Box its rows show on the screen's panel too. A `drill head` on a turning shaft bores a
   cased well straight down (about a metre a second and a half, to 512 m or rock of 250 C); swapped for a `well head` with water piped to
   any face, the rock's heat boils it and turns its shaft as an engine (a steel boiler's shaft at 250 C rock, none under 100 C); it
   draws only the heat its shaft's work costs (100 W of heat a watt of shaft), the rock it draws from cools and the rock around warms
@@ -245,7 +259,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   pipe or tank on its faces takes the heat; a `radiator` in the line gives it to the air; a `cooling tower` (a `cooling tower interface`
   with 26 `tower slat` behind and over it, as the steel boiler is built) piped into the loop cools it by boiling some off into the sky:
   keep a pump on its line. A `vacuum pump` reads `Vacuum` on the panel and seals tubes only under 1 Pa (some 2.5 minutes of pumping);
-  a `crystal puller` or `chip fab` with a pump on its face waits for its vacuum. The `chip fab` stands 4 x 4 x 4 (it needs that much air
+  a `crystal puller` or `chip fab` with a pump on its face waits for its vacuum. A save keeps each casing's heat and each pump's vacuum
+  ([draft]; `cargo test -p server heat_and_vacuum`). The `chip fab` stands 4 x 4 x 4 (it needs that much air
   ahead of you to place); walled into a sealed room with `air filter`s (64 m3 each, 300 W) it reads `Air ISO 5, Good 100%`, in the open
   `Air ISO 9, Good 3%`. Off-screen, a stand run's `working=1` plays every placed model's `working` state (the tower's plume). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
@@ -480,10 +495,23 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   riveted one 25. A true shaft between two ball bearings makes 2 `steel shaft`, a shaft of a tenth of the oak axle's friction. The crystal
   puller now takes a true shaft, 2 ball bearings and a cut gear. `/give arc_welder`, `/give lathe`, `/give milling_machine`.
   Check: `cargo test -p engine welded`, `cargo test -p engine machine_shop`, `cargo test -p engine steel_shaft`.
+- Battery tools ([draft], after the machine shop): a `battery pack` (`["PWP", "PBP"]`: steel plates, copper wire, a lead-acid
+  battery) holds 300 kJ; carry it anywhere in the hotbar, the rows or the offhand and the tool in hand draws on the first with charge left.
+  The `electric drill` (`["DGM", " RP"]`: steel drill bit, cut gear, electric motor, ball bearing, steel plate) mines stone, ore and the rubble rock leaves, the
+  `chainsaw` (`["PPG", "PPM", "  R"]`) fells trees and cuts wood, the `angle grinder` (`["QRM", " P "]`: quartz, ball bearing, motor, plate)
+  cuts anything metal (machines, metal blocks, cables, rails) loose: each 2.5 times a steel tool's speed, drawing 500 W, 2 kW and 1 kW for
+  the dig's seconds. With every pack empty the tool digs as a bare hand. The pack's slot shows its charge as a bar, its tooltip in kJ. The
+  `charging bench` (`["WMW", "PPP", "P P"]`: copper cable, electric motor, steel plates) has a chest's slots: packs put in it fill at 1 kW
+  while it has power (5 minutes empty to full), and it draws nothing when they are full. `/give electric_drill`, `/give battery_pack`.
+  Off-screen: `acts="1:say:/give electric drill,1:say:/give battery pack,2:pitch:-60,3:L,9:l"`.
+  Check: `cargo test -p engine electric_drill battery_pack`, `cargo test -p server charging_bench electric_drill`.
 - The `aluminium smelter` and the `arc furnace` are multiblocks ([draft], ADR 0506), built as the steel boiler is: hold the interface and its
   ghost shows the cells still to fill. The smelter: its `aluminium smelter interface` (`["SUS", "TCT", "SSS"]`) in the middle of the front of
-  23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; alumina and coke in its window give 4 aluminium
-  ingots at 960 C. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
+  23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; 8 alumina, 8 coke and 1 `cryolite` in its window
+  give 32 aluminium ingots at 960 C in 240 s; with fewer than 8 alumina, 8 coke and 1 cryolite (its bath) it stands warm and makes nothing ([draft]). Cryolite: dig `fluorite` (purple, in
+  hydrothermal veins 15 to 80 m down under any land; old worlds get them on their next load), crush 3 rubble to 4 `crushed fluorite`, and in the
+  chemical reactor 2 crushed fluorite, 2 sulfuric acid and 1 alumina make 2 cryolite at 250 C. `/give cryolite 4`, `/give fluorite 16`.
+  Check: `cargo test -p engine smelters_cryolite`, `cargo test -p server cryolite_bath`. It draws 100 kW by wire, more than a bus bar carries: every wall carries power, so bring cables to several walls. Short of
   power it stands warm and makes nothing. The arc furnace: its `arc furnace interface` (`["CTC", "SUS", "SSS"]`) in the middle of the front
   of 17 bus casings, 3 by 3 by 2; quartz and coke as before, 20 kW into any wall. It needs a cooling loop, as a real one's water-cooled
   walls do: alone it is past 60 C in about 2 minutes, makes no silicon and slows to a tenth of its draw; a copper pipe of water on its

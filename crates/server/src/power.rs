@@ -10,6 +10,8 @@ use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
 use std::collections::{BTreeSet, HashMap};
 
+/// How far from the feet a pole line is taken down by hand, m ([draft]): the client aims 8 m from an eye 1.6 m up.
+const SPAN_REACH: f64 = 10.0;
 /// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
 const SUB: f64 = 60.0;
 const MAX_SUB: f64 = 128.0;
@@ -122,13 +124,15 @@ pub(super) struct Power {
     taps: BTreeMap<PileKey, f64>,
     /// How many times a network's graph was built: all of them at once, or one for a newly wet cell (a test's count).
     pub(super) builds: u64,
+    /// Each charging bench's part of a joule drawn and not yet put into a pack (the review: whole joules move).
+    charge_rest: BTreeMap<PileKey, f64>,
     /// The pole lines strung by hand ([draft], the developer, 2026-12-18): each span's two poles, the lesser key first (saved).
     pub(super) spans: BTreeSet<(PileKey, PileKey)>,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new() }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new(), charge_rest: BTreeMap::new() }
     }
 }
 
@@ -145,6 +149,7 @@ impl Power {
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
+        self.charge_rest.remove(&k);
         self.screens.remove(&k);
     }
 
@@ -169,7 +174,36 @@ fn motor(m: u16) -> bool {
     matches!(engine::shaft::SHAFTS.of(m).map(|p| p.kind), Some(engine::shaft::Kind::Engine { .. }))
 }
 
+/// The block breaker `m` trips into, turned as it was (a breaker turned to its wall trips into the tripped breaker turned the
+/// same way, ADR 0419's twins); None for a block that is no breaker.
+pub(super) fn tripped(m: u16) -> Option<u16> {
+    let (_, to) = MACHINES.of(m).and_then(|m| m.trips)?;
+    let turn = BLOCKS.get(m).map_or(0, |d| d.turn);
+    Some(BLOCKS.placeable().find(|d| d.faces == Some(to) && d.turn == turn).map_or(to, |d| d.id))
+}
+
 impl Server {
+    /// A lightning strike's surge ([draft], `lightning`) into every network with a cell within `lightning::SURGE_M` of cell b:
+    /// each breaker on it trips. The breakers tripped.
+    /// shortcut: a network without a breaker takes the surge unharmed; its machines are not damaged yet.
+    pub(super) fn surge(&mut self, b: Block, changed: &mut Vec<(Block, u16)>) -> usize {
+        self.power_nets();
+        let Some(nets) = &self.elec.nets else { return 0 };
+        let mid = self.world.block_centre(b);
+        let w = &self.world;
+        let hit = |c: &Block| c.body == b.body && w.block_centre(*c).distance(mid) <= super::lightning::SURGE_M;
+        let trips: Vec<(Block, u16)> = nets.iter().filter(|n| n.cells.iter().any(hit)).flat_map(|n| n.cells.iter().filter_map(|&c| Some((c, tripped(w.block(c))?)))).collect();
+        for &(c, to) in &trips {
+            self.world.set_block(c, to);
+            changed.push((c, to));
+            self.elec.forget(key(c));
+        }
+        if !trips.is_empty() {
+            self.elec.nets = None;
+        }
+        trips.len()
+    }
+
     /// What the edits did to the machines (`changed`, or a save's edits): one put down joins, one taken away or
     /// built over leaves (its store's charge spilled); a store replaced by another machine loses its charge, and any
     /// machine replaced by another row makes the graphs stale. A lamp lit or put out stays where it was.
@@ -355,7 +389,7 @@ impl Server {
         // the heaters and vent fans at work, what each drew in the step (W) and the share it got ([draft])
         let mut deeds: Vec<(Block, power::Does, f64)> = Vec::new();
         // the breakers past their rating ([draft])
-        let mut tripped: Vec<(Block, u16)> = Vec::new();
+        let mut trips: Vec<(Block, u16)> = Vec::new();
         // (the blocks that trip, upright: the cells checked against them before any row is looked up)
         let breakers: Vec<u16> = MACHINES.rows.iter().filter(|m| m.trips.is_some()).flat_map(|m| m.blocks()).collect();
         // a lift's ride draws on the network at its base (ADR 0496 amended, [draft]); one at no network has no power
@@ -486,15 +520,18 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
-                    // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light)
+                    // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light);
+                    // a charging bench only while a pack in it is short of full
                     Kind::Use { watts, .. } if row.does.is_some() => {
                         self.elec.shares.remove(&key(b));
-                        want += watts * real;
-                        uses[node(i)] += watts * real;
-                        works.push(key(b));
-                        users.push((row.block, watts * real));
-                        meter.push((key(b), watts * real, 1));
-                        deeds.push((b, row.does.unwrap(), watts * real));
+                        if row.does != Some(power::Does::Charge) || self.charging(b) {
+                            want += watts * real;
+                            uses[node(i)] += watts * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * real));
+                            meter.push((key(b), watts * real, 1));
+                            deeds.push((b, row.does.unwrap(), watts * real));
+                        }
                     }
                     Kind::Use { watts, lit } => {
                         // (a lift's car: a standby trickle that keeps it lit while its network gives power; a ride draws at its base)
@@ -637,17 +674,14 @@ impl Server {
                 if !breakers.contains(&BLOCKS.get(m).map_or(m, |d| d.upright())) {
                     continue;
                 }
-                let Some((most, to)) = MACHINES.of(m).and_then(|m| m.trips) else { continue };
+                let Some((most, _)) = MACHINES.of(m).and_then(|m| m.trips) else { continue };
                 let through = match g.at[i] {
                     At::Run(e) => net.flow[e].abs(),
                     At::Node(n) => g.edges.iter().zip(&net.flow).map(|(e, f)| if e.b == n { f.max(0.0) } else if e.a == n { (-f).max(0.0) } else { 0.0 }).sum(),
                     At::Idle => 0.0,
                 };
                 if through > most {
-                    // (a breaker turned to its wall trips into the tripped breaker turned the same way, ADR 0419's twins)
-                    let turn = BLOCKS.get(m).map_or(0, |d| d.turn);
-                    let to = BLOCKS.placeable().find(|d| d.faces == Some(to) && d.turn == turn).map_or(to, |d| d.id);
-                    tripped.push((b, to));
+                    trips.extend(tripped(m).map(|to| (b, to)));
                 }
             }
             // what the network asks of its dynamos for the next step, every one alike: its machines' want, its runs' loss
@@ -691,7 +725,7 @@ impl Server {
         let now = self.world.time;
         self.elec.taps.retain(|_, t| now - *t < DRY_S);
         let melted = self.heat_cables(&nets, real * dt, changed);
-        for &(b, to) in &tripped {
+        for &(b, to) in &trips {
             self.world.set_block(b, to);
             changed.push((b, to));
             self.elec.forget(key(b));
@@ -704,7 +738,7 @@ impl Server {
             }
         }
         // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again next tick)
-        self.elec.nets = if stale || melted || !tripped.is_empty() { None } else { Some(nets) };
+        self.elec.nets = if stale || melted || !trips.is_empty() { None } else { Some(nets) };
     }
 
     /// What a heater or a vent fan at `b` does with `joules` drawn over the step ([draft]). A heater gives them to the air of the
@@ -712,7 +746,7 @@ impl Server {
     /// vent fan pushes the air behind it (against its turn) out of its front: half a cubic metre a second at its full draw,
     /// with what that air holds over the air at rest (smoke, CO2, heat).
     /// shortcut: the fan's flow is a share of the cell behind it moved, not a face's speed in the gas's own step.
-    fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
+    pub(super) fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
         let g = self.world.ground();
         let col = |c: Block| (World::col(c), c.pos.z);
         match does {
@@ -730,7 +764,22 @@ impl Server {
                 let (from, to) = (Block { pos: b.pos - d, ..b }, Block { pos: b.pos + d, ..b });
                 self.gas.blow(&g, col(from), col(to), (0.5 * joules / watts).min(1.0));
             }
+            power::Does::Charge => {
+                // (whole joules into the packs; the part of one left over waits for the next step, the review)
+                let rest = self.elec.charge_rest.entry(key(b)).or_insert(0.0);
+                *rest += joules;
+                for st in self.chests.get_mut(&key(b)).into_iter().flatten().flatten() {
+                    *rest -= items::charge_pack(st, *rest);
+                }
+                // (full packs take nothing more: what is over a joule is lost, as a charger's heat)
+                *rest = rest.min(1.0);
+            }
         }
+    }
+
+    /// Whether the charging bench at `b` holds a battery pack short of full ([draft]): it draws only then.
+    pub(super) fn charging(&self, b: Block) -> bool {
+        self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::charge_left(*st).is_some_and(|j| Some(j) < ITEMS.get(st.item).and_then(|d| d.battery))))
     }
 
     /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell
@@ -850,11 +899,54 @@ impl Server {
     pub(super) fn look_at_cable(&mut self, i: usize, at: Option<Block>) {
         let c = &mut self.clients[i];
         // (the look it has already: nothing to do)
-        if at == c.look || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
+        if at == c.look && c.look_span.is_none() || at.is_some_and(|b| !engine::edit::Shape::one(b).fits(&self.world)) {
             return;
         }
-        (c.look, c.told_cable, c.told_gauge) = (at, None, None);
+        (c.look, c.look_span, c.told_cable, c.told_gauge) = (at, None, None, None);
         self.tell_cable(i);
+    }
+
+    /// Client i looks at the pole line between `a` and `b` ([draft], `ToServer::LookSpan`): kept as a look at `a` read as that span.
+    pub(super) fn look_at_span(&mut self, i: usize, a: Block, b: Block) {
+        let pair = (key(a).min(key(b)), key(a).max(key(b)));
+        if self.clients[i].look_span == Some((a, b)) || ![a, b].iter().all(|p| engine::edit::Shape::one(*p).fits(&self.world)) || !self.elec.spans.contains(&pair) {
+            return;
+        }
+        // (one past reach is ignored, as a cable's is past `tell_cable`'s)
+        if self.span_distance(a, b, self.clients[i].phys.pos) > REACH {
+            return;
+        }
+        let c = &mut self.clients[i];
+        (c.look, c.look_span, c.told_cable, c.told_gauge) = (Some(a), Some((a, b)), None, None);
+        self.tell_cable(i);
+    }
+
+    /// The reading of the pole line between `a` and `b` ([draft]): its own edge of its network's graph, as `cable_flow` reads a run.
+    pub fn span_flow(&self, a: Block, b: Block) -> Option<(f64, f64, f64, f64)> {
+        let net = self.elec.nets.as_ref()?.iter().find(|n| n.solved && n.cells.contains(&a))?;
+        let (i, j) = (net.cells.iter().position(|c| *c == a)?, net.cells.iter().position(|c| *c == b)?);
+        let node = |k: usize| match net.graph.at[k] {
+            At::Node(n) => Some(n),
+            _ => None,
+        };
+        let (na, nb) = (node(i)?, node(j)?);
+        // (a span's edge is the one with no cable cells between these two nodes)
+        let e = (0..net.graph.edges.len()).find(|&e| {
+            let x = &net.graph.edges[e];
+            x.cells.is_empty() && ((x.a, x.b) == (na, nb) || (x.a, x.b) == (nb, na))
+        })?;
+        let (f, edge) = (net.flow[e], &net.graph.edges[e]);
+        Some((f.abs(), edge.carries, edge.loss(f), 0.0))
+    }
+
+    /// The least distance from `p` to the line between poles `a` and `b`, m ([draft]).
+    fn span_distance(&self, a: Block, b: Block, p: DVec3) -> f64 {
+        let c = engine::lines::curve(&self.world, a, b);
+        c.windows(2).map(|s| {
+            let d = s[1] - s[0];
+            let t = ((p - s[0]).dot(d) / d.length_squared().max(1e-12)).clamp(0.0, 1.0);
+            p.distance(s[0] + d * t)
+        }).fold(f64::INFINITY, f64::min)
     }
 
     /// Every looking client's reading after a power step (ADR 0443).
@@ -869,6 +961,20 @@ impl Server {
     /// range or with no reading nothing is sent, the look kept. A dead or spectating player is read to too (no action).
     fn tell_cable(&mut self, i: usize) {
         let Some(at) = self.clients[i].look else { return };
+        // (a pole line, [draft]: its own reading, in range of the line, not of its pole)
+        if let Some((a, b)) = self.clients[i].look_span {
+            if self.span_distance(a, b, self.clients[i].phys.pos) > REACH {
+                return;
+            }
+            let Some((f, l, loss, _)) = self.span_flow(a, b) else { return };
+            let r = (f as f32, l as f32, loss as f32, 0, 0.0);
+            let c = &mut self.clients[i];
+            if c.told_cable != Some(r) {
+                c.told_cable = Some(r);
+                c.link.send(ToClient::Cable { at: a, flow: r.0, limit: r.1, loss: r.2, heat: 0, leak: 0.0 });
+            }
+            return;
+        }
         if self.world.block_centre(at).distance(self.clients[i].phys.pos) > REACH {
             return;
         }
@@ -1029,6 +1135,14 @@ impl Server {
         if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
             return format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b)));
         }
+        // (the line passes through nothing solid: a hill or a building between, [draft], the developer, 2026-12-18)
+        if !engine::lines::clear(&self.world, a, b) {
+            return "blocked: the line would pass through the ground or a building".into();
+        }
+        // (nor through anyone: it would hold them, the review of 2026-12-18)
+        if self.holds_anyone(&engine::lines::span_pieces(&self.world, a, b)) {
+            return "in the way: someone stands where the line would hang".into();
+        }
         // (in creative too: the coil comes back when the line comes down, so a free line would make one; the review, 2026-12-18)
         let c = &mut self.clients[i];
         let k = c.hand as usize;
@@ -1038,6 +1152,32 @@ impl Server {
         self.elec.spans.insert(pair);
         self.spans_changed();
         format!("strung: {d:.0} m of line")
+    }
+
+    /// Client i's place button on the line between poles `a` and `b` ([draft], `ToServer::UseSpan`): with the line coil or a pick in
+    /// hand, alive and within `SPAN_REACH` of the line, that one span comes down and its coil goes into the slots.
+    pub(super) fn use_span(&mut self, i: usize, a: Block, b: Block) {
+        let c = &self.clients[i];
+        let held = c.slots.get(c.hand as usize).copied().flatten();
+        let coil = held.is_some_and(|s| ITEMS.named(power::COIL) == Some(s.item));
+        let pick = items::tool(held).is_some_and(|t| t.kind.as_deref() == Some("pick"));
+        let pair = (key(a).min(key(b)), key(a).max(key(b)));
+        if c.vitals.dead.is_some() || c.spectator || !(coil || pick) || !self.elec.spans.contains(&pair) || self.span_distance(a, b, c.phys.pos) > SPAN_REACH {
+            return;
+        }
+        self.elec.spans.remove(&pair);
+        self.give_coils(Some(i), b, 1);
+        self.spans_changed();
+        self.clients[i].link.send(ToClient::Chat("the line taken down".into()));
+    }
+
+    /// Whether `pieces` of a pole line ([draft]) would meet a player's box (not a spectator's) or an animal's.
+    pub(super) fn holds_anyone(&self, pieces: &[engine::lines::Piece]) -> bool {
+        let Some(mid) = pieces.first().map(|p| (p.a + p.b) * 0.5) else { return false };
+        // (the farthest a box that meets a piece of at most 48 m of line stands from its first piece's middle)
+        let near = |p: DVec3| p.distance(mid) < 60.0;
+        let meets = |p: DVec3| near(p) && engine::lines::meets(&self.world, pieces, p, phys::WIDTH * 0.5, phys::HEIGHT);
+        self.clients.iter().any(|c| !c.spectator && meets(c.phys.pos)) || self.herds.sites.values().flat_map(|h| &h.animals).any(|a| meets(a.p.pos))
     }
 
     /// Takes every line on pole `at` down ([draft]): how many there were.
@@ -1091,6 +1231,7 @@ impl Server {
     fn spans_changed(&mut self) {
         self.elec.nets = None;
         let v = self.span_list();
+        self.world.set_spans(v.clone());
         for c in &self.clients {
             c.link.send(ToClient::Spans(v.clone()));
         }
@@ -1106,5 +1247,6 @@ impl Server {
         let pole = |b: Block| !self.world.loaded(b.body as usize) || power::is_pole(self.world.block(b));
         self.elec.spans = spans.iter().filter(|(a, b)| pole(*a) && pole(*b)).map(|&(a, b)| (key(a).min(key(b)), key(a).max(key(b)))).collect();
         self.elec.nets = None;
+        self.world.set_spans(self.span_list());
     }
 }

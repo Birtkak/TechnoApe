@@ -2449,7 +2449,8 @@ with a 4 x 4 x 4 model (ADR 0506 and its amendment). Decision (`engine::cooling`
   hot in minutes); the casing gives 60 W/K to the air (natural convection off a cubic metre) and 300 W/K to water in a pipe or tank on
   each face (a water jacket), the water's heat booked in the pipes' own (units x C). Past 60 C it slows, to nothing at 120 C (a
   cut-out); a slowed machine draws less, so it settles: the arc furnace (10 kW waste) near 90 C at some half speed, the crystal puller
-  short of the 98 % its melt needs; the chip fab and smaller ones stay cool. Not saved: a load starts casings at the air's heat.
+  short of the 98 % its melt needs; the chip fab and smaller ones stay cool. Saved ([draft] Casing heat and vacuum are saved,
+  multiplayer-saves-and-data.md).
 - **The loop.** Still water stirs its heat along joined cells (`Pipes::mix`, a quarter of the difference a second: a thermosiphon),
   only on the networks holding a radiator, a tower or a cell a casing warms (a boiler's line keeps its heat where it was). Heat and
   boiled water short of a whole unit are carried to the next second (`cooling::whole`), so a jacket a few degrees warm still cools.
@@ -2478,8 +2479,7 @@ with a 4 x 4 x 4 model (ADR 0506 and its amendment). Decision (`engine::cooling`
 Alternatives rejected: a separate vacuum gauge block (the pump carries its gauge; the panel reads it); a clean-room multiblock
 (above); real radiator conductances (the pipes' own play rule already sheds more than a real finned panel).
 Open: models and paintings are Claude's drafts; the rest of the chip fab's body is not a use target (aim at the fab's own cell);
-the tower's plume is the client's guess from the water's heat, not the server's boiling; heat and vacuum are not saved (a load
-starts casings at the air's heat and pumps at its pressure), and the fab's air reads the live weather's smog, so a replay holds only
+the tower's plume is the client's guess from the water's heat, not the server's boiling; the fab's air reads the live weather's smog, so a replay holds only
 with the same weather.
 
 ### Bare wire leaks, the multimeter reads, refined copper conducts [0512, 2026-12-17]
@@ -2540,8 +2540,18 @@ Alternatives rejected: poles that link themselves to the nearest in reach (the f
 merged by accident, and the server and the client had to agree on ties and rounding); voltage as a number on every network (one tier is
 all a long line needs).
 Amends: 0303's "no voltage tiers" (vision-and-scope.md, progression.md: but this one).
-Known limits: a span ignores what lies between its poles (terrain, buildings); the spans go to clients whole, not as deltas; a pole is
-walked through above its cell.
+Known limits: the spans go to clients whole, not as deltas.
+Amended 2026-12-18 (the developer: lines interactive and with collision): each span's sagging line (its eight pieces, `engine::lines::curve`)
+and every pole's post (to 4.5 m over its cell's floor) and crossarm are thin capsules in `World::lines`, bucketed by 4 m cubes of space,
+kept by the server's world and each client's from the same spans: `phys::blocked` meets them (players, animals and bots' steps; not
+rigid bodies or vehicles yet), so a line is walked into and stood on and a pole is not walked through. A span whose line passes through
+a solid block is refused ("blocked"); a solid block is not placed in a line's, a post's or a crossarm's cell (`edit::changes`, as where
+a player stands). The aim's ray meets the lines (`Lines::ray`, 0.2 m round them): the line nearer than the aimed block is outlined,
+`ToServer::LookSpan` reads it as its own edge of the graph (`ToClient::Cable` at its first pole; panel: flow, loss, 11 kV, metres), and
+the place button on it with the coil or a pick, `ToServer::UseSpan`, takes that one span down and gives its coil back (PROTOCOL 0x7A_0023).
+The review (2026-12-18): a pole or a span whose pieces would meet a player's or an animal's box is refused ("in the way"), and a box
+already inside one (a ride into it, a spawn on it) takes any move that leaves it no deeper in, so nothing is held for good; the index
+adds and takes away one span's or pole's pieces, not built again whole (a change at 2,000 poles 29 ms to under 0.4 ms).
 Open: more than one high tier; a transformer's hum; a span's line cut by what falls on it.
 
 ### The windmill: blades built on a bearing, turned by the live wind [0518, 2026-12-18]
@@ -2589,6 +2599,41 @@ Alternatives rejected: a fixed turbine model on a tower that yaws (the developer
 Open: blades pass through what is in their way; no wake or shelter; a three-bladed rotor needs diagonals, which staircase; a turning
 mill's output follows the live weather, which a replay does not reproduce (as wind aloft and cable wetness already).
 
+### Battery hand tools: a drill, a chainsaw, an angle grinder and the pack they share [0520, 2026-12-18]
+The developer's pick (2026-12-18); the numbers are taste defaults.
+- A tool material may name `watts` (W drawn while it digs) and `metal` (it fits only blocks whose `sound` is `metal`: machines, metal
+  blocks, cables, rails; whatever `tool` they name). A battery tool is a tool only while a `battery pack` with charge left is carried
+  in the hotbar, the ape's rows or the offhand (`items::pack_carried`, the first such slot); with none it digs as a bare hand. Each block
+  it digs takes `watts * hardness / speed` J (its dig time) from that pack, the rest from the next if it runs dry (`items::drew`).
+- `battery pack`: an item row's `battery = J` (300 kJ, a big cordless pack's 80 Wh); its stack's payload is the whole joules drawn, so
+  one made is full, and moves, piles, chests, saves and the wire carry it as a tool's wear (no save or protocol change).
+- `electric drill` (pick), `chainsaw` (axe), `angle grinder` (pick, `metal`): speed 20 (2.5 times steel's 8, the most a material
+  may be), steel's grade 3, 6000 uses; 500 W, 2 kW and 1 kW. The drill takes rock's rubble at its speed too, as the steam drill does. Granite (9 s by hand) takes 0.45 s and 225 J with the drill, a log
+  0.1 s and 200 J with the chainsaw, a steel block 1.25 s and 1250 J with the grinder: about 1300 granite blocks a pack.
+- `charging bench` (block 1660): a chest's window and a `use` of 1 kW with `does = "charge"`: it draws only while a pack in its slots
+  is short of full, and what it gets at its network's share fills them, the first first (`server::power`).
+- In hand they shake as the steam drill does (the `drill` swing of `data/hand.toml`) and sound its `drill`; no steam puff.
+Alternatives rejected: the pack clipped into the tool (a swap is then a craft or a key, and a tool's payload already counts its wear);
+a pack worn in the back slot as steam is (it would take the pack's place).
+
+### Cryolite: the smelter's bath, made from fluorite [0521, 2026-12-18]
+The developer's call (2026-12-18): the aluminium smelter works in a bath of molten cryolite (Na3AlF6), as a Hall-Heroult pot does.
+- **Fluorite** (block 64, CaF2, its rubble 199, the last id kept for rubble): hydrothermal veins in the basins, folded belts and shields
+  (`fluorite vein` in data/minerals.toml, an appended kind: 80 veins of 200 blocks on the 4 km planet, 15 to 80 m down, a bleached and
+  quartz-veined halo, no sample; rock-minerals-and-ore.md), placed by its rock alone (nothing near the spawn but copper). Old worlds get
+  its veins in unedited rock on their next load. It counts as `fluorite` to the prospector.
+- **The chain** (data/recipes.toml): 3 fluorite rubble crush to 4 `crushed fluorite` (crusher, 12 s); 2 crushed fluorite, 2 sulfuric
+  acid and 1 alumina give 2 `cryolite` in the chemical reactor at 250 C in 30 s (CaF2 + H2SO4 -> CaSO4 + 2 HF, then
+  6 HF + Al(OH)3 + 3 NaOH -> Na3AlF6 + 6 H2O, real synthetic cryolite's route). The acid is the galena roast's (ADR 0490's chain).
+- **The bath is a charge, lost slowly:** the smelter's work takes 8 alumina, 8 coke and 1 cryolite for 32 aluminium ingots in 240 s
+  (1.6e9 J booked): the bath goes at an eighth of the alumina's rate, a round play amount (ADR 0490; a real pot loses some 20 kg of
+  fluoride a tonne of aluminium). Without cryolite it stands warm and makes nothing. Cryolite goes in the third input slot.
+Alternatives rejected: natural cryolite as a mineral (a single deposit on Earth, worked out in 1987); a bath kept by the smelter that
+wears by a fraction each batch (engine code for one machine; a batch of 8 reads the same to a player).
+Known limits (shortcuts): the hydrogen fluoride is no item, made and taken up in one vessel; the sodium is the washer's caustic liquor,
+not followed (as for alumina); the gypsum is not given; a batch waits for 8 alumina.
+Open: aluminium fluoride and hydrogen fluoride as items, when another chain (etching, fluoropolymers) wants them.
+
 ### Any liquid in the pipes, one at a time [draft, 2026-12-18]
 The developer's call (2026-12-18): "Make it so any liquid can go through pipes." Decision:
 - A line (pipes and tanks joined face to face, `engine::pipes` network) holds one liquid of `data/fluids.toml` at a time, its kind;
@@ -2615,6 +2660,9 @@ Alternatives rejected: a pipe that softens and bursts under a hot liquid (more c
 Open: cold limits (carbon steel brittle under about -30 C) and a liquid's own freeze or boil in a pipe; a tap block.
 
 ## No longer holds
+- 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and
+  vacuum are saved, multiplayer-saves-and-data.md).
+- 0514's aluminium split from alumina and coke alone, 1 alumina for 4 ingots: in a cryolite bath, a batch of 8 ([draft] Cryolite).
 - 0402's one-cell pump drawing from water in its own column or one beside it, up to 8 blocks under it through the ground: the
   offshore pump draws under its intake, following the water down to 24 (0516); an old save's pump still does.
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).

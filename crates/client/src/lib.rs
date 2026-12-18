@@ -933,6 +933,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     models.stand_spans = stand_poles.windows(2).map(|w| (w[0], w[1])).collect();
     models.lines = frame::pole_lines(&world, &models.stand_spans);
+    world.set_spans(models.stand_spans.clone());
     // the globe's pictures start on a worker now; what was seen is kept beside the save (ADR 0077); the
     // meridians as `App::meridian` has them
     let mut globe = globe::State::new(
@@ -1008,6 +1009,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         hammer: false,
         aim: None,
         aim_body: None,
+        aim_line: None,
         body_held: false,
         body_dig: None,
         ghost_body: false,

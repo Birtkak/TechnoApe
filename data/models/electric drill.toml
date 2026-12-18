@@ -1,0 +1,80 @@
+# A draft electric drill (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a dark housing over a riveted steel motor, a chuck and a stepped bit, the pack under the grip); made by tools/paint_electric_items.py.
+colours = ["hematite"]
+item = 0.75
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 12.5]
+size = [9, 3, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.0, 3.0, 14.0]
+size = [7, 1, 4]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [8.5, 1.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [10.7, 1.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [12.9, 1.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [10.0, 3.9, 14.5]
+size = [3, 7, 3]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [4.0, 10.0, 12.0]
+size = [14, 8, 8]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [5.0, 9.5, 12.5]
+size = [10, 9, 7]
+uv = [0, 16]
+
+[[part.boxes]]
+at = [6.0, 9.0, 11.5]
+size = [1, 10, 9]
+uv = [34, 16]
+
+[[part.boxes]]
+at = [13.0, 9.0, 11.5]
+size = [1, 10, 9]
+uv = [34, 16]
+
+[[part.boxes]]
+at = [18.0, 11.0, 13.0]
+size = [3, 6, 6]
+uv = [54, 16]
+
+[[part.boxes]]
+at = [21.0, 12.0, 14.0]
+size = [3, 4, 4]
+uv = [72, 16]
+
+[[part.boxes]]
+at = [24.0, 12.5, 14.5]
+size = [3, 3, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [86, 16]
+
+[[part.boxes]]
+at = [27.0, 13.0, 15.0]
+size = [3, 2, 2]
+uv = [98, 16]

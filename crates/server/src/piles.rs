@@ -115,11 +115,14 @@ impl Server {
         if cells.iter().any(|&(b, _)| engine::fall::hangs_unheld(world, b, m)) {
             return false;
         }
+        // a pole whose post or crossarm would hold a player or an animal is not placed ([draft], the review of 2026-12-18)
+        if engine::lines::pole(put) && cells.iter().any(|&(b, _)| self.holds_anyone(&engine::lines::pole_pieces(world, b))) {
+            return false;
+        }
         // a cell of the pipes that would join two lines of two liquids, or a line too hot for it, is not laid ([draft])
         if m != AIR && cells.iter().any(|&(b, p)| self.pipe_joins_badly(b, p)) {
             return false;
         }
-        let (world, clients) = (&self.world, &self.clients);
         // a block placed with its other half (a wooden door's top, ADR 0215; a bed's head, ADR 0287): that cell is
         // free too (on the face, air, no player, not another of the shape's cells), or nothing is placed
         let tops: Vec<(Block, u16)> = if BLOCKS.get(put).is_some_and(|d| d.above.is_some()) && m != AIR {
@@ -170,10 +173,11 @@ impl Server {
                 }
                 // each cell the tool dug costs it a use (a hammer's shape as many); its last leaves nothing (ADR 0047,
                 // 0110), the ledger's "worn away"
-                let fit = tool.map_or(0, |t| cells.iter().filter(|(_, old)| BLOCKS.get(*old).is_some_and(|d| t.fits(d))).count());
+                let dug: Vec<&engine::blocks::Def> = tool.map_or(Vec::new(), |t| cells.iter().filter_map(|(_, old)| BLOCKS.get(*old).filter(|d| t.fits(d))).collect());
+                let fit = dug.len();
                 let worn = c.slots[c.hand as usize].map_or(AIR, |s| s.item);
                 if let Some(t) = tool {
-                    items::drew(&mut slots, t, fit);
+                    items::drew(&mut slots, t, &dug);
                 }
                 if (0..fit).any(|_| items::wear(&mut slots[c.hand as usize])) {
                     *self.item_made.entry(worn).or_default() -= 1;
@@ -1049,7 +1053,7 @@ impl Server {
                 let k = c.hand as usize;
                 let worn = c.slots[k].map_or(AIR, |s| s.item);
                 if let Some(t) = tool.filter(|t| t.fits(d)) {
-                    items::drew(&mut c.slots, t, 1);
+                    items::drew(&mut c.slots, t, &[d]);
                 }
                 if tool.is_some_and(|t| t.fits(d)) && items::wear(&mut c.slots[k]) {
                     *self.item_made.entry(worn).or_default() -= 1;

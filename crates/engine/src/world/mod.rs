@@ -943,6 +943,8 @@ pub struct World {
     /// The BlockCutter's pieces (ADR 0420): what each piece's id in a cell is. The server's makes them; a client's is
     /// as the server told it (`net::ToClient::Cuts`).
     pub cuts: crate::cut::Cuts,
+    /// The pole lines' solid parts ([draft], `lines`): the spans strung and every pole's post, bucketed.
+    pub lines: crate::lines::Lines,
     /// The furnaces' cells whose fire burns now (ADR 0251) and the cells of fire that spreads that burn (their blocks
     /// kept, `fire::Fires`): the server's from its furnaces and fires each tick, a client's from `ToClient::Fires`. An
     /// open one's flame, and a burning cell's, is what the felt temperature's rays see.
