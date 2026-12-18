@@ -783,9 +783,10 @@ impl App {
                 // a prospecting strike's answer (ADR 0138): a line to read, and the knock
                 // rings higher the stronger the best band; the way to the strongest body ends the line and shows
                 // on the compass for `PROSPECT_WAY_S` (ADR 0242)
-                Recv::Msg(ToClient::Prospect(v, way)) => {
-                    let line = prospect_line(&v, way);
-                    self.prospect_way = way.and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
+                Recv::Msg(ToClient::Prospect(v, way, far)) => {
+                    let line = prospect_line(&v, way, &far);
+                    // (nothing near: the compass shows the way to the nearest far off)
+                    self.prospect_way = way.or(far.first().map(|f| f.1)).and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
                     let pitch = v.first().map_or(0.85, |(_, b)| 1.0 + 0.12 * (*b as f32 + 1.0));
                     self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
                     self.chat_line(line);
@@ -3287,21 +3288,24 @@ pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Ve
 
 /// A prospecting strike's answer in plain words (bugs/2026-11-30_20-29-17: "coal: strong -> NW, level" was unclear):
 /// each ore by how near its body is (the band is a distance, `ore::band`), then the way to the nearest.
-pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing>) -> String {
+/// After it what rings faintly from further than the tool reaches (`ore::prospect_far`), each with its way: a heading to walk.
+pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing>, far: &[(String, engine::ore::Bearing)]) -> String {
+    let words = |w: &str| match w {
+        "N" => "north", "NE" => "north-east", "E" => "east", "SE" => "south-east",
+        "S" => "south", "SW" => "south-west", "W" => "west", "NW" => "north-west",
+        "down" => "deeper down", "up" => "higher up", "level" => "at this depth",
+        "below" => "straight below", "above" => "straight above", w => w,
+    }
+    .to_string();
+    let faint: Vec<String> = far.iter().map(|(e, b)| format!("{e} {}{}", if b.ways > 0 { "to the " } else { "" }, words(&b.text()))).collect();
+    let faint = if faint.is_empty() { String::new() } else { format!(". A faint ring from further off: {}", faint.join(", ")) };
     if v.is_empty() {
-        return "Prospecting: no ore within reach of this rock".to_string();
+        return format!("Prospecting: no ore within reach of this rock{faint}");
     }
     let near = ["far off", "a way off", "close", "very close"];
     let ores: Vec<String> = v.iter().map(|(e, b)| format!("{e} {}", near.get(*b as usize).unwrap_or(&"?"))).collect();
     let mut line = format!("Prospecting: {}", ores.join(", "));
     if let Some(b) = way {
-        let words = |w: &str| match w {
-            "N" => "north", "NE" => "north-east", "E" => "east", "SE" => "south-east",
-            "S" => "south", "SW" => "south-west", "W" => "west", "NW" => "north-west",
-            "down" => "deeper down", "up" => "higher up", "level" => "at this depth",
-            "below" => "straight below", "above" => "straight above", w => w,
-        }
-        .to_string();
         let t = b.text();
         let mut parts = t.split(", ").map(words);
         let dir = parts.next().unwrap_or_default();
@@ -3309,7 +3313,7 @@ pub(crate) fn prospect_line(v: &[(String, u8)], way: Option<engine::ore::Bearing
         let rest: Vec<String> = parts.collect();
         line += &format!(". Nearest, {}: {dir}{}", v[0].0, rest.iter().map(|r| format!(", {r}")).collect::<String>());
     }
-    line
+    line + &faint
 }
 
 /// The sky's colour and the light's shares under dust of optical depth `tau` overhead (ADR 0339): (the sky,
@@ -3382,9 +3386,12 @@ mod tests {
     fn a_prospect_reads_in_plain_words() {
         use engine::ore::Bearing;
         let v = vec![("coal".to_string(), 2u8), ("copper".to_string(), 0)];
-        assert_eq!(super::prospect_line(&v, Some(Bearing { ways: 8, sector: 7, tilt: Some(0) })), "Prospecting: coal close, copper far off. Nearest, coal: to the north-west, at this depth");
-        assert_eq!(super::prospect_line(&v[..1], Some(Bearing { ways: 0, sector: 0, tilt: Some(-1) })), "Prospecting: coal close. Nearest, coal: straight below");
-        assert_eq!(super::prospect_line(&[], None), "Prospecting: no ore within reach of this rock");
+        assert_eq!(super::prospect_line(&v, Some(Bearing { ways: 8, sector: 7, tilt: Some(0) }), &[]), "Prospecting: coal close, copper far off. Nearest, coal: to the north-west, at this depth");
+        assert_eq!(super::prospect_line(&v[..1], Some(Bearing { ways: 0, sector: 0, tilt: Some(-1) }), &[]), "Prospecting: coal close. Nearest, coal: straight below");
+        assert_eq!(super::prospect_line(&[], None, &[]), "Prospecting: no ore within reach of this rock");
+        let far = [("iron".to_string(), Bearing { ways: 8, sector: 1, tilt: None }), ("tin".to_string(), Bearing { ways: 0, sector: 0, tilt: Some(-1) })];
+        assert_eq!(super::prospect_line(&[], None, &far), "Prospecting: no ore within reach of this rock. A faint ring from further off: iron to the north-east, tin straight below");
+        assert_eq!(super::prospect_line(&v[..1], None, &far[..1]), "Prospecting: coal close. A faint ring from further off: iron to the north-east");
     }
 
     use super::*;

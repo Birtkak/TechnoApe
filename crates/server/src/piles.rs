@@ -368,6 +368,7 @@ impl Server {
             return;
         }
         let (heard, way) = engine::ore::prospect(&self.world, at, range, &self.ore_open);
+        let far = engine::ore::prospect_far(&self.world, at, range, &heard);
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
@@ -380,7 +381,7 @@ impl Server {
             }
         }
         (c.prospected, c.inv_dirty, c.swing) = (Some(tick), true, c.swing.wrapping_add(1));
-        c.link.send(ToClient::Prospect(heard, way));
+        c.link.send(ToClient::Prospect(heard, way, far));
     }
 
     /// Client i taps the rubber log `at` with the knife in hand: alive, within reach, at most once every

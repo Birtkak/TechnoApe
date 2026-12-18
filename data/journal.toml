@@ -929,7 +929,7 @@ name = "gravimeter"
 age = "electric"
 title = "Gravimeter"
 question = "A heavy ore pulls a little harder than the rock round it. Could you feel it?"
-text = "Place the gravimeter on level ground and use it: it reads the pull there against the planet's mean, in mm/s2. Dense ore below reads more, caves and soil less; it says which way the ground pulls most. Move it and read again."
+text = "Place the gravimeter and use it: it says whether the ground is heavier than plain rock (dense ore near) or lighter (caves, soil), and which way the heavy ground lies. Take it up, set it down some 20 steps that way and read again. When it reads heavy with no pull to any side, the ore is right under it: dig there. It feels 64 m around."
 known_by = ["have:gravimeter"]
 group = "machines"
 

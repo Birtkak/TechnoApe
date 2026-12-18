@@ -244,6 +244,18 @@ hot-and-cold walk.
   | Elements an answer names | 3 | `ore::PROSPECT_NAMES` |
   | The knock's pitch | 0.85 empty, 1 + 0.12 (band + 1) | `crates/client/src/frame.rs` |
 
+### A strike hears a faint ring from further off; the gravimeter says what to do [0528, 2026-12-18]
+The developer's playtest (2026-12-18): early prospecting gave no heading to go and find iron by, and the gravimeter was
+not clear to use. A prospecting strike now also answers what lies past its range and within `ore::FAR` (50) times it
+(`ore::prospect_far`: flint 800 m, copper 1200 m): per element not heard near, with ore left, the way to the middle of its
+nearest body, one of 8 compass ways and no depth, the nearest three. The client adds "A faint ring from further off: iron to the
+north-east" to the line and, with nothing near, shows the nearest's way on the compass. On the wire `ToClient::Prospect`
+carries the list as a third field (client and server of one build, as `Welcome`'s hashes require). Not measured on a baked
+planet whether iron always lies within a flint's 800 m: if not, raise `FAR`, not the bodies.
+The gravimeter's line drops the absolute pulls for plain words: the difference in mm/s2, what it means (heavier: dense ore
+near; lighter: caves or loose ground; plain rock) and the next step (set it down some 20 steps towards the heavy ground and
+read again; heavy with no pull to a side: dig here). The reading itself (0511) is unchanged.
+
 ### The gravimeter: prospecting by mass [0511, 2026-12-17]
 The `gravimeter` (block 1006; the draft `gravimeter` model of tools/paint_gravity.py: a riveted steel case on three levelling feet, a
 dial and lamp in its hatch, the spring's glass tube on top; steel plates, glass, copper wire and a steel ingot): placed, the place button

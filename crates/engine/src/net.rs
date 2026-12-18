@@ -289,7 +289,7 @@ pub enum ToClient {
     /// The answer to this player's prospecting `Strike` (ADR 0138): each element
     /// heard and its band (`ore::BANDS`), strongest first (`ore::prospect`); empty: the rock rings empty. With it
     /// the way to the strongest body, as coarse as its band (`ore::Bearing`, ADR 0242); none at traces.
-    Prospect(Vec<(String, u8)>, Option<crate::ore::Bearing>),
+    Prospect(Vec<(String, u8)>, Option<crate::ore::Bearing>, Vec<(String, crate::ore::Bearing)>),
     /// The furnace this player has open (`Use`, ADR 0141) as it is now: its slots, heat, fire, work and
     /// choice; sent on opening and on every tick it changes while open.
     Furnace { at: Block, f: crate::furnace::Furnace },

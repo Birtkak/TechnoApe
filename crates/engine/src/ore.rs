@@ -657,6 +657,36 @@ pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, op
     (near, way)
 }
 
+/// Times a tool's range within which a strike still hears which way a body lies, though not how near (the
+/// developer, 2026-12-18: early prospecting gave no heading to go and find iron by).
+pub const FAR: f64 = 50.0;
+
+/// What a strike hears past its range (`prospect`) and within `FAR` times it: per element not in `heard`, with ore
+/// left, the way to the middle of its nearest body (of 8, no depth; above or below when steep), nearest first, at
+/// most `PROSPECT_NAMES`.
+pub fn prospect_far(w: &crate::world::World, at: crate::world::Block, range: f64, heard: &[(String, u8)]) -> Vec<(String, Bearing)> {
+    let Some(b) = w.bodies.get(at.body as usize) else { return Vec::new() };
+    let p = b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5) * b.layer_r(at.pos.z as f64 + 0.5);
+    let mut far: Vec<(f64, &String, DVec3)> = Vec::new();
+    for (k, o) in b.ores.iter().enumerate() {
+        let gives = &MINERALS.kinds[o.kind as usize].gives;
+        let out = w.ore_left.as_ref().and_then(|l| l.get(w.ore_base(at.body as usize) + k)).is_some_and(|&n| n <= 0);
+        let m = o.middle(b);
+        let d = (m - p).length();
+        if gives.is_empty() || out || d > FAR * range || heard.iter().any(|h| h.0 == *gives) {
+            continue;
+        }
+        match far.iter_mut().find(|f| f.1 == gives) {
+            Some(f) if d < f.0 => *f = (d, gives, m),
+            Some(_) => {}
+            None => far.push((d, gives, m)),
+        }
+    }
+    far.sort_by(|x, y| x.0.total_cmp(&y.0));
+    far.truncate(PROSPECT_NAMES);
+    far.into_iter().filter_map(|(_, e, m)| bearing(p, m, 2).map(|w| (e.clone(), if w.ways > 0 { Bearing { tilt: None, ..w } } else { w }))).collect()
+}
+
 /// The way from `p` to `to` (both in a body's frame) as coarse as `band` lets (ADR 0242): traces none; some the
 /// nearest of 4 ways; strong and rich of 8, and up or down past 30 degrees; past `STEEP_DEG` above or below only.
 /// Steeper than this, degrees, a bearing says only above or below.
@@ -1010,6 +1040,7 @@ mod tests {
             OreBody { kind: lead, face: bf as u8, at: DVec3::new(bi, bj, b.layer_of(q.length())), a: 2.0, b: 2.0, h: 2.0, angle: 0.0 }
         };
         let (e, ne, below) = (at(p + east * 8.0 - up * 6.0), at(p + (north + east) * 5.0), at(p - up * 9.0 + east * 0.3));
+        let far = at(p + north * 60.0);
         let strike = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
         w.body_mut(0).set_ores(vec![e]);
         let (heard, way) = prospect(&w, strike, 16.0, &[100]);
@@ -1035,6 +1066,15 @@ mod tests {
             let way = prospect(&w, strike, r, &[100]).1.unwrap();
             assert_eq!((way.ways, way.text(), way.deg()), (0, "below".to_string(), None), "range {r}");
         }
+        // out of reach but within `FAR` ranges: no band, the way to it still, of 8 and without a depth
+        w.body_mut(0).set_ores(vec![far]);
+        assert!(prospect(&w, strike, 4.0, &[100]).0.is_empty());
+        assert_eq!(prospect_far(&w, strike, 4.0, &[]), vec![("lead".to_string(), Bearing { ways: 8, sector: 0, tilt: None })]);
+        assert!(prospect_far(&w, strike, 1.0, &[]).is_empty(), "past FAR ranges");
+        assert!(prospect_far(&w, strike, 4.0, &[("lead".to_string(), 0)]).is_empty(), "what is heard near is not named again");
+        w.ore_left = Some(vec![0]);
+        assert!(prospect_far(&w, strike, 4.0, &[]).is_empty(), "a body mined out is silent");
+        w.ore_left = None;
     }
 
     /// Across a face's seam (ADR 0242): a lump just over the edge of the struck face is heard and pointed at,
