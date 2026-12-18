@@ -168,12 +168,15 @@ def items():
     round_(m, "y", 13.9, 1, 15, pc.metal("drum lid", None, "steel"), (16, 16), "drum lid")
     w += m.write("coal", "a small black drum of tar-thick residue", item=0.5)
     w += pb.bucket("crude oil bucket", 1.0, "a beaten copper bucket, full of black crude", liquid="coal lump")
+    # (as full as it is: the part-full buckets, as water's)
+    for band, fill in ((1, 0.3), (2, 0.55), (3, 0.8)):
+        w += pb.bucket(f"crude oil bucket {band}", fill, f"a beaten copper bucket, {int(fill * 100)}% of black crude", liquid="coal lump")
     return w
 
 
 MAKERS = [oil_derrick, column_section, column_tray, refinery_column_interface, refinery_column]
 NAMES = ["oil derrick", "column section", "column tray", "refinery column interface", "refinery column", "naphtha", "diesel", "lubricant",
-         "heavy residue", "bitumen", "crude oil bucket"]
+         "heavy residue", "bitumen", "crude oil bucket", "crude oil bucket 1", "crude oil bucket 2", "crude oil bucket 3"]
 
 if __name__ == "__main__":
     if sys.argv[1:] != ["check"]:

@@ -1328,3 +1328,9 @@ data/models/crushed fluorite.toml
 data/models/crushed fluorite.png
 data/models/cryolite.toml
 data/models/cryolite.png
+data/models/crude oil bucket 1.toml
+data/models/crude oil bucket 1.png
+data/models/crude oil bucket 2.toml
+data/models/crude oil bucket 2.png
+data/models/crude oil bucket 3.toml
+data/models/crude oil bucket 3.png
