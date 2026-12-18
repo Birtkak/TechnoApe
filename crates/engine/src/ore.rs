@@ -1070,22 +1070,24 @@ mod tests {
     /// world gets the new kind's bodies in rock nobody dug and loses none.
     #[test]
     fn an_appended_kind_moves_no_other_kinds_bodies() {
+        // (each appended kind in turn, oil after fluorite: the file cut from its row on places every older body as it was)
         let text = include_str!("../../../data/minerals.toml").replace("\r\n", "\n");
-        let row = text.find("[[kind]]\nname = \"fluorite vein\"").expect("the fluorite row");
-        let end = text[row + 1..].find("[[kind]]").map_or(text.len(), |e| row + 1 + e);
-        let without = Minerals::parse(&format!("{}{}", &text[..row], &text[end..])).unwrap();
-        let k = MINERALS.kinds.iter().position(|k| k.name == "fluorite vein").unwrap();
-        assert_eq!((MINERALS.gossan, k), (without.gossan, without.kinds.len()), "the gossan's index kept, fluorite last");
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
-        let mut added = 0;
-        for b in &w.bodies[..2] {
-            let seed = b.baked_seed().unwrap();
-            let (all, old) = (place(b, seed), place_with(b, seed, &without));
-            assert_eq!(&all[..old.len()], &old[..], "{}: every older body where it was", b.name);
-            assert!(all[old.len()..].iter().all(|o| o.kind as usize == k || o.kind as usize == MINERALS.gossan));
-            added += all.len() - old.len();
+        for name in ["fluorite vein", "oil field"] {
+            let row = text.find(&format!("[[kind]]\nname = \"{name}\"")).expect("the row");
+            let without = Minerals::parse(&text[..row]).unwrap();
+            let k = MINERALS.kinds.iter().position(|k| k.name == name).unwrap();
+            assert_eq!((MINERALS.gossan, k), (without.gossan, without.kinds.len()), "the gossan's index kept, {name} after the older kinds");
+            let mut added = 0;
+            for b in &w.bodies[..2] {
+                let seed = b.baked_seed().unwrap();
+                let (all, old) = (place(b, seed), place_with(b, seed, &without));
+                assert_eq!(&all[..old.len()], &old[..], "{}: every body older than {name} where it was", b.name);
+                assert!(all[old.len()..].iter().all(|o| MINERALS.kinds[o.kind as usize].appended || o.kind as usize == MINERALS.gossan));
+                added += all[old.len()..].iter().filter(|o| o.kind as usize == k).count();
+            }
+            assert!(added > 0, "{name} placed");
         }
-        assert!(added > 0, "fluorite placed");
     }
 
     /// [draft] Every world gets its fluorite (the smelter's cryolite needs it) and the other kinds the ages need, on a few seeds of a
