@@ -1336,9 +1336,6 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     out
 }
 
-/// The outline of `block`'s model in cell `b` (bugs/2026-12-06_15-05-21: the aimed coal torch stood in a whole
-/// cell's box, fifteen times its size): the twelve edges of the box `bounds` (the model's at rest, in its cell's
-/// metres) as the model is drawn, leaned and turned with its row (`models::lean`), on the cell's axes.
 /// The outline of pole line `a`-`b` ([draft], aimed at): four lines along each of its pieces, a hand's width round it.
 pub fn line_ghost(world: &World, a: engine::world::Block, b: engine::world::Block, colour: [u8; 4]) -> Vec<GhostVert> {
     let centre = world.bodies[a.body as usize].centre;
@@ -1356,6 +1353,9 @@ pub fn line_ghost(world: &World, a: engine::world::Block, b: engine::world::Bloc
     out
 }
 
+/// The outline of `block`'s model in cell `b` (bugs/2026-12-06_15-05-21: the aimed coal torch stood in a whole
+/// cell's box, fifteen times its size): the twelve edges of the box `bounds` (the model's at rest, in its cell's
+/// metres) as the model is drawn, leaned and turned with its row (`models::lean`), on the cell's axes.
 pub fn model_ghost(world: &World, b: engine::world::Block, bounds: [glam::Vec3; 2], colour: [u8; 4]) -> Vec<GhostVert> {
     let [o, sx, sy, sz] = crate::models::cell_axes(world, b);
     let body = &world.bodies[b.body as usize];

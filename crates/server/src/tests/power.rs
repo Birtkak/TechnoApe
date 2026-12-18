@@ -1577,3 +1577,34 @@ fn a_pick_on_a_line_takes_that_span_down() {
     assert_eq!(coils, 1, "its coil back");
     assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1)), "the clients told");
 }
+
+/// [draft] A pole is not placed where its post would stand through a player, nor a line strung through one (the review of
+/// 2026-12-18: they were held in it for good).
+#[test]
+fn a_pole_or_a_line_is_refused_through_a_player() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "wooden power pole"), (20, 0, 0, "wooden power pole")]);
+    coils_in_hand(&mut s, 5);
+    // the player stands where the line hangs, its middle at chest height
+    let mid = engine::lines::curve(&s.world, b[0], b[1])[4];
+    let u = engine::phys::up(&s.world, mid);
+    s.clients[0].phys.pos = mid - u * 1.2;
+    s.clients[0].player.pos = s.clients[0].phys.pos.to_array();
+    let said = s.string(0, b[0], b[1]);
+    assert!(said.starts_with("in the way") && s.span_list().is_empty(), "{said}");
+    s.clients[0].phys.pos = mid + u * 3.0;
+    let said = s.string(0, b[0], b[1]);
+    assert!(said.starts_with("strung"), "away from it, strung: {said}");
+    // a pole under the player's feet's overhang: its post would stand through the box
+    let cell = Block { pos: b[0].pos + glam::IVec3::new(5, 0, 0), ..b[0] };
+    let over = s.world.block_centre(cell) + engine::phys::up(&s.world, s.world.block_centre(cell)) * 1.6;
+    s.clients[0].phys.pos = over;
+    s.clients[0].player.pos = over.to_array();
+    let mut changed = Vec::new();
+    s.edit(0, &engine::edit::Shape::one(cell), BLOCKS.id("wooden power pole"), None, &mut changed);
+    assert_eq!(s.world.block(cell), AIR, "not placed through the player");
+    s.clients[0].phys.pos = over + engine::phys::up(&s.world, over) * 4.0;
+    s.clients[0].player.pos = s.clients[0].phys.pos.to_array();
+    s.edit(0, &engine::edit::Shape::one(cell), BLOCKS.id("wooden power pole"), None, &mut changed);
+    assert_eq!(s.world.block(cell), BLOCKS.id("wooden power pole"), "placed with the player off it");
+}

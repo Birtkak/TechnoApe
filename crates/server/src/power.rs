@@ -865,6 +865,10 @@ impl Server {
         if self.clients[i].look_span == Some((a, b)) || ![a, b].iter().all(|p| engine::edit::Shape::one(*p).fits(&self.world)) || !self.elec.spans.contains(&pair) {
             return;
         }
+        // (one past reach is ignored, as a cable's is past `tell_cable`'s)
+        if self.span_distance(a, b, self.clients[i].phys.pos) > REACH {
+            return;
+        }
         let c = &mut self.clients[i];
         (c.look, c.look_span, c.told_cable, c.told_gauge) = (Some(a), Some((a, b)), None, None);
         self.tell_cable(i);
@@ -1088,6 +1092,10 @@ impl Server {
         if !engine::lines::clear(&self.world, a, b) {
             return "blocked: the line would pass through the ground or a building".into();
         }
+        // (nor through anyone: it would hold them, the review of 2026-12-18)
+        if self.holds_anyone(&engine::lines::span_pieces(&self.world, a, b)) {
+            return "in the way: someone stands where the line would hang".into();
+        }
         // (in creative too: the coil comes back when the line comes down, so a free line would make one; the review, 2026-12-18)
         let c = &mut self.clients[i];
         let k = c.hand as usize;
@@ -1114,6 +1122,15 @@ impl Server {
         self.give_coils(Some(i), b, 1);
         self.spans_changed();
         self.clients[i].link.send(ToClient::Chat("the line taken down".into()));
+    }
+
+    /// Whether `pieces` of a pole line ([draft]) would meet a player's box (not a spectator's) or an animal's.
+    pub(super) fn holds_anyone(&self, pieces: &[engine::lines::Piece]) -> bool {
+        let Some(mid) = pieces.first().map(|p| (p.a + p.b) * 0.5) else { return false };
+        // (the farthest a box that meets a piece of at most 48 m of line stands from its first piece's middle)
+        let near = |p: DVec3| p.distance(mid) < 60.0;
+        let meets = |p: DVec3| near(p) && engine::lines::meets(&self.world, pieces, p, phys::WIDTH * 0.5, phys::HEIGHT);
+        self.clients.iter().any(|c| !c.spectator && meets(c.phys.pos)) || self.herds.sites.values().flat_map(|h| &h.animals).any(|a| meets(a.p.pos))
     }
 
     /// Takes every line on pole `at` down ([draft]): how many there were.

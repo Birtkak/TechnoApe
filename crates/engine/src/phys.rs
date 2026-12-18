@@ -310,7 +310,8 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
         return None;
     }
     let to = b.to_world(feet);
-    (!in_ground(world, to)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
+    // (nor a pole line in the way, [draft]: carried into one it would hold the rider)
+    (!in_ground(world, to) && !world.lines.hits(world, to, WIDTH * 0.5, HEIGHT)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
 }
 
 /// `blocked` by the ground (and a gas body's cloud tops) alone, not by rigid bodies.
@@ -401,6 +402,14 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
         return false;
     }
     if !blocked(world, *pos + d) {
+        *pos += d;
+        return false;
+    }
+    // a box already in a pole line, post or crossarm ([draft], the review of 2026-12-18: a pole placed or a line strung
+    // through it, a ride into one) takes any move that leaves it no deeper in, the ground and bodies aside: no way in traps it
+    let lines = |p: DVec3| world.lines.clearance(world, p, WIDTH * 0.5, HEIGHT);
+    let now = lines(*pos);
+    if now < 0.0 && !in_ground(world, *pos + d) && !in_a_body(world, *pos + d) && lines(*pos + d) >= now {
         *pos += d;
         return false;
     }
@@ -1190,6 +1199,37 @@ mod tests {
         assert!(!blocked(&w, floor(&w, at(0, 3, 5))), "over its top, 4.5 m, is free");
         w.set_block(c, crate::blocks::AIR);
         assert!(!blocked(&w, floor(&w, at(0, 3, 1))), "dug, its post goes with it");
+    }
+
+    /// [draft] A box already inside a pole's post or a line (the review of 2026-12-18: a pole placed under it, a line strung
+    /// through it) walks out of it, and not further in.
+    #[test]
+    fn a_box_inside_a_post_or_a_line_walks_out() {
+        let (mut w, at, up) = floor_world();
+        let pole = BLOCKS.id("wooden power pole");
+        let floor = |w: &World, c: Block| w.block_centre(c) - super::up(w, w.block_centre(c)) * 0.5;
+        let d = (w.block_centre(at(1, 0, 0)) - w.block_centre(at(0, 0, 0))).normalize();
+        let go = Input { mv: [1.0, 0.0], fwd: d.as_vec3().to_array(), ..Default::default() };
+        // a pole sunk two cells into the floor at i = 0: its post stands through the box at the floor's middle
+        w.set_block(at(0, 0, -2), pole);
+        let start = floor(&w, at(0, 0, 0)) + up * 0.02;
+        assert!(blocked(&w, start), "in the post");
+        let mut p = Player::at(start, tangent(d, up, DVec3::X));
+        run(&w, &mut p, &go, 1.0);
+        assert!((p.pos - start).dot(d) > 1.0 && !blocked(&w, p.pos), "walked out of the post: {:.2} m", (p.pos - start).dot(d));
+        // a line along i through the box at chest height: walked out sideways, along j
+        w.set_block(at(0, 0, -2), crate::blocks::AIR);
+        let (a, b) = (at(-3, 0, -3), at(8, 0, -3));
+        w.set_block(a, pole);
+        w.set_block(b, pole);
+        w.set_spans(vec![(a, b)]);
+        let start = floor(&w, at(2, 0, 0)) + up * 0.02;
+        assert!(blocked(&w, start), "in the line");
+        let side = (w.block_centre(at(0, 1, 0)) - w.block_centre(at(0, 0, 0))).normalize();
+        let go = Input { mv: [1.0, 0.0], fwd: side.as_vec3().to_array(), ..Default::default() };
+        let mut p = Player::at(start, tangent(side, up, DVec3::X));
+        run(&w, &mut p, &go, 1.0);
+        assert!((p.pos - start).dot(side) > 1.0 && !blocked(&w, p.pos), "walked out of the line: {:.2} m", (p.pos - start).dot(side));
     }
 
     /// What the pole lines add to `blocked` ([draft], perf-debt.md): `Lines::hits` with no line, and with the box beside a line

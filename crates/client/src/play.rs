@@ -532,12 +532,14 @@ impl App {
         // (a pole line, [draft]: read as its own span, the reading told at its first pole)
         let cable = self.aim_line.map(|l| l.0).or(cable);
         if (cable, self.aim_line) != (s.cable, s.span) {
+            // (a reading told at a span's first pole is the span's, not the pole's or another span's: forgotten as the span changes)
+            let other = self.aim_line != s.span;
             (s.cable, s.span) = (cable, self.aim_line);
             self.link.send(match self.aim_line {
                 Some((a, b)) => ToServer::LookSpan(a, b),
                 None => ToServer::Look(cable),
             });
-            if self.world.told_cable.is_some_and(|c| Some(c.0) != cable) {
+            if other || self.world.told_cable.is_some_and(|c| Some(c.0) != cable) {
                 self.world.told_cable = None;
             }
             if self.world.told_gauge.is_some_and(|c| Some(c.0) != cable) {
@@ -2769,13 +2771,13 @@ impl App {
         }).min_by(|x, y| x.0.total_cmp(&y.0)).map(|x| x.1)
     }
 
-    /// Whether the hand holds the telescope (bugs/2026-11-30_19-20-07), the build hammer not up.
     /// The line coil or a pick in hand ([draft]): what takes a pole line down.
     pub(crate) fn takes_lines(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
         !self.hammer && (st.is_some_and(|s| engine::items::ITEMS.named(engine::power::COIL) == Some(s.item)) || engine::items::tool(st).is_some_and(|t| t.kind.as_deref() == Some("pick")))
     }
 
+    /// Whether the hand holds the telescope (bugs/2026-11-30_19-20-07), the build hammer not up.
     pub(crate) fn telescope_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
         !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.name == "telescope")

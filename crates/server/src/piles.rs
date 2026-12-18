@@ -115,6 +115,10 @@ impl Server {
         if cells.iter().any(|&(b, _)| engine::fall::hangs_unheld(world, b, m)) {
             return false;
         }
+        // a pole whose post or crossarm would hold a player or an animal is not placed ([draft], the review of 2026-12-18)
+        if engine::lines::pole(put) && cells.iter().any(|&(b, _)| self.holds_anyone(&engine::lines::pole_pieces(world, b))) {
+            return false;
+        }
         // a block placed with its other half (a wooden door's top, ADR 0215; a bed's head, ADR 0287): that cell is
         // free too (on the face, air, no player, not another of the shape's cells), or nothing is placed
         let tops: Vec<(Block, u16)> = if BLOCKS.get(put).is_some_and(|d| d.above.is_some()) && m != AIR {
