@@ -1274,3 +1274,16 @@ data/models/porcelain insulator.toml
 data/models/porcelain insulator.png
 data/models/line coil.toml
 data/models/line coil.png
+data/models/windmill blade.toml
+data/models/windmill blade.png
+data/models/windmill blade root.toml
+data/models/windmill blade root.png
+data/models/windmill blade middle.toml
+data/models/windmill blade middle.png
+data/models/windmill blade tip.toml
+data/models/windmill blade tip.png
+data/models/windmill bearing.toml
+data/models/windmill bearing.png
+data/models/windmill hub.toml
+data/models/windmill hub.png
+data/textures/white steel.png

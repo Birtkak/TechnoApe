@@ -173,6 +173,8 @@ impl Server {
             drills: Default::default(),
             ins: Default::default(),
             cool: Default::default(),
+            mills: Vec::new(),
+            mills_found: false,
             mining: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),

@@ -6580,3 +6580,71 @@ colour = [0.55, 0.57, 0.60]
 colour2 = [0.85, 0.83, 0.78]
 pattern = "frame"
 metal = 0.5
+
+# The windmill ([draft], Big power; `server::wind`, ids 1620 to 1639), as Create's: the bearing is a shaft part whose axle runs along its
+# turn (data/shafts.toml), drawn as a white nacelle; blades and frame (a hub, steel, iron, planks, logs) built in front of it, in any
+# pattern, are gathered when it is used into one body that turns about its axle, driven by the wind. Used again, it stops and the body
+# settles back into blocks. Blades in a straight line join into one tapered blade (`engine::links::blade`).
+[[block]]
+id = 1620
+name = "windmill bearing"
+turns = [1621]
+tip = ["Build blades on its end, then use it to turn them", "Gives the wind's power to a shaft; use it again to stop"]
+hardness = 2.5
+tool = "pick"
+loose = true
+sound = "metal"
+model = "windmill bearing"
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# A windmill blade ([draft]): a slim aerofoil panel of aluminium, thin as a glass pane (its model; turned across j as the pane is). It
+# catches the wind on a windmill bearing's body; alone it is a panel.
+[[block]]
+id = 1622
+name = "windmill blade"
+decor = true
+model = "windmill blade"
+turns = [1623]
+tip = ["An aluminium blade: catches the wind on a windmill", "Join blades to a windmill bearing, through steel, iron or planks"]
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.4
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# A windmill hub ([draft]): a white spinner the blades' roots join, frame of the rotor (`server::wind`).
+[[block]]
+id = 1624
+name = "windmill hub"
+model = "windmill hub"
+turns = [1625]
+tip = ["A spinner for a windmill's blades", "Build it on a windmill bearing's end, the blades round it"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# White steel ([draft], the developer 2026-12-18: general blocks that look good, windmills built freely): smooth off-white painted
+# steel, a building block for anything (a turbine's tower and nacelle among them); the blockcutter cuts it into slabs, stairs and
+# columns as any full block.
+[[block]]
+id = 1626
+name = "white steel"
+tip = ["Smooth white-painted steel plate", "Builds towers, nacelles, anything clean"]
+hardness = 12.0
+tool = "pick"
+grade = 2
+sound = "metal"
+metal = 0.4
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"

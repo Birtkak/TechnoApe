@@ -49,6 +49,7 @@ mod carts;
 mod drills;
 mod instruments;
 mod cooling;
+mod wind;
 mod lifts;
 mod balloons;
 mod chutes;
@@ -681,6 +682,9 @@ pub struct Server {
     ins: instruments::Instruments,
     /// The machines' casings' heat, the vacuum pumps' pressure, the cooling towers and the chip fabs' air ([draft], `cooling`).
     cool: cooling::Cooling,
+    /// The windmills turning ([draft], `wind`): each bearing's body of sails, and whether those of a load were looked for.
+    mills: Vec<wind::Mill>,
+    mills_found: bool,
     /// The carts on the rails (`carts`, ADR 0402), the last id given, and the carts as every client was last told them.
     carts: Vec<engine::rail::Cart>,
     cart_next: u32,

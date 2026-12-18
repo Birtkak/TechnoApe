@@ -2186,7 +2186,9 @@ impl Models {
                 }
                 continue;
             }
-            let Some(m) = BLOCKS.get(*id).and_then(|d| d.model.as_deref()).and_then(by_name) else { continue };
+            // (a windmill blade in a row is its piece of one joined blade)
+            let piece = blade_look(world, *b, *id).map(|p| p.0);
+            let Some(m) = piece.or_else(|| BLOCKS.get(*id).and_then(|d| d.model.as_deref())).and_then(by_name) else { continue };
             let x = cell_frame(world, cams, *b);
             if (x.w_axis.truncate().length() as f64) < NEAR_M {
                 let x = x * lean(world, *b) * self.lifted.iter().find(|l| l.0 == *b).map_or(Mat4::IDENTITY, |l| Mat4::from_translation(Vec3::Y * l.1));
@@ -2791,9 +2793,29 @@ pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
 pub(crate) fn lean(world: &World, b: Block) -> Mat4 {
     match world.models.get(&b).and_then(|id| BLOCKS.get(*id)) {
         Some(d) if d.hangs && engine::rail::ends(d.id).is_none() => hang(engine::fall::held_from(world, b)),
+        Some(d) if engine::links::is_blade(d.id) => blade_look(world, b, d.id).map_or(turned(d.turn), |p| p.1),
         Some(d) => turned(engine::links::turn(d.id, |s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR))),
         None => Mat4::IDENTITY,
     }
+}
+
+/// The joined look of the windmill blade `id` placed in cell `b` (`blade_piece`, its neighbours the placed blocks round it).
+fn blade_look(world: &World, b: Block, id: u16) -> Option<(&'static str, Mat4)> {
+    blade_piece(id, |s| world.edit(Block { pos: b.pos + s, ..b }).unwrap_or(engine::blocks::AIR))
+}
+
+/// A windmill blade's piece of one joined blade (`engine::links::blade`, the developer 2026-12-18): its model's name and its turn in the
+/// cell, the model's y (its length) rolled about its thin z onto the way from the hub; None for any other block or a blade alone.
+pub(crate) fn blade_piece(id: u16, next: impl Fn(glam::IVec3) -> u16) -> Option<(&'static str, Mat4)> {
+    let (piece, d) = engine::links::blade(id, next)?;
+    let turn = turned(BLOCKS.get(id)?.turn);
+    // (the cell's frame: x the grid's j, y up, z its i)
+    let want = Vec3::new(d.y as f32, d.z as f32, d.x as f32);
+    let mid = FLOOR + Vec3::Y * 0.5;
+    (0..4)
+        .map(|k| turn * Mat4::from_translation(mid) * Mat4::from_rotation_z(k as f32 * std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-mid))
+        .find(|m| m.transform_vector3(Vec3::Y).distance(want) < 1e-3)
+        .map(|m| (piece.model(), m))
 }
 
 /// A block's model turned `k` quarter turns about its cell's floor middle (a bed, ADR 0287): its +z, the head,
@@ -2848,6 +2870,24 @@ fn frame_of([o, x, y, z]: [DVec3; 4], cams: &[(DVec3, DMat3)], b: Block) -> Mat4
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A joined blade's piece is drawn with its length (the model's y) along the way away from the hub and its thin z kept along the
+    /// row's thin way: a turn-0 blade's tip out along j, a turn-1 blade's root up.
+    #[test]
+    fn a_blade_piece_points_away_from_its_hub() {
+        let id = |n: &str| BLOCKS.id(n);
+        let (b0, b1) = (id("windmill blade"), id("windmill blade 1"));
+        let (name, m) = blade_piece(b0, |d| if d == -glam::IVec3::Y { b0 } else { engine::blocks::AIR }).unwrap();
+        assert_eq!(name, "windmill blade tip");
+        // (the cell's frame: x the grid's j, y up, z its i)
+        assert!(m.transform_vector3(Vec3::Y).distance(Vec3::X) < 1e-5 && m.transform_vector3(Vec3::Z).distance(Vec3::Z) < 1e-5, "{m}");
+        let (name, m) = blade_piece(b1, |d| if d == -glam::IVec3::Z { id("windmill hub 1") } else { engine::blocks::AIR }).unwrap();
+        assert_eq!(name, "windmill blade root");
+        assert!(m.transform_vector3(Vec3::Y).distance(Vec3::Y) < 1e-5, "{m}");
+        let (_, m) = blade_piece(b1, |d| if d == -glam::IVec3::X { b1 } else { engine::blocks::AIR }).unwrap();
+        assert!(m.transform_vector3(Vec3::Y).distance(Vec3::Z) < 1e-5 && m.transform_vector3(Vec3::Z).abs().distance(Vec3::X) < 1e-5, "a turn-1 tip out along i, thin along j: {m}");
+        assert!(blade_piece(b0, |_| engine::blocks::AIR).is_none() && blade_piece(id("granite"), |_| b0).is_none());
+    }
 
     /// A cable's terminal waits for an open end of a run: its own side open, the opposite side joined.
     /// [draft] Every bucket's model is a vessel, so its slot picture looks into its mouth where its fluid shows: the steel

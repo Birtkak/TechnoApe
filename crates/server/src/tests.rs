@@ -14,6 +14,7 @@ mod radiation;
 mod machines;
 mod instruments;
 mod cooling;
+mod wind;
 mod leaves;
 mod building;
 mod saves;

@@ -2544,6 +2544,51 @@ Known limits: a span ignores what lies between its poles (terrain, buildings); t
 walked through above its cell.
 Open: more than one high tier; a transformer's hum; a span's line cut by what falls on it.
 
+### The windmill: blades built on a bearing, turned by the live wind [draft, 2026-12-18]
+Context: the developer's pick for the Electric age's Big power, then "make the wind turbine work like the create mod" with "windmill
+blade blocks (which are also thin) ... since this will be a modern windmill", and on the first film "the windmill looks suuuuuper
+ugly" (the developer's calls, 2026-12-18); a fresh review of the first version.
+Decision:
+- `windmill bearing` (1620, turned twin 1621) is a shaft engine of data/shafts.toml whose axle runs along its turn, drawn as a white
+  streamlined nacelle whose tail covers a shaft joined behind it. `windmill blade` (1622, twin 1623) is a slim white blade (decor,
+  model, thin as a pane, its broad face across the axle). `windmill hub` (1624, 1625) is a white spinner. The look is a modern
+  turbine's, smooth and white, not the riveted machine casing.
+- Windmills are free-form (the developer, 2026-12-18: "general blocks that look good to make as parts of the windmill but no fake
+  ladder"): only the bearing, the hub and the blades are the windmill's own; the rest is general blocks. `white steel` (1626, four steel
+  plates make 4) is a smooth off-white full block; the blockcutter cuts it into slabs, stairs and columns as any full block, which is
+  why there is no special round tower block (a `wind tower` model was tried the same day and dropped: one general block and the
+  cutter cover it). The existing `iron ladder` (ADR 0419) climbs it.
+- Blades in a straight row join into one tapered blade (`engine::links::blade`, drawn by the client placed and turning alike): a root
+  next to the hub or frame (round, flaring to its widest chord), middles, a tip at the free end; a blade alone is drawn whole. The
+  player still builds any pattern; `/windmill` builds what a player could: a white steel tower with an iron ladder up its side, the
+  nacelle 18 m up, a hub and two straight blades of 9, so nothing staircases; it refuses where anything stands in its place.
+- Used, the bearing gathers its rotor from the end of its axle with more blades: only cells 1 to 3 layers out along the axle and within
+  12 m of it, the blades and the frame (hub, steel, iron, planks, logs) on the path to them that crosses the fewest frame cells (so a
+  tower, a wall or a tree beside the blades stays), at most 256 cells, folded over face seams. Used again, the body turns on to its
+  nearest quarter turn; each cell goes back to its place by its grid steps from the bearing, else to the nearest free cell round it or
+  up to 8 over it (as `rigid::settle`), else it drops as an item. Nothing is ever deleted.
+- The body is a debris body of `rigid::Bodies`, moved by the server about the axle and taken out of the solver's step while it turns
+  (its own spin is not kept: saved at rest): after a load a bearing claims the body whose own empty cell, at the end of its box along
+  the axle, holds the bearing's middle, the axle along the body's own x or y; one no bearing claims falls from rest and settles back
+  into blocks as debris does (no save format changed). The line's work is shared by its engines' drives, the rotor's step-end
+  correction its own (`shaft::shares`). The drawn turn is held to 1 rad a tick so the client's eased pose always turns
+  forward; the shaft's speed is not.
+- Physics: the blades sweep a disc to the farthest blade's edge (R); Cp = 0.45 x min(1, cover / 0.06) (a modern rotor's solidity).
+  The wind along its axle v cos (it never yaws) gives the rotor `shaft::Now::Wind`: torque T0 (1 - omega / omega_run) with
+  omega_run = 7 v / R (tip speed ratio 7 runaway, 3.5 at best) and T0 = 2 rho A v^2 R Cp / 7, whose best is 1/2 rho A v^3 Cp; none
+  under 3 m/s, held at 12 m/s, furled past 25 m/s at the hub. The shaft step takes its drive at the step's end (its slope implicit, as
+  a following load's) and adds the rotor's own inertia (each cell's m r^2 + m/6: a blade 50 kg, frame 200 kg) to the line's, so a big
+  rotor neither overshoots its runaway nor gives more in a step than its best. The wind is the weather grid's layer at the hub's height
+  over the sea (a forced `/weather`'s at least; `/weather windy` forces 8 m/s), times (h / 10)^(1/7) over the land; rho from the
+  station's pressure and temperature.
+- The demo (18 blades, R 9.5 m, A 284 m2, Cp 0.45): 17 kW at 6 m/s at the hub, 78 kW at 10, 135 kW from 12; it runs away unloaded at
+  61 rpm in an 8 m/s wind (8.7 m/s at its hub), 84 rpm from 12 m/s. A 23 m rotor in 12 m/s tops at 0.94 of its runaway and 0.996 of
+  the wind's power in any tick (test).
+Alternatives rejected: a fixed turbine model on a tower that yaws (the developer's first brief, replaced the same day); cloth sails
+(the developer: a modern windmill); blades as full cubes and a three-bladed staircase rotor (the developer: ugly).
+Open: blades pass through what is in their way; no wake or shelter; a three-bladed rotor needs diagonals, which staircase; a turning
+mill's output follows the live weather, which a replay does not reproduce (as wind aloft and cable wetness already).
+
 ## No longer holds
 - 0402's one-cell pump drawing from water in its own column or one beside it, up to 8 blocks under it through the ground: the
   offshore pump draws under its intake, following the water down to 24 (0516); an old save's pump still does.

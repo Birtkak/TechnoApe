@@ -48,6 +48,64 @@ pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
     (!along(0, drive) && along(1, drive)) as u8
 }
 
+/// Which piece of a joined windmill blade a blade cell is drawn as ([draft], server `wind`; the developer 2026-12-18: blades in a
+/// straight line are one slim tapered blade, not a row of slabs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Piece {
+    /// Next to the hub or frame it hangs from: round where it joins, flaring to its widest.
+    Root,
+    /// Between two blades of its row.
+    Middle,
+    /// The free end of a row.
+    Tip,
+}
+
+impl Piece {
+    /// Its model's name (data/models, tools/paint_wind.py).
+    pub fn model(self) -> &'static str {
+        match self {
+            Piece::Root => "windmill blade root",
+            Piece::Middle => "windmill blade middle",
+            Piece::Tip => "windmill blade tip",
+        }
+    }
+}
+
+/// Whether block `m` is a windmill blade, either way it is turned.
+pub fn is_blade(m: u16) -> bool {
+    let b = &crate::blocks::BLOCKS;
+    b.get(b.get(m).map_or(m, |d| d.upright())).is_some_and(|d| d.name == "windmill blade")
+}
+
+/// Whether block `m` is what a windmill's blades hang from: its bearing or a rotor's frame (the hub, steel, iron, planks, any log).
+pub fn rotor_frame(m: u16) -> bool {
+    let b = &crate::blocks::BLOCKS;
+    b.get(m).map(|d| b.get(d.upright()).unwrap_or(d)).is_some_and(|d| ["windmill bearing", "windmill hub", "steel", "white steel", "iron", "planks"].contains(&d.name.as_str()) || d.name.ends_with(" log"))
+}
+
+/// The piece blade `id` is drawn as among its neighbours (`next`, a grid step away), and the grid step its length points along, from
+/// the end toward the hub to the end away from it; None for a blade on its own, drawn whole. Only the neighbours in its own plane (across
+/// its thin way: the grid's i at turn 0, j at turn 1) count, and only blades of its own turn join it: a row of them is a middle with a
+/// blade on both sides, a root with frame on one, a tip with a blade on one side only.
+pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3)> {
+    if !is_blade(id) {
+        return None;
+    }
+    let turn = crate::blocks::BLOCKS.get(id)?.turn;
+    let across = if turn % 2 == 0 { IVec3::Y } else { IVec3::X };
+    let ways = [IVec3::Z, across];
+    let row = |d: IVec3| next(d) == id;
+    let frame = |d: IVec3| { let m = next(d); rotor_frame(m) && !is_blade(m) };
+    if let Some(&d) = ways.iter().find(|d| row(**d) && row(-**d)) {
+        return Some((Piece::Middle, d));
+    }
+    let sides = ways.iter().flat_map(|d| [*d, -*d]);
+    if let Some(d) = sides.clone().find(|d| frame(*d)) {
+        return Some((Piece::Root, -d));
+    }
+    sides.clone().find(|d| row(*d)).map(|d| (Piece::Tip, -d))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -191,5 +249,41 @@ mod tests {
         assert!(linked(id("crusher"), id("wooden shaft 1"), side));
         assert!(!linked(id("wooden shaft"), id("granite"), a));
         assert!(!linked(id("crusher"), id("crusher"), IVec3::Z));
+    }
+
+    /// Only a blade joins into a blade: a column of iron ladders or ladders, and a chest beside planks, stay themselves.
+    #[test]
+    fn only_blades_are_blade_pieces() {
+        let id = |n: &str| BLOCKS.id(n);
+        for n in ["iron ladder", "ladder", "wooden shaft"] {
+            assert_eq!(blade(id(n), |d| if d.z != 0 || d.x != 0 { id(n) } else { crate::blocks::AIR }), None, "{n}");
+        }
+        assert_eq!(blade(id("chest"), |d| if d == IVec3::Y { id("planks") } else { crate::blocks::AIR }), None);
+    }
+
+    /// A straight row of blades from a hub is one blade: a root by the hub, middles, a tip at the free end, all pointing away from the
+    /// hub; a blade alone is drawn whole, a blade turned the other way or out of its plane does not join, and frame makes a root.
+    #[test]
+    fn a_row_of_blades_joins_into_one_blade() {
+        let id = |n: &str| BLOCKS.id(n);
+        let (b, hub) = (id("windmill blade"), id("windmill hub"));
+        // (a row up from a hub at z 0: blades at z 1 to 4)
+        let up = |z: i32| blade(b, |d| match z + d.z {
+            _ if d.x != 0 || d.y != 0 => crate::blocks::AIR,
+            0 => hub,
+            1..=4 => b,
+            _ => crate::blocks::AIR,
+        });
+        assert_eq!([1, 2, 3, 4].map(up), [Some((Piece::Root, IVec3::Z)), Some((Piece::Middle, IVec3::Z)), Some((Piece::Middle, IVec3::Z)), Some((Piece::Tip, IVec3::Z))]);
+        assert_eq!(blade(b, |_| crate::blocks::AIR), None, "alone");
+        // across: a turn-0 blade joins along j, not along i (its thin way)
+        let along = |d0: IVec3, m: u16| blade(b, |d| if d == d0 { m } else { crate::blocks::AIR });
+        assert_eq!(along(IVec3::Y, b), Some((Piece::Tip, -IVec3::Y)));
+        assert_eq!(along(IVec3::X, b), None, "a blade beside it along its thin way");
+        assert_eq!(along(IVec3::Y, id("windmill blade 1")), None, "a blade turned the other way");
+        assert_eq!(along(-IVec3::Z, id("steel")), Some((Piece::Root, IVec3::Z)), "hung from steel");
+        assert_eq!(along(-IVec3::Z, id("granite")), None, "granite is no frame");
+        let b1 = id("windmill blade 1");
+        assert_eq!(blade(b1, |d| if d == IVec3::X { hub } else { crate::blocks::AIR }), Some((Piece::Root, -IVec3::X)), "a turn-1 blade joins along i");
     }
 }
