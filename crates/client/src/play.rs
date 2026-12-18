@@ -2882,7 +2882,7 @@ impl App {
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
     pub(crate) fn swung(&mut self, now: f64, kind: engine::hand::Swing) {
         // (a drill pushes at whatever it is held to, and never chops)
-        let drills = kind == engine::hand::Swing::Dig && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.powered());
+        let drills = kind == engine::hand::Swing::Dig && engine::items::tool_at(&self.inv, self.slot).is_some_and(|t| t.powered());
         let kind = if drills { engine::hand::Swing::Drill } else { kind };
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };

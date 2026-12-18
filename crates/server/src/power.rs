@@ -120,11 +120,13 @@ pub(super) struct Power {
     taps: BTreeMap<PileKey, f64>,
     /// How many times a network's graph was built: all of them at once, or one for a newly wet cell (a test's count).
     pub(super) builds: u64,
+    /// Each charging bench's part of a joule drawn and not yet put into a pack (the review: whole joules move).
+    charge_rest: BTreeMap<PileKey, f64>,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0 }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, charge_rest: BTreeMap::new() }
     }
 }
 
@@ -141,6 +143,7 @@ impl Power {
         self.clear.remove(&k);
         self.asked.remove(&k);
         self.shares.remove(&k);
+        self.charge_rest.remove(&k);
         self.screens.remove(&k);
     }
 
@@ -685,7 +688,7 @@ impl Server {
     /// vent fan pushes the air behind it (against its turn) out of its front: half a cubic metre a second at its full draw,
     /// with what that air holds over the air at rest (smoke, CO2, heat).
     /// shortcut: the fan's flow is a share of the cell behind it moved, not a face's speed in the gas's own step.
-    fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
+    pub(super) fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
         let g = self.world.ground();
         let col = |c: Block| (World::col(c), c.pos.z);
         match does {
@@ -704,10 +707,14 @@ impl Server {
                 self.gas.blow(&g, col(from), col(to), (0.5 * joules / watts).min(1.0));
             }
             power::Does::Charge => {
-                let mut j = joules;
+                // (whole joules into the packs; the part of one left over waits for the next step, the review)
+                let rest = self.elec.charge_rest.entry(key(b)).or_insert(0.0);
+                *rest += joules;
                 for st in self.chests.get_mut(&key(b)).into_iter().flatten().flatten() {
-                    j -= items::charge_pack(st, j);
+                    *rest -= items::charge_pack(st, *rest);
                 }
+                // (full packs take nothing more: what is over a joule is lost, as a charger's heat)
+                *rest = rest.min(1.0);
             }
         }
     }

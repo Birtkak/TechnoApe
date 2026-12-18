@@ -1425,3 +1425,35 @@ fn a_charging_bench_fills_a_pack_only_while_powered() {
     wait(&mut s, 5.0);
     assert_eq!(s.elec.share(key(bench)), 0.0, "a full pack: no work");
 }
+
+/// [draft] The review of the charging bench: on a weak network, under half a joule a step, a pack still fills over time, and never by more
+/// than the bench was given; an open window is sent the bench's slots when a pack's whole kilojoules change, not each joule.
+#[test]
+fn a_weak_bench_fills_by_what_it_is_given_and_its_window_by_the_kilojoule() {
+    let pack = ITEMS.named("battery pack").unwrap();
+    let (mut s, l) = server_with(1);
+    let bench = *machines_at(&mut s, &l[0], &[(1, 0, 0, "charging bench")]).last().unwrap();
+    let empty = Stack { payload: 300_000, ..Stack::new(pack, 1) };
+    s.chests.insert(key(bench), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(empty); v });
+    let got = |s: &Server| engine::items::charge_left(s.chests[&key(bench)][0].unwrap()).unwrap();
+    for _ in 0..100 {
+        s.deed(bench, engine::power::Does::Charge, 0.3);
+    }
+    assert!((29.0..=30.0).contains(&got(&s)), "{} J from 30 J given in steps of 0.3", got(&s));
+    for _ in 0..10 {
+        s.deed(bench, engine::power::Does::Charge, 0.7);
+    }
+    assert!((35.0..=37.0).contains(&got(&s)), "{} J from 37 J given", got(&s));
+    // the window: a joule more is not sent, a kilojoule more is
+    s.clients[0].phys.pos = s.world.block_centre(bench);
+    s.clients[0].chest = Some(bench);
+    s.tick();
+    let sent = |l: &Link<ToServer, ToClient>| drain(l).iter().filter(|m| matches!(m, ToClient::Chest { .. })).count();
+    sent(&l[0]);
+    s.chests.get_mut(&key(bench)).unwrap()[0].as_mut().unwrap().payload -= 1;
+    s.tick();
+    assert_eq!(sent(&l[0]), 0, "a joule");
+    s.chests.get_mut(&key(bench)).unwrap()[0].as_mut().unwrap().payload -= 1000;
+    s.tick();
+    assert_eq!(sent(&l[0]), 1, "a kilojoule");
+}

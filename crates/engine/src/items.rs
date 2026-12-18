@@ -563,17 +563,18 @@ pub fn charge_left(s: Stack) -> Option<f64> {
     ITEMS.get(s.item)?.battery.map(|full| (full - s.payload as f64).max(0.0))
 }
 
-/// Up to `j` J into battery pack `s` (under 0: out of it), never past full or empty; the joules moved (out: under 0).
+/// Up to `j` J into battery pack `s` (under 0: out of it), never past full or empty, in whole joules: in, those `j` holds whole
+/// (the caller keeps the rest); out, a part taken as a whole one, so nothing is ever free. The joules moved (out: under 0).
 pub fn charge_pack(s: &mut Stack, j: f64) -> f64 {
     let (Some(full), Some(left)) = (ITEMS.get(s.item).and_then(|d| d.battery), charge_left(*s)) else { return 0.0 };
-    let to = (left + j).clamp(0.0, full).round();
-    s.payload = (full - to) as u64;
-    to - left
+    let moved = if j >= 0.0 { j.min(full - left).floor() } else { -(-j).min(left).ceil() };
+    s.payload = (full - left - moved) as u64;
+    moved
 }
 
 /// The battery pack a battery tool draws on ([draft]): the first with charge left in the hotbar, the ape's rows or the offhand.
 pub fn pack_carried(slots: &[Slot]) -> Option<usize> {
-    (0..APE_SLOTS.min(slots.len())).chain([OFFHAND]).find(|&k| slots.get(k).copied().flatten().and_then(charge_left).is_some_and(|j| j > 0.0))
+    usable(slots).chain([OFFHAND]).find(|&k| slots.get(k).copied().flatten().and_then(charge_left).is_some_and(|j| j > 0.0))
 }
 
 /// The digs a tool's stack has left: its uses less the payload (the digs it has had); None for any other stack.
@@ -1475,6 +1476,9 @@ mod tests {
         assert_eq!(charge_left(s[ROWS_AT + 3].unwrap()), Some(0.0));
         assert!((full / used - n as f64).abs() < 2.0, "{n} blocks a pack");
         assert_eq!(crate::edit::block_time(granite, tool_at(&s, 0)), granite.hardness, "an empty pack: a bare hand");
+        // a pack in a row no pack worn opens is not carried (the review)
+        s[ROWS_AT + BASE_ROWS + 2] = it("battery pack");
+        assert!(tool_at(&s, 0).is_none(), "a closed row's pack");
         // another pack carried is the next one drawn
         s[OFFHAND] = it("battery pack");
         assert!(tool_at(&s, 0).is_some());
@@ -1496,6 +1500,11 @@ mod tests {
         assert_eq!(charge_pack(&mut st, 400.0), 400.0);
         assert_eq!(charge_pack(&mut st, 5000.0), 600.0);
         assert_eq!((charge_left(st), charge_pack(&mut st, 1.0)), (Some(full), 0.0));
+        // whole joules only (the review): under one in moves none, a draw of a part takes a whole one
+        st.payload = 10;
+        assert_eq!((charge_pack(&mut st, 0.7), charge_left(st)), (0.0, Some(full - 10.0)));
+        assert_eq!((charge_pack(&mut st, 2.9), charge_left(st)), (2.0, Some(full - 8.0)));
+        assert_eq!((charge_pack(&mut st, -0.4), charge_left(st)), (-1.0, Some(full - 9.0)));
         assert_eq!(charge_left(Stack::new(ITEMS.named("steel pick").unwrap(), 1)), None);
     }
 
