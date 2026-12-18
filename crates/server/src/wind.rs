@@ -107,14 +107,11 @@ pub fn is_bearing(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| BLOCKS.get(d.upright()).is_some_and(|u| u.name == "windmill bearing"))
 }
 
-/// Whether block `m` is a windmill blade, either way it is turned.
-pub fn is_blade(m: u16) -> bool {
-    BLOCKS.get(BLOCKS.get(m).map_or(m, |d| d.upright())).is_some_and(|d| d.name == "windmill blade")
-}
+pub use engine::links::is_blade;
 
 /// Whether block `m` is part of a windmill's body: a blade (either way turned), or frame (the windmill hub, steel, iron, planks, any log).
 pub fn glue(m: u16) -> bool {
-    BLOCKS.get(m).map(|d| BLOCKS.get(d.upright()).unwrap_or(d)).is_some_and(|d| ["windmill blade", "windmill hub", "steel", "iron", "planks"].contains(&d.name.as_str()) || d.name.ends_with(" log"))
+    is_blade(m) || engine::links::rotor_frame(m) && !is_bearing(m)
 }
 
 /// The cell `o` grid steps from `at`, folded over a face's edge as `rigid::settle` does; none under the ground's floor.
@@ -156,9 +153,13 @@ fn axle(rot: DQuat, flip: bool, ax: IVec3) -> DVec3 {
     rot * if ax.x != 0 { DVec3::X * ax.x as f64 } else { DVec3::Y * if flip { -ax.y } else { ax.y } as f64 }
 }
 
-/// The sample three-bladed rotor of `/windmill` and the tests (across the axle, up, from the steel hub): one arm straight up, two down as
+/// The tests' three-bladed rotor (across the axle, up, from the steel hub): one arm straight up, two down as
 /// steps at about 30 degrees under the level, 4.5 m long; 16 blades.
 pub const SAMPLE: [(i32, i32); 16] = [(0, 1), (0, 2), (0, 3), (0, 4), (-1, 0), (-1, -1), (-2, -1), (-3, -1), (-3, -2), (-4, -2), (1, 0), (1, -1), (2, -1), (3, -1), (3, -2), (4, -2)];
+
+/// The `/windmill` turbine's hub height over the ground, m, and each of its two blades' length, blocks.
+pub const DEMO_UP: i32 = 18;
+pub const DEMO_ARM: i32 = 9;
 
 /// A windmill turning: its bearing, its body, the world's axle through the bearing's middle, its blades and the disc they sweep, and
 /// the wind along it at the last look (hub wind m/s, the cosine to the axle, the air's density).
@@ -352,8 +353,9 @@ impl Server {
         }
     }
 
-    /// `/windmill` ([draft]): the sample three-bladed windmill (`SAMPLE`) built 8 m ahead of player `i` on a granite tower, its hub 7 m up
-    /// and its disc square to the look, a wooden shaft behind its bearing into a crusher, and set turning; what was done.
+    /// `/windmill` ([draft]): a modern wind turbine 14 m ahead of player `i`: a white tower of `DEMO_UP` sections, the bearing as its
+    /// nacelle on top with a wooden shaft behind it (in the nacelle's tail), a hub, and two straight blades of `DEMO_ARM`, up and down,
+    /// its disc square to the look; set turning; what was done.
     pub(super) fn demo_windmill(&mut self, i: usize, changed: &mut Vec<(Block, u16)>) -> String {
         let c = &self.clients[i];
         let (feet, fwd) = (c.phys.pos, c.phys.fwd);
@@ -362,19 +364,19 @@ impl Server {
         let along = |v: IVec3| (self.world.block_centre(Block { pos: ground.pos + v, ..ground }) - centre).normalize().dot(fwd);
         let ahead = [IVec3::X, IVec3::Y, -IVec3::X, -IVec3::Y].into_iter().max_by(|a, b| along(*a).total_cmp(&along(*b))).unwrap();
         let across = IVec3::new(-ahead.y, ahead.x, 0);
-        let bearing = Block { pos: ground.pos + ahead * 8 + IVec3::Z * 7, ..ground };
+        let bearing = Block { pos: ground.pos + ahead * 14 + IVec3::Z * DEMO_UP, ..ground };
         let at = |x: i32, y: i32, z: i32| Block { pos: bearing.pos - ahead * x + across * y + IVec3::Z * z, ..bearing };
         let turn = if ahead.x != 0 { "" } else { " 1" };
-        let mut put: Vec<(Block, u16)> = (1..7).map(|z| (at(0, 0, -z), BLOCKS.id("granite"))).collect();
-        put.extend([(at(0, 0, 0), format!("windmill bearing{turn}")), (at(-1, 0, 0), format!("wooden shaft{turn}")), (at(-2, 0, 0), "crusher".into()), (at(1, 0, 0), "steel".into())].map(|(b, n)| (b, BLOCKS.id(&n))));
-        put.extend(SAMPLE.iter().map(|&(y, z)| (at(1, y, z), BLOCKS.id(&format!("windmill blade{turn}")))));
+        let mut put: Vec<(Block, u16)> = (1..DEMO_UP + 1).map(|z| (at(0, 0, -z), BLOCKS.id("wind tower"))).collect();
+        put.extend([(at(0, 0, 0), format!("windmill bearing{turn}")), (at(-1, 0, 0), format!("wooden shaft{turn}")), (at(1, 0, 0), format!("windmill hub{turn}"))].map(|(b, n)| (b, BLOCKS.id(&n))));
+        put.extend((1..=DEMO_ARM).flat_map(|k| [k, -k]).map(|z| (at(1, 0, z), BLOCKS.id(&format!("windmill blade{turn}")))));
         for &(b, m) in &put {
             self.world.set_block(b, m);
             changed.push((b, m));
         }
         self.note_shafts(&put);
         match self.start_mill(bearing, changed) {
-            Ok(m) => format!("a windmill 8 m ahead: {} blades sweep {:.1} m across, {:.0} W at its best in the wind along it now (use its bearing to stop it)", m.blades, m.radius * 2.0, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
+            Ok(m) => format!("a wind turbine 14 m ahead: {} blades sweep {:.1} m across, {:.0} W at its best in the wind along it now (use its bearing to stop it)", m.blades, m.radius * 2.0, power(m.wind.0, m.wind.1, m.wind.2, m.radius, m.blades)),
             Err(e) => e,
         }
     }

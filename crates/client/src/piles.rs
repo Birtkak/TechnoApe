@@ -233,6 +233,8 @@ impl App {
         // and the loose stacks (ADR 0341)
         let (loose, cubes) = crate::rigid::loose(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n, item, tool| models.lying_half(n, item, tool));
         lying.extend(loose);
+        // and the model blocks of the bodies (a windmill turning)
+        lying.extend(crate::rigid::modelled(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n| models.lying_scale(n)));
         let (wanted, want_cubes) = planned(&self.world, &self.ghost_plan, &|n| models.lying_scale(n));
         lying.extend(wanted);
         self.models.piles = lying;

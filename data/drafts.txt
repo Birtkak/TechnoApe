@@ -1260,4 +1260,15 @@ data/models/chip fab body.toml
 data/models/chip fab body.png
 data/models/windmill blade.toml
 data/models/windmill blade.png
-data/textures/windmill bearing.png
+data/models/windmill blade root.toml
+data/models/windmill blade root.png
+data/models/windmill blade middle.toml
+data/models/windmill blade middle.png
+data/models/windmill blade tip.toml
+data/models/windmill blade tip.png
+data/models/windmill bearing.toml
+data/models/windmill bearing.png
+data/models/windmill hub.toml
+data/models/windmill hub.png
+data/models/wind tower.toml
+data/models/wind tower.png

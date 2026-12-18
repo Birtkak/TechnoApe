@@ -1,5 +1,5 @@
 # A draft windmill blade (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a slim aerofoil panel of white aluminium, a rounded leading edge and a steel spar); made by tools/paint_wind.py.
+# boxes at 32 px a metre (a slim white blade, narrowing to its tip); made by tools/paint_wind.py.
 colours = ["tin"]
 
 [[part]]
@@ -8,16 +8,76 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [4.0, 0.0, 14.5]
-size = [26, 32, 3]
+at = [9.0, 0.0, 15.0]
+size = [3, 10, 2]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [1.0, 0.0, 14.0]
-size = [3, 32, 4]
-uv = [58, 0]
+at = [12.0, 0.0, 14.5]
+size = [8, 10, 3]
+uv = [10, 0]
 
 [[part.boxes]]
-at = [10.0, 0.5, 13.5]
-size = [4, 31, 1]
-uv = [72, 0]
+at = [20.0, 0.0, 15.0]
+size = [3, 10, 2]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [10.0, 10.0, 15.0]
+size = [3, 10, 2]
+uv = [42, 0]
+
+[[part.boxes]]
+at = [13.0, 10.0, 14.5]
+size = [6, 10, 3]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [19.0, 10.0, 15.0]
+size = [3, 10, 2]
+uv = [70, 0]
+
+[[part.boxes]]
+at = [12.0, 20.0, 15.0]
+size = [2, 6, 2]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [14.0, 20.0, 14.5]
+size = [4, 6, 3]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [18.0, 20.0, 15.0]
+size = [2, 6, 2]
+uv = [102, 0]
+
+[[part.boxes]]
+at = [13.0, 26.0, 15.0]
+size = [1, 4, 2]
+uv = [110, 0]
+
+[[part.boxes]]
+at = [14.0, 26.0, 14.5]
+size = [4, 4, 3]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [18.0, 26.0, 15.0]
+size = [1, 4, 2]
+uv = [14, 13]
+
+[[part.boxes]]
+at = [14.0, 30.0, 15.0]
+size = [1, 2, 2]
+uv = [20, 13]
+
+[[part.boxes]]
+at = [15.0, 30.0, 14.5]
+size = [2, 2, 3]
+uv = [26, 13]
+
+[[part.boxes]]
+at = [17.0, 30.0, 15.0]
+size = [1, 2, 2]
+uv = [36, 13]

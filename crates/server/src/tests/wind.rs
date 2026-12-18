@@ -147,14 +147,14 @@ fn a_turning_windmill_is_saved_and_turns_on_after_a_load() {
     assert_eq!(changed.iter().filter(|c| crate::wind::is_blade(c.1)).count(), 16);
 }
 
-/// `/windmill` builds the sample ahead of the player and sets it turning.
+/// `/windmill` builds a modern turbine ahead of the player, two straight blades on a tall tower, and sets it turning.
 #[test]
 fn the_sample_windmill_is_built_ahead_and_turns() {
     let (mut s, _l) = server_with(1);
     blow(&mut s, 10.0);
     let said = s.order(0, "windmill", &mut Vec::new());
     println!("{said}");
-    assert!(said.starts_with("a windmill 8 m ahead: 16 blades") && s.mills.len() == 1, "{said}");
+    assert!(said.starts_with("a wind turbine 14 m ahead: 18 blades sweep 19.0 m across") && s.mills.len() == 1, "{said}");
 }
 
 /// Only what is in front of the bearing, at most 3 deep, and joined to its blades turns: the log tower it stands on and a plank wall the

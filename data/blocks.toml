@@ -6483,20 +6483,22 @@ colour = [0.80, 0.81, 0.82]
 pattern = "plain"
 
 # The windmill ([draft], Big power; `server::wind`, ids 1620 to 1639), as Create's: the bearing is a shaft part whose axle runs along its
-# turn (data/shafts.toml); blades and plain frame (steel, iron, planks, logs) built on either end of it, in any pattern, are gathered when
-# it is used into one body that turns about its axle, driven by the wind. Used again, it stops and the body settles back into blocks.
+# turn (data/shafts.toml), drawn as a white nacelle; blades and frame (a hub, steel, iron, planks, logs) built in front of it, in any
+# pattern, are gathered when it is used into one body that turns about its axle, driven by the wind. Used again, it stops and the body
+# settles back into blocks. Blades in a straight line join into one tapered blade (`engine::links::blade`).
 [[block]]
 id = 1620
 name = "windmill bearing"
 turns = [1621]
 tip = ["Build blades on its end, then use it to turn them", "Gives the wind's power to a shaft; use it again to stop"]
 hardness = 2.5
-tool = "axe"
+tool = "pick"
 loose = true
-sound = "wood"
-colour = [0.55, 0.40, 0.24]
-colour2 = [0.42, 0.42, 0.44]
-pattern = "frame"
+sound = "metal"
+model = "windmill bearing"
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
 
 # A windmill blade ([draft]): a slim aerofoil panel of aluminium, thin as a glass pane (its model; turned across j as the pane is). It
 # catches the wind on a windmill bearing's body; alone it is a panel.
@@ -6510,6 +6512,36 @@ tip = ["An aluminium blade: catches the wind on a windmill", "Join blades to a w
 hardness = 1.5
 tool = "pick"
 loose = true
+sound = "metal"
+metal = 0.4
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# A windmill hub ([draft]): a white spinner the blades' roots join, frame of the rotor (`server::wind`).
+[[block]]
+id = 1624
+name = "windmill hub"
+model = "windmill hub"
+turns = [1625]
+tip = ["A spinner for a windmill's blades", "Build it on a windmill bearing's end, the blades round it"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.70, 0.72, 0.75]
+pattern = "plain"
+
+# A wind tower section ([draft]): a slim round column of white-painted steel that stacks into a turbine's tower.
+[[block]]
+id = 1626
+name = "wind tower"
+model = "wind tower"
+tip = ["A round steel tower section", "Stack them under a windmill bearing"]
+hardness = 3.0
+tool = "pick"
 sound = "metal"
 metal = 0.4
 colour = [0.90, 0.91, 0.92]
