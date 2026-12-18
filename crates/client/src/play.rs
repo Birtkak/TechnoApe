@@ -737,13 +737,19 @@ fn the_sprint_view_eases_to_eight_degrees_and_back() {
     assert!((run(8.0, false, 18)).abs() < 1e-9, "back in 0.15 s: {}", run(8.0, false, 18));
 }
 
-/// The hotbar slot (0 to 8) the wheel turns to from `slot`: on to the next when it turns down, round the end.
 /// How much of a tool's life is left, 0..1, for the bar on its slot (ADR 0110); None for any other stack.
 pub(crate) fn wear(s: engine::items::Stack) -> Option<f32> {
     let uses = engine::items::tool(Some(s))?.uses;
     Some(engine::items::left(Some(s))? as f32 / uses as f32)
 }
 
+/// A battery pack's charge left, 0..1, for the bar on its slot ([draft]); None for any other stack.
+pub(crate) fn charge(s: engine::items::Stack) -> Option<f32> {
+    let full = engine::items::ITEMS.get(s.item)?.battery?;
+    Some((engine::items::charge_left(s)? / full) as f32)
+}
+
+/// The hotbar slot (0 to 8) the wheel turns to from `slot`: on to the next when it turns down, round the end.
 pub(crate) fn wheel_slot(slot: usize, down: bool) -> usize {
     (slot + if down { 1 } else { 8 }) % 9
 }
@@ -2866,9 +2872,9 @@ impl App {
         self.swung(now, engine::hand::Swing::Strike);
     }
 
-    /// A steam drill in hand with steam worn, on a block it digs (ADR 0402).
+    /// A steam drill in hand with steam worn, or a battery tool with a charged pack ([draft]), on a block it digs (ADR 0402).
     fn drills(&self, m: u16) -> bool {
-        self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.draws > 0.0 && t.fits(d))
+        self.hand_tool().zip(BLOCKS.get(m)).is_some_and(|(t, d)| t.powered() && t.fits(d))
     }
 
     /// One swing of the hand (ADR 0115): a dig, a place, a strike, a pick-up, a drop, each hit of a held dig; the
@@ -2876,7 +2882,7 @@ impl App {
     /// the block drawn in hand dips on it too (ADR 0031, the HUD's fallback cube). A new one starts it over.
     pub(crate) fn swung(&mut self, now: f64, kind: engine::hand::Swing) {
         // (a drill pushes at whatever it is held to, and never chops)
-        let drills = kind == engine::hand::Swing::Dig && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.draws > 0.0);
+        let drills = kind == engine::hand::Swing::Dig && engine::items::tool(self.inv.get(self.slot).copied().flatten()).is_some_and(|t| t.powered());
         let kind = if drills { engine::hand::Swing::Drill } else { kind };
         self.swing = (kind, now);
         self.dip = fx::Track { tween: fx::Tween::new(now, engine::hand::HAND.motion(kind).seconds, fx::Curve::Pulse), from: [0.0; 2], to: [-46.0, 60.0] };
@@ -3052,7 +3058,10 @@ impl App {
         }
         if self.drills(m) {
             self.audio.play("drill", None, 1.0, 1.0, false);
-            self.fx.play_named("breath", &fx::At::cell(&self.world, c, 0));
+            // (steam's puff; a battery tool's motor gives none)
+            if self.hand_tool().is_some_and(|t| t.draws > 0.0) {
+                self.fx.play_named("breath", &fx::At::cell(&self.world, c, 0));
+            }
         }
     }
 

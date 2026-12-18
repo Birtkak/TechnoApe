@@ -165,10 +165,11 @@ impl Server {
                 }
                 // each cell the tool dug costs it a use (a hammer's shape as many); its last leaves nothing (ADR 0047,
                 // 0110), the ledger's "worn away"
-                let fit = tool.map_or(0, |t| cells.iter().filter(|(_, old)| BLOCKS.get(*old).is_some_and(|d| t.fits(d))).count());
+                let dug: Vec<&engine::blocks::Def> = tool.map_or(Vec::new(), |t| cells.iter().filter_map(|(_, old)| BLOCKS.get(*old).filter(|d| t.fits(d))).collect());
+                let fit = dug.len();
                 let worn = c.slots[c.hand as usize].map_or(AIR, |s| s.item);
                 if let Some(t) = tool {
-                    items::drew(&mut slots, t, fit);
+                    items::drew(&mut slots, t, &dug);
                 }
                 if (0..fit).any(|_| items::wear(&mut slots[c.hand as usize])) {
                     *self.item_made.entry(worn).or_default() -= 1;
@@ -1035,7 +1036,7 @@ impl Server {
                 let k = c.hand as usize;
                 let worn = c.slots[k].map_or(AIR, |s| s.item);
                 if let Some(t) = tool.filter(|t| t.fits(d)) {
-                    items::drew(&mut c.slots, t, 1);
+                    items::drew(&mut c.slots, t, &[d]);
                 }
                 if tool.is_some_and(|t| t.fits(d)) && items::wear(&mut c.slots[k]) {
                     *self.item_made.entry(worn).or_default() -= 1;

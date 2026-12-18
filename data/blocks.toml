@@ -6481,3 +6481,19 @@ loose = true
 sound = "metal"
 colour = [0.80, 0.81, 0.82]
 pattern = "plain"
+
+# The charging bench ([draft], battery tools): a riveted steel bench by wire, a chest's window of slots; a battery pack put in it is
+# filled at its draw (data/power.toml `does = "charge"`), and it draws only while one in it is short of full.
+[[block]]
+id = 1660
+name = "charging bench"
+model = "charging bench"
+window = "chest"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.42, 0.44, 0.47]
+colour2 = [0.55, 0.90, 0.45]
+pattern = "frame"
+metal = 0.3

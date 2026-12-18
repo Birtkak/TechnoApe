@@ -1270,6 +1270,61 @@ fn a_save_keeps_a_tools_wear() {
     assert_eq!((st.item, st.payload, items::left(Some(st))), (ITEMS.named("flint pick").unwrap(), 7, Some(ITEMS.get(st.item).unwrap().tool.as_ref().unwrap().uses - 7)));
 }
 
+/// [draft] Battery tools on the server: the electric drill digs granite in its own time with a pack carried, its watts for that time out
+/// of the pack; with the pack empty it is too slow in that time. The pack's charge goes with it moved to another slot, and a save keeps it.
+#[test]
+fn an_electric_drill_digs_on_its_pack_and_the_pack_keeps_its_charge() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    let cell = over_dirt(&mut s, l);
+    l.send(ToServer::Chat("/give electric_drill".into()));
+    l.send(ToServer::Chat("/give battery_pack".into()));
+    s.tick();
+    let pack = ITEMS.named("battery pack").unwrap();
+    let at = |s: &Server| s.clients[0].slots.iter().position(|x| x.is_some_and(|x| x.item == pack)).unwrap();
+    let k = at(&s);
+    let t = ITEMS.get(ITEMS.named("electric drill").unwrap()).unwrap().tool.clone().unwrap();
+    let granite = BLOCKS.id("granite");
+    let one = Shape::one(cell);
+    let mut seq = 0;
+    let mut dig = |s: &mut Server, secs: f32| {
+        seq += 1;
+        s.world.set_block(cell, granite);
+        l.send(ToServer::Dig(Some(one)));
+        s.tick();
+        wait(s, secs);
+        l.send(ToServer::Edit { seq, shape: one, material: AIR, put: None });
+        s.tick();
+        l.send(ToServer::Dig(None));
+        s.tick();
+        let ok = drain(l).contains(&ToClient::Done { seq, ok: true });
+        wait(s, edit::DIG_KEEP_S + 1.0);
+        ok
+    };
+    s.world.set_block(cell, granite);
+    let with = edit::dig_time_with(&s.world, &one, Some(&t));
+    assert!(with < 0.5 * edit::dig_time(&s.world, &one), "{with} s");
+    assert!(dig(&mut s, with * 1.1 + edit::DIG_LAG_S), "the drill in its time");
+    let left = items::charge_left(s.clients[0].slots[k].unwrap()).unwrap();
+    let drawn = 300_000.0 - left;
+    assert!((drawn - t.watts * with as f64).abs() < 1.0, "{drawn} J for {with} s at {} W", t.watts);
+    // moved to another slot, it keeps its charge
+    shift(&mut s, l, k, items::ROWS_AT + 5, 1);
+    assert_eq!(s.clients[0].slots[items::ROWS_AT + 5].and_then(items::charge_left), Some(left), "moved");
+    s.clients[0].slots[items::ROWS_AT + 5].as_mut().unwrap().payload = 300_000;
+    assert!(!dig(&mut s, with * 1.1 + edit::DIG_LAG_S), "an empty pack: too slow in the drill's time");
+    // a save keeps it
+    s.clients[0].slots[items::ROWS_AT + 5].as_mut().unwrap().payload = 12_345;
+    drop(links);
+    s.tick();
+    let path = std::env::temp_dir().join(format!("technoape-pack-{}.sav", std::process::id()));
+    s.snapshot().write(&path).unwrap();
+    let back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    std::fs::remove_file(&path).unwrap();
+    assert_eq!(back.absent["ape"].slots[items::ROWS_AT + 5].and_then(items::charge_left), Some(300_000.0 - 12_345.0), "saved");
+}
+
 /// Moves `n` from slot `a` to slot `b` of the ape, as the client sends it, and a tick.
 fn shift(s: &mut Server, l: &Link<ToServer, ToClient>, a: usize, b: usize, n: u16) {
     l.send(ToServer::Items { seq: 1, from: (Holder::Ape, a as u16), to: (Holder::Ape, b as u16), n });

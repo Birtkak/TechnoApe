@@ -1,0 +1,79 @@
+# A draft chainsaw (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a dark body on a riveted motor, a loop handle, a steel bar with its chain, the pack at its back); made by tools/paint_electric_items.py.
+colours = ["hematite"]
+item = 0.8
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 12.5]
+size = [9, 3, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 3.0, 14.0]
+size = [7, 1, 4]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [3.5, 1.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [5.7, 1.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [7.9, 1.0, 11.9]
+size = [1, 1, 1]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [4.0, 4.0, 11.0]
+size = [12, 9, 10]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [5.0, 3.5, 12.0]
+size = [9, 10, 8]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [7.0, 13.0, 15.0]
+size = [2, 4, 2]
+uv = [34, 19]
+
+[[part.boxes]]
+at = [6.5, 16.5, 14.75]
+size = [11, 2, 2]
+uv = [42, 19]
+
+[[part.boxes]]
+at = [15.0, 13.0, 15.0]
+size = [2, 4, 2]
+uv = [68, 19]
+
+[[part.boxes]]
+at = [16.0, 6.0, 15.0]
+size = [15, 4, 2]
+uv = [76, 19]
+
+[[part.boxes]]
+at = [16.0, 5.0, 15.0]
+size = [15, 1, 2]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [16.0, 10.0, 15.0]
+size = [15, 1, 2]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [30.5, 5.5, 14.75]
+size = [1, 5, 2]
+uv = [34, 37]

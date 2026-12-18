@@ -828,10 +828,10 @@ pub const FIRED: &str = "grapple gun fired";
 const HOOK: &str = "grapple hook";
 const ROPE: &str = "grapple rope";
 
-/// An item held as a gun is, its barrel to +x: the grapple gun, the steam drill.
+/// An item held as a gun is, its barrel to +x: the grapple gun, the steam drill, the battery tools.
 fn barrelled(item: &str) -> bool {
     let items = &engine::items::ITEMS;
-    item == FIRED || items.named(item).and_then(|i| items.get(i)).is_some_and(|d| d.grapple || d.tool.as_ref().is_some_and(|t| t.draws > 0.0))
+    item == FIRED || items.named(item).and_then(|i| items.get(i)).is_some_and(|d| d.grapple || d.tool.as_ref().is_some_and(|t| t.powered()))
 }
 
 fn tool_turn(item: &str) -> Mat4 {

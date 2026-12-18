@@ -1258,3 +1258,13 @@ data/textures/tower wall.png
 data/textures/air filter.png
 data/models/chip fab body.toml
 data/models/chip fab body.png
+data/models/battery pack.toml
+data/models/battery pack.png
+data/models/electric drill.toml
+data/models/electric drill.png
+data/models/chainsaw.toml
+data/models/chainsaw.png
+data/models/angle grinder.toml
+data/models/angle grinder.png
+data/models/charging bench.toml
+data/models/charging bench.png

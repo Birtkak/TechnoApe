@@ -278,6 +278,14 @@ kind = "use"
 watts = 200.0
 does = "vent"
 
+# The charging bench ([draft], battery tools): 1 kW, a fast tool charger's; `does = "charge"`: while a battery pack in its slots is
+# short of full it draws, and what it draws at its network's share goes into its packs, the first first. A 300 kJ pack in 5 minutes.
+[[machine]]
+block = "charging bench"
+kind = "use"
+watts = 1000.0
+does = "charge"
+
 # The lift ([draft]): its hoist's motor, about 3 kW; `lift lit` while it has power, and only then does it ride.
 # Its watts only while it rides; standing, a 10 W standby (`lifts::STANDBY_W`) keeps it lit while its network gives power.
 [[machine]]

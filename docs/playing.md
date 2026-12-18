@@ -442,6 +442,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   riveted one 25. A true shaft between two ball bearings makes 2 `steel shaft`, a shaft of a tenth of the oak axle's friction. The crystal
   puller now takes a true shaft, 2 ball bearings and a cut gear. `/give arc_welder`, `/give lathe`, `/give milling_machine`.
   Check: `cargo test -p engine welded`, `cargo test -p engine machine_shop`, `cargo test -p engine steel_shaft`.
+- Battery tools ([draft], after the machine shop): a `battery pack` (`["PWP", "PBP"]`: steel plates, copper wire, a lead-acid
+  battery) holds 300 kJ; carry it anywhere in the hotbar, the rows or the offhand and the tool in hand draws on the first with charge left.
+  The `electric drill` (`["DGM", " RP"]`: steel drill bit, cut gear, electric motor, ball bearing, steel plate) mines stone, ore and the rubble rock leaves, the
+  `chainsaw` (`["PPG", "PPM", "  R"]`) fells trees and cuts wood, the `angle grinder` (`["QRM", " P "]`: quartz, ball bearing, motor, plate)
+  cuts anything metal (machines, metal blocks, cables, rails) loose: each 2.5 times a steel tool's speed, drawing 500 W, 2 kW and 1 kW for
+  the dig's seconds. With every pack empty the tool digs as a bare hand. The pack's slot shows its charge as a bar, its tooltip in kJ. The
+  `charging bench` (`["WMW", "PPP", "P P"]`: copper cable, electric motor, steel plates) has a chest's slots: packs put in it fill at 1 kW
+  while it has power (5 minutes empty to full), and it draws nothing when they are full. `/give electric_drill`, `/give battery_pack`.
+  Off-screen: `acts="1:say:/give electric drill,1:say:/give battery pack,2:pitch:-60,3:L,9:l"`.
+  Check: `cargo test -p engine electric_drill battery_pack`, `cargo test -p server charging_bench electric_drill`.
 - The `aluminium smelter` and the `arc furnace` are multiblocks ([draft], ADR 0506), built as the steel boiler is: hold the interface and its
   ghost shows the cells still to fill. The smelter: its `aluminium smelter interface` (`["SUS", "TCT", "SSS"]`) in the middle of the front of
   23 `bus casing` (`["SBS"]`: 2 steel plates and a bus bar make 2), 4 deep, 3 wide, 2 high; alumina and coke in its window give 4 aluminium

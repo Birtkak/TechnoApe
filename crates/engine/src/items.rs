@@ -148,6 +148,8 @@ struct Row {
     suit: Option<Suit>,
     /// Steam worn on the back, in the pack's slot (`Steam`).
     steam: Option<Steam>,
+    /// A battery pack ([draft]): the joules it holds full (`charge_left`).
+    battery: Option<f64>,
     #[serde(default)]
     grapple: bool,
     /// A tank of oxygen a suit is filled from (`refill`): the empty one it leaves and the kg it holds.
@@ -327,6 +329,12 @@ struct Material {
     /// Seconds of the steam worn a block dug takes (a steam drill's); 0: it needs none.
     #[serde(default)]
     draws: f64,
+    /// W a battery tool draws from the pack carried while it digs ([draft]); 0: it needs none.
+    #[serde(default)]
+    watts: f64,
+    /// It fits only blocks heard as metal (`sound = "metal"`: machines, metal blocks), whatever tool they name ([draft]).
+    #[serde(default)]
+    metal: bool,
 }
 
 #[derive(Deserialize)]
@@ -362,6 +370,10 @@ pub struct Tool {
     pub leaves: Option<u16>,
     /// Seconds of the steam worn a block dug takes (ADR 0402); out of steam it is no tool (`tool_at`).
     pub draws: f64,
+    /// W it draws from a battery pack carried while it digs ([draft]); with every pack empty it is no tool (`tool_at`).
+    pub watts: f64,
+    /// It fits only blocks heard as metal ([draft], the angle grinder).
+    pub metal: bool,
 }
 
 /// The kind of a fire tool (ADR 0283): no block names it, so it digs nothing faster and wears on no dig.
@@ -411,8 +423,12 @@ impl Tool {
 
     /// It is the kind of tool block `d` names; a steam drill fits rubble too, so it goes on through the rock it broke.
     pub fn fits(&self, d: &crate::blocks::Def) -> bool {
-        if self.draws > 0.0 && d.rubble_of.is_some() {
+        // (a drill, steam or battery, takes the rubble its rock leaves as fast: [draft])
+        if self.powered() && !self.metal && self.kind.as_deref() == Some("pick") && d.rubble_of.is_some() {
             return true;
+        }
+        if self.metal {
+            return d.tool.is_some() && d.sound == "metal";
         }
         d.tool.is_some() && self.kind.as_ref().is_none_or(|k| d.tool.as_ref() == Some(k))
     }
@@ -421,6 +437,11 @@ impl Tool {
     /// loose (a burning cell, fire that spreads) is never taken: digging it puts it out.
     pub fn takes(&self, d: &crate::blocks::Def) -> bool {
         self.fits(d) && self.grade >= d.grade && !d.flame
+    }
+
+    /// A motor in hand, on steam worn or a battery pack carried: it shakes against what it digs, and sounds as a drill.
+    pub fn powered(&self) -> bool {
+        self.draws > 0.0 || self.watts > 0.0
     }
 }
 
@@ -458,6 +479,8 @@ pub struct Def {
     pub steam: Option<Steam>,
     /// A grapple gun: the place button fires its hook (`phys::hooked`), on the steam worn.
     pub grapple: bool,
+    /// A battery pack: the joules it holds full ([draft]).
+    pub battery: Option<f64>,
     /// A tank of oxygen: the empty one it leaves and the kg it holds (`refill`).
     pub breathes: Option<(u16, f64)>,
 }
@@ -508,16 +531,49 @@ pub fn tool(s: Option<Stack>) -> Option<&'static Tool> {
     ITEMS.get(s?.item)?.tool.as_ref()
 }
 
-/// The tool in slot `k` as it digs now: a steam tool only with steam worn (ADR 0402), else it is as good as a bare hand.
+/// The tool in slot `k` as it digs now: a steam tool only with steam worn (ADR 0402), a battery tool only with a charged pack
+/// carried ([draft]), else it is as good as a bare hand.
 pub fn tool_at(slots: &[Slot], k: usize) -> Option<&'static Tool> {
-    tool(slots.get(k).copied().flatten()).filter(|t| t.draws == 0.0 || steam_worn(slots).is_some_and(|s| s.1 > 0.0))
+    tool(slots.get(k).copied().flatten()).filter(|t| t.draws == 0.0 || steam_worn(slots).is_some_and(|s| s.1 > 0.0)).filter(|t| t.watts == 0.0 || pack_carried(slots).is_some())
 }
 
-/// The steam `n` blocks dug with `t` take.
-pub fn drew(slots: &mut [Slot], t: &Tool, n: usize) {
+/// What the blocks `dug` with `t` take: a steam tool's seconds of the steam worn a block, a battery tool's watts for each
+/// block's dig time out of the packs carried ([draft]).
+pub fn drew(slots: &mut [Slot], t: &Tool, dug: &[&crate::blocks::Def]) {
     if let Some((s, _)) = steam_worn(slots).filter(|_| t.draws > 0.0) {
-        use_steam(slots, n as f64 * t.draws / s.seconds);
+        use_steam(slots, dug.len() as f64 * t.draws / s.seconds);
     }
+    if t.watts > 0.0 {
+        let mut j = t.watts * dug.iter().map(|d| crate::edit::block_time(d, Some(t)) as f64).sum::<f64>();
+        // (a pack run dry part way: the rest from the next)
+        while j > 0.0 {
+            let Some(k) = pack_carried(slots) else { break };
+            let moved = charge_pack(slots[k].as_mut().unwrap(), -j);
+            // (under half a joule left to take: none)
+            if moved == 0.0 {
+                break;
+            }
+            j += moved;
+        }
+    }
+}
+
+/// A battery pack's charge left, J ([draft]): its row's full charge less its payload, the whole joules drawn; None for any other stack.
+pub fn charge_left(s: Stack) -> Option<f64> {
+    ITEMS.get(s.item)?.battery.map(|full| (full - s.payload as f64).max(0.0))
+}
+
+/// Up to `j` J into battery pack `s` (under 0: out of it), never past full or empty; the joules moved (out: under 0).
+pub fn charge_pack(s: &mut Stack, j: f64) -> f64 {
+    let (Some(full), Some(left)) = (ITEMS.get(s.item).and_then(|d| d.battery), charge_left(*s)) else { return 0.0 };
+    let to = (left + j).clamp(0.0, full).round();
+    s.payload = (full - to) as u64;
+    to - left
+}
+
+/// The battery pack a battery tool draws on ([draft]): the first with charge left in the hotbar, the ape's rows or the offhand.
+pub fn pack_carried(slots: &[Slot]) -> Option<usize> {
+    (0..APE_SLOTS.min(slots.len())).chain([OFFHAND]).find(|&k| slots.get(k).copied().flatten().and_then(charge_left).is_some_and(|j| j > 0.0))
 }
 
 /// The digs a tool's stack has left: its uses less the payload (the digs it has had); None for any other stack.
@@ -589,7 +645,7 @@ impl Items {
                     if !(crate::blocks::TOOLS.contains(&kind.as_str()) || kind == FIRE || kind == SPARK || kind == HOE) || r.stack != 1 {
                         return Err(format!("item '{}': a tool is one of {:?}, \"{FIRE}\", \"{SPARK}\" or \"{HOE}\", and stacks by one", r.name, crate::blocks::TOOLS));
                     }
-                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws })
+                    Some(Tool { kind: Some(kind.clone()), speed: m.speed, grade: m.grade, uses: m.uses, prospect: m.prospect, leaves: None, draws: m.draws, watts: m.watts, metal: m.metal })
                 }
                 _ => return Err(format!("item '{}': a tool names both its kind and its head", r.name)),
             };
@@ -633,7 +689,7 @@ impl Items {
                     return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j and heater over 0, warm -50 to 50 C", r.name));
                 }
             }
-            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, grapple: r.grapple, breathes: None });
+            defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, grapple: r.grapple, breathes: None, battery: r.battery });
         }
         for m in &f.material {
             if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
@@ -1302,7 +1358,7 @@ mod tests {
         let reach = |n: &str| ITEMS.get(ITEMS.named(n).unwrap()).unwrap().tool.as_ref().unwrap().prospects();
         assert_eq!(["flint pick", "copper pick", "bronze pick"].map(reach), [Some(16.0), Some(24.0), Some(32.0)]);
         assert_eq!(["copper hammer", "bronze hammer"].map(reach), [Some(36.0), Some(48.0)]);
-        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None, draws: 0.0 };
+        let far = Tool { kind: Some("hammer".into()), speed: 2.0, grade: 1, uses: 1, prospect: PROSPECT_MAX, leaves: None, draws: 0.0, watts: 0.0, metal: false };
         assert_eq!(far.prospects(), Some(PROSPECT_MAX as f64));
     }
 
@@ -1380,15 +1436,67 @@ mod tests {
         assert!(drill.fits(rubble) && !pick.fits(rubble) && !drill.fits(BLOCKS.get(BLOCKS.id("log")).unwrap()));
         assert!(drill.speed > 1.5 * pick.speed && drill.grade == pick.grade && drill.kind == pick.kind);
         assert_eq!(best_tool(&s, 1, |t| t.map_or(9.0, |t| 1.0 / t.speed)), 0);
-        drew(&mut s, pick, 50);
+        drew(&mut s, pick, &[rubble; 50]);
         assert_eq!(steam_worn(&s).unwrap().1, 1.0, "a pick takes none");
         let mut n = 0;
         while tool_at(&s, 0).is_some() {
-            drew(&mut s, drill, 1);
+            drew(&mut s, drill, &[rubble]);
             n += 1;
         }
         assert!((150..=250).contains(&n), "{n} blocks a tank");
         assert_eq!(best_tool(&s, 1, |t| t.map_or(9.0, |t| 1.0 / t.speed)), 1);
+    }
+
+    /// [draft] Battery tools: an electric drill digs granite faster than a steel pick while a charged battery pack is carried,
+    /// takes its watts for the dig's seconds out of the pack, and with every pack empty digs as a bare hand.
+    #[test]
+    fn an_electric_drill_digs_on_its_pack() {
+        let it = |n: &str| Some(Stack::new(ITEMS.named(n).unwrap(), 1));
+        let mut s = vec![None; SLOTS];
+        (s[0], s[1]) = (it("electric drill"), it("steel pick"));
+        assert!(tool_at(&s, 0).is_none(), "no pack: no tool");
+        s[ROWS_AT + 3] = it("battery pack");
+        let full = charge_left(s[ROWS_AT + 3].unwrap()).unwrap();
+        assert!((200e3..=400e3).contains(&full), "{full} J");
+        let granite = BLOCKS.get(BLOCKS.id("granite")).unwrap();
+        let (drill, pick) = (tool_at(&s, 0).unwrap(), tool_at(&s, 1).unwrap());
+        let t = crate::edit::block_time(granite, Some(drill)) as f64;
+        assert!(t < 0.5 * crate::edit::block_time(granite, Some(pick)) as f64, "{t} s against the pick's");
+        drew(&mut s, pick, &[granite]);
+        assert_eq!(charge_left(s[ROWS_AT + 3].unwrap()), Some(full), "a pick takes none");
+        drew(&mut s, drill, &[granite]);
+        let used = full - charge_left(s[ROWS_AT + 3].unwrap()).unwrap();
+        assert!((used - drill.watts * t).abs() < 1.0, "{used} J for {t} s at {} W", drill.watts);
+        let mut n = 1;
+        while tool_at(&s, 0).is_some() {
+            drew(&mut s, drill, &[granite]);
+            n += 1;
+        }
+        assert_eq!(charge_left(s[ROWS_AT + 3].unwrap()), Some(0.0));
+        assert!((full / used - n as f64).abs() < 2.0, "{n} blocks a pack");
+        assert_eq!(crate::edit::block_time(granite, tool_at(&s, 0)), granite.hardness, "an empty pack: a bare hand");
+        // another pack carried is the next one drawn
+        s[OFFHAND] = it("battery pack");
+        assert!(tool_at(&s, 0).is_some());
+        // the chainsaw takes wood, the grinder only what is metal
+        let (saw, grinder) = (tool(it("chainsaw")).unwrap(), tool(it("angle grinder")).unwrap());
+        let get = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
+        assert!(drill.fits(get("granite rubble")) && !saw.fits(get("granite rubble")) && !grinder.fits(get("granite rubble")), "the drill takes the rubble too");
+        assert!(saw.fits(get("log")) && !saw.fits(granite) && saw.watts > drill.watts);
+        assert!(grinder.fits(get("steel")) && grinder.fits(get("electric furnace")) && !grinder.fits(granite) && !grinder.fits(get("log")));
+        assert!(crate::edit::block_time(get("steel"), Some(grinder)) < 0.5 * crate::edit::block_time(get("steel"), Some(pick)));
+    }
+
+    /// [draft] A battery pack charged: what it lacks taken, never over full; the joules it took.
+    #[test]
+    fn a_battery_pack_charges_to_full() {
+        let mut st = Stack { payload: 1000, ..Stack::new(ITEMS.named("battery pack").unwrap(), 1) };
+        let full = ITEMS.get(st.item).unwrap().battery.unwrap();
+        assert_eq!(charge_left(st), Some(full - 1000.0));
+        assert_eq!(charge_pack(&mut st, 400.0), 400.0);
+        assert_eq!(charge_pack(&mut st, 5000.0), 600.0);
+        assert_eq!((charge_left(st), charge_pack(&mut st, 1.0)), (Some(full), 0.0));
+        assert_eq!(charge_left(Stack::new(ITEMS.named("steel pick").unwrap(), 1)), None);
     }
 
     /// ADR 0402: a whole copper set keeps a third off a blow, worn and not carried; never all of one.

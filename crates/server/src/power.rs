@@ -457,15 +457,18 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
-                    // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light)
+                    // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light);
+                    // a charging bench only while a pack in it is short of full
                     Kind::Use { watts, .. } if row.does.is_some() => {
                         self.elec.shares.remove(&key(b));
-                        want += watts * real;
-                        uses[node(i)] += watts * real;
-                        works.push(key(b));
-                        users.push((row.block, watts * real));
-                        meter.push((key(b), watts * real, 1));
-                        deeds.push((b, row.does.unwrap(), watts * real));
+                        if row.does != Some(power::Does::Charge) || self.charging(b) {
+                            want += watts * real;
+                            uses[node(i)] += watts * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * real));
+                            meter.push((key(b), watts * real, 1));
+                            deeds.push((b, row.does.unwrap(), watts * real));
+                        }
                     }
                     Kind::Use { watts, lit } => {
                         // (a lift's car: a standby trickle that keeps it lit while its network gives power; a ride draws at its base)
@@ -700,7 +703,18 @@ impl Server {
                 let (from, to) = (Block { pos: b.pos - d, ..b }, Block { pos: b.pos + d, ..b });
                 self.gas.blow(&g, col(from), col(to), (0.5 * joules / watts).min(1.0));
             }
+            power::Does::Charge => {
+                let mut j = joules;
+                for st in self.chests.get_mut(&key(b)).into_iter().flatten().flatten() {
+                    j -= items::charge_pack(st, j);
+                }
+            }
         }
+    }
+
+    /// Whether the charging bench at `b` holds a battery pack short of full ([draft]): it draws only then.
+    pub(super) fn charging(&self, b: Block) -> bool {
+        self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::charge_left(*st).is_some_and(|j| Some(j) < ITEMS.get(st.item).and_then(|d| d.battery))))
     }
 
     /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell

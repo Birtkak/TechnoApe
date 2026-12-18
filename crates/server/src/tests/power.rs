@@ -1397,3 +1397,31 @@ fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     eprintln!("1,000 m of bare wire in rain ({wet} cells wet): the power step's tick {:.2} ms (median of 5), {:.2} ms most", each[2], each[4]);
     assert!(wet > 900, "{wet}");
 }
+
+/// [draft] The charging bench: a battery pack in its slots fills at its 1 kW while it has power, and is told working; unpowered the
+/// pack keeps what it had; a full pack draws nothing.
+#[test]
+fn a_charging_bench_fills_a_pack_only_while_powered() {
+    let pack = ITEMS.named("battery pack").unwrap();
+    for powered in [true, false] {
+        let (mut s, l) = server_with(1);
+        let put: Vec<(i32, i32, i32, &str)> = if powered { vec![(0, 0, 0, "electric flywheel"), (1, 0, 0, "charging bench")] } else { vec![(1, 0, 0, "charging bench")] };
+        let bench = *machines_at(&mut s, &l[0], &put).last().unwrap();
+        let empty = Stack { payload: 300_000, ..Stack::new(pack, 1) };
+        s.chests.insert(key(bench), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(empty); v });
+        wait(&mut s, 10.0);
+        let got = engine::items::charge_left(s.chests[&key(bench)][0].unwrap()).unwrap();
+        if powered {
+            assert!((7_000.0..=11_000.0).contains(&got), "{got} J in 10 s at 1 kW");
+            assert!(s.elec.share(key(bench)) > 0.0, "told working");
+        } else {
+            assert_eq!((got, s.elec.share(key(bench))), (0.0, 0.0), "no power: no charge");
+        }
+    }
+    // full, it draws nothing
+    let (mut s, l) = server_with(1);
+    let bench = *machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "charging bench")]).last().unwrap();
+    s.chests.insert(key(bench), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(Stack::new(pack, 1)); v });
+    wait(&mut s, 5.0);
+    assert_eq!(s.elec.share(key(bench)), 0.0, "a full pack: no work");
+}

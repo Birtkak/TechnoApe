@@ -3182,7 +3182,7 @@ impl App {
     /// corner); its count over one when `count`, or a tool's wear.
     fn icon(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64), count: bool) {
         self.look_of(p, s, x, y, size, season);
-        if let Some(left) = crate::play::wear(s).filter(|_| count) {
+        if let Some(left) = crate::play::wear(s).or_else(|| crate::play::charge(s)).filter(|_| count) {
             hud::wear_bar(p, x + 2.0, y + size, size - 4.0, left);
         } else if count && s.n > 1 {
             let t = s.n.to_string();
@@ -3498,6 +3498,9 @@ fn tip(h: Holder, s: Stack) -> Option<String> {
     }
     if let Some(d) = ITEMS.get(s.item).filter(|d| d.pack > 0) {
         return Some(format!("Worn: +{} slots", d.pack));
+    }
+    if let (Some(full), Some(left)) = (ITEMS.get(s.item).and_then(|d| d.battery), items::charge_left(s)) {
+        return Some(format!("Charge: {:.0} / {:.0} kJ", left / 1000.0, full / 1000.0));
     }
     if let Some(g) = ITEMS.get(s.item).and_then(|d| d.steam) {
         return Some(format!("Steam left: {:.0} of {:.0} s", g.left(s.payload) * g.seconds, g.seconds));

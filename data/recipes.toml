@@ -2940,3 +2940,37 @@ name = "air filter"
 grid = ["AFA", "AMA", "AWA"]
 key = { A = "aluminium plate", F = "plant fibre", M = "electric motor", W = "copper wire" }
 out = ["air filter", 1]
+
+# Battery tools ([draft], the developer's pick 2026-12-18): the electric motor in a steel body, the machine shop's parts in its gearing.
+# The pack: a lead-acid battery's cells in a steel case, wired to a plug. The drill: a motor, a cut gear and a ball
+# bearing behind the steel drill bit. The chainsaw: a motor driving a cut gear sprocket round a steel plate bar. The grinder: a motor
+# turning a quartz-grit disc on a ball bearing. The bench: a steel bench, a motor's copper wound into its charger, a cable to it.
+[[recipe]]
+name = "battery pack"
+grid = ["PWP", "PBP"]
+key = { P = "steel plate", W = "copper wire", B = "lead-acid battery" }
+out = ["battery pack", 1]
+
+[[recipe]]
+name = "electric drill"
+grid = ["DGM", " RP"]
+key = { D = "steel drill bit", G = "cut gear", M = "electric motor", R = "ball bearing", P = "steel plate" }
+out = ["electric drill", 1]
+
+[[recipe]]
+name = "chainsaw"
+grid = ["PPG", "PPM", "  R"]
+key = { P = "steel plate", G = "cut gear", M = "electric motor", R = "ball bearing" }
+out = ["chainsaw", 1]
+
+[[recipe]]
+name = "angle grinder"
+grid = ["QRM", " P "]
+key = { Q = "quartz", R = "ball bearing", M = "electric motor", P = "steel plate" }
+out = ["angle grinder", 1]
+
+[[recipe]]
+name = "charging bench"
+grid = ["WMW", "PPP", "P P"]
+key = { W = "copper cable", M = "electric motor", P = "steel plate" }
+out = ["charging bench", 1]
