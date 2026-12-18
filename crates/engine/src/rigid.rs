@@ -397,7 +397,9 @@ fn inside(a: &Rigid, b: &Rigid) -> bool {
 
 /// For a contact of pair (a, b) where one is a loose stack whose middle lies in a solid cell of the other, a build:
 /// the push on a and its depth out through the build's side most up (by the planet under it), not its nearest face,
-/// which for a stack low in a deck is the bottom and drops it through.
+/// which for a stack low in a deck is the bottom and drops it through. None (the nearest face holds) when the build
+/// comes down onto the stack (a deck falling on it) or the way up is much longer than the nearest face's (a wall, a
+/// deck on its side).
 fn up_out(world: &World, a: &Rigid, b: &Rigid, p: DVec3) -> Option<(DVec3, f64)> {
     let (s, k, sign) = match (a.loose.is_some(), b.loose.is_some()) {
         (true, false) => (a, b, 1.0),
@@ -409,6 +411,9 @@ fn up_out(world: &World, a: &Rigid, b: &Rigid, p: DVec3) -> Option<(DVec3, f64)>
         return None;
     }
     let up = (s.pos - world.bodies[world.nearest(s.pos)].centre).normalize_or(DVec3::Z);
+    if (k.v + k.w.cross(s.pos - k.pos) - s.v).dot(up) < -0.5 {
+        return None;
+    }
     let d = DIRS.into_iter().max_by(|x, y| (k.rot * x.as_dvec3()).dot(up).total_cmp(&(k.rot * y.as_dvec3()).dot(up)))?;
     let mut top = c;
     while k.solid(top) {
@@ -416,6 +421,12 @@ fn up_out(world: &World, a: &Rigid, b: &Rigid, p: DVec3) -> Option<(DVec3, f64)>
     }
     // (the face between the last solid cell and the open one over it)
     let face = top.as_dvec3() + 0.5 - d.as_dvec3() * 0.5;
+    let lc = k.to_local(s.pos);
+    let f = lc - c.as_dvec3();
+    let near = DIRS.into_iter().filter(|&e| !k.solid(c + e)).map(|e| unit_face(f, e)).fold(f64::MAX, f64::min);
+    if (face - lc).dot(d.as_dvec3()) > near + 0.5 {
+        return None;
+    }
     Some((k.rot * d.as_dvec3() * sign, (face - k.to_local(p)).dot(d.as_dvec3())))
 }
 
@@ -2535,5 +2546,66 @@ mod tests {
         run(&mut bodies, &w, 2.0);
         let hgt = (bodies.get(s).unwrap().pos - at).dot(up);
         assert!(hgt > 0.5, "on the deck's top, not under it: {hgt} m over its middle");
+    }
+
+    /// A deck falling onto a thin stack on the floor sinks it into its bottom cell in a step; the stack must not be
+    /// lifted up through the deck that fell on it: it ends under the deck or out at a side.
+    #[test]
+    fn a_deck_falling_on_a_stack_does_not_lift_it_through() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mid = w.block_centre(over);
+        let mut bodies = Bodies::default();
+        let s = loose(&mut bodies, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.06), 2.0, mid - up * 0.47 + turn * DVec3::new(0.7, 0.4, 0.0), turn, DVec3::ZERO);
+        run(&mut bodies, &w, 1.0);
+        let deck = bodies.spawn(IVec3::new(5, 5, 1), vec![BLOCKS.id("stone"); 25], mid + up * 0.6, turn, false);
+        bodies.get_mut(deck).unwrap().v = -up * 8.0;
+        run(&mut bodies, &w, 2.0);
+        let (sp, d) = (bodies.get(s).unwrap().pos, bodies.get(deck).unwrap());
+        let off = d.rot.inverse() * (sp - d.pos);
+        assert!(off.z < 0.0 || off.x.abs() > 2.5 || off.y.abs() > 2.5, "the stack under the deck or out at a side, not on it: {off}");
+    }
+
+    /// A stack whose middle lies in the bottom cell of a wall one wide and six high leaves through a side, not up the
+    /// whole wall.
+    #[test]
+    fn a_stack_sunk_low_in_a_wall_leaves_by_a_side() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let wall = bodies.spawn(IVec3::new(1, 1, 6), vec![BLOCKS.id("stone"); 6], w.block_centre(over) + up * 2.5, turn, false);
+        bodies.list[0].asleep = true;
+        let at = w.block_centre(over) + turn * DVec3::new(0.2, 0.1, 0.0);
+        let s = loose(&mut bodies, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.06), 2.0, at, turn, DVec3::ZERO);
+        run(&mut bodies, &w, 1.0);
+        let (b, k) = (bodies.get(s).unwrap(), bodies.get(wall).unwrap());
+        let hgt = height(&w, over, b.pos);
+        assert!(!k.solid(k.to_local(b.pos).floor().as_ivec3()) && hgt < 1.0, "out of the wall at its foot, not {hgt} m up it");
+    }
+
+    /// A stack sunk in a deck tilted 60 degrees leaves through the deck's face, not along the deck's plane.
+    #[test]
+    fn a_stack_sunk_in_a_steep_deck_leaves_by_its_face() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let deck = bodies.spawn(IVec3::new(5, 5, 1), vec![BLOCKS.id("stone"); 25], w.block_centre(over) + up * 4.0, turn * DQuat::from_rotation_x(1.05), false);
+        bodies.list[0].asleep = true;
+        let k = bodies.get(deck).unwrap().clone();
+        let at = k.pos + k.rot * DVec3::new(0.3, 0.2, -0.2);
+        let s = loose(&mut bodies, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.06), 2.0, at, k.rot, DVec3::ZERO);
+        let was = k.to_local(at);
+        for _ in 0..30 {
+            bodies.step(&w);
+            if !k.solid(k.to_local(bodies.get(s).unwrap().pos).floor().as_ivec3()) {
+                break;
+            }
+        }
+        let now = k.to_local(bodies.get(s).unwrap().pos);
+        assert!(!k.solid(now.floor().as_ivec3()), "out of the deck in half a second");
+        assert!((now - was).truncate().length() < 0.5, "out by its face, not along it: {}", now - was);
     }
 }
