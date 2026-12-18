@@ -539,3 +539,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0529 | The inventory's mouse is Minecraft's with Mouse Tweaks: swap held, shift-drag, right drag again, the wheel, drop under the pointer | [items-and-crafting.md](items-and-crafting.md) - The inventory's mouse is Minecraft's with Mouse Tweaks | in force |
 | 0530 | Two GPU wins in the light: no lamp list where the cell holds no lamp, no eclipse walk for an empty row (about 0.4 ms of 4.5) | [rendering-and-lighting.md](rendering-and-lighting.md) | in force |
 | 0531 | GPU round two: sea bed, clouds, aurora, water and forest shadow ideas measured, nothing kept; the forest at 150 m is 10 ms | [rendering-and-lighting.md](rendering-and-lighting.md) | in force |
+| 0532 | The forest's shadow rays as two queries (land, then leaves): built, 0.14 ms in autumn and slower in summer and winter, not kept | [rendering-and-lighting.md](rendering-and-lighting.md) | in force |

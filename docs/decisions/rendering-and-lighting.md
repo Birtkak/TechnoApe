@@ -666,6 +666,38 @@ sky's pixels (0.15 to 0.19): each is its picture (the mirror's sky is the scatte
 them idle. Open: the canopy's shadow rays, 1.6 ms low over a forest, need the leaves apart from what stops a ray
 (`docs/perf-debt.md`); the forest's 1.67 M quads cost 2.4 ms of vertices, the mesh's levels' to lower.
 
+### The forest's shadow rays in two queries: built, measured, not kept [0532, 2026-12-18]
+Nothing changes: a shadow ray stays one query over a chunk's land, its cutout quads its BLAS's second geometry. The
+redesign 0531 named as open was built whole and is slower in two seasons of three, so it is not merged. Built: fast
+leaves (a cutout quad that is not glass and whose block lets light through, in a chunk with info bit 18) left out of
+the land's BLAS and put in a BLAS of their own by `expand` (the same cutout range expanded twice, the quads left out
+given a NaN x); a mask bit a kind (land, stills, leaves) on lanes 0 and 1 and one bit for all on lanes 2 and 3; a
+shadow ray asking the land and stills first and, if nothing stopped it, the leaves alone, ended at the second face.
+Glass, torches, fancy leaves and stills stayed with the first query, so what stops or tints a ray was unchanged.
+
+| 150 m over the forest (quick, planet 6144, seed 1337, play build, `gbsplit=1`, job slot) | GPU p50 old, ms | two queries | G-buffer | trace | frame thread's work |
+|---|---|---|---|---|---|
+| time 0 (autumn) | 10.09 | 9.95 | 6.87 -> 6.59 | 0.81 -> 0.85 | 2.16 -> 2.23 |
+| `time=149625` (summer, noon) | 15.93 | 16.74 | 12.00 -> 12.50 | 1.54 -> 1.74 | 3.42 -> 3.56 |
+| `time=450225` (winter) | 9.03 | 9.71 | 5.88 -> 6.35 | 0.73 -> 0.83 | 1.99 -> 1.92 |
+
+| spike | forest, time 0 | says |
+|---|---|---|
+| the land's BLAS with no leaves, no leaf query (the bound; shadows wrong) | 10.01 -> 8.10 | the leaves in the tree cost 1.9 ms |
+| two queries, the leaves' ended at the second face | 10.09 -> 9.95 | asking the leaves apart costs 1.75 of that again |
+| the same, ended at the first face (the bound; shadows wrong) | 9.69 | the faces past the first are 0.26 |
+| one query, ended at the second face, the solid land by a second with `CULL_NO_OPAQUE` (0531) | 10.06 -> 10.42 | culling by flag walks the same tree |
+
+Why: the premise was that a ray under a canopy pays for every leaf face after the second. It does not: what costs is
+getting to two faces, and the rays that never do: from a crown's top under a low sun through the crowns beside it,
+and through bare crowns, where each face met is a texel asked and mostly passed. Those walks are the same in either
+tree, and two queries add the solid world's walk and a second BLAS a chunk to every ray that looks (the bounce).
+A run with `shot=` reads 1.3 ms lower over the forest (8.7): compare runs with it or without, not across.
+Alternatives rejected: stopping a ray at its first leaf face (1.6 ms, 0531's switch) is a darker forest floor, a
+look change. Open: summer at noon over this forest is 15.9 ms of GPU, 12.0 of it the G-buffer (2.37 M quads; land
+5.9, the fluff 2.45, cutouts 1.55): not looked into; the leaves' cost to a ray is their count in the tree, so
+a coarser shape for a crown's shadow (whole crowns, not faces) is what is left to try, with a look to judge.
+
 ## No longer holds
 
 - A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.
