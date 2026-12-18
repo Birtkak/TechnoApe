@@ -3147,12 +3147,67 @@ colour = [0.42, 0.44, 0.47]
 colour2 = [0.75, 0.55, 0.30]
 pattern = "plain"
 
-# The pump (ADR 0402): on a shaft beside a boiler, it keeps the boiler's water up from water beside it or straight under it.
+# The pump (ADR 0402), an offshore pump ([draft] offshore pump): two cells, like a bed. Its base, on a shaft, stands on the shore; placed
+# turned along the look, its intake (`head`) goes one cell on, over the water, and draws from the water under it as the lake drains
+# (`Server::pumps`). A one-cell pump of an older save draws from its own column or one beside it, as it did.
 
 [[block]]
 id = 383
 name = "pump"
 model = "pump"
+turns = [1540, 1541, 1542]
+head = "pump intake"
+lie = true
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+tip = ["Place on the shore facing the water: its intake hangs over it and follows the water down"]
+
+# The electric pump ([draft] electric pump): the offshore pump driven by wire (data/power.toml), no shaft; four times the shaft pump's
+# rate. Its own intake (a pair is one step: one `below` a row), drawn as the pump's.
+
+[[block]]
+id = 1547
+name = "electric pump"
+model = "electric pump"
+turns = [1548, 1549, 1550]
+head = "electric pump intake"
+lie = true
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+tip = ["Place on the shore facing the water: runs by wire, its intake follows the water down"]
+
+[[block]]
+id = 1551
+name = "electric pump intake"
+model = "pump intake"
+turns = [1552, 1553, 1554]
+drops = "electric pump"
+lie = true
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.50, 0.53, 0.57]
+colour2 = [0.34, 0.36, 0.40]
+pattern = "plain"
+
+[[block]]
+id = 1543
+name = "pump intake"
+model = "pump intake"
+turns = [1544, 1545, 1546]
+drops = "pump"
+lie = true
 hardness = 4.0
 tool = "pick"
 loose = true

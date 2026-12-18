@@ -136,6 +136,13 @@ watts = 1000.0
 block = "electric motor upright"
 kind = "use"
 watts = 1000.0
+# The electric pump ([draft] electric pump): four times the shaft pump's water (its 150 W at full rate, data/shafts.toml) through a
+# motor of about 85 %: 700 W, drawn while it has water and somewhere to put it.
+[[machine]]
+block = "electric pump"
+kind = "use"
+watts = 700.0
+
 # The shaft machines by wire (docs/plans/electric-age.md B): the 150 W their shaft takes at full rate (data/shafts.toml),
 # through a motor of about 85 %: 180 W. A machine runs at the better of its shaft's and its wire's share.
 [[machine]]

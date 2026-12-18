@@ -1746,6 +1746,13 @@ grid = ["BGB", "PKP", " P "]
 key = { B = "bronze plate", G = "bronze cog", P = "copper pipe", K = "bucket" }
 out = ["pump", 1]
 
+# The electric pump ([draft] electric pump): the pump's pipes and bucket on an electric motor in a steel case.
+[[recipe]]
+name = "electric pump"
+grid = ["SMS", "PKP", " P "]
+key = { S = "steel plate", M = "electric motor", P = "copper pipe", K = "bucket" }
+out = ["electric pump", 1]
+
 # More of the shafts' line (ADR 0402): an iron rim on a shaft; two leather faced plates with a lever; two pairs of toothed wheels.
 [[recipe]]
 name = "flywheel"

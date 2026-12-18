@@ -12,9 +12,20 @@ use glam::IVec3;
 /// How far a burst hurts, m, and the health it takes at the boiler, less further off.
 const BLAST: f64 = 8.0;
 const BLAST_HURTS: f64 = 24.0;
-/// A pump at its full rate fills a bucket in this many seconds, and lifts water from this many blocks under it.
+/// A pump at its full rate fills a bucket in this many seconds lifting water this many blocks (a one-cell pump of an older save no
+/// further); an offshore pump's intake follows the water down to `DEPTH` under it, its rate falling as `LIFT` over the depth past `LIFT`
+/// (its shaft's power the same, the water lifted less: [draft] offshore pump).
 const PUMP_S: f64 = 30.0;
 const LIFT: i32 = 8;
+const DEPTH: i32 = 24;
+/// The electric pump's rate, times the shaft pump's at its full share of power ([draft] electric pump).
+const ELECTRIC: f64 = 4.0;
+
+/// Whether `m` is the electric pump, a turn of it (not its intake).
+pub(super) fn electric_pump(m: u16) -> bool {
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("electric pump"));
+    BLOCKS.get(m).is_some_and(|d| d.upright() == *ID)
+}
 
 #[derive(Default)]
 pub(super) struct Boilers {
@@ -263,7 +274,7 @@ impl Server {
         })
     }
 
-    /// Once a second each pump lifts what its shaft's speed gives out of the water in its own column or one beside it, at its height or up to
+    /// Once a second each pump (and each electric pump, at its share of power by wire times `ELECTRIC`) lifts what its shaft's speed gives out of the water in its own column or one beside it, at its height or up to
     /// `LIFT` blocks under it, through whatever is between, into the bucket of the boiler beside it (the empty one it gave back, if it ran dry),
     /// or with none thirsty there, into a pipe on any of its faces while that pipe's head is under `pipes::PUMP_HEAD` over the pump (ADR 0418).
     /// shortcut: sea water will do.
@@ -272,23 +283,25 @@ impl Server {
             return;
         }
         let pump = BLOCKS.id("pump");
+        let is_pump = |m: u16| BLOCKS.get(m).is_some_and(|d| d.upright() == pump);
         let mut pumping = BTreeSet::new();
         self.pipe_net();
-        for b in self.shafts.cells().map(unkey).filter(|b| self.world.loaded(b.body as usize) && self.world.edit(*b) == Some(pump)).collect::<Vec<_>>() {
+        let shafted = self.shafts.cells().map(unkey).filter(|b| self.world.edit(*b).is_some_and(is_pump));
+        let wired = self.elec.machines.keys().map(|k| unkey(*k)).filter(|b| self.world.edit(*b).is_some_and(electric_pump));
+        for b in shafted.chain(wired).filter(|b| self.world.loaded(b.body as usize)).collect::<Vec<_>>() {
             let beside = self.thirsty(b, &[IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y]);
             let pipe = if beside.is_none() { self.pipe_to_fill(b) } else { None };
             if beside.is_none() && pipe.is_none() {
                 continue;
             }
             let room = beside.or(pipe).map_or(0, |x| x.1);
-            let cols = [IVec3::ZERO, IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| b.pos + d);
-            let n = self.world.bodies[b.body as usize].n;
+            let Some(wet) = self.pump_water(b) else { continue };
+            let drive = if electric_pump(self.world.block(b)) { self.elec.share(key(b)) as f64 * ELECTRIC } else { self.shafts.drive(key(b)) as f64 };
             let World { bodies, edits, water, sky, time, .. } = &mut self.world;
             let g = engine::world::Solid::at(bodies, edits, sky, *time);
-            let wet = (0..=LIFT).flat_map(|z| cols.map(|p| Block { pos: p - IVec3::Z * z, ..b })).filter(|c| c.pos.z >= 0 && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER));
-            let Some(wet) = wet else { continue };
             pumping.insert(key(b));
-            let dose = (U as f64 / PUMP_S * self.shafts.drive(key(b)) as f64) as i64;
+            let deep = (LIFT as f64 / (b.pos.z - wet.pos.z) as f64).min(1.0);
+            let dose = (U as f64 / PUMP_S * drive * deep) as i64;
             // (a pump that stands leaves the water asleep)
             let took = if dose > 0 { water.scoop(&g, World::col(wet), wet.pos.z, dose.min(room)) } else { 0 };
             match (beside, pipe) {
@@ -298,6 +311,28 @@ impl Server {
             }
         }
         self.boilers.pumping = pumping;
+    }
+
+    /// The cell of water the pump at `b` lifts from: the first water down the column under its intake (one cell on along its turn),
+    /// through nothing solid but ice (its hose hangs to the lake's bed, `hose_through`), at most `DEPTH` under it, so it follows a draining lake down layer after
+    /// layer ([draft] offshore pump). A one-cell pump of an older save (no intake beside it) from its own column or one beside it, through
+    /// whatever is between, up to `LIFT` under it, as it did.
+    pub(super) fn pump_water(&self, b: Block) -> Option<Block> {
+        let cols = [IVec3::ZERO, IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| b.pos + d);
+        let n = self.world.bodies[b.body as usize].n;
+        let World { bodies, edits, water, sky, time, .. } = &self.world;
+        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        if let Some(i) = engine::edit::partner(&self.world, b, self.world.block(b)) {
+            let hose = (1..=DEPTH).map(|z| Block { pos: i.pos - IVec3::Z * z, ..i }).take_while(|c| c.pos.z >= 0 && Self::hose_through(self.world.block(*c)));
+            return hose.into_iter().find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER));
+        }
+        (0..=LIFT).flat_map(|z| cols.map(|p| Block { pos: p - IVec3::Z * z, ..b })).filter(|c| c.pos.z >= 0 && (0..n).contains(&c.pos.x) && (0..n).contains(&c.pos.y)).find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER))
+    }
+
+    /// Whether an offshore pump's hose goes down through block `m`: anything not solid, and the ice a lake freezes into (water's
+    /// frozen block, `fluids::melt_of`), so a frozen lake still feeds it.
+    fn hose_through(m: u16) -> bool {
+        !BLOCKS.solid(m) || engine::fluids::melt_of(m).0 == engine::fluids::WATER
     }
 
     /// `units` of water put in the bucket of the boiler at `at` (`thirsty` found room there).
