@@ -673,7 +673,8 @@ pub fn prospect_far(w: &crate::world::World, at: crate::world::Block, range: f64
         let out = w.ore_left.as_ref().and_then(|l| l.get(w.ore_base(at.body as usize) + k)).is_some_and(|&n| n <= 0);
         let m = o.middle(b);
         let d = (m - p).length();
-        if gives.is_empty() || out || d > FAR * range || heard.iter().any(|h| h.0 == *gives) {
+        // (a body in reach that `prospect` did not name, faded or past its three, is not further off: the review)
+        if gives.is_empty() || out || d > FAR * range || heard.iter().any(|h| h.0 == *gives) || o.distance_from(b, p) < range {
             continue;
         }
         match far.iter_mut().find(|f| f.1 == gives) {
@@ -1072,6 +1073,7 @@ mod tests {
         assert_eq!(prospect_far(&w, strike, 4.0, &[]), vec![("lead".to_string(), Bearing { ways: 8, sector: 0, tilt: None })]);
         assert!(prospect_far(&w, strike, 1.0, &[]).is_empty(), "past FAR ranges");
         assert!(prospect_far(&w, strike, 4.0, &[("lead".to_string(), 0)]).is_empty(), "what is heard near is not named again");
+        assert!(prospect_far(&w, strike, 60.0, &[]).is_empty(), "a body in reach is not further off");
         w.ore_left = Some(vec![0]);
         assert!(prospect_far(&w, strike, 4.0, &[]).is_empty(), "a body mined out is silent");
         w.ore_left = None;

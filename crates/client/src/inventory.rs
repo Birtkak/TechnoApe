@@ -1700,7 +1700,8 @@ impl App {
         let l = self.inv_layout();
         let p = self.inv_pointer(&l);
         let Some(&(h, i, _)) = l.spots.iter().find(|s| inside(s.2, p)) else { return };
-        if h == Holder::Grid || self.inv_sweep == Some((h, i)) {
+        // (shift let go, or a stack lifted by the other button meanwhile: no more is sent; the review)
+        if h == Holder::Grid || self.inv_sweep == Some((h, i)) || !self.shift || self.lifted.is_some() {
             return;
         }
         self.inv_sweep = Some((h, i));
@@ -1726,7 +1727,8 @@ impl App {
             }
             return true;
         }
-        let from = l.spots.iter().map(|s| (s.0, s.1)).filter(|&s| s != (h, i)).find(|&(fh, fi)| {
+        let own = |fh: Holder, fi: u16| fh != Holder::Ape || fi as usize >= CRAFT_AT || items::usable(&self.inv).any(|k| k == fi as usize);
+        let from = l.spots.iter().map(|s| (s.0, s.1)).filter(|&s| s != (h, i) && own(s.0, s.1)).find(|&(fh, fi)| {
             self.slot_at(fh, fi).is_some_and(|t| t.item == st.item && t.payload == st.payload && wheel_pulls((fh, fi), self.across(fh, fi, t), (h, i)))
         });
         if let Some(from) = from {
@@ -1758,12 +1760,27 @@ impl App {
         }
     }
 
+    /// What the slots of a drag hold, for `items::spread`: a slot gone over again (a right drag's) as the earlier passes
+    /// leave it, one more of `held` each, so its room is not counted twice (the review).
+    fn drag_slots(&self, over: &[(Holder, u16)], held: Stack) -> Vec<Slot> {
+        (0..over.len())
+            .map(|k| {
+                let (at, before) = (self.slot_at(over[k].0, over[k].1), over[..k].iter().filter(|s| **s == over[k]).count() as u16);
+                match at {
+                    Some(t) if t.item == held.item && t.payload == held.payload => Some(Stack { n: (t.n + before).min(ITEMS.stack(t.item)), ..t }),
+                    None if before > 0 => Some(Stack { n: before.min(ITEMS.stack(held.item)), ..held }),
+                    at => at,
+                }
+            })
+            .collect()
+    }
+
     /// What the held press's drag puts where if let go now, by `items::spread` as `inv_release` does
     /// (bugs/2026-11-30_20-10-16: nothing showed until the release).
     pub(crate) fn drag_preview(&self) -> Vec<((Holder, u16), u16)> {
         let (Some((right, over)), Some((fh, fi, n))) = (&self.inv_drag, self.lifted) else { return Vec::new() };
         let Some(held) = self.slot_at(fh, fi) else { return Vec::new() };
-        let into: Vec<Slot> = over.iter().map(|&(h, i)| self.slot_at(h, i)).collect();
+        let into = self.drag_slots(over, held);
         over.iter().copied().zip(items::spread(held, n, &into, *right)).filter(|v| v.1 > 0).collect()
     }
 
@@ -1782,7 +1799,7 @@ impl App {
             self.put_items((fh, fi), to, if right { 1 } else { n });
             // a whole stack put on another item swapped with it: that one is now held, as Minecraft's cursor takes it
             // (where the move is predicted, the ape's own slots; elsewhere it lies where the held one lay)
-            let swapped = self.slot_at(fh, fi).filter(|s| !right && held.is_some_and(|f| f.item != s.item) && other.is_some_and(|t| t.item == s.item && t.n == s.n));
+            let swapped = self.slot_at(fh, fi).filter(|s| !right && held.is_some_and(|f| f.item != s.item || f.payload != s.payload) && other.is_some_and(|t| t.item == s.item && t.payload == s.payload && t.n == s.n));
             if swapped.is_some() {
                 self.lift_at = None;
             }
@@ -1790,7 +1807,7 @@ impl App {
             return;
         }
         let Some(held) = self.slot_at(fh, fi) else { return };
-        let into: Vec<Slot> = over.iter().map(|&(h, i)| self.slot_at(h, i)).collect();
+        let into = self.drag_slots(&over, held);
         let mut sent = 0;
         for (&to, k) in over.iter().zip(items::spread(held, n, &into, right)).filter(|v| v.1 > 0) {
             self.send_items((fh, fi), to, k);
@@ -3413,6 +3430,7 @@ pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, f
             Act::Uses => Some("uses".to_string()),
             Act::Favourite => Some("favourite".to_string()),
             Act::Sort => Some("sort".to_string()),
+            Act::Drop => Some("drop".to_string()),
             // over an item: the journal's entry about it (ADR 0403)
             Act::Journal => Some("journal".to_string()),
             _ => HOTBAR_KEYS.iter().position(|k| k == a).map(|k| format!("swap:{k}")),
