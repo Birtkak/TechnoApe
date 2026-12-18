@@ -1337,6 +1337,23 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     out
 }
 
+/// The outline of pole line `a`-`b` ([draft], aimed at): four lines along each of its pieces, a hand's width round it.
+pub fn line_ghost(world: &World, a: engine::world::Block, b: engine::world::Block, colour: [u8; 4]) -> Vec<GhostVert> {
+    let centre = world.bodies[a.body as usize].centre;
+    let v = |p: glam::DVec3| GhostVert { pos: (p - centre).as_vec3().to_array(), body: crate::gpu::gpu_body(a.body) as u32, colour };
+    let c = engine::lines::curve(world, a, b);
+    let mut out = Vec::new();
+    for s in c.windows(2) {
+        let z = (s[1] - s[0]).normalize_or(glam::DVec3::Z);
+        let x = z.any_orthonormal_vector();
+        for o in [x, -x, z.cross(x), -z.cross(x)] {
+            out.push(v(s[0] + o * 0.06));
+            out.push(v(s[1] + o * 0.06));
+        }
+    }
+    out
+}
+
 /// The outline of `block`'s model in cell `b` (bugs/2026-12-06_15-05-21: the aimed coal torch stood in a whole
 /// cell's box, fifteen times its size): the twelve edges of the box `bounds` (the model's at rest, in its cell's
 /// metres) as the model is drawn, leaned and turned with its row (`models::lean`), on the cell's axes.

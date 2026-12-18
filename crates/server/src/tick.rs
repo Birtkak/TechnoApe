@@ -211,6 +211,7 @@ impl Server {
                 entered: DVec3::ZERO,
                 watch: None,
                 look: None,
+                look_span: None,
                 told_cable: None,
                 told_gauge: None,
                 screen: None,
@@ -555,6 +556,8 @@ impl Server {
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
+                    Recv::Msg(ToServer::LookSpan(a, b)) => self.look_at_span(i, a, b),
+                    Recv::Msg(ToServer::UseSpan(a, b)) => self.use_span(i, a, b),
                     Recv::Msg(ToServer::Choose { at, cast }) => self.choose(i, at, cast),
                     Recv::Msg(ToServer::Sprints { .. } | ToServer::Sprint(..)) => unreachable!("unpacked above"),
                     // each map once a connection: asked again while (or after) it goes, the ask is ignored

@@ -353,6 +353,8 @@ struct Client {
     watch: Option<DVec3>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
+    /// The pole line it looks at ([draft], `ToServer::LookSpan`): its look is then the first pole, read as that span.
+    look_span: Option<(Block, Block)>,
     told_cable: Option<(f32, f32, f32, u8, f32)>,
     /// A machine's reading it was last sent of its look (`ToClient::Gauge`, [draft]).
     told_gauge: Option<engine::cooling::Gauge>,

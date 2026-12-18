@@ -12,7 +12,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0021;
+pub const PROTOCOL: u32 = 0x7A_0023;
 
 impl ToServer {
     /// This build's first message.
@@ -179,6 +179,12 @@ pub enum ToServer {
     Survey(Block),
     /// The finding saved at this drill's cell marked mined out on everyone's map, or not.
     Mined(Block, bool),
+    /// The pole line between these two poles this player looks at ([draft], ADR 0517 as amended 2026-12-18): `Look` for a span,
+    /// read as its own edge of the network and answered as `Cable` at the first pole; a `Look` after it ends it.
+    LookSpan(Block, Block),
+    /// The place button on the pole line between these two poles ([draft]): with the line coil or a pick in hand, alive and within
+    /// `SPAN_REACH` of the line, that one span comes down and its coil goes into the slots.
+    UseSpan(Block, Block),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
