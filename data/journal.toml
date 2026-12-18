@@ -335,7 +335,7 @@ name = "pressure-gear"
 age = "steam"
 title = "Pipes, gauges and pumps"
 question = "Steam needs to be piped, measured and fed."
-text = "Connect pumps and boilers with pipes. Pumps stand on the shore, their intake over the water, and push it ~9 blocks up a pipe; tanks store 1 block. Add valves: pipes burst at 16 bar, tanks at 25."
+text = "Connect pumps and boilers with pipes. Pumps stand on the shore, their intake over the water, and push it ~9 blocks up a pipe; tanks store 1 block. Add valves: pipes burst at 16 bar, tanks at 25. A line holds one liquid at a time, water, oil or any other: shift and right click a bucket beside a pipe to pour it in, right click an empty one to scoop. Copper pipes refuse anything over 250 C."
 known_by = ["have:copper pipe", "have:bronze cog", "have:pressure gauge", "have:pressure tank", "have:pump", "have:lagged pipe"]
 points_at = ["bellows", "steel-boiler"]
 group = "machines"
@@ -792,7 +792,7 @@ name = "plastic"
 age = "electric"
 title = "Plastic"
 question = "Copper needs something to sit on that carries no current."
-text = "Heat 1 plank with 2 coal lumps in a chemical reactor to 160 C for 4 plastic (Bakelite)."
+text = "Heat 1 plank with 2 coal lumps in a chemical reactor to 160 C for 4 plastic (Bakelite). Later, a naphtha from the refinery column with a water bucket at 850 C makes 4 plastic too."
 known_by = ["have:plastic"]
 points_at = ["compute-parts"]
 group = "fire"
@@ -822,6 +822,18 @@ points_at = ["crystal-puller"]
 group = "machines"
 main = true
 at = [5, 3]
+
+[[entry]]
+name = "machine-shop"
+age = "electric"
+title = "Welder, lathe and mill"
+question = "A crystal puller spins true. Can a hammered shaft?"
+text = "Wire a lathe (3 kW): 2 steel ingots turn a true shaft, 1 steel ingot and a charcoal 4 ball bearings. A milling machine (3 kW) cuts 2 gears from a steel plate. The arc welder (5 kW) joins 2 steel plates into a welded plate: welded boilers burst at 40 bar, welded tanks at 60."
+known_by = ["have:lathe", "have:milling machine", "have:arc welder", "have:true shaft", "have:ball bearing", "have:cut gear", "have:welded plate"]
+points_at = ["crystal-puller"]
+group = "machines"
+main = true
+at = [6, 2]
 
 [[entry]]
 name = "crystal-puller"
@@ -968,6 +980,110 @@ text = "The air liquefier draws in the planet's own air, cools it past where nit
 known_by = ["have:air liquefier"]
 group = "machines"
 at = [2, 5]
+
+[[entry]]
+name = "wire-and-meter"
+age = "electric"
+title = "Bare wire and the multimeter"
+question = "Where is your power going?"
+text = "Three copper wire make bare wire: cheap, but it leaks in the rain and shorts in water. Hold a multimeter and look at a cable for its flow, loss and leak. Copper refined in an electrolyser (8 ingots and a sulfuric acid at 60 C) makes refined cable, 20 kW and less loss."
+known_by = ["have:multimeter", "have:bare wire", "have:refined copper", "have:refined cable"]
+group = "power"
+at = [1, 2]
+
+[[entry]]
+name = "windmill"
+age = "electric"
+title = "Windmill"
+question = "The wind blows for free. Can it turn a shaft?"
+text = "Put a windmill bearing on a tower, build windmill blades in front of it joined through a hub, a shaft at its back, and right click the bearing: the rotor turns with the wind along its axle. Nothing under 3 m/s, full at 12, furled past 25; higher and on a hill is windier. Build it square to the wind."
+known_by = ["have:windmill bearing", "have:windmill hub", "have:white steel"]
+points_at = ["power-lines"]
+group = "power"
+at = [0, 3]
+
+[[entry]]
+name = "power-lines"
+age = "electric"
+title = "Transformers and power poles"
+question = "How does power cross a valley?"
+text = "A transformer (100 kW) steps a network up to 11 kV and a second one steps it down at the far end. Set a power pole touching each, wooden ones 24 m apart or steel 48 m, and right click pole after pole with a line coil to string them. Their insulators are clay fired at 1250 C."
+known_by = ["have:transformer", "have:wooden power pole", "have:steel power pole", "have:line coil", "have:porcelain insulator"]
+group = "power"
+at = [1, 3]
+
+[[entry]]
+name = "electric-pump"
+age = "electric"
+title = "Electric pump"
+question = "Water without a shaft to turn?"
+text = "The electric pump stands on the shore as the shaft pump does, its intake over the water, and draws 700 W by wire for four times its water. Its hose follows a draining lake down 24 blocks."
+known_by = ["have:electric pump"]
+group = "machines"
+at = [2, 3]
+
+[[entry]]
+name = "cooling"
+age = "electric"
+title = "Cooling and vacuum"
+question = "Why has the machine slowed down?"
+text = "A working machine warms: past 60 C it slows, at 120 C it stops. Water in a pipe on its faces takes the heat, a radiator in the line gives it to the air, and a cooling tower (its interface and 26 tower slats) boils it off into the sky. The arc furnace needs such a loop."
+known_by = ["have:radiator", "have:cooling tower interface", "have:tower slat"]
+points_at = ["arc-furnace"]
+group = "machines"
+at = [4, 4]
+
+[[entry]]
+name = "clean-room"
+age = "electric"
+title = "Clean room"
+question = "Dust spoils a chip."
+text = "Wall the chip fab into a sealed room with air filters (64 m3 each, 300 W): its yield climbs from a few chips in a hundred in the open to all of them. A vacuum pump on its face must pull under 1 Pa first."
+known_by = ["have:air filter"]
+points_at = ["chip-fab"]
+group = "machines"
+at = [7, 2]
+
+[[entry]]
+name = "battery-tools"
+age = "electric"
+title = "Battery tools"
+question = "A tool with its own motor?"
+text = "A battery pack (a lead-acid battery, copper wire and steel plates) holds 300 kJ; carry it anywhere and the tool in hand draws on it. The electric drill digs stone and ore, the chainsaw wood, the angle grinder metal, each 2.5 times a steel tool's speed. A charging bench on a network fills packs at 1 kW."
+known_by = ["have:battery pack", "have:electric drill", "have:chainsaw", "have:angle grinder", "have:charging bench"]
+group = "gear"
+at = [3, 5]
+
+[[entry]]
+name = "lightning-rod"
+age = "electric"
+title = "Lightning rod"
+question = "Storms strike the tallest thing. Your tower?"
+text = "Three copper ingots make 2 lightning rods; stack them into a mast. Grounded through metal down to bare earth, it takes every strike within 4 times its height. On a wooden roof, run a copper cable down the wall."
+icon = "copper ingot"
+group = "power"
+at = [0, 6]
+
+[[entry]]
+name = "oil-derrick"
+age = "electric"
+title = "Oil derrick"
+question = "Black lumps of tar on the ground. What lies under them?"
+text = "Oil lies in basins, in limestone right under the shale; bitumen on the ground marks a field. An oil derrick (15 kW by wire) bores down to 200 m, then pumps crude into its tank, a bucket in 30 s while the field is large. Use an empty bucket on it for crude."
+known_by = ["have:oil derrick", "have:crude oil bucket"]
+points_at = ["refinery-column"]
+group = "machines"
+at = [3, 6]
+
+[[entry]]
+name = "refinery-column"
+age = "electric"
+title = "Refinery column"
+question = "Crude is many things at once."
+text = "Stack five column sections on a refinery column interface and wire 30 kW into any section. A full bucket of crude gives naphtha, diesel and heavy residue at 350 C; residue gives lubricant and bitumen at 400 C. Naphtha and diesel burn hot, naphtha makes plastic, and gravel with bitumen lays asphalt."
+known_by = ["have:naphtha", "have:diesel", "have:heavy residue", "have:lubricant", "have:bitumen", "have:refinery column interface", "have:column section", "have:asphalt"]
+group = "fire"
+at = [4, 6]
 
 [[entry]]
 name = "space-suit"

@@ -1,0 +1,31 @@
+# Transformers and power poles ([draft]; data/power.toml, numbers docs/playing.md). A line along x: a network, a transformer, two poles,
+# a transformer and a lamp at the far end. The guide draws no line between the poles.
+title = "Power lines"
+group = "Electricity"
+of = ["transformer", "wooden power pole", "steel power pole", "line coil", "porcelain insulator"]
+size = [9, 5, 3]
+floor = "grass"
+
+[[step]]
+text = "A transformer (100 kW) on a network steps it up to 11 kV for a long line."
+place = [{ at = [0, 0, 1], block = "copper cable" }, { at = [1, 0, 1], block = "transformer" }]
+callout = [{ at = [1, 0, 1], text = "transformer" }]
+
+[[step]]
+text = "Place a power pole touching it. Wooden poles reach 24 m, steel ones 48 m."
+place = [{ at = [2, 0, 1], block = "wooden power pole" }]
+callout = [{ at = [2, 0, 1], text = "24 m" }]
+
+[[step]]
+text = "Place the next pole within reach, and a second transformer at the far end to step it back down."
+place = [{ at = [6, 0, 1], block = "wooden power pole" }, { at = [7, 0, 1], block = "transformer" }, { at = [8, 0, 1], block = "electric lamp lit" }]
+callout = [{ at = [7, 0, 1], text = "transformer" }]
+
+[[step]]
+text = "Right click one pole with a line coil, then the next: one coil a span. Only strung poles are joined."
+callout = [{ at = [2, 0, 1], from = ["line coil"] }, { at = [6, 0, 1], from = ["line coil"] }]
+highlight = [[2, 0, 1], [6, 0, 1]]
+
+[[step]]
+text = "Poles take porcelain insulators: clay fired at 1250 C. A multimeter on a pole reads its line's flow and loss."
+callout = [{ at = [2, 0, 1], from = ["clay"], to = ["porcelain insulator"], text = "1250 C" }]

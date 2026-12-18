@@ -36,3 +36,7 @@ callout = [{ at = [0, 2, 1], text = "copper pipe" }]
 text = "A pressure tank stores 1 block of water while the pump is stopped."
 place = [{ at = [0, 3, 1], block = "pressure tank" }]
 callout = [{ at = [0, 3, 1], text = "pressure tank" }]
+
+[[step]]
+text = "A line holds one liquid at a time: shift and right click a bucket beside a pipe to pour, right click an empty one to scoop. Copper takes up to 250 C."
+callout = [{ at = [0, 2, 1], from = ["crude oil bucket"], to = ["bucket"], text = "one liquid a line" }]

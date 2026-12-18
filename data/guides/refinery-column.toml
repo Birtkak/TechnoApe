@@ -1,0 +1,39 @@
+# The refinery column (oil, [draft]; its row in data/multiblocks.toml, numbers docs/playing.md). Written by hand over the guide drawn from
+# the row: five sections are one step, not five.
+title = "Refinery column"
+group = "Electricity"
+of = ["refinery column interface", "column section", "naphtha", "diesel", "heavy residue", "lubricant", "bitumen"]
+size = [3, 7, 3]
+floor = "grass"
+
+[[step]]
+text = "Place the refinery column interface: the still at its foot."
+place = [{ at = [1, 0, 1], block = "refinery column interface" }]
+callout = [{ at = [1, 0, 1], text = "interface" }]
+
+[[step]]
+text = "Stack five column sections on it, one block across and six high."
+place = [{ at = [1, 1, 1], to = [1, 5, 1], block = "column section" }]
+callout = [{ at = [1, 5, 1], text = "5 column sections" }]
+
+[[step]]
+text = "With the last section on it forms. Wire 30 kW into any section; it heats to 450 C."
+place = [
+    { at = [1, 0, 1], block = "refinery column" },
+    { at = [1, 1, 1], to = [1, 5, 1], block = "column tray" },
+    { at = [0, 3, 1], block = "copper cable" },
+]
+state = [{ at = [1, 0, 1], state = "working" }]
+callout = [{ at = [0, 3, 1], text = "30 kW" }]
+
+[[step]]
+text = "A full bucket of crude gives naphtha, diesel and heavy residue at 350 C, the bucket back."
+callout = [{ at = [1, 0, 1], from = ["crude oil bucket"], to = ["naphtha", "diesel", "heavy residue"], text = "350 C" }]
+
+[[step]]
+text = "Heavy residue put back in gives lubricant and bitumen at 400 C."
+callout = [{ at = [1, 0, 1], from = ["heavy residue"], to = ["lubricant", "bitumen"], text = "400 C" }]
+
+[[step]]
+text = "Naphtha and a water bucket make 4 plastic in the chemical reactor. Gravel and bitumen lay asphalt, a faster road."
+callout = [{ at = [1, 0, 1], from = ["naphtha"], to = ["4 plastic"] }]
