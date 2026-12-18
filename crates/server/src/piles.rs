@@ -119,6 +119,11 @@ impl Server {
         if engine::lines::pole(put) && cells.iter().any(|&(b, _)| self.holds_anyone(&engine::lines::pole_pieces(world, b))) {
             return false;
         }
+        // a cell of the pipes that would join two lines of two liquids, or a line too hot for it, is not laid ([draft])
+        if m != AIR && self.pipes_join_badly(&cells) {
+            return false;
+        }
+        let (world, clients) = (&self.world, &self.clients);
         // a block placed with its other half (a wooden door's top, ADR 0215; a bed's head, ADR 0287): that cell is
         // free too (on the face, air, no player, not another of the shape's cells), or nothing is placed
         let tops: Vec<(Block, u16)> = if BLOCKS.get(put).is_some_and(|d| d.above.is_some()) && m != AIR {

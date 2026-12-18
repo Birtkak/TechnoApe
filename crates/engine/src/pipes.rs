@@ -11,7 +11,12 @@
 //! them, and once a second (`cool`) a cell's steam condenses a 128th, into dew and then whole units of water. Steam only
 //! ever enters in whole units (`add_steam` of n x `GRAIN`), so the grains of all the cells and `loose` stay a multiple
 //! of `GRAIN` and `held` counts them exactly.
+//!
+//! Any liquid ([draft], the developer 2026-12-18: "any liquid can go through pipes"): a network, the cells joined face to
+//! face, holds one liquid of `data/fluids.toml` at a time, its kind; an empty one takes the first that comes. Its density
+//! sets its pressure and its viscosity its drag. Steam is water's alone.
 use crate::blocks::BLOCKS;
+use crate::fluids::{FLUIDS, WATER};
 use crate::liquid::{CG, K, U, UB, VF, VMAX, VSTOP};
 use crate::world::Block;
 use glam::IVec3;
@@ -64,6 +69,11 @@ pub struct Pipes {
     hot: i64,
     /// Grains of cells taken away short of a whole unit (always under `GRAIN`).
     pub loose: i64,
+    /// Each cell's network: the cells joined to it face to face, numbered from 0.
+    comp: Vec<u32>,
+    /// Each network's liquid (a `fluids` kind), read only while it holds some (`kind`), and its drag, times water's.
+    liquid: Vec<u8>,
+    visc: Vec<i64>,
 }
 
 /// Grains of steam in a unit of water.
@@ -92,6 +102,18 @@ pub const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, I
 /// The pipe blocks, bare and lagged (ADR 0445), the pressure tank, the clear pipe a wrench makes, the radiator, a pipe in fins
 /// ([draft], the cooling loop), and the welded pressure tank.
 static KINDS: LazyLock<[u16; 6]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("clear copper pipe"), BLOCKS.id("radiator"), BLOCKS.id("welded pressure tank")]);
+
+/// The hottest liquid a cell of the pipes takes, C ([draft], any liquid in the pipes): a copper pipe's, where copper has lost
+/// about half its strength (well under its 1085 C melt, over the 201 C of steam at a pipe's 16 bar), and a steel tank's, where
+/// carbon steel starts to creep. A liquid hotter than its line's coolest cell takes is refused (lava, every molten metal by
+/// copper). shortcut: no cold limit; carbon steel turns brittle under about -30 C, when a cryogenic tank comes.
+pub const HOT_COPPER: i64 = 250;
+pub const HOT_STEEL: i64 = 450;
+
+/// The hottest liquid the cell `m` of the pipes takes, C: a copper pipe's or a steel tank's (a boiler's inlet too).
+pub fn hot(m: u16) -> i64 {
+    if is_pipe(m) { HOT_COPPER } else { HOT_STEEL }
+}
 
 /// The pressure the cell `m` of the pipes bursts at, hundredths of a bar: a pipe's, the riveted tank's or the welded one's.
 pub fn burst(m: u16) -> i64 {
@@ -172,6 +194,25 @@ impl Pipes {
         }
         let head = cells.iter().map(|c| head(c.0, c.1, c.2)).collect();
         let steam: Vec<i64> = cells.iter().map(|c| c.3).collect();
+        // (the networks: each cell's, by a walk along the links from the first cell not yet reached)
+        let mut comp = vec![u32::MAX; cells.len()];
+        let mut nets = 0;
+        for s in 0..cells.len() {
+            if comp[s] != u32::MAX {
+                continue;
+            }
+            let mut todo = vec![s];
+            comp[s] = nets;
+            while let Some(a) = todo.pop() {
+                for l in &links[first[a] as usize..first[a + 1] as usize] {
+                    if comp[l.to as usize] == u32::MAX {
+                        comp[l.to as usize] = nets;
+                        todo.push(l.to as usize);
+                    }
+                }
+            }
+            nets += 1;
+        }
         let was = cells.iter().map(|c| ((if c.2 { TANK } else { FULL }) - c.1).max(0)).collect();
         Pipes {
             was,
@@ -189,6 +230,9 @@ impl Pipes {
             hot: steam.iter().sum(),
             steam,
             loose: 0,
+            comp,
+            liquid: vec![WATER; nets as usize],
+            visc: vec![1; nets as usize],
         }
     }
 
@@ -201,12 +245,118 @@ impl Pipes {
 
     /// Takes over from `old`, the network before it was built again, the room each cell's steam had and what went through it: steam
     /// squeezed since the last `cool` still condenses at the next.
+    /// Its liquid too: a network keeps the liquid its cells held.
+    /// shortcut: two networks of two liquids joined take one of them; `Server::edit` refuses the cell that would join them.
     pub fn carry(&mut self, old: &Pipes) {
+        let mut liquids = Vec::new();
         for (b, &k) in &self.at {
             if let Some(&j) = old.at.get(b) {
                 (self.was[k], self.through[k]) = (old.was[j], old.through[j]);
+                if old.liquid[old.comp[j] as usize] != WATER && old.water[j] + old.steam[j] + old.dew[j] > 0 {
+                    liquids.push((k, old.liquid[old.comp[j] as usize]));
+                }
             }
         }
+        liquids.sort_unstable();
+        for (k, kind) in liquids {
+            self.set_kind(self.cells[k], kind);
+        }
+    }
+
+    /// Whether network `c` holds anything: water or another liquid, steam or dew.
+    fn holds(&self, c: u32) -> bool {
+        (0..self.cells.len()).any(|k| self.comp[k] == c && self.water[k] + self.steam[k] + self.dew[k] > 0)
+    }
+
+    /// The liquid the network of the cell at `b` holds; None where there is no cell or it holds nothing.
+    pub fn kind(&self, b: Block) -> Option<u8> {
+        let c = self.comp[*self.at.get(&b)?];
+        self.holds(c).then_some(self.liquid[c as usize])
+    }
+
+    /// Whether the network of the cell at `b` takes liquid `kind`: empty, or holding that one. Never two in one (mixing is not
+    /// modelled: a line holds one liquid until it is drained).
+    pub fn takes(&self, b: Block, kind: u8) -> bool {
+        self.at.contains_key(&b) && self.kind(b).is_none_or(|k| k == kind)
+    }
+
+    /// The network of the cell at `b` set to hold `kind` (a save's, or a liquid that came into it empty).
+    pub fn set_kind(&mut self, b: Block, kind: u8) {
+        if let Some(&k) = self.at.get(&b) {
+            let c = self.comp[k] as usize;
+            self.liquid[c] = kind;
+            self.visc[c] = FLUIDS.now().get(kind).viscosity.max(1) as i64;
+        }
+    }
+
+    /// The cells of the network of the cell at `b`, in their order; none where there is no cell.
+    pub fn net(&self, b: Block) -> Vec<Block> {
+        let Some(&k) = self.at.get(&b) else { return Vec::new() };
+        (0..self.cells.len()).filter(|&j| self.comp[j] == self.comp[k]).map(|j| self.cells[j]).collect()
+    }
+
+    /// The units of liquid in the network of the cell at `b` (not its steam).
+    pub fn net_units(&self, b: Block) -> i64 {
+        let Some(&k) = self.at.get(&b) else { return 0 };
+        (0..self.cells.len()).filter(|&j| self.comp[j] == self.comp[k]).map(|j| self.water[j]).sum()
+    }
+
+    /// Up to `units` of liquid `kind` at `temp` C poured into the network of the cell at `b` (a bucket's, a tap's), each of its
+    /// cells in turn filled to its head at `top` (as `room`), so none stands higher than it is poured: the units it took, 0 where
+    /// it holds another liquid.
+    pub fn put(&mut self, b: Block, units: i64, kind: u8, temp: i64, top: i64) -> i64 {
+        if !self.takes(b, kind) {
+            return 0;
+        }
+        let mut left = units;
+        for c in self.net(b) {
+            let k = self.at[&c];
+            let r = self.room(c, top).unwrap_or(0).min(left);
+            (self.water[k], self.heat[k]) = (self.water[k] + r, self.heat[k] + r * temp);
+            left -= r;
+        }
+        if left < units {
+            self.set_kind(b, kind);
+        }
+        units - left
+    }
+
+    /// Up to `units` of the liquid in the network of the cell at `b` taken out (not its steam), from its cells in turn, each with its
+    /// share of their heat: the units and their heat (units x C).
+    pub fn drain(&mut self, b: Block, units: i64) -> (i64, i64) {
+        let (mut got, mut heat) = (0, 0);
+        for c in self.net(b) {
+            let k = self.at[&c];
+            let t = self.water[k].min(units - got);
+            if t <= 0 {
+                continue;
+            }
+            let h = self.heat[k] * t / self.water[k];
+            (self.water[k], self.heat[k]) = (self.water[k] - t, self.heat[k] - h);
+            (got, heat) = (got + t, heat + h);
+        }
+        (got, heat)
+    }
+
+    /// The units of water the cell at `b` holds (what a boiler drinks): 0 where its network holds another liquid; None where
+    /// there is no cell.
+    pub fn water(&self, b: Block) -> Option<i64> {
+        let &k = self.at.get(&b)?;
+        Some(if self.liquid[self.comp[k] as usize] == WATER { self.water[k] } else { 0 })
+    }
+
+    /// The density of the liquid the cell at `b` holds, kg/m3 (water's where it holds none).
+    pub fn density(&self, b: Block) -> Option<f64> {
+        let &k = self.at.get(&b)?;
+        Some(FLUIDS.now().get(self.liquid[self.comp[k] as usize]).density as f64)
+    }
+
+    /// The pressure of the liquid in the cell at `b` over its own floor, hundredths of a bar: its head at 0.098 bar a block of
+    /// water, times its density over water's.
+    pub fn pressure(&self, b: Block) -> Option<i64> {
+        let &k = self.at.get(&b)?;
+        let rho = FLUIDS.now().get(self.liquid[self.comp[k] as usize]).density as i64;
+        Some((head(b, self.water[k], self.tank[k]) - b.pos.z as i64 * U) * 98 * rho / (10 * U * 1000))
     }
 
     /// The units of steam the cell `k` has room for: what its water leaves of full, never under 0.
@@ -226,12 +376,13 @@ impl Pipes {
         }
         // every flow from the old state
         for a in 0..self.cells.len() {
-            let (ha, wa) = (self.head[a], self.water[a]);
+            let (ha, wa, drag) = (self.head[a], self.water[a], self.visc[self.comp[a] as usize]);
             let mine = &mut self.links[self.first[a] as usize..self.first[a + 1] as usize];
             let mut total = 0i64;
             for l in mine.iter_mut() {
                 let mut v = l.v as i64 + (((ha - self.head[l.to as usize]) * CG) >> UB);
-                v -= (v >> DRAG).max(1);
+                // (a viscous liquid drags more: its viscosity times water's)
+                v -= ((v * drag) >> DRAG).max(1);
                 v = if v < VSTOP { 0 } else { v.min(VMAX) };
                 let flow = v * FULL + l.frac as i64;
                 (l.v, l.out, l.frac) = (v as i32, (flow >> VF) as i32, (flow & ((1 << VF) - 1)) as i32);
@@ -358,8 +509,7 @@ impl Pipes {
 
     /// As `over`, against `burst` (hundredths of a bar): the cell's own, `burst(m)`.
     pub fn over_at(&self, b: Block, burst: i64) -> Option<i64> {
-        let &k = self.at.get(&b)?;
-        let water = (head(b, self.water[k], self.tank[k]) - b.pos.z as i64 * U) * 98 / (10 * U);
+        let water = self.pressure(b)?;
         let steam = self.steam_bar(b).unwrap_or(0);
         Some(water.max(steam) - burst).filter(|&x| x >= 0)
     }
@@ -374,6 +524,7 @@ impl Pipes {
     /// `held` stays exact.
     pub fn add_steam(&mut self, b: Block, grains: i64) -> bool {
         let Some(&k) = self.at.get(&b) else { return false };
+        self.wet(k, grains);
         self.steam[k] += grains;
         self.hot += grains;
         true
@@ -441,13 +592,15 @@ impl Pipes {
         let &k = self.at.get(&b)?;
         let (full, h) = if self.tank[k] { (TANK, U) } else { (FULL, BORE_H) };
         let f = top - b.pos.z as i64 * U;
-        let w = if f <= h { f * full / h } else { full + (f - h) * full / (K * U) };
+        // (saturating: a pour with no head to it passes a top near i64::MAX)
+        let w = if f <= h { f * full / h } else { full.saturating_add((f - h).saturating_mul(full) / (K * U)) };
         Some((w - self.water[k]).max(0))
     }
 
     /// `units` put into the pipe at `b` at `COLD` (taken out, below 0, with their share of its heat); false where there is none.
     pub fn add(&mut self, b: Block, units: i64) -> bool {
         let Some(&k) = self.at.get(&b) else { return false };
+        self.wet(k, units);
         let w = self.water[k];
         self.heat[k] += if units >= 0 { units * COLD } else if w > 0 { self.heat[k] * units.max(-w) / w } else { 0 };
         self.water[k] += units;
@@ -508,6 +661,20 @@ impl Pipes {
     /// The cells on a network one of the `seeds` cells is on.
     pub fn joined(&self, seeds: &[Block]) -> std::collections::HashSet<Block> {
         self.on(seeds).into_iter().zip(&self.cells).filter(|x| x.0).map(|x| *x.1).collect()
+    }
+
+    /// Water (or steam) coming into the cell `k`: an empty network that last held another liquid holds water again.
+    fn wet(&mut self, k: usize, n: i64) {
+        let c = self.comp[k];
+        if n > 0 && self.liquid[c as usize] != WATER && !self.holds(c) {
+            self.set_kind(self.cells[k], WATER);
+        }
+    }
+
+    /// The units of water all the pipes hold, their steam and dew counted with `loose` (the water ledger's): `held` less the
+    /// networks of other liquids.
+    pub fn held_water(&self) -> i64 {
+        (0..self.cells.len()).filter(|&k| self.liquid[self.comp[k] as usize] == WATER).map(|k| self.water[k]).sum::<i64>() + self.grains() / GRAIN
     }
 
     /// Every pipe and the units it holds, in their order.
@@ -1139,5 +1306,81 @@ mod tests {
         let (pipe, tank, welded) = (BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("welded pressure tank"));
         assert!(burst(welded) > burst(tank) && burst(tank) > burst(pipe), "{} {} {}", burst(welded), burst(tank), burst(pipe));
         assert!(is_cell(welded) && !is_pipe(welded));
+    }
+
+    fn oil() -> u8 {
+        crate::fluids::FLUIDS.now().kind("oil").unwrap()
+    }
+
+    /// [draft] Any liquid in the pipes: a line holds one at a time. Oil poured into an empty line is its liquid; water is
+    /// refused while it holds any; drained dry it takes water again.
+    #[test]
+    fn a_line_holds_one_liquid_at_a_time() {
+        let line: Vec<Block> = (0..4).map(|x| at(x, 0, 3)).collect();
+        let mut p = Pipes::new(&line.iter().map(|b| (*b, 0, false, 0)).collect::<Vec<_>>());
+        assert_eq!(p.kind(line[0]), None, "an empty line holds nothing");
+        assert!(p.takes(line[0], WATER) && p.takes(line[0], oil()));
+        let top = 4 * U;
+        let put = p.put(line[0], 2 * FULL, oil(), 20, top);
+        assert_eq!(put, 2 * FULL, "the line takes it all, spread along it");
+        assert_eq!(p.kind(line[3]), Some(oil()), "the whole line holds oil");
+        assert!(!p.takes(line[2], WATER) && p.put(line[2], FULL, WATER, 20, top) == 0, "water is refused");
+        assert_eq!(p.water(line[0]), Some(0), "oil is no water to a boiler");
+        assert_eq!(p.held_water(), 0);
+        let (got, heat) = p.drain(line[1], 10 * FULL);
+        assert_eq!((got, heat), (2 * FULL, 2 * FULL * 20), "drained, with its heat");
+        assert_eq!(p.kind(line[0]), None, "drained, it is free again");
+        assert!(p.takes(line[0], WATER));
+        assert!(p.add(line[0], FULL));
+        assert_eq!((p.kind(line[0]), p.water(line[0])), (Some(WATER), Some(FULL)), "water fills it now");
+    }
+
+    /// [draft] A pour fills a line only up to the head it is poured at: cells above it take none.
+    #[test]
+    fn a_pour_fills_no_higher_than_it_is_poured() {
+        let col: Vec<Block> = (0..6).map(|z| at(0, 0, z)).collect();
+        let mut p = Pipes::new(&col.iter().map(|b| (*b, 0, false, 0)).collect::<Vec<_>>());
+        let put = p.put(col[0], U, oil(), 20, 3 * U);
+        assert!(put > 0 && put < U, "{put}");
+        assert!(p.units(col[2]).unwrap() >= FULL && p.units(col[3]) == Some(0), "{:?}", col.iter().map(|b| p.units(*b)).collect::<Vec<_>>());
+    }
+
+    /// [draft] Oil, more viscous than water (`data/fluids.toml`), runs slower along a level line.
+    #[test]
+    fn oil_runs_slower_than_water() {
+        let far = |kind: u8| {
+            let line: Vec<Block> = (0..10).map(|x| at(x, 0, 3)).collect();
+            let mut p = Pipes::new(&line.iter().map(|b| (*b, if b.pos.x == 0 { 10 * FULL } else { 0 }, false, 0)).collect::<Vec<_>>());
+            p.set_kind(line[0], kind);
+            (0..60 * 5).for_each(|_| p.step());
+            p.units(line[9]).unwrap()
+        };
+        let (water, oil) = (far(WATER), far(oil()));
+        assert!(water > oil, "water {water}, oil {oil} at the far end");
+    }
+
+    /// [draft] A liquid's pressure is its head times its density: a column of oil (850 kg/m3) presses less than one of water.
+    #[test]
+    fn pressure_follows_density() {
+        let col: Vec<Block> = (0..4).map(|z| at(0, 0, z)).collect();
+        let full: Vec<(Block, i64, bool, i64)> = col.iter().map(|b| (*b, FULL, false, 0)).collect();
+        let (mut w, mut o) = (Pipes::new(&full), Pipes::new(&full));
+        o.set_kind(col[0], oil());
+        (0..600).for_each(|_| {
+            w.step();
+            o.step();
+        });
+        let (pw, po) = (w.pressure(col[0]).unwrap(), o.pressure(col[0]).unwrap());
+        // (pressure is whole hundredths of a bar: a short column rounds to within one)
+        assert!(pw > 0 && (po - pw * 850 / 1000).abs() <= 1, "water {pw}, oil {po}");
+    }
+
+    /// [draft] The hottest liquid a cell takes: copper well under lava's 1150 C, steel more than copper.
+    #[test]
+    fn copper_takes_no_lava() {
+        let lava = crate::fluids::FLUIDS.now().get(crate::fluids::FLUIDS.now().kind("lava").unwrap()).heat.as_ref().unwrap().pour as i64;
+        let (pipe, tank) = (BLOCKS.id("copper pipe"), BLOCKS.id("pressure tank"));
+        assert!(hot(pipe) < lava && hot(pipe) < 1085 && hot(tank) > hot(pipe));
+        assert!(hot(pipe) > 201, "steam at a pipe's 16 bar (201 C) condenses to water it holds");
     }
 }

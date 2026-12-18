@@ -2634,6 +2634,37 @@ Known limits (shortcuts): the hydrogen fluoride is no item, made and taken up in
 not followed (as for alumina); the gypsum is not given; a batch waits for 8 alumina.
 Open: aluminium fluoride and hydrogen fluoride as items, when another chain (etching, fluoropolymers) wants them.
 
+### Any liquid in the pipes, one at a time [0525, 2026-12-18]
+The developer's call (2026-12-18): "Make it so any liquid can go through pipes." Decision:
+- A line (pipes and tanks joined face to face, `engine::pipes` network) holds one liquid of `data/fluids.toml` at a time, its kind;
+  an empty one takes the first that comes. A different liquid is refused at every way in (a bucket, a machine, a pump: water only),
+  told why in the chat; drained dry, the line takes any. Two liquids never mix in one line (mixing is not modelled): a pipe that would
+  join two lines of two liquids is not laid.
+- The liquid's own row sets what the pipes already use: its density scales the pressure shown and the bursting pressure's head
+  (oil 0.85 of water), its viscosity (times water's) the drag a link loses a step. No new data file: the rows of `data/fluids.toml`
+  and their schema and tests are the table.
+- Hot liquids are refused, not let fail the pipe (the simplest correct rule): a copper pipe (bare, lagged, clear, radiator) takes up
+  to 250 C, where copper has lost about half its strength (over the 201 C of steam at its 16 bar burst); a steel pressure tank, the
+  welded tank and a boiler's inlet up to 450 C, where carbon steel starts to creep. Lava (1150 C) and every molten metal stay out of
+  copper; molten tin and lead fit a steel tank alone. A copper pipe is not laid onto a line hotter than it takes.
+- A bucket on the cell beside a pipe or tank pours into or scoops from that line, the whole line filled no higher than the cell it is
+  poured at (`Pipes::put`), what does not fit left in the bucket. A machine (not a boiler) with an empty or part full bucket in an
+  input slot beside a pipe fills it to a full bucket at once from the line when one of its works takes that liquid's full bucket
+  (`Items::filled`): the recipe's liquid input comes by pipe, the bucket its vessel (no bucket made). Pumps lift only water; steam,
+  boilers, wells and cooling towers are water's alone.
+- Save: the liquid of each cell of a line other than water, `(Block, u8)` by cell, in a tail of its own after the pole lines, flagged
+  by bit 18 of the tails' flags word; a save without it loads its pipes as water (VERSION unchanged). Wire: `ToClient::Pipes` carries
+  each cell's liquid kind, protocol 0x7A_0024. The clear pipe draws a liquid other than water in its row's colour (3-3-2 bits in
+  `vs_model`'s piece word), and the look-at panel names it.
+Alternatives rejected: a pipe that softens and bursts under a hot liquid (more code, no play gained over a refusal); mixing in one line.
+Two lines of two liquids joined all the same (a drag's row is checked as one placement, so only two players' cells in one tick or a
+boiler's port formed between them): the joined line holds one liquid and a cell that held the other pours it out where it stands, as a
+dug pipe does (`Server::pipe_net`); nothing is relabelled, the water ledger holds.
+Known limits (shortcuts, the review): a machine's casing heats and a radiator cools any liquid as water (`cooling.rs`); a bucket used
+beside a pipe always goes to the line, refused or not (no pour on the ground there); a line's liquid is found by a pass over every cell
+(`Pipes::kind`), so loops over the cells are quadratic (row in `docs/perf-debt.md`).
+Open: cold limits (carbon steel brittle under about -30 C) and a liquid's own freeze or boil in a pipe; a tap block.
+
 ## No longer holds
 - 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and
   vacuum are saved, multiplayer-saves-and-data.md).

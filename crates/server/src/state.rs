@@ -371,7 +371,7 @@ impl Server {
         }
         s.tick0 = save.tick;
         // the pipes' water (ADR 0418), after `removed`, which books any whose pipe is gone
-        s.restore_pipes(&save.pipes, &save.steam, &save.pipe_heat);
+        s.restore_pipes(&save.pipes, &save.steam, &save.pipe_heat, &save.pipe_kinds);
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
         // the aquifers of what was stored are warmed before the first tick: the first seep would otherwise ask the
@@ -618,6 +618,7 @@ impl Server {
             balloons: self.balloons_file(),
             spans: self.span_list(),
             cooling: self.cooling_file(),
+            pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -681,7 +682,7 @@ impl Server {
         // and the units in every water bucket, wherever it lies (ADR 0217)
         let held = held + self.in_buckets("water");
         // and in the pipes (ADR 0418)
-        let held = held + self.pipes.net.held();
+        let held = held + self.pipes.net.held_water();
         // (water a reaction or its heat boiled off is steam, water frozen is ice, both still counted: liquids.md
         // steps 4 and 5)
         let w = &self.world.water;
