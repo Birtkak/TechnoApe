@@ -6481,3 +6481,47 @@ loose = true
 sound = "metal"
 colour = [0.80, 0.81, 0.82]
 pattern = "plain"
+
+# The transformer and the power poles ([draft], data/power.toml `steps`, `high`, `reach`): the transformer steps a network's 240 V up to the
+# line's 11 kV and back down; a pole carries the line on porcelain insulators to the poles in its reach (engine::power::spans), joined by
+# touch only to a transformer or another pole. Their models stand taller than their cell (a pole's wire hangs 4.4 m over its cell).
+[[block]]
+id = 1600
+name = "transformer"
+model = "transformer"
+tip = ["Steps 240 V up to a pole line's 11 kV, and back down", "Up to 100 kW through it"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.66]
+colour2 = [0.85, 0.83, 0.78]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 1601
+name = "wooden power pole"
+model = "wooden power pole"
+tip = ["Carries an 11 kV line to the poles within 24 m", "Joins a network through a transformer"]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.42, 0.30, 0.20]
+colour2 = [0.85, 0.83, 0.78]
+pattern = "planks"
+
+[[block]]
+id = 1602
+name = "steel power pole"
+model = "steel power pole"
+tip = ["Carries an 11 kV line to the poles within 48 m", "Joins a network through a transformer"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.55, 0.57, 0.60]
+colour2 = [0.85, 0.83, 0.78]
+pattern = "frame"
+metal = 0.5

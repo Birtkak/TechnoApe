@@ -1397,3 +1397,25 @@ fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     eprintln!("1,000 m of bare wire in rain ({wet} cells wet): the power step's tick {:.2} ms (median of 5), {:.2} ms most", each[2], each[4]);
     assert!(wet > 900, "{wet}");
 }
+
+/// [draft] The transformer and the power poles: a charged flywheel through a transformer onto a wooden pole, 20 m of line to another
+/// pole and a transformer down to a lamp lights it; the multimeter on a pole reads the lamp's 60 W through it and next to no loss. Poles
+/// 25 m apart (past a wooden pole's 24 m reach) carry nothing, nor does a pole touching the cable with no transformer.
+#[test]
+fn a_pole_line_carries_power_within_its_reach() {
+    let lamp_at = |gap: i32, low: &'static str| {
+        let (mut s, l) = server_with(1);
+        let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "transformer"), (4 + gap, 0, 0, "electric lamp")];
+        let b = machines_at(&mut s, &l[0], &put);
+        wait(&mut s, 3.0);
+        let lit = s.world.block(b[5]) == BLOCKS.id("electric lamp lit");
+        (lit, s.cable_flow(b[2]), s)
+    };
+    let (lit, read, _s) = lamp_at(20, "transformer");
+    assert!(lit, "lit across 20 m of line");
+    let (flow, _, loss, _) = read.expect("a pole reads its line");
+    eprintln!("the pole reads {flow} W, {loss} W lost");
+    assert!((flow - 60.0).abs() < 1e-6 && loss < 0.01, "{flow} {loss}");
+    assert!(!lamp_at(25, "transformer").0, "25 m is past a wooden pole's reach");
+    assert!(!lamp_at(20, "copper cable").0, "a pole joins a cable only through a transformer");
+}

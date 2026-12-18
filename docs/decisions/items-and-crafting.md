@@ -2464,6 +2464,34 @@ Known limits: wetness comes from the live weather, so a replay can leak apart fr
 wind; the weather's hash shows it); worlds from before this entry find every cable a quarter lossier (old worlds may be dropped).
 Open: whether a cable's reading needs the meter; wet blocks (mud) do not count, only water; sea water shorts as fresh water does.
 
+### Transformers and power poles: one high tier for long lines [draft, 2026-12-18]
+Context: the developer's pick (2026-12-18), Electric step 8 "Big power": lines between bases worth building, since power is the limit.
+Decision:
+- One more voltage, a pole line's 11 kV (`engine::power::HIGH_VOLTS`); every cable and machine stays at the one 240 V. A wire row may
+  say `high = true` (a pole) or `steps = true` (the `transformer`); its `Kind::Wire` carries a `tier` (Low, High, Steps). A high cell joins
+  by touch only another high one or a transformer (`power::joins`), so a pole beside a cable or a machine is not on its network.
+- The model stays watts at 240 V: a high wire's resistance is kept referred to 240 V, its copper's times (240 / 11000)^2 (the same
+  power at 11 kV is 1/46 the current), so the graph, the loss, the heat and the meter are unchanged. 200 m at 240 V: thin cable at
+  3 kW loses 448 W (15 %), thick at 10 kW 467 W (4.7 %); through a transformer at each end and 200 m of wooden-pole line at 10 kW, 19 W
+  (0.2 %), nearly all of it the transformers' windings.
+- `transformer` (1600; two porcelain insulators, two copper wire, five steel plate): 100 kW, its windings about 1 % at that (a
+  metre of 4 mm2 copper at 240 V). `wooden power pole` (1601; insulators, copper wire, two logs) 25 mm2 line, 1.5 MW, reach 24 m;
+  `steel power pole` (1602; insulators, copper wire, steel plate) 50 mm2, 2.5 MW, reach 48 m. The line is bare copper on porcelain:
+  it never leaks.
+- A span is made by placing the poles, no line item: each pole spans to its nearest pole within both their reaches and to the nearest
+  on its far side (more than a right angle away), on its own body (`power::spans`); a pole past every other's reach spans to none.
+  Each span is an edge of the network's graph of its metres of line (each pole a node); the server and the client find the same spans
+  from the blocks, so nothing about a span is saved or sent. The client draws a dark line from crossarm to crossarm, 4.4 m over each
+  pole's cell (`LINE_UP`), sagging a fortieth of its length. The multimeter on a pole reads the busiest edge at it.
+- `porcelain insulator` (item): one clay fired at 1250 C for 60 s (a melt: a bloomery or an electric furnace, not a campfire).
+Alternatives rejected: a line item used on one pole and then another (an explicit span: a save tail, a protocol message and a
+two-click tool for what placing the poles already says; kept as the upgrade if players want two lines side by side); voltage as a
+number on every network (one tier is all a long line needs).
+Amends: 0303's "no voltage tiers" (vision-and-scope.md, progression.md: but this one).
+Known limits: a span ignores what lies between its poles (terrain, buildings); every pole is checked against every other when the
+networks are built and each client frame (p^2; perf-debt when lines grow long); a pole is walked through above its cell.
+Open: whether two lines side by side need the explicit line item; more than one high tier; a transformer's hum.
+
 ## No longer holds
 - 0402's steam digger, its 3 x 3 hole of rubble into a chest beside it and its rod drawn down the hole: the prospecting drill (0478).
 - Charcoal as a fuel for steel, and the bellows' 300 C over the fire (0399): coke, 80 C (0478).

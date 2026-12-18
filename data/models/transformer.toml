@@ -1,0 +1,158 @@
+# A draft transformer (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a transformer: a riveted steel tank with cooling fins, a hatch with a rating plate, a gauge and a gland, three porcelain bushings on its top); made by tools/run_models.py.
+colours = ["copper"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [28, 3, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 2.9, 5.0]
+size = [22, 22, 22]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [6.0, 4.0, 4.2]
+size = [20, 18, 1]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [2.2, 5.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [27.8, 5.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [2.2, 9.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [27.8, 9.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [2.2, 13.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [27.8, 13.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [2.2, 17.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [27.8, 17.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [2.2, 21.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [27.8, 21.0, 7.0]
+size = [2, 2, 18]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [4.0, 24.8, 4.0]
+size = [24, 2, 24]
+uv = [40, 44]
+
+[[part.boxes]]
+at = [8.0, 26.8, 14.0]
+size = [4, 2, 4]
+uv = [136, 44]
+
+[[part.boxes]]
+at = [8.5, 28.6, 14.5]
+size = [3, 2, 3]
+uv = [152, 44]
+
+[[part.boxes]]
+at = [9.0, 30.4, 15.0]
+size = [2, 2, 2]
+uv = [164, 44]
+
+[[part.boxes]]
+at = [8.5, 32.4, 14.5]
+size = [3, 2, 3]
+uv = [172, 44]
+
+[[part.boxes]]
+at = [14.0, 26.8, 14.0]
+size = [4, 2, 4]
+uv = [136, 44]
+
+[[part.boxes]]
+at = [14.5, 28.6, 14.5]
+size = [3, 2, 3]
+uv = [152, 44]
+
+[[part.boxes]]
+at = [15.0, 30.4, 15.0]
+size = [2, 2, 2]
+uv = [164, 44]
+
+[[part.boxes]]
+at = [14.5, 32.4, 14.5]
+size = [3, 2, 3]
+uv = [172, 44]
+
+[[part.boxes]]
+at = [20.0, 26.8, 14.0]
+size = [4, 2, 4]
+uv = [136, 44]
+
+[[part.boxes]]
+at = [20.5, 28.6, 14.5]
+size = [3, 2, 3]
+uv = [152, 44]
+
+[[part.boxes]]
+at = [21.0, 30.4, 15.0]
+size = [2, 2, 2]
+uv = [164, 44]
+
+[[part.boxes]]
+at = [20.5, 32.4, 14.5]
+size = [3, 2, 3]
+uv = [172, 44]
+
+[[part.boxes]]
+at = [8.0, 16.0, 3.6]
+size = [9, 4, 1]
+uv = [184, 44]
+
+[[part.boxes]]
+at = [19.0, 13.0, 3.2]
+size = [7, 7, 1]
+uv = [204, 44]
+
+[[part.boxes]]
+at = [10.0, 7.0, 2.2]
+size = [5, 5, 2]
+uv = [220, 44]
+
+[[part.boxes]]
+at = [11.5, 8.5, 0.8]
+size = [2, 2, 2]
+uv = [234, 44]

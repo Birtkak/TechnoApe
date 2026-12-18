@@ -1258,3 +1258,13 @@ data/textures/tower wall.png
 data/textures/air filter.png
 data/models/chip fab body.toml
 data/models/chip fab body.png
+data/models/transformer.toml
+data/models/transformer.png
+data/models/wooden power pole.toml
+data/models/wooden power pole.png
+data/models/steel power pole.toml
+data/models/steel power pole.png
+data/models/power line.toml
+data/models/power line.png
+data/models/porcelain insulator.toml
+data/models/porcelain insulator.png

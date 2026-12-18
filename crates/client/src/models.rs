@@ -827,6 +827,7 @@ fn vessel(name: &str) -> bool {
 pub const FIRED: &str = "grapple gun fired";
 const HOOK: &str = "grapple hook";
 const ROPE: &str = "grapple rope";
+const LINE: &str = "power line";
 
 /// An item held as a gun is, its barrel to +x: the grapple gun, the steam drill.
 fn barrelled(item: &str) -> bool {
@@ -1497,6 +1498,8 @@ pub struct Models {
     pub figures: Vec<Figure>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
     pub ropes: Vec<(usize, DVec3, DVec3)>,
+    /// The power poles' lines this frame ([draft]): the body, and each straight piece of a sagging span from where to where, in its frame.
+    pub lines: Vec<(usize, DVec3, DVec3)>,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
@@ -1609,6 +1612,7 @@ impl Models {
             bores: Default::default(),
             figures: Vec::new(),
             ropes: Vec::new(),
+            lines: Vec::new(),
             carts: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
@@ -2314,6 +2318,17 @@ impl Models {
                 put(rope, from + (to - from) * (k as f64 / n), (to - from).length() / n);
             }
             put(hook, to - z * 0.3, 1.0);
+        }
+        // the pole lines ([draft]): each piece the line's model stretched along it, near ones only
+        for &(body, from, to) in &self.lines {
+            let (Some(line), Some(&(cam, turn))) = (by_name(LINE), cams.get(body)) else { continue };
+            if (from - cam).length() > NEAR_M {
+                continue;
+            }
+            let z = (to - from).normalize_or(DVec3::Z);
+            let x = z.any_orthonormal_vector();
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), z.cross(x).extend(0.0), (to - from).extend(0.0), (from - cam).extend(1.0));
+            inst[line].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, -0.5, 0.0)), body as u32, 1.0));
         }
         // the carts, standing on their track, along z
         for &(body, ore, at, z, turns) in &self.carts {

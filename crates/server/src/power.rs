@@ -81,6 +81,8 @@ struct Net {
     /// index and what it leaks to ground, W.
     bare: Vec<usize>,
     taps: Vec<(usize, f64)>,
+    /// Its pole line's spans ([draft], `power::spans`), by index into its cells, and their metres.
+    spans: Vec<(usize, usize, f64)>,
 }
 
 /// The electricity the server keeps.
@@ -215,15 +217,25 @@ impl Server {
             }
             cells.push(b);
         }
-        let nets = power::networks(&cells)
+        let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
+        // the pole line's spans ([draft]): each pole's line where it hangs, on its own body
+        let poles: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|m| m.reach.is_some())).collect();
+        let mut spans = Vec::new();
+        for body in poles.iter().map(|&i| cells[i].body).collect::<std::collections::BTreeSet<_>>() {
+            let on: Vec<usize> = poles.iter().copied().filter(|&i| cells[i].body == body).collect();
+            let at: Vec<(glam::DVec3, f64)> = on.iter().map(|&i| (self.world.block_centre(cells[i]), MACHINES.of(self.world.block(cells[i])).and_then(|m| m.reach).unwrap_or(0.0))).collect();
+            spans.extend(power::spans(&at).into_iter().map(|(a, b, m)| (on[a], on[b], m)));
+        }
+        let nets = power::networks_of(&cells, &kinds, &spans)
             .into_iter()
             .map(|n| {
-                let cells: Vec<Block> = n.into_iter().map(|i| cells[i]).collect();
-                let rows: Vec<&power::Machine> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine")).collect();
-                let kinds: Vec<Kind> = rows.iter().map(|r| r.kind).collect();
-                let bare: Vec<usize> = (0..cells.len()).filter(|&i| rows[i].bare).collect();
-                let graph = power::Graph::tapped(&cells, &kinds, &self.tapped(&cells, &bare));
-                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), bare, taps: Vec::new() }
+                let local = |i: usize| n.binary_search(&i).ok();
+                let spans: Vec<(usize, usize, f64)> = spans.iter().filter_map(|&(a, b, m)| Some((local(a)?, local(b)?, m))).collect();
+                let cells: Vec<Block> = n.iter().map(|&i| cells[i]).collect();
+                let kinds: Vec<Kind> = n.iter().map(|&i| kinds[i]).collect();
+                let bare: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|r| r.bare)).collect();
+                let graph = power::Graph::tapped(&cells, &kinds, &self.tapped(&cells, &bare), &spans);
+                Net { flow: vec![0.0; graph.edges.len()], lost: 0.0, solved: false, cells, graph, reading: power::Reading::default(), bare, taps: Vec::new(), spans }
             })
             .collect();
         self.elec.nets = Some(nets);
@@ -357,7 +369,7 @@ impl Server {
             if again {
                 match net.cells.iter().map(|&b| MACHINES.of(self.world.block(b)).map(|m| m.kind)).collect::<Option<Vec<Kind>>>() {
                     Some(kinds) => {
-                        net.graph = power::Graph::tapped(&net.cells, &kinds, &self.tapped(&net.cells, &net.bare));
+                        net.graph = power::Graph::tapped(&net.cells, &kinds, &self.tapped(&net.cells, &net.bare), &net.spans);
                         net.flow = vec![0.0; net.graph.edges.len()];
                         self.elec.builds += 1;
                     }

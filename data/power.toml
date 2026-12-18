@@ -356,3 +356,33 @@ carries = 300000.0
 block = "air filter"
 kind = "use"
 watts = 300.0
+
+# The transformer ([draft], ADR 0512's topic): steps 240 V up to a pole line's 11 kV (engine::power::HIGH_VOLTS) and back down. `steps`:
+# it joins both the low cables and machines and the high poles by touch. 100 kW (a pole transformer's 100 kVA); its windings lose about
+# 1 % at that, as a metre of 4 mm2 copper at 240 V.
+[[machine]]
+block = "transformer"
+kind = "wire"
+copper = 4.0
+carries = 100000.0
+steps = true
+
+# The power poles ([draft]): `high`, the line on them runs at 11 kV, so its loss is (240 / 11000)^2 of the same copper's at 240 V; a pole
+# joins by touch only a transformer or another pole. `reach`: it spans to the poles within that many metres (engine::power::spans, its
+# nearest and the nearest on its far side). 25 and 50 mm2 of bare copper line on porcelain (no leak: insulated by the insulators), about
+# 140 and 230 A, 1.5 and 2.5 MW at 11 kV.
+[[machine]]
+block = "wooden power pole"
+kind = "wire"
+copper = 25.0
+carries = 1500000.0
+high = true
+reach = 24.0
+
+[[machine]]
+block = "steel power pole"
+kind = "wire"
+copper = 50.0
+carries = 2500000.0
+high = true
+reach = 48.0
