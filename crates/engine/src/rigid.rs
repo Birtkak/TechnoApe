@@ -395,6 +395,30 @@ fn inside(a: &Rigid, b: &Rigid) -> bool {
     at(b, a.pos) || at(a, b.pos)
 }
 
+/// For a contact of pair (a, b) where one is a loose stack whose middle lies in a solid cell of the other, a build:
+/// the push on a and its depth out through the build's side most up (by the planet under it), not its nearest face,
+/// which for a stack low in a deck is the bottom and drops it through.
+fn up_out(world: &World, a: &Rigid, b: &Rigid, p: DVec3) -> Option<(DVec3, f64)> {
+    let (s, k, sign) = match (a.loose.is_some(), b.loose.is_some()) {
+        (true, false) => (a, b, 1.0),
+        (false, true) => (b, a, -1.0),
+        _ => return None,
+    };
+    let c = k.to_local(s.pos).floor().as_ivec3();
+    if !k.solid(c) {
+        return None;
+    }
+    let up = (s.pos - world.bodies[world.nearest(s.pos)].centre).normalize_or(DVec3::Z);
+    let d = DIRS.into_iter().max_by(|x, y| (k.rot * x.as_dvec3()).dot(up).total_cmp(&(k.rot * y.as_dvec3()).dot(up)))?;
+    let mut top = c;
+    while k.solid(top) {
+        top += d;
+    }
+    // (the face between the last solid cell and the open one over it)
+    let face = top.as_dvec3() + 0.5 - d.as_dvec3() * 0.5;
+    Some((k.rot * d.as_dvec3() * sign, (face - k.to_local(p)).dot(d.as_dvec3())))
+}
+
 /// The way a deep pair whose centres are one point parts: a direction of its own by the two ids (splitmix64), so a
 /// heap of them spreads rather than all pairs pushing along one axis. No trigonometry: a recording replays alike on
 /// another platform's libm (sqrt is exact).
@@ -1310,6 +1334,8 @@ impl Bodies {
                         r.depth = r.depth.max(f);
                     }
                     r.key.2 += 2;
+                } else if let Some((n, depth)) = up_out(ground.world, a, b, r.p) {
+                    (r.n, r.depth) = (n, depth);
                 }
             }
         }
@@ -1778,6 +1804,8 @@ mod tests {
                             r.depth = r.depth.max(f);
                         }
                         r.key.2 += 2;
+                    } else if let Some((n, depth)) = up_out(ground.world, a, b, r.p) {
+                        (r.n, r.depth) = (n, depth);
                     }
                 }
             }
@@ -2454,5 +2482,58 @@ mod tests {
             heap.step(&w);
         }
         assert!(counts.len() > 1, "islands at more than one count: {counts:?}");
+    }
+
+    /// A stack set down on a body asleep (a deck at rest, a stack at rest) gently enough not to wake it has no warm
+    /// start against it (the sleeper is a wall), yet still comes to rest on it and falls asleep within 3 s, near where
+    /// it was set down.
+    #[test]
+    fn a_stack_dropped_on_a_sleeper_settles_and_sleeps() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mid = w.block_centre(over);
+        let flat = DVec3::new(0.3, 0.3, 0.06);
+        // on a deck 5 x 5 x 1 asleep on the floor
+        let mut bodies = Bodies::default();
+        let deck = bodies.spawn(IVec3::new(5, 5, 1), vec![BLOCKS.id("stone"); 25], mid + up * 0.02, turn, false);
+        run(&mut bodies, &w, 2.0);
+        assert!(bodies.get(deck).unwrap().asleep, "the deck asleep");
+        let top = bodies.get(deck).unwrap().pos + up * 0.5;
+        let s = loose(&mut bodies, BLOCKS.id("stone"), flat, 2.0, top + up * 0.031, turn, DVec3::ZERO);
+        // and on a stack asleep on the floor, beside it
+        let side = mid + turn * DVec3::new(3.5, 0.0, 0.0) - up * 0.47;
+        let under = loose(&mut bodies, BLOCKS.id("stone"), DVec3::splat(0.2), 3.0, side + up * 0.1, turn, DVec3::ZERO);
+        run(&mut bodies, &w, 2.0);
+        assert!(bodies.get(under).unwrap().asleep, "the stack under asleep");
+        let t = loose(&mut bodies, BLOCKS.id("stone"), flat, 2.0, side + up * 0.131, turn, DVec3::ZERO);
+        for _ in 0..(3.0 / DT) as usize {
+            bodies.step(&w);
+            assert!(bodies.get(deck).unwrap().asleep && bodies.get(under).unwrap().asleep, "the sleepers kept asleep");
+        }
+        for (id, over_p, what) in [(s, top, "on the deck"), (t, side, "on the stack")] {
+            let b = bodies.get(id).unwrap();
+            let off = b.pos - over_p;
+            let drift = (off - up * off.dot(up)).length();
+            assert!(b.asleep, "{what}: asleep after 3 s (v {}, w {})", b.v.length(), b.w.length());
+            assert!(off.dot(up) > 0.0 && drift < 0.15, "{what}: on it, near where it fell: {} up, {drift} aside", off.dot(up));
+        }
+    }
+
+    /// A stack whose middle lies in the lower half of a one-layer deck (sunk in it as the deck moved) comes out on the
+    /// deck's top, not through its bottom.
+    #[test]
+    fn a_stack_sunk_low_in_a_deck_comes_out_on_top() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let mut bodies = Bodies::default();
+        let deck = bodies.spawn(IVec3::new(5, 5, 1), vec![BLOCKS.id("stone"); 25], w.block_centre(over) + up * 3.0, turn, false);
+        bodies.list[0].asleep = true;
+        let at = bodies.get(deck).unwrap().pos;
+        let s = loose(&mut bodies, BLOCKS.id("stone"), DVec3::new(0.3, 0.3, 0.06), 2.0, at - up * 0.2 + turn * DVec3::new(0.7, 0.4, 0.0), turn, DVec3::ZERO);
+        run(&mut bodies, &w, 2.0);
+        let hgt = (bodies.get(s).unwrap().pos - at).dot(up);
+        assert!(hgt > 0.5, "on the deck's top, not under it: {hgt} m over its middle");
     }
 }
