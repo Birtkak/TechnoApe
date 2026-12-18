@@ -68,6 +68,8 @@ const PIPE_HEAT_BIT: u32 = 1 << 23;
 const WORKS_BIT: u32 = 1 << 22;
 /// `next`'s bit that says the balloons in flight ([draft]) follow the works.
 const BALLOONS_BIT: u32 = 1 << 21;
+/// `next`'s bit that says the pole lines strung by hand ([draft]) follow the balloons.
+const SPANS_BIT: u32 = 1 << 20;
 
 /// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
 /// heat; `Save<[u8; 2]>` is a 25, `Save<[u8; 2], ()>` a 24, `Save<[u8; 1], ()>` a 23, `Save<(), ()>` a 22 (`()` is no
@@ -187,6 +189,10 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// `BALLOONS_BIT`; written only when one flies. A save without it leaves their bodies lying as cloth.
     #[serde(skip)]
     pub balloons: Vec<(u32, engine::balloon::Flight, bool)>,
+    /// The pole lines strung by hand ([draft], the power poles): each span's two poles, after the balloons, flagged by `SPANS_BIT`;
+    /// written only when there is one. A save without it has none.
+    #[serde(skip)]
+    pub spans: Vec<(Block, Block)>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -209,7 +215,7 @@ impl From<Save21> for Save {
     /// Terra and Luna, as a 21 or older names them.
     fn from(s: Save21) -> Save {
         let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], pieces: [0; 4], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new(), pipes: Vec::new(), steam: Default::default(), charge: Vec::new(), cable_heat: Vec::new(), pipe_heat: Vec::new(), works: Works::default(), balloons: Vec::new() }
+        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], pieces: [0; 4], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new(), pipes: Vec::new(), steam: Default::default(), charge: Vec::new(), cable_heat: Vec::new(), pipe_heat: Vec::new(), works: Works::default(), balloons: Vec::new(), spans: Vec::new() }
     }
 }
 
@@ -481,8 +487,8 @@ impl Save21 {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans }
     }
 }
 
@@ -491,7 +497,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
         let steam = self.steam != Default::default();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -534,7 +540,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             // (and the contacts' warm starts and deep pairs, so loaded bodies go on as the running ones do)
             let more = (self.rigid.loose(), self.rigid.wet(), self.rigid.contacts());
             let mut bodies = self.rigid.clone();
-            assert!(bodies.next < BALLOONS_BIT, "rigid body ids reached 2^21: they would collide with the save's tail flags in `next`");
+            assert!(bodies.next < SPANS_BIT, "rigid body ids reached 2^20: they would collide with the save's tail flags in `next`");
             let flag = !more.0.is_empty() || !more.1.is_empty() || !more.2 .0.is_empty() || !more.2 .1.is_empty();
             if flag {
                 bodies.next |= LOOSE_BIT;
@@ -569,6 +575,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if !self.balloons.is_empty() {
                 bodies.next |= BALLOONS_BIT;
             }
+            if !self.spans.is_empty() {
+                bodies.next |= SPANS_BIT;
+            }
             b.extend(postcard::to_allocvec(&bodies).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -602,6 +611,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             }
             if !self.balloons.is_empty() {
                 b.extend(postcard::to_allocvec(&self.balloons).expect("the balloons serialise"));
+            }
+            if !self.spans.is_empty() {
+                b.extend(postcard::to_allocvec(&self.spans).expect("the pole lines serialise"));
             }
         }
         if let Some(l) = &self.land {
@@ -859,6 +871,22 @@ impl Save {
                                                                                                                                                 }
                                                                                                                                                 Err(e) => {
                                                                                                                                                     eprintln!("the save's balloons unread, their bodies loaded as cloth: {e}");
+                                                                                                                                                    &[]
+                                                                                                                                                }
+                                                                                                                                            }
+                                                                                                                                        } else {
+                                                                                                                                            land
+                                                                                                                                        };
+                                                                                                                                        // the pole lines strung by hand ([draft]), flagged in `next`
+                                                                                                                                        let land = if s.rigid.next & SPANS_BIT != 0 {
+                                                                                                                                            s.rigid.next &= !SPANS_BIT;
+                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, Block)>>(land) {
+                                                                                                                                                Ok((v, land)) => {
+                                                                                                                                                    s.spans = v;
+                                                                                                                                                    land
+                                                                                                                                                }
+                                                                                                                                                Err(e) => {
+                                                                                                                                                    eprintln!("the save's pole lines unread, loaded with none: {e}");
                                                                                                                                                     &[]
                                                                                                                                                 }
                                                                                                                                             }

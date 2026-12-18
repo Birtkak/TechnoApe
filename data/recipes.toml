@@ -2268,6 +2268,13 @@ grid = ["IWI", "SWS", "SSS"]
 key = { I = "porcelain insulator", W = "copper wire", S = "steel plate" }
 out = ["transformer", 1]
 
+# The line coil ([draft]): two coils of copper wire wound on a reel of sticks.
+[[recipe]]
+name = "line coil"
+grid = ["WSW"]
+key = { W = "copper wire", S = "stick" }
+out = ["line coil", 1]
+
 [[recipe]]
 name = "wooden power pole"
 grid = ["IWI", " L ", " L "]

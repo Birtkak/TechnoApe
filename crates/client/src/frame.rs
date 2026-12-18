@@ -785,6 +785,8 @@ impl App {
                 // the world's pieces (ADR 0420): every entry at the join, a new one as it is first cut or turned
                 Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.world.cuts.put(id, c)),
                 Recv::Msg(ToClient::Designs(v)) => self.designs = v,
+                // the pole lines strung by hand ([draft]): their pieces worked out once here, drawn every frame
+                Recv::Msg(ToClient::Spans(v)) => self.models.lines = pole_lines(&self.world, &v),
                 Recv::Msg(ToClient::Chest { at, slots }) => {
                     if self.chest.as_ref().is_some_and(|o| o.0 == at) {
                         self.chest = Some((at, slots));
@@ -2043,7 +2045,6 @@ impl App {
         }
         self.models.figures = figures;
         self.models.ropes = self.ropes(&eye);
-        self.models.lines = pole_lines(&self.world);
         self.models.carts = self.carts_shown();
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
         self.models.corpses = lain;
@@ -3708,26 +3709,17 @@ mod many_body_cost {
     }
 }
 
-/// The power poles' lines ([draft]): every span of the poles placed (`engine::power::spans`, as the server joins them), from crossarm to
-/// crossarm `LINE_UP` over their cells, sagging a fortieth of its length at its middle, in eight straight pieces.
-/// shortcut: every pole of the world's models each frame (p^2 spans); kept between frames by the models' count when lines grow long.
-fn pole_lines(w: &engine::world::World) -> Vec<(usize, DVec3, DVec3)> {
-    use engine::power::{self, MACHINES};
-    let mut by_body: std::collections::BTreeMap<u16, Vec<(DVec3, f64, DVec3)>> = Default::default();
-    for (&b, &m) in &w.models {
-        if let Some(r) = MACHINES.of(m).and_then(|r| r.reach) {
-            let up = power::up_of(w, b);
-            by_body.entry(b.body).or_default().push((w.block_centre(b) + up * power::LINE_UP, r, up));
-        }
-    }
-    let mut out = Vec::new();
-    for (body, poles) in by_body {
-        let at: Vec<(DVec3, f64)> = poles.iter().map(|p| (p.0, p.1)).collect();
-        for (i, j, m) in power::spans(&at) {
-            let (a, b, up) = (poles[i].0, poles[j].0, (poles[i].2 + poles[j].2).normalize());
-            let point = |t: f64| a + (b - a) * t - up * (m / 40.0) * 4.0 * t * (1.0 - t);
-            out.extend((0..8).map(|k| (body as usize, point(k as f64 / 8.0), point((k + 1) as f64 / 8.0))));
-        }
+/// The pole lines strung by hand ([draft]): each of `spans` from crossarm to crossarm `LINE_UP` over its poles' cells, sagging a fortieth
+/// of its length at its middle, in eight straight pieces (`Models::lines`).
+fn pole_lines(w: &engine::world::World, spans: &[(Block, Block)]) -> Vec<(usize, DVec3, DVec3)> {
+    use engine::power::{self, LINE_UP};
+    let mut out = Vec::with_capacity(spans.len() * 8);
+    for &(a, b) in spans {
+        let (ua, ub) = (power::up_of(w, a), power::up_of(w, b));
+        let (p, q) = (w.block_centre(a) + ua * LINE_UP, w.block_centre(b) + ub * LINE_UP);
+        let (up, m) = ((ua + ub).normalize(), p.distance(q));
+        let point = |t: f64| p + (q - p) * t - up * (m / 40.0) * 4.0 * t * (1.0 - t);
+        out.extend((0..8).map(|k| (a.body as usize, point(k as f64 / 8.0), point((k + 1) as f64 / 8.0))));
     }
     out
 }

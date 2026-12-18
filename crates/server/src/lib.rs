@@ -456,6 +456,8 @@ struct Client {
     /// what its client was last told. Not saved: a load stands.
     seat: Option<(DVec3, DVec3)>,
     sent_seat: Option<(DVec3, DVec3)>,
+    /// The pole a line is being strung from with the line coil ([draft]). Not saved.
+    strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.

@@ -916,6 +916,15 @@ def porcelain_insulator():
     return m.write("clay", "three glazed porcelain skirts round a neck, a copper stud on top", item=0.4)
 
 
+def line_coil():
+    """The line coil item ([draft]): copper line wound on a wooden reel, two cheeks and the copper between."""
+    m = pc.Model("line coil")
+    for k, z in enumerate([8, 22]):
+        m.box((8, 0, z), (16, 16, 2), wood(("reel", k)), share="reel cheek")
+    m.box((9, 1, 10), (14, 14, 12), lambda face, x, y, w, h: pc.R("native copper", 4.6 + (0.8 if y % 2 else 0)))
+    return m.write("copper", "copper line wound on a wooden reel", item=0.4)
+
+
 def power_line():
     """A metre of the pole line ([draft]): a dark copper wire, stretched along a span's piece by the client."""
     m = Parts("power line", w=128)
@@ -927,7 +936,7 @@ MAKERS = [electric_motor, electric_motor_upright, sorter, steam_turbine, mining_
           crystal_puller, compute_box, chemical_reactor,
           lambda: floodlight(""), lambda: floodlight("lit"), lambda: floodlight("dim"), fridge, electric_oven, switch, lambda: switch(True),
           lambda: circuit_breaker(False), lambda: circuit_breaker(True), electric_heater, lift,
-          lambda: screen(False), lambda: screen(True), transformer, lambda: power_pole(False), lambda: power_pole(True), power_line, porcelain_insulator]
+          lambda: screen(False), lambda: screen(True), transformer, lambda: power_pole(False), lambda: power_pole(True), power_line, porcelain_insulator, line_coil]
 
 
 def check(names):

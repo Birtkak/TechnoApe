@@ -1398,24 +1398,65 @@ fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     assert!(wet > 900, "{wet}");
 }
 
-/// [draft] The transformer and the power poles: a charged flywheel through a transformer onto a wooden pole, 20 m of line to another
-/// pole and a transformer down to a lamp lights it; the multimeter on a pole reads the lamp's 60 W through it and next to no loss. Poles
-/// 25 m apart (past a wooden pole's 24 m reach) carry nothing, nor does a pole touching the cable with no transformer.
+/// [draft] The transformer and the power poles: a charged flywheel through a transformer onto a wooden pole, `gap` m to another pole and
+/// a transformer down to a lamp (`low` the first's place: the transformer, or a cable that cannot join a pole); the lines strung by
+/// client 0 from the first pole to the second when `strung`. The server, the cells (flywheel, low, pole, pole, transformer, lamp) and
+/// what stringing said.
+fn pole_line(gap: i32, low: &'static str, strung: bool) -> (Server, Vec<Link<ToServer, ToClient>>, Vec<Block>, String) {
+    let (mut s, l) = server_with(1);
+    let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "transformer"), (4 + gap, 0, 0, "electric lamp")];
+    let b = machines_at(&mut s, &l[0], &put);
+    let said = if strung { s.string(0, b[2], b[3]) } else { String::new() };
+    wait(&mut s, 3.0);
+    (s, l, b, said)
+}
+
+/// [draft] A pole line carries power only where it is strung by hand (the developer, 2026-12-18): unstrung poles 20 m apart carry
+/// nothing; strung, the lamp lights and the multimeter on a pole reads its 60 W and next to no loss. 25 m (past a wooden pole's 24 m)
+/// is refused, and a pole touching the cable with no transformer carries nothing though strung.
 #[test]
-fn a_pole_line_carries_power_within_its_reach() {
-    let lamp_at = |gap: i32, low: &'static str| {
-        let (mut s, l) = server_with(1);
-        let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "transformer"), (4 + gap, 0, 0, "electric lamp")];
-        let b = machines_at(&mut s, &l[0], &put);
-        wait(&mut s, 3.0);
-        let lit = s.world.block(b[5]) == BLOCKS.id("electric lamp lit");
-        (lit, s.cable_flow(b[2]), s)
-    };
-    let (lit, read, _s) = lamp_at(20, "transformer");
-    assert!(lit, "lit across 20 m of line");
-    let (flow, _, loss, _) = read.expect("a pole reads its line");
+fn a_pole_line_carries_power_where_strung() {
+    let lit = |s: &Server, b: &[Block]| s.world.block(b[5]) == BLOCKS.id("electric lamp lit");
+    let (s, _l, b, _) = pole_line(20, "transformer", false);
+    assert!(!lit(&s, &b), "poles in reach but not strung");
+    let (s, l, b, said) = pole_line(20, "transformer", true);
+    assert!(lit(&s, &b), "lit across 20 m of line: {said}");
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1 && [v[0].0, v[0].1].contains(&b[2]) && [v[0].0, v[0].1].contains(&b[3]))), "the clients told");
+    let (flow, _, loss, _) = s.cable_flow(b[2]).expect("a pole reads its line");
     eprintln!("the pole reads {flow} W, {loss} W lost");
     assert!((flow - 60.0).abs() < 1e-6 && loss < 0.01, "{flow} {loss}");
-    assert!(!lamp_at(25, "transformer").0, "25 m is past a wooden pole's reach");
-    assert!(!lamp_at(20, "copper cable").0, "a pole joins a cable only through a transformer");
+    let (s, _l, b, said) = pole_line(25, "transformer", true);
+    assert!(!lit(&s, &b) && said.starts_with("too far") && s.span_list().is_empty(), "25 m is past a wooden pole's reach: {said}");
+    let (s, _l, b, _) = pole_line(20, "copper cable", true);
+    assert!(!lit(&s, &b), "a pole joins a cable only through a transformer");
+}
+
+/// [draft] A strung span is kept by a save and found again by its load, the lamp across it lit again; a save without the tail has none.
+#[test]
+fn a_strung_span_survives_save_and_load() {
+    let (s, _l, b, _) = pole_line(20, "transformer", true);
+    let save = s.snapshot();
+    assert_eq!(save.spans.len(), 1);
+    let mut back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.span_list(), s.span_list());
+    wait(&mut back, 3.0);
+    assert_eq!(back.world.block(b[5]), BLOCKS.id("electric lamp lit"), "lit again after the load");
+    let mut old = save;
+    old.spans.clear();
+    assert!(Server::from_save(Save::from_bytes(&old.to_bytes()).unwrap(), channel().1).span_list().is_empty());
+}
+
+/// [draft] A pole dug takes its lines down: no span is left, the lamp goes dark, and the line's coil lies where the pole stood.
+#[test]
+fn digging_a_pole_drops_its_lines_coils() {
+    let (mut s, _l, b, _) = pole_line(20, "transformer", true);
+    let coil = ITEMS.named(engine::power::COIL).expect("the line coil");
+    let coils = |s: &Server| s.world.rigid.loose().iter().filter(|l| l.1.stack.item == coil).map(|l| l.1.stack.n).sum::<u16>();
+    assert_eq!(coils(&s), 0);
+    s.world.set_block(b[3], AIR);
+    s.note_power(&[(b[3], AIR)]);
+    assert!(s.span_list().is_empty(), "its line came down");
+    assert_eq!(coils(&s), 1, "its coil dropped");
+    wait(&mut s, 3.0);
+    assert_ne!(s.world.block(b[5]), BLOCKS.id("electric lamp lit"));
 }

@@ -1095,6 +1095,15 @@ mass = 0.5
 look = "clay"
 tip = ["Clay fired at 1250 C in a bloomery or an electric furnace", "Holds a power line off its pole"]
 
+# The line coil ([draft], the power poles; the developer, 2026-12-18): bare copper line on a reel, strung by hand from one pole to
+# another within reach, one coil a span; taken down, it comes back.
+[[item]]
+name = "line coil"
+density = 8960
+mass = 1.5
+look = "copper"
+tip = ["Strings a power line: use it on a pole, then on the next", "Use it on a strung pair, or a pick on a pole, to take it down"]
+
 # Steel (ADR 0399): iron melted in a blown blast furnace, its carbon the coke's (ADR 0475).
 [[item]]
 name = "steel ingot"

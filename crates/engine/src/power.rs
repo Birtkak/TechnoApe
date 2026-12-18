@@ -57,31 +57,29 @@ pub fn joins(a: Kind, b: Kind) -> bool {
     !matches!((tier(a), tier(b)), (Tier::Low, Tier::High) | (Tier::High, Tier::Low))
 }
 
-/// The spans of a pole line ([draft]): `poles` (each one's place, m, in one frame, and its reach) by index pairs and their metres.
-/// Each pole spans to its nearest pole within both their reaches and to the nearest on its far side (more than a right angle from
-/// the first); a span is either's. A pole beyond reach of every other spans to none; poles nearer than 1.5 m join by touch, not by span.
-/// shortcut: every pole against every other (p^2) and no look at what lies between them; a grid of buckets when lines grow long.
-pub fn spans(poles: &[(DVec3, f64)]) -> Vec<(usize, usize, f64)> {
-    let mut out: Vec<(usize, usize, f64)> = Vec::new();
-    for (i, &(p, r)) in poles.iter().enumerate() {
-        let near = |away: Option<DVec3>| {
-            poles
-                .iter()
-                .enumerate()
-                .filter(|&(j, &(q, s))| j != i && (1.5..=r.min(s)).contains(&p.distance(q)) && away.is_none_or(|a| (q - p).dot(a) < 0.0))
-                .min_by(|a, b| p.distance(a.1 .0).total_cmp(&p.distance(b.1 .0)))
-                .map(|(j, _)| j)
-        };
-        let Some(first) = near(None) else { continue };
-        for j in [Some(first), near(Some(poles[first].0 - p))].into_iter().flatten() {
-            let span = (i.min(j), i.max(j), p.distance(poles[j].0));
-            if !out.iter().any(|s| (s.0, s.1) == (span.0, span.1)) {
-                out.push(span);
-            }
-        }
+/// The item a pole line is strung with ([draft], the developer, 2026-12-18): used on one pole and then on another within reach, one
+/// coil a span; used again on a strung pair (or the pick on a pole) it takes the line down and gives the coil back.
+pub const COIL: &str = "line coil";
+
+/// Whether block `m` is a power pole ([draft]): a high wire with a reach.
+pub fn is_pole(m: u16) -> bool {
+    MACHINES.of(m).is_some_and(|r| r.reach.is_some())
+}
+
+/// Whether poles of reaches `ra` and `rb`, `d` m apart (between their cells' centres), may be strung ([draft]): any two cells apart, out
+/// to the shorter reach.
+pub fn spannable(d: f64, ra: f64, rb: f64) -> bool {
+    d > 0.5 && d <= ra.min(rb)
+}
+
+/// Each cell's spans ([draft]), by index into the cells: the other pole and the metres.
+fn spans_by(n: usize, spans: &[(usize, usize, f64)]) -> Vec<Vec<(usize, f64)>> {
+    let mut by = vec![Vec::new(); n];
+    for &(a, b, m) in spans {
+        by[a].push((b, m));
+        by[b].push((a, m));
     }
-    out.sort_by_key(|s| (s.0, s.1));
-    out
+    by
 }
 
 /// The one voltage of every network (ADR 0438, research E3's taste default), never shown: a run's current is its watts over it.
@@ -167,7 +165,7 @@ pub struct Machine {
     pub does: Option<Does>,
     /// A wire of bare copper, no coat ([draft], Electric step 2): wet, it leaks to ground (`LEAK_W`, `SHORT_W`).
     pub bare: bool,
-    /// A pole's reach, m ([draft]): how far it spans its line (`spans`).
+    /// A pole's reach, m ([draft]): how far a line may be strung from it (`spannable`).
     pub reach: Option<f64>,
 }
 
@@ -447,6 +445,7 @@ pub fn networks(cells: &[Block]) -> Vec<Vec<usize>> {
 /// pole line's `spans` (`spans`, by index into `cells`) joining.
 pub fn networks_of(cells: &[Block], kinds: &[Kind], spans: &[(usize, usize, f64)]) -> Vec<Vec<usize>> {
     let near = touching(cells, kinds);
+    let by = spans_by(cells.len(), spans);
     let mut seen = vec![false; cells.len()];
     let mut out = Vec::new();
     for k in 0..cells.len() {
@@ -456,8 +455,7 @@ pub fn networks_of(cells: &[Block], kinds: &[Kind], spans: &[(usize, usize, f64)
         seen[k] = true;
         let (mut net, mut todo) = (vec![k], vec![k]);
         while let Some(i) = todo.pop() {
-            let spanned = spans.iter().filter_map(|s| if s.0 == i { Some(s.1) } else if s.1 == i { Some(s.0) } else { None });
-            for j in near[i].iter().copied().chain(spanned) {
+            for j in near[i].iter().copied().chain(by[i].iter().map(|s| s.0)) {
                 if !seen[j] {
                     seen[j] = true;
                     net.push(j);
@@ -556,7 +554,8 @@ impl Graph {
             Kind::Wire { ohm, carries, .. } => Some((ohm, carries)),
             _ => None,
         };
-        let spanned = |i: usize| spans.iter().any(|s| s.0 == i || s.1 == i);
+        let by = spans_by(n, spans);
+        let spanned = |i: usize| !by[i].is_empty();
         let run = |i: usize| wire(i).is_some() && near[i].len() == 2 && !taps.get(i).copied().unwrap_or(false) && !spanned(i);
         // the nodes: touching machines one, each cable cell that is not in a run its own
         let mut node = vec![usize::MAX; n];
@@ -1301,9 +1300,8 @@ mod tests {
         let mut high = vec![(0, "solar panel"), (1, "transformer")];
         high.extend((0..=10).map(|k| (2 + 20 * k, "wooden power pole")));
         high.extend([(203, "transformer"), (204, "electric lamp")]);
-        let poles: Vec<(DVec3, f64)> = high.iter().filter(|a| a.1 == "wooden power pole").map(|a| (DVec3::new(a.0 as f64, 0.0, 0.0), 24.0)).collect();
-        let spans: Vec<(usize, usize, f64)> = spans(&poles).into_iter().map(|(i, j, m)| (i + 2, j + 2, m)).collect();
-        assert_eq!(spans.len(), 10, "{spans:?}");
+        // strung pole to pole
+        let spans: Vec<(usize, usize, f64)> = (2..12).map(|i| (i, i + 1, 20.0)).collect();
         let line = loss_over(&high, &spans, 10_000.0);
         eprintln!("200 m: thin cable 3 kW {thin:.1} W lost, thick cable 10 kW {cable:.1} W, 11 kV line 10 kW {line:.2} W");
         assert!((cable - 467.0).abs() < 5.0 && (thin - 448.0).abs() < 5.0, "{cable} {thin}");
@@ -1321,23 +1319,48 @@ mod tests {
         assert_eq!(nets(["electric lamp", "copper cable", "thick cable"]), 1);
     }
 
-    /// [draft] A pole spans to its nearest pole in reach and the nearest on its far side: a line of poles 20 m apart is a chain, a branch
-    /// joins at its nearest; a pole past its reach (24 m for a wooden one) of every other is spanned to none, and a span is held to the
-    /// shorter reach of its two.
+    /// [draft] A span is strung out to the shorter reach of its two poles (24 m for a wooden one, 48 for a steel one), and at any
+    /// distance from touching (side by side or across a corner) up to it; never a pole to itself.
     #[test]
     fn a_pole_spans_only_within_its_reach() {
-        let at = |x: f64, y: f64, r: f64| (DVec3::new(x, y, 0.0), r);
-        let line = [at(0.0, 0.0, 24.0), at(20.0, 0.0, 24.0), at(40.0, 0.0, 24.0), at(60.0, 0.0, 24.0)];
-        assert_eq!(spans(&line), vec![(0, 1, 20.0), (1, 2, 20.0), (2, 3, 20.0)]);
-        let branch = [at(0.0, 0.0, 24.0), at(20.0, 0.0, 24.0), at(40.0, 0.0, 24.0), at(20.0, 15.0, 24.0)];
-        assert_eq!(spans(&branch).iter().map(|s| (s.0, s.1)).collect::<Vec<_>>(), vec![(0, 1), (1, 2), (1, 3)]);
-        // 25 m: past a wooden pole's 24, within a steel one's 48 but held to the shorter of the two
-        assert!(spans(&[at(0.0, 0.0, 24.0), at(25.0, 0.0, 24.0)]).is_empty(), "beyond reach");
-        assert!(spans(&[at(0.0, 0.0, 48.0), at(25.0, 0.0, 24.0)]).is_empty(), "beyond the shorter reach");
-        assert_eq!(spans(&[at(0.0, 0.0, 48.0), at(45.0, 0.0, 48.0)]), vec![(0, 1, 45.0)]);
+        assert!(spannable(20.0, 24.0, 24.0) && spannable(24.0, 24.0, 24.0) && !spannable(25.0, 24.0, 24.0), "a wooden pole's 24 m");
+        assert!(!spannable(25.0, 48.0, 24.0) && spannable(45.0, 48.0, 48.0), "the shorter reach of the two");
+        assert!(spannable(1.0, 24.0, 24.0) && spannable(2f64.sqrt(), 24.0, 24.0) && !spannable(0.0, 24.0, 24.0), "side by side, across a corner");
         let m = &*MACHINES;
         assert_eq!((m.of(id("wooden power pole")).and_then(|p| p.reach), m.of(id("steel power pole")).and_then(|p| p.reach)), (Some(24.0), Some(48.0)));
+        assert!(is_pole(id("steel power pole")) && !is_pole(id("transformer")) && !is_pole(id("copper cable")));
         assert!(matches!(m.of(id("transformer")).map(|p| p.kind), Some(Kind::Wire { tier: Tier::Steps, .. })));
+    }
+
+    /// [draft] Two rows of poles side by side, each strung along itself, are two networks: touching poles join (a pole beside a pole),
+    /// but rows a few metres apart join only where a span is strung across.
+    #[test]
+    fn pole_rows_side_by_side_join_only_where_strung() {
+        let cells: Vec<Block> = (0..6).map(|k| Block { body: 1, face: 0, pos: IVec3::new(10 * (k % 3), 3 * (k / 3), 0) }).collect();
+        let kinds = vec![MACHINES.of(id("wooden power pole")).unwrap().kind; 6];
+        let rows = [(0, 1, 10.0), (1, 2, 10.0), (3, 4, 10.0), (4, 5, 10.0)];
+        assert_eq!(networks_of(&cells, &kinds, &rows).len(), 2);
+        let across = [&rows[..], &[(2, 5, 3.0)]].concat();
+        assert_eq!(networks_of(&cells, &kinds, &across).len(), 1);
+    }
+
+    /// [draft] The cost of a long pole line (docs/perf-debt.md): 2,000 poles strung in a chain and a lamp beside every tenth, the network
+    /// found and its graph set up once per edit, by each cell's own span list. Printed.
+    #[test]
+    fn a_line_of_2000_poles_costs_what_perf_debt_says() {
+        let mut at: Vec<(i32, i32, &str)> = (0..2000).map(|x| (x * 20, 0, "wooden power pole")).collect();
+        at.extend((0..200).map(|k| (k * 200, 1, "transformer")));
+        let cells: Vec<Block> = at.iter().map(|&(x, y, _)| Block { body: 1, face: 0, pos: IVec3::new(x, y, 0) }).collect();
+        let kinds: Vec<Kind> = at.iter().map(|a| MACHINES.of(id(a.2)).unwrap().kind).collect();
+        let spans: Vec<(usize, usize, f64)> = (0..1999).map(|i| (i, i + 1, 20.0)).collect();
+        let t = std::time::Instant::now();
+        let nets = networks_of(&cells, &kinds, &spans);
+        let found = t.elapsed().as_secs_f64() * 1e6;
+        let t = std::time::Instant::now();
+        let g = Graph::tapped(&cells, &kinds, &[], &spans);
+        let built = t.elapsed().as_secs_f64() * 1e6;
+        eprintln!("2,000 poles, 1,999 spans, 200 transformers: {found:.0} us found, {built:.0} us the graph ({} nodes, {} edges)", g.nodes, g.edges.len());
+        assert!(nets.len() == 1 && g.edges.len() == 2199 && built < 200_000.0);
     }
 
     /// The cost of a network of about 1,000 cable cells with rings (docs/perf-debt.md): ten lines of 100 m joined by

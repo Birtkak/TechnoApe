@@ -8,7 +8,7 @@
 use super::*;
 use engine::power::{self, At, Kind, Store, MACHINES};
 use engine::recipes::RECIPES;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// A step's longest sub-step, s, and the most sub-steps a step takes (a sleep's step of about 5,760 s: 96 of 60 s).
 const SUB: f64 = 60.0;
@@ -122,11 +122,13 @@ pub(super) struct Power {
     taps: BTreeMap<PileKey, f64>,
     /// How many times a network's graph was built: all of them at once, or one for a newly wet cell (a test's count).
     pub(super) builds: u64,
+    /// The pole lines strung by hand ([draft], the developer, 2026-12-18): each span's two poles, the lesser key first (saved).
+    pub(super) spans: BTreeSet<(PileKey, PileKey)>,
 }
 
 impl Default for Power {
     fn default() -> Power {
-        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0 }
+        Power { machines: BTreeMap::new(), stored: BTreeMap::new(), sun: HashMap::new(), clear: HashMap::new(), asked: BTreeMap::new(), shares: BTreeMap::new(), nets: None, loaded: 0, t: f64::NAN, ledger: power::Ledger::default(), heat: BTreeMap::new(), hot: Vec::new(), turbines: Vec::new(), screens: BTreeMap::new(), metered: HashMap::new(), taps: BTreeMap::new(), builds: 0, spans: BTreeSet::new() }
     }
 }
 
@@ -193,6 +195,16 @@ impl Server {
                 None => {}
             }
         }
+        // a pole dug or built over: its lines come down, their coils dropped where it stood ([draft])
+        for &(b, m) in changed {
+            if self.elec.spans.is_empty() {
+                break;
+            }
+            if !power::is_pole(m) {
+                let n = self.unstring(b);
+                self.give_coils(None, b, n);
+            }
+        }
     }
 
     /// The networks and their graphs, built again when an edit, a load or a body coming in made them stale: a cell
@@ -218,19 +230,25 @@ impl Server {
             cells.push(b);
         }
         let kinds: Vec<Kind> = cells.iter().map(|&b| MACHINES.of(self.world.block(b)).expect("a machine").kind).collect();
-        // the pole line's spans ([draft]): each pole's line where it hangs, on its own body
-        let poles: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|m| m.reach.is_some())).collect();
-        let mut spans = Vec::new();
-        for body in poles.iter().map(|&i| cells[i].body).collect::<std::collections::BTreeSet<_>>() {
-            let on: Vec<usize> = poles.iter().copied().filter(|&i| cells[i].body == body).collect();
-            let at: Vec<(glam::DVec3, f64)> = on.iter().map(|&i| (self.world.block_centre(cells[i]), MACHINES.of(self.world.block(cells[i])).and_then(|m| m.reach).unwrap_or(0.0))).collect();
-            spans.extend(power::spans(&at).into_iter().map(|(a, b, m)| (on[a], on[b], m)));
+        // the pole lines strung ([draft]): by index into the cells, of the metres between their poles' centres
+        let at: HashMap<Block, usize> = cells.iter().enumerate().map(|(i, &b)| (b, i)).collect();
+        let spans: Vec<(usize, usize, f64)> = (self.elec.spans.iter())
+            .filter_map(|&(a, b)| Some((*at.get(&unkey(a))?, *at.get(&unkey(b))?, self.world.block_centre(unkey(a)).distance(self.world.block_centre(unkey(b))))))
+            .collect();
+        let nets = power::networks_of(&cells, &kinds, &spans);
+        // each cell's network and its place in it, then each network's spans, in one pass over them
+        let mut place = vec![(0, 0); cells.len()];
+        for (ni, n) in nets.iter().enumerate() {
+            n.iter().enumerate().for_each(|(li, &i)| place[i] = (ni, li));
         }
-        let nets = power::networks_of(&cells, &kinds, &spans)
+        let mut by_net: Vec<Vec<(usize, usize, f64)>> = vec![Vec::new(); nets.len()];
+        for &(a, b, m) in &spans {
+            by_net[place[a].0].push((place[a].1, place[b].1, m));
+        }
+        let nets = nets
             .into_iter()
-            .map(|n| {
-                let local = |i: usize| n.binary_search(&i).ok();
-                let spans: Vec<(usize, usize, f64)> = spans.iter().filter_map(|&(a, b, m)| Some((local(a)?, local(b)?, m))).collect();
+            .zip(by_net)
+            .map(|(n, spans)| {
                 let cells: Vec<Block> = n.iter().map(|&i| cells[i]).collect();
                 let kinds: Vec<Kind> = n.iter().map(|&i| kinds[i]).collect();
                 let bare: Vec<usize> = (0..cells.len()).filter(|&i| MACHINES.of(self.world.block(cells[i])).is_some_and(|r| r.bare)).collect();
@@ -964,5 +982,110 @@ impl Server {
 
     pub fn power_ledger(&self) -> power::Ledger {
         self.elec.ledger
+    }
+}
+
+impl Server {
+    /// Client i uses block `at` ([draft], the pole lines strung by hand): with the line coil in hand, the first pole used is where a line
+    /// starts and the second within reach is strung to it (a coil a span), or, strung already, the span between them taken down (the coil
+    /// given back); with a pick in hand every line on the pole comes down. Whether `at` was a pole (then nothing else is done with it).
+    pub(super) fn use_pole(&mut self, i: usize, at: Block) -> bool {
+        if !power::is_pole(self.world.block(at)) {
+            return false;
+        }
+        let c = &self.clients[i];
+        if c.vitals.dead.is_some() || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH {
+            return true;
+        }
+        let held = c.slots.get(c.hand as usize).copied().flatten();
+        if held.is_some_and(|s| ITEMS.named(power::COIL) == Some(s.item)) {
+            let line = match self.clients[i].strung.take() {
+                Some(from) if from != at && power::is_pole(self.world.block(from)) => self.string(i, from, at),
+                Some(from) if from == at => "the line let go".to_string(),
+                _ => {
+                    self.clients[i].strung = Some(at);
+                    "a line from this pole: use the coil on the next".to_string()
+                }
+            };
+            self.clients[i].link.send(ToClient::Chat(line));
+        } else if items::tool(held).is_some_and(|t| t.kind.as_deref() == Some("pick")) {
+            let n = self.unstring(at);
+            self.give_coils(Some(i), at, n);
+        }
+        true
+    }
+
+    /// Strings poles `a` and `b` for client i ([draft]), or takes the line between them down: what it says.
+    pub(super) fn string(&mut self, i: usize, a: Block, b: Block) -> String {
+        let pair = (key(a).min(key(b)), key(a).max(key(b)));
+        if self.elec.spans.remove(&pair) {
+            self.give_coils(Some(i), b, 1);
+            self.spans_changed();
+            return "the line taken down".into();
+        }
+        let reach = |p: Block| MACHINES.of(self.world.block(p)).and_then(|m| m.reach).unwrap_or(0.0);
+        let d = self.world.block_centre(a).distance(self.world.block_centre(b));
+        if a.body != b.body || !power::spannable(d, reach(a), reach(b)) {
+            return format!("too far: {d:.0} m, and these poles reach {:.0} m", reach(a).min(reach(b)));
+        }
+        let c = &mut self.clients[i];
+        if !c.creative {
+            let k = c.hand as usize;
+            c.slots[k] = c.slots[k].and_then(|s| (s.n > 1).then(|| Stack { n: s.n - 1, ..s }));
+            // (the items' ledger: a coil gone into the line, back when it comes down)
+            *self.item_made.entry(ITEMS.named(power::COIL).unwrap_or(0)).or_default() -= 1;
+        }
+        self.elec.spans.insert(pair);
+        self.spans_changed();
+        format!("strung: {d:.0} m of line")
+    }
+
+    /// Takes every line on pole `at` down ([draft]): how many there were.
+    pub(super) fn unstring(&mut self, at: Block) -> u16 {
+        let k = key(at);
+        let n = self.elec.spans.len();
+        self.elec.spans.retain(|s| s.0 != k && s.1 != k);
+        let gone = (n - self.elec.spans.len()) as u16;
+        if gone > 0 {
+            self.spans_changed();
+        }
+        gone
+    }
+
+    /// `n` line coils back ([draft]): into client i's slots, what does not fit (or all, with no client) laid at `at`.
+    fn give_coils(&mut self, i: Option<usize>, at: Block, n: u16) {
+        let Some(coil) = ITEMS.named(power::COIL).filter(|_| n > 0) else { return };
+        let mut left = n;
+        if let Some(c) = i.map(|i| &mut self.clients[i]).filter(|c| !c.creative) {
+            let len = c.slots.len();
+            left = items::add(&mut c.slots, 0..len, Stack::new(coil, n));
+        } else if i.is_some() {
+            // (creative counts nothing)
+            return;
+        }
+        *self.item_made.entry(coil).or_default() += n as i64;
+        if left > 0 {
+            self.lay(at, vec![Stack::new(coil, left)], (0, 0));
+        }
+    }
+
+    /// The lines changed ([draft]): the networks built again, every client told.
+    fn spans_changed(&mut self) {
+        self.elec.nets = None;
+        let v = self.span_list();
+        for c in &self.clients {
+            c.link.send(ToClient::Spans(v.clone()));
+        }
+    }
+
+    /// Every pole line strung ([draft]): each span's two poles.
+    pub(super) fn span_list(&self) -> Vec<(Block, Block)> {
+        self.elec.spans.iter().map(|&(a, b)| (unkey(a), unkey(b))).collect()
+    }
+
+    /// A save's pole lines ([draft]): each kept whose two cells are poles now.
+    pub(super) fn restore_spans(&mut self, spans: &[(Block, Block)]) {
+        self.elec.spans = spans.iter().filter(|(a, b)| power::is_pole(self.world.block(*a)) && power::is_pole(self.world.block(*b))).map(|&(a, b)| (key(a).min(key(b)), key(a).max(key(b)))).collect();
+        self.elec.nets = None;
     }
 }

@@ -368,8 +368,8 @@ carries = 100000.0
 steps = true
 
 # The power poles ([draft]): `high`, the line on them runs at 11 kV, so its loss is (240 / 11000)^2 of the same copper's at 240 V; a pole
-# joins by touch only a transformer or another pole. `reach`: it spans to the poles within that many metres (engine::power::spans, its
-# nearest and the nearest on its far side). 25 and 50 mm2 of bare copper line on porcelain (no leak: insulated by the insulators), about
+# joins by touch only a transformer or another pole. `reach`: a line coil strings it by hand to a pole within that many metres (the shorter reach of the two;
+# engine::power::spannable). 25 and 50 mm2 of bare copper line on porcelain (no leak: insulated by the insulators), about
 # 140 and 230 A, 1.5 and 2.5 MW at 11 kV.
 [[machine]]
 block = "wooden power pole"
