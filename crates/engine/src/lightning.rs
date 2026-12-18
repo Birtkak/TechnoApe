@@ -41,6 +41,10 @@ pub const REACH: i32 = 32;
 pub const ROD_K: f64 = 4.0;
 /// Conductor cells walked from a rod looking for the ground (`grounded`).
 pub const GROUND_MAX: usize = 512;
+/// `target`'s first look at the ground: every `STRIDE`th column, and blocks of `STRIDE` x `STRIDE` columns after.
+const STRIDE: i32 = 4;
+/// The most the ground between two samples `STRIDE` apart is taken to rise over the higher, m.
+const SPLINE: f64 = 4.0;
 
 /// The chance a column with `rain` mm an hour strikes in a slot.
 pub fn chance(rain: f32) -> f64 {
@@ -108,13 +112,14 @@ fn earth(w: &World, b: Block) -> bool {
 /// Whether the rod at `top` is grounded: a path of conductors from it (beside each other on its face) reaches a cell
 /// over the ground or beside it, within `GROUND_MAX` cells.
 pub fn grounded(w: &World, top: Block) -> bool {
-    let mut seen = vec![top];
+    let mut todo = vec![top];
+    let mut seen = std::collections::HashSet::from([top]);
     let mut k = 0;
-    while k < seen.len() && seen.len() <= GROUND_MAX {
-        let c = seen[k];
+    while k < todo.len() && todo.len() <= GROUND_MAX {
+        let c = todo[k];
         k += 1;
         for n in crate::fire::beside(w, c) {
-            if seen.contains(&n) {
+            if !seen.insert(n) {
                 continue;
             }
             // (only down and sideways: the ground is never over a conductor's top)
@@ -122,7 +127,7 @@ pub fn grounded(w: &World, top: Block) -> bool {
                 return true;
             }
             if conducts(w.block(n)) {
-                seen.push(n);
+                todo.push(n);
             }
         }
     }
@@ -150,11 +155,13 @@ pub enum Hit {
     Cell(Block),
     /// A player, by its index among those given.
     Player(usize),
+    /// The water's surface: the cell its top lies in. Nothing under it is struck (no fulgurite on a seabed).
+    Water(Block),
 }
 
 /// What the strike whose leader comes down to cell `land` (the first air over the ground there) meets: a grounded rod
 /// whose reach covers it, else by the rolling sphere the highest top within `REACH` m across, of the ground, the plants,
-/// what was built and the `players` (their feet, world points on land's body).
+/// what was built, the water's surface and the `players` (their feet, world points on land's body).
 pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
     let body = &w.bodies[land.body as usize];
     let (n, face) = (body.n, land.face);
@@ -169,17 +176,52 @@ pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
     let (i0, j0) = (land.pos.x, land.pos.y);
     let (lo, hi) = (IVec3::new((i0 - REACH).max(0), (j0 - REACH).max(0), (land.pos.z - 64).max(0)), IVec3::new((i0 + REACH).min(n - 1), (j0 + REACH).min(n - 1), land.pos.z + 128));
     let mut cands: Vec<(f64, Hit)> = Vec::new();
-    // the ground and the plants, column by column
-    for j in lo.y..=hi.y {
-        for i in lo.x..=hi.x {
-            let ground = body.first_air(body.col_height(face, i, j)) - 1;
-            let z = body.col_plants(face, i, j).iter().map(|p| p.0).max().unwrap_or(ground).max(ground);
-            let b = Block { body: land.body, face, pos: IVec3::new(i, j, z) };
+    // the ground and the plants: the ground sampled every `STRIDE`th column first, then blocks of columns whole (`col_tops`)
+    // in the order of the most they could score, until none could beat the best found. shortcut: the ground between
+    // samples is taken as at most `SPLINE` m over the highest round it (the bake's 8 m spline); a cliff steeper than that
+    // may hide a top, and a top dug away since may hide the next one; sample every column if strikes miss what stands out
+    let (nx, ny) = ((hi.x - lo.x) / STRIDE + 1, (hi.y - lo.y) / STRIDE + 1);
+    let at = |a: i32, b: i32| ((lo.x + a * STRIDE).min(hi.x), (lo.y + b * STRIDE).min(hi.y));
+    let corner: Vec<f64> = (0..=ny).flat_map(|b| (0..=nx).map(move |a| (a, b))).map(|(a, b)| at(a, b)).map(|(i, j)| body.col_height(face, i, j)).collect();
+    let crown = (crate::biomes::REACH + STRIDE - 1) / STRIDE + 1;
+    let mut blocks: Vec<(f64, IVec3, IVec3)> = Vec::new();
+    for b in 0..ny {
+        for a in 0..nx {
+            let mut top = f64::MIN;
+            for bb in (b - crown).max(0)..=(b + 1 + crown).min(ny) {
+                for aa in (a - crown).max(0)..=(a + 1 + crown).min(nx) {
+                    top = top.max(corner[(aa + bb * (nx + 1)) as usize]);
+                }
+            }
+            let ((x0, y0), x1, y1) = (at(a, b), (lo.x + a * STRIDE + STRIDE - 1).min(hi.x), (lo.y + b * STRIDE + STRIDE - 1).min(hi.y));
+            let top = top + (crate::biomes::TALLEST + 2) as f64 + SPLINE;
+            let p = body.centre + body.dir(face as usize, (x0 + x1 + 1) as f64 / 2.0, (y0 + y1 + 1) as f64 / 2.0) * top;
+            let d = (across(p) - STRIDE as f64).max(0.0);
+            if d <= REACH as f64 {
+                blocks.push((top - d * d / (2.0 * SPHERE), IVec3::new(x0, y0, 0), IVec3::new(x1, y1, 0)));
+            }
+        }
+    }
+    blocks.sort_by(|a, b| b.0.total_cmp(&a.0));
+    let mut best = f64::MIN;
+    for (most, b0, b1) in blocks {
+        if most < best {
+            break;
+        }
+        let wide = (b1.x - b0.x + 1) as usize;
+        for (k, &z) in body.col_tops(face, b0.x, b0.y, b1.x, b1.y).iter().enumerate() {
+            let b = Block { body: land.body, face, pos: IVec3::new(b0.x + (k % wide) as i32, b0.y + (k / wide) as i32, z) };
             let p = top_of(w, b);
             if across(p) <= REACH as f64 {
+                best = best.max(score(p));
                 cands.push((score(p), Hit::Cell(b)));
             }
         }
+    }
+    // the water over the leader's own point: its surface stands for every column of the same water, all further off
+    let surface = |p: DVec3| w.water_surface(p).map(|r| w.block_at(body.centre + (p - body.centre).normalize() * (r - 0.25)));
+    if let Some(s) = surface(mid) {
+        cands.push((score(top_of(w, s)), Hit::Water(s)));
     }
     // what was built: every edit in the reach's chunks
     let (clo, chi) = (lo.div_euclid(IVec3::splat(CS)), hi.div_euclid(IVec3::splat(CS)));
@@ -200,7 +242,7 @@ pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
                     if m == rod() {
                         // (a mast of rods: its top one)
                         if w.block(Block { pos: pos + IVec3::Z, ..b }) != rod() {
-                            rods.push(b);
+                            rods.push((across(p), b));
                         }
                         continue;
                     }
@@ -209,19 +251,14 @@ pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
             }
         }
     }
-    // a grounded rod takes what comes down within its reach, the nearest first; one not grounded stands out as any top
-    let mut near: Option<(f64, Block)> = None;
-    for &top in &rods {
-        let p = top_of(w, top);
-        let g = grounded(w, top);
-        let d = across(p);
-        if g && d <= (ROD_K * rod_height(w, top)).min(REACH as f64) && near.is_none_or(|x| d < x.0) {
-            near = Some((d, top));
+    // a grounded rod takes what comes down within its reach, the nearest first: only a rod whose reach covers the point
+    // has its ground walked; any other stands out as a top, walked only if it is struck
+    rods.sort_by(|a, b| a.0.total_cmp(&b.0));
+    for &(d, top) in &rods {
+        if d <= (ROD_K * rod_height(w, top)).min(REACH as f64) && grounded(w, top) {
+            return Some(Hit::Rod { top, grounded: true });
         }
-        cands.push((score(p), Hit::Rod { top, grounded: g }));
-    }
-    if let Some((_, top)) = near {
-        return Some(Hit::Rod { top, grounded: true });
+        cands.push((score(top_of(w, top)), Hit::Rod { top, grounded: false }));
     }
     for (k, &feet) in players.iter().enumerate() {
         let head = feet + (feet - body.centre).normalize() * crate::phys::HEIGHT;
@@ -229,11 +266,16 @@ pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
             cands.push((score(head), Hit::Player(k)));
         }
     }
-    // the highest first; a top dug away since (an edit of air over generation) is passed over
+    // the highest first; a top dug away since (an edit of air over generation) is passed over; a top under water is the
+    // water's surface over it (higher still, so it wins as surely)
     cands.sort_by(|a, b| b.0.total_cmp(&a.0));
     cands.into_iter().map(|c| c.1).find(|h| match h {
         Hit::Cell(b) => BLOCKS.solid(w.block(*b)),
         _ => true,
+    }).map(|h| match h {
+        Hit::Cell(b) => surface(top_of(w, b) - (top_of(w, b) - body.centre).normalize() * 0.05).map_or(h, Hit::Water),
+        Hit::Rod { top, .. } => Hit::Rod { top, grounded: grounded(w, top) },
+        h => h,
     })
 }
 
@@ -289,6 +331,48 @@ mod tests {
         let b = &w.bodies[0];
         let land = w.air_over_ground(0, b.spawn);
         (w, land)
+    }
+    /// The slow reference of `target` on unbuilt, dry ground: every column's top in reach scored, the best score.
+    fn every_column(w: &World, land: Block) -> f64 {
+        let body = &w.bodies[0];
+        let mid = w.block_centre(land);
+        let up = (mid - body.centre).normalize();
+        let mut best = f64::MIN;
+        for j in land.pos.y - REACH..=land.pos.y + REACH {
+            for i in land.pos.x - REACH..=land.pos.x + REACH {
+                let z = body.col_tops(land.face, i, j, i, j)[0];
+                let p = top_of(w, Block { pos: IVec3::new(i, j, z), ..land });
+                let v = p - mid;
+                let d = (v - up * v.dot(up)).length();
+                if d <= REACH as f64 {
+                    best = best.max((p - body.centre).length() - d * d / (2.0 * SPHERE));
+                }
+            }
+        }
+        best
+    }
+    /// `target`'s score of a cell it struck.
+    fn scored(w: &World, land: Block, hit: Option<Hit>) -> f64 {
+        let Some(Hit::Cell(b)) = hit else { panic!("{hit:?}") };
+        let (body, mid, p) = (&w.bodies[0], w.block_centre(land), top_of(w, b));
+        let up = (mid - body.centre).normalize();
+        let v = p - mid;
+        (p - body.centre).length() - (v - up * v.dot(up)).length_squared() / (2.0 * SPHERE)
+    }
+
+    /// The search by blocks of columns finds what a look at every column finds, here on the noise world's hills.
+    #[test]
+    fn the_pruned_search_meets_every_columns_best() {
+        let (w, _) = plain();
+        let b = &w.bodies[0];
+        for k in 0..12 {
+            let d = (b.spawn + DVec3::new(0.01 * k as f64, 0.007 * k as f64, -0.004 * k as f64)).normalize();
+            let land = w.air_over_ground(0, d);
+            if w.water_surface(w.block_centre(land)).is_some() {
+                continue;
+            }
+            assert!((scored(&w, land, target(&w, land, &[])) - every_column(&w, land)).abs() < 1e-9, "{land:?}");
+        }
     }
     fn at(b: Block, di: i32, dj: i32, dz: i32) -> Block {
         Block { pos: b.pos + IVec3::new(di, dj, dz), ..b }
@@ -354,5 +438,43 @@ mod tests {
             w3.set_block(Block { pos: IVec3::new(side.pos.x, side.pos.y, z), ..side }, BLOCKS.id("copper cable"));
         }
         assert!(grounded(&w3, top), "a cable down to the soil");
+    }
+
+    /// What a strike's `target` costs on the 8 km planet as baked (seed 1), 20 strikes on land: on tiles never cached,
+    /// then the same again (cargo test -p engine --profile play --lib strike_cost -- --ignored --nocapture; needs the
+    /// bake of seed 1, planet 12288, in saves/bakes).
+    #[test]
+    #[ignore]
+    fn strike_cost() {
+        std::env::set_current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")).unwrap();
+        let w = World::baked(12288, crate::bodies::moon_columns(12288), 1);
+        let b = &w.bodies[0];
+        let sea = b.sea.map_or(0.0, |s| b.layer_r(s));
+        let lands: Vec<Block> = (0..4000)
+            .map(|k| {
+                let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
+                let t = k as f64 * 2.4;
+                DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+            })
+            .filter(|d| b.height(*d) > sea + 2.0)
+            .take(20)
+            .map(|d| w.air_over_ground(0, d))
+            .collect();
+        for pass in ["cold", "warm"] {
+            let mut ms: Vec<f64> = lands
+                .iter()
+                .map(|&l| {
+                    let t = std::time::Instant::now();
+                    let hit = target(&w, l, &[]);
+                    let ms = t.elapsed().as_secs_f64() * 1e3;
+                    if matches!(hit, Some(Hit::Cell(_))) {
+                        assert!((scored(&w, l, hit) - every_column(&w, l)).abs() < 1e-9, "{l:?}: the best of every column");
+                    }
+                    ms
+                })
+                .collect();
+            ms.sort_by(f64::total_cmp);
+            eprintln!("{pass}: a strike's target {:.2} ms median, {:.2} ms worst", ms[ms.len() / 2], ms[ms.len() - 1]);
+        }
     }
 }

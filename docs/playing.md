@@ -149,7 +149,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   2.5 minutes in `/weather rain`'s 4 mm, every 40 s at 8 mm, every 13 s in `/weather storm`), the server strikes the tallest
   thing near where each comes down: a tree, a tower, a pole, a player on a hilltop (rolling sphere: within 32 m, its height
   less d^2/90). What burns is set alight (the rain may put it out), sand fuses to glass, the breakers of a power network
-  within 2.5 m trip, and a player is hurt 14 of 20 (armour helps; creative players and spectators are never struck). A
+  within 2.5 m trip, and a player is hurt 14 of 20 (armour helps; creative players and spectators are never struck). On
+  water it meets the surface (a swimmer within 4 m is hurt; nothing under it). A fast time warp (over 100) strikes only
+  a share of the storm. A
   bolt runs down from the clouds, the land flashes, and the thunder comes a second later for every 343 m. A `lightning
   rod` (3 copper ingots make 2; stack them into a mast) takes every strike within 4 times its height (32 m at most)
   into the ground when it is grounded: rods, metal blocks or wires lead from it down or sideways to unedited ground that
