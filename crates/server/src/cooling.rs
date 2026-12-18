@@ -18,6 +18,9 @@ use glam::IVec3;
 const ROOM_S: u64 = 5;
 const ROOM_MAX: usize = 4096;
 const ROOM_REACH: i32 = 16;
+/// The share of a casing's air a machine cooled by its loop gives the air: its walls are water-cooled panels, not a finned shell, so with no
+/// loop it heats to near its cut-out (ADR 0514 amended).
+const LOOP_AIR: f64 = 0.1;
 
 #[derive(Default)]
 pub(super) struct Cooling {
@@ -59,6 +62,12 @@ fn is_pump(m: u16) -> bool {
 
 pub(super) fn is_fab(m: u16) -> bool {
     named(m) == "chip fab"
+}
+
+/// Whether the machine `m` needs a cooling loop: the arc furnace, whose walls and roof are water-cooled panels as a real one's. The
+/// aluminium smelter is air-cooled: water is kept from molten aluminium.
+fn needs_loop(m: u16) -> bool {
+    named(m) == "arc furnace"
 }
 
 fn is_body(m: u16) -> bool {
@@ -333,19 +342,23 @@ impl Server {
         let mut seeds: Vec<Block> = Vec::new();
         for k in keys {
             let b = unkey(k);
-            let Some(power::Kind::Use { watts, .. }) = MACHINES.of(self.world.block(b)).map(|r| r.kind) else {
+            let m = self.world.block(b);
+            let Some(power::Kind::Use { watts, .. }) = MACHINES.of(m).map(|r| r.kind) else {
                 self.cool.heat.remove(&k);
                 continue;
             };
             let air = self.air_c(b);
             let t = self.cool.heat.get(&k).copied().unwrap_or(air);
             let waste = co::WASTE * watts * self.cool.drawn.get(&k).copied().unwrap_or(0.0);
-            // (a multiblock's casing is all its cells, ADR 0506: each cell a casing's capacity and air, the water on any outer face)
+            // (a multiblock's casing is all its cells, ADR 0506: each cell a casing's capacity and air, the water on any outer face; one
+            // that needs its loop has one cell's capacity and `LOOP_AIR` of its air, the water still on any face)
             let cells = self.casing_cells(b);
-            let n = cells.len() as f64;
+            let looped = needs_loop(m);
+            let n = if looped { 1.0 } else { cells.len() as f64 };
+            let seen = if looped { t - LOOP_AIR * (t - air) } else { air };
             let outer = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).filter(|c| !cells.contains(c));
             let water: Vec<(Block, f64)> = outer.filter_map(|c| Some((c, self.pipes.net.temp(c)? as f64))).collect();
-            let (t, took) = co::casing(t, air, waste / n, &water.iter().map(|w| w.1).collect::<Vec<_>>(), dt);
+            let (t, took) = co::casing(t, seen, waste / n, &water.iter().map(|w| w.1).collect::<Vec<_>>(), dt);
             // (`casing` books the water's J against one cell's capacity; n cells share it)
             let t = t + took.iter().sum::<f64>() * (1.0 - 1.0 / n) / co::C_CASE;
             for ((c, _), j) in water.iter().zip(took) {

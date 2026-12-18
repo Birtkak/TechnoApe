@@ -36,7 +36,7 @@ fn stack(n: &str, k: u16) -> Option<Stack> {
 
 /// An electrolyser at its 10 kW wastes 5 kW into its casing: it gets hot, past 60 C slows and draws less; a pressure tank of water on two
 /// of its faces takes its heat and it comes back to full speed, the water warmer. (The arc furnace was the first subject; since ADR 0506
-/// it is a multiblock whose 18 cells of casing shed its waste in the air.)
+/// a multiblock, it has its own tests below.)
 #[test]
 fn a_hot_electrolyser_slows_and_water_on_its_faces_brings_it_back() {
     let mut s = baked();
@@ -72,6 +72,70 @@ fn a_hot_electrolyser_slows_and_water_on_its_faces_brings_it_back() {
 
 fn pipes_cold() -> i64 {
     engine::pipes::COLD
+}
+
+/// The multiblock `name` built of its placed pieces (turn 0, its heart at `at(0, 0, 0)`) with `wheels` charged flywheels at y -2 and 2
+/// against its walls, its heart kept fed with `ins` every 30 s for `secs`; the casing's heat and the share drawn every 30 s.
+fn pot_run(s: &mut Server, name: &str, wheels: i32, ins: [(&str, u16); 2], secs: u32) -> Vec<(u32, f64, f64)> {
+    let at = over_land(s);
+    let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
+    let mut v: Vec<(Block, &str)> = p.cells(0).map(|(d, ps)| (at(d.x, d.y, d.z), BLOCKS.get(ps[0].placed(0)).unwrap().name.as_str())).collect();
+    let deep = p.cells(0).map(|c| c.0.x).max().unwrap() + 1;
+    v.extend((0..wheels).map(|k| (at(k % deep, if k / deep % 2 == 0 { -2 } else { 2 }, k / (2 * deep)), "electric flywheel")));
+    put(s, &v);
+    assert_eq!(s.world.block(at(0, 0, 0)), BLOCKS.id(name), "it formed");
+    let k = key(at(0, 0, 0));
+    let mut out = Vec::new();
+    for t in 0..secs / 30 {
+        let f = s.furnaces.entry(k).or_default();
+        (f.slots[IN], f.slots[IN2], f.slots[OUT]) = (stack(ins[0].0, ins[0].1), stack(ins[1].0, ins[1].1), None);
+        wait(s, 30.0);
+        out.push(((t + 1) * 30, s.cool.heat.get(&k).copied().unwrap_or(0.0), s.cool.drawn.get(&k).copied().unwrap_or(0.0)));
+    }
+    for (t, h, d) in &out {
+        println!("{name} {t:>4} s: {h:.0} C, drawing {d:.2}");
+    }
+    out
+}
+
+/// [draft] ADR 0514 amended: the arc furnace's walls are water-cooled panels, so with no cooling loop it heats up fast, past `HOT` in
+/// some two minutes (its silicon wants 95 % of its draw: it stops there), and its draw falls toward nothing near `CUT`.
+#[test]
+fn a_lone_arc_furnace_overheats_and_cuts_out() {
+    let mut s = baked();
+    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 600);
+    let at = |t: u32| r.iter().find(|x| x.0 == t).copied().unwrap();
+    assert!(at(150).1 > co::HOT, "hot in two and a half minutes: {:?}", at(150));
+    assert!(at(600).1 > co::CUT - 10.0 && at(600).2 < 0.2, "near its cut-out, drawing little: {:?}", at(600));
+}
+
+/// The arc furnace with a loop on its roof (a copper pipe over each of its 9 top cells, full of water, and three radiators beside them)
+/// holds under `HOT` and draws all its power.
+#[test]
+fn an_arc_furnace_on_a_cooling_loop_runs_at_full_draw() {
+    let mut s = baked();
+    let at = over_land(&s);
+    let mut v: Vec<(Block, &str)> = (0..3).flat_map(|x| (-1..2).map(move |y| (x, y))).map(|(x, y)| (at(x, y, 2), "copper pipe")).collect();
+    v.extend((0..3).map(|x| (at(x, 2, 2), "radiator")));
+    put(&mut s, &v);
+    s.pipe_net();
+    for (b, _) in &v {
+        let n = s.pipes.net.full(*b).unwrap();
+        s.pipes.net.add(*b, n);
+        s.pipes.net.set_heat(*b, n * 20);
+    }
+    let r = pot_run(&mut s, "arc furnace", 4, [("quartz", 50), ("coke", 32)], 600);
+    println!("the roof's water {} C, the radiators' {} C", s.pipes.net.temp(at(1, 0, 2)).unwrap(), s.pipes.net.temp(at(1, 2, 2)).unwrap());
+    assert!(r.iter().all(|x| x.1 < co::HOT && x.2 > 0.99), "{r:?}");
+}
+
+/// The aluminium smelter stays air-cooled (water is kept from molten aluminium): with no loop its 50 kW of waste over its 24 cells holds
+/// it under `HOT`, at full draw.
+#[test]
+fn a_smelter_runs_with_no_cooling_loop() {
+    let mut s = baked();
+    let r = pot_run(&mut s, "aluminium smelter", 16, [("alumina", 16), ("coke", 16)], 600);
+    assert!(r.iter().all(|x| x.1 < co::HOT && x.2 > 0.99), "{r:?}");
 }
 
 /// A radiator at the end of a line of warm still water cools the line, a bare pipe there far slower; the heat of the line moves into the

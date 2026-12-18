@@ -40,6 +40,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Block patterns: more of them, with coloured parts and sliders, designed on `tools/review/workbench.html` [0039].
 - Q drops one of the stack in hand, Ctrl+Q the stack; food and seeds are never put down by the place button; the
   copper bucket is the one bucket, creative's V bucket tool is gone [draft, the developer 2026-11-29 and 2026-11-30].
+- The arc furnace needs a cooling loop (water-cooled panels); the aluminium smelter is cooled by air [draft, the developer 2026-12-18].
 
 ## Items, slots and piles [0074]
 
@@ -1781,12 +1782,24 @@ Steps 4 and 7 of the Electric age (`progression.md`), the developer's picks.
   rule of its own in the network build, left until it matters in play. Items go in and out at the interface's window.
 - **Their casing** (the cooling loop's waste heat, `server::cooling`): a formed multiblock's casing is all its cells, each a casing's heat
   capacity and air, and water on any outer face of any cell cools it. So the smelter's 50 kW of waste over 24 cells holds some 35 C over
-  the air and runs without water, and the arc furnace's 10 kW over 18 never slows; the cooling test's hot machine is now the electrolyser.
-  A taste call open: whether the big pots should want the cooling loop instead (a smaller share of their cells as casing).
+  the air and runs without water; the cooling test's hot machine is now the electrolyser. The arc furnace wants its loop (below).
 Alternatives rejected: a welded steel pipe (a third pipe kind and model, no source past 23 bar yet); a cryolite item (no fluorine source in
 the ground; the bath is taken as part of the built pot); a precision gearbox (another model; the steel shaft shows the gain).
 Open: chutes into a multiblock's other cells; whether turbines built with bearings should lose less; a steel boiler's burst point read
 from its walls twice a tick (`docs/perf-debt.md`).
+
+### The arc furnace needs a cooling loop, the smelter is cooled by air [draft, 2026-12-18]
+The developer's call, settling 0514's open question: a formed arc furnace has water-cooled wall and roof panels, as a real electric arc
+furnace has; the aluminium smelter is air-cooled with no loop, as a real pot is (water is kept away from molten aluminium, its shell is
+cooled by air). In `server::cooling` a machine that needs its loop (`needs_loop`, by name: the arc furnace) has one cell's casing capacity
+(not its 18) and `LOOP_AIR` (a tenth) of a casing's air, while the water on any outer face of any of its cells still cools it. So alone,
+its 10 kW of waste takes it past `HOT` in about 2 minutes (its silicon, wanting 95 % of its draw, stops there), to half its draw at 4 and a
+tenth at 10, settling just under `CUT`; with a copper pipe of water over its 9 roof cells to three radiators it holds at 24 C at full draw.
+Water poured in the world on its faces counts for nothing: only the pipes' water on a face cools a casing (0513). The smelter is unchanged.
+Alternatives rejected: a share of every multiblock's cells as casing (the smelter would want a loop too); a latched thermal trip (a new
+rule; the casing's speed already falls to nothing at `CUT`).
+Open: the arc furnace reaches `HOT` in some 2 minutes because the casing's capacity (`cooling::C_CASE`) sets it; faster wants a smaller
+capacity for a loop's panels, kept off while the casing's explicit step must stay stable with water on all 42 faces.
 
 ### The steel boiler drinks by pipe and boils by its fire [0430, 2026-12-09]
 The first three lines of part 4 of `docs/plans/power.md`.
