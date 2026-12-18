@@ -429,11 +429,12 @@ impl Server {
                     }
                     // a machine with works draws only while it has one to do; an engine of a shaft (the electric motor) while its line has work
                     // (and a mining drill, while it has rock ahead, [draft])
-                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) || crate::drills::mine_way(m).is_some() => {
+                    // (and an electric pump while it has water and somewhere to put it, [draft]: `boilers`)
+                    Kind::Use { watts, .. } if RECIPES.furnace(m).is_some() || motor(m) || crate::drills::mine_way(m).is_some() || crate::boilers::electric_pump(m) => {
                         self.elec.shares.remove(&key(b));
                         // (a shaft machine its shaft already turns at its full rate draws nothing by wire too: the review of ADR 0484)
                         // (a vacuum pump draws too while a machine beside it wants its vacuum, [draft]: `cooling`)
-                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b);
+                        let wants = RECIPES.furnace(m).is_some_and(|d| self.furnaces.get(&key(b)).is_some_and(|f| f.wants(d, &RECIPES).is_some())) || self.mine_next(b).is_some() || self.pump_serves(b) || crate::boilers::electric_pump(m) && self.pumps_now(b);
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
                             let watts = watts * self.drawn_share(b, m);

@@ -18,6 +18,14 @@ const BLAST_HURTS: f64 = 24.0;
 const PUMP_S: f64 = 30.0;
 const LIFT: i32 = 8;
 const DEPTH: i32 = 24;
+/// The electric pump's rate, times the shaft pump's at its full share of power ([draft] electric pump).
+const ELECTRIC: f64 = 4.0;
+
+/// Whether `m` is the electric pump, a turn of it (not its intake).
+pub(super) fn electric_pump(m: u16) -> bool {
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("electric pump"));
+    BLOCKS.get(m).is_some_and(|d| d.upright() == *ID)
+}
 
 #[derive(Default)]
 pub(super) struct Boilers {
@@ -266,7 +274,7 @@ impl Server {
         })
     }
 
-    /// Once a second each pump lifts what its shaft's speed gives out of the water in its own column or one beside it, at its height or up to
+    /// Once a second each pump (and each electric pump, at its share of power by wire times `ELECTRIC`) lifts what its shaft's speed gives out of the water in its own column or one beside it, at its height or up to
     /// `LIFT` blocks under it, through whatever is between, into the bucket of the boiler beside it (the empty one it gave back, if it ran dry),
     /// or with none thirsty there, into a pipe on any of its faces while that pipe's head is under `pipes::PUMP_HEAD` over the pump (ADR 0418).
     /// shortcut: sea water will do.
@@ -278,7 +286,9 @@ impl Server {
         let is_pump = |m: u16| BLOCKS.get(m).is_some_and(|d| d.upright() == pump);
         let mut pumping = BTreeSet::new();
         self.pipe_net();
-        for b in self.shafts.cells().map(unkey).filter(|b| self.world.loaded(b.body as usize) && self.world.edit(*b).is_some_and(is_pump)).collect::<Vec<_>>() {
+        let shafted = self.shafts.cells().map(unkey).filter(|b| self.world.edit(*b).is_some_and(is_pump));
+        let wired = self.elec.machines.keys().map(|k| unkey(*k)).filter(|b| self.world.edit(*b).is_some_and(electric_pump));
+        for b in shafted.chain(wired).filter(|b| self.world.loaded(b.body as usize)).collect::<Vec<_>>() {
             let beside = self.thirsty(b, &[IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y]);
             let pipe = if beside.is_none() { self.pipe_to_fill(b) } else { None };
             if beside.is_none() && pipe.is_none() {
@@ -286,11 +296,12 @@ impl Server {
             }
             let room = beside.or(pipe).map_or(0, |x| x.1);
             let Some(wet) = self.pump_water(b) else { continue };
+            let drive = if electric_pump(self.world.block(b)) { self.elec.share(key(b)) as f64 * ELECTRIC } else { self.shafts.drive(key(b)) as f64 };
             let World { bodies, edits, water, sky, time, .. } = &mut self.world;
             let g = engine::world::Solid::at(bodies, edits, sky, *time);
             pumping.insert(key(b));
             let deep = (LIFT as f64 / (b.pos.z - wet.pos.z) as f64).min(1.0);
-            let dose = (U as f64 / PUMP_S * self.shafts.drive(key(b)) as f64 * deep) as i64;
+            let dose = (U as f64 / PUMP_S * drive * deep) as i64;
             // (a pump that stands leaves the water asleep)
             let took = if dose > 0 { water.scoop(&g, World::col(wet), wet.pos.z, dose.min(room)) } else { 0 };
             match (beside, pipe) {

@@ -1606,7 +1606,7 @@ sat on, 0.125 for the bedroll (the developer: "2 block long and less chunky"). T
 - Open: a cut piece in hand and as an icon shows as the plain cut block, not its shape and material; the material cut
   away could come back as dust; a piece that holds water out (and light) by its shape.
 
-### The pump is an offshore pump: two cells, its intake following the water down [draft, 2026-12-18]
+### The pump is an offshore pump: two cells, its intake following the water down; the electric pump [draft, 2026-12-18]
 The developer's call (2026-12-18): the pump is placed on the shore, two blocks long, its pump part over the water, and it must not
 run dry when the lake it draws from drains a layer.
 - **Two cells, as a bed** (0287's pair, `above`/`below` with 0419's `turns`): the `pump` (383, its base and the shaft's load, turned
@@ -1623,6 +1623,12 @@ run dry when the lake it draws from drains a layer.
   beside it up to 8 under it, through whatever is between.
 - The intake's model (`pump intake`, a draft of `tools/paint_machines.py`): a riveted casing arm out of the pump and a copper hose a
   metre down to a strainer, below its cell (a model may leave its block).
+- **The electric pump** (the developer, 2026-12-18; 1547, twins 1548 to 1550, its own `electric pump intake` 1551, twins 1552 to 1554,
+  drawn as the pump's intake: a row is `below` one row only): the same pair and the same water (`pump_water`), driven by wire, not a
+  shaft. A `use` of data/power.toml, 700 W (four times the shaft pump's 150 W through a motor of about 85 %), drawn only while it had
+  water and somewhere to put it at its last look (`pumps_now`); it lifts at its share of power times 4 (`ELECTRIC`): a bucket in 7.5 s
+  to 8 blocks, the same fall past that. Made from 2 steel plates, an electric motor, 3 copper pipes and a bucket; its model the pump's
+  with a riveted motor box and a cable gland, no shaft ends. Faster, not deeper: one depth rule for both keeps a lake's reach one number.
 Replaces: 0402's pump that draws from its own column or one beside it, up to 8 blocks under it (to "No longer holds").
 
 ### The pressure tank is a block that holds a block of water on the pipes [0421, 2026-12-09]

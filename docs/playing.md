@@ -342,6 +342,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   draws from the water under the intake and follows it down as the lake drains, up to 24 blocks, at its full rate down to 8 and
   slower deeper (8 over the depth: a third at 24). Beside a portable boiler it keeps the boiler's bucket full; the boiler needs that first
   bucket from you. A one-cell pump from an older save still draws from its own column or one beside it, up to 8 under it.
+- The `electric pump` (2 steel plates, an electric motor, 3 copper pipes, a bucket; [draft] electric pump): the same offshore pump run
+  by wire instead of a shaft, 700 W from a network on its base's faces, four times the shaft pump's water at its full share. It draws
+  only while it has water under its intake and a boiler or pipe to fill; with no power it stands. `/give electric pump 1`.
+  Check: `cargo test -p server pump`.
   Beside a steel boiler it fills only a pipe on it, which carries the water to an intake (ADR 0430).
   `/give boiler casing 26`, `/give boiler intake 2`, `/give shaft outlet 1`, `/give generator 1`. Check: `cargo test -p engine boiler`, `cargo test -p server boiler`, `cargo test -p server pump`.
 - The `copper pipe` is a block (3 from 3 copper plates; ADR 0418): pipes joined face to face carry counted water. A pump with no

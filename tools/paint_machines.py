@@ -1188,10 +1188,11 @@ def shaft_outlet():
     return files
 
 
-def pump():
+def pump(electric=False):
     """A pump (the developer's picture, 2026-12-16; ADR 0476): on a dark bed a copper body in bronze trim with two vents on top, and before
-    it a grey head open in front, the shaft's wheel turning in it. A dark port on the sides where pipes join."""
-    m = Parts("pump", w=256, turn=[0, -90, 0])
+    it a grey head open in front, the shaft's wheel turning in it. A dark port on the sides where pipes join. The electric pump ([draft]):
+    the same with a riveted motor box on the head's lid and a cable gland, and no shaft's ends."""
+    m = Parts("electric pump" if electric else "pump", w=256, turn=[0, -90, 0])
     copper = {"D": "pipe copper dark", "S": "pipe copper shade", "M": "pipe copper", "L": "pipe copper lit", "H": "pipe copper light"}
     noise = lambda key, face, i, j: pc.rnd("pump", key, face, i, j)
 
@@ -1259,11 +1260,17 @@ def pump():
         m.box((3, 5, post), (4, 14, 4), grey("post", 0.4), share="pump post")
     for z in (0, 26):
         m.box((9, 9, z), (14, 14, 6), port, share="pump port")
+    if electric:
+        m.box((1.5, 27, 6), (12, 8, 20), hatch)
+        m.box((5, 30, 25.5), (5, 3, 3), metal("pump gland", ramp="bronze"))
     m.part("shaft", [4, 4, 4])
     # (inside the head; where a shaft joins in front, its end comes out in a bronze collar)
     axle(m, "pump shaft", 3, 28)
     for a in (0, 45, 90, 135):
         m.box((5, 14, 8), (4, 4, 16), metal("pump wheel", ramp="bronze"), (a, 0, 0), share="pump wheel")
+    if electric:
+        more = working(about("x", "shaft"), more='sound = "pump.chug"\n').replace("its shaft does", "it has work and power by wire")
+        return m.write("copper", "the pump with a riveted motor box on its head's lid and a cable gland", more=more)
     for part, x in (("link-z", 0), ("link+z", 28)):
         m.part(part, [4, 4, 4], "shaft")
         coupling(m, 0 if x == 0 else 31, "pump coupling")
@@ -2171,7 +2178,7 @@ def vacuum_pump():
 
 
 if __name__ == "__main__":
-    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + pump_intake() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + prospecting_drill() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + refined_cable() + bare_wire() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
+    files = water_wheel() + wooden_shaft() + crusher() + portable_boiler() + gearbox() + sawmill() + trip_hammer() + wire_drawer() + chute() + bellows() + blast_furnace() + steel_boiler() + steel_boiler_interface() + safety_valve() + boiler_valve() + boiler_wall() + boiler_intake() + generator() + shaft_outlet() + pump() + pump(electric=True) + pump_intake() + flywheel() + clutch(True) + clutch(False) + upright_shaft() + step_gear() + conveyor() + prospecting_drill() + rail() + rail_curve() + rail_slope() + driven_rail() + minecart() + ore_cart() + copper_cable() + thick_cable() + refined_cable() + bare_wire() + bus_bar() + pressure_tank() + copper_pipe() + clear_pipe() + lagged_pipe() + electric_lamp(False) + electric_lamp(True) + electric_lamp(True, dim=True) + dynamo() + vacuum_pump()
     drafts = DATA / "drafts.txt"
     have = drafts.read_text(encoding="utf-8").splitlines()
     drafts.write_text("\n".join(have + [f for f in files if f not in have]) + "\n", encoding="utf-8")

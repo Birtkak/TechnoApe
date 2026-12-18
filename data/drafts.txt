@@ -1260,3 +1260,5 @@ data/models/chip fab body.toml
 data/models/chip fab body.png
 data/models/pump intake.toml
 data/models/pump intake.png
+data/models/electric pump.toml
+data/models/electric pump.png

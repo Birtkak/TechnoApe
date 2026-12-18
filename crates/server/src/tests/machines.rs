@@ -1334,6 +1334,46 @@ fn an_offshore_pump_fills_a_boiler_through_pipes_from_deep() {
     assert!(left(&s) > u * 5 / 8, "{} of {u} in the boiler", left(&s));
 }
 
+/// [draft] electric pump: the offshore pump by wire, on a charged flywheel, lifts from under its intake into a pipe to a boiler; with no
+/// power it stands, and the boiler gets nothing.
+#[test]
+fn an_electric_pump_draws_water_with_power_and_stands_without() {
+    for powered in [true, false] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |di: i32, dj: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 4), ..air };
+        let (base, boiler) = (at(0, 0), at(0, 4));
+        let put = BLOCKS.placeable().find(|d| d.faces == Some(BLOCKS.id("electric pump")) && d.turn == 2).unwrap().id;
+        let (intake, hid) = engine::edit::other_half(&s.world, base, put).unwrap();
+        let mut edits = vec![(base, put), (intake, hid), (boiler, BLOCKS.id("portable boiler"))];
+        if powered {
+            edits.push((at(0, -1), BLOCKS.id("electric flywheel")));
+        }
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        s.note_power(&edits);
+        s.note_shafts(&edits);
+        if powered {
+            s.restore_charges(&[(at(0, -1), 9.0e6)]);
+        }
+        lay_pipes(&mut s, |k| at(0, k), 3);
+        well(&mut s, intake, 3, 6);
+        let u = engine::liquid::U;
+        let mut f = Furnace::default();
+        f.slots[IN] = Some(Stack { payload: (u / 2) as u64, ..Stack::new(ITEMS.named("water bucket").unwrap(), 1) });
+        s.furnaces.insert(key(boiler), f);
+        let left = |s: &Server| s.furnaces[&key(boiler)].slots[IN].map_or(0, |s| s.payload as i64);
+        wait(&mut s, 30.0);
+        if powered {
+            assert!(left(&s) > u * 3 / 4, "{} of {u} in the boiler", left(&s));
+            assert!(s.elec.share(key(base)) > 0.9, "it draws its power: {}", s.elec.share(key(base)));
+        } else {
+            assert_eq!(left(&s), u / 2, "no power: it stands");
+        }
+    }
+}
+
 /// Copper pipes at `at(1)` to `at(n)`, set and noted.
 fn lay_pipes(s: &mut Server, at: impl Fn(i32) -> Block, n: i32) -> Vec<Block> {
     lay(s, at, n, "copper pipe")
