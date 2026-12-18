@@ -1276,7 +1276,8 @@ impl Bodies {
         // between its centres until it is out of itself
         let mut deep: BTreeMap<(usize, usize), f64> = BTreeMap::new();
         for r in &raw {
-            if let Some(b) = r.b {
+            // (a stack in a build parts by the build's faces: the line to a deck's middle may run along the deck and fling it)
+            if let Some(b) = r.b.filter(|&b| self.list[r.a].loose.is_some() == self.list[b].loose.is_some()) {
                 let d = deep.entry((r.a, b)).or_insert(0.0);
                 *d = d.max(r.depth);
             }
@@ -1385,7 +1386,9 @@ impl Bodies {
                 b.w = w;
             }
         }
-        cs.iter().map(|c| (c.key, (c.n, c.ln, c.lt))).collect()
+        // (none held against a body asleep: its push was for that body as a wall, and given to it once it wakes it flings it)
+        let asleep = |i: usize| self.list[i].asleep;
+        cs.iter().filter(|c| !asleep(c.a) && c.b.is_none_or(|b| !asleep(b))).map(|c| (c.key, (c.n, c.ln, c.lt))).collect()
     }
 
     /// Debris asleep goes back into the grid: each of its blocks into the nearest open cell round its middle, or the
@@ -1742,7 +1745,7 @@ mod tests {
             // between its centres until it is out of itself
             let mut deep: BTreeMap<(usize, usize), f64> = BTreeMap::new();
             for r in &raw {
-                if let Some(b) = r.b {
+                if let Some(b) = r.b.filter(|&b| self.list[r.a].loose.is_some() == self.list[b].loose.is_some()) {
                     let d = deep.entry((r.a, b)).or_insert(0.0);
                     *d = d.max(r.depth);
                 }
@@ -1841,7 +1844,8 @@ mod tests {
                     b.w = w;
                 }
             }
-            self.warm = cs.iter().map(|c| (c.key, (c.n, c.ln, c.lt))).collect();
+            let asleep = |i: usize| self.list[i].asleep;
+            self.warm = cs.iter().filter(|c| !asleep(c.a) && c.b.is_none_or(|b| !asleep(b))).map(|c| (c.key, (c.n, c.ln, c.lt))).collect();
         }
     }
 
