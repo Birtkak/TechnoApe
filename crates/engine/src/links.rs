@@ -60,7 +60,7 @@ pub enum Piece {
 }
 
 impl Piece {
-    /// Its model's name (data/models, tools/paint_wind.py).
+    /// Its model's name (data/models).
     pub fn model(self) -> &'static str {
         match self {
             Piece::Root => "windmill blade root",

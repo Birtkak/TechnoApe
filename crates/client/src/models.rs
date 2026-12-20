@@ -544,7 +544,7 @@ const CORD: usize = 9;
 /// The parts that make a worn piece more than a skin (the developer, 2026-12-17: the painted skins "look cheap"): for wear
 /// `k` (head, chest, legs, feet) of `stuff` (0 fibre, 1 leather, 2 metal in `cloth`), boxes on the look's parts in their own
 /// frame: armour's collar, belt and buckle, breast ridge, shoulder plates, thigh and knee plates, brim, crest and toe caps;
-/// clothes' collars, belts, cuffs, brims, soles and laces. Sized for the ape's parts (`tools/paint_figures.py`).
+/// clothes' collars, belts, cuffs, brims, soles and laces. Sized for the ape's parts.
 fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], add: &mut Vec<(usize, engine::models::Bx, [u8; 3], usize)>) {
     use engine::models::Bx;
     // copper's set the lighter, iron's and steel's with more plates (the developer, 2026-12-17: both weights "look fine")
@@ -807,7 +807,7 @@ fn glow_strength(c: f32) -> f32 {
 const TOOL_HOLD: (f64, f64) = (0.62, 0.48);
 const ITEM_HOLD: (f64, f64) = (0.50, 0.36);
 
-/// The part of a bucket's model that is its water (tools/paint_buckets.py).
+/// The part of a bucket's model that is its water.
 const WATER: &str = "water";
 /// How far a bucket in hand tips its mouth to the eye, degrees: level, the rim hid all but a full one's water.
 const VESSEL_TIP: f32 = 40.0;
@@ -1254,7 +1254,7 @@ pub(crate) fn fill_band(s: engine::items::Stack) -> u64 {
 }
 
 /// The name of the model a stack is drawn as, in a hand, a slot, a pile or loose: its item's, a part-filled
-/// bucket's `<name> 1` to `3` (`fill_band`; tools/paint_buckets.py).
+/// bucket's `<name> 1` to `3` (`fill_band`).
 pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, str> {
     // a BlockCutter's piece is drawn as its own shape, in hand, in a slot and in a pile (bugs/2026-12-09_19-17-13)
     if engine::cut::is(s.item) {
@@ -1262,7 +1262,7 @@ pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, s
     }
     let items = &engine::items::ITEMS;
     // a bucket kind holding any fluid ([draft]) is drawn as its water bucket: its water row's model (the copper one's), else
-    // "<bucket> of water" (tools/paint_buckets.py)
+    // "<bucket> of water"
     // (its slot picture's water is tinted by the fluid, `sprite::draw_tinted`)
     // shortcut: the model in hand and in a pile is not tinted (a model's parts have no tint of their own); give the water part one for a lava bucket's glow
     let n: std::borrow::Cow<'static, str> = match items.held_fluid(s).filter(|_| items.get(s.item).is_some_and(|d| d.melts.is_some())) {

@@ -420,7 +420,7 @@ impl Mover {
 /// Ticks between the `ToClient::Near` a player is sent (10 a second).
 pub const NEAR_EVERY: u64 = 2;
 
-/// A look's model is named `ape <species> <colour>` (data/models, painted by tools/paint_figures.py).
+/// A look's model is named `ape <species> <colour>` (data/models).
 pub const LOOKS: &str = "ape ";
 
 /// The look `name` gets on first joining the universe of `seed` (ADR 0209, ADR 0212), one of `n`: as good as random.
