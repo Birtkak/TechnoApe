@@ -1,5 +1,5 @@
 # A draft bitumen (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (black glossy lumps of tar); made by tools/paint_oil.py.
+# boxes at 32 px a metre (black glossy lumps of tar).
 colours = ["coal"]
 item = 0.4
 

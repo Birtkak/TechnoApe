@@ -1,5 +1,5 @@
 # A draft curtain (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a pleated linen curtain on bronze rings on a rod, across the cell, a red band near its hem); made by tools/paint_building.py.
+# boxes at 32 px a metre (a pleated linen curtain on bronze rings on a rod, across the cell, a red band near its hem).
 colours = ["sand"]
 
 [[part]]

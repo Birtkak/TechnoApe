@@ -1,5 +1,5 @@
 # A draft electric oven (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a squat cream oven with a glass door, a chrome bar, two dials and a lamp, two hot plates on top); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a squat cream oven with a glass door, a chrome bar, two dials and a lamp, two hot plates on top).
 colours = ["copper"]
 
 [[part]]

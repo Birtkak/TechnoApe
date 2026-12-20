@@ -1,5 +1,5 @@
 # A draft chandelier (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron cross of four candles in drip cups, hung from the block above on a chain); made by tools/paint_building.py.
+# boxes at 32 px a metre (an iron cross of four candles in drip cups, hung from the block above on a chain).
 colours = ["hematite"]
 
 [[part]]

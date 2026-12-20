@@ -1,5 +1,5 @@
 # A draft lead-acid battery (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (six black cells with glass windows over their lead plates, red and black posts strapped with lead, on a wooden tray); made by tools/paint_electric.py.
+# boxes at 32 px a metre (six black cells with glass windows over their lead plates, red and black posts strapped with lead, on a wooden tray).
 colours = ["coal"]
 
 [[part]]

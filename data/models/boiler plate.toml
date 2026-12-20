@@ -1,5 +1,5 @@
 # A draft boiler plate (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a steel plate, a row of rivets down each side); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a steel plate, a row of rivets down each side).
 colours = ["iron"]
 item = 0.4
 

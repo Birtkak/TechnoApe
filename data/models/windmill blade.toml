@@ -1,5 +1,5 @@
 # A draft windmill blade (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a slim white blade, narrowing to its tip); made by tools/paint_wind.py.
+# boxes at 32 px a metre (a slim white blade, narrowing to its tip).
 colours = ["tin"]
 
 [[part]]

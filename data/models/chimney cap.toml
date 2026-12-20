@@ -1,5 +1,5 @@
 # A draft chimney cap (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a stone slab on four brick piers over a red brick collar: it smokes while a fire burns under it); made by tools/paint_building.py.
+# boxes at 32 px a metre (a stone slab on four brick piers over a red brick collar: it smokes while a fire burns under it).
 colours = ["stone"]
 
 [[part]]

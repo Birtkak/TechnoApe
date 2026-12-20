@@ -1,5 +1,5 @@
 # A draft catwalk (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron grate to walk on in an angle-iron frame, at the top of its cell); made by tools/paint_building.py.
+# boxes at 32 px a metre (an iron grate to walk on in an angle-iron frame, at the top of its cell).
 colours = ["hematite"]
 
 [[part]]

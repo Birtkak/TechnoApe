@@ -1,5 +1,5 @@
 # A draft pitchblende pebble (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (black rounded lumps with a yellow crust); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (black rounded lumps with a yellow crust).
 colours = ["pitchblende"]
 item = 0.4
 

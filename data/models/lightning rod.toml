@@ -1,5 +1,5 @@
 # A draft lightning rod (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a slim copper rod the cell's height on a collar, sharpened at its top; rods stack into a mast); made by tools/paint_rod.py.
+# boxes at 32 px a metre (a slim copper rod the cell's height on a collar, sharpened at its top; rods stack into a mast).
 colours = ["copper"]
 
 [[part]]

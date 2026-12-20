@@ -1,5 +1,5 @@
 # A draft ripe carrot (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a carrot plant, stage 4 of 4, ripe); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a carrot plant, stage 4 of 4, ripe).
 colours = ["grass"]
 
 [[part]]

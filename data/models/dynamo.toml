@@ -1,5 +1,5 @@
 # A draft dynamo (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (two tall coils under an iron yoke, the armature between their feet); made by tools/paint_machines.py.
+# boxes at 32 px a metre (two tall coils under an iron yoke, the armature between their feet).
 colours = ["copper"]
 
 [[part]]

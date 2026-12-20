@@ -1,5 +1,5 @@
 # A draft hanging sign (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a board hung from the block above on two cords through iron eyes, written on both faces); made by tools/paint_building.py.
+# boxes at 32 px a metre (a board hung from the block above on two cords through iron eyes, written on both faces).
 colours = ["log"]
 
 [[part]]

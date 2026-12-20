@@ -1,5 +1,5 @@
 # A hide backpack: barrel body laced up the middle, a stitched flap with two bronze buckles, side pockets, a bedroll and a handle on top
-# Painted boxes at 32 px a metre from the palette's ramps; made by tools/paint_packs.py.
+# Painted boxes at 32 px a metre from the palette's ramps.
 colours = ["mud"]
 item = 0.72
 

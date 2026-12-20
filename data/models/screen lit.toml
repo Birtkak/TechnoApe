@@ -1,5 +1,5 @@
 # A draft screen lit (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a screen on a steel neck: a riveted casing, a hatch frame round a glass panel, glowing with two traces); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a screen on a steel neck: a riveted casing, a hatch frame round a glass panel, glowing with two traces).
 colours = ["copper"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft refined copper (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a cathode sheet of refined copper, two lifting loops); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a cathode sheet of refined copper, two lifting loops).
 colours = ["copper"]
 item = 0.4
 

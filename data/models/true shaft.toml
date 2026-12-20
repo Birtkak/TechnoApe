@@ -1,5 +1,5 @@
 # A draft true shaft (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a bright steel bar turned true); made by tools/paint_shop.py.
+# boxes at 32 px a metre (a bright steel bar turned true).
 colours = ["steel"]
 item = 0.6
 

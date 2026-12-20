@@ -1,5 +1,5 @@
 # A draft copper knife (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (cast copper, on a stick); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (cast copper, on a stick).
 colours = ["copper"]
 item = 0.5
 

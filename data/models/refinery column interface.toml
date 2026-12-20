@@ -1,5 +1,5 @@
 # A draft refinery column interface (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted steel block, a dark viewport, an ammeter, two lamps and copper bus studs in the frame on its front); made by tools/paint_oil.py.
+# boxes at 32 px a metre (a riveted steel block, a dark viewport, an ammeter, two lamps and copper bus studs in the frame on its front).
 colours = ["hematite"]
 
 [[part]]

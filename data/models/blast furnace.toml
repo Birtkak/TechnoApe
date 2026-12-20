@@ -1,5 +1,5 @@
 # A draft blast furnace (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a brick hearth with glowing arches bound in iron, and a stack over it); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a brick hearth with glowing arches bound in iron, and a stack over it).
 colours = ["clay"]
 
 [[part]]

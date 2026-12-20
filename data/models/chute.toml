@@ -1,5 +1,5 @@
 # A draft chute (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a square pipe of boards, a funnel over it and a spout under it where it is not joined); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a square pipe of boards, a funnel over it and a spout under it where it is not joined).
 colours = ["log"]
 
 [[part]]

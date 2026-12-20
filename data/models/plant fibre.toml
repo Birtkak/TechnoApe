@@ -1,5 +1,5 @@
 # A draft plant fibre (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a bundle of stems, tied in the middle); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a bundle of stems, tied in the middle).
 colours = ["grass"]
 item = 0.5
 

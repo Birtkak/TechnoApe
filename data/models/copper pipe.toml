@@ -1,5 +1,5 @@
 # A draft copper pipe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a chunky copper tube with a flange at each end, a worn plate where it turns); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a chunky copper tube with a flange at each end, a worn plate where it turns).
 colours = ["copper"]
 
 [[part]]

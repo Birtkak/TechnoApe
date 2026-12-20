@@ -1,5 +1,5 @@
 # A draft drill head (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a rotary drill rig: a riveted casing on skids, a bronze gear case and a square steel kelly turning down into the bore); made by tools/paint_air.py.
+# boxes at 32 px a metre (a rotary drill rig: a riveted casing on skids, a bronze gear case and a square steel kelly turning down into the bore).
 colours = ["hematite"]
 
 [[part]]

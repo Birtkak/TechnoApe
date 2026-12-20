@@ -1,5 +1,5 @@
 # A draft arc furnace (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (the interface glowing, and on the roof three graphite electrodes in copper clamps on arms from a mast); made by tools/paint_shop.py.
+# boxes at 32 px a metre (the interface glowing, and on the roof three graphite electrodes in copper clamps on arms from a mast).
 colours = ["copper"]
 
 [[part]]

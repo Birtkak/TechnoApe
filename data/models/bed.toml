@@ -1,5 +1,5 @@
 # A draft bed (Claude's, listed in data/drafts.txt): a block's model, ADR 0287. Painted
-# boxes at 32 px a metre (a low plank bed, a woven fibre mattress, a headboard); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a low plank bed, a woven fibre mattress, a headboard).
 colours = ["log"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft wild carrot (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (feathery leaves, white umbels and the orange root's shoulder); made by tools/paint_crops_flint.py.
+# boxes at 32 px a metre (feathery leaves, white umbels and the orange root's shoulder).
 colours = ["grass"]
 
 [[part]]

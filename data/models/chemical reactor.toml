@@ -1,5 +1,5 @@
 # A draft chemical reactor (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a white enamelled vessel in a copper heater cuff on a riveted base, a bolted bronze lid with an upright stirrer motor); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a white enamelled vessel in a copper heater cuff on a riveted base, a bolted bronze lid with an upright stirrer motor).
 colours = ["copper"]
 
 [[part]]

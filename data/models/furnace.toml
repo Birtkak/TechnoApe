@@ -1,6 +1,6 @@
 # A draft furnace (Claude's, listed in data/drafts.txt): a stone body, a copper door that swings open in
 # `work`, and the point `flame` where its fire sits. Format: docs/design/studio-tools.md "Models".
-# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
 colours = ["stone dark", "stone", "stone light", "copper", "lamp"]
 
 [[part]]

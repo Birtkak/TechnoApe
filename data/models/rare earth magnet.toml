@@ -1,5 +1,5 @@
 # A draft rare earth magnet (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a red horseshoe, its poles bare metal); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a red horseshoe, its poles bare metal).
 colours = ["iron"]
 item = 0.45
 

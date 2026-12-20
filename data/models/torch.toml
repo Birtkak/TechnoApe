@@ -1,6 +1,6 @@
 # A draft torch (Claude's, listed in data/drafts.txt): data/blocks.toml's `torch` (ADR 0117), a stick about 60 cm
 # tall with a charred head bound in cord, standing in the middle of its cell; a wall's leans (crates/client models.rs).
-# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
 colours = ["log"]
 item = 0.6
 

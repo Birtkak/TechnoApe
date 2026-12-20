@@ -1,5 +1,5 @@
 # A draft rare earth oxide (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a mound of pale powder); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a mound of pale powder).
 colours = ["fresh regolith"]
 item = 0.5
 

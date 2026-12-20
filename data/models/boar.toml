@@ -1,6 +1,6 @@
 # A draft boar (Claude's, listed in data/drafts.txt): a quadruped for data/creatures.toml (ADR 0053), facing +z.
 # Its walk is made from its row, not keyed here. Format: docs/design/studio-tools.md "Models".
-# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
 colours = ["dirt dark", "dirt", "dirt light", "stone dark", "stone light"]
 
 [[part]]

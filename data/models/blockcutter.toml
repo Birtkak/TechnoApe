@@ -1,5 +1,5 @@
 # A draft blockcutter (Claude's, listed in data/drafts.txt): a block's model, ADR 0420. Painted
-# boxes at 32 px a metre (a bench of dressed stone, a toothed copper saw through its slotted slab, a walnut fence marked off, a hand wheel, a dust drawer); made by tools/paint_building.py.
+# boxes at 32 px a metre (a bench of dressed stone, a toothed copper saw through its slotted slab, a walnut fence marked off, a hand wheel, a dust drawer).
 colours = ["stone"]
 
 [[part]]

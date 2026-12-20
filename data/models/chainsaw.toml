@@ -1,5 +1,5 @@
 # A draft chainsaw (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a dark body on a riveted motor, a loop handle, a steel bar with its chain, the pack at its back); made by tools/paint_electric_items.py.
+# boxes at 32 px a metre (a dark body on a riveted motor, a loop handle, a steel bar with its chain, the pack at its back).
 colours = ["hematite"]
 item = 0.8
 

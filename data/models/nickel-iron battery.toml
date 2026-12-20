@@ -1,5 +1,5 @@
 # A draft nickel-iron battery (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (eight nickel-plated cans of Edison's cells in a wooden crate, strapped in two rows, bronze terminals at one end); made by tools/paint_sky.py.
+# boxes at 32 px a metre (eight nickel-plated cans of Edison's cells in a wooden crate, strapped in two rows, bronze terminals at one end).
 colours = ["tin"]
 
 [[part]]

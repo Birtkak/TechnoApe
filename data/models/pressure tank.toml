@@ -1,5 +1,5 @@
 # A draft pressure tank (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted copper tank in a bronze frame, a pipe flange on every face); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a riveted copper tank in a bronze frame, a pipe flange on every face).
 colours = ["copper"]
 
 [[part]]

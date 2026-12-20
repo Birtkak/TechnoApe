@@ -1,5 +1,5 @@
 # A draft mining drill (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (an iron frame with a wound motor along it, a gear case and a stepped steel drill head out of its front); made by tools/paint_electric.py.
+# boxes at 32 px a metre (an iron frame with a wound motor along it, a gear case and a stepped steel drill head out of its front).
 colours = ["hematite"]
 
 [[part]]

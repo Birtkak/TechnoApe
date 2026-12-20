@@ -1,5 +1,5 @@
 # A draft bloomery (Claude's, listed in data/drafts.txt): a block's model, ADR 0284. Painted
-# boxes at 32 px a metre (a clay shaft furnace, its throat and arch glowing); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a clay shaft furnace, its throat and arch glowing).
 colours = ["clay"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft switch off (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a copper knife switch on a slate panel on the wall, swung open, its cables up and down the wall); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a copper knife switch on a slate panel on the wall, swung open, its cables up and down the wall).
 colours = ["coal"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft grapple hook (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (four claws round a shank); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (four claws round a shank).
 colours = ["hematite"]
 
 [[part]]

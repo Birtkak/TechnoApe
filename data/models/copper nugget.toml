@@ -1,5 +1,5 @@
 # A draft copper nugget (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (knobbly native copper, malachite green where it weathered, bright where it shows); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (knobbly native copper, malachite green where it weathered, bright where it shows).
 colours = ["copper"]
 item = 0.4
 

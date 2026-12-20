@@ -1,5 +1,5 @@
 # A draft ore washer (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a slatted steel drum over a trough of water, a copper inlet into its end, a wound motor at the far end); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a slatted steel drum over a trough of water, a copper inlet into its end, a wound motor at the far end).
 colours = ["hematite"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft bedroll head (Claude's, listed in data/drafts.txt): a block's model, ADR 2026-12-09 bug reports. Painted
-# boxes at 32 px a metre (a fibre bedroll's head half: a thin woven mat, a rolled pillow); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a fibre bedroll's head half: a thin woven mat, a rolled pillow).
 colours = ["log"]
 
 [[part]]

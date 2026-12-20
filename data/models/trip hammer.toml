@@ -1,5 +1,5 @@
 # A draft trip hammer (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (the oak shaft through it, three iron cams on it, an oak helve with an iron head, an anvil on a stump); made by tools/paint_machines.py.
+# boxes at 32 px a metre (the oak shaft through it, three iron cams on it, an oak helve with an iron head, an anvil on a stump).
 colours = ["log"]
 
 [[part]]

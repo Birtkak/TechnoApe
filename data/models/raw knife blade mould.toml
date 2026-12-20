@@ -1,5 +1,5 @@
 # A draft raw knife blade mould (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a slab of wet clay pressed to a knife blade, not yet fired); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a slab of wet clay pressed to a knife blade, not yet fired).
 colours = ["clay"]
 item = 0.5
 

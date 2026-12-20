@@ -1,5 +1,5 @@
 # A draft gravity rail slope (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (two polished steel rails up a riveted steel trestle); made by tools/paint_gravity.py.
+# boxes at 32 px a metre (two polished steel rails up a riveted steel trestle).
 colours = ["hematite"]
 
 [[part]]

@@ -1,6 +1,6 @@
 # A draft deer (Claude's, listed in data/drafts.txt): a quadruped grazer for data/creatures.toml and
 # data/herds.toml (ADR 0083), facing +z. Its walk is made from its row. Format: docs/design/studio-tools.md "Models".
-# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
 colours = ["dirt dark", "dirt", "dirt light", "autumn rust", "stone dark"]
 
 [[part]]

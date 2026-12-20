@@ -1,5 +1,5 @@
 # A draft rail slope (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (two iron rails up a wooden trestle); made by tools/paint_machines.py.
+# boxes at 32 px a metre (two iron rails up a wooden trestle).
 colours = ["hematite"]
 
 [[part]]

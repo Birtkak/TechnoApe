@@ -1,5 +1,5 @@
 # A draft potato (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a brown tuber, two lumps); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a brown tuber, two lumps).
 colours = ["dirt"]
 item = 0.4
 

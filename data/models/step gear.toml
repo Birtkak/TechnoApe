@@ -1,5 +1,5 @@
 # A draft step gear (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (toothed wheels on two axles and a lay shaft over them, in an iron frame); made by tools/paint_machines.py.
+# boxes at 32 px a metre (toothed wheels on two axles and a lay shaft over them, in an iron frame).
 colours = ["copper"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft palm sapling (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a palm sapling: a thin stem, crossed sprigs of its leaves); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a palm sapling: a thin stem, crossed sprigs of its leaves).
 colours = ["grass"]
 
 [[part]]

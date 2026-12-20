@@ -1,5 +1,5 @@
 # A draft gravity rail (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (two polished steel rails clamped in bronze chairs on steel sleepers); made by tools/paint_gravity.py.
+# boxes at 32 px a metre (two polished steel rails clamped in bronze chairs on steel sleepers).
 colours = ["hematite"]
 
 [[part]]

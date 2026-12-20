@@ -1,5 +1,5 @@
 # A draft charcoal (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (two charred sticks of wood, black and dull); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (two charred sticks of wood, black and dull).
 colours = ["coal"]
 item = 0.4
 

@@ -1,5 +1,5 @@
 # A draft vent fan (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a steel fan in a bolted frame on the wall it was placed facing, its pitched blades turning); made by tools/paint_building.py.
+# boxes at 32 px a metre (a steel fan in a bolted frame on the wall it was placed facing, its pitched blades turning).
 colours = ["hematite"]
 
 [[part]]

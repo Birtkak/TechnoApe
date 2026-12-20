@@ -1,5 +1,5 @@
 # A draft milling machine (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a green column on a riveted base, a table with a plate clamped on it, a toothed cutter turning over it); made by tools/paint_shop.py.
+# boxes at 32 px a metre (a green column on a riveted base, a table with a plate clamped on it, a toothed cutter turning over it).
 colours = ["hematite"]
 
 [[part]]

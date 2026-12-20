@@ -1,5 +1,5 @@
 # A draft lathe (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a green cast bed on riveted legs, a headstock and motor, a steel bar turning in its chuck under the cutter); made by tools/paint_shop.py.
+# boxes at 32 px a metre (a green cast bed on riveted legs, a headstock and motor, a steel bar turning in its chuck under the cutter).
 colours = ["hematite"]
 
 [[part]]

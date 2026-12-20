@@ -1,5 +1,5 @@
 # A draft coal lump (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a blocky black lump with a hard shine); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a blocky black lump with a hard shine).
 colours = ["coal"]
 item = 0.4
 

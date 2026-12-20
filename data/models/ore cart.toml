@@ -1,5 +1,5 @@
 # A draft ore cart (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a deep box of oak boards strapped with iron on four wheels); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a deep box of oak boards strapped with iron on four wheels).
 colours = ["log"]
 item = 0.8
 

@@ -1,5 +1,5 @@
 # A draft multimeter (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (an iron case, a round dial over a scale, two leads); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (an iron case, a round dial over a scale, two leads).
 colours = ["hematite"]
 item = 0.4
 

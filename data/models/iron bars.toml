@@ -1,5 +1,5 @@
 # A draft iron bars (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (iron bars for a window or a cell: an upright, and two rails with two bars to each side joined); made by tools/paint_building.py.
+# boxes at 32 px a metre (iron bars for a window or a cell: an upright, and two rails with two bars to each side joined).
 colours = ["hematite"]
 
 [[part]]

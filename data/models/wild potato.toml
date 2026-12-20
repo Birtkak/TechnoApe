@@ -1,5 +1,5 @@
 # A draft wild potato (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a potato plant in flower, its leaves and blooms round the clump, a tuber showing); made by tools/paint_crops_flint.py.
+# boxes at 32 px a metre (a potato plant in flower, its leaves and blooms round the clump, a tuber showing).
 colours = ["grass"]
 
 [[part]]

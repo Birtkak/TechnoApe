@@ -1,5 +1,5 @@
 # A draft carrot (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (an orange root, its leaves at the top); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (an orange root, its leaves at the top).
 colours = ["dirt"]
 item = 0.4
 

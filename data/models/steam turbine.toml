@@ -1,5 +1,5 @@
 # A draft steam turbine (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted steel block, a ring of bronze nozzles and a six bladed steel rotor in the frame on each face); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a riveted steel block, a ring of bronze nozzles and a six bladed steel rotor in the frame on each face).
 colours = ["hematite"]
 
 [[part]]

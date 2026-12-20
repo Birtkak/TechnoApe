@@ -1,5 +1,5 @@
 # A draft solder (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (grey wire on a wooden spool); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (grey wire on a wooden spool).
 colours = ["cassiterite"]
 item = 0.45
 

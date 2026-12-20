@@ -1,5 +1,5 @@
 # A draft vacuum pump (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (two bronze barrels behind a motor, a tube under a glass bell on top); made by tools/paint_machines.py.
+# boxes at 32 px a metre (two bronze barrels behind a motor, a tube under a glass bell on top).
 colours = ["copper"]
 
 [[part]]

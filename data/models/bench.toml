@@ -1,5 +1,5 @@
 # A draft bench (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a bench of two planks across the cell on footed trestles, a stretcher between them, nailed); made by tools/paint_building.py.
+# boxes at 32 px a metre (a bench of two planks across the cell on footed trestles, a stretcher between them, nailed).
 colours = ["log"]
 
 [[part]]

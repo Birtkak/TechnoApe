@@ -1,5 +1,5 @@
 # A draft wild wheat (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (five stalks with their ears, dry blades between them); made by tools/paint_bush_wheat.py.
+# boxes at 32 px a metre (five stalks with their ears, dry blades between them).
 colours = ["grass"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft fridge (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a tall white enamelled cabinet with chrome handles, a compressor grille and a copper coil low at its back); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a tall white enamelled cabinet with chrome handles, a compressor grille and a copper coil low at its back).
 colours = ["copper"]
 
 [[part]]

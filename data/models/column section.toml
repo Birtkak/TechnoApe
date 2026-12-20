@@ -1,5 +1,5 @@
 # A draft column section (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a round steel column shell a block high, weld bands, a draw-off pipe and a ladder up its back); made by tools/paint_oil.py.
+# boxes at 32 px a metre (a round steel column shell a block high, weld bands, a draw-off pipe and a ladder up its back).
 colours = ["hematite"]
 
 [[part]]

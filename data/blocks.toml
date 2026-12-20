@@ -1483,7 +1483,7 @@ colour = [0.36, 0.62, 0.18]
 pattern = "leaves"
 
 # The workbench (ADR 0140, 0213): two flint and two logs make it; the place button on it opens the inventory with the
-# 3 x 3 crafting grid. Drawn with its own model (data/models/workbench.toml, tools/paint_clutter.py); the planks pattern is its look as an item.
+# 3 x 3 crafting grid. Drawn with its own model (data/models/workbench.toml); the planks pattern is its look as an item.
 
 [[block]]
 id = 218
@@ -1502,7 +1502,7 @@ pattern = "planks"
 
 # The crucible (ADR 0324, was a furnace of its own, ADR 0141): a fired clay pot, the item a raw crucible fired at
 # a fire gives. Put in a campfire's crucible slot it melts the metals and casts them; placed, it stands (no window).
-# Drawn with its own model (data/models/crucible.toml, tools/paint_clutter.py), whose `working` state plays while its fire burns;
+# Drawn with its own model (data/models/crucible.toml), whose `working` state plays while its fire burns;
 # collides as a whole block. Its top heat, its fuels, melts and casts are rows of data/recipes.toml.
 
 [[block]]
@@ -1685,7 +1685,7 @@ size = 1
 amount = 0.18
 
 # Woodwork (ADR 0213): a copper saw cuts a log into four planks at the grid (the saw stays, worn a use); planks
-# make the furniture. Chair, table and door are drawn with their own models (tools/paint_clutter.py) and collide
+# make the furniture. Chair, table and door are drawn with their own models and collide
 # as whole blocks. A wooden door is two blocks tall (ADR 0215): placed, its top half goes over it;
 # the place button swings both into their twins, the open door, which is walked through; the chair is a `seat`
 # (ADR 0216). A door faces the way it is placed (ADR 0419, family 2): its panel at the near edge of its cell.
@@ -1823,7 +1823,7 @@ pattern = "planks"
 # fuel burns with or without work, for warmth (the felt temperature's rays see it while it burns) and light, and it
 # cooks what its 600 C reaches. A bed of leaves beside it is a sleeping place, as beside a torch. Not solid (bug
 # 2026-11-30_19-47-34): it is walked into, not stood on, and a lit one burns the feet in it; it still digs in its time.
-# Drawn with its own model (data/models/campfire.toml, tools/paint_clutter.py), whose `working` state plays while it burns.
+# Drawn with its own model (data/models/campfire.toml), whose `working` state plays while it burns.
 
 [[block]]
 id = 248
@@ -1841,7 +1841,7 @@ pattern = "bricks"
 
 # The wooden chest (lane C, the developer's call): eight planks round an empty middle at a workbench. The place
 # button opens its window, its 18 slots (two rows of nine) over the player's; what it holds is saved with the world
-# and lies where it stood when it is broken. Drawn with its own model (data/models/chest.toml, tools/paint_clutter.py).
+# and lies where it stood when it is broken. Drawn with its own model (data/models/chest.toml).
 
 [[block]]
 id = 249
@@ -1860,7 +1860,7 @@ pattern = "planks"
 
 # The bloomery (ADR 0284): a closed furnace to 1400 C, a shaft of clay on stone at a workbench. The crucible's
 # window; charcoal alone burns hot enough in it, and iron comes out as ingots. Drawn with its own model
-# (data/models/bloomery.toml, tools/paint_clutter.py): a clay shaft on stones, whose `working` state plays while it burns.
+# (data/models/bloomery.toml): a clay shaft on stones, whose `working` state plays while it burns.
 
 [[block]]
 id = 250
@@ -1877,7 +1877,7 @@ pattern = "bricks"
 
 # The bed (the developer, 2026-11-28): planks under a mattress of plant fibre, at a workbench. The place button lies
 # down on it (a `seat`, ADR 0216) and claims it as Home, no fire needed; lying there, `/sleep <hours>` sleeps the
-# world that long once more than half the players say yes (ADR 0287). Its model (tools/paint_clutter.py)
+# world that long once more than half the players say yes (ADR 0287). Its model
 # is a low frame whose mattress top is the seat's height, so the ape rests on it, not sunk in a metre cube.
 
 [[block]]
@@ -3891,7 +3891,7 @@ cools_at = 400.0
 
 # The fibre bedroll (the developer, 2026-12-09): the first place to sleep, six plant fibre bundled at a workbench,
 # before the saw makes planks for a bed. One cell; lain on (the place button) it is Home, as a bed is. Its model
-# (tools/paint_clutter.py) is a thick woven pallet on the ground whose top is the seat's height.
+# is a thick woven pallet on the ground whose top is the seat's height.
 [[block]]
 id = 419
 name = "fibre bedroll"
@@ -4087,7 +4087,7 @@ sound = "grass"
 model = "rubber tree sapling"
 colour = [0.12, 0.34, 0.12]
 # Building and decorating (ADR 0419; the developer, 2026-12-09: "more building fun"): placed things with a model of their
-# own and a use, the models from tools/paint_building.py. Every row is `decor`: the journal has no page for it, nor for
+# own and a use. Every row is `decor`: the journal has no page for it, nor for
 # its recipe. Ids from 600, apart from the other rows': two branches were adding blocks at once.
 # `turns` makes the row's turned twins (`<name> 1` and on, with these ids), placed facing the look; `fence` joins it
 # sideways to its like and to whole blocks, and no animal hops onto it; `swing` names its open and close sounds
@@ -4397,7 +4397,7 @@ pattern = "stone"
 
 # The BlockCutter (ADR 0420): a stone bench with a copper saw. Its window cuts the block put in it into a slab, stairs,
 # a vertical slab or any shape of 16 x 16 x 16 small cubes, and keeps the player's own designs. Drawn with its own
-# model (data/models/blockcutter.toml, tools/paint_clutter.py); collides as a whole block.
+# model (data/models/blockcutter.toml); collides as a whole block.
 [[block]]
 id = 701
 name = "blockcutter"

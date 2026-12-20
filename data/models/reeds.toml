@@ -1,5 +1,5 @@
 # A draft reeds (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (four stalks of reed and two crossed clumps, heads and leaves); made by tools/paint_reeds_model.py.
+# boxes at 32 px a metre (four stalks of reed and two crossed clumps, heads and leaves).
 colours = ["grass"]
 
 [[part]]

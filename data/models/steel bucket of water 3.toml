@@ -1,5 +1,5 @@
 # A draft steel bucket of water 3 (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a steel bucket, 80% full); made by tools/paint_buckets.py.
+# boxes at 32 px a metre (a steel bucket, 80% full).
 colours = ["hematite"]
 item = 0.6
 

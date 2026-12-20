@@ -1,5 +1,5 @@
 # A frame pack: sawn frame and shelf, a hide load cross-lashed, a bedroll, a hanging sack, a hook
-# Painted boxes at 32 px a metre from the palette's ramps; made by tools/paint_packs.py.
+# Painted boxes at 32 px a metre from the palette's ramps.
 colours = ["log"]
 item = 0.9
 

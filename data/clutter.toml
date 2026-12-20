@@ -2,7 +2,7 @@
 # crates/engine/src/clutter.rs). Whether a thing lies on a column, which and how it is turned is a pure function
 # of the seed, the column and the season; only what was taken is saved. Each row's model is
 # data/models/<name>.toml with its painting <name>.png (and alternates <name>.1 to .4), made by
-# tools/paint_clutter.py. A biome lists its clutter in data/biomes.toml as [name, per 100 columns].
+# A biome lists its clutter in data/biomes.toml as [name, per 100 columns].
 # `kind`: "pickup" (taken by looking and clicking; one with no `gives` is only broken, as fallen leaves) or
 # "plant" (ADR 0091: crossed painted planes, data/plants/<name>.png at 32 px a metre and alternates <name>.1 to .4,
 # thinned by the Vegetation setting, swayed by the wind and tinted by the climate; a biome lists them under
@@ -122,7 +122,7 @@ kind = "pickup"
 gives = ["pitchblende pebble", 1]
 on = []
 
-# Small plants (ADR 0091): paintings by tools/paint_textures.py (data/plants), or a model (reeds, flowers).
+# Small plants (ADR 0091): paintings (data/plants), or a model (reeds, flowers).
 [[clutter]]
 name = "short grass"
 kind = "plant"

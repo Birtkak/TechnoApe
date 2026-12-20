@@ -1,5 +1,5 @@
 # A draft oxygen tank (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a steel bottle in green bands); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a steel bottle in green bands).
 colours = ["grass"]
 item = 0.5
 

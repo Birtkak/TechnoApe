@@ -1,5 +1,5 @@
 # A draft arc welder (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted transformer cabinet, a current dial in its hatch, coiled leads, holder and clamp on top); made by tools/paint_shop.py.
+# boxes at 32 px a metre (a riveted transformer cabinet, a current dial in its hatch, coiled leads, holder and clamp on top).
 colours = ["hematite"]
 
 [[part]]

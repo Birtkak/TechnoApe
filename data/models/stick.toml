@@ -1,5 +1,5 @@
 # A draft stick (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (one crooked stick with a fork); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (one crooked stick with a fork).
 colours = ["log"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft water bucket 3 (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a beaten copper bucket, 80% of water); made by tools/paint_buckets.py.
+# boxes at 32 px a metre (a beaten copper bucket, 80% of water).
 colours = ["copper"]
 item = 0.6
 

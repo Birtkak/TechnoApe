@@ -1,6 +1,6 @@
-# A player's look (Claude's, listed in data/drafts.txt), made with its rig by tools/paint_figures.py `look`:
+# A player's look (Claude's, listed in data/drafts.txt):
 # the ape's parts for the `ape` row's walk, facing +z. Format: docs/design/studio-tools.md "Models".
-# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
 colours = ["copper dark", "copper", "dirt dark", "dirt light"]
 
 [[part]]

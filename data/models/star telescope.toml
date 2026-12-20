@@ -1,5 +1,5 @@
 # A draft star telescope (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a brass refractor tipped at the sky in a fork on a wooden tripod, a dew cap and glass at its far end, the eyepiece at its near one); made by tools/paint_sky.py.
+# boxes at 32 px a metre (a brass refractor tipped at the sky in a fork on a wooden tripod, a dew cap and glass at its far end, the eyepiece at its near one).
 colours = ["bronze"]
 
 [[part]]

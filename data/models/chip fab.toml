@@ -1,5 +1,5 @@
 # A draft chip fab (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a chip fab four metres a side: a riveted cabinet of hatches, a clear window over its bright chamber, filters on its roof); made by tools/paint_cooling.py.
+# boxes at 32 px a metre (a chip fab four metres a side: a riveted cabinet of hatches, a clear window over its bright chamber, filters on its roof).
 colours = ["tin"]
 
 [[part]]

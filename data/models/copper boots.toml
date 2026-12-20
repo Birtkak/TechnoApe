@@ -1,5 +1,5 @@
 # A draft copper boots (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (copper boots: riveted plates on leather); made by tools/paint_clothes.py.
+# boxes at 32 px a metre (copper boots: riveted plates on leather).
 colours = ["copper"]
 item = 0.6
 

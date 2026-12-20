@@ -1,5 +1,5 @@
 # A draft banner (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a linen banner, hemmed, a red band and a red fringe, hung from a bar on the wall it was placed facing); made by tools/paint_building.py.
+# boxes at 32 px a metre (a linen banner, hemmed, a red band and a red fringe, hung from a bar on the wall it was placed facing).
 colours = ["sand"]
 
 [[part]]

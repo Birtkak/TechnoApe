@@ -1,5 +1,5 @@
 # A draft water wheel (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (an undershot wheel of oak, two rims, spokes and eight paddles); made by tools/paint_machines.py.
+# boxes at 32 px a metre (an undershot wheel of oak, two rims, spokes and eight paddles).
 colours = ["log"]
 
 [[part]]

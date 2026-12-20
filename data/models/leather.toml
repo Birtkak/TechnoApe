@@ -1,5 +1,5 @@
 # A draft leather (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a folded piece of leather); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a folded piece of leather).
 colours = ["mud"]
 item = 0.5
 

@@ -1,5 +1,5 @@
 # A draft twigs (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a fallen branch and sticks crossing); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a fallen branch and sticks crossing).
 colours = ["log"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft flint (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a broken flint nodule, its rind and glassy face, chips beside it); made by tools/paint_crops_flint.py.
+# boxes at 32 px a metre (a broken flint nodule, its rind and glassy face, chips beside it).
 colours = ["slate"]
 item = 0.7
 

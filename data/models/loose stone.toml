@@ -1,5 +1,5 @@
 # A draft loose stone (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a stone of two fists, tilted); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a stone of two fists, tilted).
 colours = ["stone"]
 
 [[part]]

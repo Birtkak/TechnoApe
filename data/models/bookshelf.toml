@@ -1,5 +1,5 @@
 # A draft bookshelf (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a walnut case, crowned, of three shelves of books with gilt bands, its back to the wall it was placed facing); made by tools/paint_building.py.
+# boxes at 32 px a metre (a walnut case, crowned, of three shelves of books with gilt bands, its back to the wall it was placed facing).
 colours = ["log"]
 
 [[part]]

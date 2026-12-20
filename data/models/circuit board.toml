@@ -1,5 +1,5 @@
 # A draft circuit board (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a green board with copper traces); made by tools/paint_electric_items.py.
+# boxes at 32 px a metre (a green board with copper traces).
 colours = ["board r4"]
 item = 0.5
 

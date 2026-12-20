@@ -1,5 +1,5 @@
 # A draft conveyor (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a leather belt with oak slats over two rollers between copper rails); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a leather belt with oak slats over two rollers between copper rails).
 colours = ["log"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft planter (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plank trough of soil for three plants, capped ends, iron corners); made by tools/paint_building.py.
+# boxes at 32 px a metre (a plank trough of soil for three plants, capped ends, iron corners).
 colours = ["log"]
 
 [[part]]

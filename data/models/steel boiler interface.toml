@@ -1,5 +1,5 @@
 # A draft steel boiler interface (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted steel block, a fire door, a dial, two lamps and a valve in the frame on its front); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a riveted steel block, a fire door, a dial, two lamps and a valve in the frame on its front).
 colours = ["hematite"]
 
 [[part]]

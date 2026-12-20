@@ -1,5 +1,5 @@
 # A draft berry bush (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a crown of leafy lobes, ragged sprigs, red berries standing out); made by tools/paint_bush_wheat.py.
+# boxes at 32 px a metre (a crown of leafy lobes, ragged sprigs, red berries standing out).
 colours = ["grass"]
 
 [[part]]

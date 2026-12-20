@@ -1,5 +1,5 @@
 # A draft wooden shaft (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (an octagonal oak axle with iron collars and a coupling); made by tools/paint_machines.py.
+# boxes at 32 px a metre (an octagonal oak axle with iron collars and a coupling).
 colours = ["log"]
 
 [[part]]

@@ -1,5 +1,5 @@
 # A draft naphtha (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a steel can of naphtha, a band of its colour); made by tools/paint_oil.py.
+# boxes at 32 px a metre (a steel can of naphtha, a band of its colour).
 colours = ["hematite"]
 item = 0.5
 

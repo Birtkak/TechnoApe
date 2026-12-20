@@ -1,5 +1,5 @@
 # A draft compute box (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a dark steel cabinet with a chip on a green board behind its window, four lamps, vents and copper cable ports); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a dark steel cabinet with a chip on a green board behind its window, four lamps, vents and copper cable ports).
 colours = ["copper"]
 
 [[part]]

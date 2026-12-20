@@ -1,5 +1,5 @@
 # A draft cut gear (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a steel gear, eight teeth cut round it); made by tools/paint_shop.py.
+# boxes at 32 px a metre (a steel gear, eight teeth cut round it).
 colours = ["steel"]
 item = 0.4
 

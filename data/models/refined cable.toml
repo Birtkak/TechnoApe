@@ -1,5 +1,5 @@
 # A draft refined cable (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a thick cable in black cloth with a copper stripe, refined copper inside); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a thick cable in black cloth with a copper stripe, refined copper inside).
 colours = ["copper"]
 
 [[part]]

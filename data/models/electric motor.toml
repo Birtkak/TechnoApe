@@ -1,5 +1,5 @@
 # A draft electric motor (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a ribbed motor with copper windings at its drive end, a terminal box with two insulators, the shaft out of one face); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a ribbed motor with copper windings at its drive end, a terminal box with two insulators, the shaft out of one face).
 colours = ["copper"]
 
 [[part]]

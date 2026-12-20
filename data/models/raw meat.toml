@@ -1,5 +1,5 @@
 # A draft raw meat (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a raw cut, fat along its edge, the bone showing); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a raw cut, fat along its edge, the bone showing).
 colours = ["clay"]
 item = 0.4
 

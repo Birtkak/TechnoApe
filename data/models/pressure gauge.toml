@@ -1,5 +1,5 @@
 # A draft pressure gauge (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a round dial, its needle up, on a threaded stem); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a round dial, its needle up, on a threaded stem).
 colours = ["copper"]
 item = 0.4
 

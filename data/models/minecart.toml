@@ -1,5 +1,5 @@
 # A draft minecart (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (an open iron tub with a plank seat on four wheels); made by tools/paint_machines.py.
+# boxes at 32 px a metre (an open iron tub with a plank seat on four wheels).
 colours = ["hematite"]
 item = 0.8
 

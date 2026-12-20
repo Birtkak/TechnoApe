@@ -1,5 +1,5 @@
 # A draft ball bearing (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a ball bearing: two steel races, balls between them); made by tools/paint_shop.py.
+# boxes at 32 px a metre (a ball bearing: two steel races, balls between them).
 colours = ["steel"]
 item = 0.4
 

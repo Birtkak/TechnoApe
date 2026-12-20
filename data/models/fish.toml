@@ -1,6 +1,6 @@
 # A draft fish (Claude's, listed in data/drafts.txt): a chain of head, body and tail for the fish plan of
 # data/creatures.toml, facing +z; the walk's wave runs from the head down. Format: docs/design/studio-tools.md "Models".
-# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
 colours = ["stone light", "stone dark"]
 
 [[part]]

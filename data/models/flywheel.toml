@@ -1,5 +1,5 @@
 # A draft flywheel (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a cast iron flywheel on the shaft between two bearings); made by tools/paint_machines.py.
+# boxes at 32 px a metre (a cast iron flywheel on the shaft between two bearings).
 colours = ["hematite"]
 
 [[part]]

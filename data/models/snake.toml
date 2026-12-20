@@ -1,7 +1,7 @@
 # A draft snake (Claude's, listed in data/drafts.txt): a chain of parts for the snake plan of
 # data/creatures.toml (ADR 0053), facing +z. Each part is the child of the one before it, so the walk's wave
 # runs from the head down. Format: docs/design/studio-tools.md "Models".
-# Painted boxes at 32 px a metre (ADR 0116), made by tools/paint_figures.py; the voxels stay empty.
+# Painted boxes at 32 px a metre (ADR 0116); the voxels stay empty.
 colours = ["grass dark", "grass", "grass light"]
 
 [[part]]

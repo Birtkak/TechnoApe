@@ -1,5 +1,5 @@
 # A draft floodlight (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a round steel lamp drum with fins on an iron yoke, a bronze bezel round a big round lens); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a round steel lamp drum with fins on an iron yoke, a bronze bezel round a big round lens).
 colours = ["copper"]
 
 [[part]]

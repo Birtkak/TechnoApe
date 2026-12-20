@@ -1,5 +1,5 @@
 # A draft lift (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a lift's checker plate floor with low rails, a gate bar and a call box on a post); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a lift's checker plate floor with low rails, a gate bar and a call box on a post).
 colours = ["hematite"]
 
 [[part]]

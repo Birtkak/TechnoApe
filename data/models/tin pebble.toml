@@ -1,5 +1,5 @@
 # A draft tin pebble (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a squat dark crystal stepping to a point); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a squat dark crystal stepping to a point).
 colours = ["cassiterite"]
 item = 0.4
 

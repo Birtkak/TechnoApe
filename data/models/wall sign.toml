@@ -1,5 +1,5 @@
 # A draft wall sign (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a board of two birch planks against the wall it was placed facing (the game draws its text)); made by tools/paint_building.py.
+# boxes at 32 px a metre (a board of two birch planks against the wall it was placed facing (the game draws its text)).
 colours = ["log"]
 
 [[part]]

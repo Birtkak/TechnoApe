@@ -1,5 +1,5 @@
 # A draft water tank (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a steel bottle in blue bands); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a steel bottle in blue bands).
 colours = ["ice"]
 item = 0.5
 

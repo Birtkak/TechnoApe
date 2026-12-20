@@ -1,5 +1,5 @@
 # A draft grapple gun (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a steam gun with a reel of wire under its barrel); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (a steam gun with a reel of wire under its barrel).
 colours = ["hematite"]
 item = 0.7
 

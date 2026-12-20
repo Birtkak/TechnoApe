@@ -1,5 +1,5 @@
 # A draft wind chimes (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (five copper tubes hung under a walnut disc from the block above); made by tools/paint_building.py.
+# boxes at 32 px a metre (five copper tubes hung under a walnut disc from the block above).
 colours = ["copper"]
 
 [[part]]

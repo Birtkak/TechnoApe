@@ -1,5 +1,5 @@
 # A draft open door (Claude's, listed in data/drafts.txt): a block's model, ADR 0213, reshaped by ADR 0419's look pass. Painted
-# boxes at 32 px a metre (a plank door of upright boards, battened and braced, nailed, on iron straps, a copper knob each side, swung open); made by tools/paint_building.py.
+# boxes at 32 px a metre (a plank door of upright boards, battened and braced, nailed, on iron straps, a copper knob each side, swung open).
 colours = ["log"]
 
 [[part]]

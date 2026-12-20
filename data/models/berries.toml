@@ -1,5 +1,5 @@
 # A draft berries (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (four red berries in a heap); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (four red berries in a heap).
 colours = ["coral"]
 item = 0.75
 

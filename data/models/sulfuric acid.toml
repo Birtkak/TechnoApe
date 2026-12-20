@@ -1,5 +1,5 @@
 # A draft sulfuric acid (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a jar of acid, stoppered); made by tools/paint_electric_items.py.
+# boxes at 32 px a metre (a jar of acid, stoppered).
 colours = ["acid r5"]
 item = 0.5
 

@@ -1,5 +1,5 @@
 # A draft cooling tower (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (the interface, and a flared concrete lip over the tower's slats where its plume rises); made by tools/paint_cooling.py.
+# boxes at 32 px a metre (the interface, and a flared concrete lip over the tower's slats where its plume rises).
 colours = ["tin"]
 
 [[part]]

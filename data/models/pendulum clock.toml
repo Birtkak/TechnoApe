@@ -1,5 +1,5 @@
 # A draft pendulum clock (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a walnut longcase clock against the wall it was placed facing, a gilt dial, its brass pendulum swinging); made by tools/paint_building.py.
+# boxes at 32 px a metre (a walnut longcase clock against the wall it was placed facing, a gilt dial, its brass pendulum swinging).
 colours = ["log"]
 
 [[part]]

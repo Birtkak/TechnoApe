@@ -1,5 +1,5 @@
 # A draft hide (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (an animal's hide, fur side up); made by tools/paint_clutter.py.
+# boxes at 32 px a metre (an animal's hide, fur side up).
 colours = ["mud"]
 item = 0.6
 

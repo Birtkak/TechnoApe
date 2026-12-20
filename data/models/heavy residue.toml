@@ -1,5 +1,5 @@
 # A draft heavy residue (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a small black drum of tar-thick residue); made by tools/paint_oil.py.
+# boxes at 32 px a metre (a small black drum of tar-thick residue).
 colours = ["coal"]
 item = 0.5
 

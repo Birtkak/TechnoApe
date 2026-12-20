@@ -1,5 +1,5 @@
 # A draft electric furnace (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
-# boxes at 32 px a metre (a riveted steel furnace, three coils glowing behind its window, insulators and a copper bus on top); made by tools/paint_electric.py.
+# boxes at 32 px a metre (a riveted steel furnace, three coils glowing behind its window, insulators and a copper bus on top).
 colours = ["hematite"]
 
 [[part]]
