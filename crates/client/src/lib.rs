@@ -1198,6 +1198,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         guide: Default::default(),
         globe,
         waypoint_file,
+        waypoints_back: Menu::Pause,
+        waypoint_from_list: false,
         key_query: String::new(),
         menu_since: Instant::now(),
         lit: (None, Instant::now()),

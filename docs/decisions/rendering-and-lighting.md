@@ -698,6 +698,26 @@ look change. Open: summer at noon over this forest is 15.9 ms of GPU, 12.0 of it
 5.9, the fluff 2.45, cutouts 1.55): not looked into; the leaves' cost to a ray is their count in the tree, so
 a coarser shape for a crown's shadow (whole crowns, not faces) is what is left to try, with a look to judge.
 
+### The map leaves the world behind it out; `map_world=1` draws it as before [0534, 2026-12-20]
+
+From the developer's words: the game idles with high GPU use; look for what spiked it.
+
+- **Only the map is drawn while the map is open.** The globe page covers the whole screen, so the frame no longer
+  runs the G-buffer, the bounce light, the trace, the clouds or the water for the world behind it; the screen pass
+  clears, the cleared scene is still upscaled (the TLAS record runs too), and the map's opaque backdrop and UI are
+  drawn over it (the backdrop was 0.94 alpha over the world). Closing the map drops the light's history
+  (`gi::drop_history`) so the first world frame after it starts its rays and averaging anew. `map_world=1` keeps the
+  old path as the reference to measure against; `hud=0` still draws the world (a film's frames hide the menus).
+- Measured on the developer's save (bugs/2026-12-20_12-22-26, seed 32482500, planet 12288, `settings.txt`,
+  2560 x 1440, play build, offscreen, the PC's desktop also using the GPU): map open with `map_world=1` GPU p50
+  22.1 / 22.2 ms (G-buffer 6.8, screen 12.3, 43 to 48 fps), without it 7.1 / 6.2 ms (G-buffer 0, screen 6.2 to 7.1,
+  137 to 149 fps); what is left is the map's own picture (the globe's shader and the UI). Before the change, on the
+  same save at a quieter moment, the map read 11.6 ms (11.7 with `gbsplit`); the desktop's other GPU use moves the
+  absolute times.
+- The world at idle is unchanged: 8.3 ms in this base with these settings, 6.97 ms without the save's edits at the
+  same view and settings, and 6.67 ms on the Dec 17 release build at that view, so no recent code raised it.
+  `docs/perf-debt.md` has the row; the map's own globe shader and the world's open costs stay there.
+
 ## No longer holds
 
 - A broken body's small pieces drawn as one mesh each [0368]: no planet breaks since 0404.

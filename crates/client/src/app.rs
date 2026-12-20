@@ -528,6 +528,10 @@ pub(crate) struct App {
     pub(crate) menu: Option<Menu>,
     pub(crate) pointer: (f32, f32),
     pub(crate) menu_boxes: Vec<[f32; 4]>,
+    /// Where the waypoint list goes back to (the pause menu or the map), and whether the open waypoint's page came
+    /// from that list (so keeping it, deleting it or Esc goes there; a page opened on the map goes back to the map).
+    pub(crate) waypoints_back: Menu,
+    pub(crate) waypoint_from_list: bool,
     /// The settings' slider being dragged, and the one whose number is being typed with the text so far.
     pub(crate) drag: Option<usize>,
     /// The item viewer's grip held (its width follows the pointer).
