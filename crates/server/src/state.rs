@@ -17,12 +17,10 @@ impl Server {
         let lazy = World::baked_lazy(planet_n, moon_n, seed, warp, gen, true);
         Server::with_world(lazy, seed, accept)
     }
-    /// A server on `bodies` (columns and baked map's hash of every row, as a save has them; 0163-n-bodies),
-    /// each body on the map of its hash (None: the seed's noise); a bake is redone if it is not kept. A map
-    /// that comes out other than the hash stops the game, as a save this build cannot read does: its edits
-    /// belong to other ground, and the next autosave would write over the old map's name.
-    /// `gen`: the world's generation (`Body::gen`), as the save says (a save from before it had one says 0), on
-    /// the noise land too since `World::new` makes the newest (2026-12-05).
+    /// A server on `bodies` (columns and baked map hash of every row, as a save has them; 0163-n-bodies), each body on
+    /// the map of its hash (None: noise); a map coming out other than its hash stops the game. `gen`: the world's
+    /// generation (`Body::gen`), as the save says (0 if none), also on the noise land since `World::new` makes the
+    /// newest (2026-12-05).
     pub fn on_map(bodies: &[(i32, Option<u64>)], seed: i32, gen: u8, accept: Receiver<ServerLink>) -> Server {
         // a world has the rows of its generation (a world from before generation 5 has no Mars)
         let baked = bodies.first().is_some_and(|b| b.1.is_some());
@@ -215,9 +213,8 @@ impl Server {
         }
     }
 
-    /// The herds kept beside save `save` (`<save>.herds`, ADR 0083): none there is a world where no herd was
-    /// met. A file this build cannot read is refused on stderr and the herds start from the seed. The players'
-    /// charts (`<save>.charts`) are read here too, the same way: none, or unreadable, is no player's.
+    /// The herds kept beside save `save` (`<save>.herds`, ADR 0083): none means no herd was met; an unreadable file is
+    /// refused on stderr and herds start from the seed. Players' charts (`<save>.charts`) are read the same way.
     pub fn read_herds(&mut self, save: &Path) {
         if let Ok(b) = std::fs::read(save.with_extension("atmos")) {
             match postcard::from_bytes(&b) {
@@ -402,9 +399,8 @@ impl Server {
         s.air0 = s.weather.as_ref().map_or(0, |w| w.ledger()) + s.world.water.rained as i128 + (s.world.snow.lent - s.world.snow.owing()) as i128;
         let cols: Vec<Col> = save.water.iter().map(|w| w.0).collect();
         s.water_changed(&cols);
-        // a save from before Luna's grid and the inertial frame moved in the shared coordinates (ADR 0041,
-        // version 5 and older): a player on Luna is moved with it; one in space (past the old Terra frame, at
-        // most 43 km out, and not on Luna), whose place around the old sun means nothing now, goes to the spawn
+        // A save from before Luna's grid and frame moved (ADR 0041, version 5 and older): a player on Luna moves with
+        // it; one in space (past the old Terra frame, at most 43 km out, not on Luna) goes to the spawn.
         let (old, spawn) = (save.version < 6, s.spawn());
         let moved = |p: &save::Saved| {
             let mut p = p.clone();
@@ -900,9 +896,8 @@ impl Server {
     }
 }
 
-/// An absent player's bytes in the state hash: its save's, an empty journal's byte left out, so the hash of
-/// every recording from before the journal (draft ADR journal-data) holds.
-/// `slots` without the ape's own rows (ADR 0288) while they hold nothing: the list a recording from before them hashed.
+/// An absent player's bytes in the state hash: its save's, an empty journal's byte left out, so every recording from
+/// before the journal holds. `slots` without the ape's own rows (ADR 0288) while they hold nothing.
 fn without_own_rows(slots: &[items::Slot]) -> Vec<items::Slot> {
     let own = items::ROWS_AT..items::ROWS_AT + items::BASE_ROWS;
     let empty = slots.len() == items::SLOTS && slots[own.clone()].iter().all(Option::is_none);

@@ -361,11 +361,10 @@ fn the_bow_drill_needs_a_tinder_to_light_a_log_and_wears() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A fire warms the air around it, and the air warms the ape (ADR 0303, no direct warmth rule): an ape a metre
-/// from a campfire in freezing winter air (winter, laid 13 K colder: the spot seed 5 gives is some 3 K colder again since
-/// the desert hills) loses body heat before it is lit; once it burns, the server's own felt temperature at the ape's
-/// middle reads the fire's light and the air the near gas warmed, and the core holds (ADR 0471: standing next to a fire
-/// keeps an ape warm in the cold, by a 40 kW fire's 12 kW of light). The gas's ledger closes.
+/// A fire warms the air, and the air warms the ape (ADR 0303): an ape a metre from a campfire in freezing winter air
+/// (laid 13 K colder; seed 5's spot some 3 K colder again) loses body heat before it is lit; once lit, its felt
+/// temperature reads the fire's light and warmed air, and the core holds (ADR 0471: a 40 kW fire's 12 kW of light). The
+/// gas ledger closes.
 #[test]
 fn an_ape_beside_a_campfire_in_freezing_air_holds_its_core() {
     use engine::furnace::FUEL;

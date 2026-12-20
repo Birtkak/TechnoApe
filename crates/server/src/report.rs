@@ -205,10 +205,9 @@ fn lit_rims(b: &engine::world::Body) -> String {
     format!("{{\"rims\": {rims}, \"cells_2m\": {cells}, \"km2\": {:.4}, \"nearest_ice_m\": {metres}, \"nearest_ice_at\": {stand}}}", area / 1e6)
 }
 
-/// Each body's interior as derived from its row (0162-planet-interior): its zones' outer radius (m) and
-/// density (kg/m3), mass (kg), the pull at the ground (m/s^2), the liquid core's volume (m^3) and share, and the
-/// magnetic field over Terra's; whether it is gas (step 6a: its zones are its gas, conducting fluid and core), its
-/// mass over the home's and its sphere of influence (m).
+/// Each body's interior from its row (0162-planet-interior): zones' outer radius (m) and density (kg/m3), mass (kg),
+/// pull at the ground (m/s^2), liquid core volume (m^3) and share, magnetic field over Terra's; whether gas (step 6a);
+/// mass over the home's; sphere of influence (m).
 fn interior(w: &World) -> Vec<String> {
     use engine::interior::ZONE_NAMES;
     w.bodies
@@ -356,12 +355,10 @@ fn limestone(b: &engine::world::Body) -> String {
     format!("{{\"land_under_the_soil\": {:.3}, \"land_at_the_water_table\": {:.3}}}", band as f64 / land as f64, table as f64 / land as f64)
 }
 
-/// The water table (ADR 0190; `null` on a map without one): its depth under the ground on land (the median over the
-/// land's cells that hold an aquifer, by province, and in the wettest and the driest quarter of land by rain), the
-/// share of land on tight rock (no table), the cells where it meets the ground (springs) and the rivers that start at
-/// one (their streams), the share of the caves (balls by their middle; columns that hold a cave, every 4th each way)
-/// under the table (flooded), its depth under the spawn, and how the bake's solve ended (its sweeps, its residual,
-/// and whether it settled under the cap: a field not settled is kept, and shows here).
+/// The water table (ADR 0190; `null` without one): depth under land (median over cells holding an aquifer, by province,
+/// and in the wettest and driest quarter by rain); share of land on tight rock; springs and rivers starting at one;
+/// share of caves (every 4th each way) under the table; depth under the spawn; and how the bake's solve ended (sweeps,
+/// residual, settled under the cap).
 fn ground_water(b: &engine::world::Body) -> String {
     use engine::bake::ground::DRY;
     let Some(map) = b.map().filter(|m| !m.table.is_empty()) else { return "null".into() };
@@ -465,10 +462,9 @@ fn flows(b: &engine::world::Body) -> Vec<String> {
     (0..NAMES.len()).filter(|&p| land[p] > 0).map(|p| format!("\"{}\": {:.3}", NAMES[p], under[p] as f64 / land[p] as f64)).collect()
 }
 
-/// A column's ground, each mantle boundary (the first layer, going down, of that rock or a deeper one: the first
-/// is the crust's floor) and the floor, each as its depth under the ground (m), heat (C) and pressure (MPa):
-/// the spawn's column (`province` None) or the nearest of that province on the spawn's face, searched in steps of
-/// 32 columns; None where there is none.
+/// A column's ground, each mantle boundary and the floor, as depth under the ground (m), heat (C) and pressure (MPa):
+/// the spawn's column (`province` None) or the nearest of that province on the spawn's face, searched in steps of 32
+/// columns; None where none.
 fn deep_column(b: &engine::world::Body, face: u8, i0: i32, j0: i32, province: Option<u8>) -> Option<String> {
     use engine::rock::ROCKS;
     let (i, j) = match province {
@@ -566,8 +562,7 @@ fn near_spawn(b: &engine::world::Body) -> String {
     format!("{{\"within\": {NEAR}, \"wild_within\": {NEAR_WILD}, {}}}", parts.join(", "))
 }
 
-/// The samples of kind k lying on the generated ground over its bodies' spreads (`clutter::sample`), each column
-/// once.
+/// The samples of kind k on generated ground over its bodies' spreads (`clutter::sample`), each column once.
 fn samples(b: &engine::world::Body, k: usize) -> usize {
     use engine::world::CS;
     let (Some(seed), Some(row)) = (b.baked_seed(), engine::clutter::SAMPLES[k]) else { return 0 };
@@ -590,12 +585,10 @@ fn samples(b: &engine::world::Body, k: usize) -> usize {
     cols.len()
 }
 
-/// The caves and ore bodies as made, as one number: a Linux server and a Windows client must print the same
-/// (ADR 0063: both make them from the map with the platform's float functions).
-/// Terra's volcanoes (generation 10 on): where each stands (`at`, a direction for `run=stand at=`), its rim over the
-/// sea, its crater's radius, whether it is alive and the layer of its lava lake's level; a live one's chamber (draft
-/// eruptions): the melt over its rest and what its plug bears, m3, its overpressure, MPa, and the game years to its
-/// next eruption.
+/// The caves and ore bodies as made, as one number: a Linux server and a Windows client must print the same (ADR 0063).
+/// Terra's volcanoes (generation 10 on): position (`at`, a direction for `run=stand at=`), rim over the sea, crater
+/// radius, alive or not, lava level layer; a live one's chamber (draft eruptions): melt, plug bears (m3, MPa), and game
+/// years to its next eruption.
 fn volcanoes(w: &World) -> Vec<String> {
     let b = &w.bodies[0];
     b.craters()

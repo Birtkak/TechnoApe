@@ -69,20 +69,17 @@ impl Server {
         }
     }
 
-    /// Where a fall must not come down, on the home: every player's home (bed), here or away, and the base blocks the
-    /// server keeps (chests, furnaces and benches with their slots, farmland's crops); any other built block is
-    /// `built_near`'s.
+    /// Where a fall must not come down: every player's home (bed), here or away, and the base blocks (chests, furnaces
+    /// and benches with their slots, farmland's crops); other built blocks are `built_near`'s.
     fn bases(&self) -> Vec<DVec3> {
         let homes = self.clients.iter().filter_map(|c| c.marks.home).chain(self.absent.values().filter_map(|p| p.marks.home));
         let kept = self.chests.keys().chain(self.furnaces.keys()).chain(self.crops.iter()).map(|k| unkey(*k));
         homes.chain(kept).filter(|b| b.body == 0).map(|b| self.world.block_centre(b)).collect()
     }
 
-    /// Whether a block was put within `CLEAR_M` of `p` on the home: a chunk's edits are looked through only when one of
-    /// its cells lies within `CLEAR_M` and `CHUNK_REACH` (every other cell of its is within that of it).
-    /// A put block is one a recipe or a work makes (planks, bricks, glass, machines): a crater's ejecta and the ground
-    /// moved by hand are not. shortcut: a base of dug ground and laid stone alone is not seen; a fall is rare, so the
-    /// edited chunks are walked when one comes rather than kept up as edits come in.
+    /// Whether a block was put within `CLEAR_M` of `p` on the home: a chunk is looked through only when a cell lies
+    /// within `CLEAR_M` and `CHUNK_REACH`. A put block is one a recipe or work makes; ejecta and hand-moved ground are
+    /// not. shortcut: a base of dug ground and laid stone is not seen.
     fn built_near(&self, p: DVec3) -> bool {
         let at = |face: u8, pos: glam::IVec3| self.world.block_centre(Block { body: 0, face, pos });
         // (a block a recipe or a work makes: the ground's own kinds, a crater's rock, rubble and iron, are not)

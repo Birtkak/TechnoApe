@@ -14,8 +14,7 @@ fn run(s: &mut Server, secs: f64) {
     }
 }
 
-/// Terra's air and field leave nothing at her surface; on Luna the dose builds in the open, and not in a room under
-/// 5 m of rock (the rays up through the rock, nothing special-cased); the client is told the dose and the rate.
+/// Luna's dose builds in the open, not under 5 m of rock; Terra's surface gets none; client gets dose and rate.
 #[test]
 fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
     let (mut s, links) = server_of(1, 0);
@@ -34,8 +33,7 @@ fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
     assert!(s.clients[0].dose.msv > was, "it builds: {} then {}", was, s.clients[0].dose.msv);
     let told = drain(l).iter().filter_map(|m| if let ToClient::Radiation { dose, rate, .. } = m { Some((*dose, *rate)) } else { None }).last();
     assert!(told.is_some_and(|(d, r)| d > 0.0 && r > 0.0), "the client is told: {told:?}");
-    // a room of air two cells high in rock: 5 m over the head and 6 m to every side, in the middle of a face (this
-    // test's Luna is 32 columns a face: a box over a face's edge would not be made)
+    // A two-cell air room in rock: 5 m over the head, 6 m to each side, mid-face (this Luna: 32 columns a face).
     let at = s.world.block_at(s.clients[0].phys.pos);
     let ground = (at.pos.z - 30..at.pos.z + 30).rev().find(|&z| BLOCKS.solid(s.world.block(Block { pos: IVec3::new(16, 16, z), ..at }))).expect("ground");
     let feet = Block { pos: IVec3::new(16, 16, ground + 1), ..at };
@@ -57,8 +55,7 @@ fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
     assert!(s.dose_rate(0) < 1e-3 * open(), "under rock: {} of {}", s.dose_rate(0), open());
 }
 
-/// Bug hunt S13: a player who goes creative on Luna takes no dose, and the HUD is told so (the rate 0), not left on
-/// the last survival numbers.
+/// Bug hunt S13: a creative player on Luna takes no dose; HUD shows rate 0, not old survival numbers.
 #[test]
 fn going_creative_tells_the_hud_the_rate_is_gone() {
     let (mut s, links) = server_with(1);
@@ -75,8 +72,7 @@ fn going_creative_tells_the_hud_the_rate_is_gone() {
     assert_eq!(told, Some((0.0, None)), "the HUD is told the rate is gone");
 }
 
-/// The storms are the seed's: the warning reaches every client exposed to them in chat and on the HUD before one,
-/// the rate is the storm's while it is on, and it is said when it is over.
+/// Storms (the seed's): exposed clients get a warning before one, and its rate while on; the end is said.
 #[test]
 fn a_solar_storm_is_warned_then_bites_on_luna() {
     let (mut s, links) = server_with(1);

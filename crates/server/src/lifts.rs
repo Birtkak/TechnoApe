@@ -68,10 +68,9 @@ fn over(b: Block, k: i32) -> Block {
     Block { pos: b.pos + glam::IVec3::Z * k, ..b }
 }
 
-/// Where the lift in cell `b` rides to: the next stop up, else the next down, else none. A stop is a layer the
-/// platform can take the place of a floor in: a solid cell beside it with two free over that one (somewhere to walk
-/// out); the shaft's end, the last layer before one that is not air, is a stop too (none open to the sky). The shaft, and two
-/// layers over the platform for its rider, must be air all the way: a lift stops under a torch, a plant or water, never breaks it.
+/// Where the lift in cell `b` rides: next stop up, else down, else none. A stop: a layer where a floor can be swapped
+/// for the platform, with solid ground beside it and two free above; the shaft's end below a non-air layer too. The
+/// shaft and two layers over the platform must be air.
 pub(super) fn stop(world: &World, b: Block) -> Option<Block> {
     let clear = |c: Block| c == b || world.block(c) == engine::blocks::AIR;
     let floor = |k: i32| floor(world, b, over(b, k));
@@ -166,10 +165,9 @@ impl Server {
         }
     }
 
-    /// Every lift a tick on: its platform block goes with it from cell to cell, its rider seated on it; at its stop the rider stands
-    /// on it. One whose rider got off, left or died stops where it is. It waits while another player's feet or head is in the
-    /// next cell; a cell that is not air, there or in the two over it, ends the ride where it has come to.
-    /// A ride is not saved: its car is, and goes on after a load (`lift_goes_on`); its rider loads standing on it.
+    /// Each lift moves a tick on: platform and seated rider go cell to cell; at its stop the rider stands. A lift whose
+    /// rider left or died stops. It waits while another player's feet or head is in the next cell; a non-air cell there
+    /// or two above ends the ride. Not saved: the car is (`lift_goes_on`).
     pub(super) fn lifts(&mut self, changed: &mut Vec<(Block, u16)>) {
         let mut k = 0;
         while k < self.lifts.len() {

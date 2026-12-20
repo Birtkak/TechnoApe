@@ -46,8 +46,7 @@ fn a_spectator_passes_through_a_wall_and_does_not_fall() {
     assert!((s.clients[0].phys.pos - at).length() < 1e-9, "fell {} m", (s.clients[0].phys.pos - at).length());
 }
 
-/// A spectator's edits, digs and moves of items are refused, and each is shown taken from a survival twin standing
-/// with it, so the refusal is the mode's, not the message's (the review); its take and bucket are refused too.
+/// Spectator edits, digs, item moves, takes and buckets are refused as a survival twin would be (review).
 #[test]
 fn a_spectator_cannot_dig_or_place() {
     let (mut s, links) = server_with(2);
@@ -85,8 +84,7 @@ fn a_spectator_cannot_dig_or_place() {
     assert!(s.clients[0].hold.shape().is_none() && s.clients[1].hold.shape().is_some(), "the twin's dig is held");
 }
 
-/// Entering the mode mid-dig ends the dig (the others' cracks with it); a spectator cannot turn creative on under it,
-/// nor /place or /structure (the review).
+/// Spectator mode ends a dig begun in it; a spectator cannot go creative, /place or /structure (review).
 #[test]
 fn a_spectator_ends_its_dig_and_is_refused_the_world_commands() {
     let (mut s, links) = server_with(2);
@@ -194,8 +192,7 @@ fn leaving_spectator_in_a_cave_comes_out_on_the_open_ground() {
     assert!(!s.clients[0].spectator && !s.clients[0].creative);
 }
 
-/// Leaving spectator mode inside rock comes out on the open ground; a save made while it is in it keeps that place
-/// and nothing new (no field, so a world where nobody is one saves and hashes as before).
+/// Leaving spectator inside rock comes out on open ground; a save made in it keeps that place, adds no field.
 #[test]
 fn leaving_spectator_inside_rock_comes_out_above_ground() {
     let (mut s, links) = server_with(1);
@@ -227,8 +224,7 @@ fn leaving_spectator_inside_rock_comes_out_above_ground() {
     assert!(said.iter().any(|c| c.starts_with("no play mode 'ghost'")), "{said:?}");
 }
 
-/// A spectator gone quiet and taken over by its own name's Hello comes back on the open ground, as a save keeps it
-/// (the review: the takeover kept it where it hung, so it fell or stood in rock).
+/// A quiet spectator taken over by its own name's Hello comes back on open ground (review).
 #[test]
 fn a_spectator_taken_over_comes_back_on_the_open_ground() {
     let (mut s, links) = server_with(2);
@@ -246,8 +242,7 @@ fn a_spectator_taken_over_comes_back_on_the_open_ground() {
     assert!(!c.spectator && (c.phys.pos - ground(&s, pole)).length() < 0.5, "{} m up", (c.phys.pos - pole).dot(up));
 }
 
-/// Creatures do not see a spectator: they flee and wake for the others only; but the herds near it are kept
-/// awake, as near any player (the overseer's call, ADR 0202).
+/// Creatures don't see a spectator (they flee and wake for others only); herds near it stay awake (ADR 0202).
 #[test]
 fn a_spectator_is_no_player_to_the_herds_or_the_harm_but_keeps_them_awake() {
     let (mut s, links) = server_with(1);
@@ -268,9 +263,8 @@ fn a_spectator_is_no_player_to_the_herds_or_the_harm_but_keeps_them_awake() {
     assert_eq!(s.clients[0].vitals.health, vitals::MAX);
 }
 
-/// Leaving the mode for creative keeps the camera's place when the box is free there: creative flies, so it is not
-/// dropped to the ground (bugs/2026-11-26_15-00-57: 270 m up, it came down far under where it had looked from);
-/// in rock it still comes out on the open ground.
+/// Leaving spectator for creative keeps the camera's place if the box is free (creative flies):
+/// bugs/2026-11-26_15-00-57, 270 m up, came down far under; in rock, open ground.
 #[test]
 fn leaving_spectator_for_creative_stays_where_the_camera_is() {
     let (mut s, links) = server_with(1);

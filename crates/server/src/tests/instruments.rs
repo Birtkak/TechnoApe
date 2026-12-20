@@ -25,9 +25,8 @@ fn over_land(s: &Server) -> impl Fn(i32, i32) -> Block {
     move |x, z| Block { pos: under.pos + glam::IVec3::new(x, 0, z), ..under }
 }
 
-/// A weather station reads the live air grid where it stands (its heat and wind are the grid's, its pressure an air's at its height),
-/// keeps a barometer's three-hour trend; its own panel is it alone, and a screen on a Compute Box's network shows it and the liquefier
-/// there.
+/// A weather station reads the live air grid where it stands (heat and wind from the grid, pressure at its height) and
+/// keeps a barometer's three-hour trend; a screen on a Compute Box's network shows it and the liquefier there.
 #[test]
 fn a_weather_station_reads_the_air_grid_and_a_screen_shows_it() {
     let mut s = baked();

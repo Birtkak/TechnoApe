@@ -132,9 +132,8 @@ fn a_crop_grows_by_the_worlds_time_under_a_time_warp() {
     assert_eq!(s.world.block(up(cell)), *stages.last().unwrap(), "ripe after 10,000 s of spring");
 }
 
-/// A sleep's warp is no multiple of a look's ticks (8 hours over 5 s is 120x): a crop grows by the world's time
-/// through it, a look for each look's seconds the clock passes, not now and then a warp's worth (the review of
-/// sleeping as a time warp: most sleeps grew nothing, the rest 40 times too much).
+/// A sleep's warp is no multiple of a look's ticks (8 hours over 5 s is 120x): a crop grows by the world's time through
+/// it, a look for each look's seconds the clock passes (review: most sleeps grew nothing, the rest 40 times too much).
 #[test]
 fn a_crop_grows_by_the_worlds_time_under_a_warp_that_is_no_multiple_of_a_look() {
     let (mut s, links) = server_with(1);

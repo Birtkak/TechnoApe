@@ -106,11 +106,9 @@ impl Server {
         }
     }
 
-    /// Sends every client the water tiles it lacks: within WATER_RANGE, nearest first, until WATER_BYTES.
-    /// The rest waits for the next tick, so a big flood reaches a client over a few ticks, near water first.
-    /// The air's columns to every client when the grid landed a step or the forced weather changed (ADR 0076):
-    /// those that moved more than a byte's step since they were sent, so a slow drift does not cost a message
-    /// a column every step.
+    /// Sends every client the water tiles it lacks, nearest first, within WATER_RANGE, until WATER_BYTES; the rest wait
+    /// a tick. Air columns go to every client when the grid landed a step or forced weather changed (ADR 0076), those
+    /// moved past a byte's step since sent.
     pub(super) fn send_sky(&mut self) {
         let Some(w) = &self.weather else { return };
         if self.sky_at == Some(w.view().hash) {
@@ -145,12 +143,10 @@ impl Server {
 
     /// `send_water` with `cap` for WATER_BYTES (a test's small one reaches it).
     fn send_water_until(&mut self, cap: usize) {
-        // each tile built and measured once a tick, however many clients get it, and how many get it: the last takes it
-        // (a tile is a list of lists, and its copies were most of this pass)
+        // Each tile built once a tick however many clients get it; copies were most of the pass.
         let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize, usize)> = FxMap::default();
-        // what each client lacks, nearest first: the tiles of the 27 cells round it. On this thread: a pass side by
-        // side waited on rayon's global pool, which in a game's own server is the client's, full of chunk jobs and
-        // world builds' cave walks (a sim's 50 bots' held ticks 100 to 600 ms)
+        // What each client lacks, nearest first: the tiles of the 27 cells round it. On this thread, not rayon's global
+        // pool (a game server's is full of chunk jobs; a sim's 50 bots' held ticks ran 100 to 600 ms).
         let wants: Vec<Vec<(u64, Col)>> = self.clients.iter().map(|c| wanted(&self.tiles, &self.near, DVec3::from_array(c.player.pos), &c.tiles)).collect();
         // first what each gets (until WATER_BYTES), then the messages
         let gets: Vec<(Vec<Col>, usize)> = wants
@@ -193,9 +189,8 @@ impl Server {
     #[cfg(test)]
     pub(super) fn send_water_ref(&mut self, cap: usize) {
         let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize)> = FxMap::default();
-        // what each client lacks, nearest first: the tiles of the 27 cells round it. On this thread: a pass side by
-        // side waited on rayon's global pool, which in a game's own server is the client's, full of chunk jobs and
-        // world builds' cave walks (a sim's 50 bots' held ticks 100 to 600 ms)
+        // What each client lacks, nearest first: the tiles of the 27 cells round it. On this thread, not rayon's global
+        // pool (a game server's is full of chunk jobs; a sim's 50 bots' held ticks ran 100 to 600 ms).
         let wants: Vec<Vec<(u64, Col)>> = self.clients.iter().map(|c| wanted(&self.tiles, &self.near, DVec3::from_array(c.player.pos), &c.tiles)).collect();
         for (c, want) in self.clients.iter_mut().zip(wants) {
             if want.is_empty() {
@@ -467,8 +462,7 @@ impl Server {
         let tool = c.creative && !held.is_some_and(|d| d.melts.is_some() || d.full.is_some());
         let ok = match (fill, tool) {
             (true, false) => {
-                // an empty bucket, or one part full that takes more of its fluid (bugs/2026-11-30_18-39-32: a bucket
-                // holds a block, U units, 1000 mB; a thin film fills it part way and the next scoop tops it up)
+                // Empty, or part-full taking more of its fluid (bugs/2026-11-30_18-39-32: a block is U units, 1000 mB).
                 let Some((d, st)) = held.zip(c.slots[k]) else { return false };
                 let Some(empty) = empty_of(d) else { return false };
                 let melts = ITEMS.get(empty).and_then(|e| e.melts).unwrap_or(0.0);
@@ -569,10 +563,9 @@ impl Server {
         }
     }
 
-    /// The trust boundary: a box within the size limits on a face that exists, a known block, every cell
-    /// within the player's reach.
-    /// A block a client named is one of the world's: its body, its face and its cell exist. Asked before anything
-    /// indexes by it (a made-up `Use` or `Take` took the server down; the review of the crafting grid).
+    /// The trust boundary: a box within size limits on a face that exists, a known block, every cell in reach. A block
+    /// a client named must exist (body, face, cell), checked before anything indexes by it (a made-up `Use` or `Take`
+    /// took the server down).
     pub(super) fn exists(&self, b: Block) -> bool {
         self.world.bodies.get(b.body as usize).is_some_and(|w| b.face < 6 && (0..w.n).contains(&b.pos.x) && (0..w.n).contains(&b.pos.y) && (0..w.layers).contains(&b.pos.z))
     }
