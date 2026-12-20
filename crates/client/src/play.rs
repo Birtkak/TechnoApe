@@ -3366,7 +3366,7 @@ impl App {
             self.gas_dirty = true;
         }
         if self.gas_dirty {
-            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA)) } else { Vec::new() };
+            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA), self.gas_open.0.unwrap_or(self.world.block_at(self.me.pos))) } else { Vec::new() };
             gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
@@ -3638,7 +3638,9 @@ impl App {
         }
         // which colour is which gas while the gas overlay is on (ADR 0337)
         if self.gas_view && !title {
-            hud::gas_legend(&mut paint, lh);
+            // (the cell at the head's height: the feet's one up the layers)
+            let feet = self.world.block_at(self.me.pos);
+            hud::gas_legend(&mut paint, lh, &hud::gas_here(&self.world, &self.gas_cells, engine::world::Block { pos: feet.pos + glam::IVec3::Z, ..feet }));
         }
         // the block in hand, large at the lower right, on its tracks (ADR 0031): the dip when it digs or places,
         // a bob with the steps

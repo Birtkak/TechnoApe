@@ -1565,6 +1565,18 @@ the outline. A legend at the screen's left edge names each colour's gas while it
 Alternatives rejected: the store's own rest tolerances (a fire lit its whole surroundings); every cell (a release's
 pressure wave wakes 20,000, 600 KB/s a player).
 Open: depth-tested boxes instead of seen through the ground, if wanted.
+Revised 2026-12-20 (the developer: research the overlay and make it better). Filmed, the air's boxes at one opacity
+8 m deep tinted the whole view pink and green, so a cloud off its rest was hard to pick out and nothing said how much
+gas there was. Now: the air's boxes fade with their distance from the player (twice `gas_alpha` beside it,
+`gas_alpha` at 4.5 m, none past 9 m, a ball, not the 8 m cube's corners); each face is shaded by its side (top full,
+sides 0.85 and 0.75, bottom 0.6) so a cloud reads as a shape; the boxes are drawn far to near, since they blend
+without depth (the map's order flickered at each rebuild); and the legend reads out the gas in the player's head cell
+like Oxygen Not Included's hover readout: each gas's share by mole (%, ppm under half a percent), smoke in mg/m3, and
+on the vacuum row how full the cell is against its air at rest when off by 1 % or more (`hud::gas_here`, from the
+cells the server already sends; the air at rest's mix where it sent none). Cost: a sort of at most ~9,000 cells on a
+rebuild (once a second or a cell moved), a scan of at most 4,096 cells a frame for the readout.
+Open: whether the near air is now too faint (the developer asked for it visible; `gas_alpha=` still sets it), a
+readout for the cell aimed at rather than the head's, and pressure in kPa (needs the cell's temperature on the wire).
 
 ### Dust aloft dims the sunlight: an impact winter [0339, 2026-12-01]
 - **The air grid's `dirt` is fine dust, 1 kg a unit** (`air::KG_PER_DIRT`): a cell holds `CELL_MAX` (2^28) units,
