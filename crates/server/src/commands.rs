@@ -702,7 +702,7 @@ impl Server {
         let dir = (-up_hit * a.sin() - flat * a.cos()).normalize();
         // a real body on a real path (ADR 0343): flown back from the strike it is aimed to make, then
         // forward as each tick will fly it, to foresee where and when it strikes
-        let dt = 1.0 / TICK_HZ as f64;
+        let dt = 1.0 / TICK_HZ;
         let m = engine::impact::Meteoroid::aimed(world, world.block_centre(hit), dir * s.speed, s.size, secs, dt);
         // (a minute over: a small one sinks through a deep sea at some m/s)
         let Some((ticks, hit, v)) = m.predict(world, dt, ((secs + 60.0) * TICK_HZ) as usize) else {
@@ -711,7 +711,7 @@ impl Server {
         let (s, dir) = engine::impact::Meteoroid { v, ..m }.strike(world, hit);
         // (the command is heard before this tick's meteoroids fly, so its first tick of flight is this one: it
         // strikes on the tick `ticks - 1` on, and the client, told at the tick's end, sees it after that first)
-        let secs = (ticks - 1) as f64 / TICK_HZ as f64;
+        let secs = (ticks - 1) as f64 / TICK_HZ;
         let g = world.gravity(world.block_centre(hit)).length();
         let strikes = self.tick + ticks as u64 - 1;
         // a crater too big to dig in a tick is dug on a worker while it comes in, from a copy of the ground
@@ -745,7 +745,7 @@ impl Server {
         self.meteors.push((hit, m, strikes));
         let f = |v: DVec3| v.as_vec3().to_array();
         let mut seen = m;
-        seen.fly(world, 1.0 / TICK_HZ as f64);
+        seen.fly(world, 1.0 / TICK_HZ);
         let from = seen.p - world.block_centre(hit);
         self.events.push(Event::Meteoroid { at: hit, from: f(from), v: f(seen.v), secs: secs as f32, size: s.size as f32 });
         Ok((hit, s, met, full, secs))
@@ -1291,7 +1291,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 let full = name.split_once(" of ").filter(|_| ITEMS.named(&name).is_none()).and_then(|(b, f)| {
                     let id = ITEMS.named(b).filter(|&id| ITEMS.get(id).is_some_and(|d| d.melts.is_some()))?;
                     let k = fluids.kind(f)?;
-                    Some((id, items::bucket_payload(k, engine::liquid::U as i64, fluids.get(k).heat.as_ref().map_or(15.0, |h| h.pour as f32))))
+                    Some((id, items::bucket_payload(k, engine::liquid::U, fluids.get(k).heat.as_ref().map_or(15.0, |h| h.pour))))
                 });
                 if let Some((id, payload)) = full {
                     let n = n.unwrap_or(1).min(GIVE_MAX);

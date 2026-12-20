@@ -662,10 +662,9 @@ pub fn erosion(w: &mut Work) {
         if valley[c] && dr.area[c] > 4.0 * A_VALLEY {
             for o in land.g.around(c as u32) {
                 let o = o as usize;
-                if !valley[o] && !dr.ocean[o]
-                    && land.h[o] > bed[c] + 0.5 {
-                        land.h[o] = (land.h[o] - 0.5 * depth(dr.area[c])).max(bed[c] + 0.5);
-                    }
+                if !valley[o] && !dr.ocean[o] && land.h[o] > bed[c] + 0.5 {
+                    land.h[o] = (land.h[o] - 0.5 * depth(dr.area[c])).max(bed[c] + 0.5);
+                }
             }
         }
     }

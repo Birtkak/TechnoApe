@@ -398,7 +398,7 @@ impl Server {
         for _ in 0..steps {
             self.pipes.net.step();
         }
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         self.cool_pipes();

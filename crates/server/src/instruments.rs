@@ -168,7 +168,7 @@ impl Server {
     /// Once a second: the stations sample, the drill heads bore, the wells draw on the rock and the liquefiers on the air; and the cold
     /// liquids in buckets boil off. A metre bored is this tick's edit.
     pub(super) fn instruments(&mut self, changed: &mut Vec<(Block, u16)>) {
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         // (the clock kept while idle, so a cold bucket given after a quiet stretch boils a second's worth, not the stretch's)
@@ -181,7 +181,7 @@ impl Server {
         let now = self.world.time;
         let dt = self.ins.t.map_or(1.0, |t| (now - t).max(0.0));
         self.ins.t = Some(now);
-        let work_s = TICK_HZ as f64 * self.dt;
+        let work_s = TICK_HZ * self.dt;
         // the rock around warms each worked cube back by conduction, over the world's time
         for t in self.ins.taken.values_mut() {
             let now = ins::recovered(*t, dt);
@@ -190,7 +190,7 @@ impl Server {
         }
         self.ins.taken.retain(|_, t| *t > 1.0);
         let casing = BLOCKS.id("well casing");
-        let sample = self.tick % (ins::SAMPLE_S as u64 * TICK_HZ as u64) == 0;
+        let sample = self.tick.is_multiple_of(ins::SAMPLE_S as u64 * TICK_HZ as u64);
         for (k, m) in self.ins.at.clone() {
             let b = unkey(k);
             if !self.world.loaded(b.body as usize) {
@@ -308,7 +308,7 @@ impl Server {
             let leak = open(air(self, pos));
             let was = back.len();
             for s in self.clients[i].slots.iter_mut().flatten() {
-                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (body, g, n)));
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (body, g, n)));
             }
             self.clients[i].inv_dirty |= back.len() > was;
         }
@@ -336,7 +336,7 @@ impl Server {
             let b = unkey(k);
             let leak = open(air(self, self.world.block_centre(b)));
             for s in self.piles.get_mut(&k).unwrap().slots.iter_mut().flatten() {
-                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (b.body, g, n)));
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (b.body, g, n)));
             }
         }
         // shortcut: a furnace's cold bucket boils by the air at it, not its fire's heat; by the fire when one is put in a lit one on purpose
@@ -344,7 +344,7 @@ impl Server {
             let b = unkey(k);
             let leak = open(air(self, self.world.block_centre(b)));
             for s in self.furnaces.get_mut(&k).unwrap().slots.iter_mut().flatten() {
-                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (b.body, g, n)));
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (b.body, g, n)));
             }
         }
         let loose: Vec<usize> = (0..self.world.rigid.list.len()).filter(|&i| self.world.rigid.list[i].loose.as_ref().is_some_and(|l| cold(l.stack).is_some())).collect();
@@ -352,7 +352,7 @@ impl Server {
             let pos = self.world.rigid.list[i].pos;
             let (leak, body) = (open(air(self, pos)), self.world.block_at(pos).body);
             if let Some(l) = self.world.rigid.list[i].loose.as_mut() {
-                back.extend(boil(&mut l.stack, t, dt, &leak).map(|(g, n)| (body, g, n)));
+                back.extend(boil(&mut l.stack, t, dt, leak).map(|(g, n)| (body, g, n)));
             }
         }
         for (body, s, units) in back {

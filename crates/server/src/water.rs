@@ -479,7 +479,7 @@ impl Server {
                 let f = fluids.get(kind);
                 // its heat where it lies ([draft]), else its pour heat: at or over the bucket's metal's melting point the bucket
                 // melts in it, what it held with it, and the fluid stays
-                let heat = water.temp_at(col, at.pos.z).map_or(f.heat.as_ref().map_or(15.0, |h| h.pour as f32), |t| t as f32);
+                let heat = water.temp_at(col, at.pos.z).map_or(f.heat.as_ref().map_or(15.0, |h| h.pour), |t| t as f32);
                 if heat >= melts {
                     c.slots[k] = None;
                     c.inv_dirty = true;

@@ -933,7 +933,7 @@ fn a_breaker_trips_past_its_rating_and_parts_the_network() {
     for (n, trips) in [(400, true), (100, false)] {
         let (mut s, l) = server_with(1);
         let mut put = vec![(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel"), (0, 2, 0, "electric flywheel"), (1, 0, 0, "circuit breaker"), (2, 0, 0, "bus bar")];
-        put.extend((0..n as i32).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
+        put.extend((0..n).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
         let b = machines_at(&mut s, &l[0], &put);
         let brk = b[3];
         wait(&mut s, 5.0);
@@ -1034,8 +1034,8 @@ fn a_breaker_at_a_junction_trips_on_what_passes_through_it() {
     for (n, trips) in [(200, true), (130, false)] {
         let (mut s, l) = server_with(1);
         let mut put = vec![(5, 5, 0, "circuit breaker"), (4, 5, 0, "bus bar"), (3, 5, 0, "electric flywheel"), (2, 5, 0, "electric flywheel"), (5, 4, 0, "bus bar"), (5, 3, 0, "electric flywheel"), (5, 2, 0, "electric flywheel"), (6, 5, 0, "bus bar"), (5, 6, 0, "bus bar")];
-        put.extend((0..n as i32).map(|k| (7 + k / 20, 5 - k % 20, 0, "electric lamp")));
-        put.extend((0..n as i32).map(|k| (5 - k / 20, 7 + k % 20, 0, "electric lamp")));
+        put.extend((0..n).map(|k| (7 + k / 20, 5 - k % 20, 0, "electric lamp")));
+        put.extend((0..n).map(|k| (5 - k / 20, 7 + k % 20, 0, "electric lamp")));
         let b = machines_at(&mut s, &l[0], &put);
         wait(&mut s, 5.0);
         let want = if trips { "circuit breaker tripped" } else { "circuit breaker" };

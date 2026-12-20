@@ -223,7 +223,7 @@ fn a_player_is_sent_the_live_air_and_a_save_carries_it_on() {
     // the air at the player's height over the sea in metres, not over the sea's layer number (ADR 0072):
     // the one sent at tick 320 against where the player stands then
     s.tick();
-    let sent = drain(&c).into_iter().filter_map(|m| if let ToClient::Air(h) = m { h } else { None }).last().unwrap();
+    let sent = drain(&c).into_iter().filter_map(|m| if let ToClient::Air(h) = m { h } else { None }).next_back().unwrap();
     let b = &s.world.bodies[0];
     let pos = s.clients[0].phys.pos;
     let want = s.weather.as_ref().unwrap().here((pos - b.centre).normalize(), b.over_sea(pos).unwrap());
@@ -609,7 +609,7 @@ fn a_torch_is_knocked_off_by_sand_and_water_and_taken_by_hand() {
         s.tick();
     }
     assert_eq!(s.world.block(at(2, 1)), sand);
-    let lying = |s: &Server| lying(&s).iter().flatten().filter(|st| st.item == torch).map(|st| st.n as u32).sum::<u32>();
+    let lying = |s: &Server| lying(s).iter().flatten().filter(|st| st.item == torch).map(|st| st.n as u32).sum::<u32>();
     assert_eq!(lying(&s), 1, "the knocked-off torch lies");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // a survival click on the second takes it at once (no time held), as one torch
@@ -1001,7 +1001,7 @@ fn coal_dug_gives_coal_lumps_not_rubble() {
     let dirt = over_dirt(&mut s, l);
     s.world.set_block(dirt, AIR);
     let lump = ITEMS.named("coal lump").unwrap();
-    let lumps = |s: &Server| lying(&s).iter().flatten().filter(|x| x.item == lump).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, lump);
+    let lumps = |s: &Server| lying(s).iter().flatten().filter(|x| x.item == lump).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, lump);
     let mut seq = 0;
     for (k, block) in ["coal", "coal rubble"].into_iter().enumerate() {
         let cell = Block { pos: dirt.pos - glam::IVec3::Z * (k as i32 + 1), ..dirt };
@@ -1057,7 +1057,7 @@ fn generated_gravel_holds_flint_and_gravel_put_back_none() {
     let share = with.len() as f64 / cells.len() as f64;
     assert!((0.15..0.35).contains(&share), "{share} of gravel holds flint");
     let without = *cells.iter().find(|c| !with.contains(c)).unwrap();
-    let flints = |s: &Server| lying(&s).iter().flatten().filter(|x| x.item == flint).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, flint);
+    let flints = |s: &Server| lying(s).iter().flatten().filter(|x| x.item == flint).map(|x| x.n as u32).sum::<u32>() + items::count(&s.clients[0].slots, flint);
     let mut seq = 0;
     let mut dig = |s: &mut Server, cell: Block| {
         let b = &s.world.bodies[0];
@@ -1203,7 +1203,7 @@ fn the_flint_pick_digs_faster_takes_more_and_wears_out() {
     s.world.set_block(cell, dolomite);
     let n = edit::dig_time_with(&s.world, &one, Some(&t)) * 1.1;
     assert!(dig(&mut s, cell, n));
-    let piled = |s: &Server, m: u16| lying(&s).iter().flatten().filter(|x| x.item == m).count();
+    let piled = |s: &Server, m: u16| lying(s).iter().flatten().filter(|x| x.item == m).count();
     assert_eq!(piled(&s, dolomite), 1, "dolomite lies dug");
     // over its grade: broken, nothing
     let copper = BLOCKS.id("copper");
@@ -1828,7 +1828,7 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
     }
     l.send(ToServer::Close);
     s.tick();
-    let lying = |s: &Server, m: u16| lying(&s).iter().flatten().filter(|x| x.item == m).map(|x| x.n as u32).sum::<u32>();
+    let lying = |s: &Server, m: u16| lying(s).iter().flatten().filter(|x| x.item == m).map(|x| x.n as u32).sum::<u32>();
     assert_eq!((cell(&s, 3), lying(&s, stick)), (None, 5));
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // a death: the cells into the pack at once (the pack lies where it fell after the respawn, ADR 0040)
@@ -3174,7 +3174,7 @@ fn walking_input_moves_the_player_on_the_ground() {
     // the spawn faces a steep slope that takes a jump per wall; walking speed is phys's test
     assert!((p.pos - start).reject_from(up).length() > 3.0, "moved {:?}", p.pos - start);
     assert!(!phys::inside(&s.world, p));
-    let seen = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::You { me, .. } = m { Some(me) } else { None }).last().unwrap();
+    let seen = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::You { me, .. } = m { Some(me) } else { None }).next_back().unwrap();
     assert_eq!(seen.pos, p.pos, "clients get the server's position");
 }
 
@@ -3187,7 +3187,7 @@ fn steps_are_taken_once_in_order_and_replay_to_the_same_place() {
     // each step at its own time near the server's clock, as a client sends it: the moon's pull moves with
     // the clock (ADR 0024)
     let t0 = s.world.time + 0.5;
-    let inp = |k: u32| Input { mv: [1.0, (k % 7) as f32 / 7.0 - 0.5], jump: k % 40 == 0, fwd: [1.0, 0.0, 0.2], pitch: 0.0, t: t0 + k as f64 * phys::DT, ..Default::default() };
+    let inp = |k: u32| Input { mv: [1.0, (k % 7) as f32 / 7.0 - 0.5], jump: k.is_multiple_of(40), fwd: [1.0, 0.0, 0.2], pitch: 0.0, t: t0 + k as f64 * phys::DT, ..Default::default() };
     // 3 s of steps in batches of three, one batch a tick, with a duplicate and an old one thrown in
     let mut me = start;
     for t in 0..60u32 {
@@ -3200,7 +3200,7 @@ fn steps_are_taken_once_in_order_and_replay_to_the_same_place() {
         }
         s.tick();
     }
-    let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).last().unwrap();
+    let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).next_back().unwrap();
     assert_eq!(you, (180, me), "the server took every step once and lands where the client predicted");
     // a client ten seconds ahead is held to real time: QUEUE_MAX steps waiting at most, and in one tick the
     // three of this tick, the three it had left over and the one more of a late queue (`QUEUE_LATE`)
@@ -3262,7 +3262,7 @@ fn a_sprint_lands_where_predicted_costs_hunger_and_stops_at_the_floor() {
         for _ in 0..100 {
             let t0 = s.world.time + 0.5;
             // as a client steers: by turning, with a jump now and then
-            let inp = |k: u32, sprint: bool| Input { mv: [1.0, 0.0], jump: k % 40 == 0, turn: if k % 50 == 0 { 0.4 } else { 0.0 }, t: t0 + (k % 3) as f64 * phys::DT, sprint, ..Default::default() };
+            let inp = |k: u32, sprint: bool| Input { mv: [1.0, 0.0], jump: k.is_multiple_of(40), turn: if k.is_multiple_of(50) { 0.4 } else { 0.0 }, t: t0 + (k % 3) as f64 * phys::DT, sprint, ..Default::default() };
             let inputs: Vec<Input> = (seq + 1..seq + 4).map(|k| inp(k, true)).collect();
             for k in seq + 1..seq + 4 {
                 sprinted += phys::step_at(&mut s.world, &mut me, &inp(k, predict), phys::DT) as u32;
@@ -3271,7 +3271,7 @@ fn a_sprint_lands_where_predicted_costs_hunger_and_stops_at_the_floor() {
             seq += 3;
             s.tick();
         }
-        let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { me, .. } = m { Some(me) } else { None }).last().unwrap();
+        let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { me, .. } = m { Some(me) } else { None }).next_back().unwrap();
         (you, me, sprinted)
     };
     let h0 = s.clients[0].vitals.hunger;
@@ -3335,7 +3335,7 @@ fn a_dive_turn_and_surfacing_land_where_predicted() {
         l.send(ToServer::steps(first, inputs));
         s.tick();
     }
-    let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).last().unwrap();
+    let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).next_back().unwrap();
     assert_eq!(you, (480, me), "the server swam where the client predicted");
     let feet = sea - (me.pos - s.world.bodies[0].centre).length();
     eprintln!("dived to {deepest:.2} m, came up to {feet:.2} m under");
@@ -3356,7 +3356,7 @@ fn a_sprint_through_the_hunger_floor_needs_no_correction() {
     s.clients[0].vitals.hunger = 6.0507; // (the floor falls inside a tick)
     let (mut me, mut h) = (s.clients[0].phys, 6.0507);
     let t0 = s.world.time + 0.5;
-    let inp = |k: u32| Input { mv: [1.0, 0.0], jump: k % 40 == 0, turn: if k % 50 == 0 { 0.4 } else { 0.0 }, t: t0 + k as f64 * phys::DT, sprint: true, ..Default::default() };
+    let inp = |k: u32| Input { mv: [1.0, 0.0], jump: k.is_multiple_of(40), turn: if k.is_multiple_of(50) { 0.4 } else { 0.0 }, t: t0 + k as f64 * phys::DT, sprint: true, ..Default::default() };
     let mut refused = 0;
     for t in 0..40u32 {
         let inputs: Vec<Input> = (t * 3 + 1..t * 3 + 4).map(inp).collect();
@@ -3369,7 +3369,7 @@ fn a_sprint_through_the_hunger_floor_needs_no_correction() {
         }
         l.send(ToServer::steps(t * 3 + 1, inputs));
         s.tick();
-        let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, hunger, .. } = m { Some((step, me, hunger)) } else { None }).last().unwrap();
+        let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, hunger, .. } = m { Some((step, me, hunger)) } else { None }).next_back().unwrap();
         assert_eq!(you, (t * 3 + 3, me, h), "tick {t}: a correction");
     }
     assert!(refused > 30 && refused < 110, "the floor was crossed on the way: {refused} steps refused");
@@ -3435,7 +3435,7 @@ fn a_client_whose_clock_is_off_lands_where_it_predicted_in_space() {
         l.send(ToServer::Steps { first: t * 3 + 1, inputs: vec![inp; 3] });
         s.tick();
     }
-    let (step, server) = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).last().unwrap();
+    let (step, server) = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).next_back().unwrap();
     assert_eq!(step, 120);
     assert!((server.pos - me.pos).length() < 1e-9, "the server is {} m off", (server.pos - me.pos).length());
     assert!((me.pos - pos).length() > 100.0, "it flew");
@@ -3525,7 +3525,7 @@ fn timewarp_runs_the_clock_faster() {
         s.tick();
     }
     assert!((s.world.time - t0 - 10.0 * 100.0 / TICK_HZ).abs() < 1e-6, "{}", s.world.time - t0);
-    let you = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::You { warp, .. } = m { Some(warp) } else { None }).last();
+    let you = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::You { warp, .. } = m { Some(warp) } else { None }).next_back();
     assert_eq!(you, Some(100.0));
     links[0].send(ToServer::Chat("/timewarp up".into()));
     links[0].send(ToServer::Chat("/timewarp 0".into()));
@@ -5419,7 +5419,7 @@ fn a_crucible_melts_gravel_and_casts_a_head_with_the_ledger_exact() {
     // the heat to everyone as it rises, in steps (ADR 0276): the other player hears it warm
     wait(&mut s, 3.0);
     let heats: Vec<u16> = drain(&links[1]).into_iter().filter_map(|m| if let ToClient::Heats(v) = m { v.into_iter().find(|h| h.0 == at).map(|h| h.1) } else { None }).collect();
-    assert!(heats.len() >= 2 && heats.windows(2).all(|w| w[1] > w[0]) && heats.iter().all(|h| h % 25 == 0 || h % 2 == 0 && *h as f32 > engine::boiler::STEAM as f32 - 7.0), "{heats:?}");
+    assert!(heats.len() >= 2 && heats.windows(2).all(|w| w[1] > w[0]) && heats.iter().all(|h| h % 25 == 0 || h % 2 == 0 && *h as f32 > engine::boiler::STEAM - 7.0), "{heats:?}");
     assert!(events(&got).contains(&Event::Fire { at, on: true }), "a fire lit is an event (ADR 0149)");
     drain(l);
     wait(&mut s, 5.0);
@@ -5535,7 +5535,7 @@ fn two_players_work_one_crucible() {
     let gravel = Stack::new(ITEMS.named("copper gravel").unwrap(), 5);
     assert_eq!(furnace_of(&s, at).slots[0], Some(gravel));
     for l in &links {
-        let seen = drain(l).into_iter().filter_map(|m| if let ToClient::Furnace { f, .. } = m { Some(f.slots[0]) } else { None }).last();
+        let seen = drain(l).into_iter().filter_map(|m| if let ToClient::Furnace { f, .. } = m { Some(f.slots[0]) } else { None }).next_back();
         assert_eq!(seen, Some(Some(gravel)));
     }
     links[1].send(ToServer::Items { seq: 1, from: (Holder::Furnace(at), 0), to: (Holder::Ape, 5), n: 5 });
@@ -5682,7 +5682,7 @@ fn lying(s: &Server) -> Vec<Slot> {
 
 /// The loose stacks' bodies stepped `secs` seconds (only them, not the rest of a tick).
 fn settle(s: &mut Server, secs: f64) {
-    for _ in 0..(secs * TICK_HZ as f64) as usize {
+    for _ in 0..(secs * TICK_HZ) as usize {
         let mut r = std::mem::take(&mut s.world.rigid);
         r.tick(&s.world);
         s.world.rigid = r;
@@ -5707,7 +5707,7 @@ fn empty_hands(s: &mut Server, i: usize) {
 
 /// The last marks a client was told of.
 fn marks_of(got: &[ToClient]) -> Option<(Option<Block>, Option<Block>)> {
-    got.iter().filter_map(|m| if let ToClient::Marks { death, home } = m { Some((*death, *home)) } else { None }).last()
+    got.iter().filter_map(|m| if let ToClient::Marks { death, home } = m { Some((*death, *home)) } else { None }).next_back()
 }
 
 /// Death's cost (needs.md, ADR 0047): what a survival ape carried lies where it died, exactly that, nothing lost
@@ -6590,7 +6590,7 @@ fn an_eruption_tells_the_clients_in_sight_each_second_and_pours_fast() {
                 told += v.iter().filter(|e| **e == engine::events::Event::Erupt { at: lake }).count();
             }
         }
-        if s.tick % TICK_HZ as u64 == 0 && s.world.water.chambers[k].1 {
+        if s.tick.is_multiple_of(TICK_HZ as u64) && s.world.water.chambers[k].1 {
             open_s += 1;
             if open_s == 5 {
                 poured_5s = Some(s.world.water.erupted);
@@ -6624,7 +6624,7 @@ fn an_eruption_tells_the_clients_in_sight_each_second_and_pours_fast() {
 fn a_recording_from_a_save_taken_mid_eruption_replays_to_the_same_hash() {
     let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, channel().1);
     let k = s.world.force_eruption(s.world.bodies[0].centre).expect("a live volcano");
-    while !(s.world.water.chambers[k].1 && s.world.water.erupted > 4 * U && s.tick % TICK_HZ as u64 == 0) {
+    while !(s.world.water.chambers[k].1 && s.world.water.erupted > 4 * U && s.tick.is_multiple_of(TICK_HZ as u64)) {
         s.tick();
         assert!(s.tick < 60 * TICK_HZ as u64, "it erupted");
     }
@@ -6651,7 +6651,7 @@ fn a_chamber_survives_a_save_and_a_save_without_it_loads() {
     let mut s = Server::baked(768, engine::bodies::moon_columns(768), 2, channel().1);
     let k = s.world.force_eruption(s.world.bodies[0].centre).expect("a live volcano");
     // (saved on a second, so the loaded server's heat steps, from its tick 0, fall where the running one's do)
-    while !(s.world.water.chambers[k].1 && s.world.water.erupted > 4 * U && s.tick % TICK_HZ as u64 == 0) {
+    while !(s.world.water.chambers[k].1 && s.world.water.erupted > 4 * U && s.tick.is_multiple_of(TICK_HZ as u64)) {
         s.tick();
         assert!(s.tick < 60 * TICK_HZ as u64, "it erupted");
     }
@@ -7472,7 +7472,7 @@ fn lava_beside_a_player_warms_the_air_it_feels() {
     for _ in 0..(10 * TICK_HZ as usize) {
         s.tick();
     }
-    let warm: Vec<(Block, f32)> = drain(l).into_iter().filter_map(|m| if let ToClient::WarmAir(v) = m { Some(v) } else { None }).last().expect("warm air sent");
+    let warm: Vec<(Block, f32)> = drain(l).into_iter().filter_map(|m| if let ToClient::WarmAir(v) = m { Some(v) } else { None }).next_back().expect("warm air sent");
     let (x, y) = pit[4];
     let over = warm.iter().filter(|(c, _)| (c.pos.x, c.pos.y) == (x, y)).map(|&(c, t)| (c.pos.z - top(x, y), t)).max_by(|a, b| a.1.total_cmp(&b.1));
     eprintln!("{} warm cells sent, {} in the store; the hottest over the pit's middle: {over:?}", warm.len(), s.gas.len());
@@ -7589,7 +7589,7 @@ fn a_chest_keeps_its_stacks_through_a_save_and_spills_them_broken() {
     drain(l);
     l.send(ToServer::Use(at));
     s.tick();
-    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chest { at: b, slots } = m { (b == at).then_some(slots) } else { None }).last();
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Chest { at: b, slots } = m { (b == at).then_some(slots) } else { None }).next_back();
     assert_eq!(told(l), Some(vec![None; items::CHEST_SLOTS]), "opened empty, and told so");
     l.send(ToServer::Chat("/give stick 10".into()));
     s.tick();
@@ -7941,7 +7941,7 @@ fn a_late_air_job_is_recorded_and_replays_to_the_same_hash() {
         if s.tick > 30 * TICK_HZ as u64 {
             std::thread::sleep(std::time::Duration::from_millis(2));
         }
-        if s.tick % 100 == 0 {
+        if s.tick.is_multiple_of(100) {
             let lands: Vec<u64> = crate::read_recording(&rec).unwrap().iter().filter_map(|e| if let Ev::Air { tick } = e { Some(*tick) } else { None }).collect();
             if lands.len() >= 2 || s.tick > 300 * TICK_HZ as u64 {
                 break lands;
@@ -8178,7 +8178,7 @@ fn gas_beside_a_player_is_sent_for_the_overlay() {
     for _ in 0..(2 * TICK_HZ as usize) {
         s.tick();
     }
-    let sent = drain(l).into_iter().filter_map(|m| if let ToClient::Gas(v) = m { Some(v) } else { None }).last().expect("the gas sent");
+    let sent = drain(l).into_iter().filter_map(|m| if let ToClient::Gas(v) = m { Some(v) } else { None }).next_back().expect("the gas sent");
     let co2: f32 = sent.iter().map(|c| c.1[engine::gas::CO2]).sum();
     eprintln!("{} cells in the store, {} sent, {co2} kg of CO2 in them", s.gas.len(), sent.len());
     assert!(co2 > 0.5 && sent.iter().all(|c| engine::gas::seen(&c.1, c.2).is_some()), "the CO2 beside the player: {co2} kg in {} cells", sent.len());

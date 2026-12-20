@@ -358,7 +358,7 @@ impl Server {
                 self.look(b);
             }
         }
-        if self.tick % hz != 0 {
+        if !self.tick.is_multiple_of(hz) {
             self.elec.nets = Some(nets);
             return;
         }
@@ -657,7 +657,7 @@ impl Server {
                 history: Vec::new(),
                 ..Default::default()
             };
-            if self.tick % (power::SAMPLE_S * hz) == 0 {
+            if self.tick.is_multiple_of(power::SAMPLE_S * hz) {
                 for &b in &net.cells {
                     if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("screen")) {
                         let q = self.elec.screens.entry(key(b)).or_default();
@@ -952,7 +952,7 @@ impl Server {
 
     /// Every looking client's reading after a power step (ADR 0443).
     pub(super) fn tell_cables(&mut self) {
-        if self.tick % TICK_HZ as u64 == 0 {
+        if self.tick.is_multiple_of(TICK_HZ as u64) {
             (0..self.clients.len()).for_each(|i| self.tell_cable(i));
         }
     }
@@ -1028,7 +1028,7 @@ impl Server {
 
     /// Every client with a screen open is told its reading once a second ([draft]); one walked away from, or dead, closes.
     pub(super) fn tell_screens(&mut self) {
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         for i in 0..self.clients.len() {

@@ -125,7 +125,7 @@ impl Server {
             changed.push((b, AIR));
             // now and then its tree's sapling, by the cell (the same on every run)
             if let Some(p) = ROWS.plants.iter().find(|p| p.leaves == m) {
-                if cell_hash(b, 0x5a91) % SAPLING_ONE_IN == 0 {
+                if cell_hash(b, 0x5a91).is_multiple_of(SAPLING_ONE_IN) {
                     let id = BLOCKS.id(&format!("{} sapling", p.name));
                     *self.item_made.entry(id).or_default() += 1;
                     self.lay(b, items::stacks(id, 1).collect(), (0, 0));

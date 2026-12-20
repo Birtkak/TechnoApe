@@ -339,7 +339,7 @@ impl Server {
                 self.stop_mill(k, changed);
                 continue;
             }
-            if (self.tick + k as u64) % TICK_HZ as u64 == 0 {
+            if (self.tick + k as u64).is_multiple_of(TICK_HZ as u64) {
                 self.mills[k].wind = self.mill_wind(m.bearing, m.axis);
             }
             let w = self.shaft_speed(m.bearing);

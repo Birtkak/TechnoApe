@@ -531,7 +531,7 @@ fn a_fire_burns_the_planets_oxygen_to_co2() {
     assert!(a0.change == [0.0; 4]);
     drain(l);
     wait(&mut s, engine::atmos::SEND_S as f32);
-    let told = drain(l).into_iter().filter_map(|m| if let ToClient::Totals(t) = m { Some(t) } else { None }).last().expect("the totals were sent");
+    let told = drain(l).into_iter().filter_map(|m| if let ToClient::Totals(t) = m { Some(t) } else { None }).next_back().expect("the totals were sent");
     assert!(told[0].air.is_some_and(|t| t.change[O2] < a.change[O2]), "Terra's air as it burns on");
 }
 

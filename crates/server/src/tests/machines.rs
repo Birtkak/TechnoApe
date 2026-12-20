@@ -1119,7 +1119,10 @@ fn a_boilers_parts_work_in_any_casings_place() {
     steel_boiler_with(&mut s, heart, 0, |d, m| m == out && d == glam::IVec3::new(1, 1, 1) || m == gen && d == glam::IVec3::new(2, -1, 2) || m == v || m == i);
     let mut edits = vec![(at(1, 2, 1), shaft_along_j()), (at(1, 3, 1), BLOCKS.id("crusher"))];
     edits.extend((0..20).map(|k| (at(2, -2 - k, 2), BLOCKS.id("electric lamp"))));
-    edits.iter().for_each(|&(b, m)| drop(s.world.set_block(b, m)));
+    edits.iter().for_each(|&(b, m)| {
+        let _: () = s.world.set_block(b, m);
+        drop(())
+    });
     s.note_shafts(&edits);
     s.note_power(&edits);
     wait(&mut s, 15.0);
@@ -1167,7 +1170,10 @@ fn two_boilers(s: &mut Server) -> ([Block; 2], Block) {
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
     let mut changed: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps[0].placed(0))).filter(|c| s.world.block(c.0) == AIR).collect();
     assert_eq!(changed.len(), 18, "the wall's nine stand already");
-    changed.iter().for_each(|&(c, m)| drop(s.world.set_block(c, m)));
+    changed.iter().for_each(|&(c, m)| {
+        s.world.set_block(c, m);
+        drop(())
+    });
     s.boilers(&mut changed);
     s.note_shafts(&changed);
     s.note_pipes(&changed);
@@ -2775,7 +2781,10 @@ fn a_turbine_on_a_shared_wall_draws_on_both_boilers() {
         let b = Block { pos: a.pos + glam::IVec3::new(0, 2, 0), ..a };
         let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
         let mut changed: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps[0].placed(0))).filter(|c| s.world.block(c.0) == AIR).collect();
-        changed.iter().for_each(|&(c, m)| drop(s.world.set_block(c, m)));
+        changed.iter().for_each(|&(c, m)| {
+            let _: () = s.world.set_block(c, m);
+            drop(())
+        });
         s.boilers(&mut changed);
         s.note_shafts(&changed);
         s.note_pipes(&changed);
@@ -3200,7 +3209,7 @@ fn give_makes_a_bucket_of_any_fluid() {
     let f = engine::fluids::FLUIDS.now();
     let held: Vec<_> = s.clients[0].slots.iter().flatten().map(|st| (st.item, st.n, ITEMS.held_fluid(*st).map(|h| (h.0, h.1)))).collect();
     let (steel, copper) = (ITEMS.named("steel bucket").unwrap(), ITEMS.named("bucket").unwrap());
-    let u = engine::liquid::U as i64;
+    let u = engine::liquid::U;
     assert!(held.contains(&(steel, 1, Some((f.kind("lava").unwrap(), u)))), "{held:?}");
     assert_eq!(held.iter().filter(|h| h.0 == copper && h.2 == Some((f.kind("oil").unwrap(), u))).map(|h| h.1).sum::<u16>(), 2, "{held:?}");
 }

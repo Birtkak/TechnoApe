@@ -675,7 +675,7 @@ the land); a coarser air grid (another climate: 22 % of the land another biome, 
   - On plates: `erosion` (`land::erosion`: coarse and fine erosion, provinces as the grid is refined, the sea, rivers and
     lakes), `climate` (`life::climate`: the air model's year on the cells), `life` (`life::life_of`: water on land, soil,
     biomes), `ice` (the polar caps, ADR 0107, listed between `climate` and `life`; without it the bake is the capless one:
-    map versions 5 and 6 are Terra's list without `ice`, `Stage::TERRA_ICELESS`). A bake on plates ends with `life`.
+    map versions 5 and 6 were Terra's list without `ice`). A bake on plates ends with `life`.
   - On a crust: `impacts` (`luna::impacts`: basins and craters oldest first; the maria flood among them at `T_MARE` when
     `volcanism` is listed), `ice` (`luna::ice`: the polar shadow), `volcanism` (`luna::volcanism`: the thorium province and
     the lava tubes). The `ice` before `volcanism` order commutes with Luna's old order (checked by the lock).
