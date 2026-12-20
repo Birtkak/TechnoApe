@@ -29,13 +29,9 @@ pub fn is(id: u16) -> bool {
 /// A shape: one bit a small cube, x the cell's model x (the grid's j), y up, z its z (the grid's i), as the client's
 /// models lie in a cell (`cell_axes`). Two halves of 32 words, as serde reads arrays of at most 32.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Debug)]
+#[derive(Default)]
 pub struct Shape(pub [[u64; 32]; 2]);
 
-impl Default for Shape {
-    fn default() -> Shape {
-        Shape([[0; 32]; 2])
-    }
-}
 
 fn at(x: usize, y: usize, z: usize) -> usize {
     x + N * (z + N * y)

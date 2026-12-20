@@ -90,7 +90,7 @@ fn a_well_bores_turns_its_shaft_and_cools_its_rock() {
         }
         (drawn, work)
     };
-    let (idle, idle_work) = run(&mut s, 60);
+    let (idle, _idle_work) = run(&mut s, 60);
     assert!(s.shaft_speed(at(1, 0)) > 0.5, "its steam turns its shaft: {} rad/s", s.shaft_speed(at(1, 0)));
     assert!(idle < 0.05 * ins::FULL_W * 60.0, "idle it drew {} W", idle / 60.0);
     // a dynamo on its shaft lighting lamps: what its shaft gives, at a steel boiler's 300 kW of heat for 3 kW of shaft
@@ -114,7 +114,7 @@ fn a_well_bores_turns_its_shaft_and_cools_its_rock() {
     let left = s.ins.taken.values().sum::<f64>();
     wait(&mut s, engine::sky::DAY as f32);
     let now = s.ins.taken.values().sum::<f64>();
-    let want = ins::recovered(left, engine::sky::DAY as f64);
+    let want = ins::recovered(left, engine::sky::DAY);
     assert!(now < left && (now - want).abs() < 0.01 * left, "{left} J short, a day later {now} J against {want}");
     // under a time warp the rock warms back by the world's time, as it would have (from just after a step)
     while s.tick % TICK_HZ as u64 != 1 {
@@ -268,7 +268,7 @@ fn a_cold_bucket_given_after_a_quiet_hour_boils_a_second_s_worth() {
     tx.send(sv).unwrap();
     s.tick();
     let n2 = engine::fluids::FLUIDS.now().kind("liquid nitrogen").unwrap();
-    let units = engine::liquid::U as i64;
+    let units = engine::liquid::U;
     let bucket = Stack { payload: engine::items::bucket_payload(n2, units, -196.0), ..Stack::new(ITEMS.named("steel bucket").unwrap(), 1) };
     // one held a while and put away: the instruments ran, then sleep
     s.clients[0].slots[0] = Some(bucket);

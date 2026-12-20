@@ -181,7 +181,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
 
 /// `a; b; c` or one command per line.
 pub fn parse_script(s: &str) -> Result<Vec<Cmd>, String> {
-    s.split(|c| c == ';' || c == '\n').filter_map(|l| parse(l).transpose()).collect()
+    s.split([';', '\n']).filter_map(|l| parse(l).transpose()).collect()
 }
 
 /// Bot's shape words (`Cmd::Cut`): a preset or `designs` entry, then turns and flips; None if unknown.
@@ -805,13 +805,12 @@ impl Bot {
             }
             Cmd::Say(t) => {
                 // the play mode it asks for (the server answers in chat; shortcut: a refusal is not read back)
-                match t.split_whitespace().collect::<Vec<_>>()[..] {
-                    ["/playmode" | "/gamemode", m, ..] => match m.to_lowercase().as_str() {
+                if let ["/playmode" | "/gamemode", m, ..] = t.split_whitespace().collect::<Vec<_>>()[..] {
+                    match m.to_lowercase().as_str() {
                         "creative" | "c" | "1" => self.creative = true,
                         "survival" | "s" | "0" => self.creative = false,
                         _ => {} // the server refuses it and keeps the mode
-                    },
-                    _ => {}
+                    }
                 }
                 self.link.send(ToServer::Chat(t.clone()))
             }

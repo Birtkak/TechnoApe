@@ -176,7 +176,7 @@ impl Server {
                 self.pipes.net.add(c, -take);
                 n += take;
             }
-            (left.insert(k, n), seen.insert(k, (n, could, n)));
+            left.insert(k, n); seen.insert(k, (n, could, n));
         }
         self.boilers.boiled = seen;
         left
@@ -279,7 +279,7 @@ impl Server {
     /// or with none thirsty there, into a pipe on any of its faces while that pipe's head is under `pipes::PUMP_HEAD` over the pump (ADR 0418).
     /// shortcut: sea water will do.
     pub(super) fn pumps(&mut self) {
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         let pump = BLOCKS.id("pump");

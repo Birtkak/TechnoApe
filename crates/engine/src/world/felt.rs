@@ -267,9 +267,9 @@ impl World {
     /// What cell b is to a ray of `ray`: a glow (a flame's or a glowing fluid's surface, C and emissivity), a wall (a
     /// solid, opaque block) or nothing to it. With `cols`, its column's ground and generated fluid kept there (or
     /// worked out and kept); without, `World::block` and `Liquids::kind_at` asked (the reference).
-    fn seen(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, cell: Block, mut cols: Option<&mut FxMap<Col, Column>>) -> Seen {
+    fn seen(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, cell: Block, cols: Option<&mut FxMap<Col, Column>>) -> Seen {
         let c = World::col(cell);
-        let mut col = cols.as_deref_mut().map(|cols| cols.entry(c).or_insert_with(|| Column { h: self.column_height(cell), gen: None }));
+        let col = cols.map(|cols| cols.entry(c).or_insert_with(|| Column { h: self.column_height(cell), gen: None }));
         let m = match &col {
             // `block`, its column's height kept
             Some(col) => if self.bodies[cell.body as usize].gas || !self.loaded(cell.body as usize) { AIR } else { self.edit(cell).unwrap_or_else(|| self.generated_under(cell, col.h)) },
@@ -289,7 +289,7 @@ impl World {
         // (any fluid in the cell: the bottom of it, so a cell part full counts; `kind_at`, its column's generated
         // fluid kept)
         let layer = cell.pos.z as f64 + 0.05;
-        let k = match col.as_deref_mut() {
+        let k = match col {
             Some(col) if !self.water.is_stored(c) => {
                 let (gen, other) = col.gen.get_or_insert_with(|| (g.generated(c), g.generated_other(c)));
                 crate::liquid::generated_kind(layer, *gen, other)

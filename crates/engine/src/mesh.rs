@@ -93,7 +93,7 @@ pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P], top: &[[u16; 3]; P * P]) {
             if (1..nx * ny).all(|k| l(k) == l(0)) {
                 out.push([lo, hi | l(0) << 24]);
             } else {
-                out.extend((0..nx * ny).map(|k| [(lo & !cut) + k % nx + (k / nx << 6), hi | l(k) << 24]));
+                out.extend((0..nx * ny).map(|k| [(lo & !cut) + k % nx + ((k / nx) << 6), hi | l(k) << 24]));
             }
         }
         at += m.counts[d] as usize;
@@ -326,7 +326,7 @@ fn mesh_as(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, crac
                         let mut w = 1;
                         if merge {
                             // never across a lattice line
-                            while u + w < 32 && (u + w) % lattice != 0 && rows[v] >> (u + w) & 1 == 1 && mat(u + w, v, d) == m && open(u + w, v) {
+                            while u + w < 32 && !(u + w).is_multiple_of(lattice) && rows[v] >> (u + w) & 1 == 1 && mat(u + w, v, d) == m && open(u + w, v) {
                                 w += 1;
                             }
                         }
@@ -480,7 +480,7 @@ fn roots(cells: &[u16; P * P * P], cut_t: &[u64; 1024]) -> Vec<u8> {
     let next = |i: usize, k: usize| -> Option<usize> {
         let (x, y, z) = (i % P, i / P % P, i / (P * P));
         let c = [x, y, z][k / 2];
-        (if k % 2 == 0 { c + 1 < P } else { c > 0 }).then(|| (i as isize + step[k]) as usize)
+        (if k.is_multiple_of(2) { c + 1 < P } else { c > 0 }).then(|| (i as isize + step[k]) as usize)
     };
     let mut root = vec![7u8; P * P * P];
     let mut ring = Vec::new();

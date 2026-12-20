@@ -340,7 +340,7 @@ impl Server {
                 b.due = due;
             }
         }
-        if self.tick % TICK_HZ as u64 == 0 {
+        if self.tick.is_multiple_of(TICK_HZ as u64) {
             self.send_dev_hot();
         }
     }
@@ -819,7 +819,7 @@ impl Server {
         self.gas_due.push((hit.before, engine::gas::H2O, took as f64 * kg_unit, tb));
         // its steam seen over the whole ball the beam heats, every half second (the client's "steam" lasts 1.5 s), as
         // lava's boil is (bugs/2026-12-09_19-03-28: "barely steam": the one or two cells scooped a tick showed it)
-        if self.tick % (TICK_HZ as u64 / 2) == 0 {
+        if self.tick.is_multiple_of(TICK_HZ as u64 / 2) {
             // (the water's top cells: steam rises off the surface, not out of the sea under it)
             let g = self.world.ground();
             let top: Vec<Block> = cells.into_iter().filter(|b| self.world.water.kind_in(&g, World::col(*b), b.pos.z + 1).is_none() && !BLOCKS.solid(self.world.block(Block { pos: b.pos + glam::IVec3::Z, ..*b }))).collect();

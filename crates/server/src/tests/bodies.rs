@@ -37,7 +37,7 @@ fn an_eruption_throws_lava_bombs_that_land_as_blocks() {
         let t0 = std::time::Instant::now();
         s.tick();
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        if s.world.rigid.list.iter().any(|b| is_bomb(b)) { with.push(ms) } else { without.push(ms) }
+        if s.world.rigid.list.iter().any(&is_bomb) { with.push(ms) } else { without.push(ms) }
         drain(&l);
         // a hot bomb gone in a tick is a splash (or the pour of that second, which is far more than a cubic metre)
         let gone = hot_before.iter().filter(|id| s.world.rigid.get(**id).is_none()).count();

@@ -31,7 +31,7 @@ fn the_dose_builds_on_luna_in_the_open_and_not_under_rock_and_terra_shields() {
     let was = s.clients[0].dose.msv;
     run(&mut s, 1.0);
     assert!(s.clients[0].dose.msv > was, "it builds: {} then {}", was, s.clients[0].dose.msv);
-    let told = drain(l).iter().filter_map(|m| if let ToClient::Radiation { dose, rate, .. } = m { Some((*dose, *rate)) } else { None }).last();
+    let told = drain(l).iter().filter_map(|m| if let ToClient::Radiation { dose, rate, .. } = m { Some((*dose, *rate)) } else { None }).next_back();
     assert!(told.is_some_and(|(d, r)| d > 0.0 && r > 0.0), "the client is told: {told:?}");
     // A two-cell air room in rock: 5 m over the head, 6 m to each side, mid-face (this Luna: 32 columns a face).
     let at = s.world.block_at(s.clients[0].phys.pos);
@@ -68,7 +68,7 @@ fn going_creative_tells_the_hud_the_rate_is_gone() {
     drop(drain(l));
     l.send(ToServer::Chat("/playmode creative".into()));
     run(&mut s, 2.0);
-    let told = drain(l).iter().filter_map(|m| if let ToClient::Radiation { rate, storm, .. } = m { Some((*rate, *storm)) } else { None }).last();
+    let told = drain(l).iter().filter_map(|m| if let ToClient::Radiation { rate, storm, .. } = m { Some((*rate, *storm)) } else { None }).next_back();
     assert_eq!(told, Some((0.0, None)), "the HUD is told the rate is gone");
 }
 

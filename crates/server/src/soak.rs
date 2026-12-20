@@ -444,12 +444,9 @@ mod tests {
     #[test]
     fn soak_holds_its_invariants() {
         let bots: Vec<u32> = (0..8).collect();
-        match run(7, &bots, 600, N, None) {
-            Err(f) => {
-                let (keep, f) = shrink(7, bots, f, N, 1);
-                panic!("tick {}: {} (bots {keep:?})", f.tick, f.what);
-            }
-            Ok(_) => {}
+        if let Err(f) = run(7, &bots, 600, N, None) {
+            let (keep, f) = shrink(7, bots, f, N, 1);
+            panic!("tick {}: {} (bots {keep:?})", f.tick, f.what);
         }
     }
 

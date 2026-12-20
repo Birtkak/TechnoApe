@@ -74,6 +74,8 @@ pub struct Pipes {
     /// Each network's liquid (a `fluids` kind), read only while it holds some (`kind`), and its drag, times water's.
     liquid: Vec<u8>,
     visc: Vec<i64>,
+    /// Whether each network holds anything, worked out on the first ask after a change (`changed`): `kind` per cell was a scan of every cell.
+    held: std::sync::OnceLock<Vec<bool>>,
 }
 
 /// Grains of steam in a unit of water.
@@ -232,6 +234,7 @@ impl Pipes {
             comp,
             liquid: vec![WATER; nets as usize],
             visc: vec![1; nets as usize],
+            held: Default::default(),
         }
     }
 
@@ -264,7 +267,18 @@ impl Pipes {
 
     /// Whether network `c` holds anything: water or another liquid, steam or dew.
     fn holds(&self, c: u32) -> bool {
-        (0..self.cells.len()).any(|k| self.comp[k] == c && self.water[k] + self.steam[k] + self.dew[k] > 0)
+        self.held.get_or_init(|| {
+            let mut held = vec![false; self.liquid.len()];
+            for k in (0..self.cells.len()).filter(|&k| self.water[k] + self.steam[k] + self.dew[k] > 0) {
+                held[self.comp[k] as usize] = true;
+            }
+            held
+        })[c as usize]
+    }
+
+    /// After any change to a cell's water, steam or dew: `holds` works it out again.
+    fn changed(&mut self) {
+        self.held.take();
     }
 
     /// The liquid the network of the cell at `b` holds; None where there is no cell or it holds nothing.
@@ -316,6 +330,7 @@ impl Pipes {
         if left < units {
             self.set_kind(b, kind);
         }
+        self.changed();
         units - left
     }
 
@@ -333,6 +348,7 @@ impl Pipes {
             (self.water[k], self.heat[k]) = (self.water[k] - t, self.heat[k] - h);
             (got, heat) = (got + t, heat + h);
         }
+        self.changed();
         (got, heat)
     }
 
@@ -416,6 +432,7 @@ impl Pipes {
         if self.hot > 0 {
             self.spread();
         }
+        self.changed();
     }
 
     /// The steam's step: each cell gives each neighbour 1/`SPREAD` of the grains that would level their pressures, every
@@ -489,6 +506,7 @@ impl Pipes {
                 self.heat[k] -= (d / (WARM * lag)).max(1);
             }
         }
+        self.changed();
     }
 
     /// The steam pressure in the pipe or tank at `b`, hundredths of a bar; None where there is none.
@@ -525,6 +543,7 @@ impl Pipes {
         self.wet(k, grains);
         self.steam[k] += grains;
         self.hot += grains;
+        self.changed();
         true
     }
 
@@ -537,6 +556,7 @@ impl Pipes {
         self.hot -= over;
         let n = (self.loose + over) / GRAIN;
         self.loose = (self.loose + over) % GRAIN;
+        self.changed();
         n
     }
 
@@ -553,6 +573,7 @@ impl Pipes {
         let w = self.water[k] + grains / GRAIN;
         self.hot -= self.steam[k];
         (self.water[k], self.heat[k], self.steam[k], self.dew[k], self.loose) = (0, 0, 0, 0, grains % GRAIN);
+        self.changed();
         w
     }
 
@@ -602,6 +623,7 @@ impl Pipes {
         let w = self.water[k];
         self.heat[k] += if units >= 0 { units * COLD } else if w > 0 { self.heat[k] * units.max(-w) / w } else { 0 };
         self.water[k] += units;
+        self.changed();
         true
     }
 
@@ -774,6 +796,33 @@ mod tests {
             assert!(p.cells().all(|c| c.1 >= 0));
         }
         assert!(moved, "the water moved");
+    }
+
+    /// `kind`'s kept answer (`held`) is the scan of every cell it replaced, through pours, steps, steam, drains and takes on two lines.
+    #[test]
+    fn kind_is_the_scan_of_every_cell() {
+        let scan = |p: &Pipes, b: Block| {
+            let c = p.comp[p.at[&b]];
+            (0..p.cells.len()).any(|k| p.comp[k] == c && p.water[k] + p.steam[k] + p.dew[k] > 0).then_some(p.liquid[c as usize])
+        };
+        let cells: Vec<_> = (0..8).map(|x| (at(x, 0, 0), 0, false, 0)).chain((0..8).map(|x| (at(x, 0, 5), 0, false, 0))).collect();
+        let mut p = Pipes::new(&cells);
+        let oil = crate::fluids::FLUIDS.now().kind("oil").unwrap();
+        for i in 0..200 {
+            let b = cells[(i * 7) % cells.len()].0;
+            match i % 6 {
+                0 => drop(p.put(b, FULL, oil, 20, 10)),
+                1 => drop(p.add_steam(b, GRAIN)),
+                2 => drop(p.drain(b, FULL / 2)),
+                3 => drop(p.take(b)),
+                4 => drop(p.add(b, 3)),
+                _ => p.cool(|_| 20),
+            }
+            p.step();
+            for c in &cells {
+                assert_eq!(p.kind(c.0), scan(&p, c.0), "step {i}");
+            }
+        }
     }
 
     /// Water put in one end of a level line of ten arrives at the other.

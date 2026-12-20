@@ -142,7 +142,7 @@ fn main() {
             report = Instant::now();
             // TICK_LAPS=1: the tick's parts so far, every 30 s
             reports += 1;
-            if let Some(l) = server.laps.as_ref().filter(|_| reports % 6 == 0) {
+            if let Some(l) = server.laps.as_ref().filter(|_| reports.is_multiple_of(6)) {
                 eprintln!("{}", l.line());
             }
             let w = &server.world.water;

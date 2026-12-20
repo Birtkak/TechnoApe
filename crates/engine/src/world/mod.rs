@@ -852,7 +852,7 @@ impl Facing {
     /// only when every one of them looks away from it.
     pub fn sees(&self, dir: usize, cam: DVec3) -> bool {
         let (v, (n, spread, reach)) = (cam - self.c, self.n[dir / 2]);
-        let s = if dir % 2 == 0 { 1.0 } else { -1.0 };
+        let s = if dir.is_multiple_of(2) { 1.0 } else { -1.0 };
         s * n.dot(v) + spread * v.length() + reach > 0.0
     }
 }

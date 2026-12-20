@@ -171,7 +171,7 @@ impl Land {
         let mut q_out = vec![0f32; nl];
         for (k, rv) in map.rivers.iter().enumerate() {
             if let Some(l) = lake_at(rv.cell) {
-                if lake_at(rv.to) != Some(l) && outlet[l as usize].map_or(true, |o| o.2 < rv.area) {
+                if lake_at(rv.to) != Some(l) && outlet[l as usize].is_none_or(|o| o.2 < rv.area) {
                     outlet[l as usize] = Some((resolve(rv.to), (2.0 * lines.segs[k].hw[0] as f64).max(1.0), rv.area));
                     q_out[l as usize] = rv.flow;
                 }

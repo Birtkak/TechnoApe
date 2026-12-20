@@ -347,7 +347,7 @@ impl Body {
         let top = if self.gen >= LAKE_SILLS && b.map.lines.reaches.get(w.reach as usize).is_some_and(|r| r.lake) { top.floor() } else { top };
         // generation carries the dry-weather base of the flow; the rain brings the rest (W5, ADR 0059)
         let (u, q) = (U as f64, U as f64 / 60.0 * crate::weather::BASE);
-        let river = (w.q > 0.0).then(|| (w.q as f64 * q, w.fall as f64 * u, w.gain as f64 * q));
+        let river = (w.q > 0.0).then_some((w.q as f64 * q, w.fall as f64 * u, w.gain as f64 * q));
         Some((top, w.reach, river))
     }
     /// The river over column (i, j) as the map has it: its flow per metre of width (m2/s, the dry weather's) and its
@@ -1073,7 +1073,7 @@ impl Body {
         let roll = unit(mix(r ^ 0x5eed));
         // nor a tree in a clearing: one patch of four by four spots in eight, by the hash, so sun reaches a
         // forest's floor (ADR 0092)
-        let clearing = mix(b.seed.wrapping_mul(0x9e3779b97f4a7c15) ^ (face as u64) << 58 ^ (cx.div_euclid(4) as u32 as u64) << 29 ^ cy.div_euclid(4) as u32 as u64) % 8 == 0;
+        let clearing = mix(b.seed.wrapping_mul(0x9e3779b97f4a7c15) ^ (face as u64) << 58 ^ (cx.div_euclid(4) as u32 as u64) << 29 ^ cy.div_euclid(4) as u32 as u64).is_multiple_of(8);
         // trees alone: a clearing's, or a roll that picks a tree in no biome, is none before the biome is asked
         if trees && (clearing || !ROWS.may_tree(roll)) {
             return None;

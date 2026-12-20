@@ -15,7 +15,7 @@ impl Server {
     /// One tick of the near gas: once a second the lava surfaces near players found and what is far from them given
     /// back; every tick the surfaces' free convection put in and the store stepped.
     pub(crate) fn gas_tick(&mut self) {
-        let second = self.tick % TICK_HZ as u64 == 0;
+        let second = self.tick.is_multiple_of(TICK_HZ as u64);
         if second {
             self.gas_sources = self.lava_near();
             self.gas_fires = self.fires_near();
@@ -115,7 +115,7 @@ impl Server {
         let flame = BLOCKS.get(engine::fire::id()).map_or(800.0, |d| d.radiates as f64);
         let heat = |b: Block| engine::recipes::RECIPES.furnace(w.block(b)).map_or(flame, |f| f.top as f64);
         let mut out: Vec<_> = w.fires.iter().copied().filter(near).map(|b| (engine::world::World::col(b), b.pos.z + 1, heat(b))).collect();
-        out.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        out.sort_by_key(|a| (a.0, a.1));
         out.dedup_by(|a, b| (a.0, a.1) == (b.0, b.1));
         out
     }

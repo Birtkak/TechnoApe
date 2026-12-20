@@ -370,8 +370,8 @@ impl Herds {
                 }
             }
             // Gone: one that did not leave hot ground in its time (`think`), and one in lava (checked once a second).
-            if rule(world) && (!dead.is_empty() || tick % 20 == 0) {
-                herd.animals.retain(|a| !dead.contains(&a.id) && (tick % 20 != 0 || !world.lava_at(a.p.pos + phys::up(world, a.p.pos) * 0.3)));
+            if rule(world) && (!dead.is_empty() || tick.is_multiple_of(20)) {
+                herd.animals.retain(|a| !dead.contains(&a.id) && (!tick.is_multiple_of(20) || !world.lava_at(a.p.pos + phys::up(world, a.p.pos) * 0.3)));
                 dead.clear();
             }
         }
@@ -386,7 +386,7 @@ impl Herds {
             }
         }
         // a wound left alone heals whole (and one of an animal gone otherwise is forgotten)
-        if tick % 20 == 0 {
+        if tick.is_multiple_of(20) {
             self.wounds.retain(|_, w| (w.taken > 0 && tick < w.hit + HEAL_TICKS) || tick < w.bite);
         }
         self.awake = stepped;
@@ -661,7 +661,7 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
             (a.mind, a.go, a.until) = (Mind::Flee, out, tick + 40 + (3.0 * crate::net::TICK_HZ * left.max(0.0) / kind.run.max(0.1)) as u64);
         } else if tick >= a.until {
             return true;
-        } else if (tick + a.id as u64) % 40 == 0 {
+        } else if (tick + a.id as u64).is_multiple_of(40) {
             a.go = out;
         }
         return false;
@@ -687,7 +687,7 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
     // a hunter at night (ADR 0402): at a player near that it sees and no fire keeps (`tick_with`), its growl first. Looked at
     // twice a second
     let night = sun.dot(up) < -0.05;
-    if kind.hunts > 0.0 && night && (tick + a.id as u64) % 10 == 0 && a.mind != Mind::Flee {
+    if kind.hunts > 0.0 && night && (tick + a.id as u64).is_multiple_of(10) && a.mind != Mind::Flee {
         let sees = |(k, (feet, _)): (usize, &(DVec3, DVec3))| prey.get(k).copied().unwrap_or(true) && (*feet - a.p.pos).length() < kind.hunts && open(world, a.p.pos + up * 0.7, *feet + up * phys::EYE);
         if players.iter().enumerate().any(sees) {
             if a.mind != Mind::Charge {
@@ -750,10 +750,10 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
 /// then back. False when it is boxed in. (`ok` takes the heading itself, so the land walk's `safe` sees the very
 /// numbers it did before this was shared: replays stay bit for bit.)
 fn steer(a: &mut Animal, up: DVec3, tick: u64, ok: impl Fn(DVec3, DVec3) -> bool) -> bool {
-    if (tick + a.id as u64) % 4 != 0 || ok(a.p.pos, a.go) {
+    if !(tick + a.id as u64).is_multiple_of(4) || ok(a.p.pos, a.go) {
         return true;
     }
-    let side = if h64(&[a.id as u64, tick, 9]) % 2 == 0 { 1.0 } else { -1.0 };
+    let side = if h64(&[a.id as u64, tick, 9]).is_multiple_of(2) { 1.0 } else { -1.0 };
     let left = turn(a.go, up, side * std::f64::consts::FRAC_PI_2);
     a.go = if ok(a.p.pos, left) { left } else { turn(a.go, up, -side * std::f64::consts::FRAC_PI_2) };
     if !ok(a.p.pos, a.go) {
@@ -830,7 +830,7 @@ fn move_on(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
     };
     if speed == 0.0 {
         // at rest on the ground: no physics, but once a second, so the ground dug away lets it fall
-        if a.p.on_ground && a.p.vel.reject_from(up).length() < 1e-3 && (tick + a.id as u64) % 20 != 0 {
+        if a.p.on_ground && a.p.vel.reject_from(up).length() < 1e-3 && !(tick + a.id as u64).is_multiple_of(20) {
             return;
         }
         phys::step(world, &mut a.p, &Input::default(), dt);
@@ -1530,7 +1530,7 @@ mod tests {
         h.tick(&w, &[(watcher, DVec3::ZERO)], 0, 0.0);
         h.sites.values_mut().for_each(|s| s.animals.clear());
         let hare = h.kinds.iter().position(|k| k.name == "hare").unwrap() as u16;
-        let mut put = |h: &mut Herds, d: DVec3, r: f64, id: u32| {
+        let put = |h: &mut Herds, d: DVec3, r: f64, id: u32| {
             let feet = b.centre + d * r;
             let s = Herds::site_of(&w, d);
             h.live.insert(s);

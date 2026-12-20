@@ -440,7 +440,7 @@ impl Server {
         *self.matter_out.entry("worn").or_default() += lost;
         c.inv_dirty = true;
         if made > 0 {
-            self.events.push(Event::Craft { recipe: r.name.clone(), n: made as u32, by: c.player.id });
+            self.events.push(Event::Craft { recipe: r.name.clone(), n: made, by: c.player.id });
         }
         if first {
             let name = if c.player.name.is_empty() { "?" } else { &c.player.name };

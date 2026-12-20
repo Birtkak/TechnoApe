@@ -486,7 +486,7 @@ impl Items {
         if let Some((f, _)) = &d.full {
             let fluids = crate::fluids::FLUIDS.now();
             let k = fluids.kind(f)?;
-            return Some((k, st.payload as i64, fluids.get(k).heat.as_ref().map_or(15.0, |h| h.pour as f32)));
+            return Some((k, st.payload as i64, fluids.get(k).heat.as_ref().map_or(15.0, |h| h.pour)));
         }
         let units = (st.payload & 0xFFFF_FFFF) as i64;
         d.melts.filter(|_| units > 0).map(|_| ((st.payload >> 32) as u8, units, ((st.payload >> 40) & 0xFFFF) as f32 - 300.0))

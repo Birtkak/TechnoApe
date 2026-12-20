@@ -407,7 +407,7 @@ fn ground_water(b: &engine::world::Body) -> String {
     let (dry_rain, wet_rain) = (median(rainy[..q].iter().map(|x| x.0).collect()), median(rainy[rainy.len() - q..].iter().map(|x| x.0).collect()));
     let provinces: Vec<String> = (0..=engine::bake::rock::OCEAN as usize).filter(|&p| !by[p].is_empty()).map(|p| format!("\"{}\": {:.1}", NAMES[p], median(by[p].clone()))).collect();
     // the caves under the table: balls by their middle, and the columns that hold one
-    let flooded = b.caves.iter().filter(|c| b.table_at(c.face as u8, c.at.x.floor() as i32, c.at.y.floor() as i32).is_some_and(|t| c.at.z < t)).count();
+    let flooded = b.caves.iter().filter(|c| b.table_at(c.face, c.at.x.floor() as i32, c.at.y.floor() as i32).is_some_and(|t| c.at.z < t)).count();
     let (mut cave_cols, mut wet_cols, mut under_cols) = (0u64, 0u64, 0u64);
     for f in 0..6u8 {
         for i in (0..b.n).step_by(4) {

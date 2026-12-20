@@ -754,31 +754,6 @@ impl Air {
         Ok(())
     }
 
-    /// Zonal means per 10 degrees of latitude and layer: relative humidity, cloud g/m^3, convergence
-    /// (share of the layer per step), potential temperature (debugging the circulation).
-    pub fn debug_zonal(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        for b in 0..9 {
-            let lo = b as f32 * 10.0;
-            let cs: Vec<usize> = (0..self.n).filter(|&c| (lo..lo + 10.0).contains(&self.lat[c].to_degrees().abs())).collect();
-            let mut row = format!("{lo:>3}:");
-            for k in 0..LAYERS {
-                let (mut rh, mut cl, mut cv, mut th) = (0f64, 0f64, 0f64, 0f64);
-                for &c in &cs {
-                    let i = c * LAYERS + k;
-                    let qs = sat_g(&self.p, self.theta[i] - self.cool[i]) as f64 * self.vol[i] as f64 / G_PER_UNIT;
-                    rh += self.vap[i] as f64 / qs;
-                    cl += self.cloud[i] as f64 * G_PER_UNIT / self.vol[i] as f64;
-                    cv += self.conv[i] as f64 / self.vol[i] as f64;
-                    th += self.theta[i] as f64;
-                }
-                let k = cs.len() as f64;
-                row += &format!(" | rh {:.2} cl {:.3} cv {:+.4} th {:.1}", rh / k, cl / k, cv / k, th / k);
-            }
-            out.push(row);
-        }
-        out
-    }
 
     pub fn edges(&self) -> usize {
         self.edges.len()
@@ -1139,7 +1114,7 @@ impl Air {
         let layers = |v: &[f32]| F4::turned(from_fn(|j| F4::of(four_of(v, c + j))));
         let (vol, cool) = (layers(&self.vol), layers(&self.cool));
         let carried: [_; 4] = from_fn(|j| self.carry_lanes::<T>(c + j, i + j, t));
-        for (conv, x) in q.conv[i * LAYERS..].chunks_exact_mut(LAYERS).zip(&carried) {
+        for (conv, x) in q.conv[i * LAYERS..].as_chunks_mut::<LAYERS>().0.iter_mut().zip(&carried) {
             conv.copy_from_slice(&x.2.get());
         }
         let (mut th, conv) = (F4::turned(from_fn(|j| carried[j].0)), F4::turned(from_fn(|j| carried[j].2)));
@@ -1274,11 +1249,11 @@ impl Air {
         }
 
         let r = i * LAYERS..(i + 4) * LAYERS;
-        for (to, x) in q.th[r.clone()].chunks_exact_mut(LAYERS).zip(F4::turned(th)) {
+        for (to, x) in q.th[r.clone()].as_chunks_mut::<LAYERS>().0.iter_mut().zip(F4::turned(th)) {
             to.copy_from_slice(&x.get());
         }
         for (to, x) in [&mut *q.v, &mut *q.cl, &mut *q.di].into_iter().zip(w) {
-            for (to, x) in to[r.clone()].chunks_exact_mut(LAYERS).zip(D4::turned(x)) {
+            for (to, x) in to[r.clone()].as_chunks_mut::<LAYERS>().0.iter_mut().zip(D4::turned(x)) {
                 to.copy_from_slice(&x.to_units());
             }
         }
@@ -1404,7 +1379,7 @@ impl Air {
             }
         }
         let (us, ws, vs) = (F4::turned(us), F4::turned(ws), vs.map(D4::turned));
-        for (j, (out, new)) in out.chunks_exact_mut(LAYERS * 2).zip(new).enumerate() {
+        for (j, (out, new)) in out.as_chunks_mut::<{ LAYERS * 2 }>().0.iter_mut().zip(new).enumerate() {
             for (k, (u, w)) in us[j].get().into_iter().zip(ws[j].get()).enumerate() {
                 (out[2 * k], out[2 * k + 1]) = (u, w);
             }

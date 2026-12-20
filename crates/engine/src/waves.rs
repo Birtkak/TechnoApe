@@ -99,7 +99,7 @@ impl Waves {
                     surface[id(f, ci, cj) as usize] = b.layer_r(top);
                     over.push(b.layer_r(top) - datum);
                     cells.push(id(f, ci, cj));
-                    (depth.push(h), up.push(u), to.push(t4), nbid.push(n4));
+                    depth.push(h); up.push(u); to.push(t4); nbid.push(n4);
                 }
             }
         }

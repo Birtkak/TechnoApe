@@ -955,7 +955,7 @@ pub const STEP: i32 = 1;
 /// mouth, reached by a level side passage. None toward water, a seam, a bad fit, or within `WALL` of another passage
 /// (`except` its own). Each: station, mouth point, side passage balls.
 fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, except: Option<usize>, ball: impl Fn(f64, f64, f64, f64) -> Cave) -> Vec<(usize, DVec3, Vec<Cave>)> {
-    let (b, n) = (p.b, axis.len());
+    let (_b, n) = (p.b, axis.len());
     let mut out: Vec<(usize, DVec3, Vec<Cave>)> = Vec::new();
     for s in (0..n).step_by(MOUTH_EVERY).chain(((n - 1) % MOUTH_EVERY != 0).then_some(n - 1)) {
         if out.len() >= MOUTHS {
@@ -1024,7 +1024,7 @@ const FLOOR_OVER_SEA: f64 = 1.0;
 /// at water, near a seam or the spawn, or within `WALL` of another cave. May cut beside the sea (`Probe::drains`); its
 /// mouth is where it first cuts the ground. shortcut: no waves in it; a swell washes in once the sea has waves.
 fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
-    let (b, face, sea) = (p.b, p.face as usize, shore(p.b));
+    let (_b, _face, sea) = (p.b, p.face as usize, shore(p.b));
     let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
     let len = lerp(rng, kind.length) as usize;
     let phase = rng.f() * std::f64::consts::TAU;
@@ -1066,7 +1066,7 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
 /// where less than `depth[0]` of ground stands over its roof.
 #[allow(clippy::too_many_arguments)]
 fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64, f: f64, shape: (f64, f64, usize, f64), out: &mut Vec<System>) {
-    let (b, face, (w0, h0, len, phase)) = (p.b, p.face as usize, shape);
+    let (b, _face, (w0, h0, len, phase)) = (p.b, p.face as usize, shape);
     // its middle 0.4 of its height over the floor, filled under it: flat at the floor, its roof `h` over it
     let pf = p.face;
     let ball = |i: f64, j: f64, w: f64, h: f64| Cave { face: pf, at: DVec3::new(i, j, b.layer_of(f) + 0.4 * h), r: w / 2.0, h: 0.6 * h, floor: 0.4 * h, kind: k };
@@ -1127,7 +1127,7 @@ const STEEP: i32 = 10;
 /// stands a block over the roof, and 2 m on down lies less than `MOUTH_DROP` under the foot. A level passage runs into
 /// the face (`into_cliff`), floor half a metre under the foot's ground. None on the shore, at water or a seam.
 fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
-    let (b, face, sea) = (p.b, p.face as usize, shore(p.b));
+    let (_b, _face, sea) = (p.b, p.face as usize, shore(p.b));
     let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
     let len = lerp(rng, kind.length) as usize;
     let phase = rng.f() * std::f64::consts::TAU;
@@ -1177,7 +1177,7 @@ const SIDES: usize = 2;
 /// ends, at water, a seam, another joint cave or its own; shorter than `JOINT_RUN` it is not made.
 fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, out: &mut Vec<System>) {
     use std::f64::consts::TAU;
-    let (b, pf, face, sea) = (p.b, p.face, p.face as usize, shore(p.b));
+    let (b, pf, _face, sea) = (p.b, p.face, p.face as usize, shore(p.b));
     let (w0, h0, len, deep) = (lerp(rng, kind.width), lerp(rng, kind.height), lerp(rng, kind.length) as usize, lerp(rng, kind.depth));
     // the ground water's radius, the highest under a ball's middle and its rim
     let table = |i: f64, j: f64, r: f64| [(0.0, 0.0), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r)].iter().filter_map(|(x, y)| b.table_at(pf, (i + x).floor() as i32, (j + y).floor() as i32)).map(|t| b.layer_r(t)).fold(f64::NEG_INFINITY, f64::max);

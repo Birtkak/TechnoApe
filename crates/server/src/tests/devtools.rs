@@ -878,7 +878,7 @@ fn a_player_is_told_the_cells_its_heat_gun_warmed() {
     }
     // let go: what the next second tells is the cell as the server holds it (a part of its cooling step aside)
     links[0].send(ToServer::Beam(None));
-    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::DevHot(v) = m { Some(v) } else { None }).last();
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::DevHot(v) = m { Some(v) } else { None }).next_back();
     told(&links[0]).expect("the warmed cells told while firing");
     for _ in 0..TICK_HZ as u32 {
         s.tick();

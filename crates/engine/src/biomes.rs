@@ -265,15 +265,15 @@ impl Plant {
             // low, wide and lopsided: one layer; a clump of the middle, most of its four sides and a corner
             // only beside a side, and on one side by the hash a second, smaller clump two out
             Shape::Bush => {
-                let side = |x: i32, y: i32| (x == 0) != (y == 0) && x.abs() <= 1 && y.abs() <= 1 && hash(v, x, y, 6) % 4 != 0;
+                let side = |x: i32, y: i32| (x == 0) != (y == 0) && x.abs() <= 1 && y.abs() <= 1 && !hash(v, x, y, 6).is_multiple_of(4);
                 // never all four corners: one by the hash is always open, so no bush is a square
                 let open = [(1, 1), (-1, 1), (-1, -1), (1, -1)][(hash(v, 0, 0, 5) % 4) as usize];
-                let corner = dx.abs() == 1 && dz.abs() == 1 && (dx, dz) != open && hash(v, dx, dz, 6) % 2 == 0 && (side(dx, 0) || side(0, dz));
+                let corner = dx.abs() == 1 && dz.abs() == 1 && (dx, dz) != open && hash(v, dx, dz, 6).is_multiple_of(2) && (side(dx, 0) || side(0, dz));
                 // the second clump: two out along an axis, and one beside it
                 let way = (hash(v, 0, 0, 7) % 4) as i32;
                 let (ax, az) = [(1, 0), (0, 1), (-1, 0), (0, -1)][way as usize];
                 let (u, w) = (dx * ax + dz * az, dx * az - dz * ax);
-                let second = r >= 2 && u == 2 && (w == 0 || (w.abs() == 1 && hash(v, dx, dz, 7) % 2 == 0)) && side(ax, az);
+                let second = r >= 2 && u == 2 && (w == 0 || (w.abs() == 1 && hash(v, dx, dz, 7).is_multiple_of(2))) && side(ax, az);
                 leaf(z == 0 && (centre || side(dx, dz) || corner || second))
             }
             Shape::Cone => self.tiers(h, v, dx, dz, z),
@@ -286,9 +286,9 @@ impl Plant {
                 let (d, axis) = (ax.max(az), ax == 0 || az == 0);
                 let quarter = (dx > 0) as i32 * 2 + (dz > 0) as i32;
                 let frond = if axis {
-                    (z == h && d <= cr - 1) || (z == h - 1 && d >= cr - 1 && d <= cr)
+                    (z == h && d < cr) || (z == h - 1 && d >= cr - 1 && d <= cr)
                 } else {
-                    z == h && d <= cr - 1 && (ax == az || ax == az + 1) && hash(v, quarter, 0, 7) % 3 != 0
+                    z == h && d < cr && (ax == az || ax == az + 1) && !hash(v, quarter, 0, 7).is_multiple_of(3)
                 };
                 leaf(frond)
             }
@@ -398,8 +398,8 @@ impl Plant {
         if droop && d2 >= (cr - 1.0) * (cr - 1.0) && dx.rem_euclid(2) == 0 && dz.rem_euclid(2) == 0 {
             let k = hash(v, dx, dz, 1);
             let withe = ends.iter().any(|e| (e[0] - c[0]).abs() <= 2.0 && (e[1] - c[1]).abs() <= 2.0);
-            let low = if k % 4 == 0 { h / 2 } else { 1 + (k >> 2) as i32 % 2 };
-            if withe && k % 5 != 0 && z >= low && (z as f32) < mid(d2) {
+            let low = if k.is_multiple_of(4) { h / 2 } else { 1 + (k >> 2) as i32 % 2 };
+            if withe && !k.is_multiple_of(5) && z >= low && (z as f32) < mid(d2) {
                 return Some((self.leaves, false));
             }
         }
@@ -422,7 +422,7 @@ impl Plant {
         // the top clump, and the trunk's lean to it: two trees in three lean a block, a large thick one not
         let r0 = size(99);
         let ztop = ((h as f32 - 0.75 * r0).round() as i32).clamp(2, h - 1);
-        let (lx, lz) = if large || hash(v, 0, 0, 8) % 3 == 0 { (0.0, 0.0) } else { at((hash(v, 0, 1, 8) % 8) as i32 * 2, 1.0) };
+        let (lx, lz) = if large || hash(v, 0, 0, 8).is_multiple_of(3) { (0.0, 0.0) } else { at((hash(v, 0, 1, 8) % 8) as i32 * 2, 1.0) };
         // the limbs' ends: a block or two under the top, each its own length
         let (n, turn) = (self.limbs as i32, (hash(v, 0, 0, 2) % 16) as i32);
         let two = cr >= 3.0;
@@ -523,7 +523,7 @@ impl Plant {
             return None;
         }
         let k = hash(v, tier, 0, 4);
-        let skip = if k % 4 == 0 { 4 } else { (k >> 2) % 4 };
+        let skip = if k.is_multiple_of(4) { 4 } else { (k >> 2) % 4 };
         let mut near = d2 <= 2.0;
         for (a, (ax, az)) in [(1, 0), (0, 1), (-1, 0), (0, -1)].into_iter().enumerate() {
             if a as u32 == skip {
@@ -543,14 +543,14 @@ impl Plant {
     fn stalks(&self, h: i32, v: u32, dx: i32, dz: i32, z: i32) -> Option<(u16, bool)> {
         let r = self.radius - 1;
         let stalk = |x: i32, y: i32| -> Option<i32> {
-            let here = (x, y) == (0, 0) || (x.abs() <= r && y.abs() <= r && hash(v, x, y, 5) % 3 == 0);
+            let here = (x, y) == (0, 0) || (x.abs() <= r && y.abs() <= r && hash(v, x, y, 5).is_multiple_of(3));
             here.then(|| (h - (hash(v, x, y, 6) % 4) as i32).max(1))
         };
         if let Some(top) = stalk(dx, dz) {
             return if z < top { Some((self.trunk, true)) } else if z == top { Some((self.leaves, false)) } else { None };
         }
         let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)].iter().any(|(a, b)| stalk(dx + a, dz + b).is_some_and(|top| z >= top - 3 && z < top));
-        (beside && hash(v, dx, dz, z) % 2 == 0).then_some((self.leaves, false))
+        (beside && hash(v, dx, dz, z).is_multiple_of(2)).then_some((self.leaves, false))
     }
 }
 

@@ -120,7 +120,7 @@ impl Server {
 
     /// The conveyors' ends (`engine::belt` moves what lies on them), four times a second.
     pub(super) fn conveyors(&mut self) {
-        if self.tick % (EVERY / 2) != 0 || self.world.turning.is_empty() {
+        if !self.tick.is_multiple_of(EVERY / 2) || self.world.turning.is_empty() {
             return;
         }
         let mut belts: Vec<(Block, glam::IVec3)> = self.world.turning.keys().filter_map(|b| Some((*b, engine::belt::runs(self.world.block(*b))?))).collect();
@@ -186,7 +186,7 @@ impl Server {
                 break;
             }
         }
-        if self.tick % (4 * EVERY) != 0 {
+        if !self.tick.is_multiple_of(4 * EVERY) {
             return;
         }
         // (in the same order on every run)
@@ -224,7 +224,7 @@ impl Server {
 
     /// Every half second each run of chutes passes one item down (`pass`).
     pub(super) fn chutes(&mut self) {
-        if self.chutes.is_empty() || self.tick % EVERY != 0 {
+        if self.chutes.is_empty() || !self.tick.is_multiple_of(EVERY) {
             return;
         }
         let chute = BLOCKS.id("chute");

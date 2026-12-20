@@ -38,7 +38,7 @@ impl Server {
             }
         }
         let hz = TICK_HZ as u64;
-        if self.tick % hz != 0 {
+        if !self.tick.is_multiple_of(hz) {
             return;
         }
         for b in 0..self.world.bodies.len() {
@@ -48,7 +48,7 @@ impl Server {
         if let (Some(w), Some(a)) = (self.weather.as_mut(), self.atmos.first().copied().flatten()) {
             w.greenhouse = a.warming() as f32;
         }
-        if self.tick % (hz * SEND_S) == 0 && !self.clients.is_empty() {
+        if self.tick.is_multiple_of(hz * SEND_S) && !self.clients.is_empty() {
             let t = self.totals();
             for c in &self.clients {
                 c.link.send(ToClient::Totals(t.clone()));

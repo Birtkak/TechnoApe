@@ -2541,7 +2541,7 @@ mod tests {
     /// swims up to where it floats, at the slow swim's speed.
     #[test]
     fn forward_under_water_swims_off_the_bed() {
-        let (mut w, d, r, ahead) = sea();
+        let (mut w, d, r, _ahead) = sea();
         let (start, _, ahead) = shore(&mut w, d, r, 2.6, None);
         let f = ahead.as_vec3().to_array();
         let mut p = Player::at(start, ahead);
