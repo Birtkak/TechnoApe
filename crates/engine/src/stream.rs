@@ -2301,7 +2301,7 @@ mod tests {
         };
         settle(&mut s, &w, at(0.0, 0.0));
         let (mut x, mut y, mut last) = (0.0, 0.0, at(0.0, 0.0));
-        let mut frame = |s: &mut Streamer, cam: DVec3, vel: DVec3| {
+        let frame = |s: &mut Streamer, cam: DVec3, vel: DVec3| {
             let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             std::thread::sleep(std::time::Duration::from_micros(300));

@@ -20,8 +20,6 @@ pub const ML: u8 = 32;
 /// (the review: with both sides nearly every dig in shale and basalt was a good hit).
 pub const HIT: u8 = PL | PI | PJ;
 
-/// Blocks a good hit drops at most, the dug one with them (mining.md: 3 to 6).
-pub const DROP_MAX: usize = 6;
 /// Cells a drop's search looks at at most (spike 3: each is a block and a crack lookup of the generated ground).
 pub const SEARCH: usize = 32;
 

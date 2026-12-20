@@ -136,7 +136,7 @@ fn a_drained_lake_refills() {
     };
     // settle a minute, then scoop it dry
     let mut tick = 0u64;
-    let mut run = |w: &mut World, weather: &mut Weather, secs: u64, tick: &mut u64| {
+    let run = |w: &mut World, weather: &mut Weather, secs: u64, tick: &mut u64| {
         for _ in 0..20 * secs {
             w.time = *tick as f64 / crate::net::TICK_HZ;
             weather.tick_world(*tick, w);

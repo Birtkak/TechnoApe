@@ -1562,7 +1562,7 @@ mod tests {
         h.tick(&w, &[(watcher, DVec3::ZERO)], 0, 0.0);
         h.sites.values_mut().for_each(|s| s.animals.clear());
         let hare = h.kinds.iter().position(|k| k.name == "hare").unwrap() as u16;
-        let mut put = |h: &mut Herds, d: DVec3, r: f64, id: u32| {
+        let put = |h: &mut Herds, d: DVec3, r: f64, id: u32| {
             let feet = b.centre + d * r;
             let s = Herds::site_of(&w, d);
             h.live.insert(s);

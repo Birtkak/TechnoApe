@@ -766,31 +766,6 @@ impl Air {
         Ok(())
     }
 
-    /// Zonal means per 10 degrees of latitude and layer: relative humidity, cloud g/m^3, convergence
-    /// (share of the layer per step), potential temperature (debugging the circulation).
-    pub fn debug_zonal(&self) -> Vec<String> {
-        let mut out = Vec::new();
-        for b in 0..9 {
-            let lo = b as f32 * 10.0;
-            let cs: Vec<usize> = (0..self.n).filter(|&c| (lo..lo + 10.0).contains(&self.lat[c].to_degrees().abs())).collect();
-            let mut row = format!("{lo:>3}:");
-            for k in 0..LAYERS {
-                let (mut rh, mut cl, mut cv, mut th) = (0f64, 0f64, 0f64, 0f64);
-                for &c in &cs {
-                    let i = c * LAYERS + k;
-                    let qs = sat_g(&self.p, self.theta[i] - self.cool[i]) as f64 * self.vol[i] as f64 / G_PER_UNIT;
-                    rh += self.vap[i] as f64 / qs;
-                    cl += self.cloud[i] as f64 * G_PER_UNIT / self.vol[i] as f64;
-                    cv += self.conv[i] as f64 / self.vol[i] as f64;
-                    th += self.theta[i] as f64;
-                }
-                let k = cs.len() as f64;
-                row += &format!(" | rh {:.2} cl {:.3} cv {:+.4} th {:.1}", rh / k, cl / k, cv / k, th / k);
-            }
-            out.push(row);
-        }
-        out
-    }
 
     pub fn edges(&self) -> usize {
         self.edges.len()

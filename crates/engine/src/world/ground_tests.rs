@@ -258,7 +258,7 @@ fn the_shorter_looks_seep_and_lay_the_same_water() {
         w.water.slow_walks = slow;
         w.sky.tide_moon = 0.006;
         let (c, zs, t) = well_site(&w);
-        let mut set = |w: &mut World, i: i32, z: std::ops::Range<i32>, m: u16| {
+        let set = |w: &mut World, i: i32, z: std::ops::Range<i32>, m: u16| {
             for z in z {
                 let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i() + i, c.j(), z) };
                 w.set_block(b, m);

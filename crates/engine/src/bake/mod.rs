@@ -487,8 +487,6 @@ pub enum Stage {
 impl Stage {
     /// Terra's bake (ADR 0043): her ice is the polar caps, which the `life` stage lays (ADR 0107).
     pub const TERRA: [Stage; 5] = [Stage::Plates, Stage::Erosion, Stage::Climate, Stage::Ice, Stage::Life];
-    /// Terra's bake before the polar caps (map versions 5 and 6).
-    pub const TERRA_ICELESS: [Stage; 4] = [Stage::Plates, Stage::Erosion, Stage::Climate, Stage::Life];
     /// Luna's bake (ADR 0070): her maria flood among the impacts when `volcanism` runs, which then lays the
     /// thorium province and the lava tubes; her ice is the polar shadow.
     pub const LUNA: [Stage; 4] = [Stage::Crust, Stage::Impacts, Stage::Ice, Stage::Volcanism];

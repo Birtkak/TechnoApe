@@ -132,11 +132,6 @@ impl Phases {
     pub fn h(&self, t: f64, p: f64) -> f64 {
         h_air(t, self.e, p > 0.0) * HEAT_PACE
     }
-    /// The formula for untouched sea (the state stored sea settles to): its ice's thickness at rest under air at `t`
-    /// C, m, where the heat up through the ice, (tf - t) / (d / ki + 1 / h), is the sea's from below.
-    pub fn rest_ice(&self, t: f64) -> f64 {
-        (self.ki * ((self.tf - t) / self.sea - 1.0 / self.h(t, ATM))).max(0.0)
-    }
     /// The vapour leaving its solid's surface at `ts` C into air at `p` Pa holding `pv` Pa of it, kg/(m^2 s): at the
     /// kinetic limit (Hertz-Knudsen) where its vapour pressure is at or over the air's (always in no air), else
     /// diffusing through the air (the Lewis analogy from the free convection); none where the air holds as much as

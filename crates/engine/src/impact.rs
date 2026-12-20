@@ -83,10 +83,6 @@ const ROCK_US: (f64, f64) = (3680.0, 1.24);
 pub fn decay(s: &Strike) -> f64 {
     (-1.84 + 2.61 * (s.speed / 1000.0).max(1e-3).log10()).clamp(1.5, 3.0)
 }
-/// The peak pressure at distance `r` m from the strike, Pa.
-pub fn shock_at(s: &Strike, r: f64) -> f64 {
-    shock(s) * (s.size / 2.0 / r).min(1.0).powf(decay(s))
-}
 /// The pressures past which the ground's rock and the impactor's iron are vaporised, Pa (incipient vaporisation:
 /// Pierazzo et al. 1997, about 100 GPa for silicates; Ahrens and O'Keefe, about 200 GPa for iron).
 const ROCK_VAPOUR: f64 = 100e9;
