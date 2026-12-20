@@ -69,7 +69,7 @@ fn empties(w: &Work) -> bool {
 fn is_input(s: Stack, item: u16, whole: bool) -> bool {
     match ITEMS.get(item).and_then(|d| d.full.as_ref()) {
         Some(f) if whole => {
-            let u = crate::liquid::U as i64;
+            let u = crate::liquid::U;
             if s.item == item {
                 s.payload == 0 || s.payload as i64 >= u
             } else {

@@ -427,7 +427,7 @@ impl Vitals {
             return false;
         }
         b.left = 0.0;
-        let hit = b.clock % CHOKE == 0;
+        let hit = b.clock.is_multiple_of(CHOKE);
         b.clock += 1;
         hit && self.hurt(1, || c.death(name))
     }

@@ -1155,7 +1155,7 @@ impl Air {
         let layers = |v: &[f32]| F4::turned(from_fn(|j| F4::of(four_of(v, c + j))));
         let (vol, cool) = (layers(&self.vol), layers(&self.cool));
         let carried: [_; 4] = from_fn(|j| self.carry_lanes::<T>(c + j, i + j, t));
-        for (conv, x) in q.conv[i * LAYERS..].chunks_exact_mut(LAYERS).zip(&carried) {
+        for (conv, x) in q.conv[i * LAYERS..].as_chunks_mut::<LAYERS>().0.iter_mut().zip(&carried) {
             conv.copy_from_slice(&x.2.get());
         }
         let (mut th, conv) = (F4::turned(from_fn(|j| carried[j].0)), F4::turned(from_fn(|j| carried[j].2)));
@@ -1290,11 +1290,11 @@ impl Air {
         }
 
         let r = i * LAYERS..(i + 4) * LAYERS;
-        for (to, x) in q.th[r.clone()].chunks_exact_mut(LAYERS).zip(F4::turned(th)) {
+        for (to, x) in q.th[r.clone()].as_chunks_mut::<LAYERS>().0.iter_mut().zip(F4::turned(th)) {
             to.copy_from_slice(&x.get());
         }
         for (to, x) in [&mut *q.v, &mut *q.cl, &mut *q.di].into_iter().zip(w) {
-            for (to, x) in to[r.clone()].chunks_exact_mut(LAYERS).zip(D4::turned(x)) {
+            for (to, x) in to[r.clone()].as_chunks_mut::<LAYERS>().0.iter_mut().zip(D4::turned(x)) {
                 to.copy_from_slice(&x.to_units());
             }
         }
@@ -1421,7 +1421,7 @@ impl Air {
             }
         }
         let (us, ws, vs) = (F4::turned(us), F4::turned(ws), vs.map(D4::turned));
-        for (j, (out, new)) in out.chunks_exact_mut(LAYERS * 2).zip(new).enumerate() {
+        for (j, (out, new)) in out.as_chunks_mut::<{ LAYERS * 2 }>().0.iter_mut().zip(new).enumerate() {
             for (k, (u, w)) in us[j].get().into_iter().zip(ws[j].get()).enumerate() {
                 (out[2 * k], out[2 * k + 1]) = (u, w);
             }

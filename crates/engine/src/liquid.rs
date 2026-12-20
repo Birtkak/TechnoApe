@@ -110,14 +110,14 @@ fn pours(nodes: &[Node], n: &Node) -> bool {
 }
 
 fn moves(dh: i64) -> bool {
-    dh * CG >> 12 > VSTOP
+    (dh * CG) >> 12 > VSTOP
 }
 /// `moves` for a fluid of viscosity `visc` over a window `area` deep under its body's `cg`: the speed a head
 /// difference gives a link from rest in one step, after the friction the step takes (`Liquids::step`), reaches
 /// `VSTOP`. Water keeps `moves`, whose dead band is a head on every body.
 fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
-    let mut v = dh * cg >> UB;
-    v -= (v * visc >> FRICTION).max(1);
+    let mut v = (dh * cg) >> UB;
+    v -= ((v * visc) >> FRICTION).max(1);
     if area < U {
         v -= v * (U - area) * visc / (THIN * U);
     }
@@ -1258,7 +1258,7 @@ impl Liquids {
     /// is asked again.
     pub fn forget_generated(&mut self, body: u16) {
         self.gen_at.map.retain(|c, _| c.body() != body);
-        (self.edges.clear(), self.edge_dirty.clear());
+        self.edges.clear(); self.edge_dirty.clear();
     }
     pub fn stored(&self) -> usize {
         self.cols.len()
@@ -2130,7 +2130,7 @@ impl Liquids {
     /// and loses its speed, as one that settles; its column is parked, never lost. Only counts and the players' places
     /// decide, never the clock: a replay steps the same water.
     pub fn budget(&mut self, rank: impl Fn(Col) -> Option<u32>, cap: usize) {
-        if self.steps % PARK_EVERY == 0 {
+        if self.steps.is_multiple_of(PARK_EVERY) {
             self.ranks.clear();
         }
         let ranks = &mut self.ranks;
@@ -2223,9 +2223,9 @@ impl Liquids {
     /// lower's, and a denser one sinks from there); past the cap of layers it joins its own fluid's layer there, else
     /// is pushed out and booked (`spill`).
     fn build(&mut self, g: &impl Ground, c: Col, wet: &[(i64, i64, i64, u8)], wake: bool) {
-        if !self.gen.contains_key(&c) {
+        if let std::collections::hash_map::Entry::Vacant(e) = self.gen.entry(c) {
             let units = generated_wet(g, c).iter().map(|w| w.1 - w.0 + w.2).sum();
-            self.gen.insert(c, units);
+            e.insert(units);
             self.gen_total += units;
             for (lo, hi, extra, kind) in g.generated_other(c) {
                 *self.gen_other.entry(kind).or_default() += hi - lo + extra;
@@ -3470,7 +3470,7 @@ impl Liquids {
                 // (a layer flows through its own depth in the window)
                 let area = (sa.min(hi) - lo.max(n.bottom())).clamp(0, ACAP);
                 let mut v = l.v as i64;
-                let hb = if area > 0 && spreads(nodes, &pu.near, a, l.to) { carry(nodes, cols, &dens, most, n, b) } else { None };
+                let hb = if area > 0 && spreads(nodes, &pu.near, a, l.to) { carry(nodes, cols, dens, most, n, b) } else { None };
                 // (an open gap only: a closed one takes what levels the heads, ADR 0071; a link past the 64th is left out)
                 if hb.is_some() && b.ceil == OPEN && b.surface() < n.floor as i64 * U && outs.len() - first < 64 {
                     edges |= 1u64 << (outs.len() - first);
@@ -3483,7 +3483,7 @@ impl Liquids {
                         // reach's flow when it stands at its generated level, more when higher
                         dh = dh.min(n.grad as i64 + ha - n.top);
                     }
-                    v += dh * cg >> UB;
+                    v += (dh * cg) >> UB;
                     // water that came in from straight behind brings its speed: the share of this node's water
                     // it makes up moves on at the speed it came (a front runs, a jet keeps going)
                     let (fin, vin) = came[(l.dir ^ 1) as usize & 3];
@@ -3497,10 +3497,10 @@ impl Liquids {
                     }
                     // friction, stronger in a thin sheet
                     if n.drag > 0 {
-                        v -= (v * n.drag as i64 >> 16).max(1);
+                        v -= ((v * n.drag as i64) >> 16).max(1);
                     } else {
                         // a thick fluid loses `visc` times water's (water's 1 is the old rule to the bit)
-                        v -= (v * visc >> FRICTION).max(1);
+                        v -= ((v * visc) >> FRICTION).max(1);
                         if area < U {
                             v -= v * (U - area) * visc / (THIN * U);
                         }
@@ -3607,12 +3607,12 @@ impl Liquids {
         self.open_ends(g, false);
 
         self.steps += 1;
-        if self.steps % SETTLE_EVERY == 0 {
+        if self.steps.is_multiple_of(SETTLE_EVERY) {
             self.settle(g);
             self.forget_matching(g);
         }
 
-        if self.steps % 60 == 0 && !g.cycle() {
+        if self.steps.is_multiple_of(60) && !g.cycle() {
             self.run_reaches(g);
         }
 
@@ -4041,7 +4041,7 @@ impl Liquids {
         self.coarse_at.clear();
         self.river_at.clear();
         // (every view is of the last moment's tide now; dropped, so the map holds only what is looked at)
-        (self.edges.clear(), self.edge_dirty.clear());
+        self.edges.clear(); self.edge_dirty.clear();
         let mut moved = Vec::new();
         let was = std::mem::take(&mut self.tile_eta);
         let (cols, nodes) = (&self.cols, &mut self.nodes);
@@ -4253,7 +4253,7 @@ impl Liquids {
             return;
         }
         if self.edge_dirty.len() >= EDGE_DIRTY_MAX {
-            (self.edges.clear(), self.edge_dirty.clear());
+            self.edges.clear(); self.edge_dirty.clear();
             return;
         }
         self.edge_dirty.push(c);
@@ -4423,7 +4423,7 @@ impl Liquids {
                 }
             }
             // (a column with every neighbour stored before the pass has them all now)
-            if sea.is_none() && self.cols[&c].len() > 0 && (e.n == 0 || g.neighbours(c).into_iter().flatten().all(|d| self.cols.contains_key(&d))) {
+            if sea.is_none() && !self.cols[&c].is_empty() && (e.n == 0 || g.neighbours(c).into_iter().flatten().all(|d| self.cols.contains_key(&d))) {
                 for &a in &self.cols[&c] {
                     self.nodes[a as usize].rim = true;
                 }

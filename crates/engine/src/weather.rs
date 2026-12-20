@@ -511,7 +511,7 @@ impl Weather {
             let air = &mut sim.air;
             for (c, &r) in view.runoff.iter().enumerate().filter(|x| *x.1 > 0) {
                 for &(reach, f) in self.split.get(c).map_or(&[][..], |v| &v[..]) {
-                    let u = (r as u64 * f as u64 >> 16) as i64;
+                    let u = ((r as u64 * f as u64) >> 16) as i64;
                     if u > 0 {
                         *fed.entry(reach).or_default() += u;
                     }

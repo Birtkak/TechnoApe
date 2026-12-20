@@ -191,7 +191,7 @@ impl Aquifer {
             at[c as usize] = p as u32;
         }
         let blocks = from[..free]
-            .chunks_exact(LANES)
+            .as_chunks::<LANES>().0.iter()
             .map(|cells| {
                 let lane = |f: &dyn Fn(usize) -> f64| -> Lanes { std::array::from_fn(|i| f(cells[i] as usize)) };
                 let to = |i: usize, k: usize| self.nb[i][k] as usize;
@@ -699,7 +699,7 @@ fn solve_nested(build: &dyn Fn(usize) -> Aquifer, a: &Aquifer, e: usize) -> (Vec
     // (1.9 swung on the 1536 planet's seeping edges warm-started: 6,675 fine sweeps; 1.6 took 1,825, 1.8 3,375)
     let om = 1.6;
     let colour = colours(a);
-    if e % 2 != 0 || e / 2 < NEST_FROM {
+    if !e.is_multiple_of(2) || e / 2 < NEST_FROM {
         let h = (0..a.k.len()).map(|i| if a.fixed[i].is_nan() { a.ground[i].max(a.base[i]) } else { a.fixed[i] }).collect();
         return a.solve_red_black(h, &colour, om, NEST_TOL, SWEEPS);
     }

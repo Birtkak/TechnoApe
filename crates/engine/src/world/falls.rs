@@ -87,7 +87,7 @@ impl World {
         let (lo, top) = self.ground().generated(c);
         // (a lake that holds more than generation's water stands over its sills already: a save's, its head kept,
         // only its pours set again; one saved before its job ended holds no more, and is lifted)
-        let fresh = self.water.column(c).map_or(true, |ns| ns.map(|n| n.water).sum::<i64>() <= top - lo);
+        let fresh = self.water.column(c).is_none_or(|ns| ns.map(|n| n.water).sum::<i64>() <= top - lo);
         let seen = std::iter::once((c, ())).collect();
         self.fall_jobs.push(FallJob { acct, c, top, fresh, cols: vec![c], seen, bfs: 0, mat: 0, fed: Vec::new(), wake: Vec::new(), shore: Vec::new(), width: 0 });
     }

@@ -73,7 +73,7 @@ pub fn decode_fine(bytes: &[u8], see: See) -> Result<(Vec<Pixels>, bool), String
     r.next_frame(&mut buf).map_err(|e| format!("unreadable ({e})"))?;
     let empty_ok = see == See::Cutout;
     // glass takes any alpha (ADR 0081)
-    if let Some(p) = buf.chunks_exact(4).position(|p| p[3] != 255 && !(empty_ok && p[3] == 0) && see != See::Glass) {
+    if let Some(p) = buf.as_chunks::<4>().0.iter().position(|p| p[3] != 255 && !(empty_ok && p[3] == 0) && see != See::Glass) {
         let (x, y) = (p as u32 % w, p as u32 / w);
         return Err(if empty_ok { format!("pixel ({x}, {y}) is partly see-through (alpha {}), a cutout block's pixels are 255 or 0", buf[p * 4 + 3]) } else { format!("pixel ({x}, {y}) is not opaque") });
     }

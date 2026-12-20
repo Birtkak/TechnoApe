@@ -845,6 +845,12 @@ impl Radix {
     }
 }
 
+impl Default for Radix {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 
 /// A monotone priority queue for big floods: keys go into buckets by their top bits, and only the current
 /// bucket is a binary heap. Pops the exact minimum while nothing smaller than the last pop is pushed, as
@@ -884,6 +890,12 @@ impl Buckets {
             let v = std::mem::take(&mut self.b[self.cur]);
             self.heap = BinaryHeap::from(v.into_iter().map(Reverse).collect::<Vec<_>>());
         }
+    }
+}
+
+impl Default for Buckets {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -1111,7 +1123,7 @@ unsafe fn flood_tiled(coast: &[u32], g: &Grid, h: &[f32], ocean: &[bool], side: 
             .filter(|&&x| ws.get(x as u32 as usize).to_bits() != h[x as u32 as usize].to_bits())
             .map(|&x| {
                 let c = x as u32;
-                (c, g.around(c).map(|o| at(o)).min().map_or(NONE, |y| y as u32))
+                (c, g.around(c).map(&at).min().map_or(NONE, |y| y as u32))
             })
             .collect();
         for &(c, p) in &low {

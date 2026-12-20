@@ -309,7 +309,7 @@ impl Map {
     fn derive(&mut self) {
         self.mips.clear();
         let mut m = self.m as usize;
-        while m % 2 == 0 && m > 2 {
+        while m.is_multiple_of(2) && m > 2 {
             let src = self.mips.last().unwrap_or(&self.h);
             let h = m / 2;
             let next: Vec<f32> = (0..6 * h * h)
@@ -646,7 +646,7 @@ fn spawn(b: &land::Bake, l: &life::Life) -> [f64; 3] {
                 continue;
             }
             let score = -(l.temp[c] - 14.0).abs() - 40.0 * slope[c] - water[c] / 80.0;
-            if best.map_or(true, |(s, _)| score > s) {
+            if best.is_none_or(|(s, _)| score > s) {
                 best = Some((score, c));
             }
         }
@@ -816,7 +816,7 @@ pub fn find(seed: i32, n: i32, hash: Option<u64>) -> Option<Arc<Map>> {
 
 /// `find` among maps of these versions.
 fn find_in(seed: i32, n: i32, hash: Option<u64>, versions: &[u32]) -> Option<Arc<Map>> {
-    let ok = |m: &Map| hash.map_or(true, |h| h == m.hash);
+    let ok = |m: &Map| hash.is_none_or(|h| h == m.hash);
     for &v in versions {
         if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, v)).and_then(Weak::upgrade).filter(|m| ok(m)) {
             return Some(m);

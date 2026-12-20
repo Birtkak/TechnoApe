@@ -817,7 +817,7 @@ pub fn painting(bytes: &[u8], palette: &Palette) -> Result<Painting, String> {
     }
     let mut buf = vec![0; r.output_buffer_size().ok_or("too large")?];
     r.next_frame(&mut buf).map_err(|e| format!("unreadable ({e})"))?;
-    let px: Vec<[u8; 4]> = buf.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect();
+    let px: Vec<[u8; 4]> = buf.as_chunks::<4>().0.iter().map(|p| [p[0], p[1], p[2], p[3]]).collect();
     let known = palette.rgbs();
     for (k, p) in px.iter().enumerate() {
         let (x, y) = (k as u32 % w, k as u32 / w);

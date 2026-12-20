@@ -63,7 +63,7 @@ impl<'a> Solid<'a> {
     pub(super) fn open_air(&self, a: &Air, c: Col, z: f64) -> (f64, f64) {
         let b = &self.bodies[c.body() as usize];
         let (face, fi, fj) = (c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
-        let ground = || b.heat(c.face(), c.i(), c.j(), z).map_or(crate::liquid::AMBIENT, |t| t) as f64;
+        let ground = || b.heat(c.face(), c.i(), c.j(), z).unwrap_or(crate::liquid::AMBIENT) as f64;
         let Some(gases) = self.gases(c.body()) else {
             // no air: the ground's own heat, nothing to hold a liquid
             return (ground(), 0.0);

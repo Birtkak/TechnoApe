@@ -443,9 +443,7 @@ pub fn ground_under(body: &Body, tile: &HeightTile, face: u8, i: i32, j: i32, de
 fn ground_wet(body: &Body, tile: &HeightTile, face: u8, i: i32, j: i32, depth: f64) -> Option<(i32, u16, u8, bool)> {
     let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
     let k = (i - x * CS + 1) as usize + (j - y * CS + 1) as usize * P;
-    if body.baked_seed().is_none() {
-        return None;
-    }
+    body.baked_seed()?;
     let z = body.first_air(tile.h[k]);
     if body.sea.is_some_and(|s| z as f64 <= s) {
         return None;
@@ -831,7 +829,7 @@ impl Still {
                     if p.w as f32 > 2.0 * PLANT_PX || p.h as f32 > 2.5 * PLANT_PX {
                         return Some(Err(format!("data/plants/{base}.png: {} x {} px, a plant is at most 2 m wide and 2.5 m high ({PLANT_PX} px a metre)", p.w, p.h)));
                     }
-                    Some(s.push(&base, &p, plant_faces(r.planes, p.w, p.h), PLANT | if r.planes >= 4 { SHRUB } else { 0 }))
+                    Some(s.push(base, &p, plant_faces(r.planes, p.w, p.h), PLANT | if r.planes >= 4 { SHRUB } else { 0 }))
                 };
                 for a in 0..=ALTERNATES {
                     let base = if a == 0 { r.name.clone() } else { format!("{}.{a}", r.name) };

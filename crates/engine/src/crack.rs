@@ -185,8 +185,8 @@ pub fn undercut(world: &World, dug: &[Block], loose: &[Block]) -> Vec<Block> {
                 let c = side(cells[k], s);
                 if !open(c) {
                     d[k] = 1;
-                } else if !at.contains_key(&c) {
-                    at.insert(c, cells.len());
+                } else if let std::collections::hash_map::Entry::Vacant(e) = at.entry(c) {
+                    e.insert(cells.len());
                     cells.push(c);
                     d.push(0);
                 }
