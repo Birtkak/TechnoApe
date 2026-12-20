@@ -8,13 +8,11 @@ use crate::bodies::Makeup;
 /// constant (`Interior::k`), from which every other body's pull follows by its mass.
 pub const G: f64 = 19.62;
 
-/// The world's two constants of heat (the developer's taste call, 2026-11-24: "pace 6, bulk 300"; as `G` is).
-/// `HEAT_PACE`: every heat flow is this many times the real one: it multiplies every conductivity, film coefficient,
-/// radiative term and contact term (`liquid`, `liquid::phases`). `LIGHT`: every block and fluid stores this many times
-/// less heat than it really would: it divides every specific and latent heat and the rock's volumetric heat capacity
-/// (so its effusivity goes as sqrt(HEAT_PACE / LIGHT)). A process held back by a block's stored heat runs
-/// HEAT_PACE x LIGHT = 300 times real, a steady temperature is the real one, a body that is not a block feels the pace
-/// alone, and the ratios between blocks (what a skin of lava boils) are real.
+/// The world's two heat constants (the developer, 2026-11-24: "pace 6, bulk 300"; as `G` is). `HEAT_PACE`: every heat
+/// flow is this many times real (conductivities, films, radiative and contact terms; `liquid`, `liquid::phases`).
+/// `LIGHT`: every block and fluid stores this many times less heat (divides specific and latent heats and rock's
+/// volumetric heat capacity). Held-back processes run `HEAT_PACE` x `LIGHT` = 300 times real; a steady temperature is
+/// the real one.
 pub const HEAT_PACE: f64 = 6.0;
 pub const LIGHT: f64 = 50.0;
 
@@ -49,13 +47,11 @@ pub struct Interior {
     pub liquid_share: f64,
     /// Turns a second.
     pub spin: f64,
-    /// The magnetic field's strength over the first body's as its row is written (1 for Terra, 0 without a
-    /// liquid core).
+    /// Magnetic field over the first body's, as its row is written (1 for Terra, 0 without a liquid core).
     pub field: f64,
     /// How hard its core churns (`new`): heat (1 - heat), the stirring of a freezing inner core.
     pub churn: f64,
-    /// The pull's profile (`pull`): the core's radius over the body's, its density over the mantle's, the
-    /// core's share of the volume, and the mass over a body all of mantle rock.
+    /// Profile of `pull`: core radius and density over the mantle's, core's volume share, mass over an all-mantle body.
     core_x: f64,
     ratio: f64,
     a3: f64,
@@ -63,8 +59,7 @@ pub struct Interior {
 }
 
 impl Interior {
-    /// The interior of a body of `radius` m made of `m`, spinning `spin` turns a second; `first` the first
-    /// body's (its gravitational constant and the field's unit), None for the first body itself.
+    /// Interior of a `radius` m body of `m`, spinning `spin` turns/s; `first`: the first body (None for it).
     pub fn new(m: &Makeup, radius: f64, spin: f64, first: Option<&Interior>) -> Interior {
         let [crust, mantle, core] = m.density;
         let rc = radius * m.iron;
@@ -85,18 +80,16 @@ impl Interior {
         let liquid = ball * (rc.powi(3) - ri.powi(3));
         let liquid_share = liquid / (ball * radius.powi(3));
         let (unit, unit_spin) = first.map_or((liquid_share, spin), |f| (f.liquid_share, f.spin));
-        // the dynamo is the liquid churning (ADR 0185): a core's metal convects while its inner core freezes out, most
-        // when half is frozen, not at all when none is (Mars: liquid, still, no field) or all is; a gas body's
-        // conducting fluid is not a freezing core, so it churns as the first body's does
+        // Dynamo: the liquid churns (ADR 0185): a core's metal convects while its inner core freezes, most at half
+        // frozen, none at none or all (Mars: no field); a gas body churns as the first does.
         let churn = m.heat * (1.0 - m.heat);
         let unit_churn = first.map_or(churn, |f| f.churn);
         let stir = if m.kind == crate::bodies::Kind::Gas { 1.0 } else if unit_churn > 0.0 { churn / unit_churn } else { 0.0 };
         let field = if liquid_share > 0.0 && unit > 0.0 { liquid_share / unit * (spin / unit_spin) * stir } else { 0.0 };
         Interior { radius, zones, mass, k, surface_g, weight_g: m.weight_g.unwrap_or(surface_g), liquid, liquid_share, spin, field, churn, core_x: m.iron, ratio, a3, norm }
     }
-    /// The pull at x = r / R over the pull at the ground (ADR 0152): the square law outside; inside, the metal
-    /// core's and the rock's over it, growing going down to the core's top, then falling evenly to nothing at the
-    /// centre. The crust is reckoned at the mantle's density here (ADR 0152's one shell; 0162-planet-interior).
+    /// Pull at x = r / R over the ground's (ADR 0152): square law outside; inside, core and rock over it, growing to
+    /// the core's top, then falling to nothing at the centre. Crust at mantle density (ADR 0152; 0162-planet-interior).
     pub fn pull(&self, x: f64) -> f64 {
         let (a3, m) = (self.a3, self.norm);
         if x >= 1.0 {
@@ -107,8 +100,7 @@ impl Interior {
             self.ratio * x / m
         }
     }
-    /// `pull` integrated from x0 to x1 (x0 <= x1), closed form: the weight of a column is its density times
-    /// the pull at the ground and the radius times this.
+    /// `pull` integrated x0 to x1 (x0 <= x1), closed form: a column's weight is density x ground pull x radius x this.
     pub fn pull_integral(&self, x0: f64, x1: f64) -> f64 {
         let (a3, m, c, k) = (self.a3, self.norm, self.core_x, self.ratio);
         // an antiderivative of each piece, joined where they meet
@@ -153,8 +145,7 @@ impl Interior {
     pub fn core_share(&self) -> f64 {
         self.core_x
     }
-    /// The weight of the rock between radius r and the ground at radius `ground` over it, MPa: the crust's density
-    /// over the crust's floor, the mantle's under it, with the pull inside the body in closed form.
+    /// Weight of rock from radius r to `ground`, MPa: crust density over the crust's floor, mantle's under it.
     pub fn rock_weight(&self, ground: f64, r: f64) -> f64 {
         let moho = self.moho();
         let w = |lo: f64, hi: f64, rho: f64| if hi > lo { rho * self.weight_g * self.radius * 1e-6 * self.pull_integral(lo / self.radius, hi / self.radius) } else { 0.0 };

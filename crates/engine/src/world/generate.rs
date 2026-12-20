@@ -156,10 +156,9 @@ fn finish(mut cells: Box<[u16; P * P * P]>, edits: &[(u32, u16)], mut any_air: b
 
 /// The skirts of `generate`.
 pub fn skirt(cells: &mut [u16; P * P * P]) {
-    // skirts: a neighbour at another detail level draws a different surface, so faces culled against the
-    // padding would leave holes and slivers at the chunk border. Padding cells within SKIRT cells under
-    // air become air, and the chunk draws its own border walls that deep (hidden inside a same-level
-    // neighbour, a tidy step against a coarser or finer one). Bottom-up, so the lookahead sees originals.
+    // Skirts: a neighbour at another detail level draws a different surface, so faces culled against the padding would
+    // leave holes at the chunk border. Padding cells within SKIRT cells under air become air, and the chunk draws its
+    // own border walls that deep. Bottom-up, so the lookahead sees originals.
     for z in 0..P - 1 {
         for y in 0..P {
             for x in 0..P {

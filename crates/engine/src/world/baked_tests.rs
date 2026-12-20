@@ -49,9 +49,8 @@ fn a_small_planets_solve_stops_on_its_balance() {
     assert!((sweeps as usize) < crate::bake::ground::SWEEPS && (residual as f64) < crate::bake::ground::TOL, "{sweeps} sweeps, residual {residual} m");
 }
 
-/// On the warped grid a cave reaches as far sideways in metres as on the old one: its reach in columns is its
-/// radius over the column's width where it lies, its height in layers as it was (near a corner a tube was a third
-/// as wide as it was high; the review of generation 13).
+/// On the warped grid a cave reaches as far sideways in metres as on the old one: its reach in columns is its radius
+/// over the column's width where it lies; its height in layers stays (the review of generation 13).
 #[test]
 fn a_cave_on_the_warped_grid_is_as_wide_in_metres_as_it_was_in_columns() {
     let w1 = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
@@ -112,10 +111,9 @@ fn the_conformal_generation_keeps_the_land() {
     assert!(worst < 1e-6, "the ground moved by {worst} m");
 }
 
-/// A scouting tool, not a check: on the 4 km planet (seed 1337), the large tree of each species nearest the
-/// spawn at each size and a `run=stand` that looks at it from 10 to 15 m, for ADR 0092's shots. The bake is read from
-/// `TECHNOAPE_BAKE` (a path), else `saves/bakes` under the repository.
-/// `cargo test --profile play -p engine tree_spots -- --ignored --nocapture`.
+/// Scouting tool, not a check: on the 4 km planet (seed 1337), the large tree of each species nearest the spawn at each
+/// size, and a `run=stand` looking at it from 10 to 15 m, for ADR 0092's shots. The bake is read from `TECHNOAPE_BAKE`
+/// (a path), else `saves/bakes`. `cargo test --profile play -p engine tree_spots -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn tree_spots() {
@@ -214,10 +212,9 @@ fn tree_spots() {
     }
 }
 
-/// ADR 0092: what trees cost a forest chunk on one worker thread: the chunk's generation (cold, then with
-/// its tiles cached) and its quads (fast and fancy leaves). The chunks are those over every candidate spot
-/// in a forest biome, so the set is the same whatever grows there.
-/// `cargo test --profile play -p engine tree_chunk_cost -- --ignored --nocapture`.
+/// ADR 0092: what trees cost a forest chunk on one worker: its generation (cold, then with tiles cached) and its quads
+/// (fast and fancy leaves), over every candidate spot in a forest biome. `cargo test --profile play -p engine
+/// tree_chunk_cost -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn tree_chunk_cost() {
@@ -337,9 +334,8 @@ fn the_deep_ground_lies_under_the_old_layers() {
     }
 }
 
-/// A cave is one answer (ADR 0062): the block physics sees (`generated_block`, `phys::blocked`), the chunk
-/// the mesher draws (`generate`) and the water's gaps (`Solid::gaps`) agree cell by cell around a closed
-/// cave and one open to the sky, and a player fits in the closed one.
+/// A cave is one answer (ADR 0062): `generated_block`, `phys::blocked`, the mesher's `generate` and the water's
+/// `Solid::gaps` agree cell by cell around a closed cave and one open to the sky, and a player fits in the closed one.
 #[test]
 fn the_mesher_physics_and_water_see_the_same_cave() {
     let mut w = world();
@@ -377,9 +373,8 @@ fn the_mesher_physics_and_water_see_the_same_cave() {
     assert!(crate::phys::blocked(&w, at(shut.at.z - 6.0)), "and not in the rock under it");
 }
 
-/// Ore is one answer too (ADR 0063): physics, the mesher's chunk and the ledger's count agree cell by cell
-/// on a deep lump across a chunk corner with a cave through it (its halo too, ADR 0095), and on a stream-bed gravel at the ground,
-/// which shows at the top.
+/// Ore is one answer too (ADR 0063): physics, the mesher's chunk and the ledger's count agree cell by cell on a deep
+/// lump across a chunk corner with a cave through it (its halo too, ADR 0095), and on stream-bed gravel at the ground.
 #[test]
 fn the_mesher_physics_and_the_count_see_the_same_ore() {
     use crate::ore::{OreBody, MINERALS};
@@ -429,10 +424,9 @@ fn the_mesher_physics_and_the_count_see_the_same_ore() {
     assert!(halos > 100, "{halos} halo cells, mesher and physics alike (ADR 0095)");
 }
 
-/// The halo (ADR 0095): for every kind with one, a line walked from the host rock toward a body's core, along
-/// each of its axes both ways, meets the halo's grades outermost first and then ore; the mesher's chunk sees
-/// every cell as physics does; the halo eats no ore (the count is the ore physics sees) and is never ore to
-/// the ledger.
+/// The halo (ADR 0095): for every kind with one, a line walked from the host rock toward a body's core, along each axis
+/// both ways, meets the halo's grades outermost first, then ore; the mesher sees every cell as physics does; the halo
+/// eats no ore and is never ore to the ledger.
 #[test]
 fn a_line_toward_a_body_passes_rising_halo_grades_then_ore() {
     use crate::ore::{OreBody, MINERALS};
@@ -516,9 +510,8 @@ fn a_line_toward_a_body_passes_rising_halo_grades_then_ore() {
     }
 }
 
-/// The ledger (ADR 0063) opens with the count, goes to zero when a body's cells are dug out, and up again by
-/// one for an ore block put back in its own cell or an edit undone; ore put elsewhere counts nothing; the
-/// recount from the edits alone agrees all along.
+/// The ledger (ADR 0063) opens with the count, goes to zero when a body's cells are dug out, and up by one for an ore
+/// block put back or an edit undone; ore put elsewhere counts nothing; the recount from the edits agrees.
 #[test]
 fn digging_a_body_out_empties_its_ledger() {
     use crate::ore::{OreBody, MINERALS};
@@ -837,9 +830,8 @@ fn trees_grow_over_face_seams() {
     assert!(sought[1] > 50 && share(1) > share(0) - 0.03, "found {:?} of {:?} crown blocks (own face, over the seam)", found, sought);
 }
 
-/// Plants of every reader agree (ADR 0043): the block physics sees (`World::generated_block`), the chunk
-/// the mesher draws (`generate`) and what the water flows around (`Solid::gaps`), from a cached tile and
-/// computed without one.
+/// Plants of every reader agree (ADR 0043): `World::generated_block`, the mesher's `generate` and `Solid::gaps` see the
+/// same plants, from a cached tile or computed without one.
 #[test]
 fn the_mesher_physics_and_water_see_the_same_plants() {
     let w = world();
@@ -847,9 +839,8 @@ fn the_mesher_physics_and_water_see_the_same_plants() {
     let feet: Vec<Foot> = (0..6).flat_map(|f| (0..b.n / SPACING).flat_map(move |cx| (0..b.n / SPACING).map(move |cy| (f, cx, cy)))).filter_map(|(f, cx, cy)| b.candidate(f, cx, cy).map(|p| (f, p))).map(|(_, p)| p).collect();
     let kinds: std::collections::BTreeSet<usize> = feet.iter().map(|f| f.plant).collect();
     assert!(feet.len() > 20 && kinds.len() >= 3, "{} plants of {} kinds", feet.len(), kinds.len());
-    // the spots of face 0 with a plant, and every column a crown reaches
-    // the 40 spots of face 0 whose plant's top stands highest over the ground under its crown: tall trees,
-    // leaves over a slope (the reviewer's case)
+    // The 40 spots of face 0 whose plant's top stands highest over the ground under its crown: tall trees, leaves over
+    // a slope (the reviewer's case), and every column a crown reaches.
     let over = |fc: usize, f: &Foot| {
         let r = ROWS.plants[f.plant].radius;
         (-r..=r).flat_map(|a| (-r..=r).map(move |c| (a, c))).map(|(a, c)| fold(fc, f.i + a, f.j + c, b.n)).map(|(g, i, j)| f.z + f.h - b.first_air(b.col_height(g as u8, i, j))).max().unwrap()
@@ -1166,9 +1157,8 @@ fn the_surface_is_the_same_with_and_without_the_mantle() {
     assert!(k > 0 && bad.is_empty(), "{} of {n} cells differ, e.g. {:?}", bad.len(), &bad[..bad.len().min(6)]);
 }
 
-/// Gravity inside a body is a planet's with a dense core (ADR 0152): it grows going down to about 1.135 g at the
-/// core's edge (R/sqrt 2, the mantle's floor), joins on there, and falls evenly to nothing at the centre; outside
-/// it is unchanged.
+/// Gravity inside a body is a planet's with a dense core (ADR 0152): it grows going down to about 1.135 g at the core's
+/// edge (R/sqrt 2, the mantle's floor), then falls evenly to nothing at the centre; outside it is unchanged.
 #[test]
 fn gravity_grows_down_to_the_core_and_falls_to_nothing_at_the_centre() {
     let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, 0);
@@ -1188,9 +1178,8 @@ fn gravity_grows_down_to_the_core_and_falls_to_nothing_at_the_centre() {
     assert!(old_floor > 1.0 && old_floor < 1.003, "192 m down, an old world's floor: {old_floor} g");
 }
 
-/// The weight of the rock (ADR 0158) is the crust's 2700 kg/m3 and the mantle's 3300 under
-/// the world's own gravity, summed metre by metre by hand: at the mantle's floor of the 4 km planet under a
-/// column at sea level within 1 %, and the same in closed form part way down.
+/// The weight of rock (ADR 0158), crust 2700 kg/m3 and mantle 3300, under the world's own gravity, summed by hand: at
+/// the mantle's floor of the 4 km planet under a sea-level column within 1 %.
 #[test]
 fn the_rock_weighs_what_the_gravity_inside_says_down_to_the_mantles_floor() {
     let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, 0);
@@ -1274,9 +1263,8 @@ fn a_mantle_boundary_moves_with_the_provinces_heat_by_its_slope() {
     }
 }
 
-/// A mineral with a window (ADR 0158): diamond on the 4 km planet forms only where the field
-/// at a body's middle is in its window, so under the cold provinces, never under a rift or an arc, never in the
-/// crust; the crust's kinds come first and are those of a world without it; the ledger counts it.
+/// A mineral with a window (ADR 0158): diamond on the 4 km planet forms only where the field at a body's middle is in
+/// its window, so under cold provinces, never under a rift or an arc, never in the crust; the ledger counts it.
 #[test]
 fn diamond_forms_only_in_its_window_and_the_ledger_counts_it() {
     use crate::ore::{cells, MINERALS};
@@ -1306,9 +1294,8 @@ fn diamond_forms_only_in_its_window_and_the_ledger_counts_it() {
     }
 }
 
-/// The 1536 planet with the mantle and its caves of `data/caves.toml`'s kinds made dense (a start every 16 columns
-/// for tubes, its rift is small, 48 for fissures; every one grown), put in the ground beside ADR 0063's: enough
-/// of each kind on a small planet to test.
+/// The 1536 planet with the mantle and dense caves of `data/caves.toml`'s kinds (a start every 16 columns for tubes, 48
+/// for fissures; all grown), beside ADR 0063's: enough of each kind on a small planet to test.
 fn dense_caves() -> (World, Vec<crate::caves::System>) {
     dense_caves_of(GENERATION)
 }
@@ -1350,9 +1337,8 @@ fn caves_walked_by_face_in_parallel_are_the_walk_in_order() {
     }
 }
 
-/// The ground's bounds (`world::reach`) hold the ground made: round a walk's start by blocks, and at a point, where they
-/// answer as the made height does. A planet with coasts, rivers, lakes and peaks, on the warped grid. (Luna's map is finer than
-/// the bounds are made for: she has none.)
+/// The ground's bounds (`world::reach`) hold the ground made, round a walk's start and at a point. A planet with
+/// coasts, rivers, lakes and peaks, on the warped grid. Luna's map is finer than the bounds are made for.
 #[test]
 fn the_grounds_bounds_hold_the_ground() {
     let w = World::baked(1536, crate::bodies::moon_columns(1536), 7);
@@ -1522,9 +1508,8 @@ fn karst_passages_are_near_level_and_each_system_is_walkable_from_a_sinkhole() {
     assert!(ks.len() >= 3 && bad.is_empty(), "{} of {} systems not walkable, e.g. {:?}", bad.len(), ks.len(), &bad[..bad.len().min(3)]);
 }
 
-/// Two karst systems never meet: every ball of one (passages, halls, and the sinkholes' bowls and shafts, which
-/// reach up to the ground) keeps 3 m of rock (less half a metre: the walk asks every metre) from every one of
-/// another on its face, across the ground's plane (as the walk's crowding rule asks).
+/// Two karst systems never meet: every ball of one (passages, halls, sinkholes' bowls and shafts) keeps 3 m of rock,
+/// less half a metre, from every one of another across the ground's plane.
 #[test]
 fn karst_systems_keep_a_wall_between_them() {
     let (_, sys) = dense_caves();
@@ -1604,11 +1589,9 @@ fn col_of(p: DVec3) -> (i32, i32) {
     (p.x.floor() as i32, p.y.floor() as i32)
 }
 
-/// A cave of a kind (`data/caves.toml`) is cut only in one of its hosts, in a column of one of its provinces: every
-/// cell under the ground of every ball of every kind's caves is, in the same world without them, a host block as
-/// generated (ore or its halo counts: ore is placed after the caves); the soil band only where that ball breaks
-/// through the ground in that column (a skylight, a trench, an open slot), or in a hillside mouth's side passage (it
-/// may cut the soil, ADR 0223).
+/// A cave of a kind (`data/caves.toml`) is cut only in one of its hosts, in a column of one of its provinces: cells
+/// under the ground are host blocks as generated in a world without them; the soil band only where the ball breaks
+/// through the ground there, or in a hillside mouth's side passage (ADR 0223).
 #[test]
 fn a_cave_kind_opens_only_its_host_rock_in_its_provinces() {
     let (w, sys) = dense_caves();
@@ -1666,10 +1649,9 @@ fn a_cave_kind_keeps_clear_of_water() {
     assert!(bad.is_empty(), "{} cave cells under or beside water, e.g. {:?}", bad.len(), &bad[..bad.len().min(4)]);
 }
 
-/// Lava tubes (deep-world.md 4): 3 to 8 m wide, their floor never rising downhill (the axis's floor radius exactly;
-/// the lowest open cell under the axis within a cell, away from the rubble under an opening), open to the sky at
-/// a skylight at least every 1.3 times the data's spacing and at least once a tube: there every cell from the
-/// tube's floor to the ground is air. (Only in rift and arc basalt: the test above.)
+/// Lava tubes (deep-world.md 4): 3 to 8 m wide, floor never rising downhill (the axis's floor radius exactly), open to
+/// the sky at a skylight at least every 1.3 times the data's spacing and once a tube; there every cell from floor to
+/// ground is air. Only in rift and arc basalt.
 #[test]
 fn lava_tubes_run_downhill_and_open_to_the_sky_at_skylights() {
     use crate::caves::{Shape, CAVES};
@@ -1738,9 +1720,8 @@ fn fissures_follow_province_borders_and_are_tall_and_narrow() {
     }
 }
 
-/// Caves are made with the planet, from the seed: a second world has the same, and the chunks on either side of a
-/// chunk border a tube or a karst passage crosses show the same cells in the padding they share, whichever is
-/// generated first.
+/// Caves are made from the seed: a second world has the same, and chunks either side of a border that a tube or karst
+/// passage crosses show the same padding cells, whichever is generated first.
 #[test]
 fn a_cave_is_the_same_whichever_chunk_asks_first_and_runs_on_across_a_chunk_border() {
     use crate::caves::{Shape, CAVES};
@@ -1783,10 +1764,9 @@ fn a_cave_is_the_same_whichever_chunk_asks_first_and_runs_on_across_a_chunk_bord
     }
 }
 
-/// Basalt flows (ADR 0160-generation-number-and-arc-basalt): a province whose row of `data/rocks.toml` states a
-/// `flow` (the volcanic arc) has that rock from the ground down its `thick` metres over part of its land, in a
-/// world of generation 2: about its `share`, by the seed, and its own layers under it. No other province changes,
-/// and a world of generation 1 has no flow anywhere: every reader asks `Body::rock`, so its rock is the old.
+/// Basalt flows (ADR 0160-generation-number-and-arc-basalt): a province whose `data/rocks.toml` row states a `flow`
+/// (the volcanic arc) has that rock from the ground down its `thick` metres over part of its land, about its `share`,
+/// in a generation-2 world. Other provinces and generation 1 are unchanged; every reader asks `Body::rock`.
 #[test]
 fn flow_basalt_lies_only_in_provinces_that_state_it_and_only_from_generation_2() {
     // (both on the newest generation's grid, so a column is the same place in each, ADR 0131)
@@ -1839,11 +1819,9 @@ fn round_tubes(sys: &[crate::caves::System]) -> Vec<&crate::caves::System> {
     sys.iter().filter(|s| CAVES.kinds[s.kind as usize].shape == Shape::Tube && CAVES.kinds[s.kind as usize].generations[0] >= 2).collect()
 }
 
-/// A lava tube of generation 2 is one round passage (ADR 0160-generation-number-and-arc-basalt): cut across its
-/// axis every 5 m (away from its openings and from any other cave), the generated air of the world is one opening
-/// (no rock between two open columns), its open columns' middles at most 7 m apart, its floor flat (the middle
-/// columns' lowest open cell within a layer of the axis's) and its roof an arch (no column higher than one
-/// nearer the axis). Some tubes lie in the arcs' basalt flows.
+/// A generation-2 lava tube is one round passage (ADR 0160-generation-number-and-arc-basalt): cut across its axis every
+/// 5 m, the generated air is one opening, open columns' middles at most 7 m apart, floor flat within a layer of the
+/// axis's, roof an arch. Some tubes lie in the arcs' basalt flows.
 #[test]
 fn a_round_tubes_cross_section_is_one_flat_floored_opening_at_most_7_m_wide() {
     // shortcut: on the old grid (generation 12). A tube's balls lie in its face's grid, so its shape is the grid's
@@ -1951,10 +1929,9 @@ fn every_skylight_is_open_to_the_sky_over_3_by_3_columns_with_no_plant() {
     assert!(n >= 6 && bad.is_empty(), "{} of {n} skylights not seen from the sky, e.g. {:?}", bad.len(), &bad[..bad.len().min(3)]);
 }
 
-/// From generation 2 nothing is placed for where the spawn is but copper (the developer, 2026-11-18): the ore
-/// bodies of every kind that gives no copper lie where they lie whichever way the spawn is (two spawns half the
-/// planet apart give them to the bit), while copper gravel still has a body within 150 m of the spawn and deep
-/// copper one 1 to 3 km out; a world of generation 1 still pulls the first tin, iron, coal and lead to their rings.
+/// From generation 2 nothing is placed for where the spawn is but copper (the developer, 2026-11-18): other ore bodies
+/// lie where they lie whichever way the spawn is, while copper gravel has a body within 150 m of the spawn and deep
+/// copper one 1 to 3 km out; generation 1 still pulls tin, iron, coal and lead to their rings.
 #[test]
 fn from_generation_2_only_copper_is_placed_near_the_spawn() {
     use crate::ore::{place, MINERALS};
@@ -2005,10 +1982,9 @@ fn print_what_the_geotherm_moves() {
     }
 }
 
-/// Water on rock by the geotherm (generation 11) on the 4 km planet: an eighth of a block poured at the foot of a shaft
-/// under a hot province, at the first depth where the rock is 300 C, open to the sky, boils; the same in a pit 2 blocks
-/// deep beside it does not. What it stands on is the year's air plus `geotherm` (and
-/// the live volcanoes' R / r): the one rule.
+/// Water on rock by the geotherm (generation 11), 4 km planet: an eighth of a block poured at a shaft's foot under a
+/// hot province boils at the first depth where the rock is 300 C, open to the sky; a pit 2 blocks deep beside it does
+/// not. The rock is the year's air plus `geotherm` and the live volcanoes' R / r.
 #[test]
 #[ignore = "heavy (two 4 km worlds, a 680 block shaft); tests the phases end to end, the geotherm is pinned by the tests above"]
 fn water_on_rock_deep_enough_boils_and_on_shallow_rock_does_not() {
@@ -2078,9 +2054,8 @@ fn shaft(w: &mut World, c: Col, z0: i32, units: i64) {
     assert!(water.pour(&Solid::at(bodies, edits, sky, *time), c, z0, units));
 }
 
-/// Air in a hollow under the ground is the rock's round it (`Solid::air_at`): 600 m down a shaft it reads `Body::heat`
-/// there; at the ground and over it, exactly the open air's (the function before it), its pressure always the open
-/// air's.
+/// Air in a hollow under the ground is the rock's round it (`Solid::air_at`): 600 m down a shaft it reads `Body::heat`;
+/// at the ground and over it, exactly the open air's, its pressure always the open air's.
 #[test]
 fn air_down_a_shaft_is_the_rocks_and_at_the_ground_the_open_airs() {
     let (w, c, _) = rock_at_least(0.0);
@@ -2166,9 +2141,8 @@ fn open_water_down_a_shaft_on_rock_over_its_boiling_point_boils_dry_at_the_hand_
     assert!((t / hand - 1.0).abs() < 0.1, "dry in {t} s, by hand {hand} s");
 }
 
-/// Open water down a shaft on rock under its boiling point (80 C), under freezing air at the surface: the air down there
-/// is the rock's, so it neither freezes nor boils, and a heat it was given (at 95 C, as a save brings one) is dropped
-/// at the first step: back at rest, it carries none (no deep pool is stepped for ever).
+/// Open water down a shaft on rock under 80 C, under freezing surface air: the air there is the rock's, so it neither
+/// freezes nor boils; a heat it was given (95 C, from a save) is dropped at the first step.
 #[test]
 fn open_water_down_a_shaft_on_rock_under_its_boiling_point_rests_under_freezing_air() {
     let (mut w, c, z0) = rock_at_least(80.0);
@@ -2191,9 +2165,8 @@ fn open_water_down_a_shaft_on_rock_under_its_boiling_point_rests_under_freezing_
     assert_eq!((w.water.total(), w.water.vapour.len(), w.water.froze.len()), (units, 0, 0), "on {rock} C rock: liquid, nothing boiled or frozen");
 }
 
-/// What a height tile costs to build on the old grid and on the conformal one, one thread, level 0, the best of
-/// three passes over footprints never built before
-/// (cargo test -p engine --profile play --lib tile_cost -- --ignored --nocapture).
+/// What a height tile costs to build on the old grid and the conformal one, one thread, level 0, the best of three
+/// passes over never-built footprints. `cargo test -p engine --profile play --lib tile_cost -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn tile_cost() {
@@ -2288,10 +2261,9 @@ fn hard_coasts_facing_the_sea_stand_in_cliffs() {
     assert!(new.0 > 200 && new.0 > 20 * old.0.max(1), "generation 16 {old:?}, 17 {new:?}");
 }
 
-/// Hillside mouths (ADR 0223): from generation 18 a round lava tube or a karst passage near a hillside opens into it
-/// through a level side passage: at each mouth the ground lies under the passage's floor plus half its height and at
-/// most `MOUTH_DROP` under the floor (one walks or climbs a block in), and a cave's span in that column reaches over
-/// the ground (daylight comes in from the side). Generation 17 has none.
+/// Hillside mouths (ADR 0223): from generation 18 a round lava tube or karst passage near a hillside opens into it
+/// through a level side passage; at each mouth the ground lies under the passage floor plus half its height and at most
+/// `MOUTH_DROP` under the floor, and a cave's span reaches over the ground there. Generation 17 has none.
 #[test]
 fn tubes_and_karst_open_into_hillsides_from_generation_18() {
     let (_, old) = dense_caves_of(COAST_CLIFFS);
@@ -2317,9 +2289,8 @@ fn tubes_and_karst_open_into_hillsides_from_generation_18() {
     assert!(tube >= 5 && karst >= 10, "{tube} tube mouths, {karst} karst mouths");
 }
 
-/// Natural cliffs (ADR 0224): from generation 18 a cliff still stands where generation 17 had one, but its faces
-/// differ in height (the height and the tiers wander) and a cliff column is rock 2 m under its top, not the biome's
-/// soil band (the face is not a stripe of soil along each tier).
+/// Natural cliffs (ADR 0224): from generation 18 a cliff stands where generation 17 had one, but its faces differ in
+/// height (the height and tiers wander), and a cliff column is rock 2 m under its top, not the biome's soil band.
 #[test]
 fn natural_cliffs_vary_and_show_rock_under_a_thin_top() {
     let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, NATURAL_CLIFFS);
@@ -2480,10 +2451,9 @@ fn inland_cave_mouths_are_common_enough_to_find_on_foot() {
 }
 
 
-/// Caves one finds and walks into (ADR 0460, the developer 2026-12-12: "still cannot find caves"): the mouths above were
-/// 12 m shelters and the long caves lay in a fiftieth of the land. On the planet as made there are at least 3 joint
-/// caves a km2 of land; from its mouth's ground each is walked in, a block up or down a step and 2 m of air over the
-/// head, to every place along it (so out again too), 40 m of them at least under 4 m of ground, and all of it over the ground water.
+/// Caves one finds and walks into (ADR 0460, the developer 2026-12-12: "still cannot find caves"): on the planet as
+/// made there are at least 3 joint caves a km2 of land; from its mouth each is walkable to every place along it, 40 m
+/// of them at least under 4 m of ground, all over the ground water.
 #[test]
 fn joint_caves_are_common_and_walked_into_from_open_ground() {
     let (w, _) = dense_caves();
@@ -2627,9 +2597,8 @@ fn a_far_tree_is_its_blocks_counted_into_larger_cells() {
 }
 
 /// A far forest cell says how much of it the crowns cover and whose leaves they are (far colour's spike, bug
-/// 2026-11-29_15-19-14: a cell that was leaves or ground by four points made a forest's thin places a speckle).
-/// It stays its ground, whatever that is: the block's four high bits carry the cover, 1..=15, and the tile the
-/// leaves; nothing else of the column changes.
+/// 2026-11-29_15-19-14). It stays its ground: the block's four high bits carry the cover, 1..=15, and the tile the
+/// leaves; nothing else changes.
 #[test]
 fn a_far_forest_cell_carries_its_canopy_cover() {
     let leaves: Vec<u16> = BLOCKS.cutouts().collect();
@@ -2769,9 +2738,8 @@ fn a_far_tile_keeps_the_water_river_quads_asks() {
     assert!(wet > 20, "{wet} cells of rivers and lakes");
 }
 
-/// The far canopy is no salt and pepper (bug 2026-11-29_15-19-14, "the LODs are still ugly": from orbit a forest
-/// was a field of lone cubes, lit tops and dark sides: each coarse column raised by its own trees' tallest crown,
-/// less than a cell, rounded to a cell or none). From `FLAT_CANOPY` up a far forest is leaves on its own ground.
+/// The far canopy is no salt and pepper (bug 2026-11-29_15-19-14): from `FLAT_CANOPY` up a far forest is leaves on its
+/// own ground, not lone cubes per coarse column.
 #[test]
 fn the_far_canopy_lies_on_its_ground() {
     let w = world_bands();
@@ -2872,9 +2840,8 @@ fn the_map_ceiling_holds_the_built_tiles() {
     assert_eq!(over, 0, "{over} of {n} tiles reach over the map's ceiling, by up to {worst} layers");
 }
 
-/// A height that is no number (a NaN or an infinity, from a direction gone bad) is answered at once, not climbed for
-/// minutes: `first_air` went up layer by layer till the ground ended, which such a height never does (the server
-/// thread hung in `Herds::wake`, the game "not responding").
+/// A height that is no number (NaN or infinity) is answered at once, not climbed for minutes: `first_air` climbed layer
+/// by layer until the ground ended, which such a height never does (the server hung in `Herds::wake`).
 #[test]
 fn a_height_that_is_no_number_is_answered_at_once() {
     let _ = MAP.clone();

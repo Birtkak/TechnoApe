@@ -5,10 +5,9 @@ use crate::blocks::BLOCKS;
 use serde::Deserialize;
 use std::sync::LazyLock;
 
-/// A column's rock: its province and the radius the first layer's top lies at there, folded; on a body with a
-/// mantle also the year's mean air over it (C) and how far its mantle's boundaries wave there (m), for
-/// `Body::rock` (0 on one without); where a lava flow of its province lies over it (`Flow`, generation 2 on),
-/// the radius of the flow's foot, else 0.
+/// A column's rock: its province and the radius of the first layer's top, folded; on a body with a mantle also the
+/// year's mean air (C) and mantle wave (m), for `Body::rock`; a lava flow's foot radius (`Flow`, generation 2 on), else
+/// 0.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Rock {
     pub province: u8,
@@ -68,10 +67,9 @@ struct RawProvince {
     about: String,
 }
 
-/// How a live chamber of a province erupts (`data/rocks.toml`'s `eruption`, volcanoes.md "Eruptions";
-/// `World::erupt`): melt arrives at `supply` chamber volumes a game year; its overpressure is `bulk` (MPa) times the
-/// melt over its rest over the chamber's volume; past `plug` (MPa) the conduit opens and the melt over its rest leaves
-/// at `effuse` m3/s through the crater until it is spent.
+/// How a live chamber erupts (`data/rocks.toml`'s `eruption`, volcanoes.md; `World::erupt`): melt arrives at `supply`
+/// chamber volumes a game year; overpressure is `bulk` (MPa) times the melt over its rest over the chamber's volume;
+/// past `plug` (MPa) the melt leaves at `effuse` m3/s until spent.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Eruption {
@@ -293,11 +291,10 @@ impl Rocks {
         unreachable!("the last layer goes to the bottom")
     }
 
-    /// The aquifer under ground `ground` metres over the sea in province `province` (ADR 0190), without the fold: the
-    /// rock under the soil's conductivity (m/s) and specific yield, and its floor, metres over the sea: the top of
-    /// the first tight layer under the ground, else the crust's bottom (`bottom`). None where the rock under the soil
-    /// is tight. shortcut: one rock's K and yield a column (the top one's), layers unfolded; a transmissivity summed
-    /// over the layers the table stands in once perched or layered aquifers matter.
+    /// The aquifer under `ground` m over the sea in `province` (ADR 0190), unfolded: the rock under the soil's
+    /// conductivity (m/s) and yield, and its floor, m over the sea (the first tight layer, else the crust's `bottom`);
+    /// None where it is tight. shortcut: one rock per column (the top one's); transmissivity over layers waits for
+    /// perched aquifers.
     pub fn aquifer(&self, province: u8, ground: f32, bottom: f32) -> Option<(f32, f32, f32)> {
         let p = self.provinces.get(province as usize)?;
         let row = |b: u16| self.water.iter().find(|w| w.0 == b).map_or((0.0, 0.0), |w| (w.1, w.2));
@@ -378,9 +375,8 @@ mod tests {
         }
     }
 
-    /// The aquifer (ADR 0190): the basin's sandstone over its shale holds water down to the shale; where a valley cut
-    /// through to the limestone, down to the crust's bottom (no tight rock under it); the shield's granite down to its
-    /// gneiss; shale at the ground holds none.
+    /// The aquifer (ADR 0190): basin sandstone over shale holds water down to the shale; a valley cut to limestone,
+    /// down to the crust's bottom; the shield's granite down to gneiss; shale at the ground holds none.
     #[test]
     fn the_aquifer_is_the_rock_under_the_soil_down_to_the_first_tight_layer() {
         use crate::bake::rock::{BASIN, SHIELD};
@@ -400,9 +396,8 @@ mod tests {
         }
     }
 
-    /// The mantle's rows (ADR 0158): a boundary takes over at its pressure at its heat and
-    /// moves by its slope with heat; a row out of order, or one whose slope would let a column cross it twice,
-    /// is refused.
+    /// The mantle rows (ADR 0158): a boundary takes over at its pressure and heat and moves by its slope with heat; a
+    /// row out of order, or one whose slope lets a column cross twice, is refused.
     #[test]
     fn the_mantle_rows_take_over_by_pressure_and_heat_and_bad_ones_are_refused() {
         let r = &*ROCKS;

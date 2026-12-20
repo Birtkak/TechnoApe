@@ -26,9 +26,8 @@ pub const TOL: f64 = 1.0e-3;
 /// as it stands, deterministic all the same.
 pub const SWEEPS: usize = 20_000;
 
-/// The cells as the solve sees them: ground (the ceiling) and the aquifer's floor, metres; conductivity, m/s (0: no
-/// aquifer); recharge, m^3/s a cell; a fixed head, metres (NaN: free); the four neighbours (NONE: none); the cell's
-/// width, m.
+/// Cells as the solve sees them: ground (ceiling) and aquifer floor, metres; conductivity, m/s (0: no aquifer);
+/// recharge, m^3/s a cell; fixed head, metres (NaN: free); four neighbours (NONE: none); cell width, m.
 pub struct Aquifer {
     pub ground: Vec<f64>,
     pub base: Vec<f64>,
@@ -58,21 +57,18 @@ impl Aquifer {
         self.nb[i].iter().filter(|&&j| j != NONE).map(|&j| j as usize)
     }
 
-    /// The rest: Gauss-Seidel with over-relaxation `omega` from the ground, in index order (deterministic), each cell
-    /// moved toward the head that rights its own balance (`root`), until no free cell's imbalance asks it to move more
-    /// than `tol` metres (`residual`), at most `max` sweeps. Heads, sweeps. Every 100 sweeps the balance is weighed and
-    /// when it has not shrunk the over-relaxation is halved toward 1: over-relaxed, a seeping edge on a planet can
-    /// swing for good (metres after 20,000 sweeps on the 512 and 1536 planets), while plain Gauss-Seidel on this balance (each
-    /// cell's outflow grows with its head and falls with its neighbours') only closes in on the rest.
+    /// The rest: Gauss-Seidel with over-relaxation `omega` from the ground, in index order, each cell moved to the head
+    /// that rights its balance (`root`), until no free cell asks more than `tol` metres (`residual`), at most `max`
+    /// sweeps. Every 100 sweeps, if the balance has not shrunk, `omega` halves toward 1 (over-relaxed, a seeping edge
+    /// can swing for good: metres after 20,000 sweeps on the 512 and 1536 planets).
     pub fn solve(&self, omega: f64, tol: f64, max: usize) -> (Vec<f64>, usize) {
         self.solve_by(omega, tol, max, false)
     }
 
-    /// `solve`; `by_balance`: done when the balance is within `tol` at a 25th sweep, whatever the last sweep
-    /// moved. Over-relaxed, a sweep moves a cell up to 1.9 times what its balance asks, so on a small grid the
-    /// moves can circle just over `tol` for good with the balance under it: the 256 planet of seed 71317 ran its
-    /// 20,000 sweeps, 57 s, to end 0.7 mm off. (`table` asks it for maps of fewer cells than `EDGE`; the big
-    /// planets' solves stop as they did, to the bit.)
+    /// `solve`; `by_balance`: done when the balance is within `tol` at a 25th sweep, whatever the last sweep moved;
+    /// over-relaxed (up to 1.9 times a balance's ask), moves can circle just over `tol` for good on a small grid (the
+    /// 256 planet of seed 71317 ran 20,000 sweeps, 57 s, ending 0.7 mm off). Maps of fewer cells than `EDGE` (`table`)
+    /// use it; big planets stop as before.
     pub fn solve_by(&self, omega: f64, tol: f64, max: usize, by_balance: bool) -> (Vec<f64>, usize) {
         let h: Vec<f64> = (0..self.k.len()).map(|i| if self.fixed[i].is_nan() { self.ground[i].max(self.base[i]) } else { self.fixed[i] }).collect();
         self.solve_from(h, omega, tol, max, by_balance)
@@ -108,10 +104,9 @@ impl Aquifer {
         (h, max)
     }
 
-    /// `solve_from` in red-black order on the pool (map version 24): each sweep moves the cells of one colour
-    /// (`colours`: no two neighbours share one), then the next's, each cell from the heads as they stood before its
-    /// colour's pass, so the same bits on any number of threads. The cells lie in blocks worked out side by side
-    /// (`Laid`); `red_black_by_cells` in the tests is its reference.
+    /// `solve_from` in red-black order on the pool (map version 24): each sweep moves one colour's cells (`colours`: no
+    /// two neighbours share one), each from the heads before its colour's pass, so the same bits on any thread count.
+    /// Cells lie in blocks worked out side by side (`Laid`); `red_black_by_cells` in the tests is its reference.
     pub fn solve_red_black(&self, h: Vec<f64>, colour: &[u8], omega: f64, tol: f64, max: usize) -> (Vec<f64>, usize) {
         // (on a thread of the pool: from outside, each pass was handed over through the pool's door)
         rayon::scope(|_| self.sweep_blocks(h, colour, omega, tol, max))
@@ -288,10 +283,9 @@ impl Aquifer {
         (f, df)
     }
 
-    /// The head that rights cell i's balance with its neighbours' held: f falls as the head rises (over the link's
-    /// floor, a link's outflow only grows with it), so its one root lies in [floor, ground], or the cell seeps at the
-    /// ground or lies dry on its floor. Newton inside a bisection bracket: a single Newton step overshoots where f is
-    /// flat (a cell far under a neighbour) or quadratic (by a dry one), and the sweep then swings in a checkerboard.
+    /// Head that rights cell i's balance with neighbours' heads held: f falls as the head rises, so its one root lies
+    /// in [floor, ground], or the cell seeps at the ground or lies dry on its floor. Newton inside a bisection bracket:
+    /// one Newton step overshoots where f is flat or quadratic, and the sweep then swings in a checkerboard.
     fn root(&self, i: usize, h: &[f64]) -> f64 {
         let (mut lo, mut hi) = (self.base[i], self.ground[i]);
         if self.balance(i, h, hi).0 >= 0.0 {
@@ -351,9 +345,8 @@ const PIECE: usize = 128;
 /// bisect away and come back, up to 40 steps: they go on in lanes refilled as each comes out (`finish`).
 const TOGETHER: usize = 2;
 
-/// Up to `LANES` free cells of one colour (a colour's last block filled up with its last cell) and all their roots
-/// read: floor, ground and recharge; a link's neighbour (as a place in `Laid`), half its K, its floor and
-/// the neighbour's ground.
+/// Up to `LANES` free cells of one colour (a colour's last block filled with its last cell) and all their roots read:
+/// floor, ground, recharge; a link's neighbour (a place in `Laid`), half its K, its floor and the neighbour's ground.
 struct Block {
     lo: Lanes,
     hi: Lanes,
@@ -568,21 +561,18 @@ pub fn recharge(rain: f32, pet: f32, share: f32) -> f64 {
     share as f64 * (rain - pet).max(0.1 * rain) as f64 * 1e-3 / 86400.0
 }
 
-/// The table's own grid, cells a face edge on every planet (ADR 0190 as built). The solve's sweeps go as the square of
-/// the cells along an edge and each sweep as their number, so its time goes as the edge's fourth power: 96 an edge
-/// (the small planet at 8 m) settles in 4.3 s, 768 (the 4 km planet at 8 m) ran 3 hours unsettled. At 160 it is about
-/// half a minute on every planet. The table is a smooth surface between drains hundreds of metres apart (cells of
-/// 38 m on the 4 km planet, 5 m on the small one, 77 m on the huge one); where it meets the ground (springs, flooded
-/// caves, a dug hole) is read from the bilinear head against each column's own ground, not from these cells.
-/// A map with fewer cells a face edge (a planet under 1280 columns) is solved on its own.
+/// The table's own grid: cells a face edge on every planet (ADR 0190 as built). Sweeps go as the square of cells along
+/// an edge, each sweep as their number, so time goes as the edge's fourth power: 96 settles in 4.3 s; 768 (the 4 km
+/// planet at 8 m) ran 3 hours unsettled; 160 takes about half a minute. Cells are 38 m on the 4 km planet, 5 m on the
+/// small one, 77 m on the huge one. Where the table meets ground (springs, flooded caves, a dug hole) it is read
+/// bilinearly against each column's own ground. Planets under 1280 columns are solved on their own.
 pub const EDGE: usize = 160;
 
-/// The table of a bake on plates once its `life` has run, metres over the sea a map cell (`DRY` on tight rock), and
-/// each map cell's spring, m^3/s. `n`: the planet's columns per face edge; `pet_per_c` the life's evaporation a
-/// degree. Solved on `EDGE` cells a face edge: each the mean of the map cells it covers (ground, the floor and K of
-/// those with an aquifer, their recharge), held at the lowest drain among them (sea, lake, river); read back at each
-/// map cell's middle bilinearly, under its own ground. A solve cell's spring goes to the lowest map cell under it
-/// where the table so read meets the ground (`outlet`). Last, how the solve ended: its sweeps and residual (`Map::solve`).
+/// The table of a bake on plates once its `life` has run, metres over sea per map cell (`DRY` on tight rock), and each
+/// map cell's spring, m^3/s. `n`: columns per face edge; `pet_per_c`: the life's evaporation a degree. Solved on `EDGE`
+/// cells a face edge, each the mean of the map cells it covers, held at the lowest drain among them; read back
+/// bilinearly at each map cell's middle, under its own ground. A solve cell's spring goes to the lowest map cell under
+/// it where the table meets ground (`outlet`). Last: how the solve ended (`Map::solve`).
 pub fn table(b: &super::land::Bake, l: &super::life::Life, n: u32, pet_per_c: f32, nested: bool) -> (Vec<f32>, Vec<f64>, (u32, f32)) {
     let t = std::time::Instant::now();
     let (g, rocks) = (&b.g, &*crate::rock::ROCKS);
@@ -673,10 +663,9 @@ pub fn table(b: &super::land::Bake, l: &super::life::Life, n: u32, pet_per_c: f3
 /// (1e-4 came to 8 mm but the planets' seeping edges swing about it: the 1536 planet ran all 20,000 sweeps.)
 pub const NEST_TOL: f64 = 3.0e-4;
 
-/// Each cell's colour for `solve_red_black`: the least none of its neighbours before it in index order took, so no
-/// two neighbours share one. (The faces' checkerboard alone gave neighbours across a folded edge one colour, moved
-/// together from each other's old heads: over-relaxed, the 768 planet's pair swung 48 m for 20,000 sweeps.) Two
-/// colours inside a face, a third or fourth along the folds.
+/// Each cell's colour for `solve_red_black`: the least none of its earlier neighbours took, so no two neighbours share
+/// one. (The faces' checkerboard alone gave neighbours across a folded edge one colour; over-relaxed, the 768 planet's
+/// pair swung 48 m for 20,000 sweeps.) Two colours inside a face, a third or fourth along the folds.
 fn colours(a: &Aquifer) -> Vec<u8> {
     let mut c = vec![u8::MAX; a.k.len()];
     for i in 0..c.len() {
@@ -689,12 +678,11 @@ fn colours(a: &Aquifer) -> Vec<u8> {
 /// The coarsest grid `solve_nested` solves from, cells a face edge.
 const NEST_FROM: usize = 20;
 
-/// Aquifer `a` of `e` cells a face edge (`build(e)` makes it, and the coarser ones) solved coarse to fine (map
-/// version 24): on half as many cells an edge first, down to `NEST_FROM`, each finer solve starting from the coarser
-/// one's heads, in red-black order on the pool (`solve_red_black`). Gauss-Seidel's sweeps go as the square of the
-/// cells along an edge because the far, smooth part of the error crosses a cell a sweep; the coarse solves carry it,
-/// the fine one only the near. To `NEST_TOL` by the balance; its last sweeps, the fine grid's. The 1536 planet's
-/// table took 53 s and now 2.6 s, the 4 km planet's 21.5 s and now 1.3 s (2026-12-15).
+/// Aquifer `a` of `e` cells a face edge (`build(e)` makes it and the coarser ones), solved coarse to fine (map version
+/// 24): half as many cells an edge first, down to `NEST_FROM`, each finer solve starting from the coarser one's heads,
+/// in red-black order on the pool (`solve_red_black`). Sweeps go as the square of cells along an edge, since the far
+/// smooth error crosses a cell a sweep; coarse solves carry it. To `NEST_TOL` by balance. The 1536 planet's table took
+/// 53 s, now 2.6 s; the 4 km planet's 21.5 s, now 1.3 s (2026-12-15).
 fn solve_nested(build: &dyn Fn(usize) -> Aquifer, a: &Aquifer, e: usize) -> (Vec<f64>, usize) {
     // (1.9 swung on the 1536 planet's seeping edges warm-started: 6,675 fine sweeps; 1.6 took 1,825, 1.8 3,375)
     let om = 1.6;
@@ -751,9 +739,8 @@ fn links(m: usize) -> Vec<[u32; 4]> {
         .collect()
 }
 
-/// The streams the springs start (ADR 0190): from each spring giving `STREAM` or more, in index order, its cells
-/// down the drainage (`recv`) until a river, a lake, the sea or a stream already laid; downstream first, as the
-/// bake's rivers are, to go after them.
+/// Streams springs start (ADR 0190): from each spring giving `STREAM` or more, in index order, its cells down the
+/// drainage (`recv`) until a river, lake, sea or stream already laid; downstream first, as the bake's rivers are.
 pub fn streams(b: &super::land::Bake, springs: &[f64]) -> Vec<super::land::River> {
     lay(springs, &b.recv, |c| b.ocean[c] || b.lake(c), b.rivers.iter().map(|r| r.cell))
         .into_iter()
@@ -792,9 +779,8 @@ fn lay(springs: &[f64], recv: &[u32], end: impl Fn(usize) -> bool, rivers: impl 
     out
 }
 
-/// The map cell a seeping solve cell's spring goes to, among the map cells `under` it: the lowest where the table
-/// meets the ground, else the lowest with an aquifer (the solve's cell meets its mean ground where none of its own
-/// does: its flow is still the recharge uphill, and goes where the table stands highest against the ground).
+/// Map cell a seeping solve cell's spring goes to, among the map cells `under` it: the lowest where the table meets
+/// ground, else the lowest with an aquifer (its flow goes where the table stands highest against the ground).
 fn outlet(under: impl Iterator<Item = usize> + Clone, h: &[f32], table: &[f32]) -> Option<usize> {
     let low = |it: &mut dyn Iterator<Item = usize>| it.min_by(|&x, &y| h[x].total_cmp(&h[y]).then(x.cmp(&y)));
     low(&mut under.clone().filter(|&i| table[i] != DRY && table[i] >= h[i] - 1e-3)).or_else(|| low(&mut under.filter(|&i| table[i] != DRY)))

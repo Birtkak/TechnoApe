@@ -257,11 +257,10 @@ fn with_no_air_ice_goes_to_vapour_without_making_water() {
     assert_eq!((w.total(), w.vapour[&0], ledger(&w)), (0, U, 0), "all of it to vapour, booked from ice");
 }
 
-/// Luna's polar ice dug out (her water, air and suit): in no air at -200 C (a polar crater's floor, Diviner's 25 to
-/// 110 K) a block in shade keeps, near enough for ever; in the sun it sublimates at the energy balance, the sunlight its
-/// top absorbs (`ICE_ALBEDO` back) paying the latent heat of sublimation. By hand: 0.5 x 1361 W/m2 on 1 m2 against
-/// 1000 kg x 2.83 MJ/kg is 4.2e6 s real for a fixed face, a shrinking cube's law 3 times that, the world's a 300th:
-/// 41,600 s (her day is 28,800).
+/// Luna's polar ice dug out: in no air at -200 C (Diviner's 25 to 110 K) a shaded block keeps near enough for ever; in
+/// sun it sublimates at the energy balance (sunlight absorbed, `ICE_ALBEDO` back, paying latent heat). By hand: 0.5 x
+/// 1361 W/m2 on 1 m2 vs 1000 kg x 2.83 MJ/kg is 4.2e6 s fixed face, 3 times that as a shrinking cube, the world's a
+/// 300th: 41,600 s (her day is 28,800).
 #[test]
 fn polar_ice_sublimates_in_sunlight_and_keeps_in_shade() {
     let block = |sun: f64| {
@@ -293,9 +292,8 @@ fn polar_ice_sublimates_in_sunlight_and_keeps_in_shade() {
     assert_eq!((w.vapour[&0], ledger(&w)), (U, 0), "all of it to vapour, booked from ice");
 }
 
-/// Ice under freezing air on Terra (ADR 0249): into dry air it sublimates, its units to `vapour` and no water made;
-/// in saturated air (saturated over water, so over ice it would frost) it keeps; one that went part way and then
-/// melts pours only what is left, the rest booked as vapour.
+/// Ice under freezing air on Terra (ADR 0249): in dry air it sublimates, units to `vapour`, no water made; in saturated
+/// air it keeps; part-way ice that melts pours only what is left, the rest booked as vapour.
 #[test]
 fn ice_under_freezing_air_sublimates_into_dry_air_and_keeps_in_saturated() {
     let run = |humid: f64, until: f64| {
@@ -418,9 +416,8 @@ fn stored_sea_under_freezing_air_takes_no_heat_sets_no_ice_and_stores_no_more_co
     assert!(w.stored() <= n, "{} columns stored, {n} at first", w.stored());
 }
 
-/// Less than a block of water freezes in eighths (ADR 0189; decision B kept it liquid): a puddle of 2000 units
-/// at -30 C for 23 game days is ice through, shown as 3 eighths (2000 x 8 / 4096 = 3.9) on its top, its units still the
-/// node's and nothing booked as ice; no block is set.
+/// Under a block, water freezes in eighths (ADR 0189; decision B): 2000 units at -30 C for 23 game days is ice through,
+/// shown as 3 eighths (2000 x 8 / 4096 = 3.9); units still the node's; no block set.
 #[test]
 fn a_puddle_short_of_a_block_freezes_in_eighths_and_keeps_its_units() {
     let (mut g, mut w) = pond(3, -30.0, ATM, 2000);
@@ -586,9 +583,8 @@ fn saved_heats_come_back_on_their_own_fluid() {
     }
 }
 
-/// Lava that came to rest where its place holds it molten (its heat entry dropped, as `cool` drops it) is restored
-/// from a save without a heat: it gets none, so it is not molten at its pour heat again (heat from nothing). Lava
-/// without a heat at a cold place (a save from before heat) still gets its pour heat.
+/// Lava resting where its place holds it molten (heat dropped, as `cool` drops it) is restored without heat: it gets
+/// none (no heat from nothing). Lava without heat at a cold place still gets its pour heat.
 #[test]
 fn resting_lava_at_a_hot_place_comes_back_without_new_heat() {
     let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
@@ -644,11 +640,10 @@ fn water_at_rest_in_mild_air_carries_nothing() {
     assert!(w.heats().is_empty() && w.froze.is_empty() && w.vapour.is_empty());
 }
 
-/// The developer's (2026-11-28, after a meteorite): water "stays glitched on side of block even after multiple days".
-/// A film too thin to spread (under `MIN`: what the friction stop leaves on a ledge, an impact's splash) open to air
-/// that is not saturated evaporates into it, booked to vapour, at the Lewis analogy's rate over the liquid (as ice's
-/// sublimation, `Phases::evaporation`), paced as every heat flow: 2 units at 15 C and 70 % humidity in about two
-/// minutes. Water of `MIN` or more is a puddle and keeps; saturated air keeps a film.
+/// After a meteorite (2026-11-28): water stayed glitched on a block's side for days. A film too thin to spread (under
+/// `MIN`) in unsaturated air evaporates, booked to vapour, at the Lewis analogy's rate (`Phases::evaporation`), paced
+/// as heat flows: 2 units at 15 C and 70 % humidity in about two minutes. `MIN` or more is a puddle and keeps;
+/// saturated air keeps a film.
 #[test]
 fn a_film_on_a_ledge_evaporates_into_dry_air_and_a_puddle_keeps() {
     let mut g = Box3::new(3, 1, 4);
@@ -734,9 +729,8 @@ fn stored_water_is_woken_a_bounded_number_of_columns_a_second() {
     assert_eq!(w.heats().len(), all, "every puddle within a sweep");
 }
 
-/// Generation is asked a stored column's water once, not again every second (the server tick's `forget_matching`
-/// at 180-210 ms once a second, live 2026-11-29: 50,000 stored columns asked again after each new tide moment): a
-/// moment moves only the sea's part of the answer, which is cheap.
+/// Generation asked a stored column's water once, not every second (`forget_matching` at 180-210 ms, live 2026-11-29:
+/// 50,000 columns asked again per tide moment); a moment moves only the sea's part, cheaply.
 #[test]
 fn generation_is_not_asked_again_every_moment() {
     let side = 60;
@@ -770,10 +764,9 @@ fn generation_is_not_asked_again_every_moment() {
     assert!(again <= (side * side / 2) as usize, "{again} asks over nine moments' steps for {} awake columns", side * side);
 }
 
-/// A strike's melt laid as the pool it ends as (`pour_pool`, ADR 0390) against the same melt poured on the floor's middle
-/// and left to flow (the slow way, the reference): a stepped bowl, every unit in it, one level, the same within a
-/// tenth of a block, nothing awake and nothing moving a second later. One that would reach past the bowl, or onto
-/// water, or lie as a film, is refused with nothing poured.
+/// A strike's melt laid as the pool it ends as (`pour_pool`, ADR 0390) matches the slow reference (poured and left to
+/// flow) within a tenth of a block: one level, nothing awake a second later. Refused, with nothing poured, if it would
+/// reach past the bowl, onto water, or lie as a film.
 #[test]
 fn a_pool_laid_at_once_is_the_pool_that_flows() {
     let n = 21;
@@ -942,11 +935,9 @@ fn a_scar_pools_cost() {
     }
 }
 
-/// A lava pool's heat stepped in turns, as the server does (`cool_turn`: a twentieth of the hot nodes a tick, each
-/// still by the whole second, docs/perf-debt.md "A scar's strike and its heat"), is the once-a-second step's
-/// (`cool`, the reference): exactly, every whole second, until a node freezes (a node's open sides go by its
-/// neighbours' depths, which freezing changes, and the turns take the nodes in another order than the id order a
-/// once-a-second step does); within 1 % in heat held and units frozen once it does.
+/// A lava pool's heat stepped in turns, as the server does (`cool_turn`: a twentieth of hot nodes a tick;
+/// docs/perf-debt.md "A scar's strike and its heat") matches the once-a-second `cool` reference exactly each whole
+/// second until a node freezes, and within 1 % in heat and frozen units after.
 #[test]
 fn a_pools_heat_stepped_in_turns_is_the_once_a_second_steps() {
     let lava = crate::fluids::FLUIDS.now().kind("lava").unwrap();
@@ -1014,9 +1005,8 @@ fn ice_thawed_in_turns_goes_as_the_once_a_second_step_does() {
     }
 }
 
-/// L1 of the bug hunt (2026-12-03): every followed ice block was stepped each second, a 48-step bisection each in
-/// freezing air with a humidity: a frozen winter's 10^4 blocks, or a base in Luna's polar ice, some 200 ms of a tick.
-/// A tick's turn steps a bounded share of them, whatever their number.
+/// L1 of the bug hunt (2026-12-03): every followed ice block was stepped each second, a 48-step bisection each, some
+/// 200 ms of a tick for 10^4 blocks. A tick's turn now steps a bounded share.
 #[test]
 fn a_ticks_turn_of_ten_thousand_ice_blocks_steps_a_bounded_share() {
     let (g, mut w) = ice_field(100, -10.0, Some(0.2));

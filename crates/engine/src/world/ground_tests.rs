@@ -248,9 +248,8 @@ fn a_gallery_under_the_table_takes_water_slowly_and_is_bailed_dry() {
     assert_eq!(w.water.ground_ledger(), 0);
 }
 
-/// `seep` looks only at the gaps that may be wells, and `relay` only at the tiles whose tide changed: the same water, heat
-/// and aquifers as the walks of every stored column (`slow_walks`), side by side: a well dug, deepened and walled up again,
-/// water and lava poured beside it, the tide moving by hours.
+/// `seep` looks only at the gaps that may be wells, and `relay` only at tiles whose tide changed: the same water, heat
+/// and aquifers as the walks of every stored column (`slow_walks`), side by side.
 #[test]
 fn the_shorter_looks_seep_and_lay_the_same_water() {
     let run = |slow: bool| {
@@ -320,8 +319,7 @@ fn a_tiles_tide_is_every_columns() {
 }
 
 /// A spring is a cell where the table meets the ground; where its flow is a litre a second or more a stream starts
-/// there (a reach the map without ground water does not have), running down to a river, a lake or the sea with water
-/// in it.
+/// there, running down to a river, lake or sea with water in it.
 #[test]
 fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
     // (the map without ground water is the same land with the table off: version 9 is the land before hill country).
@@ -536,10 +534,9 @@ fn a_cave_under_the_table_stays_dry_until_the_rock_under_it_is_dug() {
     assert!(in_well(&w, c) > 0, "the rock dug out under it gives its water");
 }
 
-/// The developer's (2026-11-28): a hole 1 to 3 blocks deep "in most place on the world surface" filled with a row of
-/// water. Away from open water, outside a wetland, the table lies at least `DRY_ZONE` under the ground, so such a
-/// hole stays dry where the bake's table stood at the ground (a valley floor far from any river); by a river, a lake
-/// or the sea it lies no lower than that water's level, so a hole dug under it fills; dug deeper it fills.
+/// The developer's (2026-11-28): a hole 1 to 3 blocks deep filled with a row of water. Away from open water and wetland
+/// the table lies at least `DRY_ZONE` under the ground, so such a hole stays dry; by a river, lake or sea it lies no
+/// lower than that water's level, so a hole under it fills; dug deeper it fills.
 #[test]
 fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
     let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, GENERATION);

@@ -62,10 +62,9 @@ pub fn slot(kind: u8) -> usize {
     if kind >= DARK_MANTLE { 7 + (kind - DARK_MANTLE) as usize } else { (kind - HIGHLAND) as usize }
 }
 
-/// The rock province under a kind of ground (0165-bake-stages): her crust stage's rock field, read from the
-/// kinds the stages laid, so her map's bytes and hash stay as they were. The maria (fresh or not) are basalt over
-/// the anorthosite, the thorium province KREEP over it, every other kind (highland, fresh ejecta, a metal crater's
-/// floor, the polar shadow) the old anorthosite crust.
+/// Rock province under a kind of ground (0165-bake-stages): her crust stage's rock field, read from the kinds laid, so
+/// her bytes and hash stay. Maria are basalt over anorthosite, with KREEP thorium over it; other kinds are old
+/// anorthosite crust.
 pub fn province(kind: u8) -> u8 {
     use super::rock::{LUNA_HIGHLAND, LUNA_KREEP, LUNA_MARE};
     match kind {
@@ -647,10 +646,9 @@ fn polar_shadow(land: &Land, high: f64) -> Vec<(usize, f64)> {
         .collect()
 }
 
-/// The polar 8 m cells (as `polar_shadow`'s) with the share of the year each is in the sun, 1 m over the ground:
-/// the sun's centre round the sky at `HOURS` hours of a day on `SEASONS` days of her year, its declination swinging
-/// the orbit's tilt (`sky::INCLINATION`) either way. Under the flat horizon it still counts where the ground falls
-/// away round a height (the horizon's dip, wide on so small a body): the peaks of eternal light.
+/// Polar 8 m cells (as `polar_shadow`'s) with their share of the year in sun, 1 m over ground: sun round the sky at
+/// `HOURS` hours a day, `SEASONS` days, declination swinging `sky::INCLINATION`; ground falling away round a height
+/// still counts (peaks of eternal light).
 fn polar_sunlit(land: &Land) -> Vec<(usize, f32)> {
     const HOURS: usize = 32;
     const SEASONS: usize = 8;
@@ -857,9 +855,8 @@ mod tests {
         assert_eq!(t.to_bytes(), postcard::to_stdvec(&(&t, &t.volcanoes, &t.table, t.solve)).unwrap());
     }
 
-    /// The peaks of eternal light (research feature 7): a high rim round a polar crater is in the sun most of her
-    /// year, the horizon falling away round it on so small a body; the crater's floor inside it nearly never, flat
-    /// ground at the pole about half the year (the sun's declination swings either side of the horizon).
+    /// Peaks of eternal light (research feature 7): a high rim round a polar crater is in sun most of her year; its
+    /// floor nearly never; flat ground at the pole about half the year (declination swings either side of the horizon).
     #[test]
     fn a_polar_rim_is_lit_most_of_the_year_and_its_floor_is_not() {
         let (m, r) = (256, 400.0);
@@ -990,10 +987,9 @@ mod tests {
         }
     }
 
-    /// Luna's generated blocks of generation `gen` on the small Luna: an FNV over every 97th column of each face,
-    /// 70 m down from its ground to a metre over it.
-    /// `col_caves` from the merged table answers what each cave's span did, round her lava tubes (generation 4)
-    /// and her baked ones (generation 3).
+    /// Luna's generated blocks of generation `gen` on the small Luna: an FNV over every 97th column of each face, 70 m
+    /// down from ground to a metre over it. `col_caves` answers each cave's span round her lava tubes (generation 4)
+    /// and baked ones (generation 3).
     #[test]
     fn luna_col_caves_merged_is_the_union() {
         let map = Arc::new(bake(1, 1664));
@@ -1100,11 +1096,9 @@ mod tests {
         assert_eq!(format!("{:016x}", luna_blocks_hash(5)), h);
     }
 
-    /// Generation 4's Luna on her rock field (0166-luna-ore-and-caves), the standard Luna: each of her kinds of
-    /// mineral has bodies, only in its provinces, host rock, biome and depth window, and none of Terra's is on her;
-    /// none of them, and none of her caves, is placed for where her spawn is; her caves are `data/caves.toml`'s
-    /// kinds cut in her rock under the dust band, with no water table; the ledger opens with her bodies after the
-    /// planet's and a dig on her books against her own.
+    /// Generation 4's standard Luna on her rock field (0166-luna-ore-and-caves): each mineral kind has bodies only in
+    /// its provinces, host rock, biome and depth window, none of Terra's; none, nor her caves, placed for her spawn;
+    /// caves are `data/caves.toml`'s kinds, no water table.
     #[test]
     fn a_generation_4_luna_has_ore_and_caves_by_her_rock() {
         use crate::ore::{count, MINERALS};
@@ -1273,9 +1267,8 @@ mod tests {
         }
     }
 
-    /// The report of the standard Luna (1664 columns, seed 5): its bake time, crater counts by size, the kinds'
-    /// areas, the shadow, and `out/luna/map.png` (longitude across, latitude down, Terra's side in the middle).
-    /// `cargo test -p engine --release luna_report -- --ignored --nocapture`
+    /// Report of the standard Luna (1664 columns, seed 5): bake time, crater counts by size, kinds' areas, shadow,
+    /// `out/luna/map.png`. `cargo test -p engine --release luna_report -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn luna_report() {

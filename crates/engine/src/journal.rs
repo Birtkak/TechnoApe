@@ -53,20 +53,17 @@ pub struct Entry {
     pub title: String,
     pub question: String,
     pub text: String,
-    /// What raised it before draft ADR journal-open, read and checked, gating nothing; having a `have:` thing of
-    /// `known_by` ticks the entry as done (ADR 0405).
+    /// Having a `have:` thing of `known_by` ticks the entry done (ADR 0405); gates nothing.
     pub noticed_by: Vec<Trigger>,
     pub known_by: Vec<Trigger>,
     /// The entries its page leads to, by index.
     pub points_at: Vec<usize>,
-    /// The book's map (ADR 0403): its group (the colour of its node, by index in `Journal::groups`),
-    /// the item its node shows (the row's `icon`, else the first thing `known_by` has), and its cell on its
-    /// age's map (column, row): the row's `at`, else a place on the shelf under the placed ones.
+    /// The book's map (ADR 0403): its group (node colour, by index in `Journal::groups`), the item its node shows
+    /// (`icon`, else the first `known_by`), and its cell (column, row): `at`, else a shelf place under the placed ones.
     pub group: Option<usize>,
     pub icon: Option<u16>,
     pub at: [i32; 2],
-    /// On its age's main path (the row's `main = true`, ADR 0408): framed in gold in the book. The others are
-    /// optional.
+    /// On its age's main path (`main = true`, ADR 0408): framed in gold; others are optional.
     pub main: bool,
     /// Done, it ends an age and begins the next (the row's `ends` and `begins`, the ages' names as shown): the age-over pop-up ([draft]).
     pub age_over: Option<(String, String)>,
@@ -84,8 +81,7 @@ pub struct Group {
 /// Columns of the shelf the entries without a place of their own stand on.
 pub const SHELF: i32 = 10;
 
-/// The entries not placed yet (`at` below zero) put on the shelf: rows of `SHELF` under their age's placed
-/// entries, in the list's order.
+/// Unplaced entries (`at` below zero) go on the shelf: rows of `SHELF` under their age's, in list order.
 fn shelve(entries: &mut [Entry]) {
     let mut ages: Vec<String> = Vec::new();
     for e in entries.iter().filter(|e| e.at[1] < 0) {
@@ -217,10 +213,8 @@ impl Journal {
         Ok(Journal { have: ticked_by(&entries), entries, groups: f.group })
     }
 
-    /// The recipes' pages (the developer's pick of diegetic ideas, 2026-11-28; ADR 0276): an entry for every item
-    /// a grid recipe or a furnace's work makes, after the file's, under the age "recipes", named "recipe:<item>",
-    /// its text every way it is made. But none for building and decoration (a `decor` block; the developer,
-    /// 2026-12-09, ADR 0419: the book would be cluttered): those are found in the recipe viewer alone.
+    /// Recipe pages (2026-11-28; ADR 0276): an entry per item a grid recipe or furnace work makes, after the file's,
+    /// age "recipes", named "recipe:<item>", text every way it is made. None for `decor` blocks (2026-12-09, ADR 0419).
     pub fn with_recipes(mut self, r: &crate::recipes::Recipes, items: &Items) -> Journal {
         let mut made: Vec<u16> = Vec::new();
         for out in r.rows.iter().map(|x| x.out.0).chain(r.works.iter().map(|w| w.out.0)) {
@@ -313,8 +307,7 @@ impl Journal {
         self.entries.iter().zip(s).filter(|(_, t)| **t == State::Known).map(|(e, t)| (e.name.clone(), *t)).collect()
     }
 
-    /// A save's entries as states: the done ones this journal still has (a name it lost is dropped; having
-    /// the thing again ticks its new entry).
+    /// A save's entries as states: the done ones still in this journal; a lost name is dropped.
     pub fn load(&self, v: &[(String, State)]) -> Vec<State> {
         let mut s = self.fresh();
         for (name, _) in v.iter().filter(|(_, t)| *t == State::Known) {
@@ -420,8 +413,7 @@ mod tests {
         assert!(parse("noticed_by = [\"look:block:clay\", \"have:flint pick\"]").is_ok());
     }
 
-    /// The book's map (ADR 0403): every entry has an icon and a cell of its own in its age, and every
-    /// entry of the file a group with a colour.
+    /// Book map (ADR 0403): every entry has an icon, its own cell in its age, and a group colour.
     #[test]
     fn every_entry_has_its_icon_its_place_and_its_group() {
         let j = &*JOURNAL;
@@ -434,8 +426,7 @@ mod tests {
         }
     }
 
-    /// An entry with no `at` stands on the shelf under its age's placed ones, in the file's order; a group is
-    /// found by its name; the icon is the first thing `known_by` has unless the row names one.
+    /// No `at`: shelf under the placed ones, in file order; icon: first `known_by` unless the row names one.
     #[test]
     fn a_row_takes_its_group_and_a_row_without_a_place_is_shelved() {
         let row = |name: &str, extra: &str| ROW.replace("\"a\"", &format!("\"{name}\"")) + extra;
@@ -456,9 +447,8 @@ mod tests {
         assert!(Journal::parse(&twice, &ITEMS).err().is_some_and(|e| e.contains("'a' stands there")));
     }
 
-    /// A row on the main path says `main = true` (ADR 0408: the book frames it in gold, the others are
-    /// optional, as every recipe's page is). The Steam Age's runs from flint to the circuit and does not break:
-    /// a main entry that anything leads to is led to by a main one. The crusher is optional.
+    /// `main = true` marks the main path (ADR 0408; gold frame, others optional). The Steam Age's runs from flint to
+    /// the circuit unbroken: a main entry anything leads to is led to by a main one. The crusher is optional.
     #[test]
     fn the_main_path_is_marked_and_does_not_break() {
         let j = Journal::parse(&format!("{ROW}main = true\n{}", ROW.replace("\"a\"", "\"b\"")), &ITEMS).unwrap();
@@ -494,10 +484,9 @@ mod tests {
         }
     }
 
-    /// An entry is done once an ape has had one of its `known_by` things (the ticks, ADR 0405): a new ape has
-    /// none done; having a thing ticks the file's entry about it and its recipe's page; a save keeps the done
-    /// ones by name, and neither an old save's noticed entry nor a name the file lost is done. An entry needs
-    /// no trigger (the developer, 2026-11-30: every one is readable from the start).
+    /// An entry is done once an ape has one of its `known_by` things (ADR 0405): a new ape has none; a save keeps done
+    /// ones by name, not old `noticed` ones nor lost names. No trigger needed (the developer, 2026-11-30: all readable
+    /// from the start).
     #[test]
     fn an_entry_is_done_once_an_ape_has_its_thing() {
         let j = &*JOURNAL;

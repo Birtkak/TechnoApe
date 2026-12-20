@@ -237,10 +237,9 @@ mod tests {
         }
     }
 
-    /// The shader's `tx_unwarp` takes one fixed-point step and then WARP_STEPS = 3 Newton steps, no test of its
-    /// own: written out here in f64, three leave under 0.005 of a column (a twelfth of a light texel) on the 4 km
-    /// planet's face (3072 columns from its middle to an edge), its corners too; two do not (the start is up to
-    /// about 110 columns off near a corner, and Newton crosses the table's cells on the way).
+    /// The shader's `tx_unwarp` takes one fixed-point step and WARP_STEPS = 3 Newton steps, no test of its own: written
+    /// out in f64, three leave under 0.005 of a column (a twelfth of a light texel) on the 4 km planet's face (3072
+    /// columns from middle to edge), corners too; two do not (the start can be about 110 columns off near a corner).
     #[test]
     fn the_shaders_three_newton_steps_suffice() {
         let h = 3072.0;

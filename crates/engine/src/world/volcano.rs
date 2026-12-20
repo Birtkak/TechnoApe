@@ -20,10 +20,9 @@ pub struct Crater {
     pub heat: f32,
     /// The layer its lava stands level under (the lake's surface): a live volcano whose crater holds a lake.
     pub lake: Option<i32>,
-    /// Its lake's columns (i, j), sorted, and its lamps (`World::fluid_lamps`): at most LAKE_LAMPS, each the middle
-    /// of a patch of the lake's surface from the body's centre and how many 2 x 2 patches' light it gives (a quarter
-    /// of its columns), so the lake is as bright in sum as a lamp a 2 x 2 patch. Worked out once: the lake is a
-    /// formula and never moves.
+    /// Its lake's columns (i, j), sorted, and its lamps (`World::fluid_lamps`): at most LAKE_LAMPS, each the middle of
+    /// a patch of the lake's surface and how many 2 x 2 patches' light it gives (a quarter of its columns), so the lake
+    /// is as bright in sum as a lamp a 2 x 2 patch. Worked out once: the lake is a formula and never moves.
     pub lake_cols: Vec<(i32, i32)>,
     pub lamps: Vec<(DVec3, f32)>,
 }
@@ -53,8 +52,7 @@ pub(super) fn lava_pour() -> f32 {
 impl Body {
     /// Its map's volcanoes in its grid (`with_map`, once the map is in: the lake is levelled on the ground as
     /// generated). A live one's lake stands a third of the crater's depth over its floor, and two metres under the
-    /// lowest ground round the crater's rim, so it never spills; a whole layer, so its level is the same everywhere
-    /// it is read (a closed gap's pressure is a whole number of units).
+    /// lowest ground round the rim, so it never spills; a whole layer.
     pub(super) fn craters_of(&self, map: &Map) -> Vec<Crater> {
         let (m, k) = (map.m as usize, self.n as f64 / map.m as f64);
         let hot = ROCKS.provinces.get(crate::bake::rock::ARC as usize).and_then(|p| p.chamber).unwrap_or(0.0);
@@ -226,10 +224,9 @@ impl Body {
         vec![(zs, top, 0, lava().0)]
     }
     /// The lava generation keeps in column (face, i, j), as `liquid::Ground::generated_other` gives it: in a live
-    /// volcano's chamber and conduit (the column's hollows, which in a volcano's foot are its own) and its crater's
-    /// lake, where the heat there is over lava's freeze point. A hollow closed under the ground is full and holds the
-    /// lake's head under pressure (`liquid::K`); the one open to the sky holds lava up to the lake's level. So all of
-    /// it stands at one head: untouched, nothing moves.
+    /// volcano's chamber and conduit and its crater's lake, where the heat there is over lava's freeze point. A closed
+    /// hollow is full and holds the lake's head under pressure (`liquid::K`); an open one holds lava up to the lake's
+    /// level.
     pub fn lava_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
         let d = |c: &Crater| (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1);
         let Some(c) = self.craters().iter().find(|c| c.face == face && c.lake.is_some() && d(c) < c.v.crater.max(c.v.chamber_r) as f64 + 1.0) else { return Vec::new() };
@@ -814,8 +811,7 @@ mod tests {
     /// under it, the third of a block short of one stays water; in +20 C air it all melts back to exactly its water.
     #[test]
     fn freezing_water_never_buries_a_player_and_its_ice_melts_back_in_warm_air() {
-        // (on the land it was written for, a spawn on cold ground: on hill country seed 2's spawn lies on rock at 58 C,
-        // which keeps the pond over freezing in any air)
+        // (on hill country seed 2's spawn, on rock at 58 C, which keeps the pond over freezing in any air)
         let (seed, map) = crate::bake::volcano::tests::live_seed_v11();
         let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, VOLCANOES);
         let water = crate::fluids::WATER;
@@ -1260,8 +1256,7 @@ mod tests {
     }
 
     /// Only lava rests at a live crater's heat in its bowl (the review of ADR 0236 stage 4): water there rests at the
-    /// rock's (`rest_heat`: warm by the conduit, far under the chamber's), so a puddle in the crater is not boiled off
-    /// at the chamber's heat.
+    /// rock's (`rest_heat`), so a puddle in the crater is not boiled off at the chamber's heat.
     #[test]
     fn only_lava_rests_at_the_craters_heat_in_its_bowl() {
         let w = world(false);

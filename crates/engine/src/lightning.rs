@@ -103,14 +103,12 @@ pub fn conducts(m: u16) -> bool {
         || crate::power::MACHINES.of(m).is_some_and(|x| matches!(x.kind, crate::power::Kind::Wire { .. }))
 }
 
-/// Whether cell b is the ground a strike goes into: as generated (no edit), solid, and nothing that burns (a tree is no
-/// ground).
+/// Whether cell b is ground a strike enters: generated (unedited), solid, not burnable (a tree is no ground).
 fn earth(w: &World, b: Block) -> bool {
     w.edit(b).is_none() && BLOCKS.get(w.block(b)).is_some_and(|d| d.solid && d.burns <= 0.0)
 }
 
-/// Whether the rod at `top` is grounded: a path of conductors from it (beside each other on its face) reaches a cell
-/// over the ground or beside it, within `GROUND_MAX` cells.
+/// Rod at `top` grounded: conductors from it reach ground within `GROUND_MAX` cells.
 pub fn grounded(w: &World, top: Block) -> bool {
     let mut todo = vec![top];
     let mut seen = std::collections::HashSet::from([top]);
@@ -159,9 +157,8 @@ pub enum Hit {
     Water(Block),
 }
 
-/// What the strike whose leader comes down to cell `land` (the first air over the ground there) meets: a grounded rod
-/// whose reach covers it, else by the rolling sphere the highest top within `REACH` m across, of the ground, the plants,
-/// what was built, the water's surface and the `players` (their feet, world points on land's body).
+/// What a strike leader down to cell `land` meets: a grounded rod whose reach covers it; else the highest top within
+/// `REACH` m (ground, plants, builds, water surface, `players`' feet).
 pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
     let body = &w.bodies[land.body as usize];
     let (n, face) = (body.n, land.face);
@@ -176,10 +173,9 @@ pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
     let (i0, j0) = (land.pos.x, land.pos.y);
     let (lo, hi) = (IVec3::new((i0 - REACH).max(0), (j0 - REACH).max(0), (land.pos.z - 64).max(0)), IVec3::new((i0 + REACH).min(n - 1), (j0 + REACH).min(n - 1), land.pos.z + 128));
     let mut cands: Vec<(f64, Hit)> = Vec::new();
-    // the ground and the plants: the ground sampled every `STRIDE`th column first, then blocks of columns whole (`col_tops`)
-    // in the order of the most they could score, until none could beat the best found. shortcut: the ground between
-    // samples is taken as at most `SPLINE` m over the highest round it (the bake's 8 m spline); a cliff steeper than that
-    // may hide a top, and a top dug away since may hide the next one; sample every column if strikes miss what stands out
+    // Ground and plants: ground sampled every `STRIDE`th column, then column blocks (`col_tops`) by best possible
+    // score, until none beats the best. shortcut: ground between samples is at most `SPLINE` m over its highest point
+    // (the bake's 8 m spline); sample every column if strikes miss.
     let (nx, ny) = ((hi.x - lo.x) / STRIDE + 1, (hi.y - lo.y) / STRIDE + 1);
     let at = |a: i32, b: i32| ((lo.x + a * STRIDE).min(hi.x), (lo.y + b * STRIDE).min(hi.y));
     let corner: Vec<f64> = (0..=ny).flat_map(|b| (0..=nx).map(move |a| (a, b))).map(|(a, b)| at(a, b)).map(|(i, j)| body.col_height(face, i, j)).collect();
@@ -266,8 +262,7 @@ pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
             cands.push((score(head), Hit::Player(k)));
         }
     }
-    // the highest first; a top dug away since (an edit of air over generation) is passed over; a top under water is the
-    // water's surface over it (higher still, so it wins as surely)
+    // Highest first; a top dug away since is passed over; a top under water counts as the water's surface.
     cands.sort_by(|a, b| b.0.total_cmp(&a.0));
     cands.into_iter().map(|c| c.1).find(|h| match h {
         Hit::Cell(b) => BLOCKS.solid(w.block(*b)),
@@ -288,8 +283,7 @@ mod tests {
         vec![encode(1.0, rain, [0.0; 2], 0.0, 10.0); 6 * m * m]
     }
 
-    /// Storms strike, clear weather never; the same for every client of a seed and once each: a window split in two gives
-    /// the strikes of the whole.
+    /// Storms strike, clear weather never; the same for every client of a seed, once each.
     #[test]
     fn storms_strike_and_clear_weather_does_not() {
         let d = DVec3::new(1.0, 0.1, 0.05).normalize();

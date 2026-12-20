@@ -12,8 +12,7 @@ pub const EVERY: f32 = 0.12;
 pub const FALL: f32 = 0.3;
 /// The most cells a diorama is on an axis.
 pub const MAX_SIDE: i32 = 16;
-/// The id of a guide's water cell (`block = "water"`): water is not a block (it is the liquid's), so the guide
-/// screen draws this cell itself; no block has this id.
+/// A guide's water cell (`block = "water"`): no block, so the guide draws it; no block has this id.
 pub const WATER: u16 = u16::MAX;
 
 #[derive(Deserialize)]
@@ -57,8 +56,7 @@ struct RawPut {
     block: String,
 }
 
-/// Text standing beside cell `at`, a line drawn to the cell; over it, as pictures, what goes in there (`from`) and what comes of it
-/// (`to`), each an item's name, with its count before it if more than one ("3 stick").
+/// Label beside cell `at`; pictures of `from` in and `to` out, item names, count first if over 1 ("3 stick").
 #[derive(Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Callout {
@@ -118,8 +116,7 @@ pub struct Guide {
     pub steps: Vec<Step>,
 }
 
-/// What the diorama holds at a moment: each cell's block and how far it has fallen into its place (1 there), the
-/// models' states.
+/// The diorama at a moment: each cell's block and its fall into place (1 there), the models' states.
 #[derive(Default, Debug, PartialEq)]
 pub struct Scene {
     pub cells: BTreeMap<[i32; 3], (u16, f32)>,
@@ -184,9 +181,8 @@ impl Guide {
         Ok(Guide { name: name.into(), title: raw.title, group, of: raw.of, size: raw.size, floor, steps })
     }
 
-    /// The guide drawn from multiblock `p`'s row (ADR 0429): named as the row with hyphens, of its placed pieces that are items; a
-    /// step a layer from the bottom, one that marks its ports and sets in each the other piece it takes, one with every cell
-    /// formed, and its row's own lines on how it is run. A cell of floor lies free all round it.
+    /// Guide from multiblock `p`'s row (ADR 0429): its name with hyphens, its item pieces; a step per layer from the
+    /// bottom, one marking ports, one with every cell formed, then the row's lines. Floor lies free round it.
     pub fn of_pattern(p: &crate::multiblocks::Pattern, blocks: &Registry) -> Guide {
         let name = |m: u16| blocks.get(m).and_then(|d| blocks.get(d.upright())).map_or("?".to_string(), |d| d.name.clone());
         // (turned so its front is on a side the picture shows)
@@ -210,8 +206,7 @@ impl Guide {
             let heart = layer.iter().find(|c| c.0 == IVec3::ZERO).map(|c| Callout { at: cell(c.0), text: name(c.1), from: Vec::new(), to: Vec::new() });
             steps.push(step(format!("Layer {} of {}: {list}.", z - lo.z + 1, hi.z - lo.z + 1), layer.iter().map(|&(d, m)| (cell(d), m)).collect(), heart.into_iter().collect(), Vec::new()));
         }
-        // (a port's first piece is the plain one the layers were built of; of the others one each, on the sides the picture shows, in the
-        // middle of the top, then further down: cells with one side open, a bottom lying on the ground)
+        // (A port's first piece is plain; the others one each, as shown: one-sided cells, a bottom on the ground.)
         let ports = |d: IVec3| p.cells(t).find(|c| c.0 == d).map_or(&[][..], |c| c.1).iter().skip(1);
         let held = |d: IVec3| p.cells(t).any(|c| c.0 == d);
         let mut spots: Vec<IVec3> = p.cells(t).map(|c| c.0).filter(|&d| {
@@ -241,9 +236,8 @@ impl Guide {
         Guide { name: p.name.replace(' ', "-"), title, of, group: GROUPS.iter().position(|g| *g == "Steam").unwrap(), size: [size.y + 2, size.z, size.x + 2], floor: blocks.placeable().find(|d| d.name == "grass").map(|d| d.id), steps }
     }
 
-    /// The diorama `t` seconds into step `k` (a later step's `t` past its end holds it at its end): every earlier
-    /// step's changes made, this step's made one by one `EVERY` seconds apart, a put cell falling into its place
-    /// over `FALL`.
+    /// The diorama `t` seconds into step `k` (past its end, `t` holds at the end): earlier steps' changes made; this
+    /// step's made one by one, `EVERY` seconds apart, each falling over `FALL`.
     pub fn scene(&self, k: usize, t: f32) -> Scene {
         let mut s = Scene::default();
         for (j, step) in self.steps.iter().enumerate().take(k + 1) {
@@ -278,8 +272,7 @@ impl Guide {
 /// Seconds a step of `n` changes and `text` plays: its changes, then the time to read its text (or its `wait`).
 fn length(n: usize, text: &str, wait: Option<f32>) -> f32 {
     let read = wait.unwrap_or((1.5 + text.chars().count() as f32 / 18.0).min(8.0));
-    // (the last change starts at `(n - 1) * EVERY` and lands `FALL` after it: a step with one change lasts its fall and its
-    // reading time, not an empty slot too)
+    // (Last change starts at `(n - 1) * EVERY`, lands `FALL` later; a one-change step lasts its fall.)
     if n == 0 { read } else { (n - 1) as f32 * EVERY + FALL + read }
 }
 
@@ -405,8 +398,7 @@ wait = 1.0
         assert_eq!((s.cells.len(), s.states.len()), (3, 0));
     }
 
-    /// The steel boiler has a guide drawn from its row: a step a layer, its port, and the 27 cells formed at the end; holding a
-    /// casing finds it.
+    /// Steel boiler's guide: a step a layer, its port, and the 27 cells formed at the end; a casing finds it.
     #[test]
     fn the_steel_boiler_s_guide_is_drawn_from_its_row() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/guides");
@@ -425,8 +417,7 @@ wait = 1.0
         assert!(g.scene(4, 0.0).cells.values().all(|c| c.1 == 1.0), "it forms at once");
     }
 
-    /// The guides in data/guides/ all read, every block and item they are of exists, and every state they play is
-    /// one of the model of the block in that cell.
+    /// Guides in data/guides/ read; their blocks and items exist; each state played is in the cell's model.
     #[test]
     fn the_data_guides_read_and_their_states_are_their_models() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/guides");

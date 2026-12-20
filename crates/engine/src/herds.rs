@@ -39,8 +39,7 @@ pub enum Mind {
     Charge,
 }
 
-/// A hurt animal's state (ADR 0211): health points taken, the herds' tick it was last hit, the tick it may
-/// bite again.
+/// A hurt animal's state (ADR 0211): health taken, the tick last hit, the tick it may bite again.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 pub struct Wound {
     pub taken: u8,
@@ -58,8 +57,7 @@ pub enum Struck {
     Killed { kind: u16, at: DVec3, fwd: DVec3 },
 }
 
-/// A charge lasts this many ticks (6 s); a bite reaches this far from its feet to the player's (m), at most
-/// one every `BITE_EVERY` ticks; a wound heals whole `HEAL_TICKS` after the last hit (5 min).
+/// Charge 6 s (ticks); bite reach m, one per `BITE_EVERY`; wounds heal after `HEAL_TICKS` (5 min).
 pub const CHARGE_TICKS: u64 = 120;
 pub const BITE_RANGE: f64 = 1.6;
 pub const BITE_EVERY: u64 = 30;
@@ -137,8 +135,7 @@ pub struct Row {
     pub creature: String,
     #[serde(default)]
     pub biomes: Vec<String>,
-    /// A school in water at least `SWIM_DEPTH` deep, whatever the biome (it names none): a site whose spot is
-    /// such water rolls among the water rows alone.
+    /// School in water of at least `SWIM_DEPTH`, any biome; a site on such water rolls the water rows only.
     #[serde(default)]
     pub water: bool,
     /// The chance a site of one of its biomes holds this herd.
@@ -164,14 +161,12 @@ pub struct Herds {
     seed: i32,
     /// The kept delta: every met site's herd (an empty one too, so it is not made again), and the next id.
     pub sites: BTreeMap<Site, Herd>,
-    /// Every awake site, and those fallen asleep since the last tick: what a tick walks, as `sites` only grows.
-    /// Not kept: `load` lists every site and the next tick drops the sleeping ones.
+    /// Awake sites and those asleep since last tick: what a tick walks (`sites`); `load` is not kept.
     live: BTreeSet<Site>,
     pub next: u32,
     /// Animals stepped in the last tick, for the stats.
     pub awake: usize,
-    /// The herds' own clock: ticks stepped, kept with the herds. The minds and the looks ahead count it, not
-    /// the world's age, which /timewarp runs faster (a warp of 20 would freeze every `% 20`).
+    /// Herds' clock: ticks stepped; minds count it, not world age (a warp of 20 freezes every `% 20`).
     pub clock: u64,
     /// The hurt animals, by id (ADR 0211); kept with the herds.
     pub wounds: BTreeMap<u32, Wound>,
@@ -226,9 +221,8 @@ impl Herds {
         Ok(Herds { kinds, by_biome, in_water, seed, sites: BTreeMap::new(), live: BTreeSet::new(), next: 1, awake: 0, clock: 0, wounds: BTreeMap::new() })
     }
 
-    /// The files changed under a running server (ADR 0134): the kinds' speeds and the herds' shares are the new
-    /// ones from now on, the animals alive stay. Ok(false) when nothing changed. Refused, with nothing changed,
-    /// when a kind is gone or moved: an animal is its kind's place in this list, on the wire and in a save.
+    /// Changed files under a running server (ADR 0134): new speeds and shares from now; animals stay. Ok(false) if
+    /// nothing changed. Refused, nothing changed, if a kind is gone or moved (an animal is its place in the list).
     pub fn reload(&mut self, creatures: &str, herds: &str) -> Result<bool, String> {
         let new = Herds::parse(creatures, herds, self.seed)?;
         if let Some(k) = self.kinds.iter().enumerate().find(|(i, k)| new.kinds.get(*i).is_none_or(|n| n.name != k.name)) {
@@ -258,8 +252,7 @@ impl Herds {
         }
         // the noise land has no biomes: it counts as grassland
         let biome = b.biome_at(s.0 as usize, i, j, d).unwrap_or(crate::bake::life::GRASSLAND) as usize;
-        // the land herd as it always was (on a spot in water its animals may stand on the shore); only a site that
-        // made none and whose spot is deep water rolls the water rows, with rolls of their own (ADR 0299)
+        // Land herd as before (on water: the shore); a site with none on deep water rolls water rows (ADR 0299).
         let land: &[(u16, f32, [u32; 2])] = self.by_biome.get(biome).map_or(&[], |r| r.as_slice());
         let water: &[(u16, f32, [u32; 2])] = if swim_spot(world, d).is_some() { &self.in_water } else { &[] };
         for (rows, salt) in [(land, 0), (water, 100)] {
@@ -319,11 +312,9 @@ impl Herds {
         }
     }
 
-    /// One tick: wake the sites near `players` (feet and velocity in body 0's frame), then step every awake
-    /// animal by `dt` (0: no physics this tick) up to `MAX_AWAKE`. `tick` is the herds' clock (the server
-    /// passes `clock`); it is one more after.
-    /// The bites of this tick (ADR 0211): the player's place in `players` and the biter's kind. Every player
-    /// may be bitten; `tick_with` says which.
+    /// One tick: wake sites near `players` (feet, velocity; body 0's frame), step awake animals by `dt` (0: no physics)
+    /// up to `MAX_AWAKE`. `tick` is the herds' clock (the server passes `clock`), one more after. Bites (ADR 0211): the
+    /// biter's place in `players` and kind; `tick_with` says who may be bitten.
     pub fn tick(&mut self, world: &World, players: &[(DVec3, DVec3)], tick: u64, dt: f64) -> Vec<(usize, u16, DVec3)> {
         self.tick_with(world, players, &[], tick, dt)
     }
@@ -378,15 +369,13 @@ impl Herds {
                     }
                 }
             }
-            // gone: one that did not get off the hot ground in its time (`think`), and one whose body is in lava
-            // (looked at once a second)
+            // Gone: one that did not leave hot ground in its time (`think`), and one in lava (checked once a second).
             if rule(world) && (!dead.is_empty() || tick % 20 == 0) {
                 herd.animals.retain(|a| !dead.contains(&a.id) && (tick % 20 != 0 || !world.lava_at(a.p.pos + phys::up(world, a.p.pos) * 0.3)));
                 dead.clear();
             }
         }
-        // the mates near one that took fright (its own kind) run with it, the same way, silent, whatever site they
-        // are in (ADR 0269)
+        // Mates near a fleeing one (its own kind) run with it, the same way, silent, in any site (ADR 0269).
         if !fright.is_empty() {
             for s in &awake {
                 for a in self.sites.get_mut(s).expect("an awake site").animals.iter_mut() {
@@ -405,8 +394,7 @@ impl Herds {
         bites
     }
 
-    /// A noise at `at` (a player's dig or place, ADR 0269): every calm animal within `STARTLE` flinches and flees
-    /// from it, the nearest of each herd crying out.
+    /// Noise at `at` (a dig or place, ADR 0269): calm animals within `STARTLE` flee; each herd's nearest cries.
     pub fn startle(&mut self, world: &World, at: DVec3, tick: u64) {
         // (a sleeping site is not stepped: it is left as it is, the review of 0269)
         for s in &self.live {
@@ -440,9 +428,8 @@ impl Herds {
         (a.p.pos + phys::up(world, a.p.pos) * 0.45 * s, 0.5 * s)
     }
 
-    /// Animal `id` struck for `points` of health and knocked back (`phys::knock`) by someone at `from` (ADR 0211). At its kind's health it dies
-    /// and is gone; hurt, one that bites charges for `CHARGE_TICKS`, any other flees from `from`, and the rest
-    /// of its herd near it flee too.
+    /// Animal `id` struck for `points`, knocked back (`phys::knock`) from `from` (ADR 0211). At its kind's health it
+    /// dies; hurt, a biter charges `CHARGE_TICKS`, others flee; its herd near it flees too.
     pub fn strike(&mut self, world: &World, id: u32, points: u8, from: DVec3, tick: u64) -> Struck {
         let kinds = &self.kinds;
         let Some(herd) = self.sites.values_mut().find(|h| h.animals.iter().any(|a| a.id == id)) else { return Struck::Missed };
@@ -479,9 +466,8 @@ impl Herds {
         Struck::Hurt
     }
 
-    /// A real animal of `kind` standing at direction `d`, in the site it stands in (made first, so the seed's
-    /// herd is not made again on top of it). None on water, on hot ground (`hot`) or with no such kind; a fish
-    /// only in deep water (`swim_spot`).
+    /// A real animal of `kind` at `d`, in its site (made first, so the seed's herd is not made again). None on water,
+    /// hot ground (`hot`), or for no such kind; a fish only in deep water (`swim_spot`).
     pub fn add(&mut self, world: &World, kind: &str, d: DVec3, fwd: DVec3, tick: u64) -> Option<u32> {
         let k = self.kinds.iter().position(|k| k.name == kind)? as u16;
         let feet = if self.kinds[k as usize].swims { place(world, &self.kinds[k as usize], d)? } else { stand(world, d).filter(|_| !hot(world, d))? };
@@ -516,8 +502,7 @@ impl Herds {
     /// forget empty sites the seed makes again when long-running servers show their size.
     pub fn to_bytes(&self) -> Vec<u8> {
         let names: Vec<&str> = self.kinds.iter().map(|k| k.name.as_str()).collect();
-        // no animal hurt: the layout from before ADR 0211, so a world without wounds hashes as it did (the
-        // recordings' checkpoints)
+        // No animal hurt: the layout from before ADR 0211, so a world without wounds hashes as before.
         if self.wounds.is_empty() {
             return postcard::to_allocvec(&(self.next, self.clock, names, &self.sites)).expect("herds serialise");
         }
@@ -546,9 +531,8 @@ impl Herds {
     }
 }
 
-/// A herd asleep since `h.near`, as it is found again at `tick` (ADR 0083): computed, not ticked. Each animal
-/// has grazed along towards a hashed spot within `LEASH` of home, at an eighth of its walk speed for the time
-/// nobody saw it, onto land of home's biome; where none of four tries lands, it stays.
+/// A herd asleep since `h.near`, found at `tick` (ADR 0083): computed, not ticked. Each animal grazed to a hashed spot
+/// within `LEASH` of home, at an eighth of walk speed, on land of home's biome; none of four tries, it stays.
 fn drift(world: &World, h: &mut Herd, kinds: &[Kind], seed: u64, tick: u64) {
     let b = &world.bodies[0];
     let biome = |d: DVec3| {
@@ -592,8 +576,7 @@ fn stand(world: &World, d: DVec3) -> Option<DVec3> {
     Some(feet)
 }
 
-/// Whether the world keeps the rule of hot ground (ADR 0205): from generation `HOT_GROUND`; an
-/// older world's herds step as they did, to the bit.
+/// Hot-ground rule on (ADR 0205): from generation `HOT_GROUND`; older worlds' herds step as before.
 fn rule(world: &World) -> bool {
     world.bodies[0].gen >= crate::world::HOT_GROUND
 }
@@ -605,8 +588,7 @@ pub fn hot(world: &World, d: DVec3) -> bool {
     rule(world) && (b.hot_ground(d).is_some() || world.lava_at(b.centre + d * (b.layer_r(world.air_over_ground(0, d).pos.z as f64) + 0.12)))
 }
 
-/// `stand`, where an animal is made or found again: its body clear too, not in a trunk or under a low crown
-/// beside the column (ADR 0100), and not on hot ground (`hot`).
+/// `stand`: an animal's place, body clear of trunks and crowns (ADR 0100), not on hot ground (`hot`).
 fn stand_clear(world: &World, d: DVec3) -> Option<DVec3> {
     stand(world, d).filter(|&feet| !phys::blocked(world, feet) && !hot(world, d))
 }
@@ -614,16 +596,14 @@ fn stand_clear(world: &World, d: DVec3) -> Option<DVec3> {
 /// Water at least this deep (m) holds fish.
 pub const SWIM_DEPTH: f64 = 1.5;
 
-/// The feet of a fish at direction `d` on body 0: a little under half way down water at least `SWIM_DEPTH`
-/// deep, None elsewhere.
+/// A fish's feet at `d` on body 0: under half way down water of `SWIM_DEPTH` at least; else None.
 pub fn swim_spot(world: &World, d: DVec3) -> Option<DVec3> {
     let b = &world.bodies[0];
     let (floor, water) = ground_at(world, d);
     (water >= SWIM_DEPTH).then(|| b.centre + d * (floor + water * 0.45))
 }
 
-/// Where an animal of `kind` is made or found again at direction `d`: in deep water for one that swims, its body
-/// clear of the bank, else `stand_clear`.
+/// An animal of `kind` at `d`: deep water for a swimmer (clear of the bank), else `stand_clear`.
 fn place(world: &World, kind: &Kind, d: DVec3) -> Option<DVec3> {
     if kind.swims {
         swim_spot(world, d).filter(|&feet| !phys::blocked(world, feet))
@@ -641,9 +621,8 @@ fn ground_at(world: &World, d: DVec3) -> (f64, f64) {
     (floor, water)
 }
 
-/// Whether walking `dir` from `a` is safe for `look` metres: no drop over 2.5 m, no rise over a block, no water
-/// over 0.7 m deep, no lava, and not onto a live volcano's hot ground (one already on it may walk it and takes
-/// any drop, to get off down the cone).
+/// Whether walking `dir` from `a` is safe for `look` m: no drop over 2.5 m, no rise over a block, no water over 0.7 m
+/// deep, no lava, no live volcano's hot ground (one on it may walk it, any drop).
 pub fn safe(world: &World, feet: DVec3, dir: DVec3, look: f64) -> bool {
     let b = &world.bodies[0];
     let up = (feet - b.centre).normalize();
@@ -672,10 +651,9 @@ fn open(world: &World, a: DVec3, b: DVec3) -> bool {
 fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DVec3, DVec3)], prey: &[bool], sun: DVec3, centre: DVec3, seed: u64, tick: u64) -> bool {
     let up = (a.p.pos - centre).normalize_or(DVec3::Z);
     let r = |k: u64| h64(&[seed, a.id as u64, tick, k]);
-    // on a live volcano's hot ground (the review of the volcano fixes): it is no survivor there. Before anything
-    // else it flees out from the crater, heading straight out again every 2 s (the look-ahead turns it round a
-    // wall in between), and has the time its run to the edge takes thrice over, and 2 s: still on it then (up a
-    // crater's wall there is no way out), it dies. Its mind stays Flee all the while.
+    // On a live volcano's hot ground it is no survivor: it flees out from the crater, heading out every 2 s (the
+    // look-ahead turns it round a wall), and has thrice its run to the edge plus 2 s; still on it then, it dies. Mind
+    // stays Flee.
     if let Some(c) = world.bodies[0].hot_ground(up) {
         let out = phys::tangent(up - c.top.normalize(), up, a.p.fwd);
         if a.mind != Mind::Flee {
@@ -688,9 +666,8 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
         }
         return false;
     }
-    // charging (ADR 0211): at the nearest player in sight it may bite, till its time is up; no scare turns it.
-    // It holds beside them (a zero `go`, `move_on`) rather than running into them, and with none to bite in
-    // sight (creative, dead) it calms down (bugs/2026-11-30_18-29-34)
+    // Charging (ADR 0211): at the nearest player in sight it may bite until its time is up; no scare turns it. It holds
+    // beside them (zero `go`, `move_on`), not running in; with none to bite it calms (bugs/2026-11-30_18-29-34).
     if a.mind == Mind::Charge && tick < a.until {
         let near = players.iter().enumerate().filter(|(k, _)| prey.get(*k).copied().unwrap_or(true)).map(|(_, (feet, _))| *feet - a.p.pos).filter(|d| d.length() < CHASE).min_by(|x, y| x.length().total_cmp(&y.length()));
         match near {
@@ -786,8 +763,7 @@ fn steer(a: &mut Animal, up: DVec3, tick: u64, ok: impl Fn(DVec3, DVec3) -> bool
     true
 }
 
-/// A fish's step: no gravity, along its heading at its depth, eased to `swim_spot`'s; it turns where the water
-/// ahead is shallow or ends. Out of deep water (drained, or dug out) it falls and lies as a land animal at rest.
+/// Fish step: no gravity; holds `swim_spot`'s depth, turns at shallows; out of deep water it falls.
 fn swim(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
     let b = &world.bodies[0];
     let d = (a.p.pos - b.centre).normalize();
@@ -894,8 +870,7 @@ mod tests {
         w.time = 1800.0 * 3.0 / 24.0;
     }
 
-    /// ADR 0134: the files changed under a running server: the speeds are the new ones, the animals alive stay,
-    /// and a file that takes a kind away or moves it is refused (an animal is its kind's place in the list).
+    /// ADR 0134: changed files reload speeds, keep animals; a file taking away or moving a kind is refused.
     #[test]
     fn a_reload_changes_the_speeds_and_keeps_the_animals() {
         let (c, hf) = (include_str!("../../../data/creatures.toml").replace("\r\n", "\n"), include_str!("../../../data/herds.toml"));
@@ -913,9 +888,8 @@ mod tests {
         assert!(e.contains("boar") && h.kinds[boar].run == 9.5, "{e}");
     }
 
-    /// Herds live on the ground: a player far under it or high over it wakes none (bugs/2026-12-04_18-48-59: flying near
-    /// Terra's centre, the sites under the player swept the whole surface and made 25 herds a tick, 400 ms),
-    /// one at the ground or in a cave wakes those round it.
+    /// Herds live on the ground: a player far under or high over wakes none (bugs/2026-12-04_18-48-59: 25 herds a tick,
+    /// 400 ms, flying near Terra's centre); at ground or in a cave, it wakes those round it.
     #[test]
     fn only_a_player_near_the_ground_wakes_herds() {
         let w = World::new(768, 32, 1337);
@@ -1172,8 +1146,7 @@ mod tests {
         assert_eq!(h.strike(&w, id, 4, at, t), Struck::Missed, "no such animal");
     }
 
-    /// ADR 0402: a wolf leaves a player alone by day and hunts one near at night, not one by a fire nor one it may not bite;
-    /// struck by day, the whole pack charges.
+    /// ADR 0402: wolves leave players alone by day, hunt near ones at night; struck by day, the pack charges.
     #[test]
     fn wolves_hunt_at_night_and_keep_off_a_fire() {
         let mut w = world();
@@ -1226,8 +1199,7 @@ mod tests {
         assert!([id, mate].iter().all(|i| h.find(*i).unwrap().mind == Mind::Charge), "struck, the pack charges");
     }
 
-    /// ADR 0211: a hurt boar charges the nearest player and bites at most every `BITE_EVERY` while near, then
-    /// calms down; its wound heals after `HEAL_TICKS` without a hit, and wounds are kept in the save.
+    /// ADR 0211: a hurt boar charges, bites every `BITE_EVERY` at most, calms; heals after `HEAL_TICKS` unhit.
     #[test]
     fn a_hurt_boar_charges_and_bites_then_heals() {
         let mut w = world();
@@ -1283,8 +1255,7 @@ mod tests {
         assert_eq!(bites.iter().map(|b| b.0).collect::<Vec<_>>(), vec![1], "the nearer one is not prey: the other is bitten");
     }
 
-    /// bugs/2026-11-30_18-29-34: a charging boar stops short of its prey instead of running into it, and with only
-    /// a player in creative near it does not charge at all.
+    /// bugs/2026-11-30_18-29-34: a charging boar stops short of prey; a creative player near: no charge.
     #[test]
     fn a_charging_boar_stops_short_and_leaves_a_creative_player_be() {
         let mut w = world();
@@ -1384,8 +1355,7 @@ mod tests {
         assert!(h.all().zip(&start).any(|(a, _)| (a.p.pos - p).reject_from(up).length() > 2.5), "they did wander inside the ring");
     }
 
-    /// The soak's seed 79085 put an animal inside a tree (ADR 0100): every herd of the baked small planet, made
-    /// and found again after drifting, stands clear of trunks and crowns.
+    /// Seed 79085's soak put an animal in a tree (ADR 0100); herds now stand clear of trunks.
     #[test]
     fn herds_stand_clear_of_trees() {
         let w = World::baked(256, crate::bodies::moon_columns(256), 79085);
@@ -1522,8 +1492,7 @@ mod tests {
         w.bodies[0].dir(c.face as usize, c.at.0 + k * c.v.crater as f64, c.at.1)
     }
 
-    /// Bug 2026-11-24_18-45-16 (hares in the volcano): no animal is made on a live volcano's hot ground (its crater
-    /// and its bare cone), none walks onto it, and far from it nothing changes.
+    /// Bug 2026-11-24_18-45-16 (hares in a volcano): none is made on or walks onto a live volcano's hot ground.
     #[test]
     fn no_animal_is_made_on_a_live_volcanos_hot_ground_or_walks_onto_it() {
         let (w, c) = volcano();
@@ -1549,8 +1518,7 @@ mod tests {
         assert!(!safe(&w, feet, inward, 3.0), "walking onto the hot ground is not safe");
     }
 
-    /// Bug 2026-11-24_18-45-16: an animal that is on the hot ground (an old save's, or the ground grew hot under it)
-    /// runs from the crater until it is off it; one in the lava is gone.
+    /// Bug 2026-11-24_18-45-16: an animal on hot ground runs from the crater until off it; one in lava is gone.
     #[test]
     fn an_animal_on_hot_ground_flees_outward_and_one_in_lava_dies() {
         let (w, c) = volcano();
@@ -1593,8 +1561,7 @@ mod tests {
         assert!(h.all().all(|a| a.id != 2), "the hare in the lava is gone");
     }
 
-    /// The review of the volcano fixes: hot ground is a rule of generation `HOT_GROUND`. A world of the generation
-    /// before it keeps its herds as they were: an animal is made on the cone, and walks onto it and through lava.
+    /// Volcano review: hot ground is a rule of generation `HOT_GROUND`; older worlds keep their herds as they were.
     #[test]
     fn a_world_before_hot_ground_keeps_its_herds_on_the_cone() {
         let (seed, map) = crate::bake::volcano::tests::live_seed();
@@ -1606,9 +1573,8 @@ mod tests {
         assert!(compiled(1).add(&w, "hare", rim, DVec3::X, 0).is_some(), "a hare made on the cone, as before");
     }
 
-    /// The review of the volcano fixes: the developer's own case, hares inside the crater's bowl, where out is up a
-    /// wall. Every one is off the hot ground within the time its run to the edge takes thrice over and 2 s, fled
-    /// or dead; none circles the lake for good, and none flips its mind from tick to tick.
+    /// Volcano review, the developer's case (hares in the crater's bowl): each is off hot ground within thrice its run
+    /// to the edge plus 2 s, fled or dead; none circles for good.
     #[test]
     fn hares_in_the_crater_bowl_leave_the_hot_ground_or_die_and_none_flips() {
         let (w, c) = volcano();
@@ -1661,9 +1627,8 @@ mod tests {
         (up + (e1 * az.cos() + e2 * az.sin()) * (k * c.v.crater as f64 / c.top.length())).normalize()
     }
 
-    /// The review of the volcano fixes: hot ground is measured in metres round the crater's middle, not in columns
-    /// of its face (on the conformal grid a column is not a metre, and a cone can lie over a face's seam): 1.9
-    /// crater radii out is hot all the way round, 2.1 is not.
+    /// Volcano review: hot ground is measured in metres round the crater's middle, not in face columns (a cone can lie
+    /// over a seam): 1.9 crater radii out is hot all round, 2.1 is not.
     #[test]
     fn hot_ground_is_two_crater_radii_in_metres_all_the_way_round() {
         let (w, c) = volcano();
@@ -1691,8 +1656,7 @@ mod tests {
         out
     }
 
-    /// Fish (the developer, 2026-11-29: live fish for food): a school is made only where the water is deep enough,
-    /// swims there by day and never leaves it, and the land herds are made as before.
+    /// Fish (the developer, 2026-11-29): schools only in deep water; they swim there by day, never leave.
     #[test]
     fn fish_are_made_in_deep_water_and_never_swim_out() {
         let mut w = world();
@@ -1728,8 +1692,7 @@ mod tests {
         assert!(h.add(&w, "fish", spots[0], DVec3::X, 1200).is_some());
     }
 
-    /// A fish easing to its depth beside a higher bed in the next column never ends inside it (the soak, seed 7: a
-    /// fish sank into the next column's gabbro, its box wider than its own column's water).
+    /// A fish easing to depth beside a higher bed never ends inside it (soak, seed 7: sank into gabbro).
     #[test]
     fn a_fish_never_swims_into_the_bed_beside_it() {
         let mut w = world();

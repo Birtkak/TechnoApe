@@ -29,10 +29,9 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     crate::shaft::linked(a, b, d) || fence || carpet || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
 }
 
-/// The quarter turns block `id`'s model is drawn by, `next` the block a grid step from it: its row's; a shaft's load (the
-/// crusher, whose shaft runs through it and which joins on its four sides) lies along the way it is joined, the grid's i
-/// where it is joined neither way or both. A load that is half of a pair (the offshore pump's base, [draft]) with its other half there
-/// lies by its row's turn, in line with that half.
+/// Quarter turns of block `id`'s model, `next` a grid step away: its row's; a shaft's load (the crusher, joined on four
+/// sides) lies along the way it is joined (grid i if neither or both). A load half of a pair (the offshore pump's base,
+/// [draft]) lies in line with its other half.
 pub fn turn(id: u16, next: impl Fn(IVec3) -> u16) -> u8 {
     let row = crate::blocks::BLOCKS.get(id).map_or(0, |d| d.turn);
     let paired = crate::blocks::BLOCKS.get(id).and_then(|d| d.above).is_some_and(|a| next(IVec3::new(crate::edit::TURNS[row as usize][0], crate::edit::TURNS[row as usize][1], 0)) == a);
@@ -83,10 +82,9 @@ pub fn rotor_frame(m: u16) -> bool {
     b.get(m).map(|d| b.get(d.upright()).unwrap_or(d)).is_some_and(|d| ["windmill bearing", "windmill hub", "steel", "white steel", "iron", "planks"].contains(&d.name.as_str()) || d.name.ends_with(" log"))
 }
 
-/// The piece blade `id` is drawn as among its neighbours (`next`, a grid step away), and the grid step its length points along, from
-/// the end toward the hub to the end away from it; None for a blade on its own, drawn whole. Only the neighbours in its own plane (across
-/// its thin way: the grid's i at turn 0, j at turn 1) count, and only blades of its own turn join it: a row of them is a middle with a
-/// blade on both sides, a root with frame on one, a tip with a blade on one side only.
+/// The piece blade `id` is drawn as, among its neighbours (`next`, a grid step away); the step its length points along
+/// runs from hub end to free end; None for a lone blade (drawn whole). Only in-plane neighbours of its own turn count
+/// (grid i at turn 0, j at turn 1): a middle has a blade both sides, a root frame on one, a tip a blade on one side.
 pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3)> {
     if !is_blade(id) {
         return None;

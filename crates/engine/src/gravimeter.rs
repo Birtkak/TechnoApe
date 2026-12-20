@@ -61,8 +61,7 @@ impl Cache {
     const MOST: usize = 200_000;
 }
 
-/// Column `top`'s caves and ore from layer `lo` up, under its ground (`generated_under`'s rules): a cave cell less rock,
-/// an ore cell its density more.
+/// Column `top`'s caves and ore above layer `lo` (`generated_under`'s rules): caves less rock, ore more.
 fn column(w: &World, top: Block, lo: i32, rock: f64) -> Col {
     let body = &w.bodies[top.body as usize];
     let height = w.column_height(top);
@@ -79,8 +78,7 @@ fn column(w: &World, top: Block, lo: i32, rock: f64) -> Col {
     Col { dir: body.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), lo, cells }
 }
 
-/// The columns of the sphere round `at`: their offsets, rise (layers up and down) and real column (over a face's seam the
-/// one on the next face, `block_at`; once each).
+/// Columns round `at`: offset, rise (layers up/down), real column (across a seam: `block_at`); once each.
 fn columns(w: &World, at: Block) -> Vec<(i32, Block)> {
     let body = &w.bodies[at.body as usize];
     let mut seen = std::collections::HashSet::new();
@@ -107,8 +105,7 @@ fn columns(w: &World, at: Block) -> Vec<(i32, Block)> {
     out
 }
 
-/// Fills `cache` with the columns a read at `at` asks, `most` at most; whether it has them all. A server spreads a first
-/// read in new ground over ticks so.
+/// Fills `cache` with the columns a read at `at` asks (at most `most`); true if all are in.
 pub fn warm(w: &World, cache: &mut Cache, at: Block, most: usize) -> bool {
     // (full, it starts again here, spread over ticks as any warming, not in a read)
     if cache.cols.len() > Cache::MOST {
@@ -233,8 +230,7 @@ fn the_line_says_what_the_reading_means_and_what_to_do() {
 mod tests {
     use super::*;
 
-    /// `read` by every cell of the sphere, inside the face (its test's reference): a cell's block less the ground as it
-    /// formed, rock for a generated cave or ore cell under the ground, the generated block for any other.
+    /// `read` per cell in a face (test reference): block less ground as formed; generated cave or ore is rock.
     fn read_slow(w: &World, at: Block) -> Reading {
         let body = &w.bodies[at.body as usize];
         let (n, k, rock) = (body.n, body.interior.k, rock());
@@ -297,9 +293,8 @@ mod tests {
         }
     }
 
-    /// A body of hematite 20 m under the instrument reads about what its excess mass pulls at that distance (a few mm/s2
-    /// more), and from beside it the ground pulls across towards it; a room dug under the instrument reads less. A read
-    /// from the kept columns is the same and costs well under a millisecond.
+    /// Hematite 20 m under the instrument reads about its excess mass's pull (a few mm/s2 more); from beside it, the
+    /// ground pulls across; a dug room reads less. Kept columns: under a millisecond.
     #[test]
     fn a_gravimeter_reads_the_mass_under_it() {
         let (mut w, at) = ground();
@@ -341,8 +336,7 @@ mod tests {
         println!("over the ore, k {:.3e}: {} (the ore's own {:+.2} mm/s2 against {:.2} by its excess mass); dug {:+.2}", w.bodies[0].interior.k, line(&over), ore * 1e3, expect * 1e3, now.anomaly * 1e3);
     }
 
-    /// On the standard 8 km planet, a body of hematite 16 x 16 x 6 m some 18 m down turns the reading towards it from
-    /// 50 m off, from each side, and reads most over it.
+    /// 8 km planet: hematite 16 x 16 x 6 m, 18 m down, turns the reading towards it from 50 m; most over it.
     #[test]
     fn a_body_is_found_from_fifty_metres_on_the_standard_planet() {
         let mut w = World::new(12288, 32, 5);

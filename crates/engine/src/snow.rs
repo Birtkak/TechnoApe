@@ -229,13 +229,11 @@ impl Snow {
         }
     }
 
-    /// `dt` seconds of snow on the live columns `live` (every other one leaves, its units back to the air; a new one
-    /// joins with the formula's units, `here`). `here` None: no snow can lie there (water does; a column with no air);
-    /// what it held soaks in. Each live column takes the snowfall `here` gives, and loses by the heat at its place
-    /// (`Ground::air`): over its freeze point h (T - 0) / Lf units a second (melt, soaking in), under the triple point's
-    /// pressure its sublimation (to `vapour`). Eight eighths become a block of snow, set; one melting down takes back
-    /// the packed block under it. Returns the cells to set, (column, cell, block), None: back to generation's (the plant
-    /// it buried grows there again).
+    /// `dt` seconds of snow on the live columns `live`: others leave (units back to the air), new ones join with the
+    /// formula's units (`here`; None: no snow can lie there). Each takes the snowfall, and loses by heat at its place
+    /// (`Ground::air`): over its freeze point h (T - 0) / Lf units a second (melt, soaking in), under the triple
+    /// point's pressure its sublimation (to `vapour`). Eight eighths become a block set in the world; one melting down
+    /// takes back the packed block. Returns the cells to set, (column, cell, block), None: back to generation's.
     pub fn step(&mut self, g: &impl Ground, dt: f64, live: &BTreeSet<Col>, here: &dyn Fn(Col, i32) -> Option<Here>, ph: &Phases, vapour: &mut i64) -> Vec<(Col, i32, Option<u16>)> {
         self.step_of(g, dt, live, here, ph, vapour, &|_| true)
     }

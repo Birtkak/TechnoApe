@@ -227,10 +227,9 @@ fn a_block_placed_in_the_sea_books_nothing_and_leaves_no_puddle() {
     assert!((over - gen_over).abs() <= U / 16, "{over} units over the block, the sea's {gen_over}");
 }
 
-/// A block placed in the sea, at the surface and on the bed, then dug again (the developer, 2026-11-12:
-/// "water also behaved weird when you placed blocks inside it", ADR 0071): the water it pushes out is
-/// counted, none stands on the block, the sea around stays level, and once it is dug the sea closes over
-/// the column again: as generation has it, nothing left stored.
+/// A block placed in the sea, at the surface and on the bed, then dug again (the developer, 2026-11-12: "water also
+/// behaved weird when you placed blocks inside it", ADR 0071): the water it pushes out is counted, none stands on the
+/// block, and once dug the sea closes over the column again, as generation has it.
 #[test]
 fn a_block_placed_in_the_sea_and_dug_leaves_the_sea_as_it_was() {
     let mut w = World::with_grid(1536, 512, 1, None, None, 0.0, 0);

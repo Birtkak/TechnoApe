@@ -1,8 +1,7 @@
 //! The Pillars of Simulation Engine: the game's world, meshing and streaming, with no window or GPU: the client and the server both use it.
 
-/// `eprintln!` and `println!` for the engine, the server and the client: std's panic when the reader of the pipe has
-/// gone, and the builds abort on a panic (bugs/2026-12-14_18-21-53-crash). A line nobody can read is dropped.
-/// (a crate's own tests keep std's, whose output the test harness catches)
+/// `eprintln!` and `println!` in the engine, server and client: a closed pipe must not panic
+/// (bugs/2026-12-14_18-21-53-crash; builds abort on panic); unread lines are dropped. Tests keep std's.
 #[macro_export]
 macro_rules! eprintln {
     ($($t:tt)*) => {

@@ -86,9 +86,8 @@ impl Body {
     pub fn rock_weight(&self, ground: f64, r: f64) -> f64 {
         self.interior.rock_weight(ground, r)
     }
-    /// The pressure at layer z of column (face, i, j), MPa (ADR 0158): the weight of what lies
-    /// above as generated (its rock, the water over its ground) and 1 atmosphere at the top. None without a
-    /// map, as `heat`. Generated only: a dig does not change it.
+    /// The pressure at layer z of column (face, i, j), MPa (ADR 0158): the weight of what lies above as generated, and
+    /// 1 atmosphere at the top. None without a map, as `heat`; a dig does not change it.
     pub fn pressure(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
         self.baked.as_ref()?;
         let (ground, r) = (self.col_height(face, i, j), self.layer_r(z));
@@ -191,9 +190,8 @@ impl Body {
         self.tiles.plants.lock().unwrap().clear();
         self
     }
-    /// Luna on its bake (ADR 0070): the map's heights and kinds as a baked planet's, no sea, and its lava
-    /// tubes as caves. A planet's crust (Mars, `bake::mars`) the same, without caves: its marked tubes wait for
-    /// its rock provinces; an icy body's (`bake::icy`) too.
+    /// Luna on its bake (ADR 0070): the map's heights and kinds as a baked planet's, no sea, and her lava tubes as
+    /// caves. A planet's crust (Mars, `bake::mars`) the same, without caves; an icy body's (`bake::icy`) too.
     pub fn with_luna(self, map: Arc<Map>) -> Self {
         if crate::bake::mars::is(map.version) || map.version == crate::bake::icy::VERSION {
             return self.with_map(map);
@@ -233,9 +231,8 @@ impl Body {
     pub fn rock_field(&self) -> bool {
         self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) && self.gen >= 4)
     }
-    /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock` hands them out by the
-    /// map: the home's moon's on a Luna map, the home's on any other): a mineral or cave kind is made only on
-    /// the body its provinces are of.
+    /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock`): a mineral or cave kind is made
+    /// only on the body its provinces are of.
     pub fn rock_body(&self) -> usize {
         match self.map() {
             Some(m) if crate::bake::luna::is(m.version) => crate::bodies::moon(&BODIES).unwrap_or(0),
@@ -281,10 +278,9 @@ impl Body {
         let (x, y) = self.warp_col(i, j);
         (x * s, y * s)
     }
-    /// The water generation puts over column (i, j) of a face (W5, ADR 0059): its top as a layer coordinate,
-    /// the account it books against (`liquid::Ground::reach`), and for a river its flow per column of width
-    /// (units a step), its surface's fall a column (units) and the runoff a column gathers (units a step). The
-    /// sea's where no river or lake is, or where theirs would stand under it.
+    /// The water generation puts over column (i, j) (W5, ADR 0059): its top as a layer coordinate, the account it books
+    /// against (`liquid::Ground::reach`), and for a river its flow per column of width, its surface's fall and the
+    /// runoff it gathers. The sea is where no river or lake is, or where theirs would stand under it.
     pub fn water_at(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         self.water_tide(face, i, j, None)
     }
@@ -322,18 +318,16 @@ impl Body {
         let stage = self.melt_stage(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5))?;
         (!self.scar_dry(face, i, j)).then_some((sea, stage))
     }
-    /// Whether column (i, j) lies in the bowl of a scar struck on land (its middle over the sea before it, ADR
-    /// 0351): the sea is not there (an inland crater fills by rain, or a breach of its rim, not at once); a crater
-    /// struck in the sea is the sea's. shortcut: a scar's middle decides for all of its bowl (a scar on a coast is
-    /// all dry or all sea), its rim taken to hold the sea out; upgrade with the rim's lowest point against the sea.
+    /// Whether column (i, j) lies in the bowl of a scar struck on land (ADR 0351): the sea is not there. shortcut: a
+    /// scar's middle decides for its whole bowl, its rim taken to hold the sea out; upgrade with the rim's lowest point
+    /// against the sea.
     pub fn scar_dry(&self, face: u8, i: i32, j: i32) -> bool {
         if self.scar_epoch() == 0 || self.sea.is_none() {
             return false;
         }
         self.scars_offset(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5), true) < -1.0
     }
-    /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide
-    /// moves (it is the sea's where the sea stands at or over its top).
+    /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide moves.
     pub fn land_water(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
@@ -683,11 +677,9 @@ impl Body {
         let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) { AMP } else { 140.0 };
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
     }
-    /// What the coast's cliff adds to a column whose smooth ground (the map's, without the detail) stands `smooth` m
-    /// over the sea, at map point (x, y) in cells, d its direction: generation 17's one step at `CLIFF_FOOT` (ADR
-    /// 0222); from generation 18 (ADR 0224, the developer: "the cliffs look man made") a natural face: its height
-    /// wanders along the coast, its foot's line wanders (coves, buttresses, a stack), it stands in two tiers with a
-    /// ledge between them that comes and goes, and scree lies against its foot.
+    /// What the coast's cliff adds to a column whose smooth ground stands `smooth` m over the sea, at map point (x, y),
+    /// direction `d`: generation 17's one step at `CLIFF_FOOT` (ADR 0222); from generation 18 (ADR 0224) a natural face
+    /// whose height wanders along the coast, in two tiers with a ledge between, and scree at its foot.
     fn cliff_raise(&self, b: &Baked, face: usize, x: f64, y: f64, d: DVec3, smooth: f64) -> f64 {
         if self.gen < COAST_CLIFFS {
             return 0.0;
@@ -813,11 +805,9 @@ impl Body {
         let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
         b.map.temp(face, x, y)
     }
-    /// How much warmer than its top the rock at radius r is under a top (the ground, or the sea's level) at radius
-    /// `top`, C, in a province whose rock warms `g` C a metre at the top (its heat flow over the rock's conductivity).
-    /// From generation 11 (`GEOTHERM`) the steady conduction of a sphere, T = a + b / r with dT/dr = -g at the top:
-    /// g top (top - r) / r; under the core's top it holds the core top's (the core convects, conduction ends there).
-    /// Before it the straight line, g (top - r).
+    /// How much warmer than its top the rock at radius r is, under a top at radius `top`, in a province warming `g` C a
+    /// metre at the top. From generation 11 (`GEOTHERM`) it is the steady conduction of a sphere, T = a + b / r, held
+    /// at the core top's value under the core; before it, the straight line.
     pub fn geotherm(&self, g: f32, top: f64, r: f64) -> f32 {
         if self.gen < GEOTHERM {
             return g * (top - r).max(0.0) as f32;
@@ -1014,13 +1004,10 @@ impl Body {
         }
         ROCKS.at(self.rock_at(face, i, j, d), (h - 2.0) as f32, ground[2])
     }
-    /// The bed under standing or running water (ADR 0086), top and band, where the column's top block lies
-    /// under the water; None on dry ground (the biome's, banks too). By what the bake knows: the slope of the
-    /// map's ground, the water's depth, a river's fall. Steep ground is bare rock (the province's); a river
-    /// lays gravel where it runs fast, sand where it is gentle, clay where it is slow or deep (and at its
-    /// mouth, where it is flat); a lake sand in its shallows, clay in the middle; the sea sand on the beach and
-    /// the shelf, mud over clay further out. A warm reef keeps its row (coral). Where the land's band is dirt, a
-    /// pond's thin edge and a small gentle stream lie on that soil, flooded: dirt (never grass).
+    /// The bed under standing or running water (ADR 0086), top and band, where the column's top lies under the water;
+    /// None on dry ground. Steep ground is bare rock; a river lays gravel where it runs fast, sand where gentle, clay
+    /// where slow or deep; a lake sand in its shallows, clay in the middle; the sea sand on the beach and shelf, mud
+    /// further out; a warm reef keeps coral; a pond's thin edge and a small stream lie on dirt.
     #[allow(clippy::too_many_arguments)]
     fn bed(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, biome: u8, ground: [u16; 3]) -> Option<[u16; 2]> {
         let [sand, clay, mud, gravel, dirt] = *BED;

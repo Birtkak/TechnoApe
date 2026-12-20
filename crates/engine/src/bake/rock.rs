@@ -26,9 +26,8 @@ pub const LUNA_KREEP: u8 = 8;
 /// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`).
 pub const NAMES: [&str; 9] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane"];
 
-/// Each cell's province. A belt is about as wide as the uplift that boundary raised (`Params`), so the folded
-/// rock lies under the ranges, and the ancient sutures inside the continents are old folded belts; shields and
-/// basins share the rest of the continents by a broad noise.
+/// Each cell's province: belts as wide as the uplift that boundary raised (`Params`), so folded rock lies under ranges;
+/// old sutures are old belts; shields and basins share the rest by broad noise.
 pub fn provinces(g: &Grid, t: &Tectonics, seed: u64, p: &Params) -> Vec<u8> {
     let (mut collide, mut arc, mut rift) = (Vec::new(), Vec::new(), Vec::new());
     for c in 0..g.n() as u32 {

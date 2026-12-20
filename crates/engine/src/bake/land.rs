@@ -9,16 +9,13 @@ use std::cmp::Reverse;
 use std::collections::BinaryHeap;
 use std::time::Instant;
 
-/// Everything the bake can be tuned by, in one place. The first three are the developer's taste calls
-/// (worldgen.md, "Taste calls still open", 1 and 4; the seed is picked from a sheet): change them here or
-/// on the command line, nowhere else.
+/// Everything the bake can be tuned by, in one place: the first three are the developer's taste calls (worldgen.md,
+/// "Taste calls still open", 1 and 4); change them here or on the command line only.
 #[derive(Clone, Debug)]
 pub struct Params {
-    /// TASTE CALL, decided 2026-11-11: 120 m (ADR 0021 had 50). The highest land over the sea, metres, before
-    /// the peaks are stretched by `peak_extra_m`.
+    /// Taste call 2026-11-11: 120 m (ADR 0021 had 50), the highest land over the sea before `peak_extra_m`.
     pub mountain_m: f32,
-    /// How much higher the highest land stands after the peaks are stretched (`stretch`, ADR 0105), metres on
-    /// the 4 km planet and larger ones; a smaller planet gets its share by size. 0 is the bake before 0105.
+    /// Metres the highest land gains from `stretch` (ADR 0105) on a 4 km planet up; 0: the bake before 0105.
     pub peak_extra_m: f32,
     /// TASTE CALL, decided 2026-11-11: 60 m (ADR 0021 had 25). The deepest sea under it, metres.
     pub sea_depth_m: f32,
@@ -51,8 +48,7 @@ pub struct Params {
     pub old_range_uplift: f64,
     /// The share of crust that is continental (a little over the land share: the lowest of it is shelf).
     pub continental: f32,
-    /// Feature widths as shares of the radius: they scale with the planet (ADR 0021: continents do, hills
-    /// stay in metres).
+    /// Feature widths as shares of the radius, so they scale with the planet (ADR 0021; hills stay in metres).
     pub collision_w: f64,
     pub arc_w: f64,
     pub rift_w: f64,
@@ -60,35 +56,29 @@ pub struct Params {
     pub volcanoes: bool,
     /// The water table and the springs' streams (`super::ground`, map version 10 on); false: the bakes before it.
     pub ground_water: bool,
-    /// The climate's year on an air grid twice as coarse as the live one (`life::LifeParams::air_coarse`, map
-    /// version 11 on); false: the bakes before it, the year on the live grid's own cells.
+    /// Year on an air grid twice as coarse (`life::LifeParams::air_coarse`, map version 11 on); false: older bakes.
     pub coarse_air: bool,
     /// Hill country inside the continents: uplift in ridges `hill_m` metres apart, as a share of the peak's.
     pub hills: f64,
     pub hill_m: f64,
     /// The peaks' stretch (`stretch`): the height it starts from and the metres over which it eases in.
     pub stretch: (f32, f32),
-    /// The gentle rise (`rise`, ADR 0221): the share of `peak_extra_m` given as a broad rise of the land
-    /// (its height blurred over the radius, metres) in place of the stretch's steepening, and that radius. 0: the
-    /// maps before it (version 12 and older), all of the extra by the stretch.
+    /// Share of `peak_extra_m` given as a broad rise (`rise`, ADR 0221), and its radius; 0: maps of version 12 and
+    /// older.
     pub rise: (f32, f64),
     /// The rivers' rest flow from the air's own runoff over the year (`life::LifeParams::rest_from_air`, ADR 0236
     /// stage 3); false: the maps before it (version 13 and older), rain less evaporation by the degree.
     pub rest_from_air: bool,
-    /// The year's wind from its forces (`air::Params::momentum`, ADR 0264); false: the maps before it (version 14
-    /// and older), the bands.
+    /// Wind from its forces over the year (`air::Params::momentum`, ADR 0264); false: version 14 and older (bands).
     pub wind_forces: bool,
     /// The fine cell (metres) and fine erosion steps of a planet of `HUGE_N` columns and more (ADR 0292: half its bake
     /// was the fine grid); (0.0, 0): the maps before it (version 15 and older), `cell_m` and `fine_iters` on every planet.
     pub huge: (f64, usize),
-    /// The gentle rise's radius (`rise.1`) as a share of the planet: on a planet over 4 km it grows with it, so a
-    /// continent twice as wide climbs from its coasts over twice the distance (ADR 0320, bugs/2026-11-30_18-30-59: on
-    /// the 8 km planet 1200 m of blur raised the whole inland to one plateau over the alpine line). false: the maps
-    /// before it (version 18 and older), 1200 m on every planet.
+    /// Gentle rise's radius (`rise.1`) as a share of the planet, growing past 4 km (8 km: a continent climbs over its
+    /// own width; ADR 0320, bugs/2026-11-30_18-30-59); false: version 18 and older, 1200 m.
     pub rise_scaled: bool,
-    /// Volcanic island chains in the open ocean (ADR 0328, the developer: "a couple islands to break up big oceans"):
-    /// `isle_chains` chains of hotspot islands, laid along their plate's motion where the ocean is wider than
-    /// `isle_open` of the radius from any continent. false: the maps before them (version 19 and older).
+    /// Volcanic island chains in open ocean (ADR 0328): `isle_chains` chains along plate motion where the ocean is
+    /// wider than `isle_open` of the radius from any continent; false: version 19 and older.
     pub isles: bool,
     /// The later biomes (ADR 0329, `life::LifeParams::more`): the wetland by heat, salt coasts, the in-between bands,
     /// oases. false: the maps before them (version 19 and older).
@@ -99,15 +89,13 @@ pub struct Params {
     pub half_year: bool,
     /// Smooth only local desert relief after the climate assigns biomes (map version 23).
     pub desert_hills: bool,
-    /// The water table solved coarse to fine (`ground::table`, map version 24): the same rest to its tolerance in a
-    /// tenth of the sweeps.
+    /// Water table solved coarse to fine (`ground::table`, map version 24): same rest in a tenth of the sweeps.
     pub nested_water: bool,
 }
 
 impl Params {
-    /// The land of the maps before hill country (versions 10 and older, dropped by ADR 0470): the shields' rise a third
-    /// of today's, no hills, the peaks stretched from `STRETCH_FROM` up. Test land only, as the three below: the tests
-    /// whose sites were picked on it.
+    /// Land of maps before hill country (versions 10 and older, dropped by ADR 0470): shields' rise a third of today's,
+    /// no hills, peaks stretched from `STRETCH_FROM`. Test land only, as the three below.
     #[cfg(test)]
     pub fn before_hills() -> Params {
         Params { shield_uplift: 0.35, hills: 0.0, stretch: (STRETCH_FROM, STRETCH_EASE), ..Params::before_gentle() }
@@ -319,9 +307,8 @@ pub struct Tectonics {
     pub isle: Vec<bool>,
 }
 
-/// Stage 1: plates by Voronoi growth from random seeds, each growing at its own pace through a noisy
-/// cost, so their borders wander; each plate turns about its own Euler pole; continental crust grown
-/// inside the plates until it covers `continental` of the surface.
+/// Stage 1: plates grown by Voronoi from random seeds at their own pace (wandering borders), each turning about its own
+/// Euler pole; continental crust grown until it covers `continental` of the surface.
 pub fn plates(g: &Grid, seed: u64, p: &Params) -> (Vec<u8>, Vec<bool>, Vec<Plate>) {
     let mut rng = Rng::new(seed);
     let k = rng.range(p.plates.0 as f64, p.plates.1 as f64 + 1.0).floor() as usize;
@@ -373,10 +360,8 @@ pub fn plates(g: &Grid, seed: u64, p: &Params) -> (Vec<u8>, Vec<bool>, Vec<Plate
     (plate, cont, plates)
 }
 
-/// Stage 2: at each boundary the plates' relative motion says what happens (after Cortial et al. 2019,
-/// without stepping time): collision belts where continents meet, a volcanic arc on the overriding side
-/// and a trench on the sinking one where an ocean dives, island arcs where oceans meet, ridges and rifts
-/// where plates part, little at transforms. The uplift falls off with distance from the boundary.
+/// Stage 2: each boundary's relative motion decides (after Cortial et al. 2019): collision belts, a volcanic arc and
+/// trench where an ocean dives, island arcs, ridges and rifts; uplift falls off with distance.
 pub fn tectonics(g: &Grid, seed: u64, p: &Params) -> Tectonics {
     let (plate, cont, plates) = plates(g, seed, p);
     let n = g.n();
@@ -485,13 +470,10 @@ const ISLE_OPEN: f64 = 0.25;
 const ISLE_R: f64 = 0.1;
 const ISLE_STEP: (f64, f64) = (2.2, 3.4);
 
-/// Hotspot island chains (ADR 0328): 2 to 4 chains, each of 3 to 5 volcanic cones started at a random cell of the open
-/// ocean (`ISLE_OPEN`) and stepped along its plate's motion, each cone smaller than the last (older, sunk and worn, as
-/// Hawaii's chain); a cone stands over the sea from the start and keeps an uplift, so the erosion wears it into an
-/// island with its own rivers. A step that comes nearer a continent than half `ISLE_OPEN` ends the chain.
-/// Returns the cells the cones raise. The planet's heights stand in two humps, the deep sea and the continents, with the
-/// sea's level in the thin gap between, so even a few cells taken out of the deep one would raise the sea and drown the
-/// continents' coasts (seed 5 on 3072 columns: the continents' median 41 m to 32 m): the sea's level counts them as sea.
+/// Hotspot chains (ADR 0328): 2 to 4 chains of 3 to 5 volcanic cones from a random open-ocean cell (`ISLE_OPEN`),
+/// stepped along plate motion, each smaller; cones start over sea with an uplift for erosion to wear. A step nearer a
+/// continent than half `ISLE_OPEN` ends a chain. Returns the cells raised, counted as sea (seed 5 on 3072 columns:
+/// continents' median 41 m to 32 m).
 fn isles(g: &Grid, seed: u64, cont: &[bool], vel: &impl Fn(u32) -> DVec3, uplift: &mut [f32], h0: &mut [f32], p: &Params) -> Vec<bool> {
     let r = g.r;
     let coast: Vec<(u32, f64)> = (0..g.n() as u32).filter(|&c| cont[c as usize]).map(|c| (c, 0.0)).collect();
@@ -536,10 +518,8 @@ fn isles(g: &Grid, seed: u64, cont: &[bool], vel: &impl Fn(u32) -> DVec3, uplift
     (0..h0.len()).map(|c| h0[c] != before[c]).collect()
 }
 
-/// The sea level: the height under which `share` of the surface lies (by cell count; cells are within
-/// 20 % of each other's area and the share is checked by area in the report).
-/// `quantile` with the cells `skip` marks counted as deep sea, as they were before the islands raised them (all as
-/// they are when it is empty).
+/// Sea level: the height under which `share` of the surface lies (by cell count, cells within 20 % of each other's
+/// area; checked by area in the report); `quantile` counts `skip` cells as deep sea.
 pub(super) fn quantile_without(h: &[f32], share: f32, skip: &[bool]) -> f32 {
     if skip.is_empty() {
         return quantile(h, share);
@@ -578,10 +558,9 @@ fn quantile_ref(h: &[f32], k: usize) -> f32 {
     *v.select_nth_unstable_by(k, f32::total_cmp).1
 }
 
-/// The drainage of a height field: Priority-Flood (Barnes et al. 2014, with epsilon) from the coast fills
-/// every depression to its spill point, so each land cell has a strictly lower neighbour; the steepest of
-/// those is its receiver (D8, O'Callaghan and Mark 1984). `order` lists the land cells from the coast up,
-/// so a cell's receiver comes before it (the stack order of Braun and Willett 2013).
+/// Drainage: Priority-Flood (Barnes et al. 2014, epsilon) fills depressions from the coast to their spill point; each
+/// land cell's receiver is its steepest lower neighbour (D8, O'Callaghan and Mark 1984). `order` lists land coast-up
+/// (Braun and Willett 2013).
 pub struct Drainage {
     pub ocean: Vec<bool>,
     /// the filled surface: the ground, or the lake's level over it, sloped by the epsilon so water runs
@@ -612,8 +591,7 @@ pub(super) const EPS: f32 = 1e-4;
 pub fn oceans(g: &Grid, h: &[f32], sea: f32) -> Vec<bool> {
     let n = g.n();
     let first = components(g, |c| h[c] < sea);
-    // each group's size: a chunk's runs of one group counted on the pool (a group's cells lie in runs along the
-    // rows), added up here
+    // Each group's size: the pool counts a chunk's runs of one group along the rows; summed here.
     let runs: Vec<Vec<(u32, u32)>> = first
         .par_chunks(1 << 16)
         .map(|ch| {
@@ -638,10 +616,8 @@ pub fn oceans(g: &Grid, h: &[f32], sea: f32) -> Vec<bool> {
     first.par_iter().map(|&f| f != NONE && count[f as usize] as usize * 500 >= n).collect()
 }
 
-/// The connected groups of the cells where `inside` holds: per cell the lowest cell of its group (NONE
-/// outside). Union-find, the lower cell the root: each band of a face's rows on its own thread along its rows (a
-/// cell's neighbours inside its face are at fixed steps), then the rows where the bands meet and the seams between
-/// the faces. (The lowest cell of a group is the same however the unions go: `components_ref` the face a thread.)
+/// Connected groups where `inside` holds: per cell, the group's lowest cell (NONE outside). Union-find, lower cell as
+/// root: face bands on threads, then meeting rows and face seams; `components_ref` runs one thread.
 fn components(g: &Grid, inside: impl Fn(usize) -> bool + Sync) -> Vec<u32> {
     let (n, m) = (g.n(), g.m);
     let mut up: Vec<u32> = (0..n as u32).collect();
@@ -810,9 +786,8 @@ pub fn oceans_ref(g: &Grid, h: &[f32], sea: f32) -> Vec<bool> {
     ocean
 }
 
-/// A monotone priority queue (radix heap, Ahuja et al. 1990): pops the exact minimum as long as nothing
-/// smaller than the last popped key is pushed, which Priority-Flood guarantees. O(1) amortised per key
-/// against the binary heap's O(log n); the same keys come out in the same order.
+/// Monotone priority queue (radix heap, Ahuja et al. 1990): exact minimum pops while nothing below the last pop is
+/// pushed, as Priority-Flood guarantees; O(1) amortised per key, vs O(log n) for a binary heap.
 pub struct Radix {
     last: u64,
     b: Vec<Vec<u64>>,
@@ -846,9 +821,8 @@ impl Radix {
 }
 
 
-/// A monotone priority queue for big floods: keys go into buckets by their top bits, and only the current
-/// bucket is a binary heap. Pops the exact minimum while nothing smaller than the last pop is pushed, as
-/// Priority-Flood guarantees: the same keys in the same order as `Radix`, with fewer moves per key.
+/// Monotone priority queue for big floods: keys go into buckets by their top bits, and only the current bucket is a
+/// binary heap; same keys, same order as `Radix`, fewer moves per key.
 pub struct Buckets {
     cur: usize,
     heap: BinaryHeap<Reverse<u64>>,
@@ -1185,9 +1159,8 @@ impl<T: Copy> Shared<T> {
     }
 }
 
-/// The coast cells of each land mass (land cells connected through land), the masses in the order of
-/// their first cell, each one's coast in cell order. No water crosses from one mass to another, so each
-/// drains on its own thread.
+/// Coast cells of each land mass (land connected through land), masses in order of their first cell, each coast in cell
+/// order. No water crosses masses, so each drains on its own thread.
 fn masses(g: &Grid, ocean: &[bool], coast: &[u32]) -> Vec<Vec<u32>> {
     let first = components(g, |c| !ocean[c]);
     // a mass is named by its first cell: numbered in that order
@@ -1351,9 +1324,8 @@ fn drain_by(g: &Grid, h: &[f32], sea: f32, slow: bool, tiled: usize, side: usize
     Drainage { w, lvl, recv, order, area, ocean, cells, start }
 }
 
-/// Stage 3 at one level: `iters` of `erode_step`, by the fast steps (`steps::Steps`) that give its heights to the bit.
-/// Returns the largest change of the last step (metres).
-/// `skip`: cells the sea's level counts as deep sea (the island chains'; empty: none).
+/// Stage 3 at one level: `iters` of `erode_step` by the fast steps (`steps::Steps`, bit-exact). Returns the last step's
+/// largest change (metres). `skip`: cells the sea level counts as deep sea (empty: none).
 pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f32, skip: &[bool]) -> f32 {
     let mut last = 0.0;
     let mut steps = super::steps::Steps::new(g, u, p, dt, skip);
@@ -1371,9 +1343,8 @@ pub fn erode(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, iters: usize, dt: f
     last
 }
 
-/// One step: uplift against stream-power erosion, solved implicitly along the receivers (Braun and Willett 2013; the
-/// scheme of Cordonnier et al. 2016), with hillslope diffusion, the sea level cut at the ocean share. Returns the sea's
-/// cells. The reference of `steps::Steps`, and the way taken when the ground stands too high for it.
+/// One step: uplift vs stream-power erosion, solved implicitly along receivers (Braun and Willett 2013; Cordonnier et
+/// al. 2016), with hillslope diffusion; sea level cut at the ocean share. Reference of `steps::Steps`.
 pub(super) fn erode_step(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, dt: f32, skip: &[bool]) -> Vec<bool> {
     let sea = quantile_without(h, p.ocean_share, skip);
     let d = drain_in(g, h, sea);
@@ -1415,9 +1386,8 @@ pub(super) fn erode_step(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, dt: f32
     d.ocean
 }
 
-/// The coarse field at each fine cell: a tent filter over the coarse cell the fine cell lies in and its
-/// neighbours, by true distance, so it is as smooth across a seam as inside a face. (Bilinear inside each
-/// face, clamped at its border, made the seams steps 3 to 4 times steeper than anywhere else: measured.)
+/// Coarse field at each fine cell: a tent filter over its coarse cell and neighbours, by true distance, so seams are as
+/// smooth as face interiors (bilinear made seam steps 3 to 4 times steeper: measured).
 pub fn upsample(gc: &Grid, gf: &Grid, v: &[f32]) -> Vec<f32> {
     (0..gf.n() as u32).into_par_iter().map(|c| upsample_at(gc, gf.dir[c as usize], gc.locate(gf.d(c)), v)).collect()
 }
@@ -1523,8 +1493,7 @@ pub fn bake(planet_n: u32, seed: u64, p: &Params) -> Bake {
     erosion(crust(planet_n, seed, p), planet_n, seed, p)
 }
 
-/// The crust by plates (the bake's `plates` stage, 0165-bake-stages): the grids, the plates and their
-/// boundaries' uplift.
+/// The crust by plates (the bake's `plates` stage, 0165-bake-stages): grids, plates and boundary uplift.
 pub struct Crust {
     pub(super) gc: Grid,
     gf: Grid,
@@ -1556,8 +1525,7 @@ pub fn crust(planet_n: u32, seed: u64, p: &Params) -> Crust {
     Crust { gc, gf, tc, r, times, t }
 }
 
-/// The `erosion` stage on a crust by plates: erosion coarse and fine (the provinces laid as the grid is
-/// refined), the sea and the coast, the rivers and lakes (stages 3 and 4).
+/// `erosion` stage on a crust by plates: erosion coarse and fine, the sea and coast, rivers and lakes (stages 3 and 4).
 pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
     let Crust { gc, gf, tc, r, mut times, mut t } = c;
     let mut lap = |name: &'static str, times: &mut Vec<(&'static str, f64)>| lap_at(name, times, &mut t);
@@ -1590,9 +1558,8 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
         eprintln!("seams fine {:?}", seam_steps(&gf, &h));
     }
 
-    // stage 4: the sea at the ocean share, then the relief scaled to the taste call
-    // the sea level that puts `ocean_share` of the surface under the ocean (basins inland are not ocean)
-    // (the cells the island chains raise counted as the sea they were, as the erosion's sea)
+    // Stage 4: sea level at `ocean_share` of the surface under ocean (inland basins are not ocean; island-raised cells
+    // count as sea), then relief scaled to the taste call.
     let raised = |c: usize| !isle.is_empty() && isle[c];
     let all = (0..gf.n()).map(|c| gf.area(c as u32) as f64).sum::<f64>();
     let share = |sea: f32| {
@@ -1606,9 +1573,8 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
     }
     let sea = 0.5 * (lo + hi);
     let d = drain(&gf, &h, sea);
-    // with the island chains the land's scale is the continents' (a hotspot cone may stand higher than any range: it
-    // would squash them), and land on oceanic crust over a quarter of the mountains' height eases under half of it
-    // (ADR 0328; the low land as it was, so a lake's level is one number on either crust)
+    // With island chains the land's scale is the continents' (a hotspot cone could squash them); land on oceanic crust
+    // over a quarter of mountain height eases under half of it (ADR 0328; low land unchanged).
     let top = h.iter().enumerate().filter(|&(c, _)| !p.isles || continental[c]).fold(0f32, |a, (_, &v)| a.max(v - sea)).max(1e-3);
     let deep = h.iter().fold(0f32, |a, &v| a.max(sea - v)).max(1e-3);
     let scale = (p.mountain_m / top, p.sea_depth_m / deep);
@@ -1734,9 +1700,8 @@ fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &
         let least = cells.iter().map(|&c| shape[c as usize]).fold(f32::INFINITY, f32::min);
         cells.iter().for_each(|&c| shape[c as usize] = least);
     }
-    // receivers first (the flood's order): a cell is raised at least as much as the one it drains to; a lake raised
-    // unevenly by it (two spill cells) is levelled at its highest and the pass run again, until both hold (only
-    // raises, so it ends)
+    // Receivers first (flood order): a cell is raised at least as much as the one it drains to; a lake raised unevenly
+    // is levelled at its highest and the pass repeats until both hold (only raises, so it ends).
     loop {
         for &c in order {
             let r = recv[c as usize];
@@ -1767,9 +1732,8 @@ fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &
     shape.iter().map(|&s| s * lo).collect()
 }
 
-/// One of the rise's blur steps: each cell the mean of itself and its neighbours (`blur_step_ref`'s sums in its
-/// order, so its bits), a face's row at a time on the pool; a row's inner cells read their neighbours straight from
-/// the rows above and below (9,000 steps on the 8 km planet's coarse grid: the lookups were most of the stage).
+/// One blur step: each cell the mean of itself and its neighbours (`blur_step_ref`'s sums, same bits), a face row at a
+/// time on the pool; inner cells read neighbours from the rows above and below (9,000 steps on the 8 km coarse grid).
 fn blur_step(gc: &Grid, a: &[[f32; 2]], b: &mut [[f32; 2]]) {
     let m = gc.m;
     b.par_chunks_mut(m).enumerate().for_each(|(row, out)| {
@@ -1811,10 +1775,9 @@ pub const STRETCH_FROM: f32 = 45.0;
 /// Over this many metres above `STRETCH_FROM` the stretch eases from none to its full factor.
 pub const STRETCH_EASE: f32 = 20.0;
 
-/// The peaks stretched (ADR 0105): height `v` over the sea on land whose highest point is `top`, raised so
-/// that `top` stands `extra` higher. Under `STRETCH_FROM` it is `v` to the bit; above, the relief over it is
-/// scaled by a factor that eases in from 1, so the map's slope is continuous and the order of heights (every
-/// downhill, so every river and lake) is kept.
+/// Peaks stretched (ADR 0105): height `v` over sea on land whose top `top` is raised so it stands `extra` higher. Below
+/// `STRETCH_FROM` it is `v` to the bit; above, relief is scaled by a factor easing in from 1, keeping slope continuous
+/// and every downhill in order.
 pub fn stretch(v: f32, top: f32, extra: f32, (from, ease): (f32, f32)) -> f32 {
     if v <= from || extra <= 0.0 {
         return v;
@@ -2025,10 +1988,8 @@ mod tests {
         }
     }
 
-    /// The fast drainage (land masses and basins in parallel, radix heap and buckets) against the slow path
-    /// it replaced, kept here as the reference: one binary-heap Priority-Flood and one serial sweep of the
-    /// area. The same water level and the same area to the bit.
-    /// The peaks' stretch (ADR 0105): the lowland to the bit, every height's order, the top `extra` higher.
+    /// Fast drainage (parallel masses and basins, radix heap, buckets) against the slow path kept as reference: same
+    /// level and area to the bit. Stretch (ADR 0105): lowland to the bit, order kept, top `extra` higher.
     #[test]
     fn the_stretch_keeps_the_lowland_and_the_order_and_lifts_the_top() {
         let (top, extra) = (120.0, 230.0);
@@ -2051,8 +2012,7 @@ mod tests {
         }
     }
 
-    /// Hill country (ADR 0207): the land inside the continents stands higher than on the maps before it, the top
-    /// and the sea's share the same.
+    /// Hill country (ADR 0207): land inside continents stands higher than before; top and sea share unchanged.
     #[test]
     fn hill_country_raises_the_land_and_keeps_the_top_and_the_sea() {
         let quart = |b: &Bake| {
@@ -2067,9 +2027,8 @@ mod tests {
         assert!((new.3 - old.3).abs() < 0.02, "the land's share {} against {}", new.3, old.3);
     }
 
-    /// The island chains (ADR 0328): land stands on oceanic crust, far out from every continent, in several islands of
-    /// their own; before them none stood there, and the continents' land and its median height are as before within a
-    /// few per cent.
+    /// Island chains (ADR 0328): land on oceanic crust far from every continent, in islands of their own; continents'
+    /// land and median height stay within a few per cent of before.
     #[test]
     fn island_chains_rise_in_the_open_ocean() {
         let far_land = |b: &Bake| {
@@ -2110,9 +2069,8 @@ mod tests {
         assert!((new.3 / old.3 - 1.0).abs() < 0.05, "the continents' median height {} against {}", new.3, old.3);
     }
 
-    /// The gentle rise (bugs/2026-11-25_19-58-17, ADR 0221): the land climbs from the coast to the
-    /// highland more gradually than hill country's, its steep ground (over 45 degrees, cell to cell) a smaller share,
-    /// with the highest land, the land's share and the half of it as high as before.
+    /// Gentle rise (bugs/2026-11-25_19-58-17, ADR 0221): land climbs from coast to highland more gradually than hill
+    /// country's, less steep ground (over 45 degrees, cell to cell); highest land and land share unchanged.
     #[test]
     fn the_gentle_rise_eases_the_slopes_and_keeps_the_heights() {
         let look = |b: &Bake| {

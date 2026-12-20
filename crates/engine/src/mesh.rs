@@ -7,22 +7,19 @@
 //! a face of cracked rock has crack4 << 20: the sides u-, u+, v-, v+ that run along a crack (ADR 0094).
 use crate::world::{pidx, CS, P};
 
-/// Quads of one chunk, grouped by face direction (0..6 = +x,-x,+y,-y,+z,-z), then `cut` quads of cutout blocks
-/// (ADR 0069: drawn by the pipeline that discards, their own geometry in the chunk's BLAS), then `water` quads of
-/// the generated sea's surface (`world::sea_quads`), drawn by the water pipeline.
+/// Quads of one chunk, grouped by face direction (0..6 = +x,-x,+y,-y,+z,-z), then `cut` quads of cutout blocks (ADR
+/// 0069), then `water` quads of the generated sea's surface (`world::sea_quads`).
 pub struct Mesh {
     pub quads: Vec<[u32; 2]>,
     pub counts: [u32; 6],
     pub cut: u32,
     /// How many of `cut` a ray may pass through an empty texel of (fancy leaves: all; fast: none, ADR 0088).
     pub ray_cut: u32,
-    /// How many of `cut` open on air (bit 25), first among them: the client grows its fluff cards on these alone
-    /// (ADR 0103), and draws no fluff for the inner faces fancy leaves keep.
+    /// How many `cut` open on air (bit 25), first among them: the client grows fluff cards on these alone (ADR 0103).
     pub fluff: u32,
     /// Glass quads (ADR 0081), after the cutout ones: drawn blended after the light, the BLAS's second geometry.
     pub glass: u32,
-    /// Still model quads (ADR 0068, 0082: clutter), after the glass ones and before the water: their own pipeline,
-    /// not in the BLAS.
+    /// Still model quads (ADR 0068, 0082: clutter), after glass, before water: their own pipeline, not in the BLAS.
     pub still: u32,
     /// How many of `still`, last among them, are low plants' (`clutter::Still::low`).
     pub low: u32,
@@ -44,8 +41,7 @@ static FALLS: crate::live::Live<Box<[u64; 1024]>> = crate::live::Live::new(|| {
     }
     t
 });
-/// The block rows were reloaded (`live::apply`, ADR 0134): the tables above are made again from them, before
-/// the chunks are meshed again.
+/// Block rows reloaded (`live::apply`, ADR 0134): the tables are made again before chunks are meshed.
 pub(crate) fn tables_again() {
     SEE.again();
     GLASS.again();
@@ -69,10 +65,9 @@ pub const fn quad_id(hi: u32) -> u16 {
     (hi & 255 | hi >> 8 & 0xf00) as u16
 }
 
-/// Far colour's spike (`world::FAR_COVER`): every land quad of a far column's top block (`top`, the tile's `g`)
-/// takes that column's byte from `leaf` (padded columns, `HeightTile::leaf`: its canopy's leaves, or under none
-/// its biome's patch) into bits 24-31, free above level 0; a quad over columns of different bytes is cut into one
-/// a column. A quad of another block (something built there) takes none.
+/// Far colour (`world::FAR_COVER`): each land quad of a far column's top block (`top`, the tile's `g`) takes that
+/// column's byte from `leaf` (`HeightTile::leaf`) into bits 24-31, free above level 0; a quad over differing bytes is
+/// cut to one column. Other blocks take none.
 pub fn leaves_onto(m: &mut Mesh, leaf: &[u8; P * P], top: &[[u16; 3]; P * P]) {
     let land = m.counts.iter().sum::<u32>() as usize;
     let mut out = Vec::with_capacity(m.quads.len());
@@ -112,9 +107,8 @@ fn is_in(t: &[u64; 1024], c: u16) -> bool {
     t[c as usize >> 6] >> (c & 63) & 1 == 1
 }
 
-/// `lattice` > 1 merges faces into quads that stay inside the cells of a lattice that many cells wide, where the
-/// renderer places vertices by interpolation (`Body::lattice`, ADR 0025 I2); 1 merges nothing. Every solid block
-/// but glass hides the faces behind it: every coarse level.
+/// `lattice` > 1 merges faces into quads inside cells of a lattice that many cells wide (`Body::lattice`, ADR 0025 I2);
+/// 1 merges nothing. Every solid block but glass hides the faces behind it at every coarse level.
 pub fn mesh(cells: &[u16; P * P * P], lattice: usize) -> Mesh {
     mesh_cut(cells, lattice, Cut::Solid, true)
 }
@@ -130,22 +124,17 @@ pub enum Cut {
     Full,
 }
 
-/// `mesh` with level 0's rule for cutout blocks, `cut`. With `Shell` and `Full` the cutout blocks' quads go
-/// last as `cut`, for the pipeline that leaves their empty texels out.
-/// Glass (ADR 0081) always hides only its own kind and is hidden only by what hides; its quads go after `cut`.
-/// `glass`: the cells may hold glass. Generation makes none, so a `Solid` chunk without edits passes false and
-/// its first pass looks at no block's kind, as before glass.
+/// `mesh` with level 0's cutout rule, `cut`. With `Shell` and `Full`, cutout quads go last as `cut`, for the pipeline
+/// that leaves empty texels out. Glass (ADR 0081) hides only its own kind and is hidden only by what hides; its quads
+/// go after `cut`. `glass`: whether cells may hold glass; a `Solid` chunk without edits passes false.
 pub fn mesh_cut(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool) -> Mesh {
     mesh_cracked(cells, lattice, cut, glass, None, &[], None)
 }
 
-/// `mesh_cut`, and `cracks` (per cell its joint faces and the bedding line across each side face, `stream::cracks`,
-/// padded as `cells`) draws each crack on the faces beside it: those faces never merge. Bits 20-31 of a quad are the
-/// crack's on rock and the twigs' (ADR 0090) on a cutout block: rock that cracks is never cutout.
-/// `held`: padded cells meshed as air that the slopes take as loose blocks (ADR 0101: a block gliding in, drawn by
-/// the client meanwhile), so its neighbours keep the shape they will have when it lands.
-/// `raw`: the cells before the skirts (`world::generate_raw`), which the slopes read: a skirted padding is a step
-/// down all round the chunk. None reads `cells`.
+/// `mesh_cut` and `cracks` (per cell its joint faces and bedding line, `stream::cracks`, padded as `cells`) draw each
+/// crack on the faces beside it, which never merge. Bits 20-31: the crack's on rock and twigs' (ADR 0090) on cutout
+/// blocks. `held`: padded cells meshed as air that slopes take as loose blocks (ADR 0101). `raw`: cells before the
+/// skirts (`world::generate_raw`), read by slopes; None reads `cells`.
 pub fn mesh_cracked(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, cracks: Option<&[[u8; 5]; P * P * P]>, held: &[usize], raw: Option<&[u16; P * P * P]>) -> Mesh {
     mesh_as(cells, lattice, cut, glass, cracks, held, raw, crate::fall::SLOPES_AND_SLIDES)
 }
@@ -380,8 +369,7 @@ fn mesh_as(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, crac
             }
         }
     }
-    // the cutout faces that open on air first: the client's fluff passes draw those alone (ADR 0103)
-    // (two passes in the order found: what a stable sort by that bit gave)
+    // The cutout faces that open on air first: the client's fluff passes draw those alone (ADR 0103).
     let n_fluff = groups[6].iter().filter(|q| q[1] >> 25 & 1 == 1).count() as u32;
     let mut counts = [0u32; 6];
     let mut quads = Vec::with_capacity(groups.iter().map(|g| g.len()).sum());
@@ -410,13 +398,11 @@ struct Slope {
     extra: Box<[[u64; P * P]; 4]>,
 }
 
-/// A loose block with open air over it draws its top as a slope (ADR 0101): a corner of its top comes down a cell
-/// where the grid point may sink. A point sinks when, of the four cells around it at the block's layer, one is
-/// open, every other one is a loose block, and the four over them are open: a function of the point alone, so
-/// every face that meets there agrees, in this chunk and its neighbours (the padding holds all four). A block
-/// whose four corners would all sink keeps its top (a lone block or a ridge one wide stays a block, not a sheet).
-/// Where a neighbour's top sinks and this one's does not, the side between them shows: each loose block draws its
-/// side toward a loose neighbour where a corner of that side may sink, with its own corners' heights.
+/// A loose block with open air over it draws its top as a slope (ADR 0101): a corner comes down a cell where its grid
+/// point may sink: of the four cells around it at the block's layer, one open, the others loose blocks, the four above
+/// open. A point depends only on itself, so faces agree across chunks (the padding holds all four). A block whose four
+/// corners would all sink keeps its top (a lone block or a one-wide ridge). Where a neighbour's top sinks and this
+/// one's does not, the side between them shows, with its own corners' heights.
 fn slopes(cells: &[u16; P * P * P], falls_t: &[u64; 1024], held: &[usize]) -> Option<Slope> {
     // a held cell reads as a loose block (`HELD`), though it is meshed as air
     const HELD: u16 = u16::MAX;
@@ -532,9 +518,8 @@ fn roots(cells: &[u16; P * P * P], cut_t: &[u64; 1024]) -> Vec<u8> {
     root
 }
 
-/// A cell's way to wood (`roots`) as its face of axis `a` carries it: the side of the face it lies on, u-, u+,
-/// v-, v+ (1..4), 5 behind or in front of the face, 0 none (as every quad of a coarse level); the steps less one above, two bits (bits 20-24 of the
-/// quad's high word).
+/// A cell's way to wood (`roots`) as its face of axis `a` carries it: side u-, u+, v-, v+ (1..4), 5 behind or in front,
+/// 0 none (as every coarse quad); steps less one above, in bits 20-24 of the quad's high word.
 fn twig_bits(r: u8, a: usize) -> u32 {
     let k = (r & 7) as usize;
     if k == 7 {
@@ -714,9 +699,8 @@ mod tests {
         assert_eq!((lined[0][1] >> 24, lined[0][1] >> 20 & 15, lined[0][0] >> 28 & 7, lined[0][0] >> 18 & 1023), (0xa5, 0, 2, 0));
     }
 
-    /// Ids to 4095 ride in a quad (`id_bits`: 0-7 and 16-19) beside the occlusion (8-15) and the crack, slope,
-    /// twig, join and bedding bits (20-31), and come back whole; a chunk of blocks 300 and 4095 meshes as them,
-    /// a cracked and bedded face of 4095 keeping its lines.
+    /// Ids to 4095 ride in a quad (`id_bits`: 0-7 and 16-19) beside occlusion (8-15) and crack, slope, twig, join and
+    /// bedding bits (20-31), and come back whole; blocks 300 and 4095 mesh as them.
     #[test]
     fn a_quad_carries_a_12_bit_block_id_beside_its_other_bits() {
         for id in 0..crate::blocks::IDS as u16 {
@@ -739,9 +723,8 @@ mod tests {
         assert_eq!((quad_id(lined[0][1]), lined[0][1] >> 24, lined[0][1] >> 20 & 15), (4095, 0xa5, 2), "its id, its bedding line and its crack");
     }
 
-    /// ADR 0090: a cutout face carries where its block's way to wood leads (bits 20-22: 1..4 u-, u+, v-, v+ in the
-    /// face's plane, 5 behind the face, 0 none within three blocks) and how far the wood is (bits 23-24, one less
-    /// than the steps), so a bare crown's twigs grow from the log; a leaf on the ground roots there.
+    /// ADR 0090: a cutout face carries where its way to wood leads (bits 20-22: 1..4 u-, u+, v-, v+, 5 behind, 0 none
+    /// within three blocks) and how far (bits 23-24, steps less one), so a bare crown's twigs grow from the log.
     #[test]
     fn leaf_faces_know_the_way_to_the_wood() {
         let b = &crate::blocks::BLOCKS;
@@ -792,9 +775,8 @@ mod tests {
         }
     }
 
-    /// ADR 0085: a joining block's face carries which of its four neighbours in the face's plane are the same
-    /// block with that face open too (bits 24-27: u-, u+, v-, v+), so the shader draws the frame on the outer
-    /// edge only; a joining block never merges, and other blocks carry none.
+    /// ADR 0085: a joining block's face carries which in-plane neighbours are the same block with that face open (bits
+    /// 24-27: u-, u+, v-, v+), so the frame is drawn on the outer edge only; joining blocks never merge.
     #[test]
     fn lamps_know_their_neighbours_in_the_wall() {
         let b = &crate::blocks::BLOCKS;
@@ -1013,9 +995,8 @@ mod tests {
         assert_eq!(sloped, 0, "{sloped} sloped quads on a step");
     }
 
-    /// ADR 0101: a flat floor of sand stays flat at the chunk's border: `generate` skirts the padding (air under
-    /// air), and the slopes read the padding the neighbours hold, not a step down all round (the grid on the sea
-    /// floor of the `high` view).
+    /// ADR 0101: a flat sand floor stays flat at the chunk's border: `generate` skirts the padding (air under air), and
+    /// slopes read the neighbours' padding (the grid on the sea floor of the `high` view).
     #[test]
     fn a_flat_loose_floor_has_no_slopes_at_the_chunks_border() {
         let sand = crate::blocks::BLOCKS.id("sand");

@@ -58,9 +58,8 @@ pub const REACH: f64 = 16.0;
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub enum ToServer {
-    /// First message: the player's name and the client's `PROTOCOL` (ADR [number at merge, 2026-12-03]). The
-    /// version is last so a recording from before it reads (as 0); it stays the first variant, its name and version
-    /// in this order and anything new after them, so another build's Hello is still read that far.
+    /// First message: the player's name and the client's `PROTOCOL` (ADR [number at merge, 2026-12-03]). The version is
+    /// last so older recordings read it as 0; anything new goes after, so another build's Hello is still read that far.
     Hello {
         name: String,
         #[serde(deserialize_with = "or_zero")]
@@ -73,10 +72,9 @@ pub enum ToServer {
     /// Walk, predicted (ADR 0019): one input per physics step, numbered from `first`. The server takes each
     /// exactly once, in order, at most as fast as real time, and answers `You` with the last one it took.
     Steps { first: u32, inputs: Vec<Input> },
-    /// Dig (`material` 0) or place a shape. The server applies all of it or none and answers `Done` with the
-    /// same `seq`, after the `Edits` that carry what it changed. `put`: the turned block a single cell's place goes down
-    /// as, as the client drew it (`edit::facing`; taken when `edit::turns_into` says the item can); None, the server
-    /// turns it by the player's look.
+    /// Dig (`material` 0) or place a shape. All or none; answered by `Done` with the same `seq`, after the `Edits`
+    /// carrying the changes. `put`: the turned block a single cell goes down as the client drew it (`edit::facing`,
+    /// when `edit::turns_into` allows); None: the server turns it by the look.
     Edit { seq: u32, shape: Shape, material: u16, put: Option<u16> },
     /// Survival or creative (counts nothing). shortcut: anyone may switch; an operator role when servers go public.
     Creative(bool),
@@ -88,9 +86,8 @@ pub enum ToServer {
     Chat(String),
     /// A dead player back at the spawn with full health and hunger (ADR 0040); nothing while alive.
     Respawn,
-    /// The shape this survival player now holds the dig on, or none: let go or looking elsewhere (ADR 0034).
-    /// The server counts the time held on it (`edit::Hold`) and takes the dig's `Edit` only once it has had
-    /// its `edit::dig_time`; a shape left keeps its time for `edit::DIG_KEEP_S`.
+    /// The shape this survival player holds the dig on, or none (ADR 0034). The server counts time held (`edit::Hold`)
+    /// and takes the `Edit` once it has had `edit::dig_time`; a shape left keeps its time for `edit::DIG_KEEP_S`.
     Dig(Option<Shape>),
     /// Send the baked map of this hash (ADR 0043; Terra's or Luna's, ADR 0070): `Welcome` named one this
     /// client has neither in memory nor on disk. Answered by `Map` pieces.
@@ -121,50 +118,38 @@ pub enum ToServer {
     /// nothing (`recipes::make`); it stops when the cells no longer hold it or the output has no room. The name
     /// guards against a grid that changed since the client drew its output. Answered by the slots (`Inventory`).
     Craft { recipe: String, n: u16 },
-    /// The place button on block `at` that opens a window (`blocks::Def::window`, ADR 0140): within
-    /// `items::BENCH_REACH` and alive, the server opens it for this player (a workbench: the grid's 3 x 3 counts
-    /// while it stays within reach). Nothing is answered.
+    /// Place button on block `at` that opens its window (`blocks::Def::window`, ADR 0140): alive, within
+    /// `items::BENCH_REACH`; a workbench's grid is 3 x 3.
     Use(Block),
-    /// The inventory screen closed: the grid's cells go back into the slots (what does not fit at the feet) and a
-    /// window opened by `Use` closes.
+    /// Inventory closed: grid cells return to the slots (overflow at the feet); a `Use` window closes.
     Close,
     /// The cast the furnace at `at` works its ingots into (a `cast` row's name), or none (ADR 0141):
     /// alive, within `items::BENCH_REACH`, a furnace there and a cast it reaches. Answered by its `Furnace`.
     Choose { at: Block, cast: Option<String> },
-    /// Eat one of the food in hand (ADR 0210): alive, in survival, an item whose row `feeds`, hunger not
-    /// full. Answered by `Vitals` and `Inventory`; refused, nothing.
+    /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
-    /// The dig button on animal `id` (ADR 0211): alive, not a spectator, its body within `herds::HIT_REACH` of
-    /// the eye, at most one every `herds::HIT_WAIT_S`. Fist 1 point, a tool 2 + 2 a grade (a flint tool 4); a
-    /// tool wears a use. Killed, it leaves its row's `meat` as raw meat in a pile.
+    /// Dig on animal `id` (ADR 0211): alive, in `herds::HIT_REACH`, one per `herds::HIT_WAIT_S`. Fist 1, a tool 2 + 2 a
+    /// grade (flint 4), wears a use. Killed: its row's `meat` raw.
     Hit(u32),
-    /// A cell of rigid body `id` (ADR 0226; bugs/2026-11-26_14-51-04): `material` `AIR` breaks the block at `at` (its
-    /// cell coordinates), a block places one there (a cell beside a solid one, the box growing). Within `REACH` of
-    /// the feet, alive, not a spectator; survival pays a placed block and takes a broken one as a dig would take it
-    /// (loose, or the tool in hand takes it), else nothing. Answered by `Done`; the body comes again whole.
+    /// Cell of rigid body `id` (ADR 0226; bugs/2026-11-26_14-51-04): `material` `AIR` breaks the block at `at`, else
+    /// places one, within `REACH`, alive. Survival pays and takes as a dig would. Answered by `Done`.
     Body { seq: u32, id: u32, at: [i32; 3], material: u16 },
-    /// The dev telescope's watch point, or none (bugs/2026-11-29_15-30-09, docs/design/telescope.md): while a
-    /// creative or spectator player has one, what is near it counts as near the player too (the players, animals
-    /// and events within `SEE`), and the herds there are kept awake. Sent on a change; ignored in survival.
+    /// Dev telescope's watch point, or none (bugs/2026-11-29_15-30-09, docs/design/telescope.md): what is near it
+    /// counts as near a creative or spectator player, within `SEE`. Ignored in survival.
     Watch(Option<[f64; 3]>),
-    /// What the player has charted on the map (the client's seen masks, globe.rs `State::masks` as bytes): kept by
-    /// its name beside the server's save and sent back on join (bugs/2026-11-30_20-01-19). Sent as it changes.
+    /// Charted map (globe.rs `State::masks`): kept by name beside the save, sent on join (bugs/2026-11-30_20-01-19).
     Charts(Vec<u8>),
-    /// A dev tool's beam (the dev laser or heat gun in hand, ADR draft-dev-tools): the look's unit direction and the
-    /// power set by the wheel while the use button is held, None let go. Sent on a change, at most a tick apart. The
-    /// server clamps the power (`DEV_POWER`) and fires it every tick from the eye while the tool is in hand and the
-    /// player an operator (everyone on singleplayer's server), alive and no spectator.
+    /// Dev tool beam (ADR draft-dev-tools): unit direction and wheel power while use is held, None let go. Clamped to
+    /// `DEV_POWER`; fired each tick from the eye, for operators.
     Beam(Option<([f32; 3], f32)>),
-    /// The grapple gun in hand (ADR 0402) holds block `at` from the step numbered `from` on, or lets go: sent before that step is, so
-    /// both sides are pulled through the same ones (`Input::hook`).
+    /// Grapple in hand (ADR 0402) holds block `at` from step `from`, or lets go (`Input::hook`).
     Hook { from: u32, at: Option<Block> },
     /// The dig (`take`) or the place button on cart `id` (ADR 0402), within `items::BENCH_REACH`, alive, no spectator: taken up as its item, what it
     /// carried laid there (not one ridden); or ridden (`Seat` answers), an ore cart's slots opened (`Chest`).
     Cart { id: u32, take: bool },
-    /// Cut the block in the open BlockCutter's input slot (the grid's first cell, `items::CRAFT_AT`) into `shape`
-    /// (ADR 0420): alive, a cutter opened by `Use` within `items::BENCH_REACH`, a shape not empty, a block there that
-    /// `cut::cuttable` takes. One block in, one piece out into the slots (at the feet when they are full). Answered
-    /// by `Inventory`, and `Cuts` to everyone when the piece is new.
+    /// Cut the block in the open BlockCutter's input (`items::CRAFT_AT`) into `shape` (ADR 0420): alive, a cutter
+    /// opened by `Use` within `items::BENCH_REACH`, a block `cut::cuttable` takes. One in, one piece out. Answered by
+    /// `Inventory`, `Cuts` if new.
     Cut { shape: crate::cut::Shape },
     /// Keep `shape` as this player's design named `name`, or forget it (None) (ADR 0420): a name of 1 to
     /// `cut::NAME` characters, at most `cut::DESIGNS` designs. Answered by `Designs`.
@@ -242,39 +227,31 @@ pub enum ToClient {
     /// with the same drain, so it refuses a sprint at the step the server will.
     /// `push`: `Player::push`, which the player's own bytes leave out.
     You { step: u32, me: crate::phys::Player, time: f64, warp: f64, hunger: f64, push: glam::DVec3 },
-    /// This player's mode, its slots (`items::SLOTS`: the hotbar, the worn pack, its rows, the grid) and the water in
-    /// its bucket (units, `liquid::U` a block); sent on join, on change and after every `Items`. shortcut: the
-    /// whole list (under 40 slots, a few hundred bytes), not slot deltas, as it changes a few times a second.
+    /// This player's mode, slots (`items::SLOTS`) and bucket water (`liquid::U` a block), sent on join, change and
+    /// after every `Items`. shortcut: whole list (under 40 slots), not deltas.
     Inventory { creative: bool, slots: Vec<crate::items::Slot>, water: u32 },
     /// Piles that changed, each whole (none: it is gone); every pile on join (ADR 0074). shortcut: every pile
     /// goes to every client; by region, as entities, when littered faces make the list long.
     Piles(Vec<(Block, Vec<crate::items::Slot>)>),
-    /// Tiles of water (ADR 0020), each whole: the tile (`Col::tile`) and its stored columns, (floor, ceil,
-    /// units) per gap; a column not listed is as generation gives it. A tile is sent when it changed by more
-    /// than the dead band, or settled, since this client last had it: nearest first, within reach and a byte
-    /// budget per tick.
+    /// Water tiles (ADR 0020), each whole: `Col::tile` and its stored (floor, ceil, units) per gap. Sent when changed
+    /// past the dead band, or settled; nearest first, within a byte budget.
     Water(Vec<(crate::liquid::Col, Vec<crate::liquid::ColWater>)>),
-    /// Far water (ADR 0250): tiles past the whole tiles' reach, each a coarse copy that replaces what the client held of it
-    /// (a whole tile too): per cell of `FAR_CELL` x `FAR_CELL` columns where stored fluid stands over what generation
-    /// shows (a flood on land, lava), the cell (`FAR_CELL` cells a row, in the tile's i then j), its mean surface in
-    /// layers and its fluid. Empty: the tile is as generation gives it.
+    /// Far water (ADR 0250): coarse copies of tiles past the whole tiles' reach, one per `FAR_CELL` x `FAR_CELL`
+    /// columns over generation: mean surface (layers) and fluid. Empty: as generation gives.
     FarWater(Vec<(crate::liquid::Col, Vec<(u8, f32, u8)>)>),
-    /// The wind sea on the planet's open sea (ADR 0255, `waves::Waves`): `m` cells a face edge, and the cells that
-    /// changed past a step since this client was last told, each (face m^2 + j m + i, `Waves::sent`: Hs in 2 cm, the
-    /// peak period in 0.1 s, the direction in 256ths of a turn from the face's +i toward +j). A cell never sent is calm.
+    /// Wind sea on the open sea (ADR 0255, `waves::Waves`): `m` cells a face edge, and changed cells (`Waves::sent`,
+    /// face m^2 + j m + i; Hs in 2 cm, period in 0.1 s, direction in 256ths of a turn). Never sent: calm.
     Waves { body: u16, m: u16, cells: Vec<(u32, [u8; 3])> },
     /// A line for the chat (ADR 0023): a player's words, an answer to a command, someone joining or leaving.
     Chat(String),
-    /// This player's health, hunger and breath, 0 to `vitals::MAX` (ADR 0040, draft breath; the
-    /// HUD shows breath only under MAX), and how it died while it is dead; sent on join and when what the HUD
-    /// shows changes; `core` the core body temperature in tenths of a degree C (ADR 0296).
+    /// This player's health, hunger and breath, 0 to `vitals::MAX` (ADR 0040), and its death while dead; on join and
+    /// HUD change. `core`: body temperature, tenths of a degree C (ADR 0296).
     Vitals { health: u8, hunger: u8, breath: u8, dead: Option<String>, core: i16 },
     /// Another player's dig (ADR 0034): the shape, the share of it done when this was sent and the share it
     /// gains a second (the client runs the cracks on from those), or none when it stopped or finished.
     Digging { id: u32, at: Option<(Shape, f32, f32)> },
-    /// The live air where this player stands (W3, `weather::Weather::here`), every `AIR_EVERY` ticks on a
-    /// planet whose map keeps a climate; none where the body under it has no air grid (Luna: its flags, chimes and
-    /// wind stand still there, ADR 0431).
+    /// Live air where this player stands (W3, `weather::Weather::here`), every `AIR_EVERY` ticks on a climate planet;
+    /// none on a body without an air grid (Luna, ADR 0431).
     Air(Option<crate::weather::Here>),
     /// The creature kinds by index (rows of `data/creatures.toml`), once on join (ADR 0083).
     Kinds(Vec<String>),
@@ -293,8 +270,7 @@ pub enum ToClient {
     /// The furnace this player has open (`Use`, ADR 0141) as it is now: its slots, heat, fire, work and
     /// choice; sent on opening and on every tick it changes while open.
     Furnace { at: Block, f: crate::furnace::Furnace },
-    /// Furnaces whose fire was lit (true) or went out, to everyone; every burning one on join: the model's
-    /// `working` state (its fire, smoke, sound and light) plays while it burns.
+    /// Furnaces whose fire was lit (true) or went out, to all; every burning one on join, so its `working` state plays.
     Fires(Vec<(Block, bool)>),
     /// The air near this player warmer than at rest (ADR 0257: over lava, the near gas's cells), C, once a second
     /// while there is any and once empty after: the felt temperature's air there (`World::warm_air`).
@@ -308,16 +284,14 @@ pub enum ToClient {
     /// This player's journal entries by state (`journal`, ADR 0150), by name: once it has its name (`Hello`),
     /// every entry known (draft ADR journal-open), and nothing after.
     Journal(Vec<(String, crate::journal::State)>),
-    /// Snow, and ice and rock short of a block, in eighths (ADR 0189, `snow::Seen`): every column that shows
-    /// some on join, then the columns whose eighths changed (None: nothing shows), at most once a second. Last of the
-    /// variants, so an older server never sends it and an older client is never sent it by one of its own age.
+    /// Snow, and ice and rock short of a block, in eighths (ADR 0189, `snow::Seen`): showing columns on join, then
+    /// changed ones, once a second. Last variant.
     Layers(Vec<(crate::liquid::Col, Option<crate::snow::Seen>)>),
     /// Cells whose edit is gone, generation's again (ADR 0189: snow packed over a clutter plant melted or dug,
     /// the plant back): sent after the tick's `Edits`. Last of the variants, as `Layers`.
     Unedit(Vec<Block>),
-    /// This player is a spectator now (true) or no longer (ADR 0202, `/playmode spectator`): it flies through
-    /// everything with `phys::ghost` and acts on nothing. Sent on a change only (a join is never one). Last of the
-    /// variants, as `Layers`.
+    /// This player is a spectator now (true) or not (ADR 0202, `/playmode spectator`): flies through all with
+    /// `phys::ghost`. Sent on change only. Last variant, as `Layers`.
     Spectator(bool),
     /// The other players within `SEE` of this one (ADR 0212), every `NEAR_EVERY` ticks: where each is now, for
     /// its figure. A spectator is in nobody's. After `Spectator`, as `Layers`.
@@ -328,13 +302,10 @@ pub enum ToClient {
     /// This player sits (ADR 0216): its feet on the seat and where it stands up, or it stands. Sent
     /// on a change; its steps are `phys::sit`'s while it sits. Last of the variants, as `Layers`.
     Seat(Option<([f64; 3], [f64; 3])>),
-    /// Rigid bodies (ADR 0226): `full` the bodies made since the last (on a join, all of them), whole; `poses` the
-    /// bodies that moved this tick, each its id, centre and turn (x, y, z, w); `gone` the bodies snapped into the
-    /// grid or removed; `loose` the loose stacks among `full` (ADR 0341), which a body's own bytes do not carry.
-    /// Last of the variants, as `Layers`.
+    /// Rigid bodies (ADR 0226): `full` new ones (all on join), `poses` moved, `gone` snapped or removed, `loose` stacks
+    /// (ADR 0341). Last variant, as `Layers`.
     Rigid { full: Vec<crate::rigid::Rigid>, poses: Vec<(u32, [f64; 3], [f64; 4])>, gone: Vec<u32>, loose: Vec<(u32, crate::rigid::Loose)> },
-    /// The chest this player has open (`Use`, lane C) as it is now, its `items::CHEST_SLOTS` slots: sent on
-    /// opening and on every tick it changes while open.
+    /// The chest this player has open (`Use`, lane C): its `items::CHEST_SLOTS`, sent on opening and each change.
     Chest { at: Block, slots: Vec<crate::items::Slot> },
     /// Furnaces' heat, C in `HEAT_STEP`s, to everyone as it passes a step and every warm one on join; 0: cold again
     /// (forgotten). The furnace glows by it: its light dull red to white-hot (ADR 0276).
@@ -352,22 +323,18 @@ pub enum ToClient {
     /// nearest `gas::SENT_MAX` that `gas::seen` shows. The 3D gas
     /// overlay (F7) draws them.
     Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
-    /// Scars on bodies' land (ADR 0351, `World::add_scar`): every one on join, each new one to everyone as it is
-    /// made, wherever they are (the land is everyone's).
+    /// Scars on bodies' land (ADR 0351, `World::add_scar`): all on join, each new one to all, wherever they are.
     Scars(Vec<(u16, crate::world::Scar)>),
-    /// Ground impacts melted, by body (`World::set_melt`): every one on join, each new one and each that cooled a stage
-    /// to everyone.
+    /// Ground impacts melted, by body (`World::set_melt`): all on join, then each new one and each that cooled a stage.
     Melts(Vec<(u16, crate::world::Melt)>),
     /// The other players' dev tool beams firing near this player (ADR 0361), each drawn as its own: sent when one
     /// starts, changes or stops, and once a second while any fire; empty once the last stops.
     Beams(Vec<Beam>),
-    /// This player's radiation (`radiation`, Luna features 5 and 6), about once a second while what it shows changes
-    /// and at once on a storm's change of phase: its dose, mSv, the
-    /// rate, mSv an hour of the game's day, and a solar storm where they bite: (on, seconds to its start or its end).
+    /// This player's radiation (`radiation`, Luna features 5 and 6): dose (mSv), rate (mSv an hour of the game's day),
+    /// and a solar storm where it bites (on, seconds to start or end).
     Radiation { dose: f32, rate: f32, storm: Option<(bool, u32)> },
-    /// The cells the dev heat gun has warmed near this player (`devtools`, bugs/2026-12-04_18-45-25: its heat is the
-    /// server's alone), K over the place's rest, once a second while there are any and once empty after: what the
-    /// look-at panel reads for those blocks (`World::dev_hot`).
+    /// Cells the dev heat gun warmed near this player (`devtools`, bugs/2026-12-04_18-45-25): K over rest, once a
+    /// second while any, for the look-at panel (`World::dev_hot`).
     DevHot(Vec<(Block, f32)>),
     /// The parts of shaft networks (`engine::shaft`: wheels, shafts, crushers) whose pace changed (`shaft::levels`, 0 standing), to
     /// everyone as they change and all turning ones to a joining client: each drawn in its `working` state while it
@@ -386,24 +353,19 @@ pub enum ToClient {
     Cuts(Vec<(u16, crate::cut::Cut)>),
     /// This player's own designs, by name (ADR 0420): on join and after each `Design`.
     Designs(Vec<(String, crate::cut::Shape)>),
-    /// The steel boilers' last second (ADR 0430), by the heart's cell: the share of its fire's full steam its shaft got (what it boiled
-    /// less what the pipes on its wall took, the figure its shaft's torque is multiplied by), and the share of its best power its shaft
-    /// takes, percent; to everyone once a second as they change and all of them to a joining client.
-    /// (100, 100): nothing of them holds it back, or it is gone. Its fire the client knows (`Fires`, `Heats`).
+    /// Steel boilers' last second (ADR 0430): share of full steam its shaft got, and share of its best power taken,
+    /// percent; (100, 100): unrestrained or gone. Fire via `Fires`, `Heats`.
     Boilers(Vec<(Block, u8, u8)>),
-    /// The cable cell this player looks at (`ToServer::Look`, ADR 0443), after a power step that changed its reading and
-    /// once when the look is set: the flow through it, its limit and its loss, W, and its run's heat, percent (smoking
-    /// from 50); and what the cell leaks to ground, W ([draft], a wet bare wire). A machine looked at ([draft], the meter): its watts
-    /// now as the flow, its rating as the limit, no loss, heat or leak. To that player only.
+    /// Cable cell this player looks at (`ToServer::Look`, ADR 0443): flow, limit, loss and heat (W, percent; smoking
+    /// from 50), leak to ground (W, [draft]). A machine looked at: watts, rating, no loss. That player only.
     Cable { at: Block, flow: f32, limit: f32, loss: f32, heat: u8, leak: f32 },
     /// The prospecting drill this player used (`Use`, ADR 0475): how it stands in words, what its hole found when it is done, and whether that is on
     /// the map.
     Drill { at: Block, line: String, found: Option<crate::survey::Finding>, saved: bool },
     /// Findings on the map (ADR 0475), each in place of one of the same cell: all of them to a joining client, then each saved or marked one.
     Findings(Vec<crate::survey::Finding>),
-    /// The screen this player used ([draft]), about once a second while it is open: its network's power as the Compute Box reads it, or why
-    /// it shows nothing (no power, no Compute Box beside it).
-    /// `open`: the reply to its `Use`, which opens the panel (the rest only fill an open one).
+    /// Screen this player used ([draft]), once a second while open: its network's power as the Compute Box reads it.
+    /// `open`: the reply to its `Use`.
     Screen { at: Block, open: bool, reading: Result<crate::power::Reading, String> },
     /// The machine this player looks at (`ToServer::Look`, [draft]: cooling, vacuum and the clean room): its casing's heat and the
     /// speed that leaves it, its vacuum and its air, as `cooling::Gauge`; sent as it changes. To that player only.
@@ -430,9 +392,8 @@ pub const BEAMS_MAX: usize = 64;
 /// The step a furnace's heat is told to everyone in (`ToClient::Heats`), C.
 pub const HEAT_STEP: f32 = 25.0;
 
-/// Another player as its figure needs it (ADR 0212): the feet, the look's direction level with the ground and its
-/// pitch over it (radians, up positive), what it does (`Mover::GROUND` ...), and `swing`, which counts its digs,
-/// places, strikes and pick-ups (the arm swings when it changes).
+/// Another player as its figure needs it (ADR 0212): feet, look direction and pitch (radians), action (`Mover::GROUND`
+/// ...), `swing` counting digs, places, strikes, pick-ups.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Mover {
     pub id: u32,
@@ -462,8 +423,7 @@ pub const NEAR_EVERY: u64 = 2;
 /// A look's model is named `ape <species> <colour>` (data/models, painted by tools/paint_figures.py).
 pub const LOOKS: &str = "ape ";
 
-/// The look the player `name` is given when it first joins the universe of `seed` (ADR 0209, ADR 0212), one of
-/// `n`: as good as random, another in another universe.
+/// The look `name` gets on first joining the universe of `seed` (ADR 0209, ADR 0212), one of `n`: as good as random.
 pub fn look_of(seed: i32, name: &str, n: usize) -> usize {
     // FNV-1a over the seed and the name, then a mix so names that differ in their last letter spread
     let mut h = 0xcbf29ce484222325u64;
@@ -531,13 +491,11 @@ pub fn map_pieces(map: &crate::bake::Map) -> Vec<ToClient> {
     bytes.chunks(1 << 20).enumerate().map(|(k, b)| ToClient::Map { piece: k as u32, pieces, bytes: b.to_vec() }).collect()
 }
 
-/// The most pieces a map may say it comes in: the 8 km planet's map is some 92 MiB, and a count far past it
-/// would let a bad server name a map of gigabytes (the download holds it whole).
+/// Most pieces a map may say it comes in: the 8 km map is about 92 MiB; more would let a bad server name gigabytes.
 pub const MAP_PIECES_MAX: u32 = 512;
 
-/// The baked map `Welcome` named (`n` its body's columns): from memory or the disk, else asked of the server
-/// and kept. What the server sends meanwhile is put back ahead of the rest, so the client reads it as if nothing
-/// happened.
+/// The baked map `Welcome` named (`n` its body's columns): from memory or disk, else asked of the server. Meanwhile
+/// arrivals are queued ahead of the rest.
 pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u64) -> Result<std::sync::Arc<crate::bake::Map>, String> {
     if let Some(m) = crate::bake::find(seed, n, Some(hash)) {
         return Ok(m);
@@ -575,9 +533,8 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u
     if map.hash != hash {
         return Err("the server's map is not the one it named".into());
     }
-    // the link's bound kept: the new channel is bounded too, and the thread that fills it waits while it is
-    // full, so the old one fills behind it and a TCP link closes as it would have. No deadlock: only that
-    // thread waits, on the reader of `link.rx`, and its send fails once the link is dropped
+    // Link bound kept: the new channel is bounded too, and its filler waits while full, so a TCP link closes as before.
+    // Only that thread waits, on `link.rx`'s reader; its send fails once dropped.
     let (tx, rx) = std::sync::mpsc::sync_channel(Limits::TCP.in_max);
     let old = std::mem::replace(&mut link.rx, rx);
     std::thread::spawn(move || {
@@ -719,9 +676,8 @@ pub fn local<A, B>() -> (Link<A, B>, Link<B, A>) {
     (Link { tx: a_tx, rx: b_rx }, Link { tx: b_tx, rx: a_rx })
 }
 
-/// A TCP connection as a link: one thread writes outgoing messages, one reads incoming ones, as frames of a
-/// little-endian u32 length and postcard bytes; a frame of length 0 is a ping, never a message. A link silent,
-/// flooded or too slow past its `Limits` is closed. Either thread ending closes the link.
+/// A TCP connection as a link: one thread writes, one reads, little-endian u32 length frames of postcard bytes; length
+/// 0 is a ping. Silent, flooded or too slow past its `Limits` closes.
 pub fn tcp<O, I>(stream: TcpStream) -> std::io::Result<Link<O, I>>
 where
     O: Serialize + Send + 'static,
@@ -919,9 +875,8 @@ pub const HELP: &[&str] = &[
     "place (x,y,z) goes there in creative.",
 ];
 
-/// The first place written `x,y,z` in a chat line (three numbers with commas and no spaces, as the volcanoes'
-/// lines and run=stand's `at=` write them): a direction from a body's centre, made a unit long; none for a
-/// zero or not finite one.
+/// The first `x,y,z` in a chat line (three comma-joined numbers, as `at=` writes): a unit direction from a body's
+/// centre; none for zero or non-finite.
 pub fn place_in(line: &str) -> Option<glam::DVec3> {
     line.split(|c: char| c.is_whitespace() || c == '(' || c == ')').find_map(|w| {
         let n: Vec<f64> = w.trim_end_matches(['.', ':', ';']).split(',').map(|v| v.parse::<f64>().ok()).collect::<Option<_>>()?;
@@ -944,9 +899,8 @@ pub fn commands() -> Vec<&'static str> {
         })
 }
 
-/// The command line's completions (ADR 0023): where the word being typed starts in `line`, and what could
-/// stand there. The server's `command` runs the commands; `commands_complete_to_known_words` there checks
-/// that this list names only what it knows.
+/// Command-line completions (ADR 0023): where the typed word starts in `line` and what could stand there. The server's
+/// `command` runs them; `commands_complete_to_known_words` checks the list.
 pub fn complete(line: &str) -> (usize, Vec<String>) {
     let Some(rest) = line.strip_prefix('/') else { return (line.len(), Vec::new()) };
     let words: Vec<String> = rest.split(' ').filter(|w| !w.is_empty()).map(str::to_lowercase).collect();
@@ -993,8 +947,7 @@ mod tests {
     use super::*;
     use glam::IVec3;
 
-    /// Every command the server runs is in /help and completes, and so do the words its commands take
-    /// (the developer, 2026-12-03: the list was behind the commands).
+    /// Every server command is in /help and completes, with its words (the developer, 2026-12-03).
     #[test]
     fn help_and_completions_cover_the_commands_and_their_words() {
         assert!(commands().contains(&"dust"), "{:?}", commands());
@@ -1035,9 +988,8 @@ mod tests {
         assert!(!fits(&w, &msg(crate::blocks::AIR)) && !fits(&w, &msg(u16::MAX)), "air or an unknown id");
     }
 
-    /// The wire's version (ADR [number at merge, 2026-12-03]): a peer of another build whose first message does not
-    /// decode past its version is still heard naming it, with the reason both sides show; a recording's Hello from
-    /// before the version reads as 0.
+    /// The wire's version (ADR [number at merge, 2026-12-03]): another build's peer is still heard naming it, with the
+    /// reason both show; a recording's Hello before it reads as 0.
     #[test]
     fn a_first_message_of_another_version_names_it() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1142,8 +1094,7 @@ mod tests {
         assert_eq!((got, end), (100, std::sync::mpsc::RecvTimeoutError::Disconnected), "the link closed at the 101st, after the 100 before it");
     }
 
-    /// A peer that never reads: the bytes waiting to go out pass `out_max` and the link closes, the sender's
-    /// memory bounded.
+    /// A peer that never reads: bytes waiting pass `out_max` and the link closes, bounding the sender's memory.
     #[test]
     fn a_peer_that_never_reads_is_dropped() {
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -1160,8 +1111,7 @@ mod tests {
         assert!(matches!(server.rx.recv_timeout(std::time::Duration::from_secs(2)), Err(std::sync::mpsc::RecvTimeoutError::Disconnected)), "the link is closed");
     }
 
-    /// A server message naming a body, face or cell the world lacks, or a block id the registry lacks, fails
-    /// `fits`; one whose cells all exist passes.
+    /// A message naming a missing body, face, cell or block id fails `fits`; one whose cells all exist passes.
     #[test]
     fn a_message_of_cells_the_world_lacks_does_not_fit() {
         let w = crate::world::World::new(1536, 64, 1337);
@@ -1216,9 +1166,8 @@ mod tests {
         }
     }
 
-    /// The messages a bad peer can make big or index with (Waves sizes a GPU texture, Water's columns are
-    /// dereferenced unchecked) are checked as the cell edits are: a body, face, column or sea the world lacks does
-    /// not fit; a valid one does.
+    /// Messages a bad peer could size or index with (Waves' GPU texture, Water's unchecked columns) are checked like
+    /// cell edits: a missing body, face, column or sea does not fit.
     #[test]
     fn sea_and_water_messages_of_cells_the_world_lacks_do_not_fit() {
         let w = crate::world::World::new(768, 256, 7);
@@ -1267,8 +1216,7 @@ mod tests {
         assert!(crate::bake::find(-12345, 3072, Some(hash)).is_some(), "kept");
     }
 
-    /// What comes during a download is held, but no more than the link's inbound bound: past it the download
-    /// fails, as the link would have closed.
+    /// What comes during a download is held, up to the link's inbound bound; past it the download fails.
     #[test]
     fn a_download_holds_no_more_than_the_inbound_bound() {
         let cells = 6 * 384 * 384;

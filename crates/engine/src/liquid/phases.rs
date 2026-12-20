@@ -55,13 +55,11 @@ pub struct Phases {
     pub tf: f64,
     pub pt: f64,
     tt: f64,
-    /// The slopes of its two vapour pressure curves, L M / R, K: over the liquid fitted so the curve passes the
-    /// triple point and `boil` at one atmosphere (one L at every temperature: within 4 % of water's real curve, the
-    /// spike), over the solid that plus the freeze's latent heat.
+    /// Slopes of its two vapour pressure curves, L M / R, K: over the liquid fitted through the triple point and `boil`
+    /// at one atmosphere (within 4 % of water's real curve); over the solid, that plus the freeze's latent heat.
     lv_r: f64,
     ls_r: f64,
-    /// J a unit: to freeze, to boil (the row's `vaporise`), and a kelvin of the liquid, as the world stores them (a
-    /// `LIGHT`th of the real).
+    /// J a unit: to freeze, to boil (`vaporise`), and per kelvin of liquid, as stored (a `LIGHT`th of real).
     pub lf: f64,
     pub lv: f64,
     pub c: f64,
@@ -137,10 +135,9 @@ impl Phases {
     pub fn rest_ice(&self, t: f64) -> f64 {
         (self.ki * ((self.tf - t) / self.sea - 1.0 / self.h(t, ATM))).max(0.0)
     }
-    /// The vapour leaving its solid's surface at `ts` C into air at `p` Pa holding `pv` Pa of it, kg/(m^2 s): at the
-    /// kinetic limit (Hertz-Knudsen) where its vapour pressure is at or over the air's (always in no air), else
-    /// diffusing through the air (the Lewis analogy from the free convection); none where the air holds as much as
-    /// the surface would give (frost growing is not followed).
+    /// Vapour leaving a solid's surface at `ts` C into air at `p` Pa holding `pv` Pa, kg/(m^2 s): kinetic limit
+    /// (Hertz-Knudsen) where its vapour pressure is at or over the air's (always in no air), else diffusion (Lewis
+    /// analogy); none where the air holds as much (frost growth is not followed).
     fn flux(&self, ts: f64, p: f64, pv: f64) -> f64 {
         self.flux_over(ts, p, pv, true)
     }
@@ -154,19 +151,17 @@ impl Phases {
             0.622 * H_AIR / (CP_AIR * p) * drive
         }
     }
-    /// Units a second its liquid evaporates from `area` m^2 of surface at `t` C into air at `p` Pa at `rh` of its
-    /// saturation over the liquid: `flux` over the liquid, paced as `sublimation` (HEAT_PACE x LIGHT times the real
-    /// mass flux). shortcut: the surface at the air's heat (a film's, `Liquids::dry_films`: its latent cooling and the
-    /// sun are not followed); a pond's own heat balance once open water evaporates.
+    /// Units a second its liquid evaporates from `area` m^2 at `t` C into air at `p` Pa, `rh` of saturation: `flux`
+    /// over the liquid, paced as `sublimation` (HEAT_PACE x LIGHT times the real flux). shortcut: surface at the air's
+    /// heat (a film's, `Liquids::dry_films`); a pond's own heat balance once open water evaporates.
     pub fn evaporation(&self, area: f64, t: f64, p: f64, rh: f64) -> f64 {
         let pv = if p > 0.0 { rh.clamp(0.0, 1.0) * self.p_sat(t, false) } else { 0.0 };
         self.flux_over(t, p, pv, false) * area * HEAT_PACE * LIGHT / self.mu
     }
-    /// Units a second its solid sublimates from `area` m^2 of surface in air at `ta` C and `p` Pa, at `rh` of its
-    /// saturation over the liquid (the air grid's humidity; 0 dry, as no air always is), taking `ha` W/(m^2 K) from the
-    /// air and `src` W from a hot fluid beside it: what carries the real
-    /// latent heat away at the pace, paid for from the block's stored (a `LIGHT`th), so HEAT_PACE x LIGHT times the real
-    /// mass flux; the surface where it balances the heat coming in is the real one. (An ice block's, `thaw`; snow's.)
+    /// Units a second its solid sublimates from `area` m^2 in air at `ta` C and `p` Pa, `rh` of saturation (the air
+    /// grid's humidity; 0 in no air), taking `ha` W/(m^2 K) from air and `src` W from a hot fluid beside it: real
+    /// latent heat paid from the stored heat (a `LIGHT`th), HEAT_PACE x LIGHT times the real mass flux. (An ice
+    /// block's, `thaw`; snow's.)
     pub fn sublimation(&self, ha: f64, area: f64, ta: f64, p: f64, src: f64, rh: f64) -> f64 {
         // no air holds no vapour
         let pv = if p > 0.0 { rh.clamp(0.0, 1.0) * self.p_sat(ta, false) } else { 0.0 };
@@ -221,10 +216,9 @@ impl Liquids {
         // all of it gone, the part not poured already booked to vapour
         self.ice.insert((c, z), (U as f64, -((U - units) as f64)));
     }
-    /// Ice short of a block on stored water (ADR 0189, "Snow and ice in eighths"): every node of water whose frozen
-    /// progress (`Therm::frac`) makes at least an eighth of a block, as (column, its water's top in units, eighths
-    /// frozen, 1 to 7), sorted. Its units stay in the node, liquid and counted (the enthalpy method): only how much of it
-    /// is ice is shown, so it freezes and melts back to exactly its water; a whole block is the ice block, as before.
+    /// Ice short of a block on stored water (ADR 0189, "Snow and ice in eighths"): nodes whose frozen progress
+    /// (`Therm::frac`) makes an eighth or more, as (column, top in units, eighths 1 to 7), sorted. Units stay in the
+    /// node, liquid and counted; only the ice shown changes; a whole block is the ice block.
     pub fn ice_layers(&self) -> Vec<(Col, i64, u8)> {
         let mut v: Vec<(Col, i64, u8)> = self
             .heat
@@ -248,14 +242,11 @@ impl Liquids {
         self.ice.get(&(c, z)).map(|m| m.0)
     }
 
-    /// Stored water off its rest is given a heat: water alone in its gap, open to the air (or under ice) where the
-    /// air is under its freeze point or too thin for a liquid, or on rock over its boiling point. Liquid at rest it
-    /// carries none and costs a look at its air a second.
-    /// `WAKE_COLS` stored columns are looked at a second, in column order on from the last call's (about 120 us a
-    /// column with the live air: 143 ms a second, and a round of 25,000 columns takes 20 s), so water that starts to
-    /// freeze or boil takes heat up to a round later.
-    /// (`take` columns a call: `WAKE_COLS` a second, spread over the calls of `cool_turn`; the columns listed in order on
-    /// the round's first call, `fresh`, and kept for the round: one stored during it waits for the next.)
+    /// Stored water off its rest is given heat: water alone in its gap, open to air (or under ice) where the air is
+    /// under freezing or too thin, or on rock over its boiling point. `WAKE_COLS` stored columns are looked at a
+    /// second, in column order (about 120 us each: 143 ms a second; a round of 25,000 takes 20 s). `take` columns a
+    /// call across `cool_turn`'s calls; the round's list, `fresh`, is kept, so a column stored during it waits for the
+    /// next.
     pub(super) fn wake_water(&mut self, g: &impl Ground, ph: &Phases, take: usize, fresh: bool) {
         if fresh || self.wake_order.is_empty() {
             self.wake_order = self.cols.keys().copied().collect();
@@ -368,12 +359,11 @@ impl Liquids {
         self.films = left;
     }
 
-    /// What drives node a's heat: its held rock (`Ground::held`), steady through `ROCK_LAYER` of rock and through half
-    /// its own depth (the floor) or half a block (each wall cell, by the share of the water's depth beside it), and
-    /// the open air over it, `open` (all at `HEAT_PACE`, which cancels in T*). Every flow is linear in the water's
-    /// heat, so they settle it at
-    /// T* = (sum G T) / (sum G); it boils where T* passes its boiling point by `REST_K` with held rock among them.
-    /// Returns (it boils, T*, the hottest held rock's heat, the held rock's (sum G, sum G T)).
+    /// What drives node a's heat: its held rock (`Ground::held`), steady through `ROCK_LAYER` of rock and half its
+    /// depth (floor) or half a block (walls, by the water's depth beside), and the open air `open` (all at `HEAT_PACE`,
+    /// which cancels in T*). Flows are linear, so T* = (sum G T) / (sum G); it boils where T* passes its boiling point
+    /// by `REST_K` with held rock among them. Returns (it boils, T*, hottest held rock's heat, held rock's (sum G, sum
+    /// G T)).
     #[allow(clippy::too_many_arguments)]
     fn drive(&self, g: &impl Ground, a: u32, ph: &Phases, open: bool, ta: f64, p: f64, tb: f64) -> (bool, f64, f64, (f64, f64)) {
         let n = &self.nodes[a as usize];
@@ -422,18 +412,16 @@ impl Liquids {
         let tb = ph.boils_at(p);
         // ice over it: blocks over its gap's ceiling
         let iced = if ceil == OPEN { 0 } else { (0..16).take_while(|&k| g.ice(c, ceil + k)).count() };
-        // the air reaches it over its open surface, or through an ice lid; not under another block or another layer,
-        // nor in a column of generated sea (shortcut: stored sea does not freeze, until ice by physics (roadmap step 7)
-        // gives the sea's sheet a rule that returns to generation)
+        // The air reaches it over its open surface or through an ice lid; not under a block or layer, nor in generated
+        // sea (shortcut: stored sea does not freeze until ice by physics, roadmap step 7).
         let (lo, hi) = g.generated(c);
         let (open, lid) = if on_top && lo >= hi { (ceil == OPEN, iced > 0) } else { (false, false) };
         let aired = open || lid;
         // (a part-block handed on by an edit is progress too)
         h.frac += std::mem::take(&mut h.solid) as f64;
         let ice = h.frac.max(0.0);
-        // at rest where its held rock and air cannot bring it to its boiling point and it is not freezing: it settles
-        // at T*, liquid, and carries no heat
-        // (under an ice lid the cold air still takes it through the ice: there the air's heat decides, as before)
+        // At rest where held rock and air cannot bring it to its boiling point and it is not freezing: it settles at
+        // T*, liquid, carrying no heat (under an ice lid the air's heat decides).
         let (boils, ts, hottest, rock) = self.drive(g, a, ph, open, ta, p, tb);
         let settles = if open { ta.max(ts) } else { ta };
         if !boils && (!aired || (ice == 0.0 && settles >= ph.tf && p >= ph.pt)) {
@@ -643,8 +631,7 @@ impl Liquids {
         }
     }
 
-    /// The fluid in cell z of column c and its heat, C: stored (its node's), else as generation gives it (at its
-    /// place's rest heat).
+    /// Fluid in cell z of column c and its heat, C: stored (its node's), else generation's (at its place's rest heat).
     fn fluid_heat(&self, g: &impl Ground, c: Col, z: i32) -> Option<(u8, f64)> {
         let u = z as i64 * U + U / 2;
         if let Some(ids) = self.cols.get(&c) {

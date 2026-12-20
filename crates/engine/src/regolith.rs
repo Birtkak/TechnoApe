@@ -43,9 +43,8 @@ fn cells() -> Vec<(f64, f64)> {
 /// One latitude's day: the surface's temperature, K, at `STEPS` even times from local midnight.
 const STEPS: usize = 384;
 
-/// The dust's day at `lats` latitudes from the equator to the pole, under sunlight `flux` W/m2 at the sun's
-/// distance and a day of `period` real seconds (the sun crossing the sky with no declination: a body with little
-/// tilt).
+/// The dust's day at `lats` latitudes, equator to pole, under sunlight `flux` W/m2 at the sun's distance and a `period`
+/// day of real seconds (no declination: little tilt).
 pub struct Cycle {
     pub period: f64,
     days: Vec<Vec<f64>>,
@@ -105,10 +104,8 @@ pub fn cycle(body: usize, flux: f64, period: f64, wait: bool) -> Option<std::syn
     None
 }
 
-/// The column's day at latitude `lat`: implicit (backward Euler) steps of the heat equation, the conductivity and
-/// heat capacity at the last step's temperature and the radiation linearised about it, spun up until a day ends
-/// where it began, at the top and at the bottom (within 0.05 K and 0.005 K a day, at most 400 days: the deep column
-/// settles over a hundred days or so).
+/// The column's day at `lat`: implicit (backward Euler) heat-equation steps, radiation linearised, spun up until a day
+/// ends where it began (within 0.05 K top, 0.005 K bottom a day, at most 400 days).
 fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
     let cs = cells();
     let n = cs.len();
@@ -160,9 +157,8 @@ fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
 mod tests {
     use super::*;
 
-    /// The real Moon's day (a synodic month, 2.55e6 s, at 1361 W/m2) against Diviner (Williams and others 2017,
-    /// Hayne 2017): about 390 K at the equator's noon and about 95 K at its dawn; colder nights toward the poles;
-    /// a longer day, a colder night.
+    /// The real Moon's day (a synodic month, 2.55e6 s, 1361 W/m2) against Diviner (Williams and others 2017, Hayne
+    /// 2017): about 390 K at the equator's noon, 95 K at dawn; colder nights toward the poles.
     #[test]
     fn the_moons_dust_has_diviners_day_and_night() {
         let moon = Cycle::solve(10, 1361.0, 2.551e6);

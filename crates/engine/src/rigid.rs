@@ -73,8 +73,7 @@ const HEAP: f64 = 8.0;
 /// How fast a poured stack slides down its heap's side, m/s.
 const SLIDE: f64 = 2.0;
 
-/// A dropped stack as a body (ADR 0341): what it is, its box (m, along the body's x, y, z; z its thin side lying
-/// flat) and its mass (kg).
+/// A dropped stack as a body (ADR 0341): its box (m, along x, y, z; z its thin side lying flat) and mass (kg).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Loose {
     pub stack: crate::items::Stack,
@@ -253,9 +252,8 @@ impl Rigid {
         self.rot.inverse() * (p - self.pos) / self.size() + self.sh().com
     }
 
-    /// Sets cell `c` to block `m` (a break: `AIR`; a place: a cell outside the box grows it), every other block
-    /// staying where it is in the world: the box and the centre of mass move with it (bugs/2026-11-26_14-51-04).
-    /// False when the box would pass `MAX_CELLS`.
+    /// Sets cell `c` to block `m` (break: `AIR`; place outside the box grows it), other blocks staying put; the box and
+    /// centre of mass move with it (bugs/2026-11-26_14-51-04). False when the box would pass `MAX_CELLS`.
     pub fn set_cell(&mut self, c: IVec3, m: u16) -> bool {
         let old_com = self.shape().com;
         let (lo, hi) = (c.min(IVec3::ZERO), (c + IVec3::ONE).max(self.dims));
@@ -387,19 +385,16 @@ fn pull(b: &mut Rigid, world: &World, h: f64) {
     }
 }
 
-/// Whether either body's centre is in a solid cell of the other. Such a pair is deep however shallow its faces say it
-/// is: two alike at one point (a death's stacks let go under a low roof, bugs/2026-12-09_19-45-46) touch face to face
-/// both ways at no depth, the pushes cancel and they never part.
+/// Whether either body's centre is in a solid cell of the other: such a pair is deep at any shallow face depth
+/// (bugs/2026-12-09_19-45-46: two alike at one point touch both ways and never part).
 fn inside(a: &Rigid, b: &Rigid) -> bool {
     let at = |x: &Rigid, p: DVec3| x.solid(x.to_local(p).floor().as_ivec3());
     at(b, a.pos) || at(a, b.pos)
 }
 
-/// For a contact of pair (a, b) where one is a loose stack whose middle lies in a solid cell of the other, a build:
-/// the push on a and its depth out through the build's side most up (by the planet under it), not its nearest face,
-/// which for a stack low in a deck is the bottom and drops it through. None (the nearest face holds) when the build
-/// comes down onto the stack (a deck falling on it) or the way up is much longer than the nearest face's (a wall, a
-/// deck on its side).
+/// For a contact where a loose stack's middle is in a solid cell of a build: the push and its depth out through the
+/// build's side most up (by the planet), not the nearest face, which for a stack low in a deck is the bottom. None when
+/// the build comes down on the stack or the way up is much longer.
 fn up_out(world: &World, a: &Rigid, b: &Rigid, p: DVec3) -> Option<(DVec3, f64)> {
     let (s, k, sign) = match (a.loose.is_some(), b.loose.is_some()) {
         (true, false) => (a, b, 1.0),
@@ -430,9 +425,8 @@ fn up_out(world: &World, a: &Rigid, b: &Rigid, p: DVec3) -> Option<(DVec3, f64)>
     Some((k.rot * d.as_dvec3() * sign, (face - k.to_local(p)).dot(d.as_dvec3())))
 }
 
-/// The way a deep pair whose centres are one point parts: a direction of its own by the two ids (splitmix64), so a
-/// heap of them spreads rather than all pairs pushing along one axis. No trigonometry: a recording replays alike on
-/// another platform's libm (sqrt is exact).
+/// The way a deep pair whose centres are one point parts: a direction by the two ids (splitmix64), so a heap spreads.
+/// No trigonometry: sqrt is exact, so a recording replays on any platform's libm.
 fn apart(a: u32, b: u32) -> DVec3 {
     let mut z = (a as u64) << 32 | b as u64;
     let mut next = || {
@@ -864,9 +858,8 @@ impl Bodies {
         b.pos.floor().as_i64vec3()
     }
 
-    /// Which bodies are loose stacks of a crowd: within two metre boxes of one that has over `CROWD` of them, at rest
-    /// or not, in the 27 boxes round it. Empty when there is no crowd. Worked out from where they are, so a loaded
-    /// world goes on alike.
+    /// Which bodies are a crowd's loose stacks: within two metre boxes of one that has over `CROWD`, at rest or not, in
+    /// the 27 boxes round it. Empty with no crowd; worked from positions, so a loaded world goes on alike.
     fn crowd(&self) -> Vec<bool> {
         let (mut boxes, mut big): (FxMap<I64Vec3, usize>, FxMap<I64Vec3, usize>) = Default::default();
         for b in self.list.iter().filter(|b| b.loose.is_some()) {
@@ -1112,20 +1105,16 @@ impl Bodies {
     }
 
     /// The bodies in islands (ADR 0449), each with its substeps (no body moves more than a quarter block one), in order
-    /// of their lowest index; an island of sleepers alone is left out. Two bodies are in one island when their bounding
-    /// spheres, each grown by how far it can go in `DT`, come within `MARGIN`. A body struck by a faster one of its
-    /// island can go as fast as that one, and a sleeper struck wakes: each is grown by its island's fastest, until the
-    /// islands stop joining. Past `GROW_ROUNDS` rounds every body is one island at the fastest's count (the step
-    /// before the islands).
+    /// of lowest index; an island of sleepers alone is left out. Bodies share an island when their bounding spheres,
+    /// grown by how far they can go in `DT`, come within `MARGIN`; a struck body takes its island's fastest; past
+    /// `GROW_ROUNDS` rounds all are one island (the step before islands).
     fn islands(&self, world: &World) -> Vec<(Vec<usize>, usize)> {
         let n = self.list.len();
         let speed: Vec<f64> = self.list.iter().map(|b| if b.asleep { 0.0 } else { b.v.length() + b.w.length() * b.sh().radius }).collect();
         let densest = crate::fluids::FLUIDS.now().rows.iter().map(|f| f.density as f64).fold(0.0, f64::max);
-        // what may speed a body up within the step, as distance: an overlap's push, a belt's top (along and towards its
-        // middle), gravity and a liquid's slope, and a liquid's lift (a loose stack in the densest liquid); a sleeper
-        // does not move unless struck, and then takes its island's. shortcut: a loose stack snapped onto a gas body's
-        // cloud top jumps, not bounded here: a contact so missed is found by the next step's islands; bound the jump
-        // if cloud tops come to hold heaps.
+        // What may speed a body up in the step, as distance: an overlap's push, a belt's top, gravity and a liquid's
+        // slope and lift; a sleeper moves only if struck. shortcut: a stack snapped onto a gas cloud top jumps
+        // unbounded; the next step's islands find the contact.
         let slack: Vec<f64> = self
             .list
             .iter()
@@ -1907,9 +1896,8 @@ mod tests {
         (w, Block { pos: base.pos + IVec3::Z, ..base })
     }
 
-    /// A cell set (bugs/2026-11-26_14-51-04): a break and a place outside the box keep every other block where it
-    /// is in the world, the box grown to hold it; a ray meets the nearest block and the cell before it; a client's
-    /// copy (`news`) follows the server's.
+    /// A cell set (bugs/2026-11-26_14-51-04): a break and a place outside the box keep every other block where it is,
+    /// the box grown to hold it; a ray meets the nearest block and the cell before; a client's copy (`news`) follows.
     #[test]
     fn a_set_cell_keeps_the_rest_in_place_and_a_ray_finds_the_body() {
         let (dims, cells) = cube(2);
@@ -2383,9 +2371,8 @@ mod tests {
         assert_ne!(go(true, Bodies::step_ref), go(false, Bodies::step_ref));
     }
 
-    /// ADR 0449: a fast body flying at a sleeper from outside its reach strikes it within the step as today's step
-    /// does, and a rod it strikes carries the blow on to a sleeper beyond both their reaches (the islands grow by
-    /// their fastest).
+    /// ADR 0449: a fast body flying at a sleeper from outside its reach strikes it within the step, as today's does; a
+    /// rod carries the blow on to a sleeper beyond both reaches (islands grow by their fastest).
     #[test]
     fn a_fast_body_strikes_across_the_islands_bounds() {
         let (w, over) = floor();
@@ -2495,9 +2482,8 @@ mod tests {
         assert!(counts.len() > 1, "islands at more than one count: {counts:?}");
     }
 
-    /// A stack set down on a body asleep (a deck at rest, a stack at rest) gently enough not to wake it has no warm
-    /// start against it (the sleeper is a wall), yet still comes to rest on it and falls asleep within 3 s, near where
-    /// it was set down.
+    /// A stack set down gently on a sleeping body has no warm start against it (the sleeper is a wall), yet comes to
+    /// rest on it and sleeps within 3 s, near where it was set down.
     #[test]
     fn a_stack_dropped_on_a_sleeper_settles_and_sleeps() {
         let (w, over) = floor();

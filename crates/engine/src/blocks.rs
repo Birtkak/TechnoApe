@@ -334,8 +334,7 @@ pub struct Def {
     /// Its looks in spring, autumn and winter; the row's own look is summer's, and a season the row does not
     /// name is that too. None: the block looks the same all year.
     pub seasons: Option<[Tone; 3]>,
-    /// How far a column's own season runs ahead of or behind the place's, days either way, 0..10: trees turn
-    /// one by one.
+    /// How far a column's season runs ahead of or behind the place's, days either way, 0..10: trees turn one by one.
     pub stagger: f32,
     /// Neighbours of it in a wall join into one surface (lamps, ADR 0085): the mesher tells each face which of its
     /// four sides meet the same block, and the shader reads that side's frame texels from inside instead.
@@ -357,8 +356,7 @@ pub struct Def {
     pub rubble_of: Option<u16>,
     /// The kind of tool that digs it faster (`TOOLS`, items.md "Tools"; ADR 0110), None for air and water.
     pub tool: Option<String>,
-    /// The least grade of that tool that takes it when it is not loose (0 hands, 1 stone, 2 copper and bronze,
-    /// 3 iron, 4 steel).
+    /// Least grade of that tool that takes it when not loose (0 hands, 1 stone, 2 copper and bronze, 3 iron, 4 steel).
     pub grade: u8,
     /// No tool of its grade can be made yet: the data test lets it wait.
     pub later: bool,
@@ -420,10 +418,9 @@ pub struct Def {
     /// Its swing's sounds (a gate, a hatch; `opens`): `open.<swing>` and `close.<swing>` in data/sounds.toml. None:
     /// its `place.<sound>` both ways, as the first door.
     pub swing: Option<String>,
-    /// A holder (ADR 0419, family 3: a pot, a shelf, a rack): the places it shows what it holds, one a slot, at most
-    /// four: x, y, z in its model's cell (0 to 1, y up from the floor; turned with the row) and the scale it is drawn
-    /// at. The place button puts one of what is in hand on it or takes one back; the server keeps the slots under its
-    /// cell as a chest's and tells them as a pile's. Empty for every other block.
+    /// A holder (ADR 0419, family 3: pot, shelf, rack): up to four places, one slot each, shown at x, y, z in the
+    /// model's cell (0 to 1, y up; turned with the row) at a draw scale; the place button puts an item in or takes one
+    /// back. Empty for others.
     pub shows: Vec<[f32; 4]>,
     /// A sign (ADR 0419, family 4): `/sign` writes four lines on it (`signs`), drawn on its board: [x, y, z] the
     /// middle of the board's face toward the one who placed it (the model's cell, 0 to 1, y up, as `shows`), the
@@ -446,17 +443,14 @@ pub struct Def {
     pub density: f64,
 }
 
-/// The windows a block may open: the workbench's (the inventory with the 3 x 3 grid) and a furnace's (its
-/// four slots in the world and its heat, ADR 0141; its numbers are a `furnace` row of data/recipes.toml).
-/// A chest's (lane C): its `items::CHEST_SLOTS` slots over the player's. The BlockCutter's (ADR 0420): its input
-/// slot (the grid's first cell, `items::CRAFT_AT`), the designs and the shape being cut.
-/// The prospecting drill's (ADR 0475): its page, what its hole found. The star telescope's ([draft]): no window, the
-/// view put through it (the client's alone; the server is not told).
+/// Windows a block may open: the workbench's (inventory with the 3 x 3 grid); a furnace's (four slots and heat, ADR
+/// 0141; numbers in a `furnace` row of data/recipes.toml); a chest's (`items::CHEST_SLOTS` over the player's); the
+/// BlockCutter's (ADR 0420: input at `items::CRAFT_AT`, designs, shape); the prospecting drill's (ADR 0475: its page);
+/// the star telescope's (none; client only, [draft]).
 pub const WINDOWS: [&str; 7] = ["workbench", "crucible", "chest", "cutter", "drill", "screen", "telescope"];
 
-/// The rows with their turned twins (`turns`, ADR 0419) as rows of their own after them: `<name> k` with the id
-/// `turns[k - 1]`, turned k quarter turns, dropping what the row drops or the row itself, its pair (`opens`, `above`)
-/// the same turn of the row's pair, which therefore has as many turns.
+/// Turned twins (`turns`, ADR 0419) as rows after the row: `<name> k` with id `turns[k - 1]`, turned k quarter turns;
+/// its pair (`opens`, `above`) gets the same turn.
 fn with_turns(rows: Vec<Raw>) -> Result<Vec<Raw>, String> {
     let mut out = Vec::with_capacity(rows.len());
     for mut r in rows {
@@ -480,14 +474,12 @@ fn with_turns(rows: Vec<Raw>) -> Result<Vec<Raw>, String> {
 }
 
 impl Def {
-    /// The block whose shaft part, furnace and machine this one is: a turned twin of `turns` (ADR 0419), the row it is a
-    /// turn of (not what it drops: `switch off 1` drops the switch but is the open switch turned); a row the file turns,
-    /// the one it is `alike` or drops; else itself.
+    /// The block this one is a part of (a shaft, furnace or machine): a turned twin's row (`turns`, ADR 0419; `switch
+    /// off 1` is the open switch turned); else the row it is `alike` or drops; else itself.
     pub fn upright(&self) -> u16 {
         self.faces.or(self.alike).or(self.drops).filter(|_| self.turn != 0).unwrap_or(self.id)
     }
-    /// Its look in season `s`: 0 summer (the row's own), 1 spring, 2 autumn, 3 winter, the rows of the
-    /// renderer's look table.
+    /// Look in season `s`: 0 summer (the row's own), 1 spring, 2 autumn, 3 winter, from the renderer's look table.
     pub fn tone(&self, s: usize) -> Tone {
         let base = Tone { colour: self.colour, colour2: self.colour2, colour3: self.colour3, amount: self.amount, contrast: self.contrast };
         match (s, self.seasons) {
@@ -755,8 +747,7 @@ impl Registry {
         self.get(id).is_some_and(|d| d.solid)
     }
 
-    /// Whether block `id` hides what is behind it: not air, not cutout. An id with no row counts as opaque, as
-    /// the mesher always took it.
+    /// Whether block `id` hides what is behind it: not air, not cutout; an id with no row counts as opaque.
     pub fn opaque(&self, id: u16) -> bool {
         id != AIR && self.get(id).is_none_or(|d| d.see == See::Opaque)
     }
@@ -909,9 +900,8 @@ hardness = 0.3
         assert!(!stone.loose && stone.hardness > 5.0, "stone is slow by hand and gives nothing");
     }
 
-    /// ADR 0110 (items.md "Tools"): every solid block names the kind of tool that digs it; soil and sand a
-    /// shovel, wood and leaves an axe, rock a pick with a grade, rubble a shovel; air none. A bad kind or a grade
-    /// over 4 is refused.
+    /// ADR 0110 (items.md "Tools"): each solid block names the tool kind that digs it: soil and sand a shovel, wood and
+    /// leaves an axe, rock a pick with a grade, rubble a shovel; air none. A bad kind or grade over 4 is refused.
     #[test]
     fn every_solid_block_names_its_tool() {
         for d in BLOCKS.placeable().filter(|d| d.solid) {
@@ -984,9 +974,8 @@ holds = [\"flint\", 1.5]
 ").is_err());
     }
 
-    /// The relations a row derives are one to one and one step, and rubble is plain: two rows cannot name one
-    /// `above`, an `above` cannot itself have one (`edit::other_half` walks a step), a twin digs alike in every
-    /// field a dig reads, and a rock with a window or a fire makes no rubble (the twin would inherit it).
+    /// Derived relations are one-to-one and one step, rubble plain: no two rows name one `above`, an `above` cannot
+    /// have one (`edit::other_half` walks a step), a twin digs alike, and a rock with a window or fire makes no rubble.
     #[test]
     fn block_relations_and_rubble_are_checked() {
         let head = "[[block]]\nid = 0\nname = \"air\"\nsolid = false\n";
@@ -1125,9 +1114,8 @@ see = \"glass\"
     fn a_row_may_name_a_model() {
         let r = Registry::parse("[[block]]\nid = 0\nname = \"air\"\nsolid = false\n[[block]]\nid = 1\nname = \"furnace\"\nhardness = 3\nmodel = \"furnace\"\n").unwrap();
         assert_eq!(r.get(1).unwrap().model.as_deref(), Some("furnace"));
-        // ADR 0117: the torch is the one row with a model: walked through, seen through, a warm light weaker than
-        // the lamp's, hangs on a floor or a wall, a flame, broken by hand into itself, a full stack of 64
-        // and the crucible, drawn with its own model (ADR 0141), solid
+        // ADR 0117: the torch: walked through, seen through, a warm light weaker than the lamp's, hangs on a floor or
+        // wall, a flame, breaks into itself, stacks to 64; the crucible has its own model (ADR 0141) and is solid.
         let with: Vec<&str> = BLOCKS.placeable().filter(|d| d.model.is_some() && !d.decor && !(d.faces.is_some() && d.turn != 0)).map(|d| d.name.as_str()).collect();
         assert_eq!(with, ["torch", "coal torch", "workbench", "crucible", "chair", "table", "wooden door", "open wooden door", "wooden door top", "open wooden door top", "campfire", "chest", "bloomery", "bed", "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "bed foot", "bed head", "bed foot 1", "bed head 1", "bed foot 2", "bed head 2", "bed foot 3", "bed head 3", "ladder", "ladder 1", "ladder 2", "ladder 3", "electric lamp", "electric lamp lit", "copper cable", "water wheel", "water wheel 1", "wooden shaft", "wooden shaft 1", "crusher", "chute", "portable boiler", "portable boiler 1", "gearbox", "sawmill", "trip hammer", "wire drawer", "bellows", "blast furnace", "steel boiler interface", "safety valve", "steel boiler", "boiler valve", "pump", "flywheel", "flywheel 1", "clutch", "clutch 1", "open clutch", "open clutch 1", "upright shaft", "step gear", "step gear 1", "step gear 2", "step gear 3", "conveyor", "conveyor 1", "conveyor 2", "conveyor 3", "prospecting drill", "rail", "rail 1", "rail curve", "rail curve 1", "rail curve 2", "rail curve 3", "rail slope", "rail slope 1", "rail slope 2", "rail slope 3", "driven rail", "driven rail 1", "driven rail 2", "driven rail 3", "dynamo", "vacuum pump", "fibre bedroll", "spruce sapling", "broadleaf sapling", "jungle tree sapling", "acacia sapling", "birch sapling", "oak sapling", "pine sapling", "willow sapling", "palm sapling", "bamboo sapling", "rubber tree sapling", "copper pipe", "pressure tank", "cut block", "blockcutter", "boiler intake", "boiler inlet", "boiler inlet 1", "generator", "boiler generator", "bedroll foot", "bedroll head", "bedroll foot 1", "bedroll head 1", "bedroll foot 2", "bedroll head 2", "bedroll foot 3", "bedroll head 3", "thick cable", "bus bar", "electric lamp dim", "lagged pipe", "shaft outlet", "boiler outlet", "clear copper pipe", "lead-acid battery", "ore washer", "centrifuge", "arc furnace", "crystal puller", "chip fab", "compute box", "chemical reactor", "floodlight", "floodlight lit", "floodlight dim", "fridge", "electric oven", "switch", "switch off", "circuit breaker", "circuit breaker tripped", "electric heater", "screen", "screen lit", "electric furnace", "electric motor", "sorter", "sorter 1", "sorter 2", "sorter 3", "electric motor 1", "steam turbine", "boiler turbine", "mining drill", "electric motor upright", "lift", "lift lit", "gravity rail", "gravity rail 1", "gravity rail slope", "gravity rail slope 1", "gravity rail slope 2", "gravity rail slope 3", "gravimeter", "balloon", "star telescope", "nickel-iron battery", "weather station", "drill head", "well head", "air liquefier", "well head 1", "bare wire", "refined cable", "arc welder", "welded pressure tank", "lathe", "milling machine", "steel shaft", "steel shaft 1", "aluminium smelter interface", "aluminium smelter", "arc furnace interface", "cooling tower interface", "cooling tower", "chip fab body", "pump intake", "electric pump", "electric pump intake", "transformer", "wooden power pole", "steel power pole", "windmill bearing", "windmill hub", "charging bench", "oil derrick", "refinery column interface", "refinery column", "column section", "column tray"]);
         // ADR 0213: the door and its open twin name each other; the open one is walked through and gives the door
@@ -1216,9 +1204,8 @@ opens = \"a\"", 1)).is_err(), "twins dig alike");
         assert_eq!(d.side, r.id("rings"), "any block may take another's look on its sides");
     }
 
-    /// Ids run to 4095 (12 bits, mesh.rs `id_bits`): a row, its rubble and its side block up there load; 4096 is
-    /// refused by name, a row's or a rubble's. A joining block is neither cutout nor bedded (bits 24-27 are
-    /// theirs).
+    /// Ids run to 4095 (12 bits, mesh.rs `id_bits`): rows, rubble and side blocks up there load; 4096 is refused by
+    /// name. Joining blocks are neither cutout nor bedded (bits 24-27).
     #[test]
     fn ids_up_to_4095_load_and_4096_is_refused() {
         let air = "[[block]]\nid = 0\nname = \"air\"\nsolid = false\n";

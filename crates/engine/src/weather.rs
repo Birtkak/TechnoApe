@@ -104,10 +104,9 @@ pub struct Here {
     pub wind: [f32; 2],
 }
 
-/// What a client draws of one air column (ADR 0076), a byte each: cloud cover (0 to 1 as 0 to 255), rain (the
-/// root of its share of `RAIN_TOP`), the wind east and north (`WIND_STEP` m/s a step, signed), lying snow
-/// (water mm over `SNOW_TOP`), the surface air's temperature at sea level (C + 128), and the column's dust's optical
-/// depth (`dust_byte`, ADR 0339; `encode` leaves it 0).
+/// What a client draws of one air column (ADR 0076), a byte each: cloud cover (0 to 1 as 0 to 255), rain (the root of
+/// its share of `RAIN_TOP`), wind east and north (`WIND_STEP` m/s a step, signed), lying snow (mm over `SNOW_TOP`),
+/// surface air at sea level (C + 128), and dust's optical depth (`dust_byte`, ADR 0339; `encode` leaves it 0).
 pub type Cell = [u8; 7];
 /// Rain, mm an hour, the top of a cell's rain byte: a cloudburst.
 pub const RAIN_TOP: f32 = 40.0;
@@ -419,9 +418,8 @@ impl Weather {
     }
 
     /// Lays `kg` of fine dust into the air's upper layers over the columns within `reach_m` of unit direction `at`
-    /// (Terra's frame, from her centre), nearer ones more (ADR 0339): an impact's. It dims the sunlight under it
-    /// (`Air::tau`), moves with the wind and is washed down by the rain. Laid when the grid is next handed to its
-    /// worker; seen at the landing after.
+    /// (Terra's frame), nearer ones more (ADR 0339): an impact's. It dims the sunlight (`Air::tau`), moves with the
+    /// wind and is washed down by rain. Laid when the grid is next handed to its worker.
     pub fn loft_dust(&mut self, at: DVec3, kg: f64, reach_m: f64) {
         if kg > 0.0 {
             self.lofts.push((Loft::Dust, at, kg, reach_m));
@@ -441,10 +439,9 @@ impl Weather {
         self.ledger - self.lofted
     }
 
-    /// Once a tick, with the tick's number and the world's time: takes a job back when it is due, hands the
-    /// next one over when the grid is a step behind.
-    /// What it returns is the runoff handed to the reaches at this landing, (reach, units), already taken out
-    /// of the air's sea term: the caller rains it into them.
+    /// Once a tick, with the tick's number and world time: takes a job back when due, hands the next one over when the
+    /// grid is a step behind. Returns the runoff handed to the reaches at this landing, (reach, units), already out of
+    /// the air's sea term; the caller rains it into them.
     pub fn tick(&mut self, tick: u64, time: f64) -> Vec<(u32, i64)> {
         self.tick_owing(tick, time, &mut Default::default())
     }
@@ -699,8 +696,7 @@ impl Weather {
         Here { temp: at(&v.theta) - self.p.cool((over_sea as f32).min(self.p.tops[LAYERS - 1])), rain: at(&v.rain), cover: at(&v.cover), wind: v.wind[k as usize] }
     }
 
-    /// The wind at unit direction `d`, `over_sea` metres over the sea level, east and north, m/s: the layer of the
-    /// grid that height is in (its top layer's above it).
+    /// Wind at direction `d`, `over_sea` m above sea level, east and north, m/s: that height's grid layer.
     pub fn wind_at(&self, d: DVec3, over_sea: f64) -> [f32; 2] {
         let k = self.grid.locate(d) as usize;
         let l = self.p.tops.iter().position(|&t| over_sea as f32 <= t).unwrap_or(LAYERS - 1);
@@ -716,9 +712,8 @@ mod tests {
         crate::bake::shared(5, 256).climate.clone().expect("a baked map keeps its climate")
     }
 
-    /// The air's runoff feeds the rivers (W5, ADR 0059): each landing hands a column's runoff to the reaches
-    /// draining it, by catchment, and takes those units out of the air's sea term, so the air's ledger plus what
-    /// it handed never changes. A column hands at most the rain's part (1 - BASE) of its land's runoff.
+    /// Runoff feeds rivers (W5, ADR 0059): a landing hands each column's runoff to its reaches, taking it from the
+    /// air's sea term; the ledger plus what was handed never changes. At most the rain's part (1 - BASE) per column.
     #[test]
     fn the_runoff_feeds_the_reaches_and_the_air_ledger_holds() {
         // (tuned on the maps of versions 7 and 8, dropped by ADR 0470; on today's)
@@ -740,8 +735,7 @@ mod tests {
         }
     }
 
-    /// Steam lofted into the air (`loft_vapour`) is counted: the ledger, with the rivers' share, never changes, and
-    /// the vapour comes out of the air as cloud and rain more than the same air without it.
+    /// Steam lofted (`loft_vapour`) is counted in the ledger; the air it leaves yields more cloud and rain.
     #[test]
     fn lofted_vapour_is_counted_and_comes_down() {
         let c = climate();
@@ -762,8 +756,7 @@ mod tests {
         assert!(more > wet.lofted / 10, "{more} of {} units lofted came out as cloud or rain", wet.lofted);
     }
 
-    /// (ADR 0346, the review) a plume lofted in parts each under half a unit keeps its mass: what a part's whole units
-    /// leave is carried into the next, not rounded away.
+    /// (ADR 0346, review) a plume lofted in sub-half-unit parts keeps its mass: whole units carry on to the next.
     #[test]
     fn a_plume_lofted_in_small_parts_keeps_its_mass() {
         let mut w = Weather::new(&climate(), None, crate::sky::YEAR).unwrap();
@@ -777,8 +770,7 @@ mod tests {
         assert_eq!(w.lofted, 2, "2.4 units lofted in six parts");
     }
 
-    /// The runoff's cost on Terra (W5): the split built once, and a landing's hand-over against a landing
-    /// without it. `cargo test --release -p engine --lib -- --ignored --nocapture runoff_cost`
+    /// Runoff cost on Terra (W5): `cargo test --release -p engine --lib -- --ignored --nocapture runoff_cost`
     #[test]
     #[ignore]
     fn runoff_cost() {
@@ -806,8 +798,7 @@ mod tests {
         println!("a landing's hand-over: {:.1} us ({} reaches fed); {units} units handed over 2000 ticks", t.elapsed().as_secs_f64() * 1e4, n / 100);
     }
 
-    /// The weather follows the clock a step at a time, shows a job only when it is due, and two runs of the
-    /// same ticks give the same weather, whether or not one of them saved in between.
+    /// Weather steps with the clock, shows a job only when due, and matches for the same ticks, saved between or not.
     #[test]
     fn the_live_air_steps_with_the_clock_and_saving_changes_nothing() {
         let c = climate();
@@ -1000,10 +991,9 @@ mod tests {
         assert!(worst <= RAIN_TOLERANCE, "worst biome off by {:.1} %: {rows:?}", worst * 100.0);
     }
 
-    /// The same on Terra (seed 1337): `cargo test --release -p engine -- --ignored terra_rain` (a few minutes). Its bake's
-    /// year on the live grid's own columns (`coarse_air` off): the check is of the live step against the bake's, and a map
-    /// of version 11 on runs its year on a grid twice as coarse, a climate of its own (ADR 0204: 6 % drier, borders moved;
-    /// against it the live year ran savanna +31.9 %).
+    /// Terra (seed 1337): `cargo test --release -p engine -- --ignored terra_rain` (minutes). The bake's year runs on
+    /// the live grid's own columns (`coarse_air` off), since a version 11 map runs its year on a grid twice as coarse,
+    /// a climate of its own (ADR 0204: 6 % drier; the live year ran savanna +31.9 %).
     #[test]
     #[ignore]
     fn terra_rain_check() {

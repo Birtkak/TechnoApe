@@ -38,11 +38,10 @@ pub const ONE_TICK: f64 = 40.0;
 /// The largest crater dug in blocks, m across: a larger one is a record, the land worked out from it (`scar`, and
 /// `world::Melt` for its glowing floor), at no cost to the tick however large it is.
 pub const MAX_DIAMETER: f64 = 100.0;
-/// The planet destroyer: an iron 0.37 of the body's radius across at 49 times the home's escape speed from that
-/// radius (20 km/s on the 4 km planet), 60 degrees up. It breaks the home by Leinhardt and Stewart's law with a third
-/// to spare on every planet size (the world's G goes as 1 / radius, so the ratio does not change): Q_R some 1.3
-/// Q_RD*, a third of the mass left in Terra. (ADR 0338's dinosaurs' impactor at the body's size, 6.7 m on the 4 km
-/// planet, was some 1e-12 of the energy that breaks it.)
+/// The planet destroyer: iron 0.37 of the body's radius across at 49 times the home's escape speed (20 km/s on the 4 km
+/// planet), 60 degrees up. Leinhardt and Stewart's law breaks the home with a third to spare on every size: Q_R some
+/// 1.3 Q_RD*, a third of the mass left in Terra. (ADR 0338's dinosaur impactor, 6.7 m on the 4 km planet, was some
+/// 1e-12 of that energy.)
 pub fn destroyer(radius: f64) -> Strike {
     Strike { size: 0.37 * radius, speed: 49.0 * (2.0 * crate::interior::G * radius).sqrt(), angle: 60.0 }
 }
@@ -195,12 +194,10 @@ pub fn strength(block: u16) -> f64 {
     BLOCKS.get(block).map_or(0.0, |d| d.hardness as f64) * 2e6
 }
 
-/// The final crater's diameter (m) of strike `s` into ground of strength `y` Pa pulling `g` m/s² (ADR 0345): one law
-/// from a pebble's dent to a planet's scar, Holsapple's pi-scaling with the strength and the gravity regimes in one
-/// sum. The volume pi_V = rho_t V / m = K1 [pi2 r^((6nu-2-mu)/3mu) + (K2 pi3 r^((6nu-2)/3mu))^((2+mu)/2)]^(-3mu/(2+mu)),
-/// pi2 = g a / U², pi3 = Y / (rho_t U²), r = rho_t / rho_i, U the speed into the ground, a the impactor's radius; the
-/// transient crater 2 Kr V^(1/3) across, the final 1.25 times it (Collins et al. 2005). Small strikes are held by the
-/// ground's strength, large ones by gravity; at most `MAX_DIAMETER`.
+/// Final crater diameter (m) of strike `s` into ground of strength `y` Pa pulling `g` m/s² (ADR 0345): Holsapple's
+/// pi-scaling, one law from a pebble's dent to a planet's scar. pi_V = rho_t V / m = K1 [pi2 r^((6nu-2-mu)/3mu) + (K2
+/// pi3 r^((6nu-2)/3mu))^((2+mu)/2)]^(-3mu/(2+mu)), pi2 = g a / U², pi3 = Y / (rho_t U²), r = rho_t / rho_i; transient 2
+/// Kr V^(1/3), final 1.25 times it (Collins et al. 2005). At most `MAX_DIAMETER`.
 pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
     crater_full(s, g, y).min(MAX_DIAMETER)
 }
@@ -243,9 +240,8 @@ pub struct ScarHeat {
     pub melt_m3: f64,
     /// (`gas::SPECIES`, kg)
     pub gas: Vec<(usize, f64)>,
-    /// The dust it lofts, kg: the rock its shock vaporises (a half sphere out to where it falls to `ROCK_VAPOUR`,
-    /// within the bowl) and the impactor past `IRON_VAPOUR`, less the gas-bearing rock's share driven off as gas,
-    /// plus that rock's residue.
+    /// Dust lofted, kg: rock vaporised by the shock (a half sphere to where it falls to `ROCK_VAPOUR`, within the bowl)
+    /// and impactor past `IRON_VAPOUR`, less gas-bearing rock's share driven off as gas, plus that rock's residue.
     pub dust: f64,
     pub iron_m3: f64,
 }
@@ -450,9 +446,8 @@ pub fn plume(s: &Strike, g: f64, body_r: f64, crater_r: f64) -> [(f64, f64); PLU
     })
 }
 
-/// How far along the ground, m, a body of radius `r` pulling `g` throws what leaves at `v` 45 degrees up (`plume`):
-/// tan(theta/2) = (nu/2)/(1 - nu/2), nu = v²/(g r), the reach r theta; past escape speed (nu >= 2) everywhere,
-/// `f64::INFINITY`.
+/// Reach along the ground, m, of what a body of radius `r` pulling `g` throws at `v` 45 degrees up (`plume`):
+/// tan(theta/2) = (nu/2)/(1 - nu/2), nu = v²/(g r), reach r theta; past escape speed (nu >= 2), `f64::INFINITY`.
 fn thrown(v: f64, g: f64, r: f64) -> f64 {
     let nu = v * v / (g * r);
     if nu >= 2.0 {
@@ -521,10 +516,9 @@ pub struct Crater {
 }
 
 impl Crater {
-    /// Its edits put in the order a crater forms, from `hit`: the bowl from its middle out, then the blanket from
-    /// the rim out (ejecta landing further later), a column at a time from its top down. For a crater applied over
-    /// ticks: a column's cells in one tick, so the water finds its gaps once (by the cells' own distance each tick
-    /// touched a shell of thousands of columns, and their regaps took 1.3 s a tick; ADR 0338).
+    /// Its edits in the order a crater forms, from `hit`: the bowl from its middle out, then the blanket from the rim
+    /// out, a column at a time from its top down. Applied over ticks, a column's cells go in one tick, so water finds
+    /// its gaps once (ADR 0338: regaps took 1.3 s a tick).
     pub fn in_order(&mut self, world: &World, hit: Block) {
         let p = world.block_centre(hit);
         // (a distance is never negative, so its bits order as it does; each cell's worked out once)
@@ -569,11 +563,10 @@ impl Rng {
     }
 }
 
-/// The crater strike `s` makes with its centre on cell `hit` (the first solid cell it meets, or the ground's top
-/// under it when that is a tree), coming along `dir`
-/// (its unit direction of flight, world). Nothing is changed: the caller applies `edits` and throws `thrown`.
-/// The ground a crater striking `hit` is dug in: the cell itself, or under a tree's crown or a build over the
-/// generated surface the ground's top cell in its column (what stands over it is flattened by the blast).
+/// The crater strike `s` makes with its centre on cell `hit` (the first solid cell it meets, or the ground's top under
+/// a tree), coming along `dir` (unit direction of flight, world). Nothing is changed: the caller applies `edits` and
+/// throws `thrown`. Dug in: the cell itself, or under a tree's crown or a build, the ground's top cell in its column
+/// (what stands over it is flattened).
 pub fn ground_under(world: &World, hit: Block) -> Block {
     let body = &world.bodies[hit.body as usize];
     let at = |z: i32| Block { pos: IVec3::new(hit.pos.x, hit.pos.y, z), ..hit };
@@ -873,9 +866,8 @@ pub fn boil(world: &mut World, hit: Block, c: &Crater, joules: f64) -> (Vec<(Blo
             let (f, i, j) = fold(hit.face as usize, hit.pos.x + di, hit.pos.y + dj, n);
             // (a column with no stored water and no sea, river or lake of its own has none to boil: not walked)
             let col = crate::liquid::Col::new(hit.body, f as u8, i, j);
-            // (nor a stored one that is dry, as most of a dug bowl's are: each layer of them walked was 7 s of a 376 m crater's
-            // tick, 2026-12-07)
-            // (its water's layers, units)
+            // (Nor a stored dry one, as most of a dug bowl's are: each layer walked was 7 s of a 376 m crater's tick,
+            // 2026-12-07; its water's layers, units.)
             let (lo, hi) = match world.water.column(col) {
                 Some(n) => n.filter(|n| n.water > 0 && n.kind == crate::fluids::WATER).fold((i64::MAX, i64::MIN), |(lo, hi), n| (lo.min(n.floor as i64 * crate::liquid::U), hi.max(n.surface()))),
                 None => crate::liquid::Ground::generated(&g0, col),
@@ -1147,10 +1139,9 @@ mod tests {
         assert!(last <= 2, "{last} m3 on the outermost column");
     }
 
-    /// Leinhardt and Stewart (2012) as the research report reads them: equal masses need no ratio factor, a hundredth
-    /// some 16 times the energy; a strike of the binding energy 3GM^2/5R leaves some 74% (its Q_R is 1 / 1.9 of
-    /// Q_RD*), 1.9 times it half, and the super-catastrophic law takes over at 1.8 Q_RD* (3.4 binding energies)
-    /// without a step.
+    /// Leinhardt and Stewart (2012) as the research report reads them: equal masses need no ratio factor; a hundredth
+    /// some 16 times the energy; a strike of the binding energy 3GM^2/5R leaves some 74% (Q_R is 1 / 1.9 of Q_RD*), and
+    /// 1.9 times it half; the super-catastrophic law takes over at 1.8 Q_RD* (3.4 binding energies) without a step.
     #[test]
     fn leinhardt_and_stewart_numbers() {
         let g = 1.0;
@@ -1212,9 +1203,8 @@ mod tests {
     }
 
     /// ADR 0345: one law for every strike. The playtest's into stone is held by the stone's strength (Collins's gravity
-    /// law alone gave it 30 m); into dirt it is wider; the destroyer's is held by gravity, its ground's strength all
-    /// but beside the point; and the contact's outcome follows: a slow rock rests, a faster one crushes a pit, a fast
-    /// one craters.
+    /// law alone gave 30 m); into dirt it is wider; the destroyer's is held by gravity; so a slow rock rests, a faster
+    /// one crushes a pit, a fast one craters.
     #[test]
     fn one_law_sizes_every_crater_from_a_dent_to_a_scar() {
         let g = 19.6;

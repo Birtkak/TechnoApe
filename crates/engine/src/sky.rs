@@ -22,9 +22,8 @@ pub const INCLINATION: f64 = 2.0 * TAU / 360.0;
 /// The poses take the time modulo it, so a world billions of seconds old keeps its angles to the nanoradian.
 /// YEAR, MONTH and PERIOD are the sky of the worlds before real gravity (`world::REAL`); from it, `Sky::real`.
 pub const PERIOD: f64 = 432.0 * DAY;
-/// The sky's repeat under real gravity (`world::REAL`): 432,000 days, so every period rounded to a whole fraction
-/// of it (`period_in`) is within 0.5 % of Kepler's (the giant's 3,700-day year the longest), and a world's angles
-/// still keep to the micrometre at the bodies' distances.
+/// The sky's repeat under real gravity (`world::REAL`): 432,000 days; each period rounded to a whole fraction
+/// (`period_in`) is within 0.5 % of Kepler's (the giant's 3,700-day year the longest); angles keep to the micrometre.
 pub const REPEAT: f64 = 432_000.0 * DAY;
 /// How much smaller the sun looks than the moon from the ground right under the moon: 5 %, as the Moon on a total
 /// eclipse is 3 to 6 % bigger than the Sun, so totality lasts about 2 s on the 4 km Terra (ADR 0041; 0.995 gave 0.2 s).
@@ -35,8 +34,7 @@ pub const TILT: f64 = 25.0 * TAU / 360.0;
 /// How much warmer than its yearly mean a place is per unit of sin(latitude) sin(declination): 40 K makes the
 /// 45-degree latitudes swing some 10 K either way of the mean over the year at TILT (ADR 0055, open to taste).
 pub const SEASON_K: f64 = 40.0;
-/// The day's warmest hour after local noon (the ground keeps warming while the sun still gives more than it
-/// loses): 2 hours.
+/// The day's warmest hour: 2 hours after local noon (the ground keeps warming while the sun gives more than it loses).
 const WARMEST: f64 = 2.0 / 24.0 * TAU;
 /// Where the planet's spin starts: the spawn (near body +y) has the sun 45 degrees up in the morning.
 const SPIN0: f64 = -0.375 * TAU;
@@ -176,9 +174,8 @@ impl Sky {
         let rot = DQuat::from_mat3(&glam::DMat3::from_cols(e1, e2, e1.cross(e2)));
         Pose { centre: around + e1 * radius, rot }
     }
-    /// A body that circles the sun and is not the home (0163-n-bodies, until real orbits): in the ecliptic at
-    /// `dist`, once a `year` (`period`), starting where the home starts, turning on the ecliptic's pole once a
-    /// sidereal `day` (seconds, a whole fraction of PERIOD; 0: never turning).
+    /// A body circling the sun, not the home (0163-n-bodies): in the ecliptic at `dist`, once a `year` (`period`),
+    /// starting where the home starts, turning once a sidereal `day` (seconds; 0: never turning).
     pub fn round_sun(&self, dist: f64, year: f64, day: f64, t: f64) -> Pose {
         let t = t.rem_euclid(self.repeat);
         let a = TAU * t / year;
@@ -211,16 +208,14 @@ impl Sky {
     }
 }
 
-/// The equilibrium tide a raiser of `raiser` kg at `dist` m raises on a body of `mass` kg and `radius` m, metres
-/// (ADR 0180; `prototypes/tide-force`): h = (M_k / M) (R / d)^3 R, the bulge under the raiser standing 1.5 h over
-/// the ring 90 degrees off it. The general term every body with a sea sums over its raisers under real gravity.
+/// The equilibrium tide a raiser of `raiser` kg at `dist` m raises on a body of `mass` kg, `radius` m, in m (ADR 0180;
+/// `prototypes/tide-force`): h = (M_k / M) (R / d)^3 R, the bulge standing 1.5 h over the ring 90 degrees off.
 pub fn tide_rise(raiser: f64, mass: f64, radius: f64, dist: f64) -> f64 {
     raiser / mass * (radius / dist).powi(3) * radius
 }
 
-/// The sea's tide at one moment (ADR 0067): Luna's and the sun's directions in the planet's body frame and the
-/// level that keeps the ocean's volume. `at` is a dozen multiplications, so the physics, the water and the
-/// shader (`vs_sea`, its port) all ask it per place.
+/// The sea's tide at one moment (ADR 0067): the Moon's and the sun's directions in the planet's frame and the level
+/// keeping the ocean's volume. `at` is a dozen multiplications, shared by physics, water and the shader (`vs_sea`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Tide {
     pub luna: DVec3,
@@ -249,9 +244,8 @@ impl Sky {
         let p = self.planet(t);
         p.rot.inverse() * (self.moon(t).centre - p.centre).normalize()
     }
-    /// The tide at world time t over an ocean whose area's second moment is `ocean` (the mean of d d^T over
-    /// the sea's directions d, trace 1; a third of the identity for a sea all around): its mean over the ocean is
-    /// then exactly 0, so the rise under Luna is water from the low ring, not water made.
+    /// The tide at world time t over an ocean whose second moment is `ocean` (mean of d d^T over the sea's directions,
+    /// trace 1): its mean over the ocean is exactly 0, so the rise under Luna is water from the low ring, not made.
     pub fn tide(&self, t: f64, ocean: &DMat3) -> Tide {
         let (luna, sun) = (self.moon_dir(t), self.sun_dir(t));
         let (h_luna, h_sun) = (self.tide_moon, self.tide_sun);
@@ -304,8 +298,7 @@ pub fn season_at(up: DVec3, t: f64, year: f64) -> (f64, f64) {
 /// The sines of the latitudes where a look's seasons begin (10 degrees) and are whole (35).
 const SEASON_FROM: f64 = 0.1736;
 const SEASON_FULL: f64 = 0.5736;
-/// A stagger of `days` (a block row's, `blocks::Def::stagger`) in the look table's unit: 1/1024 quarter turn of
-/// a `year`.
+/// A stagger of `days` (`blocks::Def::stagger`) in the look table's unit: 1/1024 of a quarter turn of a `year`.
 pub fn stagger_units(days: f32, year: f64) -> u32 {
     (days as f64 * DAY / (year / 4.0) * 1024.0).round() as u32
 }
@@ -315,12 +308,11 @@ pub fn stagger_units(days: f32, year: f64) -> u32 {
 const MIXED_M: f64 = 50.0;
 const SEA_RHO_C: f64 = 1025.0 * 3990.0;
 
-/// How long the season's temperature trails the sun at a place whose share of open water is `sea` (0 land to 1
-/// sea), seconds of a `year` (ADR 0248, the developer's "derived per place"): the phase of a column's answer to the
-/// year's sunlight, arg(B + sea i w C + (1 - sea) e sqrt(i w)) / w, with w the year's frequency, B the air model's
-/// outgoing heat a kelvin (`bake::air::Params::olr_b`), C the sea's mixed layer and e the rock's effusivity (its
-/// conduction into the ground, the year's skin), all on the world's heat (`interior::HEAT_PACE` on the flows,
-/// `LIGHT` under the stored heat). On the standard year: 12.7 days at sea, 1.3 inland.
+/// How long the season's temperature trails the sun at a place with open-water share `sea` (0 land to 1 sea), seconds
+/// of a `year` (ADR 0248): the phase of arg(B + sea i w C + (1 - sea) e sqrt(i w)) / w, with B the air's outgoing heat
+/// (`bake::air::Params::olr_b`), C the sea's mixed layer, e the rock's effusivity, all on the world's heat
+/// (`interior::HEAT_PACE` on the flows, `LIGHT` under the stored heat). On the standard year: 12.7 days at sea, 1.3
+/// inland.
 pub fn season_lag(sea: f64, year: f64) -> f64 {
     use crate::interior::{HEAT_PACE, LIGHT};
     let w = TAU / year;
@@ -398,13 +390,11 @@ pub const POINT_MAX: f64 = 8.0;
 pub const HAND_LO: f64 = 1.5;
 pub const HAND_HI: f64 = 4.0;
 
-/// A far body seen as a point of light (step 6a): how bright, 0 for none. `radius` and `dist` in metres, `sun`
-/// the home's distance from the sun over the body's (its light falls with the square of it), `phase` the cosine
-/// of the angle at the body between the sun and the eye (1 full, -1 new), `px` a pixel's width as an angle and
-/// `dark` how dark the sky is here (1 night, 0 day: the stars' own, shader_sky_fx.wgsl `stars`). The light it
-/// sends is the share of its disc that is lit, times its solid angle and its sunlight; seen as the stars are, the
-/// 0.4th power of that (a magnitude's step is a fixed ratio), `POINT_K` at `POINT_F0`. It hands over to the disc as
-/// the disc grows from `HAND_LO` to `HAND_HI` pixels across (`disc_share`), so no frame jumps.
+/// A far body seen as a point of light (step 6a): brightness, 0 for none; `radius`, `dist` in metres, `sun` the home's
+/// distance over the body's, `phase` the cosine of the angle at the body (1 full, -1 new), `px` a pixel's angle, `dark`
+/// (1 night, 0 day; shader_sky_fx.wgsl `stars`). Its light is the lit share of its disc times its solid angle and
+/// sunlight, to the 0.4th power as the stars are (`POINT_K` at `POINT_F0`); it hands over to the disc from `HAND_LO` to
+/// `HAND_HI` pixels (`disc_share`), so no frame jumps.
 pub fn point_light(radius: f64, dist: f64, sun: f64, phase: f64, px: f64, dark: f64) -> f64 {
     let lit = ((1.0 + phase.clamp(-1.0, 1.0)) * 0.5).max(0.0);
     let flux = (radius / dist).powi(2) * lit * sun * sun;
@@ -620,9 +610,8 @@ mod tests {
         assert!(total > 0, "no total eclipse in 10 years");
     }
 
-    /// Bug 2026-11-11_13-17-26 (ADR 0037): a blood moon, the moon in the planet's shadow, is an event: over
-    /// the sky's whole period (8 years) it comes about once a year (ADR 0041: Luna's tilt is 2 degrees), each
-    /// a few minutes long, as the Moon's are a few hours of a month.
+    /// Bug 2026-11-11_13-17-26 (ADR 0037): a blood moon, the moon in the planet's shadow, is an event: over the 8-year
+    /// period it comes about once a year (Luna's tilt is 2 degrees; ADR 0041), each a few minutes long.
     #[test]
     fn a_blood_moon_is_rare() {
         let s = sky();

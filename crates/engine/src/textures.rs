@@ -10,8 +10,7 @@
 use crate::blocks::{Registry, See};
 use std::path::Path;
 
-/// One 16 x 16 variant, rows from the top, RGBA. The bytes are the same numbers as `blocks.toml`'s colours
-/// (x 255).
+/// One 16 x 16 variant, rows from the top, RGBA: the same numbers as `blocks.toml`'s colours (x 255).
 pub type Pixels = [[u8; 4]; 256];
 
 /// The fine paintings' folder inside a textures folder: each file there is read in place of its namesake.

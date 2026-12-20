@@ -56,8 +56,7 @@ pub fn to_hex(c: [u8; 3]) -> String {
 }
 
 impl Palette {
-    /// Reads and checks a palette: every `rgb` is "#rrggbb", names are non-empty, lower case and unique, and no
-    /// colour is listed twice (a pixel names one colour).
+    /// Checks a palette: every `rgb` is "#rrggbb", names non-empty, lower case and unique, no colour listed twice.
     pub fn parse(text: &str) -> Result<Palette, String> {
         let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
         let mut p = Palette::default();
@@ -131,8 +130,7 @@ impl Palette {
         Some(self.colours[run[(at + steps).clamp(0, run.len() as i32 - 1) as usize]].rgb)
     }
 
-    /// The run of one ramp from colour `a` to colour `b` (either way round, both ends included). None: they
-    /// are not on one ramp.
+    /// The run of one ramp from colour `a` to `b`, both ends included. None: not on one ramp.
     pub fn between(&self, a: [u8; 3], b: [u8; 3]) -> Option<Vec<[u8; 3]>> {
         let (i, j) = (self.find(a)?, self.find(b)?);
         let r = self.colours[i].ramp.as_ref().filter(|r| self.colours[j].ramp.as_ref() == Some(*r))?;

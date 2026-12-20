@@ -26,12 +26,10 @@ pub const DAY: f64 = crate::sky::DAY;
 /// spread over a 4 km planet's 27,648 upper cells is some 3.6e5 a cell, a thousandth of what one can hold; a kilogram
 /// over one of its columns (128 m a side) is already an optical depth of 0.2.
 pub const KG_PER_DIRT: f64 = 1.0;
-/// The mass extinction coefficient of fine (about 1 um) silicate dust and soot, m^2 per kg: 3 m^2/g, the accumulation
-/// mode's (Seinfeld and Pandis, Atmospheric Chemistry and Physics, ch. 15; Toon et al. 1997's impact dust): a column's
-/// optical depth is its dust's kg/m^2 times this.
+/// Mass extinction coefficient of fine (about 1 um) silicate dust and soot: 3 m^2/g, accumulation mode (Seinfeld and
+/// Pandis ch. 15; Toon et al. 1997); a column's optical depth is its dust's kg/m^2 times this.
 pub const DUST_EXT: f64 = 3000.0;
-/// The most water or dirt a cell holds, units (`restore` refuses more: a step's sums of a column and its neighbours stay
-/// in a u32).
+/// Most water or dirt a cell holds, units (`restore` refuses more: sums of a column and neighbours must stay in a u32).
 pub const CELL_MAX: u32 = 1 << 28;
 
 /// Every constant of the model (air.md: tuning, later `data/air.toml`). Rates are per second.
@@ -64,16 +62,14 @@ pub struct Params {
     /// and above 150 m
     pub lapse: f32,
     pub lapse_up: f32,
-    /// each upper layer cools by radiation toward the column's radiative balance plus this per layer, K
-    /// (a fixed reference: relaxing toward the layer below instead ratchets the planet warmer through
-    /// the sinking air)
+    /// Each upper layer cools by radiation toward the column's radiative balance plus this per layer, K (a fixed
+    /// reference: relaxing toward the layer below ratchets the planet warmer through sinking air).
     pub stable: f32,
     pub relax_up: f32,
     /// mixing rate between layers when the lower one is warmer than the upper (convection)
     pub convect: f32,
-    /// wind bands, m/s: east-west amplitude and north-south amplitude per layer. The north-south ones
-    /// must balance over the column (sum of thickness times v near 0), or air piles up aloft and its
-    /// vapour rains out where the air should sink.
+    /// Wind bands, m/s: east-west and north-south amplitude per layer. North-south must balance over the column
+    /// (thickness times v sums near 0), or air piles aloft and vapour rains out where air should sink.
     pub band_u: [f32; LAYERS],
     pub band_v: [f32; LAYERS],
     /// the seasons (ADR 0060): the bands' latitudes move this share of the sun's declination toward it (the
@@ -113,16 +109,14 @@ pub struct Params {
     /// The pull, m/s2, and the spin, rad/s, the momentum step goes by. shortcut: Terra's (the grid runs on her alone).
     pub g: f32,
     pub spin: f32,
-    /// Roughness lengths of open water and of land, m (Charnock's sea at a few m/s; open country, the standard 0.03 of
-    /// a weather station's site), and the
-    /// turbulent viscosity that mixes momentum between layers, m2/s.
+    /// Roughness lengths of open water and land, m (Charnock's sea at a few m/s; open country, the standard 0.03), and
+    /// the turbulent viscosity mixing momentum between layers, m2/s.
     pub z0_sea: f32,
     pub z0_land: f32,
     pub k_mix: f32,
-    /// The turbulent viscosity that mixes momentum sideways between columns, m2/s (`momentum`): without it a column's
-    /// heat jitter drives wind no neighbour evens out, worse the finer the grid (the neighbours' difference as large as
-    /// the wind; the sea's mean 3.5, 6 and 12.5 m/s on grids of 24, 48 and 96 columns a face edge); at 50 the three
-    /// agree within a tenth. About Smagorinsky's for cells of a hundred metres.
+    /// Turbulent viscosity mixing momentum sideways between columns, m2/s (`momentum`): without it heat jitter drives
+    /// wind no neighbour evens out, worse on finer grids (sea means 3.5, 6, 12.5 m/s at 24, 48, 96 columns a face
+    /// edge); at 50 the three agree within a tenth.
     pub k_side: f32,
     /// The pressure push's share of the real one (ADR 0264): the world's equator and pole are 6 km apart, not Earth's
     /// 10,000 km, so their contrast pushes the air about a thousand times harder than Earth's; at the real push the
@@ -130,9 +124,8 @@ pub struct Params {
     /// so every size feels the same push (the developer, 2026-11-27); 0.0335 gives the 8 km planet's sea 4.9 m/s mean
     /// (p95 11), its poles colder than the bands left them. A declared rule of the world, as the heat's pace is.
     pub push_scale: f32,
-    /// A warming laid on the whole planet, K at rest (the `/heat` dev command; 0 is the sun's own): the ground takes
-    /// `olr_b` W/m^2 more a K, as a brighter sun or a thicker greenhouse would give, and the upper air's balance
-    /// rises with it.
+    /// Warming laid on the whole planet, K at rest (`/heat` dev command; 0 is the sun's own): the ground takes `olr_b`
+    /// W/m^2 more a K, as a brighter sun or thicker greenhouse would; the upper air's balance rises with it.
     pub heat: f32,
 }
 
@@ -229,10 +222,9 @@ struct Side {
 /// A column's vectors per layer, the x, y and z of all its layers each side by side.
 type V3 = [[f64; LAYERS]; 3];
 
-/// A run of columns `Air::step_forces` takes through its second sweep in one go, with its own working arrays: its edges
-/// (`own_edges`, those whose first column is its own, then `edges`, the others of its columns and of the ring of
-/// columns round it), and `near`, each column's `Side`s by the places of their edge and column in those arrays
-/// (column i's from `near_at[i]`; the ring's columns after its own).
+/// Run of columns `Air::step_forces` takes through its second sweep at once, with its own arrays: its edges
+/// (`own_edges`, then `edges` for the others and the ring's), and `near`, each column's `Side`s by their places (column
+/// i's from `near_at[i]`).
 struct Tile {
     columns: std::ops::Range<usize>,
     own_edges: std::ops::Range<usize>,
@@ -313,9 +305,8 @@ pub struct Air {
     /// mean land height, metres (0 over water), and the share of open water
     pub ground: Vec<f32>,
     pub water: Vec<f32>,
-    /// The share of each column under ice, sheet or sea ice (`set_ice`, the map's ice; 0 where none is told): it
-    /// reflects as snow and is held at its melting point, the sun's surplus going into melt (an ice sheet metres
-    /// thick outlasts any summer; bugs/2026-11-29_15-16-03).
+    /// Share of each column under ice, sheet or sea (`set_ice`, the map's ice; 0 where none): it reflects as snow and
+    /// is held at melting point, the sun's surplus going into melt (bugs/2026-11-29_15-16-03).
     pub ice: Vec<f32>,
     edges: Vec<Edge>,
     /// cell to its edges (CSR)
@@ -359,14 +350,12 @@ pub struct Air {
     /// The year its sun goes round in, seconds (`sky::Sky::year`): the bake's is its world's (`life::LifeParams::year`).
     pub year: f64,
     pub hold: Option<f64>,
-    /// Each column's `basis` and each edge's sideways-mixing weight (width over the distance between its columns'
-    /// middles), made once: the wind's step asked for them about 20 times a column a step (the bake's year was half
-    /// that; the same numbers, so the same bits)
+    /// Each column's `basis` and each edge's sideways-mixing weight (width over the distance between column middles),
+    /// made once: the wind's step asked for them about 20 times a column a step; same numbers, same bits.
     axes: Vec<(DVec3, DVec3)>,
     side: Vec<f64>,
-    /// Each column's surface drag coefficient, and the spin's turn through a step of `rot.0` seconds (cos, sin) a
-    /// column: made once as `axes` (four logs and a sine and cosine a column a step; the 8 km bake's year 81.9 -> 76.7 s,
-    /// one run each; the same numbers, so the same bits)
+    /// Each column's surface drag coefficient, and the spin's turn through `rot.0` seconds (cos, sin), made once as
+    /// `axes` (the 8 km bake's year 81.9 -> 76.7 s; same numbers, same bits).
     drag: Vec<f64>,
     rot: (f32, Vec<(f64, f64)>),
     /// The fused step's buffers, kept between steps (`step_forces`): no state, sized on first use.
@@ -484,10 +473,9 @@ fn sats<const N: usize>(p: &Params, t: [f32; N]) -> [f32; N] {
     exps(x).map(|e| p.sat0 * e)
 }
 
-/// `f32::exp` of `N` numbers of at most some 80 either way, side by side and to the bit of the Windows C library's, which is this very rule
-/// (2^(j/64) from a table times a cubic, in f64; `the_exps_side_by_side_are_the_librarys` tries every f32): the five a
-/// column a step were most of the rain's sweep. Elsewhere the library's own: glibc rounds a few otherwise, and a map
-/// keeps its hash where it was baked.
+/// `f32::exp` of `N` numbers up to about 80 either way, to the bit of the Windows C library's (2^(j/64) from a table
+/// times a cubic, in f64; `the_exps_side_by_side_are_the_librarys` tries every f32): most of the rain's sweep.
+/// Elsewhere the library's own, as glibc rounds a few otherwise and a map keeps its hash.
 #[cfg(not(windows))]
 #[inline(always)]
 fn exps<const N: usize>(x: [f32; N]) -> [f32; N] {
@@ -809,12 +797,10 @@ impl Air {
         sky.sun_dir(self.hold.unwrap_or(self.t - self.p.season_lag)).z as f32
     }
 
-    /// The air's pressure at column c's mean ground, Pa (liquids.md "Gases", step 6; ADR 0245): the body's own air
-    /// (`gases`, pull `g`) thinned by its scale height H = R T / (M g), T the surface air's (an isothermal column; the
-    /// layers' own would differ by under 3 % over a 1500 m column), over the ground (`phases::pressure`), and the
-    /// tide's equilibrium rise there on top: the air's isobars follow the equipotentials as the sea does, so
-    /// dp = p rise / H. `tide` is the whole sphere's (`Sky::tide` with a third of the identity), body frame. Nothing
-    /// reads it yet (a machine, a balloon, a boiling point will); Terra's half-millimetre tide is about 0.01 Pa.
+    /// Air pressure at column c's mean ground, Pa (liquids.md "Gases" step 6; ADR 0245): the body's air (`gases`, pull
+    /// `g`) thinned by scale height H = R T / (M g) at the surface air's T (isothermal; layers differ by under 3 % over
+    /// 1500 m), over the ground (`phases::pressure`), plus the tide's equilibrium rise dp = p rise / H. `tide` is
+    /// `Sky::tide`, body frame. Nothing reads it yet; Terra's half-millimetre tide is about 0.01 Pa.
     pub fn pressure(&self, c: usize, gases: &crate::bodies::Gases, g: f64, tide: &crate::sky::Tide) -> f64 {
         let t = self.surface_t(c) as f64;
         let p = crate::liquid::phases::pressure(gases, self.ground[c] as f64, t, g);
@@ -956,11 +942,10 @@ impl Air {
         self.t += dt as f64;
     }
 
-    /// `step` with the forces' wind, its passes fused: two sweeps of the pool a step in place of twelve (the hand-offs
-    /// cost as much as the work on the 4 km bake's grid). The first is each column's wind, from its neighbours' heat
-    /// and wind; the second all the rest of the step, a tile of columns at a time (`Tile`), each working out for
-    /// itself the edges and the neighbours' caps it reads. Each value is the same operations on the same inputs as
-    /// `step_by_passes`'s, the four layers side by side, so the same bits.
+    /// `step` with the forces' wind, passes fused: two pool sweeps a step instead of twelve (hand-offs cost as much as
+    /// the work on the 4 km bake's grid). First sweep: each column's wind from neighbours' heat and wind; second: the
+    /// rest, a tile of columns at a time (`Tile`), each working out its edges and caps. Same operations, same inputs as
+    /// `step_by_passes`, so the same bits.
     fn step_forces(&mut self, dt: f32) {
         let (n, sun, sd) = (self.n, self.sun_now(), self.season());
         // the next step's sun, for its sweep run ahead on each column here, where it follows with nothing between
@@ -1095,10 +1080,9 @@ impl Air {
             .collect()
     }
 
-    /// `step_forces`' second sweep of a tile: its edges' wind and the share of its donor each moves, its columns' and
-    /// their neighbours' caps on what they give, then column by column the carry, the lift, the rain and the land, the
-    /// year's sums, and the next step's sun (`next`: the sun, its season, the step, the days by latitude). The water
-    /// the sea gains.
+    /// `step_forces`' second sweep of a tile: edges' wind and each donor's share, caps on what columns and neighbours
+    /// give, then column by column the carry, lift, rain and land, the year's sums, and the next step's sun (`next`).
+    /// The water the sea gains.
     fn step_tile(&self, mut p: Part, v3: &[V3], dusty: bool, dt: f32, next: Next) -> i64 {
         let t = &mut *p.tile;
         for (i, e) in t.own_edges.clone().chain(t.edges.iter().map(|&e| e as usize)).enumerate() {
@@ -1338,10 +1322,9 @@ impl Air {
         ((theta * stay + heat_in) / (stay + vin), held, vin - vout)
     }
 
-    /// `column_wind` of the four columns from c on (past the grid's last, that one again), from the columns' vectors
-    /// `v3`: the new wind into `out`, east and north a layer, and as vectors (`Scratch::v3`). The pushes over a column's
-    /// sides a column at a time, its layers side by side; the rest, one long chain, a layer at a time over the columns.
-    /// Each value by the reference's operations in their order.
+    /// `column_wind` of the four columns from c on (past the grid's last, that one again), from `v3`: new wind into
+    /// `out`, east and north a layer, and as vectors (`Scratch::v3`). Pushes over sides a column at a time, layers side
+    /// by side; the rest a long chain, a layer at a time. Each value by the reference's operations in order.
     #[inline(always)]
     fn four_winds(&self, c: usize, over: &[[f32; LAYERS]], v3: &[V3], gk: f64, dt: f32, out: &mut [f32], new: &mut [V3]) {
         let (p, d) = (&self.p, D4::all);
@@ -1504,9 +1487,8 @@ impl Air {
         (cover, ice * p.alb_snow + (1.0 - ice) * open)
     }
 
-    /// Ground potential temperature `tg` of column c with its ice held at its melting point: the ice's share of the
-    /// column no warmer than the potential temperature of 0 C at its height (the surplus melts ice, as a sheet's
-    /// surface stays at 0 C all summer).
+    /// Ground potential temperature `tg` of column c with its ice held at melting point: the ice's share no warmer than
+    /// 0 C's potential temperature at its height (surplus melts ice, as a sheet's surface stays at 0 C all summer).
     fn on_ice(&self, c: usize, tg: f32) -> f32 {
         let ice = self.ice[c];
         if ice <= 0.0 {
@@ -1522,15 +1504,11 @@ impl Air {
         self.ice = ice.into_iter().map(|x| x.clamp(0.0, 1.0)).collect();
     }
 
-    /// Jumps the clock `span` seconds on without the full steps (a time warp faster than the steps keep up with),
-    /// the heat following the sun over it: each column's heat runs on by its own passes (the sun at its day's mean,
-    /// the hours of a long jump averaging out; the ground with its surface air, the upper layers toward their
-    /// balance, the convection between them) twice, once with the sun going on through the jump and once with it
-    /// held where the jump began, and the column takes the difference: what the season changed, the rest of its
-    /// heat (the rain's, the carry's) as the steps left it. In substeps of `SKIP_DT` over the last `SKIP_MEMORY`
-    /// seconds (the heat forgets what came before; the clock jumps over it). The wind and the water are left: the
-    /// steps after the jump bring them on. `heat`: the heat laid on (`Params::heat`) from now, the held run keeping the
-    /// one the grid had, so a heat changed is followed over the jump too (the review: it cancelled).
+    /// Jumps the clock `span` seconds without full steps (a time warp faster than the steps keep up with), heat
+    /// following the sun: each column's heat runs on by its passes twice, once with the sun going on and once held
+    /// where the jump began, and takes the difference (what the season changed); its other heat stays as the steps left
+    /// it. Substeps of `SKIP_DT` over the last `SKIP_MEMORY` seconds. Wind and water wait for the steps after. `heat`:
+    /// heat laid from now (`Params::heat`), followed over the jump too (review: it cancelled).
     pub fn skip(&mut self, span: f64, heat: f32) {
         if span <= 0.0 {
             return;
@@ -2026,10 +2004,9 @@ pub struct Means {
 }
 
 impl Air {
-    /// The bake's climate (W3, `prototypes/air` README "The live grid's tick"): the last `spin` days of the
-    /// year before from the first guess (so the soil and snow come into the counted year from their season),
-    /// then one year of `dt` steps from world time 0, whose means it returns. It ends at the year's turn, so
-    /// its state is the live grid's at world time 0.
+    /// The bake's climate (W3, `prototypes/air` README): the last `spin` days of the year before from the first guess
+    /// (soil and snow enter in season), then one year of `dt` steps from world time 0, returning its means. It ends at
+    /// the year's turn, so its state is the live grid's at time 0.
     pub fn year(&mut self, dt: f32, spin: usize) -> Means {
         let per_day = (DAY / dt as f64).round() as usize;
         let days = (self.year / DAY).round() as usize;
@@ -2118,10 +2095,9 @@ pub const SKIP_MEMORY: f64 = 12_000.0;
 /// numbers, so the result is the same to the bit on any number of threads.
 pub const ONE_THREAD_BELOW: usize = 2048;
 
-/// The least columns (or edges) a pool's thread takes of a sweep at a time: left to itself the pool splits a sweep
-/// down to single columns as its threads steal, and handing those out cost a tenth of the 4 km bake's year (3,456
-/// columns: 413 -> 366 us a step with 16 to 96; 13,824: 1,350 -> 1,286; 288 was slower than none). Each column's
-/// values are its own, so the same bits.
+/// Least columns (or edges) a pool thread takes of a sweep at a time: left alone the pool splits sweeps to single
+/// columns, and handing those out cost a tenth of the 4 km bake's year (3,456 columns: 413 -> 366 us a step with 16 to
+/// 96; 13,824: 1,350 -> 1,286; 288 was slower than none). Same bits.
 const SPLIT: usize = 48;
 /// The tiles of a step's second sweep a thread of the pool (`Air::tiles`): more share the work out better, and work out more of the
 /// edges between them twice.
@@ -2166,8 +2142,7 @@ fn balance_of(p: &Params, s: f32, water: f32, ice: f32) -> f32 {
     0.6 * eq + 0.4 * 10.0
 }
 
-/// The day's mean sunlight at the top of the air at the latitude whose sine and cosine are given, the sun's declination's
-/// sine `sd`, W/m^2.
+/// Day's mean sunlight at the air's top at the latitude given by sine and cosine, with declination's sine `sd`, W/m^2.
 fn day_sun(p: &Params, (sl, cl): (f32, f32), sd: f32) -> f32 {
     let cd = (1.0 - sd * sd).max(0.0).sqrt();
     // the sun's hour angle at sunset: 0 in polar night, PI in polar day
@@ -2699,10 +2674,9 @@ mod tests {
         assert!(mean_east(35.0, 55.0) > 1.0, "westerlies {}", mean_east(35.0, 55.0));
     }
 
-    /// An ice sheet keeps its air within a few K of melting in the polar summer, as at a real sheet's margin in July
-    /// (bugs/2026-11-29_15-16-03: 17.7 C over the ice at 80 N in late spring): it reflects as snow and the sun's
-    /// surplus melts it rather than warming it. The same land bare reaches the twenties under the midnight sun.
-    /// (5.6 C here: on a planet of 1 km the cap is a few columns wide among warm ones.)
+    /// An ice sheet keeps its air within a few K of melting in polar summer (bugs/2026-11-29_15-16-03: 17.7 C over ice
+    /// at 80 N in late spring): it reflects as snow and the sun's surplus melts it. Bare land reaches the twenties (5.6
+    /// C here: on a 1 km planet the cap is a few columns wide).
     #[test]
     fn an_ice_sheet_keeps_the_polar_summer_near_melting() {
         let summer = |iced: bool| {
@@ -2802,9 +2776,8 @@ mod tests {
         println!("a column 10 K warm: {:.0} Pa", p[warm]);
     }
 
-    /// Air of one heat over hills, the heat the pressure is reckoned from (T0), is pushed nowhere: a column's surface
-    /// layer is thinner over high ground, and its heat over a reference that is not the air's own would push it
-    /// along the slope (ADR 0264).
+    /// Air of one heat over hills is pushed nowhere: the heat the pressure is reckoned from (T0) is the air's own, else
+    /// a thinner surface layer over high ground would be pushed along the slope (ADR 0264).
     #[test]
     fn air_at_the_reference_heat_rests_over_hills() {
         let (g, w) = test_world(48, 3900.0);
@@ -2867,9 +2840,8 @@ mod tests {
         assert!(a.state() == b.state(), "the restored grid's wind went its own way");
     }
 
-    /// The wind by its forces (ADR 0264) blows over the sea as Earth's does, a few metres a second with storms
-    /// (the bands gave 2 m/s, the sea's waves 5 to 25 cm), and the land's roughness slows it. From rest it takes about
-    /// ten days to stir up; the bake runs a year.
+    /// Wind from its forces (ADR 0264) blows over the sea as Earth's does: a few m/s with storms (bands gave 2 m/s,
+    /// waves 5 to 25 cm), slowed by land roughness. From rest it takes about ten days to stir up; the bake runs a year.
     #[test]
     fn the_wind_by_its_forces_blows_over_the_sea_as_earths() {
         // on the 8 km planet's radius, new worlds' (ADR 0265; a smaller one's air blows weaker)

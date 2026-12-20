@@ -10,9 +10,8 @@ pub const WIDTH: usize = 16;
 /// The slots a text takes: eight bytes a slot.
 pub const SLOTS: usize = LINES * WIDTH / 8;
 
-/// What a player typed as the sign's lines: split at `|`, only printable ASCII kept (no control characters, nothing
-/// that is not on every keyboard and in the game's font), each line cut at `WIDTH`, lines past the fourth dropped,
-/// spaces at a line's end too.
+/// A sign's lines from what a player typed: split at `|`, printable ASCII only (no control characters), each cut at
+/// `WIDTH`, lines past the fourth dropped, trailing spaces removed.
 pub fn lines(text: &str) -> [String; LINES] {
     let mut out: [String; LINES] = Default::default();
     for (k, line) in text.split('|').take(LINES).enumerate() {

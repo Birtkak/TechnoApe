@@ -428,10 +428,9 @@ mod tests {
         }
     }
 
-    /// The gravity train ([draft]): a gravity rail laid along a straight tunnel between two points of the ground (a chord through the
-    /// rock, stepped to the grid's layers), a cart let go at one end falls by the true pull and coasts up to near the other end, in
-    /// about the time a bead takes on the straight chord in the same field (and near pi sqrt(R / g), a uniform ball's); plain rail
-    /// along the same tunnel brakes it to a stop on the way.
+    /// The gravity train ([draft]): a gravity rail along a straight tunnel between two ground points (a chord, stepped
+    /// to the layers): a cart let go falls by the true pull and coasts near the other end, in about a bead's time on
+    /// that chord (near pi sqrt(R / g)); plain rail brakes it to a stop.
     #[test]
     fn a_cart_falls_through_a_chord_to_the_far_end() {
         let mut w = World::new(768, 32, 5);
