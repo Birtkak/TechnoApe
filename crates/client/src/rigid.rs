@@ -150,9 +150,8 @@ const TOOL_LIES_M: f32 = 0.8;
 /// The most a small one is enlarged to lie so, and a dropped block's cube to its box.
 const LARGER: f32 = 1.5;
 
-/// The loose stacks near `me` as drawn (ADR 0341): a block's as a cube of its look turned with its body, an item's as
-/// its model (`footprint`: its lying footprint's half width, as a pile's) lying on its box's floor with the box's
-/// turn, `LIES_M` wide.
+/// Loose stacks near `me` as drawn (ADR 0341): a block as a cube of its look turned with its body; an item as its model
+/// (`footprint`'s half width, as a pile's) on its box's floor with the box's turn, `LIES_M` wide.
 pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, footprint: &dyn Fn(&str, bool, bool) -> Option<f32>) -> (Vec<crate::piles::Lying>, Vec<FxGpu>) {
     let (mut models, mut cubes) = (Vec::new(), Vec::new());
     for s in seen.values() {

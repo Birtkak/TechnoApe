@@ -28,9 +28,8 @@ fn cycle_world() -> (World, Weather, Col) {
 }
 
 /// Only a column the river or lake fills is one of its stores (bugs/2026-11-29_15-12-19): a dry column in a river's map
-/// cell, dug open beside the sea, belonged to the river's store, so the store's water over its rest and its runoff were
-/// poured into that one hole (`Liquids::own`, `pour_inlets`): a heap of water standing up beside the sea for a while on
-/// a world whose rivers had run a long time. The river's own column still is its store's.
+/// cell, dug open beside the sea, is not the river's store, so the water is not poured into that hole (`Liquids::own`,
+/// `pour_inlets`).
 #[test]
 fn a_dry_column_in_a_rivers_cell_is_no_store_of_it() {
     let (w, _, c) = cycle_world();
@@ -211,8 +210,7 @@ fn a_drained_lake_refills() {
 }
 
 /// The landing's `own` asks each column's coarse store with the generation `Liquids` keeps (`gen_at`), not generation
-/// anew (150 ms a landing at 50,000 stored columns): the same stores and inlets as asking generation (`own_ref`), as the
-/// tide moves.
+/// anew (150 ms a landing at 50,000 stored columns): the same stores and inlets as `own_ref`, as the tide moves.
 #[test]
 fn the_kept_generation_owns_the_same_stores() {
     let (mut w, _, c) = cycle_world();

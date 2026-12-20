@@ -24,8 +24,7 @@ impl Recovery {
         Recovery { dir: root.into().join(DIR).join(page), every, last: None, kept: 1 }
     }
 
-    /// What a session that did not close cleanly left: (name, bytes) by name. A set half written (its
-    /// temporary folder) does not count.
+    /// What an unclean session left: (name, bytes) by name; a half-written set (its temporary folder) does not count.
     pub fn left(&self) -> Vec<(String, Vec<u8>)> {
         let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten().filter(|e| e.file_type().is_ok_and(|t| t.is_file()));
         let mut v: Vec<(String, Vec<u8>)> = files.filter_map(|e| Some((e.file_name().into_string().ok()?, std::fs::read(e.path()).ok()?))).collect();
@@ -33,9 +32,8 @@ impl Recovery {
         v
     }
 
-    /// At most every `every`: `files()` written as the set when it changed since the last write; no files
-    /// clears it. True when the disk was touched.
-    /// Not to be called while [`left`](Self::left) is still being offered: an empty set would clear it.
+    /// At most every `every`: `files()` written as the set when changed since the last write; no files clears it. True
+    /// when the disk was touched. Not to call while [`left`](Self::left) is offered: an empty set would clear it.
     pub fn keep(&mut self, now: Instant, files: impl FnOnce() -> Vec<(String, Vec<u8>)>) -> bool {
         if self.last.is_some_and(|t| now.duration_since(t) < self.every) {
             return false;

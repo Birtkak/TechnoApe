@@ -53,8 +53,7 @@ fn an_autosave_writes_again_only_the_regions_whose_edits_changed() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A region save read and written whole (F9's `world.sav`, the review) is one file that loads alone, away from its
-/// regions folder.
+/// A whole-region save (F9's `world.sav`) is one file that loads alone, away from its regions folder.
 #[test]
 fn a_region_save_kept_as_one_file_loads_without_its_regions() {
     let (mut s, _links) = server_with(0);
@@ -70,8 +69,7 @@ fn a_region_save_kept_as_one_file_loads_without_its_regions() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A single-file save (every save before ADR 0466) loads, and its next save is a region save that loads to the same
-/// world, to the bit.
+/// Pre-ADR 0466 single-file saves load; their next save is a region save, the same world to the bit.
 #[test]
 fn an_old_single_file_save_is_written_again_as_regions() {
     let dir = temp_dir("convert");
@@ -93,9 +91,8 @@ fn an_old_single_file_save_is_written_again_as_regions() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// The autosave's cost with 200,000 edits, on the tick thread (the snapshot) and on the writer thread (the files): the
-/// single file every save, against a region save's first (every region) and next (one region changed).
-/// `cargo test -p server --release -- --ignored --nocapture an_autosave_of_many_edits_costs`
+/// Autosave cost, 200,000 edits: single file vs region save, on tick and writer. `cargo test -p server --release --
+/// --ignored --nocapture an_autosave_of_many_edits_costs`
 #[test]
 #[ignore]
 fn an_autosave_of_many_edits_costs() {

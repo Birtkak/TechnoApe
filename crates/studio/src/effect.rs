@@ -34,8 +34,7 @@ const fn fd(group: &'static str, key: &'static str, form: Form, label: &'static 
 
 pub const GROUPS: [&str; 5] = ["Start", "Motion", "Life", "Look", "Light"];
 
-/// Every number of a row the inspector shows, by group, with sensible ranges (the game's own checks still
-/// apply on top).
+/// Every number of a row the inspector shows, by group, with sensible ranges (the game's own checks still apply).
 pub const FIELDS: &[Field] = &[
     fd("Start", "count", Form::One, "burst", "", 0.0, 128.0, "particles at once when it starts"),
     fd("Start", "rate", Form::One, "rate", "/s", 0.0, 200.0, "particles a second for as long as it plays"),
@@ -185,10 +184,9 @@ pub fn set_map(k: &mut Keys, map: Option<&str>) {
     k.set("noise", Some(format!("{{ strength = {}, scale = {}, speed = {}{map} }}", num(strength), num(scale), num(speed))));
 }
 
-/// A choice set; `start` brings its own numbers and drops the others' (the game takes each only with its start).
-/// `look` set, and whatever the game takes with it only: `model` or `texture` names a file (the one it named,
-/// else `name`), a gradient and glow only on squares and textures, a face not on debris or a block, a square a
-/// colour (white) when it has no gradient.
+/// A choice set; `start` brings its own numbers and drops others'. `look` set, and what the game takes with it only:
+/// `model` or `texture` names a file (else `name`); gradient and glow only on squares and textures; no face on debris
+/// or a block; a square white without gradient.
 pub fn choose_look(k: &mut Keys, word: &str, name: Option<&str>) {
     k.set("look", Some(format!("\"{word}\"")));
     for key in ["model", "texture"] {

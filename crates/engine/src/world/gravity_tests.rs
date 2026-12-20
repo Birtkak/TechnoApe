@@ -62,9 +62,8 @@ fn moons_are_locked_to_their_own_parent() {
 }
 
 /// The tide follows from the masses and distances (`sky::tide_rise`): Luna's and the sun's rise on Terra are their
-/// masses over hers by the cube of her radius over their distance, millimetres; every other raiser's is under a
-/// micrometre, so the sea sums those two. In every world (ADR 0236 stage 2): before real gravity from that sky's
-/// masses too, the hand-set metre gone.
+/// masses over hers by the cube of her radius over their distance, millimetres; the sea sums those two (ADR 0236 stage
+/// 2).
 #[test]
 fn tides_follow_from_the_masses() {
     let w = real();

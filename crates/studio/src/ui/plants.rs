@@ -89,9 +89,8 @@ pub fn save(file: &Path, dir: &Path, name: &str, row: &str, paints: &[(String, &
     Ok(())
 }
 
-/// A painting drawn a pixel a square in `rect` (empty pixels a checkerboard, `outline` rectangles x, y, w, h
-/// in yellow); while a button is held on a pixel: that pixel and whether it is the left button. A stroke is the
-/// frames this returns Some in a row.
+/// A painting drawn a pixel a square in `rect` (empty pixels a checkerboard, `outline` rectangles x, y, w, h in
+/// yellow); while a button is held: that pixel and which button. A stroke is the frames returning Some in a row.
 pub(super) fn paint_canvas(ui: &mut Ui, rect: Rect, img: &Img, id: &str, outline: &[[u32; 4]], help: &str) -> Option<(usize, usize, bool)> {
     if img.w == 0 || img.h == 0 {
         return None;
@@ -165,8 +164,7 @@ pub struct Plants {
     refused: Vec<String>,
 }
 
-/// A painting's small picture for the files column: fitted into 16 x 16 on the column's dark, standing on its
-/// bottom edge.
+/// A painting's small picture for the files column: fitted into 16 x 16 on the column's dark, on its bottom edge.
 fn thumb(img: &Img) -> Img {
     let k = (img.w.max(img.h) as f32 / 16.0).max(1.0);
     let mut t = Img { w: 16, h: 16, px: vec![[26, 28, 32]; 256] };

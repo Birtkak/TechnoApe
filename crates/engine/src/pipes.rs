@@ -105,10 +105,9 @@ pub const FACES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, I
 /// ([draft], the cooling loop), and the welded pressure tank.
 static KINDS: LazyLock<[u16; 6]> = LazyLock::new(|| [BLOCKS.id("copper pipe"), BLOCKS.id("lagged pipe"), BLOCKS.id("pressure tank"), BLOCKS.id("clear copper pipe"), BLOCKS.id("radiator"), BLOCKS.id("welded pressure tank")]);
 
-/// The hottest liquid a cell of the pipes takes, C ([draft], any liquid in the pipes): a copper pipe's, where copper has lost
-/// about half its strength (well under its 1085 C melt, over the 201 C of steam at a pipe's 16 bar), and a steel tank's, where
-/// carbon steel starts to creep. A liquid hotter than its line's coolest cell takes is refused (lava, every molten metal by
-/// copper). shortcut: no cold limit; carbon steel turns brittle under about -30 C, when a cryogenic tank comes.
+/// Hottest liquid a pipe cell takes, C ([draft]): copper's, where it has lost half its strength (under its 1085 C melt,
+/// over steam's 201 C at 16 bar); steel's where it creeps. Hotter than the coolest cell of its line is refused.
+/// shortcut: no cold limit; brittle near -30 C.
 pub const HOT_COPPER: i64 = 250;
 pub const HOT_STEEL: i64 = 450;
 
@@ -315,9 +314,8 @@ impl Pipes {
         (0..self.cells.len()).filter(|&j| self.comp[j] == self.comp[k]).map(|j| self.water[j]).sum()
     }
 
-    /// Up to `units` of liquid `kind` at `temp` C poured into the network of the cell at `b` (a bucket's, a tap's), each of its
-    /// cells in turn filled to its head at `top` (as `room`), so none stands higher than it is poured: the units it took, 0 where
-    /// it holds another liquid.
+    /// Up to `units` of liquid `kind` at `temp` C poured into the network at `b` (bucket, tap), cells filled in turn to
+    /// head `top` (`room`); the units taken, 0 where another liquid is held.
     pub fn put(&mut self, b: Block, units: i64, kind: u8, temp: i64, top: i64) -> i64 {
         if !self.takes(b, kind) {
             return 0;
@@ -647,9 +645,8 @@ impl Pipes {
         (self.water[k] > 0).then(|| self.heat[k].div_euclid(self.water[k]))
     }
 
-    /// A second of the water's own stirring ([draft], the cooling loop), on the networks of the `seeds` cells: each pair of joined cells holding water moves `1/MIX` of
-    /// the heat that would bring them to one temperature, warm water rising and cold sinking in a loop with no pump (a thermosiphon).
-    /// The heat is kept: what one gives the other takes.
+    /// A second of water's own stirring ([draft], cooling loop) on `seeds`' networks: each joined pair with water moves
+    /// `1/MIX` of the heat that would level them; warm rises, cold sinks, no pump. Heat is kept.
     pub fn mix(&mut self, seeds: &[Block]) {
         // (only the networks a seed is on: a boiler's line apart from any cooling keeps its own heat where it is)
         let on = self.on(seeds);
@@ -766,8 +763,7 @@ mod tests {
         assert!(p.flow(at(1), 1.0)[1] > 0.0);
     }
 
-    /// A clear pipe is a pipe, a cell of the network and the same bore as the copper one: the wrench only changes
-    /// what is seen.
+    /// A clear pipe is a pipe, a network cell, with the copper one's bore: the wrench only changes what is seen.
     #[test]
     fn a_clear_pipe_is_the_same_pipe_cell() {
         let clear = BLOCKS.id("clear copper pipe");
@@ -1203,9 +1199,8 @@ mod tests {
         assert_eq!(p.temp(b), Some(COLD));
     }
 
-    /// ADR 0445: a closed line fed at its first cell as a boiler with no valve feeds it (91 units a second, up to 20 bar) passes
-    /// its bursting pressure; with a valve on that cell, letting out what is over 13 bar each second before the look, it never
-    /// does, and what is in the pipes and what was let out is every unit fed. Fed only to 10 bar, the valve lets nothing out.
+    /// ADR 0445: a closed line fed like a boiler (91 units a second, up to 20 bar) passes its burst pressure; with a
+    /// valve letting out what is over 13 bar each second, it never does. Fed only to 10 bar, the valve vents nothing.
     #[test]
     fn a_valve_keeps_a_line_under_its_burst() {
         let line: Vec<Block> = (0..10).map(|x| at(x, 0, 3)).collect();

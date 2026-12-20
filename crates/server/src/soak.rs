@@ -312,9 +312,8 @@ pub fn run(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Option<&
     run_warp(seed, which, ticks, planet_n, record, 1)
 }
 
-/// `run` with the clock `warp` times faster (/timewarp): the tide (ADR 0067) runs through many cycles in a short
-/// soak. The first bot of `which` asks for it in chat as it joins, so the recording carries it and a replay, or a
-/// repro with `only=` any subset, warps the same.
+/// `run` with the clock `warp` times faster (/timewarp): the tide (ADR 0067) runs many cycles in a short soak. The
+/// first bot of `which` asks for it in chat as it joins, so a recording or `only=` repro warps the same.
 pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Option<&Path>, warp: u64) -> Result<(u64, WaterStats), Fail> {
     let mut ws = WaterStats::default();
     let (tx, rx) = channel();
@@ -480,9 +479,8 @@ mod tests {
         assert_eq!(r.server.hash(), end.0, "the replay ends in the soak's state");
     }
 
-    /// A soak under time warp (`warp=`): the clock runs that many times as far, the invariants hold, and the
-    /// warp is in the recording, so its replay ends in the soak's state with no argument of its own; also when
-    /// the run is a subset of bots without bot 0 (a repro's `only=`).
+    /// A soak under time warp (`warp=`): the clock runs that many times as fast, invariants hold, and the warp is in
+    /// the recording, so its replay ends in the soak's state; also for a subset without bot 0 (`only=`).
     #[test]
     fn a_warped_soak_runs_the_clock_faster_and_its_replay_follows() {
         let path = |w| std::env::temp_dir().join(format!("technoape-warp-test-{w}-{}.rec", std::process::id()));

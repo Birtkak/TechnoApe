@@ -101,9 +101,8 @@ impl Server {
         }
         // a solid block never goes where it would trap a player (a spectator is in no cell: it passes through)
         let (world, clients) = (&self.world, &self.clients);
-        // a block that turns goes down as the client drew it: this player's steps may lie seconds behind what it sees
-        // (bugs/2026-12-06_15-04-53: a shaft turned back a moment after it was placed); else by its look here. The
-        // item is still `m`
+        // A block that turns goes down as the client drew it (its steps may lie seconds behind;
+        // bugs/2026-12-06_15-04-53); else by its look here. The item is still `m`.
         let put = match put.filter(|&p| edit::turns_into(m, p)) {
             _ if turned.is_some() => turned.unwrap(),
             _ if m == AIR || shape.min != shape.max => m,
@@ -213,8 +212,7 @@ impl Server {
         } else {
             Vec::new()
         };
-        // a half of a two-block thing dug takes the other with it, which drops nothing (the dug half dropped the
-        // door); a placed one gets its top half (ADR 0215)
+        // A two-block thing's dug half takes the other, dropping nothing; placed ones get their top half (ADR 0215).
         let halves: Vec<(Block, u16)> = if m == AIR { cells.iter().filter_map(|&(b, old)| edit::partner(&self.world, b, old)).map(|p| (p, AIR)).collect() } else { tops };
         for &(b, old) in cells.iter().chain(&loose) {
             let (m, was) = (leave(old), self.world.block(b));
@@ -355,10 +353,9 @@ impl Server {
         }
     }
 
-    /// Client i strikes the prospecting tool in hand on block `at` (ADR 0138): alive,
-    /// within reach, hard rock there (`items::hard_rock`: rock, ore, the altered rocks), at most one every
-    /// `items::PROSPECT_WAIT_S`. It costs the tool a use (its last leaves nothing) and only that player is
-    /// answered, with what `ore::prospect` hears within the tool's `range`.
+    /// Client i strikes the prospecting tool in hand on block `at` (ADR 0138): alive, within reach, hard rock there
+    /// (`items::hard_rock`), at most one per `items::PROSPECT_WAIT_S`. Costs a use; only that player is answered, with
+    /// what `ore::prospect` hears within `range`.
     fn prospect(&mut self, i: usize, at: Block, range: f64) {
         let wait = (items::PROSPECT_WAIT_S * TICK_HZ).round() as u64;
         let feet = self.clients[i].phys.pos;
@@ -384,9 +381,8 @@ impl Server {
         c.link.send(ToClient::Prospect(heard, way, far));
     }
 
-    /// Client i taps the rubber log `at` with the knife in hand: alive, within reach, at most once every
-    /// `items::TAP_WAIT_S` (the prospecting strike's clock: one strike answered at a time). A latex goes into the pack,
-    /// or at the feet when it is full; the knife wears a use; the tree stays.
+    /// Client i taps the rubber log `at` with the knife in hand: alive, within reach, at most once per
+    /// `items::TAP_WAIT_S`. Latex goes into the pack, or at the feet when full; the knife wears a use; the tree stays.
     fn tap(&mut self, i: usize, at: Block) {
         let wait = (items::TAP_WAIT_S * TICK_HZ).round() as u64;
         let feet = self.clients[i].phys.pos;
@@ -416,9 +412,8 @@ impl Server {
         }
     }
 
-    /// Client i takes its crafting grid's output up to `n` times (`ToServer::Craft`, ADR 0140):
-    /// alive, in either mode, the cells holding the recipe named `recipe` (the 3 x 3 only at a workbench); as many
-    /// as the cells hold and the slots have room for (`recipes::make`), the ledger moving with them.
+    /// Client i takes its grid's output up to `n` times (`ToServer::Craft`, ADR 0140): alive, the cells holding recipe
+    /// `recipe` (the 3 x 3 only at a workbench); as many as cells hold and slots fit (`recipes::make`).
     pub(super) fn craft(&mut self, i: usize, recipe: &str, n: u16) {
         let three = self.at_bench(i);
         let c = &mut self.clients[i];
@@ -617,8 +612,7 @@ impl Server {
         let window = BLOCKS.get(self.world.block(at)).and_then(|d| d.window.as_deref());
         let furnace = self.reaches_furnace(at, self.clients[i].phys.pos);
         let leaves = BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name.ends_with(" leaves"));
-        // a bed claimed only in sight: nothing solid on the straight line from the eye to where the ape would
-        // stand on it (not through a wall into another's room)
+        // A bed claimed only in sight: nothing solid on the eye-to-stand line (no wall into another's room).
         let p = self.clients[i].phys.pos;
         let bed = leaves && vitals::sleeping_place(&self.world, at) && clear_line(&self.world, p + phys::up(&self.world, p) * phys::EYE, vitals::wake_at(&self.world, at), at);
         let c = &mut self.clients[i];
@@ -699,8 +693,7 @@ impl Server {
         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), over, (0, 0));
     }
 
-    /// Every player's grid as the rules want it each tick: put away from a dead player, and from one whose
-    /// workbench went or was left out of reach.
+    /// Every player's grid, each tick: put away when dead, or when its workbench went or is out of reach.
     pub(super) fn benches(&mut self) {
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
@@ -772,10 +765,8 @@ impl Server {
         self.lay(at, items::stacks(m, ms.len() as u32).collect(), (0, 0));
     }
 
-    /// Lays `stacks` in cell `at`, out of a solid block upwards (ADR 0074): each let go there at rest as a loose
-    /// stack (`let_go`, ADR 0341). `wait` is the thrower and the tick it may take them back from, (0, 0) for
-    /// no thrower: nobody takes them for DROP_WAIT. The cells they start
-    /// in, lowest first.
+    /// Lays `stacks` in cell `at`, out of a solid block upwards (ADR 0074): each let go there at rest (`let_go`, ADR
+    /// 0341). `wait` is the thrower and tick they may be taken back from; (0, 0) for none.
     pub(super) fn lay(&mut self, mut at: Block, stacks: Vec<Stack>, wait: (u32, u64)) -> Vec<Block> {
         if stacks.is_empty() {
             return Vec::new();
@@ -794,10 +785,9 @@ impl Server {
         self.cells_of(&ids)
     }
 
-    /// Stacks let go at world point `p` moving at `v` (ADR 0341): each its own loose body (`loose_of`), spread
-    /// `SPREAD` apart round p in rows of three, three rows a layer and the layers up (long or turned ones may start
-    /// touching: the contacts part them), and
-    /// each turned and pushed a little its own way, by the tick and its place (the same on every run). Their ids.
+    /// Stacks let go at world point `p` moving at `v` (ADR 0341): each its own loose body (`loose_of`), spread `SPREAD`
+    /// apart round p in rows of three, layers up; each turned and nudged by its tick and place (same on every run).
+    /// Their ids.
     pub(super) fn let_go(&mut self, p: DVec3, v: DVec3, stacks: Vec<Stack>, wait: (u32, u64), mark: u64) -> Vec<u32> {
         let wait = if wait.0 == 0 { (0, self.tick + DROP_WAIT) } else { wait };
         let (turn, _) = engine::rigid::cell_turn(&self.world, self.world.block_at(p));
@@ -838,8 +828,7 @@ impl Server {
         cells
     }
 
-    /// The piles from cell `at` up its column, laid again: a dig under them lets them fall, a block placed in
-    /// one lifts it.
+    /// Piles from cell `at` up its column, laid again: a dig under them lets them fall; a block placed in one lifts it.
     pub(super) fn resettle(&mut self, mut at: Block) {
         let mut column = Vec::new();
         while let Some(p) = self.piles.remove(&key(at)) {
@@ -873,9 +862,8 @@ impl Server {
         if b.gas { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
     }
 
-    /// Every living player takes what its slots have room for from the piles within `PICK` of its feet,
-    /// players in their order, piles in theirs (ADR 0074). shortcut: the cells around the feet are on the
-    /// feet's face, so a pile just over a cube face's edge waits until the player steps across.
+    /// Every living player takes what its slots fit from piles within `PICK` of its feet, players then piles, in order
+    /// (ADR 0074). shortcut: cells round the feet are on the feet's face, so a pile just over a face's edge waits.
     pub(super) fn pick_up(&mut self) {
         let Server { clients, piles, piles_changed, world, tick, .. } = self;
         // (a spectator picks up nothing, ADR 0202)
@@ -938,12 +926,10 @@ impl Server {
         self.let_go(from, v, stacks, wait, 0);
     }
 
-    /// Client `i` takes the pick-up lying in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies
-    /// there and was not taken (or has come back), and all it gives fits in the slots; else nothing changes. Where
-    /// none lies it cuts the plant growing there (ADR 0147, `clutter::thing_at`), at
-    /// the most Vegetation any client draws: what it gives falls there, and the cell is written as air, an edit that
-    /// hides the column's clutter for everyone and in the save. It is sent at once, not through the tick's
-    /// `changed`: air stays air, so no water is regapped or woken and nothing falls.
+    /// Client `i` takes the pick-up in air cell `at` (`ToServer::Take`, ADR 0082): within `REACH`, one lies there
+    /// untaken and all it gives fits; else nothing. Where none lies it cuts the plant there (ADR 0147,
+    /// `clutter::thing_at`): its gift falls, and the cell is written as air for all and the save. Sent at once, not via
+    /// `changed`.
     pub(super) fn take(&mut self, i: usize, at: Block) -> bool {
         use engine::clutter::{Kind, CLUTTER, VEGETATION};
         let c = &self.clients[i];
@@ -962,8 +948,7 @@ impl Server {
             // (a wild crop gives 1 to 3, by the thing's own roll)
             let n = row.count(th.h);
             if row.kind == Kind::Plant {
-                // what a cut plant gives falls where it stood, as a dug block does (bugs/2026-12-12_09-01-06)
-                // (in creative nothing, as a dug block)
+                // A cut plant's gift falls where it stood (bugs/2026-12-12_09-01-06); none in creative.
                 if !c.creative {
                     self.lay(at, items::stacks(item, n as u32).collect(), (0, 0));
                     *self.item_made.entry(item).or_default() += n as i64;
@@ -1081,9 +1066,8 @@ impl Server {
         true
     }
 
-    /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (the place button with a
-    /// thing that is no block in hand, bugs/2026-11-26_14-45-48: a loose stone put back): laid there as a pile, which
-    /// it does not take back while it stands at it (`Client::laid`, `pick_up`).
+    /// Client `i` puts `n` of hotbar slot `k` down in air cell `at` within `PILE_REACH` (place button on a non-block,
+    /// bugs/2026-11-26_14-45-48): laid as a pile, not retaken while it stands there (`Client::laid`, `pick_up`).
     fn put_down(&mut self, i: usize, k: usize, at: Block, n: u16) -> bool {
         let c = &self.clients[i];
         let Some(st) = c.slots.get(k).copied().flatten().filter(|st| k < items::HOTBAR && n > 0 && n <= st.n) else { return false };
@@ -1132,8 +1116,7 @@ impl Server {
             _ => None,
         };
         let (fi, ti) = (from.1 as usize, to.1 as usize);
-        // the holders as they will be (`b` only when it is another holder than `a`), what creative made and
-        // what is thrown
+        // The holders as they will be (`b` only if another holder than `a`), what creative made and what is thrown.
         let (mut a, mut b): (Option<Vec<Slot>>, Option<Vec<Slot>>) = (slots_of(self, from.0), None);
         let mut made: Vec<(u16, i64)> = Vec::new();
         let mut thrown = None;

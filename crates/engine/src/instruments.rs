@@ -192,10 +192,9 @@ pub fn split(mix: [f64; 4], m3: f64, rho: [f64; 3]) -> [f64; 3] {
 pub const BUCKET_W_K: f64 = 2.0;
 pub const FRIDGE_W: f64 = 50.0;
 
-/// The units of a liquid boiled off in the `dt` s of the world's clock up to `t` by `watts` of real heat leaking in (`vaporise` J/kg,
-/// `density` kg/m3), on the world's heat (`HEAT_PACE` x `LIGHT`: 300 times real, as every block's): the whole units its running total
-/// passes in that stretch, so a leak of under a unit a second boils its share, and a time warp's long step boils its whole stretch;
-/// never more than `units`.
+/// Units of a liquid boiled off in the `dt` s up to `t` by `watts` of real heat leaking in (`vaporise` J/kg, `density`
+/// kg/m3), on the world's heat (`HEAT_PACE` x `LIGHT`: 300 times real): the whole units its running total passes in
+/// that stretch; never more than `units`.
 pub fn boiled(units: i64, watts: f64, t: f64, dt: f64, vaporise: f64, density: f64) -> i64 {
     let rate = watts.max(0.0) * HEAT_PACE / (vaporise / LIGHT) / density * U as f64;
     let n = (rate * t).floor() - (rate * (t - dt)).floor();

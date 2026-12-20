@@ -52,8 +52,7 @@ fn pieces(a: usize, b: usize, mut f: impl FnMut(usize, usize)) -> bool {
     true
 }
 
-/// Connected cells the flood raises (one lake, or a few that met), and cells at their own ground that were tried with
-/// them.
+/// Connected cells the flood raises (a lake, or lakes that met), and cells at their own ground tried with them.
 #[derive(Default)]
 struct Lake {
     cells: Vec<u32>,
@@ -811,8 +810,7 @@ impl<'a> Steps<'a> {
         });
     }
 
-    /// Each land cell's receiver: the steepest way down the filled surface, the lowest cell of equals (the slots of a
-    /// cell inside its face go up by cell).
+    /// Each land cell's receiver: the steepest way down the filled surface, the lowest cell of equals.
     fn receivers(&mut self) {
         let (g, m, w, ocean, len, rows) = (self.g, self.g.m, &self.w, &self.ocean, &self.len, self.rows);
         let one = |c: u32| {
@@ -1015,8 +1013,7 @@ mod tests {
     use super::super::land::{at, crust, erode_step, noise};
     use super::*;
 
-    /// `steps` steps on `h` both ways, every height and the sea's cells the same bits after each one, on the pool and on
-    /// one thread; the most cells raised at once.
+    /// `steps` steps on `h` both ways: same bits after each, on the pool and one thread; most cells raised at once.
     fn hold(name: &str, g: &Grid, h: &[f32], u: &[f32], p: &Params, skip: &[bool], steps: usize) -> usize {
         let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
         let (mut slow, mut fast, mut lone) = (h.to_vec(), h.to_vec(), h.to_vec());
@@ -1034,9 +1031,8 @@ mod tests {
         most
     }
 
-    /// The fast steps are the reference's to the bit: on the crust as the plates leave it, with its islands left out of
-    /// the sea's count, on noise (lakes in lakes, all over), on terraces (ties and flats), with little sea and nearly
-    /// all sea, on grids too narrow for a piece of cells, and on one thread.
+    /// Fast steps match the reference to the bit on crust, noise, terraces, little and nearly all sea, grids too narrow
+    /// for a piece, and one thread.
     #[test]
     fn the_fast_steps_are_the_slow_ones() {
         let p = Params { volcanoes: false, ..Params::default() };

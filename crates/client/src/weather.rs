@@ -9,9 +9,8 @@ use std::sync::{mpsc, Arc};
 
 /// Seconds a cloud lives, from nothing to nothing, blown along by the wind (clouds.wgsl `cl_col`).
 pub const LIFE: f64 = 300.0;
-/// How often the columns' winds are averaged with their neighbours' for the clouds: a cloud rides one wind for minutes,
-/// and winds a metre a second apart in neighbouring columns drew it out into ribbons.
-/// (fewer on a small planet, where so many would mix a whole face's: `smooth_wind`)
+/// How often column winds are averaged with neighbours' for the clouds: a cloud rides one wind for minutes, and winds a
+/// metre a second apart drew it into ribbons (fewer on a small planet: `smooth_wind`).
 const SMOOTH: usize = 40;
 /// The blend between the two steps is uploaded in this many steps a grid step (about 6 a second).
 const BLEND_STEPS: f64 = 64.0;
@@ -583,8 +582,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// The clouds' noise is spread evenly, so a cover fills its share of the sky; and it tiles with no
-    /// step at its edge.
+    /// Clouds' noise is spread evenly, so a cover fills its share of the sky, and tiles with no step at its edge.
     #[test]
     fn the_clouds_noise_is_even_and_tiles() {
         let (v, s) = (cloud_noise(), NOISE + 1);

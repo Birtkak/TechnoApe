@@ -7,11 +7,10 @@ pub const FLAT_CANOPY: u8 = 3;
 
 /// Built tiles that reached over their footprint's ceiling estimate (`Ceiling::raise`), for the tests and gauges.
 pub static CEILING_RAISED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Far colour (ADR 0352; the client sets it unless `farcolour=0`; prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees stays its
-/// ground and carries its canopy: how many of sixteen points in it lie under leaves, and the commonest of those
-/// leaves (not the highest crown of four points in the ground's place). The renderer mixes the ground's colour and
-/// the leaves' by that cover and takes the leaves' mean over the season's spread. Its ground is its biome's
-/// commonest block, the next commonest's share carried beside it (`biomes::Biome::top_far`, `far_patch`).
+/// Far colour (ADR 0352; `farcolour=0` turns it off; prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees
+/// stays its ground and carries its canopy: how many of sixteen points lie under leaves, and the commonest of those
+/// leaves. The renderer mixes ground and leaves by that cover. Its ground is its biome's commonest block, the next's
+/// share beside it (`biomes::Biome::top_far`, `far_patch`).
 // shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
 pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -640,13 +639,12 @@ impl Body {
                         // coarse column's middle (level 1) or its four quarter points, with that tree's top block,
                         // so a forest reads as one (ADR 0100)
                         if counted {
-                            // far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
-                            // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell
-                            // half full or more is a cell of what it holds most of: a crown hangs over air and keeps
-                            // its volume. A trunk alone is a cell at 2 m and none at 4 m, where only a trunk of 2 x 2
-                            // is one. A column a trunk stands in whose cells are all thinner keeps its fullest of
-                            // leaves (a small tree over four columns would be none). The ground keeps its height;
-                            // `generate` stamps `plants` into the chunks
+                            // Far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
+                            // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell half
+                            // full or more is a cell of what it holds most of, so a crown hangs over air and keeps its
+                            // volume. A trunk alone is a cell at 2 m and none at 4 m. A column a trunk stands in whose
+                            // cells are all thinner keeps its fullest of leaves. The ground keeps its height;
+                            // `generate` stamps `plants` into the chunks.
                             let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
                             for k in 0..q * q {
                                 match trees {

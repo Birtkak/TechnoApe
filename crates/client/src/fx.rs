@@ -45,9 +45,8 @@ pub enum Face {
     Puff,
 }
 
-/// Motion through a moving noise field: `strength` m/s² at most, `scale` the field's grain in metres, `speed`
-/// how fast it moves (field units a second). With `map` (ADR 0157) the field is that Studio map's
-/// (`data/maps/<map>.toml`, a direction): `scale` the metres one tile covers, `speed` times the map's own pace.
+/// Noise-field motion: `strength` m/s² at most, `scale` grain in metres, `speed` in field units a second. With `map`
+/// (ADR 0157) the field is that Studio map's (`data/maps/<map>.toml`): `scale` metres a tile, `speed` times its pace.
 #[derive(Deserialize, Clone, PartialEq, Debug)]
 #[serde(deny_unknown_fields)]
 pub struct Noise {
@@ -82,8 +81,7 @@ pub enum Ground {
     Stop,
     Bounce,
     Die,
-    /// Bounces, then lies in a cell of the fine lattice (12.5 cm) over its floor, on any chip already there
-    /// (ADR 0078).
+    /// Bounces, then lies in a fine-lattice cell (12.5 cm) over its floor, on any chip there (ADR 0078).
     Pile,
 }
 
@@ -230,8 +228,7 @@ pub struct Set {
     pub by_row: Vec<Option<Arc<Field>>>,
 }
 
-/// The maps compiled in, for a game without `data/maps/` beside it (the friends' zip, the tests): a file there
-/// comes first.
+/// Maps compiled in, for a game without `data/maps/` beside it (friends' zip, tests); a file there comes first.
 const BUILT_IN_MAPS: [(&str, &str); 2] = [("smoke swirl", include_str!("../../../data/maps/smoke swirl.toml")), ("wind gusts", include_str!("../../../data/maps/wind gusts.toml"))];
 
 /// The game's maps' folder (`data/maps/`, the working folder's).
@@ -344,8 +341,7 @@ struct Scale {
 
 impl Scale {
     const ONE: Scale = Scale { far: 1.0, size: 1.0, count: 1.0 };
-    /// `k` times as large on the whole: a larger one is made of more particles, not only larger ones (the developer,
-    /// 2026-12-09: "huge insane chunks").
+    /// `k` times as large overall: more particles, not only larger ones (2026-12-09: "huge insane chunks").
     fn of(k: f32) -> Scale {
         Scale { far: k, size: if k > 1.0 { k.powf(0.6) } else { k }, count: k.powf(0.8).clamp(1.0, 4.0) }
     }
@@ -402,8 +398,7 @@ pub fn parse_set_in(text: &str, palette: &Palette, maps: &Path) -> Result<Set, S
     Ok(Set { rows, groups, sway, fields: Vec::new(), by_row: Vec::new() })
 }
 
-/// One row's checks; every refusal names it and why. `names`: the rows its `then` may name; `maps`: where the
-/// map its noise names is.
+/// One row's checks; each refusal names it and why. `names`: rows its `then` may name; `maps`: where its noise map is.
 fn check(r: &mut Row, names: &[String], palette: &Palette, maps: &Path) -> Result<(), String> {
     let n = r.name.clone();
     let no = |why: &str| Err(format!("effect {n}: {why}"));
@@ -619,9 +614,8 @@ pub fn field_push(p: Vec3, t: f32, n: &Noise, f: &Field) -> Vec3 {
     (e - up * e.dot(up)) * n.strength
 }
 
-/// Where an event happened, in its body's frame from the body's centre: a point, the cell's frame (up and the
-/// two along the ground, unit) and its half sizes along them, a velocity the particles start with, the floor's
-/// radius under it, and the block it shows.
+/// Where an event happened, in its body's frame from centre: a point, the cell's frame (unit up and two ground axes)
+/// and half sizes along them, a start velocity, the floor's radius under it, and the block shown.
 #[derive(Clone, Copy, Debug)]
 pub struct At {
     pub body: u16,
@@ -630,17 +624,15 @@ pub struct At {
     pub half: Vec3,
     pub v: Vec3,
     pub floor: f32,
-    /// The column the floor is under; `Column::NONE` keeps the floor wherever the particle goes (the water's
-    /// spray, whose floor is the water's).
+    /// The column the floor is under; `Column::NONE` keeps the floor wherever the particle goes (the water's spray).
     pub col: Column,
     pub block: u16,
     /// The cell, for a `block` look: drawn exactly where the terrain draws it (as the GPU counts layers, `gpu_cell`).
     pub cell: Option<Block>,
 }
 
-/// A column of the grid as a particle tests it: unit directions along its two ground axes, square to its
-/// middle, and its half widths as their dot products with a direction at its edge. A direction d is in it
-/// while |d.s| and |d.t| are under those.
+/// A grid column as a particle tests it: unit directions along its two ground axes, half widths as their dot products
+/// with a direction at its edge; d is in while |d.s| and |d.t| are under those.
 #[derive(Clone, Copy, Debug)]
 pub struct Column {
     pub s: Vec3,
@@ -665,8 +657,7 @@ impl Column {
     }
 }
 
-/// The floor of cell b's column: the top of the first solid block from b down, 8 at most (its radius); and
-/// the column.
+/// Floor of cell b's column: the top of the first solid block from b down, 8 at most (its radius), and the column.
 pub fn ground(world: &World, b: Block) -> (f32, Column) {
     let body = &world.bodies[b.body as usize];
     // the column's terrain height once, not once a block (`World::block` would)
@@ -769,10 +760,9 @@ pub const BURNING_FX: usize = 16;
 /// Within this many metres of the camera.
 pub const BURNING_M: f64 = 128.0;
 
-/// The fire's flames and smoke on the `BURNING_FX` burning cells nearest the camera, chosen again once a second
-/// from active fires, so a forest fire is not an emitter a cell. A
-/// burning cell keeps its block (a log, the flames on it: bugs/2026-11-29_15-09-43): it is one of `World::fires` that
-/// is no furnace, given the fire's light when told it burns (`glow`); a fire block placed by hand burns too.
+/// Flames and smoke on the `BURNING_FX` burning cells nearest the camera, re-chosen each second from active fires. A
+/// burning cell keeps its block (bugs/2026-11-29_15-09-43): one of `World::fires` that is no furnace, given the fire's
+/// light when told (`glow`); a hand-placed fire block burns too.
 #[derive(Default)]
 pub struct Burning {
     shown: Vec<(Block, Handle)>,
@@ -800,8 +790,7 @@ pub fn burns(world: &World, b: Block) -> bool {
 /// tree can have hundreds of cells, and lights there made the whole fire expensive to update.
 pub const BURNING_LIGHT: f32 = 0.0;
 
-/// The block rows changed: the world's lights and models of placed blocks again, and the burning cells' glow, which is
-/// told, not an edit's.
+/// Block rows changed: lights and placed-block models again, and the burning cells' glow (told, not an edit).
 pub fn refresh_defs(world: &mut World) {
     world.refresh_defs();
     for b in world.fires.clone() {
@@ -874,10 +863,8 @@ pub struct FxModel {
     pub size: f32,
 }
 
-/// A particle's block in its `FxGpu::info`: the id's low 8 bits at 0-7, its high 4 at 20-23 (shader_sky_fx.wgsl
-/// `fx_id`; 12 bits, `engine::blocks::IDS`).
-/// The block a cell's looks (cracks, a break's bits) are drawn as: a piece's (ADR 0420) the block it was cut from, its
-/// own id being past the bits a look carries.
+/// A particle's block in `FxGpu::info`: id's low 8 bits at 0-7, high 4 at 20-23 (shader_sky_fx.wgsl `fx_id`; 12 bits,
+/// `engine::blocks::IDS`). A cell's look (cracks, break bits) is drawn as: a piece's (ADR 0420) its cut-from block.
 pub(crate) fn drawn_as(world: &World, id: u16) -> u16 {
     world.cuts.get(id).map_or(id, |c| c.block)
 }
@@ -945,8 +932,7 @@ pub struct Fx {
     pub setting: Option<usize>,
     /// Cracks drawn since the last step.
     cracks: usize,
-    /// The rows and groups it plays: the built-in set until a reload of the file (`watch`) or the Studio's
-    /// `put` changes them.
+    /// Rows and groups it plays: the built-in set until a reload (`watch`) or the Studio's `put` changes them.
     pub set: Set,
     /// `id`'s row numbers (the built-in set's) to the set's; `NO` where a row is gone.
     remap: Vec<u16>,
@@ -954,8 +940,7 @@ pub struct Fx {
     /// The scale of each handle started scaled (`start_scaled`, `play_scaled`): its particles' sizes, spread,
     /// speeds and pushes times it; the last few kept.
     scaled: Vec<(u32, Scale)>,
-    /// This step's particles with a model look, and the lamps of the lasting effects that glow (body, world
-    /// place, light).
+    /// This step's model-look particles, and the lamps of glowing lasting effects (body, world place, light).
     mout: Vec<FxModel>,
     lamps: Vec<(u16, DVec3, [f32; 3])>,
     /// Seconds stepped: the noise field's clock.
@@ -1087,10 +1072,9 @@ impl Fx {
         }
     }
 
-    /// Reads `file` again within a second of it changing, on a thread of its own; the frame thread swaps the
-    /// new rows in at its next `step`, or names the refusal and keeps the old.
-    /// The maps its rows name (`data/maps/`) are watched too: a map saved reaches the rows that name it, its field
-    /// worked out on the watcher's thread.
+    /// Re-reads `file` within a second of change; the frame thread swaps new rows in at its next `step`, or names the
+    /// refusal and keeps the old. The maps its rows name (`data/maps/`) are watched too: a saved map reaches its rows,
+    /// field worked out on the watcher's thread.
     pub fn watch(&mut self, file: std::path::PathBuf) {
         let pal_file = std::path::PathBuf::from("data/palette.toml");
         let kept = std::cell::RefCell::new(Kept::new());
@@ -1189,9 +1173,8 @@ impl Fx {
         true
     }
 
-    /// The ground an impact throws, a crater `radius` m: the larger, the more blocks and the faster (a crater's ejecta
-    /// leave as the root of its radius), each about a block, some metres from
-    /// a crater seen from kilometres off. Drawn only: the server throws some that land.
+    /// Ground an impact throws, a crater `radius` m: the larger, the more blocks and the faster (ejecta leave as the
+    /// root of its radius), each about a block. Drawn only: the server throws some that land.
     pub fn throw_blocks(&mut self, at: &At, radius: f32) {
         let r = radius.max(1.0);
         self.play_by("impact blocks", at, Scale { far: (r / 5.5).sqrt(), size: (r / 30.0).powf(0.6).clamp(0.6, 9.0), count: (r / 5.5).powf(0.6).min(30.0) });
@@ -1510,8 +1493,7 @@ impl Fx {
         }
     }
 
-    /// A cell gone under particles that lie on it: those in its column over its top fall on to the floor
-    /// under it (`at`'s).
+    /// A cell gone under: particles lying on it, in its column over its top, fall to the floor under it (`at`'s).
     pub fn fall_through(&mut self, at: &At) {
         let top = at.p.length() + at.half.x;
         for q in self.pool.iter_mut().filter(|q| q.body == at.body && q.floor > at.floor + 1e-3 && q.floor <= top + 1e-3) {
@@ -1766,8 +1748,7 @@ impl Fx {
         self.out.push(FxGpu { p: [0.0; 3], size: 1.0, info: block_bits(drawn_as(world, world.block(b))) | look_bits(Look::Crack as u32), angle: k.clamp(0.0, 1.0), a, b: code, body: slot_word(b.body) });
     }
 
-    /// Debris no step moves, drawn after this step's particles until the next step: the piles on the ground
-    /// (ADR 0074).
+    /// Debris no step moves, drawn after this step's particles until the next: the ground piles (ADR 0074).
     pub fn lay(&mut self, still: impl IntoIterator<Item = FxGpu>) {
         self.out.extend(still);
     }
@@ -1778,9 +1759,8 @@ impl Fx {
         self.out.splice(0..0, glides);
     }
 
-    /// Puts the billows of gas after everything else, far to near from the eye (`eye_in(body word)`: the eye in that
-    /// body's frame, from its centre), as they are blended over the frame; the farthest go where more than `cap` are
-    /// laid. How many are left.
+    /// Puts the gas billows after everything else, far to near from the eye (`eye_in(body word)`: eye in that body's
+    /// frame); the farthest go where more than `cap` are laid. Returns how many are left.
     pub fn gas_last(&mut self, mut eye_in: impl FnMut(u32) -> Vec3, cap: usize) -> usize {
         let is_gas = |q: &FxGpu| q.info >> 12 & 3 == Look::Square as u32 && q.info >> 16 & 3 == Face::Puff as u32;
         self.gas.clear();
@@ -1900,10 +1880,9 @@ pub fn changed(fx: &mut Fx, world: &World, b: Block, was: u16, now: u16) {
     }
 }
 
-/// A cell from the server's `Edits` through the prediction (`Predictor::server`): the effect plays when the
-/// world shows the change, so a cell this client already changed itself plays nothing twice. Whether it
-/// shows, and what the cell was when that was read: with effects on, or `hear` (its sound, frame.rs); a
-/// block read costs the terrain's noise, so a batch of hundreds reads only what it needs (ADR 0032).
+/// A cell from the server's `Edits` via the prediction (`Predictor::server`): the effect plays when the world shows the
+/// change, so a self-changed cell plays nothing twice. Whether it shows, and its old block (read only with effects on
+/// or `hear`, frame.rs; ADR 0032).
 pub fn server_edit(fx: &mut Fx, pred: &mut Predictor, world: &mut World, b: Block, m: u16, hear: bool) -> (bool, Option<u16>) {
     let was = (fx.on || hear).then(|| world.block(b));
     let shows = pred.server(world, b, m);
@@ -1913,12 +1892,9 @@ pub fn server_edit(fx: &mut Fx, pred: &mut Predictor, world: &mut World, b: Bloc
     (shows, was)
 }
 
-/// What the server said happened to the cells of the edits that follow (`ToClient::Events`, sent before a
-/// tick's `Edits`; ADR 0149): a cell an `Edit` event names plays its break or place and is heard
-/// (`server_edit`), the cell a `Fall` came to glides in from the one it left, and a cell no event names (the
-/// cell a fall left, a joining client's edits) changes without a sound or an effect. An event pairs with the
-/// edit that makes its cell what it says (`now`, a fall's block): a stack's lower block leaving a cell is not
-/// the upper one arriving in it, later in the same tick.
+/// What the server said of the edits' cells (`ToClient::Events` before a tick's `Edits`; ADR 0149): an `Edit` event's
+/// cell plays its break or place and is heard (`server_edit`); a `Fall`'s cell glides in from where it left; unnamed
+/// cells change silently. Each event pairs with the edit making its cell what it says (`now`, a fall's block).
 #[derive(Default)]
 pub struct Pending(std::collections::HashMap<Block, Vec<(u16, Then)>>);
 
@@ -1961,18 +1937,16 @@ pub fn worn(events: &[Event], me: u32) -> Vec<u16> {
     events.iter().filter_map(|e| if let Event::Worn { item, by } = *e { (by == me).then_some(item) } else { None }).collect()
 }
 
-/// The server's edit of cell `b` to `m` as the tick's events said (`Pending`): one an `Edit` event named plays
-/// and, if `hear` may, reads the cell for its sound (`server_edit`); any other changes the world silently.
-/// Whether it shows, what the cell was (when read) and what the events said.
+/// The server's edit of cell `b` to `m` as the tick's events said (`Pending`): an `Edit`-named one plays and, if `hear`
+/// may, reads the cell for its sound (`server_edit`); any other changes the world silently.
 pub fn server_cell(fx: &mut Fx, pred: &mut Predictor, world: &mut World, pending: &mut Pending, b: Block, m: u16, hear: bool) -> (bool, Option<u16>, Option<Then>) {
     let then = pending.cell(b, m);
     let (shows, was) = if then == Some(Then::Edit) { server_edit(fx, pred, world, b, m, hear) } else { (pred.server(world, b, m), None) };
     (shows, was, then)
 }
 
-/// What one server `Edits` message did, for the frame to finish (`server_edits`): the cells that show a
-/// change (to remesh), the glides to start (from, to, block; ADR 0101), the cells to hear (cell, was, now; at
-/// most three a message), and the slides among the glides (one slump's hiss, its loudness and where).
+/// What one `Edits` message did (`server_edits`): cells showing a change (to remesh), glides to start (from, to, block;
+/// ADR 0101), cells to hear (cell, was, now; at most three), and slides (one hiss, its loudness and place).
 #[derive(Default, Debug, PartialEq)]
 pub struct Applied {
     pub shown: Vec<Block>,
@@ -2353,8 +2327,7 @@ mod tests {
         assert!(lowest >= at.floor - 1e-3, "{lowest} under the floor {}", at.floor);
         // after its longest life nothing is left: no leak
         assert_eq!(live, 0);
-        // whatever the seed, nothing comes to rest inside a block (thrown on to the ground around the hole,
-        // or against its walls)
+        // Whatever the seed, nothing comes to rest inside a block (on the ground round the hole, or against its walls).
         for seed in 1..30 {
             let mut fx = Fx::new(true, 4096, 1.0, seed);
             fx.play(id("break"), &at);
@@ -2822,9 +2795,8 @@ mod tests {
         }
     }
 
-    /// The drawn particles in the layout before sixteen bodies (step 6b: 32 bytes, body at 8-9 of info, look at
-    /// 10-11), so the locks below hold the bytes they always did: the body's move to a word of its own (ADR 0359)
-    /// and the look's are all that changed.
+    /// Drawn particles' layout before sixteen bodies (step 6b: 32 bytes, body at 8-9 of info, look at 10-11), so the
+    /// locks hold their bytes: only the body's move to a word of its own (ADR 0359) and the look's changed.
     fn before_16(d: &[FxGpu]) -> Vec<[u32; 8]> {
         d.iter().map(|g| {
             let look = (g.info >> 12) & 3;

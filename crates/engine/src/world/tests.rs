@@ -1,8 +1,6 @@
-/// The developer's rule for Terra and Luna (ADR 0041): Luna is 3.7 times smaller than Terra and 30 Terra
-/// diameters away, centre to centre, on every planet size; and from the ground under Luna at a new moon on
-/// the ecliptic, Luna covers the sun, a little bigger as the Moon on a total eclipse: totality a few
-/// hundredths of Luna's radius wide (some 60 m on the 4 km Terra, about 2 s), and a sun Luna's size would
-/// not be total.
+/// The developer's rule for Terra and Luna (ADR 0041): Luna is 3.7 times smaller than Terra and 30 Terra diameters
+/// away, centre to centre, on every planet size; from the ground under Luna at a new moon, she covers the sun, a little
+/// bigger as the Moon on a total eclipse (some 60 m wide on the 4 km Terra, about 2 s).
 #[test]
 fn luna_is_a_fixed_part_of_terra_and_just_covers_the_sun() {
     for n in [1536, 3072, 6144, 12288, 24576] {
@@ -812,12 +810,9 @@ fn the_deep_grid_keeps_every_surface_where_it_was() {
     }
 }
 
-/// Step 6c: a generation 7 world has the giant's icy moon as its fifth body (6 keeps four). It is posed on the giant
-/// (its distance from it constant, following it round the sun), locked (the same face to it over an orbit), once a
-/// period by Kepler's law scaled from Luna's month by the parent's mean density (an hour or more of play, a whole
-/// fraction of PERIOD); its sphere of influence is Laplace's against the giant, inside the giant's, and a point near
-/// it belongs to its frame though the giant's sphere holds it too. It pulls by its own row: light, no field. Luna's
-/// period and pose keep their bits.
+/// Step 6c: a generation 7 world has the giant's icy moon as its fifth body (6 keeps four). It is posed on the giant,
+/// locked (the same face to it over an orbit), once a period by Kepler's law from Luna's month scaled by the parent's
+/// density; its sphere of influence is Laplace's against the giant. It pulls by its own row: light, no field.
 #[test]
 fn the_icy_moon_is_posed_on_the_giant_and_locked() {
     use crate::sky::{MONTH, PERIOD};
@@ -1053,9 +1048,8 @@ fn the_plain_world_is_of_the_newest_generation() {
     assert_eq!((w.bodies[0].gen, w.rows.len()), (GENERATION, crate::bodies::of(GENERATION).len()));
 }
 
-/// The flat world (`FLAT`, the developer 2026-12-09: "everything is just smooth and in layers, no mountains and
-/// clutter getting in the way"): every column of the planet at one height, grass over dirt over rock, no cave, ore,
-/// plant, sea or river; its generation known to saves.
+/// The flat world (`FLAT`, the developer 2026-12-09): every column of the planet at one height, grass over dirt over
+/// rock, no cave, ore, plant, sea or river; its generation known to saves.
 #[test]
 fn a_flat_world_is_one_height_in_layers_with_nothing_in_the_way() {
     let n = 768;

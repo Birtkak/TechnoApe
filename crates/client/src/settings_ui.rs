@@ -108,8 +108,7 @@ fn value_left(row: Row, b: [f32; 4]) -> f32 {
     if let Row::Key(_) = row { key_cells(b)[0][0] } else { value_box(b)[0] }
 }
 
-/// A click at `x` on row `row` with box `b` goes the other way: on a stepped row's left arrow, on a key row's
-/// second key.
+/// A click at `x` on row `row` with box `b` goes the other way: a stepped row's left arrow, or a key row's second key.
 pub fn backward(row: Row, b: [f32; 4], x: f32) -> bool {
     match row {
         Row::Key(_) => x >= key_cells(b)[1][0],

@@ -41,9 +41,8 @@ pub const OPEN: i32 = i32::MAX;
 pub(crate) const UB: u32 = 12;
 /// Velocity is stored in 1/2^VF blocks per step.
 pub(crate) const VF: u32 = 20;
-/// g dt^2 / dx in 1/2^VF blocks per step per block of head, for dt = 1/60 s, at the pull every world before real
-/// gravity flowed by (9.81 m/s^2, whatever its body's). Under real gravity each body's own (`Ground::g`, `cg`);
-/// this stays what `moves` reckons a head with, so its dead band is a head (1.6 mm) on every body.
+/// g dt^2 / dx in 1/2^VF blocks per step per block of head, dt = 1/60 s, at 9.81 m/s^2 (before real gravity;
+/// `Ground::g`, `cg` now); `moves` reckons heads with it, so the dead band is 1.6 mm on every body.
 pub(crate) const CG: i64 = cg(EARTH_G);
 /// The pull water flowed by before real gravity (`world::REAL`), m/s^2.
 pub const EARTH_G: f64 = 9.81;
@@ -65,9 +64,8 @@ const SPREAD: i64 = 3 * U / 16;
 /// Friction: a link loses 1/2^FRICTION of its speed a step, and up to 1/THIN more in water under a block deep.
 const FRICTION: u32 = 9;
 const THIN: i64 = 128;
-/// A link slower than this (0.2 mm/s) stops, and a height difference too small to speed a link past it
-/// (1.6 mm) moves nothing and keeps nothing awake. Small, because a slow fill leaves its slope behind: a
-/// lake filled from one end ends tilted by up to this per column.
+/// A link slower than 0.2 mm/s stops; a height difference too small to speed a link past 1.6 mm moves nothing and keeps
+/// nothing awake. A lake filled from one end ends tilted by up to this per column.
 pub(crate) const VSTOP: i64 = 1 << 2;
 /// Flow slower than this (12 cm/s) is calm (`settle`).
 const VSLOW: i64 = 1 << 11;
@@ -75,9 +73,8 @@ const VSLOW: i64 = 1 << 11;
 /// less than SETTLE_DH (3 cm) is laid flat (`settle`). Bodies over SETTLE_MAX nodes are left to friction.
 const SETTLE_EVERY: u64 = 15;
 const SETTLE_DH: i64 = U / 32;
-/// Stored water next to open sea that is not stored, and this close to sea level, trades with the sea
-/// instead of storing it: the edge of the stored region is open water, and a wave smaller than this (3 cm)
-/// leaves through it.
+/// Stored water beside unstored open sea, this close to sea level, trades with the sea instead of storing it: a wave
+/// under this (3 cm) leaves through the edge.
 const SEA_DH: i64 = U / 32;
 const SETTLE_MAX: usize = 200_000;
 /// The gaps a pool laid again may spread to past those it lies in and a quarter more (`fill`).
@@ -96,15 +93,13 @@ fn fall_cap(h: i64, g: f64) -> i64 {
     ((2.0 * g * m).sqrt() / 60.0 / crate::world::BLOCK * U as f64) as i64
 }
 
-/// Whether the link between `a` and `b` is a fall's: their floors more than FALL_CUT apart and the lower one's water
-/// under the higher floor (it falls, it is not a drowned step).
+/// Whether the `a`-`b` link is a fall: floors more than FALL_CUT apart, the lower's water under the higher floor.
 fn fall(a: &Node, b: &Node) -> bool {
     let (hi, lo) = if a.floor > b.floor { (a, b) } else { (b, a) };
     hi.floor - lo.floor > FALL_CUT && lo.surface() < hi.floor as i64 * U
 }
 
-/// Whether `n` pours over a fall (a link of its to a fall flowing VSLOW or faster; a film on a ledge does not): such a
-/// node is the fall's, never laid in a body by `settle`.
+/// Whether `n` pours over a fall (a link flowing VSLOW or faster; a film on a ledge does not); never laid by `settle`.
 fn pours(nodes: &[Node], n: &Node) -> bool {
     n.links.iter().any(|l| l.v as i64 >= VSLOW && fall(n, &nodes[l.to as usize]))
 }
@@ -112,9 +107,8 @@ fn pours(nodes: &[Node], n: &Node) -> bool {
 fn moves(dh: i64) -> bool {
     (dh * CG) >> 12 > VSTOP
 }
-/// `moves` for a fluid of viscosity `visc` over a window `area` deep under its body's `cg`: the speed a head
-/// difference gives a link from rest in one step, after the friction the step takes (`Liquids::step`), reaches
-/// `VSTOP`. Water keeps `moves`, whose dead band is a head on every body.
+/// `moves` for a fluid of viscosity `visc` over a window `area` deep under body `cg`: the speed a head difference gives
+/// a link from rest in one step, after friction (`Liquids::step`), reaching `VSTOP`. Water keeps `moves`.
 fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
     let mut v = (dh * cg) >> UB;
     v -= ((v * visc) >> FRICTION).max(1);
@@ -124,10 +118,9 @@ fn thick_moves(dh: i64, cg: i64, visc: i64, area: i64) -> bool {
     v >= VSTOP
 }
 
-/// Thin water runs downhill but spreads over level ground only while it is deeper than MIN, and onto dry
-/// ground only from SPREAD deep: a puddle's edge stops instead of crawling on. Not where that ground leads to a drop
-/// within DROP blocks: there it runs on, so a step drains whole and keeps no puddle behind its edge.
-/// (A gap without a's fluid is dry ground to it: oil spreads over water as over a floor.)
+/// Thin water runs downhill but spreads over level ground only deeper than MIN, onto dry ground only from SPREAD deep,
+/// so a puddle's edge stops. Not where a drop lies within DROP blocks: there it runs on. (A gap without a's fluid is
+/// dry ground: oil spreads over water as over a floor.)
 fn spreads(nodes: &[Node], near: &[Kept], a: u32, b: u32) -> bool {
     let (x, y) = (&nodes[a as usize], &nodes[b as usize]);
     y.floor < x.floor || x.water >= SPREAD || x.water >= MIN && (y.water != 0 && y.kind == x.kind || y.floor == x.floor && nearer(nodes, near, a, b))
@@ -138,10 +131,9 @@ fn nearer(nodes: &[Node], near: &[Kept], a: u32, b: u32) -> bool {
 }
 /// How far off a drop draws water over dry level ground, blocks (Minecraft's water looks as far).
 const DROP: u32 = 4;
-/// Whether a drop lies within `far` blocks of b over level ground, as far as the gaps are stored (the water that came
-/// by stored them). `near` keeps the answers while no link changes, a byte a node: bit k - 1 set once `far` = k was
-/// asked, bit k + 3 its answer; empty, nothing is kept. (A film over a wide floor asked the same ground a million times
-/// a step.)
+/// Whether a drop lies within `far` blocks of b over level ground, as far as gaps are stored. `near` keeps answers
+/// while no link changes, a byte a node: bit k - 1 set once `far` = k was asked, bit k + 3 its answer. (A film over a
+/// wide floor once asked the same ground a million times a step.)
 fn drops(nodes: &[Node], near: &[Kept], b: u32, far: u32) -> bool {
     let kept = near.get(b as usize);
     if let Some(m) = kept.map(Kept::get).filter(|m| m >> (far - 1) & 1 != 0) {
@@ -167,9 +159,8 @@ const PARK_EVERY: u64 = 60;
 /// Without it a closed tunnel could not pass on the pressure of the lake it leads from.
 pub const K: i64 = 16;
 
-/// A body in a packed word's top 12 bits (ADR 0355): its low byte in bits 56-63, where the whole body was while it
-/// was a byte (a word of a body under 256 is the number it was: saves hold columns and aquifer cells), its high bits
-/// in 52-55. The word's own part stays under bit 52 (a column's face in 48-51).
+/// A body in a packed word's top 12 bits (ADR 0355): low byte in bits 56-63 (a body under 256 is the number it was),
+/// high bits in 52-55. The word's own part stays under bit 52 (a column's face in 48-51).
 pub const fn body_word(body: u16) -> u64 {
     ((body & 0xFF) as u64) << 56 | ((body >> 8) as u64 & 0xF) << 52
 }
@@ -210,9 +201,8 @@ impl Col {
 /// Columns per tile edge (`Col::tile`).
 pub const TILE: i32 = 16;
 
-/// What the water needs to know about the solid world.
-/// The part of a column's generated water that no tide moves (`Ground::still`): its floor, units, and the top of
-/// the river or lake generation puts there, as a layer coordinate (the sea is the tide's part).
+/// What the water needs of the solid world. The part of a column's generated water no tide moves (`Ground::still`):
+/// floor, units, and the top of its river or lake, as a layer coordinate (the sea is the tide's).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Still {
     pub lo: i64,
@@ -295,8 +285,7 @@ pub trait Ground {
     fn generated_other(&self, _c: Col) -> Vec<(i64, i64, i64, u8)> {
         Vec::new()
     }
-    /// The four neighbouring columns as [-i, +i, -j, +j] in this column's own frame, so slot `k ^ 1` is
-    /// straight on from slot `k` (none at the edge of a test box).
+    /// The four neighbouring columns as [-i, +i, -j, +j] in this column's frame: slot `k ^ 1` is straight on from `k`.
     fn neighbours(&self, c: Col) -> [Option<Col>; 4];
     /// Whether column c's world is of real water (ADR 0236 stage 1, generation 21): a river's flow poured into
     /// stored water is counted as carried in (`Liquids::poured`), not lent by its reach's account, and water a block
@@ -304,10 +293,9 @@ pub trait Ground {
     fn real_water(&self, _c: Col) -> bool {
         false
     }
-    /// Whether the home's water runs in the water cycle (ADR 0236 stage 3, `world::WATER_CYCLE`): stored water gives what
-    /// it hands the open water to the coarse land's store of the column (`coarse`, in `reach_extra` keyed so) instead of
-    /// the reaches' accounts, and takes in what the coarse land runs into its stores (`rain_held`, so keyed); no reach
-    /// pours its baked flow.
+    /// Whether the home's water runs in the water cycle (ADR 0236 stage 3, `world::WATER_CYCLE`): stored water gives
+    /// its open-water hand-outs to the coarse land's store (`coarse`, keyed in `reach_extra`), not the reaches; takes
+    /// in what it runs (`rain_held`); no reach pours its baked flow.
     fn cycle(&self) -> bool {
         false
     }
@@ -324,10 +312,9 @@ pub trait Ground {
     fn reach(&self, _c: Col) -> u32 {
         SEA
     }
-    /// A river column's flow, units a step per column of width; its generated surface's fall, units a column;
-    /// and the runoff it gathers, units a step (None: still water). Its friction is chosen from the first two
-    /// (`drag_for`) so the live water carries the reach's flow at its generated level, and live it is given the
-    /// third, as generation's flow grows downstream by it.
+    /// A river column's flow (units a step per column of width), generated surface fall (units a column), and runoff
+    /// gathered (units a step; None: still water). Friction is chosen from the first two (`drag_for`) so live water
+    /// carries the reach's flow at its generated level; live, it gets the third.
     fn river(&self, _c: Col) -> Option<(f64, f64, f64)> {
         None
     }
@@ -351,9 +338,8 @@ pub trait Ground {
     fn tide_key(&self) -> Option<(i64, u64)> {
         None
     }
-    /// The tide's equilibrium in column `c` at this moment, units over the mean: the height the tidal potential of
-    /// the bodies' real positions puts water at rest at (0177's formula; `sky::Tide::at`). Water flows by its head
-    /// less this (`Liquids::step`), so water at rest lies at its level plus it.
+    /// The tide's equilibrium in column `c` now, units over the mean: the height the bodies' tidal potential puts water
+    /// at rest at (0177's formula; `sky::Tide::at`). Water flows by its head less this (`Liquids::step`).
     fn tide(&self, _c: Col) -> i64 {
         0
     }
@@ -384,8 +370,7 @@ pub trait Ground {
     fn held(&self, c: Col, z: i32) -> bool {
         !self.ice(c, z)
     }
-    /// The air at layer `z` of column `c`: its temperature, C, and its pressure, Pa (0: no air). What water's phases
-    /// go by (`phases`): the weather's.
+    /// Air at layer `z` of column `c`: temperature C and pressure Pa (0: no air); what water's phases go by (`phases`).
     fn air(&self, _c: Col, _z: f64) -> (f64, f64) {
         (AMBIENT as f64, phases::ATM)
     }
@@ -440,9 +425,8 @@ pub const REAL_YEAR: f64 = 365.25 * 86_400.0;
 /// What a 1 m column is as a well, m (Peaceman's equivalent radius of a square block, 0.198 of its side).
 const R_W: f64 = 0.198;
 
-/// The aquifer at a place (ADR 0190; `Ground::aquifer`): its map cell (a key) and that cell's four neighbours', the
-/// cell's table at rest and the column's (layers), the aquifer's floor (layers), its hydraulic conductivity (m/s) and
-/// specific yield, and the cell's width (m).
+/// The aquifer at a place (ADR 0190; `Ground::aquifer`): its map cell (a key) and four neighbours, tables at rest
+/// (layers), floor (layers), hydraulic conductivity (m/s), specific yield, and cell width (m).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Aq {
     pub cell: u64,
@@ -581,13 +565,11 @@ fn ice_face(t: f64, tf: f64, conduct: f32) -> f64 {
 }
 /// Stefan-Boltzmann, W/(m^2 K^4).
 const SIGMA: f64 = 5.670374e-8;
-/// Free convection over a hot surface in still air, W/(m^2 K) (a horizontal plate's, 5 to 25; the mean of the
-/// low end, no wind).
+/// Free convection over a hot surface in still air, W/(m^2 K) (a horizontal plate's, 5 to 25; low end, no wind).
 const H_AIR: f64 = 10.0;
 
-/// What a body at `t` C gives a second through `r_in` m^2 K/W of itself (the world's, its conductivity paced) and
-/// then from its surface of emissivity `e` to air at `ta` C by radiation and convection, both at `HEAT_PACE`, W/m^2:
-/// the surface's heat found where the two flows meet (the real one: every flow carries the same factor).
+/// Heat a body at `t` C gives a second through `r_in` m^2 K/W of itself, then from its surface of emissivity `e` to air
+/// at `ta` C by radiation and convection, both at `HEAT_PACE`, W/m^2: the surface's heat where the two flows meet.
 pub fn surface(t: f64, ta: f64, r_in: f64, e: f64) -> f64 {
     let k4 = |c: f64| (c + 273.15).powi(4);
     let (mut lo, mut hi) = (t.min(ta), t.max(ta));
@@ -628,11 +610,9 @@ fn inlet_share(held: i64) -> i64 {
 /// step, so a landing's runoff is poured before the next lands.
 const INLET_HOLD: i64 = 600;
 
-/// The friction that makes water `depth` units deep on a surface falling `grad` units a column carry `q`
-/// units a step per column of width, in steady flow: there each link's speed-up from the slope equals its
-/// friction, so v = 65536 grad CG / (U f), and the flow v depth / 2^VF is q. Proportional to the depth, the
-/// loss is the same on every column whatever the bed's steps do, so the live surface falls as the generated
-/// one does.
+/// The friction making water `depth` units deep on a surface falling `grad` units a column carry `q` units a step per
+/// column, steady: v = 65536 grad CG / (U f), flow v depth / 2^VF = q. Proportional to depth, so the live surface falls
+/// as the generated one does.
 pub fn drag_for(grad: f64, depth: f64, q: f64, g: f64) -> i32 {
     (65536.0 * grad * cg(g) as f64 * depth / (U as f64 * q.max(1.0) * (1u64 << VF) as f64)).clamp(65536.0 / 2048.0, 16384.0) as i32
 }
@@ -707,8 +687,7 @@ struct Link {
     back: u16,
     /// Which neighbour slot the link leads to.
     dir: u8,
-    /// The speed of the flow out through this link, in 1/2^VF blocks per step; never negative (the other
-    /// side's link carries the flow the other way).
+    /// Flow speed out through this link, 1/2^VF blocks per step; never negative (the other side carries the flow back).
     v: i32,
     /// The units leaving through this link this step, and what did not make a whole unit yet.
     out: i32,
@@ -828,11 +807,9 @@ impl Node {
     }
 }
 
-/// The head `a`'s fluid meets across its link into `b`, if that link carries it (liquids.md "Mixing in the world"):
-/// into b's own fluid or a dry gap, as ever; into a gap that holds other fluids and none of a's, through the link to
-/// its bottom layer only, at the level a's fluid would lie there by density, pressed by the lighter layers over it.
-/// None: another link carries it (a layer of a's fluid there), or the gap holds its most layers (`dens`: each kind's
-/// density, `most`: the cap).
+/// Head `a`'s fluid meets across its link into `b`, if it carries it: b's own fluid or a dry gap; into a gap of other
+/// fluids (none of a's) via its bottom layer, at the level a's fluid lies there by density. None: another link carries
+/// it, or the gap holds `most` layers (`dens`: each kind's density).
 fn carry(nodes: &[Node], cols: &FxMap<Col, Vec<u32>>, dens: &[i64], most: usize, a: &Node, b: &Node) -> Option<i64> {
     if b.water == 0 || b.kind == a.kind {
         return Some(b.head());
@@ -870,9 +847,8 @@ fn sink_rate(light: f64, heavy: f64, visc: i64, g: f64) -> i64 {
     ((a * g * crate::world::BLOCK).sqrt() / visc as f64 / 60.0 / crate::world::BLOCK * U as f64).max(1.0) as i64
 }
 
-/// A gap's units and its fluid as the wire and saves carry them (`ColWater`).
-/// The kind rides in the top byte (kept under 128, so the number stays positive): water is kind 0, so water's
-/// columns are the very numbers they were before fluid rows, and every older save and recording reads as water.
+/// A gap's units and fluid as the wire and saves carry them (`ColWater`). The kind rides in the top byte (under 128, so
+/// it stays positive); water is kind 0, so older saves and recordings read as water.
 pub fn pack(kind: u8, units: i64) -> i64 {
     units | (kind as i64) << 56
 }
@@ -943,8 +919,7 @@ pub struct Liquids {
     tiles: FxMap<Col, Vec<Col>>,
     /// Nodes stepped next, sorted.
     awake: Vec<u32>,
-    /// Nodes fallen asleep since the last `forget_matching`: a body that slept before it matched generation
-    /// is tried once more.
+    /// Nodes asleep since the last `forget_matching`: a body asleep before it matched generation is tried once more.
     slept: Vec<u32>,
     /// Columns `budget` put to sleep out of every player's reach or past its cap, by tile: woken, nearest first,
     /// when a player comes within reach and the cap has room (ADR 0468). Not saved: a load lays all water asleep.
@@ -973,9 +948,8 @@ pub struct Liquids {
     /// What generation put into the stored columns of each fluid other than water (`Ground::generated_other`), by
     /// kind: never forgotten, a column of it stays stored.
     gen_other: std::collections::BTreeMap<u8, i64>,
-    /// `Ground::generated` of the columns next to awake ones, kept: it samples the terrain noise, and a shore
-    /// that trades with the sea asks for the same columns every step. Pruned to the stored columns by `relay` when
-    /// grown to twice their number.
+    /// `Ground::generated` of columns next to awake ones, kept (the terrain noise is slow, and a sea shore asks the
+    /// same columns every step); `relay` prunes it to stored columns at twice their number.
     gen_at: GenAt,
     /// `open_ends`' columns (`Edge`), and the columns stored or taken out since it last looked, whose neighbours' views
     /// are dropped (the map's lookups were most of the soak's `open_ends`).
@@ -985,38 +959,30 @@ pub struct Liquids {
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
     /// `Ground::coarse` of the same columns, kept the same way (the water cycle's).
     coarse_at: FxMap<Col, u32>,
-    /// The water cycle's (ADR 0236 stage 3): where what the coarse land ran into each store the stored water owns
-    /// (`rain_held`, by that store's key) is poured, the store's stored column standing highest (`own`). Not saved: the
-    /// next landing's `own` sets it again.
+    /// Water cycle (ADR 0236 stage 3): what the coarse land ran into each owned store (`rain_held`, by key) is poured
+    /// at its highest stored column (`own`). Not saved; the next landing's `own` sets it.
     pub inlets: std::collections::BTreeMap<u32, Col>,
     /// Units the coarse land ran into the stored water (`take`) and the stored water gave it (`hand`; net of what it took),
     /// summed: the stats line's and the tests'.
     pub cycle_in: i64,
     pub cycle_out: i64,
-    /// Units the open sea took in from stored water (negative: gave out). Calm water at sea level next to
-    /// sea that is not stored settles to exactly sea level, the difference goes here, and columns equal to
-    /// generation are forgotten again. shortcut: the sea's level does not rise with it; a whole sea holds
-    /// millions of blocks, so a bucket is far under a unit of its level, until the water cycle moves sea.
+    /// Units the open sea took from stored water (negative: gave out); calm water at sea level beside unstored sea
+    /// settles to it. shortcut: sea level does not rise with it; a bucket is far under a unit of a whole sea.
     pub sea_extra: i64,
-    /// The same for the open water of each river reach and lake (`Ground::reach`): what it took in from
-    /// stored water. The reach graph takes it into the reach's water.
+    /// Same for each river reach's and lake's open water (`Ground::reach`): units taken from stored water.
     pub reach_extra: std::collections::BTreeMap<u32, i64>,
     /// Water rain brought into the reaches (`rain`): counted, as water carried in.
     pub rained: i64,
     /// Water a river's baked flow poured into stored water where it enters it (ADR 0236 stage 1, `Ground::real_water`):
     /// counted, as water carried in. Saved among the reaches' as `POURED`'s.
     pub poured: i64,
-    /// The lakes that spill over a drop held stored (`World::store_falls`), by account: never forgotten for matching
-    /// generation, so a fall lake that has not spilt yet is not given back. Not saved: the next `store_falls` holds them
-    /// again.
-    /// (false: a lake looked at that does not, or is too big to hold.)
+    /// Lakes spilling over a drop, held stored (`World::store_falls`) by account; never forgotten. Not saved: the next
+    /// `store_falls` holds them again. (false: not spilling, or too big.)
     pub falls: std::collections::BTreeMap<u32, bool>,
-    /// Rivers' baked flow poured into stored water no river column carries in (a fall lake's inflow, `store_falls`):
-    /// (column, units a second), counted in `poured`. Not saved: `store_falls` sets them again.
+    /// Baked river flow into stored water with no river column (`store_falls`): (column, units/s), in `poured`.
     pub pours: Vec<(Col, i64)>,
-    /// The rain each reach holds (W5, ADR 0059): kept apart from `reach_extra`, which also carries what the
-    /// reach lends its live water and gets back, so the rain's flow (`reach_flow`) never feeds on itself. Live
-    /// water upstream is poured it on top of generation's dry-weather base; the rest runs down to the sea.
+    /// Rain each reach holds (W5, ADR 0059), kept apart from `reach_extra` so the rain's flow (`reach_flow`) never
+    /// feeds on itself; the rest runs to the sea.
     pub rain_held: std::collections::BTreeMap<u32, i64>,
     /// Work done, for the stats line and the tests.
     pub stepped: u64,
@@ -1047,8 +1013,7 @@ pub struct Liquids {
     aq_of: FxMap<Col, Option<Aq>>,
     /// Columns of `aq_of` taken out since the last `seep` (not saved).
     aq_gone: Vec<Col>,
-    /// Each stored tile's one tide as `relay` last gave it to its nodes, where there was one and it moved none of them to be
-    /// laid again (not saved).
+    /// Each stored tile's tide as `relay` last gave it; not saved.
     tile_eta: FxMap<Col, i32>,
     /// The column `seep`'s look-ups go on from when one call's were not enough (not saved).
     aq_from: Col,
@@ -1060,23 +1025,20 @@ pub struct Liquids {
     pub vapour: std::collections::BTreeMap<u8, i64>,
     /// Where fluid boiled off since the caller last took them, (column, layer, kind, units): the steam's places.
     pub boils: Vec<(Col, i32, u8, i64)>,
-    /// Blocks frozen (booked in `froze`) whose cell was taken, (column, layer, kind): rock waiting for its cell, set
-    /// by the next `cool`'s caller; never liquid again, so it holds no heat to give.
+    /// Frozen blocks (in `froze`) whose cell was taken, (column, layer, kind): rock waiting for `cool`'s next set.
     pub waiting: Vec<(Col, i32, u8)>,
     /// Frozen rock short of a block whose node emptied with no neighbour of its fluid to take it, by (column, fluid):
     /// (the floor it froze at, its units), booked in `froze`, under a block each; it joins the column's next freeze
     /// and is set as a block once it makes one. Saved (a fifth tail).
     /// shortcut: under a block of frozen rock is held unseen until layers in eighths (ADR 0189) can show it
     pub crust: std::collections::BTreeMap<(Col, u8), (i32, i64)>,
-    /// J a hot fluid gave ice blocks through their faces (`ice_face`), summed: the lava's side of the flow `thaw`
-    /// takes (the energy-balance test).
+    /// J a hot fluid gave ice through their faces (`ice_face`), summed: lava's side of `thaw`.
     pub ice_given: f64,
     /// Layers a gap may hold (`LAYERS`; a test sets fewer, `set_layers`; 0: `LAYERS`).
     most: u8,
-    /// Ice blocks whose heat is followed (`phases`; placed, frozen, or touched by an edit), by (column, layer): the units
-    /// of the block melted or sublimated so far and of those the sublimated (negative: booked already, `refreeze`),
-    /// held in it until the whole block goes. shortcut: not saved (a reload
-    /// starts each block's melt again, its units kept; the server watches every ice edit again on load).
+    /// Ice blocks followed (`phases`; placed, frozen, or edited): by (column, layer), units melted or sublimated so far
+    /// (negative: booked, `refreeze`), held until the block goes. shortcut: not saved (reloads restart melts; units
+    /// kept).
     ice: FxMap<(Col, i32), (f64, f64)>,
     /// Ice blocks gone since the caller last took them, (column, layer, units): the cell is air again and `units` of
     /// water are poured there (0: it sublimated, its units are in `vapour`).
@@ -1091,8 +1053,7 @@ pub struct Liquids {
     pub aquifer: std::collections::BTreeMap<u64, Cell>,
     /// Units the aquifer took in from stored water (negative: gave it): counted, as `sea_extra` is.
     pub ground_extra: i64,
-    /// Micro-units the aquifer at rest round the touched cells gave them (its formula, an open edge): with it the
-    /// aquifer's own ledger, `ground_ledger`, is 0.
+    /// Micro-units the rest round touched aquifer cells gave them; with it `ground_ledger` is 0.
     pub rim: i64,
     /// `dry_films`: what each film has given the air short of a unit. Not saved (a second's worth at most is lost).
     films: FxMap<u32, f64>,
@@ -1159,9 +1120,8 @@ struct Mix {
     kind: u8,
     own: i64,
 }
-/// Node `a`'s heat (its `links`, its state before the step `m`) mixed by what flows in of its own fluid: its own that
-/// stays and what came, by units. `rest` answers for a node at rest; None where it does not, or nothing flows in
-/// (the bool: it did).
+/// Node `a`'s heat (`links`, state before step `m`) mixed by inflow of its own fluid, by units. `rest` answers for a
+/// node at rest; None otherwise (the bool: it did).
 fn mix(a: u32, links: &[Link], m: Mix, flows: &Flows, at: &[u32], heat: &Heats, mut rest: impl FnMut(u32) -> Option<f64>) -> (bool, Option<Therm>) {
     let (mut inn, mut sum, mut cold) = (0i64, 0.0, false);
     for l in links.iter().filter(|l| l.fin > 0) {
@@ -1183,9 +1143,8 @@ fn mix(a: u32, links: &[Link], m: Mix, flows: &Flows, at: &[u32], heat: &Heats, 
     let t = (t0 * m.own as f64 + sum) / (m.own + inn) as f64;
     (true, Some(Therm { t, ..h.unwrap_or(Therm { t, age: 0.0, frac: 0.0, solid: 0 }) }))
 }
-/// `f` of each item, in order: on the caller's thread and the pool's, each taking the next, so a step waits for no thread
-/// to wake before it starts (handed to the pool whole, the wait was half of a flow's step); without a pool on the
-/// caller's.
+/// `f` of each item, in order, on the caller's thread and the pool's, each taking the next (no wake wait; handed whole,
+/// the wait was half a flow's step); without a pool, the caller's.
 fn spread<T: Send, R: Send>(pool: Option<&rayon::ThreadPool>, items: Vec<T>, f: impl Fn(T) -> R + Sync) -> Vec<R> {
     let Some(pool) = pool else { return items.into_iter().map(f).collect() };
     let cells: Vec<std::sync::Mutex<(Option<T>, Option<R>)>> = items.into_iter().map(|x| std::sync::Mutex::new((Some(x), None))).collect();
@@ -1202,8 +1161,7 @@ fn spread<T: Send, R: Send>(pool: Option<&rayon::ThreadPool>, items: Vec<T>, f: 
     });
     cells.into_iter().map(|c| c.into_inner().unwrap().1.expect("each item done")).collect()
 }
-/// The nodes of each run of `ch` in `ids` (sorted), a slice each with the id it starts at, so each is written on its own
-/// thread.
+/// Nodes of each run of `ch` in `ids` (sorted): a slice each, with its start id, for its own thread.
 fn runs_of<'a>(mut nodes: &'a mut [Node], ids: &[u32], ch: usize) -> Vec<(u32, &'a mut [Node])> {
     let mut base = 0;
     (ids.chunks(ch))
@@ -1226,8 +1184,7 @@ struct Push {
     near: Vec<Kept>,
 }
 
-/// Whether node a's fluid would move into b across their link (step 3's test, and `lay`'s shore): a thick fluid only
-/// while the speed a step gives it outlasts its friction (else it never sleeps).
+/// Whether a's fluid moves into b across their link (step 3, `lay`); thick fluids only while speed outlasts friction.
 fn pushes(nodes: &[Node], cols: &FxMap<Col, Vec<u32>>, p: &Push, a: u32, b: u32) -> bool {
     let (x, y) = (&nodes[a as usize], &nodes[b as usize]);
     let (lo, hi) = window(x, y);
@@ -1277,10 +1234,9 @@ impl Liquids {
         v.sort_unstable_by_key(|(c, _)| *c);
         v
     }
-    /// What generation was counted to have put into each stored column when it was first stored, in `all`'s order.
-    /// A save keeps them: the generated sea follows the tide, so the amount asked again at a load is another, and
-    /// the water counted (`counted`) moved by the difference at every load of a world with stored water by the sea
-    /// (2 units in a test at a time warp; the developer's worlds a few a load).
+    /// What generation was counted to put in each stored column when first stored, in `all`'s order. Saved: the sea
+    /// follows the tide, so a reload's ask differs and `counted` moved by it at every load (2 units in a test at a time
+    /// warp; a few in the developer's worlds).
     pub fn gens(&self) -> Vec<i64> {
         let mut v: Vec<(Col, i64)> = self.cols.keys().map(|&c| (c, self.gen.get(&c).copied().unwrap_or(0))).collect();
         v.sort_unstable_by_key(|x| x.0);
@@ -1347,8 +1303,7 @@ impl Liquids {
     pub fn generated_total(&self) -> i64 {
         self.gen_total
     }
-    /// The water that differs from the seed's: changed only by water carried in or out (a bucket, creative,
-    /// later rain and steam), never by flowing (ADR 0020).
+    /// Water differing from the seed's: only carried in or out (buckets, creative, rain, steam); never flow (ADR 0020).
     pub fn counted(&self) -> i64 {
         // (generation's water in caves under the table is `gen_other`'s, ADR 0190: 0 in a world without one)
         let caves = self.gen_other.get(&crate::fluids::WATER).copied().unwrap_or(0);
@@ -1361,9 +1316,8 @@ impl Liquids {
         off - self.rim - SUB * self.ground_extra
     }
 
-    /// Fills the aquifer cache for every stored column the home has (the first `seep` otherwise asks the map for
-    /// every one of a big strike's columns at once: 2.9 s on the tick). Call it where a wait is
-    /// a load, before the first tick; what it fills is what `seep` would, so the sim sees the same answers.
+    /// Fills the aquifer cache for every stored column (else the first `seep` asks the map for all at once: 2.9 s on
+    /// the tick). Call at load, before the first tick.
     pub fn warm_aquifers(&mut self, g: &impl Ground) {
         if !g.ground_water() {
             return;
@@ -1410,8 +1364,7 @@ impl Liquids {
         // (a freed node's column may be stored no more)
         cols.retain(|c| self.cols.contains_key(c));
         let mut wells: Vec<(u64, (Col, i32))> = Vec::new();
-        // (a column's aquifer is its map's, the same every second: 4 us a look, 26,000 stored columns after rain;
-        // home's none is kept too, its map being in when it has ground water, another body's only once it has one)
+        // (A column's aquifer is its map's, the same every second: 4 us a look for 26,000 stored columns after rain.)
         for c in std::mem::take(&mut self.aq_gone) {
             if !self.cols.contains_key(&c) {
                 self.aq_of.remove(&c);
@@ -1536,8 +1489,7 @@ impl Liquids {
                 let ho = o.rest + if touched { self.aquifer[&nk].dev as f64 / o.store() } else { 0.0 };
                 let kh = if me.k > 0.0 && o.k > 0.0 { 2.0 * me.k * o.k / (me.k + o.k) } else { 0.0 };
                 let bm = 0.5 * ((hm - me.base).max(0.0) + (ho - o.base).max(0.0));
-                // never past equal heads (a fast rock's K moves more in a step than levels the pair): an untouched
-                // neighbour holds its rest, a touched one gives what it takes
+                // Never past equal heads: an untouched neighbour holds its rest; a touched one gives what it takes.
                 let level = ((ho - hm) / (1.0 / me.store() + if touched { 1.0 / o.store() } else { 0.0 })) as i64;
                 let q = ((kh * bm * (ho - hm) * dt * pace * um) as i64).clamp(level.min(0), level.max(0));
                 self.aquifer.get_mut(&key).expect("listed").dev += q;
@@ -1570,9 +1522,8 @@ impl Liquids {
         }
         self.rained += units;
     }
-    /// The water cycle (ADR 0236 stage 3): the stores of the coarse land the stored water owns from now (`Ground::coarse`
-    /// of every stored column with open water; `hydro::Land::own`), each with its inlet, the column of it standing
-    /// highest, where what the land runs in is poured (`pour_inlets`).
+    /// Water cycle (ADR 0236 stage 3): coarse-land stores the stored water owns from now (`Ground::coarse` of stored
+    /// columns with open water; `hydro::Land::own`), each with its inlet at its highest column (`pour_inlets`).
     pub fn own(&mut self, g: &impl Ground) -> Vec<u32> {
         let mut best: std::collections::BTreeMap<u32, (i64, Col)> = Default::default();
         let mut cols: Vec<Col> = self.cols.keys().copied().collect();
@@ -1743,8 +1694,7 @@ impl Liquids {
         a
     }
 
-    /// Drops empty layer a from its gap (it holds others): its links go, its heat's crust to a neighbour of its fluid.
-    /// Its index is freed by the caller once the awake list no longer holds it.
+    /// Drops empty layer a (its gap holds others): links go; its heat's crust goes to a neighbour of its fluid.
     fn drop_layer(&mut self, a: u32) {
         let c = self.nodes[a as usize].col;
         if let Some(h) = self.heat.remove(&a) {
@@ -1757,9 +1707,8 @@ impl Liquids {
         self.dirty.insert(c, ());
     }
 
-    /// A node of fluid with heat that froze or flowed out through hands the crust it froze short of a block to a
-    /// neighbour of the same fluid (what froze in a pool makes its blocks wherever the rest flowed), else its column
-    /// keeps it (`crust`): a sheet's rock joins the next freeze there and sets a block once it makes a whole one.
+    /// A node of fluid with heat that froze or flowed out hands its short crust to a same-fluid neighbour, else its
+    /// column keeps it (`crust`); a sheet's rock sets a block once whole.
     fn hand_crust(&mut self, a: u32, kind: u8, h: &Therm) {
         if h.solid <= 0 {
             return;
@@ -1796,10 +1745,9 @@ impl Liquids {
         e.t = (t0 * was as f64 + t * units as f64) / (was + units).max(1) as f64;
     }
 
-    /// The fluid that flowed this step into gaps holding other fluids (`foreign`: receiver, kind, units, sender) joins
-    /// its own layer there, or lies as a new one by density, or past the cap is pushed out and booked; then every gap
-    /// of these columns and of the touched layered ones loses its empty layers, joins neighbouring layers of one fluid,
-    /// lets a denser layer over a lighter one sink through it a step (`sink_rate`), and is restacked.
+    /// Fluid that flowed into gaps holding other fluids (`foreign`: receiver, kind, units, sender) joins its layer, or
+    /// lies as a new one by density (past the cap, pushed out and booked); then gaps drop empty layers, join like
+    /// layers, sink denser layers a step (`sink_rate`), and restack.
     fn layers_after(&mut self, g: &impl Ground, foreign: Vec<(u32, u8, i64, u32)>, touched: &[u32]) {
         let rows = crate::fluids::FLUIDS.now();
         let most = self.most();
@@ -1922,9 +1870,8 @@ impl Liquids {
         }
     }
 
-    /// Tile `t` as the clients are told it: each column's water as `take_changes` last listed it. The current
-    /// water would leak a neighbour's change within the dead band, and when that change undid itself while
-    /// the column slept, nothing would ever send the client the undo.
+    /// Tile `t` as clients are told it: each column's water as `take_changes` last listed it, so a change undone while
+    /// asleep still reaches them.
     pub fn tile_sent(&self, t: Col) -> Vec<ColWater> {
         let mut v: Vec<ColWater> = self.tiles.get(&t).into_iter().flatten().map(|&c| (c, self.cols[&c].iter().map(|&i| &self.nodes[i as usize]).map(|n| (n.floor, n.ceil, pack(n.kind, n.sent))).collect())).collect();
         v.sort_unstable_by_key(|w| w.0);
@@ -2008,11 +1955,9 @@ impl Liquids {
         }
     }
 
-    /// After `restore` of `cols` and the save's accounts: the sea, a lake or a river over ground that changed since it was
-    /// stored (a strike's rim or bowl in the sea) is as generation gives it there, the difference to its account, and
-    /// stored no more. Left as `restore` poured it, it stood blocks over the sea (or under it) and ran out over it as a
-    /// wave. Only what was that water: three quarters as deep as it stood over the old ground, or more, and no further over
-    /// its level than the ground moved and a block. A room bailed dry stays dry. (A cave's gap under the bed is left.)
+    /// After `restore` of `cols`: sea, lake or river over ground changed since stored (a strike's bowl in the sea) is
+    /// as generation gives it, the difference to its account. Only water three quarters as deep as over the old ground,
+    /// or more, and no further over its level than the ground moved and a block. A bailed room stays dry.
     pub fn level_reshaped(&mut self, g: &impl Ground, cols: &[ColWater]) {
         let mut level = Vec::new();
         for (c, gaps) in cols {
@@ -2037,10 +1982,9 @@ impl Liquids {
         self.forget(g, level);
     }
 
-    /// Takes back what a frozen sea's columns spilt onto their ice before they were stored without it (saves of 26 and
-    /// older, `generated_wet`): the water lying on the generated sheet goes, what lies under it is as generation gives it,
-    /// the difference to each column's account, and a column no edit changed is stored no more. How many units it took
-    /// off the ice. (What a player poured onto the sheet goes with it.)
+    /// Takes back what a frozen sea's columns spilt onto their ice (saves of 26 and older, `generated_wet`): water on
+    /// the generated sheet goes, the difference to each account; unedited columns are stored no more. Returns units
+    /// taken off the ice.
     pub fn clear_sheets(&mut self, g: &impl Ground) -> i64 {
         let mut cols: Vec<Col> = self.cols.keys().copied().collect();
         cols.sort_unstable();
@@ -2121,14 +2065,10 @@ impl Liquids {
         }
     }
 
-    /// The water's work budget and simulation distance before a step (ADR 0468): `rank` gives a tile's distance to
-    /// the nearest player (any whole number, smaller nearer) or None out of reach, asked once a tile every PARK_EVERY
-    /// steps. The parked tiles are looked at a share a step, each once in PARK_EVERY steps (in key order from a cursor),
-    /// and those in reach are woken whatever the cap. At every step the awake nodes out of reach are put to sleep (so
-    /// water running out of reach stops at its edge), and past `cap` awake nodes those ranked last (by rank, then node):
-    /// a parked pool a player comes to wakes while a farther flood holds the cap. A node put to sleep keeps its water
-    /// and loses its speed, as one that settles; its column is parked, never lost. Only counts and the players' places
-    /// decide, never the clock: a replay steps the same water.
+    /// Water's work budget (ADR 0468): `rank` gives a tile's distance to the nearest player (smaller nearer) or None
+    /// out of reach, asked once a tile every `PARK_EVERY` steps. Parked tiles are looked at a share a step, in key
+    /// order from a cursor; in-reach ones wake whatever the cap. Awake nodes out of reach sleep each step; past `cap`,
+    /// the last-ranked sleep. Sleepers keep their water; only counts and places decide, never the clock.
     pub fn budget(&mut self, rank: impl Fn(Col) -> Option<u32>, cap: usize) {
         if self.steps.is_multiple_of(PARK_EVERY) {
             self.ranks.clear();
@@ -2215,13 +2155,10 @@ impl Liquids {
         self.build(g, c, &wet, false);
     }
 
-    /// Builds column `c`'s nodes from its gaps and pours `wet` into them: intervals of water in units, each
-    /// with the units it held under pressure, which stay with the gap that holds the interval's bottom. Fluid
-    /// in what is solid now goes to the gap above it (water with a side to go to was taken out before, `aside`).
-    /// Each interval is of one fluid (its fourth number) and lies on what came before it in its gap, a layer of its
-    /// own unless it is the fluid of the layer it lies on (where an edit joins two gaps, the upper's fluid lies on the
-    /// lower's, and a denser one sinks from there); past the cap of layers it joins its own fluid's layer there, else
-    /// is pushed out and booked (`spill`).
+    /// Builds column `c`'s nodes from its gaps, pouring `wet` in: water intervals (units, units held under pressure,
+    /// kept with the gap holding the bottom). Fluid in solid cells goes to the gap above (`aside`). Each interval is
+    /// one fluid (its fourth number), on what came before it; a layer of its own unless it matches the layer below;
+    /// past the cap it joins its fluid's layer, else is booked (`spill`).
     fn build(&mut self, g: &impl Ground, c: Col, wet: &[(i64, i64, i64, u8)], wake: bool) {
         if let std::collections::hash_map::Entry::Vacant(e) = self.gen.entry(c) {
             let units = generated_wet(g, c).iter().map(|w| w.1 - w.0 + w.2).sum();
@@ -2241,11 +2178,9 @@ impl Liquids {
                 let (gl, gh) = (f as i64 * U, if cl == OPEN { i64::MAX } else { cl as i64 * U });
                 self.put(g, c, &mut stacks[k], (hi.min(gh) - lo.max(gl)).max(0), kind);
             }
-            // the parts in solid layers (under each gap, down to the gap below): each rises into the gap above it,
-            // unless that gap's floor stands over generation's still water here (the sea's, a lake's): a block set
-            // into its surface pushed it out, and on top of the block it stood as a puddle over the sea for good
-            // (ADR 0071); it joins the water's account instead, as a splash does when it is forgotten. A river's
-            // runs off the block on its own (a dam and a pillar's tests hold it to that)
+            // Parts in solid layers (under each gap) rise into the gap above, unless generation's still water (sea,
+            // lake) lies there; then they join the water's account instead (ADR 0071). A river's runs off the block on
+            // its own.
             let (glo, ghi) = g.generated(c);
             let mut below = i64::MIN;
             for (k, &(f, cl)) in gaps.iter().enumerate() {
@@ -2290,9 +2225,8 @@ impl Liquids {
                     for &b in &nb {
                         let (lo, hi) = window(&self.nodes[a as usize], &self.nodes[b as usize]);
                         if lo < hi {
-                            // two river columns: the link starts at the speed generation's flow has, so a patch
-                            // carries the reach's flow from its first step (from rest its upstream end would
-                            // fill up while the water speeds up, and the patch would grow up the whole river)
+                            // Two river columns: the link starts at generation's flow speed, so a patch carries the
+                            // flow from step one.
                             let (na, nb) = (&self.nodes[a as usize], &self.nodes[b as usize]);
                             // across a generated fall (a reach's lip) the water speeds up on the reach's own fall,
                             // not the drop's: the lip keeps its depth, and passes the reach's flow
@@ -2323,9 +2257,8 @@ impl Liquids {
         self.dirty.insert(c, ());
     }
 
-    /// `units` of fluid `kind` onto a gap being built that holds the layers `stack` (`build`): on the top layer if it
-    /// is of that fluid, else a layer of its own; at the cap into its fluid's layer there, else the lightest of the
-    /// gap's fluids and it is pushed out (`spill`), as a denser fluid displaces a lighter one.
+    /// `units` of `kind` onto a gap being built with layers `stack` (`build`): the top layer if it matches, else a
+    /// layer of its own; at the cap into its layer there, else the lightest fluid is pushed out (`spill`).
     fn put(&mut self, g: &impl Ground, c: Col, stack: &mut Vec<(u8, i64)>, units: i64, kind: u8) {
         if units <= 0 {
             return;
@@ -2592,9 +2525,8 @@ impl Liquids {
         }
     }
 
-    /// `pour_pool` from node `first`; `own` (sorted): nodes whose fluid, of `kind`, is part of `units` already, laid again
-    /// with the rest. False too where most of those would end dry, or it takes in `REACH` gaps and a quarter of its own more:
-    /// the pool would be gone from where it lies to a lower place it has not run to.
+    /// `pour_pool` from node `first`; `own` (sorted): nodes of `kind` already in `units`, laid again with the rest.
+    /// False where most would end dry, or it takes in `REACH` gaps and a quarter of its own more.
     fn fill(&mut self, g: &impl Ground, first: u32, mut units: i64, kind: u8, own: &[u32], within: impl Fn(Col) -> bool) -> bool {
         let mut ready: FxMap<Col, ()> = own.iter().map(|&a| (self.nodes[a as usize].col, ())).collect();
         ready.insert(self.nodes[first as usize].col, ());
@@ -2674,8 +2606,7 @@ impl Liquids {
             if w == 0 && n.water == 0 {
                 continue;
             }
-            // (what lay there keeps its own heat; shortcut: what a settled pool spreads to is as hot as poured, until a
-            // pool is settled long after its pour)
+            // (What lay there keeps its heat; shortcut: a settled pool's spread is as hot as poured.)
             if let Some(t) = pour.filter(|_| n.water == 0) {
                 self.warm(g, a, kind, w, t);
             }
@@ -2726,8 +2657,7 @@ impl Liquids {
         }
     }
 
-    /// Lays `body` (sorted) at rest (`lay`) and takes it off the awake list, but for what would still run out of it
-    /// (`lay` wakes a thick fluid's shore not at all).
+    /// Lays `body` (sorted) at rest (`lay`), off the awake list, except what would still run out of it.
     fn rest(&mut self, g: &impl Ground, body: &[u32]) {
         if body.is_empty() {
             return;
@@ -2749,8 +2679,7 @@ impl Liquids {
         shore.into_iter().for_each(|a| self.wake(a));
     }
 
-    /// The stored nodes of a fluid that gives light in tiles `tiles` (`wet_tiles`), as (column, its surface's top
-    /// layer, kind), sorted by column: what is round a camera, not the world.
+    /// Stored nodes of a light-giving fluid in `tiles` (`wet_tiles`): (column, top layer, kind), sorted by column.
     pub fn glowing_in(&self, tiles: &[Col]) -> Vec<(Col, i32, u8)> {
         if !self.other {
             return Vec::new();
@@ -2767,9 +2696,8 @@ impl Liquids {
         v.sort_unstable_by_key(|x| (x.0, x.1));
         v
     }
-    /// The block of fluid `kind` frozen for column c's cell z could not be set (the cell was taken): it stays frozen
-    /// and booked, rock `waiting` to be set the next time (`cool`), whatever became of the node it froze from. Put
-    /// back as liquid it would carry heat it gave away already (a reaction's skin boiled water with it).
+    /// A block of `kind` frozen for column c's cell z could not be set: it stays frozen and booked, rock `waiting` for
+    /// `cool`'s next set; as liquid it would carry heat already given.
     pub fn unfreeze(&mut self, c: Col, z: i32, kind: u8) {
         self.waiting.push((c, z, kind));
     }
@@ -2841,8 +2769,7 @@ impl Liquids {
             }
         }
     }
-    /// The heats of column c's nodes, by fluid, before its nodes are built again (`give_heat`): a node with none
-    /// carries its rest's, which is its old place's.
+    /// Column c's node heats by fluid, before rebuild (`give_heat`); a node with none carries its rest's.
     fn take_heat(&self, g: &impl Ground, ids: &[u32]) -> Vec<(u8, i64, Therm)> {
         if !self.other && self.heat.is_empty() {
             return Vec::new();
@@ -2855,9 +2782,8 @@ impl Liquids {
             .map(|(a, n)| (n.kind, n.water, self.heat.get(&a).copied().unwrap_or(Therm { t: self.rest_of(g, a), age: 0.0, frac: 0.0, solid: 0 })))
             .collect()
     }
-    /// What `take_heat` took, on column c's new nodes: each of a fluid takes the fluid's mean heat by units and its
-    /// oldest age; the first takes what froze short of a block. shortcut: one heat per fluid a column across an
-    /// edit, where its gaps were split; per gap if a split ever holds two heats far apart.
+    /// What `take_heat` took on column c's new nodes: each fluid takes its mean heat by units and oldest age. shortcut:
+    /// one heat per fluid a column across an edit; per gap if a split holds two far-apart heats.
     fn give_heat(&mut self, c: Col, kept: Vec<(u8, i64, Therm)>) {
         let mut kinds: Vec<u8> = kept.iter().map(|k| k.0).collect();
         kinds.sort_unstable();
@@ -2877,9 +2803,8 @@ impl Liquids {
             }
         }
     }
-    /// Node heats mixed by what flows this step (before the units move): a node's new heat is its own that stays and what
-    /// flows in, by units; nodes at rest that send are given their rest's heat to carry. As first written (tests:
-    /// `mix`'s reference).
+    /// Node heats mixed by this step's flow (before units move): own heat that stays plus inflow, by units; resting
+    /// senders carry their rest's heat. Tests: `mix`'s reference.
     #[cfg(test)]
     fn mix_heat_ref(&mut self, g: &impl Ground, touched: &[u32]) {
         let rows = crate::fluids::FLUIDS.now();
@@ -2932,14 +2857,12 @@ impl Liquids {
         }
     }
 
-    /// One heat step of `dt` seconds for every node held off its rest (lava basics, draft decision; 1 Hz on the
-    /// server): it gives heat to the air over its open surface (radiation and convection) and its open sides, and to
-    /// the rock under it and beside it (conduction through half its own depth, then into rock warming since it came,
-    /// a semi-infinite solid's), all to its place's rest heat (`Ground::heat`). Past its freeze point what it loses
-    /// more freezes its units at its row's latent heat; each whole block of them is a cell of its `freeze` block at
-    /// the node's floor, returned (column, layer, kind) for the caller to set; a sheet frozen through short of a
-    /// block is nothing. Every unit frozen is booked to `froze`. A node back at rest, liquid, is forgotten.
-    /// Fluids that react meet first (`react`). Heat runs on the world's two constants (`interior::HEAT_PACE`, `LIGHT`).
+    /// One heat step of `dt` s for every node off its rest (1 Hz on the server): heat to the air over its open surface
+    /// and sides, and to rock under and beside it (conduction through half its depth, then a semi-infinite solid's),
+    /// all to its rest heat (`Ground::heat`). Past its freeze point, what it loses more freezes its units at its row's
+    /// latent heat: each whole block is a `freeze` cell at its floor, returned (column, layer, kind) for the caller to
+    /// set; a sheet short of a block is nothing. Frozen units are booked to `froze`; a node back at rest and liquid is
+    /// forgotten. `react` runs first. Uses `interior::HEAT_PACE`, `LIGHT`.
     pub fn cool(&mut self, g: &impl Ground, dt: f64) -> Vec<(Col, i32, u8)> {
         self.cool_turn(g, dt, 0, 1)
     }
@@ -3167,8 +3090,7 @@ impl Liquids {
         }
         out
     }
-    /// The wet nodes node a's fluid touches: the layers on and under it in its gap, and the neighbours' fluids beside
-    /// its own.
+    /// Wet nodes a's fluid touches: layers on and under it in its gap, and neighbours' fluids beside it.
     fn touching(&self, a: u32) -> Vec<u32> {
         let n = &self.nodes[a as usize];
         let mut v: Vec<u32> = self.gap(n.col, n.floor).into_iter().filter(|&i| (self.nodes[i as usize].layer as i32 - n.layer as i32).abs() == 1).collect();
@@ -3218,8 +3140,7 @@ impl Liquids {
         if n.above == 0 && n.fill() < n.cap() {
             p += surface(h.t, ta, deep * 0.5 / k, e);
         }
-        // its four sides (a block wide each): fluid beside it takes nothing here (the same fluid is one body; another's
-        // exchange is `react`'s alone), air over a neighbour's surface is an open side, ice is `to_ice`, the rest rock
+        // Its four sides: same fluid takes nothing (`react` alone for others); open air; ice `to_ice`; else rock.
         let (lo, hi) = (n.bottom(), n.surface());
         let (mut wet, mut open) = (0i64, 0i64);
         for l in &n.links {
@@ -3267,8 +3188,7 @@ impl Liquids {
         }
         self.total_of(kind) + self.spilt.get(&kind).copied().unwrap_or(0) - self.gen_other.get(&kind).copied().unwrap_or(0)
     }
-    /// The fluid in layer `layer` of column `c`, if any (stored, else as generation gives it): what a player's
-    /// feet stand in.
+    /// Fluid in layer `layer` of column `c`, if any (stored, else generation's): what a player's feet stand in.
     pub fn kind_at(&self, g: &impl Ground, c: Col, layer: f64) -> Option<u8> {
         let u = layer * U as f64;
         if self.cols.contains_key(&c) {
@@ -3321,8 +3241,7 @@ impl Liquids {
         self.dirty.insert(c, ());
     }
 
-    /// The water surface over layer `layer` of column `c`, in layers, if that layer is under water. Columns
-    /// not stored are generated water.
+    /// Water surface over layer `layer` of column `c`, in layers, if under water; unstored columns are generated water.
     pub fn surface_at(&self, g: &impl Ground, c: Col, layer: f64) -> Option<f64> {
         let top = match self.cols.get(&c) {
             Some(_) => {
@@ -3513,11 +3432,10 @@ impl Liquids {
                     v = 0;
                 }
                 let mut flow = v * area + l.frac as i64;
-                // a closed gap's head rises K times as fast as the water it takes in: unbounded, a full gap under
-                // a block set into the sea took in a wave, shot it out again at K times the height, and swung
-                // on, pumping water out over the block and leaving the gap half empty (ADR 0071). Into or out of
-                // a closed gap, a link passes at most what would level the two heads, shared over its links: half
-                // the difference between two open surfaces, a (K + 1)-th of it against a full gap's pressure.
+                // A closed gap's head rises K times as fast as its water: unbounded, a full gap under a block in the
+                // sea pumped water out (ADR 0071). Into or out of a closed gap, a link passes at most what levels the
+                // two heads, shared over its links: half the difference between open surfaces, a (K + 1)-th against a
+                // full gap's pressure.
                 if let Some(hb) = hb.filter(|_| v > 0 && (n.ceil != OPEN || b.ceil != OPEN)) {
                     let dh = (ha - hb.max(lo)).max(0);
                     let mut most = i64::MAX;
@@ -3539,11 +3457,9 @@ impl Liquids {
                 outs.push(Out { v: v as i32, out: (flow >> VF) as i32, frac: (flow & ((1 << VF) - 1)) as i32, falls: b.surface() < lo, kind: n.kind });
                 total += flow >> VF;
             }
-            // a film of water too thin to hold together over an edge drips off it at once, shared over the edges
-            // (bugs/2026-11-30_18-37-16, 18-32-47): the thin sheet's friction let it out ever slower, so it stood on
-            // a block for good, awake, its links drawn as falls
-            // (water alone in its gap: a layer over another fluid is that one's to move; and none while more comes in:
-            // what runs over a step's edge is as deep as its flow makes it, else the edge of every step stood dry in it)
+            // A film too thin to hold together over an edge drips off at once, shared over the edges
+            // (bugs/2026-11-30_18-37-16, 18-32-47): it stood on a block awake for good before. Water alone in its gap;
+            // a layer over another fluid is that one's to move.
             if edges != 0 && came.iter().all(|c| c.0 == 0) && visc == 1 && wa < 2 * MIN && n.ceil == OPEN && n.stack <= 1 {
                 let k = edges.count_ones() as i64;
                 let mut e = 0;
@@ -3619,10 +3535,9 @@ impl Liquids {
         self.gen_at.step = 0;
     }
 
-    /// Step 3: who of the `touched` (the `awake` first) stays awake: moving nodes, nodes that just received, and the
-    /// sleeping neighbours a level difference would move. A node that moves and has none asleep beside it (`states`)
-    /// stays and wakes nobody: nothing of it is looked at. The rest ask their links, on the pool for a big step: a node
-    /// falls asleep only when no link of it would move either way, so no order of them wakes it again.
+    /// Step 3: which `touched` nodes (`awake` first) stay awake: moving nodes, those that just received, and sleeping
+    /// neighbours a level difference would move. A moving node with none asleep beside it (`states`) wakes nobody.
+    /// Others ask their links, on the pool for a big step; a node sleeps only when no link would move either way.
     fn stay(&mut self, mut awake: Vec<u32>, touched: &[u32], states: &[u8], pu: &Push, pool: Option<&rayon::ThreadPool>) -> Vec<u32> {
         #[cfg(test)]
         if self.slow_walks {
@@ -3752,9 +3667,8 @@ impl Liquids {
         if self.slow_walks || self.slow_heat {
             return self.carry_out_ref(g, awake, flows.parts.into_iter().flat_map(|p| p.outs).collect(), pulls);
         }
-        // 1b: water falling into a gap (its surface under the opening) goes down that column one block wide,
-        // at most as fast as Torricelli's sqrt(2 g h) for the head h over the opening; a hole in a lake's floor
-        // drains it through one block, not through every side of the column over the hole
+        // 1b: water falling into a gap goes down that column one block wide, at most as fast as Torricelli's sqrt(2 g
+        // h) for head h over the opening; a lake's floor hole drains through one block.
         let mut fall: FxMap<u32, (i64, i64)> = FxMap::default();
         for p in &flows.parts {
             for (r, o) in p.runs.iter().map(|r| (r, &p.outs[r.at as usize])).filter(|x| x.1.falls) {
@@ -3783,8 +3697,7 @@ impl Liquids {
                 }
             }
         }
-        // 2: every awake node and every node it sends to gathers what flows in and out, and notes what came
-        // in through each link for the next step's carried speed
+        // 2: awake nodes and their senders gather flows in and out, noting inflow per link for the next step's speed.
         let (at, heat, other, flows) = (&self.at, &self.heat, self.other, &flows);
         let rows = crate::fluids::FLUIDS.now();
         let hot: [bool; 256] = std::array::from_fn(|k| k as u8 != crate::fluids::WATER && rows.get(k as u8).heat.is_some());
@@ -3916,9 +3829,8 @@ impl Liquids {
                 (l.v, l.frac, l.out) = (v, frac, out);
             }
         }
-        // 1b: water falling into a gap (its surface under the opening) goes down that column one block wide,
-        // at most as fast as Torricelli's sqrt(2 g h) for the head h over the opening; a hole in a lake's floor
-        // drains it through one block, not through every side of the column over the hole
+        // 1b: water falling into a gap goes down that column one block wide, at most as fast as Torricelli's sqrt(2 g
+        // h) for head h over the opening; a lake's floor hole drains through one block.
         let mut fall: FxMap<u32, (i64, i64)> = FxMap::default();
         for &a in awake {
             let n = &self.nodes[a as usize];
@@ -3951,8 +3863,7 @@ impl Liquids {
                 }
             }
         }
-        // 2: every awake node and every node it sends to gathers what flows in and out, and notes what came
-        // in through each link for the next step's carried speed
+        // 2: awake nodes and their senders gather flows in and out, noting inflow per link for the next step's speed.
         let mut touched: Vec<u32> = Vec::with_capacity(awake.len() * 2);
         for &a in awake {
             touched.push(a);
@@ -4026,11 +3937,10 @@ impl Liquids {
         Moved { touched, states, foreign }
     }
 
-    /// A new second (`Ground::moment`): generation's water is asked again, every stored node takes the tide's
-    /// equilibrium now (`Node::eta`), and a sleeping body whose equilibrium moved BAND or more since it was laid is
-    /// laid again in place, asleep (`flatten`; beside the sea, at the sea's level, the difference to its account): the
-    /// tide's slope is under VSTOP's head a column, so links alone never raise it (`prototypes/tide-force`). A body
-    /// laid off calm (over SETTLE_DH) is woken instead. Sleeping water whose tide did not move costs a comparison.
+    /// A new second (`Ground::moment`): generation's water asked again; each stored node takes the tide's equilibrium
+    /// now (`Node::eta`); a sleeping body whose equilibrium moved BAND or more is laid again in place (`flatten`;
+    /// beside the sea, at its level, the difference to its account). Links alone never raise it
+    /// (`prototypes/tide-force`); a body laid off calm (over SETTLE_DH) is woken. Unmoved sleepers cost a comparison.
     fn relay(&mut self, g: &impl Ground) {
         // (`gen_at` is kept: what the tide moves is worked out from it every time; grown to twice the stored
         // columns, it keeps only theirs, and the dry ones beside them are asked again, once)
@@ -4084,9 +3994,8 @@ impl Liquids {
         }
     }
 
-    /// Once a second, each reach's open water passes on what it took in (or gave out) to the reach below: a
-    /// linear store, out = extra / hold, at least a unit a second so it empties. Highest account first, so the
-    /// bake's reaches (numbered downstream first) mostly pass water down in one tick; any order keeps the count.
+    /// Each second, each reach's open water passes on what it took in (or gave out) to the reach below: a linear store,
+    /// out = extra / hold, at least a unit a second. Highest account first; any order keeps the count.
     fn run_reaches(&mut self, g: &impl Ground) {
         let accts: Vec<u32> = self.reach_extra.keys().rev().copied().collect();
         for a in accts {
@@ -4126,9 +4035,8 @@ impl Liquids {
         x / g.down(acct).1.max(1.0)
     }
 
-    /// Calm water is laid flat and put to sleep as one body. Friction alone leaves a slowly filled lake
-    /// tilted and lets the last millimetres creep for minutes; a body whose flow is all slow and whose level
-    /// differs by less than SETTLE_DH is given its one exact level instead (every unit kept).
+    /// Calm water is laid flat and asleep as one body: friction alone leaves a slow lake tilted and creeping for
+    /// minutes; a body with all-slow flow and level within SETTLE_DH gets its one exact level (every unit kept).
     fn settle(&mut self, g: &impl Ground) {
         #[cfg(test)]
         if self.slow_walks {
@@ -4163,10 +4071,9 @@ impl Liquids {
         self.forget(g, forget);
     }
 
-    /// The body of water node `a` is in (nodes joined by links wet on both sides, of one fluid), sorted, if it is
-    /// calm (its flow under VSLOW, its heads less the tide within SETTLE_DH of each other and of the open sea beside
-    /// it, at most SETTLE_MAX nodes), and the open sea's level and account beside it: what `settle` and `relay` lay.
-    /// Every node it reaches is put in `seen`.
+    /// The body node `a` is in (nodes joined by links wet on both sides, one fluid), sorted, if calm (flow under VSLOW,
+    /// heads less the tide within SETTLE_DH of each other and the open sea, at most SETTLE_MAX nodes), with the open
+    /// sea's level and account: what `settle` and `relay` lay. Each node reached goes in `seen`.
     fn gather(&mut self, g: &impl Ground, a: u32, seen: &mut impl Marks) -> Option<(Vec<u32>, Option<(i64, u32)>)> {
         let mut body = vec![a];
         seen.mark(a);
@@ -4184,9 +4091,8 @@ impl Liquids {
             if n.water == 0 {
                 continue;
             }
-            // open sea next to it that is not stored: only a node whose rim was never stored can have it
-            // (only water: another fluid is never laid at the sea's level nor given to it)
-            // (a stack of layers is never laid at the sea's level: the sea is water alone)
+            // Open unstored sea beside it: only a node whose rim was never stored can have it. Only water is laid at
+            // the sea's level; a stack of layers never is.
             calm &= n.stack == 1 || n.ceil == OPEN;
             if !n.rim && n.ceil == OPEN && n.kind == crate::fluids::WATER && n.stack == 1 {
                 for d in g.neighbours(n.col).into_iter().flatten().filter(|d| !self.cols.contains_key(d)) {
@@ -4246,8 +4152,7 @@ impl Liquids {
         }
     }
 
-    /// Column c was stored or taken out: its neighbours' views go at the next look. None kept, nothing to note; past
-    /// EDGE_DIRTY_MAX all go now (a calm world dug for hours kept every change until an edge column woke).
+    /// Column c stored or taken out: neighbours' views go at the next look; past EDGE_DIRTY_MAX all go now.
     fn edge_changed(&mut self, c: Col) {
         if self.edges.is_empty() {
             return;
@@ -4301,10 +4206,9 @@ impl Liquids {
         e
     }
 
-    /// The edge of the stored water against open water that is not stored (the sea, a lake, a river reach).
-    /// At the start of a step (`start`): moving water may reach any neighbour, so those are stored before
-    /// anything moves, and an open river upstream pours in its flow. At its end: an open end that holds a level
-    /// is put back to it, the difference to its account.
+    /// The edge of stored water against unstored open water (sea, lake, river reach). At a step's start (`start`):
+    /// neighbours stored before anything moves, and an open river upstream pours in its flow. At its end: an open end
+    /// holding a level is put back to it, the difference to its account.
     fn open_ends(&mut self, g: &impl Ground, start: bool) {
         // moving water may reach any neighbour, so those are stored before anything moves; open sea next to
         // water at sea level is the exception: that water is held at sea level and trades with the sea
@@ -4334,15 +4238,13 @@ impl Liquids {
                 match open.map(|a| &self.nodes[a as usize]) {
                     // (only water alone trades with open water; another fluid, or layers, store the column)
                     Some(n) if lo < hi && n.floor as i64 * U < hi && n.kind == crate::fluids::WATER && n.stack == 1 => {
-                        // held at its own generated level (a river slopes), or the open water's where generation
-                        // left this column dry (dug); open water downstream takes whatever arrives and gives back
-                        // what is missing, open water level or upstream only while the surface is near it
+                        // Held at its own generated level (a river slopes), or the open water's where generation left
+                        // it dry; open water downstream takes arrivals and gives back what is missing.
                         let t = if own.0 < own.1 { own.1 } else { hi };
                         if hi > t {
-                            // upstream: the open river pours in its steady flow whatever this column holds, until
-                            // the water here stands over its level (a dam's pond: the patch grows upstream)
-                            // (after the flow, `!start`, only `sea` below is read: what is poured or grown is not
-                            // worked out a second time)
+                            // Upstream: the open river pours its steady flow whatever this column holds, until the
+                            // water here stands over its level (a dam's pond grows upstream). After the flow (`!start`)
+                            // only `sea` is read.
                             if !start {
                             } else if n.surface() > t + SEA_DH {
                                 grow.push(d);
@@ -4431,9 +4333,8 @@ impl Liquids {
         }
     }
 
-    /// A body of water whose every column is within the dead band of what generation gives it is forgotten,
-    /// moving or not: a river's patch flows on in its open water once it matches it. The difference goes to
-    /// each column's account (`Ground::reach`), so the count holds.
+    /// A body whose every column is within the dead band of generation is forgotten, moving or not. The difference goes
+    /// to each column's account (`Ground::reach`); the count holds.
     fn forget_matching(&mut self, g: &impl Ground) {
         #[cfg(test)]
         if self.slow_walks {
@@ -4623,10 +4524,9 @@ impl Liquids {
         }
     }
 
-    /// Gives every node of `body` the water that puts all of them at one level, and puts them to sleep: the
-    /// level its water reaches, or `sea` (in units) with the difference given to the open sea. A layer's level is its
-    /// head (its surface pressed by the layers over it), over the layers under it, less its tide (`Node::eta`): at rest
-    /// water stands the tide over the level (0177's formula).
+    /// Gives every node of `body` the water putting all at one level, and sleeps them: that level, or `sea` (units)
+    /// with the difference to the open sea. A layer's level is its head over the layers under, less its tide
+    /// (`Node::eta`): at rest, water stands the tide over the level (0177's formula).
     fn flatten(&mut self, body: &[u32], sea: Option<(i64, u32)>) {
         let w = |n: &Node, l: i64| -> i64 {
             let l = l + n.eta as i64;
@@ -5026,9 +4926,8 @@ mod tests {
         assert!(asleep.is_some(), "{} nodes still awake after 15 s", w.awake());
     }
 
-    /// A dam breaks in a 120 m channel: 4 m of water rushes onto a dry floor. Ritter's solution gives a front
-    /// at 2 sqrt(g h) = 12.5 m/s; a grid model is slower at the very tip. Then it all settles level and asleep
-    /// within 150 s (a real one sloshes for a minute or two).
+    /// A dam breaks in a 120 m channel: 4 m of water onto a dry floor. Ritter's front at 2 sqrt(g h) = 12.5 m/s; a grid
+    /// is slower at the tip. Settles level and asleep within 150 s.
     #[test]
     fn a_dam_break_runs_at_real_speed_and_settles() {
         let mut g = Box3::new(120, 1, 8);
@@ -5086,9 +4985,8 @@ mod tests {
         assert!(hi - lo < 0.02, "levels {lo}..{hi}");
     }
 
-    /// A tile parked out of reach wakes when a player comes near even while a flood holds the cap full (review of
-    /// ADR 0468): the flood's farthest nodes wait instead. Tile 0's pool, walled off from a dam break at x 41..120, a
-    /// cap of 10.
+    /// A tile parked out of reach wakes when a player comes near even with a flood holding the cap full (review of ADR
+    /// 0468): the flood's farthest nodes wait instead. Tile 0's pool, walled off from a dam break at x 41..120, cap 10.
     #[test]
     fn parked_water_wakes_in_reach_while_the_cap_is_full() {
         let mut g = Box3::new(120, 1, 8);
@@ -5196,9 +5094,8 @@ mod tests {
         eprintln!("steps (ms, awake) whole {:?}\ncapped at 20,000 {:?}", &a[..12], &b[..12]);
     }
 
-    /// The water's whole state after a flood over steps, a lava flow beside it and a cap, as one hash: a speed-up of the
-    /// step must print the same as the code before it (cargo test -p engine --profile play --lib water_state_hash --
-    /// --ignored --nocapture).
+    /// The water's state after a flood over steps, lava beside it and a cap, as one hash: a speed-up must print the
+    /// same as before. cargo test -p engine --profile play --lib water_state_hash -- --ignored --nocapture
     #[test]
     #[ignore]
     fn water_state_hash() {
@@ -5240,9 +5137,8 @@ mod tests {
         println!("water_state_hash: {:016x}", h.finish());
     }
 
-    /// Water by its body's pull (`Ground::g`): the same dam break under Terra's 19.62 and Callisto's 1.85 m/s^2
-    /// runs its front 10 m out in times whose ratio is the root of the pulls' (3.26), as Ritter's 2 sqrt(g h)
-    /// (3.45 measured). Further out the fixed friction a step costs the slower front more: 3.97 at 20 m.
+    /// Water by body pull (`Ground::g`): the same dam break under Terra's 19.62 and Callisto's 1.85 m/s^2 runs its
+    /// front 10 m out in a time ratio of 3.26 (Ritter's; 3.45 measured). At 20 m, friction makes it 3.97.
     #[test]
     fn a_dam_break_runs_slower_under_a_weaker_pull() {
         let reach = |pull: f64| {
@@ -5264,8 +5160,7 @@ mod tests {
         assert!((slow / fast / want - 1.0).abs() < 0.15, "10 m in {fast} steps under 19.62, {slow} under 1.85: {} (Ritter {want})", slow / fast);
     }
 
-    /// Two shafts joined by a closed tunnel at the bottom: water poured into one rises in the other to the
-    /// same height (the tunnel passes the pressure on).
+    /// Two shafts joined by a closed tunnel at the bottom: water poured in one rises in the other to the same height.
     #[test]
     fn a_u_tube_evens_out() {
         let mut g = Box3::new(12, 1, 24);
@@ -5313,9 +5208,8 @@ mod tests {
         (w, fed, over, most)
     }
 
-    /// A pool fed slowly up to its dry sill spills over it. `settle` lays such a pool flat and asleep every 15 steps;
-    /// before its shore was woken (`flatten`), the pour woke only the inlet and the pool rose for ever beside the
-    /// sill, nothing going over (fall-band: 3.7 m in an hour at 0.2 m3/s).
+    /// A pool fed slowly up to its dry sill spills over it: `settle` lays it flat every 15 steps; before its shore woke
+    /// (`flatten`) the pool rose for ever beside the sill (fall-band: 3.7 m in an hour at 0.2 m3/s).
     #[test]
     fn a_slowly_fed_pool_spills_over_its_dry_sill() {
         let (w, fed, over, _) = fed_sill(6, 300);
@@ -5323,9 +5217,8 @@ mod tests {
         assert!(level(&w, 18, 3) < 11.2, "the pool stands {} over its sill's 11", level(&w, 18, 3));
     }
 
-    /// A lake fed slowly above a running fall sleeps but for its sill and inlet: `settle` does not follow the fall's
-    /// links (floors more than FALL_CUT apart), which no longer keep the whole lake awake (fall-band: 1,236 nodes awake
-    /// to 38).
+    /// A lake fed slowly above a running fall sleeps but for its sill and inlet: `settle` ignores the fall's links
+    /// (floors over FALL_CUT apart); awake nodes 1,236 down to 38 (fall-band).
     #[test]
     fn a_slowly_fed_lake_sleeps_beside_its_running_fall() {
         let (_, fed, over, most) = fed_sill(16, 300);
@@ -5352,9 +5245,8 @@ mod tests {
         assert!(up <= 6 * 2 * MIN, "{up} units left on the ledge: more than a film");
     }
 
-    /// Blocks set into the sea, one on another up out of it, push their water up; it runs off the top at once and
-    /// no film stays on it (bugs/2026-11-30_18-37-16 "this water should instantly drop back down"; 18-32-47: blocks
-    /// placed fast in the water left sheets standing on them).
+    /// Blocks set into the sea push their water up; it runs off the top at once, no film stays
+    /// (bugs/2026-11-30_18-37-16; 18-32-47: fast placements left sheets standing).
     #[test]
     fn water_pushed_up_onto_a_block_runs_off_it() {
         // the report's: the sea 7/8 of a block over its floor, a pillar two blocks high (one tall, five too)
@@ -5402,7 +5294,6 @@ mod tests {
     }
 
     /// A block of water poured on a flat floor stays a puddle round where it fell: no column over 2 blocks off is wet.
-    /// More water reaches farther, but stops too.
     #[test]
     fn a_block_of_water_spreads_only_a_few_blocks() {
         for (blocks, reach) in [(1, 2), (10, 8), (30, 14)] {
@@ -5459,9 +5350,8 @@ mod tests {
         assert!(w.column(col(7, 3)).unwrap().last().unwrap().water < MIN);
     }
 
-    /// A block placed in water pushes it aside (the developer, 2026-12-07: "displace water to the side when i place a
-    /// block inside it not on top"): at once its four neighbours hold it, evenly, and what lay over the block stays; on
-    /// its top nothing is added. In a shaft a block wide there is no side: it rises.
+    /// A block placed in water pushes it aside (2026-12-07): its four neighbours hold it evenly, and what lay over the
+    /// block stays; nothing is added on its top. In a shaft a block wide there is no side: it rises.
     #[test]
     fn a_block_placed_in_water_pushes_it_to_the_sides() {
         for real in [false, true] {
@@ -5598,16 +5488,14 @@ mod tests {
             w.step(&g);
         }
         assert_eq!(w.total(), t);
-        // (a film under 2 MIN a column may stay: the floor by the hole drips dry, and a film that thin does not
-        // spread onto dry floor, `spreads`)
+        // (A film under 2 MIN a column may stay: the floor by the hole drips dry; too thin to spread, `spreads`.)
         assert!(tank(&w) < 25 * 2 * MIN, "{} units left in the tank", tank(&w));
     }
 
     /// A channel dug from the sea fills to sea level; the sea far away stays generated and untouched.
     #[test]
     fn the_sea_fills_a_dug_channel() {
-        // a sea of 600 columns: what the channel takes from it lowers it by less than SETTLE_DH, so it is
-        // laid back to sea level and forgotten
+        // A sea of 600 columns: what the channel takes lowers it by under SETTLE_DH, so it is laid back to sea level.
         let mut g = Box3::new(40, 30, 12);
         g.fill(0..40, 0..30, 0..2, true);
         g.fill(20..40, 0..30, 2..8, true); // land up to layer 8, sea over the rest at layer 6
@@ -5681,8 +5569,7 @@ mod tests {
         assert!((level(&w, 33, 13) - end).abs() < 0.03, "{} against the sea's {end}", level(&w, 33, 13));
     }
 
-    /// Buckets poured into the open sea spread, calm down, and are given to the sea: nothing stays stored, and
-    /// the water is still counted.
+    /// Buckets poured into open sea spread, calm down, and are given to the sea; nothing stays stored; still counted.
     #[test]
     fn a_splash_in_the_sea_is_forgotten_when_calm() {
         let mut g = Box3::new(80, 80, 30);
@@ -5701,9 +5588,8 @@ mod tests {
         assert!(gone.iter().all(|(_, gaps)| gaps.is_empty()) && !gone.is_empty(), "clients hear the columns are generated again");
     }
 
-    /// The same pours give the same water, bit for bit.
-    /// Steps until the river's live patch is forgotten (or `cap` steps), checking the count every step: what was
-    /// poured, and nothing else, whatever went to the reaches' accounts.
+    /// The same pours give the same water, bit for bit. Steps until the river's live patch is forgotten (or `cap`
+    /// steps), checking the count each step: what was poured, and nothing else.
     fn until_forgotten(w: &mut Liquids, g: &Channel, cap: usize, poured: i64) -> Option<usize> {
         for t in 1..=cap {
             w.step(g);
@@ -5827,8 +5713,7 @@ mod tests {
             assert_eq!((w.stored(), w.counted()), (0, 2 * U));
             (high, gone, w.rain_held.values().sum::<i64>())
         };
-        // rain that triples the reach's flow at first (its hold is 10 s): a heavier one spreads the patch to the
-        // test box's ends, where no river takes the water on
+        // Rain tripling the reach's flow at first (hold 10 s); heavier rain spreads the patch to the test box's ends.
         let (dry, wet) = (run(0), run((Q0 * 20.0) as i64));
         assert!(wet.0 > dry.0 * 1.5, "the river stood {:.1} block-seconds over generation in rain, {:.1} without", wet.0, dry.0);
         assert!(wet.1.is_some(), "after the rain the patch settles to generation and is forgotten");
@@ -5854,8 +5739,7 @@ mod tests {
         assert_eq!(w.sea_extra, 3 * U, "the bucket and the rain reached the sea");
     }
 
-    /// A river patch saved while it moved loads live (review of W5): it runs on and is forgotten, instead of
-    /// standing frozen in the river.
+    /// A river patch saved while moving loads live (review of W5): it runs on and is forgotten.
     #[test]
     fn a_restored_river_patch_runs_on() {
         let g = Channel::new(160, 0.02, 1.5, 0.0);
@@ -5929,11 +5813,9 @@ mod tests {
         assert_eq!(run(), run());
     }
 
-    /// Water alone steps to the bit as it did before fluids lay in layers (liquids.md step 4): the `deterministic`
-    /// run's every column and gap after every step, hashed, against the number the build before layers made: the
-    /// same trace run on commit cddfd4f2's engine (the parent of layers) printed this hash and ledger, seen equal.
-    /// Re-pinned when films began to drip off edges (bugs/2026-11-30_18-37-16): the ledger the same, the trace not.
-    /// And when a front began to stop at `SPREAD` and a fed edge no longer dripped dry (2026-12-07), the ledger the same.
+    /// Water alone steps to the bit as before layers (liquids.md step 4): the `deterministic` run's hashed columns and
+    /// gaps after every step match the pre-layer build (commit cddfd4f2's engine). Re-pinned for edge drips
+    /// (bugs/2026-11-30_18-37-16) and `SPREAD` stops (2026-12-07): ledger the same, trace re-pinned.
     #[test]
     fn water_alone_steps_to_the_bit_as_before_layers() {
         let mut g = Box3::new(30, 30, 6);
@@ -5985,11 +5867,10 @@ mod tests {
         (run(&|w| top(w, 49) >= U / 16), run(&|w| (40..120).map(|x| top(w, x)).sum::<i64>() >= 10 * U))
     }
 
-    /// Lava flows by its row (viscosity 64: its link loses 64 times water's friction a step). That thick, its dam
-    /// break is overdamped (friction leads, inertia hardly counts), and the rule predicts the time its flow takes
-    /// grows linearly with the viscosity: half as thick, half as long (measured 2.08 for the 10 blocks past the dam).
-    /// (Past about 128 the stop speed `VSTOP` holds the slowest links still and it grows faster.) Against water,
-    /// whose front runs at Ritter's inertial speed, its front is 12 times slower (848 steps for 10 m against 69).
+    /// Lava by its row (viscosity 64: 64 times water's friction a step). Overdamped, its dam break time grows linearly
+    /// with viscosity: half as thick, half as long (measured 2.08 for 10 blocks past the dam). Past about 128, `VSTOP`
+    /// holds the slowest links still and it grows faster. Against water its front is 12 times slower (848 steps for 10
+    /// m against 69).
     #[test]
     fn a_dam_break_of_lava_runs_slower_by_its_viscosity() {
         let (water, _) = dam_break(crate::fluids::WATER, None);
@@ -6158,9 +6039,8 @@ mod tests {
         assert!(slick > 8, "the oil spread as a layer: {slick} columns");
     }
 
-    /// Water poured onto oil lands on top and sinks under it at a rate, not at once: a Rayleigh-Taylor overturn's
-    /// fall, sqrt(A g l) / 4 (A = 150 / 1850, l a block, oil 4 times water's friction) = 0.22 m/s, 15 units a step:
-    /// a block of water through in 270 steps (4.5 s) by hand. Then the stack lies still, water under oil.
+    /// Water poured onto oil sinks under it at a rate: sqrt(A g l) / 4 (A = 150 / 1850, l a block, oil 4 times water's
+    /// friction) = 0.22 m/s, 15 units a step; a block through in 270 steps (4.5 s). Then the stack lies still.
     #[test]
     fn water_poured_on_oil_sinks_under_it_at_a_rate() {
         let oil = oil();
@@ -6185,8 +6065,7 @@ mod tests {
         assert_eq!((layers(&w, 0, 0), w.awake()), (vec![(WATER, U), (oil, 2 * U)], 0), "then it lies still");
     }
 
-    /// A dam of oil breaks over a channel of still water: the oil runs out on top of the water, the water under it
-    /// gives way, and neither fluid loses a unit.
+    /// A dam of oil breaks over still water: the oil runs out on top, the water gives way under it; no unit is lost.
     #[test]
     fn a_dam_break_of_oil_over_water_spreads_on_top() {
         let oil = oil();
@@ -6256,9 +6135,8 @@ mod tests {
         assert_eq!((w.all(), w.awake()), (cols, 0));
     }
 
-    /// The cap of layers a gap holds (4; here 1, to reach it with these fluids): a pour of a new fluid onto a full gap
-    /// is refused, a flow into one passes nothing, and an edit that joins two gaps of different fluids pushes the
-    /// lighter out to `spilt` (water to its account): every ledger stays exact.
+    /// The cap of layers a gap holds (4; here 1, to reach it): a new fluid's pour onto a full gap is refused, a flow
+    /// into one passes nothing, and an edit joining two gaps pushes the lighter out to `spilt`; ledgers exact.
     #[test]
     fn the_layer_cap_keeps_every_ledger_exact() {
         let oil = oil();
@@ -6293,10 +6171,9 @@ mod tests {
         assert_eq!(layers(&w, 0, 0), vec![(WATER, U)]);
     }
 
-    /// The sea frozen over (ADR 0107), 7/8 into its sheet's layer: a hole dug in it, a block set on it and water poured
-    /// over it each store the frozen columns they touch at rest, under their sheet's pressure and nothing on top, so it
-    /// all sleeps. (The sheet's 7/8 of a block of sea was set on top of it, ran to the next frozen column and stored that
-    /// one too: bugs/2026-12-06_19-16-54's world stored its polar sea without end, 100 ms a tick.)
+    /// Frozen sea (ADR 0107), 7/8 into its sheet's layer: a hole, a block or poured water each store the frozen columns
+    /// they touch at rest, under the sheet's pressure, so all sleeps. (Earlier the sheet ran on and stored the polar
+    /// sea without end: bugs/2026-12-06_19-16-54, 100 ms a tick.)
     #[test]
     fn a_frozen_sea_touched_lies_still() {
         for what in ["a hole", "a block", "poured"] {
@@ -6360,8 +6237,7 @@ mod tests {
         }
     }
 
-    /// A trench dug hole by hole through a sea's sheet stands at the sea's level all along it, as the first hole does:
-    /// the sea under the sheet that is not stored fills it.
+    /// A trench dug hole by hole through a sea's sheet stands at sea level all along, as the first hole does.
     #[test]
     fn a_trench_through_a_frozen_sea_stands_at_its_level() {
         let (n, level) = (48, 4 * U + 7 * U / 8);
@@ -6593,9 +6469,8 @@ mod tests {
         assert!(!w.boils.is_empty(), "the steam's place, for its effect");
     }
 
-    /// Lava's heat step never passes its place's heat (the review of the two constants, 2026-11-24): a thin sheet on
-    /// ground at 1100 C, over its freeze point, stepped at a warp's coarse steps stays liquid between that heat and its
-    /// pour heat and makes no rock.
+    /// Lava's heat step never passes its place's heat (review, 2026-11-24): a thin sheet on 1100 C ground, stepped
+    /// coarsely, stays liquid between that heat and its pour heat, making no rock.
     #[test]
     fn a_thin_lava_sheet_on_hot_ground_rests_liquid_at_any_step() {
         for dt in [100.0, 10_000.0] {
@@ -6635,9 +6510,8 @@ mod tests {
         assert_eq!(w.aq_of.len(), w.cols.len(), "the rest in the next");
     }
 
-    /// `warm_aquifers` leaves no stored column for `seep` to ask the map for: a big strike's melt is thousands of
-    /// columns, and the first `seep` spent 2.9 s asking. The map gives `Cross`'s aquifer where it has one
-    /// and none elsewhere; the home's are cached either way, as `seep` caches them.
+    /// `warm_aquifers` leaves no stored column for `seep` to ask about (a big melt's first `seep` spent 2.9 s asking).
+    /// The map gives `Cross`'s aquifer where it has one, else none; the home's are cached either way.
     #[test]
     fn the_aquifers_warm_for_every_stored_column() {
         let g = Cross { k: 1.0 };
@@ -6652,8 +6526,7 @@ mod tests {
         assert_eq!(w.aq_of.len(), w.cols.len(), "every stored column warmed, so `seep` looks none up");
     }
 
-    /// A face lava shares with another fluid gives nothing to the air (the review): that exchange is `react`'s alone.
-    /// Lava beside water loses what lava beside lava (no flow through that face) does.
+    /// A face lava shares with another fluid gives nothing to the air (review): that exchange is `react`'s alone.
     #[test]
     fn lava_beside_water_loses_nothing_through_their_face() {
         let loss = |other: u8| {
@@ -6719,9 +6592,8 @@ mod tests {
         assert_eq!(after, before + 7, "the crust kept, on tin");
     }
 
-    /// The heat riding the flow (`mix_heat`: one pass, one look-up a link) is the reference's (`mix_heat_ref`: the
-    /// senders at rest given their heat in a pass of their own) to the bit: lava run over a floor and into water, a third
-    /// of the heats dropped now and then so that nodes at rest send, a heat step each second, stepped both ways.
+    /// Heat riding the flow (`mix_heat`, one pass) equals the reference (`mix_heat_ref`) to the bit: lava over a floor
+    /// and into water, a third of heats dropped so nodes at rest send, a heat step each second, both ways.
     #[test]
     fn the_heat_riding_the_flow_is_the_references_to_the_bit() {
         let run = |slow: bool| {
@@ -6821,8 +6693,7 @@ mod tests {
         assert!(layers > 100 && films > 10_000 && closed > 100 && slept > 100, "layers {layers}, films {films}, closed {closed}, slept {slept}: the run shows none of some");
     }
 
-    /// One flow at a face of lava on ice (the review): what lava gives an ice block through their face is what the block
-    /// takes, within 1 %, over a run.
+    /// One flow at a lava face on ice (review): what lava gives through the face is what the block takes, within 1 %.
     #[test]
     fn lava_beside_an_ice_block_gives_it_exactly_the_heat_it_takes() {
         let mut g = Box3::new(2, 1, 2);
@@ -7027,9 +6898,8 @@ mod tests {
         }
     }
 
-    /// A touched cell a metre over its rest goes back to it and never past: with the fastest K `rocks.toml` allows
-    /// (1e-2 m/s) a second's Darcy between cells moves more than levels them, so unbounded it swings and grows; bounded
-    /// by what levels each pair it settles, the ledger exact every second.
+    /// A touched cell a metre over rest returns to it, never past: at `rocks.toml`'s fastest K (1e-2 m/s) Darcy flow
+    /// would swing and grow; bounded by what levels each pair, the ledger is exact each second.
     #[test]
     fn a_touched_cell_levels_with_its_neighbours_and_never_swings_past_them() {
         for k in [1e-5, 1e-2] {
@@ -7134,8 +7004,7 @@ mod tide_tests {
         assert!(worst < BAR, "{worst} units off the sea's level");
     }
 
-    /// 2. A closed 200-column basin, half a tide: its tilt end to end follows the potential's, and not a unit is
-    /// made or lost.
+    /// 2. Closed 200-column basin, half a tide: its tilt end to end follows the potential's; no unit made or lost.
     #[test]
     fn a_closed_basin_tilts_with_the_tide_and_keeps_its_units() {
         let (mut g, mut w) = tidal(200, 1, false, 1.0, None);

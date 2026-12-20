@@ -20,8 +20,7 @@ fn main() {
     version_info();
 }
 
-/// The exe's name, product and version for Windows (Properties > Details): antivirus and SmartScreen trust an
-/// unsigned exe with none less. Built by the Windows SDK's rc.exe; without the SDK the exe is built without it.
+/// Windows exe name, product and version (Properties > Details); built with the SDK's rc.exe if present.
 fn version_info() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {
         return;

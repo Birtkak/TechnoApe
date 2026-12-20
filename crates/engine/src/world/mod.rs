@@ -77,8 +77,7 @@ const FLOOR: f64 = CRUST - SEA_DEPTH - 4.0;
 const DETAIL_M: f64 = 1.0;
 /// The coast's cliff (ADR 0222, `Body::cliff`): its face stands where the map's smooth ground is this many metres over
 /// the sea; how open the sea is is read from the map blurred over `CLIFF_BLUR` m, all of it where the blurred ground
-/// lies `CLIFF_SEA` m or more under the sea, none where it is at `CLIFF_LAND` or over (a low plain or delta
-/// standing round the foot gets no step).
+/// lies `CLIFF_SEA` m or more under the sea, none at `CLIFF_LAND` or over.
 const CLIFF_FOOT: f64 = 0.3;
 const CLIFF_BLUR: f64 = 128.0;
 const CLIFF_SEA: f64 = -8.0;
@@ -132,10 +131,9 @@ pub const MANTLE_STEP: i32 = 256;
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
 pub const GENERATION: u8 = NESTED_WATER;
-/// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's
-/// make-up, `bodies::Row::makeup_at`), the periods by Kepler's law from the masses, the sun's mass from its row,
-/// tides from the masses and distances, water by its body's pull, and Terra's map baked over that year. A world of
-/// an earlier generation keeps all of it as it was (its recordings replay to the bit).
+/// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
+/// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row, tides from masses and distances,
+/// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
 pub const REAL: u8 = 8;
 /// The generation of the deep grid on every body (the developer, 2026-11-23: "everything gets a deep grid"): every
 /// body with blocks big enough for the deep crust, not the home alone, has its grid carried down to its core's top
@@ -162,10 +160,9 @@ pub const HOT_GROUND: u8 = 14;
 /// every body's block grid is warped by the table (`Body::warp` 1), so block tops are square but near the cube's 8
 /// corners. A world of an earlier generation keeps the equi-angular grid to the bit (`grid_warp`).
 pub const CONFORMAL: u8 = 13;
-/// The generation of the bake's coarser year (the developer, 2026-11-25: a new world's minutes were the climate's
-/// year of weather): Terra's map of version 11, its climate run on an air grid twice as coarse as the live one in
-/// steps twice as long, the live grid laid from it and run two days into the year's turn. A world of an earlier
-/// generation plays on its map of version 10, baked as before.
+/// The generation of the bake's coarser year (the developer, 2026-11-25): Terra's map of version 11, its climate run on
+/// an air grid twice as coarse as the live one, in steps twice as long, the live grid laid from it. Earlier worlds play
+/// on version 10.
 pub const COARSE_AIR: u8 = 14;
 /// The generation of hill country (ADR 0207, the developer, 2026-11-25: "more irregular and hilly all over the
 /// board", "mars it's mountains look not right too"): Terra's map of version 12, the land inside her continents
@@ -178,8 +175,7 @@ pub const HILL_COUNTRY: u8 = 15;
 /// 12 or older, baked as before.
 pub const GENTLE_RISE: u8 = 16;
 /// The generation of coastal cliffs (ADR 0222): a coast of hard rock facing the open sea stands in a cliff
-/// (`Body::cliff`), on the same map as generation 16 (version 13). A world of an earlier generation keeps its
-/// coasts as they were, to the bit.
+/// (`Body::cliff`), on the same map as generation 16 (version 13). Earlier worlds keep their coasts to the bit.
 pub const COAST_CLIFFS: u8 = 17;
 /// The generation of hillside cave mouths (ADR 0223, the developer 2026-11-26: caves were hard to find): a round
 /// lava tube or a karst passage that runs near a hillside or a valley's wall opens into it through a short level side
@@ -196,10 +192,9 @@ pub const SEA_CAVES: u8 = 19;
 /// short caves into the foot of steep faces inland, by rock (`caves::hill_cave`, the "karst cave", "lava cave" and
 /// "rock shelter" rows of `data/caves.toml`). A world of an earlier generation has none.
 pub const HILL_CAVES: u8 = 20;
-/// The generation of lakes that hold (ADR 0236 stage 1): a lake's level is a whole layer and a lake column beside
-/// lower ground is raised to that level as its sill (`Body::sill`), so a lake stored and stepped keeps
-/// its level; a lake that spills over a drop is stored near a player and falls (`World::store_falls`). A world of an
-/// earlier generation keeps its lakes as they were.
+/// The generation of lakes that hold (ADR 0236 stage 1): a lake's level is a whole layer, and a lake column beside
+/// lower ground is raised to that level as its sill (`Body::sill`), so a stored lake keeps its level; a lake spilling
+/// over a drop is stored near a player and falls (`World::store_falls`).
 pub const LAKE_SILLS: u8 = 21;
 /// The generation of the water cycle (ADR 0236 stage 3): the coarse land (`hydro::Land`: ground water, a store a river
 /// cell, a lake's volume) carries the air's runoff to the sea, and stored water trades with it whole at the stored
@@ -762,9 +757,8 @@ fn noise(seed: i32, freq: f64, octaves: i32) -> FastNoiseLite {
     n
 }
 
-/// The detail of ground `a` metres rough (`bake::rough`) at detail noise value `n` (ADR 00XX): rounded
-/// swells on gentle ground, turning into sharp-crested crags (the noise folded at 0) where it is rougher
-/// than a metre.
+/// The detail of ground `a` metres rough (`bake::rough`) at detail noise `n` (ADR 00XX): rounded swells on gentle
+/// ground, sharp-crested crags (the noise folded at 0) where rougher than a metre.
 fn detail(a: f64, n: f64) -> f64 {
     let c = smooth01((a - 1.0) / 1.5);
     a * ((1.0 - c) * n + c * 1.6 * (0.25 - n.abs()))

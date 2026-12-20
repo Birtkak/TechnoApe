@@ -249,9 +249,8 @@ pub fn networks(cells: &[(Block, u16)]) -> Vec<Vec<(usize, f64)>> {
     out
 }
 
-/// A stream's speed and depth, m/s and m, from its flow per metre of width `q` (m2/s) and its surface's fall `fall`
-/// (m a metre), by Manning's formula for a wide channel: v = h^(2/3) S^(1/2) / n with q = v h, so
-/// h = (q n / S^(1/2))^(3/5). Still water (no flow) is (0, 0).
+/// A stream's speed and depth (m/s, m) from flow per metre `q` (m2/s) and surface fall `fall` (m a metre), by Manning's
+/// formula for a wide channel: h = (q n / S^(1/2))^(3/5). Still water is (0, 0).
 pub fn stream(q: f64, fall: f64) -> (f64, f64) {
     if !(q > 0.0) {
         return (0.0, 0.0);
@@ -305,11 +304,9 @@ pub fn drives(omega: f64, parts: &[(&Part, Now, f64)]) -> Vec<f64> {
     }).collect()
 }
 
-/// One network's step of `dt` s from `omega` rad/s: its parts, what each is now and its ratio to the network's speed (`parts`; all 0,
-/// jammed, it stands). The wheels' torque at
-/// this speed, less the working loads' and the friction (which hold it still while the wheels give less), over the
-/// summed inertia. Returns the new speed and the step's work. The powers are taken at the step's mean speed, so the
-/// ledger is exact: (drive - resist) dt times that mean is the change in 1/2 I w^2.
+/// One network's step of `dt` s from `omega`: its parts and each one's ratio to the network's speed (`parts`; all 0
+/// when jammed). Wheel torque at this speed, less working loads and friction, over the summed inertia. Powers are taken
+/// at the mean speed, so (drive - resist) dt times that mean is the change in 1/2 I w^2.
 pub fn step(omega: f64, parts: &[(&Part, Now, f64)], dt: f64) -> (f64, Ledger) {
     let inertia: f64 = parts.iter().map(|(p, n, r)| (p.inertia + if let Now::Wind { inertia, .. } = n { *inertia } else { 0.0 }) * r * r).sum();
     if parts.is_empty() || !(inertia > 0.0) {
@@ -681,9 +678,8 @@ mod tests {
         assert!(rate(part("crusher"), w) == 1.0 && rate(part("sawmill"), w) > 0.9, "{w}");
     }
 
-    /// A wheel in a stream spins a crusher up to where its torque meets the crusher's and the friction, and the work
-    /// balances every step: what the wheel put in is what the crusher used, the friction took and the spin holds. A
-    /// second crusher on the line slows it; a stream too weak to beat what holds it never starts it.
+    /// A wheel in a stream spins a crusher up to where its torque meets the crusher's and friction, and work balances
+    /// every step; a second crusher slows it; a stream too weak to beat what holds it never starts it.
     #[test]
     fn a_wheel_turns_a_crusher_and_the_work_balances() {
         let (w, s, c) = (part("water wheel"), part("wooden shaft"), part("crusher"));

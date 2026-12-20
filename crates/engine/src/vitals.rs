@@ -8,9 +8,8 @@ use glam::DVec3;
 use serde::{Deserialize, Serialize};
 
 pub const MAX: u8 = 20;
-/// The impact scale, in metres of a fall on Terra: a hit at the speed a SAFE_FALL lands at costs nothing,
-/// and each metre of such a fall more costs a point. In speed: points = v^2 / (2 G) - SAFE_FALL, rounded,
-/// with G Terra's pull at the surface (`phys::G`): 10.8 m/s is free, 30 m/s (a 23 m fall) kills from full.
+/// The impact scale, m of a fall on Terra: a hit at SAFE_FALL's speed costs nothing, each metre more costs a point.
+/// Points = v^2 / (2 G) - SAFE_FALL, rounded, with `phys::G`: 10.8 m/s is free, 30 m/s (a 23 m fall) kills from full.
 pub const SAFE_FALL: f64 = 3.0;
 /// Hunger lost per physics step standing: the whole of it in a game day and a half (was one day; the developer,
 /// 2026-11-29: "make food and water last a bit longer").
@@ -119,10 +118,9 @@ pub const CRUSH_DEADLY: f64 = 2e6;
 pub const SMOKE_HARD: f64 = 2e-3;
 pub const SMOKE_DEADLY: f64 = 8e-3;
 
-/// How gas `gas` (`gas::SPECIES`' order) at partial pressure `pp` Pa stands, None: it does nothing either way. Oxygen
-/// under 16 kPa starves (hypoxia; under 10 it faints and dies), over 50 kPa poisons over days and over 160 in minutes;
-/// carbon dioxide over 0.5 kPa (the long day's limit) is hard and from 4 kPa (the immediate danger) deadly; nitrogen
-/// over 300 kPa is narcotic.
+/// How gas `gas` (`gas::SPECIES` order) at partial pressure `pp` Pa stands; None: no effect. Oxygen under 16 kPa
+/// starves (under 10 faints and dies), over 50 kPa poisons over days, over 160 in minutes; carbon dioxide over 0.5 kPa
+/// is hard, from 4 kPa deadly; nitrogen over 300 kPa is narcotic.
 pub fn gas_level(gas: usize, pp: f64) -> Option<Level> {
     use crate::gas::{CO2, N2, O2};
     Some(match gas {
@@ -192,12 +190,11 @@ impl Breath {
         self.left.ceil() as u8
     }
 }
-/// The core body temperature (body temperature, ADR 0296, docs/design/needs.md): C, the server's per player
-/// and not saved (a load starts it at `CORE`, as the breath). The felt temperature at the eye (`World::felt`)
-/// pulls it: outside the band an unclothed ape holds 37 C in (`COMFORT`, needs.md's bare band) it drifts by `CHILL` or `HEAT` a second
-/// for each degree out, and the body pulls it back to `CORE` at `BACK` of the gap a second, so it settles where
-/// the two balance (felt 0 C: about 35.4, -10 C: 33.8, 40 C: 39.6, 45 C: 40.9). Under `HYPO` or over `STROKE` health goes a
-/// point every `EXPOSE` steps, to death.
+/// Core body temperature (ADR 0296, docs/design/needs.md): C, per player and not saved (a load starts it at `CORE`, as
+/// the breath does). The felt temperature at the eye (`World::felt`) pulls it: outside `COMFORT` an unclothed ape
+/// drifts by `CHILL` or `HEAT` a second for each degree out, and the body pulls it back to `CORE` at `BACK` of the gap,
+/// so it settles where they balance (felt 0 C: about 35.4, -10 C: 33.8, 40 C: 39.6, 45 C: 40.9); 37 is the bare band's
+/// middle. Under `HYPO` or over `STROKE` health goes a point every `EXPOSE` steps, to death.
 pub const CORE: f64 = 37.0;
 pub const COMFORT: (f64, f64) = (10.0, 30.0);
 pub const CHILL: f64 = 8e-4;
@@ -272,14 +269,10 @@ pub fn impact_damage(speed: f64) -> u8 {
     (speed * speed / (2.0 * phys::G) - SAFE_FALL).round().clamp(0.0, u8::MAX as f64) as u8
 }
 
-/// One physics step's impact, read from its two ends: `was` is the body's motion the step began with (m/s,
-/// what the step before returned), `before` and `after` the player before and after the step. Returns the
-/// motion it ends with and the speed it lost to something solid: 0 when nothing stopped it.
-///
-/// A step that ran into something moved less than its velocity says (or the physics took the velocity into
-/// the floor away): the part of the velocity that points into what was not moved is stopped, and the impact
-/// is the difference to what the body came in with. Pressing against a wall loses nothing, as nothing was
-/// moving into it.
+/// One physics step's impact, from its two ends: `was` the motion the step began with (m/s, what the step before
+/// returned), `before` and `after` the player. Returns the motion it ends with and the speed lost to something solid (0
+/// if nothing stopped it): the part of the velocity into what didn't move is stopped; the impact is the difference to
+/// what it came in with. Pressing against a wall loses nothing.
 pub fn impact(was: DVec3, before: &phys::Player, after: &phys::Player, dt: f64) -> (DVec3, f64) {
     let d = after.pos - before.pos;
     let free = before.vel * dt;
@@ -448,9 +441,8 @@ impl Vitals {
         died
     }
 
-    /// One step of core temperature `k` at felt `felt` C (None: not yet worked out, it holds); out of
-    /// `HYPO`..`STROKE` a point of health goes every `EXPOSE` steps, to death by the cold or the heat of `name`.
-    /// True when that killed.
+    /// One step of core temperature `k` at felt `felt` C (None: not yet worked out, it holds); out of `HYPO`..`STROKE`
+    /// a point of health every `EXPOSE` steps, to death by the cold or heat of `name`. True when that killed.
     pub fn expose(&mut self, k: &mut Core, felt: Option<f64>, warmth: f64, name: &str) -> bool {
         let Some(felt) = felt.filter(|_| self.dead.is_none()) else { return false };
         k.c = (k.c + k.rate(felt, warmth) * phys::DT).clamp(20.0, 45.0);
@@ -529,11 +521,10 @@ pub fn still(inp: Input) -> Input {
     Input { mv: [0.0, 0.0], jump: false, fly: 0.0, down: false, turn: 0.0, tilt: 0.0, roll: 0.0, fwd: [0.0; 3], sprint: false, jet: false, hook: None, ..inp }
 }
 
-/// A sleeping place (needs.md "What death costs"): a bed of leaves (any leaves block) with a fire in one of
-/// the 26 cells around it, where the ape fits: the two cells over it empty (no block, no torch), its box where
-/// it wakes in no block (beside a narrow column of the conformal grid it reaches into the neighbours') and its
-/// eye, standing there, out of the water. The fire is a torch or a cooking fire (ADR 0251), lit or not (a hearth: a
-/// fire burnt out by morning keeps the home). A bed (data/blocks.toml) is one with no fire beside it. shortcut: only the bed's own face is looked at.
+/// A sleeping place (needs.md "What death costs"): a bed of leaves with a fire in one of the 26 cells round it, where
+/// the ape fits: the two cells over it empty, its box where it wakes in no block, and its eye out of the water. The
+/// fire is a torch or cooking fire (ADR 0251), lit or not (a burnt-out hearth keeps the home). A bed (data/blocks.toml)
+/// is one with no fire beside it. shortcut: only the bed's own face is looked at.
 pub fn sleeping_place(w: &crate::world::World, bed: crate::world::Block) -> bool {
     let is = |b: crate::world::Block, f: fn(&str) -> bool| crate::blocks::BLOCKS.get(w.block(b)).is_some_and(|d| f(&d.name));
     let over = |k: i32| crate::world::Block { pos: bed.pos + glam::IVec3::Z * k, ..bed };

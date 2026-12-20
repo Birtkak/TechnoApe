@@ -27,10 +27,9 @@ fn mm_h(r: f64) -> f64 {
     r / 3600.0 * PER_MM
 }
 
-/// The weather's snow (`/weather snow`, 3 mm of water an hour, the live grid's heavy snowfall) at -6 C lays by hand
-/// 3 x 4.096 = 12.3 units an hour on a square metre: a fifth of an eighth (an eighth is 64 units, 15.6 mm of water, at
-/// 125 kg/m^3), the first eighth showing after 5.2 h. The layer holds when it stops (no melt under freezing, no
-/// sublimation in air). A column joining starts from the formula's units.
+/// The weather's snow (`/weather snow`, 3 mm of water an hour, the heavy snowfall) at -6 C lays 3 x 4.096 = 12.3 units
+/// an hour a square metre: a fifth of an eighth (64 units, 15.6 mm of water at 125 kg/m^3), so the first eighth shows
+/// after 5.2 h. It holds when it stops (no melt under freezing, no sublimation in still air).
 #[test]
 fn snow_builds_under_falling_snow_at_the_rate_by_hand_and_holds_when_it_stops() {
     let (g, ph) = (ground(-6.0, ATM), Phases::water());
@@ -167,9 +166,8 @@ fn eight_eighths_of_snow_are_a_block_and_melt_back_into_eighths() {
     assert_eq!(books(&s, vap), (0, 0));
 }
 
-/// Eight eighths are set as a block only in empty air with no one in it (the review: a plant, a torch or a player's
-/// feet in the floor's cell): with no room the layer stops at seven eighths and takes no more of the fall, every unit
-/// still booked; given room it packs.
+/// Eight eighths set as a block only in empty air with no one in it (review: a plant, torch or player's feet in the
+/// floor's cell): with no room the layer stops at seven eighths and takes no more of the fall, every unit still booked.
 #[test]
 fn a_layer_with_no_room_for_a_block_stays_at_seven_eighths_and_takes_no_more() {
     let (g, ph) = (ground(-8.0, ATM), Phases::water());

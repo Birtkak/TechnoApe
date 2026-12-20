@@ -8,11 +8,9 @@ use engine::textures::Pixels;
 use glam::Vec3;
 use std::cell::RefCell;
 
-/// The buttons down the right of the view, in order: the history, the shape's quarter turns and mirrors (acting on
-/// the shape, drawn in the shape's colour, unlike the view's drag), Save and Craft.
+/// Right-side buttons: history, shape turns and mirrors (shape colour, not the view drag), Save, Craft.
 pub(crate) const BUTTONS: [&str; 10] = ["Undo", "Redo", "Turn X", "Turn Y", "Turn Z", "Flip X", "Flip Y", "Flip Z", "Save", "Craft"];
-/// The shape's small cubes a side of one cube the screen cuts: 16 a side was too fine to aim at (the developer,
-/// 2026-12-09). Presets, turns and flips keep a shape on this grain.
+/// Small cubes: one screen cube's side (16 was too fine to aim at, 2026-12-09); presets and flips keep this grain.
 pub(crate) const GRAIN: usize = 2;
 /// The view's look at first: from the front right, a little above.
 const YAW: f32 = 35.0;
@@ -20,9 +18,8 @@ const PITCH: f32 = 30.0;
 /// Half the view's width in small cubes: the whole cube fits turned any way (its half diagonal is 13.9).
 const HALF: f32 = 14.0;
 
-/// The cutter open: its block, the shape's history, the view's turn, the name being typed (focused while the
-/// inventory's text field is), a press in the view (where it began, where the pointer is now), the list's first row and the
-/// pictures made (their key and picture; the view's is made again only when what it shows changes).
+/// Cutter state: its block, shape history, view turn, typed name (focused like the inventory's field), a view press
+/// (start, now), the list's first row, and made pictures (view's redone only when its look changes).
 pub(crate) struct Cutter {
     pub at: engine::world::Block,
     pub ed: Editor,
@@ -40,8 +37,7 @@ impl Cutter {
         Cutter { at, ed: Editor::default(), yaw: YAW, pitch: PITCH, name: String::new(), naming: false, drag: None, scroll: 0, pics: RefCell::default() }
     }
 
-    /// `shape` seen as the view looks, `n` pixels a side in the block's painting (`paint`, else `rgb`), the cube
-    /// `hover` lit (a box of small cubes, from and up to); made once for what it shows.
+    /// `shape` as seen, `n` px a side in its paint (`paint`, else `rgb`), `hover` lit; made once per view.
     pub(crate) fn picture(&self, shape: &Shape, n: u16, (yaw, pitch): (f32, f32), paint: [Option<Pixels>; 2], rgb: [u8; 3], hover: Option<Hover>) -> Sprite {
         use std::hash::{Hash, Hasher};
         let mut h = std::collections::hash_map::DefaultHasher::new();
@@ -64,8 +60,7 @@ impl Cutter {
 /// The small cubes a click takes, from `lo` up to (not with) `hi`.
 pub(crate) type Hover = ([usize; 3], [usize; 3]);
 
-/// What a click on small cube `at`, hit on side `face`, takes: the grain's cube round it, or with `layer` every cube
-/// of its layer across the side it was hit on.
+/// Click on small cube `at`, side `face`: the grain's cube, or with `layer` the layer across that side.
 pub(crate) fn reach(at: [usize; 3], face: usize, layer: bool) -> Hover {
     let lo = at.map(|v| v / GRAIN * GRAIN);
     let mut b = (lo, lo.map(|v| v + GRAIN));
@@ -83,8 +78,7 @@ pub(crate) fn moved((a, b): ((f32, f32), (f32, f32))) -> bool {
 }
 
 impl crate::app::App {
-    /// A script's step on the cutter's screen (`cutter:` acts): the pointer put on a button, a cube or a row and
-    /// clicked there; a name typed in; the view's look set.
+    /// Script step (`cutter:`): pointer on a button, cube or row, clicked; name typed; view look set.
     pub(crate) fn cutter_act(&mut self, a: &str) {
         let l = self.inv_layout();
         // a layer act holds shift for its click; the real key's state is given back after
@@ -139,8 +133,7 @@ fn axes((yaw, pitch): (f32, f32)) -> (Vec3, Vec3, Vec3) {
     (c, r, c.cross(r))
 }
 
-/// The cube first hit through the view at (u, v) (each -1 to 1 across the view, v up) and the side it was hit on
-/// (0 to 5: +x, -x, +y, -y, +z, -z), with where on that side (0 to 1 each way).
+/// Cube hit first at view (u, v), -1 to 1, v up: its side 0 to 5 (+x -x +y -y +z -z), and where on it, 0 to 1.
 pub(crate) fn hit(shape: &Shape, look: (f32, f32), u: f32, v: f32) -> Option<([usize; 3], usize, [f32; 2])> {
     let (c, r, up) = axes(look);
     let mid = Vec3::splat(N as f32 / 2.0);
@@ -186,9 +179,8 @@ pub(crate) fn hit(shape: &Shape, look: (f32, f32), u: f32, v: f32) -> Option<([u
     }
 }
 
-/// `shape` seen from `look`, orthographic, `n` x `n`: each cube's side in its block's painting where it lies (the
-/// top's on the tops, the side's on the sides), shaded by which way it looks, a thin dark line where cubes meet, the
-/// cubes in `hover` lit; the lines are the grain's.
+/// `shape` seen from `look`, orthographic, `n` x `n`: each cube side in its block's paint where it lies (tops on tops,
+/// sides on sides), shaded by facing, dark lines where cubes meet, `hover` cubes lit; lines are the grain's.
 pub(crate) fn picture(shape: &Shape, n: u16, look: (f32, f32), paint: [Option<Pixels>; 2], rgb: [u8; 3], hover: Option<Hover>) -> Sprite {
     let mut runs: Vec<(u16, u16, u16, [u8; 4])> = Vec::new();
     for y in 0..n {
@@ -235,8 +227,7 @@ pub(crate) fn seen_at(look: (f32, f32), at: [usize; 3]) -> (f32, f32) {
 mod tests {
     use super::*;
 
-    /// Seen straight from the front, the whole block's middle ray hits the front cube on its +z side; a slab seen
-    /// from the front fills the lower half of the picture and nothing above.
+    /// From the front, the middle ray hits the +z side of the front cube; a slab fills the lower half only.
     #[test]
     fn the_view_hits_the_front_cube_and_a_slab_shows_its_lower_half() {
         let front = (0.0, 0.0);
@@ -249,8 +240,7 @@ mod tests {
         assert!(pic.at(16, 22).is_some() && pic.at(16, 10).is_none(), "the picture shows the lower half alone");
     }
 
-    /// A click takes the grain's cube round the small cube hit; with shift its whole layer across the side hit; and
-    /// every preset lies on the grain, so a click never leaves part of a cube.
+    /// Click: the grain's cube round the hit; shift: its layer across that side; presets lie on the grain.
     #[test]
     fn a_click_takes_a_grain_cube_and_shift_its_layer() {
         assert_eq!(reach([5, 0, 15], 4, false), ([4, 0, 14], [6, 2, 16]));
@@ -265,8 +255,7 @@ mod tests {
         }
     }
 
-    /// A cube's middle seen through `seen_at` is that cube when nothing stands in front of it, from any look: what
-    /// a script's click on a cube takes.
+    /// `seen_at` on a cube's middle is that cube if unblocked, from any look; a script's cube click takes it.
     #[test]
     fn a_cube_seen_at_its_place_is_hit_there() {
         let stairs = Shape::preset("stairs").unwrap();

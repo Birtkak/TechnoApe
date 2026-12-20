@@ -3,10 +3,9 @@
 use super::*;
 use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, OUT};
 
-/// The line, stacked on land: a chest of `ore` chalcopyrite rubble at the top, a chute, the crusher (a shaft along
-/// +i beside it, a wheel past the shaft), a chute, a campfire with a crucible in it, charcoal and its embers hot, a
-/// chute, a chest at the bottom. Every wheel is given `stream` (speed, depth) in place of a river's. Returns the top
-/// chest, the crusher, the wheel, the campfire and the bottom chest.
+/// The line, stacked on land: a chest of `ore` chalcopyrite rubble, a chute, the crusher (a shaft along +i, a wheel
+/// past it), a chute, a campfire with a crucible, charcoal and hot embers, a chute, a chest at the bottom. Each wheel
+/// is given `stream` (speed, depth). Returns the top chest, crusher, wheel, campfire and bottom chest.
 fn line(s: &mut Server, ore: u16, stream: (f64, f64)) -> (Block, Block, Block, Block, Block) {
     let (_, air) = on_land(s);
     let at = |di: i32, dz: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, dz), ..air };
@@ -105,9 +104,8 @@ fn a_chute_puts_fuel_in_the_fire_and_refuses_what_a_furnace_cannot_work() {
     assert_eq!(count(&s.chests[&key(at(2))], "dirt"), 4);
 }
 
-/// The portable boiler (ADR 0384): a water bucket and logs in it and its fire lit, it gets up steam and turns the crusher
-/// on its shaft at full rate; the bucket boiled away, the empty one lies in Out, its water is booked as gone, no more
-/// wood is burnt and the line stands.
+/// The portable boiler (ADR 0384): water and logs in it, fire lit, it gets up steam and turns the crusher on its shaft
+/// at full rate; the bucket boils away, the empty one lies in Out, its water booked as gone, and the line stands.
 #[test]
 fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     let (mut s, _l) = server_with(0);

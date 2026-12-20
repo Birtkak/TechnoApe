@@ -14,8 +14,7 @@ pub enum Data {
     Num,
     Col,
     Dir,
-    /// A pin that takes any kind; the node gives what its first such pin is fed, and its other such pins must
-    /// take that.
+    /// A pin taking any kind; the node gives what its first such pin is fed; the others must take that.
     Any,
 }
 use Data::*;
@@ -268,9 +267,8 @@ impl Map {
         self.check().map_err(|e| e.1)
     }
 
-    /// The order to work the nodes out in (each after what feeds it) and the kind each gives; a circle of
-    /// wires, a pin fed a kind it cannot take (that node and pin come with the refusal), and no out or two
-    /// are refused.
+    /// The order to work nodes out in (each after its feeders) and the kind each gives; refused: a circle of wires, a
+    /// pin fed a kind it cannot take (named with the refusal), no out, or two outs.
     #[allow(clippy::type_complexity)]
     fn check(&self) -> Result<(Vec<usize>, Vec<Data>), (Option<(usize, usize)>, String)> {
         fn visit(m: &Map, i: usize, state: &mut [u8], order: &mut Vec<usize>) -> Result<(), String> {
@@ -336,8 +334,7 @@ impl Map {
         self.nodes.len() - 1
     }
 
-    /// Plugs `from`'s output into pin `pin` of `to`; a circle or a kind the pin cannot take is refused, and
-    /// the map stays as it was.
+    /// Plugs `from`'s output into pin `pin` of `to`; a circle or an untakeable kind is refused, the map unchanged.
     pub fn wire(&mut self, from: usize, to: usize, pin: usize) -> Result<(), String> {
         let was = std::mem::replace(&mut self.nodes[to].pins[pin], Pin::Wire(from));
         self.check().map(|_| ()).map_err(|e| {
@@ -352,8 +349,7 @@ impl Map {
         self.repair();
     }
 
-    /// Unplugs pins until the map checks again: a node unplugged or taken away can change what a node after
-    /// it gives.
+    /// Unplugs pins until the map checks again: a node removed can change what a later node gives.
     fn repair(&mut self) {
         while let Err((Some((i, p)), _)) = self.check() {
             self.nodes[i].pins[p] = Pin::Value(self.nodes[i].spec().pins[p].2);
@@ -530,8 +526,7 @@ impl Graph {
         }
     }
 
-    /// Node `node`'s picture at `frame` (it loops: `frames` is frame 0 again) and `w` px a side, any size: a
-    /// preview may ask for less than the map's.
+    /// Node `node`'s picture at `frame` (loops: `frames` is frame 0 again), `w` px a side, any size.
     pub fn pic(&mut self, node: usize, frame: usize, w: usize) -> &Pic {
         let key = (frame, w);
         if !self.kept[node].contains_key(&key) {

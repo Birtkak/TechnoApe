@@ -38,11 +38,9 @@ pub const NO_LANE: u8 = u8::MAX;
 /// The TLAS mask's lanes: a bit for a body's land and one for its stills and players, 8 bits in all.
 const LANES: usize = 4;
 
-/// The traced scene's lanes (step 6b): which of the TLAS mask's four lanes each body's instances take, the bodies
-/// with something in the scene this frame given as (body, distance from the camera). One keeps the lane it had
-/// while it is among the four nearest; one new to them takes the lowest free lane; the others have none, so a ray
-/// on them meets nothing (at least the fifth body out, a few pixels across). A lane does not move while its body
-/// stays, so its slots are not written again; with Terra and Luna alone they are 0 and 1, the masks of before.
+/// Traced-scene lanes (step 6b): which of the TLAS mask's four lanes each body takes; bodies given as (body, distance).
+/// A body keeps its lane while among the four nearest; a newcomer takes the lowest free lane; others have none, so rays
+/// on them meet nothing. Lanes don't move while the body stays; Terra and Luna alone are 0 and 1.
 pub fn lanes(prev: &[u8; crate::gpu::MAX_BODIES], near: &[(usize, f64)]) -> [u8; crate::gpu::MAX_BODIES] {
     lanes_n(prev, near, LANES)
 }
@@ -100,8 +98,7 @@ pub struct Inst {
 }
 
 impl Inst {
-    /// What its BLAS is to hold when it has one of `built` land quads now: all of them once near, and from then on, else
-    /// all but the low plants'.
+    /// What its BLAS holds when it has `built` land quads now: all of them once near, else all but the low plants'.
     fn cast(mut self, built: Option<u32>) -> Inst {
         if !self.near && built != Some(self.land) {
             self.land -= self.low;
@@ -145,9 +142,8 @@ pub struct Rt {
     proxies: Vec<crate::proxy::Proxy>,
     /// Each body's lane this frame (`lanes`), NO_LANE for none.
     pub lanes: [u8; crate::gpu::MAX_BODIES],
-    /// BLAS let go by `forget`, kept for `DEAD_FRAMES` records before they are dropped: a frame still on the GPU
-    /// traces through the TLAS built before, which points at them (step 6b's review: dropping the 18,000 BLAS of
-    /// the home's chunks at once freed ones a frame in flight still read, and lost the device).
+    /// BLAS let go by `forget` are kept `DEAD_FRAMES` records before dropping: a frame in flight traces through the
+    /// TLAS built before, which points at them (step 6b review: dropping 18,000 at once lost the device).
     dead: Dead<(u32, Option<wgpu::Blas>, Option<wgpu::Blas>)>,
     records: usize,
 }
@@ -503,9 +499,8 @@ mod tests {
         assert_eq!(tlas_size(70000, 65536, 65536), 65536);
     }
 
-    /// The lanes (step 6b): Terra and Luna get 0 and 1, as their masks were; a body keeps its lane while it stays
-    /// among the four nearest, whatever the order; a fifth gets none until one of the four leaves; bodies past 3
-    /// take lanes as any other.
+    /// Lanes (step 6b): Terra and Luna get 0 and 1, as their masks were; a body keeps its lane while among the four
+    /// nearest; a fifth gets none until one of the four leaves; bodies past 3 take lanes as any other.
     #[test]
     fn a_body_keeps_its_lane_and_at_most_four_have_one() {
         use super::{lanes, NO_LANE};

@@ -37,8 +37,7 @@ const SEG_M: f32 = 8.0;
 const JOG_M: f32 = 3.0;
 
 /// Whether a joint plane runs between columns `k` and `k + 1` along an axis: one in every `n` columns, at a hashed
-/// place in each run of `n`, so joints are 1 to 2n - 1 apart and any face 2n columns wide shows one (the overseer: a
-/// granite tunnel must always have a joint to read).
+/// place in each run of `n`; joints 1 to 2n - 1 apart, so any face 2n columns wide shows one.
 fn joint(seed: u64, face: u8, axis: u64, k: i32, n: u16) -> bool {
     let n = n as i32;
     (mix(seed ^ (face as u64) << 40 ^ axis << 36 ^ (k.div_euclid(n) as u32 as u64)) % n as u64) as i32 == k.rem_euclid(n)
@@ -70,11 +69,10 @@ pub fn faces(block: u16, seed: u64, face: u8, i: i32, j: i32, top: f32, below: f
     f
 }
 
-/// The bedding line across a side face of a cell of `block`: `ta`, `tb` the folded top (`Rock::top`) at the face's two
-/// vertical edges (its low and high end along the face), `lo`, `hi` the cell's bottom and top radii. 0 when no plane
-/// crosses the face; else `(h0 + 8) | (dh + 4) << 5`: the texel row (of 16, from the bottom) the plane lies in at the low
-/// end, and the rows it climbs to the high end. The plane is the one nearest the face's middle, so the faces beside it
-/// along a wall, which share its edges' tops, carry on the same line through the fold (the shader draws it).
+/// Bedding line across a side face of a `block` cell: `ta`, `tb` the folded top (`Rock::top`) at the face's vertical
+/// edges, `lo`, `hi` the cell's bottom and top radii. 0 if no plane crosses; else `(h0 + 8) | (dh + 4) << 5`: texel row
+/// (of 16, from the bottom) at the low end and rows climbed to the high end. The plane nearest the face's middle is
+/// used, so faces along a wall carry on through the fold.
 pub fn bed(block: u16, ta: f32, tb: f32, lo: f32, hi: f32) -> u8 {
     let Some(s) = BLOCKS.get(block).map(|d| d.bedding).filter(|&s| s > 0.0) else { return 0 };
     let n = ((0.5 * (ta + tb) - 0.5 * (lo + hi)) / s).round();
@@ -156,11 +154,10 @@ pub const UNDERCUT_MAX: usize = 48;
 /// Cells of rock a slab over an opening cell is at most, its roof cell with them.
 pub const SLAB: usize = 4;
 
-/// What a survival dig of the cells `dug` brings down by undercut (mining.md 2, ADR 0112), read before the dig
-/// changes the world: `dug` and the cells `drop` loosened with them count as open. The opening at each dug cell's
-/// layer is flooded (4 neighbours, across face edges, in a fixed order); an opening cell `d` steps from its nearest
-/// wall drops the rock over it when that rock has a `span` under `d`: its roof cell and the same rock over it up to
-/// its first bedding plane, at most `SLAB` cells. In flood order, at most `UNDERCUT_MAX`.
+/// Rock brought down by undercut for the cells `dug` (mining.md 2, ADR 0112), read before the dig: `dug` and `drop`
+/// count as open; the opening at each layer is flooded (4 neighbours, across face edges); an opening cell `d` whose
+/// nearest-wall step has `span` of rock over it drops its roof cell and the rock above up to a bedding plane, at most
+/// `SLAB` cells, in flood order, at most `UNDERCUT_MAX`.
 pub fn undercut(world: &World, dug: &[Block], loose: &[Block]) -> Vec<Block> {
     let open = |c: Block| dug.contains(&c) || loose.contains(&c) || !BLOCKS.solid(world.block(c));
     let up = |c: Block| Block { pos: c.pos + IVec3::Z, ..c };

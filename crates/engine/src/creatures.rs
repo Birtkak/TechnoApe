@@ -249,10 +249,9 @@ fn body(m: &Model) -> Option<&str> {
     m.parts.iter().find(|p| p.parent.is_empty()).map(|p| p.name.as_str())
 }
 
-/// The walk at `speed` m/s as an ordinary looping clip named "walk": one cycle is two steps, so it lasts
-/// 2 x `step_at` / speed and the feet keep pace with the ground. A speed under 1 cm/s (or not a number), or a step
-/// not over 0, gives the idle; a speed over run_speed's top (25 m/s) walks at that. The row need not be checked
-/// (the Studio walks the row being edited): legs not matching the plan do not swing.
+/// The walk at `speed` m/s as a looping clip named "walk": one cycle is two steps, so it lasts 2 x `step_at` / speed
+/// and the feet keep pace with the ground. Under 1 cm/s (or not a number), or a step not over 0, gives the idle; over
+/// run_speed's top (25 m/s) walks at that. The row need not be checked: legs not matching the plan do not swing.
 pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
     let Some(length) = cycle(c, speed) else { return idle(m, c) };
     let speed = speed.min(25.0);
@@ -376,10 +375,9 @@ fn cycle(c: &Creature, speed: f32) -> Option<f32> {
 /// The clips a creature has beside its walk and idle, made from its row as they are.
 pub const ACTS: [&str; 3] = ["turn", "eat", "hurt"];
 
-/// One of [`ACTS`] by name (any other name: the idle). `turn`: stepping on the spot, the walk's legs at walking
-/// pace with a smaller swing and no dip (whoever plays it turns the creature). `eat`: the head down and
-/// nodding (the body, for one without a head), over 1.6 s, going round. `hurt`: a flinch of 0.35 s, the body
-/// up and back and the head thrown back, ending at rest; it does not go round.
+/// One of [`ACTS`] by name (any other: the idle). `turn`: stepping on the spot at walking pace, smaller swing, no dip.
+/// `eat`: head down and nodding (the body, for one without a head), over 1.6 s, going round. `hurt`: a flinch of 0.35
+/// s, body up and back, head thrown back, ending at rest; it does not go round.
 pub fn act(m: &Model, c: &Creature, name: &str) -> Clip {
     let tau = std::f32::consts::TAU;
     let body = body(m).filter(|b| !c.legs.iter().any(|l| l == b));
@@ -533,10 +531,9 @@ mod tests {
         (boar(), read(&row("quadruped", FOUR, "head = \"head\"\ntail = \"tail\"\n")).unwrap().remove(0))
     }
 
-    /// The cycle keeps pace with the ground, its steps longer the faster it goes as legged animals' are (Alexander's
-    /// dynamic similarity: stride as speed to the 0.6 for one leg and one gravity): the row's step at its walking
-    /// speed, and at four times that speed steps 4^0.6 = 2.3 times as long, so 1.7 times as many a second, not 4
-    /// (the developer, 2026-11-27: the walk and the run "too quick").
+    /// The cycle keeps pace with the ground, steps longer the faster it goes (Alexander's dynamic similarity, stride as
+    /// speed to the 0.6): at four times walking speed, steps 4^0.6 = 2.3 times as long, so 1.7 times as many a second,
+    /// not 4 (the developer, 2026-11-27).
     #[test]
     fn the_cycle_keeps_pace_with_the_ground() {
         let (m, c) = quad();

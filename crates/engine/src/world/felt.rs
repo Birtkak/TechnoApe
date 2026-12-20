@@ -169,9 +169,8 @@ fn furnace_flame(f: &crate::recipes::FurnaceDef) -> Option<(f64, f64)> {
 }
 
 impl World {
-    /// The temperature felt at world point p (an eye), its rays all marched at once (`felt_of`): for a run's last
-    /// line, a bot's report and tests; the client marches them a few a frame. `live`: the weather's air temperature
-    /// there (the server's `Air`), None for the baked climate's with the season and the hour.
+    /// The temperature felt at world point p (an eye), its rays all marched at once (`felt_of`), for a run's last line,
+    /// a bot's report and tests. `live`: the weather's air there (the server's `Air`), None for the baked climate's.
     pub fn felt(&self, p: DVec3, live: Option<f64>) -> Felt {
         let mut r = Rays::default();
         self.march(p, &mut r, u64::MAX);
@@ -455,9 +454,8 @@ impl World {
     }
 
     /// The heat of the flame on cell b holding block m, C, while it burns (`World::fires`): an open fire's furnace top
-    /// (ADR 0251), a cell of fire that spreads the fire block's (it keeps its block, ADR 0286); a closed furnace none.
-    /// With the emissivity its rays see it with: an open furnace's no more than `RADIANT_FRACTION` of its `hrr` sent
-    /// out over `FLAME_AREA`.
+    /// (ADR 0251), or a spreading fire cell's (it keeps its block, ADR 0286); a closed furnace none. Its emissivity is
+    /// the open furnace's, at most `RADIANT_FRACTION` of `hrr` over `FLAME_AREA`.
     fn flame_heat(&self, b: Block, m: u16) -> Option<(f64, f64)> {
         if self.fires.is_empty() || !self.fires.contains(&b) {
             return None;
@@ -471,8 +469,7 @@ impl World {
         }
     }
 
-    /// The place's own temperature at cell b, C, what heat put into it is over: in the ground the rock's
-    /// (`ground_heat`), over it the air's there.
+    /// The place's own temperature at cell b, C: in the ground the rock's (`ground_heat`), over it the air's.
     pub fn rest_temp(&self, b: Block, live: Option<f64>) -> f64 {
         if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) }
     }
@@ -774,10 +771,9 @@ mod tests {
         World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, GENERATION)
     }
 
-    /// Ground made for lava round the spawn of w's home: `pad` columns about the rectangle of offsets `is` x `js`
-    /// from the spawn's column cleared to stone three cells deep under the spawn column's top layer and open air
-    /// eight layers over it, then stored lava poured one cell deep in the rectangle. Returns the spawn's column and
-    /// that top layer.
+    /// Ground made for lava round the spawn of `w`'s home: `pad` columns about the rectangle of offsets `is` x `js`
+    /// from the spawn column, cleared to stone three cells deep under the top layer and open air eight layers over it,
+    /// then stored lava poured one cell deep. Returns the spawn column and that top layer.
     fn lava(w: &mut World, is: std::ops::Range<i32>, js: std::ops::Range<i32>, pad: i32) -> (Block, i32) {
         let kind = crate::fluids::FLUIDS.now().kind("lava").unwrap();
         let b = w.bodies[0].clone();
@@ -835,11 +831,10 @@ mod tests {
         assert!(warm10 - cold10 < 2.0, "ten off: {cold10} -> {warm10}");
     }
 
-    /// The developer, 2026-12-15 (ADR 0471): ten minutes working 1.6 m from a campfire gave heat stroke, and standing
-    /// next to one keeps an ape warm in the cold, as in reality. The felt temperature at the body's middle
-    /// (`FELT_AT`), d m from the fire's middle along the ground, an hour exposed: a bare ape a metre off in a hard frost
-    /// (-16 C) holds its core; 1.6 m off in mild air (10 C) feels warm and never harms; half a metre off in mild air
-    /// hurts within minutes; four metres off in the frost it cools.
+    /// The developer, 2026-12-15 (ADR 0471): ten minutes 1.6 m from a campfire gave heat stroke. The felt temperature
+    /// at the body's middle (`FELT_AT`), d m from the fire along the ground, an hour exposed: a bare ape a metre off in
+    /// -16 C holds its core; 1.6 m off in 10 C feels warm; half a metre off in mild air hurts within minutes; four
+    /// metres off in frost it cools.
     #[test]
     fn standing_by_a_campfire_keeps_warm_in_frost_and_never_harms_at_a_working_distance() {
         let mut w = lava_world();

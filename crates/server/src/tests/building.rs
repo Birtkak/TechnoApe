@@ -1,9 +1,8 @@
 //! Building and decorating (ADR 0419): fences and openings.
 use super::*;
 
-/// A gate and a trapdoor go down turned (by the server's own facing, or as the client drew it), the place button swings
-/// each into its open twin of the same turn and back, a save keeps them as they stand, and dug open each gives its
-/// item once.
+/// A gate and a trapdoor go down turned (the server's facing, or as drawn); the place button swings each into its open
+/// twin of the same turn; a save keeps them; dug open, each gives its item once.
 #[test]
 fn a_gate_and_a_trapdoor_go_down_turned_swing_and_are_kept() {
     let (mut s, links) = server_with(1);

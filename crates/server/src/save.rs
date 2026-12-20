@@ -77,15 +77,13 @@ const COOLING_BIT: u32 = 1 << 19;
 /// The flags' bit that says the liquids of the pipes' lines other than water ([draft]) follow the pole lines.
 const PIPE_KINDS_BIT: u32 = 1 << 18;
 
-/// A save of this version (27, and 26): `Save21`'s fields, every body in a list, the empty lists of pieces, the dev
-/// heat; `Save<[u8; 2]>` is a 25, `Save<[u8; 2], ()>` a 24, `Save<[u8; 1], ()>` a 23, `Save<(), ()>` a 22 (`()` is no
-/// bytes).
+/// A save of this version (27, and 26): `Save21`'s fields, every body in a list, empty lists of pieces, dev heat.
+/// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Save<P = [u8; 4], H = DevHeat> {
     pub version: u32,
     pub seed: i32,
-    /// Every body's columns per face edge and the hash of the baked map it stands on (None: the seed's noise
-    /// alone), in row order.
+    /// Every body's columns per face edge and the hash of the baked map it stands on (None: noise alone), in row order.
     pub bodies: Vec<(i32, Option<u64>)>,
     /// The empty lists of a broken planet's pieces: 0s, the bytes older builds read and wrote.
     pub pieces: P,
@@ -105,61 +103,49 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// The dev heat gun's heat by cell, J over the place's rest, and the fluid its melts still owe by kind, units
     /// (`Server::dev_heat`, `Server::dev_owed`; ADR 0361 amended); none before 25.
     pub dev_heat: H,
-    /// The heat of stored fluids off their rest and what froze (lava basics, draft decision): not a field of the
-    /// layout but bytes after it, written only when there is any, so a world without it (every water-only world,
-    /// every older save) has the very bytes it had.
+    /// Heat of stored fluids off their rest and what froze (lava basics, draft): bytes after the layout, written only
+    /// when there is any.
     #[serde(skip)]
     pub heat: Heat,
-    /// What reactions boiled off and edits pushed out of a full gap, by fluid, and the frozen blocks still waiting for
-    /// their cell (liquids.md step 4, draft decision): a
-    /// second tail after the heat's, written (with the heat's, empty or not, before it) only when there is any.
+    /// What reactions boiled off and edits pushed out of a full gap, by fluid, and frozen blocks awaiting their cell
+    /// (liquids.md step 4, draft): a second tail, written only when there is any.
     #[serde(skip)]
     pub booked: Booked,
-    /// The fluid of each of the heat's heats, in its order (water's phases: layers of one gap share a floor): a third
-    /// tail, written (with both before it) only when there is any; a save without it restores its heats onto fluids
-    /// other than water, as it was written.
+    /// The fluid of each heat, in order (water's phases share a floor): a third tail, written only when there is any.
     #[serde(skip)]
     pub kinds: Vec<u8>,
-    /// The volcanoes' chambers and the lava they poured (`Liquids::chambers`, `Liquids::erupted`; draft eruptions): a
-    /// fourth tail, written (with the three before it) only when there is any, so a world without a live volcano
-    /// writes the bytes it did; a save without it loads with every chamber where the seed starts it.
+    /// The volcanoes' chambers and the lava they poured (`Liquids::chambers`, `Liquids::erupted`; draft): a fourth
+    /// tail, written only when there is any.
     #[serde(skip)]
     pub chambers: Chambers,
     /// Frozen rock short of a block held by a column (`Liquids::crust`: (column, fluid, floor, units)): a fifth tail,
     /// written (with the four before it) only when there is any.
     #[serde(skip)]
     pub crust: Vec<(engine::liquid::Col, u8, i32, i64)>,
-    /// Snow in eighths (ADR 0189, `engine::snow::State`: the live columns, the blocks it packed, what it took
-    /// from the air and still owes it): a sixth tail, written (with the five before it) only when there is any, so a
-    /// world without snow writes the bytes it did.
+    /// Snow in eighths (ADR 0189, `engine::snow::State`: live columns, packed blocks, what it still owes the air): a
+    /// sixth tail, written only when there is any.
     #[serde(skip)]
     pub snow: engine::snow::State,
-    /// Ground water off its rest (ADR 0190: `Liquids::ground_extra`, `Liquids::rim` and the touched cells): a seventh
-    /// tail, written (with the six before it) only when there is any, so a world without a table writes the bytes it
-    /// did; a save without it loads with the aquifer at rest.
+    /// Ground water off its rest (ADR 0190: `Liquids::ground_extra`, `Liquids::rim`, touched cells): a seventh tail,
+    /// written only when there is any.
     #[serde(skip)]
     pub ground: GroundTail,
-    /// Each stored water column's generated share as it was counted when stored (`Liquids::gens`, in `water`'s
-    /// order): an eighth tail, written (with the seven before it) only when there are stored columns; a save without
-    /// it asks generation again at the load's tide, as every save before it did.
+    /// Each stored water column's generated share as counted (`Liquids::gens`, in `water`'s order): an eighth tail,
+    /// written only when columns are stored.
     #[serde(skip)]
     pub gens: Vec<i64>,
-    /// Every player's look by name (ADR 0212: the model `ape <species> <colour>` it wears), sorted by name: a ninth
-    /// tail, written (with the eight before it) only when there is any; a save without it loads with none, and each
-    /// player is given its first look again when it joins.
+    /// Every player's look by name (ADR 0212: `ape <species> <colour>`), sorted: a ninth tail, written only when there
+    /// is any; each player gets its first look again on join.
     #[serde(skip)]
     pub looks: Vec<(String, String)>,
-    /// The rigid bodies (ADR 0226): a tenth tail, written (with the nine before it) only when there is any; a save
-    /// without it loads with none.
+    /// The rigid bodies (ADR 0226): a tenth tail, written only when there is any.
     #[serde(skip)]
     pub rigid: engine::rigid::Bodies,
-    /// The water cycle's coarse land (ADR 0236 stage 3, `hydro::State`: ground water, a store a river cell, a lake's
-    /// volume): an eleventh tail, written (with the ten before it) only in a world of the water cycle; a save without it
-    /// starts the land from the bake's rest.
+    /// The water cycle's coarse land (ADR 0236 stage 3, `hydro::State`: ground water, river cell stores, lake volume):
+    /// an eleventh tail, written only in a water-cycle world.
     #[serde(skip)]
     pub land: Option<engine::hydro::State>,
-    /// The scars on the bodies' land (ADR 0351): after the rigid bodies and their loose stacks, flagged by
-    /// `SCARS_BIT`, so a save without them reads as it was.
+    /// Scars on the bodies' land (ADR 0351): after the rigid bodies and loose stacks, flagged by `SCARS_BIT`.
     #[serde(skip)]
     pub scars: Vec<(u16, engine::world::Scar)>,
     /// The carts on the rails (ADR 0402), after the scars, flagged by `CARTS_BIT`.
@@ -175,8 +161,7 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// flagged by `STEAM_BIT`; written only when there is any.
     #[serde(skip)]
     pub steam: (Vec<(Block, i64)>, i64),
-    /// The electric stores' charge (ADR 0438), J by cell, after the pipes' steam, flagged by `CHARGE_BIT`; written
-    /// only when a store holds any.
+    /// The electric stores' charge (ADR 0438), J by cell, flagged by `CHARGE_BIT`; written only when a store holds any.
     #[serde(skip)]
     pub charge: Vec<(Block, f64)>,
     /// The cables' heat (ADR 0440, 0441), 0 to 1 by weak cell, after the stores' charge, flagged by `CABLE_HEAT_BIT`;
@@ -199,9 +184,8 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// written only when there is one. A save without it has none.
     #[serde(skip)]
     pub spans: Vec<(Block, Block)>,
-    /// Each machine's casing's heat, C, by its cell (a parted multiblock's heart's kept heat too), and each vacuum pump's pressure, Pa
-    /// ([draft], `server::cooling`); after the pole lines, flagged by `COOLING_BIT`, written only when there is any. A save without it
-    /// starts the casings at the air's heat and the pumps at its pressure.
+    /// Each casing's heat (C) by cell, and each vacuum pump's pressure (Pa) ([draft], `server::cooling`), flagged by
+    /// `COOLING_BIT`; without it casings start at the air's heat.
     #[serde(skip)]
     pub cooling: (Vec<(Block, f64)>, Vec<(Block, f64)>),
     /// The liquid of each pipe or tank that holds one other than water ([draft], any liquid in the pipes), a `fluids` kind by cell,
@@ -234,9 +218,8 @@ impl From<Save21> for Save {
     }
 }
 
-/// The rain each reach holds (`Liquids::rain_held`), an air job back but not shown yet as (ticks till it
-/// shows, its view) (`Weather::pending`), and the water's steps (`Liquids::steps`: once a second the reaches
-/// pass their water on, at the same step as a server that kept running).
+/// The rain each reach holds (`Liquids::rain_held`), an air job back but not shown (`Weather::pending`), and the
+/// water's steps (`Liquids::steps`, once a second, as a running server).
 pub type Rain = (Vec<(u32, i64)>, Option<(u64, engine::weather::View)>, u64);
 
 /// The rain brought into the reaches, and what each reach's open water took in (`Liquids::rained`,
@@ -279,8 +262,7 @@ pub struct Save21<P = Saved, M = Option<u64>, A = Option<engine::bake::air::Stat
     pub rain: W,
     /// The items' names and the piles (ADR 0074); none before version 13.
     pub held: I,
-    /// The world's generation (`Body::gen`; version 20 kept whether the planet's grid goes down through the
-    /// mantle, generation 1, ADR 0152, in this byte); one of 19
+    /// The world's generation (`Body::gen`); version 20 kept the mantle flag (generation 1, ADR 0152) in this byte; 19
     /// or older keeps its 192 m floor.
     pub gen: D,
 }
@@ -549,10 +531,8 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             b.extend(postcard::to_allocvec(&self.looks).expect("the looks serialise"));
         }
         if rigid {
-            // the loose stacks (ADR 0341) right after the bodies, when there are any: the top flag says so, so a save
-            // written before them reads as it was
-            // (with which sleeping bodies fell asleep in a liquid, `Bodies::wet`)
-            // (and the contacts' warm starts and deep pairs, so loaded bodies go on as the running ones do)
+            // The loose stacks (ADR 0341) right after the bodies, when any: the top flag says so (with which sleeping
+            // bodies fell asleep in a liquid, `Bodies::wet`; and the contacts' warm starts and deep pairs).
             let more = (self.rigid.loose(), self.rigid.wet(), self.rigid.contacts());
             // (28 on: the tails' flags in a word of their own before the bodies, so no body id is ever limited by them)
             let mut flags = 0u32;
@@ -1037,9 +1017,8 @@ impl Save {
         // (a deleted block's cells are air, its stacks below empty slots)
         let deleted = |id: u16| DELETED.iter().any(|d| d.0 == id);
         s.edits.iter_mut().filter(|e| deleted(e.1)).for_each(|e| e.1 = AIR);
-        // the items' ids by name (ADR 0074): an id of the save's table becomes this build's id of that name; a
-        // deleted item's (`items::DELETED`) none, its stacks empty slots; an item that is a block now (the copper pipe, ADR
-        // 0418) that block
+        // Items' ids by name (ADR 0074): a deleted item (`items::DELETED`) becomes none, its stacks empty slots; an
+        // item now a block (the copper pipe, ADR 0418) becomes that block.
         let ids: Vec<(u16, Option<u16>)> = s
             .held
             .items
@@ -1162,10 +1141,9 @@ impl Region {
     }
 }
 
-/// An incremental save (ADR 0466): the header (the save without its edits), the regions written now, and every
-/// region with edits by the number of the save that wrote its file. `<save>` is the header; `<save stem>.regions/`
-/// the region files. Written regions first, the header last, then the files no header names are swept: a crash
-/// anywhere leaves the last whole save.
+/// An incremental save (ADR 0466): the header (`<save>`), the regions written now, and every region with edits by the
+/// number of the save that wrote its file (`<save stem>.regions/`). Written regions first, the header last, then
+/// unnamed files swept: a crash leaves the last whole save.
 pub struct Regions {
     pub head: Save,
     pub n: u64,
@@ -1210,9 +1188,8 @@ mod tests {
     use super::*;
     use glam::IVec3;
 
-    // The tests below write a save in the layouts of 21 and older as a `Save21`; one of this version is
-    // written in its own layout (`Save`), and every save read is looked at as a 21 (its two bodies as
-    // `planet_n`, `map`, `moon_n`, `luna`).
+    // Tests write a save in the layouts of 21 and older as a `Save21`; one of this version is written as `Save`, and
+    // every save read is looked at as a 21 (`planet_n`, `map`, `moon_n`, `luna`).
     impl Save21 {
         fn to_bytes(&self) -> Vec<u8> {
             if self.version == VERSION { Save::from(self.clone()).to_bytes() } else { postcard::to_allocvec(self).unwrap() }
@@ -1232,8 +1209,7 @@ mod tests {
         Save::parse(b, Vec::new(), false).map(Save21::from)
     }
 
-    /// 22 keeps every body in a list (0163-n-bodies): three bodies read back as written, and its bytes are not
-    /// a 21's.
+    /// 22 keeps every body in a list (0163-n-bodies): three bodies read back as written; its bytes are not a 21's.
     #[test]
     fn a_save_of_three_bodies_reads_back() {
         let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (32, None)], ..Save::from(save(VERSION, registry())) };
@@ -1371,8 +1347,7 @@ mod tests {
         postcard::to_allocvec(&Save21::<Saved, Option<u64>, (), (), (), (), (), ()> { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air: (), reaches: (), luna: (), rain: (), held: (), gen: () }).unwrap()
     }
 
-    /// A save of version 7 (before the live air) loads with its map and no air; this version keeps the air's
-    /// state, and one with a state reads back with it.
+    /// A version 7 save (before the live air) loads with its map and no air; this version keeps the air's state.
     #[test]
     fn a_save_from_before_the_air_loads_and_this_one_keeps_it() {
         let s = save(VERSION, registry());
@@ -1513,8 +1488,7 @@ mod tests {
         assert!(load(&branch.to_bytes()).is_err());
     }
 
-    /// 12 keeps the reaches' rain, the air's job back but not shown yet and the water's steps (W5); an 11
-    /// loads with none of them.
+    /// 12 keeps the reaches' rain, the air job back but not shown, and the water's steps (W5); an 11 loads with none.
     #[test]
     fn the_rain_is_kept_and_a_version_11_loads_without_it() {
         let mut s = save(VERSION, registry());
@@ -1637,8 +1611,7 @@ mod tests {
         assert_eq!((back.version, back.held.taken, back.held.furnaces, &back.players[0].vitals), (14, vec![(cell, 4)], Vec::new(), &v));
     }
 
-    /// 16 keeps a furnace's second input (ADR 0142); a 15's furnaces had four slots and load with
-    /// that one empty, all they held where it was.
+    /// 16 keeps a furnace's second input (ADR 0142); a 15's furnaces had four slots and load with the fifth empty.
     #[test]
     fn a_15s_furnaces_load_with_their_second_input_empty() {
         let (cell, gravel, ingot) = (Block { body: 0, face: 2, pos: IVec3::new(1, 2, 3) }, ITEMS.named("copper gravel").unwrap(), ITEMS.named("copper ingot").unwrap());
@@ -1718,9 +1691,8 @@ mod tests {
         assert_eq!(back, Save21 { version: 19, gen: 0, ..deep });
     }
 
-    /// 21 keeps the world's generation (`Body::gen`, ADR 0160-generation-number-and-arc-basalt) and a new save
-    /// round-trips it; a 20, which said only whether the planet has the mantle, loads as generation 1 with it and
-    /// 0 without, all else as it was.
+    /// 21 keeps the generation (`Body::gen`, ADR 0160-generation-number-and-arc-basalt) and round-trips it; a 20 loads
+    /// as generation 1 with the mantle and 0 without.
     #[test]
     fn a_20_loads_as_generation_1_or_0_and_this_version_keeps_the_generation() {
         for gen in [2, 3] {

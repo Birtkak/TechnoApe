@@ -16,9 +16,8 @@ fn build(s: &mut Server, pole: DVec3) -> (u32, DVec3) {
     (id, ground)
 }
 
-/// Lava bombs (bugs/2026-11-26_14-53-31): an eruption throws glowing bombs from its crater as bodies; they fly on
-/// arcs under the planet's gravity, cool to scoria as they go and land as blocks (a hot one as a splash of lava);
-/// none is left flying, and few fly at once.
+/// Lava bombs (bugs/2026-11-26_14-53-31): an eruption throws glowing bombs as bodies; they arc under gravity, cool to
+/// scoria and land as blocks (a hot one as a lava splash); none is left flying, and few fly at once.
 #[test]
 fn an_eruption_throws_lava_bombs_that_land_as_blocks() {
     let (tx, rx) = channel();

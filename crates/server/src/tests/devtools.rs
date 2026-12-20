@@ -354,9 +354,8 @@ fn heated_rock_cools_to_rest_warming_its_neighbours_and_its_heat_is_kept() {
     eprintln!("a tick's part of {} cells: median {:.2} ms, {most:.2} ms at the most", 32 * 32 * 32, ms[ms.len() / 2]);
 }
 
-/// The review of 82710449: rock heated past a block's melt (conduction into snow) is no store of free energy: the beam
-/// spends nothing on a cell already past its melt, which melts on its own heat, and melts nothing more than its own
-/// joules pay for.
+/// Review of 82710449: rock heated past its melt (conduction into snow) is no store of free energy: the beam spends
+/// nothing on a cell already past its melt, which melts on its own heat.
 #[test]
 fn a_beam_melts_no_more_than_its_energy_and_the_heat_already_there() {
     let (mut s, links) = server_with(1);
@@ -491,9 +490,8 @@ fn the_heat_map_is_kept_through_a_save() {
     assert!(cells.iter().all(|b| back.dev_heat.contains_key(b)), "not forgotten as another world's");
 }
 
-/// Each material holds and passes heat as it does (ADR 0361 amended, data/thermal.toml): a copper cell 100 K over
-/// its rest in granite gives each face the series conductance of the two half-cells times the difference, and each
-/// granite cell warms by that over granite's own capacity.
+/// Each material holds and passes heat as it does (ADR 0361 amended, data/thermal.toml): a copper cell 100 K over its
+/// rest in granite gives each face the series conductance of its two half-cells times the difference.
 #[test]
 fn heat_flows_from_hot_copper_into_cold_rock_at_the_series_rate() {
     use engine::interior::{HEAT_PACE, LIGHT};
@@ -521,9 +519,8 @@ fn heat_flows_from_hot_copper_into_cold_rock_at_the_series_rate() {
     assert_eq!((f, g), (0.0, 0.0), "nothing at a face, nothing forgotten");
 }
 
-/// Energy is kept across a material boundary: copper at the same temperature as the rock round it passes it
-/// nothing (temperature is heat over each one's capacity), and copper hotter than it gives every joule it loses to
-/// the cells, the faces or the rest.
+/// Energy is kept across a material boundary: copper at the rock's temperature passes it nothing; hotter copper gives
+/// every joule it loses to the cells, the faces or the rest.
 #[test]
 fn energy_is_kept_across_a_material_boundary() {
     let (mut s, _links) = server_with(1);

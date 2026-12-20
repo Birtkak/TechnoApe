@@ -48,8 +48,7 @@ pub struct Loaded {
     pub quads: Vec<Vec<[u32; 4]>>,
     /// How large it is drawn, about its cell's floor centre: a creature's `scale` (ADR 0053), else 1.
     pub scale: f32,
-    /// Its painted boxes as quads of a pixel (ADR 0114), after its parts' in `quads`: each box's part and its
-    /// `Bx::frame`.
+    /// Painted boxes as pixel quads (ADR 0114), after its parts' in `quads`: each box's part and `Bx::frame`.
     pub boxes: Vec<(usize, Mat4)>,
     /// Where it is at rest in its cell's metres, the lowest corner and the highest (what a pile lays down).
     pub bounds: [Vec3; 2],
@@ -64,9 +63,8 @@ pub struct Loaded {
     pub links: Vec<u8>,
 }
 
-/// The connected looks' sides (`engine::links`): a part named so, and the parts under it, is drawn only while the
-/// neighbour on that side of the model as drawn at turn 0 is joined; its bit is 1 << its place here. (x, y up, z) in the
-/// model's axes. A part named `open` in place of `link` is drawn only while that neighbour is not joined (`OPEN`).
+/// Connected sides (`engine::links`): a part named so and its children draw only while the neighbour on that side (at
+/// turn 0) is joined, bit 1 << its place; `open` instead of `link` draws only while not joined (`OPEN`).
 pub const LINKS: [(&str, [i32; 3]); 6] = [("link+x", [1, 0, 0]), ("link-x", [-1, 0, 0]), ("link+z", [0, 0, 1]), ("link-z", [0, 0, -1]), ("link+y", [0, 1, 0]), ("link-y", [0, -1, 0])];
 /// On a side's bit of `Loaded::links`: drawn while that side is not joined (a chute's funnel, its spout).
 pub const OPEN: u8 = 1 << 7;
@@ -74,9 +72,8 @@ pub const OPEN: u8 = 1 << 7;
 /// cable's terminal), so a line is one strap and only its ends differ.
 pub const END: u8 = 1 << 6;
 
-/// In `Loaded::links`, a pipe's two shapes: with k under 3, drawn while it is joined along axis k of `RUNS` and nowhere else (a
-/// part `run x`); with 3, while it is not (`hub`: a corner, a T, a cross); with 4 + k, then too, where side k of `LINKS` is
-/// not joined (`hub+x`).
+/// In `Loaded::links`, a pipe's shapes: k under 3 draws only while joined along axis k of `RUNS` (part `run x`); 3
+/// draws while not joined (`hub`: corner, T, cross); 4 + k also where side k of `LINKS` is not joined (`hub+x`).
 pub const RUN: u8 = OPEN | END;
 /// The sides of a straight run along x, z and y.
 const RUNS: [u8; 3] = [0b11, 0b1100, 0b11_0000];
@@ -162,9 +159,8 @@ pub(crate) fn side_step(turn: u8, k: usize) -> glam::IVec3 {
     glam::IVec3::new(v.z.round() as i32, v.x.round() as i32, v.y.round() as i32)
 }
 
-/// The sides (bits of `LINKS`) of the model of block `id` placed in cell `b` whose neighbour is joined to it
-/// (`engine::links::linked`): each side turned as the model is (`engine::links::turn`) onto the grid, the cell's x its j and
-/// z its i. Machines are placed blocks, so only edits are asked (never a cell over a face's edge).
+/// Sides (`LINKS` bits) of block `id`'s model in cell `b` with a joined neighbour (`engine::links::linked`), turned
+/// onto the grid (`engine::links::turn`); only edits ask, never over a face's edge.
 pub fn linked_sides(world: &World, b: Block, id: u16) -> u8 {
     let next = |d| world.edit(Block { pos: b.pos + d, ..b }).unwrap_or(engine::blocks::AIR);
     let turn = engine::links::turn(id, next);
@@ -207,9 +203,8 @@ fn tint_of(kind: u8) -> u32 {
 /// Where the bore lies across its pipe, the side of it, and how long its painting is before it comes round, pixels.
 const BORE: [f32; 3] = [8.0, 16.0, 24.0];
 
-/// The boxes of a clear pipe's parts `water` and `steam`, each as its index and the matrix after its frame (box pixels, as
-/// `sloshed`): the slices of the bore (laid along x in the file) go round along the pipe by `moved`, cut off at its ends,
-/// a cap (a plane) at either end; the water is as high as it fills the bore and the steam is the rest. What is none has no size.
+/// Boxes of clear pipe parts `water` and `steam` (index and matrix after its frame, as `sloshed`): bore slices round
+/// the pipe by `moved`, cut at the ends with caps; water fills the bore, steam is the rest. None: no size.
 fn bore(m: &Model, joined: u8, seen: Seen) -> Vec<(usize, Mat4)> {
     let [low, wide, round] = BORE;
     let sides = RUNS[seen.axis];
@@ -263,8 +258,7 @@ pub fn block_in_hand(name: &str) -> bool {
 }
 /// A held block's cube's size in its cell, metres (it fills half of the cell the item scale is for).
 const BLOCK_M: f32 = 0.5;
-/// Where a block in hand sits, right and down of the eye (m): a little further out than an item, its corner out of
-/// the middle of the view.
+/// Block in hand's place, right and down of the eye (m): further out than an item, its corner out of the view's middle.
 const BLOCK_HOLD: (f64, f64) = (0.55, 0.42);
 
 impl Loaded {
@@ -280,9 +274,8 @@ impl Loaded {
         (s, lay, [a.min(b), a.max(b)])
     }
 
-    /// How it sits in its cell in hand: a painted model (clutter, painted items) by its rest bounds' middle in the
-    /// cell's middle (a flint lies low in its cell, under the screen's edge), a flat one tipped 60 degrees to show
-    /// the eye its top; a voxel model (a creature, a block's) as before, by its cell (ADR 0114).
+    /// In-hand cell placement: a painted model by its rest bounds' middle (a flint lies low, under the screen's edge);
+    /// a flat one tipped 60 degrees to show its top; a voxel model by its cell as before (ADR 0114).
     pub fn held(&self) -> Mat4 {
         if !self.painted_item() {
             return Mat4::IDENTITY;
@@ -296,9 +289,8 @@ impl Loaded {
         Mat4::from_translation(Vec3::splat(0.5) - tip.transform_point3((lo + hi) * 0.5)) * tip
     }
 
-    /// A painted item (clutter, a flint tool): painted boxes in one rigid part, held, laid and pictured by its
-    /// bounds (ADR 0114); a bucket's water is no part more. A figure of several parts (a creature, the furnace) is so by its cell as a voxel model
-    /// is, painted or not (ADR 0116).
+    /// A painted item (clutter, flint tool): painted boxes in one rigid part, held, laid and pictured by its bounds
+    /// (ADR 0114); a multi-part figure (creature, furnace) is placed by its cell, as a voxel model (ADR 0116).
     pub fn painted_item(&self) -> bool {
         !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER).count() == 1
     }
@@ -348,8 +340,7 @@ impl Loaded {
     }
 }
 
-/// The name of look `look` dressed in `wear` (the items in `items::WEAR`'s slots, 0 none): the look itself when
-/// nothing is worn.
+/// Name of look `look` dressed in `wear` (`items::WEAR` slots, 0 none); the look itself when nothing is worn.
 pub fn dressed_name(look: &str, wear: [u16; 5]) -> String {
     if wear == [0; 5] {
         return look.to_string();
@@ -359,11 +350,9 @@ pub fn dressed_name(look: &str, wear: [u16; 5]) -> String {
 /// What a dressed look's name carries after its look's.
 pub const DRESSED: &str = " dressed ";
 
-/// Look `base` dressed in `wear` (ADR 0300): over each part a piece covers, a box a pixel larger on every side
-/// than each of the part's painted boxes, painted in the piece's cloth: the cap over the head's top third, the
-/// shirt or chestpiece over the body and the upper arms, the pants over the thighs and the shins' upper half, the
-/// boots over the shins' lower half (a cap only over the head's boxes that reach its top). The cloths are painted below the look's own painting. None for a look with no
-/// painting kept.
+/// Look `base` dressed in `wear` (ADR 0300): each covered part gets a box a pixel larger per side, painted in the
+/// piece's cloth: cap over the head's top third, shirt or chestpiece over body and upper arms, pants over thighs and
+/// shins' top half, boots over shins' bottom half. None for a look with no painting.
 pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let paint = base.paint.as_ref()?;
     let mut model = base.model.clone();
@@ -445,10 +434,9 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     if add.is_empty() {
         return None;
     }
-    // pieces flush with each other (the upper arms and the chest, the two thighs) would share their planes and flicker:
-    // each shell a hair further out than the last, counted over the whole outfit (a shirt's meets the trousers'); the trims (a
-    // left and a right knee plate meet) a hair the other way, counted afresh for each piece, so none meets a shell. Neither
-    // goes past a sixth of a pixel: counted over every box, a full set and a jetpack drifted half a pixel off the body
+    // Flush pieces would share planes and flicker: each shell sits a hair further out than the last, counted over the
+    // whole outfit; trims a hair the other way, counted per piece. Neither passes a sixth of a pixel (a full set and a
+    // jetpack drifted half a pixel).
     let mut shells = 0;
     for (j, (_, b, _, _)) in add.iter_mut().enumerate() {
         let off = match trimmed.iter().find(|r| r.contains(&j)) {
@@ -556,7 +544,7 @@ const CORD: usize = 9;
 /// The parts that make a worn piece more than a skin (the developer, 2026-12-17: the painted skins "look cheap"): for wear
 /// `k` (head, chest, legs, feet) of `stuff` (0 fibre, 1 leather, 2 metal in `cloth`), boxes on the look's parts in their own
 /// frame: armour's collar, belt and buckle, breast ridge, shoulder plates, thigh and knee plates, brim, crest and toe caps;
-/// clothes' collars, belts, cuffs, brims, soles and laces. Sized for the ape's parts (`tools/paint_figures.py`).
+/// clothes' collars, belts, cuffs, brims, soles and laces. Sized for the ape's parts.
 fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], add: &mut Vec<(usize, engine::models::Bx, [u8; 3], usize)>) {
     use engine::models::Bx;
     // copper's set the lighter, iron's and steel's with more plates (the developer, 2026-12-17: both weights "look fine")
@@ -784,9 +772,8 @@ fn ramp(base: [u8; 3], v: f32, metal: bool) -> [u8; 3] {
     })
 }
 
-/// What is shown in hand at the lower right (ADR 0115): the item or block by name (drawn when a model has its
-/// name, a block as its own painted cube when no file has a model of it), or with `None` the bare arm of the
-/// `FIGURE`; `swing` how far through its swing, 0 at rest, 1 at its peak.
+/// In-hand display at lower right (ADR 0115): the item or block by name (a block as its painted cube when no model has
+/// its name), or `None` for the bare `FIGURE` arm; `swing` 0 rest to 1 peak.
 #[derive(Clone, Copy, Debug)]
 pub struct Hand<'a> {
     pub item: Option<&'a str>,
@@ -808,13 +795,9 @@ pub struct Hand<'a> {
     pub bob: f32,
 }
 
-/// A tool in hand turned a quarter about its cell's up, so its head (the model's +x) points ahead, away from the
-/// eye, as a tool is held to strike (bug 2026-11-26_15-03-34: it stood across the view, its head out to the
-/// right). Only a tool whose head runs across its stick (pick, axe, hammer): a shovel's or knife's blade is a flat
-/// plate that turned would show the eye its edge; those and anything else
-/// as they are.
-/// How strong a furnace's light is at heat `c` (C) against its state's own: a third at 300 and under, rising to
-/// twice from 1500 (ADR 0276).
+/// A tool in hand turned a quarter about its cell's up, head (+x) ahead as held to strike (bug 2026-11-26_15-03-34);
+/// only tools whose head runs across the stick (pick, axe, hammer): flat blades stay. How strong a furnace's light is
+/// at heat `c` (C): a third at 300 and under, twice from 1500 (ADR 0276).
 fn glow_strength(c: f32) -> f32 {
     1.0 / 3.0 + (2.0 - 1.0 / 3.0) * ((c - 300.0) / 1200.0).clamp(0.0, 1.0)
 }
@@ -824,7 +807,7 @@ fn glow_strength(c: f32) -> f32 {
 const TOOL_HOLD: (f64, f64) = (0.62, 0.48);
 const ITEM_HOLD: (f64, f64) = (0.50, 0.36);
 
-/// The part of a bucket's model that is its water (tools/paint_buckets.py).
+/// The part of a bucket's model that is its water.
 const WATER: &str = "water";
 /// How far a bucket in hand tips its mouth to the eye, degrees: level, the rim hid all but a full one's water.
 const VESSEL_TIP: f32 = 40.0;
@@ -952,10 +935,9 @@ pub fn held_cube(name: &str, top: &engine::textures::Pixels, side: &engine::text
     Loaded::new(format!("{HELD}{name}"), model, Life::default(), Some(&paint))
 }
 
-/// A BlockCutter's piece as it lies (ADR 0420), named `held:cut:<id>`: a box for each of its boxes (`Cuts::boxes`),
-/// a small cube a model pixel (drawn at scale 2: 16 to the cell), each box's net of its own painted where its faces
-/// lie in the block (the top's painting on the tops, the side's on the sides), so the cut faces carry on the block's
-/// pattern. None for a block with no painting (the plain cut model, data/models/cut.toml, draws it).
+/// A BlockCutter's piece as it lies (ADR 0420), named `held:cut:<id>`: a box per `Cuts::boxes`, a small cube a model
+/// pixel (scale 2: 16 to the cell), each box's net painted where its faces lie in the block, so cut faces carry the
+/// block's pattern. None without painting (data/models/cut.toml draws it).
 pub fn cut_model(id: u16, c: &engine::cut::Cut, pics: impl FnOnce(&Loaded, &Painting) -> [Option<crate::sprite::Sprite>; 2]) -> Option<Loaded> {
     let [top, side] = crate::gpu::painting(BLOCKS.get(c.block)?);
     let top = top?;
@@ -1022,16 +1004,14 @@ fn block_net(top: &engine::textures::Pixels, side: &engine::textures::Pixels) ->
     Painting { w: 64, h: 32, px }
 }
 
-/// Every model in `dir`, read against `data/palette.toml` and meshed, its states against the effects file
-/// `effects`; a refused file is named on stderr and not drawn. (shortcut: a change to the palette alone is seen
-/// at the next change in `dir`; watch it too when the Studio edits palettes live)
+/// Every model in `dir`, read against `data/palette.toml`, meshed, states checked against `effects`; a refused file is
+/// named on stderr, not drawn. shortcut: palette-only changes show at the next change in `dir`.
 pub fn load(dir: &std::path::Path, effects: &std::path::Path) -> Vec<Loaded> {
     load_keeping(dir, effects, &crate::audio::rows_file(), &mut Default::default())
 }
 
-/// `load` for a running game: a file refused now that loaded before keeps its last good model (still named).
-/// The effects and sounds a state may name: those of the files in use (`effects=`, `sound_dir=`) as they are
-/// now, else the built-in ones.
+/// `load` in a running game: a file refused now keeps its last good model (still named). A state may name the effects
+/// and sounds of the files in use (`effects=`, `sound_dir=`), else the built-in ones.
 fn known(effects: &std::path::Path, sounds: &std::path::Path, palette: &engine::palette::Palette) -> (crate::fx::Set, Vec<String>) {
     let fx = std::fs::read_to_string(effects).ok().and_then(|t| crate::fx::parse_set(&t, palette).ok()).unwrap_or_else(|| crate::fx::SET.clone());
     let sounds = std::fs::read_to_string(sounds).ok().and_then(|t| crate::audio::parse(&t).ok()).or_else(|| crate::audio::parse(crate::audio::ROWS_TOML).ok()).unwrap_or_default().into_iter().map(|r| r.name).collect();
@@ -1125,9 +1105,8 @@ pub struct Beast {
     pub look: f32,
 }
 
-/// A player drawn as its figure (ADR 0208, ADR 0209): its look's model, the frame it is in and its feet from that
-/// frame's camera, its look's direction and its up, the clip it plays and the clip's time, and its place in the
-/// shadows' bodies plus one (0 none), so its own shadow's boxes do not shade it.
+/// A player drawn as its figure (ADR 0208, ADR 0209): its look's model, frame, feet, look direction and up, clip and
+/// clip time, and its place in the shadow bodies plus one (0 none), so its own boxes don't shade it.
 pub struct Figure {
     /// Its player (seeds where its wounds sit).
     pub id: u32,
@@ -1180,9 +1159,8 @@ pub fn wounds(hurt: u8) -> u32 {
     (hurt as u32 * WOUNDS).div_ceil(255)
 }
 
-/// Where one numbered `id`'s first `n` wounds sit (ADR 0229): each on its root part or, a third of them, its
-/// head, on a face of that part's box but its underside, in the part's voxels. Wound k is the same at any n, so
-/// a new wound adds to those there.
+/// Where `id`'s first `n` wounds sit (ADR 0229): each on the root part or (a third) the head, on a face of its box but
+/// the underside, in its voxels. Wound k is the same at any n, so new wounds add to those there.
 pub fn wound_spots(m: &Model, id: u32, n: u32) -> Vec<(usize, Vec3)> {
     let root = m.parts.iter().position(|p| p.parent.is_empty());
     let head = m.parts.iter().position(|p| p.name == HEAD);
@@ -1240,10 +1218,9 @@ fn wounds_on(m: &Model, whole: Mat4, pose: &[Mat4], id: u32, hurt: u8) -> Vec<Ma
         .collect()
 }
 
-/// One wound's frame from the wound model's voxels to its part's (ADR 0348): the gash's middle on `p`, a spot on a
-/// face of a part `size` voxels (`wound_spots`), the model's z out of that face and a fifth of a host voxel proud, its
-/// y (the drip) down a side face, and slid along the face so all of it lies on the face where it fits. Never turned
-/// or scaled off the body's grid of voxels, so it reads as the body's own pixels.
+/// One wound's frame from the wound model's voxels to its part's (ADR 0348): the gash's middle on `p`, a spot on a face
+/// of `size` voxels (`wound_spots`), z out of the face a fifth of a voxel proud, y (drip) down a side, slid to lie on
+/// it; never turned or scaled off the voxel grid.
 fn wound_frame(size: Vec3, mut p: Vec3) -> Mat4 {
     // the gash's middle and the model's box, in the model's voxels
     const MID: Vec3 = Vec3::new(2.5, 4.0, 0.6);
@@ -1268,9 +1245,8 @@ fn about_floor(s: f32) -> Mat4 {
 const HEAD: &str = "head";
 const SWING_ARM: f32 = 1.4;
 
-/// How full a stack's container is drawn (a bucket; the developer, 2026-12-06: "make it so u can visualy see how full
-/// the bucket is"): 1 to 3 for under a third, two thirds and a whole block of its fluid, 0 for a full one and for
-/// anything else. A payload of 0 is a stack made for show (a recipe's, creative's grid): full.
+/// Fill level drawn for a stack's container (a bucket; 2026-12-06): 1 to 3 for under a third, two thirds and a whole
+/// block of fluid; 0 for full or other. Payload 0 (show stacks) counts as full.
 pub(crate) fn fill_band(s: engine::items::Stack) -> u64 {
     let whole = engine::liquid::U as u64;
     let held = engine::items::ITEMS.held_fluid(s).map_or(0, |h| h.1 as u64);
@@ -1278,7 +1254,7 @@ pub(crate) fn fill_band(s: engine::items::Stack) -> u64 {
 }
 
 /// The name of the model a stack is drawn as, in a hand, a slot, a pile or loose: its item's, a part-filled
-/// bucket's `<name> 1` to `3` (`fill_band`; tools/paint_buckets.py).
+/// bucket's `<name> 1` to `3` (`fill_band`).
 pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, str> {
     // a BlockCutter's piece is drawn as its own shape, in hand, in a slot and in a pile (bugs/2026-12-09_19-17-13)
     if engine::cut::is(s.item) {
@@ -1286,7 +1262,7 @@ pub(crate) fn stack_name(s: engine::items::Stack) -> std::borrow::Cow<'static, s
     }
     let items = &engine::items::ITEMS;
     // a bucket kind holding any fluid ([draft]) is drawn as its water bucket: its water row's model (the copper one's), else
-    // "<bucket> of water" (tools/paint_buckets.py)
+    // "<bucket> of water"
     // (its slot picture's water is tinted by the fluid, `sprite::draw_tinted`)
     // shortcut: the model in hand and in a pile is not tinted (a model's parts have no tint of their own); give the water part one for a lava bucket's glow
     let n: std::borrow::Cow<'static, str> = match items.held_fluid(s).filter(|_| items.get(s.item).is_some_and(|d| d.melts.is_some())) {
@@ -1371,9 +1347,8 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
         .collect()
 }
 
-/// A figure's pose with its head pitched and its right arm swung (ADR 0212): the head turned about its neck by
-/// `pitch` (radians, up positive), the arm raised forward about its shoulder by `swing` (0 at rest, 1 at the peak).
-/// `look` turns an animal's neck, or a figure's head, about its up (ADR 0269, `watch::part`), radians to its right.
+/// Figure pose with head pitched (`pitch`, radians, up positive) and right arm swung forward (`swing`, 0 rest, 1 peak)
+/// (ADR 0212). `look` turns an animal's neck or head about up (ADR 0269, `watch::part`), radians to its right.
 fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouch: f32) {
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
@@ -1454,8 +1429,7 @@ pub struct Draw {
     pub count: u32,
 }
 
-/// A model in a state: which, since when (the frame clock), the clip's time it read last, its lasting effects
-/// with their points.
+/// A model's state: since when (frame clock), the clip time it read last, and its lasting effects with their points.
 struct Run {
     model: String,
     state: String,
@@ -1479,9 +1453,8 @@ pub struct Models {
     pub hidden: Option<Block>,
     blown: f64,
     rx: Receiver<Vec<Loaded>>,
-    /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the quads of the model buffer
-    /// in use, where the next dressed one goes.
-    /// (each with the set, `gen`, its look was taken from: one from a set since replaced is dropped)
+    /// Dressed looks made on a worker (`dressed`, ADR 0300), the names asked for, and the model buffer's quads in use,
+    /// where the next dressed one goes (each with the set `gen` its look came from; a replaced set's is dropped).
     dress_tx: std::sync::mpsc::Sender<(u64, Loaded)>,
     dress_rx: Receiver<(u64, Loaded)>,
     dressing: std::collections::HashSet<String>,
@@ -1799,9 +1772,8 @@ impl Models {
         drawn(&self.list, name).and_then(|m| self.list[m].0.pictures[k].as_ref())
     }
 
-    /// A model's bounds at rest in its cell's metres, the lowest corner and the highest, by its name (the box a
-    /// torch's or a shaft's outline is drawn on, bugs/2026-12-06_15-05-21); None when no model of that name is
-    /// loaded with anything to draw.
+    /// A model's bounds at rest in its cell's metres, lowest and highest corner, by name (the box a torch's or shaft's
+    /// outline is drawn on, bugs/2026-12-06_15-05-21); None if no model of that name is loaded with something to draw.
     pub fn bounds(&self, name: &str) -> Option<[Vec3; 2]> {
         drawn(&self.list, name).map(|m| self.list[m].0.bounds)
     }
@@ -2038,16 +2010,14 @@ impl Models {
                 asked.push((*b, m, PLACED, t));
             }
         }
-        // what the world moves (ADR 0419): cloth and chimes play a state `wind` on the wind's clock (family 4); a
-        // `vane` is held at the clip time that turns it into the wind, with a gust's wobble; a chimney cap plays
-        // `over fire` while something burns or works under it (family 6). Near ones only, and none that has a state
-        // `placed` or was asked into another.
+        // What the world moves (ADR 0419): cloth and chimes play `wind` on the wind's clock (family 4); a `vane` is
+        // held at the clip time turning it into the wind; a chimney cap plays `over fire` while something works under
+        // it (family 6). Near ones only; none with `placed` or asked into another.
         for (b, id) in &world.models {
             let Some(d) = BLOCKS.get(*id).filter(|_| !self.states.contains_key(b)) else { continue };
             let Some(m) = d.model.as_deref().and_then(by_name) else { continue };
             let has = |n: &str| self.list[m].0.life.states.iter().any(|s| s.name == n);
-            // (the states first, the review of family 6: most placed models have none of them, and a cell's
-            // centre is not free)
+            // (states first: most placed models have none, and a cell's centre isn't free; family 6 review)
             if has(PLACED) || !(has(WIND) || has(VANE) || has(OVER_FIRE)) || (world.block_centre(*b) - cams[b.body as usize].0).length() >= NEAR_M {
                 continue;
             }
@@ -2234,8 +2204,7 @@ impl Models {
                 }
             }
         }
-        // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing, an
-        // animal's watch)
+        // (per model and instance: shadow body to pass, head pitch, arm swing, an animal's watch)
         let mut tweaks: std::collections::BTreeMap<(usize, usize), (u32, f32, f32, f32, f32)> = std::collections::BTreeMap::new();
         // the wounds on the hurt (ADR 0229): their frames, bodies and shadow passes, drawn after the figures
         let mut hurt: Vec<(Mat4, u32, u32)> = Vec::new();
@@ -2435,9 +2404,8 @@ impl Models {
         let mut held_off: Option<(usize, usize)> = None;
         // whether an item name is a block one can place
         let block_of = |n: &str| engine::items::ITEMS.named(n).filter(|&id| id != engine::blocks::AIR && BLOCKS.get(id).is_some());
-        // the hand's pose in the eye's frame (without the camera's turn): the bob, the look's lag and the swing
-        // (the bob's roll about the hand's own point (`roll_at`: the arm's wrist, or the item's own place), then the
-        // swing's chop and wrist roll about the arm's hand)
+        // The hand's pose in the eye's frame (no camera turn): bob, look lag and swing (the bob's roll about the hand's
+        // point, `roll_at`: the wrist or the item's place; then the swing's chop and wrist roll about the arm's hand).
         let pose_of = |k: &engine::hand::Hand, h: &Hand, fwd: DVec3, right: DVec3, up: DVec3, mouth: DVec3, roll_at: DVec3| {
             let (bob, roll) = k.bob(h.gait.0, h.gait.1, h.t);
             let k2 = h.bob as f64;
@@ -2676,9 +2644,8 @@ impl Models {
     }
 }
 
-/// The view of a model's slot picture (yaw, pitch), so its painted face shows: a painted item standing taller
-/// than wide (a flint tool) from its front (+z, the face the eye sees in hand), a flat one (flint, the stick)
-/// from above as it lies, a painted lump (berries, a stone) from three-quarters above, a bucket so that its water shows; a voxel model as before.
+/// Slot picture view (yaw, pitch) showing a painted face: tall painted items from the front (+z), flat ones from above,
+/// lumps from three-quarters above, buckets with water showing; voxel models as before.
 fn picture_view(l: &Loaded) -> (f32, f32) {
     let d = l.bounds[1] - l.bounds[0];
     match () {
@@ -2704,9 +2671,8 @@ fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<cra
     [crate::sprite::sprite(&bare, paint, ICON_PX, yaw, pitch), figure]
 }
 
-/// A model's painting from its file's bytes: none for a model without painted boxes whose painting is missing or
-/// unreadable (its picture is then drawn without), refused for a painted one (ADR 0114: else it reloads with no
-/// boxes, and a painting caught half-written would blank it).
+/// A model's painting from its file's bytes: none for unpainted models with a missing or unreadable painting; refused
+/// for painted ones (ADR 0114: else a half-written painting would blank it).
 fn painting_of(m: &Model, bytes: Option<Vec<u8>>, palette: &engine::palette::Palette) -> Result<Option<engine::models::Painting>, String> {
     let boxes = m.parts.iter().any(|p| !p.boxes.is_empty());
     match bytes.ok_or_else(|| "no painting".to_string()).and_then(|b| engine::models::painting(&b, palette)) {
@@ -2729,9 +2695,8 @@ pub const VANE_TURN: f64 = 4.0;
 /// The state a chimney cap plays while something burns or works under it (family 6).
 pub const OVER_FIRE: &str = "over fire";
 
-/// The turn about up, degrees from 0 to 360, that points a model's +z (the grid's i) into the wind at cell `b`:
-/// where an (east, north) wind comes from, in the cell's own axes (a turn takes +z toward +x, the grid's j). 0 in
-/// still air.
+/// The turn about up, degrees 0 to 360, that points a model's +z (the grid's i) into the wind at cell `b`: where an
+/// (east, north) wind comes from, in the cell's axes (+z toward +x, the grid's j). 0 in still air.
 pub fn bearing(world: &World, b: Block, wind: [f32; 2]) -> f32 {
     let c = world.block_centre(b);
     let axis = |v: glam::IVec3| (world.block_centre(Block { pos: b.pos + v, ..b }) - c).normalize();
@@ -2763,9 +2728,8 @@ pub fn by_wind(world: &World, b: Block, cloth: bool, vane: bool, wind: [f32; 2],
     Some((VANE, (bearing(world, b, wind) as f64 + wobble).rem_euclid(360.0) / 360.0 * VANE_TURN))
 }
 
-/// Whether something burns or works under cell `b`, for a chimney cap's smoke: down through at most six cells of
-/// air and models (a chimney's stack), the first flame not under water or cell that `works` (a lit furnace); a
-/// plain solid block ends the flue.
+/// Whether something burns or works under cell `b` (for a chimney cap's smoke): down through at most six air cells and
+/// models, to the first flame not under water or a `works` cell; a solid block ends the flue.
 pub fn over_fire(world: &World, b: Block, works: &dyn Fn(Block) -> bool) -> bool {
     for k in 1..=6 {
         let c = Block { pos: b.pos - glam::IVec3::Z * k, ..b };
@@ -2788,10 +2752,9 @@ pub fn breeze(speed: f32) -> f64 {
 /// Wind under this, m/s, is calm: cloth hangs, chimes are still, a vane rests (one step of the wire's 0.25 m/s and a bit).
 pub const CALM: f32 = 0.5;
 
-/// A hanging block's model in its cell (ADR 0117): standing on a floor as it is; held from a side, its foot
-/// moved against that wall's face and its top leaned 12 degrees out from it, a sconce (at 30 degrees it read as
-/// crooked, bug 2026-11-25_20-03-31). `from` is `fall::held_from`'s (di, dj, dl); the model's x is the grid's j and
-/// its z the grid's i (`cell_axes`).
+/// A hanging block's model in its cell (ADR 0117): on a floor as is; held from a side, its foot against that wall and
+/// top leaned 12 degrees out (a sconce; at 30 it read crooked, bug 2026-11-25_20-03-31). `from` is `fall::held_from`'s
+/// (di, dj, dl); x the grid's j, z its i (`cell_axes`).
 pub fn hang(from: Option<(i32, i32, i32)>) -> Mat4 {
     match from {
         Some((di, dj, 0)) => {
@@ -2845,10 +2808,8 @@ fn drawn(list: &[(Loaded, Vec<(u32, u32)>)], name: &str) -> Option<usize> {
     list.iter().position(|(l, _)| l.name == name && l.quads.iter().any(|q| !q.is_empty()))
 }
 
-/// A cell's frame in the camera's: the model's x along the grid's j, y up, z along i (a turn of the axes, so
-/// nothing mirrors), each as long as the cell is there, the corner at the cell's.
-/// A cell's corner and its model axes in its body's frame: x along the grid's j, y up, z along i (a turn of the
-/// axes, so nothing mirrors), each as long as the cell is there.
+/// A cell's frame in the camera's and its body's: x along the grid's j, y up, z along i (a turn of the axes, so nothing
+/// mirrors), each as long as the cell, the corner at the cell's.
 pub(crate) fn cell_axes(world: &World, b: Block) -> [DVec3; 4] {
     let body = &world.bodies[b.body as usize];
     let c = b.pos.as_dvec3() + 0.5;
@@ -2861,10 +2822,8 @@ pub(crate) fn cell_axes(world: &World, b: Block) -> [DVec3; 4] {
     [body.centre + up * r - (si + sj + su) * 0.5, sj, su, si]
 }
 
-/// The Studio's view frame of a cell (ADR 0065): `cell_axes` made square, each axis 1 m and at right angles, y up
-/// the cell's up and x along its x, the floor's middle where the cell's is. The view's camera and its shown model
-/// stand in it, so the Studio's overlay (square metres) lines up with the drawing; a cell's own axes are skewed and
-/// up to a tenth longer, and a model drawn in them drifts off the overlay away from the look-at point.
+/// Studio view frame of a cell (ADR 0065): `cell_axes` made square, 1 m axes at right angles, y up; the camera and
+/// shown model stand in it so the overlay lines up (a cell's own axes are skewed, up to a tenth longer).
 pub(crate) fn view_axes(world: &World, b: Block) -> [DVec3; 4] {
     let [o, cx, cy, cz] = cell_axes(world, b);
     let y = cy.normalize();
@@ -2977,9 +2936,8 @@ mod tests {
         }
     }
 
-    /// The real wind moves them (the developer, 2026-12-09; bug 2026-12-09_19-42-20): nothing sways on an airless
-    /// body however the camera's air blows, the vane follows a set wind, and cloth and chimes rest in calm (the
-    /// chimes ring only from their `wind` clip's events, so asked into nothing they are silent).
+    /// The real wind moves them (bug 2026-12-09_19-42-20): nothing sways on an airless body; the vane follows a set
+    /// wind; cloth and chimes rest in calm (chimes ring only from their `wind` clip's events).
     #[test]
     fn the_real_wind_moves_cloth_chimes_and_vanes_and_none_on_an_airless_body() {
         let w = World::new(768, 256, 1);
@@ -3075,8 +3033,7 @@ mod tests {
         Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }
     }
 
-    /// The furnace working on the planet for a second, then `change` done to the models, then 30 s more: the
-    /// particles alive at the end.
+    /// Furnace working for a second, then `change` to the models, then 30 s more: the particles alive at the end.
     fn alive_after(change: impl Fn(&mut Models)) -> usize {
         let w = World::new(768, 256, 1);
         let b = &w.bodies[0];
@@ -3531,9 +3488,8 @@ voxels = \"a\"
         }
     }
 
-    /// Bug 2026-11-26_15-03-34: a pick, axe or hammer in hand has its head (the model's +x) pointing ahead, away from the
-    /// eye (the hand's frame has the model's -z ahead), about its cell's middle; a flat blade and a non-tool face
-    /// the eye as before.
+    /// Bug 2026-11-26_15-03-34: a pick, axe or hammer in hand has its head (+x) pointing ahead, away from the eye,
+    /// about its cell's middle; flat blades and non-tools face the eye as before.
     #[test]
     fn a_hafted_tool_points_its_head_ahead() {
         let t = tool_turn("bronze pick");
@@ -3543,9 +3499,8 @@ voxels = \"a\"
         assert_eq!(tool_turn("flint"), Mat4::IDENTITY);
     }
 
-    /// Review of ADR 0114: of the models that can be in hand (an item or block of their name), only the flat ones
-    /// (the stick; the flint was flat until its lump of 2026-12-06) are tipped; the voxel ones (creatures, the
-    /// furnace) are held as on main.
+    /// Review of ADR 0114: of hand models, only flat ones (the stick; the flint until its 2026-12-06 lump) are tipped;
+    /// voxel ones (creatures, furnace) are held as before.
     #[test]
     fn only_flat_painted_models_are_tipped_in_hand() {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
@@ -3582,9 +3537,8 @@ voxels = \"a\"
         }
     }
 
-    /// ADR 0114 second round: the flint axe lying in a pile rests on the ground's top (its lowest quad corner at the
-    /// floor, not in it); a tool lies at `TOOL_LYING` times its `item` size (the developer's call: about 42 cm),
-    /// anything else at `PICKUP_SCALE` times it.
+    /// ADR 0114 second round: a flint axe in a pile rests on the ground (lowest corner at the floor); a tool lies at
+    /// `TOOL_LYING` times its `item` size (about 42 cm), else `PICKUP_SCALE` times.
     #[test]
     fn a_lying_axe_rests_on_the_floor_at_its_size() {
         for (tool, fit, k) in [(true, 1.0, TOOL_LYING), (false, 1.0, PICKUP_SCALE), (true, 0.5, TOOL_LYING * 0.5)] {
@@ -3594,8 +3548,7 @@ voxels = \"a\"
         }
     }
 
-    /// The flint axe lying alone (as a tool or not): its lowest corner over the floor, its length on the ground,
-    /// its item size's length.
+    /// A lone flint axe: its lowest corner over the floor, its length on the ground, its item size's length.
     fn lying_axe(tool: bool, fit: f32) -> (f32, f32, f32) {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
         let (model, life) = parse_life("flint axe.toml", include_str!("../../../data/models/flint axe.toml"), &pal, &|_| true, &|_| true).unwrap();
@@ -3639,9 +3592,8 @@ voxels = \"a\"
         (low, span, long)
     }
 
-    /// The Studio's overlay draws the model in square metres about the eye it sends: the renderer's frame for
-    /// the camera and the shown model must be square too, or the two drift apart away from the look-at point
-    /// (a cell of the cube-sphere is skewed and not quite 1 m; the bug: edges and box a voxel off a long model).
+    /// The Studio overlay draws in square metres about its eye, so the camera and shown model frame must be square too,
+    /// or they drift apart from the look-at point (cube-sphere cells are skewed, not quite 1 m).
     #[test]
     fn the_view_frame_is_square_metres() {
         for planet in [768, 6144] {
@@ -3755,15 +3707,13 @@ want {want:?}");
         Mat4::from_cols(Vec4::from(p.x[0]), Vec4::from(p.x[1]), Vec4::from(p.x[2]), Vec4::W).transpose() * l.boxes[b].1.inverse()
     }
 
-    /// The hand's end of the arm (its first layer's middle, ape.toml's arm_r box: the hand at y = 0) in the
-    /// camera's frame.
+    /// The hand's end of the arm (first layer's middle, ape.toml's arm_r box, hand at y = 0) in the camera's frame.
     fn hand_end(m: &Models) -> DVec3 {
         arm_voxels(m, 0).transform_point3(Vec3::new(0.5, 0.0, 1.0)).as_dvec3()
     }
 
-    /// ADR 0115: with nothing in hand the ape's own right arm is drawn, once, and nothing else of the ape; low at
-    /// the right, ahead of the eye. ADR 0116: the painted ape's arm is its boxes (the forearm, palm, fingers and
-    /// thumb), every one of them and nothing else.
+    /// ADR 0115: with nothing in hand only the ape's own right arm is drawn, low right, ahead of the eye. ADR 0116: the
+    /// painted arm is its boxes (forearm, palm, fingers, thumb), all of them and nothing else.
     #[test]
     fn an_empty_hand_draws_the_figures_arm_only() {
         // ADR 0253: the arm is its upper arm and the forearm hung from it, the hand on the forearm
@@ -3793,16 +3743,14 @@ want {want:?}");
         assert_eq!(fish.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>(), bare.pieces.iter().map(|p| (p.q0, p.x)).collect::<Vec<_>>());
     }
 
-    /// A block in hand with no model is drawn as the HUD's cube at the lower right; the arm is not drawn with it
-    /// (bugs/2026-11-30_18-32-07: "hand still there when holding items").
+    /// A block in hand with no model is the HUD's cube at lower right, no arm (bugs/2026-11-30_18-32-07).
     #[test]
     fn a_block_in_hand_draws_no_arm() {
         assert!(ape_hand(Some(Hand { item: Some("granite"), swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: None })).0.pieces.is_empty());
     }
 
-    /// 2026-12-06: a block in hand is its own painted cube, drawn and lit in the world: six faces of 16 x 16
-    /// texels, half a metre a side, centred in its cell, so the hand's point holds its middle, and 0.375 m a side
-    /// on screen (BLOCK_M's cell at IN_HAND). It bobs with the steps and swings with the action.
+    /// 2026-12-06: a block in hand is its own painted cube, six faces of 16 x 16 texels, half a metre a side, centred
+    /// in its cell (0.375 m on screen, BLOCK_M at IN_HAND); it bobs with the steps and swings.
     #[test]
     fn a_block_in_hand_is_drawn_as_its_painted_cube() {
         // a top and a side that tell their texels apart
@@ -4015,8 +3963,7 @@ want {want:?}");
         assert_eq!(lean(&w, up), hang(Some((-1, 0, 0))));
     }
 
-    /// ADR 0117: a torch is one light. Placed, its block's light, with effects on or off (its flame's glow adds
-    /// no lamp of its own); held, the hand's lamp only.
+    /// ADR 0117: a torch is one light: placed, its block's light (effects on or off); held, the hand's lamp only.
     #[test]
     fn a_torch_is_one_light_placed_or_held() {
         let mut w = World::new(768, 256, 1);
@@ -4086,9 +4033,8 @@ want {want:?}");
         }
     }
 
-    /// The crusher and the boiler turn true (bugs/2026-12-06_15-06-51: "the crusher model moves around weird and
-    /// wrongly"): the shaft through each lies on the cell's middle line from end to end, as the wooden shaft's does, and
-    /// turns about it, once in the wooden shaft's time; nothing of the crusher or the sawmill leaves its cell (a chute stands on it, ADR
+    /// The crusher and boiler turn true (bugs/2026-12-06_15-06-51): their shaft lies on the cell's middle line end to
+    /// end, as the wooden shaft's does, turning once in its time; nothing leaves its cell (a chute stands on it, ADR
     /// 0374).
     #[test]
     fn a_machines_shaft_turns_true_and_with_the_line() {
@@ -4117,8 +4063,7 @@ want {want:?}");
         }
     }
 
-    /// The gearbox's two axles turn as the shafts joined to them do, whichever way each lies: the same way round and in
-    /// step, and nothing of it leaves its cell.
+    /// The gearbox's two axles turn as the shafts joined to them do, in step, and nothing leaves its cell.
     #[test]
     fn a_gearboxs_axles_turn_with_their_shafts() {
         use engine::models::PIXEL;
@@ -4393,8 +4338,7 @@ want {want:?}");
         assert!(cell_a.abs_diff_eq(cell_c, 1e-3), "and moved as its leg did:\n{cell_a}\n{cell_c}");
     }
 
-    /// ADR 0116: the inventory's large ape is drawn from its painting (it was made without one, and the painted
-    /// ape's voxels are empty).
+    /// ADR 0116: the inventory's large ape is drawn from its painting (the painted ape's voxels are empty).
     #[test]
     fn the_inventorys_figure_is_its_painting() {
         let l = shipped(FIGURE);

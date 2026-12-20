@@ -69,10 +69,9 @@ fn events(got: &[ToClient]) -> Vec<Event> {
     got.iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect()
 }
 
-/// A tick never waits on rayon's global pool: in a game's own server that pool is the client's, full of chunk
-/// jobs and of every world build's cave walk (a sim's 50 bots' held the tick 100 to 600 ms). With every thread of
-/// the pool held, a tick of a server with many players (the water pass went side by side from 8) and a flood
-/// (the water's step from 2048 awake nodes) still ends.
+/// A tick never waits on rayon's global pool: in a game's own server it is the client's, full of chunk jobs and cave
+/// walks (50 bots held the tick 100 to 600 ms). With every pool thread held, a tick with many players (the water pass
+/// side by side from 8) and a flood (from 2048 awake nodes) still ends.
 #[test]
 fn a_tick_does_not_wait_on_the_global_pool() {
     let (mut s, _links) = server_with(9);
@@ -266,9 +265,8 @@ fn the_live_rain_feeds_the_rivers_and_both_ledgers_hold() {
     assert!(s.weather.as_ref().unwrap().land_state().is_some(), "the coarse land steps under the air");
 }
 
-/// A save mid-air-job carries on (W5): saved while an air job is out (and, under the water cycle, the coarse land's
-/// runoff on its way), the loaded server lands that job when the running one does, and its water and air stay the same.
-/// (Until ADR 0470 on a world of generation 13, whose reaches were fed rain; every generation played has the cycle.)
+/// A save mid-air-job carries on (W5): the loaded server lands that job when the running one does, with the same water
+/// and air. (Until ADR 0470 on a generation 13 world, whose reaches were fed rain.)
 #[test]
 fn a_save_mid_rain_carries_on_to_the_same_water() {
     let mut s = Server::baked_warp(1536, 32, 7, 0.0, engine::world::GENERATION, channel().1);
@@ -319,10 +317,9 @@ fn edit_reaches_the_other_player_and_a_late_joiner() {
     assert!(drain(&c).contains(&ToClient::Edits(vec![(under, m)])));
 }
 
-/// A spot on dry land away from the spawn (out of a new player's reach), 2 m over the middle of a column,
-/// and the air cell on the ground under it (placing fills air only).
-/// Animals (ADR 0083): a real one spawned by command reaches the player near it as a delta, goes when the
-/// player leaves, is kept beside the save, and a recording from that save replays with it.
+/// A spot on dry land away from the spawn, 2 m over a column's middle, and the air cell on the ground under it. Animals
+/// (ADR 0083): a real one spawned by command reaches the player near it as a delta, goes when the player leaves, is
+/// kept beside the save.
 #[test]
 fn animals_reach_the_player_near_them_and_keep_beside_the_save() {
     let (mut s, links) = server_with(1);
@@ -1023,12 +1020,9 @@ fn coal_dug_gives_coal_lumps_not_rubble() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// Mining (ADR 0093, mining.md 4): granite dug in survival leaves granite rubble in its cell, which falls
-/// into the open cell under it and blocks the way; digging the rubble puts it into the slots, no pile.
-/// Creative digs it away as before.
-/// Flint in gravel (ADR 0097): about one generated gravel cell in four holds a flint; a survival dig of one
-/// gives the gravel and the flint, of another the gravel alone, and gravel put back into the flint's cell
-/// gives none (no farming). The items' ledger stays even.
+/// Granite dug in survival (ADR 0093, mining.md 4) leaves rubble that falls into the open cell under it; digging the
+/// rubble puts it in the slots. Flint in gravel (ADR 0097): about one gravel cell in four holds a flint, given by a
+/// survival dig; gravel put back in its cell gives none.
 #[test]
 fn generated_gravel_holds_flint_and_gravel_put_back_none() {
     let (tx, rx) = channel();
@@ -1157,10 +1151,9 @@ fn flint_struck_on_rock_stays_flint() {
     assert_eq!(held(&s.clients[0].slots), vec![(flint, 2)]);
 }
 
-/// The tool in hand (ADR 0110): the flint pick digs a pick's block in `hardness / speed`, which bare hands
-/// cannot; it takes a block hands only break (dolomite: no rubble, so it lies as a pile) but not one over its
-/// grade (copper); every dig costs one use, and at the last it is gone with the ledger exact. Creative is as it
-/// was: an instant dig that wears nothing.
+/// The flint pick (ADR 0110) digs in `hardness / speed`, which bare hands cannot; it takes blocks hands only break
+/// (dolomite: no rubble, a pile) but not one over its grade (copper). Each dig costs a use; the last leaves nothing,
+/// ledger exact. Creative: an instant dig, no wear.
 #[test]
 fn the_flint_pick_digs_faster_takes_more_and_wears_out() {
     let (mut s, links) = server_with(1);
@@ -1335,9 +1328,8 @@ fn shift(s: &mut Server, l: &Link<ToServer, ToClient>, a: usize, b: usize, n: u1
     s.tick();
 }
 
-/// The crafting grid (ADR 0140): the pattern moved into the grid's cells is taken as its output,
-/// as many of n times as the cells hold and the slots have room for; another recipe's name, an empty grid or no
-/// room changes nothing. The ledger is exact throughout; creative crafts the same way.
+/// The crafting grid (ADR 0140): the pattern in its cells is taken as output, as many of n times as the cells and slots
+/// allow; another recipe's name, an empty grid, or no room changes nothing. Creative crafts the same way.
 #[test]
 fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     let (mut s, links) = server_with(1);
@@ -1388,9 +1380,8 @@ fn the_grid_makes_its_pattern_from_its_cells_or_nothing_changes() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A wooden door (ADR 0213; ADR 0215, bug 2026-11-25_20-00-42): one item, placed two blocks tall (its
-/// top half over it, only where that cell is free), the place button on either half swings both, never shut on a
-/// player; digging either half takes both and drops one door.
+/// A wooden door (ADR 0213, ADR 0215; bug 2026-11-25_20-00-42): one item, placed two blocks tall where that cell is
+/// free; the place button on either half swings both, never shut on a player; digging either half drops one door.
 #[test]
 fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     let (mut s, links) = server_with(1);
@@ -1458,9 +1449,8 @@ fn a_wooden_door_is_two_high_swings_as_one_and_digs_as_one() {
     assert_eq!(s.world.block(feet), open, "it would shut on the player");
 }
 
-/// The two-cell bed (the developer, 2026-11-28): the bed item places its foot in the aimed cell turned the way
-/// the player looks and its head one cell on, one bed taken; refused when the head's cell is taken; lain on from
-/// either half, on the head half and Home; digging either half takes both and drops one bed.
+/// The two-cell bed (the developer, 2026-11-28): the foot goes in the aimed cell, turned as the player looks, the head
+/// one cell on; refused when the head's cell is taken; lain on from either half; digging either half drops one bed.
 #[test]
 fn a_bed_is_two_cells_placed_along_the_look_and_dug_as_one() {
     let (mut s, links) = server_with(1);
@@ -1605,9 +1595,8 @@ fn a_chair_is_sat_on_and_the_jump_stands_up() {
     assert!(drain(l).contains(&ToClient::Seat(None)));
 }
 
-/// Seated (the review of sit-on-a-chair): a second sit keeps where it stood; the seat goes, and the player is saved
-/// standing, when the chair is dug, it is put elsewhere or it dies; Seat is told before the step's You; a stand point
-/// walled up since stands it on the chair.
+/// Seated (review): a second sit keeps where it stood; the seat goes, and the player is saved standing, when the chair
+/// is dug, moved, or it dies; Seat is told before the step's You; a stand point walled up stands it on the chair.
 #[test]
 fn a_seat_keeps_its_stand_point_and_ends_when_it_must() {
     let (mut s, links) = server_with(1);
@@ -1885,9 +1874,8 @@ fn the_cells_go_back_on_close_death_and_leaving_and_a_save_keeps_them() {
     assert!(back.item_ledger().is_empty(), "{:?}", back.item_ledger());
 }
 
-/// Each copper tool (draft ADR recipe-list-and-copper-tools) digs a block of its kind in `hardness / speed`
-/// and wears a use; the pick takes copper (grade 2) whole, and a tool's last use leaves a stick in its slot,
-/// the ledger exact. A save keeps the crafted tools and their wear.
+/// Each copper tool (draft ADR recipe-list-and-copper-tools) digs its kind in `hardness / speed`, wears a use, and
+/// takes copper (grade 2) whole; its last use leaves a stick in its slot, ledger exact.
 #[test]
 fn copper_tools_dig_their_kind_take_copper_and_leave_a_stick() {
     let (mut s, links) = server_with(1);
@@ -2011,9 +1999,8 @@ fn a_dig_held_on_nothing_gathers_no_time_and_a_leaver_s_cracks_end() {
     assert!(drain(&links[0]).contains(&ToClient::Digging { id, at: None }));
 }
 
-/// A save from before ADR 0041 moved Luna's grid and the inertial frame in the shared coordinates (version 5
-/// and older): a player on Luna is moved with it, one in space goes to the spawn, keeping what it held; in a
-/// save of this version the same places are left alone.
+/// A save from before ADR 0041 (version 5 and older): a player on Luna moves with Luna's frame, one in space goes to
+/// the spawn, keeping what it held; a save of this version leaves the same places alone.
 #[test]
 fn players_of_a_save_before_the_frames_moved_are_moved_with_them() {
     let (s, _links) = server_with(0);
@@ -2075,9 +2062,8 @@ fn a_saved_player_comes_back_with_what_it_held() {
     assert!(Save::from_bytes(b"not a save").is_err());
 }
 
-/// The grid follows from the generation (ADR 0131, `world::CONFORMAL`): a world of 13 on is on the conformal grid (every
-/// generation still played, ADR 0470); a client told the generation builds the server's grid (the same block at the
-/// same place, the same ground), and a save and its reload keep it.
+/// The grid follows the generation (ADR 0131, `world::CONFORMAL`): generation 13 and later are conformal (every
+/// generation still played, ADR 0470); a client builds the server's grid, and a save and its reload keep it.
 #[test]
 fn the_grid_follows_the_generation_through_the_welcome_and_the_save() {
     use engine::world::{grid_warp, GENERATION, OLDEST};
@@ -2178,9 +2164,8 @@ fn a_player_digs_an_ore_body_out_and_its_ledger_reaches_zero() {
     assert_eq!((s.world.ore_left.clone(), s.ore_ledger()), (Some(vec![0]), vec![]), "dug out");
 }
 
-/// Prospecting (ADR 0138): the flint pick struck on rock over a lead lump 3.5 m down
-/// answers that player "lead: strong" and costs a use; a strike sooner than a second after is not answered and
-/// costs nothing; soil and creative answer nothing; a body the ledger has dug out leaves the rock ringing empty.
+/// Prospecting (ADR 0138): the flint pick on rock over a lead lump 3.5 m down answers "lead: strong" and costs a use; a
+/// strike within a second of the last is unanswered and free; soil and creative answer nothing.
 #[test]
 fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     use engine::ore::{OreBody, MINERALS};
@@ -2522,10 +2507,8 @@ fn fallen(s: &Server, item: u16) -> u32 {
     lying(s).iter().flatten().filter(|st| st.item == item).map(|st| st.n as u32).sum()
 }
 
-/// No plant stands on a column that holds a pick-up in any season (ADR 0147, `clutter::stands`; the mesher draws none
-/// there): the cut's air edit would hide the pick-up for good. `c.plant` is the roll's, before that rule: the stone is
-/// taken and nothing is left to cut; where the pick-up is out in another season there is nothing now. No plant
-/// gives nothing (ADR 0376: no fake clutter).
+/// No plant stands on a column holding a pick-up in any season (ADR 0147, `clutter::stands`): the cut's air edit would
+/// hide it for good. `c.plant` is the roll before that rule. No plant gives nothing (ADR 0376).
 #[test]
 fn no_plant_is_cut_where_a_pick_up_lies() {
     use engine::clutter::CLUTTER;
@@ -2660,11 +2643,9 @@ fn a_plant_cut_gives_fibre_is_gone_for_everyone_and_stays_gone_in_the_save() {
     assert!(thing_at(&back.world, at, 0.0, veg, false, |_, _| true).is_none(), "the save keeps it cut");
 }
 
-/// A bucket scoops a block of sea and pours it back; creative water is counted as made. Through all of it,
-/// a save and a load, not a unit appears or vanishes (the ledger stays 0).
-/// Bug (the developer, 2026-12-09): water poured from a bucket high on a tree's side was on the ground at once, before
-/// it could be seen falling (a pour went straight to its gap's floor). It lands after the fall's real time, sqrt(2h/g),
-/// and the water ledger holds while it is in the air.
+/// A bucket scoops a block of sea and pours it back; creative water is counted as made. Through save and load no unit
+/// appears or vanishes (the ledger stays 0). Bug (the developer, 2026-12-09): water poured from high on a tree's side
+/// landed at once; it now lands after the fall's real time, sqrt(2h/g), and the ledger holds in the air.
 #[test]
 fn water_poured_high_up_lands_after_its_fall() {
     let (mut s, links) = server_with(1);
@@ -2787,9 +2768,8 @@ fn the_bucket_carries_water_and_none_is_lost() {
     assert_eq!((s.world.water.stored(), s.world.water.sea_extra), (0, U));
 }
 
-/// Thin water is scooped too (bugs/2026-11-30_18-39-32 "I cant pick up smaller bits of water"): a film a few
-/// centimetres deep in a pit fills the bucket part way, a bucket part full takes more until it holds a block (a bucket
-/// is a cubic metre, 1000 mB), and a full one takes no more. No unit appears or vanishes.
+/// Thin water is scooped too (bugs/2026-11-30_18-39-32): a film a few centimetres deep fills the bucket part way; a
+/// part-full bucket takes more until it holds a block (a cubic metre, 1000 mB). No unit appears or vanishes.
 #[test]
 fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
     let (mut s, links) = server_with(1);
@@ -2860,10 +2840,9 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of water
-/// from the sea (the bucket in hand becomes a water bucket) and pours it on land, where the water enters the liquid
-/// sim; no unit or item appears or vanishes. Without a bucket in hand survival scoops nothing, and the copper bucket
-/// melts in lava (copper melts at 1085 C, lava pours at 1150 C) while a steel one carries it ([draft]).
+/// Real buckets (ADR 0217, bug 2026-11-25_20-17-58): a copper bucket in hand takes a block of sea water and pours it on
+/// land, into the liquid sim; no unit or item appears or vanishes. Copper melts in lava (1085 C; lava pours at 1150 C);
+/// steel carries it [draft].
 #[test]
 fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     let (mut s, links) = server_with(1);
@@ -3010,9 +2989,8 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     assert_eq!(s.water_ledger(), 0);
 }
 
-/// Creative's bucket pours lava (`/fluid lava`) on land: a client told of it over the wire (the messages through
-/// postcard, as a socket carries them) holds the very units the server does, and a save and a load keep it, with
-/// water's ledger untouched.
+/// Creative's bucket pours lava (`/fluid lava`) on land: a client told over the wire (postcard) holds the very units
+/// the server does; a save and load keep it, water's ledger untouched.
 #[test]
 fn lava_poured_on_land_reaches_the_client_and_the_save() {
     let (mut s, links) = server_with(1);
@@ -3735,10 +3713,9 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     }
 }
 
-/// Step 6b: on a new server Mars is a stub (its hash in the welcome, no map). /goto mars answers that its ground is
-/// loading and leaves the player where it was; the ticks meanwhile do not wait, not even with rayon's global pool
-/// held; once the ground is in (on a thread of its own) the player stands on Mars. The recording puts it in at the
-/// same tick and replays to the same hash.
+/// Step 6b: on a new server Mars is a stub (its hash in the welcome, no map). `/goto mars` says its ground is loading;
+/// ticks never wait, even with rayon's pool held; once the ground is in (on its own thread) the player stands on Mars.
+/// The recording replays to the same hash.
 #[test]
 fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     let (tx, rx) = channel();
@@ -3813,9 +3790,8 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     assert_eq!(at(&r.server), vec![2], "the replayed player is on Mars too");
 }
 
-/// Step 6c: a world of generation 7 welcomes with five bodies, the giant's icy moon a stub; /goto callisto waits for
-/// its ground (off the tick) and leaves the player standing on it, in its frame, the giant over it; the save keeps
-/// it and loads again with the player there. A generation 6 world still welcomes with four.
+/// Step 6c: a generation 7 world welcomes with five bodies, the giant's icy moon a stub; `/goto callisto` waits for its
+/// ground off the tick, then stands the player on it; a save keeps it. A generation 6 world still welcomes with four.
 #[test]
 fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     let (tx, rx) = channel();
@@ -3908,9 +3884,8 @@ fn a_mars_baked_on_arrival_does_not_hold_the_tick() {
     let _ = std::fs::remove_file(&file);
 }
 
-/// Step 6b review: a body whose ground cannot be loaded (a map this build does not make) does not keep a player
-/// held by it for ever: the held one goes back to the spawn, told why; the /goto that waited for it, and one after,
-/// answer plainly that it cannot be loaded.
+/// Step 6b review: a body whose ground cannot be loaded does not hold a player for ever: the held one goes back to the
+/// spawn, told why; a waiting /goto answers plainly that it cannot be loaded.
 #[test]
 fn a_body_that_cannot_be_loaded_lets_its_players_go() {
     let (tx, rx) = channel();
@@ -3953,9 +3928,8 @@ fn a_body_that_cannot_be_loaded_lets_its_players_go() {
     assert_eq!((r.diverged, r.server.clients[0].phys.pos), (None, s.clients[0].phys.pos));
 }
 
-/// Step 6b review: a body whose ground is not in yet has no ground: its cells read as air (as a gas body's), and a
-/// player there (a client may put itself anywhere) changes nothing on it: edits, buckets, pick-ups and items to the
-/// ground are refused with a word why, so no hole or floating pile is left for the real ground to meet.
+/// Step 6b review: a body whose ground is not in yet reads as air, as a gas body's; edits, buckets, pick-ups and items
+/// to the ground are refused with a word why, so no hole or floating pile meets the real ground.
 #[test]
 fn nothing_is_changed_on_a_body_not_in_yet() {
     let (tx, rx) = channel();
@@ -3987,9 +3961,8 @@ fn nothing_is_changed_on_a_body_not_in_yet() {
     assert!(s.world.edits.keys().all(|k| k.body != 2) && s.piles.keys().all(|b| b.0 != 2), "nothing left on the stub");
 }
 
-/// Step 6b review: a server whose bodies are all in from the start (`Server::baked`: the soak, the bots' tests)
-/// records no `Ev::Lazy`, so its replay has Mars in from the start too: a player gone to Mars falls the same.
-/// (The lazy recording's replay: `goto_mars_waits_for_its_ground_off_the_tick_and_replays`.)
+/// Step 6b review: a server with all bodies in from the start (`Server::baked`) records no `Ev::Lazy`, so its replay
+/// has Mars in from the start too. (`goto_mars_waits_for_its_ground_off_the_tick_and_replays`.)
 #[test]
 fn an_eager_recording_with_a_player_on_mars_replays() {
     let (tx, rx) = channel();
@@ -5710,9 +5683,8 @@ fn marks_of(got: &[ToClient]) -> Option<(Option<Block>, Option<Block>)> {
     got.iter().filter_map(|m| if let ToClient::Marks { death, home } = m { Some((*death, *home)) } else { None }).next_back()
 }
 
-/// Death's cost (needs.md, ADR 0047): what a survival ape carried lies where it died, exactly that, nothing lost
-/// or made, on the ground, on the sea bed, in the air and out of the block it was buried in; its client is told
-/// the pile's cell as its death mark, which goes when another empties the pile.
+/// Death's cost (needs.md, ADR 0047): what a survival ape carried lies where it died, nothing lost or made, even in the
+/// air or a buried block; its client is told the pile's cell as its death mark, gone when the pile is emptied.
 #[test]
 fn a_death_leaves_exactly_what_was_carried_in_a_marked_pile_wherever_it_died() {
     let (mut s, links) = server_with(2);
@@ -5990,8 +5962,7 @@ fn a_death_with_the_grid_full_and_a_leave_while_dead_lose_and_double_nothing() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// Creative loses nothing (needs.md: creative is unhurt): held under the sea it does not drown, and so never
-/// leaves a pile.
+/// Creative loses nothing (needs.md): held under the sea it does not drown, so it never leaves a pile.
 #[test]
 fn creative_never_dies_so_never_leaves_a_pile() {
     let (mut s, links) = server_with(1);
@@ -6063,9 +6034,8 @@ fn an_ape_is_told_an_entry_done_once_it_holds_its_thing() {
     assert_eq!(crate::state::hashed(&sv), crate::state::hashed(&save::Saved { journal: Vec::new(), ..sv.clone() }), "nor an absent ape's");
 }
 
-/// The feel run's correction after a dig (ADR 0015, 0019): the steps a client sent before its edit were taken
-/// in the world before it, so the server takes them before the edit too, however few of them it had stepped
-/// when the edit came. It had stepped none of them here, dug first, and they fell where the client stood.
+/// Feel-run correction after a dig (ADR 0015, 0019): steps a client sent before its edit are taken before the edit too,
+/// however few were stepped; else they fell where the client stood.
 #[test]
 fn the_steps_sent_before_an_edit_are_taken_before_it() {
     let (mut s, links) = server_with(1);
@@ -6150,9 +6120,8 @@ fn a_flood_of_steps_and_edits_takes_a_bounded_number_of_steps() {
     assert!(taken <= (EDIT_FLOOR + CREDIT_MAX) as usize, "{taken} steps in one tick");
 }
 
-/// The mantle (ADR 0152): on a new world a player in a hollow at the planet's floor, hundreds of metres down,
-/// digs a cell and is sent it back; a dig under the floor is refused. The save keeps the deep grid and the dug
-/// cell; a save from before (no mantle) loads on its 192 m floor with its edits at the layers they were at.
+/// Mantle (ADR 0152): a player in a hollow at the floor, hundreds of metres down, digs and is sent the cell back; a dig
+/// under the floor is refused. Saves keep the deep grid; older ones load on their 192 m floor.
 #[test]
 fn a_player_digs_at_the_mantles_floor_and_not_under_it() {
     let (tx, rx) = channel();
@@ -6336,9 +6305,8 @@ fn a_strike_on_a_cell_that_does_not_exist_is_ignored() {
     assert_eq!(s.clients.len(), 1, "still served");
 }
 
-/// The review of 38cc9f0f: a recording's Hello written before the wire's version (its frame ends at the name) reads as
-/// this build's client; one recorded since keeps the version it came with, so an old client refused live is refused
-/// again on replay.
+/// Review of 38cc9f0f: a recording's Hello from before the wire's version reads as this build's client; one recorded
+/// since keeps its version, so a client refused live is refused again on replay.
 #[test]
 fn a_recordings_hello_keeps_its_version_unless_it_is_from_before_it() {
     let old = postcard::to_stdvec(&(3u32, 5u64, 1u32, 0u32, "ape".to_string())).unwrap();
@@ -6379,9 +6347,8 @@ fn a_generation_4_save_is_refused_made_by_an_older_build() {
     assert_eq!(Save::read(&dir.join("v22-gen4.sav")).unwrap_err(), "made by an older build: generation 4 is no longer played");
 }
 
-/// A still view (`still_water`, the client's `flow=0`): the water lies as it was, however many ticks a load took
-/// (the lake's fixed view differed by its shore from run to run, 1.7 to 2 % of its pixels), and moves again once
-/// the switch is off.
+/// A still view (`still_water`, client's `flow=0`): the water lies as it was however long a load took (the lake view
+/// varied 1.7 to 2 % of its pixels run to run); it moves again once off.
 #[test]
 fn still_water_lies_as_it_was() {
     let (mut s, _links) = server_with(1);
@@ -6458,9 +6425,8 @@ fn a_frozen_sheet_short_of_a_block_survives_a_save() {
     assert_eq!(back.world.water.crust, held, "through the save");
 }
 
-/// Lava's heat survives a save (lava basics, draft decision): poured lava cooled a minute keeps its temperature and
-/// what froze through a save and a load, as bytes after the layout; a world of water alone writes the layout's very
-/// bytes, nothing after them.
+/// Lava's heat survives a save (lava basics, draft): poured lava cooled a minute keeps its temperature and what froze,
+/// as bytes after the layout; a water-only world writes the very same bytes.
 #[test]
 fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
     let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
@@ -6542,9 +6508,8 @@ fn ice_edits_reloaded_twice_are_each_followed_once_and_the_ledger_holds() {
     assert_eq!((watched(&again), again.world.water.watched_ice(), again.water_ledger()), (3, 3, 0));
 }
 
-/// Eruptions on the server (draft eruptions): `/erupt` fills the nearest live chamber to bursting, the next heat step
-/// opens it and its lava pours by the world's clock, told in the chat; two servers of one seed erupt the same to the
-/// tick.
+/// Eruptions (draft): `/erupt` fills the nearest live chamber to bursting; the next heat step opens it and its lava
+/// pours by the world's clock, told in chat; two servers of one seed erupt alike to the tick.
 #[test]
 fn an_eruption_on_the_server_comes_the_same_to_the_tick_twice() {
     let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
@@ -6642,9 +6607,8 @@ fn a_recording_from_a_save_taken_mid_eruption_replays_to_the_same_hash() {
     assert_eq!((r.server.hash(), r.server.world.water.erupted), (back.hash(), back.world.water.erupted));
 }
 
-/// The chambers through a save (draft eruptions): saved mid-eruption, the loaded server carries the fill, the open
-/// conduit and the lava poured on as the running one does; a save without the chambers' tail (one from before
-/// eruptions) loads with every chamber where the seed starts it; a world with no live volcano saves no chamber.
+/// Chambers through a save (draft): saved mid-eruption, the loaded server carries on the fill, open conduit and lava; a
+/// save without the tail loads each chamber where the seed starts it; no live volcano, no chamber saved.
 #[test]
 fn a_chamber_survives_a_save_and_a_save_without_it_loads() {
     let lava = engine::fluids::FLUIDS.now().kind("lava").unwrap();
@@ -6706,10 +6670,9 @@ fn snow_on(s: &mut Server) -> Vec<Col> {
     cols
 }
 
-/// Snow in eighths on the server (ADR 0189): the columns round a player are live, three eighths laid on them
-/// are sent to the client, survive a save and a load, and leave the live set with every unit back to the air on a
-/// server with no player; two runs of one seed agree to the hash; both ledgers hold every tick; a dig on the ground
-/// under three eighths takes the snow and leaves the block.
+/// Snow in eighths (ADR 0189): columns round a player go live, get three eighths sent, survive save and load, and
+/// return to the air on an empty server; two runs of one seed agree; both ledgers hold; digging under it takes the
+/// snow.
 #[test]
 fn live_snow_is_sent_saved_reloaded_and_replays_to_the_same_hash() {
     let start = || {
@@ -6788,11 +6751,10 @@ fn a_save_keeps_the_snow_short_of_a_unit() {
     assert_eq!(back.world.snow.state(), s.world.snow.state(), "the part of a unit through the save");
 }
 
-/// Snow through `Server::tick` (the review; plants under snow, the developer's call 2026-11-24): `/weather snow` at a
-/// time warp lays eighths round a player until a column with a clutter plant is a block of snow, the plant not drawn
-/// while buried; a torch's cell and the player's own feet keep theirs at seven eighths (nothing erased, no one buried).
-/// The world is saved and loaded while the plant is buried, a player joins it, and warm air melts it all back: the
-/// cell generation's again (no edit), the same plant there, the torch still there. Both ledgers hold at every tick.
+/// Snow through `Server::tick` (review; the developer's call 2026-11-24): `/weather snow` at a time warp lays eighths
+/// round a player until a plant's column is snow; the plant is not drawn while buried; a torch's cell and the player's
+/// feet keep seven eighths. Saved, loaded and joined while buried, then warm air melts it back: the plant returns (no
+/// edit). Both ledgers hold.
 #[test]
 fn snow_buries_a_plant_through_a_save_and_melts_back_to_the_same_plant() {
     use engine::clutter::{thing_at, VEGETATION};
@@ -6876,12 +6838,9 @@ fn snow_buries_a_plant_through_a_save_and_melts_back_to_the_same_plant() {
     assert_eq!((s.world.block(lit_b), s.world.snow.cols[&lit].units), (torch, 0), "the torch still there, its snow melted");
 }
 
-/// Where it cannot snow (no snow held, none lying in the air's cells round any player, the air there over
-/// freezing) the snow's second is passed over: no live columns are made, and the rest of the world is the one
-/// the full step leaves, to the hash (bare snow is in no hash: this proves a warm second does nothing else, not
-/// that a skipped stretch and then a cold one ends as the full step would; it does not, see `snow_due`).
-/// It is 54,000 columns a second with 50 players, each stepped once a second at its turn (`snow::turn`), a
-/// twentieth of them a tick.
+/// Where it cannot snow (no snow held or lying round any player, air over freezing), the second is passed over: no live
+/// columns are made, and the rest matches the full step to the hash (`snow_due`). 54,000 columns a second with 50
+/// players, each stepped once a second at its turn (`snow::turn`).
 #[test]
 fn the_snows_second_is_passed_over_in_warm_air_to_the_same_hash() {
     let run = |always: bool| {
@@ -6920,9 +6879,8 @@ fn the_spawn_is_never_inside_what_was_built_on_it() {
     assert!((now - at).dot(up) > 1.9 && (now - at).reject_from(up).length() < 0.5, "on top of it: {:?} from {:?}", now, at);
 }
 
-/// A player the save remembers comes back where it left; where someone built since, on the open ground of that
-/// column (as the spawn, `the_spawn_is_never_inside_what_was_built_on_it`), not inside the blocks. A free place is
-/// the same point to the bit.
+/// A player the save remembers comes back where it left, or where someone built since, on that column's open ground
+/// (`the_spawn_is_never_inside_what_was_built_on_it`); a free place is the same point to the bit.
 #[test]
 fn a_player_coming_back_where_someone_built_since_stands_free() {
     let (mut s, links) = server_with(2);
@@ -7049,9 +7007,8 @@ fn a_meteorite_strikes_digs_its_crater_and_throws_ejecta() {
     assert!((50.0..72.0).contains(&(s.world.block_centre(*at) - pole).length()), "60 m ahead");
 }
 
-/// bugs/2026-11-30_19-28-58 ("deer survived meteor") and 19-04-25 ("crater should be hot"): a deer standing where
-/// the meteorite strikes is killed by it, one far off is not; a strike at a real meteorite's speed (12 km/s, about the
-/// least one arrives at) melts enough of the ground to lie in the crater's floor as lava.
+/// bugs/2026-11-30_19-28-58 and 19-04-25: a deer where a meteorite strikes is killed, one far off is not; a strike at
+/// 12 km/s (about the least one arrives at) melts enough ground to lie in the crater floor as lava.
 #[test]
 fn a_meteorite_kills_what_stands_in_its_blast_and_leaves_its_crater_hot() {
     let (mut s, links) = server_with(1);
@@ -7344,9 +7301,8 @@ fn a_watch_point_sends_what_is_near_it() {
     assert!(!sees(&mut s), "in survival the watch point counts for nothing");
 }
 
-/// Stored fluid past WATER_RANGE is seen from afar (far water): a player who rose 1 km over the lava they poured
-/// is sent its coarse copy, 4 x 4 columns a cell at the lava's surface, and the whole tile is taken back; back
-/// down, the whole tile comes again.
+/// Stored fluid past WATER_RANGE is seen from afar (far water): a player 1 km over the lava they poured gets its coarse
+/// copy, 4 x 4 columns a cell at the surface, and the tile is taken back; it comes again on the way down.
 #[test]
 fn far_lava_is_sent_as_a_coarse_copy_and_the_whole_tile_comes_back_near() {
     let (mut s, links) = server_with(1);
@@ -7542,11 +7498,10 @@ fn banded(accept: Receiver<ServerLink>) -> Server {
     Server::with_world(World::with_grid_lazy(256, 128, 5, Some(MAP.clone()), Some(engine::bake::luna::get_at(5, 128, gen)), 0.0, gen, true), 5, accept)
 }
 
-/// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (the
-/// field spun up to its rest state), the same on two servers of the same ticks, and a client is sent the cells
-/// near it, quantised (Hs in 4 cm, the peak period in 0.1 s, the direction in 256ths of a turn). On `banded`'s map,
-/// the wind by the bands: under the forces (ADR 0264) this small planet's air is near calm (1.1 m/s at
-/// most), under the wind the viscosity takes faster than it gives (about 1.2 m/s), so no sea at all.
+/// The wind sea (ADR 0255): a baked world's open sea carries waves from the air's wind from the first second (field
+/// spun up to its rest state), the same on two servers of one tick sequence; clients get nearby cells quantised (Hs in
+/// 4 cm, peak period in 0.1 s, direction in 256ths of a turn). On `banded`'s map, under the forces (ADR 0264) the air
+/// is near calm (1.1 m/s at most, 1.2 m/s under the wind the viscosity takes), so there is no sea at all.
 #[test]
 fn the_wind_sea_is_sent_to_the_clients_near_it() {
     let (tx, rx) = channel();
@@ -7669,10 +7624,8 @@ fn a_chest_packed_again_at_a_load_is_not_laid_out_as_well() {
     assert_eq!(out, 0, "laid beside the chest too");
 }
 
-/// Lane C, roles (the developer's call): on a server that gives no one admin by default (a dedicated one), a
-/// player not an operator plays survival and runs no world-changing command; the console's `op <name>` makes one,
-/// kept beside the save (`<save>.ops`) and read again by the next server; `deop` takes it back and the player is in
-/// survival again.
+/// Lane C roles (the developer's call): on a dedicated server with no default admin, a non-operator plays survival and
+/// runs no world-changing command; console `op <name>` makes one, kept as `<save>.ops`; `deop` takes it back.
 #[test]
 fn only_an_operator_runs_the_creative_commands_and_the_ops_are_kept() {
     let (mut s, links) = server_with(1);
@@ -7954,9 +7907,8 @@ fn a_late_air_job_is_recorded_and_replays_to_the_same_hash() {
     assert!(r.checks > 0);
     assert_eq!(r.diverged, None);
     assert_eq!((r.server.hash(), r.server.weather.as_ref().map(|w| w.view().hash)), (s.hash(), s.weather.as_ref().map(|w| w.view().hash)));
-    // saved with a late job back (the review: it landed at a loaded server's tick 0, recorded before the
-    // recording's head), its recording replays too
-    // (the test planet's job is too quick to be late by itself: the save's is made due at once)
+    // Saved with a late job back (review: it landed at a loaded server's tick 0, before the recording's head), its
+    // recording replays too (the test planet's job is too quick to be late alone).
     let mut snap = loop {
         s.tick();
         if s.weather.as_ref().unwrap().busy() {
@@ -7998,9 +7950,8 @@ fn no_one_is_harmed_by_thirst() {
     assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].vitals.health >= hurt, "{:?}", s.clients[0].vitals);
 }
 
-/// The developer, 2026-11-30: the water pouch and the pot still are deleted ("just keep buckets"). A save whose
-/// slots, piles or chests hold one loads with that slot empty, its other stacks kept, the water a full one held booked
-/// as removed.
+/// Developer, 2026-11-30: the water pouch and the pot are deleted ("just keep buckets"). A save holding one loads with
+/// that slot empty, its other stacks kept; a full one's water is booked as removed.
 #[test]
 fn a_save_holding_a_deleted_item_loads_it_as_an_empty_slot() {
     let (mut s, links) = server_with(1);
@@ -8278,9 +8229,8 @@ fn a_small_meteorite_is_foreseen_through_the_sea() {
     assert_eq!(s.meteors.len(), 1, "{:?}", drain(&l).iter().filter(|m| matches!(m, ToClient::Chat(_))).collect::<Vec<_>>());
 }
 
-/// ADR 0350: ejecta faster than the rigid bodies' solver holds fly by gravity alone, as a meteoroid does, until they
-/// meet the ground, where the contact rule makes them a body or a crater of their own matter (never the meteorite's
-/// iron), which throws nothing (the review: craters bred craters).
+/// ADR 0350: ejecta faster than the solver holds fly by gravity alone until they meet the ground, where the contact
+/// rule makes a body or crater of their own matter, never the meteorite's iron (review: craters bred craters).
 #[test]
 fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
     let (mut s, _links) = server_with(1);
@@ -8383,9 +8333,8 @@ fn the_sea_over_a_scar_loads_level() {
     assert_eq!(w.counted(), was);
 }
 
-/// A strike that reshapes the land buries what lies loose within its lethal reach (bugs/2026-12-03_14-40-19:
-/// left there, 1,605 stacks woke in the new rock and over the new bowl, were thrown out at up to 486 m/s and held the
-/// tick at half a second); stacks beyond it stay.
+/// A strike that reshapes the land buries what lies loose within its lethal reach (bugs/2026-12-03_14-40-19: 1,605
+/// stacks woke in the new rock, thrown out at up to 486 m/s, holding the tick half a second); stacks beyond stay.
 #[test]
 fn a_scar_buries_the_loose_stacks_near_it() {
     let (tx, rx) = channel();
@@ -8572,10 +8521,9 @@ fn a_scars_iron_lies_in_its_floor() {
     assert_eq!(body.sea_tide(floor.face, floor.pos.x, floor.pos.y, None), None, "no sea in the bowl");
 }
 
-/// The BlockCutter (ADR 0420): a cut is refused away from a cutter, with an empty shape and with a block that cannot be
-/// cut; at the cutter the input's block is used up and a piece comes out, the clients told of its entry. A design is
-/// saved for its player, kept beside the save, and sent back. The piece goes down turned to the look, collides by
-/// its shape, and dug gives the same piece back; the ledger stays exact.
+/// The BlockCutter (ADR 0420): a cut is refused away from a cutter, with an empty shape, or on an uncuttable block; at
+/// the cutter the input is used up and a piece comes out, clients told. Designs are saved per player (`<save>.cuts`).
+/// The piece goes down turned to the look; digging gives it back; ledger exact.
 #[test]
 fn the_blockcutter_cuts_a_piece_that_is_placed_and_dug_back() {
     use engine::cut::{Cut, Shape as Form};
@@ -8728,10 +8676,9 @@ fn a_slow_wind_sea_never_holds_the_tick() {
     assert!(s.seas.iter().all(|x| x.spin.is_none()) && s.seas.iter().any(|x| x.waves.is_some()), "landed once done");
 }
 
-/// [draft] the meteorite falls: from the seed and the clock alone a meteorite falls by itself (`data/bodies.toml`
-/// `falls`), seen coming `meteorites::COMING_S` from space, never within `CLEAR_M` of a home or a built block (its first
-/// place, on a home here, and its second, by a built block, are passed over for the slot's next); it leaves meteoric iron in its crater, says nothing to everyone, and
-/// tells each player who saw it where it fell.
+/// [draft] Meteorites fall by themselves from the seed and clock (`data/bodies.toml` `falls`), seen coming
+/// `meteorites::COMING_S` out, never within `CLEAR_M` of a home or built block (such places pass to the slot's next);
+/// the crater gets meteoric iron, nothing is said to everyone, and each player who saw it is told where it fell.
 #[test]
 fn a_fall_passed_over_is_not_told_to_its_asker_later() {
     let (mut s, links) = server_with(1);

@@ -128,9 +128,8 @@ impl Looks {
     }
 }
 
-/// A ring of RING_DOTS dots round (cx, cy) at radius `r`, the first `f` of them (0..1, clockwise from the top)
-/// lit: a hold's progress round the crosshair (bugs/2026-11-29_08-20-15: "a small progression wheel ... when
-/// hold to pick up"). Each dot on a dark edge, as the crosshair's arms.
+/// A ring of RING_DOTS dots round (cx, cy) at radius `r`, the first `f` (0..1, clockwise from the top) lit: a hold's
+/// progress round the crosshair (bugs/2026-11-29_08-20-15). Each dot on a dark edge, as the crosshair's arms.
 pub fn ring(p: &mut Paint, cx: f32, cy: f32, r: f32, f: f32) {
     let lit = (f.clamp(0.0, 1.0) * RING_DOTS as f32).round() as usize;
     for k in 0..RING_DOTS {
@@ -346,13 +345,11 @@ fn chat_colour(line: &str) -> [f32; 3] {
     }
 }
 
-/// The chat in the bottom-left: `lines` (oldest first, with their age in seconds), the newest at the bottom
-/// over the hotbar. While `typing` holds the line being written, the bar runs along the bottom with a caret
-/// and older lines show too; otherwise a line fades out after CHAT_SECS.
-/// `hints`: the command line's completions from byte `at` of the typed line, `pick` the one Tab takes (None:
-/// the list is hidden). `scroll`: while typing, how many rows back from the newest the list ends (the wheel's,
-/// held to what there is). Returns the rows drawn while typing, each its box and its line's place in `lines`,
-/// and the scroll as held.
+/// The chat, bottom-left: `lines` (oldest first, with age in seconds), the newest at the bottom over the hotbar. While
+/// `typing` holds the line being written, the bar runs along the bottom with a caret and older lines show too;
+/// otherwise a line fades after CHAT_SECS. `hints`: the command line's completions from byte `at` of the typed line,
+/// `pick` the one Tab takes (None: hidden). `scroll`: while typing, rows back from the newest the list ends (held to
+/// what there is). Returns the rows drawn while typing (box and place in `lines`) and the scroll as held.
 pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: Option<Marks>, at: usize, hints: &[String], pick: Option<usize>, scroll: usize) -> (Vec<([f32; 4], usize)>, usize) {
     let mut rows: Vec<(f32, [f32; 3], String, usize)> = Vec::new();
     for (k, (age, l)) in lines.iter().enumerate() {
@@ -372,10 +369,9 @@ pub fn chat(p: &mut Paint, lines: &[(f32, &str)], typing: Option<&str>, marks: O
     for (k, (a, c, r, line)) in rows.iter().rev().enumerate() {
         let y = bottom - (k + 1) as f32 * LINE;
         p.rect(4.0, y, width, LINE, [PANEL[0], PANEL[1], PANEL[2], PANEL[3] * a], 0);
-        // a line with a place to go to (x,y,z), or one that names a folder of ours (a save, a bug report, a clip), is
-        // marked while the chat is open: a click there goes or opens it. The place is green-marked; a folder's path
-        // is written in the same green and underlined, so a line that can be clicked reads as a link (the developer,
-        // 2026-12-06: "that location is not colour coded so its not clear u can click it").
+        // A line with a place to go to (x,y,z), or naming a folder of ours (a save, bug report, clip), is marked while
+        // the chat is open: a click goes or opens it. The place is green-marked; a folder's path is written in the same
+        // green and underlined, so it reads as a link (2026-12-06: "that location is not colour coded").
         let place = typing.is_some() && engine::net::place_in(lines[*line].1).is_some();
         let folder = typing.is_some() && crate::play::opens_a_folder(lines[*line].1);
         let link = place || folder;
@@ -824,8 +820,7 @@ pub fn tile_boxes(w: f32, h: f32, n: usize) -> Vec<[f32; 4]> {
 /// Screen pixels a font pixel of the menu's buttons.
 const MENU_PX: f32 = PX * 1.5;
 
-/// A menu row that is a slider: where its value sits on the track (0..1), the value as text, and whether that
-/// text is being typed (its number was clicked).
+/// A slider row: where its value sits on the track (0..1), the value as text, and whether that text is being typed.
 pub type Slider = Option<(f32, String, bool)>;
 
 /// A slider's track, after its label, and the room its number takes after that.
@@ -834,9 +829,8 @@ const NUMBER: f32 = 7.0 * ADV * MENU_PX;
 /// Slider labels take at least this many characters' room, so the tracks line up (the longest one's).
 const SLIDER_LABEL: usize = 17;
 
-/// The menu's buttons on a `h` pixels high screen: x, y, width and height in pixels, a column on the left,
-/// each as wide as its number and label (and a slider's track and value): what is drawn lit takes the click.
-/// The rows stand 96 px in, nearer the edge where the widest would not fit a narrow UI (ADR 0279).
+/// Menu buttons on an `h` px screen: x, y, width, height in px; a column left; lit ones take clicks. Rows stand 96 px
+/// in (ADR 0279).
 pub fn menu_boxes(w: f32, h: f32, items: &[String], sliders: &[Slider]) -> Vec<[f32; 4]> {
     let (bh, gap, glyph) = (50.0, 10.0, ADV * MENU_PX);
     let top = (h * 0.36).max(200.0);
@@ -925,14 +919,10 @@ fn planet(p: &mut Paint, x: f32, y: f32, r: f32) {
     p.rect(mx - s * 1.5, my - s * 1.5, s * 3.0, s * 3.0, [0.96, 0.98, 1.0, 1.0], 0);
 }
 
-/// The menu (the title's and Esc's): a shade fading out from the left, the page's title large with a
-/// readout under it (the title page's is the logo), and a numbered list; the button under the pointer a
-/// solid cyan box in corner brackets.
-/// `first` is the number of rows above the ones shown (the page scrolled). `ease` is how far the page has
-/// come in and how far the lit row has slid out, each 0 to 1 over about a tenth of a second.
-/// `tones` marks rows: 1 a warning (a key two actions share), drawn red; 2 a heading, drawn as plain text;
-/// 3 and up a "key: value" row whose value is written in `TINTS[tone - 3]`, the key dimmer; `ACTION` the
-/// button that does the page's deed, green.
+/// The menu (title and Esc): a shade fading from the left, the page title large with a readout, a numbered list; the
+/// pointer's button a solid cyan box in corner brackets. `first`: rows scrolled above. `ease`: 0 to 1 over about a
+/// tenth of a second. `tones`: 1 warning (red), 2 heading, 3 and up a "key: value" row with `TINTS[tone - 3]`; `ACTION`
+/// the page's deed button, green.
 pub const TINTS: [[f32; 3]; 8] = [
     [0.96, 0.98, 1.0],  // white: a name
     [0.55, 0.62, 0.7],  // grey: nothing chosen
@@ -1148,10 +1138,9 @@ pub fn body_ghost(world: &World, b: &engine::rigid::Rigid, c: IVec3, colour: [u8
     out
 }
 
-/// The edges of every face of the shape that has no shape cell beside it: its outline on the curved grid.
-/// Grid point p of a face of body `bi`, from the body's centre, where the mesh draws it: between the exact points of
-/// its lattice cell, as shader.wgsl `place` does (on the sphere the outline stood up to 2 mm off its block, bug
-/// 2026-11-11_17-38-47).
+/// Edges of every face of the shape with no shape cell beside it: its outline on the curved grid. Grid point p of body
+/// `bi`'s face sits where the mesh draws it, between the exact lattice points as shader.wgsl `place` does (was up to 2
+/// mm off, bug 2026-11-11_17-38-47).
 fn grid_point(world: &World, bi: u16, face: u8) -> impl Fn(IVec3) -> [f32; 3] + '_ {
     let body = &world.bodies[bi as usize];
     let n = body.lattice(0) as i32;
@@ -1168,8 +1157,7 @@ fn grid_point(world: &World, bi: u16, face: u8) -> impl Fn(IVec3) -> [f32; 3] + 
 
 /// The 3D gas overlay's reach for the air at rest, m: a box of its air in each open cell within it of the player's.
 pub const AIR_R: i32 = 8;
-/// The most gas overlay cells drawn (ADR 0337): the server's and the air's; their vertices, six faces of two
-/// triangles each.
+/// The most gas overlay cells drawn (ADR 0337): the server's and the air's; six faces of two triangles each.
 pub const GAS_CELLS: usize = engine::gas::SENT_MAX + ((2 * AIR_R + 1) * (2 * AIR_R + 1) * (2 * AIR_R + 1)) as usize;
 
 /// A gas's colour on the overlay (ADR 0337; the developer's: oxygen green, CO2 dark red, nitrogen light red, argon
@@ -1195,9 +1183,8 @@ pub fn gas_colour(kind: usize, k: f32) -> [u8; 4] {
     [r, g, b, ((0.2 + 0.15 * k.log10()).clamp(0.2, 0.5) * 255.0) as u8]
 }
 
-/// The gas an air box in open cell `b` shows (ADR 0337): one gas of the body's air at rest, drawn by the cell's place
-/// with the odds of its share by mole (Terra's: about 78 of 100 dots nitrogen, 21 oxygen, one argon), so the air
-/// reads as the mix it is; vacuum where the body has no air or less than the Armstrong limit (Luna, Mars, space).
+/// The gas an air box in open cell `b` shows (ADR 0337): one gas at rest by mole share (Terra: about 78 of 100 dots
+/// nitrogen, 21 oxygen, one argon); vacuum without air or below the Armstrong limit (Luna, Mars, space).
 pub fn air_dot(world: &World, b: engine::world::Block) -> usize {
     let air = world.gases.get(b.body as usize).copied().flatten().or_else(|| world.rows.get(b.body as usize).and_then(|r| r.gases));
     let Some(g) = air.filter(|g| g.pa >= engine::vitals::ARMSTRONG) else { return engine::gas::VACUUM };
@@ -1290,9 +1277,8 @@ pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS]
             for side in [0, 1] {
                 let mut e = IVec3::ZERO;
                 e[ax] = side * 2 - 1;
-                // the air's boxes each their three lower faces, whatever is beside them: a gas's share of the faces
-                // is its share of the cells (by the skin, a minority's cells among the rest drew all six and Terra's
-                // air looked mostly oxygen)
+                // Each air box draws its three lower faces, whatever is beside them: a gas's share of faces is its
+                // share of cells (by the skin; before, a minority's cells drew all six and Terra looked mostly oxygen).
                 let skip = if air { side == 1 } else { shown.get(&engine::world::Block { pos: b.pos + e, ..*b }).is_some_and(|n| n.0 == kind && !n.2) };
                 if skip {
                     continue;
@@ -1360,9 +1346,8 @@ pub fn line_ghost(world: &World, a: engine::world::Block, b: engine::world::Bloc
     out
 }
 
-/// The outline of `block`'s model in cell `b` (bugs/2026-12-06_15-05-21: the aimed coal torch stood in a whole
-/// cell's box, fifteen times its size): the twelve edges of the box `bounds` (the model's at rest, in its cell's
-/// metres) as the model is drawn, leaned and turned with its row (`models::lean`), on the cell's axes.
+/// Outline of `block`'s model in cell `b` (bugs/2026-12-06_15-05-21): the twelve edges of its `bounds` box, leaned and
+/// turned with its row (`models::lean`), on the cell's axes.
 pub fn model_ghost(world: &World, b: engine::world::Block, bounds: [glam::Vec3; 2], colour: [u8; 4]) -> Vec<GhostVert> {
     let [o, sx, sy, sz] = crate::models::cell_axes(world, b);
     let body = &world.bodies[b.body as usize];
@@ -1402,14 +1387,11 @@ pub fn slab(world: &World, b: engine::world::Block, top: f32, colour: [u8; 4]) -
     out
 }
 
-/// One hotbar slot: the block's colour and, in survival, how many are held.
-/// The compass (docs/design/navigation.md): a strip top middle showing 60 degrees either side of `heading`
-/// (degrees east of north). The four winds by their letters, north in the accent, the four between them
-/// small, a number every 30 degrees elsewhere, a tick every 15; all fade towards the ends. A pointer in the
-/// accent marks straight ahead. `marks` are waypoints at their bearings in their colours, held dim at the
-/// strip's end when further round. Under it the heading in degrees and `text` (where the player is).
-/// Returns where it ends.
-/// `text` is the line under it in parts, each in its own colour (the place, the temperature, the season).
+/// One hotbar slot: the block's colour and, in survival, how many are held. Compass (docs/design/navigation.md): a
+/// strip top middle, 60 degrees either side of `heading` (east of north); winds by letter, north in accent, ticks every
+/// 15, numbers every 30, fading at the ends; accent pointer ahead; `marks` are waypoints at their bearings, dim at the
+/// strip's end; under it the heading and `text`. Returns where it ends. `text`: the line under it, in coloured parts
+/// (place, temperature, season).
 pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], text: &[(String, [f32; 3])]) -> f32 {
     let (w, h, y) = (560.0, 40.0, 10.0);
     let (x, mid) = ((p.w - w) / 2.0, p.w / 2.0);
@@ -1540,12 +1522,10 @@ pub fn icon(p: &mut Paint, cx: f32, cy: f32, r: f32, kind: usize, c: [f32; 4]) {
     }
 }
 
-/// A little cube of a block, seen from above a corner, in the square at (x, y), drawn texel by texel as
-/// the world draws a block (shader.wgsl `texel`): 8 x 8 texels a face in three tones of the block's colour,
-/// a grass block's sides its side block's with grass hanging over the top edge, dark cracks in stone. The
-/// left side is in half shade, the right in more. `pattern` is `engine::blocks::Pattern as u8`.
-/// `painted`: the top's and the side's painting (`gpu::painting`), drawn in place of the tones: every texel of
-/// it when the cube is large (the block in hand), else 8 x 8 means of its 2 x 2 texels.
+/// A little block cube seen from above a corner in the square at (x, y), texel by texel as shader.wgsl `texel` draws
+/// it: 8 x 8 texels a face in three tones; grass sides use the side block; stone cracks; left half shade, right more.
+/// `pattern` is `engine::blocks::Pattern as u8`. `painted`: top and side painting (`gpu::painting`) in place of the
+/// tones: every texel when large, else 8 x 8 means of 2 x 2 texels.
 pub fn cube(rect: &mut dyn FnMut(f32, f32, f32, f32, [f32; 4], u32), x: f32, y: f32, size: f32, top: [f32; 3], side: [f32; 3], pattern: u8, dim: f32, painted: [Option<&engine::textures::Pixels>; 2]) {
     // n texels a face edge: a texel is 2u wide and u high on the top, u wide and u high on a side; the cube is
     // 2nu across and high
@@ -1647,9 +1627,8 @@ pub fn cut(p: &mut Paint, x: f32, y: f32, w: f32, h: f32, c: [f32; 4]) {
     p.rect(x + w - 2.0, y + 2.0, 2.0, h - 4.0, c, 0);
 }
 
-/// A pane of the HUD's glass at (x, y), what every floating part of the HUD stands on: a soft shadow down
-/// and right of it, corners cut by two pixels, the glass a shade lighter in its upper half, a hairline of the
-/// accent round it and a light along its top.
+/// A HUD glass pane at (x, y): a soft shadow down and right, corners cut by two px, a lighter upper half, an accent
+/// hairline round it, a light along its top.
 pub fn glass(p: &mut Paint, x: f32, y: f32, w: f32, h: f32) {
     cut(p, x + 3.0, y + 4.0, w, h, [0.0, 0.0, 0.0, 0.2]);
     cut(p, x - 1.0, y - 1.0, w + 2.0, h + 2.0, [CYAN[0], CYAN[1], CYAN[2], 0.28]);
@@ -1708,8 +1687,7 @@ pub fn item_help(p: &mut Paint, name: &str, lines: &[String], slot: [f32; 4]) {
 pub fn layer(w: f32, h: f32, slots: &[Option<Slot>], selected: usize, creative: bool, tool_height: Option<i32>, held: Option<(&str, f32)>, look: &mut dyn FnMut(&mut Paint, usize, f32, f32, f32)) -> Vec<Rect> {
     let mut p = Paint::new(w, h);
     let (cx, cy) = (w / 2.0, h / 2.0);
-    // the crosshair: four short arms round a gap and a dot, each on a dark edge so it shows on snow and in
-    // a cave alike
+    // The crosshair: four short arms round a gap and a dot, each on a dark edge so it shows on snow and in caves.
     for pass in 0..2 {
         let (grow, colour) = if pass == 0 { (1.0, [0.0, 0.0, 0.0, 0.45]) } else { (0.0, [1.0, 1.0, 1.0, 0.92]) };
         for (dx, dy, aw, ah) in [(-11.0, -1.0, 7.0, 2.0), (4.0, -1.0, 7.0, 2.0), (-1.0, -11.0, 2.0, 7.0), (-1.0, 4.0, 2.0, 7.0), (-1.0, -1.0, 2.0, 2.0)] {
@@ -1799,13 +1777,11 @@ pub const WARN: [f32; 4] = [1.0, 0.36, 0.26, 1.0];
 /// How long a lost point flashes, seconds.
 pub const FLASH_S: f32 = 0.6;
 
-/// Health and hunger (ADR 0040): two panes of the HUD's glass just over the hotbar, health on its left half
-/// and hunger on its right. Each is one smooth bar that empties towards its sign at the pane's outer end (a
-/// cross for health, a stomach for hunger) with its number at the inner end; the developer chose this look
-/// over ten cells a row ("keep the colors and the health symbol but make the hunger symbol a stomach and
-/// change the bars", then look B of three). `ages` is, for each, how long ago it last fell and from what:
-/// the stretch lost flashes for FLASH_S. At 4 points or less health's bar pulses slowly and its corners
-/// turn the warning colour; hunger at none is outlined in it. `t` is the clock the pulse runs on.
+/// Health and hunger (ADR 0040): two HUD panes over the hotbar, health left, hunger right; each a smooth bar emptying
+/// towards its sign at the outer end (cross, stomach), number at the inner end. Developer chose this over ten cells:
+/// "make the hunger symbol a stomach and change the bars", look B of three. `ages`: how long ago each last fell and
+/// from what; the lost stretch flashes for FLASH_S. At 4 points or less health pulses with warning corners; hunger at
+/// none is outlined in it. `t`: the pulse clock.
 pub fn vitals(p: &mut Paint, (health, hunger): (u8, u8), ages: [(f32, u8); 2], t: f32) {
     let contrast = CONTRAST.load(std::sync::atomic::Ordering::Relaxed);
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
@@ -1927,11 +1903,10 @@ pub fn steam(p: &mut Paint, left: f32, over: bool) {
     p.text(x + pw - 8.0 - text_width(name), by - 2.0, name, [1.0, 1.0, 1.0, 0.9]);
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, left < 0.2, if left < 0.2 { WARN } else { CYAN });
 }
-/// The core body temperature's sign (ADR 0296, the developer 2026-11-29: "like Tough As Nails", whose sign is one
-/// round icon over the hotbar): a 16-pixel picture of our own drawn 2 px a pixel, centred over the vitals' panes, one
-/// of five by the core's level (`core_level`): a snowflake (icy, hypothermia), a pale blue orb (cold), a grey one
-/// (neutral), an amber one (warm), a flame (hot, heat stroke). `since` is how long ago the level last changed:
-/// for FLASH_S it flashes white. Icy or hot, where health goes, it shakes.
+/// Core body temperature sign (ADR 0296; developer 2026-11-29, "like Tough As Nails"): 16 px picture at 2 px a pixel,
+/// centred over the vitals, one of five by `core_level`: snowflake (hypothermia), pale blue orb (cold), grey (neutral),
+/// amber (warm), flame (heat stroke). `since`: time since the level changed; flashes white for FLASH_S. Icy or hot, it
+/// shakes.
 pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     let level = core_level(tenths as f32 / 10.0);
     let px = 2.0;
@@ -1988,9 +1963,8 @@ pub fn vote_of(line: &str) -> Option<String> {
     line.strip_suffix(": /sleep yes to agree").map(str::to_string)
 }
 
-/// A vote on the screen (bugs/2026-11-30_20-11-03): the question on a pane under the look-at panel, a green Yes and
-/// a red No beside it; `free` says whether the pointer is free to click them (else a hint: T frees it). Returns the
-/// two buttons' boxes, x, y, w, h.
+/// A vote on screen (bugs/2026-11-30_20-11-03): the question on a pane under the look-at panel, a green Yes and a red
+/// No; `free` says if the pointer can click them (else a hint: T frees it). Returns both boxes: x, y, w, h.
 pub fn vote(p: &mut Paint, question: &str, free: bool) -> [[f32; 4]; 2] {
     let hint = if free { "" } else { "T, then click" };
     let (bw, bh) = (64.0, LINE + 10.0);
@@ -2079,10 +2053,9 @@ pub const BREATH: [f32; 4] = [0.75, 0.92, 1.0, 1.0];
 pub const SIGN: f32 = 28.0;
 /// How long a full bar is, in pixels.
 pub const VITALS_TRACK: f32 = 178.0;
-/// The signs, 28 px square in four tones: `o` the dark outline, `#` the body, `+` the light on it, `-` its
-/// shaded side. The developer asked for a stomach like a picture he sent (outlined, lit, shaded), for
-/// "icons that hold more pixels" and a darker outline; these are our own, drawn from shapes by
-/// `tools/hud_icons.py`, which prints these rows.
+/// The signs, 28 px square in four tones: `o` outline, `#` body, `+` light, `-` shaded side; drawn from shapes by
+/// `tools/hud_icons.py`, which prints these rows (developer asked for a stomach with outline, light and shade, and
+/// darker outlines).
 #[rustfmt::skip]
 const CROSS: [&str; 28] = [
     "............................",
@@ -2169,9 +2142,8 @@ pub(crate) mod tests {
         assert!(half(0.0, None).starts_with("none"));
     }
 
-    /// A chat line that names one of our folders writes its path in the link green, underlines the row and edges it
-    /// green, so a line that a click opens reads as a link; a line with no folder stays plain (the developer,
-    /// 2026-12-06: "that location is not colour coded so its not clear u can click it").
+    /// A chat line naming one of our folders writes its path in link green, underlined, edged green, so a clickable
+    /// line reads as a link; plain lines stay plain (developer, 2026-12-06: "not colour coded").
     #[test]
     fn a_chat_line_with_a_folder_is_marked_as_a_link() {
         let (w, h) = (900u32, 620u32);
@@ -2459,9 +2431,8 @@ pub(crate) mod tests {
         assert!(r - l >= 27.9, "{l} to {r}");
     }
 
-    /// Bug 2026-11-13_14-31-01: a painted block's cube shows its painting, as the placed block does: every
-    /// texel at 16 x 16 from a slot's 32 px up (2026-11-26: at 8 x 8 every rock read as the same grey speckle in
-    /// the item list), 8 x 8 of it in smaller ones.
+    /// Bug 2026-11-13_14-31-01: a painted cube shows its painting as the placed block does: every texel at 16 x 16 from
+    /// a 32 px slot up (2026-11-26: at 8 x 8 rock read as one grey speckle), 8 x 8 in smaller ones.
     #[test]
     fn a_painted_block_s_cube_shows_its_painting() {
         let red: engine::textures::Pixels = std::array::from_fn(|k| if k % 16 < 8 { [250, 10, 10, 255] } else { [120, 10, 10, 255] });
@@ -2598,9 +2569,8 @@ pub(crate) mod tests {
         assert!(ghost(&w, &big, [255; 4]).len() <= GHOST_MAX);
     }
 
-    /// A model's outline is its own box, not its cell's (bugs/2026-12-06_15-05-21: aiming at a coal torch drew a
-    /// whole cell's box round a 6 cm stick): the twelve edges of the box, in the cell's axes; a model that fills its
-    /// cell is the cell's own box.
+    /// A model's outline is its own box, not its cell's (bugs/2026-12-06_15-05-21: a coal torch drew a whole cell's box
+    /// round a 6 cm stick): twelve edges in the cell's axes; a model filling its cell gets the cell's box.
     #[test]
     fn a_models_outline_is_its_own_box() {
         let w = World::new(256, 32, 1);
@@ -2714,9 +2684,8 @@ pub(crate) mod tests {
 
     #[test]
     fn a_ghost_sits_where_the_mesh_draws_its_block() {
-        // the shader places a vertex between the exact grid points of its lattice cell (`place`, ADR 0025 I2):
-        // a block in the middle of one is drawn on the chord, up to 2 mm under the sphere, so an outline on the
-        // sphere stood off its block (bug 2026-11-11_17-38-47)
+        // The shader places a vertex between the exact grid points of its lattice cell (`place`, ADR 0025 I2), so a
+        // block mid-cell is drawn on the chord, up to 2 mm under the sphere (bug 2026-11-11_17-38-47).
         let w = World::new(6144, 256, 1);
         let body = &w.bodies[0];
         let n = body.lattice(0) as i32;

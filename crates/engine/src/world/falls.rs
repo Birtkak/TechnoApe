@@ -17,10 +17,9 @@ pub const FALL_WORK: usize = 400;
 
 impl World {
     /// Stores every lake within `FALL_REACH` of a point of `at` that spills over a drop (`FALL_M`), whole, once: its
-    /// columns and their dry shore, the sill among them, awake where a river pours in, so the river's baked flow is
-    /// poured in (`Liquids::poured`), the lake rises over its sill and the overflow falls. Held stored after
-    /// (`Liquids::falls`). shortcut: a fall lake once stored stays stored, its fall running, after the players leave;
-    /// give it back to generation when the hand-over of stage 3 can take a running river.
+    /// columns and dry shore, awake where a river pours in, so the baked flow is poured in (`Liquids::poured`); the
+    /// lake rises over its sill and the overflow falls. Held after (`Liquids::falls`). shortcut: once stored it stays
+    /// stored after the players leave; give it back to generation when stage 3's hand-over can take a running river.
     pub fn store_falls(&mut self, at: &[DVec3]) {
         let b = self.bodies[0].clone();
         let Some(map) = b.map().cloned() else { return };
@@ -75,9 +74,8 @@ impl World {
         }
     }
 
-    /// Starts storing lake `acct`, of which column c holds water, if it spills over a drop (`store_falls`): a job
-    /// `work_falls` does a few columns a tick, so the tick never stalls on a big lake. It is held (`Liquids::falls`)
-    /// from the start, so nothing gives its stored columns back while the job runs.
+    /// Starts storing lake `acct` if it spills over a drop (`store_falls`): `work_falls` does a few columns a tick, so
+    /// the tick never stalls on a big lake; held (`Liquids::falls`) from the start.
     fn store_fall(&mut self, map: &Map, acct: u32, c: Col) {
         if !falls_over(map, acct) {
             self.water.falls.insert(acct, false);
@@ -166,10 +164,9 @@ impl World {
                 Some((near, flow(r, true)))
             }).collect();
             let sum: f64 = ins.iter().map(|x| x.1).sum();
-            // generation shows the lake at rest, level with its sills; fed, it stands over them by the head that
-            // passes its through-flow (a broad-crested weir: 1.5 times the critical depth of the flow a metre of
-            // the sills' width), so it is lifted to it, counted as poured (the water a running lake holds over its
-            // lip), and its shore is woken: the fall runs from the first step instead of after the lake has filled
+            // Generation shows the lake at rest, level with its sills; fed, it stands over them by the head that passes
+            // its through-flow (a broad-crested weir: 1.5 times the critical depth), lifted to it and counted as
+            // poured, its shore woken, so the fall runs from the first step.
             let q = out.max(0.0) / U as f64 / j.width.max(1) as f64;
             let head = ((1.5 * (q * q / g.g(0)).cbrt()) * U as f64).round() as i64;
             // (in the water cycle the coarse land feeds it, `Liquids::inlets`: nothing is lifted or poured from nowhere)

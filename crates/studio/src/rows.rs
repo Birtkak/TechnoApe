@@ -88,9 +88,8 @@ pub fn save(path: &str, header: &str, name: &str, row: &str, check: impl Fn(&str
     Ok(new)
 }
 
-/// `text` with the row `name`'s sub-table `[header.sub]` (a block's season, `[block.autumn]`) set to `body` (its
-/// keys, LF), or dropped when `body` is None. A new one goes after the row's last sub-table. Every other byte
-/// stays; a row that is not there leaves the text as it was.
+/// `text` with row `name`'s sub-table `[header.sub]` (a season, `[block.autumn]`) set to `body` (LF), or dropped when
+/// None; new ones go after its last sub-table. Other bytes stay.
 pub fn put_table(text: &str, header: &str, name: &str, sub: &str, body: Option<&str>) -> String {
     let Some(row) = spans(text).into_iter().find(|s| s.header == header && s.name == name) else { return text.to_string() };
     let e = eol(text);
@@ -248,13 +247,11 @@ impl Keys {
     }
 }
 
-/// A number as a row writes it: no more digits than it needs (3 below 10, 1 below 100, none above); the engine
-/// has it since the map's file writer moved there.
+/// Number as a row writes it: no more digits than needed (3 below 10, 1 below 100, none above).
 pub use engine::map::num;
 
-/// `data/blocks.toml` as the Studio opens it: the game's own reader when it takes the file, else every row it
-/// can take, a field it does not know left out and a row it refuses left out, each named (the Problems list).
-/// `check=1` and the game stay strict: this is the Studio's start only.
+/// `data/blocks.toml` as the Studio opens it: the game's reader if it takes the file, else every row it can take,
+/// unknown fields and refused rows left out, each named. `check=1` and the game stay strict.
 pub fn blocks(text: &str) -> (engine::blocks::Registry, Vec<String>) {
     use engine::blocks::Registry;
     if let Ok(r) = Registry::parse(text) {

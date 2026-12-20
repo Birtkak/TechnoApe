@@ -57,8 +57,7 @@ pub fn allow_keys(ctx: &egui::Context, on: bool) {
     ctx.data_mut(|d| d.insert_temp(egui::Id::unique("wall.allowed"), on));
 }
 
-/// `show_with` where `uses` is `Some(picked)` on a page whose pick waits for Use: the bar then leads with
-/// Use (on while something is picked) and Cancel.
+/// `show_with` where `uses` is `Some(picked)`: the bar leads with Use (on while something is picked) and Cancel.
 pub fn show_full<T: Clone>(ui: &mut Ui, wall: &mut Wall<T>, chosen: Option<usize>, cell: Vec2, play: bool, uses: Option<bool>, draw: impl Fn(&egui::Painter, Rect, usize, &T)) -> Act {
     let mut act = Act::None;
     let ctx = ui.ctx().clone();
@@ -107,8 +106,7 @@ pub fn show_full<T: Clone>(ui: &mut Ui, wall: &mut Wall<T>, chosen: Option<usize
         });
     });
     ui.add_space(GAP);
-    // the keys: only while a page may take keys (no overlay or ask over it), no field is typed into, and the
-    // bar is in sight (the work's scroll area runs a wall scrolled away too)
+    // Keys only while a page may take them (no overlay over it), no field typed into, and the bar in sight.
     let allowed = ctx.data(|d| d.get_temp::<bool>(egui::Id::unique("wall.allowed"))).unwrap_or(true);
     if allowed && !ctx.egui_wants_keyboard_input() && ui.clip_rect().intersects(bar.response.rect) {
         let frame = ctx.cumulative_frame_nr();

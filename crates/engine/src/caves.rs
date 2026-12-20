@@ -10,14 +10,12 @@ use serde::Deserialize;
 
 use std::sync::LazyLock;
 
-/// A candidate start every this many columns, in each direction: some three limestone systems a square
-/// kilometre of basin.
+/// Candidate start every this many columns in each direction: some three limestone systems a square kilometre of basin.
 const SPACING: i32 = 384;
 /// Caves keep this far from a face's seam (a ball is cut there, `col_caves`), columns. Nothing keeps off the spawn (the developer,
 /// 2026-12-18: every cave is random).
 const SEAM: f64 = 12.0;
-/// A ball whose ground is lower than this over the sea is not made: no cave opens under the sea (the
-/// generated sea starts at the generated floor, `Solid::generated`).
+/// Balls on ground lower than this over sea are not made: no cave opens under the sea (`Solid::generated`).
 const DRY: f64 = 3.0;
 /// A kind's cave shorter than this many balls is not made.
 const MIN_RUN: usize = 40;
@@ -107,8 +105,7 @@ pub struct Kind {
     pub hall_height: [f64; 2],
     pub sinkhole: [f64; 2],
     pub shaft: [f64; 2],
-    /// The row of `data/bodies.toml` its provinces are of (`rock::Province::body`): it is made on that body
-    /// only.
+    /// The `data/bodies.toml` row its provinces are of (`rock::Province::body`): made on that body only.
     pub body: usize,
 }
 
@@ -219,9 +216,8 @@ impl Kinds {
 
 pub static CAVES: LazyLock<Kinds> = LazyLock::new(|| Kinds::parse(include_str!("../../../data/caves.toml")).unwrap_or_else(|e| panic!("data/caves.toml: {e}")));
 
-/// One cave of a kind as made: its axis (column i, column j, its floor's radius for a tube, its middle's for a
-/// fissure), the stretches of the axis open to the sky (index ranges, a skylight or a trench, an open slot), and
-/// its balls, which `make` puts in the ground.
+/// One cave as made: its axis (column i, column j, floor radius for a tube, middle's for a fissure), stretches open to
+/// the sky (index ranges: skylight, trench, open slot), and its balls, which `make` puts in the ground.
 #[derive(Clone, Debug, PartialEq)]
 pub struct System {
     pub kind: u8,
@@ -251,9 +247,8 @@ pub fn systems_of(b: &Body, seed: u64, kinds: &[Kind]) -> Vec<System> {
     // in `axes` and a fork's parent are its place in the list, compared only with its own face's), so their lists
     // one after the other, kind by kind, are the one walk's, to the bit (`systems_of_slow`, the test's reference)
     let walks: Vec<(usize, u8)> = kinds.iter().enumerate().filter(|(_, kind)| walked(b, kind)).flat_map(|(k, _)| (0..6u8).map(move |f| (k, f))).collect();
-    // a hillside's and a sea cave's starts, most of the work, are asked by bands of rows first: which would make a cave
-    // on a face without others. Its neighbours only ever end a passage sooner (`crowds`), so the starts that make none
-    // there make none, and the face's walk, in order, asks only the rest again
+    // Hillside and sea-cave starts, most of the work, are asked by bands of rows first; neighbours only end passages
+    // sooner (`crowds`), so starts making none there make none; the face's walk then asks only the rest.
     let split = |k: usize| matches!(kinds[k].shape, Shape::Hill | Shape::Sea);
     let rows = |k: usize| b.n / kinds[k].spacing;
     // (walk, its band's first row; None: the whole walk) the whole walks, the longest pieces, before the bands
@@ -423,11 +418,10 @@ const FLANK: f64 = 16.0;
 /// A round tube looks for water this far ahead, metres.
 const AHEAD: f64 = 10.0;
 
-/// Hillside mouths (generation 18, ADR 0223): a passage opens where the ground beside it (or ahead of an end)
-/// falls under its floor plus `MOUTH_OPEN` of its height within `MOUTH_REACH` metres, and no more than `MOUTH_DROP`
-/// under its floor (a mouth one walks or climbs a block into, not one over a drop), on a steep face (`MOUTH_LIP`
-/// metres back toward the passage the ground stands a block over its roof); stations `MOUTH_EVERY` metres
-/// apart are tried, mouths of a passage `MOUTH_APART` apart, at most `MOUTHS` a passage.
+/// Hillside mouths (generation 18, ADR 0223): a passage opens where the ground beside it (or ahead of an end) falls
+/// under its floor plus `MOUTH_OPEN` of its height within `MOUTH_REACH` metres, no more than `MOUTH_DROP` under its
+/// floor, on a steep face (`MOUTH_LIP` back toward the passage, where the ground stands a block over its roof);
+/// stations `MOUTH_EVERY` metres apart, mouths `MOUTH_APART` apart, at most `MOUTHS` a passage.
 const MOUTH_REACH: usize = 40;
 const MOUTH_EVERY: usize = 10;
 const MOUTH_APART: usize = 60;
@@ -436,8 +430,7 @@ const MOUTH_OPEN: f64 = 0.5;
 const MOUTH_LIP: f64 = 4.0;
 pub(crate) const MOUTH_DROP: f64 = 3.0;
 
-/// The soil band's thickness at level 0, metres: `generated_under` and `generate` lay the biome's ground there,
-/// not rock.
+/// Soil band's thickness at level 0, metres: `generated_under` and `generate` lay the biome's ground there, not rock.
 const BAND: f64 = 4.0;
 
 impl<'a> Probe<'a> {
@@ -494,12 +487,9 @@ impl<'a> Probe<'a> {
     fn wet(&mut self, i: f64, j: f64) -> bool {
         self.flooded(i.floor() as i32, j.floor() as i32)
     }
-    /// Whether ball c may be cut: every cell it hollows under the ground is, as generated without it, one of the
-    /// kind's hosts (rock by `Body::rock` under the soil band), in a column of one of its provinces, with no
-    /// generated water over that column or the eight round it (a cave there would drain it). An `opening` (a
-    /// skylight, a trench, an open slot) may also cut the soil band, in the columns where it breaks the ground.
-    /// Column by column: a column's province, its water round it and its water table are asked once, not once a
-    /// cell (`fits_slow`, to the bit: every check is a pure function of the column or the cell).
+    /// Whether ball c may be cut: each cell it hollows must be a host of the kind (rock by `Body::rock` under the soil
+    /// band) in a column of its provinces, with no generated water over that column or the eight round it. An `opening`
+    /// may also cut the soil band where it breaks the ground. Asked column by column (`fits_slow`, to the bit).
     fn fits(&mut self, c: &Cave, kind: &Kind, opening: bool) -> bool {
         self.fits_with(c, kind, opening, false)
     }
@@ -542,8 +532,7 @@ impl<'a> Probe<'a> {
         true
     }
     /// Whether a cave cut in column (i, j) from layer `lo` up would drain generated water over its ground or the eight
-    /// round it: any such water, but for a sea cave only water whose surface stands over layer `lo` (the sea under its
-    /// floor stays where it is).
+    /// round it: any water, but for a sea cave only water whose surface stands over `lo`.
     fn drains(&mut self, i: i32, j: i32, lo: i32, kind: &Kind) -> bool {
         let (b, f) = (self.b, self.face);
         (-1..=1).any(|a| (-1..=1).any(|d| self.flooded(i + a, j + d) && (kind.shape != Shape::Sea || b.water_at(f, i + a, j + d).is_some_and(|w| w.0 > lo as f64))))
@@ -606,11 +595,10 @@ fn wrap(a: f64) -> f64 {
     (a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
 }
 
-/// A lava tube from (i, j), heading a (deep-world.md 4): it follows the ground downhill a metre a step, a few
-/// metres under it, its floor never rising (`floor`: a branch's starts at its parent's), and ends where the slope
-/// flattens under the kind's `slope`, the host rock or its province ends, the ground rose so far over it that it
-/// left the depth window, or near the sea, water or a seam. Then its skylights, each over a heap of
-/// rock on the floor (the roof that fell), and its branches.
+/// Lava tube from (i, j) heading `a` (deep-world.md 4): follows the ground downhill a metre a step, a few metres under,
+/// floor never rising (`floor`; a branch starts at its parent's); ends where the slope flattens under `slope`, the host
+/// or province ends, the depth window is left, or near sea, water or a seam; then its skylights (each over a heap of
+/// fallen roof) and branches.
 #[allow(clippy::too_many_arguments)]
 fn tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, mut a: f64, mut floor: Option<f64>, branches: u32, out: &mut Vec<System>) {
     let (b, face, sea) = (p.b, p.face, shore(p.b));
@@ -657,8 +645,7 @@ fn tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64
     if axis.len() < MIN_RUN {
         return;
     }
-    // the skylights: the first within 0.8 of the spacing, then every 0.7 to 1.3 of it; a stretch that has fallen
-    // in is a trench
+    // Skylights: the first within 0.8 of the spacing, then every 0.7 to 1.3 of it; a stretch fallen in is a trench.
     let n = axis.len();
     let mut at = kind.skylight * (0.3 + 0.5 * rng.f());
     let mut tries = Vec::new();
@@ -734,13 +721,11 @@ impl Probe<'_> {
     }
 }
 
-/// A lava tube of a world of generation 2 (ADR 0160-generation-number-and-arc-basalt): one round passage, its
-/// width drawn per tube and waving slowly along it, its lower third filled flat (a ball of the radius, cut a third
-/// of the radius under its middle), a few metres under the ground. A start first climbs the ground's slope up the
-/// basalt (a tube runs from high on its flow), then it runs downhill as `tube` does, gently winding, and also ends
-/// where it would come within `WALL` of another round tube; a branch (`fork`: its parent and the floor there) bends
-/// off to its side and is let near its parent for `FORK` metres. Each skylight is at least 2.3 m across its
-/// radius, so it opens a 3 x 3 of columns at the least.
+/// Lava tube of a generation-2 world (ADR 0160-generation-number-and-arc-basalt): one round passage, width drawn per
+/// tube and waving slowly, its lower third filled flat (a ball cut a third of its radius under the middle), a few
+/// metres under ground. A start climbs the basalt's slope first, then runs downhill as `tube` does, winding, and ends
+/// within `WALL` of another round tube; a branch (`fork`: parent and floor) bends off and may come near its parent for
+/// `FORK` metres. Each skylight is at least 2.3 m across its radius (a 3 x 3 of columns at least).
 #[allow(clippy::too_many_arguments)]
 fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, fork: Option<(usize, f64, f64, f64)>, branches: u32, out: &mut Vec<System>) {
     let (b, face, sea) = (p.b, p.face, shore(p.b));
@@ -883,11 +868,10 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
     }
 }
 
-/// A fissure near (i, j) (deep-world.md 4): it starts on the nearest border between provinces of the map within
-/// 24 columns and follows it half a metre a step, a narrow tall slot whose height waves along it; over an open
-/// stretch its top breaks the ground. A ball in a rock that is no host is left out (the crack does not open
-/// there), so a fissure is in pieces where soft rock meets it; it ends where the border is lost, near the sea, a
-/// seam.
+/// Fissure near (i, j) (deep-world.md 4): starts on the nearest border between provinces within 24 columns and follows
+/// it half a metre a step, a narrow tall slot whose height waves; over open stretches its top breaks the ground. A ball
+/// in a rock that is no host is left out, so a fissure comes in pieces where soft rock meets it; ends where the border
+/// is lost, near the sea or a seam.
 fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
     let (b, face, sea) = (p.b, p.face, shore(p.b));
     let map = b.map().unwrap();
@@ -955,8 +939,7 @@ fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
     }
 }
 
-/// The most a karst passage's floor moves a metre along it, metres: near-level, as a gallery cut at the water
-/// table is.
+/// Most a karst passage's floor moves a metre along it, metres: near-level, as a gallery cut at the water table is.
 const KARST_STEP: f64 = 0.08;
 /// A karst passage's floor lies this far over the water table where it can (it follows the table down at
 /// `KARST_STEP`, and is never under it).
@@ -966,14 +949,11 @@ const HALLS: usize = 80;
 /// The most a karst floor steps up or down between neighbouring columns, layers: what a player climbs.
 pub const STEP: i32 = 1;
 
-/// The hillside mouths of a passage (generation 18, ADR 0223): its axis (i, j, floor radius), each station's radius
-/// and its height over its floor as a share of its radius; `ball(i, j, floor, r)` makes one of its balls. From
-/// stations `MOUTH_EVERY` apart (and its ends) the ground is read to either side, and ahead of an end, metre by metre
-/// up to `MOUTH_REACH`; the nearest place where it has fallen under the floor plus `MOUTH_OPEN` of the height (and
-/// not past `MOUTH_DROP` under it) is a mouth, reached by a level side passage of the passage's balls out a metre
-/// past it. None toward water or a seam, or where the side passage does not fit the host or comes within `WALL` of
-/// another passage (`except` its own, kept already). Each:
-/// its station, the mouth's point and the side passage's balls.
+/// A passage's hillside mouths (generation 18, ADR 0223): axis (i, j, floor radius), station radii and heights,
+/// `ball(i, j, floor, r)` makes balls. From stations `MOUTH_EVERY` apart and its ends, the ground is read metre by
+/// metre up to `MOUTH_REACH`: the nearest place under floor plus `MOUTH_OPEN` of height (not past `MOUTH_DROP`) is a
+/// mouth, reached by a level side passage. None toward water, a seam, a bad fit, or within `WALL` of another passage
+/// (`except` its own). Each: station, mouth point, side passage balls.
 fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, except: Option<usize>, ball: impl Fn(f64, f64, f64, f64) -> Cave) -> Vec<(usize, DVec3, Vec<Cave>)> {
     let (_b, n) = (p.b, axis.len());
     let mut out: Vec<(usize, DVec3, Vec<Cave>)> = Vec::new();
@@ -1037,14 +1017,12 @@ const SEA_LIP: usize = 5;
 /// tide became derived (ADR 0236 stage 2) so the caves of every generation stand as they did.
 const FLOOR_OVER_SEA: f64 = 1.0;
 
-/// A sea cave near (i, j) (generation 19, ADR 0225): from the start down the slope to the sea; there, if the ground a few
-/// metres back up the slope stands over the cave's roof and a block (a cliff, not a beach's gentle rise), a level passage
-/// runs from the water's edge into the cliff, its floor `FLOOR_OVER_SEA` over the sea (cut at the
-/// waterline by the waves, dry but for the high water's edge), narrowing and lowering to half its mouth's width and
-/// height at its end, its heading wandering a little. It ends where less than the kind's `depth[0]` of ground stands
-/// over its roof past its mouth, where the host or its province ends, at water past its mouth, near a seam or the
-/// spawn, or within `WALL` of another cave. It may cut beside the sea (`Probe::drains`). Its mouth is where it first
-/// cuts into the ground. shortcut: no waves in it; a swell that washes in once the sea has waves.
+/// Sea cave near (i, j) (generation 19, ADR 0225): from the start down the slope to the sea; if the ground a few metres
+/// back stands over its roof and a block (a cliff, not a beach), a level passage runs from the water's edge into it,
+/// its floor `FLOOR_OVER_SEA` over the sea (cut at the waterline), narrowing to half its mouth's width and height,
+/// heading wandering. Ends where less than `depth[0]` of ground stands over its roof, where the host or province ends,
+/// at water, near a seam or the spawn, or within `WALL` of another cave. May cut beside the sea (`Probe::drains`); its
+/// mouth is where it first cuts the ground. shortcut: no waves in it; a swell washes in once the sea has waves.
 fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
     let (_b, _face, sea) = (p.b, p.face as usize, shore(p.b));
     let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
@@ -1083,10 +1061,9 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
     into_cliff(p, kind, k, i, j, a0, f, (w0, h0, len, phase), out);
 }
 
-/// A level passage from (i, j) on heading a0 into a cliff or a hillside, its floor at radius f (a sea cave's,
-/// `sea_cave`, and a hillside cave's, `hill_cave`): `shape` its mouth's width and height, its length past the mouth
-/// and its winding's phase. Its mouth is where it first cuts into the ground; from there `SEA_LIP` metres may cut the
-/// soil band; past that it ends where less than the kind's `depth[0]` of ground stands over its roof.
+/// Level passage from (i, j) on heading a0 into a cliff or hillside, floor at radius f (`sea_cave`, `hill_cave`):
+/// `shape` gives mouth size, length and winding phase; `SEA_LIP` metres past the mouth may cut the soil band; it ends
+/// where less than `depth[0]` of ground stands over its roof.
 #[allow(clippy::too_many_arguments)]
 fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64, f: f64, shape: (f64, f64, usize, f64), out: &mut Vec<System>) {
     let (b, _face, (w0, h0, len, phase)) = (p.b, p.face as usize, shape);
@@ -1144,13 +1121,11 @@ const HILL_REACH: usize = 48;
 /// How far up the slope from a cave's foot the ground must stand over its roof, metres.
 const STEEP: i32 = 10;
 
-/// A hillside cave near (i, j) (generation 20, ADR 0237): where a valley or a slope has cut a steep face into a rock
-/// that water dissolves (limestone, marble: karst) or that is jointed (basalt flows, sandstone, granite...), water and
-/// frost working along its joints hollow a cave into the face's foot, and the slope's retreat opens it. From the start
-/// down the slope a metre a step, up to `HILL_REACH`, to the foot of a steep face: there the ground 2 to 10 m up the
-/// slope stands a block over the cave's roof, and 2 m on down it lies less than `MOUTH_DROP` under the foot (one
-/// walks up to the mouth, not up a cliff). From there a level passage runs into the face (`into_cliff`), its floor
-/// half a metre under the foot's ground. None on the shore (the sea caves'), at water or a seam.
+/// Hillside cave near (i, j) (generation 20, ADR 0237): where a slope has cut a steep face into rock water dissolves
+/// (limestone, marble: karst) or that is jointed (basalt, sandstone, granite), water and frost hollow a cave into the
+/// face's foot. From the start down the slope a metre a step, up to `HILL_REACH`, to the foot: the ground 2 to 10 m up
+/// stands a block over the roof, and 2 m on down lies less than `MOUTH_DROP` under the foot. A level passage runs into
+/// the face (`into_cliff`), floor half a metre under the foot's ground. None on the shore, at water or a seam.
 fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, out: &mut Vec<System>) {
     let (_b, _face, sea) = (p.b, p.face as usize, shore(p.b));
     let (w0, h0) = (lerp(rng, kind.width), lerp(rng, kind.height));
@@ -1194,13 +1169,12 @@ const JOINT_RUN: usize = 60;
 /// At most this many side passages leave a joint cave's chambers.
 const SIDES: usize = 2;
 
-/// A joint cave near (i, j) (ADR 0460, the developer 2026-12-12: "still cannot find caves"): hard rock cracks along its
-/// joints, water widens them and the roof falls in until the hollow reaches the surface. Its mouth is in open ground,
-/// so it needs no steep face: a ramp from there (up the slope, where there is one, so the ground soon stands over it)
-/// down to `depth[0]` of cover, then a passage that winds, falls toward a depth of its own and swells into chambers,
-/// with a side passage off some of them. Dry: its floor stays `OVER_TABLE` over the ground water (`Body::table_at`),
-/// level or rising with it, so it starts where the table lies deep. A passage ends where the host or its province, or
-/// its cover, ends, at water, a seam, another joint cave or its own; shorter than `JOINT_RUN` it is not made.
+/// Joint cave near (i, j) (ADR 0460, developer 2026-12-12: "still cannot find caves"): hard rock cracks along joints,
+/// water widens them, and the roof falls in until the hollow reaches the surface. Mouth in open ground, so no steep
+/// face needed: a ramp up the slope down to `depth[0]` of cover, then a winding passage falling toward its own depth
+/// and swelling into chambers, some with side passages. Dry: floor stays `OVER_TABLE` over the water table
+/// (`Body::table_at`), level or rising with it; starts where the table lies deep. Ends where host, province or cover
+/// ends, at water, a seam, another joint cave or its own; shorter than `JOINT_RUN` it is not made.
 fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, out: &mut Vec<System>) {
     use std::f64::consts::TAU;
     let (b, pf, _face, sea) = (p.b, p.face, p.face as usize, shore(p.b));
@@ -1271,9 +1245,8 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
     out.push(System { kind: k, face: pf, mouths: vec![(axis[0], 0..m)], axis, openings: Vec::new(), balls, halls: Vec::new() });
 }
 
-/// The systems without the joint caves that come within `WALL` of another kind's cave: a passage that broke into a tall
-/// fissure or a hall would end in a drop one cannot climb out of. (Each kind is walked on its own, so this is asked of
-/// the whole list, in its order.)
+/// Systems without joint caves that come within `WALL` of another kind's cave (a passage breaking into a tall fissure
+/// or hall would end in an unclimbable drop); asked of the whole list in order.
 fn apart(mut all: Vec<System>, kinds: &[Kind]) -> Vec<System> {
     let cell = |c: &Cave| (c.face, (c.at.x / 32.0).floor() as i32, (c.at.y / 32.0).floor() as i32);
     let joint = |s: &System| kinds[s.kind as usize].shape == Shape::Joint;
@@ -1292,13 +1265,12 @@ fn apart(mut all: Vec<System>, kinds: &[Kind]) -> Vec<System> {
     all
 }
 
-/// A dry karst system near (i, j) (generation 3, 0161-karst-caves): a main passage from there down the slope of
-/// the water table (toward the valley or the coast it drains to) at or just over the table, near-level, with
-/// branches up the slope (tributaries) and a hall where one leaves it; a passage ends where its limestone, its
-/// depth window under the ground or the dry ground ends, where its floor would fall under the table, near water, a
-/// seam, and where it would come within `WALL` of another passage (a branch is let near its parent
-/// for its first `FORK` metres). Its sinkholes, where the limestone reaches up to the soil: a bowl in the ground
-/// and a shaft down to the passage. A system with no sinkhole is not made (nothing would lead into it).
+/// Dry karst system near (i, j) (generation 3, 0161-karst-caves): a main passage down the water table's slope (toward
+/// the valley or coast it drains to), at or just over the table, near-level, with tributary branches up the slope and a
+/// hall where one leaves. Ends where its limestone, depth window or dry ground ends, where its floor would fall under
+/// the table, near water, a seam, or within `WALL` of another passage (a branch may come near its parent for `FORK`
+/// metres). Sinkholes where limestone reaches the soil: a bowl and a shaft down to the passage. No sinkhole, no system
+/// (nothing would lead in).
 fn karst(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, out: &mut Vec<System>) {
     let first = p.next;
     let mut sys = System { kind: k, face: p.face, axis: Vec::new(), openings: Vec::new(), balls: Vec::new(), halls: Vec::new(), mouths: Vec::new() };
@@ -1482,10 +1454,9 @@ fn sinkhole(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, c: &Cave, id: usiz
     Some([bowl, shaft])
 }
 
-/// A hall at passage point q (where a branch leaves passage `id`): a flat-floored room `hall` wide and
-/// `hall_height` high, made smaller (2 m narrower and 1 m lower a try, down to the least) where it does not fit
-/// the limestone, keeps no wall from other passages, or would stand more than `STEP` layers over or under the
-/// floor of the passage through it (a player climbs one block); none if even the least does not.
+/// Hall at passage point q (where branch `id` leaves): flat-floored, `hall` wide and `hall_height` high; a try shrinks
+/// it 2 m and 1 m until the least, if it does not fit the limestone, clears other passages, or stands over `STEP`
+/// layers off the floor (a climb of one block); none if even the least fails.
 fn hall(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, axis: &[DVec3], at: usize, id: usize) -> Option<Cave> {
     let (b, face, q) = (p.b, p.face, axis[at]);
     let (mut wd, mut ht) = (lerp(rng, kind.hall), lerp(rng, kind.hall_height));
@@ -1555,11 +1526,10 @@ mod tests {
         }
     }
 
-    /// The walk of the cave systems real planets have (`systems`: karst, tubes, fissures, sea and hillside caves; the
-    /// 768 planet below has no mantle and none of them), pinned for `CACHE_VERSION` as that one's is: Terra's and Luna's (hers a start every 24 columns:
-    /// as made, this small a moon has none). (Terra's changed with map version 24, ADR 0465: the caves read the water
-    /// table; the cache is kept by the map's hash, so no new `CACHE_VERSION`. Terra's again with `CACHE_VERSION` 6: no cave keeps off the
-    /// spawn, the developer 2026-12-18.)
+    /// Cave systems of the real planets (`systems`: karst, tubes, fissures, sea and hillside caves; the 768 planet has
+    /// no mantle, so none), pinned for `CACHE_VERSION`: Terra's and Luna's (a start every 24 columns). Terra's changed
+    /// with map version 24 (ADR 0465: caves read the water table; cached by map hash, no new `CACHE_VERSION`), and
+    /// again at `CACHE_VERSION` 6: no cave keeps off the spawn (developer, 2026-12-18).
     #[test]
     fn a_planet_with_a_mantle_walks_the_caves_it_did() {
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
@@ -1685,8 +1655,7 @@ skylight = 50.0");
             let e = Kinds::parse(&good.replacen(from, to, 1)).err().unwrap_or_else(|| panic!("{from} -> {to} loads"));
             assert!(e.contains(says), "{from} -> {to}: {e}");
         }
-        // a kind's seed keeps 4 bits for it: 16 kinds at most
-        // (the fissure's row, up to the comment over the next)
+        // A kind's seed keeps 4 bits for it: 16 kinds at most.
         let fissure = &good[good.find("[[kind]]\nname = \"fissure\"").unwrap()..];
         let fissure = &fissure[..fissure.find("\n#").unwrap() + 1];
         let many = good.clone() + &fissure.repeat(17 - CAVES.kinds.len());
@@ -1696,10 +1665,8 @@ skylight = 50.0");
     }
 }
 
-/// How findable a body's caves are from its surface (ADR 0237): its land (columns over the sea, every 8th each
-/// way, a column a square metre), the mouths away from the sea (every kind's but the sea caves'), their count per
-/// km2 of land, the median distance from a mouth to the next one, and the median distance from a land point (every
-/// 128th column each way) to its nearest mouth: what a player walks to find one.
+/// How findable a body's caves are (ADR 0237): mouths away from sea per km2 of land (land every 8th column each way),
+/// median mouth-to-mouth distance, and median from every 128th land column to its nearest mouth.
 #[derive(Debug)]
 pub struct MouthStats {
     pub land_km2: f64,
@@ -1779,10 +1746,9 @@ enum Worm {
 /// a row changed there misses the cache without a bump).
 pub const CACHE_VERSION: u32 = 6;
 
-/// The caves of a baked body, read from the cache beside the maps when it is there, else walked and kept for the
-/// next load: the walk is 30 s of the 8 km planet's load (measured 2026-12-06: 250 s of walking on the pool) and the
-/// caves are the same function of the map, its generation and the data files, so a load after the first reads them.
-/// A cache, not a format: any mismatch of the map, the generation, the data or this code walks them again.
+/// Caves of a baked body, read from the cache beside the maps if present, else walked and kept (the 8 km walk: 30 s of
+/// load, measured 2026-12-06 at 250 s on the pool). A cache, not a format: any mismatch of map, generation, data or
+/// code walks again.
 pub fn make_cached(b: &Body, seed: u64) -> Vec<Cave> {
     if !b.rock_field() {
         return Vec::new();
@@ -1892,9 +1858,8 @@ fn write_cache(path: &std::path::Path, b: &Body, map_hash: u64, caves: &[Cave]) 
     }
 }
 
-/// The water table under face point (i, j), metres over the sea: the ground's height over the sea, smoothed
-/// over 40 m and subdued to six tenths of it, and at least 3 m under the ground there. A body without a sea has
-/// none: minus infinity (dry all the way down).
+/// Water table at face point (i, j), metres over sea: ground height smoothed over 40 m, six tenths of it, and at least
+/// 3 m under the ground there; no sea: minus infinity (dry all the way down).
 pub fn water_table(b: &Body, face: usize, i: f64, j: f64) -> f64 {
     if b.sea.is_none() {
         return f64::NEG_INFINITY;

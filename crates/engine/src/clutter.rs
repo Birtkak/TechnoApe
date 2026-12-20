@@ -198,11 +198,10 @@ impl Thing {
     }
 }
 
-/// The model that lies on column (face, i, j) of a body with `seed`, of biome `biome` and generated top block
-/// `ground`, in `season` (0..4): one roll over the biome's pick-ups of that ground, at their weights (what the
-/// server answers for), then nothing if that row is out of season. So a cell holds one row in every season: the
-/// server's taken mark is the cell's, and breaking autumn leaves must never hide a summer flint (the review of
-/// 2026-12-01). `trees`: the trunks near the column. Plants have a roll of their own (`plant`).
+/// Model on column (face, i, j) of a body with `seed`, `biome` and top block `ground`, in `season` (0..4): one roll
+/// over the biome's pick-ups for that ground at their weights, nothing if out of season. A cell holds one row in every
+/// season, so the taken mark is the cell's and autumn leaves never hide a summer flint (review 2026-12-01). `trees`:
+/// trunks near the column. Plants roll apart (`plant`).
 #[allow(clippy::too_many_arguments)]
 pub fn pick(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, ground: u16, season: u8, trees: &[(i32, i32)]) -> Option<Thing> {
     any_season(body, seed, face, i, j, biome, ground, trees).filter(|t| CLUTTER[t.row].seasons >> season & 1 == 1)
@@ -230,10 +229,9 @@ fn any_season(body: &Body, seed: u64, face: u8, i: i32, j: i32, biome: u8, groun
     t.filter(keep)
 }
 
-/// Plant `grows` (`plant`'s) as it is drawn and cut (ADR 0147), one rule for the mesher and the click: in fresh water
-/// (`wet`) only a wading one, and none on a column that holds a pick-up (`any`, `any_season`'s) that gives something,
-/// in season or not, taken or not. Cutting it (an air edit on the column) would hide that pick-up for good, so it
-/// could not be cut, a fake grass (the developer, 2026-12-06).
+/// Plant `grows` (`plant`'s), as drawn and cut (ADR 0147): in fresh water (`wet`) only a wading one, and none on a
+/// column holding a pick-up (`any`, `any_season`'s) that gives something (in season or not, taken or not); cutting it
+/// would hide that pick-up for good, a fake grass (developer, 2026-12-06).
 fn stands(grows: Option<Thing>, any: Option<Thing>, wet: bool) -> Option<Thing> {
     grows.filter(|g| if wet { CLUTTER[g.row].wades } else { any.is_none_or(|p| CLUTTER[p.row].gives.is_none()) })
 }
@@ -392,10 +390,9 @@ pub fn climate(body: &Body, face: u8, i: i32, j: i32) -> Option<[f32; 2]> {
     Some([((t + 5.0) / 40.0).clamp(0.0, 1.0), (rain.max(0.0) / 6.0).sqrt().clamp(0.0, 1.0)])
 }
 
-/// The climate at the corners of chunk `key`'s footprint (ADR 0091), a byte each (heat 4 | wetness 4 << 4; x0y0,
-/// x1y0, x0y1, x1y1): the shader's `chunk_climate` mixes them over the chunk, for the grass top and the plants
-/// alike, so a field and its ground take one tint and neighbouring chunks share their corners. 0x77 a corner
-/// on a body with no climate.
+/// The climate at a chunk `key` footprint's corners (ADR 0091), a byte each (heat 4 | wetness 4 << 4; x0y0, x1y0, x0y1,
+/// x1y1): the shader's `chunk_climate` mixes them over the chunk, so a field and its ground share one tint. 0x77 a
+/// corner on a body with no climate.
 pub fn chunk_climate(body: &Body, key: Key) -> u32 {
     let (b, e) = (key.base(), CS << key.level);
     let q = |v: f32| ((v * 15.0).round() as u32).min(15);
@@ -405,10 +402,9 @@ pub fn chunk_climate(body: &Body, key: Key) -> u32 {
     })
 }
 
-/// The tint a green pixel takes, a factor on its painting's colour (ADR 0091): yellow-green where it is dry and
-/// warm, deep green where it is wet; for a plant also fresh in spring, yellowing from late summer, dull in
-/// winter, by `season` (0 to 1: how much of a season the place has; 0 for the grass block, whose paintings have
-/// their seasons). `part` is the part of the year (`part`). The shader's `climate_tint` is this, line for line.
+/// Tint of a green pixel (ADR 0091): yellow-green where dry and warm, deep green where wet; plants also fresh in
+/// spring, yellowing late summer, dull in winter, by `season` (0..1; 0 for grass, whose paintings carry their seasons)
+/// at `part` of the year. The shader's `climate_tint` mirrors it line for line.
 pub fn tint(heat: f32, wet: f32, part: u8, season: f32) -> [f32; 3] {
     const SHIFT: [f32; 8] = [-0.2, -0.1, 0.0, 0.15, 0.35, 0.5, 0.4, 0.3];
     let dry = ((1.0 - wet) * (0.35 + 0.65 * heat) + SHIFT[part as usize & 7] * season).clamp(0.0, 1.0);
@@ -472,8 +468,7 @@ pub fn part(up: glam::DVec3, t: f64, year: f64) -> u8 {
     ((crate::sky::season_at(up, t, year).0 + 0.5) * 2.0).floor().rem_euclid(8.0) as u8
 }
 
-/// The year (whole years of `year`, the world's `sky::Sky::year`) at time `t`: a regrowing pick-up taken in an
-/// earlier one is back.
+/// The year (whole years of `year`, `sky::Sky::year`) at time `t`: a regrowing pick-up taken in an earlier one is back.
 pub fn year(t: f64, year: f64) -> u32 {
     (t / year).floor().max(0.0) as u32
 }
@@ -589,10 +584,9 @@ pub fn plant_turn(face: u8, i: i32, j: i32, shrub: bool) -> (glam::DVec2, f64, f
     (at, (0.85 + 0.3 * k[2]) as f64, (0.8 + 0.4 * h[0]) as f64)
 }
 
-/// The faces of `th` lying in air cell `b` as they are drawn (its alternate's in `still`), each as its corner and
-/// the ends of its two edges in the world: shader_models.wgsl `still_local`'s turn and place in the cell, the cell
-/// taken as flat between its corners (well under a millimetre off on a 1 m cell). Kept in step with `still_local`
-/// and `quads`' (alternate, turn, du, dv) by hand: the shader cannot run in a test.
+/// Faces of `th` in air cell `b` as drawn (its alternate's in `still`), each as corner and edge ends in the world, via
+/// `still_local`'s turn and place (flat between corners, under a millimetre off on a 1 m cell); kept in step with
+/// `still_local` and `quads`' (alternate, turn, du, dv) by hand, as the shader cannot run in a test.
 pub fn thing_faces(world: &World, still: &Still, b: Block, th: &Thing) -> Vec<[glam::DVec3; 3]> {
     let (Some(body), Some(alts)) = (world.bodies.get(b.body as usize), still.rows.get(th.row)) else { return Vec::new() };
     if alts.is_empty() {
@@ -687,8 +681,7 @@ pub fn aim_thing(world: &World, still: &Still, eye: glam::DVec3, dir: glam::DVec
     best.map(|(_, n, th)| (n, th))
 }
 
-/// Metres a thing's hit box is grown by on every side when aimed at: small things on the ground are hard to hit
-/// (bugs/2026-11-29, "make it a bit easier to target smaller things on the ground").
+/// Metres a thing's hit box grows each side when aimed at, so small ground things are easier to hit (bugs/2026-11-29).
 pub const AIM_SLACK: f64 = 0.06;
 
 /// The still models' faces (ADR 0068, 0081): every face of every clutter row's model and alternates once, at rest
@@ -720,8 +713,7 @@ impl Still {
 /// A face's flags in the table's word 13: a plant's plane, drawn from both sides, swayed, tinted and faded far
 /// away (ADR 0091).
 pub const PLANT: u32 = 1;
-/// And a shrub's (a plant of four planes or more): wider than tall, lopsided by its hash, seen twice as far as
-/// the grass (ADR 0091).
+/// A shrub's (four planes or more): wider than tall, lopsided by its hash, seen twice as far as grass (ADR 0091).
 pub const SHRUB: u32 = 2;
 /// The meadow ground's painting (`data/plants/meadow ground.png`, three 32 px tiles): never drawn as a face,
 /// always face 0, the grass tops take it where the plants have thinned (ADR 0091).
@@ -770,9 +762,8 @@ fn plant_cross(n: u8, w: u32, h: u32, size: f32, turn: f32) -> Vec<([glam::Vec3;
 pub const MAX_FACES: usize = 1 << 16;
 
 impl Still {
-    /// Each clutter row's model from `dir`: `<name>.toml` and `<name>.png`, and the alternates `<name>.1` to `.4`
-    /// beside it. A missing or refused file is named in the list returned, and its row (or that alternate)
-    /// draws nothing.
+    /// Each clutter row's model from `dir`: `<name>.toml` and `<name>.png`, and alternates `<name>.1` to `.4` beside
+    /// it. A missing or refused file is named in the returned list, and its row (or alternate) draws nothing.
     pub fn load(dir: &std::path::Path, plants: &std::path::Path, palette: &Palette) -> (Still, Vec<String>) {
         let mut s = Still::default();
         let mut bad = Vec::new();
@@ -907,11 +898,9 @@ pub fn quad(x: u32, y: u32, z: u32, du: u32, dv: u32, face: u32, turn: u32) -> [
     [x | y << 6 | z << 12 | du << 18 | dv << 22 | 7 << 28, face | turn << 16]
 }
 
-/// The still quads of the clutter on level-0 chunk `key` (its padded `cells`, the `edits` it was generated with):
-/// on each column whose generated top lies in it, untouched by an edit, what `pick` puts there, unless it was
-/// `taken` (cell, year) and has not come back by the year of the sky's time `t`. Each column takes its own season
-/// at `t` (its hemisphere's), as `pickup_at` does. The low plants' (`Still::low`) come last: past their reach the
-/// client leaves them off the end.
+/// Still quads of the clutter on level-0 chunk `key` (its padded `cells`, the `edits` it was made with): each column
+/// with a top in it, untouched by an edit, gets what `pick` puts there unless `taken` (cell, year) and not back by the
+/// sky's year at `t` (its hemisphere's season, as `pickup_at`). Low plants (`Still::low`) come last.
 #[allow(clippy::too_many_arguments)]
 pub fn quads(body: &Body, key: Key, cells: &[u16; P * P * P], edits: &[(u32, u16)], still: &Still, t: f64, vegetation: f32, taken: &[(IVec3, u32)]) -> Vec<[u32; 2]> {
     // the flat world lays no clutter (`bake::flat`)
@@ -1065,9 +1054,8 @@ mod tests {
         }
     }
 
-    /// A thing on the ground is aimed at by its own faces (ADR 0144): a ray at it hits it before the
-    /// ground behind; one through its cell beside it falls to the ground block; past the reach, or taken, it is
-    /// not aimed at.
+    /// A thing on the ground is aimed at by its own faces (ADR 0144): a ray hits it before the ground behind; one
+    /// through its cell beside it falls to the ground block; past reach, or taken, it is not aimed at.
     #[test]
     fn a_thing_is_aimed_at_by_its_own_faces() {
         use glam::DVec3;
@@ -1310,10 +1298,8 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         assert!(tried >= 2, "{tried} overhanging plants looked at");
     }
 
-    /// Bug report 2026-11-19_03-41-59 ("when hovering a non full block like these reeds the selection box should
-    /// follow it instead of taking the entire block around it"): a plant's box (its outline and its hit box) stands
-    /// where its planes are drawn, set off the cell's middle and sized by its column's hash as
-    /// shader_models.wgsl `still_local` does, as high as they reach, and narrower than its cell.
+    /// Bug 2026-11-19_03-41-59 (reeds' selection box took the whole block): a plant's outline and hit box stand where
+    /// its planes are drawn, off the middle, sized by its column's hash as `still_local` does, narrower than its cell.
     #[test]
     fn a_plants_box_stands_where_its_planes_are_drawn() {
         use glam::{DVec2, DVec3};

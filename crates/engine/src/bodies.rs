@@ -14,10 +14,9 @@ pub enum Generator {
     Hills,
 }
 
-/// The bake that makes a body's map: the stages it runs, in order (0165-bake-stages; `bake::check`), and its
-/// body's sun at its highest (`luna::sun_high` of the row: what an airless body's `ice` reads).
-/// Terra's (ADR 0043) and Luna's (ADR 0070) lists keep their maps' files, versions and old layouts. A planet's
-/// crust (a list starting with `crust` on a body that circles the sun) is the third field's (`bake::mars`, step 5a).
+/// The bake making a body's map: its stages in order (0165-bake-stages; `bake::check`) and its sun at its highest
+/// (`luna::sun_high`, read by an airless `ice`). Terra's (ADR 0043) and Luna's (ADR 0070) keep their files and layouts;
+/// a planet's crust (a list starting `crust` on a body circling the sun) is `bake::mars`, step 5a.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Bake(pub Vec<Stage>, pub f64, pub Option<Planet>);
 
@@ -106,12 +105,11 @@ impl Bake {
     }
 }
 
-/// The maps of a new world's bodies (`get_at` of each of `todo`, seed and columns, generation `gen`) side by side: they
-/// share nothing, and the home's erosion keeps a few of the threads busy while the others bake on the rest (the 8 km
-/// world's Luna, Mars and Callisto took 25 s after Terra's 161 s one by one). The first runs on this thread, so the
-/// bar `bake::reporting` draws follows it.
-/// The rest share a pool of their own, a third of the threads: on the home's pool its erosion's short passes waited for
-/// the others' long pieces (the 8 km world's fine steps 10.8 s, 7.4 so; 2026-12-16).
+/// The maps of a new world's bodies (`get_at` of each of `todo`, generation `gen`) baked side by side: the home's
+/// erosion keeps some threads busy while others bake on the rest (8 km: Luna, Mars and Callisto took 25 s, against
+/// Terra's 161 s one by one); the first runs on this thread, so the bar `bake::reporting` draws follows it. The rest
+/// share a pool of a third of the threads, since on the home's pool erosion's short passes waited on others' long
+/// pieces (fine steps 10.8 s, 7.4 so; 2026-12-16).
 pub fn get_all(todo: Vec<(Bake, i32, i32)>, gen: u8) -> Vec<std::sync::Arc<crate::bake::Map>> {
     let pool = rayon::ThreadPoolBuilder::new().num_threads((rayon::current_num_threads() / 3).max(3)).build().unwrap();
     let pool = &pool;
@@ -246,8 +244,7 @@ pub struct Makeup {
     pub heat: f64,
     /// The crust's rock, the mantle's and the core's metal, kg/m3, lightest on top.
     pub density: [f64; 3],
-    /// The pull the weight of its rock is reckoned with, m/s^2, where it is not its own (Luna: Terra's, today's
-    /// pressure until her deep is generated as hers).
+    /// Pull its rock's weight is reckoned with, m/s^2, where not its own (Luna: Terra's until her deep is hers).
     pub weight_g: Option<f64>,
 }
 
@@ -384,9 +381,8 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         if let Some(p) = parent.filter(|&p| rows[p].parent.is_some() && r.stages.is_some()) {
             return Err(format!("body '{}': a baked moon of a moon ('{}') is not built yet", r.name, rows[p].name));
         }
-        // its ground clear of its parent's (radii in the home's: a size is the home's radius over the body's), with
-        // room for both grounds' relief: `AMP` over the home's radius, the same share of each body's (a bake
-        // stretches its relief with its size)
+        // Its ground clear of its parent's (radii in the home's), with room for both reliefs: `AMP` over the home's
+        // radius, the same share of each body's.
         if let (Some(p), Some((o, _)), Some(k)) = (parent, orbit, r.size) {
             let share = crate::world::AMP / (rows[0].n as f64 * crate::world::BLOCK / (2.0 * std::f64::consts::PI / 3.0).sqrt());
             let (rp, rm) = (1.0 / rows[p].size.unwrap_or(1.0), 1.0 / k);
@@ -501,10 +497,9 @@ pub fn sizes(rows: &[Row], planet_n: i32, moon_n: i32) -> Vec<i32> {
     (0..rows.len()).map(|i| if i == 0 { planet_n } else if Some(i) == m { moon_n } else { rows[i].size.map_or(planet_n, |k| size_columns(planet_n, k)) }).collect()
 }
 
-/// A makeup the interior can be derived from: a rocky or gas body, a core inside it, heat 0..1, densities
-/// 500..30000 kg/m3 growing going down, a positive pull. On a gas body (step 6a) `iron` is the conducting fluid's
-/// top over the radius, `heat` leaves its solid core 1 - heat of that, and `density` is the gas's, the gas's and
-/// the fluid's (the core reckoned at the fluid's): its mass follows from them as a rocky body's does.
+/// Makeup the interior derives from: rocky or gas body, a core inside, heat 0..1, densities 500..30000 kg/m3 growing
+/// down, positive pull. On a gas body (step 6a) `iron` is the conducting fluid's top over the radius and `heat` leaves
+/// its core 1 - heat of that; `density` is the gas's (the core reckoned at the fluid's); mass follows as for rocky.
 fn check(m: &Makeup) -> Result<(), String> {
     if !(m.iron > 0.0 && m.iron < 1.0) {
         return Err(format!("iron {} is the core's radius over the body's, over 0 and under 1", m.iron));
@@ -537,16 +532,14 @@ fn size_columns(first_n: i32, size: f64) -> i32 {
     (m << shift) * cs
 }
 
-/// Body `i`'s columns per face edge in a world whose first body has `first_n`: the client, the server and a
-/// new world's page all ask this, so a moon is always its row's `size` times smaller (ADR 0041). A save
-/// keeps the columns it was made with.
+/// Body `i`'s columns per face edge in a world whose first body has `first_n`: client, server and new-world page all
+/// ask this, so a moon is always its row's `size` times smaller (ADR 0041); a save keeps its own columns.
 pub fn columns(i: usize, first_n: i32) -> i32 {
     BODIES[i].size.map_or(first_n, |k| size_columns(first_n, k))
 }
 
-/// The columns a face edge of a new world's Terra (ADR 0265): the 8 km planet, the menu's first size and `run=play`'s
-/// and the dedicated server's without `planet=`. The rows' own Terra (`BODIES[0].n`, the 4 km planet) stays the
-/// measured runs' and the tests' size, and the one the other bodies' sizes are stated against.
+/// Columns per face edge of a new world's Terra (ADR 0265): the 8 km planet (menu's first size, `run=play`, the server
+/// without `planet=`); the rows' own Terra (`BODIES[0].n`, the 4 km planet) stays the measured runs' and tests' size.
 pub const NEW_TERRA: i32 = 12288;
 
 /// The home's first moon's columns (`columns`): what moon= means when it is not given.
@@ -581,10 +574,9 @@ mod tests {
         }
     }
 
-    /// The chunk tree's roots tile a face edge in (n / 32) >> trailing zeros: an odd count of chunks is that many roots
-    /// an edge at level 0 (the 16 km Terra's Mars, 415 chunks: 218 million roots, 164 ms a frame filtering them and
-    /// 3.5 GB of keys). Every body on every planet offered or measured is a few roots an edge; the smaller ones keep
-    /// the columns they had.
+    /// Chunk-tree roots tile a face edge in (n / 32) >> trailing zeros: an odd count of chunks is that many roots an
+    /// edge at level 0 (16 km Terra's Mars, 415 chunks: 218 million roots, 164 ms a frame and 3.5 GB of keys). Smaller
+    /// bodies keep the columns they had.
     #[test]
     fn every_body_tiles_into_few_roots() {
         let cs = crate::world::CS;
@@ -803,9 +795,8 @@ mix = { xe = 1.0 }
         assert!((b.1 - crate::sky::INCLINATION - disc / 5.0).abs() < 1e-9, "{} against {}", b.1, crate::sky::INCLINATION + disc / 5.0);
     }
 
-    /// A moon of a parent that is not the home (step 6c): accepted with Luna's family of stages; refused, saying so,
-    /// when its parent is a later row or itself, when it would lie inside its parent, or when an icy crust lists
-    /// volcanism.
+    /// A moon of a non-home parent (step 6c): accepted with Luna's stage family; refused, saying why, if its parent is
+    /// a later row or itself, lies inside its parent, or an icy crust lists volcanism.
     #[test]
     fn a_moon_of_another_parent_is_accepted_and_bad_ones_refused() {
         let rocky = "generator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\n";

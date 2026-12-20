@@ -155,8 +155,7 @@ impl Server {
         let casing = BLOCKS.id("well casing");
         while drawn >= CELL_UNITS {
             let Some(c) = self.oil.field.get_mut(&k).and_then(|f| f.pop()) else { break };
-            // (a cell dug or built over since is no longer the field's: it gave nothing, and the rest are counted again, so the rate is
-            // the real cells')
+            // (a cell dug or built over since is no longer the field's; the rest count again, so the rate is real).
             if self.world.block(c) != oil() {
                 let world = &self.world;
                 self.oil.field.get_mut(&k).unwrap().retain(|c| world.block(*c) == oil());

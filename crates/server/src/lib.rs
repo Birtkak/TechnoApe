@@ -70,13 +70,11 @@ pub use replay::*;
 /// Hash checkpoints in a recording: one a second.
 const CHECK_EVERY: u64 = 20;
 
-/// One record of the flight recorder. Join, Msg and Leave carry the tick that took them in; Check the number
-/// of ticks done when the hash was taken.
+/// Flight-recorder record: Join, Msg and Leave carry their tick; Check, the ticks done when its hash was taken.
 #[derive(Serialize, Deserialize, Debug)]
 pub enum Ev {
-    /// The start of a recording made before the bodies were a list (save version 21 and older): Terra's and
-    /// Luna's columns and Terra's baked map's hash (ADR 0043), None for the noise land; Luna is this build's
-    /// bake whenever Terra is baked.
+    /// Start of a recording made before bodies were a list (save version 21 or older): Terra's and Luna's columns,
+    /// Terra's baked map hash (ADR 0043), None for the noise land; Luna is baked whenever Terra is.
     Start21 { planet_n: i32, moon_n: i32, seed: i32, dt: f64, map: Option<u64> },
     /// Right after `Start21` when the server began from a save: the save itself, so a replay starts there too.
     Loaded21(save::Save21),
@@ -86,43 +84,35 @@ pub enum Ev {
     Check { tick: u64, hash: u64 },
     /// Right after `Loaded`: the herds kept beside the save (ADR 0083, `Herds::to_bytes`).
     Herds(Vec<u8>),
-    /// Right after `Start` of a world from the seed whose planet goes down through the mantle (ADR 0152); a
-    /// recording without it (or from before it) is on the old floor. One from a save: the save says it. Written
-    /// before the generation number; a recording of generation 1 still says this.
+    /// Right after `Start` of a seed world whose planet goes down through the mantle (ADR 0152); without it a recording
+    /// is on the old floor. Generation 1 recordings still say this.
     Mantle,
-    /// Right after `Start` of a world from the seed of generation 2 or later (`Body::gen`): the generation it
-    /// was made by, so a replay makes the same ground.
+    /// Right after `Start` of a generation 2+ seed world: its `Body::gen`, so replays make the same ground.
     Gen(u8),
     /// The start (0163-n-bodies): every body's columns and baked map's hash in row order, as a save has them.
     Start { bodies: Vec<(i32, Option<u64>)>, seed: i32, dt: f64 },
     /// Right after `Start` when the server began from a save: the save itself, so a replay starts there too.
     Loaded(Save),
-    /// At the first tick of a server whose far bodies come in on approach (step 6b): a recording without it had
-    /// them all from the start, and its replay loads them so.
+    /// First tick, for a server whose far bodies come in on approach (step 6b); else replays load them at once.
     Lazy,
     /// Body `body`'s ground went in at the start of tick `tick` (step 6b): its replay puts it in there too.
     Body { tick: u64, body: u16 },
-    /// Right after `Loaded` when the save has tails (heats, booked, kinds, chambers; serde skips them): the whole
-    /// save as `Save::to_bytes` writes it, which the replay starts from instead.
+    /// After `Loaded`, with tails: the whole save as `Save::to_bytes` writes it; the replay starts from that.
     Tails(Vec<u8>),
-    /// Lane C's roles, at the first tick of a server that gives no one admin by default and on every change on its
-    /// console: whether everyone is admin and the operators, from tick `tick` on, so a replay judges commands the same.
+    /// Roles from tick `tick` (no default admin; each console change): who is admin, and the operators.
     Roles { tick: u64, all: bool, ops: Vec<String> },
-    /// At the first tick of a server whose air job lands when it is back, never waited for (`weather::Land::Ready`):
-    /// its replay lands each where `Air` says. A recording without it waited for each at its due tick.
+    /// First tick (`weather::Land::Ready`): replays land air jobs where `Air` says, not at their due tick.
     AirReady,
     /// The air job handed over before landed at tick `tick` (`Weather::landed`).
     Air { tick: u64 },
     /// Right after `Loaded` and its `Herds`: the bodies' whole air kept beside the save (ADR 0333, `<save>.atmos`).
     Atmos(Vec<u8>),
-    /// At the first tick: the water's cap and simulation distance (ADR 0468, `Server::water_cap`, `sim_reach`); a
-    /// recording without it stepped all the water.
+    /// First tick: water's cap and sim distance (ADR 0468, `Server::water_cap`, `sim_reach`); else all steps.
     Sim { cap: u64, reach: f64 },
 }
 
-/// A new world's generation from the arguments: `flat=1` the flat world (`world::FLAT`), else `gen=` when given (-1:
-/// not), else the newest, or 0 with `mantle=0` (the 192 m floor of the worlds before ADR 0152). One no longer played
-/// (before `world::OLDEST`, ADR 0470; `mantle=0` too) or newer than this build's stops with words.
+/// Generation from args: `flat=1` (`world::FLAT`), else `gen=` (-1: not), else the newest, or 0 with `mantle=0` (192 m
+/// floor, ADR 0152). Before `world::OLDEST` (ADR 0470) or newer than this build: stops with words.
 pub fn gen_arg(mantle: i32, gen: i32, flat: i32) -> u8 {
     if flat != 0 {
         return engine::world::FLAT;
@@ -137,25 +127,20 @@ pub fn gen_arg(mantle: i32, gen: i32, flat: i32) -> u8 {
 
 pub type ServerLink = Link<ToClient, ToServer>;
 
-/// `Steps` a player may have waiting (ten seconds: a tick held up by a slow worker's job takes them all when it
-/// catches up, `pace`, where a full queue dropped them and each was a correction), and steps it may take in one tick
-/// after a late batch.
+/// `Steps` a player may have waiting (ten seconds; a tick held by a slow job takes them all on catch-up, `pace`), and
+/// steps it may take in one tick after a late batch.
 const QUEUE_MAX: usize = 600;
 const CREDIT_MAX: i32 = 12;
-/// Steps waiting past which a player's queue is worked off a step a tick faster than real time (a second's). A client
-/// that sends faster than real time gains that third only while it plays a second behind.
+/// Waiting steps past which a queue is worked off a step a tick faster than real time (a second's).
 const QUEUE_LATE: usize = 60;
-/// How far below 0 the credit goes when an edit takes the steps before it ahead of the credit: a second's steps,
-/// whatever QUEUE_MAX holds, so one dig in a long queue is no burst of hundreds of steps in a tick.
+/// How far below 0 the credit goes when an edit takes steps ahead of it: a second's, whatever QUEUE_MAX holds.
 const EDIT_FLOOR: i32 = 60;
 
-/// Water steps (1/60 s each, at one node) a tick may spend: about 7 ms. Past it the water slows down instead of
-/// the server falling behind (ADR 0020).
+/// Water steps (1/60 s each) a tick may spend, about 7 ms; past it water slows, not the server (ADR 0020).
 const WATER_BUDGET: usize = 60_000;
-/// Water tiles go to a client within this distance (m), nearest first, about this many bytes a tick.
-/// Past it a coarse copy goes out (`send_far`, ADR 0250). 256 m, not 128: an eruption's lava watched from over the cone lay out of reach
-/// (F9 2026-11-26_14-53-31); nearest first, so a burst of far tiles waits behind the near ones. Its cost is a row of
-/// docs/perf-debt.md (4 times the tiles a client is sent, keeps and the tide meshes again).
+/// Water tiles to a client within this distance (m), nearest first; past it a coarse copy goes out (`send_far`, ADR
+/// 0250). 256 m, not 128 (F9 2026-11-26_14-53-31: lava watched from over the cone); cost in docs/perf-debt.md (4 times
+/// the tiles sent).
 const WATER_RANGE: f64 = 256.0;
 /// The awake water nodes a step may step (ADR 0468, `Server::water_cap`): WATER_BUDGET's, so a tick's water stays near
 /// its 7 ms however big the flood; the rest wait, the farthest from the players first.
@@ -165,8 +150,7 @@ pub const SIM_REACH: f64 = WATER_RANGE;
 const WATER_BYTES: usize = 16 * 1024;
 /// How often (ticks: 5 s) stored water past WATER_RANGE goes to a client as a coarse copy (`ToClient::FarWater`).
 const FAR_TICKS: u64 = 100;
-/// A whole tile a client holds is taken back, its coarse copy sent instead, past this many WATER_RANGEs: a player on
-/// the edge does not swap one back and forth.
+/// A held tile goes back to its coarse copy past this many WATER_RANGEs (no swapping at an edge).
 const FAR_EVICT: f64 = 1.25;
 /// At most this many bytes of coarse copies a client a round; the rest waits for the next.
 const FAR_BYTES: usize = 64 * 1024;
@@ -175,20 +159,16 @@ const FAR_BYTES: usize = 64 * 1024;
 const WAVE_TICKS: u64 = 20;
 const WAVE_RANGE: f64 = 2048.0;
 const WAVE_BYTES: usize = 64 * 1024;
-/// The wind sea's rest state, laid when it starts (a new world, a loaded save): WAVE_SPIN steps of WAVE_SPIN_S of the
-/// wind there is, 12 h (three growth times of a 10 m/s wind on Terra). Short steps: an hour's step moves the sea at
-/// most 8 cells (`waves::SUBSTEPS`), too little lost on the shores, and it stood at twice the sea it settled to.
+/// Wind sea's rest state, laid at start: WAVE_SPIN steps of WAVE_SPIN_S of wind (12 h, three growth times of a 10 m/s
+/// wind on Terra); short steps: an hour moves the sea at most 8 cells (`waves::SUBSTEPS`).
 const WAVE_SPIN: usize = 144;
 const WAVE_SPIN_S: f64 = 300.0;
-/// The rest state is laid on a worker (2.5 s for the 4 km planet's 30,000 sea cells) and taken back this many ticks
-/// after it was handed over, plus one a WAVE_SPIN_CELLS sea cells (10 s for the 4 km planet, 25 s for the 8 km one),
-/// or at the first wave step after that it is done: the tick never waits for it. The same tick on every run while the
-/// PC keeps up; the sea is only shown, so a later one on a busy PC changes nothing else.
+/// Rest state laid on a worker (2.5 s for the 4 km planet's 30,000 sea cells; 10 s and 25 s for 4 and 8 km), taken back
+/// after this many ticks plus one per WAVE_SPIN_CELLS cells, or at the first wave step after; never waited for.
 const WAVE_SPIN_LAG: u64 = 100;
 const WAVE_SPIN_CELLS: u64 = 300;
-/// One body's wind sea (ADR 0255): its field (None while its rest state is laid), the air column over each cell, the
-/// body's gases (the air's density), the world time it was stepped to (NaN: not yet; the first step lays its rest state
-/// on a worker) and that job, with the tick it was handed over and its cells (`step_waves`).
+/// One body's wind sea (ADR 0255): its field (None while its rest state is laid), air column per cell, gases (air
+/// density), world time stepped to (NaN: not yet), and that job with its tick and cells (`step_waves`).
 pub struct Sea {
     pub body: usize,
     pub waves: Option<engine::waves::Waves>,
@@ -267,8 +247,7 @@ fn saved(c: &Client) -> Saved {
     Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
-/// `saved` in `world`: a spectator (not saved itself, ADR 0202) is kept where leaving the mode would
-/// put it (`landing`).
+/// `saved` in `world`: a spectator (not saved, ADR 0202) is kept where leaving the mode puts it (`landing`).
 fn saved_in(c: &Client, world: &World) -> Saved {
     let mut s = saved(c);
     if c.spectator {
@@ -277,9 +256,8 @@ fn saved_in(c: &Client, world: &World) -> Saved {
     s
 }
 
-/// Where a spectator leaving the mode stands (by command, by a save, by a takeover; ADR 0202): on
-/// the open ground of its column (`phys::open_ground`: not in a cave, not in the air, not in lava); over a gas body,
-/// in space or over lava, on the open ground where it went in, else just there.
+/// Where a spectator stands on leaving the mode (ADR 0202): its column's open ground (`phys::open_ground`: not in a
+/// cave, air or lava); over gas, in space or lava: where it went in, else there.
 fn landing(c: &Client, world: &World) -> DVec3 {
     phys::open_ground(world, c.phys.pos).or_else(|| phys::open_ground(world, c.entered)).unwrap_or(c.entered)
 }
@@ -297,8 +275,7 @@ fn unkey(k: PileKey) -> Block {
     Block { body: k.0, face: k.1, pos: glam::IVec3::new(k.2, k.3, k.4) }
 }
 
-/// Things lying in an air cell (ADR 0074): `items::PILE_SLOTS` slots, and the player who threw them with the
-/// tick before which it does not pick them up again (so a throw is not taken straight back).
+/// Air-cell pile (ADR 0074): `items::PILE_SLOTS` slots, its thrower and the tick before which it can't retake them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Pile {
     pub slots: Vec<Slot>,
@@ -311,15 +288,13 @@ const PICK: f64 = 1.5;
 const ROCK_HIT: u8 = 4;
 /// A pile can be opened from this far (m).
 const PILE_REACH: f64 = items::PILE_REACH;
-/// A throw lands this far ahead (m), and its thrower cannot take it back for this many ticks (2 s).
-/// A throw's speed from the hand, m/s, ahead and up: added to the thrower's own (ADR 0341).
+/// Throw distance (m), retake wait (ticks, 2 s); hand speed (m/s) added to the thrower's (ADR 0341).
 const THROW_SPEED: f64 = 5.0;
 const THROW_UP: f64 = 2.0;
 /// Stacks let go at once are spread this far apart, m (in rows of three, three rows a layer).
 const SPREAD: f64 = 0.3;
 const THROW_WAIT: u64 = 40;
-/// What comes to lie in the world (dug, broken, blown up, cut, spilt, thrown) is seen this many ticks, a second, before
-/// anyone picks it up (the developer, 2026-12-12); its thrower waits THROW_WAIT.
+/// World drops wait this many ticks (a second; 2026-12-12) before anyone takes them; thrower: THROW_WAIT.
 const DROP_WAIT: u64 = 20;
 
 /// Whether a stack's `wait` still keeps it from player `id`: (0, until) keeps it from everyone, (thrower, until) from the
@@ -342,9 +317,8 @@ struct Client {
     credit: i32,
     /// Creative counts nothing; survival digs into piles and places from its slots (ADR 0014, 0074).
     creative: bool,
-    /// Spectator mode (ADR 0202, `/playmode spectator`): it flies through everything (`phys::ghost`), takes no harm,
-    /// acts on nothing, and no other client is sent it. Not saved: a save keeps where leaving it would put the
-    /// player (`saved_in`), so a world where nobody is one saves and hashes as before.
+    /// Spectator mode (ADR 0202, `/playmode spectator`): flies through all (`phys::ghost`), takes no harm, acts on
+    /// nothing, not sent to other clients. Not saved: saves keep where leaving would put the player (`saved_in`).
     spectator: bool,
     /// The tick this client last marked a finding mined out (ADR 0478: once a second at most).
     marked: Option<u64>,
@@ -367,15 +341,12 @@ struct Client {
     laid: Vec<u32>,
     /// A survival break of a rigid body's block begun (`Server::body_edit`): the body, its cell, the clock then.
     body_dig: Option<(u32, glam::IVec3, f64)>,
-    /// The workbench it opened (`ToServer::Use`, ADR 0140): its grid's 3 x 3 counts while that is
-    /// within `items::BENCH_REACH` (`Server::at_bench`).
+    /// Workbench opened (`ToServer::Use`, ADR 0140): its 3 x 3 counts within `items::BENCH_REACH` (`Server::at_bench`).
     bench: Option<Block>,
-    /// The furnace whose window it opened (`ToServer::Use`, ADR 0141), while within `BENCH_REACH`, and
-    /// the furnace as it was last sent (`ToClient::Furnace`).
+    /// Furnace it opened (`ToServer::Use`, ADR 0141) within `BENCH_REACH`, and as last sent (`ToClient::Furnace`).
     furnace: Option<Block>,
     sent_furnace: Option<engine::furnace::Furnace>,
-    /// The chest whose window it opened (lane C), while within `BENCH_REACH`, and its slots as last sent
-    /// (`ToClient::Chest`).
+    /// Chest whose window it opened, within `BENCH_REACH`, and its slots as last sent (`ToClient::Chest`).
     chest: Option<Block>,
     sent_chest: Option<Vec<Slot>>,
     /// The BlockCutter whose window it opened (ADR 0420), while within `BENCH_REACH` (`Server::at_cutter`).
@@ -384,8 +355,7 @@ struct Client {
     heard: u64,
     /// The maps sent to it (`ToServer::Map`), by hash: each goes once a connection.
     maps: Vec<u64>,
-    /// The fluid creative's bucket pours and scoops (`/fluid`, a kind of `data/fluids.toml`); survival's holds water.
-    /// Not saved: a join starts with water.
+    /// Creative's bucket pours and scoops (`/fluid`, a kind of `data/fluids.toml`); survival's holds water.
     fluid: u8,
     /// The water in its bucket, in units (`liquid::U` is a full bucket).
     water: u32,
@@ -416,9 +386,8 @@ struct Client {
     rays: engine::world::Rays,
     /// Units of the ice it carries gone to vapour in the sun of a body without air, short of a block (not saved).
     sublimed: f64,
-    /// Radiation (`radiation`; not saved, as the breath): its dose, the shares of the sky's cosmic rays and storm
-    /// that reach its eye through the blocks over it (`shade`) and through the body's air and field (`sky`), worked
-    /// out once a second; the rate, mSv/s, every tick; what its client was last told (dose and rate in tenths).
+    /// Radiation (`radiation`; not saved): dose; shares of cosmic rays and storm reaching the eye through blocks
+    /// (`shade`) and air and field (`sky`), worked out each second; rate, mSv/s, every tick; last told (tenths).
     dose: engine::radiation::Dose,
     shade: [f64; 2],
     sky: [f64; 2],
@@ -556,9 +525,8 @@ pub struct Server {
     /// `build_far` makes them a few a tick from the front; a tile is in it once.
     far_queue: VecDeque<Col>,
     far_queued: FxMap<Col, ()>,
-    /// The same tiles by the cell of WATER_RANGE their centre is in: a client looks only at the 27 cells
-    /// around its own, not at every tile that ever changed. shortcut: both only grow (a few dozen bytes a
-    /// tile); forget tiles back at their generated water when a long-running server's memory shows them.
+    /// The same tiles by the WATER_RANGE cell their centre is in: a client looks only at the 27 cells around its own.
+    /// shortcut: both only grow (a few dozen bytes a tile); forget tiles back to generated water if memory shows it.
     near: FxMap<glam::IVec3, Vec<Col>>,
     /// When set, `run` adds every tick's length in ms (ADR 0025, S: the benchmark line's tick numbers).
     pub tick_ms: Option<std::sync::Arc<std::sync::Mutex<Vec<f32>>>>,
@@ -568,8 +536,7 @@ pub struct Server {
     pub slow: VecDeque<(u64, Lap)>,
     /// TICK_LAPS=1: every tick's parts summed (`Laps`), printed when the server is dropped.
     pub laps: Option<Laps>,
-    /// The baked maps as `ToClient::Map` pieces by hash, each made on its first request (18 MB for the 4 km
-    /// planet, 21 for its Luna).
+    /// Baked maps as `ToClient::Map` pieces by hash, made on first request (18 MB for the 4 km planet, 21 for Luna).
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
@@ -578,8 +545,7 @@ pub struct Server {
     pub air_ready: bool,
     /// An autosave due and not yet taken (put off while the air's job is out, `air_ready`).
     save_owed: bool,
-    /// The wind sea of every body with seas or lakes under an air grid (ADR 0255; `water::seas`). shortcut: not saved
-    /// (a loaded world lays its rest state again from the wind it has).
+    /// Wind sea of each body with seas or lakes under air (ADR 0255; `water::seas`). shortcut: not saved.
     pub seas: Vec<Sea>,
     /// The air's ledger plus the rain it handed the rivers when this server started (`air_ledger`).
     air0: i128,
@@ -592,13 +558,11 @@ pub struct Server {
     /// Whether `data/` is watched (`watch_defs`): the game's servers; never a soak, a replay or a test, which
     /// run on the build's rows whatever lies beside them.
     pub live_data: bool,
-    /// No water moves (the client's `flow=0`): a fixed view's shore is the same however long its load took. Only
-    /// the flow, the falls' store and work and the water's step: rain's runoff, freezing and eruptions still run.
-    /// Not saved or recorded: a recording made with it replays with the water moving.
+    /// No water moves (client's `flow=0`), so a fixed view's shore is the same however long its load took; rain's
+    /// runoff, freezing and eruptions still run. Not saved or recorded.
     pub still_water: bool,
-    /// The water's work budget and simulation distance (ADR 0468, `World::step_water_near`): at most `water_cap`
-    /// awake nodes a step, and water more than `sim_reach` m from every player asleep until one comes near.
-    /// usize::MAX and infinity: none (a recording without `Ev::Sim` replays so).
+    /// Water's work budget and sim distance (ADR 0468, `World::step_water_near`): at most `water_cap` awake nodes a
+    /// step; water over `sim_reach` m from every player sleeps. usize::MAX and infinity: none (`Ev::Sim`).
     pub water_cap: usize,
     pub sim_reach: f64,
     /// The herds read beside a save (`read_herds`), until the recorder has logged them.
@@ -611,18 +575,16 @@ pub struct Server {
     /// with the cell and tick it was foreseen to strike at (its crater's worker dig is keyed by them).
     /// shortcut: not saved; one on its way when the server stops never lands.
     pub meteors: Vec<(Block, engine::impact::Meteoroid, u64)>,
-    /// The world's clock at the last tick the meteorite falls looked ([draft] the meteorite falls, `sky_falls`): a fall
-    /// whose moment lies between it and this tick's comes now. None until the first tick (a fall owed while the server
-    /// was down is not made up).
+    /// World clock at the last tick the meteorite falls looked, [draft] (`sky_falls`): a fall whose moment lies between
+    /// it and this tick's comes now. None until the first tick.
     fall_t: Option<f64>,
     /// The falls on their way or forming, by the cell they were foreseen to strike, and the tick they are forgotten:
     /// their numbers are not said to everyone (`quiet_at`); who saw one is told where it fell (`tell_fall`).
     quiet: Vec<(Block, u64)>,
     /// The player whose `/fall` brought the next fall on: told where it will land when it is sent.
     fall_asker: Option<u32>,
-    /// Ejecta faster than the rigid bodies' solver holds (`REST_V`), flying by gravity alone as a meteoroid does until
-    /// they meet something (ADR 0350, `fly_ejecta`): each body's id and the tick it was thrown. shortcut: not saved; a
-    /// save made while they fly loads them as ordinary bodies.
+    /// Ejecta faster than the solver holds (`REST_V`), flying by gravity alone until they meet something (ADR 0350,
+    /// `fly_ejecta`): each body's id and throw tick. shortcut: not saved; a save made mid-flight loads them as bodies.
     pub flying: Vec<(u32, u64)>,
     /// Lava bombs in flight as of the last tick, hot or cooled to scoria (`bombs_step`): a crater throws no more while
     /// `MAX_BOMBS` fly. shortcut: any flying body all of scoria counts, until a body carries a bomb flag.
@@ -636,9 +598,8 @@ pub struct Server {
     /// its time and the struck cell's middle: what the weather stations count. Not saved.
     struck: f64,
     strikes: Vec<(f64, DVec3)>,
-    /// The snow stepped on every live column whatever the air, each once a second at its turn (`snow::turn`; the
-    /// test's reference): false, the second is passed over while nothing is held and no player's square can snow
-    /// (`snow_due`).
+    /// Snow stepped on every live column, each once a second at its turn (`snow::turn`, the test's reference); false:
+    /// the second is skipped while nothing is held and no player's square can snow (`snow_due`).
     snow_always: bool,
     /// Every pile on the ground, by cell (ADR 0074), and the cells whose pile changed this tick.
     piles: BTreeMap<PileKey, Pile>,
@@ -852,10 +813,8 @@ pub const SLOW_MS: f32 = 20.0;
 /// (the air's job after loading a world held the tick 7 s on the developer's PC: as much as QUEUE_MAX holds)
 pub const CATCH_UP: Duration = Duration::from_secs(10);
 
-/// After a tick due at `next` (one `step` apart), at `now`: how long to sleep before the next, and when the
-/// next is due. A late tick is caught up by the next ones, back to back, so the server keeps real time and a
-/// player's steps (which come at real time) are taken as fast as they come; more than CATCH_UP behind, it
-/// starts again from `now`.
+/// After a tick due at `next` (one `step` apart), at `now`: how long to sleep before the next, and when it is due. Late
+/// ticks catch up back to back, so the server keeps real time; more than CATCH_UP behind, it restarts from `now`.
 pub fn pace(next: Instant, step: Duration, now: Instant) -> (Duration, Instant) {
     let next = next + step;
     match next.checked_duration_since(now) {

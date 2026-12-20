@@ -229,12 +229,11 @@ impl Server {
     }
 
     /// A crater too wide for blocks (ADR 0351): the land itself reshaped, a scar `diameter` m across on the body's
-    /// heights (`impact::scar`), told to every client; what stands in its blast dies; its bowl's ground thrown
-    /// (`impact::scar_ejecta`) before it is reshaped, the fast ones flying by gravity; its vaporised rock lofted as
-    /// dust as its plume throws it; its heat boils the water there and melts rock, its glowing floor (`world::Melt`), the gas
-    /// its rock gives off goes into the air, and the impactor's iron lies in its floor, laid over ticks as a crater's
-    /// edits are (`impact::scar_heat`). What was built in its bowl goes
-    /// with its ground. shortcut: stored water there stays; the sea's rule fills the bowl again.
+    /// heights (`impact::scar`), told to every client; what stands in its blast dies; its bowl's ground is thrown
+    /// (`impact::scar_ejecta`) before it is reshaped; its vaporised rock is lofted as dust; its heat boils the water
+    /// there and melts rock, its glowing floor (`world::Melt`); the gas its rock gives off goes into the air, and the
+    /// impactor's iron lies in its floor (`impact::scar_heat`). What was built in its bowl goes with its ground.
+    /// shortcut: stored water there stays.
     fn meteor_crater(&mut self, hit: Block, dir: DVec3, s: &engine::impact::Strike, diameter: f64, block: Option<u16>, whole: bool) {
         let t0 = Instant::now();
         let body = hit.body as usize;
@@ -333,8 +332,7 @@ impl Server {
 
     /// Ejecta faster than the solver holds (`flying`) fly a tick by gravity alone, swept for what they meet as a
     /// meteoroid is (ADR 0350): past orbital speed round the body, past escape speed off it (gone after `FLY_TICKS`);
-    /// where one meets something the contact rule decides, as for a meteorite of its matter 1 m across: it rests, pits
-    /// or makes a crater of its own.
+    /// where one meets something the contact rule decides, as for a meteorite of its matter 1 m across.
     pub(super) fn fly_ejecta(&mut self, changed: &mut Vec<(Block, u16)>) {
         if self.flying.is_empty() {
             return;
@@ -691,10 +689,9 @@ impl Server {
     }
 
     /// A meteoroid sent to strike cell `hit` (ADR 0230, 0343), coming along `-flat` at strike `s`'s angle: flown back
-    /// `secs` from the strike it is aimed to make, forward again to foresee where and when it strikes, its crater's dig
-    /// started on a worker if it is too big for a tick, and its flight told (`Event::Meteoroid`). `/meteor`'s, and a
-    /// fall's that comes by itself (`sky_falls`). The cell and strike foreseen, how it meets the ground, its full
-    /// crater's width and the seconds it flies.
+    /// `secs` from the strike it is aimed to make, forward again to foresee where and when it strikes; its crater's dig
+    /// started on a worker if too big for a tick, and its flight told (`Event::Meteoroid`). `/meteor`'s, and a fall's
+    /// that comes by itself (`sky_falls`).
     pub(super) fn launch_meteor(&mut self, hit: Block, flat: DVec3, s: engine::impact::Strike, secs: f64) -> Result<(Block, engine::impact::Strike, engine::impact::Contact, f64, f64), &'static str> {
         let world = &self.world;
         let a = s.angle.to_radians();

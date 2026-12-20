@@ -51,9 +51,8 @@ fn frame(p: &[Vec3; 4]) -> Mat4 {
 }
 
 impl Rag {
-    /// A ragdoll of parts whose rest matrices (voxels to the frame) are `rest`, each of `size` voxels, `parent` the
-    /// index of each one's parent and `pivot` its pivot in its voxels; set moving at `push` m/s, each part a little
-    /// otherwise by `seed` so no two fall alike.
+    /// A ragdoll of parts with rest matrices `rest` (voxels to the frame), `size` voxels each, `parent` indices,
+    /// `pivot` in voxels; set moving at `push` m/s, each part varied by `seed` so no two fall alike.
     pub fn new(rest: &[Mat4], size: &[Vec3], parent: &[Option<usize>], pivot: &[Vec3], push: Vec3, seed: u32) -> Rag {
         let mut parts = Vec::new();
         for (k, (r, s)) in rest.iter().zip(size).enumerate() {

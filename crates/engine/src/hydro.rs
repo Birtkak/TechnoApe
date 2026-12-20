@@ -16,8 +16,7 @@ use crate::world::FxMap;
 
 /// Units a cubic metre (`liquid::U` a block).
 pub const U: f64 = 4096.0;
-/// The share of a column's runoff that recharges its ground water; the rest runs straight to the channels
-/// (weather.rs's `BASE`, the base flow's share at rest).
+/// Share of a column's runoff that recharges ground water; the rest runs to channels (weather.rs's `BASE`).
 pub const BASE: f64 = 0.5;
 /// The channels' sub-step, s: a river cell (about 8 m) holds its water 4 to 27 s at rest.
 pub const DT_RIVER: f64 = 1.0;
@@ -98,8 +97,7 @@ impl Lake {
 }
 
 pub struct Land {
-    /// per river cell (`Map::rivers`' order): water units, holding time s, where it goes, the bake's flow m^3/s,
-    /// whether it is a channel (a cell inside a lake is the lake's)
+    /// Per river cell (`Map::rivers` order): units, holding time s, outflow, the bake's flow m^3/s, channel flag.
     pub s: Vec<i64>,
     pub tau: Vec<f64>,
     pub to: Vec<To>,
@@ -148,8 +146,7 @@ impl Land {
             (None, Some(&k)) => To::River(k),
             _ => To::Sea,
         };
-        // the lakes: their cells' beds, and the outlet (the river cell in it whose receiver lies outside it, the
-        // one draining most)
+        // Lakes: their cells' beds, and the outlet (the river cell whose receiver lies outside it, draining most).
         let nl = lines.lake_level.len();
         let mut beds: Vec<Vec<f64>> = vec![Vec::new(); nl];
         let mut area_sum = vec![0f64; nl];
@@ -213,9 +210,8 @@ impl Land {
                 s[k] = (rv.flow as f64 * tau[k] * U) as i64;
             }
         }
-        // a column's runoff: each map cell of its land runs down its steepest descent to the first river cell,
-        // lake or sea it meets (the bake's rivers are its drainage's lines, so the hillslope between them drains to
-        // them); the column hands each target its cells' share of its land
+        // A column's runoff: each map cell of its land runs down its steepest descent to the first river cell, lake or
+        // sea it meets; each target gets its cells' share of the land.
         let mg = Grid::new(m as usize, r);
         let nc = mg.n();
         const OPEN: u32 = u32::MAX;
@@ -347,9 +343,8 @@ impl Land {
             + self.to_stored.values().map(|&x| x as i128).sum::<i128>()
     }
 
-    /// The stores the stored water owns from now (keys, `key`): every other is the land's again. A store it takes
-    /// hands it what it holds over its rest (generation's stored water is the rest; negative: what it lacks, owed back),
-    /// so a lake stored running stands at the head its inflow gives it; it keeps the rest until it is the land's again.
+    /// Stores the stored water owns from now (`key`s); others are the land's. A store taken hands over what it holds
+    /// above its rest (negative: owed back), so a stored lake stands at its inflow's head until it is the land's again.
     pub fn own(&mut self, keys: &[u32]) {
         let was = std::mem::replace(&mut self.owned, vec![false; self.to.len() + self.lakes.len()]);
         let nr = self.s.len();
@@ -376,10 +371,9 @@ impl Land {
     pub fn handed(&mut self) -> std::collections::BTreeMap<u32, i64> {
         std::mem::take(&mut self.to_stored)
     }
-    /// Units the stored water gave store `key` (negative: took from it), into it, the sea's into the air's sea term.
-    /// Water given to a store the stored water owns has left the stored region at its edge: it goes on down to the
-    /// first store the land steps (kept for the stored water, `handed`, only where that way ends in owned stores, as a
-    /// lake without an outlet).
+    /// Units the stored water gave store `key` (negative: took): into it, the sea's into the air's sea term. Water
+    /// given to an owned store has left the stored region: it goes on to the first store the land steps (`handed`,
+    /// where that ends in owned stores).
     pub fn take_in(&mut self, air: &mut Air, mut key: u32, x: i64) {
         let nr = self.s.len() as u32;
         for _ in 0..self.owned.len() {
@@ -462,8 +456,7 @@ impl Land {
         }
     }
 
-    /// One air step of `dt` s has just run, the sea term `sea_before` before it: take the land's water out of the
-    /// sea term, then step the channels and lakes.
+    /// After an air step of `dt` s: land water leaves the sea term (`sea_before` before), then channels and lakes.
     pub fn step(&mut self, air: &mut Air, sea_before: i64, dt: f64) {
         let n = air.n;
         // the air's water over the step, by its own rule: rain on the column's water share, the runoff, and
@@ -639,10 +632,9 @@ mod tests {
         out
     }
 
-    /// The bake's rivers are the coarse land's rest (ADR 0236 stage 3, ADR 0177: the formula as the simulation's rest):
-    /// over a year from the bake's turn, the rivers carry to the sea the bake's flow at their mouths, and the middle river
-    /// cell its baked flow. With the formula's rest (rain less evaporation by the degree) the middle cell ran 1.095 of it
-    /// on this planet; from the air's runoff, 1.026.
+    /// The bake's rivers are the coarse land's rest (ADR 0236 stage 3, ADR 0177): over a year, rivers carry the bake's
+    /// flow to the sea, the middle cell its baked flow. With the formula's rest the middle cell ran 1.095 of it here;
+    /// from the air's runoff, 1.026.
     #[test]
     fn the_bakes_rivers_are_the_lands_year() {
         // (the wind by the bands: the forces' small planet is not offered, ADR 0265, and its coarse air too rough)

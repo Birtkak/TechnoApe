@@ -221,9 +221,8 @@ pub fn far_text(m: f64) -> String {
     if m >= 1e6 { format!("{:.0} km", m / 1000.0) } else if m >= 1000.0 { format!("{:.1} km", m / 1000.0) } else { format!("{m:.0} m") }
 }
 
-/// The waypoints' file: a line each, `body|x|y|z|colour|icon|view|name` (view: always, body, or a radius in km; "off "
-/// before it while hidden).
-/// The first format's lines, `body|x|y|z|name`, still read. A line that does not read is left out.
+/// Waypoints' file, a line each: `body|x|y|z|colour|icon|view|name` (view: always, body, or a radius in km; "off "
+/// before it while hidden). The first format `body|x|y|z|name` still reads; a bad line is left out.
 pub fn parse(text: &str) -> Vec<Waypoint> {
     let mut out: Vec<Waypoint> = Vec::new();
     for l in text.lines() {
@@ -259,9 +258,8 @@ pub fn text(list: &[Waypoint]) -> String {
         .collect()
 }
 
-/// What the ground of column (face, i, j) is called (the compass's label and F3): its biome (Terra's, or Luna's,
-/// Mars's and the icy moon's kinds of ground, one table, `biomes::ROWS`), else its rock province; None on a body
-/// with no map (a gas giant, the old noise land).
+/// Ground name of column (face, i, j) for the compass and F3: its biome (one table, `biomes::ROWS`), else its rock
+/// province; None on a body with no map (gas giant, old noise land).
 pub fn ground_name(b: &engine::world::Body, face: u8, i: i32, j: i32) -> Option<&'static str> {
     let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
     match b.biome_at(face as usize, ci, cj, b.dir(face as usize, ci, cj)) {
@@ -294,9 +292,8 @@ pub fn phase_name(elong: f64) -> &'static str {
 
 
 
-/// The season as the compass says it (the developer, 2026-11-28: "make more sense"): early, mid or late in its
-/// third of the quarter, in the season's colour (spring green, summer gold, autumn orange, winter ice); near the
-/// equator, where `season_at` gives none, "Tropics".
+/// The compass's season (2026-11-28): early, mid or late in its third of the quarter, in the season's colour (spring
+/// green, summer gold, autumn orange, winter ice); near the equator, where `season_at` gives none, "Tropics".
 pub fn season_tag(up: DVec3, t: f64, year: f64) -> (String, [f32; 3]) {
     let (q, s) = engine::sky::season_at(up, t, year);
     if s <= 0.0 {
@@ -321,9 +318,8 @@ pub fn temp_colour(c: f32) -> [f32; 3] {
     [0, 1, 2].map(|i| ca[i] + (cb[i] - ca[i]) * f)
 }
 
-/// The local solar time at body-frame direction `up` on the home, hours 0 to 24 (12 when Sol is due south or north).
-/// Sol as the world poses the home (ADR 0177); the same angle as `Sky::hour_angle`, since body 0's pose is
-/// `Sky::planet` (the review: an earlier note here said that one drifted; it does not).
+/// Local solar time at body-frame direction `up` on the home, hours 0 to 24 (12 when Sol is due south or north): the
+/// world's pose (ADR 0177), the same angle as `Sky::hour_angle`, as body 0's pose is `Sky::planet`.
 pub fn local_hour(w: &engine::world::World, t: f64, up: DVec3) -> f64 {
     w.local_hour(0, t, up)
 }

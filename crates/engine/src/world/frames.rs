@@ -30,8 +30,7 @@ impl World {
         let luna = crate::bodies::moon(rows).map(|m| maps[rows[..m].iter().filter(|r| r.bake.is_some()).count()].clone());
         World::with_grid_lazy(planet_n, moon_n, seed, Some(maps[0].clone()), luna, warp, gen, lazy)
     }
-    /// The planet on `map` when one is given (its seed and size must be these), else on the noise land; Luna
-    /// on its hills.
+    /// The planet on `map` when one is given (its seed and size must match), else on the noise land; Luna on its hills.
     pub fn with_map(planet_n: i32, moon_n: i32, seed: i32, map: Option<Arc<Map>>) -> Self {
         World::with_maps(planet_n, moon_n, seed, map, None)
     }
@@ -103,9 +102,8 @@ impl World {
             // what Kepler's law needs for the hand-set year
             (std::f64::consts::TAU / sky.year).powi(2) * sky.sun_dist.powi(3) / big_g - home_mass
         };
-        // the home's tide from its moon's mass and the sun's, at their distances (`sky::tide_rise`), in every world
-        // (ADR 0236 stage 2: the hand-set metre of the worlds before real gravity went); every other raiser's is
-        // under a micrometre (gravity_tests)
+        // The home's tide from its moon's mass and the sun's, at their distances (`sky::tide_rise`), in every world
+        // (ADR 0236 stage 2); every other raiser's is under a micrometre (gravity_tests).
         (sky.tide_moon, sky.tide_sun) = (crate::sky::tide_rise(moon_mass, home_mass, r0, sky.moon_orbit), crate::sky::tide_rise(sky.sun_mass, home_mass, r0, sky.sun_dist));
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
@@ -166,9 +164,8 @@ impl World {
             fall_jobs: Vec::new(),
         }
     }
-    /// A new world on this one's bodies, shared, as `of_sources` made it: no edits, lights, models, water or
-    /// ledger, at time 0. What another player in this process starts from without building the bodies again
-    /// (run=sim's bots).
+    /// A new world on this one's bodies, shared, as `of_sources` made it: no edits, lights, models, water or ledger, at
+    /// time 0. What another player in this process starts from (run=sim's bots).
     pub fn fresh(&self) -> World {
         World {
             bodies: self.bodies.clone(),
@@ -325,8 +322,7 @@ impl World {
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);
     }
-    /// Opens the ore ledger: every ore body of every body (world body by world body, each's in its order) as
-    /// generated (`ore::count`), before any edit.
+    /// Opens the ore ledger: every ore body of every body, as generated (`ore::count`), before any edit.
     pub fn open_ledger(&mut self) {
         assert!(self.edits.is_empty(), "the ledger opens on the generated ground");
         self.ore_left = Some(self.bodies.iter().flat_map(|b| crate::ore::count(b).into_iter().map(|h| h.blocks as i64)).collect());
@@ -408,8 +404,7 @@ impl World {
         }
     }
     /// The local sun time on body `f` at body-frame direction `up` at time t, hours 0 to 24: 12 when Sol stands due
-    /// south or north. Every body spins about its own +z (`Sky::planet`, `round_sun`, `circle`), so the hour angle
-    /// is about that axis on any of them.
+    /// south or north. Every body spins about its own +z (`Sky::planet`, `round_sun`, `circle`).
     pub fn local_hour(&self, f: usize, t: f64, up: DVec3) -> f64 {
         let p = self.pose(f, t);
         let s = p.rot.inverse() * (self.sky.sun(t) - p.centre);
@@ -417,9 +412,8 @@ impl World {
         (12.0 + ha / std::f64::consts::TAU * 24.0).rem_euclid(24.0)
     }
     /// The first time from t on when `local_hour` there shows `hour` (to a few seconds): a body's sun day is its own
-    /// length (Luna's a month), so the clock's rate is found where it runs, not taken as the home's. A body that
-    /// spins slower than it circles the sun has its clock run back (the sun rises in the west), and that is followed
-    /// too; None where the hour does not move (a pole, where every hour is the same).
+    /// length, so the clock's rate is found where it runs. A body spinning slower than it circles has its clock run
+    /// back; None where the hour does not move (a pole).
     pub fn next_local_hour(&self, f: usize, t: f64, up: DVec3, hour: f64) -> Option<f64> {
         // hours a second, over a minute (the sun day is far longer than that on every body)
         let rate = ((self.local_hour(f, t + 60.0, up) - self.local_hour(f, t, up) + 12.0).rem_euclid(24.0) - 12.0) / 60.0;
@@ -552,10 +546,9 @@ impl World {
         let k = 1.0 - smooth01(((p - self.nominal(f)).length() / self.soi(f) - 0.5) / 0.47);
         g - pull_at(self.nominal(f)) * k
     }
-    /// Body i's pull at its radius (ADR 0037; `Interior::surface_g`): `interior::G` on the first (Terra) whatever
-    /// its size, and on another its mass over the square of its radius; Luna, of Terra's makeup and 3.7 times
-    /// smaller, pulls 3.7 times less and a jump there is about 4.6 m.
-    /// The sun's mass, kg (`Sky::sun_mass`).
+    /// Body i's pull at its radius (ADR 0037; `Interior::surface_g`): `interior::G` on Terra whatever its size, else
+    /// its mass over the square of its radius. Luna, of Terra's makeup and 3.7 times smaller, pulls 3.7 times less; a
+    /// jump there is about 4.6 m. The sun's mass is `Sky::sun_mass`.
     pub fn sun_mass(&self) -> f64 {
         self.sky.sun_mass
     }
@@ -655,9 +648,8 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
     }
     b.year = if i == 0 { b.period } else { bodies[0].period };
     b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first);
-    // every body is of the world's generation (from 4 Luna's rock field asks it); the home's grid goes down
-    // through the mantle from 1, every body's with blocks from DEEP_BODIES (one too small for the deep crust
-    // gets none, as a small home)
+    // Every body is of the world's generation (from 4 Luna's rock field asks it); the home's grid goes down through the
+    // mantle from 1, every body's with blocks from DEEP_BODIES (one too small for the deep crust gets none).
     b.gen = gen;
     if row.home && gen >= 1 || gen >= DEEP_BODIES && !row.gas() {
         b = b.with_mantle();

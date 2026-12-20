@@ -581,9 +581,8 @@ pub fn erosion(w: &mut Work) {
         }
     }
 
-    // 2. the drainage to the old shore (Terra's: Priority-Flood and D8) on the ground as the water saw it: the
-    // regional slope, 8 cells wide, so the valleys run through the craters (and breach their rims) as the real ones
-    // did, and only the large hollows held lakes
+    // 2. Drainage to the old shore (Terra's: Priority-Flood and D8) on the ground as the water saw it: regional slope,
+    // 8 cells wide, so valleys run through craters as real ones did; only large hollows held lakes.
     let q = (land.g.m / 8).max(4);
     let gc = Grid::new(q, r);
     let mut mean = vec![(0f64, 0u32); gc.n()];
@@ -774,9 +773,8 @@ impl Work {
     }
 }
 
-/// Where the map of a planet's crust is kept: its row's name, a hash of what its stages read (the list and the
-/// age) and the version, so another list, row or bake code is another file and an old one is never read as new.
-/// An icy body's map (`bake::icy`) is kept by the same rule under its own version.
+/// Where a planet's crust map is kept: row name, hash of what its stages read (list and age), and version, so another
+/// list, row or bake code is another file. Icy bodies' maps (`bake::icy`) follow the same rule under their own version.
 pub fn file(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> PathBuf {
     // every input the bake reads: an icy body's ice also reads the sun's height (a planet's tag as before)
     let key = match p.icy {
@@ -945,9 +943,8 @@ mod tests {
         Planet { name: "Mars".into(), age: 1.0, icy: None, cones: false }
     }
 
-    /// The bake is the same twice, reads back from its bytes, and is kept under its own name: read back from that
-    /// file (a valid map put there is what comes back, so it was read, not baked), baked again when the file is no
-    /// map; another list or age is another file, and Terra's and Luna's names are not touched.
+    /// The bake is the same twice and reads back from its bytes, kept under its own name: read back from that file if
+    /// valid (so it was read, not baked), baked again when it is no map; another list or age is another file.
     #[test]
     fn a_planets_bake_is_the_same_twice_and_round_trips_through_its_file() {
         let (seed, n) = (-4242, 832);
@@ -982,10 +979,9 @@ mod tests {
         let _ = std::fs::remove_file(&path);
     }
 
-    /// The map has what the row calls for, on two seeds (the seed moves the detail, the row makes the planet):
-    /// the dichotomy, craters by age, the shields and their calderas, the canyon, the chaos and channels, valleys
-    /// that run downhill into the plains and basins, caps at both poles, tubes on the shields; and nothing placed
-    /// for where a player lands.
+    /// The map has what the row calls for, on two seeds (the seed moves detail, the row makes the planet): dichotomy,
+    /// craters by age, shields and calderas, canyon, chaos and channels, valleys, polar caps, shield tubes; nothing
+    /// placed for where a player lands.
     #[test]
     fn the_map_has_what_the_row_calls_for() {
         let mut bulges = Vec::new();
@@ -1075,9 +1071,8 @@ mod tests {
         crate::world::World::of(rows, list, 1, 0.0, 5)
     }
 
-    /// Every one of Mars's kinds has its own ground from `data/biomes.toml` (planet-model.md step 5b): its top,
-    /// the band under it and its rock below, generated so in its columns; no Terra or Luna biome, no water, plant,
-    /// cave or ore on it.
+    /// Each of Mars's kinds has its own ground from `data/biomes.toml` (planet-model.md step 5b): top, band under it,
+    /// rock below, generated so in its columns; no Terra or Luna biome, water, plant, cave or ore.
     #[test]
     fn each_kind_of_mars_generates_its_ground_and_nothing_of_terra_or_luna() {
         use crate::biomes::ROWS;
@@ -1167,9 +1162,8 @@ mod tests {
         assert_eq!(format!("{:016x}", blocks_hash(&world())), "3b6b6a314af6caa5");
     }
 
-    /// Step 6b: Mars loaded on approach is a stub until it is built (no map, heights, caves or ores), and then
-    /// generates bit for bit as one built at the start: the lock above, its ores and ledger, its spawn; out again and
-    /// in again the same.
+    /// Step 6b: Mars loaded on approach is a stub (no map, heights, caves or ores) until built, then generates bit for
+    /// bit as one built at the start (the lock, ores, ledger, spawn); out and in again the same.
     #[test]
     fn mars_loaded_late_is_mars_from_the_start() {
         use crate::world::Source;
@@ -1257,10 +1251,9 @@ mod tests {
         println!("Mars: {held} slots after {n} frames, all gone on Terra");
     }
 
-    /// Step 6b: a player near Mars before its ground is in is held where it is (not dropped through it): a pause,
-    /// not a brake. It keeps the speed it had and may look round; once Mars is in it goes on as a player that was
-    /// never held would have from there (no free stop, no fall from rest); one put below the ground (a teleport)
-    /// is set on it.
+    /// Step 6b: a player near Mars before its ground is in is held where it is (not dropped through it): a pause, not a
+    /// brake. Keeps its speed and may look round; once Mars is in, it goes on as an unheld player would; a teleport
+    /// below ground is set on it.
     #[test]
     fn a_player_near_mars_is_held_until_its_ground_is_in() {
         use crate::phys::{self, Input, Player};

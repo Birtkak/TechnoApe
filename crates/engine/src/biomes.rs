@@ -281,8 +281,7 @@ impl Plant {
                 if centre {
                     return wood(z < h).or_else(|| leaf(z == h));
                 }
-                // four fronds along the axes that bow down at their tips, and short ones between them in most
-                // of the four quarters, by the hash
+                // Four fronds along the axes, bowing at their tips, and short ones between in most quarters, by hash.
                 let (ax, az, cr) = (dx.abs(), dz.abs(), self.crown(h));
                 let (d, axis) = (ax.max(az), ax == 0 || az == 0);
                 let quarter = (dx > 0) as i32 * 2 + (dz > 0) as i32;
@@ -304,13 +303,11 @@ impl Plant {
         }
     }
 
-    /// A tree that forks (round, flat, droop): a trunk (2 x 2 on a large `thick` one) to `fork` of its height
-    /// that goes on up the middle; `limbs` limbs that spread from there out to two thirds of the crown's radius,
-    /// under its leaves where they show, each then (on a crown of three or more blocks) parting into three
-    /// branches that reach its rim inside the leaves. The leaves are a lens `depth` thick each way, wider than
-    /// tall (flat: a pad), its outer leaves falling by the hash but never one whose way in is open. A willow
-    /// (droop) is an umbrella whose rim sags, a withe hanging from each limb's middle branch and strands of leaves one
-    /// block wide, of uneven lengths, hanging beside the withes from its rim to a block or two over the ground.
+    /// Forking tree (round, flat, droop): trunk (2 x 2 on a large `thick` one) to `fork` of its height; `limbs` spread
+    /// to two thirds of the crown's radius, each parting into three branches on a crown of three or more. Leaves are a
+    /// lens `depth` thick, wider than tall, outer ones by hash, never one with an open way in. A willow (droop): a
+    /// sagging rim, a withe hanging from each limb's middle branch, strands of leaves to a block or two over the
+    /// ground.
     fn lens(&self, h: i32, v: u32) -> Lens {
         // a crown is wider than tall at every size: a smaller one is thinner too
         let cr = self.crown(h) as f32;
@@ -396,9 +393,8 @@ impl Plant {
         if lens(dx, dz, z) {
             return Some((self.leaves, false));
         }
-        // a willow's strand: on every other column each way of its rim beside a withe (a block's gap between
-        // strands seen from any side), most of them, from under the
-        // umbrella down to a block or two over the ground, one in four stopping half way
+        // A willow's strand: on every other column each way of the rim beside a withe, from under the umbrella to a
+        // block or two over the ground; one in four stops halfway.
         if droop && d2 >= (cr - 1.0) * (cr - 1.0) && dx.rem_euclid(2) == 0 && dz.rem_euclid(2) == 0 {
             let k = hash(v, dx, dz, 1);
             let withe = ends.iter().any(|e| (e[0] - c[0]).abs() <= 2.0 && (e[1] - c[1]).abs() <= 2.0);
@@ -410,13 +406,10 @@ impl Plant {
         None
     }
 
-    /// A broad-leaved tree (round): a trunk that leans a block by the hash (not a large `thick` one, which
-    /// stands straight on 2 x 2 below its fork) up to a clump of leaves at its top; at `fork` of its height
-    /// `limbs` limbs spread out under the crown, each (on a crown of three or more) parting into two branches of
-    /// their own lengths, and every branch ends in a clump of its own size a block or two under the top. The
-    /// clumps are 2 or 2.5 blocks across each way and 0.85 of that up and down, so the crown is
-    /// lobed and uneven with sky between its clumps, not one ball. A clump's outer leaves fall by the hash but
-    /// never one whose way in is open.
+    /// Broad-leaved (round) tree: a trunk leaning a block by hash (a large `thick` one stands straight on 2 x 2 below
+    /// its fork) to a leaf clump at its top; at `fork`, `limbs` spread under the crown, each parting into two branches
+    /// ending in clumps a block or two under the top. Clumps are 2 or 2.5 blocks across, 0.85 of that high, so the
+    /// crown is lobed with sky between. Outer leaves fall by hash, never one with an open way in.
     fn clumps(&self, h: i32, v: u32) -> Clumps {
         // a clump is two blocks across at least, so the smallest crown is too
         let cr = self.crown(h).max(2) as f32;
@@ -507,9 +500,8 @@ impl Plant {
         1 + (hash(v, e[0] as i32, e[1] as i32, 4) % 2) as i32
     }
 
-    /// A layered conifer (cone): a trunk to its top, bare under `bare` of its height, then tiers from the top
-    /// down, wider as they go, a gap layer under each. A tier's lower layer carries its limbs along three or
-    /// four of the axes, by the hash; leaves clump within a block of a limb or the trunk.
+    /// Layered conifer (cone): trunk to the top, bare under `bare` of its height, then tiers from the top down, wider
+    /// as they go, a gap layer under each; a tier's lower layer carries limbs along three or four axes by hash.
     fn tiers(&self, h: i32, v: u32, dx: i32, dz: i32, z: i32) -> Option<(u16, bool)> {
         let leaf = Some((self.leaves, false));
         if dx == 0 && dz == 0 {
@@ -645,9 +637,8 @@ fn hash(v: u32, a: i32, b: i32, c: i32) -> u32 {
     (crate::world::mix(((v as u64) << 32) | ((a & 0x3ff) as u64) << 20 | ((b & 0x3ff) as u64) << 10 | (c & 0x3ff) as u64) >> 40) as u32
 }
 
-/// Reads and checks the rows: plant names unique, heights 1..=TALLEST, radii 0..=REACH, every block exists,
-/// each shape has the blocks it needs; one biome per bake biome with its name, shares in 0..1 adding up to at
-/// most 1, every plant named exists.
+/// Reads and checks the rows: plant names unique, heights 1..=TALLEST, radii 0..=REACH, blocks exist, shapes complete;
+/// biome shares in 0..1 summing to at most 1; every plant named exists.
 pub fn parse(text: &str) -> Result<Rows, String> {
     let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
     let block = |owner: &str, name: &Option<String>| -> Result<u16, String> {
@@ -746,9 +737,8 @@ pub fn parse(text: &str) -> Result<Rows, String> {
     Ok(Rows { plants, biomes, tree_rolls })
 }
 
-/// Steps through leaves (to any of the 26 cells round, edges and corners too: the willow's curtains hang by their
-/// corners) a leaf may lie from wood and live (leaf decay, the server's `leaves.rs`; the
-/// developer, 2026-12-09: "like mc"): every tree's crown lies within it.
+/// Leaf decay reach: a leaf may lie up to this many steps from wood through leaves, through all 26 cells round
+/// (`leaves.rs`); every crown lies within it (developer 2026-12-09: "like mc").
 pub const LEAF_REACH: u32 = 6;
 
 pub static ROWS: LazyLock<Rows> = LazyLock::new(|| parse(include_str!("../../../data/biomes.toml")).unwrap_or_else(|e| panic!("data/biomes.toml: {e}")));
@@ -819,9 +809,8 @@ mod tests {
         for (k, name) in crate::bake::luna::KINDS.iter().enumerate() {
             assert_eq!(&r.biomes[crate::bake::luna::HIGHLAND as usize + k].name, name);
         }
-        // Mars's (planet-model.md step 5b): no plants, clutter or patches; bright red dust on the highlands and the
-        // dust plain, dark basalt sand on the young lava and the shields, pale clay over gypsum in the old lake beds,
-        // breccia under the old highlands, water ice at the caps, a thin frost on the cold crater floors
+        // Mars's ground (planet-model.md step 5b): no plants, clutter or patches; red dust on highlands, basalt sand on
+        // young lava, pale clay over gypsum in old lake beds, breccia, water ice at the caps, frost in cold craters.
         for (k, name) in mars::KINDS.iter().enumerate() {
             let row = &r.biomes[mars::HIGHLAND as usize + k];
             assert_eq!(&row.name, name);
@@ -972,9 +961,8 @@ mod tests {
         }
     }
 
-    /// ADR 0092 (the developer: winter twigs "should look like they are coming from a log"): every leaf of a
-    /// tree that loses its leaves lies within two blocks of its wood (on each axis), so a bare crown is a
-    /// skeleton of trunk, limbs and branches, with no twig far from one.
+    /// ADR 0092: every leaf of a tree that loses its leaves lies within two blocks of its wood on each axis, so a bare
+    /// crown is a skeleton, no twig far from one.
     #[test]
     fn every_leaf_of_a_bare_crown_is_near_its_wood() {
         for n in ["broadleaf", "oak", "birch", "willow"] {
@@ -993,9 +981,8 @@ mod tests {
         }
     }
 
-    /// ADR 0092 (the overseer's look at the first shots: a thin crown on a thick trunk reads as a post): a forked
-    /// tree's crown is at least three times as wide as its trunk at every size, seven blocks or more on a large
-    /// one, and over a block thick (but the savanna's flat top); a trunk is 2 x 2 only on a large tree.
+    /// ADR 0092: a forked crown is at least three times its trunk's width at every size, seven blocks or more on a
+    /// large tree; a trunk is 2 x 2 only on a large tree.
     #[test]
     fn crowns_are_wide_for_their_trunks() {
         for p in ROWS.plants.iter().filter(|p| matches!(p.shape, Shape::Round | Shape::Flat | Shape::Droop)) {

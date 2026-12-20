@@ -133,10 +133,9 @@ impl App {
         globe::least(self.world.bodies[b].radius, globe::extent(&self.world, b))
     }
 
-    /// The globe's inputs (`act`): map opens or closes it; globe:spin:dx:dy turns it as a drag of that many
-    /// pixels, globe:zoom:f zooms by f, globe:zoomto:z sets the zoom (1 the whole globe, under 1 the system, 0 the
-    /// whole system), globe:focus:<body> goes to that body's globe as its button does, globe:click
-    /// clicks at the pointer (acts=).
+    /// The globe's inputs (`act`): map opens or closes; globe:spin:dx:dy turns it as a drag of that many px;
+    /// globe:zoom:f zooms by f; globe:zoomto:z sets zoom (1 whole globe, under 1 the system, 0 the whole system);
+    /// globe:focus:<body> goes to that body's globe; globe:click clicks at the pointer (acts=).
     pub(crate) fn globe_act(&mut self, a: &str) {
         let num = |k: usize| a.split(':').nth(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
         match a {
@@ -248,10 +247,9 @@ impl App {
         globe::dots(w, g.body, (g.view.cx, g.view.cy), g.view.r / w.bodies[g.body].radius)
     }
 
-    /// A click at the pointer. In the system: on a body it focuses it, as near as it was (the same pixels a
-    /// metre); on the focused body's disc once its marks show, it is the globe's. On the globe, a click
-    /// picks the waypoint there (or none), and a double click opens its settings, or on bare ground makes a waypoint
-    /// there (survival only on land it has charted, ADR 0077) and opens its.
+    /// A click at the pointer. System view: focuses a body (as near as it was, same px a metre); on the focused body's
+    /// disc once its marks show, the globe. On the globe: a click picks the waypoint there (or none); a double click
+    /// opens its settings, or makes one on bare ground (survival: charted land only, ADR 0077) and opens it.
     fn globe_click(&mut self) {
         let (at, now) = (self.pointer, Instant::now());
         let last = self.globe.clicked.replace((at, now));
@@ -725,8 +723,7 @@ impl App {
                 p.text_px(x - 8.0, y + 10.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
             }
         }
-        // the buttons (the focused body's lit), the body's name, and the place under the pointer in the compass's
-        // notation
+        // The buttons (focused body's lit), the body's name, and the place under the pointer in compass notation.
         let boxes = self.globe_boxes(lw, lh);
         let items = self.globe_items();
         let order = self.globe_order();
