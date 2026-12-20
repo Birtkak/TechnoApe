@@ -58,8 +58,7 @@ pub struct PalettePage {
     wall: Option<Wall<RampSpec>>,
     /// Warmer, more saturated, lighter: -1..1 each.
     mood: [f32; 3],
-    /// The palette file's text before each edit, and whether it was on the drafts list: the page writes at once,
-    /// so undo writes the old bytes back.
+    /// The palette file's text before each edit, and whether it was on the drafts list; undo writes the old bytes back.
     hist: History<(String, bool)>,
     /// The palette file's text as this page last wrote it: an undo over other changes on disk is refused.
     wrote: Option<String>,
@@ -289,8 +288,7 @@ impl PalettePage {
         self.add_named(app, &name, rgb, "Add");
     }
 
-    /// A new colour at the end of the palette (the "+" where the swatches are: `add:<name>=#rrggbb`), one undo
-    /// step named `step`.
+    /// A new colour at the palette's end (the "+" by the swatches: `add:<name>=#rrggbb`), one undo step named `step`.
     fn add_named(&mut self, app: &mut App, name: &str, rgb: [u8; 3], step: &str) {
         if let Err(e) = app.pal.check(name, rgb, None) {
             return app.refuse(e);

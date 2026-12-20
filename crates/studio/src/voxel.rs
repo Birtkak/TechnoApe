@@ -128,9 +128,8 @@ pub struct PaintHit {
     pub at: Vec3,
 }
 
-/// The painted pixel under a ray (in the model's metres, `poses` from `Model::pose`), as the game draws the
-/// boxes (`Model::box_faces`): the nearest face whose pixel there is painted, else the nearest face (an empty
-/// pixel is painted too, when nothing painted is behind it).
+/// The painted pixel under a ray (model metres, `poses` from `Model::pose`), as the game draws boxes
+/// (`Model::box_faces`): the nearest painted face, else the nearest face.
 pub fn pick_paint(m: &Model, poses: &[Mat4], paint: &Img, o: Vec3, d: Vec3) -> Option<PaintHit> {
     let mut best: [Option<(f32, PaintHit)>; 2] = [None, None];
     for (face, f) in m.box_faces().into_iter().enumerate() {
@@ -204,9 +203,8 @@ pub const MOTIONS: [(Motion, &str, &str, f32, &str); 5] = [
     (Motion::OpenShut, "Open and shut", "opens, holds, shuts", 90.0, "°"),
 ];
 
-/// Fills a part's keys in a clip with a ready-made motion about or along `axis` (0 x, 1 y, 2 z) by `amount`
-/// (degrees, or voxels for bob and shake); the part's other keys there go, the clip loops; then they are ordinary
-/// keys.
+/// Fills a part's keys in a clip with a ready-made motion about or along `axis` (0 x, 1 y, 2 z) by `amount` (degrees,
+/// or voxels for bob and shake); other keys there go; then they are ordinary keys.
 pub fn motion(c: &mut Clip, part: &str, kind: Motion, axis: usize, amount: f32) {
     c.key.retain(|k| k.part != part);
     c.looping = true;
@@ -334,9 +332,8 @@ pub fn rename_clip(m: &mut Model, life: &mut Life, i: usize, new: &str) -> Resul
     Ok(())
 }
 
-/// The life kept true to the model after any edit: an event stays inside its clip (a shortened clip pulls it in),
-/// and what names a removed clip or point is cleared (a state's clip, effect or light; an event's point; the
-/// events of a gone clip; an event left with nothing to play).
+/// Kept true to the model after any edit: events stay inside their clip; a removed clip or point is cleared from
+/// states, effects, lights and events; an event with nothing left to play goes.
 pub fn fit_life(m: &Model, life: &mut Life) {
     let point = |n: &str| m.points.iter().any(|p| p.name == n);
     let clip = |n: &str| m.clips.iter().find(|c| c.name == n);
@@ -767,8 +764,7 @@ mod tests {
         add_box(&mut m, &mut paint, 1, [4, 4, 2], [0x40; 3]).unwrap();
         assert_eq!((m.parts[1].boxes.len(), m.parts[1].boxes[1].uv), (2, [0, h as u32]));
         assert!(paint.h == h + 6 && paint.px[(h + 2) * paint.w + 3] == [0x40; 3]);
-        // (the side limit is the engine's own `MAX_BOX_PX`, 255 since ADR 0323 took the 63 px cap away: one past it
-        // is refused, and a big box is no mistake)
+        // (The side limit is the engine's `MAX_BOX_PX`, 255 since ADR 0323 took the 63 px cap away.)
         let over = BOX_SIDE + 1;
         assert!(add_box(&mut m, &mut paint, 0, [over, 4, 4], [0x40; 3]).unwrap_err().contains(&over.to_string()));
     }

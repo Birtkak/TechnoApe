@@ -153,10 +153,8 @@ pub struct Viewport {
     fov: f32,
     /// What the renderer was last told, by kind, so only changes go.
     told: HashMap<&'static str, String>,
-    /// What the page set before the renderer was up (its model, the models folder it wrote, the camera and the
-    /// scene): sent the moment it starts, before the first frame is asked for. Until then a command has nowhere
-    /// to go; a shot's settle pumps frames without the page's own work, so a line kept for the next page frame
-    /// would come after the picture was taken (2026-12-06: a shot of a model showed an empty view).
+    /// What the page set before the renderer was up (model, models folder, camera, scene): sent the moment it starts. A
+    /// shot's settle would otherwise let a kept line come after the picture (2026-12-06: an empty view).
     queued: Vec<String>,
     /// The page's own blocks around the stand cell.
     pub place: String,
@@ -246,10 +244,9 @@ impl Viewport {
         // a stage, not a world (draft "The Studio's view is a stage"): no clouds and no rain or snow drawn
         let _ = std::fs::write(format!("{DIR}/settings.txt"), format!("width={w}\nheight={h}\nclouds=off\nrain=off\n"));
         let mut cmd = Command::new(&exe);
-        // the flat world (ADR 0417: one height of grass, no hill, tree, cave or clutter, made in a moment, no bake) on
-        // the small planet (768 columns, ADR 0021), with no animals (creatures=0) and only the ground near the stand
-        // drawn (k=2, no far horizon): the game's renderer, sky and light round a small stage. proxy=0: the view's own
-        // player stands in the shown thing's cell, and its body's traced shadow fell on it
+        // Flat world (ADR 0417: one grass height, no hill, tree, cave or clutter, no bake) on the small planet (768
+        // columns, ADR 0021), creatures=0, ground near the stand only (k=2): the renderer round a small stage. proxy=0:
+        // the view's player stands in the shown thing's cell, its shadow on it.
         cmd.args(["run=view", "planet=768", "seed=1", "flat=1", "creatures=0", "k=2", "horizon=0", "proxy=0", &format!("settings={DIR}/settings.txt"), "save=0", "record=0", "sound=0", "fx=1", &format!("models={DIR}/models")])
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -694,8 +691,7 @@ pub const LATS: [(&str, &str, &str); 3] = [
     ("south", "South", "The seasons as in the southern mid latitudes: half a year from the north's"),
 ];
 
-/// The day of the year nearest a season's start (its look whole there, ADR 0061, and nearly so all that day):
-/// spring 0, summer 14, autumn 27, winter 41.
+/// Day of the year nearest a season's start (ADR 0061): spring 0, summer 14, autumn 27, winter 41.
 pub fn season_day(k: usize) -> f32 {
     (k as f64 * engine::sky::YEAR / 4.0 / engine::sky::DAY).round() as f32
 }
@@ -709,9 +705,8 @@ fn season_name(day: f64) -> String {
 /// Where `run=view` stands: its default `at`, the body's +y (`view.rs`), the spawn's longitude.
 const STAND: glam::DVec3 = glam::DVec3::Y;
 
-/// The game's clock (`time s`) at which a point on the planet (body frame direction `up`) has local solar time
-/// `hour`: world time 0 is 9 am at the spawn, the body's +y (ADR 0022, 0041), and the planet spins about its +z
-/// (which leans `sky::TILT`: right near world time 0, the spring equinox, where this lands, ADR 0055).
+/// The game's clock (`time s`) at which a planet point (direction `up`) has local solar time `hour`: world time 0 is 9
+/// am at the spawn (ADR 0022, 0041); the planet spins about +z, leaning `sky::TILT` (ADR 0055).
 fn game_time(hour: f64, up: glam::DVec3) -> f64 {
     // a point turned ahead of the spawn about +z sees the sun earlier: its clock runs ahead by the angle
     let ahead = (up.y.atan2(up.x) - std::f64::consts::FRAC_PI_2) / std::f64::consts::TAU * 24.0;

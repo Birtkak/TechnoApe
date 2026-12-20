@@ -57,8 +57,7 @@ pub fn geom(n: &map::Node) -> (Rect, Pos2, Vec<Pos2>) {
     (r, Pos2::new(r.max.x, top.y + HEAD + PIC * 0.5), ins)
 }
 
-/// The part of the graph to show so the nodes in `b` fill about 80 % of an `area` (the Scene fits it in),
-/// never zoomed in past 1.5.
+/// The part of the graph to show so nodes in `b` fill about 80 % of an `area`, never zoomed past 1.5.
 fn framed(b: Rect, area: Vec2) -> Rect {
     let z = (area.x * 0.8 / b.width()).min(area.y * 0.8 / b.height()).min(1.5);
     Rect::from_center_size(b.center(), area / z)
@@ -155,8 +154,7 @@ pub fn connect(m: &mut Map, a: Hit, b: Hit) -> Result<String, String> {
     Ok(format!("Wire {} to {}", m.nodes[o.node].id, m.nodes[i.node].id))
 }
 
-/// A new node `n` plugged into the pin a wire was let go from: an output into its first pin that takes it,
-/// an input from its output.
+/// New node `n` plugged into the pin a wire was dropped from: output to first taking pin, input from output.
 fn plug(m: &mut Map, from: Hit, n: usize) -> Result<(), String> {
     match from.pin {
         Some(p) => m.wire(n, from.node, p),
@@ -184,8 +182,7 @@ enum Drag {
     Box(Pos2),
 }
 
-/// The Add a node box: where the node goes (in the graph), where the box stands (on screen), what is typed,
-/// and the pin a wire was let go from.
+/// Add-a-node box: where the node goes (graph), where the box stands (screen), what is typed, the pin a wire came from.
 struct Adding {
     at: Pos2,
     screen: Pos2,
@@ -472,8 +469,7 @@ impl Maps {
         std::iter::once(base.to_string()).chain((2..).map(|k| format!("{} {k}", base.trim_end_matches(" 2")))).find(|n| !self.taken(n)).unwrap()
     }
 
-    /// A new map from a starter under the name typed (else the starter's), open and unsaved. Not a draft: the
-    /// developer made it.
+    /// A new map from a starter under the typed name, open and unsaved. Not a draft: the developer made it.
     fn make_from(&mut self, app: &mut App, starter: &str) {
         let typed = self.new_list.as_deref().unwrap_or("").trim().to_string();
         let name = if typed.is_empty() { self.free_name(starter) } else { typed };
@@ -799,8 +795,7 @@ impl Maps {
         self.chosen = made.into_iter().collect();
     }
 
-    /// The graph: wires under the nodes, each node its band, picture, pins and the sliders of its unplugged
-    /// pins; what the pointer does with them.
+    /// The graph: wires under the nodes; each node has its band, picture, pins and sliders of unplugged pins.
     fn graph_ui(&mut self, ui: &mut Ui, pal: &engine::palette::Palette) -> TSTransform {
         let ctx = ui.ctx().clone();
         let tr = ctx.layer_transform_to_global(ui.layer_id()).unwrap_or_default();
@@ -1682,8 +1677,7 @@ impl Page for Maps {
     }
 }
 
-/// Why the map file on disk is refused, when it is there and refused: it is never written over (it may hold
-/// hand edits the page never read).
+/// Why the map file on disk is refused; it is never written over (it may hold hand edits).
 fn refused_on_disk(path: &str, pal: &engine::palette::Palette) -> Option<String> {
     let text = std::fs::read(path).ok()?;
     String::from_utf8(text).map_err(|e| e.to_string()).and_then(|t| map::parse(path, &t, pal)).err()

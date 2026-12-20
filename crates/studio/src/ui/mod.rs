@@ -118,8 +118,7 @@ pub trait Page {
         self.unsaved().len()
     }
     fn save_all(&mut self, _app: &mut App) {}
-    /// Its unsaved work as files for its recovery set (`recover.rs`, `studio-recovery/<page>/`); None: the page
-    /// keeps none (the textures are the frame's).
+    /// Its unsaved work as files for its recovery set (`recover.rs`, `studio-recovery/<page>/`); None: keeps none.
     fn kept(&self) -> Option<Vec<(String, Vec<u8>)>> {
         None
     }
@@ -812,9 +811,8 @@ impl Studio {
     }
 
     fn top_bar(&mut self, ui: &mut Ui) {
-        // the buttons on the right first, then the page tabs in what is left, wrapping to a second row in a
-        // narrow window
-        // two rows of tabs start at the top, one is centred
+        // Right buttons first, then page tabs in what is left, wrapping to a second row when narrow; two rows start at
+        // the top, one centred.
         let align = if self.tabs_wrap { egui::Align::Min } else { egui::Align::Center };
         ui.add_space(if self.tabs_wrap { 4.0 } else { 0.0 });
         ui.horizontal_centered(|ui| {

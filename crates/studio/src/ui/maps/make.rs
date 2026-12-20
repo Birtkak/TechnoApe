@@ -22,8 +22,7 @@ pub fn starter(name: &str, pal: &Palette) -> Result<Map, String> {
     map::parse(&format!("starter {name}"), text, pal)
 }
 
-/// The map with every seed moved on by `shift` (wrapping in the seed's range); its wiring and the rest as they
-/// were.
+/// The map with every seed moved on by `shift` (wrapping in the seed's range); wiring and the rest unchanged.
 pub fn reseed(m: &Map, shift: u32) -> Map {
     let mut out = m.clone();
     for (i, n) in m.nodes.iter().enumerate() {

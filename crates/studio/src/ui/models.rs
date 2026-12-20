@@ -472,8 +472,7 @@ impl Models {
         self.opened();
     }
 
-    /// In place of the view, for a new model and when there is none: the starter shapes, each a button with its
-    /// words, and what the first click does.
+    /// In place of the view, for a new model or none: the starter shapes, each a button with its words.
     fn starters(&mut self, ui: &mut Ui, app: &mut App) {
         ui.add_space(GAP);
         if self.m().is_none() {
@@ -517,9 +516,8 @@ impl Models {
             let (shown, life) = (&self.docs[&name].m, &self.docs[&name].life);
             let dir = format!("{DIR}/models");
             let _ = std::fs::create_dir_all(&dir);
-            // the unsaved copy with its life, so a state plays before it is saved
-            // and its painting, so its painted boxes are drawn too (ADR 0114), written whole under another name and
-            // renamed, so the renderer never reads half of it; none, none left from another model
+            // The unsaved copy with its life, so a state plays before saving, and its painting, so painted boxes draw
+            // too (ADR 0114); written whole under another name, then renamed.
             let (tmp, png) = (format!("{dir}/studio.png.part"), format!("{dir}/studio.png"));
             let paint = &self.docs[&name].paint;
             if paint.w == 0 || std::fs::write(&tmp, art::encode(paint)).and_then(|_| std::fs::rename(&tmp, &png)).is_err() {
@@ -771,8 +769,7 @@ impl Models {
         }
     }
 
-    /// The view's guides: the floor's grid, the chosen part's boxes, the pixel under the pointer, the pivot and
-    /// points, the player.
+    /// The view's guides: floor grid, chosen part's boxes, pixel under the pointer, pivot and points, the player.
     fn overlay(&self, p: &egui::Painter, view: &Viewport) {
         let Some(m) = self.m() else { return };
         let poses = self.poses();

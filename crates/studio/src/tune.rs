@@ -135,9 +135,8 @@ fn swing_json(h: &Hand) -> String {
     format!("{{\"seconds\":{},\"peak_s\":{:.3},\"return_s\":{:.3},\"travel_cm\":{:.1},\"strike_m_s\":{:.2},\"chop_deg\":{:.1}}}", h.get("seconds"), s.peak_s, h.seconds - s.peak_s, s.travel_cm, s.strike_m_s, h.chop.to_degrees())
 }
 
-/// `old` (the file's text) with each number's line set to the hand's: comments and every other byte stay.
-/// (only the numbers before the first `[place]`-style table: an action's own are its own, the page's sliders the
-/// dig's)
+/// `old` (the file's text) with each number's line set to the hand's; comments and other bytes stay (numbers before the
+/// first `[place]`-style table only).
 fn hand_text(old: &str, h: &Hand) -> String {
     let line = |l: &str, table: &mut bool| {
         if l.trim_start().starts_with('[') {
