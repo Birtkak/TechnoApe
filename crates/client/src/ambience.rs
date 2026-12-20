@@ -7,9 +7,8 @@ use glam::DVec3;
 /// A walk's speed, m/s: its footsteps play at their row's own gain.
 const WALK: f64 = 4.3;
 
-/// Bird calls a second round the head. `day`: the sun's light 0..1 (a twilight's half light sings most, the
-/// dawn and dusk chorus); `temp` C; `rain` mm an hour; `life` the share of growing ground about (0..1);
-/// `air` how much the air carries; `room` how closed in the head is (`audio::room`'s share, 1 in a cave).
+/// Bird calls a second round the head. Inputs: `day` sun light 0..1; `temp` C; `rain` mm/h; `life` growing ground
+/// about, 0..1; `air` carry; `room` closedness (`audio::room`, 1 in a cave).
 pub fn birds(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) -> f32 {
     let chorus = day + 1.5 * 4.0 * day * (1.0 - day);
     0.2 * chorus * ramp(temp, 0.0, 8.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
@@ -20,8 +19,7 @@ pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) 
     0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
-/// The wind's gusts: 1 in a calm, swinging slowly round 1 the harder it blows (`blow` m/s), never quieter than
-/// half or louder than half again. `t` seconds.
+/// Gusts: 1 when calm, swinging round 1 as `blow` (m/s) rises; never under half or over half again. `t` seconds.
 pub fn gust(t: f64, blow: f32) -> f32 {
     let depth = (blow / 12.0).min(0.5);
     let w = ((t * 0.07 * std::f64::consts::TAU).sin() * 0.5 + (t * 0.13 * std::f64::consts::TAU + 1.3).sin() * 0.3 + (t * 0.31 * std::f64::consts::TAU + 2.1).sin() * 0.2) as f32;
@@ -67,8 +65,7 @@ pub enum Cell {
     Lava,
 }
 
-/// The water, lava and plants round the head (`near`): the nearest of each, metres (`f64::MAX`: none), and the
-/// share of the near cells that are plants.
+/// Water, lava, plants near the head (`near`): nearest of each in metres (`f64::MAX`: none); plant share.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Near {
     pub flow: f64,
@@ -87,13 +84,11 @@ impl Default for Near {
 /// height if that is missed.
 /// How far round the head `near` looks, metres: rings of twelve, and the head's own column.
 const RINGS: [f64; 9] = [0.0, 1.5, 3.0, 5.0, 7.0, 10.0, 14.0, 19.0, 24.0];
-/// The heights looked at in each column, metres from the eye (the feet are 1.6 under it): leaves over the head,
-/// the ground's top, and the water or lava below it.
+/// Column heights, metres from the eye (feet 1.6 under): leaves over head, ground top, water or lava below.
 const HEIGHTS: [f64; 4] = [1.0, -1.0, -2.5, -5.0];
 
-/// The water, lava and plants round the eye (`cell` says what a point holds), looked at once a second: 97 columns
-/// out to 24 m, four heights each. Plants are counted out to 10 m. The game takes it a ring a frame (`Scan`); this
-/// whole look at once is the reference it is tested against.
+/// Water, lava, plants round the eye (`cell`: what a point holds), once a second: 97 columns to 24 m, four heights
+/// each, plants to 10 m. The game takes a ring a frame (`Scan`); this is its test reference.
 #[cfg(test)]
 pub fn near(eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cell) -> Near {
     let (mut n, mut plants, mut looked) = (Near::default(), 0u32, 0u32);
@@ -131,8 +126,7 @@ fn ring(k: usize, eye: DVec3, up: DVec3, fwd: DVec3, cell: &dyn Fn(DVec3) -> Cel
     }
 }
 
-/// `near` a ring a call (principle 8: the whole look round took up to 0.7 ms of one frame): its answer after the
-/// last ring, then it starts again. Each ring is taken round the eye of its own frame.
+/// `near` takes one ring a call (principle 8; whole look 0.7 ms): answer after the last ring, then restart.
 #[derive(Default)]
 pub struct Scan {
     ring: usize,
@@ -157,8 +151,7 @@ impl Scan {
     }
 }
 
-/// The look `fwd` laid flat on the ground's plane at `up`, and the head's side: rings round the head stay level
-/// whatever the pitch (the review of 0447).
+/// `fwd` flat on the ground plane at `up`, and the head's side: rings stay level at any pitch (review of 0447).
 fn level(fwd: DVec3, up: DVec3) -> (DVec3, DVec3) {
     let f = (fwd - up * fwd.dot(up)).try_normalize().unwrap_or_else(|| up.any_orthonormal_vector());
     (f, f.cross(up).normalize_or_zero())
@@ -169,36 +162,31 @@ fn bed(d: f64, reach: f64) -> f32 {
     (1.0 - d / reach).max(0.0).powi(2) as f32
 }
 
-/// The held rows `[water.flow, water.calm, lava, underwater]` from what is near (`near`) and whether the eye is
-/// under water: a river heard to 24 m, a shore to 16 m, lava to 24 m; under water its own loop and no shore. Quiet:
-/// at most 0.6 of rows whose recordings are levelled low already (ADR 0446).
+/// Held rows `[water.flow, water.calm, lava, underwater]` from `near` and eye-under-water: river heard to 24 m, shore
+/// to 16 m, lava to 24 m; underwater its own loop, no shore. Quiet rows at most 0.6 (ADR 0446).
 pub fn beds(n: &Near, under: bool) -> [f32; 4] {
     let out = if under { 0.0 } else { 0.6 };
     [out * bed(n.flow, 24.0), out * bed(n.calm, 16.0), 0.6 * bed(n.lava, 24.0), if under { 0.6 } else { 0.0 }]
 }
 
-/// The leaves and grass in the wind (the held row `rustle`): by the share of plants near (`Near::plants`; a
-/// meadow's ground about a quarter), the real wind `blow` m/s (from a breath at 1 to full at 12) and the air (none
-/// in a vacuum, ADR 0431).
+/// Leaves and grass in the wind (held row `rustle`): by plant share near (`Near::plants`; a meadow about a quarter),
+/// real wind `blow` m/s (a breath at 1 to full at 12), and air (none in a vacuum, ADR 0431).
 pub fn rustle(plants: f32, blow: f32, air: f32) -> f32 {
     0.5 * (plants * 3.0).min(1.0) * ramp(blow, 1.0, 12.0) * air
 }
 
-/// How desert-like a climate is, 0..1, from `clutter::climate`'s heat and wetness shares (heat 0.5 is 15 C,
-/// 0.7 23 C; wetness 0.25 is 0.4 mm of rain a day, 0.4 about 1): hot and dry places.
+/// Desert-likeness 0..1 (`clutter::climate`: heat 0.5 = 15 C, 0.7 = 23 C; wetness 0.25 = 0.4 mm/day, 0.4 about 1).
 pub fn arid(heat: f32, wet: f32) -> f32 {
     ramp(heat, 0.5, 0.7) * (1.0 - ramp(wet, 0.25, 0.4))
 }
 
-/// The recorded wind's level (`audio::wind_mix`'s strong share) split `(wind, wind.dry)` by how arid the place is,
-/// by equal power: the winter wind in the north, the desert wind in a desert. The breeze stays the breeze.
+/// Wind level (`audio::wind_mix`'s strong share) split into `(wind, wind.dry)` by aridity, by equal power.
 pub fn wind_dry(wind: f32, arid: f32) -> (f32, f32) {
     let a = arid.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2;
     ((wind * a.cos()).max(0.0), wind * a.sin())
 }
 
-/// The cave's air (the held row `cave`): under a ceiling (`covered`), from 3 m under the ground's top to full by
-/// 12 m (`depth`), and a little more where the reverb's rays find walls all round (`room`, 0 without a card).
+/// Cave air (`cave`): under `covered`, 3 m under the top to full at 12 m (`depth`); `room` adds (0 without a card).
 pub fn cave(depth: f64, covered: bool, room: f32) -> f32 {
     if !covered {
         return 0.0;
@@ -206,16 +194,14 @@ pub fn cave(depth: f64, covered: bool, room: f32) -> f32 {
     0.4 * ramp(depth as f32, 3.0, 12.0) * (0.6 + 0.4 * room.clamp(0.0, 1.0))
 }
 
-/// Whether a cell's change from `was` to `now` is a fire placed (a torch, ADR 0117: a `flame` block): it plays
-/// `torch.light` with its place sound.
+/// Whether `was` to `now` places a fire (ADR 0117 `flame`): then plays `torch.light` with the place sound.
 pub fn lit(was: u16, now: u16) -> bool {
     // (not the spreading fire's own block: a forest fire would whoosh a cell at a time, the review)
     was != now && now != engine::fire::id() && !engine::edit::swings(was, now) && !engine::edit::breaks(was, now) && engine::blocks::BLOCKS.get(now).is_some_and(|d| d.flame)
 }
 
-/// The row an animal's new call plays: its kind's growl (`<kind>.growl`) when the call comes as it charges
-/// (`act`, its `herds::Mind`: a wolf that hunts calls once as it starts, ADR 0402) and the bank has that row, else
-/// its voice.
+/// An animal's new call plays its `<kind>.growl` when it charges (`act`, `herds::Mind`: a wolf that hunts calls once as
+/// it starts, ADR 0402) and the bank has it; else its voice.
 pub fn call_row<'a>(voice: &'a str, growl: &'a str, act: u8, has: impl Fn(&str) -> bool) -> &'a str {
     if act == engine::herds::Mind::Charge as u8 && has(growl) {
         growl
@@ -239,8 +225,7 @@ pub struct Ambience {
     drip_next: f64,
     /// steps taken with a lantern in hand (`rattle`)
     steps: u32,
-    /// the last look round the head (`near`), how deep in a cave (`cave`), how arid the climate (`arid`), when it
-    /// was taken, seconds, and the longest one took, microseconds
+    /// Last look (`near`), cave depth (`cave`), aridity (`arid`), time taken (seconds), longest take (microseconds).
     pub near: Near,
     pub cave: f32,
     pub arid: f32,
@@ -251,16 +236,14 @@ pub struct Ambience {
 }
 
 impl Ambience {
-    /// Called once a second with whether the ground under the feet grows (grass, plants): the share follows
-    /// it over about half a minute, so a walk out of the wood fades the birds.
+    /// Once a second, whether the ground underfoot grows; the share follows over about half a minute.
     pub fn feel(&mut self, growing: bool) {
         let g = if growing { 1.0 } else { 0.0 };
         self.life = if self.known { self.life + (g - self.life) * 0.035 } else { g };
         self.known = true;
     }
 
-    /// Whether a bird calls this frame at `rate` a second (`birds`), and where: 10 to 30 m off round the head,
-    /// a few metres up (in the trees). `up` and `fwd` the head's.
+    /// Whether a bird calls this frame at `rate`/s (`birds`), 10 to 30 m off, a few m up; `up`, `fwd` the head's.
     pub fn bird(&mut self, rate: f32, dt: f64, ear: DVec3, up: DVec3, fwd: DVec3) -> Option<DVec3> {
         let mut next = self.next;
         let due = self.due(&mut next, rate, dt);
@@ -274,8 +257,7 @@ impl Ambience {
         Some(ear + (fwd * a.cos() + side * a.sin()) * d + up * (2.0 + 6.0 * self.rnd()))
     }
 
-    /// Whether an event at `rate` a second falls this frame (an exponential wait in `next`, at most 30 s; none the
-    /// first frame after the rate wakes).
+    /// Whether an event at `rate`/s falls this frame (exponential wait in `next`, max 30 s; none the frame it wakes).
     fn due(&mut self, next: &mut f64, rate: f32, dt: f64) -> bool {
         if !(rate > 0.001) {
             *next = 0.0;
@@ -291,9 +273,8 @@ impl Ambience {
         !first
     }
 
-    /// Whether water drips this frame in a cave (`cave` over 0.05, `DRIP_RATE` a second), and where: under the
-    /// ceiling over a point 2 to 8 m round the head (`solid`, looked up in 1 m steps to 12 m), half a metre under
-    /// its first solid cell. None where no ceiling is found or the point is in rock.
+    /// Drip this frame in a cave (`cave` over 0.05, `DRIP_RATE`/s), and where: half a metre under the first solid cell
+    /// above a point 2 to 8 m off (`solid`, 1 m steps to 12 m); None if none or in rock.
     pub fn drip(&mut self, cave: f32, dt: f64, ear: DVec3, up: DVec3, fwd: DVec3, solid: &dyn Fn(DVec3) -> bool) -> Option<DVec3> {
         let mut next = self.drip_next;
         let due = self.due(&mut next, if cave > 0.05 { DRIP_RATE as f32 } else { 0.0 }, dt);

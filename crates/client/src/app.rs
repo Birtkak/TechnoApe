@@ -1,8 +1,7 @@
 //! `App`, the state every part of the client touches, and the constants of play (ADR 0025 L: moved out of main.rs).
 use super::*;
 
-/// How far run=play aims a dig or place: half the server's reach, the distance a hand-held tool feels right at.
-/// Seconds a correction takes to ease out (to 1/e).
+/// run=play's aim reach: half the server's. Seconds for a correction to ease out (to 1/e).
 pub(crate) const CORRECT_S: f64 = 0.1;
 /// How much C held magnifies.
 pub(crate) const ZOOM: f64 = 3.0;
@@ -13,8 +12,7 @@ pub(crate) const PICK_HOLD: f64 = 0.3;
 pub(crate) const STEP_M: f64 = 1.8;
 /// A survival dig's hits (ADR 0034): one every HIT_S held, chips and the dig's sound, softer and higher.
 pub(crate) const HIT_S: f64 = 0.25;
-/// Creative's held button digs or places a block every CREATIVE_REPEAT_S (bugs/2026-11-25_20-01-46: 4 a second,
-/// about Minecraft's creative pace).
+/// Held creative button digs or places every CREATIVE_REPEAT_S (4 a second; bugs/2026-11-25_20-01-46).
 pub(crate) const CREATIVE_REPEAT_S: f64 = 0.25;
 /// Seconds between the scoops of a bucket held to the water (the developer, 2026-12-09).
 pub(crate) const SCOOP_S: f64 = 0.25;
@@ -24,8 +22,7 @@ pub(crate) const HIT_PITCH: f32 = 1.3;
 pub(crate) const GROW_S: f64 = 0.1;
 /// Seconds between takes of a slump's hiss while blocks keep moving (ADR 0101): about a take's length, so they roll on.
 pub(crate) const SLUMP_S: f64 = 0.45;
-/// The block in hand's bob with the steps (ADR 0031): left and down by its pixels once a footstep, by the
-/// metres walked since the last one (`walked`, which the footsteps' sound keeps).
+/// Hand block bob per step (ADR 0031): left and down by its pixels, by metres walked (`walked`).
 pub(crate) const BOB: fx::Track<[f32; 2]> =
     fx::Track { tween: fx::Tween { start: 0.0, len: STEP_M, curve: fx::Curve::Pulse, repeat: true }, from: [0.0, 0.0], to: [-4.0, 9.0] };
 /// Two presses of space this close (seconds) take off or land.
@@ -36,8 +33,7 @@ pub(crate) struct App {
     /// The traced terrain (ADR 0022), beside the GPU it lives on.
     pub(crate) rt: Option<rt::Rt>,
     pub(crate) slots: ChunkSlots,
-    /// Each mesh's sea quads' largest side from any quad on (`gpu::sea_runs`), by its place in the quad buffer: how
-    /// coarse its far sea may be drawn.
+    /// Largest sea-quad side per mesh, from any quad on (`gpu::sea_runs`), by buffer place: how coarse far sea may be.
     pub(crate) sea_big: std::collections::HashMap<u32, Vec<(u32, u8)>>,
     /// The bounce light (ADR 0022).
     pub(crate) gi: Option<gi::Gi>,
@@ -52,44 +48,37 @@ pub(crate) struct App {
     pub(crate) keys: std::collections::HashSet<Bind>,
     pub(crate) mouse: (f64, f64),
     pub(crate) pitch: f64,
-    /// The mouse's turn (radians to the left) not stepped yet: the next step takes it, the camera shows it now.
-    /// Out in space (`phys::free`) the mouse's pitch tilts the body and Q/E roll it, the same way (ADR 0024).
+    /// Mouse turn (radians left) not yet stepped. In space (`phys::free`) pitch tilts the body, Q/E roll it (ADR 0024).
     pub(crate) turn: f64,
     pub(crate) tilt: f64,
     pub(crate) roll: f64,
     pub(crate) input: Input,
     /// Times the server's state, replayed to now, differed from the prediction by over a millimetre.
     pub(crate) snaps: u64,
-    /// run=play (ADR 0019): the steps the server has not answered yet, by number, the next number, and the
-    /// first one not sent; `None` until the server's first `You` says where this player is.
+    /// run=play (ADR 0019): unanswered steps, the next number, the first unsent; `None` until the first `You`.
     pub(crate) steps: std::collections::VecDeque<(u32, Input)>,
     pub(crate) next_step: u32,
     pub(crate) unsent: u32,
     pub(crate) spawned: bool,
-    /// The step after which this player's last edit was predicted, and the server takes it (ADR 0015): its
-    /// words on earlier steps are not reconciled.
+    /// Step after which the last edit was predicted and taken by the server (ADR 0015); earlier ones unreconciled.
     pub(crate) edit_after: u32,
     /// The server's words in a row that `takes_answer` left out.
     pub(crate) skipped: u32,
-    /// Hunger, exactly (ADR 0118): the server's after `server_me`'s step, and as predicted at `me`; the step
-    /// sprinted (the view widens by it).
+    /// Hunger (ADR 0118): server's after `server_me`'s step, or predicted at `me`; sprinted step (widens view).
     pub(crate) server_hunger: f64,
     pub(crate) hunger: f64,
     pub(crate) sprinted: bool,
     /// What a correction moved the drawn position by; it eases out over CORRECT_S.
     pub(crate) smooth: DVec3,
-    /// Seconds the last frame spent after present (stats, loading checks), and when it ended: both land in the
-    /// next frame's time, outside its timed phases, so a spike reports them.
+    /// Seconds spent after present (stats, load checks) and when it ended; they land in the next frame's time.
     pub(crate) tail_prev: f64,
     pub(crate) frame_end: Option<Instant>,
-    /// When the last steps went to the server: by the wall clock, since the player moves (from its spawn) before
-    /// the world has loaded, and a second's steps held back past the server's queue were lost (a correction).
+    /// Wall-clock time the last steps went to the server; steps held past its queue were lost (a correction).
     pub(crate) last_move: Instant,
     pub(crate) edits_applied: u64,
     pub(crate) players: usize,
-    /// The creature kinds by the server's index: their model, voice and scale (rows of data/creatures.toml),
-    /// and the animals it has this client see, each with where it was before its last view and when that came
-    /// (drawn lerped between them over a tick, ADR 0083).
+    /// Creature kinds by the server's index: model, voice, scale (rows of data/creatures.toml), and the animals this
+    /// client sees, each with its previous spot and when that came (lerped over a tick, ADR 0083).
     pub(crate) kinds: Vec<Option<(String, String, f32)>>,
     /// Each kind's name and most health (the look-at panel's, bugs/2026-11-26_14-58-51).
     pub(crate) kind_info: Vec<(String, u8)>,
@@ -101,20 +90,16 @@ pub(crate) struct App {
     /// The animal the dig button would hit (ADR 0211): nearer than the aimed block, within `herds::HIT_REACH`.
     pub(crate) aim_animal: Option<u32>,
     pub(crate) streamer: Streamer,
-    /// The bodies loading on approach (step 6b, `App::bodies_in`), each on a thread of its own, and those whose
-    /// map this build cannot make (they stay points).
+    /// Bodies loading on approach (step 6b, `App::bodies_in`), one thread each; unmakeable ones stay points.
     pub(crate) body_loads: (Vec<(usize, std::sync::mpsc::Receiver<Result<engine::world::Body, String>>)>, Vec<usize>),
     pub(crate) run: String,
-    /// The world time at the run's start: time= seconds, by default 0 (9 am at the spawn), for the orbit run
-    /// `orbit_start` (ADR 0022).
+    /// World time at run start: `time=` seconds, default 0 (9 am at spawn); `orbit_start` for orbit (ADR 0022).
     pub(crate) time0: f64,
     pub(crate) start: Instant,
     pub(crate) loaded_at: Option<Instant>,
-    /// When the view's chunks first were all in (the load's short grace starts here: the drawn walk also asks for
-    /// chunks behind the horizon, and a world that meshes them quickly keeps the old turn-around guarantee).
+    /// When the view's chunks were first all in; the load's short grace starts here (the turn-around guarantee).
     pub(crate) settled_at: Option<Instant>,
-    /// Frames in a row the swapchain gave no texture: an off-screen run gives up on the third (`surface_gives_up`),
-    /// a played window keeps trying (it may come back from minimised or a locked desktop).
+    /// Frames in a row with no texture: off-screen gives up at the third (`surface_gives_up`); a window retries.
     pub(crate) surface_misses: u32,
     /// The streamer's frame when the world had loaded: a shot counts its frames from here.
     pub(crate) loaded_frame: u64,
@@ -125,11 +110,9 @@ pub(crate) struct App {
     pub(crate) edits_done: u64,
     /// This client's edits in flight (ADR 0015).
     pub(crate) pred: Predictor,
-    /// run=play building (ADR 0017): the hammer's tool, the aimed block and the cell before it, the button
-    /// held (dig or not) with where it was pressed and where the drag is now, the hotbar slot.
+    /// run=play building (ADR 0017): hammer, aimed block and cell before, button press and drag, hotbar slot.
     pub(crate) tool: Tool,
-    /// The build hammer is in hand. shortcut: a key takes it up, though items exist (ADR 0074), until the hammer
-    /// is an item; the server does not yet check that a shape comes from a hammer.
+    /// Hammer in hand. shortcut: a key takes it up till it is an item (ADR 0074); server does not check it.
     pub(crate) hammer: bool,
     pub(crate) aim: Option<(Block, Block)>,
     /// The rigid body aimed at when it is nearer than `aim`: its id, the distance, its cell hit and the one before.
@@ -141,28 +124,24 @@ pub(crate) struct App {
     pub(crate) body_dig: Option<(u32, glam::IVec3, f64)>,
     /// The overlay buffers hold a body's outline (redrawn while one is aimed at, cleared after).
     pub(crate) ghost_body: bool,
-    /// The felt temperature at the eye and the look-at panel's target and lines, worked out a few times a second
-    /// (`play::sense`, draft 2026-11-24 "Felt temperature"): when, the felt, the target with its name and note.
+    /// Felt temperature at the eye and look-at target, a few times a second (`play::sense`, draft 2026-11-24).
     pub(crate) sensed: crate::play::Sensed,
     pub(crate) held: Option<(bool, Block, Block)>,
-    /// The pick-up the crosshair is on by its own faces, nearer than `aim`'s block, that a click would take
-    /// (ADR 0144): its cell.
+    /// Pick-up the crosshair is on, by its own faces nearer than `aim`'s block (ADR 0144): its cell.
     pub(crate) aim_thing: Option<(Block, engine::clutter::Thing)>,
     /// A take sent and not answered: its cell and seq (a refusing `ToClient::Done`, or its `Taken`, lets it go).
     pub(crate) taking: Option<(Block, u32)>,
     /// The place button held on a pick-up: its cell and the clock at the press; taken after `PICK_HOLD`.
     pub(crate) picking: Option<(Block, f64)>,
     pub(crate) slot: usize,
-    /// The slot the server was last told is in hand (`ToServer::Hand`, ADR 0110), and when this player last
-    /// struck a knapping stone (the start clock's seconds).
+    /// Slot last sent as in hand (`ToServer::Hand`, ADR 0110); last knapping strike time (clock seconds).
     pub(crate) hand_sent: Option<usize>,
     pub(crate) struck: f64,
     /// Where the last prospecting strike fell: its answer's knock plays there (ADR 0138).
     pub(crate) struck_at: glam::DVec3,
     /// The last prospecting answer's way (degrees east of north) and until when the compass shows it (ADR 0242).
     pub(crate) prospect_way: Option<(f64, f64)>,
-    /// The effects (ADR 0031): the particle pool and the particles drawn this frame; the block in hand's dip
-    /// (a track, from the clock `start`; the HUD's fallback cube, a block with no painting to draw in hand).
+    /// Effects (ADR 0031): particle pool and those drawn; held block's dip (from `start`; HUD fallback cube).
     pub(crate) fx: fx::Fx,
     /// The voxel models and this frame's draws of them (ADR 0047).
     pub(crate) models: models::Models,
@@ -172,25 +151,20 @@ pub(crate) struct App {
     /// How many billows of gas lie after those `fx_n`, far to near (`Fx::gas_last`).
     pub(crate) gas_fx_n: u32,
     pub(crate) dip: fx::Track<[f32; 2]>,
-    /// The last swing: what the hand did (a dig, a place, a strike, a pick-up, a drop) and when it began (the
-    /// clock `start`); `engine::hand::HAND` gives the action's own curve (2026-12-06).
+    /// Last hand action (dig, place, strike, pick-up, drop), start (`start`); `engine::hand::HAND` curve (2026-12-06).
     pub(crate) swing: (engine::hand::Swing, f64),
-    /// The hand's own bob and look-lag, (side, up) metres in the eye's frame, and the look last frame, for the
-    /// lag's speed (2026-12-06).
+    /// Hand bob and look-lag, (side, up) metres in eye frame; last frame's look, for lag speed (2026-12-06).
     pub(crate) hand_off: [f64; 2],
     pub(crate) hand_look: Option<glam::DVec3>,
-    /// Blocks this player placed, growing into place: when their mesh may show (the clock `start`), the cell,
-    /// the block, the grow's tag, and whether the mesh was asked for (play.rs `apply`).
+    /// Blocks placed, growing in: show time (`start`), cell, block, grow tag, mesh asked (play.rs `apply`).
     pub(crate) growing: Vec<(f64, Block, u16, u32, bool)>,
-    /// Loose blocks gliding into the cells the server moved them to (ADR 0101), with when each was asked to show
-    /// in the terrain (the clock `start`) once its glide ended; and when the slump's hiss may play again.
+    /// Loose blocks gliding to their cells (ADR 0101), each's show time (`start`); when the slump hiss may replay.
     pub(crate) glides: Vec<(fx::Glide, Option<f64>)>,
     pub(crate) slump_quiet: f64,
     /// What the tick's events said of the cells of the server's edits that follow them (ADR 0149).
     pub(crate) pending: fx::Pending,
-    /// The survival dig (ADR 0034): what is held and kept (on the clock `start`, as the server keeps it on
-    /// its own), the last hit, and whether to go on to the next block under the aim; the other players' digs
-    /// by id: shape, share done and gained a second as told, when told, their last hit.
+    /// Survival dig (ADR 0034): what is held and kept (`start`, as the server keeps it), last hit, and whether to go on
+    /// to the next block; other players' digs by id: shape, share done, gained, when told, last hit.
     pub(crate) hold: edit::Hold,
     pub(crate) dig_hit: f64,
     pub(crate) dig_again: bool,
@@ -227,8 +201,7 @@ pub(crate) struct App {
     pub(crate) ghost_slots: u32,
     /// Spectator mode as the server last said (`ToClient::Spectator`, ADR 0202).
     pub(crate) spectator: bool,
-    /// Seated on a chair (ADR 0216): its feet on the seat and where it stands up, as predicted;
-    /// and as the server last said (`ToClient::Seat`), which a correction's replay starts from.
+    /// Seated (ADR 0216): feet on the seat and stand-up spot, as predicted; last server `ToClient::Seat`.
     pub(crate) seat: Option<(DVec3, DVec3)>,
     pub(crate) seat_told: Option<(DVec3, DVec3)>,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
@@ -245,39 +218,33 @@ pub(crate) struct App {
     /// `acts=`'s `walk` holds the forward key until `halt`.
     pub(crate) act_walk: bool,
     pub(crate) act_jump: bool,
-    /// The grapple guns' hooks out (ADR 0402), by player: the block held, when it was fired and when last told (`App::start`'s
-    /// seconds; this player's own is held till let go).
+    /// Grapple hooks out (ADR 0402), by player: block held, fire time, last told (`App::start` seconds).
     pub(crate) hooks: std::collections::BTreeMap<u32, (Block, f64, f64)>,
     pub(crate) hook: Option<Block>,
     /// The view (F5, ADR 0208): 0 first person, 1 third person from behind, 2 from the front.
     pub(crate) person: u8,
-    /// The other players as the rosters tell them, by id, for their figures (ADR 0209); and the metres this
-    /// player has walked on the ground in all: its own figure's walk.
+    /// Other players as rosters tell them, by id (ADR 0209); and this player's total metres walked on ground.
     pub(crate) seen: std::collections::BTreeMap<u32, crate::looks::Seen>,
     pub(crate) strode: f64,
     /// Every player's look by id, as the server keeps them (`ToClient::Looks`, ADR 0212).
     pub(crate) worn: std::collections::BTreeMap<u32, String>,
-    /// An F10 row's look up to its sight (radians) and when it was asked, taken when the server's teleport lands
-    /// within `play::SIGHT_S`, else dropped.
+    /// F10 row's look up to sight (radians) and ask time; kept if the teleport lands within `play::SIGHT_S`.
     pub(crate) sight_pitch: Option<(f64, std::time::Instant)>,
     /// The melted ground by body as last told, so what is meshed again (`ToClient::Melts`).
     pub(crate) melted: Vec<(u16, engine::world::Melt)>,
     /// Puffs of the fire front laid so far (`fire_front`): where the next one goes.
     pub(crate) front_n: u32,
-    /// Meteorites on their way (ADR 0230): when told, the cell each strikes, its flight's direction, speed
-    /// (m/s), the seconds it had to go, and its glow (a lasting effect, the light it casts on its way).
-    /// (when told, where it strikes, its way, speed, seconds to go, its glow, its size m)
+    /// Meteorites on their way (ADR 0230): when told, the cell each strikes, direction, speed (m/s), seconds to go,
+    /// glow (a lasting effect casting light), and size in m.
     pub(crate) meteors: Vec<(std::time::Instant, Block, Vec<DVec3>, f64, Option<crate::fx::Handle>, f64)>,
-    /// The compass's ground label: the column (body, face, i, j) it was looked up for, its name there
-    /// (`nav::ground_name`) and since when it shows, for its fade.
+    /// Compass ground label: column (body, face, i, j), its name (`nav::ground_name`), shown-since time (fade).
     pub(crate) ground_label: ((usize, u8, i32, i32), Option<&'static str>, Instant),
     /// The looks drawn in slots, kept (`look_of`).
     pub(crate) looks: std::cell::RefCell<hud::Looks>,
     pub(crate) creative: bool,
     /// The ape's slots as the server last sent them, with this client's moves predicted on them (ADR 0074).
     pub(crate) inv: Vec<engine::items::Slot>,
-    /// `Items` moves sent and not answered yet: the server's slots wait for them, so a prediction is not
-    /// undone by an older `Inventory` on its way.
+    /// Unanswered `Items` moves; server slots wait for them, so an older `Inventory` cannot undo a prediction.
     pub(crate) items_pending: Vec<u32>,
     /// Every pile the server told of, by cell (ADR 0074).
     pub(crate) piles: std::collections::HashMap<Block, Vec<engine::items::Slot>>,
@@ -285,15 +252,12 @@ pub(crate) struct App {
     pub(crate) rigid: std::collections::BTreeMap<u32, crate::rigid::Seen>,
     /// The glow and smoke following each hot lava bomb among them (`lay_rigid`).
     pub(crate) bomb_fx: std::collections::BTreeMap<u32, crate::fx::Handle>,
-    /// The slabs of snow, ice and rock in eighths near the player (`piles::slabs`, ADR 0189), and where they were
-    /// laid from (None: lay them again, the server sent a change).
+    /// Snow, ice and rock slabs in eighths near the player (`piles::slabs`, ADR 0189); laid-from (None: redo).
     pub(crate) slabs: Vec<crate::fx::FxGpu>,
     pub(crate) slabs_at: Option<glam::DVec3>,
-    /// The inventory screen (ADR 0075): the stack lifted (holder, slot, how many), creative's tab, search and
-    /// scroll, and whether shift is held.
+    /// Inventory screen (ADR 0075): stack lifted (holder, slot, count), creative tab, search, scroll, shift.
     pub(crate) lifted: Option<(engine::items::Holder, u16, u16)>,
-    /// A press with a stack lifted, held: the right button's, and the slots the pointer went over since, the first
-    /// the one pressed on (2026-11-30: a drag spreads, a release on that one slot puts as a click did).
+    /// Held right-button press with a stack lifted: slots passed, first pressed (2026-11-30: drag spreads).
     pub(crate) inv_drag: Option<(bool, Vec<(engine::items::Holder, u16)>)>,
     /// A shift press held in the inventory (Mouse Tweaks' shift-drag): the slot it last sent across.
     pub(crate) inv_sweep: Option<(engine::items::Holder, u16)>,
@@ -311,8 +275,7 @@ pub(crate) struct App {
     pub(crate) ctrl: bool,
     /// the focused text field's caret, selection and undo (bugs/2026-11-29_15-21-22)
     pub(crate) field: crate::textedit::Field,
-    /// The crafting grid (ADR 0140): the workbench used, while its screen is open; the item the
-    /// recipe viewer shows; the grid's cells the last Fill found nothing for (drawn red until they get an item).
+    /// Crafting grid (ADR 0140): workbench in use, recipe viewer's item, cells the last Fill missed (drawn red).
     pub(crate) bench: Option<Block>,
     /// The furnace used (ADR 0141), while its window is open, as the server last sent it.
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
@@ -351,17 +314,14 @@ pub(crate) struct App {
     pub(crate) fall: crate::weather::Fall,
     /// The flames on the burning cells nearest the camera (fire that spreads, ADR 0286).
     pub(crate) burning: crate::fx::Burning,
-    /// Health and hunger as the server last told them (ADR 0040), the lowest health seen, when each last fell
-    /// and from what (the lost cells flash), and how this player died while it is dead.
+    /// Health and hunger as last told (ADR 0040), lowest health, when and from what each last fell, how dead.
     pub(crate) vitals: (u8, u8),
     pub(crate) health_min: u8,
     /// The breath as the server last sent it: 20 while breathing, less under water, buried or over the air.
     pub(crate) breath: u8,
-    /// The core body temperature as the server last sent it, tenths of a degree C (ADR 0296), and when its level
-    /// (`hud::core_level`) last changed, for the sign's flash.
+    /// Core temperature as last sent, tenths of a degree C (ADR 0296); when `hud::core_level` last changed.
     pub(crate) core: (i16, Option<Instant>),
-    /// Radiation as the server last sent it (`ToClient::Radiation`): dose, mSv; rate, mSv a game hour; a solar
-    /// storm (on, seconds) and when that came.
+    /// Radiation as last sent (`ToClient::Radiation`): dose mSv, rate mSv/game hour, storm (on, seconds, when).
     pub(crate) rad: (f32, f32, Option<(bool, u32)>, Instant),
     pub(crate) flash: [(Instant, u8); 2],
     /// The clock when food was last eaten (bugs/2026-11-29_08-19-37).
@@ -388,8 +348,7 @@ pub(crate) struct App {
     pub(crate) ghost_plan: Vec<(Block, u16, engine::multiblocks::Holds)>,
     pub(crate) ghost_site: Option<Block>,
     pub(crate) ghost_n: u32,
-    /// The 3D gas overlay (F7, ADR 0337): on or off, the cells the server last sent, whether its buffer must be
-    /// written again, and its vertex count.
+    /// 3D gas overlay (F7, ADR 0337): on/off, cells last sent, whether its buffer needs rewriting, vertex count.
     pub(crate) gas_view: bool,
     pub(crate) gas_cells: Vec<(Block, [f32; engine::gas::NS], f32)>,
     /// The open cells near the player (the overlay's air dots) and the player's cell they are for.
@@ -423,8 +382,7 @@ pub(crate) struct App {
     pub(crate) ambience: crate::ambience::Ambience,
     /// Each near animal's neck turned after this player, eased (ADR 0269).
     pub(crate) watch: std::collections::HashMap<u32, (f32, glam::DVec3)>,
-    /// Each drawn figure's body heading and the body whose frame it is in, by its player: it comes round to the look
-    /// (`watch::follow`).
+    /// Each drawn figure's body heading and body frame, by player; it turns round to the look (`watch::follow`).
     pub(crate) turned: std::collections::HashMap<u32, (usize, glam::DVec3)>,
     pub(crate) watch_t: f64,
     /// Since when visible chunks are drawn coarser than their level with the camera slow (ADR 0073).
@@ -439,8 +397,7 @@ pub(crate) struct App {
     pub(crate) film_tick: u64,
     pub(crate) done: bool,
     pub(crate) cap_prev: bool,
-    /// A line the title shows under its name instead of the engine's: why a join was refused or failed
-    /// (bugs/2026-11-30_18-48-24-crash).
+    /// Title line under the name: why a join was refused or failed (bugs/2026-11-30_18-48-24-crash).
     pub(crate) title_note: Option<String>,
     /// The chat (ADR 0023): its lines with when they came, and the line being typed (T, or / for a command).
     pub(crate) chat: Vec<(Instant, String)>,
@@ -467,11 +424,9 @@ pub(crate) struct App {
     pub(crate) rejoin_used: usize,
     /// The first-hour hint showing (tips.rs): its trigger and since when.
     pub(crate) tip: Option<(usize, Instant)>,
-    /// The server's clock (/timewarp): its time and warp at its last `You`, and when that came. The sky's
-    /// clock runs on at the warp between them and eases onto it, so a fast warp turns the sky smoothly.
+    /// Server clock (/timewarp): time and warp at its last `You`, and when; the sky's clock eases onto it at the warp.
     pub(crate) clock: Option<(f64, f64, Instant)>,
-    /// F3: the overlay of numbers; the last frames' times, the last GPU time, RAM and VRAM now and then, and
-    /// what the last frame drew.
+    /// F3 overlay: last frames' times, last GPU time, RAM and VRAM now and then, what the last frame drew.
     pub(crate) f3: bool,
     /// F3 shows all its numbers, not the few (`play::brief`).
     pub(crate) f3_all: bool,
@@ -495,31 +450,26 @@ pub(crate) struct App {
     /// Play: the local server's last ticks, when each was seen and how long it took (ms), for F3's graph.
     pub(crate) ticks: VecDeque<(Instant, f32)>,
     pub(crate) gpu_last: f64,
-    /// ADR 0025: the frame number each timestamp slot was written in, the GPU's end of the last frame read
-    /// back (ticks), and the last frame's CPU stretches, which the next frame's interval is made of.
+    /// ADR 0025: frame of each timestamp slot, last frame's GPU end (ticks) and CPU stretches.
     pub(crate) ts_frames: [u64; TS_RING],
     pub(crate) gpu_end: Option<(u64, u64)>,
     pub(crate) seg_prev: [f64; CPU_STAGES.len()],
-    /// The streamer's job time and count when loading finished: the jobs after it are remeshes and new chunks
-    /// as the camera moves (ADR 0025, E).
+    /// Streamer's job time and count when loading finished; later jobs are remeshes and new chunks (ADR 0025, E).
     pub(crate) jobs_at_load: (f64, u64),
     pub(crate) mem: (f64, f64),
     pub(crate) drawn: Drawn,
-    /// F9: the frame is grabbed first, then the form holds what is written, and Enter writes it all to bugs/
-    /// on a thread, which says how that went.
+    /// F9 grabs the frame first; Enter writes the form to bugs/ on a thread, reporting how.
     pub(crate) bug_grab: bool,
     pub(crate) bug: Option<String>,
     pub(crate) bug_shot: Option<image::RgbaImage>,
     pub(crate) bug_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
     /// When the state was last noted for a crash's report (`engine::crash::note`), seconds since `start`.
     pub(crate) crash_noted: f64,
-    /// The frame loop's heartbeat (the freeze watchdog, ADR 0467): `watchdog=` seconds late (5 by default, 0 off) writes
-    /// bugs/<UTC time>-freeze/freeze.md.
+    /// Frame heartbeat (ADR 0467): `watchdog=` seconds late (5 default, 0 off) writes bugs/<UTC time>-freeze/freeze.md.
     pub(crate) beat: Option<engine::watchdog::Beat>,
     /// `freeze=s`: the frame thread sleeps s seconds once, 3 s in, to see the watchdog's report written.
     pub(crate) freeze: f64,
-    /// lines=stdin: lines another program writes to the game (the Studio's "Try in game"), each run as if
-    /// typed into the chat and sent.
+    /// lines=stdin: lines another program writes (the Studio's "Try in game"), run as if typed into chat.
     pub(crate) lines: Option<std::sync::mpsc::Receiver<String>>,
     /// Play's settings (ADR 0023) and where they are kept; the menu (Esc) when open, the mouse pointer, and
     /// the menu's buttons as last drawn (x, y, width, height).
@@ -545,8 +495,7 @@ pub(crate) struct App {
     pub(crate) revert: Option<(Settings, Instant)>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
-    /// The telescope (bugs/2026-11-30_19-20-07): whether the player looks through it (the place button held with
-    /// it in hand), and its zoom, kept between looks (`play::glass_step`).
+    /// Telescope (bugs/2026-11-30_19-20-07): looking through it (place held in hand), its zoom (`play::glass_step`).
     pub(crate) looking: bool,
     pub(crate) glass: f64,
     /// The dev telescope while it is up (`play::Scope`), and the watch point last sent for it (`ToServer::Watch`).
@@ -575,21 +524,18 @@ pub(crate) struct App {
     pub(crate) server_at: String,
     pub(crate) save_path: Option<String>,
     pub(crate) rec_path: Option<String>,
-    /// The title menu's saves as last listed, and the arguments the game starts again with when it closes
-    /// (a world picked, or back to the title).
+    /// Title menu's saves as last listed, and the arguments the game restarts with on close (world picked or title).
     pub(crate) worlds: Vec<String>,
     pub(crate) next: Option<Vec<String>>,
     /// The window of the session before, taken over at the start (ADR 0073).
     pub(crate) carried: Option<std::sync::Arc<winit::window::Window>>,
     /// The most chunks the loading screen saw missing, its bar's whole, and the fill it has shown (ADR 0073).
     pub(crate) load_peak: (u32, f32),
-    /// A new world's bake or a server's map on its way, on a worker thread, before the game starts again with
-    /// `next` (the title screen draws its bar).
+    /// New world's bake or server map on a worker, before the game restarts with `next` (title draws its bar).
     pub(crate) loading: Option<menu::Loading>,
     /// The title's pre-bake of the seed the New World page offers (`menu::Prebake`), stopped when this app goes.
     pub(crate) prebake: Option<menu::Prebake>,
-    /// The planet size a pre-bake was last tried for: one try a size (a child that will not start is not tried again
-    /// every frame).
+    /// Planet size a pre-bake was last tried for: one try per size (a failing child is not retried each frame).
     pub(crate) prebake_tried: Option<usize>,
     /// run=view: the Studio's commands and camera (ADR 0049).
     pub(crate) view: Option<view::ViewRun>,

@@ -101,8 +101,7 @@ impl App {
 }
 
 impl App {
-    /// The Studio's commands since the last frame; at most 60 frames a second, so an idle Studio leaves the GPU
-    /// alone.
+    /// Studio commands since the last frame; at most 60 frames a second, so an idle Studio leaves the GPU alone.
     pub(crate) fn view_take(&mut self) {
         if self.view.is_none() {
             let Some(gpu) = self.gpu.as_mut() else { return };

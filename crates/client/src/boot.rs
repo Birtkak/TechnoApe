@@ -14,9 +14,8 @@ use winit::event_loop::{ActiveEventLoop, EventLoop};
 use winit::platform::pump_events::EventLoopExtPumpEvents;
 use winit::window::{Window, WindowId};
 
-/// `work` on a worker, `window` (made now when there is none, as play's settings want it) showing `what` and the
-/// bake's stage and share until it is done; its result, or its panic again here. Closing the window or Quit ends
-/// the game (a bake's file is written whole or not at all).
+/// `work` on a worker, shown in `window` (made if none): `what`, the bake's stage and share; its result or panic here.
+/// Closing or Quit ends the game (bake files are written whole or not at all).
 pub(crate) fn wait<T: Send>(el: &mut EventLoop<()>, window: &mut Option<Arc<Window>>, settings: &Settings, what: &'static str, onscreen: bool, work: impl FnOnce() -> T + Send) -> T {
     let progress = Arc::new(engine::bake::Progress::default());
     std::thread::scope(|s| {
@@ -56,8 +55,7 @@ impl ApplicationHandler for Boot<'_> {
         if self.window.is_some() {
             return;
         }
-        // as `App::resumed` makes play's window, which then takes it as it is (shortcut: the two are kept alike by
-        // hand; a difference only shows as the window changing once when the game starts)
+        // as `App::resumed` makes play's window (shortcut: kept alike by hand; a difference is one window change).
         let mon = self.settings.at(S::Monitor).checked_sub(1).and_then(|k| el.available_monitors().nth(k)).or_else(|| el.primary_monitor());
         let (fs, _) = fullscreen(self.settings, mon);
         let attrs = Window::default_attributes()
@@ -100,8 +98,7 @@ impl Boot<'_> {
 /// The background under the loading screen: the title's night blue.
 const BACK: [f32; 3] = [0.015, 0.02, 0.035];
 
-/// `p`'s rectangles over the background, `w` x `h` pixels of 0x00RRGGBB from the top row down, as the overlay
-/// shader draws them (`overlay.wgsl`: a glyph's dots from the font, alpha blended; the surface is not sRGB).
+/// `p`'s rects over the background: `w` x `h` 0x00RRGGBB pixels, top row first (`overlay.wgsl`).
 pub(crate) fn paint(p: &hud::Paint, w: usize, h: usize) -> Vec<u32> {
     static CELLS: std::sync::OnceLock<Vec<[u8; 8]>> = std::sync::OnceLock::new();
     let cells = CELLS.get_or_init(|| hud::font_cells(include_str!("../../../data/font.txt")).unwrap_or_else(|e| panic!("data/font.txt: {e}")));

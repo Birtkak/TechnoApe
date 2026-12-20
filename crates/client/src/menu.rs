@@ -147,8 +147,7 @@ pub(crate) fn safe_name(text: &str) -> String {
     text.trim().chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).take(32).collect()
 }
 
-/// The arguments that start the new world `w`: its save under the first free name (`taken` says which are
-/// not, so a world is never carried on from by mistake), its seed (`clock` when none was typed), its sizes.
+/// Args starting new world `w`: save under the first free name (`taken`), its seed (`clock` if untyped), sizes.
 pub(crate) fn new_world_args(w: &NewWorld, clock: i32, taken: impl Fn(&str) -> bool) -> Vec<String> {
     let name = Some(safe_name(&w.name)).filter(|n| !n.is_empty()).unwrap_or("world".into());
     let save = (1..).map(|n| if n == 1 { format!("saves/{name}.sav") } else { format!("saves/{name}-{n}.sav") }).find(|p| !taken(p)).unwrap();
@@ -302,8 +301,7 @@ fn a_removed_world_moves_aside_and_never_over_another() {
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1.sav")).unwrap(), "first");
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1-2.sav")).unwrap(), "second");
     assert!(remove_world(save.to_str().unwrap()).is_err(), "a save that is not there");
-    // a part that cannot move leaves the world whole where it was: first the save itself, then its waypoints (a folder in
-    // the way)
+    // A part that cannot move leaves the world whole: first the save, then its waypoints (a folder in the way).
     let herds = dir.join("world-1.herds");
     for f in [&marks, &herds] {
         std::fs::write(f, "third").unwrap();
@@ -412,8 +410,7 @@ pub(crate) enum Menu {
     Pick(usize, usize),
     /// F10: set-ups to look at without typing commands (bugs/2026-11-11_13-12-42).
     Playtest,
-    /// The settings screen on one of its pages (`settings::PAGES`, settings_ui.rs), and the question after a display
-    /// change: keep it?
+    /// Settings screen's pages (`settings::PAGES`, settings_ui.rs), and the keep-it? question after a display change.
     Page(usize),
     Confirm,
     /// The death screen (ADR 0040): how, Respawn, or back to the title. Esc does not close it.
@@ -463,8 +460,7 @@ pub(crate) fn fullscreen(s: &Settings, m: Option<winit::monitor::MonitorHandle>)
 /// How fast Q and E roll the body out in space (ADR 0024), radians a second.
 pub(crate) const ROLL: f64 = 1.5;
 
-/// The value after `cur` in `list` (before it when `back`), around the end; from the nearest when `cur` is
-/// not in it.
+/// The value after `cur` in `list` (before it when `back`), wrapping; the nearest when `cur` is absent.
 pub(crate) fn cycle<T: Copy + PartialEq>(list: &[T], cur: T, back: bool) -> T {
     let i = list.iter().position(|v| *v == cur).unwrap_or(0);
     list[if back { (i + list.len() - 1) % list.len() } else { (i + 1) % list.len() }]
@@ -476,8 +472,7 @@ pub(crate) fn takes_press(menu: bool, line: bool) -> bool {
     menu && !line
 }
 
-/// Whether a click on row `hit` leaves the field on row `field` open: on itself, unless it is a slider's number (its
-/// row has a track to drag too).
+/// Whether a click on row `hit` keeps the field on row `field` open: on itself, unless it is a slider's number.
 pub(crate) fn keeps_typing(field: usize, hit: Option<usize>, slider: bool) -> bool {
     hit == Some(field) && !slider
 }
@@ -498,8 +493,7 @@ pub(crate) fn way_cols(w: f32) -> usize {
     ((w - 16.0 - hud::side_box(b)[0] - hud::side_box(b)[2]) / (hud::ADV * hud::PX * 1.5)).max(0.0) as usize
 }
 
-/// The waypoint whose Hide/Show button in the list is under `pointer`: the rows' boxes `boxes` on screen from
-/// `scroll`, of `n` waypoints.
+/// Waypoint whose Hide/Show button is under `pointer`: rows' boxes `boxes` on screen from `scroll`, of `n` waypoints.
 pub(crate) fn side_under(pointer: (f32, f32), boxes: &[[f32; 4]], scroll: usize, n: usize) -> Option<usize> {
     let (x, y) = pointer;
     let v = boxes.iter().map(|b| hud::side_box(*b)).position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3])?;
@@ -1198,8 +1192,7 @@ impl App {
         self.set_menu(Some(Menu::Page(0)));
     }
 
-    /// The meridian a body's longitudes count from: the spawn's on the first body, on a moon the middle of
-    /// the face it keeps turned to its planet (its -x, `engine::sky`).
+    /// Longitude zero: the spawn's on the first body; on a moon, its planet-facing middle (-x, `engine::sky`).
     pub(crate) fn meridian(&self, body: usize) -> DVec3 {
         if body == 0 { self.world.bodies[0].spawn_point() - self.world.bodies[0].centre } else { -DVec3::X }
     }
@@ -1330,8 +1323,7 @@ impl App {
         let w = &self.world;
         let (c, r) = (w.bodies[0].centre, w.bodies[0].radius);
         let s = (w.from_inertial(0, w.sky.sun(w.time)) - c).normalize();
-        // just out of the air (it fades by 1.5 km up), the sun 100 degrees from the planet's centre as seen from
-        // here, so more than half the disc in view is lit
+        // just out of air (fades by 1.5 km up); sun 100 degrees from the planet's centre, so over half the disc is lit.
         let q = DQuat::from_axis_angle(s, t * 0.01) * s.any_orthonormal_vector();
         let (d, b) = (r + 1700.0, 100f64.to_radians());
         let o = -(s * b.cos() + q * b.sin());
@@ -1389,9 +1381,8 @@ impl App {
         }
     }
 
-    /// Each frame: a finished bake or download starts the game again, a failed one says why. On the title's pages, on
-    /// screen (or `prebake=1`; `prebake=0` never), with nothing loading, the seed the New World page will offer is baked
-    /// meanwhile (`Prebake`).
+    /// Each frame: a finished bake or download restarts the game; a failed one says why. On the title's pages (or
+    /// `prebake=1`; `prebake=0` never) with nothing loading, the New World seed is baked meanwhile (`Prebake`).
     pub(crate) fn poll_loading(&mut self) {
         let title = matches!(self.menu, Some(Menu::Title | Menu::Worlds | Menu::NewWorld)) && self.next.is_none() && !self.done;
         // stopped by a seed typed (or being typed), another size, or its child failing; another size gets its own
@@ -1459,8 +1450,7 @@ impl App {
             self.link.send(ToServer::Close);
             self.screen = None;
         }
-        // the inventory closing puts the crafting grid away on the server and closes a workbench (draft ADR
-        // crafting-grid)
+        // Inventory closing puts the crafting grid away on the server and closes a workbench (draft ADR crafting-grid).
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
             (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
@@ -1524,8 +1514,7 @@ impl App {
         self.resize(nw, nh);
     }
 
-    /// A new render size: the surface, the depth buffer, the capture buffer and the bounce light's targets
-    /// are made again at it.
+    /// A new render size remakes the surface, depth buffer, capture buffer and bounce-light targets.
     pub(crate) fn resize(&mut self, nw: u32, nh: u32) {
         if nw == 0 || nh == 0 || (nw, nh) == (w(), h()) {
             return; // minimised, or no change
@@ -1551,8 +1540,7 @@ impl App {
         self.scene_targets();
     }
 
-    /// The scene's targets made again at the scene's size (a new render size or render scale, ADR 0272): the
-    /// depth buffer, the bounce light's targets and the upscale's.
+    /// Scene targets remade at the new size or scale (ADR 0272): depth, bounce-light and upscale.
     pub(crate) fn scene_targets(&mut self) {
         let gpu = self.gpu.as_mut().unwrap();
         gpu.depth = depth_view(&gpu.device);
@@ -1569,12 +1557,10 @@ fn clock_seed() -> i32 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos() as i32 & 0x3fff_ffff)
 }
 
-/// The title's pre-bake (the overseer's idea, 2026-11-29): while its pages are open, the seed the New World page
-/// offers is baked by this exe in a child process (`bake_only=1`) at below-normal priority, kept in saves/bakes/ as
-/// any bake. Create World on that seed and size takes it over part-way (`adopt`: its bar, read from the child's
-/// lines) or finds it kept; any other world, another size, or the app going (a game starting) kills it: a map is
-/// written whole by a rename, so nothing of it is left. (A process, not a thread: the builds abort on a panic, so a
-/// bake in this one cannot be stopped short.)
+/// Title pre-bake (the overseer's idea, 2026-11-29): while its pages are open, the New World seed is baked by a child
+/// process (`bake_only=1`, below-normal priority) into saves/bakes/. Create World on that seed and size adopts it
+/// part-way (`adopt`) or finds it kept; any other world or size, or a game starting, kills it. (A process, not a
+/// thread: builds abort on panic.)
 pub(crate) struct Prebake {
     /// (seed, planet columns, generation)
     pub(crate) key: (i32, i32, u8),
@@ -1584,8 +1570,7 @@ pub(crate) struct Prebake {
 }
 
 impl Prebake {
-    /// The bake of the new world `args` (`new_world_args`) started; None when every body of it is kept already or
-    /// the child does not start.
+    /// Starts the bake of the new world `args` (`new_world_args`); None if every body is kept or the child won't start.
     fn start(args: Vec<String>) -> Option<Prebake> {
         let (gen, todo) = world_bakes(&args)?;
         let key = todo.first().map(|t| (t.1, t.2, gen))?;

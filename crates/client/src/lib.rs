@@ -542,10 +542,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         args.0.remove("moon");
     }
-    // run=impact (ADR 0230): a played run with no save that sets F10's big meteorite off at 4 s (time for a
-    // `/goto luna` act to land and load), watched from the side, and watches it for 30 s (acts= and seconds= add to
-    // or change that); `destroyer=1` the planet destroyer (ADR 0338), watched 130 s: its 30 s coming in, its crater
-    // forming and its dust going up
+    // run=impact (ADR 0230): a played run with no save, setting F10's big meteorite off at 4 s (time for a `/goto luna`
+    // act to land), watched from the side for 30 s (acts= and seconds= add to or change that). `destroyer=1`: the
+    // planet destroyer (ADR 0338), watched 130 s: its 30 s coming in, its crater forming and its dust going up.
     if args.s("run", "") == "impact" {
         let destroyer = args.s("destroyer", "0") == "1";
         let acts = format!("4:playtest:{}", play::PLAYTEST.len() + destroyer as usize);
@@ -562,10 +561,9 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sys::meshbench(&args.0);
         return None;
     }
-    // the world comes from the server: a remote one (connect=host[:port]) or a local one on its own thread
-    // (planet= and moon= are columns per face edge, 1 m each, ADR 0033: 6144 is the 4 km planet, for testing;
-    // 12288 the 8 km one, the standard; 768 the benchmark's 500 m class)
-    // (on a worker under the loading screen when played on screen: `boot::wait`)
+    // The world comes from the server: remote (connect=host[:port]) or local on its own thread (planet= and moon= are
+    // columns per face edge, 1 m each, ADR 0033: 6144 the 4 km planet for testing, 12288 the 8 km standard, 768 the
+    // benchmark's 500 m class). On a worker under the loading screen when played on screen (`boot::wait`).
     let start = || {
         let mut local_server = None;
         let mut tick_log = None;
@@ -751,9 +749,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         }
         Ok((link, local_server, tick_log, save_path, rec_path, my_id, world, seed))
     };
-    // one window from the double-click on (ADR 0281): a played session's slow start under a loading
-    // screen in it; the measured runs start as before, with no window till the world is there (boot=1 takes this
-    // way off-screen too, to check it)
+    // One window from the double click on (ADR 0281): a played session's slow start under a loading screen; measured
+    // runs start as before, with no window till the world is there (boot=1 does this off-screen too, to check it).
     let started = if run == "play" && (args.get("onscreen", 0) == 1 || args.get("boot", 0) == 1) {
         let settings = Settings::parse(&std::fs::read_to_string(args.s("settings", "settings.txt")).unwrap_or_default());
         let what = if args.get("title", 0) == 1 { "Starting the game" } else { "Loading the universe" };
@@ -824,9 +821,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 stand_poles.push(Block { pos: feet.pos + d, ..feet });
             }
         }
-        // structure=name[:seed] stands data/structures/<name>.toml (a grown one from that seed) with its anchor in
-        // the first air over the stand point (ADR 0052): x along j, z along i, y up the layers (the camera frame of
-        // `models::cell_axes`; the Studio's view looks from the same axes made square, `models::view_axes`)
+        // structure=name[:seed] stands data/structures/<name>.toml grown from that seed, its anchor in the first air
+        // over the stand point (ADR 0052); axes `models::cell_axes`, the Studio's `models::view_axes` made square.
         if let Some(s) = structure {
             let foot = world.air_over_ground(bi, up);
             for (d, id) in s.blocks(&BLOCKS) {
@@ -836,8 +832,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         for (t, d, id) in fxedit {
             fx_edits.push((t, Block { pos: feet.pos + d, ..feet }, id));
         }
-        // pour=t:di:dj:dl:fluid,...: t seconds after loading, creative's bucket pours a block of the fluid (a row of
-        // data/fluids.toml) into that cell through the server, which runs it (liquids.md step 3)
+        // pour=t:di:dj:dl:fluid: at t s, the bucket pours a data/fluids.toml fluid into the cell (liquids.md step 3).
         for one in args.s("pour", "").split(',').filter(|s| !s.is_empty()) {
             let f: Vec<&str> = one.split(':').collect();
             let num = |v: &str| v.parse::<i32>().ok().filter(|v| (-PLACE_REACH..=PLACE_REACH).contains(v));
@@ -852,8 +847,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // the soonest last, whatever order they came in
         fx_edits.sort_by(|a: &(f64, Block, u16), b| b.0.total_cmp(&a.0));
     }
-    // play's settings (ADR 0023); every other run keeps the defaults unless settings= names a file (a shot at
-    // another screen size)
+    // play's settings (ADR 0023); other runs keep defaults unless settings= names a file.
     let settings_file = args.s("settings", "settings.txt");
     let settings = if run == "play" || args.0.contains_key("settings") { Settings::parse(&std::fs::read_to_string(&settings_file).unwrap_or_default()) } else { Settings::default() };
     // the favourites beside them, read and kept on the same terms (favs= names another file)
@@ -894,11 +888,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         cutout: args.0.get("leaves").map_or(settings.at(S::Leaves) == 1, |v| v == "fancy"),
         horizon: args.get("horizon", 1) == 1,
         prefetch_s: args.get("prefetch", 0.5),
-        // the queue is refilled once a frame: 4 a worker (about 8 ms of meshing) left them idle the rest of a slow
-        // frame, and a /goto's ground came in at half speed (bug 2026-11-25_19-56-57). 8 a worker (about 3 ms of
-        // meshing) still left them idle most of a frame in a fast flight: at 300 m/s and detail 8 some 7,000 chunks
-        // missing, against none at 32 a worker (2026-11-28). An edit's remesh no longer waits behind the queue: a
-        // worker takes it first (`stream::Jobs`)
+        // Queue refilled once a frame: 4 a worker (~8 ms of meshing) idled the frame's rest, and a /goto's ground came
+        // in at half speed (bug 2026-11-25_19-56-57). 8 a worker (~3 ms) still idled most of a fast flight's frame: at
+        // 300 m/s, detail 8, some 7,000 chunks missing; none at 32 (2026-11-28). An edit's remesh goes first
+        // (`stream::Jobs`).
         max_inflight: args.get("inflight", threads * 32),
     };
     let cap: u32 = args.get("quad_cap_m", QUAD_CAP_M) * 1_000_000;
@@ -937,8 +930,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     models.stand_spans = stand_poles.windows(2).map(|w| (w[0], w[1])).collect();
     models.lines = frame::pole_lines(&world, &models.stand_spans);
     world.set_spans(models.stand_spans.clone());
-    // the globe's pictures start on a worker now; what was seen is kept beside the save (ADR 0077); the
-    // meridians as `App::meridian` has them
+    // Globe pictures start on a worker; what was seen is kept by the save (ADR 0077); meridians as `App::meridian`.
     let mut globe = globe::State::new(
         &world.rows,
         (0..world.rows.len()).map(|b| if b == 0 { world.bodies[0].spawn_point() - world.bodies[0].centre } else { -DVec3::X }).collect(),
@@ -1223,8 +1215,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             // (ends with the pipe, or with the game: nothing waits for it)
             let _ = std::thread::Builder::new().name("lines stdin".into()).spawn(move || {
                 use std::io::{BufRead, Read};
-                // (a line is taken in pieces of 4096 bytes at the most, and what is no text is read past:
-                // neither a line without an end nor a wrong byte stops the lines after it)
+                // (lines read in pieces of 4096 bytes at most; a missing line end or a bad byte stops no later line)
                 let mut stdin = std::io::stdin().lock();
                 loop {
                     let mut buf = Vec::new();
@@ -1290,22 +1281,19 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         stop.store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = thread.join();
     }
-    // a world picked in the menu, or back to the title: the next session in this window, once the old save is
-    // written; the old one's GPU goes before the next makes its own
+    // A world picked or back to title: the next session starts once the old save is written; the old GPU goes first.
     let next = app.next.take()?;
     let win = app.gpu.as_ref().map(|g| g.window.clone());
     drop(app);
     Some((next, win))
 }
 
-/// How far under the ground at `up` a stand run's feet are: `depth=m`, or `floor=k` on the bottom of layer k (the
-/// mantle's floor and the metal sea under it, draft the metal sea).
+/// Feet's depth under the ground at `up`: `depth=m`, or `floor=k` for layer k's bottom (the mantle's floor).
 pub fn stand_depth(args: &Args, b: &engine::world::Body, up: DVec3) -> f64 {
     args.0.get("floor").and_then(|k| k.parse::<f64>().ok()).map_or(args.get("depth", 0.0), |k| b.top(up) - b.layer_r(k))
 }
 
-/// `at=x,y,z`: the stand point's direction from the planet's centre (`0,1,0` when unset); three finite numbers,
-/// not all 0.
+/// `at=x,y,z`: the stand point's direction from the centre (`0,1,0` unset); three finite numbers, not all 0.
 pub fn stand_at(args: &Args) -> Result<DVec3, String> {
     let spec = args.s("at", "0,1,0");
     let v: Vec<f64> = spec.split(',').map(|v| v.trim().parse::<f64>()).collect::<Result<_, _>>().map_err(|_| format!("at={spec}: three numbers, x,y,z"))?;
@@ -1313,8 +1301,7 @@ pub fn stand_at(args: &Args) -> Result<DVec3, String> {
     Ok(d.normalize())
 }
 
-/// How far a `place=` or `fxedit=` cell may be from the stand cell, cells on each axis (a cell far off can lie
-/// off the planet's grid, where the bake's lookups panic).
+/// Max cells a `place=` or `fxedit=` cell may lie from the stand cell per axis (beyond, bake lookups panic).
 pub(crate) const PLACE_REACH: i32 = 64;
 
 /// A stand's `at=`, `place=`, `fxedit=` and `structure=` read, and `creature=`, `model=` and `fxplay=` checked:
@@ -1383,8 +1370,7 @@ pub fn stand_args(args: &Args, data: &str) -> Result<(Vec<(IVec3, u16)>, Vec<(f6
 mod tests {
     use super::*;
 
-    /// A slot draws its flickering flame over a torch, whose model has none; a decoration's light has its flame
-    /// painted on its model (ADR 0419's look pass), and one drawn over the slot's top would float above it.
+    /// Slots draw their flame over a torch (its model has none); decorations paint theirs on the model (ADR 0419).
     #[test]
     fn a_slot_flames_over_a_torch_not_over_a_lights_painted_fire() {
         let d = |n: &str| BLOCKS.get(BLOCKS.id(n)).unwrap();
@@ -1394,8 +1380,7 @@ mod tests {
         }
     }
 
-    /// A server of another build is refused in words, and a player's run goes back to the title with them
-    /// (bugs/2026-11-30_18-48-24-crash: it was a panic that closed the game).
+    /// Another build's server is refused in words, back to title (bugs/2026-11-30_18-48-24-crash, a panic).
     #[test]
     fn another_builds_server_sends_the_player_to_the_title_with_the_reason() {
         let (b, i) = (engine::blocks::BLOCKS.hash, engine::items::ITEMS.hash);

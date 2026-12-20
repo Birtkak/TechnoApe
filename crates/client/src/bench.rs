@@ -33,8 +33,7 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             Pose { pos, fwd: t0 * th.cos() - d0 * th.sin(), up: dir }
         }
         "orbit" => {
-            // the waypoints where the bodies are now, in the inertial frame: the flight between them is there,
-            // and each point is drawn in the frame it lies in (ADR 0022)
+            // Waypoints where bodies are now, in the inertial frame; each drawn in its own frame (ADR 0022).
             let (pp, pm) = (w.pose(0, w.time), w.pose(1, w.time));
             let a = pp.to_inertial(planet.centre, pole);
             // high over both bodies: 3.3 planet radii, as 3.5 km was over the 1 km planet
@@ -72,8 +71,7 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
             let back = w.pose(f, w.time).rot.inverse();
             Pose { pos, fwd: back * fwd, up: back * up }
         }
-        // approach / leave (step 6b's films): body= (Mars by default) from 3,000 km to 2 m over its day side and
-        // back, the distance shrinking by the same share each second, looking at its centre
+        // Approach/leave films (step 6b): `body=` (Mars) from 3,000 km to 2 m over its day side and back.
         "approach" | "leave" => {
             let b = a.get("body", 2usize).min(w.bodies.len() - 1);
             let p = w.pose(b, w.time);
@@ -125,8 +123,7 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
                 }
                 _ => (ahead * yaw.cos() + up.cross(ahead) * yaw.sin()) * pitch.cos() + up * pitch.sin(),
             };
-            // an eye past the body's sphere of influence (eye= far out over a small moon) is in another frame: put it
-            // in the frame it lies in, else its grid coordinates are read as that frame's
+            // An eye past a body's sphere of influence (eye= far out over a small moon) goes in the frame it lies in.
             let (_, f) = w.locate(w.pose(i, w.time).to_inertial(b.centre, pos));
             if f != i {
                 let (rot, off) = w.place(i, f);
@@ -137,12 +134,9 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
     }
 }
 
-/// film=file (the cinematic's footage): every frame whole, `film_fps=` a second (30). The frame thread renders a
-/// frame a tick (frame.rs) and copies it to one of these buffers, as a clip's frame is (ADR 0228); the film's
-/// thread reads it once the GPU is done and writes it raw to `<file>.raw` (8 MB a frame at 1080p: a pipe to an
-/// encoder took 27 ms a frame and lost ticks, the disk's cache takes it in 2). A tick with no frame (a slow
-/// frame, or no buffer free) gets the next frame twice, so the film keeps the run's time. At the run's end ffmpeg
-/// (`ffmpeg=` its path, else the PATH's) encodes the file by `film_enc=` and the raw one is removed.
+/// film=file: every frame whole, `film_fps=` a second (30). The frame thread copies a tick's frame (frame.rs, ADR 0228)
+/// to a buffer; the film thread writes it raw to `<file>.raw` (8 MB at 1080p; a pipe took 27 ms and lost ticks; disk
+/// takes it in 2). A frameless tick repeats the next. At the end ffmpeg (`ffmpeg=`, else PATH) encodes by `film_enc=`.
 pub(crate) struct Film {
     slots: Vec<(wgpu::Buffer, Arc<AtomicBool>)>,
     tx: Option<std::sync::mpsc::Sender<(u64, wgpu::Buffer, Arc<AtomicBool>)>>,
@@ -239,14 +233,12 @@ impl Film {
     }
 }
 
-/// How often the frame of a film's tick `k` (from its first, 0) is written, `n` frames written before it: once
-/// on time, more after ticks that got no frame, so frame k always shows tick k.
+/// Writes for film tick `k` (from 0), `n` written before it: extra after empty ticks, so frame k shows tick k.
 pub(crate) fn film_copies(k: u64, n: u64) -> u64 {
     (k + 1).saturating_sub(n)
 }
 
-/// A stand run's camera move at time t (a film's dolly, crane and pan): how far through it is, 0 to 1 over the
-/// run after its warm-up, at a steady speed (`ease=1`: slow in and out).
+/// Stand-run camera move at time t: progress 0 to 1 after warm-up, steady (`ease=1`: slow in and out).
 pub(crate) fn move_share(t: f64, warm: f64, q: f64, ease: bool) -> f64 {
     let s = ((t - warm) / (30.0 * q)).clamp(0.0, 1.0);
     if ease { smooth(s) } else { s }
@@ -260,8 +252,7 @@ pub(crate) fn stand_angles(up: DVec3, fwd: DVec3) -> (f64, f64) {
     (fwd.dot(up.cross(ahead)).atan2(fwd.dot(ahead)).to_degrees(), pitch.to_degrees())
 }
 
-/// The world time at which the orbit run starts: the first moment the moon stands 90 degrees from the spawn's
-/// zenith, as the route was laid out before the bodies moved (ADR 0022).
+/// World time the orbit run starts: the first moment the moon is 90 degrees from spawn's zenith (ADR 0022).
 pub(crate) fn orbit_start(w: &World) -> f64 {
     let side = |t: f64| (w.pose(0, t).rot * DVec3::Y).dot(w.pose(1, t).centre - w.pose(0, t).centre);
     let mut t = 0.0;
@@ -273,9 +264,8 @@ pub(crate) fn orbit_start(w: &World) -> f64 {
 
 pub(crate) static LOW_WORKERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// Whether a run keeps every frame's numbers for its JSON line: an open-ended play session (no `seconds=`)
-/// keeps none, or they grow every frame for as long as it is played; a play run with `seconds=` (the gate's
-/// feel report) and the benchmark runs do.
+/// Whether a run keeps every frame's numbers for its JSON line: an open-ended play (no `seconds=`) keeps none, as they
+/// would grow forever; a play run with `seconds=` and the benchmark runs keep them.
 pub(crate) fn keeps_frames(run: &str, a: &Args) -> bool {
     run != "play" || a.0.contains_key("seconds")
 }
@@ -363,9 +353,8 @@ impl App {
         self.sheet.push(img);
     }
 
-    /// shot= (ADR 0018): counts cracks, the clear colour where a ray from the camera must meet a body (it
-    /// passes inside the lowest terrain any column can have), then stores the frame at a third of its size
-    /// and counts the pixels that differ from baseline= by more than 8 of 255 in a channel.
+    /// shot= (ADR 0018): counts cracks and clear-colour pixels where rays must meet a body (inside the lowest terrain),
+    /// then stores a third-size frame and counts pixels off `baseline=` by over 8 of 255.
     pub(crate) fn take_shot(&mut self) {
         let img = self.read_frame();
         let (pos, fwd, up) = self.cam;
@@ -575,8 +564,7 @@ impl App {
         }
         stages += &format!("\"fx_live_avg\":{:.0},\"model_quads_avg\":{:.0},", s.fx_live as f64 / s.frames.max(1) as f64, s.model_quads as f64 / s.frames.max(1) as f64);
         stages += &format!("\"job_us_after_load\":{job_us_after:.0},\"jobs_after_load\":{later},\"walks\":{},\"tlas_builds\":{},\"rt_dead_peak\":{},", self.streamer.walks, self.rt.as_ref().map_or(0, |r| r.tlas_builds), self.rt.as_ref().map_or(0, |r| r.dead_peak()));
-        // ADR 0025, S: the server's ticks, the workers' jobs and what each holds of the cores over the measured time
-        // play drains the ticks for F3, so its line carries no tick numbers
+        // ADR 0025, S: server ticks, worker jobs, and cores' share over the measured time; `play` drains ticks for F3.
         if let Some(v) = self.tick_log.as_ref().filter(|_| self.run != "play") {
             let mut v = v.lock().unwrap().clone();
             let busy = v.iter().map(|x| *x as f64).sum::<f64>() / 1000.0;
@@ -665,8 +653,7 @@ impl App {
     }
 }
 
-/// A filmstrip to `path` (`sheet=`): as a PNG when its extension names no image format (bugs/2026-12-01_14-46-59-crash:
-/// one it did not know panicked the run).
+/// Filmstrip to `path` (`sheet=`): PNG if its extension names no format (bugs/2026-12-01_14-46-59-crash).
 pub(crate) fn save_sheet(img: &image::RgbaImage, path: &str) -> image::ImageResult<()> {
     img.save_with_format(path, image::ImageFormat::from_path(path).unwrap_or(image::ImageFormat::Png))
 }
@@ -678,9 +665,8 @@ pub(crate) fn shot_settled(frames: u64) -> bool {
     frames >= SHOT_FRAMES
 }
 
-/// The sky's clock off the server, `t` seconds into the run. A view and a shot hold it at `time=`: a shot is
-/// taken when loading and its frames are done, and a sun moved by those seconds made the `lod` view differ
-/// from run to run (ADR 0073).
+/// The sky's clock from the server, `t` seconds into the run; a view or shot holds it at `time=` so the `lod` view
+/// repeats (ADR 0073).
 pub(crate) fn sky_time(run: &str, shot: bool, time0: f64, t: f64) -> f64 {
     if run == "view" || shot { time0 } else { time0 + t }
 }
@@ -733,9 +719,8 @@ mod tests {
         assert_eq!(sky_time("stand", false, 225.0, 6.0), 231.0, "a benchmark's sky runs");
     }
 
-    /// A stand's eye far over a small moon, past its sphere of influence (eye=40000 over the giant's icy moon), is
-    /// put in the frame it lies in: before, its grid coordinates were read as the inertial frame's (10^10 m off,
-    /// the giant and the moon gone from the sky).
+    /// Eye far over a small moon, past its sphere of influence (eye=40000): put in the frame it lies in, not read as
+    /// inertial (10^10 m off).
     #[test]
     fn a_stand_eye_past_its_bodys_sphere_is_in_the_frame_it_lies_in() {
         let w = World::with_grid(1536, engine::bodies::moon_columns(1536), 1, None, None, 0.0, 7);

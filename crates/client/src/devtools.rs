@@ -34,8 +34,7 @@ impl Default for Dev {
 }
 
 impl Dev {
-    /// A wheel notch with tool `tool` in hand (`TOOLS`' index): its power a step up or down within `DEV_POWER`. False,
-    /// and nothing changed, with none in hand (the wheel then picks the slot).
+    /// Wheel notch, tool `tool` (`TOOLS` index): power steps within `DEV_POWER`; false, unchanged, if none in hand.
     pub(crate) fn wheel(&mut self, tool: Option<usize>, up: bool) -> bool {
         let Some(k) = tool else { return false };
         self.power[k] = (self.power[k] * if up { DEV_STEP } else { 1.0 / DEV_STEP }).clamp(DEV_POWER.0, DEV_POWER.1);
@@ -68,8 +67,7 @@ impl App {
             (self.dev.sent, self.dev.sent_at) = (want, now);
         }
         self.dev.frame = self.dev.frame.wrapping_add(1);
-        // the other players' beams, drawn as this one's; a list the server has not refreshed in two seconds is gone
-        // (its stop lost)
+        // Other players' beams, drawn as this one's; a list not refreshed in two seconds is gone (its stop lost).
         if now - self.dev.others_at > 2.0 {
             self.dev.others.clear();
         }
@@ -83,8 +81,7 @@ impl App {
         self.draw_beam(eye.pos, eye.fwd, eye.pos + eye.fwd * 1.5 - eye.up * 0.3 + right * 0.3, k);
     }
 
-    /// Tool k's beam from an eye at `eye` along unit `fwd`, drawn from `from` to what it meets: solid ground, or for
-    /// the heat gun water (the server's rule).
+    /// Tool k's beam from `eye` along unit `fwd`, from `from` to what it meets: ground, or water for heat gun.
     fn draw_beam(&mut self, eye: DVec3, fwd: DVec3, from: DVec3, k: usize) {
         let w = &self.world;
         let g = w.ground();

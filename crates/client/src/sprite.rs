@@ -43,8 +43,7 @@ impl Sprite {
 /// `n` x `n` pixels: per pixel the nearest face's colour, shaded by which way it looks. `paint` is its painting
 /// (`data/models/<name>.png`) for its painted boxes. None when it has nothing to see.
 pub fn sprite(m: &Model, paint: Option<&Painting>, n: u16, yaw: f32, pitch: f32) -> Option<Sprite> {
-    // every face that can be seen, in the model's metres: corner, the two edges, a colour (None: the painting's
-    // texels over `rect`)
+    // Every visible face in the model's metres: corner, two edges, a colour (None: the painting's texels over `rect`).
     type Face = (Vec3, Vec3, Vec3, Option<[u8; 3]>, [u32; 4], bool);
     let wet = |part: usize| m.parts[part].name == "water";
     let pose = m.pose(None, 0.0);

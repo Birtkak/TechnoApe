@@ -24,8 +24,7 @@ pub enum Wave {
     /// Air moving past: noise through resonances that wander, swelling with its own gusts (`rate`, `depth`,
     /// `wander`). A loop, made around itself so its gust pattern goes round without a seam.
     Air,
-    /// Many drops: short rings at random times, pitches and strengths (`rate`, `depth`, `vary`, `decay`).
-    /// A loop of them is a rain field rather than one hiss.
+    /// Many drops: short rings at random times, pitches, strengths (`rate`, `depth`, `vary`, `decay`); a rain field.
     Drops,
     Sine,
     Triangle,
@@ -63,8 +62,7 @@ pub struct Layer {
     /// A texture's events a second: `air`'s gusts, `drops`' drops.
     #[serde(default)]
     rate: Option<f32>,
-    /// A texture's swing: how far its loudness falls and rises (`air`), or how much its density does
-    /// (`drops`), 0..1.
+    /// A texture's swing, 0..1: how far loudness rises and falls (`air`), or density (`drops`).
     #[serde(default)]
     depth: Option<f32>,
     /// How far `air`'s resonances wander either way, in octaves.
@@ -267,9 +265,8 @@ pub fn wind_mix(level: f32) -> (f32, f32) {
     }
 }
 
-/// A splash (the row `splash`) for feet that go into water `sink` metres a second: none for stepping or
-/// sinking in, louder and lower the faster. `(gain, pitch)`.
-/// How loud the rain heard is at `rain` mm an hour, 0 to 1 (`rain_level`'s curve: soft below a downpour).
+/// A splash (row `splash`) for feet sinking into water at `sink` metres a second: none for stepping in, louder and
+/// lower the faster. `(gain, pitch)`. Heard rain at `rain` mm an hour, 0 to 1 (`rain_level`: soft below a downpour).
 pub fn rain_level(rain: f32) -> f32 {
     (rain.max(0.0) / 20.0).powf(0.75).min(1.0)
 }
@@ -279,8 +276,7 @@ pub fn splash(sink: f64) -> Option<(f32, f32)> {
     (over >= 0.0).then(|| ((0.3 + over * 0.1).min(1.5), 1.1 - (over * 0.025).min(0.4)))
 }
 
-/// Whether a walker splashes (`step.water`, whatever the ground): water over the feet and not over the chest.
-/// `wet`: whether there is water so many metres over the feet.
+/// Walker splashes (`step.water`): water over the feet, not the chest. `wet`: water so many metres over the feet.
 pub fn wading(wet: impl Fn(f64) -> bool) -> bool {
     wet(0.05) && !wet(1.2)
 }
@@ -307,8 +303,7 @@ pub fn render(r: &Row, variant: u32) -> Vec<f32> {
     render_salted(r, variant, 0)
 }
 
-/// `render`, with a salt: a wide row's other side is the row made with another salt, so its noise and its
-/// scattered drops are its own and the two ears do not hear one take twice.
+/// `render`, with a salt: a wide row's other side uses another salt, so its noise and drops are its own.
 fn render_salted(r: &Row, variant: u32, salt: u32) -> Vec<f32> {
     let hash = r.name.bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
     let mut seed = hash ^ (variant + 1).wrapping_mul(0x9E3779B9) ^ salt.wrapping_mul(0x85EBCA6B) | 1;
@@ -317,8 +312,7 @@ fn render_salted(r: &Row, variant: u32, salt: u32) -> Vec<f32> {
     // a loop is made a little longer and its tail faded into its head, so it goes round without a seam
     let fade = if r.loops > 0.0 { (0.1 * RATE) as usize } else { 0 };
     let lap = (r.loops * RATE) as usize;
-    // (in a loop a layer with a decay is a note: it rings on round the loop's end into its start; a texture
-    // is no note, however long one of its drops rings)
+    // (In a loop a decaying layer is a note: it rings round the end into the start; a texture is no note.)
     let note = |l: &Layer| r.loops > 0.0 && l.decay > 0.0 && !matches!(l.wave, Wave::Air | Wave::Drops);
     let n_of = |l: &Layer| if r.loops > 0.0 && !note(l) { lap + fade } else { ((l.attack + l.decay) * RATE) as usize };
     let len = if r.loops > 0.0 { lap + fade } else { r.layer.iter().map(|l| (l.delay * RATE) as usize + (n_of(l) as f32 * 1.16) as usize).max().unwrap_or(0) };
@@ -327,8 +321,7 @@ fn render_salted(r: &Row, variant: u32, salt: u32) -> Vec<f32> {
     let mut one = Vec::new();
     for l in &r.layer {
         let tune = 1.0 + r.pitch * (rand(&mut seed) - 0.5);
-        // each take of a one-shot is a little longer or shorter and weighs its layers its own way, so the
-        // ear does not learn it (bug report 2026-11-11_12-56-13)
+        // Each one-shot take varies in length and layer weights, so the ear can't learn it (bugs 2026-11-11_12-56-13).
         let (long, weight) = if r.loops == 0.0 && r.variants > 1 { (1.0 + 0.3 * (rand(&mut seed) - 0.5), 1.0 + 0.3 * (rand(&mut seed) - 0.5)) } else { (1.0, 1.0) };
         let l = &Layer { decay: l.decay * long, gain: l.gain * weight, ..l.clone() };
         let (n, start) = (n_of(l), (l.delay * RATE) as usize);
@@ -405,9 +398,8 @@ fn render_salted(r: &Row, variant: u32, salt: u32) -> Vec<f32> {
 /// three band-passes' biquad coefficients, and the whistle's weight over them.
 type AirControl = [f32; 15];
 
-/// `air`: white noise made heavy below and shaped by two resonances that wander as the air does, all of it
-/// swelling with slow gusts, a thin whistle over the strongest. `lap` its loop in samples: every swing makes a
-/// whole number of turns a loop, so a loop's end is its start.
+/// `air`: white noise made heavy below, shaped by two wandering resonances, swelling with slow gusts, a thin whistle
+/// over the strongest. `lap` is its loop in samples: whole swings, so the end is the start.
 fn air_texture(n: usize, l: &Layer, seed: &mut u32, plan: &mut u32, lap: usize) -> Vec<f32> {
     use std::f32::consts::TAU;
     let lap_s = (lap as f32 / RATE).max(0.01);
@@ -434,8 +426,7 @@ fn air_texture(n: usize, l: &Layer, seed: &mut u32, plan: &mut u32, lap: usize) 
         let a = TAU * i as f32 / (lap_s * RATE);
         let s = |j: usize| (k[j] * a + ph[j]).sin();
         let gust = 0.3 * s(0) + 0.28 * s(1) + 0.24 * s(2) + 0.18 * s(3);
-        // (near alike in strength: with the first at half of it all the wind heaved like surf)
-        // the swings made deeper at the lulls and the strongest gusts, as air does rather than a sine does
+        // Swings deeper at lulls and strongest gusts, as air does (near alike: first at half, wind heaved like surf).
         let g = 1.0 - depth + depth * (0.5 + 0.5 * gust).powf(1.8);
         let over = 0.65 * s(4) + 0.35 * s(5);
         let rumble = (lo * 2f32.powf(wander * 0.5 * over)).clamp(20.0, RATE / 8.0);
@@ -510,8 +501,7 @@ fn drops_texture(n: usize, l: &Layer, seed: &mut u32, plan: &mut u32, lap: usize
         let over = ((attack + ring) * RATE) as usize;
         let an = ((attack * RATE) as usize).max(1);
         let fall = (-6.9 / (ring * RATE)).exp();
-        // a drop's first instant is a tick of noise as well as its ring: what a drop on a hard thing has; a
-        // narrower q (a more tonal drop) leaves less of it
+        // A drop's first instant is a noise tick as well as its ring; narrower q leaves less of it.
         let (mut tick, tick_fall, mut prev) = (amp * (0.75 / l.q.max(0.5).sqrt()).clamp(0.15, 0.8), (-6.9 / (0.0015 * RATE)).exp(), 0.0f32);
         let mut env = 0.0;
         for j in 0..over.min(n - start) {
@@ -536,8 +526,7 @@ pub struct Clip {
     pub right: Option<Arc<[f32]>>,
 }
 
-/// A recording as one channel of samples. shortcut: WAV only (16 or 24 bit, or float); a compressed format
-/// when music arrives.
+/// A recording as samples. shortcut: WAV only (16 or 24 bit, float); compressed when music arrives.
 fn wav(path: &Path) -> Result<Clip, String> {
     let mut r = hound::WavReader::open(path).map_err(|e| e.to_string())?;
     let spec = r.spec();
@@ -625,9 +614,8 @@ impl Bank {
         bank
     }
 
-    /// Each row's takes: the recordings `<dir>/<name>.wav` and `<name>.1.wav` to `.8.wav` when there are
-    /// any, else made in code (`make`), a row's bases before it. The takes of a row whose key `old` has too
-    /// are kept, not made again. Also what went wrong; a row that could not be made gets a silent take.
+    /// Each row's takes: recordings `<dir>/<name>.wav` and `<name>.1.wav` to `.8.wav` if any, else made in code
+    /// (`make`), bases first. Takes whose key `old` matches are kept. A failed row gets a silent take.
     pub fn build(rows: Vec<Row>, dir: Option<&Path>, old: Option<&Bank>) -> (Bank, Vec<String>) {
         use std::hash::{Hash, Hasher};
         let (mut errors, mut bases, mut base_keys) = (Vec::new(), BTreeMap::new(), BTreeMap::new());
@@ -711,9 +699,8 @@ impl Bank {
     }
 }
 
-/// A row's takes as samples at `RATE`: from its layers (`render`) or its bases, then its chain, each take
-/// with its own draw of the spread. `skip` leaves one step of the chain out. `base` gives a base's takes by
-/// name, and whether it goes round.
+/// A row's takes as samples at `RATE`: from layers (`render`) or bases, then its chain, each with its own spread draw.
+/// `skip` leaves one chain step out. `base` gives a base's takes by name, and whether it loops.
 fn make(r: &Row, skip: Option<usize>, base: &dyn Fn(&str) -> Option<(Vec<Clip>, bool)>, salt: u32) -> Result<Vec<Vec<f32>>, String> {
     let lap = (r.loops * RATE) as usize;
     let hash = r.name.bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
@@ -750,9 +737,8 @@ fn make(r: &Row, skip: Option<usize>, base: &dyn Fn(&str) -> Option<(Vec<Clip>, 
             // a skipped step draws nothing, as a step written off (left out by `parse`) does
             let steps: Vec<chain::Step> = r.chain.iter().enumerate().filter(|(i, _)| Some(*i) != skip).map(|(_, s)| s.spread(&r.spread, &mut || rand(&mut seed) * 2.0 - 1.0)).collect();
             if lap > 0 {
-                // three laps through the chain, so what rings over a lap's end comes round into the next; the
-                // middle one is kept, with its tail faded into its head (in a straight line: they are the same sound
-                // a lap apart, not two as in `render`, and by equal power each round began 3 dB louder)
+                // Three laps through the chain, so a lap's end rings into the next; the middle lap is kept, its tail
+                // faded into its head (straight line, not two as in `render`; equal power, else 3 dB louder).
                 let period = steps.iter().fold(lap as f32, |p, s| match s.name() {
                     "speed" => p / s.n[0],
                     "stretch" => p * s.n[0],
@@ -787,9 +773,8 @@ fn make(r: &Row, skip: Option<usize>, base: &dyn Fn(&str) -> Option<(Vec<Clip>, 
         .collect()
 }
 
-/// For the Studio: every take of `r` as samples at `RATE`, made as the game makes them from the bank's
-/// rows and recordings (`r` itself need not be in the bank: an edited row), `skip` with one chain step off.
-/// A row with recordings gives those (at `RATE`, at its gain), as the game plays them.
+/// For the Studio: every take of `r` at `RATE`, made as in-game from the bank's rows (`r` need not be banked), `skip`
+/// one chain step off. Recorded rows give their recordings at `RATE` and gain.
 pub fn render_row(bank: &Bank, r: &Row, skip: Option<usize>) -> Result<Vec<Vec<f32>>, String> {
     let mut errors = Vec::new();
     let takes = recorded(&takes_files(bank.dir.as_deref(), &r.name), r.gain, &mut errors);
@@ -812,8 +797,7 @@ fn rows_for_tests() -> Vec<Row> {
 }
 
 pub enum Msg {
-    /// Play a row's take once: how loud, at what pitch, where from the head (metres right, up, ahead; none
-    /// for a sound that is nowhere), and how dull (0..1).
+    /// Plays a take once: loudness, pitch, place (metres right, up, ahead; none if nowhere), dull 0..1.
     Play { row: u16, take: u8, gain: f32, pitch: f32, rel: Option<[f32; 3]>, dull: f32 },
     /// A row that goes round: how loud and how dull it is now. It starts with the first of these.
     Hold { row: u16, gain: f32, dull: f32 },
@@ -831,12 +815,9 @@ pub enum Msg {
 /// How far the rays of `room` look, in metres.
 pub const ROOM_RAY: f64 = 24.0;
 
-/// How closed in the head is (ADR 0054): 14 rays from it, the six ways and eight corners of a cube stood on
-/// the body's up (`ear[2]`; not the look, so pitching the head changes nothing), each out to the cube's face
-/// `ROOM_RAY` away (a corner ray goes √3 times as far) in steps of a metre along each axis. Gives the reverb's
-/// share, 0 where fewer than half the rays meet something (a field: only the ground's), 1 where all do, and
-/// the room's size, the mean distance of the sideways and upward hits (the floor under the feet says
-/// nothing of how big it is).
+/// Closedness of the head (ADR 0054): 14 rays (six faces, eight corners of a cube on `ear[2]`, not the look), each out
+/// to `ROOM_RAY` (corners √3 as far) in 1 m steps. Gives reverb share (0 below half the rays hitting, 1 if all) and
+/// room size: mean sideways and upward hit distance (not the floor).
 pub fn room(solid: &dyn Fn(DVec3) -> bool, ear: &[DVec3; 4]) -> (f32, f32) {
     let up = ear[2].normalize();
     let (a, b) = up.any_orthonormal_pair();
@@ -862,8 +843,7 @@ pub fn room(solid: &dyn Fn(DVec3) -> bool, ear: &[DVec3; 4]) -> (f32, f32) {
     (wet, if over == 0 { 0.0 } else { (far / over as f64) as f32 })
 }
 
-/// The cave's reverb (ADR 0054): one for every sound in the world, after Freeverb as `chain::reverb` is, each
-/// ear its own combs a little apart. It runs on the card's thread, sample by sample.
+/// Cave reverb (ADR 0054): one for every sound, after Freeverb as `chain::reverb`; each ear its own combs.
 struct Reverb {
     /// Four combs an ear (its samples and its low-pass's state), then two all-passes an ear.
     combs: Vec<(Vec<f32>, f32)>,
@@ -1109,9 +1089,8 @@ impl Mixer {
             // a wide held row's other side; a point or a one-shot hears one take in both ears
             let right = v.clip.right.as_deref();
             let wrap = v.wrap;
-            // the mono part kept in the other ear as the two sides part: 1 at width 0, 0 at width 1, and the
-            // mix set back to full loudness (a linear crossfade would dip in the middle)
-            // (a recording has no other side: it stands in the middle)
+            // Mono part kept in the other ear as the sides part: 1 at width 0, 0 at width 1, mix set back to full
+            // loudness (a linear crossfade would dip). A recording has no other side: it stands in the middle.
             let w = if right.is_some() { v.width.clamp(0.0, 1.0) } else { 0.0 };
             let keep = 1.0 - w;
             let norm = 1.0 / (keep * keep + w * w).max(1e-9).sqrt();
@@ -1149,8 +1128,7 @@ impl Mixer {
                 }
             }
         }
-        // a one-shot is done when its later ear has heard its end
-        // (a held row that has faded to nothing gives its voice back: it starts anew when it is wanted)
+        // A one-shot is done when its later ear has heard its end (a faded held row frees its voice).
         self.voices.retain(|v| (v.want > 0.0 || v.level > 1e-4) && (v.wrap || v.at - v.lag[0].max(v.lag[1]) < v.clip.data.len() as f64));
         for (f, x) in self.send.iter().enumerate() {
             let [l, r] = self.room.tick(*x);
@@ -1169,10 +1147,8 @@ impl Mixer {
     }
 }
 
-/// Opens the system's sound card and plays the mixer on it until the game's side is gone. Runs on its own
-/// thread: the takes are made here, off the frame thread.
-/// The device the setting names (`want`: 0 the system's default, k the k-th of `n`); None: the default, also for
-/// one that is gone (unplugged since).
+/// Opens the sound card and plays the mixer until the game's side is gone, on its own thread. Device by setting
+/// (`want`: 0 the default, k the k-th of `n`); None or gone (unplugged): the default.
 fn pick(want: usize, n: usize) -> Option<usize> {
     want.checked_sub(1).filter(|&k| k < n)
 }
@@ -1247,9 +1223,8 @@ fn card(rx: mpsc::Receiver<Msg>, rows: Vec<Row>, mut seen: Vec<(std::path::PathB
         )
         .map_err(|e| e.to_string())?;
     stream.play().map_err(|e| e.to_string())?;
-    // live reload (ADR 0048): twice a second the files are looked at, and a change is made again here, off
-    // the frame thread and the card's; the game's side passes the new bank on in order with its plays. The
-    // last two banks are kept, so what still plays from one is not freed on the card's thread.
+    // Live reload (ADR 0048): files checked twice a second; a change is remade here, off both threads, and the new bank
+    // passed on. The last two banks are kept, so none still playing is freed on the card's thread.
     let (mut now, mut kept, mut tick) = (bank, Vec::new(), 0u32);
     while !stats.gone.load(Relaxed) {
         std::thread::sleep(std::time::Duration::from_millis(50));
@@ -1295,9 +1270,8 @@ fn stamps(toml: &Path, dir: &Path) -> Vec<(std::path::PathBuf, Option<(std::time
     v
 }
 
-/// The sounds made again from the files as they are now, the takes of rows that did not change kept.
-/// Refused, with the reasons, when the file does not parse, a row cannot be made, or a row is gone (the
-/// game may still play it: rows are renamed or removed with the game closed).
+/// Sounds remade from the files as they are, keeping takes of unchanged rows. Refused with reasons if the file does not
+/// parse, a row cannot be made, or a row is gone (the game may still play it).
 pub fn reload(old: &Bank, toml: &Path, dir: &Path) -> Result<Bank, String> {
     let rows = parse(&std::fs::read_to_string(toml).map_err(|e| e.to_string())?)?;
     if let Some(r) = old.rows.iter().find(|o| !rows.iter().any(|r| r.name == o.name)) {
@@ -1327,8 +1301,7 @@ pub struct Audio {
     last: Vec<u8>,
     /// The head: where it is, and its right, up and ahead.
     pub ear: [DVec3; 4],
-    /// How much of a sound the air carries here (0 in space, by the settings), and how dull the head hears
-    /// everything (under water).
+    /// How much sound the air carries here (0 in space, by settings), and how dull everything is under water.
     pub carry: f32,
     pub dull: f32,
     open: bool,
@@ -1365,10 +1338,8 @@ impl Audio {
         Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None }
     }
 
-    /// The cave's reverb: four times a second the rays of `room` from the head (`ear`) through the world's
-    /// cells (`solid`), and the mixer told when the place changed. Called every frame. No rays without a card
-    /// (an off-screen run measures with `sound=1`), nor more than `ROOM_RAY` over the highest place a block can be (`over_top`,
-    /// metres): there the place is the open.
+    /// Cave reverb: four times a second, `room`'s rays from `ear` through `solid`; the mixer is told on a change. None
+    /// without a card (off-screen: `sound=1`), or past `ROOM_RAY` over `over_top` metres: open.
     pub fn listen(&mut self, solid: &dyn Fn(DVec3) -> bool, over_top: &dyn Fn(DVec3) -> f64) {
         if !self.open || self.room_at.is_some_and(|t| t.elapsed().as_millis() < 250) {
             return;
@@ -1427,9 +1398,8 @@ impl Audio {
         self.rows.iter().any(|r| r.name == name)
     }
 
-    /// Plays a row: at a place in the world (`None`: in the head, as the interface's are), `gain` and
-    /// `pitch` times its own. `touch`: the player's own body made it, so it is heard through the suit
-    /// where no air carries it. False when nothing of it is heard.
+    /// Plays a row at a world place (`None`: in the head, as UI's are); `gain` and `pitch` scale it. `touch`: the
+    /// player's own body made it, heard through the suit where no air carries it. False if nothing is heard.
     pub fn play(&mut self, name: &str, at: Option<DVec3>, gain: f32, pitch: f32, touch: bool) -> bool {
         self.take_fresh();
         // (a model's event or state may name a row the file lacks: named once, skipped)
@@ -1470,8 +1440,7 @@ impl Audio {
         true
     }
 
-    /// A row that goes round (the wind): how loud it is now. Called every frame, so it is also where a
-    /// lost card (unplugged, or none yet) is tried again, every two seconds.
+    /// Loudness now of a looping row (wind); called each frame, also retrying a lost card every two seconds.
     pub fn hold(&mut self, name: &str, gain: f32) {
         if gain > 0.0 {
             match self.held.get_mut(name) {
@@ -1492,17 +1461,15 @@ impl Audio {
         }
     }
 
-    /// For the Studio: plays samples (at `RATE`) once as a sound `distance` metres ahead is heard (0: in the
-    /// head), on `bus`, gone at `reach`, `dull` 0..1 as under water. shortcut: a cave is only duller until the
-    /// cave reverb (sound.md, second cut); the page may put a `reverb` step on it meanwhile.
+    /// Studio: plays samples at `RATE` (`distance` metres ahead, 0 in head; `bus`; gone at `reach`; `dull` 0..1).
+    /// shortcut: caves duller only until cave reverb (sound.md); `reverb` step meanwhile.
     pub fn audition(&mut self, samples: &[f32], bus: Bus, distance: f32, reach: f32, dull: f32) {
         let rel = (distance > 0.0).then_some([0.0, 0.0, distance]);
         let _ = self.tx.send(Msg::Clip { clip: Clip { data: samples.into(), rate: RATE, right: None }, reach, bus, gain: 1.0, rel, dull });
     }
 
-    /// The background music, each frame: `on` while in a world (the title has its own). A piece due is made on a
-    /// worker (about a minute of samples) and played on the music bus once it is ready; without a card it is only
-    /// counted (`played`'s "music").
+    /// Background music, each frame: `on` while in a world. A due piece is made on a worker (a minute of samples),
+    /// played on the music bus once ready; no card: only counted (`played`'s "music").
     pub fn music(&mut self, on: bool) {
         if let Some(rx) = &self.music_made {
             match rx.try_recv() {
@@ -1559,10 +1526,8 @@ impl Audio {
     }
 }
 
-/// `sounds=1`: every row's takes in numbers (seconds, loudest sample, mean loudness, and about where its
-/// pitch sits, from how often it crosses zero), one JSON line.
-/// Also, per row, its bases and chain and how long its takes take to make (`ms`, made again for the count),
-/// and how long the whole bank took (`load_ms`, as when the card opens).
+/// `sounds=1`: every row's takes as numbers (seconds, loudest sample, mean loudness, pitch from zero crossings), one
+/// JSON line; per row its bases, chain and take time (`ms`), and whole-bank time (`load_ms`).
 pub fn report() -> String {
     let t0 = std::time::Instant::now();
     let (toml, dir) = files();
@@ -1639,8 +1604,7 @@ mod tests {
         assert!(corr(&l, &r) < 0.5, "the rain is a hiss in the middle: {:.2}", corr(&l, &r));
     }
 
-    /// 2026-12-06 (ADR 0380): rain is rings at random times, not a filter on white noise. A sparse field leaves
-    /// silence between its drops; the rows the game plays are made of it, not of noise.
+    /// 2026-12-06 (ADR 0380): rain is rings at random times, not filtered noise; sparse fields leave silence.
     #[test]
     fn drops_are_scattered_rings_and_the_rain_is_made_of_them() {
         let rows = parse("[[sound]]\nname='d'\nbus='world'\nloop=4.0\nlayer=[{ wave='drops', freq=[1200, 3600], q=1.5, rate=4, attack=0.001, decay=0.03 }]\n").unwrap();
@@ -1660,8 +1624,7 @@ mod tests {
         assert!(of("rain").width > 0.5 && of("wind").width > 0.5, "and both stand around the head");
     }
 
-    /// A row can be as wide as the head: two takes of it, one an ear, instead of one in the middle; width 0 is
-    /// the middle, and a row that is not a loop of layers may not be wide.
+    /// A row may be as wide as the head (two takes, one an ear); width 0 is the middle; only layered loops may be wide.
     #[test]
     fn a_row_may_stand_around_the_head() {
         let rows = parse("[[sound]]\nname='w'\nbus='world'\nloop=2.0\nwidth=0.8\nlayer=[{ wave='noise', freq=[800,800], q=0.7 }]\n").unwrap();
@@ -1712,8 +1675,7 @@ mod tests {
         p.iter().fold(0.0f32, |m, v| m.max(*v)) / p.iter().sum::<f32>()
     }
 
-    /// The wind is low: no more of it over 1 kHz than the wind before it had (5.6 % by `above`; the first `air` had 26 %, a hiss),
-    /// and its gusts come uneven, no one cycle of them holding the swing (it was 67 %).
+    /// Wind is low: over 1 kHz no more than before (5.6 % by `above`; first `air` had 26 %), gusts uneven (was 67 %).
     #[test]
     fn the_wind_is_no_hiss_and_no_surf() {
         let bank = test_bank();
@@ -1725,8 +1687,7 @@ mod tests {
         }
     }
 
-    /// Rain falls steadily (its loudness within 2 dB: it breathed every 5 s), and through a roof it is darker than
-    /// outside, about as loud as the one before it (rms 0.072).
+    /// Rain falls steadily (within 2 dB; it breathed every 5 s); under a roof darker, about as loud (rms 0.072).
     #[test]
     fn the_rain_is_steady_and_darker_through_a_roof() {
         let bank = test_bank();
@@ -1742,8 +1703,7 @@ mod tests {
         assert!((0.06..0.085).contains(&rms), "rain.in's loudness {rms}");
     }
 
-    /// A chained loop goes round at one loudness: its end and its start are the same sound, so they are faded
-    /// across in a straight line (by equal power, as two unlike sounds are, each round began with a 3 dB bump).
+    /// A chained loop: end and start faded across in a straight line, by equal power (no 3 dB bump).
     #[test]
     fn a_chained_loop_has_no_bump_where_it_goes_round() {
         let make = |chain: &str| {
@@ -1809,8 +1769,7 @@ mod tests {
         assert_eq!(pick(4, 3), None);
         assert_eq!(pick(1, 0), None);
     }
-    /// The rows' bank, made once for the tests: every `mixer()` would otherwise make the weather again (seconds
-    /// of samples in a test build).
+    /// Rows' bank, made once for tests: each `mixer()` would make the weather again (seconds of samples).
     fn test_bank() -> Arc<Bank> {
         static BANK: std::sync::OnceLock<Arc<Bank>> = std::sync::OnceLock::new();
         BANK.get_or_init(|| Arc::new(Bank::load(rows(), None))).clone()
@@ -1850,9 +1809,8 @@ mod tests {
         }
     }
 
-    /// bugs/2026-11-29_15-25-00: the wind was a steady hiss and the fire the same 3 s round again. The wind now
-    /// gusts (its loudness over half seconds rises and falls by more than twice) and the fire's round is long
-    /// enough not to be heard coming back, its roar flickering under the crackles.
+    /// bugs/2026-11-29_15-25-00: the wind hissed steadily and the fire looped every 3 s. Now the wind gusts (more than
+    /// twice over half seconds) and the fire's loop is too long to hear coming back.
     #[test]
     fn the_wind_gusts_and_the_fire_does_not_repeat_soon() {
         let bank = test_bank();
@@ -1878,9 +1836,8 @@ mod tests {
                 h = (h ^ s.to_bits() as u64).wrapping_mul(0x100000001b3);
             }
         }
-        // (with the fire's crackle, 2026-11-28: the rows before it hash as they did; bugs/2026-11-29_15-25-00 made
-        // the wind and the fire of bases, which leaves them out of this hash, as every `base.*` row is)
-        // (the takes recut and added on 2026-12-12)
+        // (With the fire's crackle, 2026-11-28: earlier rows hash as before; bugs/2026-11-29_15-25-00 made the wind and
+        // fire bases, which leaves them out of this hash, as every `base.*` row is.) (Takes recut 2026-12-12.)
         assert_eq!(h, 1010229088636611504, "the rows' samples changed");
     }
 
@@ -2082,8 +2039,7 @@ mod tests {
         assert!(tail(1.0, "ui.click").0 < 1e-12, "the interface is in the head, not in the cave");
     }
 
-    /// Bug report 2026-11-11_12-56-46 and 12-57-17: a thump from two blocks, a louder one from higher,
-    /// none for a jump's own landing (1.25 m).
+    /// Bugs 2026-11-11_12-56-46, 12-57-17: thump from two blocks, louder higher, none for a jump's landing (1.25 m).
     #[test]
     fn a_fall_of_two_blocks_thumps_and_a_higher_one_louder() {
         assert_eq!(thump(1.3), None, "a jump's landing is a step");
@@ -2173,8 +2129,7 @@ mod tests {
         assert!(next_take(&mut 0xFFFF_FFFFu32.clone(), 4, 0) < 4 && next_take(&mut 0xFFFF_FF00u32.clone(), 2, 0) == 1);
     }
 
-    /// Bug report 2026-11-11_12-55-41: the title plays music, not the wind. In a loop a layer with a decay
-    /// is a note: it rings on round the loop's end into its start.
+    /// Bugs 2026-11-11_12-55-41: the title plays music, not wind. In a loop, a decaying layer is a note.
     #[test]
     fn a_note_in_a_loop_rings_round_its_end() {
         let rows = parse("[[sound]]\nname='x'\nbus='music'\nloop=2.0\nlayer=[{wave='sine',freq=[220,220],delay=1.8,attack=0.1,decay=1.0}]").unwrap();

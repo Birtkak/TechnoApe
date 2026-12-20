@@ -32,9 +32,8 @@ impl Slot {
     }
 }
 
-/// The picture is this many times finer each way than the seen mask (bugs/2026-11-30_20-21-00: the map's 48 m
-/// texels on the 8 km Terra read as blocks zoomed in; 12 m now, near the bake's own cells). The mask keeps its grid,
-/// so a `.seen` file or a server's copy from before reads as it did.
+/// The picture is this many times finer each way than the seen mask (bugs/2026-11-30_20-21-00: 48 m texels on the 8 km
+/// Terra read as zoomed blocks; 12 m now). The mask keeps its grid, so old `.seen` files read as before.
 pub const DETAIL: usize = 4;
 
 /// A body's picture size by its row: one with a bake (a map) has one, a planet's 1024 x 512 (about 24 m a texel
@@ -59,8 +58,7 @@ pub fn layout(rows: &[engine::bodies::Row]) -> (Vec<Option<Slot>>, usize) {
     (slots, least)
 }
 
-/// The unit direction of (lat, lon) in degrees on a body whose longitude 0 runs through `zero` (`nav::geo`'s
-/// inverse).
+/// Unit direction of (lat, lon) in degrees on a body whose longitude 0 runs through `zero` (`nav::geo`'s inverse).
 pub fn dir(lat: f64, lon: f64, zero: DVec3) -> DVec3 {
     let (la, lo) = (lat.to_radians(), lon.to_radians() + zero.y.atan2(zero.x));
     DVec3::new(la.cos() * lo.cos(), la.cos() * lo.sin(), la.sin())
@@ -98,10 +96,9 @@ const MARS: [[u8; 3]; 11] = [
     [214, 204, 200],
 ];
 
-/// A body's picture, `size` texels, as u32s (`pack`: red the lowest byte, the height the top one): the ground by
-/// biome (Luna's by kind), the sea by its depth, lakes and rivers blue; and how far its relief stands out, a share
-/// of the radius (`lift`) up to `cap` (`relief_max`), the sea a level surface. `zero` is where longitude 0 runs.
-/// Some tens of ms: a worker's.
+/// A body's picture, `size` texels as u32s (`pack`: red lowest byte, height top): ground by biome (Luna's by kind), sea
+/// by depth, lakes and rivers blue; how far relief stands out, a share of the radius (`lift`) up to `cap`
+/// (`relief_max`); sea a level surface. `zero`: where longitude 0 runs.
 #[cfg(test)]
 pub fn image(map: &Map, zero: DVec3, size: (usize, usize), cap: f64) -> (Vec<u32>, f64) {
     picture(map, zero, size, cap, Mode::Terrain, None, None, &Scars::default())
@@ -122,11 +119,10 @@ impl Scars {
     }
 }
 
-/// `image` in a view mode (`Mode`): the same heights and relief, the colours of its field; `sky` the server's air
-/// columns (`weather::Sky::cur`) for the live modes. A data mode leaves the shading to the shader's light on the slopes.
-/// An alpine texel's colour from its height over the sea and its cell's slope, as the ground shows it (ADR 0327).
-/// The zones' heights are the biome row's (`turf`, `snow_over`), blended over the 30 m their lines wander.
-/// A scar's bare floor where it lies dry under the sea's level (ADR 0351): broken grey-brown rock.
+/// `image` in a view mode (`Mode`): same heights and relief, its field's colours; `sky` the air columns
+/// (`weather::Sky::cur`) for live modes; data modes shade by the slope light. Alpine colour from height and slope (ADR
+/// 0327); zone heights from the biome row (`turf`, `snow_over`), blended over 30 m; a scar's dry floor under sea level
+/// is grey-brown rock (ADR 0351).
 const CRATER: [f32; 3] = [112.0, 102.0, 94.0];
 /// Melted ground by how far it has cooled (`engine::world::Melt::stage`).
 const MELT: [[f32; 3]; 3] = [[232.0, 96.0, 26.0], [112.0, 52.0, 34.0], [62.0, 58.0, 58.0]];
@@ -252,9 +248,8 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     (out, relief)
 }
 
-/// A button of the map's page: the bodies' (by their place in `order`), then `WORDS`, then the modes' tabs, then the ores
-/// found on the body (`State::ores`, ADR 0475), then those under what is picked, there only while something is: a waypoint's
-/// two (`PICKED`, ADR 0476) or a finding's one.
+/// A map-page button: bodies (by `order`), `WORDS`, the modes' tabs, the body's found ores (`State::ores`, ADR 0475),
+/// then those under what's picked: a waypoint's two (`PICKED`, ADR 0476) or a finding's one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {
     Body(usize),
@@ -441,8 +436,7 @@ pub fn relief_max(name: &str) -> f64 {
     }
 }
 
-/// A texel: its colour in the low bytes, its height in the top one (1 the lowest of the body, 255 the highest; 0 no
-/// picture).
+/// A texel: colour in the low bytes, height in the top one (1 lowest of the body, 255 highest; 0 no picture).
 fn pack(rgb: [f32; 3], height: u32) -> u32 {
     let [r, g, b] = rgb.map(|v| v.clamp(0.0, 255.0) as u32);
     r | g << 8 | b << 16 | height.clamp(1, 255) << 24
@@ -558,11 +552,9 @@ impl View {
         let (x, y) = self.project(d, zero)?;
         Some((self.cx + (x - self.cx) * lift, self.cy + (y - self.cy) * lift))
     }
-    /// The buffer's head for the shader (overlay.wgsl `globe_px`), floats as bits, in UI pixels: the middle,
-    /// radius and pixel size; east, north and towards the viewer; the sun's direction; whether the body has air
-    /// (a rim of sky); whether the unseen shows (creative); the meridian's angle; the UI's width (the shader scales
-    /// by the frame's over it); then as plain u32s the body's picture: where it starts, its width and where its
-    /// seen bits start (`Slot`); then its relief (`lift`), a float.
+    /// The buffer's head for the shader (overlay.wgsl `globe_px`), as bits in UI pixels: middle, radius, pixel size;
+    /// east, north, towards viewer; sun direction; has air; unseen shows (creative); meridian angle; UI width; then
+    /// u32s of the body's picture: start, width, seen bits start (`Slot`); then relief (`lift`), a float.
     #[allow(clippy::too_many_arguments)]
     pub fn head(&self, zero: DVec3, px: f64, sun: DVec3, slot: Slot, all: bool, ui_w: f64, air: bool, relief: f64) -> [u32; HEAD] {
         let [e, n, d] = self.axes(zero);
@@ -608,9 +600,8 @@ struct Made {
     map: std::sync::Arc<Map>,
 }
 
-/// The globe in the game (`globe_ui.rs`): each body's picture as the workers make it, what was seen and its
-/// file, the view and the body focused, a drag under way, the orbits, and what building and digging made of
-/// the columns the client was told of.
+/// The globe in the game (`globe_ui.rs`): each body's picture as workers make it, what was seen and its file, the view
+/// and focused body, a drag under way, the orbits, and what building and digging made of the told columns.
 pub struct State {
     /// Each row's place in the buffer (`layout`).
     pub slots: Vec<Option<Slot>>,
@@ -949,9 +940,8 @@ impl State {
     pub fn edited(&self) -> usize {
         self.tops.values().map(|t| t.len()).sum()
     }
-    /// The edited columns of body b that may be in the screen (w x h) of view v, `cap` at the most: those of the
-    /// tiles its ground falls in, found from a grid of points picked on it and its rim (a tile's margin round),
-    /// so a frame's work is the screen's, never everything ever built.
+    /// Edited columns of body b that may be on screen (w x h) of view v, at most `cap`: those of the tiles its ground
+    /// falls in, found from a grid of points on it and its rim (tile margin round), so a frame's work is the screen's.
     pub fn visible(&self, b: usize, body: &engine::world::Body, v: &View, (w, h): (f64, f64), cap: usize) -> Vec<Top> {
         const S: usize = 16;
         let zero = self.zeros[b];
@@ -1079,9 +1069,8 @@ pub fn pick(dots: &[Dot], x: f64, y: f64) -> Option<usize> {
     dots.iter().enumerate().map(|(k, d)| (k, (d.x - x).hypot(d.y - y), d.r)).filter(|&(_, e, r)| e <= r + 6.0).min_by(|a, b| a.1.total_cmp(&b.1)).map(|(k, ..)| k)
 }
 
-/// Each dot's label, written at its right (`width` pixels a text): its name; or None when its disc and name would
-/// lie on a dot labelled before it and that label, which then names it too ("Terra, Luna"), so no two labels lie
-/// on each other and every name shows.
+/// Each dot's label, at its right (`width` px a text): its name; None when its disc and name would lie on an
+/// earlier-labelled dot, whose label then names it too ("Terra, Luna"), so no labels overlap and every name shows.
 pub fn labels(dots: &[Dot], names: &[String], width: impl Fn(&str) -> f64) -> Vec<Option<String>> {
     let bx = |d: &Dot, s: &str| [d.x - d.r - 4.0, d.y - d.r.max(10.0), d.x + d.r + 9.0 + width(s), d.y + d.r.max(10.0)];
     let over = |a: [f64; 4], b: [f64; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -1099,9 +1088,8 @@ pub fn labels(dots: &[Dot], names: &[String], width: impl Fn(&str) -> f64) -> Ve
     out
 }
 
-/// Every player the server lists (`ToClient::Players`: all of them, wherever they are, once a second and on each
-/// join and leave), on the body whose frame they are in, by name in the list's order, `me` as "you"; one out in
-/// space is on none.
+/// Every player the server lists (`ToClient::Players`: all, wherever, once a second and on each join and leave), on the
+/// body whose frame they're in, by name in list order, `me` as "you"; one out in space is on none.
 pub fn players_on(w: &World, players: &[engine::net::Player], me: u32) -> Vec<Vec<String>> {
     let mut on = vec![Vec::new(); w.bodies.len()];
     for p in players {
@@ -1121,9 +1109,8 @@ pub fn crowd(names: &[String]) -> Option<String> {
     }
 }
 
-/// The bodies in the map's buttons' order from each one's parent (`INERTIAL` the sun), each with how deep a moon
-/// it is: every body that circles the sun in row order, its moons (and theirs) under it. Button k focuses the
-/// body `order[k].0`.
+/// The bodies in the map's button order from each one's parent (`INERTIAL` the sun), each with its moon depth: every
+/// body circling the sun in row order, its moons (and theirs) under it. Button k (index 0 first) focuses `order[k].0`.
 pub fn order(parents: &[usize]) -> Vec<(usize, usize)> {
     let root = |mut i: usize| {
         let mut d = 0;
@@ -1154,10 +1141,9 @@ pub fn system_click(dots: &[Dot], focus: usize, x: f64, y: f64, large: f64) -> S
 /// Points an orbit is drawn through (`orbit`).
 pub const ORBIT_POINTS: usize = 256;
 
-/// Body i's orbit as `n + 1` points around its parent's centre (the sun's for one that circles it), the first and
-/// the last the same: its pose over one period by the same `World::pose` the sky draws, the middle point where it
-/// is now and the points closest there (the phase the cube of an even step), so the line runs through the body
-/// and follows its path at any zoom its disc shows at. Made every frame the system shows.
+/// Body i's orbit as `n + 1` points round its parent's centre (the sun's for one circling it), first and last the same:
+/// its pose over one period by the sky's `World::pose`, the middle point where it is now and points closest there, so
+/// the line runs through the body at any zoom its disc shows. Made each frame the system shows.
 pub fn orbit(w: &World, i: usize, n: usize) -> Vec<DVec3> {
     let b = &w.bodies[i];
     let parent = |t: f64| if b.parent == engine::world::INERTIAL { w.sky.sun(t) } else { w.pose(b.parent, t).centre };

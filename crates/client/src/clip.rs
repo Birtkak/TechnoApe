@@ -72,8 +72,7 @@ pub(crate) fn downscale(src: &[u8], sw: u32, sh: u32, row: usize, bgra: bool) ->
     (w, h, out)
 }
 
-/// The frames as an animated GIF that loops: each frame its own palette of 255 colours, index 255 transparent where
-/// the picture already shows that colour, the delays from the frames' times.
+/// Looping GIF: 255-colour palette per frame, index 255 transparent where unchanged; delays from frame times.
 pub(crate) fn encode(shots: &[Arc<Shot>]) -> Result<Vec<u8>, String> {
     use rayon::prelude::*;
     let Some(last) = shots.last() else { return Err("no frames".into()) };
@@ -134,8 +133,7 @@ pub(crate) fn encode(shots: &[Arc<Shot>]) -> Result<Vec<u8>, String> {
 
 enum Msg {
     Frame { t: f64, buf: wgpu::Buffer, free: Arc<AtomicBool>, w: u32, h: u32, row: usize, bgra: bool },
-    /// Write the clip to the path; the line saying how it went goes to the sender. With it the frame thread's
-    /// cost: its seconds spent on clip frames, those frames, and the frames skipped.
+    /// Writes the clip to the path, reporting to the sender with the frame thread's seconds, frames and skips.
     Save(String, Sender<String>, (f64, u32, u32), Arc<AtomicBool>),
 }
 

@@ -21,9 +21,8 @@ pub(crate) struct Mount {
     pub sky: Option<glam::DQuat>,
 }
 
-/// The clock drive: the look `look` (a unit vector in the shared coordinates of the body that turned from `was` to
-/// `now`, `up` the eye's up there) as the change of yaw about `up` and the new pitch over its horizon that keep it on
-/// the same point of the sky.
+/// The clock drive: the look `look` (unit vector in shared coordinates of the body turned from `was` to `now`, `up` the
+/// eye's up) as the yaw change about `up` and the new pitch over its horizon that keep it on the same sky point.
 pub(crate) fn drive(was: glam::DQuat, now: glam::DQuat, look: DVec3, up: DVec3) -> (f64, f64) {
     let to = now.inverse() * was * look;
     let (h, th) = ((look - up * look.dot(up)).normalize_or_zero(), (to - up * to.dot(up)).normalize_or_zero());

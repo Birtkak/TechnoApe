@@ -43,8 +43,7 @@ impl App {
         self.tell_carts(seen, gone, true);
     }
 
-    /// `told_carts`; `fresh` when the server told it now (a cart whose rail is not in here yet goes on as it went), not
-    /// a late one tried again.
+    /// `told_carts`; `fresh` when told now (a cart with no rail yet goes on as it was); late ones not retried.
     fn tell_carts(&mut self, seen: Vec<Cart>, gone: Vec<u32>, fresh: bool) {
         let now = Instant::now();
         for id in gone {
