@@ -1,4 +1,4 @@
-# Fine cells spike (`docs/design/fine-cells.md`, ADR 0078 and 0079)
+# Fine cells spike (ADR 0078 and 0079; fine cells were dropped, ADR 0303)
 
 **Question.** How many awake things can the server tick (50 ms, with 50 bots) afford: (1) whole loose blocks
 falling and sliding as blocks, (2) fine cells of 12.5 cm (8 x 8 x 8 a block, one byte each, a block that

@@ -3,7 +3,7 @@
 Edit shapes and their validation, the survival dig (time, hold, cracks drawn), mining by reading the rock (cracks,
 rubble, undercut), loose blocks that fall, ground clutter and pick-ups, flint. What holds today. Numbers in brackets
 are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every number. Design: `docs/design/mining.md`,
-`docs/design/fine-cells.md`, `docs/design/clutter-and-pickups.md`.
+`docs/design/clutter-and-pickups.md`.
 
 ## The developer's calls
 
@@ -173,7 +173,7 @@ are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every nu
 - A generated block is not disturbed until something next to it changes (a beach over a cave stays until dug). [0079]
 - A falling block teleports a cell at a time on the client (the edit stream): no smooth motion. [0079, 0106]
 - `run=stand` with `falls=1` sends `fxedit=` cells to the run's server so a filmstrip shows the real fall. [0079]
-- Open: collapse of unsupported builds (slice (c) of fine-cells.md) reuses the falls: an unsupported piece's blocks
+- Open: collapse of unsupported builds reuses the falls: an unsupported piece's blocks
   become falling blocks. (Material fine cells were dropped: 0303.) [0079]
 
 ## Dormant: slopes, slides, glides (behind `fall::SLOPES_AND_SLIDES`)

@@ -21,7 +21,7 @@
   4 km and the huge one 8 km (ADR 0021); the engine must hold its budget on both.
 - A player is one block wide and two tall (ADR 0033: 1 m blocks). A walkable tunnel is 1 x 2 blocks, 2 blocks
   per metre, as in Minecraft, so Minecraft's one-block actions carry over.
-- Luna's column is today's Luna; ADR 0027 grows it to about 1 km (N = 3072), built in `worldgen-plan.md` W6.
+- Luna's column is today's Luna; ADR 0027 grows it to about 1 km (N = 3072).
 
 ## 1. Game feel
 

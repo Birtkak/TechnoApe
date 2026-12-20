@@ -1,6 +1,6 @@
 # Far colour spike: what speckles a far forest, and does averaging cure it
 
-First spike of `reports/Distant rendering and LOD options.md` (2026-11-30), on bug 2026-11-29_15-19-14
+First spike of `docs/research/distant-rendering-and-lod.md` (2026-11-30), on bug 2026-11-29_15-19-14
 ("lods are still ugly") and what ADR 0305 left open: the colour speckle of far forest.
 
 **Question.** A far cell (8 m and up, `heights::FLAT_CANOPY`) is leaves or ground by four sample points, in the

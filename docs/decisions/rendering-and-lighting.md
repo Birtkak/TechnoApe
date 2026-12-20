@@ -410,7 +410,7 @@ in a shot with the sun behind trees.
 
 ## Scattered air [0342, 2026-12-01]
 Graphics' **Sky and air** (flat, scattered; default scattered; `atmo=0|1` over it), the second change of
-`reports/Distant rendering and LOD options.md`. `atmo.wgsl` `atmo_ray` marches the planet's air (body 0, with a sea and
+`docs/research/distant-rendering-and-lod.md`. `atmo.wgsl` `atmo_ray` marches the planet's air (body 0, with a sea and
 air) in 12 steps along a ray: single Rayleigh and Mie scattering of the sun (Mie g 0.6), the sun's light to each
 step from Schüler's approximation of the Chapman function (no lookup tables), and a share of 0.3 for light scattered
 more than once (from a sun 0.1 higher, so the twilight sky away from it is not black). The air is Earth's made

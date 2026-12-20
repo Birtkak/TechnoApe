@@ -1,11 +1,9 @@
 # World generation and the living world: Terra and Luna
 
 - **Status:** design, 2026-11-10. The developer's calls are in ADR 0026; everything marked *proposal* or
-  listed under "Taste calls still open" is not decided. **Built 2026-11-11 to 13:** stages W0 to W6 (plan: `docs/plans/worldgen-plan.md`), tides, rivers and
-  lakes; living plants (W7) are not.
+  listed under "Taste calls still open" is not decided. **Built 2026-11-11 to 13:** stages W0 to W6, tides, rivers and
+  lakes, and since then living plants.
 - **Names:** the planet is **Terra**, its moon is **Luna** (the developer, 2026-11-10).
-- **Comes after** the optimisation pass (`docs/plans/optimization-handoff.md`); its package E, the height
-  cache, is the seam this plugs into.
 
 ## The idea in one paragraph
 A body is **simulated once, when the world is made**: plates, uplift, erosion, rivers, climate and geology

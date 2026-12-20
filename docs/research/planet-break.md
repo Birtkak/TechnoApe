@@ -111,7 +111,7 @@ Gaffer's demo handled 901 cubes in 256 kbit/s. Players on a fragment stay in tha
 
 ## Every body drawn; slots bound detail, not visibility
 
-The earlier report, [Distant rendering and LOD options](Distant%20rendering%20and%20LOD%20options.md), already argued that "things that are not terrain need a ladder of forms". Applied to fragments, the ladder is:
+The earlier report, [Distant rendering and LOD options](distant-rendering-and-lod.md), already argued that "things that are not terrain need a ladder of forms". Applied to fragments, the ladder is:
 
 | Rung | Form | Screen size (starting guess) | Shadows |
 |---|---|---|---|

@@ -1108,7 +1108,7 @@ is the furnace's yield (1 kg a block), not its mineral's real share.
 ## Electricity and Luna's own resources
 
 ### Lit rims, solar power and Luna's thorium, rare earths and helium-3 [0365, 2026-12-02]
-Research features 7 and 8 (`reports/Luna features research.md`).
+Research features 7 and 8 (`docs/research/luna-features.md`).
 - **Lit rims.** Luna's `ice` stage also marches the sun round each polar 8 m cell (within 20 degrees of a pole): its
   centre at 32 hours of a day on 8 days of her year, the declination swinging `sky::INCLINATION` either way, seen
   from 1 m over the ground, below the flat horizon too where the ground falls away round a height (`polar_sunlit`).
@@ -1152,7 +1152,7 @@ of a broken body that is not in) waits outside every network.
 Open: the motor the brief names beside the tracker (no motor exists yet); the suit's battery (agent A).
 
 ### Luna's water, air and suit [0366, 2026-12-02]
-The research's features 1 to 3 (`reports/Luna features research.md`). **Ice**: the polar shadow's band digs as `ice`
+The research's features 1 to 3 (`docs/research/luna-features.md`). **Ice**: the polar shadow's band digs as `ice`
 (no new block). On a body without air the band's generated ice is ice to the water's phases (`Solid::ice`), and a
 followed ice block's open top takes the sun (`Ground::sun`: S times the sun's height, none under the horizon, under
 any solid cell over it or in the bake's polar shadow) at `phases::ICE_ALBEDO` 0.5 (dusty cold-trap ice), paying the

@@ -3,7 +3,7 @@
 - **Status:** design, 2026-11-13 (the developer's calls of that day; ADR 0087). Built: (a) rubble and stacks
   of 16 (ADR 0093); (b) cracks and the drop along them (ADR 0094); (c) undercut and drop (ADR 0112).
 - **From:** vision (finite planets, a world that reacts), `worldgen.md` and ADR 0063 (rock by province, ore
-  bodies as counted objects with a grade, found by eye), `fine-cells.md` (history; fine cells were dropped, ADR 0303) and ADR 0079 (loose blocks fall,
+  bodies as counted objects with a grade, found by eye), ADR 0303 (fine cells dropped) and ADR 0079 (loose blocks fall,
   sand buries), ADR 0034 (a block is dug held, by its hardness), `progression.md` (drill, ore line,
   explosives), `air.md`, ADR 0074 (slots and piles).
 

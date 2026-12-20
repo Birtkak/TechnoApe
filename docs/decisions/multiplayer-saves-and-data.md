@@ -306,7 +306,7 @@ first took 8-34 s against 1 s).
 ## Fine cells
 
 - The vision: blocks are solid and cheap; where something happens they break into fine 12.5 cm cells (debris, sand,
-  splashes) and settle back. Design: `docs/design/fine-cells.md`; spike: `prototypes/fine-cells/` [0078].
+  splashes) and settle back. Spike: `prototypes/fine-cells/` [0078].
 - A dig's burst is presentation on each client, on the fine lattice: no server cost, nothing on the wire, the ledger
   untouched (the block goes whole to the digger or the item pile) [0078]. Material fine cells on the server for
   every burst were refused: about 400,000 awake cells with 50 bots digging is about 35 ms of a 50 ms tick [0078].

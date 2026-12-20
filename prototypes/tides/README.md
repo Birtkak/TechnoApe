@@ -1,6 +1,6 @@
 # Tides spike: a sea level that moves with Luna
 
-**Question** (worldgen-plan W5, `docs/design/rivers-and-tides.md`, "Tides"): can the sea's level be a pure function
+**Question** (`docs/design/rivers-and-tides.md`, "Tides"): can the sea's level be a pure function
 of place and time, 1 m from low to high at springs, followed by the shader, the physics and the live water,
 with nothing stored per column for the still sea (ADR 0020), no remeshing for the tide, no flicker at the
 waterline, the water ledger exact, and a cost that does not show in the budget (ADR 0004)?

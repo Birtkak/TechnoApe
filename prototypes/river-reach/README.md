@@ -1,6 +1,6 @@
 # River reach spike: a reach at rest is generated, a touched one is live
 
-**Question** (worldgen-plan W5, `docs/design/rivers-and-tides.md`, "Rivers"): can a river reach be generated water
+**Question** (`docs/design/rivers-and-tides.md`, "Rivers"): can a river reach be generated water
 that costs nothing and is stored nowhere, like ADR 0020's sea, become live water when touched, and go back to
 generated water afterwards, with no visible step, every unit counted, and a dam needing no rule of its own?
 

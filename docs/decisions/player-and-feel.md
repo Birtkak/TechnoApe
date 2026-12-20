@@ -1014,7 +1014,7 @@ server's map is a plain loading screen (the logo, what, the stage, a bar), no me
   is dimmed under a menu (a blur needs a pass, not done). A menu page's rows come in from the left over 0.14 s and the
   lit row moves out 8 pixels in 0.1 s; click targets do not move; a scripted off-screen run shows no motion (`motion=1`
   does) [0030].
-- Open: the globe map waits for the bake (`worldgen-plan.md`) and the attitude ball for the jetpack [0030]; the look has
+- Open: the globe map waits for the bake and the attitude ball for the jetpack [0030]; the look has
   no settings yet (the Interface page) [0030].
 
 ### Waypoints: choices drawn, a click away keeps the name [0458, 2026-12-12]

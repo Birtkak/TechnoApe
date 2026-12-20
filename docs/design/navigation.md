@@ -41,7 +41,7 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
 Still to do here: a "Home" mark set by the first bed or base, sharing a waypoint in chat, and the tool itself
 (crafting: a lodestone needle in the stone age is the obvious first).
 
-## 3. The globe (proposal; after the bake, `worldgen-plan.md` W2)
+## 3. The globe (proposal; after the bake)
 A flat map lies about a small sphere, and the bake already holds the planet as a map with its coarser
 copies. So the map is **a globe you turn**: drag to spin it, scroll to come closer, click to set a
 waypoint, your own place and heading marked on it.

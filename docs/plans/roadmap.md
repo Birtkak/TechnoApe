@@ -4,7 +4,7 @@ Direction: ADR 0001 (planets first), 0002 (our own Rust + wgpu engine and what i
 grid), 0004 (frame budget), 0005 (platforms), 0006 (client/server split). Read those first.
 
 Brought up to date 2026-11-30 (it stood at 2026-11-23 before). This file says what is done, what is in work
-and what comes next, in order. The world's stages are tracked in `docs/plans/worldgen-plan.md`. How work is
+and what comes next, in order. How work is
 done: features first, speed in batches (ADR 0096, CLAUDE.md principle 14); the debt is `docs/perf-debt.md`.
 The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space; ADR 0482).
 
