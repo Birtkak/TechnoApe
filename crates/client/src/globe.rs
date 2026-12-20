@@ -260,6 +260,7 @@ pub enum Button {
     Body(usize),
     Back,
     Here,
+    Waypoints,
     Tab(Mode),
     Ore(usize),
     Edit,
@@ -267,7 +268,7 @@ pub enum Button {
     Mined,
 }
 /// The buttons under the bodies', and the picked waypoint's, in `button`'s order.
-pub const WORDS: [&str; 2] = ["Back to game", "Mark my position"];
+pub const WORDS: [&str; 3] = ["Back to game", "Mark my position", "Waypoints"];
 pub const PICKED: [&str; 2] = ["Edit", "Delete"];
 
 /// Button `k` of a page of `bodies` bodies and `ores` ores, `found` when a finding is picked: the one order its words, its
@@ -277,6 +278,7 @@ pub fn button(k: usize, bodies: usize, ores: usize, found: bool) -> Option<Butto
         None => Button::Body(k),
         Some(0) => Button::Back,
         Some(1) => Button::Here,
+        Some(2) => Button::Waypoints,
         Some(t) => match t - WORDS.len() {
             t if t < Mode::ALL.len() => Button::Tab(Mode::ALL[t]),
             t => match t - Mode::ALL.len() {
@@ -1989,8 +1991,8 @@ mod tests {
         assert_eq!(ramp(&r, 99.0), [100.0, 200.0, 50.0]);
         // bugs/2026-12-16_18-30-58-crash: every button there is has its meaning, the last tab the last mode
         let n = 5 + WORDS.len() + Mode::ALL.len();
-        assert_eq!((button(4, 5, 0, false), button(5, 5, 0, false), button(6, 5, 0, false)), (Some(Button::Body(4)), Some(Button::Back), Some(Button::Here)));
-        assert_eq!((button(7, 5, 0, false), button(n - 1, 5, 0, false)), (Some(Button::Tab(Mode::Terrain)), Some(Button::Tab(Mode::Rock))));
+        assert_eq!((button(4, 5, 0, false), button(5, 5, 0, false), button(6, 5, 0, false), button(7, 5, 0, false)), (Some(Button::Body(4)), Some(Button::Back), Some(Button::Here), Some(Button::Waypoints)));
+        assert_eq!((button(8, 5, 0, false), button(n - 1, 5, 0, false)), (Some(Button::Tab(Mode::Terrain)), Some(Button::Tab(Mode::Rock))));
         assert_eq!((button(n, 5, 0, false), button(n + 1, 5, 0, false), button(n + 2, 5, 0, false)), (Some(Button::Edit), Some(Button::Delete), None));
         // two ores found on the body, and a finding picked in place of a waypoint (ADR 0475)
         assert_eq!((button(n + 1, 5, 2, false), button(n + 2, 5, 2, false), button(n + 4, 5, 2, false)), (Some(Button::Ore(1)), Some(Button::Edit), None));

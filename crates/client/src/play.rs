@@ -1412,6 +1412,7 @@ impl App {
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
                 match (self.menu, self.sel.or(under)) {
                     (Some(Menu::Worlds), Some(k)) if k < self.worlds.len() => self.set_menu(Some(Menu::Remove(k))),
+                    (Some(Menu::Waypoints), Some(k)) if k > 0 => self.remove_waypoint(k - 1),
                     _ => {}
                 }
             }
@@ -1657,7 +1658,8 @@ impl App {
                 Some(Menu::Page(_)) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(_) | Menu::NewWorld) => Some(Menu::Worlds),
-                Some(Menu::Waypoint(_)) => Some(Menu::Globe),
+                Some(Menu::Waypoints) => Some(self.waypoints_back),
+                Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
                 Some(Menu::Playtest) | Some(Menu::Globe) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
@@ -3744,6 +3746,7 @@ impl App {
                 Menu::Worlds => ("Singleplayer", "A world carries on from its save. Right click or Delete removes one."),
                 Menu::NewWorld => ("New universe", "The same seed and size always make the same universe. Click a row to change it."),
                 Menu::Remove(_) => ("Remove world", "It moves to saves/removed/ and can be put back by hand."),
+                Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
                 Menu::Globe => ("", ""),

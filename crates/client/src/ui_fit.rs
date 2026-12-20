@@ -94,6 +94,19 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
                 }
             }
         }
+        // the waypoint list at its longest rows, beside their Hide/Show buttons (ADR 0533)
+        let wp: Vec<(String, String, String)> = (0..3).map(|k| (format!("A waypoint with a long name {k}"), "1234 km".into(), "Callisto".into())).collect();
+        let items: Vec<(String, hud::Slider)> = ["New waypoint here".to_string()].into_iter().chain(crate::nav::list_rows(&wp, crate::menu::way_cols(lw))).chain(["Back".into()]).map(|t| (t, None)).collect();
+        let n = crate::menu::menu_fit(lh).min(items.len());
+        for first in [0, items.len() - n] {
+            let (labels, sliders): (Vec<String>, Vec<hud::Slider>) = items[first..first + n].iter().cloned().unzip();
+            let mut p = Paint::new(lw, lh);
+            hud::menu(&mut p, "Waypoints", &labels, &sliders, &[], &[], crate::menu::WAY_HINT, None, None, first, (1.0, 1.0));
+            check(&p, "Waypoints");
+            for b in hud::menu_boxes(lw, lh, &labels, &sliders) {
+                if !on(b, lw, lh) || !on(hud::side_box(b), lw, lh) { bad.borrow_mut().push(format!("{at}: a waypoint list row or its side button at {b:?}")) }
+            }
+        }
         // a waypoint's pickers
         for row in [crate::nav::COLOUR_ROW, crate::nav::ICON_ROW, crate::nav::VIEW_ROW] {
             let names = crate::nav::choices(row);

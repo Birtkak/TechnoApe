@@ -278,6 +278,7 @@ impl App {
         // (the next click begins anew)
         self.globe.clicked = None;
         if let Some(k) = self.globe.picked {
+            self.waypoint_from_list = false;
             return self.set_menu(Some(Menu::Waypoint(k)));
         }
         let b = self.globe.body;
@@ -297,6 +298,7 @@ impl App {
     fn open_new_waypoint(&mut self) {
         let k = self.waypoints.len() - 1;
         (self.globe.picked, self.globe.finding) = (Some(k), None);
+        self.waypoint_from_list = false;
         self.set_menu(Some(Menu::Waypoint(k)));
     }
 
@@ -330,7 +332,16 @@ impl App {
             }
             Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
             Some(Button::Back) => self.set_menu(None),
-            Some(Button::Edit) => self.set_menu(self.globe.picked.map(Menu::Waypoint).or(self.menu)),
+            Some(Button::Waypoints) => {
+                self.waypoints_back = Menu::Globe;
+                self.set_menu(Some(Menu::Waypoints));
+            }
+            Some(Button::Edit) => {
+                if let Some(k) = self.globe.picked {
+                    self.waypoint_from_list = false;
+                    self.set_menu(Some(Menu::Waypoint(k)));
+                }
+            }
             Some(Button::Delete) => {
                 if let Some(k) = self.globe.picked.take() {
                     self.remove_waypoint(k);
@@ -539,7 +550,8 @@ impl App {
         let s = v.r / body.radius;
         let sys = globe::system(g.zoom);
         let row = |i: usize| w.rows.get(i).map_or([0.7; 3], |r| r.colour);
-        p.rect(0.0, 0.0, lw, lh, [0.02, 0.02, 0.05, 0.94], 0);
+        // (opaque: the map covers the whole screen, and the world behind it is not drawn while it is open, ADR 0534)
+        p.rect(0.0, 0.0, lw, lh, [0.02, 0.02, 0.05, 1.0], 0);
         let n = w.bodies.len();
         let dots = if sys { self.globe_dots() } else { Vec::new() };
         let ball = |p: &mut hud::Paint, d: &globe::Dot, c: [f32; 3]| p.rect((d.x - d.r) as f32, (d.y - d.r) as f32, 2.0 * d.r as f32, 2.0 * d.r as f32, [c[0], c[1], c[2], 1.0], GLYPH_DISC);

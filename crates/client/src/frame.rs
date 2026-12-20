@@ -2377,6 +2377,21 @@ impl App {
         {
             // the G-buffer: the sky and the terrain; the bounce light and the composite come after
             let gi = self.gi.as_mut().unwrap();
+            // the map covers the whole screen with its own picture: the world behind it is not drawn
+            let map_only = map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0);
+            let gas = self.fx_n..self.fx_n + if in_lava { 0 } else { self.gas_fx_n };
+            if map_only {
+                // the light's history would otherwise carry the world from before the map into its first frame after
+                gi.drop_history();
+                for k in [2usize, 3, 4, 5, 6] {
+                    stamp(&mut enc, k);
+                }
+                if gbsplit {
+                    for k in 8..=25 {
+                        stamp(&mut enc, k);
+                    }
+                }
+            } else {
             let [tdirect, talbedo, tgbuf] = gi.targets();
             // the Studio's view with no background: a plain grey where the sky and the land would be
             const BARE: wgpu::Color = wgpu::Color { r: 0.3, g: 0.3, b: 0.32, a: 1.0 };
@@ -2558,7 +2573,6 @@ impl App {
                 }
             }
             // the gas's light, once a billow, and its shadows (ADR 0400)
-            let gas = self.fx_n..self.fx_n + if in_lava { 0 } else { self.gas_fx_n };
             if !gas.is_empty() {
                 gi.gas_lit(&gpu.queue, &mut enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
             }
@@ -2568,6 +2582,7 @@ impl App {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }
             stamp(&mut enc, 6);
+            }
             // `gbsplit=1`: the screen's stage cut into its parts too (slot 19 + k, gpu.rs SC_STAGES)
             let sc = |enc: &mut wgpu::CommandEncoder, k: usize| {
                 if gbsplit {
@@ -2578,16 +2593,18 @@ impl App {
             // `clouds_res=full` keeps the march per pixel to compare,
             // `clouds_res=half` that of every half-resolution pixel each frame
             let clouds_half = self.args.0.get("clouds_res").is_none_or(|v| v != "full");
-            if clouds_seen && clouds_half {
+            if !map_only && clouds_seen && clouds_half {
                 gi.clouds_half(&mut enc, self.args.0.get("clouds_res").is_some_and(|v| v == "half"));
             }
             sc(&mut enc, 0);
             // (where `fs_water` reads it; from under the sea's level too, in a low pool)
-            if clouds_on && cl[7][3] > 0.0 && cf == 0 && air > 0.5 && (!sea_args.is_empty() || self.wquad_n > 0) {
+            if !map_only && clouds_on && cl[7][3] > 0.0 && cf == 0 && air > 0.5 && (!sea_args.is_empty() || self.wquad_n > 0) {
                 gi.clouds_mirror(&mut enc);
             }
             sc(&mut enc, 1);
-            gi.composite_pass(&mut enc);
+            if !map_only {
+                gi.composite_pass(&mut enc);
+            }
             sc(&mut enc, 2);
             // the sea, the water and the glass, each by its pipeline (with no background the sea goes with the land); of the
             // sea, finely cut far out, only the chunks nearer than `till` when given
@@ -2623,7 +2640,7 @@ impl App {
             };
             // with gas in the world, how near the first of those is (cleared when there is none)
             let veiled = !gas.is_empty() && !bare && (!sea_args.is_empty() || self.wquad_n > 0 || !glass_args.is_empty());
-            if !gas.is_empty() {
+            if !map_only && !gas.is_empty() {
                 let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("veil"),
                     color_attachments: &[],
@@ -2682,6 +2699,7 @@ impl App {
                     }
                 };
             }
+            if !map_only {
             gi.composite(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
             let sky = |rp: &mut wgpu::RenderPass<'_>| {
@@ -2729,15 +2747,16 @@ impl App {
             if !gas.is_empty() {
                 gi.gas(&mut rp, false, gas);
             }
-            if let Some(up) = &gpu.up {
-                drop(rp);
-                rp = up.record(&mut enc, &fview);
-                rp.set_bind_group(0, &gpu.bind, &[]);
-            }
             if self.gas_n > 0 {
                 rp.set_pipeline(&gpu.gas_pipeline);
                 rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));
                 rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
+            }
+            }
+            if let Some(up) = &gpu.up {
+                drop(rp);
+                rp = up.record(&mut enc, &fview);
+                rp.set_bind_group(0, &gpu.bind, &[]);
             }
             // hud=0: a film's frames without the outline, the HUD and the menus
             let hud = self.args.get("hud", 1) == 1;
@@ -3083,6 +3102,12 @@ fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) 
     play && !tool && !f3 && home != Menu::Title && menu != Some(Menu::Dead)
 }
 
+/// Whether the frame leaves the world out behind an opaque screen: the globe map open, with the HUD on and no
+/// `map_world=1` asking for the old path (ADR 0534).
+fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
+    menu == Some(Menu::Globe) && hud && !map_world
+}
+
 impl App {
     /// Whether this frame draws the hand at the lower right: `hand_shown` and every view that hides it (a spectator,
     /// the third person, the telescope's look and the dev scope).
@@ -3348,6 +3373,15 @@ pub(crate) fn surface_gives_up(off_screen: bool, lost: bool, misses: u32) -> boo
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_map_leaves_the_world_out_unless_asked_to_draw_it() {
+        assert!(super::map_hides_world(Some(Menu::Globe), true, false));
+        assert!(!super::map_hides_world(Some(Menu::Globe), true, true), "map_world=1 keeps the old path");
+        assert!(!super::map_hides_world(Some(Menu::Globe), false, false), "hud=0 draws the world for a film");
+        assert!(!super::map_hides_world(Some(Menu::Pause), true, false));
+        assert!(!super::map_hides_world(None, true, false));
+    }
+
     /// A chunk's draws hold every group that may be seen, once, and leave out those that look away, but for a small one
     /// between two drawn.
     #[test]

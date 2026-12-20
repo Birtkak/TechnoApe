@@ -1142,7 +1142,8 @@ Open: the developer's look at it in play; from orbit at small windows the cells'
 
 - **Opening.** M (rebindable, "Globe map", Keys page) opens `Menu::Globe`: an orthographic globe, north up; a drag
   turns it, the wheel zooms 1 to 64 times (and out past 1 to the system, ADR 0201 below). Two quick clicks make a
-  waypoint on the ground there, a click on one offers Edit and Delete (ADR 0476). Buttons: every body, then Back and Mark my position. Latitude and longitude under the pointer use
+  waypoint on the ground there, a click on one offers Edit and Delete (ADR 0476). Buttons: every body, then Back,
+  Mark my position and Waypoints (the list, ADR 0533). Latitude and longitude under the pointer use
   `nav::geo_text`. Holding M does not flicker it (key repeat does not reach the menu's close).
 - **Picture.** The bake's map at mip 0, resampled once on a worker into latitude-longitude RGBA8 (Terra 1024 x 512,
   Luna 512 x 256): biome colours, sea by depth, lakes, every river cell, hillshade from the NW (ice cells in the ice

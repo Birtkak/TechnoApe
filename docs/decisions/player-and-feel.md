@@ -898,7 +898,7 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
 - Tab completes a command: `engine::net::complete` lists the words that can stand at the cursor (commands, options,
   block names); once the list shows, arrows pick from it. A server test runs every line the list can build [0023].
 - The soak sends a chat line or a command now and then, so they run under the replay check [0023].
-- Esc menu (play): the game darkens under "Paused": Back to game, Settings, Main menu, Quit game; the pointer is free
+- Esc menu (play): the game darkens under "Paused": Back to game, Settings, Waypoints, Main menu, Quit game; the pointer is free
   and the world runs on. Left click goes to the next value, right click to the one before; each change applies at once
   and is written to `settings.txt` (`settings=` names another). Only play reads it. A new size remakes the surface, depth,
   capture buffer and bounce light's targets (`App::resize`) [0023, 0028]. Arrows change values on the settings pages
@@ -1065,6 +1065,9 @@ click on the map it will make one with the new create settings ... if its a exis
 - **A shaft is a true octagon** on every machine ("that shaft does not look right": two crossed squares were a star).
 
 Replaces 0458's list and Hide/Show rows, 0030's N, 0077's click and right click, 0402's two-block pump and 0421's steel drum.
+
+Amended by 0533: the list is back as the waypoint menu, opened from the map and the pause menu; the map still makes
+one and edits them, and the list adds New waypoint here (at your feet).
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
@@ -1332,6 +1335,21 @@ The developer's call ("add a helmet/boots slot for armour actually, and have the
   offhand sits left of the pack under the clothes. Creative's category names and the block windows' headings stay written.
 Replaces: 0479's shared cap and boots slots, the pack at the top of the right column; 0402's banded worn copper; the written
 headings, stats and hints of the inventory.
+
+### Waypoints: a list of all of them from the map and the pause menu [0533, 2026-12-20]
+
+From the developer's report bugs/2026-12-20_12-22-26: "add a waypoint menu where u can interact with all ur waypoints".
+
+- **The waypoint menu.** The map's Waypoints button (under Mark my position) and Pause's Waypoints row open the same
+  page: every waypoint, nearest first, each with its icon in its colour, name, distance and body, and a Hide/Show
+  button beside it. New waypoint here makes one at your feet (in space it says so, as Mark my position) and opens its
+  page with its name being typed; a click on a row opens that waypoint's page; a right click or Delete removes it;
+  Back or Esc returns to where the list was opened from (the map or the pause menu). Done, Delete and Esc on a
+  waypoint's page return to the list when it was opened there, else to the map.
+- **The map still makes and edits them** (0476); the list adds New waypoint here as a second way to make one at
+  your feet. The list sorts when it opens, not while it is open, and clears the map's picked waypoint since its
+  index changed. Left or right on the keyboard's row hides or shows it. Data and file format unchanged.
+- Not built: groups, sorting by name, sharing one in chat, waypoints kept for a remote server.
 
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
