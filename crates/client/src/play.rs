@@ -2913,7 +2913,7 @@ impl App {
         // what the player sees of it at once (ADR 0031): the hand dips, the cells break or place with their effects
         let now = self.start.elapsed().as_secs_f64();
         self.swung(now, if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
-        // Cell deltas as the server's (frame.rs): each its effect, the first its sound, heard the click's frame
+        // Cell deltas as the server's (frame/messages.rs): each its effect, the first its sound, heard the click's frame
         // (fundamentals.md). A block that turns goes down by the look and side clicked (`edit::facing`), and the server
         // is told which (a bed's head comes in its answer).
         let item = m;

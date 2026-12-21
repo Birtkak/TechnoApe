@@ -368,7 +368,7 @@ first took 8-34 s against 1 s).
   clock, played `round(3600 / seconds)` loops an hour so the clock's wrap has no jump; the bend is `amp * (dir *
   (0.4 + 0.8 m.x) + cross * 0.8 m.y)`. Without `[sway]`, or with its map refused (said on stderr), the two sines of
   ADR 0091. A shot holds the wind at 0 [0157] (also sky-weather-and-water.md, studio-and-art.md).
-- The `plant_sway` gate reads the body as `(c.info >> 8) & 255`, since `frame.rs` packs log2(lattice) << 16 and the
+- The `plant_sway` gate reads the body as `(c.info >> 8) & 255`, since `frame/lists.rs` packs log2(lattice) << 16 and the
   shell << 18 into `info` [0157].
 - Live: the effects watcher watches `data/maps/`, the effects file and the palette; the sway has a watcher of its
   own (the GPU's). A field is worked out again only when its map's text changed; the new wind map is uploaded and

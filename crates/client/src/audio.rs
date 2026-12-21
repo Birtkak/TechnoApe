@@ -1305,7 +1305,7 @@ pub struct Audio {
     pub carry: f32,
     pub dull: f32,
     open: bool,
-    /// The Sound device setting the card was opened with (frame.rs opens it again on a change).
+    /// The Sound device setting the card was opened with (frame/hear.rs opens it again on a change).
     pub device: usize,
     fresh: Fresh,
     /// When a lost card may be opened again.
