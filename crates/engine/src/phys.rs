@@ -289,7 +289,12 @@ fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
 pub fn blocked(world: &World, pos: DVec3) -> bool {
     // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
     // (and the pole lines, their posts and crossarms, [draft]: a world with none pays one empty check)
-    in_ground(world, pos) || world.lines.hits(world, pos, WIDTH * 0.5, HEIGHT) || in_a_body(world, pos)
+    blocked_seen(world, pos, None)
+}
+
+/// `blocked`, with the cells whose ground is known in `seen` (`in_ground_seen`).
+fn blocked_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)>>) -> bool {
+    in_ground_seen(world, pos, seen) || world.lines.hits(world, pos, WIDTH * 0.5, HEIGHT) || in_a_body(world, pos)
 }
 
 /// Where a player at `pos` on body `b` is taken by the body's move (bugs/2026-11-26_14-51-04): `feet` and `look` in the
@@ -306,6 +311,12 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
 
 /// `blocked` by the ground (and a gas body's cloud tops) alone, not by rigid bodies.
 pub fn in_ground(world: &World, pos: DVec3) -> bool {
+    in_ground_seen(world, pos, None)
+}
+
+/// `in_ground`, each cell's answer kept in `seen` for the next ask in the same world: a slide asks nearly the same cells
+/// nine times.
+fn in_ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool)>>) -> bool {
     // a gas body's cloud tops hold the box as a floor (step 6a): shortcut: the dive under them is its own run.
     // Its cells are all air, so only its sphere blocks; a world without gas pays nothing here.
     if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
@@ -314,8 +325,18 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
     // `cells` walks the layers of one column after another: one terrain lookup per column, not per cell
     let mut col: Option<((u16, u8, i32, i32), f64)> = None;
     cells(world, pos).any(|b| {
+        if let Some(&(_, solid)) = seen.as_ref().and_then(|s| s.iter().find(|s| s.0 == b)) {
+            return solid;
+        }
+        let mut keep = |solid| {
+            if let Some(s) = &mut seen {
+                s.push((b, solid));
+            }
+            solid
+        };
         if let Some(m) = world.edit(b) {
-            return if crate::cut::is(m) { cut_hits(world, pos, b, m) } else { BLOCKS.solid(m) };
+            // (a cut piece's answer is the place's, not the cell's: never kept)
+            return if crate::cut::is(m) { cut_hits(world, pos, b, m) } else { keep(BLOCKS.solid(m)) };
         }
         let key = (b.body, b.face, b.pos.x, b.pos.y);
         let h = match col {
@@ -323,7 +344,7 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
             _ => world.column_height(b),
         };
         col = Some((key, h));
-        world.generated_solid_under(b, h)
+        keep(world.generated_solid_under(b, h))
     })
 }
 
@@ -387,7 +408,8 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     if d.length_squared() == 0.0 {
         return false;
     }
-    if !blocked(world, *pos + d) {
+    let mut seen = Vec::new();
+    if !blocked_seen(world, *pos + d, Some(&mut seen)) {
         *pos += d;
         return false;
     }
@@ -402,7 +424,7 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     let (mut lo, mut hi) = (0.0, 1.0);
     for _ in 0..8 {
         let mid = 0.5 * (lo + hi);
-        if blocked(world, *pos + d * mid) {
+        if blocked_seen(world, *pos + d * mid, Some(&mut seen)) {
             hi = mid;
         } else {
             lo = mid;
@@ -1623,6 +1645,48 @@ mod tests {
 
     fn world() -> World {
         World::with_grid(256, 32, 1337, None, None, 0.0, 0)
+    }
+
+    /// A slide with its cells kept ends where one asking `blocked` anew each time does, to the bit: on open ground, by dug
+    /// pits and built walls, cut pieces among them.
+    #[test]
+    fn a_slide_with_kept_cells_ends_where_the_plain_one_does() {
+        let mut w = World::baked(256, 64, 3);
+        let b = w.bodies[0].clone();
+        let at = b.spawn_point();
+        let g = w.block_at(at);
+        let mut rng = 1u32;
+        let mut r = || {
+            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            (rng >> 8) as f64 / (1 << 24) as f64
+        };
+        let stone = crate::blocks::BLOCKS.id("stone");
+        let slab = w.cuts.id(crate::cut::Cut { block: stone, turn: 0, shape: crate::cut::Shape::preset("slab").unwrap() }).unwrap().0;
+        for _ in 0..120 {
+            let by = |r: &mut dyn FnMut() -> f64, n: f64| (r() * n - n * 0.5).floor() as i32;
+            let c = Block { pos: g.pos + glam::IVec3::new(by(&mut r, 12.0), by(&mut r, 12.0), by(&mut r, 6.0)), ..g };
+            w.set_block(c, [0, stone, slab][(r() * 3.0) as usize]);
+        }
+        let (mut stopped, mut free) = (0, 0);
+        for _ in 0..20_000 {
+            let mut v = || DVec3::new(r() - 0.5, r() - 0.5, r() - 0.5);
+            let (from, d) = (at + v() * 10.0, v() * 0.6);
+            let (mut kept, mut plain) = (from, from);
+            let hit = slide(&w, &mut kept, d);
+            if blocked(&w, from + d) {
+                let (mut lo, mut hi) = (0.0, 1.0);
+                for _ in 0..8 {
+                    let mid = 0.5 * (lo + hi);
+                    if blocked(&w, from + d * mid) { hi = mid } else { lo = mid }
+                }
+                plain += d * lo;
+            } else {
+                plain += d;
+            }
+            assert_eq!((kept, hit), (plain, blocked(&w, from + d)), "from {from} by {d}");
+            if hit { stopped += 1 } else { free += 1 }
+        }
+        assert!(stopped > 1000 && free > 1000, "{stopped} stopped, {free} free");
     }
 
     /// What rigid bodies add to `blocked` (perf-debt.md): none, 160 far off (a meteorite's ejecta), one 3-cube at the
