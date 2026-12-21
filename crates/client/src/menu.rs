@@ -125,8 +125,6 @@ pub(crate) struct NewWorld {
     pub flat: bool,
 }
 
-
-/// The seed a typed text means, None for none typed. (Luna's is the seed + 1, so the ends of i32 are hashed too.)
 pub(crate) fn seed_of(text: &str) -> Option<i32> {
     let t = text.trim();
     if t.is_empty() {
