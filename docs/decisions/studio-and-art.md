@@ -37,6 +37,7 @@ map files it writes, and the painted looks of blocks, plants and figures. Number
   reed's fluff show live in the view [0135].
 - The Studio must look "more like modern Adobe tools", not "the same and bland" [0155].
 - Maps tile and loop "without thinking about it" [0153].
+- The Maps and Structures pages go: "Cut both" [draft, 2026-12-21].
 - The layout is the developer's: make big what is needed at the moment, as in Blender [0046].
 
 ## Program, libraries and headless runs
@@ -103,10 +104,9 @@ feet stay put would be a change to `engine::creatures::walk`.
 
 ## Pages and layout
 
-- **Nine pages** (`look::PAGES`): Textures, Palette, Models, Sounds, Effects, Structures, Fauna, Plants, Maps. Ctrl+1..9
-  open them; the command box (Ctrl+P) lists them with their keys [0046, 0133, 0153].
-- **A colour per page** says where you are (tab dot and underline, section bar); the accent means "chosen". Maps is ice
-  cyan (110, 214, 240) [0046, 0153, 0155].
+- **Seven pages** (`look::PAGES`): Textures, Palette, Models, Sounds, Effects, Plants, Fauna. Ctrl+1..7 open them;
+  the command box (Ctrl+P) lists them with their keys [0046, 0133, 0153].
+- **A colour per page** says where you are (tab dot and underline, section bar); the accent means "chosen" [0046, 0155].
 - **Undo, Redo, Save in the frame** (`btn:undo|redo|save` for `input=`), not per page [0046].
 - **`look::row`** lines labels up in one column and falls back to label over control under 250 points wide, so the
   inspector fits at any interface scale. Every slider's number box is one width (`look::VALUE`); value boxes are typed
@@ -140,8 +140,8 @@ feet stay put would be a change to `engine::creatures::walk`.
   file's row chosen grey with an accent bar; "draft" as a small amber pill; a slim status line [0155].
 - **The variations wall** (`wall.rs`, `ui/wall.rs`): one action bar above the grid (Use and Cancel where the page's pick
   waits, More like this, New batch, Back, How different from subtle to wild); large even wordless pictures, a click picks,
-  a double click uses, a round "more like this" and play button on hover. `wall::Act` has Use and Cancel, so Maps and
-  Textures let the wall draw them [0155].
+  a double click uses, a round "more like this" and play button on hover. `wall::Act` has Use and Cancel, so Textures
+  lets the wall draw them [0155].
 - **The Studio's text** about 45 refusals say what did not happen, why, and what to do [0135].
 
 ## Textures: PNG files and the Textures page
@@ -284,8 +284,8 @@ feet stay put would be a change to `engine::creatures::walk`.
   zooms, middle drag pans), `controls(ui)` (scene, time slider, renderer state), `show_model`, `models(gen)`,
   `textures(dir, gen)`, `place`, `ray(pos)`, `to_screen(p)`, `settle(ctx, max)`, `report()`. Scenes: Grass, Cave (dark, beside
   a lamp), None, Checker (the bare frame with ground colour made a checkerboard: `viewport::checker`; a thing pixel in
-  exactly the ground's grey turns checkered, a shortcut). Structures and Textures are land-only (`Viewport::land_only`),
-  they offer Grass; Fauna's circle pad is land too [0049].
+  exactly the ground's grey turns checkered, a shortcut). Textures is land-only (`Viewport::land_only`),
+  it offers Grass; Fauna's circle pad is land too [0049].
 - **The view frame is square metres**: `models::view_axes` is the cell's axes made square (1 m, right angles, up the cell's
   up, floor middle kept); the view's camera (`view::cam_pose`), the shown model and its states' effect points use it, so the
   overlay's box and edges and the click ray agree with the drawn model. Placed block models keep their cell's axes [0065].
@@ -301,7 +301,7 @@ the world (2.4 s), then 20,376 chunks to the horizon before its first frame (7.8
 kept. The Studio now starts it with `planet=768 seed=1` (`Viewport::start`): first frame 11.0 s to 2.75 s warm,
 about 60 s to 5.0 s cold. Seed 1 because seed 1337's small planet spawns inside a forest.
 - The view's clutter models are copied from the game's `data/models` (15 errors a start before, none after).
-- Structures keep unsaved work in `studio-recovery/` as Textures, Models, Sounds and Maps do.
+- Unsaved Textures, Models and Sounds are kept in `studio-recovery/`.
 - `data/palette.toml` and `data/drafts.txt` are written temp-then-rename (`import::put_file`); the game reloads the
   palette live.
 - Open: the background is now a small planet's meadow (the developer's taste; two arguments to revert). Effects,
@@ -354,7 +354,7 @@ without a server would cut more.
   0135].
 - The Fauna page shows the player in the circle (`Viewport::player`, also Models' outline) [0046].
 
-## Plants and Maps pages
+## The Plants page and the maps' file
 
 - **Plants** (`ui/plants.rs`, new in 0133): the `kind = "plant"` rows and their paintings (base, `.1`-`.4`, looks, `.back`,
   `.far`). Left paints the painting at its pixels, right a stand of 3 x 3 drawn from the game's own `plant_faces`; planes
@@ -366,7 +366,7 @@ without a server would cut more.
   `seconds` (0.1 to 60). Each `[[node]]`: `id`, `kind`, `at = [x, y]`, its numbers by name, its words (`mode`, `shape`,
   `ramp`) and its input pins by name. A pin holds another node's id (a wire) or a number in 0..1 (the slider it shows
   unplugged; a direction pin has none; the number stays in the file). Colours names a palette `ramp` or
-  `colours = [names]`. The Studio writes every number. `check=1` refuses with file and node named: an unknown key, kind or
+  `colours = [names]`. `check=1` refuses with file and node named: an unknown key, kind or
   word, a number out of range or not whole where it must be, a wire to no node, a circle, a pin fed a kind it cannot
   take, no `out` or two. Kinds and numbers are `SPECS` in `crates/studio/src/map.rs` [0153].
 - **Kinds of data**: a picture holds three numbers a pixel: a number (v, v, v), a colour (r, g, b), a direction (x, y, 0,
@@ -385,33 +385,14 @@ without a server would cut more.
 - `technoape-studio map=<name> out=x.png [frame=k]` writes the out at the map's size (an animated map without `frame` as a
   strip) and prints one JSON line: size, frames, kind, milliseconds, an FNV-1a hash of the pixels. A direction is written
   in red and green, 128 as no push [0153].
-- **The page**: our own graph on `egui::Scene` (no node-graph crate): pan middle button, zoom to the pointer 0.2 to 2, F
-  frames all (nodes fill about 80 %, zoom at most 1.5, refitted until moved by hand). Every edit goes through `Map::add`,
-  `wire`, `unplug`, `remove`, `copy`, `set_num`, `set_word`; a refused wire says why while dragged; the map is never left
-  invalid (`repair`). Pins by kind: number grey, colour yellow, direction purple, 12 points; a wire takes the colour of the
-  pin it leaves. Group bands: Make green, Change blue-grey, Combine brown, Turn into plum, Out grey. Numbers are rows on
-  the node (a drag is relative; a seed one step every 4 points; one undo step a drag; double click types; rows' text hides
-  under zoom 0.45); choices are drop-downs. Space adds a node [0153].
-- **Speed**: node pictures 64 px worked out in the frame (`Graph::update`), a pass starts no new node picture after 4 ms;
-  the full-size preview and the loop are worked out on one worker at a time, stale results dropped (`motion::Strip`, the
-  previewed node's loop at the map's size up to 256) [0153].
-- **Motion**: Play (button, K) plays at frames / seconds. **Particles**: 300 dots, each living 2 to 4 s, trails of 10 steps,
-  push is a direction, or a number/brightness curled (central differences, wrapped) and scaled so the strongest push is 1;
-  `speed` is picture sides a second. **Sway**: 26 blades and one taller plant, reading the map's middle row scrolling at a
-  tenth of a side a second; bend is a direction's x part, or a number around its middle, times `strength`, offset growing
-  with height squared [0153].
-- **Use as a block's texture** (inspector): block, face (all, top, side, bottom), 1 to 4 variants (each with every seed moved
-  on by 7919 x the variant), worked out at the block face's side (else another face's, else 16). A colour snaps to the
-  nearest palette colour; a number runs along a ramp; a direction is refused with the reason. Use puts the picture into the
-  Textures page's document as one undo step "Map <name>" and saves through its save. Nothing is written before Use [0153].
-- **Export**: a path box, `exports/<name>.png` to start (`/exports/` is git-ignored); number grey, colour as is, direction red
-  and green with 128 as no push, alpha 255; an animated map is one strip at its size. The button says Replace when the file
-  is there [0153].
-- **New map** (File, Ctrl+N): seven starters in code (`ui/maps/make.rs`: clouds, stone cells, wood grain, wind gusts, smoke
-  swirl, ripples, flicker); a map is a file, and a draft, only after Save. **Variations** (M): the shared wall with the
-  open map and nine others, each with every seed moved on by a random amount [0153].
 - **The page bar** hides the Studio's title when the tabs would not fit in one row; tabs fit their words (64 px at least)
   [0153, 0133]. (Game reads maps: ADR 0157, not this topic.)
+
+### The Studio has no Maps or Structures page [draft, 2026-12-21]
+The developer's call, to have less code to carry (about 3,500 lines with their tests). The game
+still reads both files: `data/maps/*.toml` (`engine::map`, wind and smoke) and `data/structures/*.toml`
+(`engine::structures`, `/structure`). They are edited as text; `check=1` checks both and `map=<name>` draws a map. The
+Effects page still picks a map for a row's noise. The pages are in git history before this entry.
 
 ## Painted block textures (the generator)
 
@@ -587,6 +568,8 @@ shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and t
 folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
 ## No longer holds
 
+- 0052's Structures page and 0153's Maps page (graph, previews, Use, Export, starters, variations): removed (draft, "The
+  Studio has no Maps or Structures page").
 - 0169's background, the meadow at seed 1's spawn on the baked small planet: replaced by the flat stage (0497, "The
   Studio's view is a stage, not a world").
 - 0044's "still to decide" list (texture array, shared renderer code, interface library, file layout, model drawing): decided

@@ -141,7 +141,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0130 | The home server's container and its web page | [multiplayer-saves-and-data.md](multiplayer-saves-and-data.md) - Platforms, hosting and the home server | in force |
 | 0131 | The conformal grid, as a trial behind warp= | [grid-and-planets.md](grid-and-planets.md) - The conformal warp | in force |
 | 0132 | Terra pulls twice the Earth's | [grid-and-planets.md](grid-and-planets.md) - Gravity | in force |
-| 0133 | The Studio catches up: plants, leaves' fluff, painted figures | [studio-and-art.md](studio-and-art.md) - Plants and Maps pages | in force |
+| 0133 | The Studio catches up: plants, leaves' fluff, painted figures | [studio-and-art.md](studio-and-art.md) - The Plants page and the maps' file | in force |
 | 0134 | Blocks, items and creatures reload in a running game | [multiplayer-saves-and-data.md](multiplayer-saves-and-data.md) - Live definitions | in force |
 | 0135 | The Studio paints figures on the model, shows fluff live, and says plainly what went wrong | [studio-and-art.md](studio-and-art.md) - The Models page | in force |
 | 0136 | No corner landmarks; the story is written down; the docs brought up to date | [vision-and-scope.md](vision-and-scope.md) - Story, lore and docs | in force |
@@ -161,7 +161,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0150 | The journal's data, state, message and save (journal step 2) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry known, no triggers, not saved or hashed), 0403 (groups, a place and an icon a row), 0405 (done entries ticked and saved) |
 | 0151 | The journal's book (journal step 3) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry listed, no questions or marks), 0403 (a map of nodes for the list) |
 | 0152 | The deep grid is layered: one grid to the liquid core, plain cubes inside it | [deep-world.md](deep-world.md) - The zones of a planet | in force |
-| 0153 | Studio maps: the file, tiling and looping, CPU evaluation | [studio-and-art.md](studio-and-art.md) - Plants and Maps pages | in force |
+| 0153 | Studio maps: the file, tiling and looping, CPU evaluation | [studio-and-art.md](studio-and-art.md) - The Plants page and the maps' file | amended by draft |
 | 0154 | The mantle: a new world's grid goes down to R/√2 | [deep-world.md](deep-world.md) - The mantle (step 1) | amended by 0160 |
 | 0155 | The Studio looks like a modern creative tool | [studio-and-art.md](studio-and-art.md) - Pages and layout | in force |
 | 0156 | The metal sea: the liquid outer core under the mantle's floor | [deep-world.md](deep-world.md) - The metal sea (step 2) | in force |

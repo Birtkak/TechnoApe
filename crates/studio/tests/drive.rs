@@ -292,9 +292,9 @@ fn sounds_slider_reorder_mutate_play_save_one_row() {
 }
 
 #[test]
-fn ctrl_and_a_number_goes_to_each_of_the_nine_pages() {
+fn ctrl_and_a_number_goes_to_each_of_the_seven_pages() {
     let dir = scratch("page-keys");
-    for (k, page) in [(8, "Plants"), (9, "Maps")] {
+    for (k, page) in [(6, "Plants"), (7, "Fauna")] {
         let line = studio(&dir, &["page=Textures", &format!("input=key Ctrl+{k}")]);
         assert!(line.contains(&format!("\"page\":\"{page}\"")), "Ctrl+{k}: {line}");
     }
@@ -534,73 +534,6 @@ fn fauna_slider_and_a_gait_from_the_wall_save_the_row_as_shown() {
     assert_eq!(before.replacen(old, "", 1), after.replacen(new, "", 1), "a line outside the row changed");
 }
 
-fn structure(dir: &Path, name: &str) -> (String, engine::structures::Structure, engine::blocks::Registry) {
-    let reg = engine::blocks::Registry::parse(&std::fs::read_to_string(dir.join("data/blocks.toml")).unwrap()).unwrap();
-    let text = std::fs::read_to_string(dir.join(format!("data/structures/{name}.toml"))).unwrap();
-    let s = engine::structures::Structure::parse(name, &text, &reg).unwrap_or_else(|e| panic!("{e}\n{text}"));
-    (text, s, reg)
-}
-
-#[test]
-fn structures_box_drag_fills_the_cells_dragged_over_and_reloads_equal() {
-    let dir = scratch("structures-box");
-    // a new 5 x 3 x 5 box; the Add tool dragged along the last row, the same; a quick drag from cell (0, 0) to (4, 2) of the bottom layer (its first move already
-    // in the next cell: the box starts where the button went down)
-    let line = studio(&dir, &["page=Structures", "cmd=new,tool:Box,block:stone", "size=1280x1400", "input=drag @slice:0.15,0.1 @slice:0.95,0.5; key A; drag @slice:0.15,0.9 @slice:0.95,0.9; key Ctrl+S"]);
-    assert!(line.contains("\"undo\":[\"Box\",\"Add\"]") && line.contains("\"unsaved\":[]"), "{line}");
-    let (text, s, _) = structure(&dir, "new");
-    let stone = s.key.iter().find(|(_, n)| *n == "stone").map(|(l, _)| l.as_bytes()[0]).unwrap_or_else(|| panic!("{text}"));
-    for z in 0..5 {
-        for x in 0..5 {
-            let want = if z <= 2 || z == 4 { stone } else { engine::structures::KEEP };
-            assert_eq!(s.cells[s.at(x, 0, z)], want, "cell x {x} z {z}: the box is not the cells dragged over\n{text}");
-        }
-    }
-    assert!(s.cells[s.at(0, 1, 0)..].iter().all(|c| *c == engine::structures::KEEP), "only the layer shown: {text}");
-    assert_eq!(s.write(), text.replace("\r\n", "\n"), "read and written again, the same file");
-    let line = studio(&dir, &["cmd=open:Structures:new"]);
-    assert!(line.contains("\"unsaved\":[]") && line.contains("\"open\":\"new\""), "reopened, it differs from its file: {line}");
-}
-
-/// Two strokes of Add are two undo steps: one undo takes back only the second.
-#[test]
-fn structures_two_strokes_undo_one_at_a_time() {
-    let dir = scratch("structures-strokes");
-    let line = studio(&dir, &["page=Structures", "cmd=new,tool:Add,block:stone", "size=1280x1400", "input=drag @slice:0.15,0.1 @slice:0.95,0.1; drag @slice:0.15,0.9 @slice:0.95,0.9; key Ctrl+Z"]);
-    assert!(line.contains("\"undo\":[\"Add\"],\"redo\":[\"Add\"]"), "{line}");
-}
-
-#[test]
-fn structures_freeze_writes_the_grown_blocks_as_layers() {
-    let dir = scratch("structures-freeze");
-    let (_, grown, reg) = structure(&dir, "oak");
-    assert!(grown.grow.is_some());
-    let line = studio(&dir, &["cmd=open:Structures:oak", "size=1280x1400", "input=click @btn:freeze; key Ctrl+S"]);
-    assert!(line.contains("\"undo\":[\"Freeze\"]") && line.contains("\"unsaved\":[]"), "{line}");
-    let (text, s, _) = structure(&dir, "oak");
-    assert!(s.grow.is_none() && !text.contains("[grow]") && text.contains("layers"), "{text}");
-    assert_eq!((s.size, s.anchor), (grown.size, grown.anchor));
-    assert_eq!(s.blocks(&reg), grown.blocks(&reg), "the frozen layers are not what was grown");
-    let line = studio(&dir, &["cmd=open:Structures:oak"]);
-    assert!(line.contains("\"unsaved\":[]"), "{line}");
-}
-
-#[test]
-fn structures_oak_recipe_another_wall_save() {
-    let dir = scratch("structures-oak");
-    // a variation taken from the wall is what was shown: no slider snaps it into another step
-    let line = studio(&dir, &["cmd=open:Structures:oak", "size=1280x1400", "input=key V; wait 2; click @wall:3; wait 3"]);
-    assert!(line.contains("\"undo\":[\"Take a variation\"]"), "the wall's pick was changed by the recipe sliders: {line}");
-    let line = studio(
-        &dir,
-        &["cmd=open:Structures:oak", "size=1280x1400", "input=drag @recipe:branches:0.3,0.5 @recipe:branches:0.6,0.5; click @another; key V; wait 2; click @wall:3; key Ctrl+S"],
-    );
-    assert!(line.contains("\"undo\":[\"Recipe\",\"Another seed\",\"Take a variation\"]") && line.contains("\"unsaved\":[]"), "{line}");
-    let text = std::fs::read_to_string(dir.join("data/structures/oak.toml")).unwrap();
-    let reg = engine::blocks::Registry::parse(&std::fs::read_to_string(dir.join("data/blocks.toml")).unwrap()).unwrap();
-    engine::structures::Structure::parse("oak.toml", &text, &reg).unwrap();
-}
-
 /// docs/design/seasonal-looks.md: a season tab paints `<block>@<season>.png` from the base, "Add season" puts the
 /// base colour in a `[block.<season>]` and "Remove" drops the files and the look again.
 #[test]
@@ -693,26 +626,6 @@ fn textures_kept_after_a_crash_are_offered_back() {
 }
 
 #[test]
-fn structures_kept_after_a_crash_are_offered_back() {
-    // a structure built by hand and not saved when the Studio aborted (panic = "abort") comes back like a texture
-    let dir = scratch("recover-structures");
-    let (file, kept) = (dir.join("data/structures/boulder.toml"), dir.join("studio-recovery/structures"));
-    let text = std::fs::read_to_string(&file).unwrap().replace("\r\n", "\n");
-    let edited = text.replacen("\n....\n.ss.", "\ns...\n.ss.", 1);
-    assert_ne!(edited, text, "the test's edit applies");
-    std::fs::create_dir_all(&kept).unwrap();
-    std::fs::write(kept.join("boulder.toml"), &edited).unwrap();
-    let line = studio(&dir, &["page=Structures", "recover=1", "input=wait", "rects=1"]);
-    assert!(line.contains("btn:recover.restore"), "offered: {line}");
-    let line = studio(&dir, &["page=Structures", "recover=1", "input=click @btn:recover.restore"]);
-    assert!(line.contains("Restored as unsaved work: boulder.toml") && line.contains("data/structures/boulder.toml"), "{line}");
-    // what is the file as saved is not offered
-    std::fs::write(kept.join("boulder.toml"), &text).unwrap();
-    let line = studio(&dir, &["page=Structures", "recover=1", "input=wait", "rects=1"]);
-    assert!(!line.contains("btn:recover.restore"), "{line}");
-}
-
-#[test]
 fn a_pending_set_goes_with_a_switch_of_face() {
     // review of ADR 0064: a set pending for one face must not stay open (and be used) on another
     let dir = scratch("pending-switch");
@@ -771,101 +684,8 @@ fn the_palette_grows_from_the_textures_page() {
     assert!(!pal.contains("\"plum lighter\"") && pal.contains("name = \"plum\""), "{line}\n{pal}");
 }
 
-/// The Maps page (docs/design/studio-maps.md, step 2): a node added from the box, wired in between, a slider
-/// moved, saved; the file says so and passes the check.
-#[test]
-fn maps_add_wire_slide_save() {
-    let dir = scratch("maps");
-    let line = studio(
-        &dir,
-        &[
-            "size=1600x900",
-            "cmd=open:Maps:clouds",
-            "input=click right @graph:0.15,0.85; text inv; click @add:invert; wait; drag @out:levels @pin:invert:in; drag @out:invert @pin:out:in; \
-             click @node:noise; drag @num:scale:0.05,0.5 @num:scale:0.5,0.5; key Ctrl+S",
-        ],
-    );
-    assert!(line.contains("\"unsaved\":[]"), "{line}");
-    let text = std::fs::read_to_string(dir.join("data/maps/clouds.toml")).unwrap();
-    let node = |id: &str| text.split("[[node]]").find(|n| n.contains(&format!("id = \"{id}\""))).unwrap_or_else(|| panic!("no node {id}: {line}\n{text}")).to_string();
-    assert!(node("invert").contains("in = \"levels\""), "{line}\n{text}");
-    assert!(node("out").contains("in = \"invert\""), "{line}\n{text}");
-    assert!(!node("noise").contains("scale = 4\n"), "the slider moved nothing: {line}\n{text}");
-    assert!(line.contains("Add invert") && line.contains("Wire levels to invert") && line.contains("Move scale"), "named steps: {line}");
-    studio(&dir, &["check=1"]);
-    assert!(!std::fs::read_to_string(dir.join("data/drafts.txt")).unwrap().contains("maps/clouds.toml"), "saved: no longer a draft");
-}
-
-/// A node's numbers stand on it, as Blender's do: a drag on a row changes the number, one undo step a drag.
-#[test]
-fn maps_node_rows() {
-    let dir = scratch("maps-rows");
-    let line = studio(&dir, &["size=1600x900", "cmd=open:Maps:clouds", "input=drag @row:noise:octaves:0.1,0.5 @row:noise:octaves:0.9,0.5; key Ctrl+S"]);
-    let text = std::fs::read_to_string(dir.join("data/maps/clouds.toml")).unwrap();
-    let noise = text.split("[[node]]").find(|n| n.contains("id = \"noise\"")).unwrap().to_string();
-    assert!(noise.contains("octaves = 8"), "dragged to the right end: {line}\n{noise}");
-    assert_eq!(line.matches("Move octaves").count(), 1, "one step a drag: {line}");
-}
-
-/// The graph changing under a held drag (undo of the dragged node's Add) leaves no stale index behind.
-#[test]
-fn maps_undo_under_a_held_drag() {
-    let dir = scratch("maps-undo-drag");
-    let line = studio(
-        &dir,
-        &[
-            "size=1600x900",
-            "cmd=open:Maps:clouds",
-            "input=click right @graph:0.15,0.85; text inv; click @add:invert; wait; move @node:invert; down; move @graph:0.5,0.5; move @graph:0.55,0.5; \
-             key Ctrl+Z; key Ctrl+Z; wait; move @graph:0.6,0.6; move @graph:0.7,0.6; up; wait",
-        ],
-    );
-    assert!(line.contains("\"open\":\"clouds\""), "{line}");
-}
-
-/// A double click on a node's row types its number: Enter takes it, held to the range; one step "Type".
-#[test]
-fn maps_typed_value() {
-    let dir = scratch("maps-type");
-    let line = studio(
-        &dir,
-        &["size=1600x900", "cmd=open:Maps:clouds", "input=click @row:noise:scale; click @row:noise:scale; wait; key Ctrl+A; text 99; key Enter; wait; key Ctrl+S"],
-    );
-    let text = std::fs::read_to_string(dir.join("data/maps/clouds.toml")).unwrap();
-    let noise = text.split("[[node]]").find(|n| n.contains("id = \"noise\"")).unwrap().to_string();
-    assert!(noise.contains("scale = 64"), "typed 99, held to the top 64: {line}\n{noise}");
-    assert!(line.contains("Type scale"), "{line}");
-}
-
-/// Variations: a click picks one under other seeds, Use keeps it as one undo step; the wiring is unchanged.
-#[test]
-fn maps_variation_used() {
-    let dir = scratch("maps-wall");
-    let line = studio(&dir, &["size=1600x900", "cmd=open:Maps:clouds,variations", "input=click @wall:3; wait; click @btn:wall.use; wait; key Ctrl+S"]);
-    let text = std::fs::read_to_string(dir.join("data/maps/clouds.toml")).unwrap();
-    assert!(!text.contains("seed = 1\n"), "another seed: {line}\n{text}");
-    assert!(text.contains("in = \"noise\"") && text.contains("in = \"levels\""), "the same wiring: {text}");
-    assert_eq!(line.matches("Variation").count(), 1, "one step: {line}");
-}
-
-/// Step 3's rest: a new map from a starter, used as a block's texture with two variants: written through the
-/// Textures page's save at the block's size, passing the check.
-#[test]
-fn maps_starter_used_on_a_block() {
-    let dir = scratch("maps-use");
-    let line = studio(
-        &dir,
-        &["size=1600x900", "cmd=open:Maps:clouds,use.block:dirt,use.face:0,use.variants:2,new", "input=click @new:name; text rock; click @starter:stone_cells; wait; move @btn:new; wheel -900; wait 3; click @btn:use; wait"],
-    );
-    assert!(line.contains("rock"), "the new map is open: {line}");
-    let (w, h, _) = png(&dir.join("data/textures/dirt.png"));
-    assert_eq!((w, h), (32, 16), "two variants at the block's size: {line}");
-    studio(&dir, &["check=1"]);
-    assert!(!dir.join("data/maps/rock.toml").exists(), "a new map is not saved before Save");
-}
-
 /// Every page tab drawn whole inside the window, none over another, at the developer's scales and both fonts; at 1600 x
-/// 900 and 125 % the clean font keeps the nine in one row. A kept 1.33 snaps as the window does (1.25).
+/// 900 and 125 % the clean font keeps the seven in one row. A kept 1.33 snaps as the window does (1.25).
 #[test]
 fn every_tab_is_drawn_inside_the_window_at_every_scale() {
     let dir = scratch("tabs");
@@ -875,7 +695,7 @@ fn every_tab_is_drawn_inside_the_window_at_every_scale() {
             let line = studio(&dir, &[&format!("size={size}"), &format!("scale={scale}"), "rects=1", &format!("cmd={}", font.replace("clean", "")), "input=wait; wait"]);
             let k: f32 = line.split("\"scale\":").nth(1).and_then(|s| s.split(['}', ',']).next()).and_then(|s| s.parse().ok()).unwrap();
             let (w, h) = size.split_once('x').map(|(w, h)| (w.parse::<f32>().unwrap() / k, h.parse::<f32>().unwrap() / k)).unwrap();
-            let tabs: Vec<[f32; 4]> = ["Textures", "Palette", "Models", "Sounds", "Effects", "Structures", "Plants", "Fauna", "Maps"].iter().map(|n| rect(&line, &format!("tab:{n}"))).collect();
+            let tabs: Vec<[f32; 4]> = ["Textures", "Palette", "Models", "Sounds", "Effects", "Plants", "Fauna"].iter().map(|n| rect(&line, &format!("tab:{n}"))).collect();
             let at = format!("{size} at {scale} ({k}), {font}");
             for (i, t) in tabs.iter().enumerate() {
                 assert!(t[0] >= -0.5 && t[1] >= -0.5 && t[2] <= w + 0.5 && t[3] <= h + 0.5, "{at}: tab {i} {t:?} outside {w} x {h}");
@@ -889,7 +709,7 @@ fn every_tab_is_drawn_inside_the_window_at_every_scale() {
                 assert!((k - 1.25).abs() < 1e-3, "{at}: a kept 1.33 snaps to the clean list as the window does");
             }
             if scale == "1.25" && font.ends_with("clean") {
-                assert!(tabs.iter().all(|t| (t[1] - tabs[0][1]).abs() < 0.5), "{at}: the nine tabs in one row: {tabs:?}");
+                assert!(tabs.iter().all(|t| (t[1] - tabs[0][1]).abs() < 0.5), "{at}: the tabs in one row: {tabs:?}");
             }
         }
     }
@@ -900,10 +720,10 @@ fn every_tab_is_drawn_inside_the_window_at_every_scale() {
 #[test]
 fn the_wall_takes_its_keys_only_when_it_is_the_one_seen() {
     let dir = scratch("wall-keys");
-    let line = studio(&dir, &["size=1600x900", "rects=1", "cmd=open:Maps:clouds,variations", "input=click @wall:3; wait; key F1; wait; key Escape; wait"]);
+    let line = studio(&dir, &["size=1600x900", "rects=1", "open=clay", "input=click @btn:pattern; click @btn:pat.use; click @btn:variants; click @wall:3; wait; key F1; wait; key Escape; wait"]);
     assert!(line.contains("\"wall:0\""), "Escape under the key sheet cancelled the wall: {line}");
-    let line = studio(&dir, &["size=1600x420", "rects=1", "cmd=open:Maps:clouds,variations", "input=click @wall:3; wait; move @wall:0; wheel -40; wait; wait; key Enter; wait"]);
-    assert!(line.contains("\"wall:0\"") && !line.contains("Variation"), "Enter used a pick scrolled out of sight: {line}");
+    let line = studio(&dir, &["size=1600x420", "rects=1", "open=clay", "input=click @btn:pattern; click @btn:pat.use; click @btn:variants; click @wall:3; wait; move @wall:0; wheel -40; wait; wait; key Enter; wait"]);
+    assert!(line.contains("\"wall:0\"") && !line.contains("Generate variants"), "Enter used a pick scrolled out of sight: {line}");
 }
 
 /// `tune=`: a row's numbers tried with no window. `save` rewrites only that row; a refusal exits 1 and writes

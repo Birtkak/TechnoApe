@@ -1,6 +1,6 @@
-//! Maps (docs/design/studio-maps.md, ADR 0153; read by the game since ADR 0157): `data/maps/<name>.toml`, a graph of nodes that
-//! makes a small picture which tiles and may loop. Read, check, write, and the working out on the CPU, each
-//! node's picture kept until something before it changes. Every generator lies on a lattice that wraps at the
+//! Maps (the file: docs/decisions/studio-and-art.md, ADR 0153 and 0157): `data/maps/<name>.toml`, a graph of nodes that
+//! makes a small picture which tiles and may loop. Read, checked and worked out on the CPU, each
+//! node's picture kept. Every generator lies on a lattice that wraps at the
 //! picture's edge and, when it moves, along time too, so every map tiles and every animated map loops.
 use crate::palette::Palette;
 use std::borrow::Cow;
@@ -263,14 +263,9 @@ impl Map {
         self.nodes.iter().position(|n| n.id == id)
     }
 
-    fn order(&self) -> Result<(Vec<usize>, Vec<Data>), String> {
-        self.check().map_err(|e| e.1)
-    }
-
     /// The order to work nodes out in (each after its feeders) and the kind each gives; refused: a circle of wires, a
     /// pin fed a kind it cannot take (named with the refusal), no out, or two outs.
-    #[allow(clippy::type_complexity)]
-    fn check(&self) -> Result<(Vec<usize>, Vec<Data>), (Option<(usize, usize)>, String)> {
+    fn order(&self) -> Result<(Vec<usize>, Vec<Data>), String> {
         fn visit(m: &Map, i: usize, state: &mut [u8], order: &mut Vec<usize>) -> Result<(), String> {
             match state[i] {
                 2 => return Ok(()),
@@ -289,7 +284,7 @@ impl Map {
         }
         let (mut state, mut order) = (vec![0; self.nodes.len()], vec![]);
         for i in 0..self.nodes.len() {
-            visit(self, i, &mut state, &mut order).map_err(|e| (None, e))?;
+            visit(self, i, &mut state, &mut order)?;
         }
         let mut kinds = vec![Num; self.nodes.len()];
         for &i in &order {
@@ -306,7 +301,7 @@ impl Map {
                 let want = if s.pins[p].1 == Any { kinds[i] } else { s.pins[p].1 };
                 if let Pin::Wire(j) = pin {
                     if !want.takes(kinds[*j]) {
-                        return Err((Some((i, p)), format!("node '{}': pin '{}' takes {}, '{}' gives {}", n.id, s.pins[p].0, want.name(), self.nodes[*j].id, kinds[*j].name())));
+                        return Err(format!("node '{}': pin '{}' takes {}, '{}' gives {}", n.id, s.pins[p].0, want.name(), self.nodes[*j].id, kinds[*j].name()));
                     }
                 }
             }
@@ -314,160 +309,20 @@ impl Map {
         let outs: Vec<&str> = self.nodes.iter().filter(|n| n.spec().kind == "out").map(|n| n.id.as_str()).collect();
         match outs[..] {
             [_] => Ok((order, kinds)),
-            [] => Err((None, "no node is the out".into())),
-            [a, b, ..] => Err((None, format!("nodes '{a}' and '{b}' are both an out"))),
+            [] => Err("no node is the out".into()),
+            [a, b, ..] => Err(format!("nodes '{a}' and '{b}' are both an out")),
         }
-    }
-
-    /// An id not taken: `base` without a number after it, then "base 2", "base 3"...
-    fn free_id(&self, base: &str) -> String {
-        let base = base.rsplit_once(' ').filter(|(_, n)| n.parse::<u32>().is_ok()).map_or(base, |(b, _)| b);
-        (1..).map(|k| if k == 1 { base.to_string() } else { format!("{base} {k}") }).find(|n| self.find(n).is_none()).unwrap()
-    }
-
-    /// A new node of `kind` with its numbers as new, named after its kind; its index.
-    pub fn add(&mut self, kind: &str, at: [f32; 2]) -> usize {
-        let k = SPECS.iter().position(|s| s.kind == kind).expect("a kind of SPECS");
-        let id = self.free_id(kind);
-        self.nodes.push(Node::new(k, id, at));
-        self.rgb.push(vec![]);
-        self.nodes.len() - 1
-    }
-
-    /// Plugs `from`'s output into pin `pin` of `to`; a circle or an untakeable kind is refused, the map unchanged.
-    pub fn wire(&mut self, from: usize, to: usize, pin: usize) -> Result<(), String> {
-        let was = std::mem::replace(&mut self.nodes[to].pins[pin], Pin::Wire(from));
-        self.check().map(|_| ()).map_err(|e| {
-            self.nodes[to].pins[pin] = was;
-            e.1
-        })
-    }
-
-    /// Pulls the wire out of a pin: it holds its number as new.
-    pub fn unplug(&mut self, to: usize, pin: usize) {
-        self.nodes[to].pins[pin] = Pin::Value(self.nodes[to].spec().pins[pin].2);
-        self.repair();
-    }
-
-    /// Unplugs pins until the map checks again: a node removed can change what a later node gives.
-    fn repair(&mut self) {
-        while let Err((Some((i, p)), _)) = self.check() {
-            self.nodes[i].pins[p] = Pin::Value(self.nodes[i].spec().pins[p].2);
-        }
-    }
-
-    /// Takes nodes away (never the out); what they fed is unplugged.
-    pub fn remove(&mut self, set: &[usize]) {
-        let gone: Vec<bool> = (0..self.nodes.len()).map(|i| set.contains(&i) && self.nodes[i].spec().kind != "out").collect();
-        let to: Vec<usize> = gone.iter().scan(0, |k, g| Some(std::mem::replace(k, *k + !g as usize))).collect();
-        for i in 0..self.nodes.len() {
-            for p in 0..self.nodes[i].pins.len() {
-                if let Pin::Wire(j) = self.nodes[i].pins[p] {
-                    self.nodes[i].pins[p] = if gone[j] { Pin::Value(self.nodes[i].spec().pins[p].2) } else { Pin::Wire(to[j]) };
-                }
-            }
-        }
-        let mut k = 0..;
-        self.nodes.retain(|_| !gone[k.next().unwrap()]);
-        let mut k = 0..;
-        self.rgb.retain(|_| !gone[k.next().unwrap()]);
-        self.repair();
-    }
-
-    /// Copies of nodes (never the out) a little aside, wired among themselves as the originals are and to
-    /// what fed them from outside; their indexes.
-    pub fn copy(&mut self, set: &[usize]) -> Vec<usize> {
-        let set: Vec<usize> = set.iter().copied().filter(|&i| self.nodes[i].spec().kind != "out").collect();
-        let start = self.nodes.len();
-        for &i in &set {
-            let mut n = self.nodes[i].clone();
-            n.id = self.free_id(&n.id);
-            n.at = [n.at[0] + 40.0, n.at[1] + 40.0];
-            for p in &mut n.pins {
-                if let Pin::Wire(j) = p {
-                    if let Some(c) = set.iter().position(|s| s == j) {
-                        *j = start + c;
-                    }
-                }
-            }
-            self.nodes.push(n);
-            self.rgb.push(self.rgb[i].clone());
-        }
-        (start..self.nodes.len()).collect()
-    }
-
-    /// Sets a node's number, or an unplugged pin's, held to its range; false: it has no such number.
-    pub fn set_num(&mut self, node: usize, name: &str, v: f32) -> bool {
-        let n = &mut self.nodes[node];
-        let s = n.spec();
-        if let Some(i) = s.nums.iter().position(|x| x.name == name) {
-            let v = v.clamp(s.nums[i].min, s.nums[i].max);
-            n.nums[i] = if s.nums[i].whole { v.round() } else { v };
-        } else if let Some(i) = s.pins.iter().position(|p| p.0 == name && p.1 != Dir).filter(|&i| matches!(n.pins[i], Pin::Value(_))) {
-            n.pins[i] = Pin::Value(v.clamp(0.0, 1.0));
-        } else {
-            return false;
-        }
-        true
-    }
-
-    /// Sets a node's word (a mode, a shape, a Colours node's palette ramp).
-    pub fn set_word(&mut self, node: usize, name: &str, word: &str, pal: &Palette) -> Result<(), String> {
-        let s = self.nodes[node].spec();
-        let i = s.words.iter().position(|w| w.0 == name).ok_or(format!("node '{}' has no {name}", self.nodes[node].id))?;
-        let list = s.words[i].1;
-        if !list.is_empty() && !list.contains(&word) {
-            return Err(format!("{name} '{word}' is not one of {list:?}"));
-        }
-        if list.is_empty() {
-            self.rgb[node] = paints(word, &[], pal)?;
-            self.nodes[node].colours.clear();
-        }
-        self.nodes[node].words[i] = word.into();
-        Ok(())
-    }
-
-    /// The file's text: every number, word and pin written, in the kind's order.
-    pub fn write(&self) -> String {
-        let q = |s: &str| format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""));
-        let mut t = format!("size = {}\nframes = {}\nseconds = {}\n", self.size, self.frames, num(self.seconds));
-        for n in &self.nodes {
-            let s = n.spec();
-            t += &format!("\n[[node]]\nid = {}\nkind = {}\nat = [{}, {}]\n", q(&n.id), q(s.kind), num(n.at[0]), num(n.at[1]));
-            for (x, v) in s.nums.iter().zip(&n.nums) {
-                t += &format!("{} = {}\n", x.name, num(*v));
-            }
-            for (x, v) in s.words.iter().zip(&n.words).filter(|(_, v)| !v.is_empty()) {
-                t += &format!("{} = {}\n", x.0, q(v));
-            }
-            if !n.colours.is_empty() {
-                t += &format!("colours = [{}]\n", n.colours.iter().map(|c| q(c)).collect::<Vec<_>>().join(", "));
-            }
-            for (p, pin) in s.pins.iter().zip(&n.pins) {
-                match pin {
-                    Pin::Wire(j) => t += &format!("{} = {}\n", p.0, q(&self.nodes[*j].id)),
-                    Pin::Value(v) if p.1 != Dir => t += &format!("{} = {}\n", p.0, num(*v)),
-                    Pin::Value(_) => {}
-                }
-            }
-        }
-        t
     }
 }
 
 /// A picture, `w` x `w`, by rows.
 pub type Pic = Vec<[f32; 3]>;
 
-/// A map being worked out: each node's pictures kept by (frame, size) until a number before it changes.
+/// A map being worked out: each node's pictures kept by (frame, size).
 pub struct Graph {
     pub map: Map,
-    order: Vec<usize>,
-    /// Per node, a number new each time its pictures are thrown away (the page keeps its textures by it).
-    pub stamp: Vec<u64>,
     pub kinds: Vec<Data>,
     kept: Vec<HashMap<(usize, usize), Pic>>,
-    /// Pictures worked out so far (the tests count the rework).
-    pub worked: usize,
     /// Where the picture starts, in sides (0 always but in the tiling test, which works it out half a side on).
     pub shift: f32,
 }
@@ -475,55 +330,12 @@ pub struct Graph {
 impl Graph {
     /// A map that `parse` took.
     pub fn new(map: Map) -> Graph {
-        let (order, kinds) = map.order().expect("a map that was read is checked");
-        Graph { kept: vec![HashMap::new(); map.nodes.len()], stamp: map.nodes.iter().map(|_| next_stamp()).collect(), map, order, kinds, worked: 0, shift: 0.0 }
+        let (_, kinds) = map.order().expect("a map that was read is checked");
+        Graph { kept: vec![HashMap::new(); map.nodes.len()], map, kinds, shift: 0.0 }
     }
 
     pub fn out(&self) -> usize {
         self.map.nodes.iter().position(|n| n.spec().kind == "out").expect("one out")
-    }
-
-    /// Takes the map as the page has it now: pictures a changed number does not reach are kept; anything
-    /// else changed is worked out anew.
-    pub fn update(&mut self, map: &Map) {
-        if self.map == *map {
-            return;
-        }
-        let shape = |m: &Map| (m.size, m.frames, m.rgb.clone(), m.nodes.iter().map(|n| (n.kind, n.words.clone(), n.pins.iter().map(|p| if let Pin::Wire(j) = p { Some(*j) } else { None }).collect::<Vec<_>>())).collect::<Vec<_>>());
-        if shape(&self.map) != shape(map) {
-            let worked = self.worked;
-            *self = Graph::new(map.clone());
-            self.worked = worked;
-            return;
-        }
-        let changed = self.map.nodes.iter().zip(&map.nodes).map(|(a, b)| a.nums != b.nums || a.pins != b.pins).collect();
-        self.map = map.clone();
-        self.dirty(changed);
-    }
-
-    /// Sets a node's number, or an unplugged pin's, held to its range; what is downstream is worked out anew.
-    #[allow(dead_code)]
-    pub fn set(&mut self, node: usize, name: &str, v: f32) -> Result<(), String> {
-        if !self.map.set_num(node, name, v) {
-            return Err(format!("node '{}' has no number '{name}'", self.map.nodes[node].id));
-        }
-        let mut changed = vec![false; self.map.nodes.len()];
-        changed[node] = true;
-        self.dirty(changed);
-        Ok(())
-    }
-
-    /// Throws away the pictures of the nodes changed and of every node after them.
-    fn dirty(&mut self, mut d: Vec<bool>) {
-        for &i in &self.order {
-            if self.map.nodes[i].pins.iter().any(|p| matches!(p, Pin::Wire(j) if d[*j])) {
-                d[i] = true;
-            }
-        }
-        for (i, _) in d.into_iter().enumerate().filter(|(_, d)| *d) {
-            self.kept[i].clear();
-            self.stamp[i] = next_stamp();
-        }
     }
 
     /// Node `node`'s picture at `frame` (loops: `frames` is frame 0 again), `w` px a side, any size.
@@ -542,7 +354,6 @@ impl Graph {
                 self.kept[node].clear();
             }
             self.kept[node].insert(key, px);
-            self.worked += 1;
         }
         &self.kept[node][&key]
     }
@@ -769,11 +580,6 @@ impl Field {
         }
         out
     }
-}
-
-fn next_stamp() -> u64 {
-    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    N.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
 fn hash(seed: u32, x: i32, y: i32, z: i32) -> u32 {
