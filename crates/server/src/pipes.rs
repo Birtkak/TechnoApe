@@ -80,8 +80,8 @@ impl Server {
         if units <= 0 {
             return;
         }
-        let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut self.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         if !water.pour_kind(&g, World::col(b), b.pos.z, units, kind) && kind == engine::fluids::WATER {
             self.removed += units;
         }

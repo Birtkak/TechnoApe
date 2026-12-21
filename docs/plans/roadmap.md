@@ -47,7 +47,7 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
     water's look (ADR 0071) and beds under water (ADR 0086); taller mountains and clouds at 250 m (ADR 0105);
     sky, shadow and hand fixes (ADR 0072, 0098).
   - **Navigation part 3** (ADR 0077): the globe map, with waypoints in survival.
-  - **Tides** (ADR 0067), built after the rivers and lakes of W5.
+  - **Tides** (ADR 0067), built after the rivers and lakes of W5; removed 2026-12-21.
   - **Items and inventory** (ADR 0074, 0075): slots, packs, piles and the survival and creative screens;
     pick-ups and clutter on the ground (ADR 0082); flint (ADR 0097).
   - **See-through blocks and box models** (ADR 0068, 0069, 0081): cutout leaves, glass, still models in the

@@ -39,7 +39,7 @@ In this order, each a sweep in fixed order:
 | 4 | Carry | heat, vapour, cloud and dirt move with the wind between neighbouring cells, in whole units, upwind |
 | 5 | Lift | air pushed up a slope or over a hot column rises a layer and cools; sinking air warms and dries (the dry side of a range) |
 | 6 | Water | open water, wet soil and plants give vapour by warmth and wind; vapour over what the cell can hold at its temperature becomes cloud; cloud over a threshold falls as rain, or snow below freezing, and takes dirt down with it |
-| 7 | Land | rain goes to soil water; what the soil cannot hold runs off to the column's river reaches (`rivers-and-tides.md`); snow lies and melts later; soil water feeds plants and seeps to the reaches |
+| 7 | Land | rain goes to soil water; what the soil cannot hold runs off to the column's river reaches (`rivers.md`); snow lies and melts later; soil water feeds plants and seeps to the reaches |
 | 8 | Events | storms where wind and wet are both high; lightning on the tallest block of a seeded column; fog in a cold wet surface layer |
 
 **The 30 minute day drives it.** Sunset crosses the ground at 15 m/s, so a column's whole heating and

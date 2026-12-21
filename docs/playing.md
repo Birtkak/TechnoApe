@@ -33,7 +33,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the held block and the hand;
   off-screen `acts="0.5:say:/playmode spectator"`, a bot `say /playmode spectator` (its `report` gains `"spectator"`); the panel at the top names what the crosshair is on: a block with its live readings, one word a value in a colour of its kind (Shaft +3000 W, Wire -180 W, Steam 12 bar, Water 60%, Heat 422 °C from 50 °C or at freezing, Needs, Blocked, Stage 2/4, Grows, Lives), a fluid, or a creature with its health left of its most and a bar; F3 a few numbers (frame, tick, place, biome, time), Shift+F3 all of them (acts `f3`, `f3all`), the overlay of
   numbers in groups: Performance, Simulation, Position, Ground (biome, rock province, the rock's heat at the feet's layer,
-  the fluid at feet and eye, snow in eighths, the generation and map version, the tide on Terra), Sky (the clock, the local
+  the fluid at feet and eye, snow in eighths, the generation and map version), Sky (the clock, the local
   sun time and season on Terra, with "polar night" or "polar day" where Sol does not cross the horizon that day, Sol's height, Luna's phase, lit share, elongation and height), World (air, weather, `Felt`:
   the felt temperature at the eye, the air's and the mean radiant temperature; field, seed, sizes), Player; Position's
   `Looking at` the look-at panel's lines; the compass has the ground's name in a tag at its right (the biome, Luna's,

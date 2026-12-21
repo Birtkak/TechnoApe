@@ -63,8 +63,8 @@ impl Server {
         self.oil.rate.remove(&k);
         let units = self.ins.tanks.remove(&k).map_or(0, |t| t[CRUDE].round() as i64);
         let Some(oil) = engine::fluids::FLUIDS.now().kind("oil") else { return };
-        let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut self.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         // shortcut: crude with nowhere to go (a cell walled in) is lost; crude has no ledger yet, add one when liquids other than water do
         if units > 0 {
             water.pour_kind(&g, World::col(b), b.pos.z, units, oil);

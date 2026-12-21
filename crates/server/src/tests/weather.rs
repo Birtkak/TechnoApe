@@ -111,8 +111,8 @@ fn a_frozen_sheet_short_of_a_block_survives_a_save() {
     }
     let col = engine::liquid::Col::new(0, f, i, j);
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, col, z0, U / 2, lava));
     }
     for _ in 0..3600 {
@@ -150,8 +150,8 @@ fn poured_lavas_heat_survives_a_save_and_water_alone_writes_the_bytes_it_did() {
         }
         let col = engine::liquid::Col::new(0, f, i, j);
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut s.world;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, col, z0, U / 2, kind));
         }
         // (a minute: on the world's heat, 2026-11-24, half a block of lava freezes through in minutes)

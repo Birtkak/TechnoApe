@@ -884,8 +884,8 @@ pub fn boil(world: &mut World, hit: Block, c: &Crater, joules: f64) -> (Vec<(Blo
         }
     }
     cells.sort_by(|a, b| a.0.total_cmp(&b.0).then(key(a.1).cmp(&key(b.1))));
-    let World { bodies, edits, water, sky, time, .. } = world;
-    let g = crate::world::Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water, time, .. } = world;
+    let g = crate::world::Solid::at(bodies, edits, *time);
     cells.retain(|&(_, b)| water.kind_in(&g, World::col(b), b.pos.z) == Some(crate::fluids::WATER));
     // the water takes the heat by its share of what the bowl held, the rock dug the rest (a strike on a shore does
     // not spend all of it on the sea)
@@ -1426,8 +1426,8 @@ mod review {
         let poured = 6 * crate::liquid::U;
         let top = Block { pos: hit.pos + IVec3::Z * 2, ..hit };
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            assert!(water.pour(&crate::world::Solid::at(bodies, edits, sky, *time), World::col(top), top.pos.z, poured));
+            let World { bodies, edits, water, time, .. } = &mut w;
+            assert!(water.pour(&crate::world::Solid::at(bodies, edits, *time), World::col(top), top.pos.z, poured));
         }
         let before = w.water.counted();
         // heat for two cubic metres: the water's share of it boils some, about 2.6 MJ a kilogram

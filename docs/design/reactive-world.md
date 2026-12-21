@@ -38,7 +38,7 @@ directions, everywhere, and that what players do reaches the coarse scale.
 
 ### 1. The sea rises with its water (small)
 - The bake keeps, per body, a table of **sea volume against level** (the land's hypsometry). The level is read
-  from `Air::sea` through it; the tide stays on top.
+  from `Air::sea` through it.
 - Stored water's `vapour` (films, boil, sublimation) is handed to the air cell above it, and open stored
   water evaporates as the formula sea does. The cycle closes.
 - A dry body has an empty sea: its level lies under its lowest ground. Water poured there is stored, runs to
@@ -74,7 +74,7 @@ directions, everywhere, and that what players do reaches the coarse scale.
 
 ### 4. A body's mass is counted
 - A per-body ledger of mass added and removed (`Server::matter_out` already books by cause). `Interior`'s
-  mass is the data row's less the ledger; the pull, the orbits of its moons and the tides follow by ADR 0181.
+  mass is the data row's less the ledger; the pull, and the orbits of its moons follow by ADR 0181.
 - By hand this changes nothing one can feel; it is for the late game's planet-eating machines.
 
 ### 5. Terraforming
@@ -92,7 +92,7 @@ take ten real hours to show; only a whole planet's climate may be slow.
 call of a 12-day year at 30 minutes was dropped as too quick.)
 
 1. **Real speed** for what is watched: stored water's flow, fire, lava's flow and an eruption's pour, gas, bodies.
-2. **The day clock, 57.6x** (86,400 / 1500): a game day does a real day's work: the sun, rain, rivers, tides,
+2. **The day clock, 57.6x** (86,400 / 1500): a game day does a real day's work: the sun, rain, rivers,
    the needs (hunger follows the day: about 37 min standing).
 3. **The season clock, about 584x** (a real year / 54,000 s): a game year does a real year's work. It replaces
    the calendar's 52.5 and heat's 300: ice, snow, the ground's and the sea's stored heat, the season's lag,
@@ -111,8 +111,7 @@ game days (75 min; was at the next year).
 Also decided:
 - **The year by Kepler still** (ADR 0181): the 36 days come from the sun's row, not a constant set by hand.
 - **Luna is brought in** to a month of 6 game days (9,000 s between new moons; 45,936 s before): about a third
-  of her distance, about 3 times as wide in the sky, tides about 26 times higher (0.55 mm to about 1.5 cm at
-  springs). The look is the developer's to confirm on a film.
+  of her distance, about 3 times as wide in the sky. The look is the developer's to confirm on a film.
 - **A volcano erupts once or twice a year** (every 7.5 to 15 hours of play; was every 3 years, about 500 h).
 - **The 4 km Terra is the default again** (replaces ADR 0265's 8 km default; 8 km stays offered), once the
   poles' heat is right.

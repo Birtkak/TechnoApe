@@ -120,8 +120,8 @@ fn water_beside_a_fire_puts_it_out_and_gives_the_fuel_back() {
     assert!(f.get(log).is_some());
     let water = crate::fluids::FLUIDS.now().kind("water").unwrap();
     let side = cell(1, 0, 0);
-    let World { bodies, edits, water: l, sky, time, .. } = &mut w;
-    let g = Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water: l, time, .. } = &mut w;
+    let g = Solid::at(bodies, edits, *time);
     assert!(l.pour_kind(&g, World::col(side), side.pos.z, crate::liquid::U, water));
     let edits = run(&mut f, &mut w, 40, 1.5, &calm);
     assert_eq!(w.block(log), BLOCKS.id("log"), "doused: {edits:?}");
@@ -197,8 +197,8 @@ fn a_doused_cell_stays_out_for_a_while() {
     f.light(&mut w, log, 7, 0);
     let water = crate::fluids::FLUIDS.now().kind("water").unwrap();
     let side = cell(1, 0, 0);
-    let World { bodies, edits, water: l, sky, time, .. } = &mut w;
-    let g = Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water: l, time, .. } = &mut w;
+    let g = Solid::at(bodies, edits, *time);
     assert!(l.pour_kind(&g, World::col(side), side.pos.z, crate::liquid::U, water));
     run(&mut f, &mut w, 0, 1.5, &calm);
     assert_eq!(w.block(log), BLOCKS.id("log"), "doused");

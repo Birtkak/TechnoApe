@@ -452,8 +452,8 @@ impl Server {
         let drop = (1..=at.pos.z).take_while(|&d| !BLOCKS.solid(self.world.block(below(d))) && self.world.water_surface(self.world.block_centre(below(d))).is_none()).count();
         let land = self.tick + ((2.0 * drop as f64 / engine::phys::G).sqrt() * engine::net::TICK_HZ).round() as u64;
         let c = &mut self.clients[i];
-        let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut self.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         // survival's bucket is the one in hand (ADR 0217): an empty one takes a block of the fluid
         // there into the full bucket of that fluid, a full one pours its block out and is empty again
         let k = c.hand as usize;
@@ -555,8 +555,8 @@ impl Server {
         let (now, later): (Vec<_>, Vec<_>) = std::mem::take(&mut self.pours).into_iter().partition(|f| f.0 <= tick);
         self.pours = later;
         for (_, at, units, kind) in now {
-            let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut self.world;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             if water.pour_kind(&g, World::col(at), at.pos.z, units, kind) && kind == engine::fluids::WATER {
                 self.made += units;
             }

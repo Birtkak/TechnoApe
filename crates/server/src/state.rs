@@ -324,7 +324,7 @@ impl Server {
             s.world.watch_ice_near(*b);
         }
         // the clock of the save's last step first (a save's tick is one past it): its water is restored at that
-        // step's tide, and the next step retides exactly when the running world's did (ADR 0067)
+        // step's second, and the next step's once-a-second work falls when the running world's did
         s.world.time = save.tick.saturating_sub(1) as f64 / TICK_HZ;
         // (nobody rides yet; one off this planet's grid, or two in a cell, from a damaged save, left out)
         for c in &save.carts {
@@ -343,10 +343,10 @@ impl Server {
                 s.world.add_scar(b as usize, sc);
             }
         }
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        water.restore(&engine::world::Solid::at(bodies, edits, sky, *time), &save.water);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        water.restore(&engine::world::Solid::at(bodies, edits, *time), &save.water);
         water.restore_gens(&save.water, &save.gens);
-        water.restore_heat(&engine::world::Solid::at(bodies, edits, sky, *time), &save.heat.0, &save.kinds);
+        water.restore_heat(&engine::world::Solid::at(bodies, edits, *time), &save.heat.0, &save.kinds);
         water.froze = save.heat.1.iter().copied().collect();
         (water.vapour, water.spilt, water.waiting) = (save.booked.0.iter().copied().collect(), save.booked.1.iter().copied().collect(), save.booked.2.clone());
         (water.chambers, water.erupted) = save.chambers.clone();
@@ -359,9 +359,9 @@ impl Server {
         water.poured = save.reaches.1.iter().find(|r| r.0 == engine::liquid::POURED).map_or(0, |r| r.1);
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
-        water.level_reshaped(&engine::world::Solid::at(bodies, edits, sky, *time), &save.water);
+        water.level_reshaped(&engine::world::Solid::at(bodies, edits, *time), &save.water);
         if save.version < 27 {
-            let took = water.clear_sheets(&engine::world::Solid::at(bodies, edits, sky, *time));
+            let took = water.clear_sheets(&engine::world::Solid::at(bodies, edits, *time));
             if took > 0 {
                 eprintln!("[technoape-server] an older save: {} blocks of water taken off the sea ice", took / engine::liquid::U);
             }

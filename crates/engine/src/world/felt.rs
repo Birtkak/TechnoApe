@@ -789,8 +789,8 @@ mod tests {
                 }
             }
         }
-        let World { bodies, edits, water, sky, time, .. } = w;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = w;
+        let g = Solid::at(bodies, edits, *time);
         for di in is.clone() {
             for dj in js.clone() {
                 let c = World::col(cell(di, dj, 0));
