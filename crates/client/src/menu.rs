@@ -1539,6 +1539,8 @@ impl App {
     pub(crate) fn scene_targets(&mut self) {
         let gpu = self.gpu.as_mut().unwrap();
         gpu.depth = depth_view(&gpu.device);
+        gpu.sk_buf = crate::gpu::sk_buffer(&gpu.device);
+        gpu.grown = true;
         gpu.up = crate::upscale::Upscale::new(&gpu.device, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();
         self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl));

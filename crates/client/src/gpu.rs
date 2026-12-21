@@ -23,6 +23,10 @@ pub(crate) fn sh() -> u32 {
 pub(crate) fn scaled(n: u32, pct: u32) -> u32 {
     (n * pct).div_ceil(100).clamp(1, n.max(1))
 }
+/// The kept sun shadows at the scene's size: two frames of 8 bytes a pixel (shader_light.wgsl `sk_buf`).
+pub(crate) fn sk_buffer(device: &wgpu::Device) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor { label: Some("kept shadows"), size: sw() as u64 * sh() as u64 * 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false })
+}
 /// The depth buffer at the scene's size.
 pub(crate) fn depth_view(device: &wgpu::Device) -> wgpu::TextureView {
     device
@@ -1182,7 +1186,11 @@ pub(crate) struct Globals {
     /// The eclipse masks (`eclipse_masks`, `eclipse_words`; ADR 0359): a bit a slot, the sun's eight words in rows
     /// 0-1, the moon's in rows 2-3.
     pub(crate) eclipse: [[u32; 4]; 4],
+    /// The kept sun shadows (shader_light.wgsl `sk_find`; sunkeep.rs, written after the traced scene's builds).
+    pub(crate) kept: crate::sunkeep::Kept,
 }
+/// The balls whose shade is traced anew each frame (`Globals::sk_balls`).
+pub(crate) const SK_BALLS: usize = 8;
 /// A body past the GPU's slots as a point of light (frame.rs `far_lights`, shader_sky_fx.wgsl `FarP`; ADR 0359): its
 /// centre from the camera in the camera's frame, w its radius; its row's colour times its brightness here, w 0.
 #[repr(C)]
@@ -1379,6 +1387,7 @@ pub(crate) struct Gpu {
     pub(crate) lamps: wgpu::Buffer,
     pub(crate) lamp_cells: wgpu::Buffer,
     /// the light texels' table (ADR 0433): hashes (cleared each frame), slots, texels
+    pub(crate) sk_buf: wgpu::Buffer,
     pub(crate) tl_h: wgpu::Buffer,
     pub(crate) tl_idx: wgpu::Buffer,
     pub(crate) tl_ent: wgpu::Buffer,
@@ -1464,8 +1473,8 @@ const TEX_LAYERS: u32 = 2048;
 /// IDS a season). Terrain bind group: `b` the buffers: globals, quads, chunks, looks, water quads, lamps, lamp cells,
 /// effects, paintings, model quads, model pieces, globe, still faces, still paintings, far points.
 #[allow(clippy::too_many_arguments)]
-fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 19], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
-    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf, tl_h, tl_idx, tl_ent] = b;
+fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 20], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
+    let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf, tl_h, tl_idx, tl_ent, sk_buf] = b;
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: None,
         layout: bgl,
@@ -1500,6 +1509,7 @@ fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buff
             wgpu::BindGroupEntry { binding: 29, resource: tl_h.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 30, resource: tl_idx.as_entire_binding() },
             wgpu::BindGroupEntry { binding: 31, resource: tl_ent.as_entire_binding() },
+            wgpu::BindGroupEntry { binding: 32, resource: sk_buf.as_entire_binding() },
         ],
     })
 }
@@ -1594,7 +1604,7 @@ impl AirTable {
 
 impl Gpu {
     /// The bounce's share of the terrain's resources (`Gi::new`), with `tlas`.
-    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 17] {
+    pub(crate) fn shared<'a>(&'a self, tlas: &'a wgpu::Tlas) -> [wgpu::BindingResource<'a>; 18] {
         [
             self.globals.as_entire_binding(),
             self.quads.as_entire_binding(),
@@ -1613,6 +1623,7 @@ impl Gpu {
             wgpu::BindingResource::TextureView(&self.air.light),
             wgpu::BindingResource::TextureView(&self.air.depth),
             wgpu::BindingResource::TextureView(&self.cloud_noise),
+            self.sk_buf.as_entire_binding(),
         ]
     }
 
@@ -1654,7 +1665,7 @@ impl Gpu {
 
     /// The terrain's bind group again with a new TLAS (rt.rs `grew`, ADR 0111).
     pub(crate) fn rebind(&mut self, tlas: &wgpu::Tlas) {
-        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf, &self.tl_h, &self.tl_idx, &self.tl_ent];
+        let b = [&self.globals, &self.quads, &self.chunks, &self.looks, &self.wquads, &self.lamps, &self.lamp_cells, &self.fx_buf, &self.tex, &self.mquads, &self.mpieces, &self.globe_buf, &self.sfaces, &self.spaint, &self.far_buf, &self.ecl_buf, &self.tl_h, &self.tl_idx, &self.tl_ent, &self.sk_buf];
         self.bind = main_bind(&self.device, &self.bgl, b, tlas, (&self.sky_view, &self.sky_samp, &self.cloud_noise), &self.warp_view, (&self.sway_view, &self.sway_samp), &self.waves_view, &self.air);
     }
 }
@@ -2025,6 +2036,7 @@ impl Gpu {
         let tl_h = buf("light texels' hashes", (TL_SLOTS as u64 + 1) * 4, U::STORAGE | U::COPY_DST);
         let tl_idx = buf("light texels' slots", TL_SLOTS as u64 * 4, U::STORAGE);
         let tl_ent = buf("light texels", (TL_TEXELS * TL_ENT_BYTES) as u64, U::STORAGE);
+        let sk_buf = sk_buffer(&device);
         // the draws, in the regions IND_SEA .. IND_FLUFF
         let indirect = buf("indirect", IND_FLUFF + MAX_CHUNKS as u64 * 20, U::INDIRECT | U::COPY_DST);
         // the terrain's quads are drawn indexed (ADR 0103): quad q's corners are vertices 4q .. 4q + 3 (shader.wgsl
@@ -2225,11 +2237,13 @@ impl Gpu {
                 rw(29),
                 rw(30),
                 rw(31),
+                // the sun's shadows kept between frames (shader_light.wgsl `sk_find`)
+                rw(32),
             ],
         });
         let air = AirTable::new(&device, pc);
         let rt = rt::Rt::new(&device, &shader, &globals, &quads, &sfaces, &warp_view, MAX_CHUNKS as u32, pc);
-        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf, &tl_h, &tl_idx, &tl_ent], &rt.tlas, (&sky_view, &sky_samp, &cloud_noise), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
+        let bind = main_bind(&device, &bgl, [&globals, &quads, &chunks, &looks, &wquads, &lamps, &lamp_cells, &fx_buf, &tex, &mquads, &mpieces, &globe_buf, &sfaces, &spaint, &far_buf, &ecl_buf, &tl_h, &tl_idx, &tl_ent, &sk_buf], &rt.tlas, (&sky_view, &sky_samp, &cloud_noise), &warp_view, (&sway_view, &sway_samp), &waves_view, &air);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
             bind_group_layouts: &[Some(&bgl)],
@@ -2510,6 +2524,7 @@ impl Gpu {
                         wgpu::BindingResource::TextureView(&air.light),
                         wgpu::BindingResource::TextureView(&air.depth),
                         wgpu::BindingResource::TextureView(&cloud_noise),
+                        sk_buf.as_entire_binding(),
                     ],
                     (&sky_view, &sky_samp, &cloud_noise),
                     &air,
@@ -2588,6 +2603,7 @@ impl Gpu {
             chunks,
             lamps,
             lamp_cells,
+            sk_buf,
             tl_h,
             tl_idx,
             tl_ent,

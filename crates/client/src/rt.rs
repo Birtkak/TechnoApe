@@ -134,6 +134,8 @@ pub struct Rt {
     max: usize,
     /// The TLAS was made again this frame, larger: whatever binds it must bind the new one.
     pub grew: bool,
+    /// The chunks of the finest level whose BLAS was built this frame: slot, face, first columns and layer.
+    pub fresh: Vec<(u16, u32, [i32; 3])>,
     /// Whether instances were ever left out for want of a slot (said once on stderr).
     overflowed: bool,
     /// The players' bodies (ADR 0119): the triangles their one BLAS was built from, it, and the instances last built.
@@ -229,7 +231,7 @@ impl Rt {
                 wgpu::BindGroupEntry { binding: 18, resource: wgpu::BindingResource::TextureView(warp) },
             ],
         });
-        Rt { tlas, expand, bind, builds, verts, blas: HashMap::new(), n: 0, built: Vec::new(), tlas_builds: 0, pending: 0, split_n: 0, slots: Vec::new(), cap, max: max as usize, grew: false, overflowed: false, proxy_tris: Vec::new(), proxy_blas: None, proxies: Vec::new(), lanes: [NO_LANE; crate::gpu::MAX_BODIES], dead: Default::default(), records: 0 }
+        Rt { tlas, expand, bind, builds, verts, blas: HashMap::new(), n: 0, built: Vec::new(), tlas_builds: 0, pending: 0, split_n: 0, slots: Vec::new(), cap, max: max as usize, grew: false, fresh: Vec::new(), overflowed: false, proxy_tris: Vec::new(), proxy_blas: None, proxies: Vec::new(), lanes: [NO_LANE; crate::gpu::MAX_BODIES], dead: Default::default(), records: 0 }
     }
 
     /// The most forgotten BLAS held at once (the run's `rt_dead_peak`)
@@ -258,6 +260,7 @@ impl Rt {
         // built near and there is room
         let most = SPLIT_MAX.min(self.max.saturating_sub(insts.len()));
         self.grew = false;
+        self.fresh.clear();
         let split = |b: Option<&(u32, Option<wgpu::Blas>, Option<wgpu::Blas>)>, c: &Inst, split_n: usize| {
             let was = b.is_some_and(|b| b.2.is_some());
             c.still > 0 && (was || b.is_none_or(|b| b.0 != c.land) && c.dist < SPLIT_M && split_n < most)
@@ -304,6 +307,9 @@ impl Rt {
             if let Some(old) = self.blas.insert(c.off, (c.land, blas, sblas)) {
                 self.split_n -= old.2.is_some() as usize;
                 self.dead.push(self.records, old);
+            }
+            if (c.info >> 3) & 31 == 0 {
+                self.fresh.push((c.body, c.info & 7, c.base));
             }
             todo.push(Build { base: c.base, info: c.info, off: c.off, n: c.land, dst: quads * 6, _p: 0 });
             sizes.push((size, still));

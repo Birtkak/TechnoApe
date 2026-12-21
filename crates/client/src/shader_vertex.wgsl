@@ -75,6 +75,14 @@ struct Globals {
     // the bodies that can cover the sun's and the moon's discs (gpu.rs `eclipse_masks`, ADR 0359): a bit a slot,
     // the sun's eight words in rows 0-1, the moon's in rows 2-3
     eclipse: array<vec4u, 4>,
+    // the kept sun shadows (shader_light.wgsl `sk_find`): a point from the camera to last frame's clip space; the
+    // balls whose shade is traced anew (xyz the middle from the camera, w the radius, 0 none); x one place in how
+    // many is traced a frame (0 off, 1 all), y last frame's stamp, z this one's, w the frame's number; x and y where
+    // last frame's and this one's half of `sk_buf` begin, zw the scene's size
+    sk_vp: mat4x4f,
+    sk_balls: array<vec4f, 8>,
+    sk: vec4u,
+    sk_size: vec4u,
 };
 // base in columns and layers; info = face | level << 3 | body << 8; off: its first quad
 // opq: its opaque land quads; the cutout ones follow them, the BLAS's second geometry (ADR 0069)
