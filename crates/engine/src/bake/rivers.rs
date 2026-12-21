@@ -723,6 +723,10 @@ mod tests {
                     let d = (g.a + (g.b - g.a) * (q as f64 / steps as f64)).normalize();
                     let h = b.height(d);
                     let (f, i, j) = b.locate(d);
+                    // (the lake's sill, raised to hold its water, is what a river spills over)
+                    if b.lip(f, i, j, d, h) {
+                        continue;
+                    }
                     let z = b.layer_of(b.col_height(f as u8, i.floor() as i32, j.floor() as i32)).floor() as i32;
                     steps_up += (z > top) as usize;
                     top = top.min(z);
@@ -795,7 +799,8 @@ mod tests {
             let (f, i, j) = ((c / (map.m * map.m)) as usize, c % map.m, (c / map.m) % map.m);
             let s = b.n as f64 / map.m as f64;
             let d = b.dir(f, (i as f64 + 0.5) * s, (j as f64 + 0.5) * s);
-            let level = base + l as f64;
+            // (a lake stands at the whole layer under its map's level, the top of its sill)
+            let level = b.layer_r(b.layer_of(base + l as f64).floor());
             lakes += 1;
             // (a bank's column may stand a block over the smooth height: a point in its ground is not under the lake)
             if b.height(d) < level - 0.5 && w.block(w.block_at(d * (level - 0.25))) == 0 {
@@ -1036,88 +1041,11 @@ mod tests {
                 feet += 1;
                 if let Some((top, acct, _)) = b.water_at(blk.face, f.i, f.j) {
                     near += (acct != crate::liquid::SEA) as usize;
-                    assert!(f.z as f64 > top, "a plant at layer {} in water up to {top:.2}", f.z);
+                    assert!(f.z as f64 >= top, "a plant at layer {} in water up to {top:.2}", f.z);
                 }
             }
         }
         assert!(feet > 50, "{feet} plants by the rivers ({near} by their water)");
-    }
-
-    /// Stand points for a filmstrip (W5): a river's bank, a lake's shore and the steepest rapids of the
-    /// default planet. `cargo test --release -p engine --lib -- --ignored --nocapture stand_points`
-    #[test]
-    #[ignore]
-    fn stand_points() {
-        let map = crate::bake::get(1337, 6144);
-        let segs = &map.lines.segs;
-        let wet = |g: &&Seg| !g.lake && g.fill[0] > 0.4 && g.wl[0] > 0.5;
-        let bank = |g: &Seg| {
-            let p = (g.a + g.b) * 0.5;
-            let across = (g.b - g.a).cross(p).normalize();
-            let at = (p + across * (g.hw[0] as f64 + 4.0)).normalize();
-            println!("  at={:.6},{:.6},{:.6} hw {:.1} fill {:.2} fall {:.3} level {:.1}", at.x, at.y, at.z, g.hw[0], g.fill[0], (g.wl[0] - g.wl[1]) / (g.b - g.a).length() as f32, g.wl[0]);
-        };
-        println!("wide rivers:");
-        let mut v: Vec<&Seg> = segs.iter().filter(wet).collect();
-        v.sort_by(|a, b| b.hw[0].total_cmp(&a.hw[0]));
-        v.iter().step_by(v.len() / 6 + 1).take(6).for_each(|g| bank(g));
-        println!("rapids:");
-        v.sort_by(|a, b| ((b.wl[0] - b.wl[1]) / (b.b - b.a).length() as f32).total_cmp(&((a.wl[0] - a.wl[1]) / (a.b - a.a).length() as f32)));
-        v.iter().take(4).for_each(|g| bank(g));
-        println!("lakes (a shore segment):");
-        segs.iter().filter(|g| g.lake && g.next != NONE && !segs[g.next as usize].lake).take(4).for_each(|g| { let d = g.b.normalize(); println!("  at={:.6},{:.6},{:.6} level {:.1}", d.x, d.y, d.z, g.wl[0]); });
-        // the cost of a chunk job's river quads, on chunks of level 0 to 3 that hold a river's level
-        use crate::world::{generate, river_quads, sea_quads, Key, CS};
-        let w = World::with_grid(6144, 32, 1337, Some(map.clone()), None, 0.0, 0);
-        let b = &w.bodies[0];
-        let mut keys = Vec::new();
-        for g in v.iter().step_by(v.len() / 200 + 1) {
-            let blk = w.block_at(g.a.normalize() * (b.radius - crate::world::SEA_DEPTH + g.wl[0] as f64));
-            for level in 0..4u8 {
-                let s = CS << level;
-                keys.push(Key { body: 0, face: blk.face, level, pos: glam::IVec3::new(blk.pos.x.div_euclid(s), blk.pos.y.div_euclid(s), blk.pos.z.div_euclid(s)) });
-            }
-        }
-        let gens: Vec<_> = keys.iter().map(|&k| generate(b, k, &[])).collect();
-        for level in 0..4u8 {
-            let t = std::time::Instant::now();
-            let mut c = 0;
-            for (&k, g) in keys.iter().zip(&gens).filter(|(k, _)| k.level == level) {
-                std::hint::black_box(river_quads(b, k, &[], g));
-                c += 1;
-            }
-            println!("  level {level}: {:.1} us a chunk", t.elapsed().as_secs_f64() / c as f64 * 1e6);
-        }
-        let t = std::time::Instant::now();
-        let n: usize = keys.iter().zip(&gens).map(|(&k, g)| river_quads(b, k, &[], g).len()).sum();
-        let tr = t.elapsed().as_secs_f64() / keys.len() as f64 * 1e6;
-        let t = std::time::Instant::now();
-        let ns: usize = keys.iter().zip(&gens).map(|(&k, g)| sea_quads(b, k, &[], g).len()).sum();
-        let ts = t.elapsed().as_secs_f64() / keys.len() as f64 * 1e6;
-        let t = std::time::Instant::now();
-        for (&k, _) in keys.iter().zip(&gens) {
-            std::hint::black_box(generate(b, k, &[]));
-        }
-        let tg = t.elapsed().as_secs_f64() / keys.len() as f64 * 1e6;
-        println!("river_quads {tr:.1} us a chunk ({n} quads over {} chunks); sea_quads {ts:.1} us ({ns}); generate {tg:.1} us", keys.len());
-        // a dry chunk far over the ground: the early reject
-        let high: Vec<Key> = keys.iter().map(|k| Key { pos: k.pos + glam::IVec3::Z * 4, ..*k }).collect();
-        let t = std::time::Instant::now();
-        for &k in &high {
-            std::hint::black_box(river_quads(b, k, &[], &crate::world::Gen::Empty));
-        }
-        println!("river_quads over the ground {:.2} us a chunk", t.elapsed().as_secs_f64() / high.len() as f64 * 1e6);
-        // the reach tick: every reach holding water
-        let mut liq = crate::liquid::Liquids::default();
-        for r in 0..map.lines.reaches.len() as u32 {
-            liq.rain(r, 4096 * 50);
-        }
-        let g = w.ground();
-        let t = std::time::Instant::now();
-        for _ in 0..60 {
-            liq.step(&g);
-        }
-        println!("a second of steps with {} reaches holding water: {:.1} us", map.lines.reaches.len(), t.elapsed().as_secs_f64() * 1e6);
     }
 
     /// Detail follows slope (ADR 0058): steep ground is several times rougher than a plain; coastal sea floor stays

@@ -948,24 +948,6 @@ mod tests {
         assert_eq!(Force::named("1.5"), None);
     }
 
-    /// The live cover's spread on Terra, for tuning the clouds' look: `cargo test --release -p engine -- --ignored cover_spread --nocapture`
-    #[test]
-    #[ignore]
-    fn cover_spread() {
-        let map = crate::bake::get(1337, 6144);
-        let mut w = Weather::new(map.climate.as_ref().unwrap(), None, map.year()).unwrap();
-        for k in 0..6u64 {
-            let mut v: Vec<f32> = w.view().cover.clone();
-            v.sort_by(f32::total_cmp);
-            let q = |x: f64| v[((v.len() - 1) as f64 * x) as usize];
-            let rain = w.view().rain.iter().filter(|&&r| r > 0.1).count();
-            eprintln!("t {:.0}: cover p10 {:.2} p50 {:.2} p90 {:.2} max {:.2}; raining {} of {}", w.view().t, q(0.1), q(0.5), q(0.9), q(1.0), rain, v.len());
-            for t in 0..400u64 {
-                w.tick(k * 400 + t, (k * 400 + t) as f64 * 10.0);
-            }
-        }
-    }
-
     /// The air someone stands in: warmer at the sea than on a hill, by the lapse.
     #[test]
     fn the_air_here_cools_with_height() {

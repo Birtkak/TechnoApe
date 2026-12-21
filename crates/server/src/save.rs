@@ -403,7 +403,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
 }
 
 impl Save {
-    /// Reads a save and checks it is this version (or 4 to 26, carried over), of a generation still played
+    /// Reads a save and checks it is this version (or 22 to 27, carried over), of a generation still played
     /// (`engine::world::known_generation`: none before `world::OLDEST`, ADR 0470) and its blocks are this build's blocks.
     pub fn from_bytes(b: &[u8]) -> Result<Save, String> {
         Save::parse(b, Vec::new())
@@ -433,315 +433,65 @@ impl Save {
             .or_else(|| postcard::take_from_bytes::<Save<[u8; 2], ()>>(b).ok().filter(|s| s.0.version == 24).map(|(s, rest)| (s.with([0; 4], DevHeat::default()), rest)))
             .or_else(|| postcard::take_from_bytes::<Save<[u8; 1], ()>>(b).ok().filter(|s| s.0.version == 23).map(|(s, rest)| (s.with([0; 4], DevHeat::default()), rest)))
             .or_else(|| postcard::take_from_bytes::<Save<(), ()>>(b).ok().filter(|s| s.0.version == 22).map(|(s, rest)| (s.with([0; 4], DevHeat::default()), rest)));
-        let mut s = match now {
-            Some((mut s, rest)) => {
-                if !rest.is_empty() {
-                    // a bad heat tail costs only the heat: the fluids take their pour heat again (`restore_heat`)
-                    match postcard::take_from_bytes(rest) {
-                        Ok((h, more)) => {
-                            s.heat = h;
-                            if !more.is_empty() {
-                                match postcard::take_from_bytes(more) {
-                                    Ok((k, last)) => {
-                                        s.booked = k;
-                                        if !last.is_empty() {
-                                            match postcard::take_from_bytes(last) {
-                                                Ok((k, tail)) => {
-                                                    s.kinds = k;
-                                                    if !tail.is_empty() {
-                                                        match postcard::take_from_bytes(tail) {
-                                                            Ok((c, end)) => {
-                                                                s.chambers = c;
-                                                                if !end.is_empty() {
-                                                                    match postcard::take_from_bytes(end) {
-                                                                        Ok((c, snow)) => {
-                                                                            s.crust = c;
-                                                                            if !snow.is_empty() {
-                                                                                match postcard::take_from_bytes(snow) {
-                                                                                    Ok((v, aq)) => {
-                                                                                        s.snow = v;
-                                                                                        if !aq.is_empty() {
-                                                                                            match postcard::take_from_bytes(aq) {
-                                                                                                Ok((g, gens)) => {
-                                                                                                    s.ground = g;
-                                                                                                    if !gens.is_empty() {
-                                                                                                        match postcard::take_from_bytes(gens) {
-                                                                                                            Ok((v, looks)) => {
-                                                                                                                s.gens = v;
-                                                                                                                // the looks (ADR 0212): unread, each player is given its first again
-                                                                                                                if !looks.is_empty() {
-                                                                                                                    match postcard::take_from_bytes(looks) {
-                                                                                                                        Ok((l, rigid)) => {
-                                                                                                                            s.looks = l;
-                                                                                                                            // the rigid bodies (ADR 0226): unread, the world loads without them
-                                                                                                                            if !rigid.is_empty() {
-                                                                                                                                match rigid_tail(s.version, rigid) {
-                                                                                                                                    Ok(((flags, r), land)) => {
-                                                                                                                                        s.rigid = r;
-                                                                                                                                        // the loose stacks (ADR 0341), flagged
-                                                                                                                                        let land = if flags & LOOSE_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<(Vec<(u32, engine::rigid::Loose)>, Vec<u32>, engine::rigid::Contacts)>(land) {
-                                                                                                                                                Ok(((l, wet, contacts), land)) => {
-                                                                                                                                                    s.rigid.set_loose(&l);
-                                                                                                                                                    s.rigid.set_wet(&wet);
-                                                                                                                                                    s.rigid.set_contacts(contacts);
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's loose stacks unread, their bodies dropped: {e}");
-                                                                                                                                                    s.rigid.list.retain(|b| b.dims != glam::IVec3::ONE);
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the scars (ADR 0351), flagged
-                                                                                                                                        let land = if flags & SCARS_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(u16, engine::world::Scar)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.scars = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's scars unread, the land loaded without them: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the carts (ADR 0402), flagged
-                                                                                                                                        let land = if flags & CARTS_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<engine::rail::Cart>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.carts = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's carts unread, the world loaded without them: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the ground impacts melted, flagged
-                                                                                                                                        let land = if flags & MELTS_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(u16, engine::world::Melt)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.melts = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's melted ground unread, the land loaded unmelted: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the pipes' water (ADR 0418), flagged
-                                                                                                                                        let land = if flags & PIPES_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.pipes = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's pipes' water unread, the pipes loaded empty: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the pipes' steam (ADR 0425), flagged
-                                                                                                                                        let land = if flags & STEAM_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<(Vec<(Block, i64)>, i64)>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.steam = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's pipes' steam unread, the pipes loaded without it: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the stores' charge (ADR 0438), flagged
-                                                                                                                                        let land = if flags & CHARGE_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, f64)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.charge = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's stores' charge unread, every store loaded empty: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the cables' heat (ADR 0441), flagged
-                                                                                                                                        let land = if flags & CABLE_HEAT_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, f64)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.cable_heat = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's cables' heat unread, every cable loaded cool: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the heat of the pipes' water (ADR 0445), flagged
-                                                                                                                                        let land = if flags & PIPE_HEAT_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, i64)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.pipe_heat = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's pipes' water's heat unread, their water loaded cold: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the works ([draft]: the rock the wells cooled, the liquefiers' tanks), flagged
-                                                                                                                                        let land = if flags & WORKS_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Works>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.works = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's works unread, the rock loaded at rest and the tanks empty: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the balloons in flight ([draft]), flagged
-                                                                                                                                        let land = if flags & BALLOONS_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(u32, engine::balloon::Flight, bool)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.balloons = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's balloons unread, their bodies loaded as cloth: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the pole lines strung by hand ([draft]), flagged
-                                                                                                                                        let land = if flags & SPANS_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, Block)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.spans = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's pole lines unread, loaded with none: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the casings' heat and the pumps' pressure ([draft]), flagged
-                                                                                                                                        let land = if flags & COOLING_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.cooling = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's casings' heat and pumps' pressure unread, loaded at the air's: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the liquids of the pipes' lines other than water ([draft]), flagged
-                                                                                                                                        let land = if flags & PIPE_KINDS_BIT != 0 {
-                                                                                                                                            match postcard::take_from_bytes::<Vec<(Block, u8)>>(land) {
-                                                                                                                                                Ok((v, land)) => {
-                                                                                                                                                    s.pipe_kinds = v;
-                                                                                                                                                    land
-                                                                                                                                                }
-                                                                                                                                                Err(e) => {
-                                                                                                                                                    eprintln!("the save's pipes' liquids unread, their lines loaded as water: {e}");
-                                                                                                                                                    &[]
-                                                                                                                                                }
-                                                                                                                                            }
-                                                                                                                                        } else {
-                                                                                                                                            land
-                                                                                                                                        };
-                                                                                                                                        // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
-                                                                                                                                        if !land.is_empty() {
-                                                                                                                                            match postcard::from_bytes(land) {
-                                                                                                                                                Ok(l) => s.land = Some(l),
-                                                                                                                                                Err(e) => eprintln!("the save's coarse land ({} bytes) unread, loaded at rest: {e}", land.len()),
-                                                                                                                                            }
-                                                                                                                                        }
-                                                                                                                                    }
-                                                                                                                                    Err(e) => eprintln!("the save's rigid bodies ({} bytes) unread, loaded without them: {e}", rigid.len()),
-                                                                                                                                }
-                                                                                                                            }
-                                                                                                                        }
-                                                                                                                        Err(e) => eprintln!("the save's looks ({} bytes) unread, given again: {e}", looks.len()),
-                                                                                                                    }
-                                                                                                                }
-                                                                                                            }
-                                                                                                            Err(e) => eprintln!("the save's generated shares ({} bytes) unread, asked again: {e}", gens.len()),
-                                                                                                        }
-                                                                                                    }
-                                                                                                }
-                                                                                                Err(e) => eprintln!("the save's ground water ({} bytes) unread, loaded at rest: {e}", aq.len()),
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                    Err(e) => eprintln!("the save's snow ({} bytes) unread, loaded without it: {e}", snow.len()),
-                                                                                }
-                                                                            }
-                                                                        }
-                                                                        Err(e) => eprintln!("the save's frozen crust ({} bytes) unread, loaded without it: {e}", end.len()),
-                                                                    }
-                                                                }
-                                                            }
-                                                            Err(e) => eprintln!("the save's volcano chambers ({} bytes) unread, loaded without them: {e}", tail.len()),
-                                                        }
-                                                    }
-                                                }
-                                                Err(e) => eprintln!("the save's heats' fluids ({} bytes) unread, loaded without them: {e}", last.len()),
-                                            }
-                                        }
-                                    }
-                                    Err(e) => eprintln!("the save's boiled and pushed-out fluid ({} bytes) unread, loaded without it: {e}", more.len()),
-                                }
-                            }
-                        }
-                        Err(e) => eprintln!("the save's fluid heat ({} bytes) unread, loaded without it: {e}", rest.len()),
-                    }
+        let Some((mut s, mut rest)) = now else { return Err(format!("not a save of version 22 to {VERSION}")) };
+        // The tails, in the order they are written. A bad one costs what it held and all after it, not the world.
+        let rest = &mut rest;
+        let more = |rest: &&[u8]| !rest.is_empty();
+        tail(rest, more(rest), "fluid heat unread, loaded without it", &mut s.heat);
+        tail(rest, more(rest), "boiled and pushed-out fluid unread, loaded without it", &mut s.booked);
+        tail(rest, more(rest), "heats' fluids unread, loaded without them", &mut s.kinds);
+        tail(rest, more(rest), "volcano chambers unread, loaded without them", &mut s.chambers);
+        tail(rest, more(rest), "frozen crust unread, loaded without it", &mut s.crust);
+        tail(rest, more(rest), "snow unread, loaded without it", &mut s.snow);
+        tail(rest, more(rest), "ground water unread, loaded at rest", &mut s.ground);
+        tail(rest, more(rest), "generated shares unread, asked again", &mut s.gens);
+        // the looks (ADR 0212): unread, each player is given its first again
+        tail(rest, more(rest), "looks unread, given again", &mut s.looks);
+        // the rigid bodies (ADR 0226), and the flags of the tails after them
+        let mut flags = 0;
+        if more(rest) {
+            match rigid_tail(s.version, rest) {
+                Ok(((f, r), after)) => {
+                    (flags, s.rigid) = (f, r);
+                    *rest = after;
                 }
-                s
+                Err(e) => {
+                    eprintln!("the save's rigid bodies ({} bytes) unread, loaded without them: {e}", rest.len());
+                    *rest = &[];
+                }
             }
-            None => return Err(format!("not a save of version 22 to {VERSION}")),
-        };
+        }
+        // the loose stacks (ADR 0341)
+        if flags & LOOSE_BIT != 0 {
+            let mut loose = <(Vec<(u32, engine::rigid::Loose)>, Vec<u32>, engine::rigid::Contacts)>::default();
+            if tail(rest, true, "loose stacks unread, their bodies dropped", &mut loose) {
+                s.rigid.set_loose(&loose.0);
+                s.rigid.set_wet(&loose.1);
+                s.rigid.set_contacts(loose.2);
+            } else {
+                s.rigid.list.retain(|b| b.dims != glam::IVec3::ONE);
+            }
+        }
+        tail(rest, flags & SCARS_BIT != 0, "scars unread, the land loaded without them", &mut s.scars);
+        tail(rest, flags & CARTS_BIT != 0, "carts unread, the world loaded without them", &mut s.carts);
+        tail(rest, flags & MELTS_BIT != 0, "melted ground unread, the land loaded unmelted", &mut s.melts);
+        tail(rest, flags & PIPES_BIT != 0, "pipes' water unread, the pipes loaded empty", &mut s.pipes);
+        tail(rest, flags & STEAM_BIT != 0, "pipes' steam unread, the pipes loaded without it", &mut s.steam);
+        tail(rest, flags & CHARGE_BIT != 0, "stores' charge unread, every store loaded empty", &mut s.charge);
+        tail(rest, flags & CABLE_HEAT_BIT != 0, "cables' heat unread, every cable loaded cool", &mut s.cable_heat);
+        tail(rest, flags & PIPE_HEAT_BIT != 0, "pipes' water's heat unread, their water loaded cold", &mut s.pipe_heat);
+        tail(rest, flags & WORKS_BIT != 0, "works unread, the rock loaded at rest and the tanks empty", &mut s.works);
+        tail(rest, flags & BALLOONS_BIT != 0, "balloons unread, their bodies loaded as cloth", &mut s.balloons);
+        tail(rest, flags & SPANS_BIT != 0, "pole lines unread, loaded with none", &mut s.spans);
+        tail(rest, flags & COOLING_BIT != 0, "casings' heat and pumps' pressure unread, loaded at the air's", &mut s.cooling);
+        tail(rest, flags & PIPE_KINDS_BIT != 0, "pipes' liquids unread, their lines loaded as water", &mut s.pipe_kinds);
+        // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
+        if more(rest) {
+            match postcard::from_bytes(rest) {
+                Ok(l) => s.land = Some(l),
+                Err(e) => eprintln!("the save's coarse land ({} bytes) unread, loaded at rest: {e}", rest.len()),
+            }
+        }
         s.edits.extend(regions);
         engine::world::known_generation(s.gen)?;
         // (the dev heat's cells on a body the save has, on its grid: another would index past the bodies; dropped)
@@ -857,6 +607,26 @@ impl Save {
         // (in `snapshot`'s order, so a save read back is the save written)
         edits.sort_unstable_by_key(|(b, _)| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
         Save::parse(rest, edits)
+    }
+}
+
+/// Reads the save's next tail into `to`, if it is there: whether it was read. A bad one says what is lost, and the
+/// bytes after it, whose start is not known then, are left unread.
+fn tail<T: serde::de::DeserializeOwned>(rest: &mut &[u8], there: bool, lost: &str, to: &mut T) -> bool {
+    if !there {
+        return false;
+    }
+    match postcard::take_from_bytes(rest) {
+        Ok((v, after)) => {
+            *to = v;
+            *rest = after;
+            true
+        }
+        Err(e) => {
+            eprintln!("the save's {lost} ({} bytes left): {e}", rest.len());
+            *rest = &[];
+            false
+        }
     }
 }
 
@@ -1068,6 +838,22 @@ mod tests {
         let b = Block { body: 0, face: 1, pos: IVec3::new(3, 4, 5) };
         let held = Held { items: ITEMS.table(), ..Held::default() };
         Save { version: VERSION, seed: 9, bodies: vec![(256, Some(0x5eed)), (32, None)], blocks, edits: vec![(b, 0)], tick: 7, held, gen: engine::world::GENERATION, ..Save::default() }
+    }
+
+    /// A tail cut short costs what it held and all after it; the world and the tails before it load.
+    #[test]
+    fn a_save_with_a_bad_tail_loads_what_is_before_it() {
+        let cell = |x: i32| Block { body: 0, face: 1, pos: IVec3::new(x, 8, 9) };
+        let mut s = save(registry());
+        (s.pipes, s.charge) = (vec![(cell(1), 40)], vec![(cell(2), 7.5)]);
+        (s.spans, s.pipe_kinds) = (vec![(cell(3), cell(4))], vec![(cell(1), 2)]);
+        let bytes = s.to_bytes();
+        assert_eq!(Save::from_bytes(&bytes).unwrap(), s);
+        s.pipe_kinds.clear();
+        assert_eq!(Save::from_bytes(&bytes[..bytes.len() - 1]).unwrap(), s, "the last tail alone is lost");
+        let spans = postcard::to_allocvec(&s.spans).unwrap().len() + postcard::to_allocvec(&vec![(cell(1), 2u8)]).unwrap().len();
+        s.spans.clear();
+        assert_eq!(Save::from_bytes(&bytes[..bytes.len() - spans]).unwrap(), s, "the pole lines and what came after them");
     }
 
     /// Everything a save keeps of the world and its players reads back as written; one of 21 or older is refused, and

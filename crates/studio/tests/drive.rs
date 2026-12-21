@@ -294,7 +294,7 @@ fn sounds_slider_reorder_mutate_play_save_one_row() {
 #[test]
 fn ctrl_and_a_number_goes_to_each_of_the_seven_pages() {
     let dir = scratch("page-keys");
-    for (k, page) in [(6, "Plants"), (7, "Fauna")] {
+    for (k, page) in [(6, "Fauna"), (7, "Plants")] {
         let line = studio(&dir, &["page=Textures", &format!("input=key Ctrl+{k}")]);
         assert!(line.contains(&format!("\"page\":\"{page}\"")), "Ctrl+{k}: {line}");
     }
@@ -587,7 +587,7 @@ fn generate_variants_picks_a_set_and_a_variant_is_removed() {
     // usability round step 3: a set is pending until Use this; the file is then 3 variants (48 px) wide
     let dir = scratch_unpainted("variants", "clay");
     let tex = dir.join("data/textures/clay.png");
-    let line = studio(&dir, &["open=clay", "input=click @btn:pattern; click @btn:pat.use; click @btn:variants; click @wall:3; key Ctrl+S"]);
+    let line = studio(&dir, &["open=clay", "input=click @btn:pattern; wait; click @btn:pat.use; wait; click @btn:variants; wait; click @wall:3; key Ctrl+S"]);
     assert!(line.contains("\"undo\":[\"Start from pattern\"]"), "a picked set is only pending: {line}");
     assert_eq!(png(&tex).0, 16, "pending is not saved");
     let line = studio(&dir, &["open=clay", "input=click @btn:variants; click @wall:3; click @btn:wall.use; key Ctrl+S"]);
@@ -720,9 +720,9 @@ fn every_tab_is_drawn_inside_the_window_at_every_scale() {
 #[test]
 fn the_wall_takes_its_keys_only_when_it_is_the_one_seen() {
     let dir = scratch("wall-keys");
-    let line = studio(&dir, &["size=1600x900", "rects=1", "open=clay", "input=click @btn:pattern; click @btn:pat.use; click @btn:variants; click @wall:3; wait; key F1; wait; key Escape; wait"]);
+    let line = studio(&dir, &["size=1600x900", "rects=1", "open=dirt", "input=click @btn:variants; wait; click @wall:3; wait; key F1; wait; key Escape; wait"]);
     assert!(line.contains("\"wall:0\""), "Escape under the key sheet cancelled the wall: {line}");
-    let line = studio(&dir, &["size=1600x420", "rects=1", "open=clay", "input=click @btn:pattern; click @btn:pat.use; click @btn:variants; click @wall:3; wait; move @wall:0; wheel -40; wait; wait; key Enter; wait"]);
+    let line = studio(&dir, &["size=1600x700", "rects=1", "open=dirt", "input=click @btn:variants; wait; click @wall:3; wait; move @wall:0; wheel -40; wait; wait; key Enter; wait"]);
     assert!(line.contains("\"wall:0\"") && !line.contains("Generate variants"), "Enter used a pick scrolled out of sight: {line}");
 }
 

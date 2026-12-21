@@ -450,7 +450,7 @@ impl Body {
     }
     /// Whether the column at face point (i, j), d its direction, its ground at radius `h`, is a lake's sill or a fall's
     /// face: its ground raised over its own (`height_raw`). Bare rock, no plant. One bit away from water.
-    pub(super) fn lip(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> bool {
+    pub(crate) fn lip(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> bool {
         let Some(b) = &self.baked else { return false };
         let (x, y) = self.map_xy(b.map.m as f64 / self.n as f64, i, j);
         b.map.maybe_wet(face, x, y) && h > self.height_raw(face, i.floor() + 0.5, j.floor() + 0.5, d, 0) + 0.01

@@ -130,9 +130,13 @@ impl World {
             sky
         };
         debug_assert_eq!(sky.moon_orbit.to_bits(), bodies[moon].orbit.to_bits());
+        World::bare(Arc::new(bodies), rows.to_vec(), sky, moon, lazy)
+    }
+    /// A world of these bodies with nothing done in it, at time 0.
+    fn bare(bodies: Arc<Vec<Arc<Body>>>, rows: Vec<Row>, sky: Sky, moon: usize, lazy: Vec<Option<Lazy>>) -> World {
         World {
-            bodies: Arc::new(bodies),
-            rows: rows.to_vec(),
+            bodies,
+            rows,
             sky,
             moon,
             time: 0.0,
@@ -167,39 +171,7 @@ impl World {
     /// A new world on this one's bodies, shared, as `of_sources` made it: no edits, lights, models, water or ledger, at
     /// time 0. What another player in this process starts from (run=sim's bots).
     pub fn fresh(&self) -> World {
-        World {
-            bodies: self.bodies.clone(),
-            rows: self.rows.clone(),
-            sky: self.sky,
-            moon: self.moon,
-            time: 0.0,
-            edits: FxMap::default(),
-            edit_count: 0,
-            touched: Default::default(),
-            lights: FxMap::default(),
-            lights_rev: 0,
-            models: FxMap::default(),
-            cuts: Default::default(),
-            lines: Default::default(),
-            fires: Default::default(),
-            gases: Vec::new(),
-            warm_air: Default::default(),
-            dev_hot: Default::default(),
-            told_heat: Default::default(),
-            told_pipes: Default::default(),
-            told_boilers: Default::default(),
-            told_cable: None,
-            told_gauge: None,
-            meter: false,
-            turning: Default::default(),
-            water: Liquids::default(),
-            snow: Default::default(),
-            ore_left: None,
-            far: None,
-            lazy: self.lazy.clone(),
-            rigid: Default::default(),
-            fall_jobs: Vec::new(),
-        }
+        World::bare(self.bodies.clone(), self.rows.clone(), self.sky, self.moon, self.lazy.clone())
     }
     /// A world to read the ground round `at` from on another thread (a big crater's dig, ADR 0338): this one's
     /// bodies, shared, its clock, and its edits in the chunks within `reach` m of `at`; nothing else.

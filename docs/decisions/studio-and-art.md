@@ -37,7 +37,7 @@ map files it writes, and the painted looks of blocks, plants and figures. Number
   reed's fluff show live in the view [0135].
 - The Studio must look "more like modern Adobe tools", not "the same and bland" [0155].
 - Maps tile and loop "without thinking about it" [0153].
-- The Maps and Structures pages go: "Cut both" [draft, 2026-12-21].
+- The Maps and Structures pages go: "Cut both" [0536, 2026-12-21].
 - The layout is the developer's: make big what is needed at the moment, as in Blender [0046].
 
 ## Program, libraries and headless runs
@@ -104,7 +104,7 @@ feet stay put would be a change to `engine::creatures::walk`.
 
 ## Pages and layout
 
-- **Seven pages** (`look::PAGES`): Textures, Palette, Models, Sounds, Effects, Plants, Fauna. Ctrl+1..7 open them;
+- **Seven pages** (`look::PAGES`): Textures, Palette, Models, Sounds, Effects, Fauna, Plants. Ctrl+1..7 open them;
   the command box (Ctrl+P) lists them with their keys [0046, 0133, 0153].
 - **A colour per page** says where you are (tab dot and underline, section bar); the accent means "chosen" [0046, 0155].
 - **Undo, Redo, Save in the frame** (`btn:undo|redo|save` for `input=`), not per page [0046].
@@ -388,7 +388,7 @@ without a server would cut more.
 - **The page bar** hides the Studio's title when the tabs would not fit in one row; tabs fit their words (64 px at least)
   [0153, 0133]. (Game reads maps: ADR 0157, not this topic.)
 
-### The Studio has no Maps or Structures page [draft, 2026-12-21]
+### The Studio has no Maps or Structures page [0536, 2026-12-21]
 The developer's call, to have less code to carry (about 3,500 lines with their tests). The game
 still reads both files: `data/maps/*.toml` (`engine::map`, wind and smoke) and `data/structures/*.toml`
 (`engine::structures`, `/structure`). They are edited as text; `check=1` checks both and `map=<name>` draws a map. The
@@ -568,8 +568,7 @@ shader took about 100 s to build on 2026-11-27, lane D's to fix). The boar and t
 folding at the knee as the ape's do (`knees` in their rows); the hare's 4 px legs stay whole.
 ## No longer holds
 
-- 0052's Structures page and 0153's Maps page (graph, previews, Use, Export, starters, variations): removed (draft, "The
-  Studio has no Maps or Structures page").
+- 0052's Structures page and 0153's Maps page (graph, previews, Use, Export, starters, variations): removed (0536).
 - 0169's background, the meadow at seed 1's spawn on the baked small planet: replaced by the flat stage (0497, "The
   Studio's view is a stage, not a world").
 - 0044's "still to decide" list (texture array, shared renderer code, interface library, file layout, model drawing): decided

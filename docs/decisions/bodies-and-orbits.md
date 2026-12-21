@@ -73,16 +73,14 @@ eclipses and the moon's look, and the magnetic field. What holds today. Numbers 
   id bits in the quads widened first. [0163]
 - **Formats** (a list instead of two named bodies; every older world keeps generating and replaying bit for bit):
   - Save **version 22**: `Save { bodies: Vec<(i32, Option<u64>)>, .. }` (columns and map hash per row) in place of
-    `planet_n, moon_n, map, luna`. A 21 or older is read through `Save21` and becomes `[(planet_n, map), (moon_n,
-    luna)]`; it keeps its version until written again. A world whose save lists another number of bodies than the
+    `planet_n, moon_n, map, luna`. A 21 or older is refused (0535). A world whose save lists another number of bodies than the
     rows is refused (`Server::on_map`). [0163]
   - Welcome: `ToClient::Welcome { id, seed, bodies, blocks, items, gen }`; the client, the bot and the title screen's
     download fetch every body's map by its row's bake. No wire version: client and server are one build. A client
     given another number of bodies than its rows refuses with "the server has N bodies, this game M: update the game"
     (`bodies::known_bodies`). [0163]
-  - Recordings: `Ev::Start { bodies, seed, dt }` and `Ev::Loaded(Save)` are new variants at the end; the old ones stay
-    in place as `Start21 { planet_n, moon_n, seed, dt, map }` and `Loaded21(Save21)`, so an old recording replays as
-    before. [0163]
+  - Recordings: `Ev::Start { bodies, seed, dt }` and `Ev::Loaded(Save)` are new variants at the end; the old ones keep
+    their places as the empty `Start21` and `Loaded21`; a recording of theirs is refused. [0163, 0535]
 - **Locks:** `made_hash` for seed 1 planet 6144 (`mantle=0` 0926f028ddcd85a7, `gen=1` 37b2d1b1006b66f7, `gen=2`
   a2ef250b3ed4203a, default bfb878ce14d32b75) and the `record_tests` bit lock hold; Terra and Luna pose as the sky
   does (`terra_and_luna_pose_as_the_sky_does`). [0163]
@@ -105,7 +103,7 @@ two, bit for bit. Mars's row moved from `data/drafts/bodies-mars.toml` (deleted)
   world's generation (`menu::world_bakes`: a `gen=4` world bakes no Mars) and shows Mars's stages ("the planet's
   craters", ...) in its bar. A save whose list is empty or short is refused with its count, not an index panic.
 - **Its map in a world:** `with_grid` bakes any body after the home's moon by its row's bake when the home is on a map;
-  `Body::with_luna` takes a Mars map as `with_map` with no sea and **no caves** (its marked tubes wait for its rock).
+  `Body::with_map` takes a Mars map with no sea and **no caves** (its marked tubes wait for its rock).
   `bake::find` finds a kept Mars map by hash (`mars::find`, by its row's file name), and a map fetched from a server
   is kept under that name (`mars::keep_any`; shortcut: the one planet's row); the server's map hashes in the
   welcome include Mars's. `Map::crust()` (Luna's or Mars's: no sea); the height clamp is `AMP` on a Mars map (its
@@ -665,7 +663,7 @@ Replaces: 0162's field of liquid share x spin alone.
 - 0022's "no tilt" shortcut: ended by 0055. 0067's design figure of 10.6 minutes between highs: predates 0041's month
 and day (16 minutes now).
 - 0163's old two-body wiring (`planet_n, moon_n`, `World::pose` matching 0 and 1, `Save`/`Welcome`/`Ev::Start` with
-  named bodies): replaced by the list formats above; the old forms are read only (`Save21`, `Start21`, `Loaded21`).
+  named bodies): replaced by the list formats above; the old forms are refused (0535).
 - 0164's "proposed": the field and the aurora are built; core mining's amount is not.
 - 0173's "Mars does not spin (its day is its year)" and 0174's "as Mars" for a row without `day`: Mars has a day and
   a sun-circler's pose turns by it (0178).

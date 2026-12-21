@@ -139,12 +139,7 @@ fn sand_fuses_to_glass_on_land_and_never_on_the_seabed() {
         w.water_surface(bed).map_or(-1.0, |r| r - (bed - w.bodies[0].centre).length())
     };
     let radius = w.bodies[0].radius;
-    let d = (0..20000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 20000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let d = spread(20000)
         .find(|&d| {
             let side = d.any_orthonormal_vector() * (34.0 / radius);
             depth(d) > 4.0 && [side, -side, d.cross(side), -d.cross(side)].iter().all(|&o| depth((d + o).normalize()) > 1.0)

@@ -354,34 +354,6 @@ mod tests {
         }
     }
 
-    /// Places and times on seed 1's full-size icy moon, for pictures (`run=stand body=4 at= time=`): `cargo test -p
-    /// engine --lib callisto_places -- --ignored --nocapture`. Its body -x faces the giant.
-    #[test]
-    #[ignore]
-    fn callisto_places() {
-        let st = shared(1, 1536);
-        let (m, s) = (&st.0, &st.1);
-        let g = super::super::grid::Grid::new(m.m as usize, m.radius());
-        let p = |w: &str, d: DVec3| println!("PLACE {w} at={:.5},{:.5},{:.5} kind {}", d.x, d.y, d.z, m.biome[g.locate(d) as usize]);
-        for &(c, rb, k) in &s.rings {
-            p(&format!("ring basin rb {rb:.3} rings {k}"), c);
-        }
-        for c in s.craters.iter().filter(|c| c.2 > 0.995 && c.1 >= 30.0).take(6) {
-            p(&format!("young crater d {:.0} t {:.4}", c.1, c.2), c.0);
-        }
-        for c in s.craters.iter().filter(|c| c.2 < 0.5 && c.1 >= 60.0 && c.0.x < -0.5).take(3) {
-            p(&format!("old crater d {:.0} near side", c.1), c.0);
-        }
-        let w = crate::world::World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, 7);
-        let per = w.bodies[4].period;
-        for k in 0..24 {
-            let t = per * k as f64 / 24.0;
-            let pc = w.pose(4, t);
-            let sun = (pc.rot.inverse() * (w.sky.sun(t) - pc.centre)).normalize();
-            println!("TIME {t:.0}: sun in its frame {:.3},{:.3},{:.3}", sun.x, sun.y, sun.z);
-        }
-    }
-
     fn blocks_hash(w: &crate::world::World) -> u64 {
         use crate::world::Block;
         let b = &w.bodies[4];

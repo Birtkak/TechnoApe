@@ -1295,7 +1295,7 @@ mod tests {
         let (mut n, mut in_lava) = (0, 0);
         for di in (-40..=40).step_by(3) {
             for dj in (-40..=40).step_by(5).chain([400, 900]) {
-                let (i, j) = (c.at.0.floor() as i32 + di, c.at.1.floor() as i32 + dj);
+                let (i, j) = (c.at.0.floor() as i32 + di, (c.at.1.floor() as i32 + dj).rem_euclid(b.n));
                 let top = b.first_air(b.col_height(c.face, i, j)) as f64;
                 let col = Col::new(0, c.face, i, j);
                 for (z1, z2) in [(top - 30.0, top + 0.5), (top - 1.0, top + 2.25), (top + 0.5, top - 60.0)] {

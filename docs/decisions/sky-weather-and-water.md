@@ -1479,7 +1479,7 @@ dirt are carried.
 ### The live air knows the ice, follows the seasons under a warp, and takes a dev heat [ADR 0310, 2026-11-30]
 - **Ice in the live grid** (bugs/2026-11-29_15-16-03: 17.7 C over the ice cap at 80 N in late spring): each column's
   share of the map's ice biome (ADR 0107's sheets and sea ice) is `Air::ice`, set when the live grid is made
-  (`Weather::cycle`/`feeding`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
+  (`Weather::cycle`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
   ground at its melting point, the sun's surplus going into melt (a sheet metres thick outlasts any summer). On a
   1 km test planet an iced pole's summer air is 5.6 C where the same land bare reaches 25 C. The bake's year still
   runs without it (the ice biome comes from the bake's climate; ADR 0107's colder count stands), so maps do not change.

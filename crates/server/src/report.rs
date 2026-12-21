@@ -633,25 +633,4 @@ mod tests {
         assert!(num("rims").unwrap() >= 1.0 && num("cells_2m").unwrap() > 0.0, "{line}");
         assert!(num("nearest_ice_m").is_some_and(|m| m < 500.0) && line.contains("\"nearest_ice_at\": \"at="), "{line}");
     }
-
-    /// The `inside` stand line of Luna's baked tubes puts its feet in air: a world that does not cut them
-    /// (generation 4) prints none (the made tubes have their own lines under `caves`).
-    #[test]
-    fn the_baked_tubes_inside_stand_is_in_air() {
-        use std::sync::Arc;
-        for gen in [3, 4] {
-            let w = World::with_grid(256, 1664, 1, None, Some(Arc::new(engine::bake::luna::bake(1, 1664))), 0.0, gen);
-            let b = &w.bodies[engine::bodies::moon(&engine::bodies::BODIES).unwrap()];
-            let line = baked_tubes(b);
-            let Some(s) = line.split("\"inside\": \"").nth(1) else {
-                assert!(gen >= 4 && line.contains("\"inside\": null"), "generation {gen}: {line}");
-                continue;
-            };
-            let v: Vec<f64> = s.trim_start_matches("at=").split([',', ' ', '=', '"']).filter_map(|x| x.parse().ok()).collect();
-            let up = glam::DVec3::new(v[0], v[1], v[2]).normalize();
-            let feet = b.centre + up * (b.top(up) - v[3] + 0.5);
-            let id = w.generated_block(w.block_at(feet));
-            assert!(!engine::blocks::BLOCKS.solid(id), "generation {gen}: the stand's feet are in block {id}: {line}");
-        }
-    }
 }

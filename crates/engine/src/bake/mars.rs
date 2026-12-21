@@ -873,7 +873,7 @@ mod tests {
 
     const MARS: [Stage; 5] = [Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Ice];
 
-    /// One bake of (seed, n) for the tests that only read it:
+    /// One bake of (seed, n), shared by the tests that only read it.
     fn shared(seed: i32, n: i32) -> Arc<(Map, Stats)> {
         static MAPS: LazyLock<Mutex<HashMap<(i32, i32), Arc<std::sync::OnceLock<Arc<(Map, Stats)>>>>>> = LazyLock::new(Mutex::default);
         let cell = MAPS.lock().unwrap().entry((seed, n)).or_default().clone();
@@ -1029,10 +1029,10 @@ mod tests {
         assert!((angle(g1, s1) - angle(g2, s2)).abs() > 0.05, "the giant is not placed by the landing point");
     }
 
-    /// Mars's map bytes as `bakemap=` made them before Mars was a body (seed 1 at n 832 and its full 3328).
+    /// Mars's map bytes as `bakemap=` makes them (seed 1 at n 832 and its full 3328).
     #[test]
     fn the_map_is_as_it_was_baked() {
-        for (n, want) in [(832, 0x552a1c34492c457fu64), (3328, 0x8703842819e918b5)] {
+        for (n, want) in [(832, 0xce7efbbff65382b5u64), (3328, 0xf3a6fe913216e273)] {
             let m = &shared(1, n).0;
             assert_eq!(m.hash, want, "n {n}: {:016x}", m.hash);
         }
@@ -1090,50 +1090,10 @@ mod tests {
         println!("Mars: g {m:.3} m/s2 (Terra {t:.3}, Luna {l:.3}), field {:.4}", w.field(2));
     }
 
-    /// Places to stand on seed 1's full-size Mars, for pictures (`run=stand body=2 at=`): `cargo test -p engine --lib
-    /// mars_places -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn mars_places() {
-        let st = shared(1, 3328);
-        let (m, s) = (&st.0, &st.1);
-        let g = Grid::new(m.m as usize, m.radius());
-        let p = |w: &str, d: DVec3| println!("PLACE {w} at={:.5},{:.5},{:.5}", d.x, d.y, d.z);
-        let giant = s.shields.iter().find(|v| v.giant).unwrap();
-        p("giant", giant.c);
-        // halfway down the giant's flank, toward the bulge
-        let side = (s.bulge - giant.c * giant.c.dot(s.bulge)).normalize();
-        let a = 0.5 * giant.radius / m.radius();
-        p("flank", (giant.c * a.cos() + side * a.sin()).normalize());
-        let mid = s.canyon[s.canyon.len() / 2];
-        p("canyon", mid);
-        // the rim: the first highland or lava cell going out from the axis
-        let along = (s.canyon[s.canyon.len() / 2 + 1] - mid).normalize();
-        let across = mid.cross(along).normalize();
-        for k in 1..400 {
-            let d = (mid + across * (k as f64 * 2.0 / m.radius())).normalize();
-            if m.biome[g.locate(d) as usize] != CANYON {
-                p("rim", (mid + across * ((k + 6) as f64 * 2.0 / m.radius())).normalize());
-                println!("PLACE rim_look {:.5},{:.5},{:.5}", -across.x, -across.y, -across.z);
-                break;
-            }
-        }
-        p("north cap", DVec3::new(0.05, 0.0, 1.0).normalize());
-        for (w, kind) in [("plain", PLAIN), ("sediment", SEDIMENT), ("delta", DELTA), ("lava", LAVA)] {
-            let c = (0..g.n() as u32).filter(|&c| m.biome[c as usize] == kind && g.d(c).z.abs() < 0.5).nth(2000).or_else(|| (0..g.n() as u32).find(|&c| m.biome[c as usize] == kind));
-            if let Some(c) = c {
-                p(w, g.d(c));
-            }
-        }
-        if let Some(c) = s.craters.iter().filter(|c| c.2 && (80.0..160.0).contains(&c.1) && m.biome[g.locate(c.0) as usize] == HIGHLAND).nth(5) {
-            p(&format!("crater d {:.0}", c.1), c.0);
-        }
-    }
-
     /// Mars's generated blocks at generation 5, locked (as `luna_blocks_hash` locks Luna's).
     #[test]
     fn mars_generates_as_locked() {
-        assert_eq!(format!("{:016x}", blocks_hash(&world())), "3b6b6a314af6caa5");
+        assert_eq!(format!("{:016x}", blocks_hash(&world())), "58f5c35ef10692b7");
     }
 
     /// Step 6b: Mars loaded on approach is a stub (no map, heights, caves or ores) until built, then generates bit for

@@ -161,7 +161,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0150 | The journal's data, state, message and save (journal step 2) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry known, no triggers, not saved or hashed), 0403 (groups, a place and an icon a row), 0405 (done entries ticked and saved) |
 | 0151 | The journal's book (journal step 3) | [player-and-feel.md](player-and-feel.md) - The journal | amended by 0302 (every entry listed, no questions or marks), 0403 (a map of nodes for the list) |
 | 0152 | The deep grid is layered: one grid to the liquid core, plain cubes inside it | [deep-world.md](deep-world.md) - The zones of a planet | in force |
-| 0153 | Studio maps: the file, tiling and looping, CPU evaluation | [studio-and-art.md](studio-and-art.md) - The Plants page and the maps' file | amended by draft |
+| 0153 | Studio maps: the file, tiling and looping, CPU evaluation | [studio-and-art.md](studio-and-art.md) - The Plants page and the maps' file | amended by 0536 |
 | 0154 | The mantle: a new world's grid goes down to R/√2 | [deep-world.md](deep-world.md) - The mantle (step 1) | amended by 0160 |
 | 0155 | The Studio looks like a modern creative tool | [studio-and-art.md](studio-and-art.md) - Pages and layout | in force |
 | 0156 | The metal sea: the liquid outer core under the mantle's floor | [deep-world.md](deep-world.md) - The metal sea (step 2) | in force |
@@ -542,3 +542,5 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0532 | The forest's shadow rays as two queries (land, then leaves): built, 0.14 ms in autumn and slower in summer and winter, not kept | [rendering-and-lighting.md](rendering-and-lighting.md) | in force |
 | 0533 | Waypoints: a menu listing all of them from the map and the pause menu, nearest first, with Hide/Show, opening each waypoint's page; New waypoint here | [player-and-feel.md](player-and-feel.md) - Waypoints: a list of all of them from the map and the pause menu | in force |
 | 0534 | The map leaves the world behind it out (its G-buffer, bounce, trace, clouds and water do not run while the globe page is open); map_world=1 keeps the old path as a reference | [rendering-and-lighting.md](rendering-and-lighting.md) - The map leaves the world behind it out | in force |
+| 0535 | The code of dropped worlds gone: save layouts before 22 refused unread, no branch for a generation before 27 but the bare test world's three switches | [bake-and-landforms.md](bake-and-landforms.md) - The code of the dropped generations and saves is gone too | in force |
+| 0536 | The Studio has no Maps or Structures page; map files are read and checked, edited by hand | [studio-and-art.md](studio-and-art.md) - The Studio has no Maps or Structures page | in force |

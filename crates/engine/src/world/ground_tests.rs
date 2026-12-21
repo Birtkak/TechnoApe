@@ -441,52 +441,6 @@ fn shallow_digs_near_the_spawn_stay_dry() {
     assert_eq!(wet, 0, "shallow holes on dry land fill");
 }
 
-/// How deep the table lies under dry land on the 8 km planet of seed 891131900: the share of land columns (no open
-/// water) whose table is within 1, 2, 3, 6 m of the ground, and how far those lie from open water.
-#[test]
-#[ignore]
-fn table_depths_on_land() {
-    let seed = 891131900;
-    let w = World::with_grid(12288, 32, seed, Some(crate::bake::get_at(seed, 12288, GENERATION)), None, 0.0, GENERATION);
-    let b = &w.bodies[0];
-    let (mut land, mut none, mut within) = (0usize, 0usize, [0usize; 4]);
-    let mut hist = std::collections::BTreeMap::new();
-    for f in 0..6u8 {
-        for i in (0..b.n).step_by(97) {
-            for j in (0..b.n).step_by(97) {
-                let zs = b.first_air(b.col_height(f, i, j));
-                if b.open_water(f, i, j) || b.water_at(f, i, j).is_some_and(|x| x.1 == crate::liquid::SEA && x.0 > zs as f64) {
-                    continue;
-                }
-                land += 1;
-                let Some(t) = b.table_at(f, i, j) else {
-                    none += 1;
-                    continue;
-                };
-                let d = zs as f64 - t;
-                for (k, m) in [1.0, 2.0, 3.0, 6.0].into_iter().enumerate() {
-                    within[k] += (d < m) as usize;
-                }
-                if d < 3.0 {
-                    let near = |r: i32| (0..16).any(|k| {
-                        let a = k as f64 * std::f64::consts::TAU / 16.0;
-                        b.open_water(f, i + (a.cos() * r as f64) as i32, j + (a.sin() * r as f64) as i32)
-                    });
-                    let bi = b.biome_at(f as usize, i as f64 + 0.5, j as f64 + 0.5, b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5));
-                    let r = [8, 16, 32, 64, 128].into_iter().find(|&r| near(r));
-                    *hist.entry((r, bi)).or_insert(0usize) += 1;
-                }
-            }
-        }
-    }
-    let pc = |x: usize| 100.0 * x as f64 / land as f64;
-    println!("{land} land columns: no table {:.1} %; table within 1 m {:.1} %, 2 m {:.1} %, 3 m {:.1} %, 6 m {:.1} %", pc(none), pc(within[0]), pc(within[1]), pc(within[2]), pc(within[3]));
-    let names: Vec<String> = crate::biomes::ROWS.biomes.iter().map(|b| b.name.clone()).collect();
-    for ((r, bi), k) in hist {
-        println!("  table within 3 m: open water within {r:?} columns, biome {:?}: {k}", bi.and_then(|b| names.get(b as usize)));
-    }
-}
-
 /// A hole 3 blocks deep in column `c` (ground's first air `zs`), then `secs` seconds of the server's water: what
 /// stands in it, units.
 fn dig3(w: &mut World, c: Col, zs: i32, secs: usize) -> i64 {

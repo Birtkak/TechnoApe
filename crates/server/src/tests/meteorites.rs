@@ -143,17 +143,38 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     assert!(s.gas.closes());
 }
 
-/// ADR 0343: a meteoroid is a body in flight: a pillar built where it was foreseen to strike, after it was sent, is
-/// what it strikes, not the ground under it.
-#[test]
-fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
+/// A creative player on land who has sent for a meteoroid by `chat`.
+fn meteor_sent(chat: &str) -> (Server, Vec<Link<ToServer, ToClient>>) {
     let (mut s, links) = server_with(1);
     let (pole, _) = on_land(&s);
     links[0].send(ToServer::hello("a".into()));
     links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     links[0].send(ToServer::Chat("/playmode creative".into()));
-    links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
+    links[0].send(ToServer::Chat(chat.into()));
     s.tick();
+    (s, links)
+}
+
+/// A planet big enough for a scar, one player on it: up at a spot on land, and the block of ground there.
+fn big_planet() -> (std::sync::mpsc::Sender<ServerLink>, Server, Link<ToServer, ToClient>, DVec3, Block) {
+    let (tx, rx) = channel();
+    let mut s = Server::new(2048, 32, 1, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::hello("a".into()));
+    s.tick();
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
+    (tx, s, c, up, hit)
+}
+
+/// ADR 0343: a meteoroid is a body in flight: a pillar built where it was foreseen to strike, after it was sent, is
+/// what it strikes, not the ground under it.
+#[test]
+fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
+    let (mut s, links) = meteor_sent("/meteor ahead 1 1000 90");
     let hit = s.meteors[0].0;
     let top = Block { pos: hit.pos + glam::IVec3::Z * 8, ..hit };
     for z in 1..=8 {
@@ -163,7 +184,7 @@ fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
         s.tick();
     }
     assert!(s.meteors.is_empty());
-    let events: Vec<Event> = drain(&links[0]).iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    let events = events(&drain(&links[0]));
     let Some(Event::Impact { at, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
     assert_eq!(*at, top, "struck the pillar's top, not {hit:?}");
 }
@@ -172,20 +193,14 @@ fn a_meteoroid_strikes_a_pillar_built_in_its_path() {
 /// near enough to make the crater foreseen (a big one's dug on its worker), told at the foreseen cell.
 #[test]
 fn a_meteoroid_striking_next_to_its_foreseen_cell_makes_the_crater_foreseen() {
-    let (mut s, links) = server_with(1);
-    let (pole, _) = on_land(&s);
-    links[0].send(ToServer::hello("a".into()));
-    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
-    links[0].send(ToServer::Chat("/playmode creative".into()));
-    links[0].send(ToServer::Chat("/meteor ahead 1 1000 90".into()));
-    s.tick();
+    let (mut s, links) = meteor_sent("/meteor ahead 1 1000 90");
     let (hit, due) = (s.meteors[0].0, s.meteors[0].2);
     s.world.set_block(hit, AIR);
     while !s.meteors.is_empty() {
         assert!(s.tick <= due + 1, "struck by the tick after its foreseen {due} (its cell gone, the next under)");
         s.tick();
     }
-    let events: Vec<Event> = drain(&links[0]).iter().filter_map(|m| if let ToClient::Events(v) = m { Some(v.clone()) } else { None }).flatten().collect();
+    let events = events(&drain(&links[0]));
     let Some(Event::Impact { at, .. }) = events.iter().find(|e| matches!(e, Event::Impact { .. })) else { panic!("no impact told") };
     assert_eq!(*at, hit);
 }
@@ -427,20 +442,11 @@ fn fast_ejecta_fly_by_gravity_and_meet_the_ground_as_their_own_matter() {
 /// nothing dug, its bowl's ground thrown, every client told, and the scar kept by a save.
 #[test]
 fn a_strike_past_the_blocks_limit_reshapes_the_land() {
-    let (tx, rx) = channel();
-    let mut s = Server::new(2048, 32, 1, rx);
-    let (c, sv) = local();
-    tx.send(sv).unwrap();
-    s.tick();
-    c.send(ToServer::hello("a".into()));
-    s.tick();
-    let (pole, _) = on_land(&s);
-    let up = phys::up(&s.world, pole);
-    let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
+    let (_tx, mut s, c, up, hit) = big_planet();
     let d = (s.world.block_centre(hit) - s.world.bodies[0].centre).normalize();
     let h0 = s.world.bodies[0].height(d);
     let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * 20_000.0, size: 40.0 };
-    let g = s.world.gravity(pole).length();
+    let g = s.world.gravity(s.world.block_centre(hit)).length();
     let full = engine::impact::crater_full(&m.strike(&s.world, hit).0, g, engine::impact::ground_strength(&s.world, hit));
     assert!(full > engine::impact::MAX_DIAMETER, "{full:.0} m");
     drain(&c);
@@ -498,16 +504,7 @@ fn the_sea_over_a_scar_loads_level() {
 /// stacks woke in the new rock, thrown out at up to 486 m/s, holding the tick half a second); stacks beyond stay.
 #[test]
 fn a_scar_buries_the_loose_stacks_near_it() {
-    let (tx, rx) = channel();
-    let mut s = Server::new(2048, 32, 1, rx);
-    let (c, sv) = local();
-    tx.send(sv).unwrap();
-    s.tick();
-    c.send(ToServer::hello("a".into()));
-    s.tick();
-    let (pole, _) = on_land(&s);
-    let up = phys::up(&s.world, pole);
-    let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
+    let (_tx, mut s, _c, up, hit) = big_planet();
     let mid = s.world.block_centre(hit);
     let dirt = Stack::new(BLOCKS.id("dirt"), 4);
     let near = s.let_go(mid + up * 3.0, DVec3::ZERO, vec![dirt; 5], (0, 0), 0);
@@ -577,16 +574,7 @@ fn scar_iron_cost() {
 /// ADR 0351: a slower scar's iron is left in its floor, laid over ticks (at most `LENS_MAX` of it).
 #[test]
 fn a_scars_iron_lies_in_its_floor() {
-    let (tx, rx) = channel();
-    let mut s = Server::new(2048, 32, 1, rx);
-    let (c, sv) = local();
-    tx.send(sv).unwrap();
-    s.tick();
-    c.send(ToServer::hello("a".into()));
-    s.tick();
-    let (pole, _) = on_land(&s);
-    let up = phys::up(&s.world, pole);
-    let (hit, _) = engine::edit::aim(&s.world, pole + up * 50.0, -up, 200.0).expect("ground");
+    let (_tx, mut s, _c, up, hit) = big_planet();
     let m = engine::impact::Meteoroid { p: s.world.block_centre(hit) + up * 5.0, v: -up * 2_500.0, size: 60.0 };
     let mut changed = Vec::new();
     s.meteor_contact(hit, hit, m, None, None, &mut changed);

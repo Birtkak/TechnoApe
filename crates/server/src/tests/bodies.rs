@@ -181,25 +181,31 @@ fn a_body_is_broken_and_built_on() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
-/// A survival break of a body's block takes the block's dig time (`edit::block_time`): the first `Body` starts it,
-/// one sent again before its time is refused, one after it breaks the block; loose dirt goes into the slots.
-#[test]
-fn a_survival_break_of_a_body_takes_its_dig_time() {
-    let (mut s, links) = server_with(1);
-    let l = &links[0];
-    let (pole, _) = on_land(&s);
+/// A body of 3 x 3 x 3 `m` at rest on land, the player 4 m from it: its id, the ground under it, up there.
+fn beside_a_body(s: &mut Server, l: &Link<ToServer, ToClient>, m: u16) -> (u32, DVec3, DVec3) {
+    let (pole, _) = on_land(s);
     let up = phys::up(&s.world, pole);
     let ground = phys::open_ground(&s.world, pole).expect("land");
     let at = ground + up * 1.5;
     let (turn, _) = engine::rigid::cell_turn(&s.world, s.world.block_at(at));
-    let dirt = BLOCKS.id("dirt");
-    let id = s.world.rigid.spawn(glam::IVec3::splat(3), vec![dirt; 27], at, turn, false);
+    let id = s.world.rigid.spawn(glam::IVec3::splat(3), vec![m; 27], at, turn, false);
     for _ in 0..100 {
         s.tick();
     }
     let t = phys::tangent(DVec3::X, up, DVec3::Z);
     l.send(ToServer::Move { pos: (ground + t * 4.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
     s.tick();
+    (id, ground, up)
+}
+
+/// A survival break of a body's block takes the block's dig time (`edit::block_time`): the first `Body` starts it,
+/// one sent again before its time is refused, one after it breaks the block; loose dirt goes into the slots.
+#[test]
+fn a_survival_break_of_a_body_takes_its_dig_time() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let dirt = BLOCKS.id("dirt");
+    let (id, ground, up) = beside_a_body(&mut s, l, dirt);
     let (_, _, hit, _) = s.world.rigid.aim(ground + up * 6.0, -up, 8.0).expect("the body");
     let need = engine::edit::block_time(BLOCKS.get(dirt).unwrap(), None) as f64;
     assert!(need > 0.3, "dirt takes a while by hand: {need} s");
@@ -222,19 +228,8 @@ fn a_survival_break_of_a_body_takes_its_dig_time() {
 fn coal_broken_out_of_a_body_gives_lumps() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    let (pole, _) = on_land(&s);
-    let up = phys::up(&s.world, pole);
-    let ground = phys::open_ground(&s.world, pole).expect("land");
-    let at = ground + up * 1.5;
-    let (turn, _) = engine::rigid::cell_turn(&s.world, s.world.block_at(at));
     let coal = BLOCKS.id("coal");
-    let id = s.world.rigid.spawn(glam::IVec3::splat(3), vec![coal; 27], at, turn, false);
-    for _ in 0..100 {
-        s.tick();
-    }
-    let t = phys::tangent(DVec3::X, up, DVec3::Z);
-    l.send(ToServer::Move { pos: (ground + t * 4.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
-    s.tick();
+    let (id, ground, up) = beside_a_body(&mut s, l, coal);
     let (_, _, hit, _) = s.world.rigid.aim(ground + up * 6.0, -up, 8.0).expect("the body");
     let body = |seq| ToServer::Body { seq, id, at: hit.to_array(), material: AIR };
     l.send(body(1));
@@ -254,19 +249,8 @@ fn coal_broken_out_of_a_body_gives_lumps() {
 fn a_tool_wears_breaking_a_body() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
-    let (pole, _) = on_land(&s);
-    let up = phys::up(&s.world, pole);
-    let ground = phys::open_ground(&s.world, pole).expect("land");
-    let at = ground + up * 1.5;
-    let (turn, _) = engine::rigid::cell_turn(&s.world, s.world.block_at(at));
     let dirt = BLOCKS.id("dirt");
-    let id = s.world.rigid.spawn(glam::IVec3::splat(3), vec![dirt; 27], at, turn, false);
-    for _ in 0..100 {
-        s.tick();
-    }
-    let t = phys::tangent(DVec3::X, up, DVec3::Z);
-    l.send(ToServer::Move { pos: (ground + t * 4.0).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
-    s.tick();
+    let (id, ground, up) = beside_a_body(&mut s, l, dirt);
     let shovel = ITEMS.named("flint shovel").unwrap();
     let hand = s.clients[0].hand as usize;
     *s.item_made.entry(shovel).or_default() += 1;

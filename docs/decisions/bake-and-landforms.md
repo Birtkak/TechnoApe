@@ -112,7 +112,7 @@ From his map of version 202 (the same generation 15) a shield is a dome: flat on
 level where it meets the plain and lying on the ground as it is there; a third wider (the giant a quarter) for
 the same height; its foot runs out in lobes of a few hundred metres and tongues of 90 m; flows 2.5 m high run
 down the flank. Summits, calderas, the giant's scarp and the tubes are where they were. A world before
-generation 15 keeps the cones (`mars::CONES`, version 201, `bodies::Planet::cones`, the existing pinned hashes).
+generation 15 kept the cones (map version 201; gone with 0535).
 Seen on the bake's height picture (`out/mars/shields-cmp.png`), not in the game: that side of Mars was in its
 night for a stand shot.
 Older maps are baked as before (`land::Params::before_hills`, pinned to the bit). With it, a fix: a game
@@ -317,10 +317,21 @@ and `land::Params::twelve_m` are gone (`before_hills` to `before_forces` stay as
 played": a save (`Save::from_bytes`, `Save::read`; the title's list shows it as an older world and says why on a
 click), a recording's replay (before anything is baked for it), a welcome to a bot or a client (the title's join too,
 before any map is fetched), and `gen=` / `mantle=0`. Test maps baked on dropped land carry their old label (`MAP_1536` 7,
-over the hand-set year; `MAP_BANDS` 14). A save layout older than 22 is
-still read, for its generation only (every one is before 27). Luna's and Mars's map versions are untouched. The world
-code's `gen >= X` branches for X < 27 stay (dead for a played world; tests still build such worlds on today's map).
+over the hand-set year; `MAP_BANDS` 14). Luna's and Mars's map versions are untouched. (What it left standing, the
+readers of save layouts before 22 and the world code's branches for generations before 27, went with 0535.)
 Replaces: the "Versions on disk" lines on maps 1 to 17 and their saves (moved to "No longer holds").
+
+### The code of the dropped generations and saves is gone too [0535, 2026-12-21]
+The developer's call ("cut both", for less code to read and to speed up). 0470 stopped loading a world before generation
+27 but kept its code. Now `save.rs` reads layouts 22 to 28 only: an older one is refused unread, "made by an older
+build: a save of version N is no longer played" (every one held a generation before 27, so no world that loaded is
+lost), and what the world code brought in with 4 to 26 holds in every world.
+Three switches stay, as some hundred tests stand on a bare world of generation 0: the plain grid (`CONFORMAL`), no mantle
+(`DEEP_BODIES`, the home's from 1) and hand-set gravity (`REAL`). `data/caves.toml`'s rows keep their `generations`: a
+row's place seeds its caves. A recording's old start events keep their places in the `Ev` list, empty.
+The map code keeps Mars's domes only, not the cones of her maps before version 202. Checked: the ground reports of
+generations 27 to 33 and two soaks give the same hashes before and after.
+Replaces: 0470's "A save layout older than 22 is still read" and "branches for X < 27 stay".
 
 ### Locked hashes and byte-identity
 
@@ -527,7 +538,7 @@ the land); a coarser air grid (another climate: 22 % of the land another biome, 
   - Known shortcuts: a sloped river quad steeper than 0.25 layer a column is drawn in steps; lake outlets can stay live;
     a lake crossed by a river is a flat channel; rapids, no waterfalls; the dam chain accounting (rain poured into a live
     patch returns as returned water to the reaches below).
-- **Live rain** (`weather::Weather::feeding`, `Weather::tick`) [0059]:
+- **Live rain** (`Weather::tick`; from generation 27 the water cycle's coarse land carries it, 0236) [0059]:
   - A river cell's own catchment (its drained area less what flows into it) is shared out of its air column's land (the
     column's area less its water), capped at all of the land, kept as 1/65536 parts per reach, built once at server start.
     What no river drains stays in the sea term.

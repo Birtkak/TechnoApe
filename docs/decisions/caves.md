@@ -253,9 +253,8 @@ fissures only on the border between two provinces, so a kilometre round a spawn 
 - Not done: coarse chunks show no mouth (as every cave), no life or loot of their own.
 
 ## Luna's ore and caves
-- Luna's ores: `rock-minerals-and-ore.md` (Luna's rock and ore). Her caves: from generation 4 `with_luna` keeps
-  `make`'s caves and drops the baked chains of ADR 0070; up to generation 3 the baked tubes are her caves as before.
-  [0166]
+- Luna's ores: `rock-minerals-and-ore.md` (Luna's rock and ore). Her caves: `make`'s, by her rock; the baked chains of
+  ADR 0070 are only a map's marks (`report=1`). [0166, 0535]
 - One row at the end of `data/caves.toml`, `lunar lava tube`: the round tube rule in mare basalt in the maria,
   `generations` 4 on, 6 to 10 m wide, 4.5 to 20 m deep, 300 to 1500 m, a start every 192 columns at 0.7, a skylight
   every 150 m (with the fallen roof's heap under it), `slope` 0.001 at least (the maria are flat flows). On the

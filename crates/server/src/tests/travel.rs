@@ -154,20 +154,7 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     assert!(welcome[2].1.is_some());
     let before = s.clients[0].phys.pos;
     // every pool thread waits on a gate while Mars loads: the ticks still end
-    let threads = rayon::current_num_threads();
-    let gate = std::sync::Arc::new(std::sync::RwLock::new(()));
-    let held = gate.write().unwrap();
-    let (started_tx, started) = channel();
-    for _ in 0..threads {
-        let (gate, started_tx) = (gate.clone(), started_tx.clone());
-        rayon::spawn(move || {
-            started_tx.send(()).unwrap();
-            drop(gate.read().unwrap());
-        });
-    }
-    for _ in 0..threads {
-        started.recv().unwrap();
-    }
+    let held = hold_pool();
     c.send(ToServer::Chat("/goto mars".into()));
     let (done_tx, done) = channel();
     let t = std::thread::spawn(move || {
@@ -268,20 +255,7 @@ fn a_mars_baked_on_arrival_does_not_hold_the_tick() {
     tx.send(sv).unwrap();
     c.send(ToServer::Input(Input::default()));
     s.tick();
-    let threads = rayon::current_num_threads();
-    let gate = std::sync::Arc::new(std::sync::RwLock::new(()));
-    let held = gate.write().unwrap();
-    let (started_tx, started) = channel();
-    for _ in 0..threads {
-        let (gate, started_tx) = (gate.clone(), started_tx.clone());
-        rayon::spawn(move || {
-            started_tx.send(()).unwrap();
-            drop(gate.read().unwrap());
-        });
-    }
-    for _ in 0..threads {
-        started.recv().unwrap();
-    }
+    let held = hold_pool();
     c.send(ToServer::Chat("/goto mars".into()));
     let (done_tx, done) = channel();
     let t = std::thread::spawn(move || {

@@ -1456,23 +1456,6 @@ mod tests {
         }
     }
 
-    /// Where the seed's herds stand near the baked 4 km planet's spawn: a place to film one (ADR 0083).
-    /// `cargo test --release -p engine herds_near_the_spawn -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn herds_near_the_spawn() {
-        let w = World::baked(6144, 1664, 1337);
-        let b = &w.bodies[0];
-        let mut h = herds();
-        let p = stand(&w, b.spawn).unwrap();
-        h.tick(&w, &[(p, DVec3::ZERO)], 0, 0.0);
-        for herd in h.sites.values().filter(|s| !s.animals.is_empty()) {
-            let a = &herd.animals[0];
-            let d = (a.p.pos - b.centre).normalize();
-            println!("{} x{} at={:.5},{:.5},{:.5} {:.0} m from the spawn", h.kinds[a.kind as usize].name, herd.animals.len(), d.x, d.y, d.z, (a.p.pos - p).length());
-        }
-    }
-
     /// A live volcano on the small planet, noon there.
     fn volcano() -> (World, crate::world::Crater) {
         let (seed, map) = crate::bake::volcano::tests::live_seed();
@@ -1507,7 +1490,7 @@ mod tests {
         assert_eq!(on_hot(&h), 0, "made on hot ground, of {}", h.all().count());
         // the first cool ground out from the middle, and a look from there back in
         let edge = (10..400).map(|k| k as f64 * 0.1).find(|&k| b.hot_ground(out(&w, &c, k)).is_none()).expect("the hot ground ends");
-        let feet = stand(&w, out(&w, &c, edge + 1.5 / c.v.crater as f64)).expect("cool ground to stand on");
+        let feet = stand(&w, out(&w, &c, edge)).expect("cool ground to stand on");
         let up = phys::up(&w, feet);
         let inward = phys::tangent(b.centre + c.top - feet, up, DVec3::X);
         assert!(!safe(&w, feet, inward, 3.0), "walking onto the hot ground is not safe");
