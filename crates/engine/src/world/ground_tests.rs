@@ -673,8 +673,12 @@ fn a_melts_step_drops_only_its_ring() {
     assert_eq!(kept(), n, "the far side's heights are kept");
     b.set_melt(m(far * 0.2));
     assert_eq!(b.melts(), vec![m(far * 0.3)], "a step told late");
+    // (a column far from it, so no tile holds it)
+    b.kept_col_height(((f + 1) % 6) as u8, b.n / 2, b.n / 2);
+    assert_eq!(b.tiles.heights.lock().unwrap().len(), 1);
     b.set_melt(m(far * 1.1));
     assert_eq!(kept(), 0, "the ring's heights are dropped");
+    assert!(b.tiles.heights.lock().unwrap().is_empty(), "a look-up's height is dropped");
 }
 
 /// A whole melt that cools takes only the older ones with it: a younger crater's floor stays molten in it. With the clock
