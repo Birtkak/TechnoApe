@@ -23,7 +23,7 @@ pub(crate) struct Upscale {
 /// `Upscale::grown`'s format: what a history gathers is less than a step of eight bits.
 pub(crate) const GROWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// Anti-aliasing, the sharpness and the upscale the targets were made for, `aa | sharpness % << 1 | rebuilt << 8`: frame.rs makes the targets
+/// Anti-aliasing, the sharpness and the upscale the targets were made for, `FXAA | sharpness % << 1 | rebuilt << 8 | TAA << 9`: frame.rs makes the targets
 /// again when the settings' word differs.
 pub(crate) static POST: AtomicU32 = AtomicU32::new(85 << 1);
 
@@ -33,23 +33,23 @@ pub(crate) fn percent(args: &crate::Args, s: &crate::settings::Settings) -> u32 
     args.get("render_scale", set).clamp(25, 100)
 }
 
-/// `POST`'s word from the settings; `aa=fxaa|off`, `sharpness=0..100` and `upscale=sharpened|rebuilt` on the command line win.
+/// `POST`'s word from the settings; `aa=fxaa|taa|off`, `sharpness=0..100` and `upscale=sharpened|rebuilt` on the command line win.
 pub(crate) fn post(args: &crate::Args, s: &crate::settings::Settings) -> u32 {
     use crate::settings::S;
-    let aa = args.0.get("aa").map_or(s.at(S::Aa) == 1, |v| v == "fxaa");
+    let aa = args.0.get("aa").map_or(s.at(S::Aa), |v| ["off", "fxaa", "taa"].iter().position(|n| n == v).unwrap_or(0));
     let rebuilt = args.0.get("upscale").map_or(s.at(S::Upscaling) == 1, |v| v == "rebuilt");
-    aa as u32 | (rebuilt as u32) << 8 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
+    (aa == 1) as u32 | ((aa == 2) as u32) << 9 | (rebuilt as u32) << 8 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
 }
 
-/// Whether the picture is rebuilt over frames: chosen, and drawn at less than the window's size.
-fn rebuilds(post: u32) -> bool {
-    post >> 8 & 1 == 1 && (sw(), sh()) != (w(), h())
+/// Whether the picture is rebuilt over frames: TAA at any size, or chosen and drawn at less than the window's.
+fn rebuilds(post: u32, scaled: bool) -> bool {
+    post >> 9 & 1 == 1 || post >> 8 & 1 == 1 && scaled
 }
 
 /// How far frame `n`'s view is moved, in shares of the screen (x right, y down): within half a scene pixel, each place of a
 /// Halton sequence in turn; nothing unless the picture is rebuilt.
 pub(crate) fn jitter(n: u64) -> [f32; 2] {
-    if !rebuilds(POST.load(Ordering::Relaxed)) {
+    if !rebuilds(POST.load(Ordering::Relaxed), (sw(), sh()) != (w(), h())) {
         return [0.0; 2];
     }
     // eight places a window pixel
@@ -71,10 +71,10 @@ fn halton(k: u64) -> [f32; 2] {
     })
 }
 
-/// Whether the targets must be made again for `(percent, POST)`: the sharpness only counts under a scale, where RCAS
-/// runs (a drag of the slider at 100 % would otherwise remake them every step).
+/// Whether the targets must be made again for `(percent, POST)`: the sharpness only counts under a scale or TAA, where
+/// RCAS runs (a drag of the slider at 100 % would otherwise remake them every step).
 pub(crate) fn differs(new: (u32, u32), old: (u32, u32)) -> bool {
-    let mask = |(pct, post): (u32, u32)| (pct, if pct >= 100 { post & 1 } else { post });
+    let mask = |(pct, post): (u32, u32)| (pct, if pct < 100 || rebuilds(post, false) { post } else { post & 1 });
     mask(new) != mask(old)
 }
 
@@ -89,7 +89,7 @@ enum Stage {
 
 /// The passes after the scene: none at 100 % without anti-aliasing (the scene then draws to the swap chain).
 fn chain(scaled: bool, aa: bool, rebuilt: bool) -> Vec<Stage> {
-    if scaled && rebuilt {
+    if rebuilt {
         // (its edges come out smooth by themselves)
         return vec![Stage::Rebuild, Stage::Rcas];
     }
@@ -107,7 +107,8 @@ impl Upscale {
     /// None when nothing follows the scene: it then draws straight to the swap chain as before.
     pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, cache: Option<&wgpu::PipelineCache>) -> Option<Upscale> {
         let post = POST.load(Ordering::Relaxed);
-        let stages = chain((sw(), sh()) != (w(), h()), post & 1 == 1, rebuilds(post));
+        let scaled = (sw(), sh()) != (w(), h());
+        let stages = chain(scaled, post & 1 == 1, rebuilds(post, scaled));
         if stages.is_empty() {
             return None;
         }
@@ -238,7 +239,9 @@ mod tests {
         assert_eq!(chain(true, false, false), vec![Easu, Rcas]);
         assert_eq!(chain(true, true, false), vec![Fxaa, Easu, Rcas]);
         assert_eq!(chain(true, true, true), vec![Rebuild, Rcas]);
-        assert_eq!(chain(false, true, true), vec![Fxaa], "nothing to rebuild at 100 %");
+        assert_eq!(chain(false, false, true), vec![Rebuild, Rcas], "TAA at 100 %");
+        assert!(!rebuilds(1 << 8, false) && rebuilds(1 << 8, true), "nothing to rebuild at 100 %");
+        assert!(rebuilds(1 << 9, false) && rebuilds(1 << 9, true) && !rebuilds(1 | 85 << 1, true));
     }
 
     /// Over its round the view's moves cover the scene's pixel evenly: their mean is its middle, and every quarter of it
@@ -266,6 +269,9 @@ mod tests {
         assert_eq!(post(&none, &s), 1 | 40 << 1);
         let a = crate::Args([("aa".to_string(), "off".to_string()), ("sharpness".to_string(), "100".to_string())].into_iter().collect());
         assert_eq!(post(&a, &s), 100 << 1);
+        s.set(S::Aa, 2.0);
+        assert_eq!(post(&none, &s), 40 << 1 | 1 << 9);
+        assert_eq!(post(&a, &s), 100 << 1, "the argument wins");
         s.set(S::Upscaling, 1.0);
         assert_eq!(post(&a, &s), 100 << 1 | 1 << 8);
         assert_eq!(post(&crate::Args(std::iter::once(("upscale".into(), "sharpened".into())).collect()), &s) >> 8, 0);
@@ -276,6 +282,7 @@ mod tests {
         assert!(!differs((100, 1 | 40 << 1), (100, 1 | 85 << 1)));
         assert!(differs((100, 40 << 1), (100, 1 | 40 << 1)));
         assert!(differs((77, 40 << 1), (77, 85 << 1)));
+        assert!(differs((100, 40 << 1 | 1 << 9), (100, 85 << 1 | 1 << 9)), "TAA is sharpened at 100 % too");
         assert!(differs((77, 85 << 1), (100, 85 << 1)));
     }
 

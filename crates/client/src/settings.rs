@@ -69,7 +69,7 @@ settings! {
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
     // the picture's edges (ADR 0277): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
-    Aa "anti_aliasing" "Anti-aliasing" Kind::Choice(&["off", "FXAA"]), 0.0;
+    Aa "anti_aliasing" "Anti-aliasing" Kind::Choice(&["off", "FXAA", "TAA"]), 0.0;
     Sharpness "sharpness" "Sharpness" Kind::Slider { lo: 0.0, hi: 100.0, step: 5.0, max: 100.0, unit: Unit::Pct }, 85.0;
     RayTracing "ray_tracing" "Ray tracing" Kind::Choice(OFF_ON), 1.0;
     // light through the air (ADR 0275): a march along each half-resolution pixel's ray, lit by the sun's traced
@@ -396,8 +396,8 @@ pub fn help(row: Row) -> &'static str {
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
         S::Upscaling => "How the smaller picture fills the window when Render scale is under 100%. Rebuilt gathers detail over several frames, so 50% looks close to full; fast things may leave a faint trail. Sharpened uses each frame alone.",
-        S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture.",
-        S::Sharpness => "How much the picture is sharpened after it is scaled up. It acts only when Render scale is under 100%.",
+        S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so thin and far things stop flickering too; fast things may leave a faint trail. Under a Render scale it is the rebuilt upscaling.",
+        S::Sharpness => "How much the picture is sharpened after it is scaled up or gathered over frames. It acts only when Render scale is under 100% or Anti-aliasing is TAA.",
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
         S::Fog => "Mist lying on the ground and a thin haze, lit by the sun so its shafts show. Thickest around dawn and dusk.",
         S::Detail => "How far the world is shown in full detail before it gives way to simpler land. Further looks better but asks more of everything.",
