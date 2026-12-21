@@ -23,7 +23,7 @@ pub(crate) struct Upscale {
 /// `Upscale::grown`'s format: what a history gathers is less than a step of eight bits.
 pub(crate) const GROWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// Anti-aliasing, the sharpness and the upscale the targets were made for, `FXAA | sharpness % << 1 | rebuilt << 8 | TAA << 9 | FSR 3 << 10`: frame.rs makes the targets
+/// Anti-aliasing, the sharpness and the upscale the targets were made for, `FXAA | sharpness % << 1 | rebuilt << 8 | TAA << 9 | FSR 3 << 10 | DLSS << 11`: frame.rs makes the targets
 /// again when the settings' word differs.
 pub(crate) static POST: AtomicU32 = AtomicU32::new(85 << 1);
 
@@ -78,23 +78,41 @@ impl Dynamic {
 /// The card lacks what FSR 3 needs (gpu.rs): its setting is then the rebuilt upscale.
 pub(crate) static NO_FSR3: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-/// `POST`'s word from the settings; `aa=fxaa|taa|off`, `sharpness=0..100` and `upscale=fsr1|rebuilt|fsr3` on the command line win.
+/// DLSS cannot run (dlss.rs): a build without it, another card, or it failed. Its setting is then FSR 3.
+pub(crate) static NO_DLSS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(!cfg!(feature = "dlss"));
+
+/// What the Upscaling setting `up` comes to on this card.
+fn can(up: usize, no_dlss: bool, no_fsr3: bool) -> usize {
+    match up {
+        3 if !no_dlss => 3,
+        2 | 3 if !no_fsr3 => 2,
+        2 | 3 => 1,
+        _ => up,
+    }
+}
+
+/// `POST`'s word from the settings; `aa=fxaa|taa|off`, `sharpness=0..100` and `upscale=fsr1|rebuilt|fsr3|dlss` on the command line win.
 pub(crate) fn post(args: &crate::Args, s: &crate::settings::Settings) -> u32 {
     use crate::settings::S;
     let aa = args.0.get("aa").map_or(s.at(S::Aa), |v| ["off", "fxaa", "taa"].iter().position(|n| n == v).unwrap_or(0));
-    let up = args.0.get("upscale").map_or(s.at(S::Upscaling), |v| ["fsr1", "rebuilt", "fsr3"].iter().position(|n| n == v).unwrap_or(0));
-    let up = if up == 2 && NO_FSR3.load(Ordering::Relaxed) { 1 } else { up };
-    (aa == 1) as u32 | ((aa == 2) as u32) << 9 | ((up == 1) as u32) << 8 | ((up == 2) as u32) << 10 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
+    let up = args.0.get("upscale").map_or(s.at(S::Upscaling), |v| ["fsr1", "rebuilt", "fsr3", "dlss"].iter().position(|n| n == v).unwrap_or(0));
+    let up = can(up, NO_DLSS.load(Ordering::Relaxed), NO_FSR3.load(Ordering::Relaxed));
+    (aa == 1) as u32 | ((aa == 2) as u32) << 9 | ((up == 1) as u32) << 8 | ((up == 2) as u32) << 10 | ((up == 3) as u32) << 11 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
 }
 
 /// Whether the picture is rebuilt over frames: TAA at any size, or chosen and drawn at less than the window's.
 fn rebuilds(post: u32, scaled: bool) -> bool {
-    post >> 9 & 1 == 1 || post >> 8 & 0b101 != 0 && scaled
+    post >> 9 & 1 == 1 || post >> 8 & 0b1101 != 0 && scaled
 }
 
 /// Whether FSR 3 rebuilds it (fsr.rs), not rebuild.wgsl.
 pub(crate) fn fsr3() -> bool {
     POST.load(Ordering::Relaxed) >> 10 & 1 == 1
+}
+
+/// Whether DLSS does (dlss.rs); the word may be older than what the card said.
+pub(crate) fn dlss() -> bool {
+    POST.load(Ordering::Relaxed) >> 11 & 1 == 1 && !NO_DLSS.load(Ordering::Relaxed)
 }
 
 /// How far frame `n`'s view is moved, in shares of the screen (x right, y down): within half a scene pixel, each place of a
@@ -204,7 +222,9 @@ impl Upscale {
             })
         };
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
-        let consts = [("out_w", w() as f64), ("out_h", h() as f64), ("sharp", (post >> 1 & 127) as f64 / 100.0)];
+        // (DLSS's picture is near full size's edges by itself: all of the sharpen hatched the sky)
+        let sharp = (post >> 1 & 127) as f64 / if dlss() { 200.0 } else { 100.0 };
+        let consts = [("out_w", w() as f64), ("out_h", h() as f64), ("sharp", sharp)];
         let pipe = |stage: Stage, last: bool| {
             let fs = match stage {
                 Stage::Fxaa => "fs_fxaa",
@@ -230,7 +250,7 @@ impl Upscale {
                 cache,
             })
         };
-        let grown = (stages[0] == Stage::Rebuild).then(|| [0, 1].map(|_| tex("grown", GROWN, (w(), h()), if fsr3() { rt | T::STORAGE_BINDING } else { rt })));
+        let grown = (stages[0] == Stage::Rebuild).then(|| [0, 1].map(|_| tex("grown", GROWN, (w(), h()), if fsr3() || dlss() { rt | T::STORAGE_BINDING } else { rt })));
         let from = grown.as_ref().map(|g| g.each_ref().map(bind));
         let mut passes = Vec::new();
         let mut src = bind(&scene);
@@ -293,6 +313,7 @@ mod tests {
         assert_eq!(chain(false, false, true), vec![Rebuild, Rcas], "TAA at 100 %");
         assert!(!rebuilds(1 << 8, false) && rebuilds(1 << 8, true), "nothing to rebuild at 100 %");
         assert!(!rebuilds(1 << 10, false) && rebuilds(1 << 10, true) && rebuilds(1 << 10 | 1 << 9, false), "FSR 3 as the rebuilt one");
+        assert!(!rebuilds(1 << 11, false) && rebuilds(1 << 11, true) && rebuilds(1 << 11 | 1 << 9, false), "and DLSS");
         assert!(rebuilds(1 << 9, false) && rebuilds(1 << 9, true) && !rebuilds(1 | 85 << 1, true));
     }
 
@@ -328,6 +349,14 @@ mod tests {
         s.set(S::Upscaling, 1.0);
         assert_eq!(post(&a, &s), 100 << 1 | 1 << 8);
         assert_eq!(post(&crate::Args(std::iter::once(("upscale".into(), "fsr1".into())).collect()), &s) >> 8, 0);
+    }
+
+    #[test]
+    fn a_card_without_dlss_gets_the_next_best() {
+        assert_eq!([0, 1, 2, 3].map(|u| can(u, false, false)), [0, 1, 2, 3]);
+        assert_eq!([0, 1, 2, 3].map(|u| can(u, true, false)), [0, 1, 2, 2]);
+        assert_eq!([0, 1, 2, 3].map(|u| can(u, true, true)), [0, 1, 1, 1]);
+        assert_eq!([0, 1, 2, 3].map(|u| can(u, false, true)), [0, 1, 1, 3]);
     }
 
     #[test]

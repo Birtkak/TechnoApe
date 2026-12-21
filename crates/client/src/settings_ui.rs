@@ -482,7 +482,8 @@ mod tests {
                 _ => "1920x1080 (native)".into(),
             };
             let h = help_lines(r, &s, &now, cols);
-            assert!(h.len() <= lines, "{r:?}: {} lines, {lines} fit", h.len());
+            // (DLSS is one more line where it runs)
+            assert!(h.len() + (r == Row::Set(S::Upscaling)) as usize <= lines, "{r:?}: {} lines, {lines} fit", h.len());
             assert!(h.iter().all(|(l, _)| l.chars().count() <= cols), "{r:?}: a line wider than {cols}");
             assert!(h.iter().any(|x| x.1 == 1 && !x.0.is_empty()), "{r:?}: no words on what it does");
             if let Row::Set(x) = r {

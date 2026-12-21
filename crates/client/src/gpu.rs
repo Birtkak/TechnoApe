@@ -1295,6 +1295,7 @@ pub(crate) struct Gpu {
     pub(crate) pipes: Option<wgpu::PipelineCache>,
     /// FSR 3's pipelines, made when it is first chosen and kept over a change of size.
     pub(crate) fsr: crate::fsr::Kept,
+    pub(crate) dlss: crate::dlss::Kept,
     /// The device for what a change of the render size makes again.
     pub(crate) maker: crate::maker::Maker,
     /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
@@ -1956,7 +1957,7 @@ impl Gpu {
         let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
         idesc.backends = wgpu::Backends::VULKAN;
         idesc.flags = wgpu::InstanceFlags::empty();
-        let instance = wgpu::Instance::new(idesc);
+        let instance = crate::dlss::instance(idesc);
         let surface = instance.create_surface(window.clone()).unwrap();
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
@@ -1996,7 +1997,7 @@ impl Gpu {
         limits.max_storage_buffers_per_shader_stage = al.max_storage_buffers_per_shader_stage;
         // the wind seas' layer blocks (ADR 0359): more than wgpu's 256 layers where the GPU has them
         limits.max_texture_array_layers = al.max_texture_array_layers;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        let desc = wgpu::DeviceDescriptor {
             label: None,
             required_features: feats,
             required_limits: limits,
@@ -2005,8 +2006,8 @@ impl Gpu {
             experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
             memory_hints: wgpu::MemoryHints::Performance,
             trace: wgpu::Trace::Off,
-        }))
-        .expect("device");
+        };
+        let (device, queue) = crate::dlss::device(&adapter, &desc).unwrap_or_else(|| pollster::block_on(adapter.request_device(&desc)).expect("device"));
         // wgpu's own words on an error or a lost device, on stderr (else only the surface's failures show)
         device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| eprintln!("[technoape] wgpu error: {e}")));
         device.set_device_lost_callback(|why, msg| {
@@ -2554,12 +2555,14 @@ impl Gpu {
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         let up = crate::upscale::Upscale::new(&maker, format, pc);
         let fsr = Default::default();
-        gi.set_rebuild(&maker, &queue, &depth, up.as_ref(), &fsr, pc);
+        let dlss = crate::dlss::Kept::new(&adapter);
+        gi.set_rebuild(&maker, &queue, &depth, up.as_ref(), &fsr, &dlss, pc);
         if let Some(p) = &pipes {
             p.save();
         }
         let gpu = Gpu {
             fsr,
+            dlss,
             maker,
             pipes: pipes.map(|p| p.cache),
             waves_tex,

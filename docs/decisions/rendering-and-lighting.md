@@ -366,7 +366,7 @@ commercial release, NVIDIA GPUs only. The game had no motion vectors or jitter t
 also what a temporal upscale needs, so the recommendation was: build them for our own temporal upscale first, then DLSS behind a setting on
 NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamline (NVIDIA's other path) hooks the
 Vulkan loader and is not a fit with `dlss_wgpu` there.
-Open: DLSS (the developer's call above).
+Since built: "DLSS" under "Anti-aliasing and sharpness".
 
 ## The picture rebuilt over frames under a render scale [0537, 2026-12-21]
 Graphics' **Upscaling** (sharpened, rebuilt; default sharpened, 0272's EASU; the developer, 2026-12-21: yes to half scale,
@@ -412,8 +412,23 @@ The developer's call: the graphics options players expect, with DLSS wanted and 
   shades what is shut in, so there is no screen-space pass.
 Alternatives rejected: rows for bloom, motion blur, grain, vignette, chromatic aberration or depth of field: the game
 draws none. HDR, frame generation, XeSS: not asked for.
-Open: DLSS. Motion and jitter now exist; what is missing is the developer's yes to NVIDIA's SDK, its licence and the DLL
-(above, 0272), and the Vulkan SDK and clang to build.
+
+### DLSS [draft, 2026-12-21]
+The developer's call: NVIDIA's licence accepted, its SDK, the Vulkan SDK and clang installed, its DLL shipped.
+- **Upscaling** gains DLSS (`dlss.rs`, the crate `dlss_wgpu` 6.0.1 with NVIDIA's SDK 310.9.1), fed as FSR 3 is. A cargo
+  feature, off by default, so tests, the gate, the server and any machine without the SDKs build as before (`dlss_off.rs`);
+  `tools/dlss.sh` turns it on for the developer's and the friends' builds where the SDKs are.
+- Listed only on an RTX card with the DLL beside the exe. Elsewhere, and when it fails in play, its setting is FSR 3.
+- One context, NVIDIA's Quality mode, serves every render scale: its model (K) costs 1.7 ms less on an RTX 3070 than the one
+  NVIDIA picks for Performance (M), and a step of Dynamic resolution then makes no context.
+- It takes half the Sharpness setting: with all of it the sky came out hatched.
+- NVIDIA's library starts when DLSS is first chosen; it then looks online for newer models by itself (`dlss_wgpu` asks it to).
+**The licence** (NVIDIA RTX SDKs, 2024-03-14): the DLL may go out inside the game only, never by itself, nor in this
+repository; its licence and notices go with it (`dlss_beside`). Before a commercial release NVIDIA must be told
+(developer.nvidia.com/sw-notification). DLSS and NVIDIA's marks must be named on the splash screen and in the credits, and
+NVIDIA approves each use of its marks, asked two weeks ahead. NVIDIA GPUs only.
+Alternatives rejected: a build that always needs the SDKs; ray reconstruction and its 48 MB DLL (not asked for).
+Open: the splash screen's and the credits' marks (the game has neither page yet).
 
 ## Ray tracing off [0273, 2026-11-28]
 Graphics' **Ray tracing** (on, off; default on; the developer's call, 2026-11-28: off means no rays at all, not shadow

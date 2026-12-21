@@ -54,6 +54,8 @@ mod tips;
 mod textedit;
 mod update;
 mod fsr;
+#[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
+mod dlss;
 mod upscale;
 mod view;
 mod water;

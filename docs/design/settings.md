@@ -43,7 +43,7 @@ Keys, Sound, Interface, Game, Accessibility, World, Server, then Debug when it i
 | Low latency | off / on | off | one frame waits for the screen, not two |
 | Render scale | 50 Performance / 59 Balanced / 67 Quality / 77 / 85 / 100 % Native | Native | the 3D picture drawn smaller and scaled up; the interface stays sharp. The first lever for a weaker GPU; its row is on Graphics |
 | Dynamic resolution | off / on | off | steps the scale down while the graphics card misses the frame cap, and up again, never over Render scale |
-| Upscaling | FSR 1 / rebuilt / FSR 3 | FSR 1 | how the smaller picture fills the window: each frame alone, or gathered over frames by our own pass or AMD's. DLSS waits on the developer (NVIDIA's SDK and licence) |
+| Upscaling | FSR 1 / rebuilt / FSR 3 / DLSS | FSR 1 | how the smaller picture fills the window: each frame alone, or gathered over frames by our own pass, AMD's or NVIDIA's. DLSS is listed on RTX cards only, in a build that has it |
 | Anti-aliasing | off / FXAA / TAA | off | TAA is the pass that rebuilds the picture, at full size |
 | Field of view | 60 to 110 | 70 | exists; the zoom key divides it. 70 stays the default: benchmarks and the reference views are drawn at the defaults |
 | Brightness | a gamma curve, with a test picture: a cave mouth at dusk | middle | the ray-traced night is dark on purpose; this is the screen's correction, not a cheat |

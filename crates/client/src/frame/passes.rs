@@ -416,7 +416,7 @@ impl App {
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &gpu.depth,
-                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit || crate::upscale::fsr3() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit || crate::upscale::fsr3() || crate::upscale::dlss() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
                 stencil_ops: None,
             }),
             timestamp_writes: None,

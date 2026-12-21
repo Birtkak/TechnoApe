@@ -67,7 +67,7 @@ settings! {
     // the scale stepped down by itself while the graphics card misses the frame cap (upscale.rs `Dynamic`)
     DynamicRes "dynamic_resolution" "Dynamic resolution" Kind::Choice(OFF_ON), 0.0;
     // under 100 %: scaled up from this frame alone, or gathered over frames (upscale.rs)
-    Upscaling "upscaling" "Upscaling" Kind::Choice(&["FSR 1", "rebuilt", "FSR 3"]), 0.0;
+    Upscaling "upscaling" "Upscaling" Kind::Choice(&["FSR 1", "rebuilt", "FSR 3", "DLSS"]), 0.0;
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
     // the picture's edges (ADR 0277): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
@@ -342,10 +342,16 @@ pub fn page_rows(page: usize) -> Vec<Row> {
     }
 }
 
+/// The options of a choice this PC has: DLSS only where it runs.
+fn has(s: S, c: &'static [&'static str]) -> &'static [&'static str] {
+    let less = s == S::Upscaling && crate::upscale::NO_DLSS.load(std::sync::atomic::Ordering::Relaxed);
+    &c[..c.len() - less as usize]
+}
+
 /// Setting `s`'s value `v` as words or a number (a slider's with its unit).
 pub fn shown(s: S, v: f64) -> String {
     match DEFS[s as usize].kind {
-        Kind::Choice(c) => c[(v.max(0.0) as usize).min(c.len() - 1)].to_string(),
+        Kind::Choice(c) => has(s, c)[(v.max(0.0) as usize).min(has(s, c).len() - 1)].to_string(),
         Kind::Slider { unit, .. } => match unit {
             Unit::Deg => format!("{v:.0}"),
             Unit::Times => format!("{v:.2}x"),
@@ -365,7 +371,7 @@ pub fn shown(s: S, v: f64) -> String {
 /// slider or a row whose values the PC decides (the monitor, the sound device).
 pub fn options(s: S) -> Vec<String> {
     match DEFS[s as usize].kind {
-        Kind::Choice(c) => c.iter().map(|n| n.to_string()).collect(),
+        Kind::Choice(c) => has(s, c).iter().map(|n| n.to_string()).collect(),
         Kind::Steps { list, .. } => list.iter().map(|v| shown(s, *v)).collect(),
         Kind::Slider { .. } => Vec::new(),
     }
@@ -398,7 +404,7 @@ pub fn help(row: Row) -> &'static str {
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
         S::DynamicRes => "Lowers the render scale by itself while the graphics card cannot hold the frame cap, and raises it again when there is room, never above the Render scale you set. Each step may show for a moment. Needs a frame cap.",
-        S::Upscaling => "How a picture drawn under 100% fills the window. FSR 1 uses each frame alone and costs the least. Rebuilt gathers detail over several frames, but fast things may leave a faint trail. FSR 3 is AMD's way of doing that, on any graphics card.",
+        S::Upscaling => "How a picture drawn under 100% fills the window. FSR 1 uses each frame alone and costs the least. The others gather detail over frames, but fast things may trail. FSR 3 is AMD's, DLSS NVIDIA's (RTX cards).",
         S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so far things stop flickering too; fast ones may leave a faint trail.",
         S::Sharpness => "How much the picture is sharpened after it is scaled up or gathered over frames. It acts only when Render scale is under 100% or Anti-aliasing is TAA.",
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
@@ -548,7 +554,8 @@ impl Settings {
     pub fn cycle(&mut self, s: S, back: bool) {
         let n = match DEFS[s as usize].kind {
             Kind::Choice(c) => {
-                let (i, n) = (self.at(s), c.len());
+                let n = has(s, c).len();
+                let i = self.at(s).min(n - 1);
                 let next = if back { i + n - 1 } else { i + 1 };
                 (next % n) as f64
             }
@@ -1072,12 +1079,13 @@ mod tests {
     /// shows its options, the current one marked, and its default.
     #[test]
     fn every_setting_has_help_its_options_and_its_default() {
+        crate::upscale::NO_DLSS.store(true, std::sync::atomic::Ordering::Relaxed);
         for (i, d) in DEFS.iter().enumerate() {
             let s: S = ALL_S[i];
             assert!(help(Row::Set(s)).len() > 20, "{} has no help", d.key);
             assert!(!help(Row::Set(s)).contains("ADR"), "{}", d.key);
             if let Kind::Choice(c) = d.kind {
-                assert_eq!(options(s).len(), c.len(), "{}", d.key);
+                assert_eq!(options(s).len(), c.len() - (s == S::Upscaling) as usize, "{}", d.key);
             }
         }
         for r in [Row::Resolution, Row::Preset, Row::AutoPreset, Row::Search, Row::KeyDefaults, Row::Key(Act::Jump)] {
@@ -1086,6 +1094,11 @@ mod tests {
         let s = Settings::default();
         assert_eq!((s.value_text(S::Display), shown(S::Fov, DEFS[S::Fov as usize].default), shown(S::UiScale, 0.0)), ("windowed fullscreen".into(), "70".into(), "Auto".into()));
         assert_eq!(options(S::Detail), ["3", "4", "5", "6", "8"]);
+        // DLSS, chosen on another PC, where it does not run: shown and stepped as FSR 3, and kept in the file
+        let mut s = Settings::parse("upscaling=DLSS\n");
+        assert_eq!((s.value_text(S::Upscaling), s.at(S::Upscaling)), ("FSR 3".into(), 3));
+        s.cycle(S::Upscaling, false);
+        assert_eq!(s.at(S::Upscaling), 0);
         assert!(cost(S::RayTracing).is_some() && cost(S::Fov).is_none());
     }
 }
