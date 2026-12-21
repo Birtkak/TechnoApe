@@ -26,6 +26,7 @@ Throwaway spikes: each folder's README states its question and the measured answ
 - [`tides`](tides/README.md): Tides spike: a sea level that moves with Luna (built, then removed: no tides)
 - [`water-cycle`](water-cycle/README.md): Water cycle spike (ADR 0236 stage 3, first part)
 - [`water-phases`](water-phases/README.md): Water-phases spike: ice, water and vapour as one ledger, moved by heat
+- [`water-tiles`](water-tiles/README.md): Water on flat tiles: 1.3 times as fast, not worth moving to
 - [`wire-rings`](wire-rings/README.md): wire-rings: what do rings in a wire network cost to solve?
 - [`wire-tree`](wire-tree/README.md): wire-tree: what does one wire network cost to solve?
 - [`world-bake`](world-bake/README.md): World bake spike: the land of Terra (worldgen W1)
