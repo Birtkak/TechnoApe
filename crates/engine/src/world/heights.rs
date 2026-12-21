@@ -769,7 +769,7 @@ impl Body {
         self.held_height(face, i, j).unwrap_or_else(|| self.made_height(face, i, j))
     }
     /// `col_height`, kept until the land is reshaped: a player's step asks the same few columns some 20 times, and
-    /// where no tile holds them (a server) each was about 1 us.
+    /// where no tile holds them each was about 1 us.
     pub(super) fn kept_col_height(&self, face: u8, i: i32, j: i32) -> f64 {
         if let Some(h) = self.held_height(face, i, j) {
             return h;

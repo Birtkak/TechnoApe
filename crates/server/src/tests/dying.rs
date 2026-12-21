@@ -1,0 +1,407 @@
+use super::*;
+
+/// ADR 0231: a death by `/hurt` is a `Died` event, as every other death is: its body falls where it stood.
+#[test]
+fn a_death_by_command_is_an_event() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode survival".into()));
+    l.send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    let id = s.clients[0].player.id;
+    assert!(s.clients[0].vitals.dead.is_some());
+    assert!(events(&drain(l)).contains(&Event::Died { by: id }), "the death is told");
+}
+
+/// Death's cost (needs.md, ADR 0047): what a survival ape carried lies where it died, nothing lost or made, even in the
+/// air or a buried block; its client is told the pile's cell as its death mark, gone when the pile is emptied.
+#[test]
+fn a_death_leaves_exactly_what_was_carried_in_a_marked_pile_wherever_it_died() {
+    let (mut s, links) = server_with(2);
+    let (l, other) = (&links[0], &links[1]);
+    l.send(ToServer::hello("ape".into()));
+    other.send(ToServer::hello("other".into()));
+    l.send(ToServer::Input(Input::default()));
+    other.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    let b = &s.world.bodies[0];
+    let (sea, centre) = (b.layer_r(b.sea.unwrap()), b.centre);
+    let dirs = || (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) });
+    let d = dirs().find(|d| b.height(*d) < sea - 4.0).expect("a sea");
+    // (dry land away from the spawn, where the respawned ape would pick its pile up at once)
+    let land = dirs().find(|d| b.height(*d) > sea + 6.0 && (*d - DVec3::Y).length() > 0.2).expect("land");
+    let ground = centre + land * (b.height(land) + 0.1);
+    let up = phys::up(&s.world, ground);
+    let places = [("ground", ground), ("sea bed", centre + d * (b.height(d) + 0.1)), ("air", ground + up * 200.0), ("buried", ground)];
+    let hold = |s: &mut Server, at: DVec3| {
+        (s.clients[0].phys.pos, s.clients[0].phys.vel) = (at, DVec3::ZERO);
+        s.tick();
+    };
+    let mut cell = None;
+    for (name, at) in places {
+        l.send(ToServer::Chat("/give oak_log 5".into()));
+        hold(&mut s, at);
+        if name == "buried" {
+            let stone = BLOCKS.id("stone");
+            for h in [0.5, 1.5] {
+                let c = s.world.block_at(at + up * h);
+                s.world.set_block(c, stone);
+            }
+        }
+        let carried = counted(s.clients[0].slots.iter());
+        assert!(!carried.is_empty(), "{name}: it carries something");
+        let before = counted(lying(&s).iter());
+        let old: Vec<u32> = loose_at(&s).iter().map(|l| l.0).collect();
+        l.send(ToServer::Chat("/hurt 40".into()));
+        hold(&mut s, at);
+        assert!(s.clients[0].vitals.dead.is_some(), "{name}: dead");
+        drain(l);
+        l.send(ToServer::Respawn);
+        s.tick();
+        let now = counted(lying(&s).iter());
+        let added: std::collections::BTreeMap<u16, u32> = now.iter().map(|(k, n)| (*k, n - before.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
+        assert_eq!(added, carried, "{name}: the piles hold exactly what it carried");
+        assert!(s.clients[0].slots.iter().all(Option::is_none), "{name}: it wakes with empty hands");
+        assert!(s.item_ledger().is_empty(), "{name}: {:?}", s.item_ledger());
+        let (death, _) = marks_of(&drain(l)).expect("its marks are told");
+        let c = death.expect("a death mark");
+        // its loose stacks (ADR 0341): the mark is on one of their cells
+        let new: Vec<u32> = loose_at(&s).iter().map(|l| l.0).filter(|id| !old.contains(id)).collect();
+        assert!(s.cells_of(&new).contains(&c), "{name}: the mark is on its stacks");
+        // (let go inside the stone, they are pushed out of it within a second or two)
+        if name == "buried" {
+            wait(&mut s, 2.0);
+        }
+        assert!(s.cells_of(&new).iter().all(|c| !BLOCKS.solid(s.world.block(*c))), "{name}: the pile lies in an open cell");
+        if name == "sea bed" {
+            // its logs float: given time they rise to the sea's surface over where it died
+            wait(&mut s, 20.0);
+            for id in &new {
+                let p = s.world.rigid.get(*id).expect("lying").pos - centre;
+                assert!(p.normalize().distance(d) * sea < 3.0 && (p.length() - sea).abs() < 2.0, "{name}: on the surface over it, {} m from the centre", p.length());
+            }
+        } else {
+            assert!(s.cells_of(&new).iter().all(|c| s.world.block_centre(*c).distance(at) < 3.0) || name == "air", "{name}: where it died");
+        }
+        cell = Some(new);
+    }
+    // another player empties the last pile: the mark goes
+    let new = cell.unwrap();
+    for _ in 0..3 * TICK_HZ as usize {
+        let Some(at) = new.iter().find_map(|id| s.world.rigid.get(*id)).map(|b| b.pos) else { break };
+        // (picked up where it lies: the buried ones lie in the pocket the ape died in, which a player's head does not fit)
+        (s.clients[1].phys.pos, s.clients[1].phys.vel) = (at, DVec3::ZERO);
+        s.pick_up();
+        s.tick();
+    }
+    assert!(new.iter().all(|id| s.world.rigid.get(*id).is_none()), "taken");
+    wait(&mut s, 1.0);
+    assert_eq!(marks_of(&drain(l)).map(|m| m.0), Some(None), "the death mark goes with its pile");
+}
+
+/// The sleeping place (needs.md): the use button on a bed of leaves beside a fire claims it, a respawn wakes the
+/// ape on it while it stands, and at the spawn once it is gone.
+#[test]
+fn a_respawn_wakes_at_the_claimed_sleeping_place_while_it_stands_else_at_the_spawn() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    let spawn = s.spawn();
+    let feet = s.world.block_at(spawn + phys::up(&s.world, spawn) * 0.5);
+    let at = |d: glam::IVec3| Block { pos: feet.pos + d, ..feet };
+    let (bed, torch) = (at(glam::IVec3::new(3, 0, 0)), at(glam::IVec3::new(4, 0, 0)));
+    for z in 1..4 {
+        s.world.set_block(at(glam::IVec3::new(3, 0, z)), AIR);
+    }
+    s.world.set_block(bed, BLOCKS.id("oak leaves"));
+    s.world.set_block(torch, BLOCKS.id("torch"));
+    let joined = drain(l);
+    assert!(marks_of(&joined).is_none(), "no empty marks on join");
+    let said = |got: &[ToClient], what: &str| got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with(what)));
+    // the review: through a wall it is no claim
+    let wall: Vec<Block> = (-1..=1).flat_map(|j| (0..4).map(move |z| glam::IVec3::new(2, j, z))).map(at).collect();
+    let stone = BLOCKS.id("stone");
+    for &c in &wall {
+        s.world.set_block(c, stone);
+    }
+    l.send(ToServer::Use(bed));
+    s.tick();
+    let got = drain(l);
+    assert!(said(&got, "no sleeping place") && marks_of(&got).is_none() && s.clients[0].marks.home.is_none(), "not through a wall");
+    for &c in &wall {
+        s.world.set_block(c, AIR);
+    }
+    let claim = |s: &mut Server| {
+        l.send(ToServer::Use(bed));
+        s.tick();
+        let got = drain(l);
+        assert!(said(&got, "you will wake here"), "claimed");
+        assert_eq!(marks_of(&got).map(|m| m.1), Some(Some(bed)));
+    };
+    claim(&mut s);
+    let die = |s: &mut Server| {
+        l.send(ToServer::Chat("/hurt 40".into()));
+        s.tick();
+        l.send(ToServer::Respawn);
+        s.tick();
+        s.clients[0].phys.pos
+    };
+    let woke = die(&mut s);
+    assert!(woke.distance(vitals::wake_at(&s.world, bed)) < 0.01, "on the bed: {woke:?}");
+    // the review: a block placed on the bed after the claim leaves no room: the spawn, and Home is forgotten
+    let top = at(glam::IVec3::new(3, 0, 1));
+    s.world.set_block(top, stone);
+    drain(l);
+    let woke = die(&mut s);
+    assert!(woke.distance(s.spawn()) < 0.01, "at the spawn: {woke:?}");
+    assert_eq!(marks_of(&drain(l)).map(|m| m.1), Some(None));
+    // room again, claimed again; the fire gone, it is no sleeping place
+    s.world.set_block(top, AIR);
+    claim(&mut s);
+    s.world.set_block(torch, AIR);
+    let woke = die(&mut s);
+    assert!(woke.distance(s.spawn()) < 0.01, "at the spawn: {woke:?}");
+    assert_eq!(marks_of(&drain(l)).map(|m| m.1), Some(None));
+}
+
+/// The review: the death mark follows its pile. Dug under, the pile falls and the mark is on its new cell; once
+/// it is taken, another's item dropped in the old cell does not bring the mark back.
+#[test]
+fn the_death_mark_follows_its_pile_down_and_goes_when_it_is_taken() {
+    let (mut s, links) = server_with(2);
+    let (l, other) = (&links[0], &links[1]);
+    l.send(ToServer::hello("ape".into()));
+    other.send(ToServer::hello("other".into()));
+    l.send(ToServer::Input(Input::default()));
+    other.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    let b = &s.world.bodies[0];
+    let (sea, centre) = (b.layer_r(b.sea.unwrap()), b.centre);
+    let dirs = || (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) });
+    let land = dirs().find(|d| b.height(*d) > sea + 6.0 && (*d - DVec3::Y).length() > 0.2).expect("land");
+    let ground = centre + land * (b.height(land) + 0.1);
+    // (it carries five logs only: one pile; the other stands far off, at the spawn)
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give oak_log 5".into()));
+    s.tick();
+    let carried = counted(s.clients[0].slots.iter());
+    let log = *carried.keys().next().unwrap();
+    l.send(ToServer::Chat("/hurt 40".into()));
+    (s.clients[0].phys.pos, s.clients[0].phys.vel) = (ground, DVec3::ZERO);
+    s.tick();
+    l.send(ToServer::Respawn);
+    s.tick();
+    // its loose stacks settled where it died (ADR 0341): the mark on their cells
+    wait(&mut s, 2.0);
+    let ids: Vec<u32> = loose_at(&s).iter().map(|l| l.0).collect();
+    assert_eq!(counted(lying(&s).iter()), carried);
+    let cells = s.cells_of(&ids);
+    let pile = cells[0];
+    assert_eq!(s.clients[0].marks.death, cells);
+    // dug under (and the bodies woken, as the tick does for a dug cell): two cells down
+    for k in 1..=2 {
+        for c in &cells {
+            for (dx, dy) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y))) {
+                let under = Block { pos: c.pos + glam::IVec3::new(dx, dy, -k), ..*c };
+                s.world.set_block(under, AIR);
+                let mut r = std::mem::take(&mut s.world.rigid);
+                r.wake_near(&s.world, under);
+                s.world.rigid = r;
+            }
+        }
+    }
+    drain(l);
+    wait(&mut s, 3.0);
+    let fell = s.cells_of(&ids);
+    assert!(fell.iter().all(|c| c.pos.z == pile.pos.z - 2), "the stacks fell two cells: {fell:?} from {pile:?}");
+    assert_eq!(marks_of(&drain(l)).map(|m| m.0), Some(Some(fell[0])), "the mark went with it");
+    let fell = fell[0];
+    // taken by the other, then the other drops a thing in the old and the new cell: no stale mark
+    for _ in 0..3 * TICK_HZ as usize {
+        let Some(at) = ids.iter().find_map(|id| s.world.rigid.get(*id)).map(|b| b.pos) else { break };
+        (s.clients[1].phys.pos, s.clients[1].phys.vel) = (at, DVec3::ZERO);
+        s.tick();
+    }
+    wait(&mut s, 1.0);
+    assert!(lying(&s).is_empty() && s.clients[0].marks.death.is_empty(), "taken: the mark goes");
+    s.clients[1].phys.pos = s.spawn();
+    s.lay(fell, vec![Stack::new(log, 1)], (0, 0));
+    s.lay(pile, vec![Stack::new(log, 1)], (0, 0));
+    *s.item_made.entry(log).or_default() += 2;
+    wait(&mut s, 1.0);
+    assert!(s.clients[0].marks.death.is_empty(), "another's pile in its cell does not keep the mark");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// The review: what is in a workbench's grid when the ape dies goes into its pile, and an ape that leaves
+/// while dead keeps its things until it comes back and respawns: nothing lost, nothing doubled.
+#[test]
+fn a_death_with_the_grid_full_and_a_leave_while_dead_lose_and_double_nothing() {
+    let (tx, rx) = channel();
+    let mut s = Server::new(256, 32, 1, rx);
+    let join = |s: &mut Server| {
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c.send(ToServer::hello("ape".into()));
+        c.send(ToServer::Input(Input::default()));
+        s.tick();
+        c
+    };
+    let l = join(&mut s);
+    l.send(ToServer::Chat("/playmode survival".into()));
+    s.tick();
+    empty_hands(&mut s, 0);
+    l.send(ToServer::Chat("/give oak_log 4".into()));
+    s.tick();
+    // the logs into a grid cell (as a workbench's window holds them)
+    let k = s.clients[0].slots.iter().position(Option::is_some).unwrap();
+    s.clients[0].slots[items::CRAFT_AT + 2] = s.clients[0].slots[k].take();
+    let all = counted(s.clients[0].slots.iter());
+    assert_eq!(all.values().sum::<u32>(), 4);
+    // (it dies on land away from the spawn, where the respawned ape would pick its pile up at once)
+    let b = &s.world.bodies[0];
+    let sea = b.layer_r(b.sea.unwrap());
+    let land = (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) }).find(|d| b.height(*d) > sea + 6.0 && (*d - DVec3::Y).length() > 0.2).expect("land");
+    let ground = b.centre + land * (b.height(land) + 0.1);
+    l.send(ToServer::Chat("/hurt 40".into()));
+    (s.clients[0].phys.pos, s.clients[0].phys.vel) = (ground, DVec3::ZERO);
+    s.tick();
+    assert!(s.clients[0].vitals.dead.is_some() && s.item_ledger().is_empty());
+    // gone while dead: kept with its name, still dead, ledger exact
+    drop(l);
+    s.tick();
+    s.tick();
+    assert!(s.clients.is_empty() && s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    let l = join(&mut s);
+    assert!(s.clients[0].vitals.dead.is_some(), "back, still dead");
+    // (what it got on joining again, before its name, was laid at its feet: it is in `before`)
+    let before = counted(lying(&s).iter());
+    l.send(ToServer::Respawn);
+    s.tick();
+    let after = counted(lying(&s).iter());
+    let laid: std::collections::BTreeMap<u16, u32> = after.iter().map(|(k, n)| (*k, n - before.get(k).copied().unwrap_or(0))).filter(|(_, n)| *n > 0).collect();
+    assert_eq!(laid, all, "the pile holds all of it, the grid's too");
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
+/// Creative loses nothing (needs.md): held under the sea it does not drown, so it never leaves a pile.
+#[test]
+fn creative_never_dies_so_never_leaves_a_pile() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::hello("ape".into()));
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    l.send(ToServer::Chat("/playmode creative".into()));
+    l.send(ToServer::Chat("/hurt 40".into()));
+    s.tick();
+    let b = &s.world.bodies[0];
+    let (sea, centre) = (b.layer_r(b.sea.unwrap()), b.centre);
+    let dirs = || (0..20000).map(|k| { let z = 1.0 - (k as f64 + 0.5) / 10000.0; let a = k as f64 * 2.399963; let r = (1.0 - z * z).sqrt(); DVec3::new(r * a.cos(), r * a.sin(), z) });
+    let d = dirs().find(|d| b.height(*d) < sea - 4.0).expect("a sea");
+    let deep = centre + d * (b.height(d) + 0.1);
+    let slots = s.clients[0].slots.clone();
+    for _ in 0..(60.0 * TICK_HZ) as u32 {
+        (s.clients[0].phys.pos, s.clients[0].phys.vel) = (deep, DVec3::ZERO);
+        s.tick();
+    }
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].slots == slots && lying(&s).is_empty());
+}
+
+/// `ToClient::Marks` keeps its tag on the wire: 24 (21 when it was appended after `Fires`; three variants were
+/// since put before it, 2026-11-28: a new variant goes last, or this test moves with it on purpose).
+#[test]
+fn the_marks_message_keeps_its_tag() {
+    let at = Block { body: 0, face: 2, pos: glam::IVec3::new(1, 2, 3) };
+    assert_eq!(postcard::to_allocvec(&ToClient::Marks { death: Some(at), home: None }).unwrap(), vec![24, 1, 0, 2, 2, 4, 6, 0]);
+}
+
+/// A bed (the developer, 2026-11-28): lying on it, `/sleep <hours>` moves the clock on that many hours once more than
+/// half the players say yes, as a time warp over `SLEEP_S` (so the world goes on through the night); one player alone
+/// sleeps at once; off a bed, or a second yes, does nothing.
+#[test]
+fn a_bed_sleeps_the_hours_more_than_half_the_players_vote_for() {
+    let (mut s, links) = server_with(3);
+    s.admin_all = false;
+    let (pole, under) = on_land(&s);
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let bed = Block { pos: under.pos + glam::IVec3::new(2, 0, 1), ..under };
+    for (di, dj, dl) in (-1..=1).flat_map(|i| (-1..=1).flat_map(move |j| (1..=3).map(move |l| (i, j, l)))) {
+        s.world.set_block(Block { pos: bed.pos + glam::IVec3::new(di, dj, dl), ..bed }, AIR);
+    }
+    s.world.set_block(bed, BLOCKS.id("bed"));
+    let said = |l: &Link<ToServer, ToClient>, what: &str| drain(l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains(what)));
+    links[1].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    assert!(said(&links[1], "lie on a bed"), "off a bed");
+    links[0].send(ToServer::Use(bed));
+    s.tick();
+    assert!(s.clients[0].seat.is_some() && s.clients[0].marks.home == Some(bed), "lying on it, and it wakes there");
+    let t0 = s.world.time;
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    assert!(said(&links[2], "/sleep yes"), "the others are asked");
+    assert!(s.world.time - t0 < 1.0, "one yes of three is not more than half");
+    links[0].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(s.world.time - t0 < 1.0, "a second yes from the same player counts once");
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    // (a sleep is a time warp, not a jump of the clock: the crops, the snow and the air go on through it)
+    let hours = 8.0 / 24.0 * sky::DAY;
+    assert!(s.warp > 1 && s.world.time - t0 < hours, "two of three: the hours pass warped ({}x), not at once", s.warp);
+    wait(&mut s, commands::SLEEP_S as f32 + 1.0);
+    let slept = s.world.time - t0;
+    // (landed on the hour, then the wait's last real second or so at 1x)
+    assert!((0.0..2.0).contains(&(slept - hours)) && s.warp == 1, "eight hours on, the warp back: {slept} s, {}x", s.warp);
+    assert!(said(&links[2], "slept 8 hours"));
+    links[2].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(said(&links[2], "no sleep to vote on"), "the vote is over");
+    // (the review) a /timewarp in a sleep ends it, the warp asked stays; a /time set ends it, the warp before back
+    s.admin_all = true;
+    for (say, warp) in [("/timewarp 3", 3), ("/time set 10", 3)] {
+        links[0].send(ToServer::Chat("/sleep 8".into()));
+        s.tick();
+        links[1].send(ToServer::Chat("/sleep yes".into()));
+        s.tick();
+        assert!(s.warp > 3, "sleeping");
+        links[0].send(ToServer::Chat(say.into()));
+        s.tick();
+        wait(&mut s, commands::SLEEP_S as f32 + 1.0);
+        assert_eq!(s.warp, warp, "{say} woke the sleep");
+    }
+    (s.warp, s.admin_all) = (1, false);
+    // (bugs/2026-11-30_18-47-46) waking, off the bed before the hours are up, ends the warp at once
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(s.warp > 1, "sleeping");
+    let t2 = s.world.time;
+    s.clients[0].seat = None;
+    s.tick();
+    assert!(s.warp == 1 && s.sleeping.is_none() && s.world.time - t2 < hours / 2.0, "woke: {}x", s.warp);
+    links[0].send(ToServer::Use(bed));
+    s.tick();
+    // (a sleep asked, then the asker off the bed: a yes after it sleeps nothing)
+    links[0].send(ToServer::Chat("/sleep 8".into()));
+    s.tick();
+    s.clients[0].seat = None;
+    let t1 = s.world.time;
+    links[1].send(ToServer::Chat("/sleep yes".into()));
+    s.tick();
+    assert!(said(&links[1], "no sleep to vote on") && s.world.time - t1 < 1.0, "the asker left the bed");
+}
