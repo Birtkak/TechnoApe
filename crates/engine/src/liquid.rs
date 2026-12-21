@@ -77,6 +77,9 @@ const SETTLE_DH: i64 = U / 32;
 /// under this (3 cm) leaves through the edge.
 const SEA_DH: i64 = U / 32;
 const SETTLE_MAX: usize = 200_000;
+/// Columns of water laid at the sea's level looked at each step to be forgotten (`Liquids::matched`), or 1 in 128 waiting.
+/// All in the step it was laid, a sea of 32,000 columns took 240 ms of one tick.
+const FORGET_STEP: usize = 256;
 /// The gaps a pool laid again may spread to past those it lies in and a quarter more (`fill`).
 const REACH: usize = 600;
 /// A link between floors more than this many blocks apart, the lower's water under the higher floor, is a fall's
@@ -897,6 +900,9 @@ pub struct Liquids {
     awake: Vec<u32>,
     /// Nodes asleep since the last `forget_matching`: a body asleep before it matched generation is tried once more.
     slept: Vec<u32>,
+    /// Columns laid asleep at the open water's level and those around them, sorted, for `forget` a share a step. Not
+    /// saved: `restore` forgets what matches generation.
+    matched: Vec<Col>,
     /// Columns `budget` put to sleep out of every player's reach or past its cap, by tile: woken, nearest first,
     /// when a player comes within reach and the cap has room (ADR 0468). Not saved: a load lays all water asleep.
     parked: std::collections::BTreeMap<Col, std::collections::BTreeSet<Col>>,
@@ -1950,7 +1956,7 @@ impl Liquids {
             self.book(acct, d);
             level.push(*c);
         }
-        self.forget(g, level);
+        self.forget(g, level, usize::MAX);
     }
 
     /// Takes back what a frozen sea's columns spilt onto their ice (saves of 26 and older, `generated_wet`): water on
@@ -3476,6 +3482,10 @@ impl Liquids {
             self.settle(g);
             self.forget_matching(g);
         }
+        if !self.matched.is_empty() {
+            let (most, todo) = (FORGET_STEP.max(self.matched.len() / 128), std::mem::take(&mut self.matched));
+            self.matched = self.forget(g, todo, most);
+        }
 
         if self.steps.is_multiple_of(60) && !g.cycle() {
             self.run_reaches(g);
@@ -3952,7 +3962,7 @@ impl Liquids {
         self.settle_with(g, vec![false; self.nodes.len()]);
     }
     fn settle_with(&mut self, g: &impl Ground, mut seen: impl Marks) {
-        let mut forget: Vec<Col> = Vec::new();
+        let laid = self.matched.len();
         let starts = self.awake.clone();
         for a in starts {
             if seen.has(a) {
@@ -3968,13 +3978,16 @@ impl Liquids {
                 // columns back to what generation gives, wet or the dry shore around them, are not stored
                 for &a in &body {
                     let c = self.nodes[a as usize].col;
-                    forget.push(c);
-                    forget.extend(g.neighbours(c).into_iter().flatten());
+                    self.matched.push(c);
+                    self.matched.extend(g.neighbours(c).into_iter().flatten());
                 }
             }
         }
         self.awake.retain(|a| self.nodes[*a as usize].quiet != u16::MAX || !seen.has(*a));
-        self.forget(g, forget);
+        if self.matched.len() > laid {
+            self.matched.sort_unstable();
+            self.matched.dedup();
+        }
     }
 
     /// The body node `a` is in (nodes joined by links wet on both sides, one fluid), sorted, if calm (flow under VSLOW,
@@ -4301,7 +4314,7 @@ impl Liquids {
                 gone.extend(g.neighbours(c).into_iter().flatten());
             }
         }
-        self.forget(g, gone);
+        self.forget(g, gone, usize::MAX);
         for a in keep {
             let n = &mut self.nodes[a as usize];
             n.quiet = u16::MAX;
@@ -4371,7 +4384,7 @@ impl Liquids {
                 gone.extend(g.neighbours(c).into_iter().flatten());
             }
         }
-        self.forget(g, gone);
+        self.forget(g, gone, usize::MAX);
         for a in keep {
             let n = &mut self.nodes[a as usize];
             n.quiet = u16::MAX;
@@ -4388,19 +4401,23 @@ impl Liquids {
 
     /// Columns back to what generation gives (within the dead band) are not stored: the difference goes to
     /// each one's account. A dry one forgotten offers its neighbours too, so a patch's whole dry shore goes.
-    fn forget(&mut self, g: &impl Ground, mut todo: Vec<Col>) {
+    /// At most `most` stored columns are looked at: returns those left.
+    fn forget(&mut self, g: &impl Ground, mut todo: Vec<Col>, mut most: usize) -> Vec<Col> {
         let mut tried: FxMap<Col, ()> = FxMap::default();
         // (the awake ones taken off the list at the end: the list walked for each was 7 s of a tick as a strike's flood
         // was given back, 2026-12-08)
         let mut up: FxMap<u32, ()> = FxMap::default();
-        while let Some(c) = todo.pop() {
+        while most > 0 {
+            let Some(c) = todo.pop() else { break };
             if tried.insert(c, ()).is_some() {
                 continue;
             }
             let Some(ids) = self.cols.get(&c) else { continue };
             let [a] = ids[..] else { continue };
+            most -= 1;
             let n = &self.nodes[a as usize];
-            let (lo, hi) = g.generated(c);
+            // (in a step what is kept of the ground answers)
+            let (lo, hi) = if self.gen_at.step != 0 { gen_of(&mut self.gen_at, g, c) } else { g.generated(c) };
             let want = if lo < hi && n.floor as i64 * U == lo { hi - lo } else { 0 };
             // (a column generation fills with another fluid is never given back: it would come back full)
             if n.ceil != OPEN || n.kind != crate::fluids::WATER || self.heat.contains_key(&a) || (n.water - want).abs() >= if n.drag > 0 { RIVER_DEAD } else { DEAD } || (want == 0 && lo < hi) || g.gaps(c) != [(n.floor, OPEN)] || !g.generated_other(c).is_empty() {
@@ -4423,6 +4440,7 @@ impl Liquids {
         if !up.is_empty() {
             self.awake.retain(|a| !up.contains_key(a));
         }
+        todo
     }
 
     /// Gives every node of `body` the water putting all at one level, and sleeps them: that level, or `sea` (units)
@@ -5459,6 +5477,38 @@ mod tests {
         }
     }
 
+    /// A calm sea bigger than a step's share (`FORGET_STEP`) is forgotten over several steps, no more than that in one,
+    /// and all of it; its water is counted.
+    #[test]
+    fn a_big_sea_laid_flat_is_forgotten_a_share_a_step() {
+        let mut g = Box3::new(80, 80, 8);
+        g.fill(0..80, 0..80, 0..2, true);
+        g.sea = Some((6 * U, vec![2; 80 * 80]));
+        let mut w = Liquids::default();
+        for x in 10..70 {
+            for y in 10..70 {
+                w.materialize(&g, col(x, y));
+            }
+        }
+        assert!(w.stored() >= 3600);
+        assert!(w.pour(&g, col(40, 40), 5, U / 8));
+        // (all awake: calm, and laid as one body)
+        let all: Vec<u32> = w.cols.values().flatten().copied().collect();
+        all.into_iter().for_each(|a| w.wake(a));
+        let (mut most, mut steps) = (0, 0);
+        while w.stored() > 0 && steps < 60 * 60 {
+            let had = w.stored();
+            w.step(&g);
+            if w.stored() < had {
+                most = most.max(had - w.stored());
+            }
+            steps += 1;
+        }
+        assert_eq!(w.stored(), 0, "{} waiting", w.matched.len());
+        assert!((2..=FORGET_STEP).contains(&most), "{most} columns forgotten in one step");
+        assert_eq!(w.sea_extra, U / 8, "the water poured in went to the sea");
+    }
+
     /// The same across a waterfall (a reach boundary with a drop of 3 blocks): the lip passes the reach's flow at
     /// its generated depth, so a patch spanning the fall matches generation and goes too.
     #[test]
@@ -6273,7 +6323,7 @@ mod tests {
         for _ in 0..3000 {
             w.step(&g);
         }
-        w.forget(&g, vec![col(13, 12)]);
+        w.forget(&g, vec![col(13, 12)], usize::MAX);
         assert!(w.column(col(13, 12)).is_none(), "the sea over the higher bed is not stored");
         // (a wave's way: a pour would store the neighbours again)
         let over = w.cols[&col(12, 12)][1];
