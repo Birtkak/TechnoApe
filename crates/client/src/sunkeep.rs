@@ -62,7 +62,7 @@ mod tests {
     const SIZE: [u32; 2] = [64, 36];
 
     fn step(s: &mut SunKeep, cam: DVec3, sun: DVec3) -> Kept {
-        s.next(EVERY, Mat4::perspective_infinite_reverse_rh(1.0, 1.0, 0.1), cam, 0, sun, SIZE, &[])
+        s.next(EVERY, glam::camera::rh::proj::directx::perspective_infinite_reverse(1.0, 1.0, 0.1), cam, 0, sun, SIZE, &[])
     }
 
     /// Kept only from the frame just before: after a jump, a lost picture, a new size or a skipped night all is traced.
@@ -97,7 +97,7 @@ mod tests {
     #[test]
     fn a_point_is_found_where_it_was_on_the_last_screen() {
         let mut s = SunKeep::default();
-        let vp = Mat4::perspective_infinite_reverse_rh(1.0, 1.0, 0.1);
+        let vp = glam::camera::rh::proj::directx::perspective_infinite_reverse(1.0, 1.0, 0.1);
         step(&mut s, DVec3::ZERO, DVec3::X);
         let k = step(&mut s, DVec3::X, DVec3::X);
         let world = glam::Vec3::new(1.0, 0.5, -5.0);
