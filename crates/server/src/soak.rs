@@ -251,7 +251,7 @@ fn check(s: &Server, stuck: &mut std::collections::BTreeMap<u32, u64>, t: u64) -
     // no animal is left inside the ground or off to infinity (ADR 0083); rubble and sand that fell on one bury it
     // as they bury a player (ADR 0079, 0093)
     let fell = |b| s.world.edit(b).map_or(!BLOCKS.solid(s.world.block(b)), |m| !BLOCKS.solid(m) || BLOCKS.get(m).is_some_and(|d| d.falls));
-    let inside = |a: &engine::herds::Animal| engine::phys::inside(&s.world, &a.p) && !engine::phys::cells(&s.world, a.p.pos).all(fell);
+    let inside = |a: &engine::herds::Animal| a.p.pos.is_finite() && engine::phys::inside(&s.world, &a.p) && !engine::phys::cells(&s.world, a.p.pos).all(fell);
     let now: std::collections::BTreeMap<u32, u64> = s.herds.all().filter(|a| inside(a)).map(|a| (a.id, stuck.get(&a.id).copied().unwrap_or(t))).collect();
     *stuck = now;
     if let Some(a) = s.herds.all().find(|a| !a.p.pos.is_finite() || stuck.get(&a.id).is_some_and(|&from| t - from > STUCK_TICKS)) {
