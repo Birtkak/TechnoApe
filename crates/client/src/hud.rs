@@ -1236,64 +1236,64 @@ pub const GAS_LEGEND: [(usize, &str); 7] = [
 ];
 
 /// The gas overlay's legend at the left edge, halfway down a `h` high screen: a swatch of each kind's colour, its
-/// name and how much of it is in the player's cell (`here`, from `gas_here`), under a title.
-pub fn gas_legend(p: &mut Paint, h: f32, here: &[String; 7]) {
-    let (row, w) = (22.0, 376.0);
-    let (x, y) = (12.0, h * 0.5 - (GAS_LEGEND.len() as f32 + 1.0) * row / 2.0);
-    glass(p, x, y, w, (GAS_LEGEND.len() as f32 + 1.0) * row + 12.0);
+/// name and how much of it is in one cell (`read`, from `gas_here`) under that cell's `title`, then its pressure.
+pub fn gas_legend(p: &mut Paint, h: f32, title: &str, read: &[String; 8]) {
+    let (row, w, rows) = (22.0, 376.0, GAS_LEGEND.len() as f32 + 2.0);
+    let (x, y) = (12.0, h * 0.5 - rows * row / 2.0);
+    glass(p, x, y, w, rows * row + 12.0);
     p.text(x + 10.0, y + 8.0, "Gas overlay (F7)", [0.85, 0.9, 0.95, 1.0]);
-    for (k, &(kind, name)) in GAS_LEGEND.iter().enumerate() {
+    p.text(x + 270.0, y + 8.0, title, [0.6, 0.65, 0.7, 1.0]);
+    for (k, value) in read.iter().enumerate() {
         let ry = y + 8.0 + (k as f32 + 1.0) * row;
-        let c = gas_rgb(kind).map(|v| v as f32 / 255.0);
-        p.rect(x + 10.0, ry - 1.0, 16.0, 16.0, [c[0], c[1], c[2], 1.0], 0);
+        let name = GAS_LEGEND.get(k).map_or("Pressure", |&(kind, name)| {
+            let c = gas_rgb(kind).map(|v| v as f32 / 255.0);
+            p.rect(x + 10.0, ry - 1.0, 16.0, 16.0, [c[0], c[1], c[2], 1.0], 0);
+            name
+        });
         p.text(x + 34.0, ry, name, [0.85, 0.9, 0.95, 1.0]);
-        p.text(x + 270.0, ry, &here[k], [1.0, 1.0, 1.0, 1.0]);
+        p.text(x + 270.0, ry, value, [1.0, 1.0, 1.0, 1.0]);
     }
-    p.text(x + 270.0, y + 8.0, "here", [0.6, 0.65, 0.7, 1.0]);
 }
 
-/// What the gas overlay's legend reads out for cell `at` (the player's head's), a line for each `GAS_LEGEND` row: each
-/// gas's share by mole (%, or ppm under half a percent), smoke in mg/m3, and on the vacuum row how full the cell is
-/// against its air at rest when it is off it by 1 % or more. The air at rest's mix where the server sent nothing for
-/// the cell; "-" for a gas not there; every row "-" but vacuum's "all" on a body with no air.
-pub fn gas_here(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)], at: engine::world::Block) -> [String; 7] {
+/// What the gas overlay's legend reads out for cell `at`, a line for each `GAS_LEGEND` row: each gas's share by mole
+/// (%, or ppm under half a percent), smoke in mg/m3, "all" on the vacuum row where there is no gas; last its pressure.
+/// What the server sent for the cell, else the air at rest there, as the server has an ape breathe it.
+/// shortcut: a cell off only in heat or pressure is not sent (`gas::seen`) and reads as at rest; send it when a sealed
+/// room's pressure matters on the overlay.
+pub fn gas_here(world: &World, cells: &[engine::gas::Sent], at: engine::world::Block) -> [String; 8] {
     use engine::gas::{NS, SMOKE, SPECIES};
-    let mut out: [String; 7] = std::array::from_fn(|_| "-".to_string());
-    let air = world.gases.get(at.body as usize).copied().flatten().or_else(|| world.rows.get(at.body as usize).and_then(|r| r.gases));
-    let Some(g) = air.filter(|g| g.pa > 0.0) else {
+    use engine::liquid::Ground;
+    let mut out: [String; 8] = std::array::from_fn(|_| "-".to_string());
+    let mut g = world.ground();
+    g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
+    let air = g.gases(at.body).filter(|a| a.pa > 0.0);
+    let sent = cells.iter().find(|c| c.0 == at);
+    if air.is_none() && sent.is_none() {
         out[6] = "all".into();
         return out;
-    };
+    }
     // the cell's kg of each gas: the air at rest's (its mole shares by molar mass, `bodies::GASES`' order is the near
     // gas's first four) and what the server sent over it
-    let (mut kg, mut rest) = ([0.0f64; NS], 1.0);
-    let mean: f64 = (0..4).map(|s| g.mix[s] * SPECIES[s].molar).sum();
-    if let Some(c) = cells.iter().find(|c| c.0 == at) {
-        rest = c.2 as f64;
-        for s in 0..NS {
-            kg[s] = c.1[s] as f64 + if s < 4 { rest * g.mix[s] * SPECIES[s].molar / mean } else { 0.0 };
-        }
-    } else {
+    let (over, rest) = sent.map_or(([0.0; NS], 1.0), |c| (c.1, c.2 as f64));
+    let mut kg = over.map(|m| m as f64);
+    if let Some(a) = air {
         for s in 0..4 {
-            kg[s] = g.mix[s] * SPECIES[s].molar / mean;
+            kg[s] += rest * a.mix[s] * SPECIES[s].molar / a.molar;
         }
     }
-    let mol: [f64; NS] = std::array::from_fn(|s| if SPECIES[s].molar > 0.0 { kg[s].max(0.0) / SPECIES[s].molar } else { 0.0 });
-    let n: f64 = mol.iter().sum();
+    let mol: [f64; NS] = std::array::from_fn(|s| if s == SMOKE { 0.0 } else { kg[s].max(0.0) / SPECIES[s].molar });
+    let n = mol.iter().sum::<f64>().max(1e-12);
     for s in 0..NS {
-        let x = if n > 0.0 { mol[s] / n } else { 0.0 };
+        let x = mol[s] / n;
         out[s] = match s {
-            SMOKE if kg[s] > 0.0 => format!("{:.0} mg/m3", kg[s] * 1e6),
-            SMOKE => "-".into(),
+            SMOKE if kg[s] * 1e6 >= 0.5 => format!("{:.0} mg/m3", kg[s] * 1e6),
             _ if x >= 0.005 => format!("{:.1} %", x * 100.0),
             _ if x * 1e6 >= 0.5 => format!("{:.0} ppm", x * 1e6),
-            _ => "-".into(),
+            _ => continue,
         };
     }
-    let full = kg.iter().sum::<f64>() / rest;
-    if rest > 0.0 && (full - 1.0).abs() >= 0.01 {
-        out[6] = format!("{:.0} % full", full * 100.0);
-    }
+    let kpa = sent.map_or_else(|| g.air(engine::world::World::col(at), at.pos.z as f64 + 0.5).1, |c| c.3 as f64) / 1000.0;
+    out[7] = if kpa >= 10.0 { format!("{kpa:.0} kPa") } else { format!("{kpa:.2} kPa") };
     out
 }
 
@@ -1304,12 +1304,12 @@ pub const AIR_ALPHA: f32 = 0.05;
 /// (`gas_colour`), and every other open cell in `open`, in the colour of one gas of its air (`air_dot`) at
 /// `air_alpha`, as a translucent box filling the cell: a cloud off its rest by its skin (faces to a cell not shown or
 /// of another kind), each air box its three lower faces; triangles, seen through the ground. The air's boxes fade out
-/// with their distance from the player's cell `at` (`air_alpha` to
-/// halfway out, then less, none past `AIR_R`): 8 m of boxes at one opacity tinted the whole view. Each face is shaded by its side (the top full, the bottom darkest) so a cloud
-/// reads as a shape, and the boxes are drawn far to near, as blending without depth needs.
+/// with their distance from the player's cell `at` (near twice `air_alpha` beside it, `air_alpha` halfway, none past
+/// `AIR_R`): 8 m of boxes at one opacity tinted the whole view. Each face is shaded by its side (the top full, the
+/// bottom darkest) so a cloud reads as a shape, and the boxes are drawn far to near, as blending without depth needs.
 /// shortcut: neighbours on the same face only, so a cloud over a face's edge shows a seam there; the order by the
 /// grid's distance, so cells on another face of the cube sort by a wrong one (seen only at a face's edge).
-pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS], f32)], open: &[engine::world::Block], air_alpha: f32, at: engine::world::Block) -> Vec<GhostVert> {
+pub fn gas(world: &World, cells: &[engine::gas::Sent], open: &[engine::world::Block], air_alpha: f32, at: engine::world::Block) -> Vec<GhostVert> {
     // (kind, colour, whether it is the air at rest's)
     let mut shown: FxMap<engine::world::Block, (usize, [u8; 4], bool)> =
         cells.iter().filter_map(|c| engine::gas::seen(&c.1, c.2).map(|(kind, k)| (c.0, (kind, gas_colour(kind, k), false)))).take(engine::gas::SENT_MAX).collect();
@@ -1317,7 +1317,7 @@ pub fn gas(world: &World, cells: &[(engine::world::Block, [f32; engine::gas::NS]
     let d2 = |b: &engine::world::Block| (b.pos - at.pos).as_vec3().length_squared();
     let reach = (AIR_R + 1) as f32;
     for b in open.iter().take(GAS_CELLS - shown.len()) {
-        let fade = (2.0 * (1.0 - d2(b).sqrt() / reach)).min(1.0);
+        let fade = 2.0 * (1.0 - d2(b).sqrt() / reach);
         if fade <= 0.0 || shown.contains_key(b) {
             continue;
         }
@@ -2672,18 +2672,18 @@ pub(crate) mod tests {
             m
         };
         let next = Block { pos: b.pos + IVec3::X, ..b };
-        let two = gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(CO2, 0.01), 1.2)], &[], AIR_ALPHA, b);
+        let two = gas(&w, &[(b, with(CO2, 0.01), 1.2, 1.5e5), (next, with(CO2, 0.01), 1.2, 1.5e5)], &[], AIR_ALPHA, b);
         assert_eq!(two.len(), 10 * 6, "two CO2 cells side by side: ten outer faces of two triangles");
-        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 1.2), (next, with(H2O, 0.01), 1.2)], &[], AIR_ALPHA, b).len(), 12 * 6, "two kinds: each whole");
-        assert!(gas(&w, &[(b, with(O2, -0.05), 1.2)], &[], AIR_ALPHA, b).is_empty(), "oxygen short alone shows nothing");
-        assert_eq!(gas(&w, &[(b, with(O2, 0.05), 1.2)], &[], AIR_ALPHA, b)[5 * 6].colour[..3], [60, 220, 80], "oxygen green, its top unshaded");
+        assert_eq!(gas(&w, &[(b, with(CO2, 0.01), 1.2, 1.5e5), (next, with(H2O, 0.01), 1.2, 1.5e5)], &[], AIR_ALPHA, b).len(), 12 * 6, "two kinds: each whole");
+        assert!(gas(&w, &[(b, with(O2, -0.05), 1.2, 1.5e5)], &[], AIR_ALPHA, b).is_empty(), "oxygen short alone shows nothing");
+        assert_eq!(gas(&w, &[(b, with(O2, 0.05), 1.2, 1.5e5)], &[], AIR_ALPHA, b)[5 * 6].colour[..3], [60, 220, 80], "oxygen green, its top unshaded");
         assert!(gas_colour(CO2, 100.0)[3] > gas_colour(CO2, 1.0)[3], "further over is more opaque");
         // an open cell is a box of its air; one the server sent off its rest is its own box instead
         assert_eq!(gas(&w, &[], &[next], AIR_ALPHA, b).len(), 18, "an air box: its three lower faces");
-        assert_eq!(gas(&w, &[(next, with(CO2, 0.01), 1.2)], &[next], AIR_ALPHA, b).len(), 36, "the server's box, not the air's too");
+        assert_eq!(gas(&w, &[(next, with(CO2, 0.01), 1.2, 1.5e5)], &[next], AIR_ALPHA, b).len(), 36, "the server's box, not the air's too");
         // the legend names every kind the overlay draws, one swatch each
         let mut q = Paint::new(1920.0, 1080.0);
-        gas_legend(&mut q, 1080.0, &Default::default());
+        gas_legend(&mut q, 1080.0, "here", &Default::default());
         let swatches = q.out.iter().filter(|r| r.glyph == 0 && (r.xy[2] - r.xy[0]) * 960.0 - 16.0 < 0.01 && (r.xy[2] - r.xy[0]) * 960.0 > 15.99).count();
         assert_eq!(swatches, GAS_LEGEND.len());
     }
@@ -2699,27 +2699,38 @@ pub(crate) mod tests {
         let mut m = [0.0; NS];
         m[CO2] = 0.002;
         let lum = |c: [u8; 4]| c[..3].iter().map(|&v| v as u32).sum::<u32>();
-        let v = gas(&w, &[(at, m, 1.2)], &[], AIR_ALPHA, at);
+        let v = gas(&w, &[(at, m, 1.2, 1.5e5)], &[], AIR_ALPHA, at);
         // (faces by axis then side, six vertices each: the radial axis's outer face fifth, its inner fourth)
         assert!(lum(v[5 * 6].colour) > lum(v[4 * 6].colour), "the top lighter than the bottom");
         let near = Block { pos: at.pos + IVec3::new(2, 0, 0), ..at };
         let far = Block { pos: at.pos + IVec3::new(7, 0, 0), ..at };
         let alpha = |b: Block| gas(&w, &[], &[b], AIR_ALPHA, at)[0].colour[3];
+        assert!(alpha(near) as f32 > AIR_ALPHA * 255.0 * 1.4, "the air beside the player stronger than halfway out: {}", alpha(near));
         assert!(alpha(near) > alpha(far), "near air {} over far {}", alpha(near), alpha(far));
         assert!(gas(&w, &[], &[Block { pos: at.pos + IVec3::splat(8), ..at }], AIR_ALPHA, at).is_empty(), "a corner past the reach");
         let both = gas(&w, &[], &[near, far], AIR_ALPHA, at);
         let x = |vs: &[GhostVert]| vs.iter().map(|g| glam::Vec3::from_array(g.pos)).sum::<glam::Vec3>() / vs.len() as f32;
         let (first, last) = (x(&both[..18]), x(&both[18..]));
-        let eye = x(&gas(&w, &[(at, m, 1.2)], &[], AIR_ALPHA, at));
+        let eye = x(&gas(&w, &[(at, m, 1.2, 1.5e5)], &[], AIR_ALPHA, at));
         assert!(first.distance(eye) > last.distance(eye), "the far box first");
         // the readout: Terra's air at rest, then a cell with CO2 over it
         let rest = gas_here(&w, &[], at);
         assert!(rest[0].starts_with("78.") && rest[1].starts_with("2"), "N2 {} O2 {}", rest[0], rest[1]);
-        let co2 = gas_here(&w, &[(at, m, 1.2)], at)[3].clone();
+        let co2 = gas_here(&w, &[(at, m, 1.2, 1.5e5)], at)[3].clone();
         let ppm: f64 = co2.trim_end_matches(" ppm").parse().unwrap_or(0.0);
         assert!((1000.0..2500.0).contains(&ppm), "2 g of CO2 in 1.2 kg of air: {co2}");
+        // pressure: the server's where it sent the cell, else the air at rest's there
+        let kpa = |r: &[String; 8]| r[7].trim_end_matches(" kPa").parse::<f64>().unwrap_or(0.0);
+        assert!((60.0..130.0).contains(&kpa(&rest)), "Terra's air at rest: {}", rest[7]);
+        assert_eq!(kpa(&gas_here(&w, &[(at, m, 1.2, 1.5e5)], at)), 150.0);
+        // gas let out on a body with no air is read, not called vacuum
+        let mut airless = w;
+        airless.gases = vec![Some(engine::bodies::Gases { pa: 0.0, molar: 0.044, cp: 840.0, mix: [0.0; 4] })];
+        assert_eq!(gas_here(&airless, &[], at)[6], "all");
+        let let_out = gas_here(&airless, &[(at, m, 0.0, 115.0)], at);
+        assert_eq!((let_out[3].as_str(), let_out[6].as_str(), let_out[7].as_str()), ("100.0 %", "-", "0.12 kPa"));
         let mut q = Paint::new(1920.0, 1080.0);
-        gas_legend(&mut q, 1080.0, &rest);
+        gas_legend(&mut q, 1080.0, "here", &rest);
     }
 
     /// Terra's air's dots are its mix: about 78 in 100 nitrogen, 21 oxygen, one argon; an airless body's are vacuum.

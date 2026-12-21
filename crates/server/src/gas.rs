@@ -87,16 +87,16 @@ impl Server {
         }
         // every cell near each player the 3D gas overlay shows, as it is off its rest (ADR 0337; not one off only in
         // pressure: a release's wave wakes thousands)
-        let off: Vec<(Block, [f32; engine::gas::NS], f32, DVec3)> = gas
+        let off: Vec<(engine::gas::Sent, DVec3)> = gas
             .excess()
             .into_iter()
-            .filter(|&((c, z), m, rest)| engine::gas::seen(&m, rest).is_some() && world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
-            .map(|((c, z), m, rest)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, m, rest, centre((c, z))))
+            .filter(|&((c, z), m, rest, _)| engine::gas::seen(&m, rest).is_some() && world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
+            .map(|((c, z), m, rest, pa)| ((Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, m, rest, pa), centre((c, z))))
             .collect();
         for c in clients.iter() {
-            let mut near: Vec<(f64, usize)> = off.iter().enumerate().map(|(k, o)| ((o.3 - c.phys.pos).length(), k)).filter(|d| d.0 < REACH).collect();
+            let mut near: Vec<(f64, usize)> = off.iter().enumerate().map(|(k, o)| ((o.1 - c.phys.pos).length(), k)).filter(|d| d.0 < REACH).collect();
             near.sort_by(|a, b| a.0.total_cmp(&b.0));
-            c.link.send(ToClient::Gas(near.iter().take(engine::gas::SENT_MAX).map(|&(_, k)| (off[k].0, off[k].1, off[k].2)).collect()));
+            c.link.send(ToClient::Gas(near.iter().take(engine::gas::SENT_MAX).map(|&(_, k)| off[k].0).collect()));
         }
         // the server's own felt temperatures take the warm air as the clients' do (ADR 0303: the air warms the ape)
         world.warm_air = warm.iter().map(|w| (w.0, w.1)).collect();

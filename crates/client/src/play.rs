@@ -3593,9 +3593,11 @@ impl App {
         }
         // which colour is which gas while the gas overlay is on (ADR 0337)
         if self.gas_view && !title {
-            // (the cell at the head's height: the feet's one up the layers)
+            // the open cell before the block aimed at; with none in reach the head's (the feet's one up the layers)
             let feet = self.world.block_at(self.me.pos);
-            hud::gas_legend(&mut paint, lh, &hud::gas_here(&self.world, &self.gas_cells, engine::world::Block { pos: feet.pos + glam::IVec3::Z, ..feet }));
+            let head = Block { pos: feet.pos + glam::IVec3::Z, ..feet };
+            let (title, at) = self.aim.map_or(("here", head), |(_, before)| ("aimed at", before));
+            hud::gas_legend(&mut paint, lh, title, &hud::gas_here(&self.world, &self.gas_cells, at));
         }
         // The block in hand, large at lower right (ADR 0031): dips when it digs or places, bobs with the steps.
         if !title {

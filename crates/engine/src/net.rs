@@ -321,8 +321,8 @@ pub enum ToClient {
     /// The near gas's cells near this player (ADR 0337), once a second while there are any and once empty after: each
     /// cell, each species' kg over the air at rest there (`gas::SPECIES` order) and the air at rest's kg there; the
     /// nearest `gas::SENT_MAX` that `gas::seen` shows. The 3D gas
-    /// overlay (F7) draws them.
-    Gas(Vec<(Block, [f32; crate::gas::NS], f32)>),
+    /// overlay (F7) draws them, and reads out the pressure each also carries, Pa.
+    Gas(Vec<crate::gas::Sent>),
     /// Scars on bodies' land (ADR 0351, `World::add_scar`): all on join, each new one to all, wherever they are.
     Scars(Vec<(u16, crate::world::Scar)>),
     /// Ground impacts melted, by body (`World::set_melt`): all on join, then each new one and each that cooled a stage.
