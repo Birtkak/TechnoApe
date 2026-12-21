@@ -26,7 +26,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -132,7 +132,6 @@ impl Body {
         let craters = self.craters_of(&map);
         self.baked.as_mut().unwrap().craters = craters;
         self.sea = Some(self.layer_of(self.radius - SEA_DEPTH).floor() + 0.875);
-        self.ocean = self.ocean_moments();
         if laps {
             eprintln!("[world]   {}: its baked maps and sea: {:.2} s", self.name, t.elapsed().as_secs_f64());
             t = std::time::Instant::now();
@@ -253,30 +252,24 @@ impl Body {
     /// against (`liquid::Ground::reach`), and for a river its flow per column of width, its surface's fall and the
     /// runoff it gathers. The sea is where no river or lake is, or where theirs would stand under it.
     pub fn water_at(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        self.water_tide(face, i, j, None)
-    }
-    /// Whether the account `reach` (`water_at`'s) is a lake's.
-    pub fn lake(&self, reach: u32) -> bool {
-        self.baked.as_ref().is_some_and(|b| b.map.lines.reaches.get(reach as usize).is_some_and(|r| r.lake))
-    }
-    /// `water_at` with the sea at `tide` (ADR 0067) instead of its mean: the tidal band goes wet and dry, and a
-    /// river's last columns under the high sea are the sea's.
-    pub fn water_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        let sea = self.sea_tide(face, i, j, tide).map(|s| (s, crate::liquid::SEA, None));
+        let sea = self.sea_top(face, i, j).map(|s| (s, crate::liquid::SEA, None));
         match self.land_water(face, i, j) {
             Some(w) if !sea.is_some_and(|s| s.0 >= w.0) => Some(w),
             _ => sea,
         }
     }
-    /// The sea's top over column (i, j) at `tide` (its mean without), as a layer coordinate: `water_tide`'s part
-    /// the tide moves.
-    pub fn sea_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<f64> {
+    /// Whether the account `reach` (`water_at`'s) is a lake's.
+    pub fn lake(&self, reach: u32) -> bool {
+        self.baked.as_ref().is_some_and(|b| b.map.lines.reaches.get(reach as usize).is_some_and(|r| r.lake))
+    }
+    /// The sea's top over column (i, j), as a layer coordinate; None where none is generated.
+    pub fn sea_top(&self, face: u8, i: i32, j: i32) -> Option<f64> {
         let sea = self.sea?;
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
         if self.scar_epoch() != 0 && (self.scar_dry(face, i, j) || self.melt_stage(d()).is_some()) {
             return None;
         }
-        Some(sea + tide.map_or(0.0, |t| self.tide_layers(t, d())))
+        Some(sea)
     }
     /// The sea a melt turned to lava over column (i, j) (ADR 0437): the old sea's mean level as a layer coordinate and
     /// the melt's stage there, where a melt took the sea; None elsewhere. The caller asks whether its floor is under it.
@@ -298,7 +291,7 @@ impl Body {
         }
         self.scars_offset(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5), true) < -1.0
     }
-    /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide moves.
+    /// The river or lake generation puts over column (i, j), the sea left out.
     pub fn land_water(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
@@ -980,7 +973,7 @@ impl Body {
             let rock = ROCKS.at(self.rock_at(face, i, j, d), h as f32, ground[2]);
             return Some([rock, rock]);
         } else if let Some((q, fall, _)) = river {
-            // the flow per metre of width as the bake has it (`water_tide` scaled it into units)
+            // the flow per metre of width as the bake has it (`water_at` scaled it into units)
             let q = q / (U as f64 / 60.0 * crate::weather::BASE);
             match fall / U as f64 {
                 f if f >= BED_RAPID => gravel,

@@ -1,95 +1,6 @@
 use super::*;
 use crate::liquid::Ground;
 
-/// The tide's benchmark (ADR 0067; `cargo test --release -p engine tide_cost -- --ignored --nocapture`): what
-/// one `Tide::at`, one `Solid::at` (the poses) and one `generated` of a sea column cost with and without the
-/// tide, and how far the ocean's shape moves the mean (`Tide::base`) over a month, on the baked 4 km Terra.
-#[test]
-#[ignore]
-fn tide_cost() {
-    use std::hint::black_box;
-    use std::time::Instant;
-    let w = World::with_grid(6144, crate::bodies::moon_columns(6144), 1337, Some(crate::bake::get(1337, 6144)), None, 0.0, 0);
-    let b = &w.bodies[0];
-    let tide = w.tide();
-    let n = 2_000_000;
-    let t = Instant::now();
-    let mut acc = 0.0;
-    for k in 0..n {
-        acc += tide.at(DVec3::new(1.0, k as f64 * 1e-7, 0.5).normalize());
-    }
-    let at_ns = t.elapsed().as_secs_f64() * 1e9 / n as f64;
-    black_box(acc);
-    let t = Instant::now();
-    for k in 0..100_000 {
-        black_box(Solid::at(&w.bodies, &w.edits, &w.sky, k as f64));
-    }
-    let solid_ns = t.elapsed().as_secs_f64() * 1e9 / 100_000.0;
-    // sea columns: the face's columns under the sea, every 37th
-    let cols: Vec<Col> = (0..b.n).step_by(37).flat_map(|i| (0..b.n).step_by(37).map(move |j| Col::new(0, 2, i, j))).filter(|c| b.col_height(2, c.i(), c.j()) < b.layer_r(b.sea.unwrap()) - 3.0).collect();
-    let (mean, tidal) = (Solid { bodies: &w.bodies, edits: &w.edits, tide: None, air: None, gases: &[], suns: &[], kept: None }, w.ground());
-    let time = |g: &Solid| {
-        let t = Instant::now();
-        for _ in 0..20 {
-            for &c in &cols {
-                black_box(g.generated(c));
-            }
-        }
-        t.elapsed().as_secs_f64() * 1e9 / (20 * cols.len()) as f64
-    };
-    let (gm, gt) = (time(&mean), time(&tidal));
-    // `Ground::tide`, what each stored node takes once a second (ADR 0236 stage 2)
-    let t = Instant::now();
-    for _ in 0..20 {
-        for &c in &cols {
-            black_box(tidal.tide(c));
-        }
-    }
-    let eta_ns = t.elapsed().as_secs_f64() * 1e9 / (20 * cols.len()) as f64;
-    let bases: Vec<f64> = (0..2000).map(|k| w.sky.tide(k as f64 * crate::sky::MONTH / 2000.0, &b.ocean).base).collect();
-    let round = -0.5 * (w.sky.tide_moon + w.sky.tide_sun);
-    println!(
-        "{{\"tide_at_ns\":{at_ns:.1},\"solid_at_ns\":{solid_ns:.0},\"generated_ns\":{gm:.0},\"generated_tide_ns\":{gt:.0},\"eta_ns\":{eta_ns:.0},\"sea_cols\":{},\"ocean_trace\":{:.4},\"base_m\":[{:.4},{:.4}],\"round_base_m\":{round:.4}}}",
-        cols.len(),
-        b.ocean.x_axis.x + b.ocean.y_axis.y + b.ocean.z_axis.z,
-        bases.iter().copied().fold(f64::MAX, f64::min),
-        bases.iter().copied().fold(f64::MIN, f64::max)
-    );
-    // a beach near the spawn for the filmstrips: a run of 4 band columns between the sea and the land
-    let band = b.sea.unwrap().floor() as i32 + 1;
-    let (f, x, y) = b.locate(b.spawn);
-    let top = |i: i32, j: i32| b.first_air(b.col_height(f as u8, i, j));
-    let (i0, j0) = (x as i32, y as i32);
-    let found = (1..600).find_map(|r| {
-        (-r..=r).flat_map(|a| (-r..=r).map(move |c| (i0 + a, j0 + c))).filter(|&(i, j)| (i - i0).abs().max((j - j0).abs()) == r).find_map(|(i, j)| {
-            [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().find(|&(di, dj)| top(i - di, j - dj) < band && (0..4).all(|k| top(i + k * di, j + k * dj) == band) && top(i + 6 * di, j + 6 * dj) > band).map(|d| (i, j, d))
-        })
-    });
-    if let Some((i, j, (di, dj))) = found {
-        let at = |i: i32, j: i32, up: f64| b.centre + b.dir(f, i as f64 + 0.5, j as f64 + 0.5) * (b.layer_r(band as f64) + up);
-        let (eye, look) = (at(i + 9 * di, j + 9 * dj, 3.0), at(i - 4 * di, j - 4 * dj, 0.0));
-        // run=stand's at=, yaw and pitch for that view (client bench.rs `stand_angles`)
-        let up = (eye - b.centre).normalize();
-        let fwd = (look - eye).normalize();
-        let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
-        let ahead = (r - up * r.dot(up)).normalize();
-        let (yaw, pitch) = (fwd.dot(up.cross(ahead)).atan2(fwd.dot(ahead)).to_degrees(), fwd.dot(up).asin().to_degrees());
-        println!("{{\"stand\":\"at={:.6},{:.6},{:.6} yaw={yaw:.1} pitch={pitch:.1}\",\"face\":{f},\"i\":{i},\"j\":{j}}}", up.x, up.y, up.z);
-        // the tide there over a month, a minute apart: each day's low and high and when the highest came
-        let d = b.dir(f, i as f64 + 0.5, j as f64 + 0.5);
-        let h = |t: f64| w.sky.tide(t, &b.ocean).at(d);
-        let days: Vec<String> = (0..16)
-            .map(|k| {
-                let ts: Vec<f64> = (0..30).map(|m| (k * 30 + m) as f64 * 60.0).collect();
-                let hi = ts.iter().copied().max_by(|&a, &c| h(a).total_cmp(&h(c))).unwrap();
-                let lo = ts.iter().copied().fold(f64::MAX, |m, t| m.min(h(t)));
-                format!("[{:.3},{:.3},{hi}]", lo, h(hi))
-            })
-            .collect();
-        println!("{{\"days\":[{}]}}", days.join(","));
-    }
-}
-
 /// A column's gaps follow the terrain and its edits: generated ground is solid up to the surface, a dug
 /// hollow under it is a closed gap, a placed block splits the open air.
 #[test]
@@ -140,9 +51,7 @@ fn the_sea_is_generated_where_the_ground_is_low() {
     let b = &w.bodies[0];
     // find a low column on face 2
     let (i, j) = (0..b.n).step_by(7).flat_map(|i| (0..b.n).step_by(7).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 10.0).unwrap();
-    let d = b.dir(2, i as f64 + 0.5, j as f64 + 0.5);
-    // at its tide (ADR 0067): the mean sea and the tide there at the whole second
-    let sea = b.sea.unwrap() + b.tide_layers(&w.sky.tide(0.0, &b.ocean), d);
+    let sea = b.sea.unwrap();
     let c = Col::new(0, 2, i, j);
     let (lo, hi) = w.ground().generated(c);
     assert!(lo < hi && hi == (sea * U as f64) as i64, "{lo} {hi} {}", sea * U as f64);
@@ -153,16 +62,11 @@ fn the_sea_is_generated_where_the_ground_is_low() {
     assert_eq!(w.water_surface(p.normalize() * (b.radius + 5.0)), None);
     // the moon has no sea
     assert!(w.bodies[1].sea.is_none());
-    // a quarter of a lunar day on, the surface has moved with the derived tide (a fraction of a millimetre), and
-    // swimming follows it
-    let t = 480.7;
-    let tide = |w: &World, t: f64| w.bodies[0].tide_layers(&w.sky.tide(t, &w.bodies[0].ocean), d);
-    let moved = tide(&w, 480.0) - tide(&w, 0.0);
-    assert!(moved != 0.0, "{moved}");
-    w.time = t;
-    let r2 = w.water_surface(p).expect("under the sea");
-    let b = &w.bodies[0];
-    assert!((r2 - b.layer_r(b.sea.unwrap() + tide(&w, 480.0))).abs() < 1e-3, "the surface at {r2} after the tide moved {moved}");
+    // it stands still: no tide, whatever Luna and the sun do
+    for t in [480.7, 9000.0, 1.0e6] {
+        w.time = t;
+        assert_eq!((w.ground().generated(c), w.water_surface(p)), ((lo, hi), Some(r)), "the sea moved by {t} s");
+    }
 }
 
 /// The standard planet is about OCEAN sea, the spawn is on land, and its ground stays within AMP.
@@ -191,8 +95,8 @@ fn a_bucket_in_the_sea_stays_local() {
     let (i, j) = (0..b.n).step_by(2).flat_map(|i| (0..b.n).step_by(2).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 7.0).unwrap();
     let c = Col::new(0, 2, i, j);
     let (_, hi) = w.ground().generated(c);
-    let World { bodies, edits, water, sky, time, .. } = &mut w;
-    assert!(water.pour(&Solid::at(bodies, edits, sky, *time), c, (hi / U) as i32, 4 * U));
+    let World { bodies, edits, water, time, .. } = &mut w;
+    assert!(water.pour(&Solid::at(bodies, edits, *time), c, (hi / U) as i32, 4 * U));
     let mut peak = 0;
     for _ in 0..60 * 30 {
         w.step_water();

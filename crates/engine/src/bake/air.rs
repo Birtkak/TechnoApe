@@ -774,12 +774,9 @@ impl Air {
 
     /// Air pressure at column c's mean ground, Pa (liquids.md "Gases" step 6; ADR 0245): the body's air (`gases`, pull
     /// `g`) thinned by scale height H = R T / (M g) at the surface air's T (isothermal; layers differ by under 3 % over
-    /// 1500 m), over the ground (`phases::pressure`), plus the tide's equilibrium rise dp = p rise / H. `tide` is
-    /// `Sky::tide`, body frame. Nothing reads it yet; Terra's half-millimetre tide is about 0.01 Pa.
-    pub fn pressure(&self, c: usize, gases: &crate::bodies::Gases, g: f64, tide: &crate::sky::Tide) -> f64 {
-        let t = self.surface_t(c) as f64;
-        let p = crate::liquid::phases::pressure(gases, self.ground[c] as f64, t, g);
-        p * (1.0 + tide.at(self.dir[c]) * gases.molar * g / (crate::liquid::phases::R_GAS * (t + 273.15)))
+    /// 1500 m), over the ground (`phases::pressure`). Nothing reads it yet.
+    pub fn pressure(&self, c: usize, gases: &crate::bodies::Gases, g: f64) -> f64 {
+        crate::liquid::phases::pressure(gases, self.ground[c] as f64, self.surface_t(c) as f64, g)
     }
 
     /// Each column's surface pressure over the planet's mean, Pa ([draft], a weather station's barometer): what the momentum step pushes
@@ -2415,29 +2412,15 @@ mod tests {
     }
 
     /// The air's pressure at a column's ground (liquids.md "Gases", step 6): the body's own air thinned by its own
-    /// scale height over the ground, and the tide's equilibrium rise on top (dp = p rise / H), as the sea's.
+    /// scale height over the ground.
     #[test]
-    fn a_columns_pressure_falls_with_its_ground_and_rises_under_the_moon() {
+    fn a_columns_pressure_falls_with_its_ground() {
         let a = small();
         let (terra, g) = (crate::bodies::BODIES[0].gases.unwrap(), 19.62);
         let c = (0..a.n).max_by(|&x, &y| a.ground[x].total_cmp(&a.ground[y])).unwrap();
         let t = a.surface_t(c) as f64;
-        let still = a.pressure(c, &terra, g, &crate::sky::Tide::NONE);
+        let still = a.pressure(c, &terra, g);
         assert!(a.ground[c] > 10.0 && (still - crate::liquid::phases::pressure(&terra, a.ground[c] as f64, t, g)).abs() < 1e-9, "{still}");
-        let tide = crate::sky::Tide { luna: a.dir[c], h_luna: 5e-4, ..crate::sky::Tide::NONE };
-        let h = 8.314_462_618 * (t + 273.15) / (terra.molar * g);
-        let lift = a.pressure(c, &terra, g, &tide) - still;
-        assert!((lift - still * 1.5 * 5e-4 / h).abs() < 1e-9 && lift > 0.0, "under Luna {lift} Pa");
-        // the whole sphere's tide (`Sky::tide` with a third of the identity: base -h / 2): high under and opposite
-        // the body, low on the ring between, and no air made on the mean
-        let sphere = crate::sky::Tide { sun: glam::DVec3::new(0.6, 0.0, 0.8), h_sun: 5e-4, base: -2.5e-4, ..crate::sky::Tide::NONE };
-        let rise = |c: usize| a.pressure(c, &terra, g, &sphere) / a.pressure(c, &terra, g, &crate::sky::Tide::NONE) - 1.0;
-        let under = |x: usize| a.dir[x].dot(sphere.sun).abs();
-        let top = (0..a.n).max_by(|&x, &y| under(x).total_cmp(&under(y))).unwrap();
-        let low = (0..a.n).min_by(|&x, &y| under(x).total_cmp(&under(y))).unwrap();
-        assert!(rise(top) > 0.0 && rise(low) < 0.0 && (rise(top) + 2.0 * rise(low)).abs() < 0.2 * rise(top), "{} {}", rise(top), rise(low));
-        let mean = (0..a.n).map(|x| sphere.at(a.dir[x]) * a.area[x] as f64).sum::<f64>() / a.area.iter().map(|&s| s as f64).sum::<f64>();
-        assert!(mean.abs() < 0.02 * 5e-4, "the sphere's mean rise {mean}");
     }
 
     /// A new grid's air starts at 0.6 of saturation (`Air::new`), and its humidity reads that back.

@@ -182,7 +182,7 @@ The New world screen is this page, plus what can never change afterwards.
 | Hostile creatures | off / day and night / night only, and how hard they hit | on (ADR 0027) | yes |
 | Needs (food, air, heat) | off / gentle / normal / harsh | normal | yes |
 | Death | drop and wake at Home / keep everything | drop (open question) | yes |
-| Day length | 10 / 20 / 40 minutes | 20 | no: the tide and the seasons hang on it |
+| Day length | 10 / 20 / 40 minutes | 20 | no: the seasons hang on it |
 | Seasons | off / on, and the year's length | on (ADR 0026) | no |
 | Ore richness | the budget's slack, 0.5 to 2x | 1x | no: it is in the bake |
 | World physics (collapse, loose blocks) | off / on | on | yes |

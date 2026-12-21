@@ -776,8 +776,8 @@ mod tests {
                 w.set_block(at(dz), AIR);
             }
             if wet {
-                let World { bodies, edits, water, sky, time, .. } = &mut w;
-                let g = crate::world::Solid::at(bodies, edits, sky, *time);
+                let World { bodies, edits, water, time, .. } = &mut w;
+                let g = crate::world::Solid::at(bodies, edits, *time);
                 let c = World::col(at(0));
                 water.regap(&g, c);
                 assert!(water.pour(&g, c, at(-1).pos.z, crate::liquid::U));

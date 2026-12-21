@@ -28,7 +28,7 @@ what comes out, and the condition it holds now (ADR 0137).
 - **A machine's condition is its own:** a furnace's heat follows its fuel and its draught (bellows by hand,
   then by shaft, then an electric blower), not the weather.
 - **The world may still meet a condition, where that is cheap and reads well** (optional, not a rule, and
-  never a step that must come first): a pan washes only in a running stream (`rivers-and-tides.md`), a rack
+  never a step that must come first): a pan washes only in a running stream (`rivers.md`), a rack
   dries faster on a warm dry day (`air.md`), rain puts a fire out. Each of these is content to add or leave
   out; nothing below depends on them.
 

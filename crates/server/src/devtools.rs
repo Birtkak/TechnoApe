@@ -599,8 +599,8 @@ impl Server {
         } else if packed {
             true
         } else {
-            let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-            let ok = water.pour_kind(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, units, into);
+            let World { bodies, edits, water, time, .. } = &mut self.world;
+            let ok = water.pour_kind(&engine::world::Solid::at(bodies, edits, *time), World::col(b), b.pos.z, units, into);
             if ok && named {
                 self.made += units;
             } else if ok {
@@ -628,8 +628,8 @@ impl Server {
         let owed = self.dev_owed.get(&k).copied().unwrap_or(0.0) + units;
         let whole = owed.floor() as i64;
         let lava = engine::fluids::FLUIDS.now().kind("lava") == Some(k);
-        let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-        let ok = whole <= 0 || water.pour_kind(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(b), b.pos.z, whole, k);
+        let World { bodies, edits, water, time, .. } = &mut self.world;
+        let ok = whole <= 0 || water.pour_kind(&engine::world::Solid::at(bodies, edits, *time), World::col(b), b.pos.z, whole, k);
         if !ok && must {
             return false;
         }
@@ -801,8 +801,8 @@ impl Server {
         let g = w.ground();
         let cells = ball(w, hit.at, r, |b| w.water.kind_in(&g, World::col(b), b.pos.z) == Some(engine::fluids::WATER));
         drop(g);
-        let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut self.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         let mut took = 0;
         for &b in &cells {
             if want <= 0 {

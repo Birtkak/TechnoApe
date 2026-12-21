@@ -368,6 +368,22 @@ NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamli
 Vulkan loader and is not a fit with `dlss_wgpu` there.
 Open: DLSS (the developer's call above).
 
+## The picture rebuilt over frames under a render scale [0537, 2026-12-21]
+Graphics' **Upscaling** (sharpened, rebuilt; default sharpened, 0272's EASU; the developer, 2026-12-21: yes to half scale,
+"keep the half scale speed a option if it's too ugly"; `upscale=sharpened|rebuilt` on any run). It acts under 100 % scale only.
+- **Jitter:** the view moves by a part of a scene pixel each frame (`upscale::jitter`, Halton in bases 2 and 3), so each
+  frame samples other places. `Globals.jit` carries it: the block outline takes it out again, and its z sharpens the
+  textures' footprint to the window's pixels.
+- **The pass** (rebuild.wgsl, `Gi::rebuild`), between the scene and the sharpen: each window pixel takes this frame's
+  samples round it and the last picture where what it shows was then. The motion comes from the G-buffer's distance, the
+  two views and the movers (0451); there is no motion texture. The history is kept within what the 3 x 3 pixels show, and
+  dropped where the last frame's G-buffer says something nearer stood in the way, on a jump, a resize or a closed map.
+- Water, glass, gas and swaying plants have no motion of their own and go by the ground behind them: they come out softer.
+- FXAA does not run with it: the edges come out smooth by themselves.
+Seen: standing among swaying leaves the picture changes half as much from frame to frame as at 100 % (mean 0.5 of 255 against
+1.0; 50 % sharpened 2.6); in motion a little softer. Cost: `docs/perf-debt.md`.
+Replaces: 0272's "a temporal upscale stays the next step".
+
 ## Anti-aliasing and sharpness [0277, 2026-11-28]
 Graphics' **Anti-aliasing** (off, FXAA; default off, which keeps the fixed views) and **Sharpness** (0 to 100 %,
 default 85, the developer's picks from the usual settings, 2026-11-28). `upscale.rs` now makes a chain of passes
@@ -561,6 +577,9 @@ The developer: "optimize our new gasses and clouds [performance]", then "Fix kno
 Limits: the water's own surface takes no shadow of gas; from up among the clouds they are still drawn over a pane.
 Cost: `docs/perf-debt.md`.
 Replaces: 0392's march in the water, and 0397's limits and its light in the vertex stage.
+Amended [0538, 2026-12-21]: what the join cannot take from the last picture is marched by a draw after it, only where the join
+left a depth of 1 (`clouds_left`), not in the join: with the march in its shader every pixel of the join was slower. The
+picture's own edge pixels take the last picture too when the camera stands still.
 
 ## Gas is see-through blocks on the world's grid [0401, 2026-12-08]
 The developer: "Make the steam and soot still as see trough and clean but more voxy and blocky". Each billow had cubes of its

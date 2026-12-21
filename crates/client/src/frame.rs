@@ -19,6 +19,9 @@ const PLANTS_FAR: [f32; 3] = [48.0, 80.0, 112.0];
 // shader.wgsl `trace` skips a near plant's reach hash on the bound a shrub keeps only to 120 m (ADR 0104)
 const _: () = assert!(PLANTS_FAR[2] <= 120.0);
 
+/// The crowns' fluff reaches this far, m: its cards draw in to their faces over the last third (`fluff_m=`; 0: all the way).
+const FLUFF_M: f32 = 64.0;
+
 /// Land nearer than this (m): depth first, so light runs once a pixel; farther, double draws cost more.
 const PREPASS_M: f32 = 100.0;
 /// Steeper than this sine looking down: all land is depth-first (crowns and ground are then equally far).
@@ -30,6 +33,14 @@ fn quad_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, n: u32, c
     for at in (0..n).step_by(QUAD_INDEX as usize) {
         let k = (n - at).min(QUAD_INDEX);
         out.push((key, DrawIndexed { index_count: k * 6, instance_count: 1, first_index: 0, base_vertex: ((first + at) * 4) as i32, first_instance: ci }));
+    }
+}
+
+/// How far the crowns' fluff reaches (`FLUFF_M`, farther through a telescope), m; infinite for `fluff_m=0`.
+fn fluff_reach(args: &Args, zoom: f64) -> f32 {
+    match args.get("fluff_m", FLUFF_M) {
+        m if m > 0.0 => (m * zoom as f32).min(2047.0),
+        _ => f32::INFINITY,
     }
 }
 
@@ -1363,6 +1374,7 @@ impl App {
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
         let px = self.fov().to_radians() / h() as f64;
         let plants_far = PLANTS_FAR[self.vegetation()];
+        let fluff_far = fluff_reach(&self.args, self.zoom);
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
             let Some(gs) = crate::gpu::slot(k.body) else { continue };
@@ -1411,7 +1423,9 @@ impl App {
             facing_draws(&mut args, d.dist, d.off, &d.counts, |dir| all_ways || facing.sees(dir, cam), ci);
             quad_draws(&mut cut_args, d.dist, d.off + opq, draw_cut, ci);
             // the fluff grows only on the cutout faces that open on air, which lead the cutout quads (ADR 0103)
-            quad_draws(&mut fluff_args, d.dist, d.off + opq, d.fluff, ci);
+            if d.dist < fluff_far {
+                quad_draws(&mut fluff_args, d.dist, d.off + opq, d.fluff, ci);
+            }
             quad_draws(&mut glass_args, d.centre, d.off + opq + draw_cut, d.glass, ci);
             quad_draws(&mut still_args, d.dist, d.off + land, if grass { d.still } else { d.still - d.low }, ci);
             if d.water > 0 {
@@ -1726,11 +1740,6 @@ impl App {
         };
         let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint * dust_sun;
         let to_stars = glam::DMat3::from_quat(self.world.pose(cf, wt).rot).as_mat3();
-        // the planet's tide (ADR 0067) in layers: the sea's shader lays its quads at it
-        let tide = self.world.tide();
-        let b0 = &self.world.bodies[0];
-        let per_m = b0.sea.map_or(0.0, |s| 1.0 / (b0.layer_r(s) * b0.lnq));
-        let pull = |d: DVec3, a: f64| [d.x as f32, d.y as f32, d.z as f32, (1.5 * a * per_m) as f32];
         // the wind seas' layer blocks (ADR 0359), before `Globals::waves` reads them
         self.sea.place(&body_dist, gpu.sea_blocks as usize);
         if self.gpu.as_mut().unwrap().waves_room(self.sea.blocks()) {
@@ -1738,7 +1747,6 @@ impl App {
         }
         let gpu = self.gpu.as_ref().unwrap();
         let mut g = Globals {
-            tide: [pull(tide.luna, tide.h_luna), pull(tide.sun, tide.h_sun)],
             // Shot ripples stand still; w: wind for leaf sway (ADR 0090): a breeze in calm air, none in a shot.
             water: [if self.shot.is_some() { 0.0 } else { self.world.time.rem_euclid(3600.0) as f32 }, fog.max(0.0), deep_light, if self.shot.is_some() { 0.0 } else { 0.5 + blow as f32 }],
             cloud: [0.0; 4],
@@ -1777,7 +1785,7 @@ impl App {
             opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
                 Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
                 None => self.gfx_bits(),
-            } | ((self.args.get("wl", 1) == 1) as u32) << 20, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            } | ((self.args.get("wl", 1) == 1) as u32) << 20 | (Some(fluff_reach(&self.args, self.zoom)).filter(|m| m.is_finite()).map_or(0, |m| m as u32)) << 21, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
             jit: [jit_ndc[0], jit_ndc[1], if gpu.up.as_ref().is_some_and(|u| u.grown.is_some()) { sw() as f32 / w() as f32 } else { 1.0 }, 0.0],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
@@ -1806,7 +1814,7 @@ impl App {
                 theta: (std::f64::consts::FRAC_PI_2 / b.n as f64) as f32,
                 half_n: b.n as f32 * 0.5,
                 // shortcut: only the planet (body 0) has seasons; a second planet needs its own year in `Sky`
-                _p: [b.sea.map_or(-1.0, |s| (s - b.mantle as f64 + if bi == 0 { tide.base * per_m } else { 0.0 }) as f32), if bi == 0 { self.season_year(engine::sky::season_at(DVec3::Z, self.world.time, self.world.sky.year).0) as f32 } else { -1.0 }],
+                _p: [b.sea.map_or(-1.0, |s| (s - b.mantle as f64) as f32), if bi == 0 { self.season_year(engine::sky::season_at(DVec3::Z, self.world.time, self.world.sky.year).0) as f32 } else { -1.0 }],
                 // (rot0.w: the block grid's warp, ADR 0131; the shader's `body_grid`)
                 rot: [[m.x_axis.x, m.x_axis.y, m.x_axis.z, b.warp as f32], col(m.y_axis), col(m.z_axis)],
                 ctr: { let v = (m.as_dmat3() * -c).as_vec3(); [v.x, v.y, v.z, b.radius as f32] },
@@ -1825,7 +1833,7 @@ impl App {
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
         let mut atmo = [
-            // (the sea radius as `sky_colour` and the air's table take it, the tide's base in it: the composite reads
+            // (the sea radius as `sky_colour` and the air's table take it: the composite reads
             // the same table, and a radius of its own put its horizon a row or two off and its near haze out on a beach)
             [if scatter { g.bodies[0].r0 * (g.bodies[0]._p[0] * g.bodies[0].lnq).exp() } else { 0.0 }, grey, 0.0, 0.0],
             {
@@ -3588,6 +3596,15 @@ mod tests {
                 assert_eq!(ks[0] / 3, which.unwrap() as u32, "split {s}: triangle {t}'s first corner is the other triangle's");
             }
         }
+    }
+
+    /// `fluff_m=0` draws the crowns' cards all the way; any other reach fits the shader's eleven bits of whole metres.
+    #[test]
+    fn the_fluffs_reach_is_whole_metres_or_all_the_way() {
+        let args = |v: &str| Args(std::iter::once(("fluff_m".to_string(), v.to_string())).collect());
+        assert_eq!(fluff_reach(&Args(Default::default()), 1.0), FLUFF_M);
+        assert!(fluff_reach(&args("0"), 1.0).is_infinite());
+        assert_eq!(fluff_reach(&args("500"), 8.0), 2047.0);
     }
 
     #[test]

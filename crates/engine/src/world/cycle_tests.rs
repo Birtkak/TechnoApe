@@ -52,8 +52,8 @@ fn a_dry_column_in_a_rivers_cell_is_no_store_of_it() {
 
 /// Stores the columns within `r` of `c` (and their neighbours), awake.
 fn store(w: &mut World, c: Col, r: i32) {
-    let World { bodies, edits, water, sky, time, .. } = w;
-    let g = Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water, time, .. } = w;
+    let g = Solid::at(bodies, edits, *time);
     for di in -r..=r {
         for dj in -r..=r {
             let (f, i, j) = fold(c.face() as usize, c.i() + di, c.j() + dj, bodies[0].n);
@@ -150,8 +150,8 @@ fn a_drained_lake_refills() {
     let start = weather.ledger() + w.water.rained as i128;
     let mut scooped = 0;
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut w;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut w;
+        let g = Solid::at(bodies, edits, *time);
         for &c in &box_cols {
             if g.coarse(c) != key {
                 continue;
@@ -210,7 +210,7 @@ fn a_drained_lake_refills() {
 }
 
 /// The landing's `own` asks each column's coarse store with the generation `Liquids` keeps (`gen_at`), not generation
-/// anew (150 ms a landing at 50,000 stored columns): the same stores and inlets as `own_ref`, as the tide moves.
+/// anew (150 ms a landing at 50,000 stored columns): the same stores and inlets as `own_ref`, as time passes.
 #[test]
 fn the_kept_generation_owns_the_same_stores() {
     let (mut w, _, c) = cycle_world();
@@ -221,8 +221,8 @@ fn the_kept_generation_owns_the_same_stores() {
         for _ in 0..70 {
             w.step_water();
         }
-        let World { bodies, edits, water, sky, time, .. } = &mut w;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut w;
+        let g = Solid::at(bodies, edits, *time);
         let kept = (water.own(&g), water.inlets.clone());
         let asked = (water.own_ref(&g), water.inlets.clone());
         assert_eq!(kept, asked, "at {} s", w.time);
