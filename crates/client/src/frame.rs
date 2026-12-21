@@ -920,7 +920,12 @@ impl App {
                     }
                 }
                 // each body's whole air and liquids (ADR 0333): the map's panels
-                Recv::Msg(ToClient::Totals(t)) => self.globe.totals = t,
+                Recv::Msg(ToClient::Totals(t)) => {
+                    // each body's air at rest as its whole air makes it now, as the server's world has it (ADR 0333)
+                    let of = |b: usize| t.iter().find(|x| x.body as usize == b).and_then(|x| x.air).map(|a| a.gases());
+                    self.world.gases = (0..self.world.bodies.len()).map(of).collect();
+                    self.globe.totals = t;
+                }
                 // the other players' dev tool beams (ADR 0361; `fits` checked them), drawn by `dev_frame`
                 Recv::Msg(ToClient::Radiation { dose, rate, storm }) => self.rad = (dose, rate, storm, Instant::now()),
                 Recv::Msg(ToClient::Beams(v)) => (self.dev.others, self.dev.others_at) = (v, self.start.elapsed().as_secs_f64()),

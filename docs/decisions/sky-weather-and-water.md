@@ -1567,15 +1567,15 @@ pressure wave wakes 20,000, 600 KB/s a player).
 Open: depth-tested boxes instead of seen through the ground, if wanted.
 Revised 2026-12-20 (the developer: research the overlay and make it better). Filmed, the air's boxes at one opacity
 8 m deep tinted the whole view pink and green, so a cloud off its rest was hard to pick out and nothing said how much
-gas there was. Now: the air's boxes fade with their distance from the player (near twice `gas_alpha` beside it,
+gas there was. Now: the air's boxes fade with their distance from the player (half again `gas_alpha` in the nearest,
 `gas_alpha` at 4.5 m, none past 9 m, a ball, not the 8 m cube's corners); each face is shaded by its side (top full,
 sides 0.85 and 0.75, bottom 0.6) so a cloud reads as a shape; the boxes are drawn far to near, since they blend
 without depth (before, in the hash map's order); and the legend reads out one cell: each gas's share by mole (%, ppm
 under half a percent), smoke in mg/m3 and the pressure in kPa (`hud::gas_here`). The developer's yes, 2026-12-21: the
-near air stronger, the readout of the open cell before the block aimed at (8 m; the head's cell with none in reach),
-and pressure. `ToClient::Gas` carries each cell's own pressure (`gas::Sent`, four bytes more a cell; a client and server
-of different builds do not read each other's); a cell not sent reads the air at rest there, worked out as the server
-does for breathing.
+near air stronger, the readout of the open cell before the block aimed at (8 m; the eye's cell with none in reach),
+and pressure. `ToClient::Gas` carries each cell's own pressure (`gas::Sent`, four bytes more a cell; the
+protocol's number raised); a cell not sent reads the air at rest there as the body's whole air is now (the client's
+`World::gases` from `ToClient::Totals`), none over the air's top; under a liquid no gas and its weight over the air's.
 Cost, by count, not measured: with F7 on, a sort of at most ~9,000 cells on a rebuild (once a second or a cell moved)
 and a scan of at most 4,096 cells a frame.
 Open: a cell off only in heat or pressure is not sent, so it reads the air at rest's pressure.
