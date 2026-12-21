@@ -90,6 +90,13 @@ The conformal grid is the equi-angular grid with its face coordinates warped fir
   `cl_locate`), the weather and air grid (`weather.rs`, `bake/air.rs`): each has its own equi-angular map by
   direction. The globe map reads the bake grid.
 
+### A column's width by the warp's slope; the last Newton step unchecked [0542, 2026-12-21]
+The physics asks at every box how wide the columns are there (`half_widths`): `Body::col_wide` gives it from the warp's own
+derivatives, where four `dir`s half a column off were taken before. The same to 1e-5: over one of the table's lines, where the
+slope jumps (up to 6 % by a cube corner) and a box would grow into the wall it touches, the `dir`s are still taken. `warp::unwarp` stops after a step from within 1e-9 instead of
+working its answer out once more to see that it is within 1e-14. A step 7.5 -> 6.3 us; `locate` 144 -> 121 ns. Moves differ from
+before in their last bits, so a recording made before plays on its own way.
+
 ### The generation carries the grid [0203, 2026-11-24]
 Generation 13 (`world::CONFORMAL`, the newest) is generation 12 with every body on the conformal grid (warp 1);
 every earlier generation keeps the equi-angular grid (warp 0) to the bit, so old saves, their recordings and hashes
