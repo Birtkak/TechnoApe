@@ -76,11 +76,13 @@ settings! {
     // shadow (shafts) and the sky; low 8 steps to 160 m, high 20 to 320 m
     Fog "volumetric_fog" "Volumetric fog" Kind::Choice(&["off", "low", "high"]), 0.0;
     Detail "detail" "Detail distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;
-    Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft"]), 1.0;
-    Bounce "bounce" "Bounce light" Kind::Choice(OFF_ON), 1.0;
+    Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft", "fine"]), 1.0;
+    // half: a ray for every four pixels; full: four rays there, so a pixel's worth
+    Bounce "bounce" "Bounce light" Kind::Choice(&["off", "half", "full"]), 1.0;
     // how dark a corner between blocks is in the light from around (the mesher's corner occlusion)
     Ao "ambient_occlusion" "Ambient occlusion" Kind::Choice(&["off", "low", "high"]), 1.0;
-    Reflections "reflections" "Reflections" Kind::Choice(OFF_ON), 1.0;
+    // low: what is near, in what is near (shader.wgsl, shader_water.wgsl); the sky beyond
+    Reflections "reflections" "Reflections" Kind::Choice(&["off", "low", "high"]), 2.0;
     Lamps "lamps" "Lamp light" Kind::Choice(&["nearest 16", "nearest 64", "all in range"]), 2.0;
     Particles "particles" "Particles" Kind::Choice(&["few", "normal", "many"]), 1.0;
     // the weather (ADR 0076): the clouds' steps a ray (and their shadow), the rain's and snow's particles
@@ -399,10 +401,10 @@ pub fn help(row: Row) -> &'static str {
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
         S::Fog => "Mist lying on the ground and a thin haze, lit by the sun so its shafts show. Thickest around dawn and dusk.",
         S::Detail => "How far the world is shown in full detail before it gives way to simpler land. Further looks better but asks more of everything.",
-        S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Needs Ray tracing.",
-        S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Needs Ray tracing.",
+        S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Fine blurs them in twice as many steps. Needs Ray tracing.",
+        S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Full traces four times the light of half: less grain in dim places. Needs Ray tracing.",
         S::Ao => "Darkens the corners where blocks meet, as less light reaches into them. It adds to what Bounce light already does.",
-        S::Reflections => "Shiny blocks and water show the world in them. Off, they reflect only the sky. Needs Ray tracing.",
+        S::Reflections => "Shiny blocks and water show the world in them. Low shows only what is near; off, they reflect only the sky. Needs Ray tracing.",
         S::Lamps => "How many lamps light a place at once: the nearest 16, the nearest 64, or every lamp in range.",
         S::Particles => "How many particles effects make: smoke, sparks, dust and chips of stone.",
         S::Clouds => "How the clouds are drawn: none, thin or thicker layers, or full clouds you see the depth of.",
@@ -452,7 +454,10 @@ pub fn cost(s: S) -> Option<&'static str> {
         S::RayTracing => "the largest graphics card cost of all; off saves the most.",
         S::Fog => "graphics card; high more than low.",
         S::Detail => "processor, graphics card and memory: more land to build and draw.",
-        S::Bounce | S::Reflections | S::Relief => "graphics card.",
+        S::Relief => "graphics card.",
+        S::Shadows => "graphics card; fine the most, sharp the least.",
+        S::Bounce => "graphics card; full several times half.",
+        S::Reflections => "graphics card; high more than low.",
         S::Lamps => "graphics card: more lamps, more work a pixel.",
         S::Particles | S::Rain => "processor and graphics card, more with more.",
         S::Clouds => "graphics card; volumetric the most.",
@@ -467,7 +472,7 @@ pub fn cost(s: S) -> Option<&'static str> {
 pub const PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 /// What a preset sets, and each preset's values (a choice by its index).
 const PRESET_ROWS: [S; 5] = [S::Detail, S::Shadows, S::Bounce, S::Reflections, S::Lamps];
-const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 0.0, 1.0], [4.0, 1.0, 1.0, 1.0, 2.0], [6.0, 1.0, 1.0, 1.0, 2.0]];
+const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 1.0, 1.0], [4.0, 1.0, 1.0, 2.0, 2.0], [6.0, 2.0, 2.0, 2.0, 2.0]];
 
 /// The preset for a PC with `vram_mb` of graphics memory and `threads` hardware threads: High is tuned for
 /// 8 GB and 12 threads (ADR 0004's dev PC, 6 GB of VRAM at High); the weaker of the two decides.
@@ -648,6 +653,12 @@ impl Settings {
             };
             if let Some(i) = DEFS.iter().position(|d| d.key == key) {
                 let id = &DEFS[i];
+                // these were off and on
+                let v = match (key, v) {
+                    ("bounce", "on") => "half",
+                    ("reflections", "on") => "high",
+                    _ => v,
+                };
                 let n = match id.kind {
                     Kind::Choice(c) => c.iter().position(|x| *x == v).map(|p| p as f64),
                     _ => v.parse().ok().filter(|x: &f64| x.is_finite()),
@@ -724,7 +735,8 @@ impl Settings {
 }
 
 /// Shader graphics bits (`g.opt.x`): 1 sharp shadows, 2 no reflections, 4 flat colours, 8 no stars, 16-32 water quality
-/// (0 traced), 64 no rays, 4096 no corner shade, 8192 twice as much, 65536 outline colours moving. Bounce light: its setting, never without rays.
+/// (0 traced), 64 no rays, 4096 no corner shade, 8192 twice as much, 16384 fine shadows, 32768 near
+/// reflections only, 131072 four bounce rays, 65536 outline colours moving. Bounce light: its setting, never without rays.
 pub fn bounce_on(s: &Settings) -> bool {
     s.on(S::Bounce) && s.on(S::RayTracing)
 }
@@ -737,6 +749,9 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         // the texels' tilt and its strength in halves (shader.wgsl `texel_heights`)
         | if s.on(S::Relief) { 128 | 2 << 8 } else { 0 }
         | [4096, 0, 8192][s.at(S::Ao)]
+        | ((s.at(S::Shadows) == 2) as u32) << 14
+        | ((s.at(S::Reflections) == 1) as u32) << 15
+        | ((s.at(S::Bounce) == 2) as u32) << 17
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
@@ -838,6 +853,21 @@ mod tests {
         s.set(S::Water, 0.0);
         assert_eq!((gfx_bits(&s) >> 4) & 3, 2, "water off stays off");
         assert!(!bounce_on(&s) && { s.set(S::RayTracing, 1.0); bounce_on(&s) });
+    }
+
+    #[test]
+    fn the_levels_ask_for_their_rays_and_an_old_file_s_on_is_today_s() {
+        let s = Settings::parse("version=3\nbounce=on\nreflections=on\nshadows=soft\n");
+        assert_eq!((s.name(S::Bounce), s.name(S::Reflections), s.preset()), ("half", "high", Some(2)));
+        assert_eq!(gfx_bits(&s), 0, "the picture the game is tuned for");
+        let off = Settings::parse("bounce=off\nreflections=off\n");
+        assert_eq!((off.at(S::Bounce), off.at(S::Reflections)), (0, 0));
+        let mut s = Settings::default();
+        s.set(S::Reflections, 1.0);
+        assert_eq!(gfx_bits(&s), 32768);
+        s.set_preset(3);
+        assert_eq!(gfx_bits(&s), 16384 | 131072);
+        assert_eq!(Settings::parse(&s.text()), s);
     }
 
     #[test]

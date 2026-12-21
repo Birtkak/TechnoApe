@@ -55,12 +55,19 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     // a cosine-weighted direction around n
     let t = normalize(cross(n, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(n.y) > 0.9)));
     let bt = cross(n, t);
-    let u1 = hash2(px);
-    let ph = 2.0 * PI * hash2(px + vec2u(4513u, 9157u));
-    let r = sqrt(u1);
-    let d = normalize(t * (r * cos(ph)) + bt * (r * sin(ph)) + n * sqrt(1.0 - u1));
     let o = p + n * (0.02 + length(p) * 2e-5);
-    textureStore(noisy, id.xy, vec4f(seen(o, d, body, px, true, 400.0), 1.0));
+    // (full: four rays, their mean)
+    let rays = select(1u, 4u, (g.opt.x & 131072u) != 0u);
+    var sum = vec3f(0.0);
+    for (var i = 0u; i < rays; i++) {
+        let pi = px + vec2u(i * 2741u, i * 6907u);
+        let u1 = hash2(pi);
+        let ph = 2.0 * PI * hash2(pi + vec2u(4513u, 9157u));
+        let r = sqrt(u1);
+        let d = normalize(t * (r * cos(ph)) + bt * (r * sin(ph)) + n * sqrt(1.0 - u1));
+        sum += seen(o, d, body, pi, true, 400.0);
+    }
+    textureStore(noisy, id.xy, vec4f(sum / f32(rays), 1.0));
 }
 
 
@@ -951,7 +958,10 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         let share = select(0u, REFL_SHARE, refl_quad_ok);
         var r = vec3f(0.0);
         if (share == 0u || (qp.x == 0u && (share == 1u || qp.y == 0u))) {
-            r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, 4000.0);
+            // (low: what is within 48 m of a metal within 96 m, else the sky)
+            let low = (g.opt.x & 32768u) != 0u;
+            if (low && dot(i.rel, i.rel) > 96.0 * 96.0) { r = sky_colour(reflect(-v, n)); }
+            else { r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, select(4000.0, 48.0, low)); }
         }
         if (share != 0u) {
             r = select(r, quadSwapX(r), qp.x == 1u);

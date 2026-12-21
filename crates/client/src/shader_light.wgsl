@@ -216,13 +216,16 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     let t = normalize(select(across, cross(sd, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(sd.y) > 0.9)), dot(across, across) < 1e-6));
     let bt = cross(sd, t);
     // (0.7 of the radius: about the middles of the disc's quarters by area)
-    let r = ar * 0.7 * 0.70710678 * sun_soft;
+    // fine: the diagonals on the middles of the disc's outer and inner halves by area, eight points
+    let fine = (g.opt.x & 16384u) != 0u;
+    let r = ar * select(0.7, 0.866, fine) * 0.70710678 * sun_soft;
     var v = 0.0;
     var k = 0.0;
     var tint = vec3f(0.0);
-    for (var i = 0u; i < 4u; i++) {
+    for (var i = 0u; i < select(4u, 8u, fine); i++) {
         if (i == 2u && (v == 0.0 || v == 2.0)) { break; }
-        let s = ray(p, n, normalize(sd + (t + bt * select(1.0, -1.0, i >= 2u)) * select(r, -r, (i & 1u) == 1u)), body, 1e5);
+        let ri = select(r, r * 0.577, i >= 4u);
+        let s = ray(p, n, normalize(sd + (t + bt * select(1.0, -1.0, (i & 2u) != 0u)) * select(ri, -ri, (i & 1u) == 1u)), body, 1e5);
         v += s;
         k += 1.0;
         tint += ray_tint * s;
