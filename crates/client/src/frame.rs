@@ -121,7 +121,24 @@ impl App {
             return;
         }
         // the render scale (ADR 0272), anti-aliasing and sharpness (ADR 0277): the scene's targets made again on a change
-        let pct = crate::upscale::percent(&self.args, &self.settings);
+        let mut pct = crate::upscale::percent(&self.args, &self.settings);
+        // (`dynamic=ms` holds the card to that on any run)
+        let want = match self.args.0.get("dynamic") {
+            Some(ms) => ms.parse().ok(),
+            None => self.cap_hz().filter(|_| self.settings.on(S::DynamicRes)).map(|hz| 1000.0 / hz),
+        };
+        if let Some(want) = want {
+            // (in the background or behind the map the card's time says nothing of the world's: the scale waits)
+            pct = if self.focused && !map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0) {
+                self.dynamic.step(pct, self.gpu_all, want, self.last_frame.elapsed().as_secs_f64())
+            } else if self.dynamic.pct > 0 {
+                self.dynamic.pct.min(pct)
+            } else {
+                pct
+            };
+        } else {
+            self.dynamic = Default::default();
+        }
         let post = crate::upscale::post(&self.args, &self.settings);
         if self.gpu.is_some() && crate::upscale::differs((pct, post), (crate::gpu::SCALE.load(Ordering::Relaxed), crate::upscale::POST.load(Ordering::Relaxed))) {
             crate::gpu::SCALE.store(pct, Ordering::Relaxed);
@@ -2307,6 +2324,7 @@ impl App {
                         }
                     }
                     self.gpu_last = old;
+                    self.gpu_all = ms(v[0], v[7]);
                     ts_use = Some(i);
                 }
             } else {
@@ -2615,6 +2633,7 @@ impl App {
                 clear(&mut rp, gpu.veil_pipelines.each_ref(), Some(self.fx.gas_far()));
             }
             sc(&mut enc, 3);
+            // (FSR 3 reads the depth after it)
             // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
             // the scene's target, upscaled to the window before the overlays (ADR 0272)
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -2627,7 +2646,7 @@ impl App {
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &gpu.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit || crate::upscale::fsr3() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
                     stencil_ops: None,
                 }),
                 timestamp_writes: None,

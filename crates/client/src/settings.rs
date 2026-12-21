@@ -64,6 +64,8 @@ settings! {
     Brightness "brightness" "Brightness" Kind::Slider { lo: 0.5, hi: 1.5, step: 0.05, max: 1.5, unit: Unit::Times }, 1.0;
     // the scene drawn at this share of the window's size and upscaled to it (ADR 0272): fewer pixels to light
     RenderScale "render_scale" "Render scale" Kind::Choice(&["50% Performance", "59% Balanced", "67% Quality", "77%", "85%", "100% Native"]), 5.0;
+    // the scale stepped down by itself while the graphics card misses the frame cap (upscale.rs `Dynamic`)
+    DynamicRes "dynamic_resolution" "Dynamic resolution" Kind::Choice(OFF_ON), 0.0;
     // under 100 %: scaled up from this frame alone, or gathered over frames (upscale.rs)
     Upscaling "upscaling" "Upscaling" Kind::Choice(&["FSR 1", "rebuilt", "FSR 3"]), 0.0;
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
@@ -325,7 +327,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
         ],
         1 => vec![
             Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
-            Row::Group("Picture"), Set(S::RenderScale), Set(S::Upscaling), Set(S::Sharpness), Set(S::Aa),
+            Row::Group("Picture"), Set(S::RenderScale), Set(S::DynamicRes), Set(S::Upscaling), Set(S::Sharpness), Set(S::Aa),
             Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Ao), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
@@ -395,7 +397,8 @@ pub fn help(row: Row) -> &'static str {
         S::HeadBob => "How much the view bobs with your steps, sways, dips on a landing and shivers in the cold. Turn it down if the motion makes you feel unwell.",
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
-        S::Upscaling => "How the smaller picture fills the window when Render scale is under 100%. Rebuilt gathers detail over several frames, so 50% looks close to full; fast things may leave a faint trail. FSR 3 is AMD's way of doing the same, on any graphics card. FSR 1 uses each frame alone and costs the least.",
+        S::DynamicRes => "Lowers the render scale by itself while the graphics card cannot hold the frame cap, and raises it again when there is room, never above the Render scale you set. Each step may show for a moment. Needs a frame cap.",
+        S::Upscaling => "How a picture drawn under 100% fills the window. FSR 1 uses each frame alone and costs the least. Rebuilt gathers detail over several frames, but fast things may leave a faint trail. FSR 3 is AMD's way of doing that, on any graphics card.",
         S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so far things stop flickering too; fast ones may leave a faint trail.",
         S::Sharpness => "How much the picture is sharpened after it is scaled up or gathered over frames. It acts only when Render scale is under 100% or Anti-aliasing is TAA.",
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
@@ -448,7 +451,7 @@ pub fn help(row: Row) -> &'static str {
 /// What a graphics setting costs to draw, from what the code does (no numbers: they change with the PC).
 pub fn cost(s: S) -> Option<&'static str> {
     Some(match s {
-        S::RenderScale => "lower is less work for the graphics card.",
+        S::RenderScale | S::DynamicRes => "lower is less work for the graphics card.",
         S::Aa | S::Upscaling => "a little graphics card time.",
         S::Sharpness | S::Textures | S::Stars | S::Ao => "none to speak of.",
         S::RayTracing => "the largest graphics card cost of all; off saves the most.",

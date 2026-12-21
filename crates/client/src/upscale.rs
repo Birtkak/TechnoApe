@@ -33,11 +33,57 @@ pub(crate) fn percent(args: &crate::Args, s: &crate::settings::Settings) -> u32 
     args.get("render_scale", set).clamp(25, 100)
 }
 
+/// The render scale stepped by the graphics card's time (the Dynamic resolution setting).
+#[derive(Default)]
+pub(crate) struct Dynamic {
+    /// The percent now, 0 before the first frame; the card's time and the frame's smoothed over half a second (ms);
+    /// seconds till the next step.
+    pub(crate) pct: u32,
+    ms: f64,
+    frame: f64,
+    wait: f64,
+}
+
+/// Its steps: the Render scale setting's.
+const STEPS: [u32; 6] = [50, 59, 67, 77, 85, 100];
+
+impl Dynamic {
+    /// The percent for this frame: at most `most`, for a last frame of `ms` on the card, `want` ms a frame, `dt` s on.
+    pub(crate) fn step(&mut self, most: u32, ms: f64, want: f64, dt: f64) -> u32 {
+        if self.pct == 0 || self.pct > most {
+            *self = Dynamic { pct: most, ms, frame: dt * 1000.0, wait: 1.0 };
+        }
+        self.ms += (ms - self.ms) * (dt * 2.0).min(1.0);
+        self.frame += (dt * 1000.0 - self.frame) * (dt * 2.0).min(1.0);
+        self.wait -= dt;
+        if self.wait > 0.0 {
+            return self.pct;
+        }
+        let up = STEPS.into_iter().find(|s| *s > self.pct && *s <= most);
+        let down = STEPS.into_iter().rev().find(|s| *s < self.pct);
+        // (all of the card's time taken as per pixel: more than it is, so a step up is never one too far)
+        let at = |s: u32| self.ms * (s as f64 / self.pct as f64).powi(2);
+        // a step remakes the targets, so it must last: down when frames are late by the card (a card with room clocks down
+        // until its time nears the cap, with no frame late), up only with a tenth to spare
+        let to = match (up, down) {
+            (_, Some(d)) if self.ms > want * 0.95 && self.frame > want * 1.03 => d,
+            (Some(u), _) if at(u) < want * 0.85 => u,
+            _ => return self.pct,
+        };
+        *self = Dynamic { pct: to, ms: at(to), frame: want, wait: 2.0 };
+        to
+    }
+}
+
+/// The card lacks what FSR 3 needs (gpu.rs): its setting is then the rebuilt upscale.
+pub(crate) static NO_FSR3: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// `POST`'s word from the settings; `aa=fxaa|taa|off`, `sharpness=0..100` and `upscale=fsr1|rebuilt|fsr3` on the command line win.
 pub(crate) fn post(args: &crate::Args, s: &crate::settings::Settings) -> u32 {
     use crate::settings::S;
     let aa = args.0.get("aa").map_or(s.at(S::Aa), |v| ["off", "fxaa", "taa"].iter().position(|n| n == v).unwrap_or(0));
     let up = args.0.get("upscale").map_or(s.at(S::Upscaling), |v| ["fsr1", "rebuilt", "fsr3"].iter().position(|n| n == v).unwrap_or(0));
+    let up = if up == 2 && NO_FSR3.load(Ordering::Relaxed) { 1 } else { up };
     (aa == 1) as u32 | ((aa == 2) as u32) << 9 | ((up == 1) as u32) << 8 | ((up == 2) as u32) << 10 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
 }
 
@@ -300,6 +346,29 @@ mod tests {
             assert_eq!((scaled(2560, pct), scaled(1440, pct)), want, "{pct} %");
         }
         assert_eq!(scaled(1, 50), 1);
+    }
+
+    #[test]
+    fn dynamic_resolution_finds_a_scale_and_stays_there() {
+        // a card that needs 2 ms and 10 ms a full picture, held to 8 ms: 77 % is the most that fits
+        let mut d = Dynamic::default();
+        let (mut pct, mut turns, mut full) = (100, 0, 10.0);
+        let mut run = |d: &mut Dynamic, most, full: f64| {
+            for _ in 0..3600 {
+                let was = pct;
+                let ms = 2.0 + full * (pct as f64 / 100.0).powi(2);
+                pct = d.step(most, ms, 8.0, ms.max(8.0) / 1000.0);
+                turns += (was != pct) as u32;
+            }
+            (pct, std::mem::take(&mut turns))
+        };
+        assert_eq!(run(&mut d, 100, full), (77, 2), "100, 85, 77: one step at a time and no way back and forth");
+        full = 3.0;
+        assert_eq!(run(&mut d, 100, full).0, 100, "room again");
+        assert_eq!(run(&mut d, 77, full).0, 77, "never over the setting");
+        assert_eq!(run(&mut d, 77, 100.0).0, 50, "and no lower than the least");
+        let mut d = Dynamic::default();
+        assert!((0..3600).all(|_| d.step(100, 7.9, 8.0, 0.008) == 100), "a card clocked down to just fit, no frame late");
     }
 
     #[test]

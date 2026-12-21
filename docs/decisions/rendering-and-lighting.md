@@ -362,11 +362,11 @@ Vulkan extensions NGX needs), and each frame takes the colour, depth, motion vec
 Halton sequence), exposure and a reset flag on cuts. It needs NVIDIA's DLSS SDK cloned at build time (`DLSS_SDK`),
 the Vulkan SDK and clang to build, and ships `nvngx_dlss.dll` (about 40 to 56 MB, unconfirmed) with NVIDIA's licence:
 redistribution in the game only, DLSS attribution and NVIDIA's marks in the credits, notice to NVIDIA before a
-commercial release, NVIDIA GPUs only. The game has no motion vectors or jitter yet; both are also what a temporal
-upscale needs, so the recommendation is: build them for our own temporal upscale first, then DLSS behind a setting on
+commercial release, NVIDIA GPUs only. The game had no motion vectors or jitter then (it has both now, below); both are
+also what a temporal upscale needs, so the recommendation was: build them for our own temporal upscale first, then DLSS behind a setting on
 NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamline (NVIDIA's other path) hooks the
 Vulkan loader and is not a fit with `dlss_wgpu` there.
-Open: DLSS (the developer's call above); a temporal upscale.
+Open: DLSS (the developer's call above).
 
 ## Anti-aliasing and sharpness [0277, 2026-11-28]
 Graphics' **Anti-aliasing** (off, FXAA; default off, which keeps the fixed views) and **Sharpness** (0 to 100 %,
@@ -378,6 +378,26 @@ fixed 0.25 stops), so it acts only where the picture is upscaled. A change of ei
 (`upscale::POST`, as the scale). FXAA's cost at 2560 x 1440 is within the run's noise (under 0.2 ms).
 Alternatives rejected: TAA or SMAA (TAA needs motion vectors and jitter, open with DLSS in 0272; SMAA three passes
 and two lookup textures, for little over FXAA on block edges). FXAA also softens the texels' own edges a little.
+
+### TAA, FSR 3, named scales and light levels [draft, 2026-12-21]
+The developer's call: the graphics options players expect, with DLSS wanted and XeSS left out.
+- **Anti-aliasing** gains TAA: the rebuilt upscale's pass at full size (jitter, the history followed by motion, clamped),
+  then RCAS. **Upscaling** is FSR 1 (EASU and RCAS, as before; the file's `sharpened` still reads), rebuilt (ours) or
+  FSR 3. FSR 3 is AMD's, from `wgpu-ffx` (MIT), kept in `crates/ffx` because the published crate is on wgpu 29; it runs
+  on any card. `motion.wgsl` gives it the motion from depth and the bodies' own turn; water, glass, gas and swaying plants
+  have none, so they may trail. naga 30 refuses its two pyramid passes' `Coherent` images, so that mark is blanked.
+- **Render scale**'s steps are named Native, 67 Quality, 59 Balanced, 50 Performance. **Dynamic resolution** (off) steps
+  through them to hold the frame cap, down at once when late, up with room to spare, never over the setting.
+- **Wait for the display** is off, on, fast (mailbox; on where there is none) or adaptive; **Low latency** queues one
+  frame, not two.
+- **Sun shadows** gain fine (up to 8 rays), **Bounce light** off / half / full (4 rays), **Reflections** off / low / high
+  (low: what is within reach of the eye, a short ray). The files' old `on` reads as today's picture.
+- **Ambient occlusion** (off, low, high) sets only how dark the mesher's corner shade is: the traced bounce light already
+  shades what is shut in, so there is no screen-space pass.
+Alternatives rejected: rows for bloom, motion blur, grain, vignette, chromatic aberration or depth of field: the game
+draws none. HDR, frame generation, XeSS: not asked for.
+Open: DLSS. Motion and jitter now exist; what is missing is the developer's yes to NVIDIA's SDK, its licence and the DLL
+(above, 0272), and the Vulkan SDK and clang to build.
 
 ## Ray tracing off [0273, 2026-11-28]
 Graphics' **Ray tracing** (on, off; default on; the developer's call, 2026-11-28: off means no rays at all, not shadow

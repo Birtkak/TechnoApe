@@ -1198,6 +1198,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),
         gpu_last: 0.0,
+        gpu_all: 0.0,
+        dynamic: Default::default(),
         ts_frames: [0; TS_RING],
         gpu_end: None,
         seg_prev: [0.0; CPU_STAGES.len()],

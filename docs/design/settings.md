@@ -39,8 +39,12 @@ Keys, Sound, Interface, Game, Accessibility, World, Server, then Debug when it i
 | Resolution | those the mode allows | the screen's own | exists |
 | Frame cap | the screen's refresh rate / half of it / 30 / 60 / 120 / 144 / 240 / none | refresh rate | the developer's call, 2026-11-11: an uncapped loop holds a core the simulation needs |
 | Cap in the background | 30 / same as above | 30 | when the window has no focus; a server on the same PC keeps its cores |
-| Wait for the display (vsync) | off / on | by the cap package's measurement | whichever caps with less input delay becomes the default; the other stays a choice |
-| Render scale | 50 to 100 % in steps | 100 % | the 3D picture drawn smaller and scaled up; the interface stays sharp. The first lever for a weaker GPU |
+| Wait for the display (vsync) | off / on / fast / adaptive | off | fast shows the newest frame without tearing (on, where the driver has no such mode); adaptive tears only when a frame is late |
+| Low latency | off / on | off | one frame waits for the screen, not two |
+| Render scale | 50 Performance / 59 Balanced / 67 Quality / 77 / 85 / 100 % Native | Native | the 3D picture drawn smaller and scaled up; the interface stays sharp. The first lever for a weaker GPU; its row is on Graphics |
+| Dynamic resolution | off / on | off | steps the scale down while the graphics card misses the frame cap, and up again, never over Render scale |
+| Upscaling | FSR 1 / rebuilt / FSR 3 | FSR 1 | how the smaller picture fills the window: each frame alone, or gathered over frames by our own pass or AMD's. DLSS waits on the developer (NVIDIA's SDK and licence) |
+| Anti-aliasing | off / FXAA / TAA | off | TAA is the pass that rebuilds the picture, at full size |
 | Field of view | 60 to 110 | 70 | exists; the zoom key divides it. 70 stays the default: benchmarks and the reference views are drawn at the defaults |
 | Brightness | a gamma curve, with a test picture: a cave mouth at dusk | middle | the ray-traced night is dark on purpose; this is the screen's correction, not a cheat |
 | HDR output | off / on | off | later, with its own spike |
@@ -53,9 +57,10 @@ the reference; a GPU without ray queries gets the page's fallback (see "Without 
 | Setting | Values | Default | When |
 |---|---|---|---|
 | Detail distance | `Opts::k` 3 to 8 | 4 | exists; the biggest single cost |
-| Sun shadows | sharp / soft | soft | *now*; soft is the penumbra from the sun's real size |
-| Bounce light | off / half resolution / full | half | *now* (ADR 0025, C); off leaves a flat sky fill |
-| Reflections | off / metals and water / everything shiny | metals and water | *now* |
+| Sun shadows | sharp / soft / fine | soft | exists; soft is the penumbra from the sun's real size in 2 to 4 rays, fine in up to 8 |
+| Bounce light | off / half / full | half | exists (ADR 0025, C); off leaves a flat sky fill; half a ray for every 4 pixels, full 4 rays there (less grain, no finer) |
+| Ambient occlusion | off / low / high | low | exists; how dark the mesher's corner shade is. No screen-space pass: the bounce light is traced and shades what is shut in already |
+| Reflections | off / low / high | high | exists; metals and water. Low shows only what is near, in what is near |
 | Lamp light | nearest 16 / 64 / all in range | all in range | *now* (ADR 0025, H) |
 | Smoothing | fewer passes / standard | standard | *now*; fewer is cheaper and noisier in motion |
 | Block textures | 16 px / flat colours | 16 px | *now*; flat is also an accessibility choice |

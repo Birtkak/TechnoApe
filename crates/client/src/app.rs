@@ -450,6 +450,10 @@ pub(crate) struct App {
     /// Play: the local server's last ticks, when each was seen and how long it took (ms), for F3's graph.
     pub(crate) ticks: VecDeque<(Instant, f32)>,
     pub(crate) gpu_last: f64,
+    /// The same with the rays' structures built before it: all of the card's last frame.
+    pub(crate) gpu_all: f64,
+    /// The Dynamic resolution setting's scale.
+    pub(crate) dynamic: crate::upscale::Dynamic,
     /// ADR 0025: frame of each timestamp slot, last frame's GPU end (ticks) and CPU stretches.
     pub(crate) ts_frames: [u64; TS_RING],
     pub(crate) gpu_end: Option<(u64, u64)>,
