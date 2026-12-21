@@ -5,7 +5,7 @@ much faster? (Asked 2026-12-21, when a run of 50 players spent 3.2 of a tick's 1
 
 **Answer: no.** The same rule on tiles is 1.3 times as fast, not the ten times hoped for. Not taken into the engine.
 
-`cargo run --release` (the code is in this branch's history, removed with the answer) runs the engine's water and the tiles side by side on five scenes: one gap a column, open to the
+`cargo run --release` (the code: `git show 327307e6:prototypes/water-tiles/src/tiles.rs`) runs the engine's water and the tiles side by side on five scenes: one gap a column, open to the
 sky, water alone (what the tiles do not have: roofs, several gaps, other fluids, the unloaded edge). ns an awake
 column and step, one run on a quiet PC:
 
