@@ -392,8 +392,8 @@ fn flood(s: &mut Server, r: i32) {
         let b = &s.world.bodies[0];
         let d = b.dir(k.face as usize, (k.pos.x + di) as f64 + 0.5, (k.pos.y + dj) as f64 + 0.5);
         let at = s.world.block_at(b.centre + d * (b.height(d) + 0.6));
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(at), at.pos.z, 4 * engine::liquid::U);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        water.pour(&engine::world::Solid::at(bodies, edits, *time), World::col(at), at.pos.z, 4 * engine::liquid::U);
     }
 }
 

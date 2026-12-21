@@ -1829,8 +1829,8 @@ fn water_on_rock_deep_enough_boils_and_on_shallow_rock_does_not() {
             w.set_block(Block { body: 0, face: f, pos: IVec3::new(c.i(), c.j(), k) }, AIR);
         }
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            assert!(water.pour(&Solid::at(bodies, edits, sky, *time), c, z0, U / 8));
+            let World { bodies, edits, water, time, .. } = &mut w;
+            assert!(water.pour(&Solid::at(bodies, edits, *time), c, z0, U / 8));
         }
         // open: the shaft's air down there is the rock's (`Solid::air_at`), the weather's 20 C only at its mouth
         for _ in 0..2000 {
@@ -1867,8 +1867,8 @@ fn shaft(w: &mut World, c: Col, z0: i32, units: i64) {
     for k in z0..b.first_air(b.col_height(c.face(), c.i(), c.j())) + 3 {
         w.set_block(Block { body: 0, face: c.face(), pos: IVec3::new(c.i(), c.j(), k) }, AIR);
     }
-    let World { bodies, edits, water, sky, time, .. } = w;
-    assert!(water.pour(&Solid::at(bodies, edits, sky, *time), c, z0, units));
+    let World { bodies, edits, water, time, .. } = w;
+    assert!(water.pour(&Solid::at(bodies, edits, *time), c, z0, units));
 }
 
 /// Air in a hollow under the ground is the rock's round it (`Solid::air_at`): 600 m down a shaft it reads `Body::heat`;
@@ -1877,7 +1877,7 @@ fn shaft(w: &mut World, c: Col, z0: i32, units: i64) {
 fn air_down_a_shaft_is_the_rocks_and_at_the_ground_the_open_airs() {
     let (w, c, _) = rock_at_least(0.0);
     let b = &w.bodies[0];
-    let mut g = Solid::at(&w.bodies, &w.edits, &w.sky, w.time);
+    let mut g = Solid::at(&w.bodies, &w.edits, w.time);
     let a = Air { sky: &w.sky, t: w.time, temp: None, humid: None };
     g.air = Some(a);
     let ground = b.col_height(c.face(), c.i(), c.j());
@@ -1938,7 +1938,7 @@ fn open_water_down_a_shaft_on_rock_over_its_boiling_point_boils_dry_at_the_hand_
     let rock = 0.25 / crate::interior::HEAT_PACE;
     let d0 = units as f64 / U as f64;
     let (ta, p, tr, walls) = {
-        let mut g = Solid::at(&w.bodies, &w.edits, &w.sky, w.time);
+        let mut g = Solid::at(&w.bodies, &w.edits, w.time);
         g.air = Some(Air { sky: &w.sky, t: w.time, temp: None, humid: None });
         let (ta, p) = Ground::air(&g, c, z0 as f64 + d0);
         let walls: f64 = g.neighbours(c).into_iter().flatten().map(|d| Ground::heat(&g, d, z0 as f64 + d0 * 0.5) as f64).sum();
@@ -1967,9 +1967,9 @@ fn open_water_down_a_shaft_on_rock_under_its_boiling_point_rests_under_freezing_
     shaft(&mut w, c, z0, units);
     let cold = |_: Col, _: f64| Some(-20.0);
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut w;
+        let World { bodies, edits, water, time, .. } = &mut w;
         let h = crate::liquid::Therm { t: 95.0, age: 0.0, frac: 0.0, solid: 0 };
-        water.restore_heat(&Solid::at(bodies, edits, sky, *time), &[(c, z0, h)], &[crate::fluids::WATER]);
+        water.restore_heat(&Solid::at(bodies, edits, *time), &[(c, z0, h)], &[crate::fluids::WATER]);
         assert_eq!(water.heats().len(), 1, "given a heat");
     }
     w.cool_fluids_in(600.0, |_| false, Some(&cold));
@@ -2167,8 +2167,8 @@ fn sea_caves_open_at_the_foot_of_cliffs() {
 /// mouth (8 columns from a shore column of another reach whose water moved), and the highest any stands over it.
 fn store_and_step(w: &mut World, cols: &[Col], steps: usize) -> (i64, i64, i64) {
     {
-        let World { bodies, edits, water, sky, time, .. } = w;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = w;
+        let g = Solid::at(bodies, edits, *time);
         for &c in cols {
             water.materialize(&g, c);
             g.neighbours(c).into_iter().flatten().for_each(|d| water.materialize(&g, d));

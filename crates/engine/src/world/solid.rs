@@ -5,9 +5,8 @@ use super::*;
 pub struct Solid<'a> {
     pub bodies: &'a [Arc<Body>],
     pub edits: &'a FxMap<Key, FxMap<IVec3, u16>>,
-    /// The planet's sea at its tide (ADR 0067): the whole second of world time it was taken at and the tide
-    /// then; None, the mean sea.
-    pub tide: Option<(i64, Tide)>,
+    /// The whole second of world time it was taken at (`Ground::moment`).
+    pub moment: i64,
     /// The air water's phases go by (`liquid::phases`; `World::cool_fluids`): None, `Ground::air`'s default.
     pub air: Option<Air<'a>>,
     /// Each body's air at rest now (`World::gases`, ADR 0333); empty, or None for a body: its row's.
@@ -39,12 +38,10 @@ pub struct Air<'a> {
 }
 
 impl<'a> Solid<'a> {
-    /// The solid world of `bodies` and `edits` with the sea at its tide at world time t, taken at the whole
-    /// second: generation's water steps once a second (3 mm at most), so the water's caches hold for one.
-    pub fn at(bodies: &'a [Arc<Body>], edits: &'a FxMap<Key, FxMap<IVec3, u16>>, sky: &Sky, t: f64) -> Solid<'a> {
-        let s = t.floor();
-        let tide = bodies.first().filter(|b| b.sea.is_some()).map(|b| (s as i64, sky.tide(s, &b.ocean)));
-        Solid { bodies, edits, tide, air: None, gases: &[], suns: &[], kept: None }
+    /// The solid world of `bodies` and `edits` at world time t (0 on a world without a sea).
+    pub fn at(bodies: &'a [Arc<Body>], edits: &'a FxMap<Key, FxMap<IVec3, u16>>, t: f64) -> Solid<'a> {
+        let moment = if bodies.first().is_some_and(|b| b.sea.is_some()) { t.floor() as i64 } else { 0 };
+        Solid { bodies, edits, moment, air: None, gases: &[], suns: &[], kept: None }
     }
     /// The air at layer z of column c, C and Pa (`Ground::air`): over the ground the weather's (`open_air`); in a
     /// hollow under it the rock's round it (`Body::heat`), blended from the open air's by depth under the column's
@@ -93,8 +90,7 @@ impl<'a> Solid<'a> {
         (t, crate::liquid::phases::pressure(&gases, over, t, self.g(c.body())))
     }
     fn water(&self, c: Col) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };
-        self.bodies[c.body() as usize].water_tide(c.face(), c.i(), c.j(), tide)
+        self.bodies[c.body() as usize].water_at(c.face(), c.i(), c.j())
     }
 }
 
@@ -107,9 +103,8 @@ impl Solid<'_> {
     }
     /// The generated water's top over column c (radius), its lake's or river's `land` given; None where it has none.
     fn water_top(&self, c: Col, land: Option<f64>) -> Option<f64> {
-        let tide = if c.body() == 0 { self.tide.as_ref().map(|t| &t.1) } else { None };
-        let sea = self.bodies[c.body() as usize].sea_tide(c.face(), c.i(), c.j(), tide);
-        // (as `Body::water_tide`: the sea's where it stands at or over the river's or lake's top)
+        let sea = self.bodies[c.body() as usize].sea_top(c.face(), c.i(), c.j());
+        // (as `Body::water_at`: the sea's where it stands at or over the river's or lake's top)
         match land {
             Some(t) if !sea.is_some_and(|s| s >= t) => Some(t),
             _ => sea,
@@ -204,7 +199,7 @@ impl Ground for Solid<'_> {
         let b = &self.bodies[c.body() as usize];
         crate::liquid::Still { lo: self.gen_floor(c) as i64 * U, land: b.land_water(c.face(), c.i(), c.j()).map(|w| w.0) }
     }
-    fn at_tide(&self, c: Col, s: crate::liquid::Still) -> (i64, i64) {
+    fn gen_now(&self, c: Col, s: crate::liquid::Still) -> (i64, i64) {
         self.water_top(c, s.land).map_or((0, 0), |t| (s.lo, (t * U as f64) as i64))
     }
     fn grown(&self, c: Col) -> Vec<i32> {
@@ -318,26 +313,12 @@ impl Ground for Solid<'_> {
         self.water(c).and_then(|w| w.2)
     }
     fn moment(&self) -> i64 {
-        self.tide.map_or(0, |t| t.0)
+        self.moment
     }
-    fn tide_key(&self) -> Option<(i64, u64)> {
-        // `water_top` reads the tide (its whole second) and the scars and melts (each moves its body's epoch)
+    fn gen_key(&self) -> Option<u64> {
+        // `water_top` reads the scars and melts (each moves its body's epoch)
         // (each body's own, mixed in order: a sum let a body put back at epoch 0 cancel another's bump)
-        Some((self.moment(), self.bodies.iter().fold(self.bodies.len() as u64, |h, b| (h ^ b.scar_epoch()).wrapping_mul(0x9E37_79B9_7F4A_7C15))))
-    }
-    fn tide(&self, c: Col) -> i64 {
-        // the home's sea alone has a tide (`Solid::at`); in the units its generated sea stands on it (`water_tide`)
-        let Some((_, t)) = self.tide.as_ref().filter(|_| c.body() == 0) else { return 0 };
-        let b = &self.bodies[0];
-        (b.tide_layers(t, b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5)) * U as f64).round() as i64
-    }
-    fn tile_tide(&self, t: Col) -> Option<i64> {
-        // one number at its four corner columns is one all over it, to a unit at the very crest: the tide is a wave round the
-        // whole planet, a tile 16 m
-        use crate::liquid::TILE;
-        let at = |a: i32, b: i32| self.tide(Col::new(t.body(), t.face(), t.i() * TILE + a, t.j() * TILE + b));
-        let x = at(0, 0);
-        [(TILE - 1, 0), (0, TILE - 1), (TILE - 1, TILE - 1)].iter().all(|&(a, b)| at(a, b) == x).then_some(x)
+        Some(self.bodies.iter().fold(self.bodies.len() as u64, |h, b| (h ^ b.scar_epoch()).wrapping_mul(0x9E37_79B9_7F4A_7C15)))
     }
     fn g(&self, body: u16) -> f64 {
         // `step` asks for every slot up to `bodies::MAX`, more than a world may have
@@ -367,7 +348,7 @@ impl Ground for Solid<'_> {
         // Terra's map's water at the column's middle (Luna has no rivers): its river cell, else its lake
         let b = &self.bodies[c.body() as usize];
         let Some(bk) = b.baked.as_ref().filter(|_| c.body() == 0) else { return crate::liquid::SEA };
-        // The sea where it stands over a river's or lake's top at its tide: `water` gives the sea's (SEA, no river),
+        // The sea where it stands over a river's or lake's top: `water` gives the sea's (SEA, no river),
         // and a column generation leaves dry is no store's (bugs/2026-11-29_15-12-19: a hole dug beside the sea took
         // the river's store).
         if lo >= hi || matches!(self.water(c), None | Some((_, crate::liquid::SEA, None))) {

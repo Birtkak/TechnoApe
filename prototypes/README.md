@@ -22,8 +22,8 @@ Throwaway spikes: each folder's README states its question and the measured answ
 - [`see-through`](see-through/README.md): Spike: see-through leaves and still box models (2026-11-12)
 - [`sphere-grid`](sphere-grid/README.md): Sphere grid spike: which grid wraps a small planet of 0.5 m blocks
 - [`square-blocks`](square-blocks/README.md): Square blocks: is there a cube-sphere grid without the stretch?
-- [`tide-force`](tide-force/README.md): Tide-force spike: derived tides, and the tide as a head term on the water's links
-- [`tides`](tides/README.md): Tides spike: a sea level that moves with Luna
+- [`tide-force`](tide-force/README.md): Tide-force spike: derived tides, and the tide as a head term on the water's links (built, then removed: no tides)
+- [`tides`](tides/README.md): Tides spike: a sea level that moves with Luna (built, then removed: no tides)
 - [`water-cycle`](water-cycle/README.md): Water cycle spike (ADR 0236 stage 3, first part)
 - [`water-phases`](water-phases/README.md): Water-phases spike: ice, water and vapour as one ledger, moved by heat
 - [`wire-rings`](wire-rings/README.md): wire-rings: what do rings in a wire network cost to solve?

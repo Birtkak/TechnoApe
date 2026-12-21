@@ -6,7 +6,7 @@ out rather than painted on. Two rules guide the design:
 - **One general physics over special cases.** Water, lava and oil are one fluid system with different rows of
   data, not three features. Ice, water and steam are one substance in three states. Lava, a campfire and the
   rock under your feet all warm things by the same heat rule.
-- **Real astrophysics, no fakes.** Gravity, orbits, tides and magnetic fields come from masses, sizes and
+- **Real astrophysics, no fakes.** Gravity, orbits and magnetic fields come from masses, sizes and
   distances. When a number feels wrong in play, the fix is to change a body's make-up, never to bolt a fudge
   factor onto the physics.
 
@@ -40,17 +40,13 @@ that row and one constant of gravity. Nobody sets a pull by hand.
 - **Perfect eclipses.** Luna is 3.7 times smaller than Terra and 30 Terra diameters away, the same ratios as
   the Moon and the Earth, so she exactly covers the sun. Eclipses are not scheduled. They happen when the
   geometry lines up, about seven solar and five lunar a year, and a totally eclipsed moon glows copper red.
-- **Honest tides.** The tide is the equilibrium of the tidal pull from Luna and the sun. Water the simulation
-  is moving flows by that pull, so a harbour or a tide pool needs no special rule. The honest answer for
-  Terra is tiny: about half a millimetre at spring tides. The project kept it real rather than invent a
-  metre. The same code gives large tides on a test body with a big moon.
+- **No tides.** At the real masses Terra's tide would be half a millimetre, so the sea simply stands still.
 - **No loading screens.** In creative flight you can rise from the ground into orbit, cross to Luna, land and
   come back without a loading screen. The sky holds up to sixteen bodies, including Mars, a Jupiter-sized gas
   giant and its icy moon. Each one loads when it is close enough to matter.
 
 **Coming:** reaching orbit by your own means (jetpack, rockets) and ships that fly real transfer orbits.
-Depth: [`decisions/bodies-and-orbits.md`](decisions/bodies-and-orbits.md),
-[`design/real-gravity-changes.md`](design/real-gravity-changes.md).
+Depth: [`decisions/bodies-and-orbits.md`](decisions/bodies-and-orbits.md).
 
 ---
 

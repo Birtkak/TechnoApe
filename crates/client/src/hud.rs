@@ -2743,8 +2743,8 @@ pub(crate) mod tests {
         let bed = Block { body: 0, face: f, pos: IVec3::new(i, j, w.bodies[0].first_air(w.bodies[0].col_height(f, i, j))) };
         let dry = kpa(&gas_here(&w, &[], bed));
         {
-            let World { bodies, edits, sky, time, water, .. } = &mut w;
-            assert!(water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(bed), bed.pos.z, 3 * engine::liquid::U));
+            let World { bodies, edits, time, water, .. } = &mut w;
+            assert!(water.pour(&engine::world::Solid::at(bodies, edits, *time), World::col(bed), bed.pos.z, 3 * engine::liquid::U));
         }
         let wet = gas_here(&w, &[], bed);
         let g = w.gravity(w.block_centre(bed)).length();

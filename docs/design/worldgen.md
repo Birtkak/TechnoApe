@@ -1,7 +1,7 @@
 # World generation and the living world: Terra and Luna
 
 - **Status:** design, 2026-11-10. The developer's calls are in ADR 0026; everything marked *proposal* or
-  listed under "Taste calls still open" is not decided. **Built 2026-11-11 to 13:** stages W0 to W6, tides, rivers and
+  listed under "Taste calls still open" is not decided. **Built 2026-11-11 to 13:** stages W0 to W6, rivers and
   lakes, and since then living plants.
 - **Names:** the planet is **Terra**, its moon is **Luna** (the developer, 2026-11-10).
 
@@ -137,17 +137,12 @@ Each mineral has a rule for where it forms, so finding one teaches where to look
   forest, grassland, dry scrub, desert, savanna, rain forest, wetland, alpine, beach, and the sea's own
   (shelf, deep, reef in warm shallows). Borders blend over tens of metres.
 
-## Rivers, lakes and tides
+## Rivers and lakes
 - **Rivers and lakes hold real, counted water** (ADR 0020), fed by the rain of their catchment.
 - **A river at rest costs nothing**, as the still sea does: a reach in steady flow is described by the
   bake (surface, speed, discharge). Dam it, dig it or bucket it, and that reach becomes live water with
   the upstream discharge as its inflow. *To spike:* the hand-over between the two states, and the ledger
   across it.
-- **Tides** (the developer's call): the sea's level follows Luna's real position, a pure function of
-  place and time like the sky. Two high tides a day. *Proposal:* 1 m between low and high. It gives tidal
-  flats, harbours that dry, tide mills as early power, and spring tides when the sun and Luna line up. The
-  sea's volume stays the ledger's; the bulge only moves it. *To spike:* the still sea is drawn and swum at
-  one exact level today (shader, physics, the wet/dry rule at the waterline).
 
 ## Living plants (the developer's call)
 - **Two levels.** A coarse grid over the whole body holds plant cover per kind (grass, shrub, the forest
@@ -194,7 +189,7 @@ No air, no water cycle, no plates. Its bake is a different, shorter pipeline:
    seeds, as the W1 coding session reported): **seed 5** (land median 30 m, the highest 1 % over 78 m;
    `prototypes/world-bake` has it as its default). The engine's default seed, 1337 today, moves to it in W2.
 4. **The wait** when a world is made: is 30 s with a progress view fine?
-5. **Tilt and season strength** (20°?), and **tide height** (1 m?).
+5. **Tilt and season strength** (20°?).
 6. ~~**The biome list**~~ **decided 2026-11-11** (the developer; ADR 0042): the full list above, 12 on land
    and 3 in the sea, each shown on a look sheet before it is accepted. Also decided then: biome maps first
    in the prototype, then the bake with its biomes into the engine (W2 with W3); the climate from the air

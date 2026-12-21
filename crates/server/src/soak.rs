@@ -319,7 +319,7 @@ pub fn run(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Option<&
     run_warp(seed, which, ticks, planet_n, record, 1)
 }
 
-/// `run` with the clock `warp` times faster (/timewarp): the tide (ADR 0067) runs many cycles in a short soak. The
+/// `run` with the clock `warp` times faster (/timewarp): a short soak sees whole days. The
 /// first bot of `which` asks for it in chat as it joins, so a recording or `only=` repro warps the same.
 pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Option<&Path>, warp: u64) -> Result<(u64, WaterStats), Fail> {
     let mut ws = WaterStats::default();

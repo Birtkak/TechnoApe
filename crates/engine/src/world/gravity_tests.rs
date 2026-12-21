@@ -1,6 +1,5 @@
-//! Real gravity (generation 8, ADR 0180): the periods by Kepler's law from the masses, the sun's mass from its row,
-//! tides from the masses and distances. Every number here is derived; `docs/design/real-gravity-changes.md` lists
-//! them against the generations before.
+//! Real gravity (generation 8, ADR 0180): the periods by Kepler's law from the masses, the sun's mass from its row.
+//! Every number here is derived.
 use super::*;
 use std::f64::consts::TAU;
 
@@ -61,34 +60,7 @@ fn moons_are_locked_to_their_own_parent() {
     }
 }
 
-/// The tide follows from the masses and distances (`sky::tide_rise`): Luna's and the sun's rise on Terra are their
-/// masses over hers by the cube of her radius over their distance, millimetres; the sea sums those two (ADR 0236 stage
-/// 2).
-#[test]
-fn tides_follow_from_the_masses() {
-    let w = real();
-    let (t, l) = (&w.bodies[0], &w.bodies[1]);
-    let rise = |m: f64, d: f64| crate::sky::tide_rise(m, t.interior.mass, t.radius, d);
-    assert_eq!((w.sky.tide_moon, w.sky.tide_sun), (rise(l.interior.mass, w.sky.moon_orbit), rise(w.sun_mass(), w.sky.sun_dist)));
-    assert!(w.sky.tide_moon > 1e-4 && w.sky.tide_moon < 1e-3 && w.sky.tide_sun < w.sky.tide_moon, "{} {}", w.sky.tide_moon, w.sky.tide_sun);
-    for j in 2..w.bodies.len() {
-        let b = &w.bodies[j];
-        // at its closest: a planet's orbit less Terra's, a moon of another its parent's
-        let a = if b.parent == INERTIAL { b.orbit } else { w.bodies[b.parent].orbit };
-        assert!(rise(b.interior.mass, (a - t.orbit).abs()) < 1e-6, "{}'s tide on Terra", b.name);
-    }
-    let tide = w.tide();
-    assert_eq!((tide.h_luna, tide.h_sun), (w.sky.tide_moon, w.sky.tide_sun));
-    let old = World::with_grid(6144, 1664, 1, None, None, 0.0, 7);
-    let (ot, ol) = (&old.bodies[0], &old.bodies[1]);
-    let orise = |m: f64, d: f64| crate::sky::tide_rise(m, ot.interior.mass, ot.radius, d);
-    assert_eq!((old.sky.tide_moon, old.sky.tide_sun), (orise(ol.interior.mass, old.sky.moon_orbit), orise(old.sun_mass(), old.sky.sun_dist)));
-    assert!(old.sky.tide_moon + old.sky.tide_sun < 0.01, "{} {}", old.sky.tide_moon, old.sky.tide_sun);
-    let springs = |w: &World| 1e3 * 1.5 * (w.sky.tide_moon + w.sky.tide_sun);
-    println!("Terra's tide: Luna's range {:.3} mm, the sun's {:.3} mm, springs {:.3} mm; generation 7's springs {:.3} mm", 1.5e3 * w.sky.tide_moon, 1.5e3 * w.sky.tide_sun, springs(&w), springs(&old));
-}
-
-/// The numbers of `docs/design/real-gravity-changes.md`, generation 7 against 8 on the 4 km planet
+/// Real gravity's numbers, generation 7 against 8 on the 4 km planet
 /// (`cargo test -p engine --lib the_numbers -- --nocapture`). Eclipses: a new (full) moon whose centre passes
 /// within the sum of the discs' and the parallax's reach of the sun's (the shadow's) is one somewhere on Terra.
 #[test]
@@ -100,8 +72,8 @@ fn the_numbers() {
         let month = 1.0 / (1.0 / s.month - 1.0 / s.year);
         // (before 8 Body::period of a moon is its month against the home's year)
         let synodic = if gen >= REAL { month } else { s.month };
-        println!("generation {gen}: G {:.4e}, sun radius {:.0} m mass {:.4e} kg ({:.0} kg/m3, {:.3e} Terras), {:.3} deg from Terra; year {:.2} days, season {:.2} days; Luna's new-moon month {:.2} days, {:.2} new moons a year; tide Luna {:.4} m sun {:.4} m high {:.4} m",
-            t.interior.k, s.sun_radius, s.sun_mass, s.sun_mass / (4.0 / 3.0 * std::f64::consts::PI * s.sun_radius.powi(3)), s.sun_mass / t.interior.mass, 2.0 * (s.sun_radius / s.sun_dist).asin().to_degrees(), s.year / day, s.year / 4.0 / day, synodic / day, s.year / synodic, 1.5 * s.tide_moon, 1.5 * s.tide_sun, 1.5 * (s.tide_moon + s.tide_sun));
+        println!("generation {gen}: G {:.4e}, sun radius {:.0} m mass {:.4e} kg ({:.0} kg/m3, {:.3e} Terras), {:.3} deg from Terra; year {:.2} days, season {:.2} days; Luna's new-moon month {:.2} days, {:.2} new moons a year",
+            t.interior.k, s.sun_radius, s.sun_mass, s.sun_mass / (4.0 / 3.0 * std::f64::consts::PI * s.sun_radius.powi(3)), s.sun_mass / t.interior.mass, 2.0 * (s.sun_radius / s.sun_dist).asin().to_degrees(), s.year / day, s.year / 4.0 / day, synodic / day, s.year / synodic);
         for (i, b) in w.bodies.iter().enumerate() {
             let size = if i == 0 { 0.0 } else { 2.0 * (b.radius / ((w.pose(i, 0.0).centre - w.pose(0, 0.0).centre).length())).asin().to_degrees() };
             println!("  {}: radius {:.0} m, mass {:.4e} ({:.4} Terras), mean {:.0} kg/m3, pull {:.3} m/s2 (weight {:.3}), orbit {:.0} m, period {:.0} s ({:.3} days), day {:.0} s, seen from Terra {:.4} deg at t 0, field {:.4}",

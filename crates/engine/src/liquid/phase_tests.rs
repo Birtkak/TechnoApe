@@ -730,7 +730,7 @@ fn stored_water_is_woken_a_bounded_number_of_columns_a_second() {
 }
 
 /// Generation asked a stored column's water once, not every second (`forget_matching` at 180-210 ms, live 2026-11-29:
-/// 50,000 columns asked again per tide moment); a moment moves only the sea's part, cheaply.
+/// 50,000 columns asked again a moment).
 #[test]
 fn generation_is_not_asked_again_every_moment() {
     let side = 60;

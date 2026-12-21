@@ -2213,8 +2213,8 @@ mod tests {
     fn a_loose_log_floats_and_iron_sinks() {
         let (mut w, over) = floor();
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = crate::world::Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = crate::world::Solid::at(bodies, edits, *time);
             assert!(water.pour(&g, World::col(over), over.pos.z, 3 * crate::liquid::U));
         }
         let (turn, _) = cell_turn(&w, over);

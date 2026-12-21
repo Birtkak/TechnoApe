@@ -469,8 +469,8 @@ fn spawn_live_onto_lava_says_so() {
         s.world.set_block(pit, AIR);
         s.world.regap(pit);
         {
-            let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, engine::world::World::col(pit), pit.pos.z, engine::liquid::U, engine::fluids::FLUIDS.now().kind("lava").unwrap()));
         }
         drain(&l);

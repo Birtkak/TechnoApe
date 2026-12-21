@@ -440,11 +440,6 @@ impl App {
         };
         let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint * dust_sun;
         let to_stars = glam::DMat3::from_quat(self.world.pose(cf, wt).rot).as_mat3();
-        // the planet's tide (ADR 0067) in layers: the sea's shader lays its quads at it
-        let tide = self.world.tide();
-        let b0 = &self.world.bodies[0];
-        let per_m = b0.sea.map_or(0.0, |s| 1.0 / (b0.layer_r(s) * b0.lnq));
-        let pull = |d: DVec3, a: f64| [d.x as f32, d.y as f32, d.z as f32, (1.5 * a * per_m) as f32];
         // the wind seas' layer blocks (ADR 0359), before `Globals::waves` reads them
         self.sea.place(&body_dist, self.gpu.as_ref().unwrap().sea_blocks as usize);
         if self.gpu.as_mut().unwrap().waves_room(self.sea.blocks()) {
@@ -452,7 +447,6 @@ impl App {
         }
         let gpu = self.gpu.as_ref().unwrap();
         let mut g = Globals {
-            tide: [pull(tide.luna, tide.h_luna), pull(tide.sun, tide.h_sun)],
             // Shot ripples stand still; w: wind for leaf sway (ADR 0090): a breeze in calm air, none in a shot.
             water: [if self.shot.is_some() { 0.0 } else { self.world.time.rem_euclid(3600.0) as f32 }, fog.max(0.0), deep_light, if self.shot.is_some() { 0.0 } else { 0.5 + blow as f32 }],
             cloud: [0.0; 4],
@@ -520,7 +514,7 @@ impl App {
                 theta: (std::f64::consts::FRAC_PI_2 / b.n as f64) as f32,
                 half_n: b.n as f32 * 0.5,
                 // shortcut: only the planet (body 0) has seasons; a second planet needs its own year in `Sky`
-                _p: [b.sea.map_or(-1.0, |s| (s - b.mantle as f64 + if bi == 0 { tide.base * per_m } else { 0.0 }) as f32), if bi == 0 { self.season_year(engine::sky::season_at(DVec3::Z, self.world.time, self.world.sky.year).0) as f32 } else { -1.0 }],
+                _p: [b.sea.map_or(-1.0, |s| (s - b.mantle as f64) as f32), if bi == 0 { self.season_year(engine::sky::season_at(DVec3::Z, self.world.time, self.world.sky.year).0) as f32 } else { -1.0 }],
                 // (rot0.w: the block grid's warp, ADR 0131; the shader's `body_grid`)
                 rot: [[m.x_axis.x, m.x_axis.y, m.x_axis.z, b.warp as f32], col(m.y_axis), col(m.z_axis)],
                 ctr: { let v = (m.as_dmat3() * -c).as_vec3(); [v.x, v.y, v.z, b.radius as f32] },
@@ -539,7 +533,7 @@ impl App {
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
         let mut atmo = [
-            // (the sea radius as `sky_colour` and the air's table take it, the tide's base in it: the composite reads
+            // (the sea radius as `sky_colour` and the air's table take it: the composite reads
             // the same table, and a radius of its own put its horizon a row or two off and its near haze out on a beach)
             [if scatter { g.bodies[0].r0 * (g.bodies[0]._p[0] * g.bodies[0].lnq).exp() } else { 0.0 }, grey, 0.0, 0.0],
             {
