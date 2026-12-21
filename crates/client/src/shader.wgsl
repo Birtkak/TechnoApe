@@ -524,8 +524,9 @@ var<private> refl_quad_ok: bool = false;
 @fragment
 fn fs(i: VOut) -> GOut {
     refl_quad_ok = true;
-    let dx = dpdx(i.local);
-    let dy = dpdy(i.local);
+    // (a rebuilt picture's pixel is the window's, not the scene's)
+    let dx = dpdx(i.local) * g.jit.z;
+    let dy = dpdy(i.local) * g.jit.z;
     return terrain_lit(i, canopy_mix(i, texels_under(i, dx, dy)), foot(i.rel));
 }
 

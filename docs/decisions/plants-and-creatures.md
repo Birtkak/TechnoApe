@@ -201,6 +201,9 @@ Cutout leaf blocks (`see = "cutout"`) are drawn as cutout quads in two passes wi
     (the card's point from the face's middle and its overhang).
   - Fluff is not traced; far levels stay one colour but draw the same lobed cards in the block's colour with the shade.
     `fluff=0` on a run leaves it out. Fluff is drawn only on faces that open on air [0103].
+  - The cards are drawn to 64 m only (the developer took it, 2026-12-21; `fluff_m=` on a run, 0 all the way): they draw in over
+    the last third, and the face under them takes on their shade, so far crowns keep their lumps instead of turning toward
+    cubes as in 0103's trial [0539, 2026-12-21].
 - **Fluff is data**: a cutout block's row takes `fluff = { size, push, droop, long, dense }` (`blocks::Fluff`;
   unnamed numbers are the broadleaf's 1.7, 0.35, 0, 1, 1; `size` 0 none) and `light`. It rides in the look row's
   word 16 (`Fluff::packed`, six bits a number; the row is 20 words, 80 bytes). `size`, `push` (a fraction of the

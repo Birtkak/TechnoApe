@@ -1,7 +1,9 @@
 //! The picture's last passes (ADR 0272, 0277): under a render scale below 100 % the scene's passes draw into `scene`
 //! at `gpu::sw()` x `gpu::sh()`; an edge-aware upscale (EASU) brings it to the window's size and a sharpen (RCAS, by
 //! the Sharpness setting) writes it to the swap chain. Anti-aliasing (FXAA) smooths the scene first; at 100 % it alone
-//! writes the swap chain. The ghost and the HUD draw after the last pass at full size. upscale.wgsl.
+//! writes the swap chain. With the Upscaling setting at "rebuilt" the scene goes through rebuild.wgsl instead of EASU: the
+//! view is moved by a part of a pixel each frame (`jitter`) and the window's picture gathered over frames (`Gi::rebuild`).
+//! The ghost and the HUD draw after the last pass at full size. upscale.wgsl.
 use crate::gpu::{h, sh, sw, w};
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -10,11 +12,18 @@ pub(crate) struct Upscale {
     pub(crate) scene: wgpu::TextureView,
     /// The window-sized depth the overlays' pipelines need attached (they never test or write it).
     pub(crate) depth: wgpu::TextureView,
+    /// The picture rebuilt over frames, this frame's and the last one's in turn (`Stage::Rebuild`, drawn by `Gi::rebuild`),
+    /// and the groups by which the pass after it reads either.
+    pub(crate) grown: Option<[wgpu::TextureView; 2]>,
+    from: Option<[wgpu::BindGroup; 2]>,
     /// Each pass: its pipeline, the group reading the one before, and its target (None: the swap chain, last).
     passes: Vec<(wgpu::RenderPipeline, wgpu::BindGroup, Option<wgpu::TextureView>)>,
 }
 
-/// Anti-aliasing and the sharpness the targets were made for, `aa | sharpness % << 1`: frame.rs makes the targets
+/// `Upscale::grown`'s format: what a history gathers is less than a step of eight bits.
+pub(crate) const GROWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
+
+/// Anti-aliasing, the sharpness and the upscale the targets were made for, `aa | sharpness % << 1 | rebuilt << 8`: frame.rs makes the targets
 /// again when the settings' word differs.
 pub(crate) static POST: AtomicU32 = AtomicU32::new(85 << 1);
 
@@ -24,11 +33,42 @@ pub(crate) fn percent(args: &crate::Args, s: &crate::settings::Settings) -> u32 
     args.get("render_scale", set).clamp(25, 100)
 }
 
-/// `POST`'s word from the settings; `aa=fxaa|off` and `sharpness=0..100` on the command line win.
+/// `POST`'s word from the settings; `aa=fxaa|off`, `sharpness=0..100` and `upscale=sharpened|rebuilt` on the command line win.
 pub(crate) fn post(args: &crate::Args, s: &crate::settings::Settings) -> u32 {
     use crate::settings::S;
     let aa = args.0.get("aa").map_or(s.at(S::Aa) == 1, |v| v == "fxaa");
-    aa as u32 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
+    let rebuilt = args.0.get("upscale").map_or(s.at(S::Upscaling) == 1, |v| v == "rebuilt");
+    aa as u32 | (rebuilt as u32) << 8 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
+}
+
+/// Whether the picture is rebuilt over frames: chosen, and drawn at less than the window's size.
+fn rebuilds(post: u32) -> bool {
+    post >> 8 & 1 == 1 && (sw(), sh()) != (w(), h())
+}
+
+/// How far frame `n`'s view is moved, in shares of the screen (x right, y down): within half a scene pixel, each place of a
+/// Halton sequence in turn; nothing unless the picture is rebuilt.
+pub(crate) fn jitter(n: u64) -> [f32; 2] {
+    if !rebuilds(POST.load(Ordering::Relaxed)) {
+        return [0.0; 2];
+    }
+    // eight places a window pixel
+    let of = (8 * w() * h()).div_ceil(sw() * sh()).max(8) as u64;
+    let [x, y] = halton(n % of + 1);
+    [(x - 0.5) / sw() as f32, (y - 0.5) / sh() as f32]
+}
+
+/// Place `k` (from 1) of the Halton sequence in bases 2 and 3, 0 to 1.
+fn halton(k: u64) -> [f32; 2] {
+    [2, 3].map(|b| {
+        let (mut k, mut f, mut r) = (k, 1.0, 0.0);
+        while k > 0 {
+            f /= b as f32;
+            r += f * (k % b) as f32;
+            k /= b;
+        }
+        r
+    })
 }
 
 /// Whether the targets must be made again for `(percent, POST)`: the sharpness only counts under a scale, where RCAS
@@ -42,11 +82,17 @@ pub(crate) fn differs(new: (u32, u32), old: (u32, u32)) -> bool {
 enum Stage {
     Fxaa,
     Easu,
+    /// Rebuilt over frames (rebuild.wgsl): `Gi` draws it, before the passes here.
+    Rebuild,
     Rcas,
 }
 
 /// The passes after the scene: none at 100 % without anti-aliasing (the scene then draws to the swap chain).
-fn chain(scaled: bool, aa: bool) -> Vec<Stage> {
+fn chain(scaled: bool, aa: bool, rebuilt: bool) -> Vec<Stage> {
+    if scaled && rebuilt {
+        // (its edges come out smooth by themselves)
+        return vec![Stage::Rebuild, Stage::Rcas];
+    }
     let mut c = Vec::new();
     if aa {
         c.push(Stage::Fxaa);
@@ -61,7 +107,7 @@ impl Upscale {
     /// None when nothing follows the scene: it then draws straight to the swap chain as before.
     pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, cache: Option<&wgpu::PipelineCache>) -> Option<Upscale> {
         let post = POST.load(Ordering::Relaxed);
-        let stages = chain((sw(), sh()) != (w(), h()), post & 1 == 1);
+        let stages = chain((sw(), sh()) != (w(), h()), post & 1 == 1, rebuilds(post));
         if stages.is_empty() {
             return None;
         }
@@ -106,12 +152,13 @@ impl Upscale {
             })
         };
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&bgl)], immediate_size: 0 });
-        let consts = [("out_w", w() as f64), ("out_h", h() as f64), ("sharp", (post >> 1) as f64 / 100.0)];
+        let consts = [("out_w", w() as f64), ("out_h", h() as f64), ("sharp", (post >> 1 & 127) as f64 / 100.0)];
         let pipe = |stage: Stage, last: bool| {
             let fs = match stage {
                 Stage::Fxaa => "fs_fxaa",
                 Stage::Easu => "fs_easu",
                 Stage::Rcas => "fs_rcas",
+                Stage::Rebuild => unreachable!("drawn by Gi"),
             };
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(fs),
@@ -131,9 +178,11 @@ impl Upscale {
                 cache,
             })
         };
+        let grown = (stages[0] == Stage::Rebuild).then(|| [0, 1].map(|_| tex("grown", GROWN, (w(), h()), rt)));
+        let from = grown.as_ref().map(|g| g.each_ref().map(bind));
         let mut passes = Vec::new();
         let mut src = bind(&scene);
-        for (k, &stage) in stages.iter().enumerate() {
+        for (k, &stage) in stages.iter().enumerate().filter(|(_, s)| **s != Stage::Rebuild) {
             let last = k + 1 == stages.len();
             // FXAA's output is the scene's size, EASU's the window's
             let target = (!last).then(|| tex("post", format, if stage == Stage::Fxaa { (sw(), sh()) } else { (w(), h()) }, rt));
@@ -144,11 +193,12 @@ impl Upscale {
                 None => break,
             }
         }
-        Some(Upscale { scene, depth, passes })
+        Some(Upscale { scene, depth, grown, from, passes })
     }
 
-    /// Every pass but the last into its target; then the last onto `out`, left open for the overlays.
-    pub(crate) fn record<'a>(&self, enc: &'a mut wgpu::CommandEncoder, out: &wgpu::TextureView) -> wgpu::RenderPass<'a> {
+    /// Every pass but the last into its target; then the last onto `out`, left open for the overlays. `k`: which of `grown`
+    /// this frame's picture is in, when it is rebuilt.
+    pub(crate) fn record<'a>(&self, enc: &'a mut wgpu::CommandEncoder, out: &wgpu::TextureView, k: usize) -> wgpu::RenderPass<'a> {
         let colour = |view| Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store } });
         let (last, before) = self.passes.split_last().unwrap();
         for (p, bg, target) in before {
@@ -170,7 +220,7 @@ impl Upscale {
             })
             .forget_lifetime();
         rp.set_pipeline(&last.0);
-        rp.set_bind_group(0, &last.1, &[]);
+        rp.set_bind_group(0, self.from.as_ref().map_or(&last.1, |f| &f[k]), &[]);
         rp.draw(0..3, 0..1);
         rp
     }
@@ -183,10 +233,26 @@ mod tests {
     #[test]
     fn the_passes_follow_the_scale_and_anti_aliasing() {
         use Stage::*;
-        assert_eq!(chain(false, false), vec![]);
-        assert_eq!(chain(false, true), vec![Fxaa]);
-        assert_eq!(chain(true, false), vec![Easu, Rcas]);
-        assert_eq!(chain(true, true), vec![Fxaa, Easu, Rcas]);
+        assert_eq!(chain(false, false, false), vec![]);
+        assert_eq!(chain(false, true, false), vec![Fxaa]);
+        assert_eq!(chain(true, false, false), vec![Easu, Rcas]);
+        assert_eq!(chain(true, true, false), vec![Fxaa, Easu, Rcas]);
+        assert_eq!(chain(true, true, true), vec![Rebuild, Rcas]);
+        assert_eq!(chain(false, true, true), vec![Fxaa], "nothing to rebuild at 100 %");
+    }
+
+    /// Over its round the view's moves cover the scene's pixel evenly: their mean is its middle, and every quarter of it
+    /// gets its share.
+    #[test]
+    fn the_jitter_covers_a_pixel_evenly() {
+        let p: Vec<[f32; 2]> = (1..=32).map(halton).collect();
+        for a in 0..2 {
+            assert!((p.iter().map(|q| q[a]).sum::<f32>() / 32.0 - 0.5).abs() < 0.03);
+        }
+        for (x, y) in [(0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (0.5, 0.5)] {
+            let n = p.iter().filter(|q| (x..x + 0.5).contains(&q[0]) && (y..y + 0.5).contains(&q[1])).count();
+            assert!((7..=9).contains(&n), "{n} of 32 at {x} {y}");
+        }
     }
 
     #[test]
@@ -200,6 +266,9 @@ mod tests {
         assert_eq!(post(&none, &s), 1 | 40 << 1);
         let a = crate::Args([("aa".to_string(), "off".to_string()), ("sharpness".to_string(), "100".to_string())].into_iter().collect());
         assert_eq!(post(&a, &s), 100 << 1);
+        s.set(S::Upscaling, 1.0);
+        assert_eq!(post(&a, &s), 100 << 1 | 1 << 8);
+        assert_eq!(post(&crate::Args(std::iter::once(("upscale".into(), "sharpened".into())).collect()), &s) >> 8, 0);
     }
 
     #[test]
