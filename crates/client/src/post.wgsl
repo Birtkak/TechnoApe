@@ -40,6 +40,11 @@ struct Post {
     cl_move: vec4f,
     // the players and animals near the camera and how they moved since last frame (`moved`)
     movers: array<mat3x4f, 16>,
+    // for rebuild.wgsl: last frame's view, the camera's move since (w 1: no last frame), and how far the view was moved
+    // over the screen (a part of a pixel, as a share of it) this frame (xy) and last (zw)
+    was_vp: mat4x4f,
+    was_move: vec4f,
+    jit: vec4f,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;

@@ -1257,8 +1257,12 @@ impl App {
         let up = if p.fwd.cross(p.up).length() < 1e-4 { DVec3::Z } else { p.up };
         self.cam = (p.pos, p.fwd, up);
         let viewm = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, p.fwd.as_vec3(), up.as_vec3());
+        // the view moved by a part of a pixel while the picture is rebuilt over frames
+        let jit = crate::upscale::jitter(self.gi.as_ref().unwrap().frame());
+        let jit_ndc = [2.0 * jit[0], -2.0 * jit[1]];
         let vp = proj * viewm;
         let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
+        let vp = Mat4::from_translation(Vec3::new(jit_ndc[0], jit_ndc[1], 0.0)) * vp;
         // (Telescope zoom: body drawn by screen size, `View::lod_dist`; set zoom not eased, so walked once.)
         view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
@@ -1756,6 +1760,7 @@ impl App {
                 Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
                 None => self.gfx_bits(),
             } | ((self.args.get("wl", 1) == 1) as u32) << 20, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            jit: [jit_ndc[0], jit_ndc[1], if gpu.up.as_ref().is_some_and(|u| u.grown.is_some()) { sw() as f32 / w() as f32 } else { 1.0 }, 0.0],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],
@@ -2534,7 +2539,7 @@ impl App {
                 gi.gas_lit(&gpu.queue, &mut enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
             }
             stamp(&mut enc, 3);
-            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), &movers, tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
+            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), &movers, jit, tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
             if let Some(f) = vfog {
                 gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
             }
@@ -2710,7 +2715,8 @@ impl App {
             }
             if let Some(up) = &gpu.up {
                 drop(rp);
-                rp = up.record(&mut enc, &fview);
+                let k = if up.grown.is_some() { gi.rebuild(&mut enc) } else { 0 };
+                rp = up.record(&mut enc, &fview, k);
                 rp.set_bind_group(0, &gpu.bind, &[]);
             }
             // hud=0: a film's frames without the outline, the HUD and the menus
@@ -2718,7 +2724,7 @@ impl App {
             if self.ghost_n > 0 && hud {
                 rp.set_pipeline(&gpu.ghost_pipeline);
                 rp.set_vertex_buffer(0, gpu.ghost_buf.slice(..));
-                rp.draw(0..self.ghost_n, 0..9); // nine times, a pixel apart: overlay.wgsl ghost_vs
+                rp.draw(0..self.ghost_n, 9..18); // nine times, a pixel apart: overlay.wgsl ghost_vs
             }
             if self.ui_n > 0 && hud {
                 rp.set_pipeline(&gpu.ui_pipeline);
