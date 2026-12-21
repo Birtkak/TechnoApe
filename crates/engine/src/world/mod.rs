@@ -723,6 +723,8 @@ struct HeightCache {
     ceil: std::sync::OnceLock<Ceiling>,
     /// Each column's part of the rock's heat (`Body::heat_part`) by (face, i, j), dropped with the tiles.
     heat: std::sync::Mutex<FxMap<(u8, i32, i32), Option<(f32, f32, f64)>>>,
+    /// Each column's height as the world's look-ups asked it (`Body::kept_col_height`), dropped with the tiles.
+    heights: std::sync::Mutex<FxMap<(u8, i32, i32), f64>>,
     /// Each column's plants (`Body::col_plants`) where no tile holds them, the same way.
     plants: std::sync::Mutex<FxMap<(u8, i32, i32), Vec<(i32, u16)>>>,
     /// Each column's baked year (`Body::col_climate`): the map's alone, which no scar changes.

@@ -630,6 +630,31 @@ fn a_scar_told_twice_is_one() {
     assert_eq!((b.scars(), b.height(s.dir)), (vec![s], h));
 }
 
+/// The heights kept for the world's look-ups are the ones made afresh, before a scar and after it.
+#[test]
+fn a_kept_height_is_the_made_one_before_and_after_a_scar() {
+    for w in [World::new(256, 64, 3), World::baked(256, 64, 3)] {
+        let b = &w.bodies[0];
+        let (f, i, j) = b.locate(b.spawn);
+        let (f, i, j) = (f as u8, i as i32, j as i32);
+        let made = |i: i32, j: i32| {
+            let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+            b.height_at(f as usize, ci, cj, b.dir(f as usize, ci, cj), 0)
+        };
+        let same = || {
+            // (asked twice: the second is the kept one)
+            for (x, y) in (-6..=6).flat_map(|x| (-6..=6).map(move |y| (i + x, j + y))).chain([(i, j)]) {
+                assert_eq!([b.kept_col_height(f, x, y); 2], [made(x, y), b.kept_col_height(f, x, y)], "({x}, {y})");
+            }
+            made(i, j)
+        };
+        let before = same();
+        assert!(!b.tiles.heights.lock().unwrap().is_empty(), "nothing kept");
+        b.add_scar(crate::impact::scar(b.spawn, 20.0));
+        assert_ne!(before, same(), "the scar did not move the ground");
+    }
+}
+
 /// A melt's step drops what was kept of the ring it ran over and nothing else, and a step told late (a singleplayer client
 /// hears of it after the server's next) does not set it back.
 #[test]
