@@ -157,7 +157,6 @@ pub fn step_scale(scale: f32, native: f32, dir: i32, game: bool) -> f32 {
 /// thing ahead of the player. None where the game shows a saved file by itself (models, effects, textures).
 pub fn game_line(page: &str, open: Option<&str>) -> Option<String> {
     match (page, open) {
-        ("Structures", Some(n)) => Some(format!("/structure {n}")),
         ("Fauna", Some(n)) => Some(format!("/spawn {n}")),
         _ => None,
     }
@@ -172,7 +171,6 @@ pub fn try_args(page: &str, open: Option<&str>, extra: &[String]) -> Vec<String>
     match (page, open) {
         ("Models", Some(n)) => v.push(format!("model={n}")),
         ("Effects", Some(n)) => v.push(format!("fxplay={n}")),
-        ("Structures", Some(n)) => v.push(format!("structure={n}")),
         ("Fauna", Some(n)) => v.push(format!("creature={n}")),
         ("Textures", Some(n)) => acts += &format!(",1:say:/give {n} 64"),
         _ => {}
@@ -332,7 +330,6 @@ mod tests {
         assert_eq!(plain, ["run=play", "planet=6144", "onscreen=1", "save=0", "lines=stdin", "acts=0.5:say:/playmode creative"]);
         assert!(a("Models", Some("furnace"), &[]).contains(&"model=furnace".to_string()));
         assert!(a("Effects", Some("fire"), &[]).contains(&"fxplay=fire".to_string()));
-        assert!(a("Structures", Some("oak"), &[]).contains(&"structure=oak".to_string()));
         let boar = a("Fauna", Some("boar"), &["model=boar:walk"]);
         assert!(boar.contains(&"creature=boar".to_string()) && boar.contains(&"model=boar:walk".to_string()), "{boar:?}");
         // a block is given, to place and look at
@@ -340,7 +337,6 @@ mod tests {
         // nothing open: the plain world
         assert_eq!(a("Models", None, &[]), plain);
         // to a game already running: the command that stands the thing ahead, where there is one
-        assert_eq!(game_line("Structures", Some("oak")).as_deref(), Some("/structure oak"));
         assert_eq!(game_line("Fauna", Some("boar")).as_deref(), Some("/spawn boar"));
         assert!(game_line("Models", Some("ape")).is_none() && game_line("Fauna", None).is_none());
     }
@@ -381,7 +377,7 @@ mod tests {
         s.hidden.insert("Sounds/inspector".into());
         s.widths.insert("Models/inspector".into(), 640.0);
         s.folded.insert("Fauna/Parts".into());
-        s.splits.insert("Structures/view".into(), 0.7);
+        s.splits.insert("Models/view".into(), 0.7);
         s.order.insert("Fauna".into(), vec!["Gait".into(), "Size and speed".into(), "Body".into()]);
         // where the developer was: the page and each page's open file
         s.page = "Sounds".into();

@@ -274,24 +274,6 @@ fn rubble_on_a_heap_leaves_no_stack_in_rock() {
     assert_eq!((buried, hanging(&s), s.world.rigid.awake()), (0, 0, 0), "(in rock, hanging, awake)");
 }
 
-/// Rubble on a small heap, to read (finding 3 of the second review).
-#[test]
-#[ignore = "a measure, not a check"]
-fn rubble_cost() {
-    for _ in 0..3 {
-        let (mut s, links, at) = spot();
-        let all = some(&mut s, 40);
-        s.lay(at, all, (0, 0));
-        watch(&mut s, &links, 240, "40 let go");
-        let (turn, _) = engine::rigid::cell_turn(&s.world, at);
-        for k in 0..5 {
-            let p = s.world.block_centre(Block { pos: at.pos + glam::IVec3::new(k % 3 - 1, k / 3, 4 + k), ..at });
-            s.world.rigid.spawn(glam::IVec3::ONE, vec![BLOCKS.id("stone")], p, turn, true);
-        }
-        watch(&mut s, &links, 400, "rubble on 40");
-    }
-}
-
 /// The most contacts a tick the solver may be given for stacks in one place: some 50 ms in the test build.
 const LOAD: u64 = 22_000;
 
@@ -447,35 +429,4 @@ fn nothing_hangs_when_stacks_or_a_ship_are_taken_from_under() {
     assert_eq!(watch(&mut s, &links, 240, "80 left by their ship").1, 0);
     assert_eq!(hanging(&s), 0, "after the ship left");
     assert_eq!(s.item_ledger(), vec![]);
-}
-
-/// What a step costs with one stack awake and many asleep far apart, to read (finding 6 of the review).
-#[test]
-#[ignore = "a measure, not a check"]
-fn field_cost() {
-    let (mut s, _links, at) = spot();
-    s.lay(at, (0..5000).map(mixed).collect(), (0, 0));
-    let c = s.world.bodies[0].centre;
-    for (k, b) in s.world.rigid.list.iter_mut().enumerate() {
-        let d = DVec3::new((k % 71) as f64 * 2.0, (k / 71) as f64 * 2.0, 0.0);
-        (b.pos, b.v, b.asleep) = (c + DVec3::Z * (c.length() + 5000.0) + d, DVec3::ZERO, true);
-    }
-    let up = DVec3::Z * 400.0;
-    for what in ["5000 asleep", "and a heap of 60"] {
-        for _ in 0..3 {
-            let b = &mut s.world.rigid.list[0];
-            (b.asleep, b.v) = (false, up);
-            let t0 = std::time::Instant::now();
-            for _ in 0..20 {
-                let mut r = std::mem::take(&mut s.world.rigid);
-                r.list[0].asleep = false;
-                r.tick(&s.world);
-                s.world.rigid = r;
-            }
-            eprintln!("{what}: {:.1} ms a tick", t0.elapsed().as_secs_f64() * 50.0);
-        }
-        for (k, b) in s.world.rigid.list.iter_mut().rev().take(60).enumerate() {
-            b.pos = c + DVec3::Z * (c.length() + 5200.0) + DVec3::new((k % 5) as f64, (k / 5 % 4) as f64, (k / 20) as f64) * 0.3;
-        }
-    }
 }

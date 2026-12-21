@@ -26,7 +26,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ocean: glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)), ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -132,7 +132,6 @@ impl Body {
         let craters = self.craters_of(&map);
         self.baked.as_mut().unwrap().craters = craters;
         self.sea = Some(self.layer_of(self.radius - SEA_DEPTH).floor() + 0.875);
-        self.ocean = self.ocean_moments();
         if laps {
             eprintln!("[world]   {}: its baked maps and sea: {:.2} s", self.name, t.elapsed().as_secs_f64());
             t = std::time::Instant::now();
@@ -140,9 +139,9 @@ impl Body {
         // the scored spawn, moved to the nearest column with no plant within a step
         let (f, x, y) = self.locate(spawn);
         let (i0, j0) = (x as i32, y as i32);
-        // (from generation 15 also a column a block and a half over the sea: on hill country the nearest clear column
+        // (also a column a block and a half over the sea: on hill country the nearest clear column
         // of a forest by the shore was the beach, 0.6 m over the water on the 512 planet of seed 5)
-        let dry = |i: i32, j: i32| self.gen < HILL_COUNTRY || self.sea.is_none_or(|sea| self.first_air(self.col_height(f as u8, i, j)) as f64 > sea + 1.5);
+        let dry = |i: i32, j: i32| self.sea.is_none_or(|sea| self.first_air(self.col_height(f as u8, i, j)) as f64 > sea + 1.5);
         let clear = |i: i32, j: i32| dry(i, j) && (-1..=1).all(|a| (-1..=1).all(|b| self.col_plants(f as u8, i + a, j + b).is_empty()));
         let at = (0..=12).flat_map(|r| (-r..=r).flat_map(move |a| (-r..=r).map(move |b| (a, b))).filter(move |(a, b): &(i32, i32)| a.abs().max(b.abs()) == r)).find(|(a, b)| clear(i0 + a, j0 + b));
         let (a, b) = at.unwrap_or((0, 0));
@@ -190,34 +189,6 @@ impl Body {
         self.tiles.plants.lock().unwrap().clear();
         self
     }
-    /// Luna on its bake (ADR 0070): the map's heights and kinds as a baked planet's, no sea, and her lava tubes as
-    /// caves. A planet's crust (Mars, `bake::mars`) the same, without caves; an icy body's (`bake::icy`) too.
-    pub fn with_luna(self, map: Arc<Map>) -> Self {
-        if crate::bake::mars::is(map.version) || map.version == crate::bake::icy::VERSION {
-            return self.with_map(map);
-        }
-        let mut b = self.with_map(map.clone());
-        debug_assert!(b.sea.is_none(), "with_map lays no sea on a Luna map");
-        let (m, k) = (map.m as usize, b.n as f64 / map.m as f64);
-        let tubes = map
-            .tubes
-            .iter()
-            .map(|&(c, depth, r)| {
-                let c = c as usize;
-                let (f, i, j) = (c / (m * m), c % m, (c / m) % m);
-                let ground = b.radius - SEA_DEPTH + map.h[c] as f64;
-                // (the map's cell in the block grid, which the warp moves, ADR 0131)
-                let (ci, cj) = b.unwarp_col((i as f64 + 0.5) * k, (j as f64 + 0.5) * k);
-                Cave::ball(f as u8, DVec3::new(ci, cj, b.layer_of(ground - depth as f64)), r as f64)
-            })
-            .collect();
-        // before generation 4 her baked tubes are all her caves (no rock field, none of `make`'s); from 4 her tubes
-        // are data/caves.toml's cut in her mare basalt (`make`), and the baked ones are not used
-        if !b.rock_field() {
-            b.set_caves(tubes);
-        }
-        b
-    }
     /// The map it was baked from, if it was.
     pub fn map(&self) -> Option<&Arc<Map>> {
         self.baked.as_ref().map(|b| &b.map)
@@ -226,10 +197,9 @@ impl Body {
     pub fn flat(&self) -> bool {
         self.map().is_some_and(|m| m.flat)
     }
-    /// Whether `rock_at` answers a province here: a map with a rock layer, or Luna's from generation 4
-    /// (0165-bake-stages). Without one no ore body or cave by rock is made.
+    /// Whether `rock_at` answers a province here: a map with a rock layer, or Luna's (0165-bake-stages). Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) && self.gen >= 4)
+        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version))
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock`): a mineral or cave kind is made
     /// only on the body its provinces are of.
@@ -282,30 +252,24 @@ impl Body {
     /// against (`liquid::Ground::reach`), and for a river its flow per column of width, its surface's fall and the
     /// runoff it gathers. The sea is where no river or lake is, or where theirs would stand under it.
     pub fn water_at(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        self.water_tide(face, i, j, None)
-    }
-    /// Whether the account `reach` (`water_at`'s) is a lake's.
-    pub fn lake(&self, reach: u32) -> bool {
-        self.baked.as_ref().is_some_and(|b| b.map.lines.reaches.get(reach as usize).is_some_and(|r| r.lake))
-    }
-    /// `water_at` with the sea at `tide` (ADR 0067) instead of its mean: the tidal band goes wet and dry, and a
-    /// river's last columns under the high sea are the sea's.
-    pub fn water_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
-        let sea = self.sea_tide(face, i, j, tide).map(|s| (s, crate::liquid::SEA, None));
+        let sea = self.sea_top(face, i, j).map(|s| (s, crate::liquid::SEA, None));
         match self.land_water(face, i, j) {
             Some(w) if !sea.is_some_and(|s| s.0 >= w.0) => Some(w),
             _ => sea,
         }
     }
-    /// The sea's top over column (i, j) at `tide` (its mean without), as a layer coordinate: `water_tide`'s part
-    /// the tide moves.
-    pub fn sea_tide(&self, face: u8, i: i32, j: i32, tide: Option<&Tide>) -> Option<f64> {
+    /// Whether the account `reach` (`water_at`'s) is a lake's.
+    pub fn lake(&self, reach: u32) -> bool {
+        self.baked.as_ref().is_some_and(|b| b.map.lines.reaches.get(reach as usize).is_some_and(|r| r.lake))
+    }
+    /// The sea's top over column (i, j), as a layer coordinate; None where none is generated.
+    pub fn sea_top(&self, face: u8, i: i32, j: i32) -> Option<f64> {
         let sea = self.sea?;
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
         if self.scar_epoch() != 0 && (self.scar_dry(face, i, j) || self.melt_stage(d()).is_some()) {
             return None;
         }
-        Some(sea + tide.map_or(0.0, |t| self.tide_layers(t, d())))
+        Some(sea)
     }
     /// The sea a melt turned to lava over column (i, j) (ADR 0437): the old sea's mean level as a layer coordinate and
     /// the melt's stage there, where a melt took the sea; None elsewhere. The caller asks whether its floor is under it.
@@ -327,7 +291,7 @@ impl Body {
         }
         self.scars_offset(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5), true) < -1.0
     }
-    /// The river or lake generation puts over column (i, j), the sea left out: `water_tide`'s part no tide moves.
+    /// The river or lake generation puts over column (i, j), the sea left out.
     pub fn land_water(&self, face: u8, i: i32, j: i32) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
@@ -343,8 +307,8 @@ impl Body {
         }
         let w = b.map.water(face as usize, mx, my, d)?;
         let top = self.layer_of(self.radius - SEA_DEPTH + w.level as f64);
-        // a lake stands at a whole layer from generation 21, the top of the sill that holds it (`sill`)
-        let top = if self.gen >= LAKE_SILLS && b.map.lines.reaches.get(w.reach as usize).is_some_and(|r| r.lake) { top.floor() } else { top };
+        // a lake stands at a whole layer, the top of the sill that holds it (`sill`)
+        let top = if b.map.lines.reaches.get(w.reach as usize).is_some_and(|r| r.lake) { top.floor() } else { top };
         // generation carries the dry-weather base of the flow; the rain brings the rest (W5, ADR 0059)
         let (u, q) = (U as f64, U as f64 / 60.0 * crate::weather::BASE);
         let river = (w.q > 0.0).then_some((w.q as f64 * q, w.fall as f64 * u, w.gain as f64 * q));
@@ -374,7 +338,7 @@ impl Body {
             return self.height(d);
         }
         let h = self.height_raw(face, i, j, d, level);
-        if level == 0 && self.gen >= LAKE_SILLS && self.baked.is_some() {
+        if level == 0 {
             let (i, j) = (i.floor() as i32, j.floor() as i32);
             // (most columns: no lake in their map cell or round it, `Lines::wet_cell`, so no sill and no face under one)
             if !self.by_lake(face, i, j) {
@@ -400,7 +364,7 @@ impl Body {
         let (cx, cy) = (x.floor() as i32, y.floor() as i32);
         !(0..m).contains(&cx) || !(0..m).contains(&cy) || b.map.lines.wet_cell(((face as i32 * m + cy) * m + cx) as u32)
     }
-    /// A lake column's sill (ADR 0236 stage 1, generation 21): where a lake's water stands over column (i, j) of
+    /// A lake column's sill (ADR 0236 stage 1): where a lake's water stands over column (i, j) of
     /// `face`, its ground at radius `h`, and a neighbour neither holds that lake nor has ground as high as its top (a
     /// lower shore, a river's bed in or out, the sea's floor), the column is raised to the lake's top (a layer), so no
     /// lake stands over a rim that would not hold it: stored and stepped, it keeps its level. `drop`: a neighbour lies
@@ -478,11 +442,11 @@ impl Body {
         None
     }
     /// Whether the column at face point (i, j), d its direction, its ground at radius `h`, is a lake's sill or a fall's
-    /// face (generation 21): its ground raised over its own (`height_raw`). Bare rock, no plant. One bit away from water.
-    pub(super) fn lip(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> bool {
+    /// face: its ground raised over its own (`height_raw`). Bare rock, no plant. One bit away from water.
+    pub(crate) fn lip(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> bool {
         let Some(b) = &self.baked else { return false };
         let (x, y) = self.map_xy(b.map.m as f64 / self.n as f64, i, j);
-        self.gen >= LAKE_SILLS && b.map.maybe_wet(face, x, y) && h > self.height_raw(face, i.floor() + 0.5, j.floor() + 0.5, d, 0) + 0.01
+        b.map.maybe_wet(face, x, y) && h > self.height_raw(face, i.floor() + 0.5, j.floor() + 0.5, d, 0) + 0.01
     }
     /// The jitter noise (24 m) at column (i, j) read at wavelength `w` metres, offset `k` so each is its own field.
     fn sill_noise(&self, face: usize, i: i32, j: i32, w: f64, k: f32) -> f64 {
@@ -651,11 +615,7 @@ impl Body {
         // (below, i and j only say where the map is read)
         let (i, j) = self.warp_col(i, j);
         let noise = || b.detail.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64;
-        let (mut h, smooth) = if b.map.version == 1 {
-            // a map of version 1: the uniform detail of ADR 0043, to the bit
-            let h = b.map.height(face, i * s, j * s, k) as f64;
-            (h + DETAIL_M * noise(), h)
-        } else if k.min(b.map.mips.len()) > 0 {
+        let (mut h, smooth) = if k.min(b.map.mips.len()) > 0 {
             // far columns wider than a cell: the mip alone (worldgen.md, "far chunks")
             let h = b.map.height(face, i * s, j * s, k) as f64;
             (h, h)
@@ -664,7 +624,7 @@ impl Body {
             let (h, a) = b.map.height_rough(face, i * s, j * s);
             (h as f64 + detail(a as f64, noise()), h as f64)
         };
-        // the coast's cliff (generation 17), before the river beds so a river cuts its gorge through it
+        // the coast's cliff, before the river beds so a river cuts its gorge through it
         h += self.cliff_raise(b, face, i * s, j * s, d, smooth);
         // the river beds (ADR 0056), after the detail so a bed's line is the bed to the bit
         if let Some(c) = b.map.river(face, i * s, j * s, d, (1u32 << level) as f32) {
@@ -679,15 +639,9 @@ impl Body {
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
     }
     /// What the coast's cliff adds to a column whose smooth ground stands `smooth` m over the sea, at map point (x, y),
-    /// direction `d`: generation 17's one step at `CLIFF_FOOT` (ADR 0222); from generation 18 (ADR 0224) a natural face
-    /// whose height wanders along the coast, in two tiers with a ledge between, and scree at its foot.
+    /// direction `d` (ADR 0222, 0224): a natural face whose height wanders along the coast, in two tiers with a ledge
+    /// between, and scree at its foot.
     fn cliff_raise(&self, b: &Baked, face: usize, x: f64, y: f64, d: DVec3, smooth: f64) -> f64 {
-        if self.gen < COAST_CLIFFS {
-            return 0.0;
-        }
-        if self.gen < NATURAL_CLIFFS {
-            return if smooth > CLIFF_FOOT { self.cliff(b, face, x, y, d) } else { 0.0 };
-        }
         // (the lowest a foot wanders to, less the scree's reach)
         if smooth <= 0.0 {
             return 0.0;
@@ -807,12 +761,8 @@ impl Body {
         b.map.temp(face, x, y)
     }
     /// How much warmer than its top the rock at radius r is, under a top at radius `top`, in a province warming `g` C a
-    /// metre at the top. From generation 11 (`GEOTHERM`) it is the steady conduction of a sphere, T = a + b / r, held
-    /// at the core top's value under the core; before it, the straight line.
+    /// metre at the top: the steady conduction of a sphere, T = a + b / r, held at the core top's value under the core.
     pub fn geotherm(&self, g: f32, top: f64, r: f64) -> f32 {
-        if self.gen < GEOTHERM {
-            return g * (top - r).max(0.0) as f32;
-        }
         let r = r.min(top).max(self.interior.zones[crate::interior::OUTER_CORE].outer).max(1.0);
         (g as f64 * top * (top - r) / r) as f32
     }
@@ -883,13 +833,9 @@ impl Body {
         Some((air, p.heat, self.col_height(face, i, j)))
     }
     /// The rock at face point (i, j) in columns, d its direction (ADR 0063): the province of the map cell, its
-    /// border wandering as the biomes' do, and its layers' top, folded. `Rock::NONE` without a map's rock, and on
-    /// Luna before generation 4 (her kinds' rocks, 0165-bake-stages).
+    /// border wandering as the biomes' do, and its layers' top, folded. `Rock::NONE` without a map's rock.
     pub fn rock_at(&self, face: usize, i: f64, j: f64, d: DVec3) -> Rock {
         let Some(b) = &self.baked else { return Rock::NONE };
-        if self.gen < 4 && crate::bake::luna::is(b.map.version) {
-            return Rock::NONE;
-        }
         self.rock_from(b, face, i, j, d, self.map_point(b, i, j, d))
     }
     /// `rock_at` from the column's `map_point` (a body that has rock).
@@ -911,17 +857,16 @@ impl Body {
         Rock { province: p, top, air: b.map.temp(face, ax, ay).unwrap_or(0.0), wobble, flow }
     }
     /// Where province p's lava flow (`rock::Flow`) lies over face point (i, j), the radius of its foot: its
-    /// `thick` metres under the map's ground there; 0 where none lies, in a province without one, or in a world
-    /// before generation 2. Its fields are where a slow noise of the seed is over the cut that leaves `share`.
+    /// `thick` metres under the map's ground there; 0 where none lies or in a province without one. Its fields are where a slow noise of the seed is over the cut that leaves `share`.
     #[allow(clippy::too_many_arguments)]
     fn flow(&self, b: &Baked, face: usize, p: u8, s: f64, i: f64, j: f64, d: DVec3) -> f32 {
-        let Some(f) = ROCKS.provinces[p as usize].flow.filter(|_| self.gen >= 2) else { return 0.0 };
+        let Some(f) = ROCKS.provinces[p as usize].flow else { return 0.0 };
         if flow_noise(b, d * (self.radius / f.width as f64)) < b.flow_cut[p as usize] {
             return 0.0;
         }
         let (mx, my) = self.map_xy(s, i, j);
         let h = b.map.height(face, mx, my, 0) as f64;
-        // the coast's cliff raises the ground the flow lies on (generation 17)
+        // the coast's cliff raises the ground the flow lies on
         let h = h + self.cliff_raise(b, face, mx, my, d, h);
         (self.radius - SEA_DEPTH + h - f.thick as f64) as f32
     }
@@ -990,14 +935,11 @@ impl Body {
         let over = (h - (self.radius - SEA_DEPTH)) as f32;
         ([if area { row.top_far(over) } else { row.top(roll, over) }, self.cliff_band(b, face, i, j, d, h, row.ground), row.ground[2]], biome)
     }
-    /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (generation 18, raised 2 m or
+    /// The soil band of a dry column (ADR 0224): the biome's, but on a natural cliff (raised 2 m or
     /// more) the province's rock at the band's middle, so a cliff's face is rock under its top block, not a stripe of
     /// soil 4 m deep along each tier.
     #[allow(clippy::too_many_arguments)]
     fn cliff_band(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, ground: [u16; 3]) -> u16 {
-        if self.gen < NATURAL_CLIFFS {
-            return ground[1];
-        }
         let (x, y) = self.map_xy(b.map.m as f64 / self.n as f64, i, j);
         let smooth = b.map.height(face, x, y, 0) as f64;
         if self.cliff_raise(b, face, x, y, d, smooth) < 2.0 {
@@ -1031,7 +973,7 @@ impl Body {
             let rock = ROCKS.at(self.rock_at(face, i, j, d), h as f32, ground[2]);
             return Some([rock, rock]);
         } else if let Some((q, fall, _)) = river {
-            // the flow per metre of width as the bake has it (`water_tide` scaled it into units)
+            // the flow per metre of width as the bake has it (`water_at` scaled it into units)
             let q = q / (U as f64 / 60.0 * crate::weather::BASE);
             match fall / U as f64 {
                 f if f >= BED_RAPID => gravel,
@@ -1101,8 +1043,8 @@ impl Body {
             return None;
         }
         // nor in a river or a lake (W5)
-        // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
-        if self.water_at(face as u8, i, j).is_some_and(|w| z as f64 <= w.0 && (self.gen < LAKE_SILLS || (z as f64) < w.0)) {
+        // (a lake's top is a whole layer: the cell at it is dry)
+        if self.water_at(face as u8, i, j).is_some_and(|w| (z as f64) < w.0) {
             return None;
         }
         // nor in a volcano's crater, nor with its crown over it (a map of version 9 on): its lava lies in the gaps
@@ -1114,15 +1056,14 @@ impl Body {
         if !b.craters.is_empty() && self.bare_cone(face as u8, i, j) {
             return None;
         }
-        // nor over a cave's open mouth (a skylight, a slot), on a planet with the mantle (generation 1 came in on
-        // the mantle flag; a rule new since asks `self.gen`, ADR 0160-generation-number-and-arc-basalt)
+        // nor over a cave's open mouth (a skylight, a slot), on a planet with the mantle
         if self.mantle > 0 && self.col_caves(face as u8, i, j).iter().any(|&(lo, hi)| (lo..hi).contains(&(z - 1))) {
             return None;
         }
-        // nor, from generation 2, a plant whose crown hangs over a cave's open mouth: a skylight is seen from the
+        // nor a plant whose crown hangs over a cave's open mouth: a skylight is seen from the
         // sky (ADR 0160-generation-number-and-arc-basalt). Columns without a cave cost a tile lookup.
         let crown = ROWS.plants[plant].radius;
-        if self.gen >= 2 && self.over_cave(face, i, j, crown) {
+        if self.over_cave(face, i, j, crown) {
             return None;
         }
         // a palm only where the year is warm (ADR 0092)

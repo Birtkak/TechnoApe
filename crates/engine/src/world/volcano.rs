@@ -147,14 +147,9 @@ impl Body {
     pub(super) fn bare_cone(&self, face: u8, i: i32, j: i32) -> bool {
         self.craters().iter().any(|c| c.heat > 0.0 && c.face == face && (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) < BARE * c.v.crater as f64)
     }
-    /// The live volcano whose hot ground direction d is on (ADR 0205, hot ground; from generation
-    /// `HOT_GROUND`): its crater and its bare upper cone, within `BARE` crater radii of its middle in metres on the
-    /// ground (by direction, so the same on the conformal grid and over a face's seam); None elsewhere, and in a
-    /// world of an earlier generation. No animal is made, stands or walks there (`herds`).
+    /// The live volcano whose hot ground direction d is on (ADR 0205, hot ground): its crater and its bare upper cone, within `BARE` crater radii of its middle in metres on the
+    /// ground (by direction, so the same on the conformal grid and over a face's seam); None elsewhere. No animal is made, stands or walks there (`herds`).
     pub fn hot_ground(&self, d: DVec3) -> Option<&Crater> {
-        if self.gen < HOT_GROUND {
-            return None;
-        }
         self.craters().iter().find(|c| c.heat > 0.0 && (d - c.top.normalize()).length() * c.top.length() < BARE * c.v.crater as f64)
     }
     /// The water tiles (`liquid::Col::tile`) of body `body` (this one) that hold a live crater's lake: what a client
@@ -354,8 +349,8 @@ impl World {
                 // the lava's flow runs at its own steps, and a coarse step's melt in one column stood kilometres
                 // tall over the bowl, at the air's heat, and froze to a pillar of basalt
                 let n = (ch.flow * dt.min(1.0)).min(ch.fill.floor()) as i64;
-                let World { bodies, edits, water, sky, time, .. } = self;
-                let g = Solid::at(bodies, edits, sky, *time);
+                let World { bodies, edits, water, time, .. } = self;
+                let g = Solid::at(bodies, edits, *time);
                 // the conduit's foot; refused there (its cell built over, its gap full of layers), the eruption ends
                 // with its melt left below, rather than open and telling every second for ever (the review of ADR 0220)
                 let foot = Col::new(0, c.face, c.at.0.floor() as i32, c.at.1.floor() as i32);
@@ -424,8 +419,8 @@ impl World {
     }
     /// `m3` cubic metres of melt poured in cell `at` as counted lava, at once; whether there was room.
     pub fn pour_melt(&mut self, at: Block, m3: i64) -> bool {
-        let World { bodies, edits, water, sky, time, .. } = self;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = self;
+        let g = Solid::at(bodies, edits, *time);
         let ok = water.pour_kind(&g, World::col(at), at.pos.z, m3 * U, lava().0);
         if ok {
             water.erupted += m3 * U;
@@ -437,8 +432,8 @@ impl World {
     /// and nothing poured, where it would run further or onto water.
     pub fn lay_melt(&mut self, at: Block, m3: i64, reach: f64) -> bool {
         let mid = self.block_centre(at);
-        let World { bodies, edits, water, sky, time, .. } = self;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = self;
+        let g = Solid::at(bodies, edits, *time);
         let b = &bodies[at.body as usize];
         // (along the ground: the column's place at the cell's own height)
         let r = (mid - b.centre).length();
@@ -452,8 +447,8 @@ impl World {
 
     /// The fluid lying in `at`'s column, and what is joined to it, laid at rest (`Liquids::settle_at`).
     pub fn settle_at(&mut self, at: Block) {
-        let World { bodies, edits, water, sky, time, .. } = self;
-        water.settle_at(&Solid::at(bodies, edits, sky, *time), World::col(at));
+        let World { bodies, edits, water, time, .. } = self;
+        water.settle_at(&Solid::at(bodies, edits, *time), World::col(at));
     }
 
     /// Tops the live chamber of the home's nearest to world point p up to its plug's strength, so it erupts by the
@@ -478,12 +473,8 @@ impl World {
 mod tests {
     use super::*;
 
-    /// A world of generation 10 on the first small planet with a live volcano; `dead`: the same map with it dead.
+    /// The first small planet with a live volcano, on the unwarped grid (generation 10's); `dead`: the same map with it dead.
     fn world(dead: bool) -> World {
-        world_of(dead, VOLCANOES)
-    }
-    /// `world` in a world of generation `gen`.
-    fn world_of(dead: bool, gen: u8) -> World {
         let (seed, map) = crate::bake::volcano::tests::live_seed();
         let map = if dead {
             let mut m = Map::from_bytes(&map.to_bytes()).unwrap();
@@ -492,7 +483,7 @@ mod tests {
         } else {
             map
         };
-        World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, gen)
+        World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, 10)
     }
     fn live(w: &World) -> Crater {
         w.bodies[0].craters().iter().find(|c| c.heat > 0.0).expect("a live volcano").clone()
@@ -512,8 +503,8 @@ mod tests {
                 w.set_block(Block { body: 0, face: f, pos: IVec3::new(c.i(), c.j(), z) }, AIR);
             }
         }
-        let World { bodies, edits, water, sky, time, .. } = w;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = w;
+        let g = Solid::at(bodies, edits, *time);
         for &c in &cols {
             assert!(water.pour_kind(&g, c, z0, units, kind));
         }
@@ -646,8 +637,8 @@ mod tests {
         assert!(!lamps.is_empty() && lamps.len() <= 16, "the lake's lamps: {}", lamps.len());
         assert!((sum - want).abs() < 1e-3 * want, "as bright as {want} patches: {sum}");
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             let cols: Vec<Col> = c.lake_cols.iter().map(|&(i, j)| Col::new(0, c.face, i, j)).collect();
             cols.iter().for_each(|&k| water.materialize(&g, k));
             cols.iter().for_each(|&k| water.regap(&g, k));
@@ -719,8 +710,8 @@ mod tests {
         w.set_block(hole, AIR);
         w.regap(hole);
         let poured = {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, cols[0], z0, 2 * U, kind));
             water.total_of(kind)
         };
@@ -765,8 +756,8 @@ mod tests {
         assert!(w.lava_at(mid(&w, 0.0)), "in molten copper");
         let v0 = w.water.vapour.get(&crate::fluids::WATER).copied().unwrap_or(0);
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, cols[0], z0 + 2, U / 2, crate::fluids::WATER));
         }
         w.cool_fluids(1.0, |_| false);
@@ -813,7 +804,7 @@ mod tests {
     fn freezing_water_never_buries_a_player_and_its_ice_melts_back_in_warm_air() {
         // (on hill country seed 2's spawn, on rock at 58 C, which keeps the pond over freezing in any air)
         let (seed, map) = crate::bake::volcano::tests::live_seed_v11();
-        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, VOLCANOES);
+        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, 10);
         let water = crate::fluids::WATER;
         let units = 2 * U + U / 3;
         let (cols, z0) = pit(&mut w, 1, 3, units, water);
@@ -959,8 +950,8 @@ mod tests {
         let cols: Vec<Col> = (i - r..=i + r).flat_map(|a| (j - r..=j + r).map(move |e| Col::new(0, c.face, a, e))).collect();
         let lake = c.lake.unwrap();
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             cols.iter().for_each(|&k| water.materialize(&g, k));
             cols.iter().for_each(|&k| water.regap(&g, k));
             assert!(water.pour_kind(&g, Col::new(0, c.face, i, j), lake - 1, U, kind));
@@ -975,12 +966,12 @@ mod tests {
         assert!(w.water.heats().iter().all(|h| h.2.t > lava().1 as f64), "every heat held is over the freeze point");
     }
 
-    /// The geotherm under the volcanoes (generation 11): with every volcano dead the rock's heat is the year's air plus
+    /// The geotherm under the volcanoes: with every volcano dead the rock's heat is the year's air plus
     /// `geotherm` by the province, exactly; with one live its chamber is its row's heat and the far side of the planet is
-    /// that curve plus the chamber's faint R / r; a generation 10 world reads the straight line it read, to the bit.
+    /// that curve plus the chamber's faint R / r.
     #[test]
     fn far_from_a_live_chamber_the_rock_is_the_plain_geotherm_and_in_it_the_chambers_heat() {
-        let (live_w, dead_w, old) = (world_of(false, GEOTHERM), world_of(true, GEOTHERM), world_of(true, VOLCANOES));
+        let (live_w, dead_w) = (world(false), world(true));
         let c = live(&live_w);
         let b = &dead_w.bodies[0];
         let (f, i, j) = (c.face ^ 1, c.at.0 as i32, c.at.1 as i32);
@@ -993,7 +984,6 @@ mod tests {
             assert!(plain > air + g * (ground - b.layer_r(z)) as f32, "{d} m down: over the line");
             let t = live_w.bodies[0].heat(f, i, j, z).unwrap();
             assert!(t >= plain && t - plain < 0.02 * (c.heat - plain), "{d} m down, a live chamber a planet away: {t} C, the curve {plain}");
-            assert_eq!(old.bodies[0].heat(f, i, j, z), Some(air + g * (ground - b.layer_r(z)).max(0.0) as f32), "generation 10: the line");
         }
         let lb = &live_w.bodies[0];
         let mid = lb.layer_of(c.chamber.length());
@@ -1054,8 +1044,8 @@ mod tests {
         let r = c.v.crater.ceil() as i32 + 3;
         let cols: Vec<Col> = (i - r..=i + r).flat_map(|a| (j - r..=j + r).map(move |e| Col::new(0, c.face, a, e))).collect();
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             cols.iter().for_each(|&k| water.materialize(&g, k));
             // every node awake: a step looks at all of them
             cols.iter().for_each(|&k| water.regap(&g, k));
@@ -1305,7 +1295,7 @@ mod tests {
         let (mut n, mut in_lava) = (0, 0);
         for di in (-40..=40).step_by(3) {
             for dj in (-40..=40).step_by(5).chain([400, 900]) {
-                let (i, j) = (c.at.0.floor() as i32 + di, c.at.1.floor() as i32 + dj);
+                let (i, j) = (c.at.0.floor() as i32 + di, (c.at.1.floor() as i32 + dj).rem_euclid(b.n));
                 let top = b.first_air(b.col_height(c.face, i, j)) as f64;
                 let col = Col::new(0, c.face, i, j);
                 for (z1, z2) in [(top - 30.0, top + 0.5), (top - 1.0, top + 2.25), (top + 0.5, top - 60.0)] {
@@ -1449,7 +1439,7 @@ mod tests {
         let (seed, map) = crate::bake::volcano::tests::live_seed();
         let mut m = Map::from_bytes(&map.to_bytes()).unwrap();
         m.volcanoes.iter_mut().for_each(|v| v.chamber_r = 0.0);
-        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(Arc::new(m)), None, 0.0, VOLCANOES);
+        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(Arc::new(m)), None, 0.0, 10);
         let k = live_k(&w);
         assert_eq!(w.chamber(k), None);
         assert!(w.erupt(1.0e4).is_empty() && w.water.erupted == 0);
@@ -1510,7 +1500,7 @@ mod tests {
     /// was given; the same water in a pit dug into the flank's hottest rock (over 180 C 3 m down) boils.
     #[test]
     fn water_boils_on_a_volcanos_own_hot_rock_and_not_in_a_basin_of_placed_blocks_over_it() {
-        let w0 = world_of(false, GEOTHERM);
+        let w0 = world(false);
         let c = live(&w0);
         let b = w0.bodies[0].clone();
         let (f, r) = (c.face, c.v.crater as f64);
@@ -1524,7 +1514,7 @@ mod tests {
         let floor = |i: i32, j: i32| ring(i, j).iter().map(|&(a, e)| air(a, e)).fold(air(i, j), i32::max) + 2;
         // (on ground that holds no generated water, itself or its ring: water on its own hot ground beside the basin
         // would boil by right, and the proof is that none boils by the basin)
-        let g0 = Solid::at(&w0.bodies, &w0.edits, &w0.sky, w0.time);
+        let g0 = Solid::at(&w0.bodies, &w0.edits, w0.time);
         let wet = |i: i32, j: i32| std::iter::once((i, j)).chain(ring(i, j)).any(|(a, e)| {
             let (lo, hi) = crate::liquid::Ground::generated(&g0, Col::new(0, f, a, e));
             lo < hi
@@ -1539,7 +1529,7 @@ mod tests {
         let units = 5 * U + U / 3;
         let basalt = crate::blocks::BLOCKS.id("basalt");
         for basin in [true, false] {
-            let mut w = world_of(false, GEOTHERM);
+            let mut w = world(false);
             let set = |w: &mut World, i: i32, j: i32, z: i32, m: u16| w.set_block(Block { body: 0, face: f, pos: IVec3::new(i, j, z) }, m);
             let (col, z0) = if basin {
                 let z = floor(bi, bj);
@@ -1558,8 +1548,8 @@ mod tests {
                 (Col::new(0, f, di, dj), z)
             };
             {
-                let World { bodies, edits, water, sky, time, .. } = &mut w;
-                let g = Solid::at(bodies, edits, sky, *time);
+                let World { bodies, edits, water, time, .. } = &mut w;
+                let g = Solid::at(bodies, edits, *time);
                 assert!(water.pour(&g, col, z0, units));
                 let h = crate::liquid::Therm { t: 95.0, age: 0.0, frac: 0.0, solid: 0 };
                 water.restore_heat(&g, &[(col, z0, h)], &[crate::fluids::WATER]);

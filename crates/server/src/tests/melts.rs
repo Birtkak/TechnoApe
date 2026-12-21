@@ -34,8 +34,8 @@ fn the_destroyer_melts_terra_and_it_cools() {
     let col = engine::liquid::Col::new(0, far.face, far.pos.x, far.pos.y);
     let stored = |s: &Server, deep: bool| s.world.water.column(col).map_or(0, |n| n.filter(|n| (n.floor < far.pos.z - 15) == deep).map(|n| n.water).sum::<i64>());
     for (z, units) in [(-30, engine::liquid::U / 2), (0, engine::liquid::U / 4)] {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        assert!(water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), col, far.pos.z + z, units), "poured at {z}");
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        assert!(water.pour(&engine::world::Solid::at(bodies, edits, *time), col, far.pos.z + z, units), "poured at {z}");
     }
     let counted = |s: &Server| s.world.water.counted() + s.world.water.vapour.get(&engine::fluids::WATER).copied().unwrap_or(0);
     let (bodies, mass, water) = (s.world.bodies.len(), s.world.mass(0), counted(&s));

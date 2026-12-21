@@ -15,7 +15,7 @@ from; INDEX.md lists every number.
 - **The standard planet is 4 km (Terra, 6144 columns), the huge one 8 km (12288).** About 55 % ocean, 3 to 5
   continents plus islands, hills and some mountains, oceans about 25 m deep with shelves (2026-11-10). [0021]
 - **A body is simulated once, when the world is made**, and the result belongs to the save; each seed makes its own
-  Terra and Luna, one default seed is curated by hand. Live systems made room for: tides, seasons, plants; active
+  Terra and Luna, one default seed is curated by hand. Live systems made room for: seasons, plants; active
   geology (eruptions, quakes) was not chosen. [0026]
 - **Luna is a fixed part of Terra**: 3.7 times smaller, 30 Terra diameters away, so a total eclipse is perfect
   (2026-11-11). [0041, amending 0027]
@@ -126,7 +126,7 @@ station fails on some seeds on either grid (seed 5 on 13, seed 6 on 12), a fault
   grid ends at its build headroom, so nothing can be built in high orbit. [0021] (roadmap items)
 - **The far sea:** a coarse sea cell that is solid draws its water one layer over the cell's top; merged sea quads
   stay within about 90 m (a flat quad 2 km wide sags 120 m under the sphere). [0021] (also streaming-and-meshing.md;
-  the level-0 rule is amended by 0067: the sea's quads are meshed for the highest tide, see bodies-and-orbits.md)
+  the sea's quads are meshed at its level)
 - **A world keeps the bake it was made with**; generator changes only affect new worlds. [0026]
 
 ### New worlds are the 8 km Terra or the 16 km giant [0265, 2026-11-27]

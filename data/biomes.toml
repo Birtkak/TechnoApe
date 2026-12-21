@@ -458,7 +458,7 @@ plants = [["willow", 0.12], ["jungle tree", 0.06], ["shrub", 0.05]]
 clutter = [["twigs", 4], ["stick", 1.4], ["mushroom", 1.05], ["loose stone", 0.9], ["flint", 1.2]]
 undergrowth = [["reeds", 30.0], ["fern", 20.0], ["short grass", 10.0]]
 
-# a warm salt coast: low trees on the tidal mud
+# a warm salt coast: low trees on the shore's mud
 [[biome]]
 name = "mangrove"
 top = "mud"

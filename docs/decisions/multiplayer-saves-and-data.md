@@ -216,8 +216,7 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
 - A save holds only what differs from the seed: postcard, a header and region files of edits [0016, 0466].
 - Version: `server::save::VERSION` = 22 (`crates/server/src/save.rs`). Version 22 keeps every body's columns and map
   as a list in `data/bodies.toml`'s row order (`bodies: Vec<(i32, Option<u64>)>`) in place of the planet's and the
-  moon's; a 21 or older lies on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna
-  (`moon_n`, `luna`) (0163-n-bodies) [0016; checked in code].
+  moon's (0163-n-bodies); a 21 or older is refused (0535) [0016; checked in code].
 - Version 27 (2026-12-08, the developer's call) lies on disk as a 26 does. A 26 or older has the water lying on its
   generated sea ice taken back once, as it loads (`Liquids::clear_sheets`): a bug had spilt the sea there. Water a player
   poured straight onto the ice goes with it. A build from before 27 refuses a 27.
@@ -232,9 +231,7 @@ Replaces: 0062's 255-id limit and its `shortcut:` in `blocks.rs`.
   the furnaces (0141); 16 the furnace's second input, five slots (0142); 17 each player's thirst (0145); 18 each
   player's death mark and sleeping place; 19 each player's journal; 20 whether the planet's grid goes down through
   the mantle (0154, 0152); 21 the world's generation (`Body::gen`, 0160); 22 the bodies list (above).
-- Reading: a save of versions 1 to 3 holds a world of 0.5 m blocks and is refused. Versions 4 to 21 load and are
-  carried over by `Save21` (postcard keeps no field names, so each layout change is another type; `()` is no
-  bytes). A save keeps the version it was read as until it is written again. A save on a map of version 1 or 2
+- Reading: a save of versions 1 to 21 is refused (0535): its world is of a generation no longer played. A save keeps the version it was read as until it is written again. A save on a map of version 1 or 2
   needs that map's file in `saves/bakes/` (since map version 3 a bake makes another climate) [0016; checked in
   code].
 - A save holds, at version 22: version, seed, bodies, every registered block as (id, name), every edited cell
@@ -371,7 +368,7 @@ first took 8-34 s against 1 s).
   clock, played `round(3600 / seconds)` loops an hour so the clock's wrap has no jump; the bend is `amp * (dir *
   (0.4 + 0.8 m.x) + cross * 0.8 m.y)`. Without `[sway]`, or with its map refused (said on stderr), the two sines of
   ADR 0091. A shot holds the wind at 0 [0157] (also sky-weather-and-water.md, studio-and-art.md).
-- The `plant_sway` gate reads the body as `(c.info >> 8) & 255`, since `frame.rs` packs log2(lattice) << 16 and the
+- The `plant_sway` gate reads the body as `(c.info >> 8) & 255`, since `frame/lists.rs` packs log2(lattice) << 16 and the
   shell << 18 into `info` [0157].
 - Live: the effects watcher watches `data/maps/`, the effects file and the palette; the sway has a watcher of its
   own (the GPU's). A field is worked out again only when its map's text changed; the new wind map is uploaded and
@@ -536,4 +533,4 @@ Open: a file the new build dropped stays in the folder; the Tower's address is i
   `shortcut:` in `blocks.rs`): replaced by "Block ids past 255" (12 bits, 4095 the top).
 - 0078's `break` lives 1.4 to 2.2 s: now 2.5 to 4 s.
 - 0134's "Not measured: speed", and its first-commit suite counts: measurements, not decisions.
-- 0157's "No Studio UI yet": still so; the Studio's Maps page (ADR 0153) makes the maps only.
+- 0157's "No Studio UI yet": still so.

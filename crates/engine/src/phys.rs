@@ -1949,7 +1949,7 @@ mod tests {
     }
 
     /// Bug 2026-11-21_18-02-54 (mining down on a moon with weak gravity flips the screen each block fallen): on the
-    /// giant's icy moon, under FREE_G, looking down a shaft folds the head's pitch into the body (frame.rs) whenever
+    /// giant's icy moon, under FREE_G, looking down a shaft folds the head's pitch into the body (frame/eye.rs) whenever
     /// `free` says so, and the landing rights the body; the look must not swing on any step.
     #[test]
     fn looking_down_a_shaft_on_a_weak_moon_the_look_holds_through_each_drop() {
@@ -2066,8 +2066,8 @@ mod tests {
             w.set_block(crate::world::Block { body: 0, face: f, pos: glam::IVec3::new(i + di, j + dj, z) }, crate::blocks::AIR);
         }
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = crate::world::Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = crate::world::Solid::at(bodies, edits, *time);
             for (di, dj) in (-1..=1).flat_map(|di| (-1..=1).map(move |dj| (di, dj))) {
                 assert!(water.pour_kind(&g, crate::liquid::Col::new(0, f, i + di, j + dj), z0, 3 * crate::liquid::U, kind));
             }
@@ -2829,8 +2829,8 @@ mod tests {
         }
         let col = |b: Block| crate::liquid::Col::new(b.body, b.face, b.pos.x, b.pos.y);
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            assert!(water.pour(&crate::world::Solid::at(bodies, edits, sky, *time), col(at(0, 0, 1)), at(0, 0, 1).pos.z, crate::liquid::U / 4));
+            let World { bodies, edits, water, time, .. } = &mut w;
+            assert!(water.pour(&crate::world::Solid::at(bodies, edits, *time), col(at(0, 0, 1)), at(0, 0, 1).pos.z, crate::liquid::U / 4));
         }
         for _ in 0..120 {
             w.step_water();

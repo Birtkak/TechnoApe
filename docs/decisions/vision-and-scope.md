@@ -38,18 +38,17 @@ every number. Ground truth: `docs/design/vision.md`, `fundamentals.md`, `progres
   liquids' part is in sky-weather-and-water.md]. **A stronger constant of gravity** [0180, 2026-11-23]: this universe's G is the one at which Terra's own mass
   (her row's densities and radius) pulls 19.62 m/s^2 at her surface, about 3,550 times the real one (2.4e-7; the
   exact value is computed from her row when built). No body's pull is set by hand after that: every pull, orbit,
-  month, year and tide follows from masses, distances and that one G. After `prototypes/tide-force` (derived tides on
+  month and year follows from masses, distances and that one G. After `prototypes/tide-force` (derived tides on
   Terra are millimetres; Luna orbits 1.9 times too fast for Terra's mass; the sun has no mass) the developer
   dropped "playing feels the same" and the eclipse-fitted sizes and distances (the eclipse call of 0027/0037 no
-  longer binds): everything is made real under the one G, free to change anything, each choice one row value, and
-  the developer picks what to keep or revert from `docs/design/real-gravity-changes.md`. Replaces: Terra's and
-  Luna's `weight_g`, `TIDE_LUNA`/`TIDE_SUN`, the hand-set periods. **Kept as they are:** the water's 16 m cap on a deep wave's speed; a tide with no lag or resonance in the open sea; the air as a
-  coarse grid, with gravity and tides added to it. **To make real:** every other body's pull derived the same
+  longer binds): everything is made real under the one G, free to change anything, each choice one row value; the
+  developer kept them all but the tides, which are gone (2026-12-21, bodies-and-orbits.md "No tides, and real gravity
+  stays"). Replaces: Terra's and
+  Luna's `weight_g`, `TIDE_LUNA`/`TIDE_SUN`, the hand-set periods. **Kept as they are:** the water's 16 m cap on a deep wave's speed; the air as a
+  coarse grid, with gravity added to it. **To make real:** every other body's pull derived the same
   way (Luna's is set by hand to Terra's today); gravity that falls off with height and bodies moved by it, before
-  the climb to orbit; water by its body's gravity and tides as a force (`docs/design/liquids.md` steps 1, 2); a
-  finite sea; plants placed clear of the tidal band. **Open until `prototypes/tide-force` has numbers:** the
-  eclipse-fitted sizes and distances against derived tides; whether days, months and years follow from the
-  masses. **Open, no lean:** the gas giant as a drawn disc with no air to enter. **Cores, fields and deep grids**
+  the climb to orbit; water by its body's gravity (`docs/design/liquids.md` step 1); a
+  finite sea. **Open, no lean:** the gas giant as a drawn disc with no air to enter. **Cores, fields and deep grids**
   [0182, 2026-11-23]: a planet or moon has a liquid core when it is big and hot enough (its row's `heat`), and its
   magnetic field follows from that liquid, its size and its spin (`Interior::field`: liquid share times spin, in
   Terra's units), never set by hand; Mars has a core but basically no field (her row: a core, `heat` 0, so all

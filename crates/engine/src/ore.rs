@@ -72,7 +72,6 @@ struct RawKind {
     #[serde(default)]
     biomes: Vec<String>,
     near: Option<[f64; 2]>,
-    near_before_2: Option<[f64; 2]>,
     gravel: Option<String>,
     #[serde(default)]
     gossan: f64,
@@ -110,8 +109,6 @@ pub struct Kind {
     pub host: Option<u16>,
     pub biomes: Vec<u8>,
     pub near: Option<[f64; 2]>,
-    /// A ring like `near` kept only in worlds of generation 0 and 1 (`Kind::ring`).
-    pub near_before_2: Option<[f64; 2]>,
     pub gravel: Option<usize>,
     pub gossan: f64,
     /// The altered rock around it (ADR 0095), outermost grade first; empty for none.
@@ -138,11 +135,6 @@ pub struct Kind {
 }
 
 impl Kind {
-    /// The ring from the spawn its first body is pulled into in a world of generation `gen`: `near`, and below
-    /// generation 2 also `near_before_2` (from 2 only copper's rows keep one: the developer, 2026-11-18).
-    pub fn ring(&self, gen: u8) -> Option<[f64; 2]> {
-        self.near.or(self.near_before_2.filter(|_| gen < 2))
-    }
     /// It has a window of pressure or heat: it forms deep, its bodies are not cut at the crust's old floor.
     pub fn deep(&self) -> bool {
         self.pressure.is_some() || self.heat.is_some()
@@ -170,7 +162,7 @@ impl Minerals {
             let provinces = r.provinces.iter().map(|p| NAMES.iter().position(|n| n == p).map(|i| i as u8).ok_or(format!("kind '{}': no province '{p}'", r.name))).collect::<Result<Vec<u8>, String>>()?;
             // one body's provinces, the home's or another's; a ring from the spawn is the home's alone
             let body = provinces.first().map_or(0, |&p| ROCKS.provinces[p as usize].body);
-            if provinces.iter().any(|&p| ROCKS.provinces[p as usize].body != body) || body != 0 && (r.near.is_some() || r.near_before_2.is_some()) {
+            if provinces.iter().any(|&p| ROCKS.provinces[p as usize].body != body) || body != 0 && r.near.is_some() {
                 return Err(format!("kind '{}': its provinces are one body's, and a ring from the spawn is the home's alone", r.name));
             }
             let biomes = r.biomes.iter().map(|b| ROWS.biomes.iter().position(|o| &o.name == b).map(|i| i as u8).ok_or(format!("kind '{}': no biome '{b}'", r.name))).collect::<Result<Vec<u8>, String>>()?;
@@ -196,8 +188,8 @@ impl Minerals {
             }
             // the mantle's kinds lie down to its floor; the crust's to 180 m
             let floor = if deep { 1400.0 } else { 180.0 };
-            if !(r.depth[0] >= 0.0 && r.depth[0] <= r.depth[1] && r.depth[1] <= floor) || [r.near, r.near_before_2].iter().flatten().any(|n| !(n[0] >= 0.0 && n[0] < n[1])) || r.near.is_some() && r.near_before_2.is_some() || r.blocks == 0 || r.gives.is_empty() {
-                return Err(format!("kind '{}': depth 0..{floor} m in order, near and near_before_2 in order (one of them), blocks over 0, gives an element", r.name));
+            if !(r.depth[0] >= 0.0 && r.depth[0] <= r.depth[1] && r.depth[1] <= floor) || r.near.is_some_and(|n| !(n[0] >= 0.0 && n[0] < n[1])) || r.blocks == 0 || r.gives.is_empty() {
+                return Err(format!("kind '{}': depth 0..{floor} m in order, near in order, blocks over 0, gives an element", r.name));
             }
             if r.host.is_some() && r.shape.follows_ground() {
                 return Err(format!("kind '{}': a host rock is for a body at a depth, not one under the ground", r.name));
@@ -211,14 +203,14 @@ impl Minerals {
                 return Err(format!("kind '{}': a seal is over a host rock, a trap 0..1", r.name));
             }
             let seal = r.seal.as_ref().map(|h| block(&r.name, h)).transpose()?;
-                        kinds.push(Kind { name: r.name.clone(), block: block(&r.name, &r.block)?, gives: r.gives.clone(), shape: r.shape, count: r.count, blocks: r.blocks, depth: r.depth, provinces, host, biomes, near: r.near, near_before_2: r.near_before_2, gravel, gossan: r.gossan, halo, halo_m: r.halo_m, sample: r.sample.clone(), pressure: r.pressure, heat: r.heat, body, appended: r.appended, seal, trap: r.trap });
+                        kinds.push(Kind { name: r.name.clone(), block: block(&r.name, &r.block)?, gives: r.gives.clone(), shape: r.shape, count: r.count, blocks: r.blocks, depth: r.depth, provinces, host, biomes, near: r.near, gravel, gossan: r.gossan, halo, halo_m: r.halo_m, sample: r.sample.clone(), pressure: r.pressure, heat: r.heat, body, appended: r.appended, seal, trap: r.trap });
         }
         if kinds.iter().map(|k| &k.name).collect::<std::collections::BTreeSet<_>>().len() != kinds.len() {
             return Err("two kinds share a name".into());
         }
         // the gossan after the crust's kinds, before the deep ones: its index (in every body of it) is as before
         let gossan = kinds.iter().position(|k| k.deep()).unwrap_or(kinds.len());
-        kinds.insert(gossan, Kind { name: "gossan".into(), block: BLOCKS.id("gossan"), gives: String::new(), shape: Shape::Blanket, count: 0, blocks: 1, depth: [0.5, 0.5], provinces: Vec::new(), host: None, biomes: Vec::new(), near: None, near_before_2: None, gravel: None, gossan: 0.0, halo: Vec::new(), halo_m: 0.0, sample: None, pressure: None, heat: None, body: 0, appended: false, seal: None, trap: 0.0 });
+        kinds.insert(gossan, Kind { name: "gossan".into(), block: BLOCKS.id("gossan"), gives: String::new(), shape: Shape::Blanket, count: 0, blocks: 1, depth: [0.5, 0.5], provinces: Vec::new(), host: None, biomes: Vec::new(), near: None, gravel: None, gossan: 0.0, halo: Vec::new(), halo_m: 0.0, sample: None, pressure: None, heat: None, body: 0, appended: false, seal: None, trap: 0.0 });
         Ok(Minerals { kinds, gossan })
     }
 }
@@ -436,13 +428,13 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
         let mut rng = Rng(seed ^ 0x0e0e ^ (k as u64) << 40);
         // the dry bed's own draws: the kind's own stream stays as it was, so the other kinds' bodies never follow the spawn
         let mut dry_rng = Rng(seed ^ 0xd7be ^ (k as u64) << 40);
-        let rings = kind.body == 0 && kind.ring(b.gen).is_some();
+        let rings = kind.body == 0 && kind.near.is_some();
         let (a, w, h) = kind.shape.axes(kind.blocks as f64);
         let (mut placed, mut tries) = (0, 0);
         while placed < want && tries < want * 600 {
             tries += 1;
             // the first of a kind with a ring from the spawn in the ring, while it has tries
-            let ring = kind.ring(b.gen).filter(|_| placed == 0 && tries < 400 && kind.body == 0);
+            let ring = kind.near.filter(|_| placed == 0 && tries < 400 && kind.body == 0);
             // a gravel kind keeps to the streams, but its first lies in its ring even where no stream runs there: an old,
             // dry stream bed (3 of 6 worlds of 8 km had no stream within 150 m of the spawn, 2026-12-15)
             let from = |r: &(usize, f64, f64, f64)| (r.1 - si).hypot(r.2 - sj);
@@ -835,7 +827,7 @@ mod tests {
             let w = crate::world::World::baked(n, crate::bodies::moon_columns(n), seed);
             let b = &w.bodies[0];
             for (k, kind) in MINERALS.kinds.iter().enumerate() {
-                let Some([_, hi]) = kind.ring(b.gen) else { continue };
+                let Some([_, hi]) = kind.near else { continue };
                 let near = b.ores.iter().filter(|o| o.kind as usize == k).map(|o| b.radius * b.dir(o.face as usize, o.at.x, o.at.y).angle_between(b.spawn)).fold(f64::MAX, f64::min);
                 eprintln!("seed {seed} planet {n}: nearest {} {near:.0} m, ring to {hi:.0}", kind.name);
                 if near > hi {
@@ -902,7 +894,7 @@ mod tests {
     fn oil_lies_only_in_sedimentary_traps_under_a_seal() {
         let k = MINERALS.kinds.iter().position(|k| k.gives == "oil").expect("an oil kind");
         let kind = &MINERALS.kinds[k];
-        assert!(kind.ring(255).is_none() && kind.seal.is_some() && kind.trap > 0.0, "{kind:?}");
+        assert!(kind.near.is_none() && kind.seal.is_some() && kind.trap > 0.0, "{kind:?}");
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
         let b = &w.bodies[0];
         let fields: Vec<&OreBody> = b.ores.iter().filter(|o| o.kind as usize == k).collect();
@@ -1137,18 +1129,18 @@ mod tests {
     fn only_coppers_ring_follows_the_spawn() {
         let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
         let seed = w.bodies[0].baked_seed().unwrap();
-        let ringless = |b: &Body, v: Vec<OreBody>| -> Vec<OreBody> { v.into_iter().filter(|o| o.kind as usize != MINERALS.gossan && MINERALS.kinds[o.kind as usize].ring(b.gen).is_none()).collect() };
-        let before = ringless(&w.bodies[0], place(&w.bodies[0], seed));
+        let ringless = |v: Vec<OreBody>| -> Vec<OreBody> { v.into_iter().filter(|o| o.kind as usize != MINERALS.gossan && MINERALS.kinds[o.kind as usize].near.is_none()).collect() };
+        let before = ringless(place(&w.bodies[0], seed));
         let lead = MINERALS.kinds.iter().position(|k| k.name == "lead pocket").unwrap() as u16;
         let o = *before.iter().find(|o| o.kind == lead).expect("a lead pocket");
         let to = w.bodies[0].dir(o.face as usize, o.at.x, o.at.y);
         w.body_mut(0).spawn = to;
-        let after = ringless(&w.bodies[0], place(&w.bodies[0], seed));
+        let after = ringless(place(&w.bodies[0], seed));
         assert_eq!(before, after, "the spawn moved onto a lead pocket moved no ringless body");
         let caves = crate::caves::make(&w.bodies[0], seed);
         w.body_mut(0).spawn = -to;
         assert_eq!(crate::caves::make(&w.bodies[0], seed), caves, "the caves with the spawn moved");
-        let names: Vec<&str> = MINERALS.kinds.iter().filter(|k| k.ring(w.bodies[0].gen).is_some()).map(|k| k.name.as_str()).collect();
+        let names: Vec<&str> = MINERALS.kinds.iter().filter(|k| k.near.is_some()).map(|k| k.name.as_str()).collect();
         assert!(names.iter().all(|n| n.contains("copper")), "only copper keeps a ring: {names:?}");
     }
 }

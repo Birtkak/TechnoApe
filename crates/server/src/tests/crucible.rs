@@ -126,8 +126,8 @@ fn water_in_a_campfires_cell_puts_it_out() {
     }
     {
         let c = engine::liquid::Col::new(at.body, at.face, at.pos.x, at.pos.y);
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         water.regap(&g, c);
         assert!(water.pour_kind(&g, c, at.pos.z, U / 2, engine::fluids::WATER));
     }
@@ -231,38 +231,6 @@ fn a_crucible_alloys_bronze_from_both_inputs_and_casts_it_by_its_mould() {
     let f = furnace_of(&s, at);
     assert_eq!((f.slots[IN], f.slots[OUT]), (Some(Stack::new(id("bronze ingot"), 2)), Some(Stack::new(id("bronze pick head"), 1))), "{f:?}");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-}
-
-/// The cost of 200 burning crucibles on the server's tick, once (principle 14): `cargo test --release -p server
-/// two_hundred_crucibles -- --ignored --nocapture`. Prints ms per tick without and with them.
-#[test]
-#[ignore]
-fn two_hundred_crucibles_cost() {
-    use engine::furnace::{FUEL, IN};
-    let (mut s, _links, at, _) = at_crucible(1);
-    let time = |s: &mut Server| {
-        let t = std::time::Instant::now();
-        for _ in 0..600 {
-            s.tick();
-        }
-        t.elapsed().as_secs_f64() * 1e3 / 600.0
-    };
-    let bare = time(&mut s);
-    for k in 0..200 {
-        let b = Block { pos: at.pos + glam::IVec3::new(k % 20, 0, 3 + k / 20), ..at };
-        s.world.set_block(b, BLOCKS.id("campfire"));
-        let mut f = engine::furnace::Furnace::default();
-        f.slots[engine::furnace::CRUCIBLE] = Some(Stack::new(ITEMS.named("crucible").unwrap(), 1));
-        f.slots[IN] = Some(Stack::new(ITEMS.named("malachite rubble").unwrap(), 16));
-        f.slots[FUEL] = Some(Stack::new(ITEMS.named("oak log").unwrap(), 64));
-        f.kindle(engine::recipes::RECIPES.furnace(BLOCKS.id("campfire")).unwrap(), &engine::recipes::RECIPES, &mut Vec::new());
-        s.furnaces.insert(key(b), f);
-    }
-    s.tick();
-    let burning = s.furnaces.values().filter(|f| f.burning()).count();
-    let with = time(&mut s);
-    println!("{{\"crucibles\":{burning},\"tick_ms_bare\":{bare:.4},\"tick_ms_with\":{with:.4},\"per_crucible_us\":{:.3}}}", (with - bare) * 1e3 / burning as f64);
-    assert_eq!(burning, 200);
 }
 
 /// Two players at one crucible: both may fill it and take from it, and each open window sees the other's move.

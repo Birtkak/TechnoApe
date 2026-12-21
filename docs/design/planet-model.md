@@ -22,7 +22,7 @@
 
 ## What is wrong today
 - **Two bodies, wired by index.** `with_grid` asserts two rows; body 0 gets the map, the mantle, the generation,
-  the ore, the weather, the tide, the herds; body 1 gets `bake/luna.rs`, a separate pipeline. Saves, Welcome,
+  the ore, the weather, the herds; body 1 gets `bake/luna.rs`, a separate pipeline. Saves, Welcome,
   recordings and the command line carry `planet_n` and `moon_n`; the sky poses one planet and one moon.
 - **Terra's numbers serve as everybody's.** One `G`, one core profile (`CORE`, `CORE_DENSE`), one crust and sea
   depth, one day, year and tilt, one air top; `Body::pressure` uses them on any body.
@@ -109,7 +109,7 @@ inside a sphere of influence. The model is shaped now so real orbits need no sec
   server, clients and replays agree without simulating the planets (*proposal*, as flight games do).
 - **Ships and loose things fall under real gravity** from the masses: orbits, transfers, slingshots, capture by
   a moon. That is the later step; it needs a ship worth flying first.
-- What it must not break: the perfect eclipses (Luna's size and distance against the sun's), tides, day length.
+- What it must not break: the perfect eclipses (Luna's size and distance against the sun's), day length.
 
 ## Build order (*proposal*; one feature a run, each keeps earlier worlds bit for bit)
 1. **Built (0162-planet-interior):** the row and the derived module, proving nothing changed. `bodies.toml`
@@ -122,7 +122,7 @@ inside a sphere of influence. The model is shaped now so real orbits need no sec
    to the bit as before; one round the sun that is not home on a plain ring until real orbits). Saves (version
    22), Welcome and recordings carry every body's columns and map as a list; version 21 and old recordings read
    as Terra and Luna. `planet=`/`moon=` unchanged. The GPU's four bodies are a stated limit, refused at start.
-   Left: eclipses, tides and moonlight are the home's first moon's only; the home must be the first row.
+   Left: eclipses and moonlight are the home's first moon's only; the home must be the first row.
 3. **Built (0164-magnetic-field):** the magnetic field as a value of the world, `World::field(b)` from the
    interior (no new state: the metal sea is a fixed level, ADR 0156; the ADR names the counted liquid metal, save
    and wire field core mining must add), and its first effect, the aurora: an oval at 70° latitude at field 1 that

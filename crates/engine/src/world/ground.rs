@@ -6,7 +6,7 @@ use crate::bake::ground::DRY;
 use crate::liquid::{Aq, K, U};
 
 /// The least depth of the water table under the ground away from open water and wetland, layers (`Body::table_at`,
-/// from generation `world::DRY_ZONE`): a hole of three blocks stays dry, a fourth fills.
+/// from generation 24): a hole of three blocks stays dry, a fourth fills.
 pub const DRY_ZONE: f64 = 3.0;
 /// The same from generation `world::DEEP_TABLE` (ADR 0461).
 pub const DEEP_DRY: f64 = 16.0;
@@ -16,15 +16,11 @@ impl Body {
     /// ground (an unsaturated zone: the bake's table, solved on cells of tens of metres and clamped at their ground,
     /// stood at the ground of every valley floor, and a hole of 1 to 3 blocks filled almost anywhere; the developer,
     /// 2026-11-28), but never under the level of the open water `water_at` gives there (a river's or a lake's in
-    /// their cells, else the sea's: a hole dug under it by the shore fills); a wetland keeps the bake's. A world of a
-    /// generation before `world::DRY_ZONE` keeps the bake's everywhere. None without one (an older map, tight rock,
+    /// their cells, else the sea's: a hole dug under it by the shore fills); a wetland keeps the bake's. None without one (an older map, tight rock,
     /// a body without a map).
     /// shortcut: one depth everywhere; by the climate's dryness and the soil once the bake keeps a vadose zone of its own.
     pub fn table_at(&self, face: u8, i: i32, j: i32) -> Option<f64> {
         let t = self.map_table(face, i, j)?;
-        if self.gen < super::DRY_ZONE {
-            return Some(t);
-        }
         let zs = self.first_air(self.col_height(face, i, j)) as f64;
         Some(self.dry_zone(face, i, j, t, zs, || self.water_at(face, i, j).map(|w| w.0)))
     }
@@ -127,7 +123,7 @@ impl Body {
         if open.is_some_and(|w| w > zs) {
             return None;
         }
-        let t = if self.gen < super::DRY_ZONE { t } else { self.dry_zone(face, i, j, t, zs, || open) };
+        let t = self.dry_zone(face, i, j, t, zs, || open);
         // (never over the generated ground: a gap there is the open air's, not a well)
         Some(Aq { table: t.min(zs), ..self.aquifer_cell(cell as u64)? })
     }

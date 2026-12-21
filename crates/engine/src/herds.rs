@@ -370,7 +370,7 @@ impl Herds {
                 }
             }
             // Gone: one that did not leave hot ground in its time (`think`), and one in lava (checked once a second).
-            if rule(world) && (!dead.is_empty() || tick.is_multiple_of(20)) {
+            if !dead.is_empty() || tick.is_multiple_of(20) {
                 herd.animals.retain(|a| !dead.contains(&a.id) && (!tick.is_multiple_of(20) || !world.lava_at(a.p.pos + phys::up(world, a.p.pos) * 0.3)));
                 dead.clear();
             }
@@ -576,16 +576,11 @@ fn stand(world: &World, d: DVec3) -> Option<DVec3> {
     Some(feet)
 }
 
-/// Hot-ground rule on (ADR 0205): from generation `HOT_GROUND`; older worlds' herds step as before.
-fn rule(world: &World) -> bool {
-    world.bodies[0].gen >= crate::world::HOT_GROUND
-}
-
 /// Whether direction `d` on body 0 is no ground for an animal (ADR 0205, hot ground): lava on
-/// it, or a live volcano's hot ground (`Body::hot_ground`). Never in a world before `HOT_GROUND`.
+/// it, or a live volcano's hot ground (`Body::hot_ground`).
 pub fn hot(world: &World, d: DVec3) -> bool {
     let b = &world.bodies[0];
-    rule(world) && (b.hot_ground(d).is_some() || world.lava_at(b.centre + d * (b.layer_r(world.air_over_ground(0, d).pos.z as f64) + 0.12)))
+    b.hot_ground(d).is_some() || world.lava_at(b.centre + d * (b.layer_r(world.air_over_ground(0, d).pos.z as f64) + 0.12))
 }
 
 /// `stand`: an animal's place, body clear of trunks and crowns (ADR 0100), not on hot ground (`hot`).
@@ -630,7 +625,7 @@ pub fn safe(world: &World, feet: DVec3, dir: DVec3, look: f64) -> bool {
     let d = (feet + dir * look - b.centre).normalize();
     let (floor, water) = ground_at(world, d);
     let on_hot = b.hot_ground(up).is_some();
-    (here - floor <= 2.5 || on_hot) && floor - here <= 1.05 && water <= 0.7 && !(rule(world) && world.lava_at(b.centre + d * (floor + 0.05))) && (on_hot || b.hot_ground(d).is_none())
+    (here - floor <= 2.5 || on_hot) && floor - here <= 1.05 && water <= 0.7 && !world.lava_at(b.centre + d * (floor + 0.05)) && (on_hot || b.hot_ground(d).is_none())
 }
 
 /// The heading `angle` radians about `up` from `fwd`.
@@ -681,7 +676,7 @@ fn think(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, players: &[(DV
         }
     }
     // off the hot ground with that time still running (longer than any scare's): it runs on 2 s, no more
-    if rule(world) && a.mind == Mind::Flee && a.until > tick + SCARE_TICKS {
+    if a.mind == Mind::Flee && a.until > tick + SCARE_TICKS {
         a.until = tick + 40;
     }
     // a hunter at night (ADR 0402): at a player near that it sees and no fire keeps (`tick_with`), its growl first. Looked at
@@ -1461,27 +1456,10 @@ mod tests {
         }
     }
 
-    /// Where the seed's herds stand near the baked 4 km planet's spawn: a place to film one (ADR 0083).
-    /// `cargo test --release -p engine herds_near_the_spawn -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn herds_near_the_spawn() {
-        let w = World::baked(6144, 1664, 1337);
-        let b = &w.bodies[0];
-        let mut h = herds();
-        let p = stand(&w, b.spawn).unwrap();
-        h.tick(&w, &[(p, DVec3::ZERO)], 0, 0.0);
-        for herd in h.sites.values().filter(|s| !s.animals.is_empty()) {
-            let a = &herd.animals[0];
-            let d = (a.p.pos - b.centre).normalize();
-            println!("{} x{} at={:.5},{:.5},{:.5} {:.0} m from the spawn", h.kinds[a.kind as usize].name, herd.animals.len(), d.x, d.y, d.z, (a.p.pos - p).length());
-        }
-    }
-
     /// A live volcano on the small planet, noon there.
     fn volcano() -> (World, crate::world::Crater) {
         let (seed, map) = crate::bake::volcano::tests::live_seed();
-        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, crate::world::HOT_GROUND);
+        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, 14);
         let c = w.bodies[0].craters().iter().find(|c| c.lake.is_some()).expect("a live crater with a lake").clone();
         // noon over the crater: the first quarter hour of the day the sun stands highest there
         w.time = (0..96).map(|k| k as f64 * 1800.0 / 96.0).max_by(|a, b| w.sky.sun_dir(*a).dot(c.top).total_cmp(&w.sky.sun_dir(*b).dot(c.top))).unwrap();
@@ -1512,7 +1490,7 @@ mod tests {
         assert_eq!(on_hot(&h), 0, "made on hot ground, of {}", h.all().count());
         // the first cool ground out from the middle, and a look from there back in
         let edge = (10..400).map(|k| k as f64 * 0.1).find(|&k| b.hot_ground(out(&w, &c, k)).is_none()).expect("the hot ground ends");
-        let feet = stand(&w, out(&w, &c, edge + 1.5 / c.v.crater as f64)).expect("cool ground to stand on");
+        let feet = stand(&w, out(&w, &c, edge)).expect("cool ground to stand on");
         let up = phys::up(&w, feet);
         let inward = phys::tangent(b.centre + c.top - feet, up, DVec3::X);
         assert!(!safe(&w, feet, inward, 3.0), "walking onto the hot ground is not safe");
@@ -1559,18 +1537,6 @@ mod tests {
         let off = h.all().filter(|a| a.id >= 10 && b.hot_ground((a.p.pos - b.centre).normalize()).is_none()).count();
         assert!((10..18).all(|id| fled.contains(&id)) && off >= 6, "they ran off the hot ground: {off} of 8, fled {fled:?}");
         assert!(h.all().all(|a| a.id != 2), "the hare in the lava is gone");
-    }
-
-    /// Volcano review: hot ground is a rule of generation `HOT_GROUND`; older worlds keep their herds as they were.
-    #[test]
-    fn a_world_before_hot_ground_keeps_its_herds_on_the_cone() {
-        let (seed, map) = crate::bake::volcano::tests::live_seed();
-        let w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, crate::world::HOT_GROUND - 1);
-        let b = &w.bodies[0];
-        let c = b.craters().iter().find(|c| c.lake.is_some()).expect("a live crater with a lake").clone();
-        let rim = out(&w, &c, 1.2);
-        assert!(b.hot_ground(rim).is_none() && !hot(&w, rim), "no hot ground before the generation");
-        assert!(compiled(1).add(&w, "hare", rim, DVec3::X, 0).is_some(), "a hare made on the cone, as before");
     }
 
     /// Volcano review, the developer's case (hares in the crater's bowl): each is off hot ground within thrice its run

@@ -1047,8 +1047,8 @@ fn a_pump_fills_a_steel_boiler_through_a_pipe_into_its_inlet() {
         s.world.set_block(Block { pos: pool.pos + d, ..pool }, BLOCKS.id("stone"));
     }
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, 2 * engine::liquid::U, engine::fluids::WATER));
     }
     let ledger = s.water_ledger();
@@ -1251,8 +1251,8 @@ fn a_pump_keeps_a_boiler_full() {
         }
         let u = engine::liquid::U;
         if wet {
-            let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut s.world;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, u, engine::fluids::WATER));
         }
         let left = |s: &Server| s.furnaces[&key(heart)].slots[IN].map_or(0, |s| s.payload as i64);
@@ -1277,30 +1277,36 @@ fn well(s: &mut Server, top: Block, from: i32, deep: i32) {
         }
         s.world.set_block(cell(d), if d > deep { BLOCKS.id("stone") } else { engine::blocks::AIR });
     }
-    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-    let g = engine::world::Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water, time, .. } = &mut s.world;
+    let g = engine::world::Solid::at(bodies, edits, *time);
     for d in (from..=deep).rev() {
         assert!(water.pour_kind(&g, World::col(cell(d)), cell(d).pos.z, engine::liquid::U, engine::fluids::WATER));
     }
 }
 
-/// [draft] offshore pump: a pump on the shore draws from the water under its intake, one cell on along its turn, and follows it down as
-/// the well drains, layer after layer, past the old pump's 8 blocks.
-#[test]
-fn an_offshore_pump_follows_the_water_down() {
-    let (mut s, _l) = server_with(0);
+/// A pump over land, unturned: its server, its cell and its intake's.
+fn offshore_pump() -> (Server, Vec<Link<ToServer, ToClient>>, Block, Block) {
+    let (mut s, l) = server_with(0);
     let (_, air) = on_land(&s);
     let base = Block { pos: air.pos + glam::IVec3::new(0, 0, 2), ..air };
     let pump = BLOCKS.id("pump");
     let (intake, hid) = engine::edit::other_half(&s.world, base, pump).expect("an intake");
     s.world.set_block(base, pump);
     s.world.set_block(intake, hid);
+    (s, l, base, intake)
+}
+
+/// [draft] offshore pump: a pump on the shore draws from the water under its intake, one cell on along its turn, and follows it down as
+/// the well drains, layer after layer, past the old pump's 8 blocks.
+#[test]
+fn an_offshore_pump_follows_the_water_down() {
+    let (mut s, _l, base, intake) = offshore_pump();
     well(&mut s, intake, 3, 16);
     let mut seen = Vec::new();
     while let Some(wet) = s.pump_water(base).filter(|_| seen.len() < 30) {
         seen.push(intake.pos.z - wet.pos.z);
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.scoop(&g, World::col(wet), wet.pos.z, engine::liquid::U) > 0);
     }
     assert_eq!(seen, (3..=16).collect::<Vec<_>>(), "layer after layer, to the well's floor");
@@ -1309,13 +1315,7 @@ fn an_offshore_pump_follows_the_water_down() {
 /// [draft] offshore pump: a lake frozen over still feeds it: its hose goes down through the ice to the water under it.
 #[test]
 fn an_offshore_pump_draws_under_the_ice() {
-    let (mut s, _l) = server_with(0);
-    let (_, air) = on_land(&s);
-    let base = Block { pos: air.pos + glam::IVec3::new(0, 0, 2), ..air };
-    let pump = BLOCKS.id("pump");
-    let (intake, hid) = engine::edit::other_half(&s.world, base, pump).expect("an intake");
-    s.world.set_block(base, pump);
-    s.world.set_block(intake, hid);
+    let (mut s, _l, base, intake) = offshore_pump();
     well(&mut s, intake, 4, 8);
     s.world.set_block(Block { pos: intake.pos - glam::IVec3::Z * 3, ..intake }, BLOCKS.id("ice"));
     assert_eq!(s.pump_water(base).map(|w| intake.pos.z - w.pos.z), Some(4), "the water under the ice");
@@ -1430,8 +1430,8 @@ fn a_pump_fills_a_boiler_through_pipes() {
     }
     let u = engine::liquid::U;
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, 2 * u, engine::fluids::WATER));
     }
     let mut f = Furnace::default();
@@ -2010,6 +2010,10 @@ fn a_prospecting_drill_cracks_its_hole_and_finds_the_ore_beside_it() {
     // a body of coal 10 m beside the hole, 30 m down, and one out of reach
     let kind = engine::ore::MINERALS.kinds.iter().position(|k| k.name == "lead pocket").unwrap() as u16;
     let body = |di: f64, dz: f64| engine::ore::OreBody { kind, face: air.face, at: glam::DVec3::new(air.pos.x as f64 + 0.5 + di, air.pos.y as f64 + 0.5, air.pos.z as f64 + 0.5 - dz), a: 4.0, b: 4.0, h: 4.0, angle: 0.0 };
+    // (the first tick's jobs may still hold the body)
+    while std::sync::Arc::strong_count(&s.world.bodies[air.body as usize]) > 1 {
+        std::thread::yield_now();
+    }
     s.world.body_mut(air.body as usize).set_ores(vec![body(14.0, 30.0), body(40.0, 30.0)]);
     s.world.ore_left = None;
     let edits = [(at(0, 0, 0), BLOCKS.id("prospecting drill"))];
@@ -2416,8 +2420,8 @@ fn the_ticks_cost_in_a_base() {
         s.world.set_block(Block { pos: pool.pos + d, ..pool }, BLOCKS.id("stone"));
     }
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, World::col(pool), pool.pos.z, 2 * engine::liquid::U, engine::fluids::WATER));
     }
     s.note_shafts(&edits);

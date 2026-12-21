@@ -191,7 +191,7 @@ where a melt (`world::Melt`, 0404's records) took the sea, the sea floor holds l
 - **Generated, as a crater's lake is** (`Body::melt_sea_col`, beside `lava_col` in `Ground::generated_other`): one fluid
   of the liquids, lava's row, from the column's floor to the level, worked out per column where it is asked and
   nothing of it stored or simulated until a column is touched; every column's head is the one level, so it lies still.
-  Water is not there (`sea_tide` stays none under a melt).
+  Water is not there (`sea_top` stays none under a melt).
 - **It is lava's pour heat (1150 C) at rest** (`Body::fluid_heat`), as a live crater's lake is its chamber's: what flows
   out of it, into a pit or onto the shore, is held hot over its new place's rest and cools and freezes by lava's own
   rules (0436, the liquids' `cool`).
@@ -204,7 +204,7 @@ where a melt (`world::Melt`, 0404's records) took the sea, the sea floor holds l
 - **Drawn near the eye:** the client meshes the tiles within 8 of the eye's that hold some (`WaterMesh::load_melt_sea`),
   found again when the eye's tile or a melt changes, as it draws a crater's lake.
 - **Only the generated lava rests hot:** lava let anywhere else under the old level (a pit, a cave) cools.
-- shortcut: the lava sea has no tide; at stage 0 the far tiles show the glowing sea floor under the level, not the
+- shortcut: at stage 0 the far tiles show the glowing sea floor under the level, not the
   lava's surface; tiles over a face's edge are not drawn near; a column stored before the crust (a player touched it)
   keeps its lava in the sheet's layer. Upgrade each if it is seen.
 - Replaces: 0404's "leaves no sea" for the sea.

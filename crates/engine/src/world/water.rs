@@ -19,8 +19,7 @@ fn merge_cap(body: &Body, level: u8) -> usize {
 }
 
 /// Generate the padded cell grid of a chunk: x, y, z = column i, column j, layer.
-/// The cell (at chunk `key`'s level) that holds the sea's mean surface, if it is in this chunk; the derived tide
-/// (ADR 0236 stage 2: a millimetre at most) never leaves it, as the mean lies an eighth under a layer's top.
+/// The cell (at chunk `key`'s level) that holds the sea's mean surface, if it is in this chunk.
 pub fn sea_cell(body: &Body, key: Key) -> Option<i32> {
     let sea = body.sea?;
     let cz = (sea / (1i32 << key.level) as f64).floor() as i32;
@@ -35,7 +34,6 @@ pub fn sea_cell(body: &Body, key: Key) -> Option<i32> {
 pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
     let Some(cz) = sea_cell(body, key) else { return Vec::new() };
     let s = 1i32 << key.level;
-    // the shader lays each vertex at the tide's level (ADR 0067), so the tide never meshes the sea again
     let r = body.layer_r(body.sea.unwrap());
     let base = key.base();
     let n = CS as usize;
@@ -50,7 +48,7 @@ pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]>
         for x in 0..n {
             let (ci, cj) = (base.x + x as i32 * s, base.y + y as i32 * s);
             // the same sample as `generate`: the middle of the (coarse) column
-            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && body.sea_tide(key.face, ci, cj, None).is_some() && !over(ci, cj) {
+            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && body.sea_top(key.face, ci, cj).is_some() && !over(ci, cj) {
                 let solid = match gen {
                     Gen::Cells(c) => c[pidx(x + 1, y + 1, zl + 1)] != 0,
                     Gen::Solid => true,

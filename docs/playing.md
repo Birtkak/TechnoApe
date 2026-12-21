@@ -33,7 +33,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the held block and the hand;
   off-screen `acts="0.5:say:/playmode spectator"`, a bot `say /playmode spectator` (its `report` gains `"spectator"`); the panel at the top names what the crosshair is on: a block with its live readings, one word a value in a colour of its kind (Shaft +3000 W, Wire -180 W, Steam 12 bar, Water 60%, Heat 422 °C from 50 °C or at freezing, Needs, Blocked, Stage 2/4, Grows, Lives), a fluid, or a creature with its health left of its most and a bar; F3 a few numbers (frame, tick, place, biome, time), Shift+F3 all of them (acts `f3`, `f3all`), the overlay of
   numbers in groups: Performance, Simulation, Position, Ground (biome, rock province, the rock's heat at the feet's layer,
-  the fluid at feet and eye, snow in eighths, the generation and map version, the tide on Terra), Sky (the clock, the local
+  the fluid at feet and eye, snow in eighths, the generation and map version), Sky (the clock, the local
   sun time and season on Terra, with "polar night" or "polar day" where Sol does not cross the horizon that day, Sol's height, Luna's phase, lit share, elongation and height), World (air, weather, `Felt`:
   the felt temperature at the eye, the air's and the mean radiant temperature; field, seed, sizes), Player; Position's
   `Looking at` the look-at panel's lines; the compass has the ground's name in a tag at its right (the biome, Luna's,
@@ -120,7 +120,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Graphics' first row, Render scale (50, 59, 67, 77, 85 or 100 %, default 100): the scene is drawn at that share of
   the window's size and upscaled to it by an edge-aware upscale and a sharpen (FSR 1's EASU and RCAS); the HUD, the
   menus and the block outline stay at full size (rendering-and-lighting.md "Render scale and upscaling", ADR 0272).
-  Any run's `render_scale=77` sets it over the settings. Under it, Sharpness (0 to 100 %, default 85; the upscale's
+  Any run's `render_scale=77` sets it over the settings. Under it, Upscaling (sharpened, the default, or rebuilt, which gathers
+  detail over several frames so 50 % looks far closer to full, a little softer in motion; `upscale=rebuilt`), Sharpness (0 to 100 %, default 85; the upscale's
   sharpen, so it acts below 100 % only; `sharpness=`) and Anti-aliasing (off, FXAA; default off; FXAA smooths the
   scene's edges before the upscale, at 100 % alone; `aa=fxaa|off`; ADR 0277). Block textures' row is followed by Texel relief (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at
   all, so no sun or lamp shadows, no bounce light (the flat fill), sky-only reflections and simple water whatever
@@ -177,14 +178,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   bottom of layer k (`floor=3 place=...` with `air` down to `0:0:-3` opens the floor onto the metal sea).
 - `gen=k` (the game, the server and `report=1`): a new world of generation k, 27 (`world::OLDEST`) to the newest: ADR
   0470 dropped every generation before 27 (and `mantle=0`); a save or recording of one is refused, "made by an older
-  build: generation N is no longer played", and the title's world list shows it as an older world. The generations,
-  for history (ADR
-  0160-generation-number-and-arc-basalt): 0 the worlds before the mantle (as `mantle=0`), 1 the mantle's (ADR 0154,
-  0159), 2 (arcs' basalt flows, round lava tubes, only copper placed for where the spawn is), 3 (karst), 4 (Luna's
-  rock field), 5 (Mars, the third body), 6 (the gas giant, the fourth), 7 (the giant's icy moon, the
-  fifth), 8 (real gravity), 9 (every body with blocks has the deep grid down to its core: Luna over a metal
-  sea, Mars over a closed floor of iron-nickel, Callisto of stone), 10 (Terra's volcanoes, below), 11 (the geotherm), 12 (ground water, below), 13 the newest (the conformal grid,
-  below). A world keeps
+  build: generation N is no longer played", and the title's world list shows it as an older world. (What each generation brought: `docs/decisions/`; from 27 also `crates/engine/src/world/mod.rs`.) A world keeps
   its generation in its save and sends it to clients and bots; `report=1` prints it as `gen`. For tests and for
   comparing one seed's worlds; a new world without it is the newest.
 - `flat=1` (the game, the server; the title's new world page: Land, natural or flat): the flat world for tests and

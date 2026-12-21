@@ -593,8 +593,8 @@ fn the_sea_is_salt_and_a_pond_on_land_is_fresh() {
         w.set_block(c, AIR);
         w.regap(c);
     }
-    let World { bodies, edits, water, sky, time, .. } = &mut w;
-    assert!(water.pour(&Solid::at(bodies, edits, sky, *time), World::col(pit[1]), pit[1].pos.z, 2 * crate::liquid::U));
+    let World { bodies, edits, water, time, .. } = &mut w;
+    assert!(water.pour(&Solid::at(bodies, edits, *time), World::col(pit[1]), pit[1].pos.z, 2 * crate::liquid::U));
     assert!(w.water_surface(w.block_centre(pit[1])).is_some(), "the pit holds water");
     assert!(!w.salt(pit[1]), "a pond on land is fresh");
 }
@@ -959,13 +959,12 @@ fn gradient(name: &str) -> f32 {
     crate::rock::ROCKS.provinces.iter().find(|p| p.name == name).unwrap().heat
 }
 
-/// The geotherm (generation 11, `Body::geotherm`): a sphere's steady conduction from the province's gradient at the
+/// The geotherm (`Body::geotherm`): a sphere's steady conduction from the province's gradient at the
 /// top, g R d / (R - d), worked by hand for the 4 km Terra (R 4245.43 m, her core's top 1243.46 m down at R / sqrt 2)
-/// under a shield (0.12 C/m) and an arc (0.35); held at the core top's value under it; generation 10 the line.
+/// under a shield (0.12 C/m) and an arc (0.35); held at the core top's value under it.
 #[test]
 fn the_geotherm_is_a_spheres_steady_conduction_from_the_provinces_gradient() {
-    let mut b = Body::new(DVec3::ZERO, 6144, 1);
-    b.gen = GEOTHERM;
+    let b = Body::new(DVec3::ZERO, 6144, 1);
     let (r, core) = (b.radius, b.interior.zones[crate::interior::OUTER_CORE].outer);
     assert!((r - 4245.43).abs() < 0.01 && (r - core - 1243.46).abs() < 0.01, "R {r}, core top {core}");
     for (p, want) in [("shield", [6.072, 25.187, 156.975, 211.022]), ("volcanic arc", [17.709, 73.461, 457.844, 615.480])] {
@@ -977,8 +976,6 @@ fn the_geotherm_is_a_spheres_steady_conduction_from_the_provinces_gradient() {
         assert_eq!(b.geotherm(g, r, core - 100.0), b.geotherm(g, r, core), "held at the core's top under it");
         assert_eq!(b.geotherm(g, r, r + 5.0), 0.0, "nothing over the top");
     }
-    b.gen = VOLCANOES;
-    assert_eq!(b.geotherm(0.12, r, r - 1000.0), 0.12 * 1000.0, "generation 10: the line, to the bit");
 }
 
 /// Luna by the same rule from her own rows (her mare's 0.02 C/m, her radius, her small core a fifth of it): a far

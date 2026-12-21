@@ -95,6 +95,30 @@ fn on_land(s: &Server) -> (DVec3, Block) {
     (b.centre + d * (h + 2.0), s.world.block_at(b.centre + d * (h + 0.6)))
 }
 
+/// `n` directions spread evenly over the sphere, from its top down.
+fn spread(n: usize) -> impl Iterator<Item = DVec3> {
+    (0..n).map(move |k| {
+        let z = 1.0 - 2.0 * (k as f64 + 0.5) / n as f64;
+        let t = k as f64 * 2.4;
+        DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+    })
+}
+/// Every thread of rayon's global pool in a task that waits until the guard is dropped.
+fn hold_pool() -> std::sync::RwLockWriteGuard<'static, ()> {
+    let gate: &'static std::sync::RwLock<()> = Box::leak(Box::default());
+    let held = gate.write().unwrap();
+    let threads = rayon::current_num_threads();
+    let (started_tx, started) = channel();
+    for _ in 0..threads {
+        let started_tx = started_tx.clone();
+        rayon::spawn(move || {
+            started_tx.send(()).unwrap();
+            drop(gate.read().unwrap());
+        });
+    }
+    (0..threads).for_each(|_| started.recv().unwrap());
+    held
+}
 /// Ticks for `s` seconds.
 fn wait(s: &mut Server, secs: f32) {
     for _ in 0..(secs as f64 * TICK_HZ).round() as u32 {
@@ -368,8 +392,8 @@ fn flood(s: &mut Server, r: i32) {
         let b = &s.world.bodies[0];
         let d = b.dir(k.face as usize, (k.pos.x + di) as f64 + 0.5, (k.pos.y + dj) as f64 + 0.5);
         let at = s.world.block_at(b.centre + d * (b.height(d) + 0.6));
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        water.pour(&engine::world::Solid::at(bodies, edits, sky, *time), World::col(at), at.pos.z, 4 * engine::liquid::U);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        water.pour(&engine::world::Solid::at(bodies, edits, *time), World::col(at), at.pos.z, 4 * engine::liquid::U);
     }
 }
 

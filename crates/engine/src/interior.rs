@@ -154,8 +154,8 @@ impl Interior {
 }
 
 /// The world's one constant of gravity (ADR 0180), m^3 / (kg s^2): the one at which the home body of makeup `home`
-/// and `radius` m pulls `G` at its ground (2.24e-7 on the 4 km Terra, about 3,350 times the real one). Every pull,
-/// orbit and tide follows from it and the masses; it goes as 1 / radius, so planet= scales the whole system.
+/// and `radius` m pulls `G` at its ground (2.24e-7 on the 4 km Terra, about 3,350 times the real one). Every pull
+/// and orbit follows from it and the masses; it goes as 1 / radius, so planet= scales the whole system.
 pub fn constant(home: &Makeup, radius: f64) -> f64 {
     let [_, mantle, core] = home.density;
     let a3 = home.iron.powi(3);

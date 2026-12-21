@@ -47,7 +47,7 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
     water's look (ADR 0071) and beds under water (ADR 0086); taller mountains and clouds at 250 m (ADR 0105);
     sky, shadow and hand fixes (ADR 0072, 0098).
   - **Navigation part 3** (ADR 0077): the globe map, with waypoints in survival.
-  - **Tides** (ADR 0067), built after the rivers and lakes of W5.
+  - **Tides** (ADR 0067), built after the rivers and lakes of W5; removed 2026-12-21.
   - **Items and inventory** (ADR 0074, 0075): slots, packs, piles and the survival and creative screens;
     pick-ups and clutter on the ground (ADR 0082); flint (ADR 0097).
   - **See-through blocks and box models** (ADR 0068, 0069, 0081): cutout leaves, glass, still models in the
@@ -172,7 +172,7 @@ data or save format may assume the core is never dug or that water is a fixed am
 
 ## The Studio, beside all of the above
 Our own program in which the developer makes the game's textures, voxel models, effects, sounds, maps, trees
-and structures (ADR 0044; `docs/design/studio.md`, `studio-tools.md`, `studio-maps.md`). Built and in use;
+and structures (ADR 0044; `docs/design/studio.md`, `studio-tools.md`). Built and in use;
 its rounds are tool-tier work (CLAUDE.md principle 13).
 
 ## The benchmark

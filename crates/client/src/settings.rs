@@ -61,6 +61,8 @@ settings! {
     Brightness "brightness" "Brightness" Kind::Slider { lo: 0.5, hi: 1.5, step: 0.05, max: 1.5, unit: Unit::Times }, 1.0;
     // the scene drawn at this share of the window's size and upscaled to it (ADR 0272): fewer pixels to light
     RenderScale "render_scale" "Render scale" Kind::Choice(&["50%", "59%", "67%", "77%", "85%", "100%"]), 5.0;
+    // under 100 %: scaled up from this frame alone, or gathered over frames (upscale.rs)
+    Upscaling "upscaling" "Upscaling" Kind::Choice(&["sharpened", "rebuilt"]), 0.0;
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
     // the picture's edges (ADR 0277): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
@@ -318,7 +320,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
         ],
         1 => vec![
             Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
-            Row::Group("Picture"), Set(S::RenderScale), Set(S::Sharpness), Set(S::Aa),
+            Row::Group("Picture"), Set(S::RenderScale), Set(S::Upscaling), Set(S::Sharpness), Set(S::Aa),
             Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::KeepShadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
@@ -387,6 +389,7 @@ pub fn help(row: Row) -> &'static str {
         S::HeadBob => "How much the view bobs with your steps, sways, dips on a landing and shivers in the cold. Turn it down if the motion makes you feel unwell.",
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
+        S::Upscaling => "How the smaller picture fills the window when Render scale is under 100%. Rebuilt gathers detail over several frames, so 50% looks close to full; fast things may leave a faint trail. Sharpened uses each frame alone.",
         S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture.",
         S::Sharpness => "How much the picture is sharpened after it is scaled up. It acts only when Render scale is under 100%.",
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
@@ -440,7 +443,7 @@ pub fn help(row: Row) -> &'static str {
 pub fn cost(s: S) -> Option<&'static str> {
     Some(match s {
         S::RenderScale => "lower is less work for the graphics card.",
-        S::Aa => "a little graphics card time.",
+        S::Aa | S::Upscaling => "a little graphics card time.",
         S::Sharpness | S::Textures | S::Stars => "none to speak of.",
         S::RayTracing => "the largest graphics card cost of all; off saves the most.",
         S::Fog => "graphics card; high more than low.",

@@ -73,21 +73,19 @@ const CHECK_EVERY: u64 = 20;
 /// Flight-recorder record: Join, Msg and Leave carry their tick; Check, the ticks done when its hash was taken.
 #[derive(Serialize, Deserialize, Debug)]
 pub enum Ev {
-    /// Start of a recording made before bodies were a list (save version 21 or older): Terra's and Luna's columns,
-    /// Terra's baked map hash (ADR 0043), None for the noise land; Luna is baked whenever Terra is.
-    Start21 { planet_n: i32, moon_n: i32, seed: i32, dt: f64, map: Option<u64> },
-    /// Right after `Start21` when the server began from a save: the save itself, so a replay starts there too.
-    Loaded21(save::Save21),
+    /// How a recording made before bodies were a list started (save version 21 or older): refused, its fields unread
+    /// (`postcard::from_bytes` leaves what follows). It and the next hold the numbers of the kinds after them.
+    Start21,
+    Loaded21,
     Join { tick: u64, id: u32 },
     Msg { tick: u64, id: u32, m: ToServer },
     Leave { tick: u64, id: u32 },
     Check { tick: u64, hash: u64 },
     /// Right after `Loaded`: the herds kept beside the save (ADR 0083, `Herds::to_bytes`).
     Herds(Vec<u8>),
-    /// Right after `Start` of a seed world whose planet goes down through the mantle (ADR 0152); without it a recording
-    /// is on the old floor. Generation 1 recordings still say this.
+    /// Said generation 1 (ADR 0152), no longer played; holds its number.
     Mantle,
-    /// Right after `Start` of a generation 2+ seed world: its `Body::gen`, so replays make the same ground.
+    /// Right after `Start` of a seed world: its `Body::gen`, so replays make the same ground.
     Gen(u8),
     /// The start (0163-n-bodies): every body's columns and baked map's hash in row order, as a save has them.
     Start { bodies: Vec<(i32, Option<u64>)>, seed: i32, dt: f64 },
@@ -111,16 +109,12 @@ pub enum Ev {
     Sim { cap: u64, reach: f64 },
 }
 
-/// Generation from args: `flat=1` (`world::FLAT`), else `gen=` (-1: not), else the newest, or 0 with `mantle=0` (192 m
-/// floor, ADR 0152). Before `world::OLDEST` (ADR 0470) or newer than this build: stops with words.
-pub fn gen_arg(mantle: i32, gen: i32, flat: i32) -> u8 {
+/// Generation from args: `flat=1` (`world::FLAT`), else `gen=` (-1: not), else the newest. Before `world::OLDEST` (ADR 0470) or newer than this build: stops with words.
+pub fn gen_arg(gen: i32, flat: i32) -> u8 {
     if flat != 0 {
         return engine::world::FLAT;
     }
-    let g = if gen >= 0 { gen } else if mantle != 0 { engine::world::GENERATION as i32 } else { 0 };
-    if gen > 0 && mantle == 0 {
-        eprintln!("[technoape] gen={gen} and mantle=0 disagree: gen={gen} wins");
-    }
+    let g = if gen >= 0 { gen } else { engine::world::GENERATION as i32 };
     assert!((0..=engine::world::GENERATION as i32).contains(&g), "gen= is {} to {}", engine::world::OLDEST, engine::world::GENERATION);
     engine::world::known_generation(g as u8).unwrap_or_else(|e| panic!("gen={g}: {e}"))
 }

@@ -29,6 +29,8 @@ struct Globals {
     stars: array<vec4f, 3>,
     // z, w: the frame's width and height in pixels
     opt: vec4u,
+    // the view's move this frame (upscale.rs `jitter`), in clip space
+    jit: vec4f,
 };
 @group(0) @binding(0) var<uniform> g: Globals;
 
@@ -50,7 +52,9 @@ fn ghost_vs(@builtin(instance_index) inst: u32, @location(0) pos: vec3f, @locati
     // size: spaced for 1080 lines, a 1440 line screen showed gaps down the middle of each line, bug
     // 2026-11-11_17-38-47)
     let px = 2.0 / vec2f(f32(g.opt.z), f32(g.opt.w));
-    o.clip += vec4f((f32(inst % 3u) - 1.0) * px.x, (f32(inst / 3u) - 1.0) * px.y, 0.0, 0.0) * o.clip.w;
+    // (instances 9 to 17: drawn after the upscale, where the picture stands still)
+    let still = select(vec2f(0.0), g.jit.xy, inst >= 9u);
+    o.clip += vec4f((f32(inst % 3u) - 1.0) * px.x - still.x, (f32(inst / 3u % 3u) - 1.0) * px.y - still.y, 0.0, 0.0) * o.clip.w;
     o.colour = colour;
     o.along = dot(pos, vec3f(0.31, 0.37, 0.43));
     return o;

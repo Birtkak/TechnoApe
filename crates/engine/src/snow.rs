@@ -432,7 +432,7 @@ impl crate::world::World {
         let water = crate::fluids::WATER;
         let cells = {
             let crate::world::World { bodies, edits, water: liquids, sky, time, snow, gases, .. } = self;
-            let mut g = crate::world::Solid::at(bodies, edits, sky, *time);
+            let mut g = crate::world::Solid::at(bodies, edits, *time);
             g.gases = gases;
             g.air = Some(crate::world::Air { sky, t: *time, temp, humid: None });
             let mut vap = 0;

@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 static MAP: LazyLock<Arc<Map>> = LazyLock::new(|| crate::bake::shared(5, 1536));
 
 fn world() -> World {
-    World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, GROUND_WATER)
+    World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, 12)
 }
 
 /// Every column of face `f` stepping by `step`, with its generated caves as air runs (merged), its ground's first air
@@ -66,8 +66,8 @@ fn a_cave_under_the_table_is_flooded_to_it_and_one_over_it_is_dry() {
     // stored: what generation gave, nothing made or lost
     let before = w.water.counted();
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut w;
-        water.materialize(&Solid::at(bodies, edits, sky, *time), c);
+        let World { bodies, edits, water, time, .. } = &mut w;
+        water.materialize(&Solid::at(bodies, edits, *time), c);
     }
     let held: Vec<(i32, i32, i64)> = w.water.all().into_iter().find(|x| x.0 == c).unwrap().1;
     assert!(held.contains(&(lo, hi, tu - lo as i64 * U)), "{held:?}");
@@ -177,8 +177,8 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     let mut took = 0;
     while took < bail {
         let z = (top(&w) - 1e-6).floor() as i32;
-        let World { bodies, edits, water, sky, time, .. } = &mut w;
-        took += water.scoop(&Solid::at(bodies, edits, sky, *time), c, z, (bail - took).min(U));
+        let World { bodies, edits, water, time, .. } = &mut w;
+        took += water.scoop(&Solid::at(bodies, edits, *time), c, z, (bail - took).min(U));
     }
     assert_eq!((took, w.water.counted()), (bail, -bail), "the bucket's");
     for _ in 0..secs + 200 {
@@ -236,8 +236,8 @@ fn a_gallery_under_the_table_takes_water_slowly_and_is_bailed_dry() {
     assert!(minute > 0 && minute < U / 2, "{minute} units in the first minute, a bucket is {U}");
     for &c in &cols {
         while in_well(&w, c) > 0 {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            assert!(water.scoop(&Solid::at(bodies, edits, sky, *time), c, floor, U) > 0, "water the bucket cannot reach");
+            let World { bodies, edits, water, time, .. } = &mut w;
+            assert!(water.scoop(&Solid::at(bodies, edits, *time), c, floor, U) > 0, "water the bucket cannot reach");
         }
     }
     assert_eq!(held(&w), 0, "bailed dry");
@@ -248,14 +248,13 @@ fn a_gallery_under_the_table_takes_water_slowly_and_is_bailed_dry() {
     assert_eq!(w.water.ground_ledger(), 0);
 }
 
-/// `seep` looks only at the gaps that may be wells, and `relay` only at tiles whose tide changed: the same water, heat
+/// `seep` looks only at the gaps that may be wells: the same water, heat
 /// and aquifers as the walks of every stored column (`slow_walks`), side by side.
 #[test]
-fn the_shorter_looks_seep_and_lay_the_same_water() {
+fn the_shorter_look_seeps_the_same_water() {
     let run = |slow: bool| {
         let mut w = world();
         w.water.slow_walks = slow;
-        w.sky.tide_moon = 0.006;
         let (c, zs, t) = well_site(&w);
         let set = |w: &mut World, i: i32, z: std::ops::Range<i32>, m: u16| {
             for z in z {
@@ -273,9 +272,9 @@ fn the_shorter_looks_seep_and_lay_the_same_water() {
                 20 => set(&mut w, 0, deep - 3..zs, AIR),
                 60 => set(&mut w, 2, deep - 2..zs, AIR),
                 90 | 91 => {
-                    let World { bodies, edits, water, sky, time, .. } = &mut w;
+                    let World { bodies, edits, water, time, .. } = &mut w;
                     let d = Col::new(0, c.face(), c.i() + 6, c.j());
-                    assert!(water.pour_kind(&Solid::at(bodies, edits, sky, *time), d, zs + 8, 6 * U, if s == 90 { crate::fluids::WATER } else { super::volcano::lava().0 }));
+                    assert!(water.pour_kind(&Solid::at(bodies, edits, *time), d, zs + 8, 6 * U, if s == 90 { crate::fluids::WATER } else { super::volcano::lava().0 }));
                 }
                 150 => set(&mut w, 0, deep - 3..zs, BLOCKS.id("stone")),
                 _ => {}
@@ -294,28 +293,6 @@ fn the_shorter_looks_seep_and_lay_the_same_water() {
     for (k, (a, b)) in fast.iter().zip(&slow).enumerate() {
         assert!(a == b, "at {} s: {:?} against {:?}", k * 10 + 9, (a.0.len(), a.1, a.2, a.3, a.4), (b.0.len(), b.1, b.2, b.3, b.4));
     }
-}
-
-/// A tile's one tide (`Ground::tile_tide`) is every column's of it, over the planet and the day.
-#[test]
-fn a_tiles_tide_is_every_columns() {
-    use crate::liquid::TILE;
-    let mut w = world();
-    // (this small planet's own tide is under a unit: a tide of Terra's before real gravity)
-    w.sky.tide_moon = 0.006;
-    let (mut one, mut tides) = (0, std::collections::BTreeSet::new());
-    for h in 0..8 {
-        w.time = h as f64 * 2000.0;
-        let g = w.ground();
-        for (f, k) in (0..6u8).flat_map(|f| (0..40).map(move |k| (f, k))) {
-            let side = w.bodies[0].n / TILE;
-            let t = Col::new(0, f, k * 37 % side, k * 61 % side);
-            let Some(x) = g.tile_tide(t) else { continue };
-            (one, _) = (one + 1, tides.insert(x));
-            assert!((0..TILE * TILE).all(|q| g.tide(Col::new(0, f, t.i() * TILE + q % TILE, t.j() * TILE + q / TILE)) == x), "tile {t:?} at {} s", w.time);
-        }
-    }
-    assert!(one > 1000 && tides.len() > 5, "{one} tiles of one tide, {tides:?}");
 }
 
 /// A spring is a cell where the table meets the ground; where its flow is a litre a second or more a stream starts
@@ -344,7 +321,7 @@ fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
     // the reaches before are kept, each as it was
     assert!(old.rivers.iter().all(|r| new.rivers.iter().any(|n| n.cell == r.cell && n.to == r.to)));
     // and a stream holds water in the world
-    let w = World::with_grid(1536, 32, 5, Some(steep.clone()), None, 0.0, GROUND_WATER);
+    let w = World::with_grid(1536, 32, 5, Some(steep.clone()), None, 0.0, 12);
     let b = &w.bodies[0];
     let m = new.m as usize;
     let h = heads[0].cell as usize;
@@ -375,7 +352,7 @@ fn two_worlds_of_one_seed_agree() {
     assert!(a.table == b.table && !a.table.is_empty());
     let copy = Arc::new(crate::bake::Map::from_bytes(&MAP.to_bytes()).unwrap());
     assert_eq!((copy.hash, &copy.table), (MAP.hash, &MAP.table));
-    let [wa, wb] = [MAP.clone(), copy].map(|m| World::with_grid(1536, 32, 5, Some(m), None, 0.0, GROUND_WATER));
+    let [wa, wb] = [MAP.clone(), copy].map(|m| World::with_grid(1536, 32, 5, Some(m), None, 0.0, 12));
     let (ga, gb) = (wa.ground(), wb.ground());
     let mut wet = 0;
     for f in 0..6u8 {
@@ -439,52 +416,6 @@ fn shallow_digs_near_the_spawn_stay_dry() {
     let wet = holes.iter().filter(|h| h.3 > U / 16).count();
     println!("{wet} of {} filled", holes.len());
     assert_eq!(wet, 0, "shallow holes on dry land fill");
-}
-
-/// How deep the table lies under dry land on the 8 km planet of seed 891131900: the share of land columns (no open
-/// water) whose table is within 1, 2, 3, 6 m of the ground, and how far those lie from open water.
-#[test]
-#[ignore]
-fn table_depths_on_land() {
-    let seed = 891131900;
-    let w = World::with_grid(12288, 32, seed, Some(crate::bake::get_at(seed, 12288, GENERATION)), None, 0.0, GENERATION);
-    let b = &w.bodies[0];
-    let (mut land, mut none, mut within) = (0usize, 0usize, [0usize; 4]);
-    let mut hist = std::collections::BTreeMap::new();
-    for f in 0..6u8 {
-        for i in (0..b.n).step_by(97) {
-            for j in (0..b.n).step_by(97) {
-                let zs = b.first_air(b.col_height(f, i, j));
-                if b.open_water(f, i, j) || b.water_at(f, i, j).is_some_and(|x| x.1 == crate::liquid::SEA && x.0 > zs as f64) {
-                    continue;
-                }
-                land += 1;
-                let Some(t) = b.table_at(f, i, j) else {
-                    none += 1;
-                    continue;
-                };
-                let d = zs as f64 - t;
-                for (k, m) in [1.0, 2.0, 3.0, 6.0].into_iter().enumerate() {
-                    within[k] += (d < m) as usize;
-                }
-                if d < 3.0 {
-                    let near = |r: i32| (0..16).any(|k| {
-                        let a = k as f64 * std::f64::consts::TAU / 16.0;
-                        b.open_water(f, i + (a.cos() * r as f64) as i32, j + (a.sin() * r as f64) as i32)
-                    });
-                    let bi = b.biome_at(f as usize, i as f64 + 0.5, j as f64 + 0.5, b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5));
-                    let r = [8, 16, 32, 64, 128].into_iter().find(|&r| near(r));
-                    *hist.entry((r, bi)).or_insert(0usize) += 1;
-                }
-            }
-        }
-    }
-    let pc = |x: usize| 100.0 * x as f64 / land as f64;
-    println!("{land} land columns: no table {:.1} %; table within 1 m {:.1} %, 2 m {:.1} %, 3 m {:.1} %, 6 m {:.1} %", pc(none), pc(within[0]), pc(within[1]), pc(within[2]), pc(within[3]));
-    let names: Vec<String> = crate::biomes::ROWS.biomes.iter().map(|b| b.name.clone()).collect();
-    for ((r, bi), k) in hist {
-        println!("  table within 3 m: open water within {r:?} columns, biome {:?}: {k}", bi.and_then(|b| names.get(b as usize)));
-    }
 }
 
 /// A hole 3 blocks deep in column `c` (ground's first air `zs`), then `secs` seconds of the server's water: what
@@ -559,10 +490,6 @@ fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
         }
     }
     let (c, zs, raw) = site.expect("a column far from water whose baked table is at the ground");
-    // a world of the generation before keeps the bake's table (its saves' cave water and ledgers hold)
-    let old = world();
-    let ob = &old.bodies[0];
-    assert_eq!(ob.table_at(c.face(), c.i(), c.j()), ob.map_table(c.face(), c.i(), c.j()), "generation {GROUND_WATER} keeps the bake's");
     let mut w = w;
     let got = dig3(&mut w, c, zs, 300);
     println!("({}, {}, {}): ground {zs}, baked table {raw:.2}, the world's {:?}: {got} units in the hole", c.face(), c.i(), c.j(), w.bodies[0].table_at(c.face(), c.i(), c.j()));
@@ -592,10 +519,10 @@ fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
 }
 
 /// `aquifer` asks the column's height and open water once and gives what `table_at` and `open_water` gave
-/// (`aquifer_ref`), to the bit, over land, sea, rivers and lakes, before and from generation `DRY_ZONE`.
+/// (`aquifer_ref`), to the bit, over land, sea, rivers and lakes, in the oldest generation played and the newest.
 #[test]
 fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
-    for gen in [GROUND_WATER, crate::world::DRY_ZONE, GENERATION] {
+    for gen in [OLDEST, GENERATION] {
         let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, gen);
         let b = &w.bodies[0];
         let (mut some, mut open, mut n, mut land, mut lowered) = (0, 0, 0, 0, 0);
@@ -613,8 +540,8 @@ fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
             }
         }
         assert!(some > n / 20 && open > n / 20, "gen {gen}: {some} aquifers, {open} open water of {n}");
-        // (a river's or a lake's columns, and from `DRY_ZONE` columns whose table the dry zone moved)
-        assert!(land > 0 && (gen < crate::world::DRY_ZONE || lowered > 0), "gen {gen}: {land} river or lake, {lowered} moved");
+        // (a river's or a lake's columns, and columns whose table the dry zone moved)
+        assert!(land > 0 && lowered > 0, "gen {gen}: {land} river or lake, {lowered} moved");
     }
 }
 

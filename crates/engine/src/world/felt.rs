@@ -789,8 +789,8 @@ mod tests {
                 }
             }
         }
-        let World { bodies, edits, water, sky, time, .. } = w;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = w;
+        let g = Solid::at(bodies, edits, *time);
         for di in is.clone() {
             for dj in js.clone() {
                 let c = World::col(cell(di, dj, 0));
@@ -1053,7 +1053,7 @@ mod tests {
         // (on the land it was written for: on hill country seed 2's lake sits in a crater so deep that 20 m out the
         // eye must rise 47 m to see its rim, and the felt is the air's from there on)
         let (seed, map) = crate::bake::volcano::tests::live_seed_v11();
-        let w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, HILL_COUNTRY - 1);
+        let w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, 14);
         let b = &w.bodies[0];
         let c = b.craters().iter().find(|c| c.lake.is_some()).expect("a lake").clone();
         let ej = c.at.1 as i32;

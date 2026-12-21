@@ -165,7 +165,7 @@ fn hit_quad(id: u32, geo: u32, prim: u32) -> vec2u {
 }
 
 // whether a candidate hit at barycentrics bc is on an empty texel of its cutout block (level 0 only meshes them
-// so), in season sn. Fast leaves (the chunk's info bit 18, frame.rs) are whole blocks to a ray (ADR 0069) unless
+// so), in season sn. Fast leaves (the chunk's info bit 18, frame/lists.rs) are whole blocks to a ray (ADR 0069) unless
 // bare: then the ray takes the twigs' painting, so light falls through a winter crown and its twigs are lit like
 // the bark (ADR 0090); fancy ones take the season's texel
 fn hit_empty(ci: u32, q: vec2u, prim: u32, bc: vec2f, sn: vec3f) -> bool {

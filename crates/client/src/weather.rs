@@ -476,8 +476,8 @@ pub(crate) mod tests {
             let c = cell(di, dj);
             w.set_block(c, engine::blocks::AIR);
             w.regap(c);
-            let World { bodies, edits, water, sky, time, .. } = w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = w;
+            let g = Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, World::col(c), c.pos.z, engine::liquid::U, lava));
         }
         let mid = w.block_centre(cell(0, 0));

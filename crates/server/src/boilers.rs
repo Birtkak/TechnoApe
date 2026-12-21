@@ -297,8 +297,8 @@ impl Server {
             let room = beside.or(pipe).map_or(0, |x| x.1);
             let Some(wet) = self.pump_water(b) else { continue };
             let drive = if electric_pump(self.world.block(b)) { self.elec.share(key(b)) as f64 * ELECTRIC } else { self.shafts.drive(key(b)) as f64 };
-            let World { bodies, edits, water, sky, time, .. } = &mut self.world;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut self.world;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             pumping.insert(key(b));
             let deep = (LIFT as f64 / (b.pos.z - wet.pos.z) as f64).min(1.0);
             let dose = (U as f64 / PUMP_S * drive * deep) as i64;
@@ -320,8 +320,8 @@ impl Server {
     pub(super) fn pump_water(&self, b: Block) -> Option<Block> {
         let cols = [IVec3::ZERO, IVec3::X, -IVec3::X, IVec3::Y, -IVec3::Y].map(|d| b.pos + d);
         let n = self.world.bodies[b.body as usize].n;
-        let World { bodies, edits, water, sky, time, .. } = &self.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &self.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         if let Some(i) = engine::edit::partner(&self.world, b, self.world.block(b)) {
             let hose = (1..=DEPTH).map(|z| Block { pos: i.pos - IVec3::Z * z, ..i }).take_while(|c| c.pos.z >= 0 && Self::hose_through(self.world.block(*c)));
             return hose.into_iter().find(|c| water.kind_in(&g, World::col(*c), c.pos.z) == Some(engine::fluids::WATER));

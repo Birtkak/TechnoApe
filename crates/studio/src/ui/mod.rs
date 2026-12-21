@@ -5,13 +5,11 @@
 pub mod look;
 mod fauna;
 mod grow;
-mod maps;
 mod models;
 mod effects;
 mod palette;
 mod plants;
 mod sounds;
-mod structures;
 mod textures;
 pub mod viewport;
 mod wall;
@@ -422,7 +420,7 @@ impl Studio {
             reg_problems,
             pointer: String::new(),
             toasts: vec![],
-            watch: Watch::new(&[PAL, DRAFTS, BLOCKS, sounds::SOUNDS, effects::EFFECTS, fauna::FILE], &[TEX, TEX_HD, structures::DIR, models::MODELS, maps::DIR]),
+            watch: Watch::new(&[PAL, DRAFTS, BLOCKS, sounds::SOUNDS, effects::EFFECTS, fauna::FILE], &[TEX, TEX_HD, "data/structures", models::MODELS, "data/maps"]),
             asks: vec![],
             now: 0.0,
             view: viewport::Viewport::new(),
@@ -433,9 +431,8 @@ impl Studio {
             app.refuse(format!("Skipped on load: {r}. Fix or delete that file."));
         }
         app.check();
-        let mut pages: Vec<Box<dyn Page>> = vec![Box::new(textures::Textures::new(&app)), Box::new(palette::PalettePage::new(&app)), Box::new(models::Models::new(&app)), Box::new(sounds::Sounds::new(&app)), Box::new(effects::Effects::new(&app)), Box::new(structures::Structures::new(&app)), Box::new(plants::Plants::new(&app))];
+        let mut pages: Vec<Box<dyn Page>> = vec![Box::new(textures::Textures::new(&app)), Box::new(palette::PalettePage::new(&app)), Box::new(models::Models::new(&app)), Box::new(sounds::Sounds::new(&app)), Box::new(effects::Effects::new(&app)), Box::new(plants::Plants::new(&app))];
         pages.push(Box::new(fauna::Fauna::new(&app)));
-        pages.push(Box::new(maps::Maps::new(&app)));
         if let Some(b) = open {
             pages[0].open(&mut app, b);
         }
@@ -501,7 +498,7 @@ impl Studio {
             Cmd::new("frame:scale100", "Interface as new", "the interface scale at 100 % (with the game font, the nearest its pixels are sharp at)").key(Modifiers::COMMAND, Key::Num0),
             Cmd::new("frame:font:clean", "Interface font: Clean", "the interface in a clean sans (Segoe UI), kept in studio.txt"),
             Cmd::new("frame:font:game", "Interface font: Game", "the interface in the game's own pixel font, kept in studio.txt"),
-            Cmd::new("frame:try", "Try in game", "save the open file and start the game on it: a creative world that keeps no save, the thing standing ahead; again while that game runs stands the open structure or creature ahead of you there").key(Modifiers::NONE, Key::F5),
+            Cmd::new("frame:try", "Try in game", "save the open file and start the game on it: a creative world that keeps no save, the thing standing ahead; again while that game runs stands the open creature ahead of you there").key(Modifiers::NONE, Key::F5),
             Cmd::new("frame:files", "Files column", "hide or show the files column on this page").key(Modifiers::NONE, Key::F2),
             Cmd::new("frame:inspector", "Inspector", "hide or show the inspector on this page").key(Modifiers::NONE, Key::F3),
             Cmd::new("frame:focus", "Work area alone", "hide both side panels, or bring them back").key(Modifiers::NONE, Key::F4),
@@ -678,12 +675,10 @@ impl Studio {
             self.run_command("page:Palette");
         } else if let Some(m) = file.strip_prefix("data/models/").and_then(|f| f.strip_suffix(".toml")) {
             self.run_command(&format!("open:Models:{m}"));
-        } else if let Some(m) = file.strip_prefix("data/maps/").and_then(|f| f.strip_suffix(".toml")) {
-            self.run_command(&format!("open:Maps:{m}"));
         } else if let Some(block) = art::block_of(file, self.app.reg.placeable().map(|d| d.name.as_str())) {
             self.run_command(&format!("open:Textures:{block}"));
         } else {
-            self.app.toast(format!("{file} names no block: rename or remove it in the folder"));
+            self.app.toast(format!("{file} is of no page here: fix, rename or remove it in the folder"));
         }
         self.overlay = Overlay::None;
     }

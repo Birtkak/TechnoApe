@@ -154,20 +154,7 @@ fn goto_mars_waits_for_its_ground_off_the_tick_and_replays() {
     assert!(welcome[2].1.is_some());
     let before = s.clients[0].phys.pos;
     // every pool thread waits on a gate while Mars loads: the ticks still end
-    let threads = rayon::current_num_threads();
-    let gate = std::sync::Arc::new(std::sync::RwLock::new(()));
-    let held = gate.write().unwrap();
-    let (started_tx, started) = channel();
-    for _ in 0..threads {
-        let (gate, started_tx) = (gate.clone(), started_tx.clone());
-        rayon::spawn(move || {
-            started_tx.send(()).unwrap();
-            drop(gate.read().unwrap());
-        });
-    }
-    for _ in 0..threads {
-        started.recv().unwrap();
-    }
+    let held = hold_pool();
     c.send(ToServer::Chat("/goto mars".into()));
     let (done_tx, done) = channel();
     let t = std::thread::spawn(move || {
@@ -268,20 +255,7 @@ fn a_mars_baked_on_arrival_does_not_hold_the_tick() {
     tx.send(sv).unwrap();
     c.send(ToServer::Input(Input::default()));
     s.tick();
-    let threads = rayon::current_num_threads();
-    let gate = std::sync::Arc::new(std::sync::RwLock::new(()));
-    let held = gate.write().unwrap();
-    let (started_tx, started) = channel();
-    for _ in 0..threads {
-        let (gate, started_tx) = (gate.clone(), started_tx.clone());
-        rayon::spawn(move || {
-            started_tx.send(()).unwrap();
-            drop(gate.read().unwrap());
-        });
-    }
-    for _ in 0..threads {
-        started.recv().unwrap();
-    }
+    let held = hold_pool();
     c.send(ToServer::Chat("/goto mars".into()));
     let (done_tx, done) = channel();
     let t = std::thread::spawn(move || {
@@ -475,7 +449,7 @@ fn goto_knows_the_bodies_by_name_only() {
 }
 
 /// The review of the volcano fixes: `/spawn <creature> live` onto lava (or a live volcano's hot ground) says so,
-/// not "(water)" (every generation still played is past hot ground's, `world::HOT_GROUND`).
+/// not "(water)".
 #[test]
 fn spawn_live_onto_lava_says_so() {
     {
@@ -495,8 +469,8 @@ fn spawn_live_onto_lava_says_so() {
         s.world.set_block(pit, AIR);
         s.world.regap(pit);
         {
-            let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, engine::world::World::col(pit), pit.pos.z, engine::liquid::U, engine::fluids::FLUIDS.now().kind("lava").unwrap()));
         }
         drain(&l);

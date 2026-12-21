@@ -2,17 +2,16 @@
 
 - **Status:** design proposal, 2026-11-23. The developer's calls are in ADR 0177
   (`docs/decisions/sky-weather-and-water.md`); everything else here is a routine default until its spike has
-  measured it. It builds on the water of ADR 0020 (`crates/engine/src/liquid.rs`), the tides of ADR 0067, the air
+  measured it. It builds on the water of ADR 0020 (`crates/engine/src/liquid.rs`), the air
   grid of ADR 0060 (`air.md`) and the pipes of `networks.md`.
-- **Why now:** an F9 report (`bugs/2026-11-21_18-21-24`): a block placed in the tidal band makes the sea glitch.
-  The tide is a formula on the untouched sea and a vertex offset in the shader; stored water never feels Luna, it
-  is only woken once a second where it borders the open sea. The glitch lives in that seam. The developer:
-  "I don't want to fake things".
+- **Why now:** an F9 report (`bugs/2026-11-21_18-21-24`): a block placed by the shore made the sea glitch,
+  in the seam between the untouched sea and stored water. The developer: "I don't want to fake things".
+- **No tides** (the developer, 2026-12-21, `docs/decisions/bodies-and-orbits.md`): they were step 2, built and removed.
 
 ## The rule
 
 **One physics, two ways to hold it.** A fluid at rest and untouched is held by a formula (generated from the
-seed and the sky, like terrain: nothing stored, nothing sent). A fluid that was touched is held as counted
+seed, like terrain: nothing stored, nothing sent). A fluid that was touched is held as counted
 units and simulated. The formula is **the state the simulation settles to**, so a place behaves the same the
 moment it becomes stored. A test holds every formula to that: store a stretch of untouched fluid, step it, and it
 does not move.
@@ -21,31 +20,17 @@ What is fake today, by that rule:
 1. **Gravity.** Done from world generation 8 (real gravity): `Ground::g` gives each body's surface pull to the
    link speed-up, `fall_cap`, `drag_for` and `steady_speed`. Worlds before it keep 9.81 (`liquid::EARTH_G`)
    on every body. The pull does not yet fall off with depth.
-2. ~~**The tide.** Stored water has no tidal term; `retide` nudges it at the stored edge.~~ Done in step 2 (ADR 0236
-   stage 2): stored water flows by the tidal potential. Terra's tide stays half a millimetre (the developer).
+2. ~~**The tide.**~~ There is none.
 3. ~~**One liquid.** A gap holds one number, so nothing can lie on, sink through or react with water.~~ Done in
    step 4: a gap holds layers by density.
 
 ## Forces
 
 The acceleration on a link between two columns is the gradient of one **head**: the surface height times the
-body's pull at that depth, plus the tidal potential of every other body.
+body's pull at that depth.
 
 - **Gravity** comes from the body (`Interior::weight_g`, falling off inward as the deep world already computes
   it for pressure). `CG` and `fall_cap` take it per body; waves run at sqrt(g depth) for that g.
-- **Tides** from the general form of today's `Sky::tide`: for each other body k of mass M_k at distance d_k,
-  the equilibrium rise is `h_k (3 (up . dir_k)^2 - 1) / 2` with `h_k` from M_k, d_k and the body's own radius
-  and pull. Luna and the sun on Terra are two terms of the same sum; Jupiter on Callisto is a third (and large:
-  a locked moon carries a fixed bulge, which the bake's sea level should already include). Amplitudes are
-  **derived** from the bodies' masses (their rows' densities and radii), distances and the body's own pull, not
-  `TIDE_LUNA = 0.5` (the developer, 2026-11-23: derived, "as close to real astrophysics as possible"). No
-  scale factor: if a derived tide is unplayable, the bodies' rows change (a mass, a distance), not the physics.
-  The spike prints every body's derived tides first, so the sizes are known before anything is built.
-- The untouched sea's level stays `mean + tide(up, t)`, the equilibrium of that head. Stored water gets the
-  same term as a head offset on every link, so a harbour, a tide pool and a tide mill work with no special rule,
-  and `retide` and the dead band go.
-- **Open:** equilibrium tides have no lag and no resonance (a real bay amplifies). A stored bay will show its
-  own slosh; the open sea will not. That is honest by the rule above only at rest; say so, and measure it.
 
 ## Fluids are rows
 
@@ -77,12 +62,6 @@ column with one fluid is today's one number.
 The air grid (`air.md`) is already counted and conserving, with 128 m cells. The same head moves it:
 
 - **Gravity** sets the air's scale height per body (thin on a small body, none where `air = false`).
-- **Atmospheric tides:** the same tidal potential on the air's columns gives a pressure wave twice a day; the
-  sun's heating gives a larger daily one. On Terra with Luna it is a few percent of a cell's pressure.
-- **Does it change play?** By itself, barely: a small, regular wind and pressure swing. It matters where the
-  tide is huge (a moon close to a gas giant: winds that turn with the orbit) and once machines read pressure
-  (wind power, balloons, boiling points). Proposal: put the term in, at its derived size, cost one multiply a
-  column a step; make nothing depend on it until a feature asks.
 - **Heavy gases** (smoke, CO2, sludge fumes, steam) as the grid's counted species already planned for
   pollution: dense ones pool in hollows and caves near the ground, which needs a finer local store than 128 m
   cells. **Open:** gas in the gaps of columns (the liquid's own structure, a compressible fluid) near players.
@@ -129,9 +108,7 @@ spans the three: a block is U units, and ice + water + vapour of a world is one 
 
 1. **Gravity per body** in `liquid.rs` (`CG`, `fall_cap` from the body). Small. Test: a dam break on Callisto
    runs slower than on Terra by sqrt of the pulls' ratio.
-2. **Tide as a force** (built, ADR 0236 stage 2; spiked in `prototypes/tide-force`): the head term on links, the general tide sum, `retide`
-   removed. Test: a stored bay beside the open sea stays level with it through a tide; the F9 report's block in
-   the band leaves the sea whole. Measure: awake nodes and tick time on a coast with 100,000 stored columns.
+2. ~~**Tide as a force.**~~ Built, then removed: no tides.
 3. **Fluid rows and one more fluid** (lava; done, ADR 0186) with no mixing: a kind per node, the ledger per fluid, the wire and
    the save (a format change: its own decision).
 4. ~~**Layers and reactions:** oil on water, lava into water. The mesh and the look per fluid.~~ (built, draft
@@ -146,8 +123,6 @@ spans the three: a block is U units, and ice + water + vapour of a world is one 
    air becomes ice; a pot over a fire loses to the air cell's vapour what it boils off; a stored patch of polar
    sea freezes as the bake's sea ice did. Then heat in every fluid, rock to lava, liquid metals; sludge as a
    pollutant.
-6. **Gases:** ~~the tidal and gravity terms in the air grid~~ (ADR 0245: `Air::pressure`, the equilibrium tide
-   is about 0.01 Pa on Terra, nothing reads it yet); heavy gases near the ground (the near-gas store, ADR 0191).
+6. **Gases:** ~~gravity's term in the air grid~~ (ADR 0245: `Air::pressure`, nothing reads it yet); heavy gases near the ground (the near-gas store, ADR 0191).
 
-Costs to watch (principle 8, and CPU before GPU): the tide wakes every stored column on a coast twice a day;
-layers multiply the links' work in mixed columns only; reactions are edits through the ordinary queue.
+Costs to watch (principle 8, and CPU before GPU): layers multiply the links' work in mixed columns only; reactions are edits through the ordinary queue.

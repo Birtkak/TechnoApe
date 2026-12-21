@@ -14,8 +14,7 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
   pole star stands still, and a compass means something.
 - **Longitude 0 runs through the spawn** on Terra, the first Home. On a moon it runs through the middle of
   the face it keeps turned to its planet, so 0° on Luna is "under Terra".
-- **Height** is over the body's mean radius. Over the sea follows when the sea level has a clean number
-  (the tide moves it, `rivers-and-tides.md`).
+- **Height** is over the body's mean radius. Over the sea follows when the sea level has a clean number.
 
 ## 1. Where you are (built)
 "Terra 12.4 N 48.1 E 37 m up", under the compass. F3's Position group has it always, as a debug number.

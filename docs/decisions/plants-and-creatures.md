@@ -30,8 +30,6 @@ and the walk rig, and the peaceful animals of the world. What holds today. Numbe
 
 ## Structure files and grown flora
 
-(also studio-and-art.md for the Studio's Structures page)
-
 - **`data/structures/<name>.toml`**, read by `engine::structures` (`Structure::parse(file, text, &blocks)`; every
   refusal names the file and the field, or the layer, row and column; `write` is byte-exact on its own output) [0052]:
   - `size = [x, y, z]`, 1..=64 blocks a side (`MAX_SIDE` 64).
@@ -203,6 +201,9 @@ Cutout leaf blocks (`see = "cutout"`) are drawn as cutout quads in two passes wi
     (the card's point from the face's middle and its overhang).
   - Fluff is not traced; far levels stay one colour but draw the same lobed cards in the block's colour with the shade.
     `fluff=0` on a run leaves it out. Fluff is drawn only on faces that open on air [0103].
+  - The cards are drawn to 64 m only (the developer took it, 2026-12-21; `fluff_m=` on a run, 0 all the way): they draw in over
+    the last third, and the face under them takes on their shade, so far crowns keep their lumps instead of turning toward
+    cubes as in 0103's trial [0539, 2026-12-21].
 - **Fluff is data**: a cutout block's row takes `fluff = { size, push, droop, long, dense }` (`blocks::Fluff`;
   unnamed numbers are the broadleaf's 1.7, 0.35, 0, 1, 1; `size` 0 none) and `light`. It rides in the look row's
   word 16 (`Fluff::packed`, six bits a number; the row is 20 words, 80 bytes). `size`, `push` (a fraction of the
@@ -224,7 +225,7 @@ Cutout leaf blocks (`see = "cutout"`) are drawn as cutout quads in two passes wi
   Non-fluff cutouts (`through` 0) stop a ray at once. A leaf's shade follows the Leaves setting and the level (fancy
   leaves keep their texel shadows, coarse levels stay whole blocks) [0090].
 - **A bare crown is lit like bark**: a crown block where winter outweighs the season mix takes its winter painting
-  alone (`bare_of`, `is_bare`); level 0's fast leaves are the BLAS's second geometry (`frame.rs` `shell`, chunk info
+  alone (`bare_of`, `is_bare`); level 0's fast leaves are the BLAS's second geometry (`frame/lists.rs` `shell`, chunk info
   bit 18); a ray takes them whole unless they are bare where they stand (`hit_season`, with the column's stagger)
   [0090].
 - **A plant is lit as one mass**: a cutout block's direct light takes its normal bent half way toward up

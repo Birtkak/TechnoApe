@@ -95,16 +95,13 @@ impl World {
         let mut sky = Sky::new(r0, Body::radius_of(list[moon].0), (r0 * k).max(min) / r0, rows[0].sun.expect("the home has the sun's distance"));
         let real = gen >= REAL;
         let big_g = crate::interior::constant(rows[0].makeup_at(gen), r0);
-        let (home_mass, moon_mass) = (Interior::new(rows[0].makeup_at(gen), r0, 0.0, None).mass, Interior::new(rows[moon].makeup_at(gen), sky.moon_radius, 0.0, None).mass);
+        let home_mass = Interior::new(rows[0].makeup_at(gen), r0, 0.0, None).mass;
         sky.sun_mass = if real {
             rows[0].sun_density.unwrap_or(crate::bodies::SUN_DENSITY) * 4.0 / 3.0 * std::f64::consts::PI * sky.sun_radius.powi(3)
         } else {
             // what Kepler's law needs for the hand-set year
             (std::f64::consts::TAU / sky.year).powi(2) * sky.sun_dist.powi(3) / big_g - home_mass
         };
-        // The home's tide from its moon's mass and the sun's, at their distances (`sky::tide_rise`), in every world
-        // (ADR 0236 stage 2); every other raiser's is under a micrometre (gravity_tests).
-        (sky.tide_moon, sky.tide_sun) = (crate::sky::tide_rise(moon_mass, home_mass, r0, sky.moon_orbit), crate::sky::tide_rise(sky.sun_mass, home_mass, r0, sky.sun_dist));
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
         let laps = std::env::var_os("WORLD_LAPS").is_some();
@@ -130,9 +127,13 @@ impl World {
             sky
         };
         debug_assert_eq!(sky.moon_orbit.to_bits(), bodies[moon].orbit.to_bits());
+        World::bare(Arc::new(bodies), rows.to_vec(), sky, moon, lazy)
+    }
+    /// A world of these bodies with nothing done in it, at time 0.
+    fn bare(bodies: Arc<Vec<Arc<Body>>>, rows: Vec<Row>, sky: Sky, moon: usize, lazy: Vec<Option<Lazy>>) -> World {
         World {
-            bodies: Arc::new(bodies),
-            rows: rows.to_vec(),
+            bodies,
+            rows,
             sky,
             moon,
             time: 0.0,
@@ -167,39 +168,7 @@ impl World {
     /// A new world on this one's bodies, shared, as `of_sources` made it: no edits, lights, models, water or ledger, at
     /// time 0. What another player in this process starts from (run=sim's bots).
     pub fn fresh(&self) -> World {
-        World {
-            bodies: self.bodies.clone(),
-            rows: self.rows.clone(),
-            sky: self.sky,
-            moon: self.moon,
-            time: 0.0,
-            edits: FxMap::default(),
-            edit_count: 0,
-            touched: Default::default(),
-            lights: FxMap::default(),
-            lights_rev: 0,
-            models: FxMap::default(),
-            cuts: Default::default(),
-            lines: Default::default(),
-            fires: Default::default(),
-            gases: Vec::new(),
-            warm_air: Default::default(),
-            dev_hot: Default::default(),
-            told_heat: Default::default(),
-            told_pipes: Default::default(),
-            told_boilers: Default::default(),
-            told_cable: None,
-            told_gauge: None,
-            meter: false,
-            turning: Default::default(),
-            water: Liquids::default(),
-            snow: Default::default(),
-            ore_left: None,
-            far: None,
-            lazy: self.lazy.clone(),
-            rigid: Default::default(),
-            fall_jobs: Vec::new(),
-        }
+        World::bare(self.bodies.clone(), self.rows.clone(), self.sky, self.moon, self.lazy.clone())
     }
     /// A world to read the ground round `at` from on another thread (a big crater's dig, ADR 0338): this one's
     /// bodies, shared, its clock, and its edits in the chunks within `reach` m of `at`; nothing else.
@@ -670,8 +639,7 @@ impl Body {
     /// (the continents where the row says so). `World::of`'s last step, and a lazy body's `loader`'s.
     pub(crate) fn on(self, row: &Row, map: Option<Arc<Map>>, seed: i32) -> Body {
         match (map, &row.bake, row.generator) {
-            (Some(m), Some(k), _) if k.plates() => self.with_map(m),
-            (Some(m), Some(_), _) => self.with_luna(m),
+            (Some(m), Some(_), _) => self.with_map(m),
             (Some(_), None, _) => panic!("body '{}' has no bake, so no map", row.name),
             (None, _, Generator::Continents) => self.with_continents(seed),
             _ => self,

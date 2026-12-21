@@ -360,8 +360,8 @@ mod tests {
         let mut w = World::new(768, 256, 1);
         let b = w.air_over_ground(0, w.bodies[0].spawn);
         {
-            let engine::world::World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let engine::world::World { bodies, edits, water, time, .. } = &mut w;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             assert!(water.pour(&g, World::col(b), b.pos.z, engine::liquid::U / 2));
         }
         let slots = vec![Some(Stack::new(engine::blocks::BLOCKS.id("log"), 1)), Some(Stack::new(ITEMS.named("iron ingot").unwrap(), 1))];

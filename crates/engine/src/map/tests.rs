@@ -20,71 +20,6 @@ fn diff(a: &Pic, b: &Pic) -> f32 {
 }
 const NOISE: &str = "\n\n[[node]]\nid = \"n\"\nkind = \"smooth noise\"\nscale = 3\noctaves = 3";
 
-/// The page's worst case on the frame thread (review 2026-11-18): ten nodes, two 8-octave noises, the first
-/// one's slider dragged, then Play; every node's 64 px picture as the page asks for them, and the files
-/// column's 16 px picture of a changed map. Run: `cargo test -p engine --profile play --lib
-/// node_picture_cost -- --ignored --nocapture`.
-#[test]
-#[ignore]
-fn node_picture_cost() {
-    let text = "size = 256\nframes = 32\n\
-        [[node]]\nid = \"a\"\nkind = \"smooth noise\"\noctaves = 8\nspeed = 1\n\
-        [[node]]\nid = \"b\"\nkind = \"smooth noise\"\nseed = 2\noctaves = 8\nspeed = 2\n\
-        [[node]]\nid = \"s\"\nkind = \"slope\"\nin = \"a\"\n\
-        [[node]]\nid = \"wp\"\nkind = \"warp\"\nin = \"b\"\nby = \"s\"\n\
-        [[node]]\nid = \"bl\"\nkind = \"blur\"\nradius = 8\nin = \"wp\"\n\
-        [[node]]\nid = \"l\"\nkind = \"levels\"\nin = \"bl\"\n\
-        [[node]]\nid = \"c\"\nkind = \"cells\"\nspeed = 1\n\
-        [[node]]\nid = \"x\"\nkind = \"blend\"\na = \"l\"\nb = \"c\"\n\
-        [[node]]\nid = \"mv\"\nkind = \"move\"\nspeed_x = 1\nin = \"x\"\n\
-        [[node]]\nid = \"out\"\nkind = \"out\"\nin = \"mv\"\n";
-    let m = map(text).unwrap();
-    let mut g = Graph::new(m.clone());
-    let all = |g: &mut Graph, f: usize| (0..10).for_each(|i| {
-        g.pic(i, f, 64);
-    });
-    all(&mut g, 0);
-    let ms = |t: std::time::Instant| t.elapsed().as_secs_f64() * 1000.0;
-    let (mut drag, mut play, mut files) = (0f64, 0f64, 0f64);
-    for k in 0..20 {
-        let mut next = g.map.clone();
-        next.set_num(0, "roughness", 0.3 + k as f32 * 0.02);
-        let t = std::time::Instant::now();
-        g.update(&next);
-        all(&mut g, 0);
-        drag = drag.max(ms(t));
-        let t = std::time::Instant::now();
-        let mut f = Graph::new(next);
-        let o = f.out();
-        f.pic(o, 0, 16);
-        files = files.max(ms(t));
-    }
-    for f in 1..32 {
-        let t = std::time::Instant::now();
-        all(&mut g, f);
-        play = play.max(ms(t));
-    }
-    // the page's way since the review: a pass stops starting node pictures after 4 ms (ui/maps.rs NODE_BUDGET),
-    // the rest keep theirs till a later pass; the frame scrubbed one step a pass
-    let mut g = Graph::new(m);
-    all(&mut g, 0);
-    let (mut have, mut pass, mut passes) = ([0usize; 10], 0f64, 0);
-    for f in 1..32 {
-        while have.iter().any(|h| *h != f) {
-            let t = std::time::Instant::now();
-            for (i, h) in have.iter_mut().enumerate() {
-                if *h != f && ms(t) <= 4.0 {
-                    g.pic(i, f, 64);
-                    *h = f;
-                }
-            }
-            pass = pass.max(ms(t));
-            passes += 1;
-        }
-    }
-    println!("{{\"drag_ms_max\":{drag:.2},\"scrub_ms_max\":{play:.2},\"files_thumb_ms_max\":{files:.2},\"budgeted_pass_ms_max\":{pass:.2},\"passes_a_frame\":{:.2}}}", passes as f64 / 31.0);
-}
-
 #[test]
 fn every_generator_tiles() {
     for node in [
@@ -149,16 +84,15 @@ fn a_seed_gives_the_same_pixels() {
     };
     assert_eq!(pixels(&clouds), pixels(&clouds));
     let mut other = clouds.clone();
-    let n = other.nodes.iter().position(|n| n.spec().nums.iter().any(|s| s.name == "seed")).unwrap();
-    let mut g = Graph::new(other.clone());
-    g.set(n, "seed", 77.0).unwrap();
-    other = g.map.clone();
+    let n = other.nodes.iter_mut().find(|n| n.spec().nums.iter().any(|s| s.name == "seed")).unwrap();
+    let k = n.spec().nums.iter().position(|s| s.name == "seed").unwrap();
+    n.nums[k] = 77.0;
     assert!(diff(&pixels(&clouds), &pixels(&other)) > 0.1, "another seed, other pixels");
 }
 
 #[test]
-fn a_file_round_trips() {
-    // every kind once, wired, with a pin left at its number
+fn every_kind_works_out() {
+    // every kind once, wired, with a pin left at its number, at a small size and an odd frame
     let ramp = pal().ramps()[0].0.clone();
     let mut t = String::from("size = 32\nframes = 4\nseconds = 2.5\n");
     for s in SPECS {
@@ -173,18 +107,6 @@ fn a_file_round_trips() {
     }
     let t = t.replace("kind = \"colours\"\n", &format!("kind = \"colours\"\nramp = \"{ramp}\"\n")).replace("kind = \"blend\"\n", "kind = \"blend\"\nmode = \"screen\"\n");
     let all = map(&t).unwrap_or_else(|e| panic!("{e}"));
-    let mut maps = vec![all.clone(), starter("clouds"), starter("wind gusts"), starter("smoke swirl")];
-    let mut chosen = all.clone();
-    chosen.nodes.iter_mut().find(|n| n.id == "colours").unwrap().words[0].clear();
-    chosen.nodes.iter_mut().find(|n| n.id == "colours").unwrap().colours = pal().colours[..3].iter().map(|c| c.name.clone()).collect();
-    maps.push(map(&chosen.write()).unwrap_or_else(|e| panic!("{e}")));
-    for m in maps {
-        let text = m.write();
-        let back = map(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
-        assert_eq!(back, m, "{text}");
-        assert_eq!(back.write(), text);
-    }
-    // and every kind works out at a small size and an odd frame
     let mut g = Graph::new(all);
     for i in 0..g.map.nodes.len() {
         assert_eq!(g.pic(i, 3, 16).len(), 256);
@@ -234,94 +156,6 @@ fn curl_has_no_sinks() {
     assert!(len > 0.1 && len < 1.0 + 1e-4, "a field that pushes, no push over 1: {len}");
     assert!(curl < 1e-5, "curl's divergence {curl}");
     assert!(div("slope").0 > 0.05, "slope's field has sinks: the check can see them");
-}
-
-#[test]
-fn only_what_is_downstream_is_reworked() {
-    let text = ["a", "b"].map(|id| format!("[[node]]\nid = \"{id}\"\nkind = \"value noise\"\n")).concat()
-        + "[[node]]\nid = \"inv\"\nkind = \"invert\"\nin = \"a\"\n[[node]]\nid = \"mix\"\nkind = \"blend\"\na = \"inv\"\nb = \"b\"\n[[node]]\nid = \"out\"\nkind = \"out\"\nin = \"mix\"\n";
-    let mut g = Graph::new(map(&format!("size = 32\n{text}")).unwrap());
-    let o = g.out();
-    let first = g.pic(o, 0, 32).clone();
-    assert_eq!(g.worked, 5);
-    g.pic(o, 0, 32);
-    assert_eq!(g.worked, 5, "kept");
-    let b = g.map.find("b").unwrap();
-    g.set(b, "scale", 7.0).unwrap();
-    assert!(diff(&first, g.pic(o, 0, 32)) > 0.01);
-    assert_eq!(g.worked, 8, "b, mix and out again; a and inv kept");
-    assert!(g.set(b, "nothing", 1.0).is_err());
-    assert_eq!(g.pic(o, 0, 16).len(), 256, "a smaller preview");
-}
-
-#[test]
-fn edits_keep_the_map_valid() {
-    let mut m = starter("clouds");
-    let before = m.clone();
-    let id = |m: &Map, s: &str| m.find(s).unwrap();
-    let inv = m.add("invert", [0.0, 300.0]);
-    assert_eq!(m.nodes[inv].id, "invert");
-    m.wire(id(&m, "levels"), inv, 0).unwrap();
-    m.wire(inv, id(&m, "out"), 0).unwrap();
-    let wired = m.clone();
-    let e = m.wire(inv, id(&m, "levels"), 0).unwrap_err();
-    assert!(e.contains("circle"), "{e}");
-    assert_eq!(m, wired, "a refused wire leaves the map as it was");
-    let len = m.add("length", [0.0, 400.0]);
-    assert!(m.wire(inv, len, 0).unwrap_err().contains("takes a direction"));
-    // a direction through a blur into length; the curl taken away, the blur gives a number and length is unplugged
-    let curl = m.add("curl", [0.0, 500.0]);
-    let blur = m.add("blur", [0.0, 600.0]);
-    m.wire(id(&m, "noise"), curl, 0).unwrap();
-    m.wire(curl, blur, 0).unwrap();
-    m.wire(blur, len, 0).unwrap();
-    m.remove(&[curl]);
-    assert!(m.find("curl").is_none());
-    let (blur, len) = (id(&m, "blur"), id(&m, "length"));
-    assert!(matches!(m.nodes[blur].pins[0], Pin::Value(_)) && matches!(m.nodes[len].pins[0], Pin::Value(_)), "{}", m.write());
-    Graph::new(m.clone());
-    assert_eq!(map(&m.write()).unwrap(), m, "indexes put right: the file reads back the same");
-    let n = m.nodes.len();
-    m.remove(&[id(&m, "out")]);
-    assert_eq!(m.nodes.len(), n, "the out stays");
-    let copies = m.copy(&[id(&m, "levels"), id(&m, "invert")]);
-    let (l2, i2) = (copies[0], copies[1]);
-    assert_eq!((m.nodes[l2].id.as_str(), m.nodes[i2].id.as_str()), ("levels 2", "invert 2"));
-    assert_eq!(m.nodes[l2].pins[0], Pin::Wire(id(&m, "noise")), "a copy keeps what fed it");
-    assert_eq!(m.nodes[i2].pins[0], Pin::Wire(l2), "and the wires among the copies");
-    m.set_num(l2, "low", 7.0);
-    assert_eq!(m.nodes[l2].nums[0], 1.0, "held to its range");
-    let c = m.add("colours", [0.0, 0.0]);
-    let ramp = pal().ramps()[1].clone();
-    m.set_word(c, "ramp", &ramp.0, &pal()).unwrap();
-    assert!(m.set_word(c, "ramp", "no such", &pal()).is_err());
-    assert_eq!(m.rgb[c].len(), ramp.1.len());
-    assert_eq!(map(&m.write()).unwrap(), m);
-    assert_ne!(m, before);
-}
-
-#[test]
-fn an_update_reworks_only_what_changed() {
-    let m = starter("clouds");
-    let mut g = Graph::new(m.clone());
-    let o = g.out();
-    g.pic(o, 0, 32);
-    assert_eq!(g.worked, 3);
-    let mut moved = m.clone();
-    moved.nodes[0].at = [50.0, 50.0];
-    g.update(&moved);
-    g.pic(o, 0, 32);
-    assert_eq!(g.worked, 3, "a node moved is no change to the pictures");
-    let mut low = moved.clone();
-    low.set_num(low.find("levels").unwrap(), "low", 0.2);
-    g.update(&low);
-    g.pic(o, 0, 32);
-    assert_eq!(g.worked, 5, "levels and out again");
-    let mut more = low.clone();
-    more.add("invert", [0.0, 0.0]);
-    g.update(&more);
-    g.pic(o, 0, 32);
-    assert_eq!(g.worked, 8, "a new node: worked out anew");
 }
 
 #[test]

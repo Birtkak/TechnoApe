@@ -85,12 +85,7 @@ fn landing_in_water_costs_nothing() {
     let (mut s, links) = server_with(1);
     let b = &s.world.bodies[0];
     let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..2000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let d = spread(2000)
         .find(|&d| b.height(d) < sea - 3.0)
         .expect("the planet has sea");
     let at = b.centre + d * (sea + 15.0);
@@ -400,8 +395,8 @@ fn lava_burns_a_player_whose_feet_are_in_it() {
         s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(i + di, j, z0 + z) }, AIR);
     }
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, engine::liquid::Col::new(0, f, i, j), z0, 2 * U, lava));
     }
     let feet = |di: i32| b.centre + b.dir(f as usize, (i + di) as f64 + 0.5, j as f64 + 0.5) * (b.layer_r(z0 as f64) + 0.3);
@@ -459,8 +454,8 @@ fn lava_beside_a_player_warms_the_air_it_feels() {
         }
     }
     for &(x, y) in &pit {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, engine::liquid::Col::new(0, f, x, y), top(x, y) - 2, U, lava));
     }
     l.send(ToServer::hello("ape".into()));

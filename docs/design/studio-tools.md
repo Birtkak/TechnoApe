@@ -24,8 +24,7 @@ choices: it offers, the developer picks and adjusts. Five ideas run through ever
 ## The interface (wave 1)
 One look for every page, so a tool learned once works everywhere.
 
-- **Frame:** a bar of pages on top (Textures, Palette, Models, Sounds, Effects, Structures, Flora, Fauna; a
-  page not built yet is not shown). Left: the files. Middle: the work. Right: the inspector (tools on top,
+- **Frame:** a bar of pages on top (Textures, Palette, Models, Sounds, Effects, Plants, Fauna). Left: the files. Middle: the work. Right: the inspector (tools on top,
   then what the chosen tool or thing can be set to, then the preview). Bottom: one status line.
 - **The files column:** a search box, then filter chips (All, Made, Drafts, Unsaved, Problems), then rows
   with a small picture, the name, a dot when unsaved and "draft" when it is Claude's. Its foot says how many
@@ -65,8 +64,8 @@ One look for every page, so a tool learned once works everywhere.
   alone), so Models may have a wide inspector while Sounds has none. The View menu also puts the inspector
   on the left (everywhere) and makes the layout as new. A click on a section's title folds it shut; a drag
   of the title up or down moves the section among the others.
-  Where a page's work is two parts one over the other (Models: view and timeline; Structures: view and
-  slice; Sounds: wave and chain) the bar between them drags, and a double click puts it back.
+  Where a page's work is two parts one over the other (Models: view and timeline;
+  Sounds: wave and chain) the bar between them drags, and a double click puts it back.
 - **The font is the game's own** (`data/font.txt`), each character as wide as it is drawn (digits a fixed
   width); a change to the file shows at the Studio's next build. Buttons have a fine edge and keep their
   size under the pointer; a slider is a thin rail lit up to a slim handle.
@@ -90,7 +89,7 @@ One look for every page, so a tool learned once works everywhere.
   `/spawn <creature>[:speed]` shows a creature walking in place three blocks ahead (a preview for the one
   player: creatures do not live in the world yet).
 - **The game view's scenes:** Grass, Cave, None (the thing alone on a plain grey) and Checker (the same on
-  a checkerboard). None and Checker are not offered where the thing is blocks (Structures, Textures).
+  a checkerboard). None and Checker are not offered where the thing is blocks (Textures).
 - **File rows** of one family ("dirt: dig, place, step") stand under the family's name; a row's kind
   ("grown", "quadruped") is a weak tag after its name. Panel widths and the interface scale
   (80 to 200 %) are kept in `studio.txt` beside `settings.txt`.
@@ -248,17 +247,10 @@ and plays the clip, the effects and the sound together, so a machine is judged w
 (`event = [{ t = 0.4, sound = "furnace.clank" }, { t = 0.4, effect = "sparks", point = "door" }]`) play a
 sound or an effect at a moment of the motion.
 
-## Structures and flora (wave 3)
-- **A structure** is a box of whole world blocks, `data/structures/<name>.toml` (a legend of block names to
-  letters, then layers as in a model, `.` leaves the world as it is, `_` clears to air). The page builds it
-  with the game's renderer: place and dig as in the game, plus box, fill, mirror, copy.
-- **Flora** is grown, then edited. A plant row has a kind (tree, bush, grass tuft, flower, vine, mushroom),
-  its numbers (trunk height and thickness, lean, branches and their angle, crown shape and size, leaf
-  density, root flare) and the blocks or models it is made of. The page shows a wall of seeds for the
-  numbers; a click picks one; "freeze" turns it into an ordinary structure or model for hand work. Small
-  plants (tufts, flowers) are models; trees are structures of blocks.
-- World generation places neither yet; a row may say where it belongs (biome, how many per hectare) so the
-  generator can take it when it grows plants.
+## Structures
+A structure is a box of whole world blocks, `data/structures/<name>.toml` (a legend of block names to letters, then
+layers as in a model, `.` leaves the world as it is, `_` clears to air), or a `[grow]` recipe for a tree. It is
+edited as text and stood in the world with `/structure <name>`; the Studio's page for it was removed on 2026-12-21.
 
 ## Fauna (wave 4)
 A creature is a model with parts and clips plus a row of `data/creatures.toml`: its model, its size, which
@@ -280,7 +272,7 @@ Pages feed it their own kind (ramps, textures' variants, chains, effects, seeds,
   is Use. Hovering a picture lightens its edge and shows a round "more like this" button at its top right
   (a new set around that one) and, where items can be heard, a play button at its bottom left.
 - **One bar above the grid**, left to right: Use (the blue pill) and Cancel on a page whose pick waits for
-  Use (Textures' variant sets, Maps); "More like this" for the picked one (grey until one is picked);
+  Use (Textures' variant sets); "More like this" for the picked one (grey until one is picked);
   "New batch"; "Back" (the set before the last "more like this"); "How different", a slider from subtle to
   wild.
 - **Keys** while a wall's bar is in sight and no overlay or ask is over it: Enter uses, Escape cancels (on a

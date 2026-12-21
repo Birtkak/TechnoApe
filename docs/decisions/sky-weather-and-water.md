@@ -22,13 +22,9 @@ snow, wind, storms); the light snapped to texels; the globe map. What holds toda
 - The light is snapped to the block texture's texels, so shadows read as pixel art, not grain [0108].
 - Creative sees the whole globe map, survival only what it has seen; survival has waypoints on the globe too [0077].
 - **Liquids and gases are one system, and nothing is faked** [0177, 2026-11-23]: an untouched fluid may follow a
-  formula as long as it is the state the simulation settles to; every fluid answers to its body's gravity and to
-  the tides of its moons and sun; the first liquids are water, lava, liquid metals, oil and toxic sludge, and they
-  mix and react in the open world, not only in machines; gases follow the same logic, with atmospheric tides where
-  they change play or the simulation. Tide sizes are derived from the bodies' masses and distances, with no fixed
-  amplitude and no scale: the simulation is to be as close to real astrophysics as possible. The design and its steps: `docs/design/liquids.md` (a proposal; each step is
-  spiked and measured before it is built). Replaces, when step 2 is built: 0067's tide as a level only (`retide`,
-  the shader's offset on a sea meshed once). Open: equilibrium tides have no lag; the layer cap; gases near the ground.
+  formula as long as it is the state the simulation settles to; every fluid answers to its body's gravity; the first liquids are water, lava, liquid metals, oil and toxic sludge, and they
+  mix and react in the open world, not only in machines; gases follow the same logic. No tides (2026-12-21, bodies-and-orbits.md). The simulation is to be as close to real astrophysics as possible. The design and its steps: `docs/design/liquids.md` (a proposal; each step is
+  spiked and measured before it is built). Open: the layer cap; gases near the ground.
 - **Only real liquids: every fake goes** [0236, 2026-11-26]: "Remove all fake liquid logic, only real things from
   now" (the developer, after F9 reports of water glitching and a lake that should have been a waterfall). Water is
   never made or destroyed to keep a ledger, and generation's water is what the simulation settles to or it is
@@ -139,14 +135,8 @@ cost, each its own branch; the next waits for the last to be played:
    their_level` (six lakes of the 1536 planet; without the sills lake 29 loses 4,180 units in 10 s; a river's jet draws
    the surface down by its mouth, so columns within 8 of one are not held to the top), `a_block_placed_in_the_sea_books_
    nothing_and_leaves_no_puddle` (0071 booked 3,583 units). Cost: `docs/perf-debt.md`.
-2. **The tide is a force** (liquids.md step 2): the tidal potential's gradient a head offset on every link; `Tide`'s
-   fixed amplitudes, `tide_epoch`, `tide_top`, `retide`, `sea_high` and the client's `tidal` go. Terra's derived
-   tide is about half a millimetre (0181), so the test is a body with a large one. *Built* (2026-11-26, as
-   bodies-and-orbits.md "Tides" says): each node takes the formula once a second (`Node::eta`), the links, `settle`
-   and a once-a-second re-lay of sleeping bodies (`relay`) go by head less tide; `tide_epoch` became `moment`, the
-   second the ground's caches hold for. The four tests of `prototypes/tide-force` pass on a box with a metre's tide
-   (a harbour 3.7 mm off the sea, a basin 5.6 mm off the potential's tilt, a block's neighbours 3.4 mm, water at the
-   formula still), each seen failing first.
+2. ~~**The tide is a force.**~~ Built 2026-11-26, removed 2026-12-21 with the tides (bodies-and-orbits.md, "No tides").
+   `moment`, the second the ground's caches hold for, stays.
 3. **The water cycle, on two scales of one physics** (the developer, 2026-11-26: rivers must fill again and feed the
    falls, or the world goes static once loaded). Every unit is counted on both scales and crosses between them whole:
    - *The air:* each weather cell holds vapour. Open water evaporates into it by its temperature, the air's and the
@@ -249,11 +239,11 @@ booking of displaced water, 0190's formula exchange at the table's edge, 0196 an
 stage is built.
 The developer's answers (2026-11-26): untouched sea and lakes stay generated at rest (0177's exception, a test per
 formula), stored only where something touches them; stage 1 starts now, with a world generation bump (old worlds
-keep their lakes). **Terra's tide stays real and small** (2026-11-26, "Keep tides real-small", replacing an earlier
-answer to tune Luna's row until it showed 1 to 2 m): the tide grows as the raiser's density times its apparent size
+keep their lakes). **No tides** (2026-12-21; on 2026-11-26 they were kept real
+and small): the tide grows as the raiser's density times its apparent size
 cubed, so a metre needs Luna about 10 degrees wide, circling faster than Terra turns, and under the perfect eclipses
-of 0041 a sun as wide and a year of about 4 days. Luna and the sun stay as they are; Terra's springs are 0.55 mm.
-Stage 2 is proven on a test body with a large tide.
+of 0041 a sun as wide and a year of about 4 days. At the real sizes Terra's
+springs were 0.55 mm.
 
 ### Heat runs on two constants: a pace of 6 and blocks that store a fiftieth [0200, 2026-11-24]
 The developer: "pace 6, bulk 300". **No one speed can serve:** a process held back by a block's stored heat (a
@@ -796,10 +786,8 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
 - **The sea** is generated from the seed: every column whose ground is under the sea level holds water up to it.
   The sea level is 4 m under the planet's radius [0020] (also grid-and-planets: snapped to 1/8 block under a layer
   top, ADR 0021). The moon has no sea [0020].
-- **Tide** (also bodies-and-orbits, ADR 0067 is another topic's number): untouched, the level in a column is the mean
-  sea plus the tide there, derived from the masses (0177's exception); the shader and the physics
-  (`World::water_surface`) ask the same function, so generation, swimming and the underwater test agree; stored water
-  flows by the same potential [0020, amended 0067, 0236].
+- **No tide:** untouched, the sea stands at its one level; the shader and the physics (`World::water_surface`) ask the
+  same number, so generation, swimming and the underwater test agree [0020, 0540].
 - A column is stored only once water near it moves. The edge of the stored region is open sea: a stored column next
   to unstored sea, within 1.5 cm of the sea's level, is held at that level and the difference goes to the counted
   reservoir `sea_extra`. A calm body touching the open sea is laid at the sea's level; columns that are as
@@ -842,8 +830,7 @@ is taken back (the margin against swapping).
   floor), and sides over lower water or floors (fronts, falls). Heights move from the last state to the new one over
   one tick on the GPU [0020].
 - Droplets fly off sides that drop over half a block and splash where they land [0020].
-- The sea's quads are meshed at the mean's cell; the shader's `vs_sea` lays each vertex at the mean plus the tide.
-  Nothing remeshes for the tide [0020, amended 0067, 0236].
+- The sea's quads are meshed at its level's cell; the shader's `vs_sea` lays each vertex at the level [0020].
 
 ### The wind sea: a coarse wave field grown by the air's wind [0255, 2026-11-27]
 Waves are a field of their own over the planet's sea (`engine::waves`), not the stored liquid: `liquid.rs` with
@@ -1281,14 +1268,11 @@ Alternatives rejected: one bool per body (Mars's thin air is neither); a table p
 Open: the Lewis analogy of `phases::flux` (its cp and 0.622) still breathes Earth's air on every body; the felt
 temperature reads Mars as airless (`air = false`).
 
-### A column's pressure: gravity and the tide in the air grid [0245, 2026-11-27]
-`bake::air::Air::pressure(c, gases, g, tide)` is the air's pressure at a column's mean ground, Pa: the body's own
-air (ADR 0244) thinned by its scale height H = R T / (M g) over the ground at the column's surface temperature, and
-the equilibrium tide on top, dp = p rise / H, where `rise` is the tidal potential's equipotential (`sky::Tide::at`,
-the whole sphere's, the same sum as the sea's). Terra's derived tide (half a millimetre) is about 0.01 Pa: the
-air's isobars follow the equipotentials, so the gravitational air tide is the sea's rise over H, not a few percent
-(the real atmosphere's daily pressure wave is the sun's heating, not gravity). Nothing reads it yet, as liquids.md
-proposed: no state, no step cost; a machine, balloon or boiling point that asks pays about 11 ns a column.
+### A column's pressure in the air grid [0245, 2026-11-27]
+`bake::air::Air::pressure(c, gases, g)` is the air's pressure at a column's mean ground, Pa: the body's own
+air (ADR 0244) thinned by its scale height H = R T / (M g) over the ground at the column's surface temperature.
+Nothing reads it yet, as liquids.md proposed: no state, no step cost. Its tide term (0.01 Pa) went with the tides
+(2026-12-21).
 Open: heavy gases near the ground (step 6's second half) are the near-gas store of ADR 0191, not built.
 
 ### The season trails the sun by what holds the heat [0248, 2026-11-27]
@@ -1479,7 +1463,7 @@ dirt are carried.
 ### The live air knows the ice, follows the seasons under a warp, and takes a dev heat [ADR 0310, 2026-11-30]
 - **Ice in the live grid** (bugs/2026-11-29_15-16-03: 17.7 C over the ice cap at 80 N in late spring): each column's
   share of the map's ice biome (ADR 0107's sheets and sea ice) is `Air::ice`, set when the live grid is made
-  (`Weather::cycle`/`feeding`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
+  (`Weather::cycle`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
   ground at its melting point, the sun's surplus going into melt (a sheet metres thick outlasts any summer). On a
   1 km test planet an iced pole's summer air is 5.6 C where the same land bare reaches 25 C. The bake's year still
   runs without it (the ice biome comes from the bake's climate; ADR 0107's colder count stands), so maps do not change.
@@ -1742,7 +1726,6 @@ searched; strikes fall only round players; a struck network
 - 0186's "a node holds one kind": its wall between two fluids, its refused pour into another fluid, and the denser
   keeping a gap an edit joins; replaced by the draft "Fluids lie in layers by density; lava and water react".
 - 0020's blue veil over the screen under water: replaced by 0071's composite dimming and fog.
-- 0020's "the sea is one level": the level is the mean plus the tide, 0067.
 - 0020's water mesh drawn without tide re-meshing: amended by 0067 (every 4 s of world time for wet tiles); that
   re-mesh went with 0236 stage 2 (the tide a force, a millimetre on Terra).
 - 0071's first foam by four rays across the surface: dropped before the build for depth at the view ray's hit.

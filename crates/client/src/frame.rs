@@ -1,6 +1,34 @@
 //! One frame: input, the server's messages, streaming, the passes in order and their timing (ADR 0025 L: moved out of main.rs).
 use super::*;
 
+mod edits;
+mod eye;
+mod figures;
+mod hear;
+mod lists;
+mod messages;
+mod passes;
+use hear::Heard;
+use lists::Lists;
+use passes::{Scene, Stamps};
+
+/// This frame's time: when it began, how long the last one took, the run's own clock in seconds, whether it is measured.
+#[derive(Clone, Copy)]
+struct Tick {
+    now: Instant,
+    dt: f64,
+    t: f64,
+    measuring: bool,
+}
+
+/// How a run's own path goes (`pose`): the run's length factor, its warmup in seconds, its speed and its height.
+struct Path {
+    q: f64,
+    warm: f64,
+    speed: f64,
+    alt: f64,
+}
+
 pub(crate) fn frustum_planes(m: Mat4) -> [Vec4; 6] {
     let r = [m.row(0), m.row(1), m.row(2), m.row(3)];
     // reversed-z infinite: near plane is z <= w, no far plane (use a dummy always-true plane)
@@ -19,6 +47,9 @@ const PLANTS_FAR: [f32; 3] = [48.0, 80.0, 112.0];
 // shader.wgsl `trace` skips a near plant's reach hash on the bound a shrub keeps only to 120 m (ADR 0104)
 const _: () = assert!(PLANTS_FAR[2] <= 120.0);
 
+/// The crowns' fluff reaches this far, m: its cards draw in to their faces over the last third (`fluff_m=`; 0: all the way).
+const FLUFF_M: f32 = 64.0;
+
 /// Land nearer than this (m): depth first, so light runs once a pixel; farther, double draws cost more.
 const PREPASS_M: f32 = 100.0;
 /// Steeper than this sine looking down: all land is depth-first (crowns and ground are then equally far).
@@ -30,6 +61,14 @@ fn quad_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, n: u32, c
     for at in (0..n).step_by(QUAD_INDEX as usize) {
         let k = (n - at).min(QUAD_INDEX);
         out.push((key, DrawIndexed { index_count: k * 6, instance_count: 1, first_index: 0, base_vertex: ((first + at) * 4) as i32, first_instance: ci }));
+    }
+}
+
+/// How far the crowns' fluff reaches (`FLUFF_M`, farther through a telescope), m; infinite for `fluff_m=0`.
+fn fluff_reach(args: &Args, zoom: f64) -> f32 {
+    match args.get("fluff_m", FLUFF_M) {
+        m if m > 0.0 => (m * zoom as f32).min(2047.0),
+        _ => f32::INFINITY,
     }
 }
 
@@ -187,6 +226,7 @@ impl App {
                 v.clear();
             }
         }
+        let tick = Tick { now, dt, t, measuring };
         let len = if self.run == "play" || self.run == "view" { a.get("seconds", f64::INFINITY) } else { run_len(&self.run, warm, q) };
         if t >= len && self.loaded_at.is_some() {
             self.finish();
@@ -213,214 +253,7 @@ impl App {
             self.world.time += dt.min(0.1) * warp;
             self.world.time += (target - self.world.time) * (1.0 - (-dt / 0.3).exp());
         }
-        let p = if self.run == "play" {
-            // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
-            // the same fixed steps as on the server, whose position wins when the two drift apart
-            let (mx, my) = std::mem::take(&mut self.mouse);
-            // C held: 3x zoom over ~0.1 s, to the telescope's set zoom; mouse slows to match. A menu takes the release
-            // (bugs' review); a star telescope in use holds the look with no button (`telescope`).
-            if self.mount_gone() {
-                self.mount = None;
-            }
-            self.looking = (self.looking && self.telescope_in_hand() || self.mount.is_some()) && self.menu.is_none();
-            let want = if self.looking { self.glass } else if self.zoomed { ZOOM } else { 1.0 };
-            self.zoom += (want - self.zoom) * (1.0 - (-dt / 0.04).exp());
-            // zoomed, the mouse turns as much slower, times the settings' own factor for it (C's at the most)
-            let zs = 1.0 + (self.settings.get(S::ZoomSens) - 1.0) * ((self.zoom - 1.0) / (ZOOM - 1.0)).min(1.0);
-            // (and the telescope's zoom: the view pans around the point at its speed)
-            let sens = 0.0025 * self.settings.get(S::Sensitivity) * zs / (self.zoom * self.scope.map_or(1.0, |s| s.zoom));
-            let my = if self.settings.on(S::InvertY) { -my } else { my };
-            // the look is the player's own and turns in the steps, so no frame change makes it mean another way
-            self.turn -= mx * sens;
-            // flight is creative's, and a spectator's always (ADR 0202); the server holds to that too
-            self.flying = self.spectator || self.flying && self.creative;
-            if !self.spectator && phys::free(&self.world, &self.me, self.flying) {
-                // out here the mouse pitches the body itself, the head's tilt folded into it, and Q/E roll it
-                self.tilt += std::mem::take(&mut self.pitch) - my * sens;
-                let q = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
-                self.roll += (q(Act::RollRight) - q(Act::RollLeft)) * ROLL * dt;
-            } else {
-                // (lain on a bed, the look goes no further down than a little under the level)
-                self.pitch = (self.pitch - my * sens).clamp(if self.lies().is_some() { -0.35 } else { -1.55 }, 1.55);
-            }
-            let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
-            let auto = a.get("autowalk", 0) == 1;
-            let mut inp = Input {
-                mv: [if auto || self.act_walk { 1.0 } else { k(Act::Forward) - k(Act::Back) }, k(Act::Right) - k(Act::Left)],
-                // (auto jump, the settings: a ledge one block high in the way of the walk is jumped)
-                jump: auto || self.act_jump || self.settings.held(&self.keys, Act::Jump) || (self.settings.on(S::AutoJump) && !self.flying && phys::ledge_ahead(&self.world, &self.me)),
-                pitch: self.pitch as f32,
-                fly: if self.flying { self.fly_speed as f32 } else { 0.0 },
-                // (walking, a crouch on land, ADR 0307; in the water it swims down, ADR 0118)
-                // (`crouch=1` holds it the whole run, to film the crouch off-screen)
-                down: self.settings.held(&self.keys, Act::Down) || a.get("crouch", 0) == 1,
-                t: self.world.time,
-                // held; each step's prediction refuses it below the floor as the server will (ADR 0118)
-                // (a press in flight is let go, not kept for the landing)
-                sprint: crate::play::sprinting(self.settings.at(S::SprintMode) == 1, self.settings.held(&self.keys, Act::Sprint), &mut self.sprint_latch, !self.flying && (auto || k(Act::Forward) > k(Act::Back))) && !self.flying,
-                ..Default::default()
-            };
-            // (looking through a star telescope the feet stay put)
-            if self.mount.is_some() {
-                (inp.mv, inp.jump) = ([0.0; 2], false);
-            }
-            // a crouch lowers the eye, eased over about a tenth of a second
-            let low = if inp.down && !self.flying && self.me.on_ground { phys::CROUCH_EYE } else { 0.0 };
-            self.crouch_eye += (low - self.crouch_eye) * (dt * 12.0).min(1.0);
-            // a sprint widens the view while the last step sprinted (not a refused or blocked one)
-            self.sprint_fov = crate::play::sprint_fov(self.sprint_fov, self.sprinted && !self.flying, dt);
-            // nothing moves before the server says where this player starts
-            self.debt = if self.spawned { self.debt + dt.min(0.1) } else { 0.0 };
-            while self.debt >= phys::DT {
-                self.prev = self.me.pos;
-                inp.turn = std::mem::take(&mut self.turn) as f32;
-                (inp.tilt, inp.roll) = (std::mem::take(&mut self.tilt) as f32, std::mem::take(&mut self.roll) as f32);
-                if self.dead.is_some() {
-                    // the server steps a dead player so (ADR 0040): the prediction keeps with it
-                    inp = engine::vitals::still(inp);
-                }
-                // the jetpack's steam counted as the server counts it (`tick::jet`)
-                inp.jet = engine::items::jets(&self.inv);
-                inp.hook = self.hook_held(&inp);
-                let jets = !self.spectator && self.seat.is_none() && phys::jetting(&self.world, &self.me, &inp).is_some();
-                let burns = (jets || phys::reeled(&self.world, &self.me, &inp)) && !self.creative;
-                if burns {
-                    engine::items::jetted_since(&mut self.inv, 1);
-                }
-                let f0 = self.world.frame_at(self.me.pos);
-                let in_air = !self.me.on_ground;
-                let drains = !self.creative && !self.spectator && self.dead.is_none();
-                let rode = self.rides().is_some();
-                self.sprinted = crate::play::predict(&mut self.world, &mut self.me, &mut self.hunger, (self.creative, self.spectator), drains, &inp, &mut self.seat);
-                if rode && self.seat.is_none() {
-                    self.got_out = Some(self.next_step);
-                }
-                // Metres fallen since the ground was left (a flight or swim is no fall); nothing is added in the step
-                // that changes the frame the place is told in (`prev` is still in the old one).
-                let sunk = if self.world.frame_at(self.me.pos) == f0 { -(self.me.pos - self.prev).dot(phys::up(&self.world, self.me.pos)) } else { 0.0 };
-                // (a step of more than 3 m is a teleport; the water is asked only in the air)
-                self.fell = if self.me.on_ground {
-                    self.fell
-                } else if self.flying || jets || inp.hook.is_some() || sunk > 3.0 || self.world.water_surface(self.me.pos).is_some() {
-                    0.0
-                } else {
-                    self.fell + sunk.max(0.0)
-                };
-                // feet into water fast enough splash; the water is asked only then
-                if self.loaded_at.is_some() && !self.flying && sunk <= 3.0 {
-                    if let Some((gain, pitch)) = audio::splash(sunk / phys::DT) {
-                        let wet = |at: DVec3| self.world.water_surface(at + phys::up(&self.world, at) * 0.05).is_some();
-                        if wet(self.me.pos) && !wet(self.prev) {
-                            self.audio.play("splash", Some(self.me.pos), gain, pitch, true);
-                        }
-                    }
-                }
-                if self.loaded_at.is_some() && self.me.on_ground && !self.flying {
-                    // a footstep every STEP_M walked and one on landing, in the sound of the block underfoot;
-                    // a fall of two blocks or more thumps as well, louder and lower the further it was
-                    let land = in_air && self.fell > 0.3;
-                    let thump = if in_air { audio::thump(self.fell) } else { None };
-                    self.fell = 0.0;
-                    self.walked += (self.me.pos - self.prev).length();
-                    self.strode += (self.me.pos - self.prev).length();
-                    if land || self.walked >= STEP_M {
-                        self.walked = 0.0;
-                        let feet = self.me.pos;
-                        let under = self.world.block(self.world.block_at(feet - phys::up(&self.world, feet) * 0.25));
-                        if let Some(d) = BLOCKS.get(under).filter(|d| d.solid) {
-                            let wet = |h: f64| self.world.water_surface(feet + phys::up(&self.world, feet) * h).is_some();
-                            // on snow it crunches, and louder the faster (ADR 0268)
-                            let c = self.world.block_at(feet + phys::up(&self.world, feet) * 0.1);
-                            let snowy = self.world.snow.sunk(World::col(c), c.pos.z) > 0.0;
-                            let step = if audio::wading(wet) { "water" } else if snowy { "snow" } else { d.sound.as_str() };
-                            let speed = (self.me.pos - self.prev).length() / phys::DT;
-                            let gain = if land { 1.3 } else { crate::ambience::step_gain(speed) };
-                            self.audio.play(&format!("step.{step}"), Some(feet), gain, 1.0, true);
-                            // a lantern in a hand rattles every other step (ADR 0447)
-                            let lantern = [self.slot, engine::items::OFFHAND].into_iter().any(|k| self.slot_block(k).and_then(|m| BLOCKS.get(m)).is_some_and(|d| d.name.contains("lantern")));
-                            if !land && self.ambience.rattle(lantern) {
-                                self.audio.play("lantern.rattle", Some(feet + phys::up(&self.world, feet)), 0.8, 1.0, true);
-                            }
-                            self.ground_step(feet, under, &d.sound, step == "water", land);
-                            if let Some((gain, pitch)) = thump {
-                                self.audio.play("land", Some(feet), gain, pitch, true);
-                                // bits of the ground thrown up round the feet, more from higher (bug report
-                                // 2026-11-11_12-57-17: "a bit louder thump and particles")
-                                let c = self.world.block_at(feet + phys::up(&self.world, feet) * 0.1);
-                                for _ in 0..(1.0 + gain * 3.0) as u32 {
-                                    self.fx.play(crate::fx::id("chip"), &crate::fx::At::cell(&self.world, c, under));
-                                }
-                            }
-                        }
-                    }
-                }
-                let f1 = self.world.frame_at(self.me.pos);
-                if f0 != f1 {
-                    // a step into another frame: the drawn path and what is left of a correction go along, or the
-                    // camera is drawn between two places in two frames for a frame
-                    let (r, off) = self.world.place(f0, f1);
-                    self.prev = r * (self.prev - self.world.nominal(f0)) + off;
-                    self.smooth = r * self.smooth;
-                    self.path.clear();
-                }
-                self.steps.push_back((self.next_step, inp));
-                if burns {
-                    self.jetted.push(self.next_step);
-                }
-                self.next_step += 1;
-                if self.loaded_at.is_some() && keep {
-                    // the third difference of the fixed-step path: jerk in m/s^3
-                    self.path.push(self.me.pos);
-                    if self.path.len() > 4 {
-                        self.path.remove(0);
-                    }
-                    if let [a, b, c, d] = self.path[..] {
-                        self.jerks.push((t, (d - c * 3.0 + b * 3.0 - a).length() / phys::DT.powi(3)));
-                    }
-                }
-                self.debt -= phys::DT;
-            }
-            self.input = inp;
-            // The look turns each frame; position drawn between the last two physics steps, plus leftover correction.
-            self.smooth *= (-dt / CORRECT_S).exp();
-            self.ride();
-            let pos = self.prev.lerp(self.me.pos, self.debt / phys::DT) + self.smooth;
-            // Body as last stepped, with the next step's turn, tilt, roll shown now; head pitch over its horizon.
-            let up = self.me.body_up(phys::up(&self.world, pos));
-            // a star telescope's clock drive (`telescope::drive`): the look turns with the sky
-            let on = self.world.frame_at(pos);
-            if let Some(m) = self.mount.as_mut().filter(|_| on != engine::world::INERTIAL) {
-                let now = self.world.pose(on, self.world.time).rot;
-                let h = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
-                let look = DQuat::from_axis_angle(h.cross(up).normalize(), self.pitch) * h;
-                let (yaw, pitch) = crate::telescope::drive(m.sky.replace(now).unwrap_or(now), now, look, up);
-                self.turn += yaw;
-                self.pitch = pitch.clamp(-1.55, 1.55);
-            }
-            let fwd = DQuat::from_axis_angle(up, self.turn) * phys::tangent(self.me.fwd, up, self.me.fwd);
-            let tilt = DQuat::from_axis_angle(fwd.cross(up).normalize(), self.tilt);
-            let (up, fwd) = (tilt * up, tilt * fwd);
-            let up = DQuat::from_axis_angle(fwd, self.roll) * up;
-            let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
-            self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up })
-        } else if let Some(v) = &self.view {
-            v.pose(&self.world)
-        } else {
-            pose(&self.run, t, &self.world, speed, alt, warm, q, a)
-        };
-        if self.run == "play" && self.loaded_at.is_some() {
-            self.build(&p, t);
-        } else if self.run == "play" {
-            self.loading_screen();
-        } else if !self.models.stand_spans.is_empty() && self.ghost_n == 0 {
-            // (strung=1 off-screen, [draft]: the line the stand looks at outlined, as play outlines the one aimed at)
-            if let Some(((a, b), _)) = self.world.lines.ray(p.pos, p.fwd, crate::app::AIM_REACH) {
-                let verts = hud::line_ghost(&self.world, a, b, crate::settings::outline_colour(&self.settings));
-                let gpu = self.gpu.as_ref().unwrap();
-                gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
-                self.ghost_n = verts.len() as u32;
-            }
-        }
+        let p = self.eye(tick, keep, Path { q, warm, speed, alt });
         // The eye: aims, senses, casts the shadow, holds the lamp; `p` here is the camera (ADR 0208).
         let eye = p;
         if self.run == "play" {
@@ -440,814 +273,13 @@ impl App {
             }
         }
         lap!("pose");
-
-        // Server deltas: edits land in the world and remesh here. Its word on this player: answers in a row replay
-        // once, from the last; other messages first take the waiting one, keeping order against seats and edits.
-        let mut you: Option<(u32, phys::Player, f64)> = None;
-        // the liquids' tiles the messages changed, meshed once after them (`water.update`): meshed a message at a
-        // time, a flowing lava pool's 20 a second outran the frame and held it in this loop for minutes (ADR 0351)
-        let mut wet_tiles: Vec<engine::liquid::Col> = Vec::new();
-        loop {
-            let got = self.link.try_recv();
-            // a cell or block id the world lacks would index past its tables and abort the game
-            if let Recv::Msg(m) = &got {
-                if !engine::net::fits(&self.world, m) {
-                    eprintln!("[technoape] dropped a server message naming a cell or block this world lacks");
-                    continue;
-                }
-            }
-            if !matches!(got, Recv::Msg(ToClient::You { .. })) {
-                if let Some((step, me, hunger)) = you.take() {
-                    self.reconcile(step, me, hunger, t);
-                }
-            }
-            match got {
-                Recv::Msg(ToClient::Edits(v)) => {
-                    // Cell deltas per the tick's events (ADR 0149, `fx::server_edits`): a dig or place plays its effect
-                    // and up to three sounds a message; a loose block's move (ADR 0079) breaks nothing, its block
-                    // glides in (ADR 0101; ADR 0106), one hiss per slump.
-                    let a = fx::server_edits(&mut self.fx, &mut self.pred, &mut self.world, &mut self.pending, &v, self.loaded_at.is_some());
-                    if self.fx.on && engine::fall::SLOPES_AND_SLIDES {
-                        for &(from, to, m) in &a.glides {
-                            self.glide(from, to, m);
-                        }
-                    }
-                    // (after the glides: a gliding cell is meshed as air meanwhile)
-                    for &b in &a.shown {
-                        self.streamer.touch_block(&self.world, b);
-                    }
-                    // the map works out every edited column again, wherever it is (the server sends every edit)
-                    for &(b, _) in &v {
-                        self.globe.touch(b);
-                    }
-                    for &(b, was, m) in &a.heard {
-                        self.heard(b, was, m, false);
-                    }
-                    self.edits_applied += v.len() as u64;
-                    if measuring {
-                        self.samples.edits += v.len() as u64;
-                    }
-                    // a slump is one rolling hiss: a take at most every SLUMP_S while blocks keep moving, louder
-                    // the more move at once, never one a block
-                    let now = self.start.elapsed().as_secs_f64();
-                    if let Some(b) = a.slid_at.filter(|_| now >= self.slump_quiet && self.loaded_at.is_some()) {
-                        self.audio.play("slump", Some(self.world.block_centre(b)), (0.4 + 0.1 * a.slid as f32).min(1.0), 1.0, false);
-                        self.slump_quiet = now + crate::app::SLUMP_S;
-                    }
-                }
-                Recv::Msg(ToClient::Done { seq, ok }) => {
-                    self.items_pending.retain(|s| *s != seq);
-                    // a take refused may be tried again (ADR 0144); one taken lies there no more
-                    if !ok && self.taking.is_some_and(|k| k.1 == seq) {
-                        self.taking = None;
-                    }
-                    for b in self.pred.done(&mut self.world, seq) {
-                        self.streamer.touch_block(&self.world, b);
-                        self.globe.touch(b);
-                    }
-                }
-                Recv::Msg(ToClient::Players(ps)) => {
-                    // each one's figure sets off from where it is to where this roster puts it (ADR 0209)
-                    let now = Instant::now();
-                    self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::roster(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
-                    (self.players, self.globe.others) = (ps.len(), ps);
-                }
-                // those near, ten times a second, with what they do (ADR 0212)
-                Recv::Msg(ToClient::Near(v)) => {
-                    let now = Instant::now();
-                    for m in &v {
-                        let s = crate::looks::Seen::near(self.seen.get(&m.id).copied(), m, now);
-                        // another hurt (ADR 0229): its cry where it stands (this player's own is `vitals_in`'s)
-                        if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
-                            self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
-                        }
-                        self.seen.insert(m.id, s);
-                    }
-                }
-                Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
-                Recv::Msg(ToClient::Kinds(k)) => {
-                    // shortcut: the creatures file is read here, once on join (small); the server's index wins
-                    let rows = engine::creatures::rows(&std::fs::read_to_string("data/creatures.toml").unwrap_or_default()).unwrap_or_default();
-                    self.kind_info = k.iter().map(|n| (n.clone(), rows.iter().find(|c| &c.name == n).map_or(0, |c| c.health))).collect();
-                    self.kinds = k.iter().map(|n| rows.iter().find(|c| &c.name == n).map(|c| (c.model.clone(), c.voice.clone(), c.scale))).collect();
-                }
-                Recv::Msg(ToClient::Animals { seen, gone }) => {
-                    for id in gone {
-                        self.animals.remove(&id);
-                        self.animal_hits.remove(&id);
-                    }
-                    let now = Instant::now();
-                    for a in seen {
-                        let was = self.animals.get(&a.id).map(|(o, _, _)| *o);
-                        // a new call plays its voice where it stands
-                        if was.is_some_and(|o| o.call != a.call) {
-                            if let Some(Some((_, voice, _))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
-                                // a hunter's call as it charges is its growl (ADR 0447)
-                                let growl = self.kind_info.get(a.kind as usize).map_or(String::new(), |k| format!("{}.growl", k.0));
-                                let row = crate::ambience::call_row(voice, &growl, a.act, |r| self.audio.has(r));
-                                if !row.is_empty() {
-                                    self.audio.play(row, Some(DVec3::from_array(a.pos)), 1.0, 1.0, false);
-                                }
-                            }
-                        }
-                        // hurt more (ADR 0229): it flinches and cries out where it stands, a small one higher
-                        if was.is_some_and(|o| a.hurt > o.hurt) {
-                            self.animal_hits.insert(a.id, now);
-                            if let Some(Some((_, _, scale))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
-                                self.audio.play("hurt", Some(DVec3::from_array(a.pos)), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
-                            }
-                        }
-                        let from = self.animal_at(a.id, now).unwrap_or(DVec3::from_array(a.pos));
-                        self.animals.insert(a.id, (a, from, now));
-                    }
-                }
-                // another player's dig (ADR 0034): its cracks run on from this
-                Recv::Msg(ToClient::Digging { id, at }) => {
-                    let now = self.start.elapsed().as_secs_f64();
-                    self.digs.retain(|d| d.0 != id);
-                    if let Some((s, done, rate)) = at {
-                        self.digs.push((id, s, done, rate, now, now - HIT_S));
-                    }
-                }
-                Recv::Msg(ToClient::You { step, me, time, warp, hunger, push }) if self.run == "play" => {
-                    // the first, or a jump (/time set): straight there
-                    if self.clock.is_none_or(|(_, w, _)| (time - self.world.time).abs() > 2.0 * w.max(warp) + 1.0) {
-                        self.world.time = time;
-                    }
-                    self.clock = Some((time, warp, Instant::now()));
-                    you = Some((step, engine::phys::Player { push, ..me }, hunger));
-                }
-                Recv::Msg(ToClient::You { .. }) => {}
-                // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
-                Recv::Msg(mut m @ ToClient::Rigid { .. }) => {
-                    // (the loose stacks given to their bodies first, ADR 0341)
-                    if let ToClient::Rigid { full, loose, .. } = &mut m {
-                        engine::rigid::with_loose(full, loose);
-                    }
-                    // the physics' copy too: the player stands on them and aims at them as the server has them
-                    if let ToClient::Rigid { full, poses, gone, .. } = &m {
-                        self.carry_news(full, poses, gone);
-                    }
-                    crate::rigid::take(&mut self.rigid, m, std::time::Instant::now())
-                }
-                Recv::Msg(ToClient::Seat(s)) => {
-                    let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
-                    let was = self.seat.is_some();
-                    (self.seat, self.seat_told) = (s.filter(|_| self.got_out.is_none()), s);
-                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
-                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
-                    if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
-                        let up = phys::up(&self.world, at);
-                        let f = phys::tangent(self.me.fwd, up, self.me.fwd);
-                        self.turn += f.cross(d).dot(up).atan2(f.dot(d));
-                        self.pitch = 0.9;
-                        if self.menu.is_none() {
-                            self.set_menu(Some(Menu::Sleep));
-                        }
-                    }
-                    if s.is_none() && self.menu == Some(Menu::Sleep) {
-                        self.set_menu(None);
-                    }
-                }
-                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
-                Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
-                    (self.creative, self.bucket_water) = (creative, water);
-                    // the slots once every move sent is answered: until then the prediction stands
-                    if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {
-                        let first = self.steps.front().map_or(u32::MAX, |s| s.0);
-                        self.jetted.retain(|s| *s >= first);
-                        engine::items::jetted_since(&mut slots, self.jetted.len());
-                        // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
-                        // window's moves and crafts bring, nor the first slots told
-                        let told = std::mem::replace(&mut self.inv_told, true);
-                        let came = if self.menu.is_some() || self.creative || !told { 0 } else { crate::inventory::gained(&self.inv, &slots) };
-                        if came > 0 {
-                            self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
-                        }
-                        self.inv = slots;
-                    }
-                }
-                // what happened this tick (ADR 0149): the cells of the edits that follow, and this
-                // player's own tool wearing out (ADR 0110): its snap and a few chips
-                Recv::Msg(ToClient::Events(v)) => {
-                    self.pending.take(&v);
-                    for item in fx::worn(&v, self.globe.id) {
-                        let feet = self.me.pos;
-                        let ahead = self.world.block_at(feet + phys::up(&self.world, feet) * 1.2 + self.me.fwd * 0.6);
-                        self.audio.play("tool.break", None, 1.0, 1.0, false);
-                        self.fx.play(fx::id("knap"), &fx::At::cell(&self.world, ahead, engine::items::ITEMS.look(item)));
-                    }
-                    // Water a reaction boiled off (liquids.md step 4): a lasting steam row to the next boil.
-                    for e in &v {
-                        self.died(e);
-                        if let engine::events::Event::Jet { by } = e {
-                            self.jet_steam(*by);
-                        }
-                        if let engine::events::Event::Hook { at, by } = e {
-                            self.hook_seen(*by, *at);
-                        }
-                        if let engine::events::Event::Burst { at } = e {
-                            for z in 0..2 {
-                                self.fx.play(fx::id("boiler burst"), &fx::At::cell(&self.world, Block { pos: at.pos + glam::IVec3::Z * z, ..*at }, 0));
-                            }
-                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 1.0, false);
-                        }
-                        // a cable over its limit (ADR 0440): its smoke and a sizzle for the second until the next, sparks and a
-                        // snap as it melts (ADR 0441)
-                        if let engine::events::Event::Cable { at, melted } = e {
-                            let a = fx::At::cell(&self.world, *at, 0);
-                            self.fx.start_for("smoke", &a, 1.0);
-                            let p = Some(self.world.block_centre(*at));
-                            if *melted {
-                                self.fx.play(fx::id("sparks"), &a);
-                                self.audio.play("cable.melt", p, 1.0, 1.0, false);
-                            } else {
-                                self.audio.play("cable.sizzle", p, 1.0, 1.0, false);
-                            }
-                        }
-                        // lightning ([draft]): its bolt from the clouds, a flash over the land and thunder as late as it is far
-                        if let engine::events::Event::Strike { at, from } = e {
-                            let ground = self.world.block_centre(*at);
-                            let far = ground.distance(self.me.pos);
-                            self.fall.strike(self.world.time, far);
-                            self.bolt(*at, ground, ground + DVec3::from_array(from.map(f64::from)), far);
-                        }
-                        if let engine::events::Event::Boil { at, .. } = e {
-                            self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
-                        }
-                        // A volcano erupting (bugs/2026-11-25_20-16-52): ash plume, lava fountain, crater glow, and a
-                        // rumble fainter farther off (sent within `events::ERUPT_SEEN`; rumble to `ERUPT_HEARD`). A
-                        // meteorite coming in (ADR 0343): flash, flung rock, dust, boom.
-                        if let engine::events::Event::Meteoroid { at, from, v, secs, size } = e {
-                            let d = |a: &[f32; 3]| DVec3::from_array(a.map(|x| x as f64));
-                            let ticks = (*secs as f64 * engine::net::TICK_HZ).round() as usize;
-                            let path = engine::impact::flight(&self.world, self.world.block_centre(*at) + d(from), d(v), *size as f64, 1.0 / engine::net::TICK_HZ, ticks);
-                            self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64));
-                        }
-                        if let engine::events::Event::Impact { at, radius, joules } = e {
-                            let far = self.world.block_centre(*at).distance(self.me.pos);
-                            // One rule per strike (ADR 0340): fireball and cloud sized by energy (`impact::fireball_m`,
-                            // `cloud_m`), rows drawn for a 100 m fireball and 2 km cloud, at most 5 and 1.2 times that.
-                            let j = *joules as f64;
-                            let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0).min(5.0) as f32, (engine::impact::cloud_m(j) / 2000.0).min(1.2) as f32);
-                            let here = fx::At::cell(&self.world, *at, 0).flung();
-                            // the rock under the strike (what glows there now is the melt it left)
-                            let g = engine::impact::ground_under(&self.world, *at);
-                            let m = self.world.block(Block { pos: g.pos - IVec3::Z * 6, ..g });
-                            let m = if BLOCKS.get(m).is_some_and(|d| d.solid && d.radiates == 0.0) { m } else { BLOCKS.id("basalt") };
-                            self.fx.throw_blocks(&fx::At { block: m, ..here }, *radius);
-                            self.fx.start_scaled("impact fireball", &here, 1.0, kf);
-                            self.fx.start_scaled("impact cloud", &here, 8.0, kc);
-                            // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
-                            if far <= engine::events::ERUPT_HEARD {
-                                self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
-                                self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
-                            }
-                        }
-                        if let engine::events::Event::Erupt { at } = e {
-                            let far = self.world.block_centre(*at).distance(self.me.pos);
-                            if far <= engine::events::ERUPT_SEEN {
-                                self.fx.start_for("eruption", &fx::At::cell(&self.world, *at, 0), 1.2);
-                            }
-                            if far <= engine::events::ERUPT_HEARD {
-                                self.audio.play("eruption", None, (1.4 - far / 2000.0).clamp(0.15, 1.2) as f32, 1.0, false);
-                            }
-                        }
-                    }
-                }
-                Recv::Msg(ToClient::Taken(v)) => {
-                    for (b, y) in v {
-                        self.streamer.take(&self.world, b, y);
-                        // its take is answered: the cell is marked taken now
-                        if self.taking.is_some_and(|k| k.0 == b) {
-                            self.taking = None;
-                        }
-                    }
-                }
-                Recv::Msg(ToClient::Piles(v)) => {
-                    for (b, s) in v {
-                        if s.is_empty() {
-                            self.piles.remove(&b);
-                        } else {
-                            self.piles.insert(b, s);
-                        }
-                    }
-                }
-                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
-                    self.breath = breath;
-                    self.core_in(core);
-                    self.vitals_in(health, hunger, dead)
-                },
-                Recv::Msg(ToClient::Water(v)) => {
-                    for (t, cols) in &v {
-                        let was = self.world.water.wet(*t);
-                        self.world.water.set_tile(*t, cols);
-                        self.water.whole(*t);
-                        if was != self.world.water.wet(*t) {
-                            // the chunks' sea leaves this tile out, or covers it again
-                            self.streamer.touch_tile(&self.world, *t);
-                        }
-                        wet_tiles.push(*t);
-                    }
-                }
-                Recv::Msg(ToClient::FarWater(v)) => {
-                    for (t, cells) in &v {
-                        if self.water.set_far(&mut self.world, *t, cells) {
-                            self.streamer.touch_tile(&self.world, *t);
-                        }
-                        wet_tiles.push(*t);
-                    }
-                }
-                Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
-                Recv::Msg(ToClient::Air(h)) => self.air = h,
-                Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
-                // a prospecting strike's answer (ADR 0138): a line to read, and the knock
-                // rings higher the stronger the best band; the way to the strongest body ends the line and shows
-                // on the compass for `PROSPECT_WAY_S` (ADR 0242)
-                Recv::Msg(ToClient::Prospect(v, way, far)) => {
-                    let line = prospect_line(&v, way, &far);
-                    // (nothing near: the compass shows the way to the nearest far off)
-                    self.prospect_way = way.or(far.first().map(|f| f.1)).and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
-                    let pitch = v.first().map_or(0.85, |(_, b)| 1.0 + 0.12 * (*b as f32 + 1.0));
-                    self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
-                    self.chat_line(line);
-                }
-                // Furnace window and fires (ADR 0141): the model's `working` state plays while burning.
-                Recv::Msg(ToClient::Furnace { at, f }) => {
-                    if self.furnace.as_ref().is_some_and(|o| o.0 == at) {
-                        self.furnace = Some((at, f.whole()));
-                    }
-                }
-                // the world's pieces (ADR 0420): every entry at the join, a new one as it is first cut or turned
-                Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.world.cuts.put(id, c)),
-                Recv::Msg(ToClient::Designs(v)) => self.designs = v,
-                // the pole lines strung by hand ([draft]): their pieces worked out once here, drawn every frame
-                Recv::Msg(ToClient::Spans(v)) => {
-                    // (solid and aimed at as the server's are, [draft])
-                    let all = [v, self.models.stand_spans.clone()].concat();
-                    self.models.lines = pole_lines(&self.world, &all);
-                    self.world.set_spans(all);
-                }
-                Recv::Msg(ToClient::Chest { at, slots }) => {
-                    if self.chest.as_ref().is_some_and(|o| o.0 == at) {
-                        self.chest = Some((at, slots));
-                    }
-                }
-                // a prospecting drill used (ADR 0475): its page, over the game or over itself
-                Recv::Msg(ToClient::Drill { at, line, found, saved }) => {
-                    self.drill = Some((at, line, found, saved));
-                    if self.menu.is_none() {
-                        self.set_menu(Some(Menu::Drill));
-                    }
-                }
-                // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
-                Recv::Msg(ToClient::Screen { at, open, reading }) => {
-                    if open && self.menu.is_none() {
-                        self.screen = Some((at, reading));
-                        self.set_menu(Some(Menu::Screen));
-                    } else if self.menu == Some(Menu::Screen) && self.screen.as_ref().is_some_and(|s| s.0 == at) {
-                        self.screen = Some((at, reading));
-                    } else if open && self.menu != Some(Menu::Inventory) {
-                        // (another menu came first: the panel is not shown, so its readings stop; the inventory's own
-                        // closing sends the Close, which a Close now would send early, putting its grid away)
-                        self.link.send(ToServer::Close);
-                    }
-                }
-                Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
-                // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
-                Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
-                Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
-                // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
-                Recv::Msg(ToClient::Journal(v)) => {
-                    // an entry done in play shows on the goal's card with a sound (ADR 0410); a save's ticks come
-                    // as the server's first message since the join (sent even empty) and are no news (`news`; one that ends an age
-                    // shows the age-over pop-up)
-                    let new = self.book.news(&v);
-                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes") {
-                        self.book.fresh = Some((k, Instant::now()));
-                        self.audio.play("ui.pick", None, 1.0, 1.0, false);
-                    }
-                }
-                // (the air over lava the near gas warmed, ADR 0257)
-                Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
-                Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
-                // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
-                Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
-                Recv::Msg(ToClient::Turning(v)) => {
-                    for (b, pace) in v {
-                        if pace > 0 {
-                            self.world.turning.insert(b, pace);
-                        } else {
-                            self.world.turning.remove(&b);
-                        }
-                        self.models.set_machine(b, self.world.fires.contains(&b), pace > 0);
-                    }
-                }
-                // the near gas's cells for the 3D gas overlay (ADR 0337)
-                Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
-                // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
-                Recv::Msg(ToClient::Pipes(v)) => {
-                    let valve = engine::blocks::BLOCKS.id("safety valve");
-                    let near = |b: Block| engine::pipes::FACES.map(|d| Block { pos: b.pos + d, ..b });
-                    let mut valves = Vec::new();
-                    for (b, fill, bar, steam, temp, flow, kind) in v {
-                        // a cooling tower steams while its water is warm ([draft]: the server cools it by boiling some off)
-                        if BLOCKS.get(self.world.block(b)).and_then(|d| BLOCKS.get(d.upright())).is_some_and(|d| d.name == "cooling tower") {
-                            self.models.set_state(b, (fill > 0 && temp >= 30).then_some("working"));
-                        }
-                        if (fill, bar, steam) == (0, 0, 0) {
-                            self.world.told_pipes.remove(&b);
-                        } else {
-                            self.world.told_pipes.insert(b, (fill, bar, steam, temp, flow, kind));
-                        }
-                        valves.extend(near(b).into_iter().filter(|n| self.world.block(*n) == valve));
-                    }
-                    // a safety valve on a line blows off while a pipe beside it is told over its pressure: the server told the
-                    // pressure it let steam out at (ADR 0445)
-                    for n in valves {
-                        // (a pipe or tank only: a boiler's inlet is never vented)
-                        let blows = near(n).iter().any(|p| engine::pipes::is_cell(self.world.block(*p)) && self.world.told_pipes.get(p).is_some_and(|t| t.2 as i64 > engine::pipes::VALVE_BAR));
-                        self.models.set_state(n, blows.then_some("working"));
-                    }
-                }
-                // the steel boilers' water and demand (ADR 0430): what holds one back, in its window and the look-at panel
-                Recv::Msg(ToClient::Boilers(v)) => {
-                    for (b, water, used) in v {
-                        if (water, used) == (100, 100) {
-                            self.world.told_boilers.remove(&b);
-                        } else {
-                            self.world.told_boilers.insert(b, (water, used));
-                        }
-                    }
-                }
-                // the looked-at cable's reading (ADR 0443): kept only for the cell looked at now (a late one for a cell
-                // left is dropped); the look-at panel shows it while the look is on that cell
-                // the looked-at machine's reading ([draft]), kept as a cable's is
-                Recv::Msg(ToClient::Gauge { at, gauge }) => {
-                    if self.sensed.cable == Some(at) {
-                        self.world.told_gauge = Some((at, gauge));
-                    }
-                }
-                Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat, leak }) => {
-                    if self.sensed.cable == Some(at) {
-                        self.world.told_cable = Some((at, flow, limit, loss, heat, leak));
-                    }
-                }
-                // furnaces' heat (ADR 0276): their light glows by it
-                Recv::Msg(ToClient::Heats(v)) => {
-                    for (b, h) in v {
-                        self.models.set_heat(b, h as f32);
-                        if h > 0 {
-                            self.world.told_heat.insert(b, h);
-                        } else {
-                            self.world.told_heat.remove(&b);
-                        }
-                        // a steel boiler near its valve's pressure blows off, or whistles with no valve (ADR 0402)
-                        // (the cell is kept with it: once the boiler is gone its pattern no longer says where it was)
-                        let valve = engine::boiler::valve_cell(&self.world, b).filter(|_| h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed));
-                        if let Some(over) = valve {
-                            // (its valve put in another place: the old one is quiet)
-                            if let Some(old) = self.blowing.insert(b, over).filter(|o| !self.blowing.values().any(|v| v == o)) {
-                                self.models.set_state(old, None);
-                            }
-                            self.models.set_state(over, Some("working"));
-                        } else if let Some(over) = self.blowing.remove(&b) {
-                            // (a valve in a wall two boilers share blows while either does, ADR 0477)
-                            if !self.blowing.values().any(|v| *v == over) {
-                                self.models.set_state(over, None);
-                            }
-                        }
-                    }
-                }
-                // each body's whole air and liquids (ADR 0333): the map's panels
-                Recv::Msg(ToClient::Totals(t)) => {
-                    // each body's air at rest as its whole air makes it now, as the server's world has it (ADR 0333)
-                    let of = |b: usize| t.iter().find(|x| x.body as usize == b).and_then(|x| x.air).map(|a| a.gases());
-                    self.world.gases = (0..self.world.bodies.len()).map(of).collect();
-                    self.globe.totals = t;
-                }
-                // the other players' dev tool beams (ADR 0361; `fits` checked them), drawn by `dev_frame`
-                Recv::Msg(ToClient::Radiation { dose, rate, storm }) => self.rad = (dose, rate, storm, Instant::now()),
-                Recv::Msg(ToClient::Beams(v)) => (self.dev.others, self.dev.others_at) = (v, self.start.elapsed().as_secs_f64()),
-                // ground melted by a strike, or cooled a stage: every chunk over it meshed again
-                Recv::Msg(ToClient::Melts(v)) => {
-                    for (b, m) in v {
-                        if (b as usize) < self.world.bodies.len() {
-                            // only the ring its front ran over since the last told, else all of it (by this list: a
-                            // singleplayer server has changed the body itself, which is this one, already)
-                            let was = self.melted.iter().find(|o| o.0 == b && o.1.dir == m.dir && o.1.born == m.born).map(|o| o.1);
-                            let from = was.filter(|o| o.stage == m.stage).map_or(0.0, |o| o.reach);
-                            self.melted.retain(|o| Some(o.1) != was);
-                            self.melted.push((b, m));
-                            self.world.set_melt(b as usize, m);
-                            self.streamer.touch_ring(&self.world, b, m.dir, from, m.reach + 64.0);
-                            let body = &self.world.bodies[b as usize];
-                            self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);
-                        }
-                    }
-                }
-                // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
-                Recv::Msg(ToClient::Scars(v)) => {
-                    for (b, s) in v {
-                        if (b as usize) < self.world.bodies.len() {
-                            self.world.add_scar(b as usize, s);
-                            self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
-                            let body = &self.world.bodies[b as usize];
-                            self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);
-                        }
-                    }
-                }
-                // furnaces holding a crucible (ADR 0325): drawn standing in the fire
-                Recv::Msg(ToClient::Pots(v)) => {
-                    for (b, on) in v {
-                        self.models.set_pot(b, on);
-                    }
-                }
-                Recv::Msg(ToClient::Fires(v)) => {
-                    let mut whoosh = false;
-                    for (b, on) in v {
-                        self.models.set_machine(b, on, self.world.turning.contains_key(&b));
-                        // (what the felt temperature's rays see burn, ADR 0251)
-                        if on {
-                            // a fireplace or furnace kindled catches with a whoosh, once a message (ADR 0447)
-                            if self.world.fires.insert(b) && !whoosh && engine::recipes::RECIPES.furnace(self.world.block(b)).is_some() {
-                                whoosh = self.audio.play("torch.light", Some(self.world.block_centre(b)), 0.8, 1.0, false);
-                            }
-                        } else {
-                            self.world.fires.remove(&b);
-                        }
-                        // (a burning cell of fire that spreads keeps its block and glows as the fire does)
-                        crate::fx::glow(&mut self.world, b, on);
-                    }
-                }
-                // snow, ice and rock in eighths (ADR 0189): the slabs are laid again once, not each frame
-                Recv::Msg(ToClient::Layers(v)) => {
-                    self.world.snow.apply(&v);
-                    self.slabs_at = None;
-                }
-                // a snow block over a plant gone: the cell is generation's again, its plant drawn
-                Recv::Msg(ToClient::Unedit(v)) => {
-                    for b in v {
-                        self.world.put_edit(b, None);
-                        self.streamer.touch_block(&self.world, b);
-                        self.globe.touch(b);
-                    }
-                }
-                Recv::Msg(ToClient::Welcome { .. } | ToClient::Map { .. }) => {}
-                // (what was derived from the old rows follows `live::rev`, below, whoever applied them)
-                Recv::Msg(ToClient::Defs { blocks, items }) => {
-                    if let Err(e) = engine::live::apply(&blocks, &items) {
-                        eprintln!("[technoape] data: the server's rows refused, the rows before stay: {e}");
-                    }
-                }
-                Recv::Msg(ToClient::Chat(text)) => {
-                    for line in text.lines() {
-                        // (with stderr kept in F1's ring, `chat_line` puts it there already)
-                        if !crate::console::captured() {
-                            eprintln!("[chat] {line}");
-                        }
-                        self.chat_line(line.to_string());
-                    }
-                }
-                Recv::Empty => break,
-                Recv::Closed => {
-                    if self.reconnect.is_some() {
-                        break;
-                    }
-                    eprintln!("[technoape] the server closed the connection");
-                    // a remote server's (connect=) is tried again under "Connection lost"; singleplayer's ends the run
-                    // (a rejoined run the server closed again before it was let in keeps the tries already used,
-                    // `rejoin=`, so a port that answers and hangs up is not tried forever)
-                    if let Some(addr) = self.args.0.get("connect").filter(|_| self.run == "play") {
-                        let used = if self.spawned { 0 } else { self.args.get("rejoin", 0usize).min(crate::reconnect::WAITS.len()) };
-                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS[used..]), now));
-                        self.rejoin_used = used;
-                        self.set_menu(Some(Menu::Lost));
-                        break;
-                    }
-                    self.finish();
-                    return;
-                }
-            }
-        }
-        wet_tiles.sort_unstable();
-        wet_tiles.dedup();
-        self.water.update(&self.world, &wet_tiles, self.start.elapsed().as_secs_f32());
-        // the server answered a try: joined again as the same player, the way the title's Multiplayer joins
-        if let Some((r, at)) = &mut self.reconnect {
-            if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {
-                let addr = r.addr.clone();
-                eprintln!("[technoape] {addr} answers again: joining");
-                // the same name the first join gave (`Hello`), and the tries used so far
-                let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
-                self.start_again(vec![format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")]);
-                return;
-            }
-        }
-        if (now - self.last_move).as_secs_f64() >= 1.0 / TICK_HZ {
-            if self.run == "play" {
-                self.send_steps();
-            } else {
-                // the benchmark runs fly: the camera position is sent as the player's position
-                self.link.send(ToServer::Move { pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: 0.0 });
-            }
-            self.last_move = now;
+        if !self.take_messages(tick, &p) {
+            return;
         }
         lap!("msgs");
-
-        // edits: 2000 toggles/s within 10 m of the feet, sent to the server; they count when its delta is back
-        if self.run == "edit" && self.loaded_at.is_some() {
-            let rate: f64 = self.args.get("edit_rate", 2000.0);
-            let target = (t * rate) as u64;
-            let feet = p.pos - p.up * 1.7;
-            while self.edits_done < target {
-                let mut r = || {
-                    self.rng ^= self.rng << 13;
-                    self.rng ^= self.rng >> 7;
-                    self.rng ^= self.rng << 17;
-                    (self.rng >> 11) as f64 / (1u64 << 53) as f64 * 2.0 - 1.0
-                };
-                let o = loop {
-                    let o = DVec3::new(r(), r(), r());
-                    if o.length_squared() <= 1.0 {
-                        break o * 10.0;
-                    }
-                };
-                let b = self.world.block_at(feet + o);
-                if b.pos.z < 0 {
-                    continue; // below layer 0 nothing is stored
-                }
-                let m = if self.world.block(b) == AIR { BLOCKS.id("stone") } else { AIR };
-                let me = &self.me;
-                let (seq, cells) = self.pred.edit(&mut self.world, &Shape::one(b), m, !self.creative, |w, c| phys::holds(w, me, c));
-                for c in cells {
-                    self.streamer.touch_block(&self.world, c);
-                }
-                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m, put: None });
-                self.edits_done += 1;
-            }
-        }
-        // fxplay=name[:n] (ADR 0050): lasting effects on the ground ahead, once loaded
-        if self.fx.on && !self.fx.placed && self.loaded_at.is_some() {
-            self.fx.scene(&self.world, (p.pos, p.fwd), &self.args.s("fxplay", ""));
-        }
-        // run=fx (ADR 0031): bursts of the break on the ground 2-14 m ahead until fx_n particles are alive
-        if self.run == "fx" && self.loaded_at.is_some() {
-            let want: usize = self.args.get("fx_n", crate::fx::CAP[1]);
-            let ahead = (p.fwd - p.up * p.fwd.dot(p.up)).normalize_or(DVec3::X);
-            let side = p.up.cross(ahead);
-            let brk = crate::fx::id("break");
-            for _ in 0..64 {
-                if self.fx.live() + 12 > want {
-                    break;
-                }
-                let mut r = || {
-                    self.rng ^= self.rng << 13;
-                    self.rng ^= self.rng >> 7;
-                    self.rng ^= self.rng << 17;
-                    (self.rng >> 11) as f64 / (1u64 << 53) as f64
-                };
-                let d = (p.pos + ahead * (2.0 + 12.0 * r()) + side * (r() * 2.0 - 1.0) * 8.0 - self.world.bodies[0].centre).normalize();
-                // the air cell over the ground, which lands them on its top; its look is the ground's
-                let c = self.world.air_over_ground(0, d);
-                let under = self.world.block(engine::world::Block { pos: c.pos - IVec3::Z, ..c });
-                self.fx.play(brk, &crate::fx::At::cell(&self.world, c, under));
-            }
-        }
-        // pour=: creative's bucket of a fluid through the server (chat commands come after the tick's buckets).
-        while let Some(&(at, b, k)) = self.pours.last().filter(|e| self.loaded_at.is_some() && e.0 <= t) {
-            if self.pour_fluid != Some(k) {
-                self.pour_fluid = Some(k);
-                self.link.send(ToServer::Creative(true));
-                self.link.send(ToServer::Chat(format!("/fluid {}", engine::fluids::FLUIDS.get(k).name)));
-                // again in a tick
-                self.pours.last_mut().unwrap().0 = at.max(t) + 0.1;
-                break;
-            }
-            self.pours.pop();
-            self.link.send(ToServer::Bucket { seq: self.pred.fresh(), at: b, fill: false });
-        }
-        // erupt=: the nearest live volcano erupts, through the server
-        if self.erupt.is_some_and(|e| self.loaded_at.is_some() && e <= t) {
-            self.erupt = None;
-            self.link.send(ToServer::Chat("/erupt".into()));
-        }
-        // fxedit=: a cell changed as a click would change it, with its effects
-        while self.fx_edits.last().is_some_and(|e| self.loaded_at.is_some() && e.0 <= t) {
-            let (_, b, m) = self.fx_edits.pop().unwrap();
-            let was = self.world.block(b);
-            if self.args.get("falls", 0) == 1 {
-                // falls=1: through the server, whose loose blocks then fall as in play (ADR 0079)
-                let (seq, cells) = self.pred.edit(&mut self.world, &Shape::one(b), m, !self.creative, |_, _| false);
-                for c in cells {
-                    self.streamer.touch_block(&self.world, c);
-                }
-                self.link.send(ToServer::Edit { seq, shape: Shape::one(b), material: m, put: None });
-                fx::changed(&mut self.fx, &self.world, b, was, self.world.block(b));
-                continue;
-            }
-            if m == crate::DIG {
-                let loose = engine::crack::drop(&self.world, b, was);
-                let roof = engine::crack::undercut(&self.world, &[b], &loose);
-                eprintln!("[technoape] dig {:?}: {} more loosened, {} by undercut", b.pos, loose.len(), roof.len());
-                for c in std::iter::once(b).chain(loose).chain(roof) {
-                    let old = self.world.block(c);
-                    let r = engine::edit::dug(old, true);
-                    self.world.set_block(c, r);
-                    fx::changed(&mut self.fx, &self.world, c, old, r);
-                    self.streamer.touch_block(&self.world, c);
-                    self.globe.touch(c);
-                }
-                continue;
-            }
-            self.world.set_block(b, m);
-            self.globe.touch(b);
-            fx::changed(&mut self.fx, &self.world, b, was, m);
-            if self.fx.on && crate::play::grows(m) && !BLOCKS.solid(was) {
-                self.grow(b, m);
-            } else {
-                self.streamer.touch_block(&self.world, b);
-            }
-        }
-        // a placed block that grew into place: its mesh may show now, and the grow ends once it does
-        if !self.growing.is_empty() {
-            let now = self.start.elapsed().as_secs_f64();
-            let (world, streamer, fxs) = (&self.world, &mut self.streamer, &mut self.fx);
-            self.growing.retain_mut(|(due, b, m, tag, touched)| {
-                if !*touched && now >= *due {
-                    streamer.touch_block(world, *b);
-                    *touched = true;
-                }
-                let over = world.block(*b) != *m || (*touched && streamer.shows(world, *b)) || now > *due - crate::app::GROW_S + 2.0;
-                if over {
-                    fxs.end(*tag);
-                    if !*touched {
-                        streamer.touch_block(world, *b);
-                    }
-                }
-                !over
-            });
-        }
-        // a glide ended: its cell meshed again, and the block drawn on until the terrain shows it (ADR 0101)
-        if !self.glides.is_empty() {
-            let now = self.start.elapsed().as_secs_f64();
-            let (world, streamer) = (&self.world, &mut self.streamer);
-            self.glides.retain_mut(|(g, shown)| {
-                let gone = world.block(g.to) != g.block;
-                if shown.is_none() && (g.ended(now) || gone) {
-                    streamer.gliding.retain(|b| *b != g.to);
-                    streamer.touch_block(world, g.to);
-                    *shown = Some(now);
-                }
-                !(gone || shown.is_some_and(|t| streamer.shows(world, g.to) || now > t + 1.0))
-            });
-        }
-        self.streamer.send_touched(&self.world);
+        self.edit_world(tick, &p);
         lap!("edits");
-        // Bodies streamed by screen size (6b): wanted ones load on threads; far-left ones go out before the apply.
-        let want = self.streamer.seen(&self.world, &View::new(p.pos, [Vec4::ZERO; 6], &self.world), self.fov().to_radians() / h() as f64);
-        self.bodies_in(&want);
-
-        let gpu = self.gpu.as_ref().unwrap();
-        let mut st = FrameStats::default();
-        let budget = (upload_mb * 1e6) as usize;
-        let mut ups = Vec::new();
-        let sea_big = &mut self.sea_big;
-        self.streamer.apply(budget, &mut st, |off, q| {
-            gpu.upload(off, q);
-            sea_big.insert(off, crate::gpu::sea_runs(q));
-            ups.push(off);
-        });
-        let rt = self.rt.as_mut().unwrap();
-        // a released mesh's BLAS goes the same frame (ADR 0025, G)
-        for off in self.streamer.released.drain(..) {
-            rt.forget(off);
-            // (one released and uploaded again this frame keeps the fresh runs)
-            if !ups.contains(&off) {
-                self.sea_big.remove(&off);
-            }
-        }
-        for off in ups {
-            rt.forget(off);
-            // new quads at an offset: its table entry is for another chunk now
-            if let Some((i, _)) = self.slots.at.remove(&off) {
-                self.slots.free.push(i);
-            }
-        }
-        if !self.clicks.is_empty() {
-            let (world, streamer, frame) = (&self.world, &self.streamer, self.streamer.frame);
-            let mut done = Vec::new();
-            self.clicks.retain(|(f, at, cells)| {
-                let on = cells.iter().all(|b| streamer.shows(world, *b));
-                if on {
-                    done.push((frame - f, at.elapsed().as_secs_f64() * 1000.0));
-                }
-                !on
-            });
-            if keeps_frames(&self.run, &self.args) {
-                self.shown.extend(done);
-            }
-        }
+        let mut st = self.apply_meshes(&p, upload_mb);
         lap!("apply");
 
         let aspect = w() as f32 / h() as f32;
@@ -1257,8 +289,12 @@ impl App {
         let up = if p.fwd.cross(p.up).length() < 1e-4 { DVec3::Z } else { p.up };
         self.cam = (p.pos, p.fwd, up);
         let viewm = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, p.fwd.as_vec3(), up.as_vec3());
+        // the view moved by a part of a pixel while the picture is rebuilt over frames
+        let jit = crate::upscale::jitter(self.gi.as_ref().unwrap().frame());
+        let jit_ndc = [2.0 * jit[0], -2.0 * jit[1]];
         let vp = proj * viewm;
         let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
+        let vp = Mat4::from_translation(Vec3::new(jit_ndc[0], jit_ndc[1], 0.0)) * vp;
         // (Telescope zoom: body drawn by screen size, `View::lod_dist`; set zoom not eased, so walked once.)
         view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
@@ -1324,176 +360,10 @@ impl App {
         let body_dist: Vec<f64> = (0..self.world.bodies.len()).map(|b| (at - self.world.pose(b, self.world.time).centre).length() - self.world.bodies[b].radius).collect();
         let (of_slot, moved) = crate::gpu::set_slots(&body_dist);
         self.water.reslot(&moved);
-        // Indirect args each frame; chunk-table entries only for new meshes (ADR 0025, B) or moved body slots.
-        let mut table: Vec<(u32, ChunkGpu)> = Vec::new();
-        let mut args: Vec<(f32, DrawIndexed)> = Vec::with_capacity(draws.len());
-        let mut sea_args: Vec<DrawIndexed> = Vec::new();
-        let mut sea_dist: Vec<f32> = Vec::new();
-        let mut cut_args: Vec<(f32, DrawIndexed)> = Vec::new();
-        let mut fluff_args: Vec<(f32, DrawIndexed)> = Vec::new();
-        let mut glass_args: Vec<(f32, DrawIndexed)> = Vec::new();
-        let mut still_args: Vec<(f32, DrawIndexed)> = Vec::new();
-        let mut nquads = 0u64;
-        let mut insts: Vec<rt::Inst> = Vec::with_capacity(draws.len());
-        let frame_no = self.streamer.frame;
-        // `facing=0` draws the faces that look away from the camera too, to measure what leaving them out saves
-        let all_ways = self.args.0.get("facing").is_some_and(|v| v == "0");
-        let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
-        let px = self.fov().to_radians() / h() as f64;
-        let plants_far = PLANTS_FAR[self.vegetation()];
-        for d in draws.iter().take(MAX_CHUNKS) {
-            let k = d.key;
-            let Some(gs) = crate::gpu::slot(k.body) else { continue };
-            // the lattice its quads were merged in (ADR 0025 I2), as log2 at bit 16
-            let lat = if self.streamer.opts.greedy { self.world.bodies[k.body as usize].lattice(k.level) } else { 1 };
-            // fast leaves of level 0 (meshed as a shell, no ray_cut): the BLAS's second geometry too, whole blocks
-            // to a ray unless bare, when it takes the twigs (ADR 0090; info bit 18, shader.wgsl `hit_empty`)
-            let shell = k.level == 0 && d.ray_cut == 0 && d.cut > 0;
-            let info = k.face as u32 | (k.level as u32) << 3 | (gs as u32) << 8 | lat.trailing_zeros() << 16 | (shell as u32) << 18;
-            let (ci, new) = self.slots.get(d.off, frame_no);
-            assert!((ci as usize) < MAX_CHUNKS, "chunk table full");
-            if new {
-                if self.slots.facing.len() <= ci as usize {
-                    self.slots.facing.resize(ci as usize + 1, Default::default());
-                }
-                self.slots.facing[ci as usize] = self.streamer.facing(&k).unwrap_or_else(|| self.world.bodies[k.body as usize].facing(k));
-            }
-            // Cutout quads (ADR 0088): holes open on level 0, fast or fancy (coarse levels one opaque colour); to a
-            // ray, the BLAS's second geometry: fancy leaves take texels, fast ones whole blocks unless bare. Old chunks
-            // keep their split until re-meshed.
-            let (draw_cut, ray_cut) = (d.cut, if shell { d.cut } else { d.ray_cut });
-            // the GPU counts a body's layers from the floor of the worlds before the mantle (`BodyGpu::r0`, ADR
-            // 0152): the shaders' hashes, light seeds and f32 positions are an old world's, so its surface looks the same
-            let base: [i32; 3] = (k.base() - glam::IVec3::Z * self.world.bodies[k.body as usize].mantle).into(); // as `gpu_r0`
-            if new || moved.contains(&k.body) {
-                table.push((ci, ChunkGpu { base, info, off: d.off, opq: d.len - d.water - d.still - ray_cut - d.glass, clim: d.clim, sto: d.len - d.water - d.still }));
-            }
-            // the still models' and plants' quads lie between the land's and the sea's: they cast shadows (ADR 0091)
-            let land = d.len - d.water - d.still;
-            // `plant_shadows=0` leaves them out, to measure what they cost (ADR 0091)
-            let cast = if no_cast { 0 } else { d.still };
-            // (a little past their reach: a plant stands in its column but leans out of it)
-            let grass = d.dist < plants_far + 4.0;
-            if land + cast > 0 {
-                // the cutout (as `ray_cut` says), glass and still quads are the BLAS's second geometry, not opaque
-                // (ADR 0069, 0081, 0090, 0091): [cut][glass][still] at the land's end, contiguous whether cut is in or not
-                insts.push(rt::Inst { off: d.off, land: land + cast, cut: ray_cut + d.glass + cast, still: cast, low: cast.min(d.low), near: grass, dist: d.dist, base, info, body: gs as u16, ci });
-            }
-            if d.hidden {
-                continue;
-            }
-            // the opaque quads, then the cutout blocks' through the pipeline that discards (ADR 0069)
-            let opq = land - draw_cut - d.glass;
-            debug_assert_eq!(opq, d.counts.iter().sum::<u32>());
-            let (facing, cam) = (&self.slots.facing[ci as usize], view.cam_in(k.body));
-            facing_draws(&mut args, d.dist, d.off, &d.counts, |dir| all_ways || facing.sees(dir, cam), ci);
-            quad_draws(&mut cut_args, d.dist, d.off + opq, draw_cut, ci);
-            // the fluff grows only on the cutout faces that open on air, which lead the cutout quads (ADR 0103)
-            quad_draws(&mut fluff_args, d.dist, d.off + opq, d.fluff, ci);
-            quad_draws(&mut glass_args, d.centre, d.off + opq + draw_cut, d.glass, ci);
-            quad_draws(&mut still_args, d.dist, d.off + land, if grass { d.still } else { d.still - d.low }, ci);
-            if d.water > 0 {
-                // vs_sea draws each sea quad in pieces, one instance each: instance = chunk * SEA_STRIDE + grid + piece,
-                // the grid as fine as the chunk's distance needs (`sea_grid`)
-                let big = self.sea_big.get(&d.off).map_or(32, |r| crate::gpu::sea_big(r, d.len - d.water));
-                let (start, n) = crate::gpu::sea_grid(d.dist, px, self.world.bodies[k.body as usize].radius, k.level, big);
-                sea_dist.push(d.dist);
-                // (a chunk's 32^3 cells never hold QUAD_INDEX sea quads)
-                debug_assert!(d.water <= QUAD_INDEX);
-                let pieces = crate::gpu::sea_pieces(start, n, k.level, big);
-                sea_args.push(DrawIndexed { index_count: d.water * 6, instance_count: pieces, first_index: 0, base_vertex: ((d.off + land + d.still) * 4) as i32, first_instance: ci * crate::gpu::SEA_STRIDE + start });
-            }
-            nquads += d.len as u64;
-        }
-        // (shortcut: each list holds MAX_CHUNKS draws in its `indirect` region; past that the farthest are dropped when
-        // a view holds over 20,000) near to far, so hidden fragments are dropped before tracing (ADR 0025, D).
-        args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        // those near enough for their light texels to span pixels (`tl_worth`), and those with a depth prepass of their own:
-        // these, or all of them looking down (`PREPASS_DOWN`)
-        let asks = args.partition_point(|a| a.0 < self.args.get("prepass_m", PREPASS_M)).min(MAX_CHUNKS);
-        let pre = if -p.fwd.dot(self.world.up_at(p.pos)) > self.args.get("prepass_down", PREPASS_DOWN) { args.len().min(MAX_CHUNKS) } else { asks };
-        let args: Vec<DrawIndexed> = args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
-        cut_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        let cut_args: Vec<DrawIndexed> = cut_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
-        fluff_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        let fluff_args: Vec<DrawIndexed> = fluff_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
-        // glass far to near, so the nearer pane blends over the farther (ADR 0081; inside a chunk unsorted)
-        glass_args.sort_unstable_by(|a, b| b.0.total_cmp(&a.0));
-        let far = glass_args.len().saturating_sub(MAX_CHUNKS);
-        let glass_args: Vec<DrawIndexed> = glass_args.into_iter().map(|a| a.1).skip(far).collect();
-        still_args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
-        let still_args: Vec<DrawIndexed> = still_args.into_iter().map(|a| a.1).take(MAX_CHUNKS).collect();
-        // the water mesh when it changed
-        self.water.load_lava(&self.world, self.start.elapsed().as_secs_f32());
-        self.water.load_melt_sea(&self.world, self.cam.0, self.start.elapsed().as_secs_f32());
-        let n = self.water.all.len().min(MAX_WQUADS);
-        if std::mem::take(&mut self.water.changed) {
-            // shortcut: past the cap the list is cut in map order, a far tile can go; when floods outgrow it
-            if n < self.water.all.len() && !std::mem::replace(&mut self.water.cut_told, true) {
-                eprintln!("[technoape] water: {} quads, the buffer holds {MAX_WQUADS}: the rest are not drawn", self.water.all.len());
-            }
-            gpu.queue.write_buffer(&gpu.wquads, 0, bytemuck::cast_slice(&self.water.all[..n]));
-            self.wquad_opaque = self.water.all[..n].iter().any(|q| q.info >> 10 != 0);
-        }
-        for r in self.water.dirty.drain(..) {
-            let r = r.start.min(n)..r.end.min(n);
-            if !r.is_empty() {
-                self.wquad_opaque |= self.water.all[r.clone()].iter().any(|q| q.info >> 10 != 0);
-                gpu.queue.write_buffer(&gpu.wquads, (r.start * std::mem::size_of::<water::WQuad>()) as u64, bytemuck::cast_slice(&self.water.all[r]));
-            }
-        }
-        self.wquad_n = n as u32;
+        let lists = self.draw_lists(&p, &view, &draws, &moved);
+        self.load_water();
         lap!("table");
-        // the effects (ADR 0031): the water's spray, every particle moved on, the pool to the GPU
-        self.fx_n = 0;
-        self.shade_n = 0;
-        self.gas_fx_n = 0;
-        if self.fx.on {
-            self.fx.follow(self.settings.at(S::Particles));
-            self.water.spray(&self.world, &of_slot, dt as f32, &mut self.fx);
-            // the weather (ADR 0076): the wind on light particles, rain or snow round the camera on the planet
-            if let Some(a) = self.air.filter(|_| self.world.frame_at(p.pos) == 0) {
-                self.fx.wind = crate::weather::wind_at((p.pos - self.world.bodies[0].centre).normalize(), a.wind).as_vec3();
-                self.fall.drops(&mut self.fx, &self.world, p.pos, &a, self.settings.at(S::Rain), dt as f32);
-            } else {
-                self.fx.wind = Vec3::ZERO;
-            }
-            self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
-            self.fx.step(&self.world, (dt as f32).min(0.1));
-            self.cracks(self.start.elapsed().as_secs_f64());
-            self.lay_rigid();
-            // (last: its contact shadows are the buffer's last quads, `shade_n` below)
-            self.lay_piles();
-            let now = self.start.elapsed().as_secs_f64();
-            self.fx.lay_first(self.glides.iter().map(|(g, _)| g.gpu(now, self.world.bodies[g.to.body as usize].mantle)));
-            let gpu = self.gpu.as_ref().unwrap();
-            // the gas after all of it, sorted from the eye in each body's frame, by the body's slot
-            let (world, cf) = (&self.world, self.world.frame_at(p.pos));
-            // (kept from one billow to the next: they are mostly one body's; one without a slot is not drawn)
-            let mut last = (u32::MAX, Vec3::ZERO);
-            let eye_in = |s: u32| {
-                if let Some(&bi) = of_slot.get(s as usize).filter(|_| last.0 != s) {
-                    let (r, off) = world.place(cf, bi as usize);
-                    last = (s, (r * (p.pos - world.nominal(cf)) + off - world.bodies[bi as usize].centre).as_vec3());
-                }
-                last.1
-            };
-            let gas = self.fx.gas_last(eye_in, MAX_FX);
-            let d = self.fx.drawn();
-            let k = d.len().min(MAX_FX);
-            if k > 0 {
-                gpu.queue.write_buffer(&gpu.fx_buf, 0, bytemuck::cast_slice(&d[..k]));
-            }
-            self.fx_n = (k - gas) as u32;
-            self.gas_fx_n = gas as u32;
-            // the contact shadows lie last (piles::lay); those the cap cut off are not drawn
-            self.shade_n = self.fx.shades.saturating_sub(d.len() - k) as u32;
-            if measuring {
-                self.samples.fx_live += k as u64;
-            }
-        }
-        // taken again: the cracks above needed all of self
-        let gpu = self.gpu.as_ref().unwrap();
+        self.draw_fx(tick, &p, &of_slot);
         lap!("fx");
         // The sun where the sky has it, in the camera's frame (ADR 0022; camera in its coordinates, ADR 0208).
         let cf = self.world.frame_at(eye.pos);
@@ -1507,8 +377,8 @@ impl App {
         let moon = MOON_LIGHT * (phase * (1.0 - sky_m.covered(wt, mp, pp, sky_m.planet_radius))) as f32;
         let sun_deg = self.world.up_at(p.pos).dot(sun_at.normalize()).clamp(-1.0, 1.0).asin().to_degrees();
         self.drawn = Drawn {
-            chunks: args.len(),
-            quads: nquads,
+            chunks: lists.args.len(),
+            quads: lists.nquads,
             rt_pending: self.drawn.rt_pending,
             sun_deg,
             moon_lit: phase,
@@ -1520,30 +390,7 @@ impl App {
             let x = ((h + 0.2) / 0.35).clamp(0.0, 1.0);
             (x * x * (3.0 - 2.0 * x) * (1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)))) as f32
         };
-        // first-hour hints (tips.rs): the first time each happens, once per player and install
-        if self.run == "play" && self.spawned && self.home() != Menu::Title && self.settings.on(S::Hints) && self.tip.is_none_or(|t| t.1.elapsed().as_secs_f32() > crate::tips::SHOW_S) {
-            let survival = !self.creative && !self.spectator;
-            let flint = engine::items::ITEMS.named("flint");
-            let level = crate::hud::core_level(self.core.0 as f32 / 10.0);
-            let now_true = [
-                self.inv.iter().flatten().any(|s| Some(s.item) == flint),
-                survival && level < 2,
-                survival && level > 2,
-                // (the sun under this horizon, not `day`, which an eclipse dims too)
-                self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1,
-                self.dead.is_some(),
-                self.menu == Some(Menu::Inventory),
-            ];
-            let seen = self.settings.get(S::HintsSeen) as u32;
-            if let Some(k) = crate::tips::first_new(seen, now_true) {
-                self.tip = Some((k, Instant::now()));
-                self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
-                // (as save_settings, which the gpu's borrow here keeps out)
-                if self.revert.is_none() {
-                    let _ = menu::write_over(&self.settings_file, &self.settings.text());
-                }
-            }
-        }
+        self.hint(&p, sun_at);
         // the bodies with air (data/bodies.toml): the nearest one's sky
         let x = self.world.to_inertial(p.pos);
         let over_air = (0..self.world.bodies.len())
@@ -1551,119 +398,8 @@ impl App {
             .map(|i| (x - self.world.pose(i, wt).centre).length() - self.world.bodies[i].radius)
             .fold(f64::MAX, f64::min);
         let air = (1.0 - over_air.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
-        // what the head hears (docs/design/sound.md): where it is, how much the air here carries (the
-        // settings' "Sound in space"), dull under water; the volumes; and the wind, with height and speed
-        if self.audio.is_open() && self.audio.device != self.settings.at(S::SoundDevice) {
-            // the Sound device setting changed: the old card's thread closes as its sender is dropped
-            self.audio.device = self.settings.at(S::SoundDevice);
-            self.audio.open();
-        }
-        self.audio.ear = [p.pos, p.fwd.cross(p.up).normalize_or_zero(), p.up, p.fwd];
-        self.audio.carry = [air, air.max(0.4), 1.0][self.settings.at(S::SpaceSound).min(2)];
-        self.audio.dull = if self.world.water_surface(p.pos).is_some() { 0.8 } else { 0.0 };
-        self.audio.listen(&|q| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft), &|q| {
-            self.world.bodies[self.world.nearest(q)].over_top(q)
-        });
-        let vol = |s: S| (self.settings.get(s) / 100.0) as f32;
-        let listening = self.focused || !self.onscreen || !self.settings.on(S::MuteBack);
-        self.audio.levels(if listening { vol(S::Volume) } else { 0.0 }, [vol(S::VolWorld), vol(S::VolSteps), vol(S::VolUi), vol(S::VolMusic)]);
-        // (the title has its music and no wind: bug reports 2026-11-11_12-53-31 and 12-55-41)
-        let title = self.home() == Menu::Title;
-        // Weather at camera (ADR 0076): wind rises with speed; rain through open sky overhead, dulled under roofs.
-        let here = self.air.filter(|_| !title && cf == 0).unwrap_or_default();
-        let blow = here.wind[0].hypot(here.wind[1]) as f64;
-        // gusting, and mostly kept out by a cave or a roof (ADR 0268)
-        let t = self.start.elapsed().as_secs_f64();
-        let room = self.audio.room.0;
-        // water, lava and plants round the head, the climate and a cave's ceiling, once a second (ADR 0447), a ring
-        // of the look round a frame (`ambience::Scan`: the whole of it took up to 0.7 ms of one frame)
-        let solid = |q: DVec3| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft);
-        if !title && cf == 0 && (self.ambience.scan.busy() || t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
-            if !self.ambience.scan.busy() {
-                self.ambience.near_at = t;
-            }
-            let t0 = Instant::now();
-            let w = &self.world;
-            let cell = |q: DVec3| {
-                let b = w.block_at(q);
-                if BLOCKS.get(w.block(b)).is_some_and(|d| d.sound == "plant" || d.sound == "grass") {
-                    crate::ambience::Cell::Plant
-                } else if w.lava_at(q) {
-                    crate::ambience::Cell::Lava
-                } else if w.water_surface(q).is_some() {
-                    if w.stream(b).is_some() { crate::ambience::Cell::Flow } else { crate::ambience::Cell::Calm }
-                } else {
-                    crate::ambience::Cell::Air
-                }
-            };
-            if let Some(near) = self.ambience.scan.step(p.pos, p.up, p.fwd, &cell) {
-                self.ambience.near = near;
-                let b = w.block_at(p.pos);
-                let body = &w.bodies[b.body as usize];
-                self.ambience.arid = engine::clutter::climate(body, b.face, b.pos.x, b.pos.y).map_or(0.0, |[heat, wet]| crate::ambience::arid(heat, wet));
-                let depth = (body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - b.pos.z) as f64;
-                let covered = (1..=24).any(|k| solid(p.pos + p.up * k as f64));
-                self.ambience.cave = crate::ambience::cave(depth, covered, room);
-            }
-            self.ambience.near_us = self.ambience.near_us.max(t0.elapsed().as_micros() as u32);
-        }
-        let wind = if title { 0.0 } else { audio::wind(over_air, self.me.vel.length(), blow) * air * crate::ambience::gust(t, blow as f32) * crate::ambience::shelter(room) };
-        // a breeze most of the time, the recorded wind only when it blows hard (the developer, 2026-12-09)
-        // the Weather sound setting: soft (the default, 2026-12-09) or strong, the wind and the rain half as loud again
-        let loud = [1.0, 1.5][self.settings.at(S::WeatherSound).min(1)];
-        let (breeze, wind) = audio::wind_mix((wind * loud).min(1.0));
-        self.audio.hold("breeze", breeze);
-        // the recorded wind a desert's in hot dry places (ADR 0447)
-        let (wind, wind_dry) = crate::ambience::wind_dry(wind, if title { 0.0 } else { self.ambience.arid });
-        self.audio.hold("wind", wind);
-        self.audio.hold("wind.dry", wind_dry);
-        // a fire near crackles, louder the nearer and the more of it (2026-11-28)
-        self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });
-        // a river, a shore, lava, the eye under water, leaves in the wind and a cave's air (ADR 0447); none in a vacuum
-        let under = !title && self.world.water_surface(p.pos).is_some();
-        let near = if title || cf != 0 { crate::ambience::Near::default() } else { self.ambience.near };
-        let [flow, calm, lava, underwater] = crate::ambience::beds(&near, under);
-        self.audio.hold("water.flow", flow * air);
-        self.audio.hold("water.calm", calm * air);
-        self.audio.hold("lava", lava * air);
-        self.audio.hold("underwater", underwater * air);
-        self.audio.hold("rustle", if under { 0.0 } else { crate::ambience::rustle(near.plants, blow as f32, air) * crate::ambience::shelter(room) });
-        let cave = if title || cf != 0 { 0.0 } else { self.ambience.cave * air };
-        self.audio.hold("cave", cave);
-        if let Some(at) = self.ambience.drip(cave, dt, p.pos, p.up, p.fwd, &solid) {
-            self.audio.play("cave.drip", Some(at), 1.0, 1.0, false);
-        }
-        // Birds by day, crickets on warm nights (ADR 0268); none for the dead, spectators or underwater heads.
-        let live = !title && cf == 0 && self.dead.is_none() && !self.spectator && self.world.water_surface(p.pos).is_none();
-        if live && t - self.ambience.felt_at >= 1.0 {
-            self.ambience.felt_at = t;
-            let feet = self.me.pos - phys::up(&self.world, self.me.pos) * 0.25;
-            let under = BLOCKS.get(self.world.block(self.world.block_at(feet)));
-            self.ambience.feel(under.is_some_and(|d| d.sound == "grass" || d.sound == "plant"));
-        }
-        let life = if live { self.ambience.life } else { 0.0 };
-        let birds = crate::ambience::birds(day, here.temp, here.rain, life, air, room);
-        if let Some(at) = self.ambience.bird(birds, dt, p.pos, p.up, p.fwd) {
-            self.audio.play("bird", Some(at), 1.0, 1.0, false);
-        }
-        self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
-        // a hurt ape hears its heart, louder the worse (2026-11-28)
-        let hurt = if title || self.creative || self.spectator || self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) };
-        self.audio.hold("heartbeat", hurt as f32);
-        self.heart_from = if hurt > 0.0 { self.heart_from.or(Some(Instant::now())) } else { None };
-        // (no rain heard over the clouds it falls from, ADR 0108: weighed where the drops start)
-        let b0 = &self.world.bodies[0];
-        let from = (p.pos - b0.centre).length() + crate::weather::RAIN_UP + 2.5;
-        let cloud_k = b0.sea.map_or(1.0, |s| crate::weather::from_cloud(from - b0.layer_r(s), here.rain)) as f32;
-        let wet = (audio::rain_level(here.rain) * loud).min(1.0) * air * cloud_k;
-        let rain_on = self.settings.at(S::Rain) > 0 && here.temp >= 0.0 && here.rain >= 0.3;
-        let open = self.fall.open;
-        self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
-        self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
-        let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
-        let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
-        self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });
-        self.audio.music(world_music);
+        let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
+        let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
         // Grey under closed cloud, darker in rain (ADR 0076), by the cover (clouds.wgsl `cl_cover`: scattered heaps
         // stay blue, ADR 0108); between heaps the sky keeps its colours (2026-12-07).
         let grey = {
@@ -1704,19 +440,13 @@ impl App {
         };
         let sun_light = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * tint * dust_sun;
         let to_stars = glam::DMat3::from_quat(self.world.pose(cf, wt).rot).as_mat3();
-        // the planet's tide (ADR 0067) in layers: the sea's shader lays its quads at it
-        let tide = self.world.tide();
-        let b0 = &self.world.bodies[0];
-        let per_m = b0.sea.map_or(0.0, |s| 1.0 / (b0.layer_r(s) * b0.lnq));
-        let pull = |d: DVec3, a: f64| [d.x as f32, d.y as f32, d.z as f32, (1.5 * a * per_m) as f32];
         // the wind seas' layer blocks (ADR 0359), before `Globals::waves` reads them
-        self.sea.place(&body_dist, gpu.sea_blocks as usize);
+        self.sea.place(&body_dist, self.gpu.as_ref().unwrap().sea_blocks as usize);
         if self.gpu.as_mut().unwrap().waves_room(self.sea.blocks()) {
             self.sea.redo();
         }
         let gpu = self.gpu.as_ref().unwrap();
         let mut g = Globals {
-            tide: [pull(tide.luna, tide.h_luna), pull(tide.sun, tide.h_sun)],
             // Shot ripples stand still; w: wind for leaf sway (ADR 0090): a breeze in calm air, none in a shot.
             water: [if self.shot.is_some() { 0.0 } else { self.world.time.rem_euclid(3600.0) as f32 }, fog.max(0.0), deep_light, if self.shot.is_some() { 0.0 } else { 0.5 + blow as f32 }],
             cloud: [0.0; 4],
@@ -1756,7 +486,8 @@ impl App {
             opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
                 Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
                 None => self.gfx_bits(),
-            } | ((self.args.get("wl", 1) == 1) as u32) << 20, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            } | ((self.args.get("wl", 1) == 1) as u32) << 20 | (Some(fluff_reach(&self.args, self.zoom)).filter(|m| m.is_finite()).map_or(0, |m| m as u32)) << 21, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            jit: [jit_ndc[0], jit_ndc[1], if gpu.up.as_ref().is_some_and(|u| u.grown.is_some()) { sw() as f32 / w() as f32 } else { 1.0 }, 0.0],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],
@@ -1784,7 +515,7 @@ impl App {
                 theta: (std::f64::consts::FRAC_PI_2 / b.n as f64) as f32,
                 half_n: b.n as f32 * 0.5,
                 // shortcut: only the planet (body 0) has seasons; a second planet needs its own year in `Sky`
-                _p: [b.sea.map_or(-1.0, |s| (s - b.mantle as f64 + if bi == 0 { tide.base * per_m } else { 0.0 }) as f32), if bi == 0 { self.season_year(engine::sky::season_at(DVec3::Z, self.world.time, self.world.sky.year).0) as f32 } else { -1.0 }],
+                _p: [b.sea.map_or(-1.0, |s| (s - b.mantle as f64) as f32), if bi == 0 { self.season_year(engine::sky::season_at(DVec3::Z, self.world.time, self.world.sky.year).0) as f32 } else { -1.0 }],
                 // (rot0.w: the block grid's warp, ADR 0131; the shader's `body_grid`)
                 rot: [[m.x_axis.x, m.x_axis.y, m.x_axis.z, b.warp as f32], col(m.y_axis), col(m.z_axis)],
                 ctr: { let v = (m.as_dmat3() * -c).as_vec3(); [v.x, v.y, v.z, b.radius as f32] },
@@ -1803,7 +534,7 @@ impl App {
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
         let mut atmo = [
-            // (the sea radius as `sky_colour` and the air's table take it, the tide's base in it: the composite reads
+            // (the sea radius as `sky_colour` and the air's table take it: the composite reads
             // the same table, and a radius of its own put its horizon a row or two off and its near haze out on a beach)
             [if scatter { g.bodies[0].r0 * (g.bodies[0]._p[0] * g.bodies[0].lnq).exp() } else { 0.0 }, grey, 0.0, 0.0],
             {
@@ -1820,250 +551,12 @@ impl App {
         gpu.take_textures();
         // Players' bodies in the traced scene (ADR 0119): this one's, the near roster, `bodies=n` more; `proxy=0` none.
         let near_cams: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
-        let proxies = if self.args.get("proxy", 1u32) == 0 {
-            Vec::new()
-        } else {
-            // Where the camera is drawn (eased between physics steps), not the last raw place, else the shadow trails a
-            // step behind in fast flight (review of ADR 0119); the dead cast none (ADR 0231).
-            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| {
-                let feet = eye.pos - eye.up * self.eye_h();
-                (self.globe.id, feet, crate::watch::facing(&self.turned, self.globe.id, self.world.frame_at(feet), eye.fwd))
-            });
-            let extra: usize = self.args.get("bodies", 0usize);
-            let side = up.any_orthonormal_vector();
-            let fake = (0..extra).map(|k| {
-                let a = k as f64 * 2.399963;
-                let r = 3.0 + (k % 8) as f64;
-                let d = (side * a.cos() + up.cross(side) * a.sin()) * r;
-                engine::net::Player { id: u32::MAX - k as u32, name: String::new(), pos: (p.pos - up * phys::EYE + d).to_array(), fwd: (-d).normalize().as_vec3().to_array(), pitch: 0.0, hand: 0, wear: [0; 5], off: 0 }
-            });
-            // (the others where their figures are drawn, eased between the rosters, ADR 0209)
-            let at = Instant::now();
-            let (me_id, dead) = (self.globe.id, self.dead.is_some());
-            let alive = |o: &&engine::net::Player| !(o.id == me_id && dead) && self.seen.get(&o.id).is_none_or(|s| s.hurt < 255);
-            let eased = self.globe.others.iter().filter(alive).cloned().map(|mut o| {
-                if let Some((feet, fwd, _)) = self.seen.get(&o.id).map(|s| s.at(at)) {
-                    let fwd = crate::watch::facing(&self.turned, o.id, self.world.frame_at(feet), fwd);
-                    (o.pos, o.fwd) = (feet.to_array(), fwd.as_vec3().to_array());
-                }
-                o
-            });
-            let others: Vec<engine::net::Player> = eased.chain(fake).collect();
-            crate::proxy::near(&self.world, me, &others, &near_cams)
-        };
+        let proxies = self.proxies(&eye, &p, up, &near_cams);
         self.models.hand = crate::proxy::holder(&proxies, self.globe.id) as u32;
         // (the ape's parts, the bodies' one shape; a box of the player's size before it loads)
         let proxy_tris = crate::proxy::triangles(&self.models.list.iter().find(|l| l.0.name == crate::models::FIGURE).map_or_else(crate::proxy::plain, |l| crate::proxy::boxes(&l.0.model)));
-        // The models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table"); a spectator has
-        // no hand (ADR 0202); a grapple gun whose hook is out is drawn without it.
-        let out = self.hook.is_some();
-        let hand = self.hand_shown_now().then(|| self.inv.get(self.slot).copied().flatten().map(|s| if out { crate::models::FIRED.into() } else { crate::models::stack_name(s) }));
-        let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(crate::models::stack_name);
-        // the held cubes (2026-12-06): a block with no model of its own in the hand or the offhand is drawn as its
-        // painting's cube, built for this frame's hand alone (models.rs `want_held`)
-        let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
-        let off_block = off_name.as_deref().filter(|n| crate::models::block_in_hand(n));
-        self.models.want_held([hand_block, off_block]);
-        // the pieces in the cells (ADR 0420): each one's model, built when it is first seen
-        // shortcut: every model cell walked a frame; the near ones kept apart when a world holds many machines
-        // (and those in the pack, for the hand and the slots' pictures, and those lying in piles)
-        let packed = self.inv.iter().flatten().chain(self.piles.values().flatten().flatten()).map(|s| s.item);
-        let mut cuts: Vec<(u16, engine::cut::Cut)> = self.world.models.values().copied().chain(packed).filter(|id| engine::cut::is(*id)).filter_map(|id| Some((id, *self.world.cuts.get(id)?))).collect();
-        cuts.sort_by_key(|c| c.0);
-        cuts.dedup_by_key(|c| c.0);
-        self.models.want_cuts(cuts);
-        self.models.take(&gpu.queue, &gpu.mquads);
-        // the swing: its action's own curve (data/hand.toml `[place]` and the rest)
-        let swing_t = self.start.elapsed().as_secs_f64();
-        let (swing, kind) = (engine::hand::HAND.curve_at(self.swing.0, swing_t - self.swing.1), self.swing.0);
-        // the look's lag on the hand: how fast it turns, eased to nothing (data/hand.toml's sway, 2026-12-06)
-        {
-            let dt_s = dt.clamp(1.0 / 1000.0, 0.1);
-            let right = p.fwd.cross(up).normalize();
-            // (the speed by the frame's own seconds: after a hitch a short look change is a slow turn, not a fast one)
-            let v = self.hand_look.map_or(DVec3::ZERO, |prev| (p.fwd - prev) / dt.max(1.0 / 1000.0));
-            let sway = engine::hand::HAND.now().sway;
-            let want = [-v.dot(right) * sway, -v.dot(up) * sway];
-            for (o, w) in self.hand_off.iter_mut().zip(want) {
-                *o += (w - *o) * (1.0 - (-dt_s * 16.0).exp());
-                *o = o.clamp(-0.06, 0.06);
-            }
-            self.hand_look = Some(p.fwd);
-            // the water of a bucket in hand follows the hand and the steps, as far as the setting lets the hand move
-            let share = self.settings.get(crate::settings::S::HeadBob) / 100.0;
-            let (phase, pace) = self.body.gait();
-            let want = [self.hand_off[0] * 5.0 + 0.1 * pace.min(1.5) * phase.sin(), self.hand_off[1] * 5.0];
-            self.models.slosh.step(want.map(|w| (w * share) as f32), dt_s as f32);
-        }
-        let now = Instant::now();
-        let herd: Vec<crate::models::Beast> = self
-            .animals
-            .iter()
-            .filter_map(|(id, (a, _, _))| {
-                let (model, _, scale) = self.kinds.get(a.kind as usize)?.as_ref()?;
-                let since = self.animal_hits.get(id).map_or(f32::MAX, |h| now.duration_since(*h).as_secs_f32());
-                Some(crate::models::Beast { id: *id, model: model.clone(), act: a.act, pos: self.animal_at(*id, now)?, fwd: DVec3::from_array(a.fwd.map(f64::from)), scale: *scale, hurt: a.hurt, since, look: 0.0 })
-            })
-            .collect();
-        // calm animals near watch this player (ADR 0269): each neck eased after them, not a spectator nor the dead
-        let mut herd = herd;
-        let watched = !self.spectator && self.dead.is_none() && self.run == "play" && self.world.frame_at(self.me.pos) == 0;
-        let dt_w = (self.start.elapsed().as_secs_f64() - self.watch_t).clamp(0.0, 0.1);
-        self.watch_t = self.start.elapsed().as_secs_f64();
-        let drawn: std::collections::HashSet<u32> = herd.iter().map(|b| b.id).collect();
-        self.watch.retain(|id, _| drawn.contains(id));
-        for b in &mut herd {
-            let up = engine::phys::up(&self.world, b.pos);
-            let (y, z) = self.watch.entry(b.id).or_insert((0.0, b.fwd));
-            *z = crate::watch::turn_to(*z, b.fwd, up, dt_w);
-            b.fwd = *z;
-            let want = if watched { crate::watch::target(b.act, self.me.pos - b.pos, up, b.fwd) } else { 0.0 };
-            // with nobody to watch, a standing one looks about now and then (ADR 0270)
-            // (played runs only: a filmed or measured one keeps its animals' heads ahead, the review of 0270)
-            let want = if want == 0.0 && b.act == 0 && self.run == "play" { crate::watch::glance(b.id, self.watch_t) } else { want };
-            *y = crate::watch::ease(*y, want, dt_w);
-            b.look = if y.abs() < 1e-3 { 0.0 } else { *y };
-        }
-        // Players' figures (ADR 0209): own in third person, from the camera (not on the title, or camera in head: ADR
-        // 0208); the roster's others within 128 m, eased, in their name's look.
-        let looks = &self.models.looks;
-        let seed = self.seed;
-        // Look: the server's per-player look (ADR 0212) if this client has its model; else the name's look.
-        let worn = &self.worn;
-        let look = |id: u32, name: &str| {
-            let kept = worn.get(&id).filter(|n| looks.binary_search(n).is_ok()).cloned();
-            kept.or_else(|| looks.get(crate::looks::look_of(seed, name, looks.len())).cloned()).unwrap_or_else(|| crate::models::FIGURE.into())
-        };
-        let me = self.globe.id;
-        let my_name = self.globe.others.iter().find(|o| o.id == me).map_or_else(|| self.args.s("name", "player"), |o| o.name.clone());
-        let mine = engine::items::seen_worn(&self.inv);
-        self.models.look = look(me, &my_name);
-        let clock = self.start.elapsed().as_secs_f64();
-        let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
-        let mut figures = Vec::new();
-        if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 && self.dead.is_none() {
-            use engine::net::Mover;
-            let feet = eye.pos - eye.up * self.eye_h();
-            let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
-            let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
-            let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground && !self.flying { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
-            let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
-            let held = self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned());
-            let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
-            // lain on a bed: on its back along it (the developer, 2026-11-28)
-            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
-                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
-                None => ((feet, eye.fwd), lean, pitch),
-            };
-            // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
-            let max = engine::vitals::MAX;
-            let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0 });
-        }
-        // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
-        let play = self.run == "play";
-        let hooks = &self.hooks;
-        let within = self.watched_id(); // (watch=: the view is in its head)
-        for o in self.globe.others.iter().filter(|o| play && o.id != me && Some(o.id) != within) {
-            // (a dead one lies as its body, ADR 0231)
-            let Some(s) = self.seen.get_mut(&o.id).filter(|s| s.hurt < 255) else { continue };
-            let (feet, fwd, speed) = s.at(now);
-            s.strode += speed * dt;
-            let body = self.world.frame_at(feet);
-            let (Some(b), Some(cam)) = (self.world.bodies.get(body), cams.get(body)) else { continue };
-            if feet.distance(cam.0) > 128.0 {
-                continue;
-            }
-            let (clip, t, lean) = crate::looks::clip_at(speed, s.state, s.strode, clock + o.id as f64 * 0.37);
-            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
-                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
-                None => ((feet, fwd), lean, s.pitch),
-            };
-            figures.push(crate::models::Figure {
-                id: o.id,
-                look: look(o.id, &o.name),
-                body,
-                at: feet - cam.0,
-                fwd,
-                up: (feet - b.centre).normalize_or(DVec3::Z),
-                clip,
-                t,
-                pass: crate::proxy::holder(&proxies, o.id) as u32,
-                pitch,
-                swing: if hooks.get(&o.id).is_some_and(|h| clock - h.2 < crate::grapple::TOLD_S) { crate::grapple::ARM_OUT } else { s.swing_at(now, clock) },
-                lean,
-                item: item(o.hand),
-                off: item(o.off),
-                hurt: s.hurt,
-                since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
-                crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
-                look_side: 0.0,
-            });
-        }
-        // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
-        // (whose head the view is in has no figure drawn: its shadow comes round as its body would)
-        let head = within.unwrap_or(me);
-        self.turned.retain(|id, _| *id == head || figures.iter().any(|f| f.id == *id));
-        if !figures.iter().any(|f| f.id == head) {
-            let z = crate::watch::follow(crate::watch::facing(&self.turned, head, cf, eye.fwd), eye.fwd, eye.up, dt_w);
-            self.turned.insert(head, (cf, z));
-        }
-        for f in figures.iter().filter(|f| f.lean == crate::looks::LIE_LEAN) {
-            self.turned.insert(f.id, (f.body, f.fwd));
-        }
-        for f in figures.iter_mut().filter(|f| f.lean != crate::looks::LIE_LEAN) {
-            let was = crate::watch::facing(&self.turned, f.id, f.body, f.fwd);
-            let z = crate::watch::follow(was, f.fwd, f.up, dt_w);
-            self.turned.insert(f.id, (f.body, z));
-            f.look_side = crate::watch::angle(z, f.fwd, f.up) as f32;
-            f.fwd = z;
-        }
-        // dressed (ADR 0300): this player in its own clothes slots, the others as the roster says
-        let look = self.models.look.clone();
-        self.models.look = self.models.dressed(&look, mine);
-        for f in figures.iter_mut() {
-            let wear = if f.id == me { Some(mine) } else { self.globe.others.iter().find(|o| o.id == f.id).map(|o| o.wear) };
-            if let Some(w) = wear {
-                f.look = self.models.dressed(&f.look, w);
-            }
-        }
-        self.models.figures = figures;
-        self.models.ropes = self.ropes(&eye);
-        self.models.carts = self.carts_shown();
-        let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
-        self.models.corpses = lain;
-        // the tool in hand's wear, its head worn back (2026-11-28)
-        self.models.held_wear = self.inv.get(self.slot).copied().flatten().and_then(crate::play::wear).map_or(0.0, |left| 1.0 - left);
-        // (the wind as the plants take it: the air's here, none in another frame or a shot)
-        // the lift ridden drawn under the rider's feet ([draft]): their height over its floor, 0.1 m up its cell
-        let feet: Vec<DVec3> = self.seat.map(|(s, _)| s).into_iter().chain(self.models.figures.iter().filter(|f| f.body == cf).map(|f| p.pos + f.at)).collect();
-        self.models.lifted = lifted(&self.world, &feet);
-        self.models.hidden = self.mount.map(|m| m.at);
-        self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
-        self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
-            crate::models::Hand {
-                item: n.as_deref(),
-                swing,
-                kind,
-                mouth: crate::play::mouth(swing_t, self.ate_at),
-                off: off_name.as_deref(),
-                gait: self.body.gait(),
-                t: swing_t,
-                sway: [self.hand_off[0] as f32, self.hand_off[1] as f32],
-                bob: (self.settings.get(crate::settings::S::HeadBob) / 100.0) as f32,
-            }
-        }), &herd, &mut self.fx, &mut self.audio);
-        self.models.upload(&gpu.queue, &gpu.mpieces);
-        // the bodies whose bounce light's history goes along with them (gi.rs `Mover`)
-        let figures = self.models.figures.iter().filter(|f| f.body == cf).map(|f| crate::gi::Mover { key: (true, f.id), feet: f.at + p.pos, up: f.up, fwd: f.fwd, radius: 0.45, height: phys::HEIGHT as f32 + 0.1 });
-        let beasts = herd.iter().filter(|_| cf == 0).filter_map(|b| {
-            let [lo, hi] = self.models.list.iter().find(|l| l.0.name == b.model)?.0.bounds;
-            Some(crate::gi::Mover { key: (false, b.id), feet: b.pos, up: b.pos.normalize(), fwd: b.fwd, radius: (hi.x - lo.x).max(hi.z - lo.z) * 0.5 * b.scale, height: (hi.y - lo.y) * b.scale })
-        });
-        let movers: Vec<crate::gi::Mover> = figures.chain(beasts).collect();
-        if measuring {
-            self.samples.model_quads += self.models.draws.iter().map(|d| d.quads as u64 * d.count as u64).sum::<u64>();
-        }
+        let movers = self.draw_models(tick, &eye, &p, up, cf, &cams, &proxies);
+        let (gpu, sky_m, b0) = (self.gpu.as_ref().unwrap(), &self.world.sky, &self.world.bodies[0]);
         // the lamps: gathered again when they change or every 10 frames, placed and gridded every frame
         let ec = self.world.lights_rev;
         if self.lamps_at.1 != ec || self.streamer.frame >= self.lamps_at.0 + 10 {
@@ -2168,7 +661,7 @@ impl App {
         // Traced scene's lanes (6b): bodies with chunks or players, nearest first; rays read their lane from rot1.w.
         {
             // (by slot: an instance's body is its slot, a proxy's its body)
-            let near: Vec<(usize, f64)> = insts.iter().map(|i| i.body as usize).chain(proxies.iter().filter_map(|p| crate::gpu::slot(p.body))).map(|s| (s, body_dist[of_slot[s] as usize])).collect();
+            let near: Vec<(usize, f64)> = lists.insts.iter().map(|i| i.body as usize).chain(proxies.iter().filter_map(|p| crate::gpu::slot(p.body))).map(|s| (s, body_dist[of_slot[s] as usize])).collect();
             let rt = self.rt.as_mut().unwrap();
             rt.lanes = rt::lanes(&rt.lanes, &near);
             for (b, lane) in g.bodies.iter_mut().zip(rt.lanes) {
@@ -2179,28 +672,8 @@ impl App {
         g.eclipse = crate::gpu::eclipse_words(crate::gpu::eclipse_union(&rows));
         gpu.queue.write_buffer(&gpu.ecl_buf, 0, bytemuck::cast_slice(&rows));
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
-        self.slots.sweep(frame_no);
-        for (ci, c) in &table {
-            gpu.queue.write_buffer(&gpu.chunks, (*ci as usize * std::mem::size_of::<ChunkGpu>()) as u64, bytemuck::bytes_of(c));
-        }
-        if !args.is_empty() {
-            gpu.queue.write_buffer(&gpu.indirect, IND_LAND, bytemuck::cast_slice(&args));
-        }
-        if !sea_args.is_empty() {
-            gpu.queue.write_buffer(&gpu.indirect, IND_SEA, bytemuck::cast_slice(&sea_args));
-        }
-        if !cut_args.is_empty() {
-            gpu.queue.write_buffer(&gpu.indirect, IND_CUT, bytemuck::cast_slice(&cut_args));
-        }
-        if !still_args.is_empty() {
-            gpu.queue.write_buffer(&gpu.indirect, IND_STILL, bytemuck::cast_slice(&still_args));
-        }
-        if !fluff_args.is_empty() {
-            gpu.queue.write_buffer(&gpu.indirect, IND_FLUFF, bytemuck::cast_slice(&fluff_args));
-        }
-        if !glass_args.is_empty() {
-            gpu.queue.write_buffer(&gpu.indirect, IND_GLASS, bytemuck::cast_slice(&glass_args));
-        }
+        self.slots.sweep(self.streamer.frame);
+        lists.upload(gpu);
 
         let mut sky = wgpu::Color { r: sky_c.x as f64, g: sky_c.y as f64, b: sky_c.z as f64, a: 1.0 };
         if self.shot.is_some() {
@@ -2245,80 +718,14 @@ impl App {
             let b0 = &g.bodies[0];
             gpu.air.record(&gpu.queue, &mut enc, [-b0.ctr[0], -b0.ctr[1], -b0.ctr[2]], [g.sun_pos[0], g.sun_pos[1], g.sun_pos[2]], b0.r0 * (b0._p[0] * b0.lnq).exp());
         }
-        // timestamp slot: read a finished one, then reuse
-        let mut ts_use = None;
         let gbsplit = self.args.get("gbsplit", 0) == 1;
-        if let Some((_, _, ring)) = &gpu.ts {
-            let i = self.ts_slot % TS_RING;
-            let (rb, flag, pending) = &ring[i];
-            if *pending {
-                if flag.load(Ordering::Acquire) {
-                    let data = rb.slice(..).get_mapped_range().unwrap();
-                    let v: Vec<u64> = bytemuck::cast_slice(&data).to_vec();
-                    drop(data);
-                    rb.unmap();
-                    let ms = |a: u64, b: u64| b.wrapping_sub(a) as f64 * gpu.ts_period as f64 / 1e6;
-                    // the old gpu_ms (G-buffer start to screen end) stays comparable; the stages are new
-                    let old = ms(v[1], v[7]);
-                    let f = self.ts_frames[i];
-                    let gap = match self.gpu_end {
-                        Some((pf, end)) if pf + 1 == f => ms(end, v[0]),
-                        _ => f64::NAN,
-                    };
-                    self.gpu_end = Some((f, v[7]));
-                    let st: Vec<f64> = (0..7).map(|k| ms(v[k], v[k + 1])).chain([ms(v[0], v[7]), gap]).collect();
-                    if old < 1000.0 {
-                        if measuring {
-                            self.samples.gpu_ms.push(old as f32);
-                            let g = &mut self.samples.gpu_st;
-                            g.resize(GPU_STAGES.len(), Vec::new());
-                            for (k, x) in st.iter().enumerate() {
-                                if x.is_finite() {
-                                    g[k].push(*x as f32);
-                                }
-                            }
-                            // the G-buffer's draw groups: from its start (1) through slots 8..18 to its end (2); a slot never
-                            // written (the Studio's bare view draws no land) reads 0
-                            let at: Vec<u64> = if gbsplit { [v[1]].into_iter().chain(v[8..8 + crate::gpu::GB_STAGES.len() - 1].iter().copied()).chain([v[2]]).collect() } else { Vec::new() };
-                            // the screen's parts: from its start (6) through slots 19.. to its end (7)
-                            let sc: Vec<u64> = if gbsplit { [v[6]].into_iter().chain(v[19..19 + crate::gpu::SC_STAGES.len() - 1].iter().copied()).chain([v[7]]).collect() } else { Vec::new() };
-                            if gbsplit && !sc.contains(&0) {
-                                let st = &mut self.samples.sc_st;
-                                st.resize(crate::gpu::SC_STAGES.len(), Vec::new());
-                                for k in 0..crate::gpu::SC_STAGES.len() {
-                                    st[k].push(ms(sc[k], sc[k + 1]) as f32);
-                                }
-                            }
-                            if gbsplit && !at.contains(&0) {
-                                let gb = &mut self.samples.gb_st;
-                                gb.resize(crate::gpu::GB_STAGES.len(), Vec::new());
-                                for k in 0..crate::gpu::GB_STAGES.len() {
-                                    gb[k].push(ms(at[k], at[k + 1]) as f32);
-                                }
-                            }
-                        }
-                        if let Some(s) = self.samples.spikes.iter_mut().find(|s| s.0 == f) {
-                            s.2 = Some(GPU_STAGES.iter().zip(&st).map(|(n, x)| format!("\"{n}\":{:.2}", if x.is_finite() { *x } else { -1.0 })).collect::<Vec<_>>().join(","));
-                        }
-                    }
-                    self.gpu_last = old;
-                    ts_use = Some(i);
-                }
-            } else {
-                ts_use = Some(i);
-            }
-        }
+        let ts_use = self.gpu_times(measuring, gbsplit);
+        let gpu = self.gpu.as_ref().unwrap();
         // (its own handle of the query set: `gpu` is taken again below when the TLAS grows)
-        let ts_qs = gpu.ts.as_ref().map(|t| t.0.clone());
-        let stamp = |enc: &mut wgpu::CommandEncoder, k: usize| {
-            // (slots 8.. are `gbsplit=1`'s alone)
-            if let (Some(i), Some(qs), true) = (ts_use, &ts_qs, k < 8 || gbsplit) {
-                enc.write_timestamp(qs, (i * TS_N + k) as u32);
-            }
-        };
-        stamp(&mut enc, 0);
+        let stamps = Stamps { slot: ts_use, qs: gpu.ts.as_ref().map(|t| t.0.clone()), split: gbsplit };
+        stamps.at(&mut enc, 0);
         let rt = self.rt.as_mut().unwrap();
-        rt.record(&gpu.device, &gpu.queue, &mut enc, &insts, &proxy_tris, &proxies);
+        rt.record(&gpu.device, &gpu.queue, &mut enc, &lists.insts, &proxy_tris, &proxies);
         let rt_pending = rt.pending;
         // The sun's shadows kept between frames (sunkeep.rs; `sun_keep=n` one place in n traced a frame, 0 off): anew
         // where a player stands or a near chunk was just built, the players first, then the nearest chunks
@@ -2355,415 +762,13 @@ impl App {
                 self.gi.as_mut().unwrap().rebind(&g.device, g.shared(&rt.tlas));
             }
         }
-        let gpu = self.gpu.as_ref().unwrap();
         self.drawn.rt_pending = rt_pending;
-        stamp(&mut enc, 1);
+        stamps.at(&mut enc, 1);
         lap!("rt");
-        {
-            // the G-buffer: the sky and the terrain; the bounce light and the composite come after
-            let gi = self.gi.as_mut().unwrap();
-            // the map covers the whole screen with its own picture: the world behind it is not drawn
-            let map_only = map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0);
-            let gas = self.fx_n..self.fx_n + if in_lava { 0 } else { self.gas_fx_n };
-            if map_only {
-                // the light's history would otherwise carry the world from before the map into its first frame after
-                gi.drop_history();
-                self.sun_keep.drop_history();
-                for k in [2usize, 3, 4, 5, 6] {
-                    stamp(&mut enc, k);
-                }
-                if gbsplit {
-                    for k in 8..=25 {
-                        stamp(&mut enc, k);
-                    }
-                }
-            } else {
-            let [tdirect, talbedo, tgbuf] = gi.targets();
-            // the Studio's view with no background: a plain grey where the sky and the land would be
-            const BARE: wgpu::Color = wgpu::Color { r: 0.3, g: 0.3, b: 0.32, a: 1.0 };
-            let bare = self.view.as_ref().is_some_and(|v| v.bare);
-            let target = |view, clear| {
-                Some(wgpu::RenderPassColorAttachment {
-                    view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(clear), store: wgpu::StoreOp::Store },
-                })
-            };
-            if tl {
-                enc.clear_buffer(&gpu.tl_h, 0, None);
-            }
-            let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("gbuffer"),
-                color_attachments: &[target(tdirect, if bare { BARE } else { sky }), target(talbedo, wgpu::Color::TRANSPARENT), target(tgbuf, wgpu::Color::TRANSPARENT)],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &gpu.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            rp.set_bind_group(0, &gpu.bind, &[]);
-            // the crowns' fluff (ADR 0090); `fluff=0` leaves it out to measure it
-            let fluff = self.args.get("fluff", 1) == 1;
-            let prepass = self.args.get("prepass", 1) == 1;
-            if bare {
-                // (the land is still there for the light: only its picture is left out)
-            } else {
-                // Cutout blocks' depth first, plants too (ADR 0103: ground under grass is never shaded), then terrain,
-                // then their colour where their depth is (ADR 0090); all indexed over `quad_index` (ADR 0103).
-                rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
-                let mdi = self.args.get("mdi", 1) == 1;
-                let each = |rp: &mut wgpu::RenderPass, p: &wgpu::RenderPipeline, at: u64, list: &[DrawIndexed]| {
-                    if list.is_empty() {
-                        return;
-                    }
-                    rp.set_pipeline(p);
-                    if mdi {
-                        rp.multi_draw_indexed_indirect(&gpu.indirect, at, list.len() as u32);
-                    } else {
-                        for d in list {
-                            rp.draw_indexed(0..d.index_count, d.base_vertex, d.first_instance..d.first_instance + 1);
-                        }
-                    }
-                };
-                let no: &[DrawIndexed] = &[];
-                // the G-buffer's pass again over what it drew so far (the light texels' table between, or `gbsplit=1`)
-                macro_rules! reopen {
-                    () => {{
-                        let load = |view| {
-                            Some(wgpu::RenderPassColorAttachment { view, depth_slice: None, resolve_target: None, ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store } })
-                        };
-                        let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                            label: Some("gbuffer lit"),
-                            color_attachments: &[load(tdirect), load(talbedo), load(tgbuf)],
-                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                view: &gpu.depth,
-                                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
-                                stencil_ops: None,
-                            }),
-                            timestamp_writes: None,
-                            occlusion_query_set: None,
-                            multiview_mask: None,
-                        });
-                        rp.set_bind_group(0, &gpu.bind, &[]);
-                        rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
-                        rp
-                    }};
-                }
-                // `gbsplit=1`: the pass cut after a draw group and timed (slot 8 + k, gpu.rs GB_STAGES)
-                macro_rules! cut {
-                    ($k:expr) => {
-                        if gbsplit {
-                            drop(rp);
-                            stamp(&mut enc, 8 + $k);
-                            rp = reopen!();
-                        }
-                    };
-                }
-                // the land's depth first, so its costly light (`fs`) runs once a pixel; `prepass=0` the old one pass
-                if prepass {
-                    each(&mut rp, &gpu.land_depth_pipeline, IND_LAND, &args[..pre]);
-                }
-                cut!(0);
-                each(&mut rp, &gpu.cut_depth_pipeline, IND_CUT, &cut_args);
-                cut!(1);
-                each(&mut rp, &gpu.fluff_depth_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
-                cut!(2);
-                each(&mut rp, &gpu.still_depth_pipeline, IND_STILL, &still_args);
-                cut!(3);
-                if tl {
-                    // the seen land asks for its light texels, each is lit once, and the lit pass goes on in a pass
-                    // of its own (the table's writes done before it reads them)
-                    each(&mut rp, &gpu.land_request_pipeline, IND_LAND, &args[..asks]);
-                    drop(rp);
-                    stamp(&mut enc, 12);
-                    {
-                        let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("light texels"), timestamp_writes: None });
-                        cp.set_pipeline(&gpu.tl_pipeline);
-                        cp.set_bind_group(0, &gpu.bind, &[]);
-                        cp.dispatch_workgroups((crate::gpu::TL_TEXELS / 64) as u32, 1, 1);
-                    }
-                    stamp(&mut enc, 13);
-                    rp = reopen!();
-                }
-                if gbsplit && !tl {
-                    drop(rp);
-                    stamp(&mut enc, 12);
-                    stamp(&mut enc, 13);
-                    rp = reopen!();
-                }
-                let lit = if prepass { pre } else { 0 };
-                each(&mut rp, &gpu.land_lit_pipeline, IND_LAND, &args[..lit]);
-                cut!(6);
-                each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
-                // The sky, only where nothing drawn so far is nearer (depth 0, the pass's clear; cutouts' depth is
-                // there already). Crack shots and the Studio's view with no background keep the plain clear colour.
-                if self.shot.is_none() {
-                    rp.set_pipeline(&gpu.sky_pipeline);
-                    rp.draw(0..3, 0..1);
-                }
-                cut!(7);
-                each(&mut rp, &gpu.cut_lit_pipeline, IND_CUT, &cut_args);
-                cut!(8);
-                each(&mut rp, &gpu.fluff_lit_pipeline, IND_FLUFF, if fluff { &fluff_args } else { no });
-                cut!(9);
-                each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);
-                cut!(10);
-            }
-            // the models (ADR 0047): one draw per part, one instance per piece
-            if !self.models.draws.is_empty() {
-                // (`prepass=0`: the old single pass, every covered face lit)
-                let (both, one) = ([&gpu.model_depth_pipeline, &gpu.model_pipeline], [&gpu.model_pipeline_one]);
-                for pl in if prepass { &both[..] } else { &one[..] } {
-                    rp.set_pipeline(pl);
-                    for d in &self.models.draws {
-                        rp.draw(0..d.quads * 6, d.first..d.first + d.count);
-                    }
-                }
-            }
-            drop(rp);
-            stamp(&mut enc, 2);
-            // the effects (ADR 0031): over the terrain into the same G-buffer, in a pass of their own to time it
-            if self.fx_n > 0 {
-                let load = |view| {
-                    Some(wgpu::RenderPassColorAttachment {
-                        view,
-                        depth_slice: None,
-                        resolve_target: None,
-                        ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-                    })
-                };
-                let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("fx"),
-                    color_attachments: &[load(tdirect), load(talbedo), load(tgbuf)],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                        view: &gpu.depth,
-                        depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
-                        stencil_ops: None,
-                    }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                rp.set_bind_group(0, &gpu.bind, &[]);
-                rp.set_pipeline(&gpu.fx_pipeline);
-                rp.draw(0..36, 0..self.fx_n - self.shade_n);
-                if self.shade_n > 0 {
-                    rp.set_pipeline(&gpu.shade_pipeline);
-                    rp.draw(0..6, self.fx_n - self.shade_n..self.fx_n);
-                }
-            }
-            // the gas's light, once a billow, and its shadows (ADR 0400)
-            if !gas.is_empty() {
-                gi.gas_lit(&gpu.queue, &mut enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
-            }
-            stamp(&mut enc, 3);
-            gi.record(&gpu.queue, &mut enc, vp, p.pos, cf, self.shot.is_some(), &movers, tune, cl, atmo, &mut |e, k| stamp(e, 4 + k));
-            if let Some(f) = vfog {
-                gi.fog_march(&gpu.queue, &mut enc, f, &gpu.bind);
-            }
-            stamp(&mut enc, 6);
-            }
-            // `gbsplit=1`: the screen's stage cut into its parts too (slot 19 + k, gpu.rs SC_STAGES)
-            let sc = |enc: &mut wgpu::CommandEncoder, k: usize| {
-                if gbsplit {
-                    stamp(enc, 19 + k);
-                }
-            };
-            // The clouds' march at half resolution (ADR 0206), counted in the screen stage; `clouds_res=full` keeps the
-            // per-pixel march to compare, `clouds_res=half` that of every half-resolution pixel.
-            let clouds_half = self.args.0.get("clouds_res").is_none_or(|v| v != "full");
-            if !map_only && clouds_seen && clouds_half {
-                gi.clouds_half(&mut enc, self.args.0.get("clouds_res").is_some_and(|v| v == "half"));
-            }
-            sc(&mut enc, 0);
-            // (where `fs_water` reads it; from under the sea's level too, in a low pool)
-            if !map_only && clouds_on && cl[7][3] > 0.0 && cf == 0 && air > 0.5 && (!sea_args.is_empty() || self.wquad_n > 0) {
-                gi.clouds_mirror(&mut enc);
-            }
-            sc(&mut enc, 1);
-            if !map_only {
-                gi.composite_pass(&mut enc);
-            }
-            sc(&mut enc, 2);
-            // the sea, the water and the glass, each by its pipeline (with no background the sea goes with the land); of the
-            // sea, finely cut far out, only the chunks nearer than `till` when given
-            let bare = in_lava || self.view.as_ref().is_some_and(|v| v.bare);
-            let mdi = self.args.get("mdi", 1) == 1;
-            let clear = |rp: &mut wgpu::RenderPass, [sea, water, glass]: [&wgpu::RenderPipeline; 3], till: Option<f32>| {
-                if !sea_args.is_empty() && !bare {
-                    rp.set_pipeline(sea);
-                    rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
-                    if mdi && till.is_none() {
-                        rp.multi_draw_indexed_indirect(&gpu.indirect, IND_SEA, sea_args.len() as u32);
-                    } else {
-                        for (d, _) in sea_args.iter().zip(&sea_dist).filter(|(_, &at)| till.is_none_or(|t| at <= t)) {
-                            rp.draw_indexed(0..d.index_count, d.base_vertex, d.first_instance..d.first_instance + d.instance_count);
-                        }
-                    }
-                }
-                if self.wquad_n > 0 && !bare {
-                    rp.set_pipeline(water);
-                    rp.draw(0..self.wquad_n * 6, 0..1);
-                }
-                if !glass_args.is_empty() && !bare {
-                    rp.set_pipeline(glass);
-                    rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
-                    if mdi {
-                        rp.multi_draw_indexed_indirect(&gpu.indirect, IND_GLASS, glass_args.len() as u32);
-                    } else {
-                        for d in &glass_args {
-                            rp.draw_indexed(0..d.index_count, d.base_vertex, d.first_instance..d.first_instance + 1);
-                        }
-                    }
-                }
-            };
-            // with gas in the world, how near the first of those is (cleared when there is none)
-            let veiled = !gas.is_empty() && !bare && (!sea_args.is_empty() || self.wquad_n > 0 || !glass_args.is_empty());
-            if !map_only && !gas.is_empty() {
-                let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                    label: Some("veil"),
-                    color_attachments: &[],
-                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment { view: gi.veil(), depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }), stencil_ops: None }),
-                    timestamp_writes: None,
-                    occlusion_query_set: None,
-                    multiview_mask: None,
-                });
-                rp.set_bind_group(0, &gpu.bind, &[]);
-                clear(&mut rp, gpu.veil_pipelines.each_ref(), Some(self.fx.gas_far()));
-            }
-            sc(&mut enc, 3);
-            // the screen: direct and bounced light, then the water and the overlays over it; under a render scale
-            // the scene's target, upscaled to the window before the overlays (ADR 0272)
-            let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("screen"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: gpu.up.as_ref().map_or(&fview, |u| &u.scene),
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
-                })],
-                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                    view: &gpu.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
-                    stencil_ops: None,
-                }),
-                timestamp_writes: None,
-                occlusion_query_set: None,
-                multiview_mask: None,
-            });
-            // (`gbsplit=1`: the screen's pass cut after a part and timed, then opened again over what it drew)
-            macro_rules! sc_cut {
-                ($k:expr) => {
-                    if gbsplit {
-                        drop(rp);
-                        stamp(&mut enc, 19 + $k);
-                        rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                            label: Some("screen"),
-                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                view: gpu.up.as_ref().map_or(&fview, |u| &u.scene),
-                                depth_slice: None,
-                                resolve_target: None,
-                                ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
-                            })],
-                            depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                view: &gpu.depth,
-                                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store }),
-                                stencil_ops: None,
-                            }),
-                            timestamp_writes: None,
-                            occlusion_query_set: None,
-                            multiview_mask: None,
-                        });
-                        rp.set_bind_group(0, &gpu.bind, &[]);
-                    }
-                };
-            }
-            if !map_only {
-            gi.composite(&mut rp);
-            rp.set_bind_group(0, &gpu.bind, &[]);
-            let sky = |rp: &mut wgpu::RenderPass<'_>| {
-                if clouds_seen || aurora_on || ring > 0.0 {
-                    gi.clouds(rp, clouds_seen && clouds_half);
-                    // what comes after it draws with the globals at group 0 again
-                    rp.set_bind_group(0, &gpu.bind, &[]);
-                }
-            };
-            // from under the clouds they are behind the water and the glass, and behind the gas behind those
-            // shortcut: from up among them they are drawn over a pane too; when anyone builds up there, split them at the veil
-            let under = v3(cl[0]).length() < cl[0][3] as f32 + crate::weather::CL_BASE as f32;
-            if under {
-                sky(&mut rp);
-            }
-            // the opaque fluids' depth first: the sea, the water and their own sheets behind them are not shaded
-            if self.wquad_opaque && self.wquad_n > 0 && !in_lava && !self.view.as_ref().is_some_and(|v| v.bare) {
-                rp.set_pipeline(&gpu.opaque_pipeline);
-                rp.draw(0..self.wquad_n * 6, 0..1);
-            }
-            if veiled {
-                gi.gas(&mut rp, true, gas.clone());
-            }
-            sc_cut!(4);
-            // from over the clouds: no water or glass is shaded where they hide it whole (not with anything drawn after that
-            // tests this depth: the gas, its cells, the outline); `clouds_hide=0` shades it all
-            if !under && clouds_seen && clouds_half && gas.is_empty() && self.gas_n == 0 && self.ghost_n == 0 && self.args.get("clouds_hide", 1) == 1 {
-                gi.clouds_hide(&mut rp);
-                rp.set_bind_group(0, &gpu.bind, &[]);
-            }
-            // glass over the water (ADR 0081; shortcut: glass under the water's surface draws over it; when
-            // anyone builds under water, sort the two by chunk)
-            clear(&mut rp, [&gpu.sea_pipeline, &gpu.water_pipeline, &gpu.glass_pipeline], None);
-            sc_cut!(5);
-            if vfog.is_some() {
-                gi.fog_up(&mut rp);
-                rp.set_bind_group(0, &gpu.bind, &[]);
-            }
-            if !under {
-                sky(&mut rp);
-            }
-            sc_cut!(6);
-            // Gas billows, seen through (ADR 0397): over clouds; earlier ones light themselves (`cs_puff`).
-            if !gas.is_empty() {
-                gi.gas(&mut rp, false, gas);
-            }
-            if self.gas_n > 0 {
-                rp.set_pipeline(&gpu.gas_pipeline);
-                rp.set_vertex_buffer(0, gpu.gas_buf.borrow().slice(..));
-                rp.draw(0..self.gas_n, 4..5); // the middle of ghost_vs's nine: no pixel offset
-            }
-            }
-            if let Some(up) = &gpu.up {
-                drop(rp);
-                rp = up.record(&mut enc, &fview);
-                rp.set_bind_group(0, &gpu.bind, &[]);
-            }
-            // hud=0: a film's frames without the outline, the HUD and the menus
-            let hud = self.args.get("hud", 1) == 1;
-            if self.ghost_n > 0 && hud {
-                rp.set_pipeline(&gpu.ghost_pipeline);
-                rp.set_vertex_buffer(0, gpu.ghost_buf.slice(..));
-                rp.draw(0..self.ghost_n, 0..9); // nine times, a pixel apart: overlay.wgsl ghost_vs
-            }
-            if self.ui_n > 0 && hud {
-                rp.set_pipeline(&gpu.ui_pipeline);
-                rp.set_vertex_buffer(0, gpu.ui_buf.borrow().slice(..));
-                // (a guide's picture lies over the rects before it and under those after, guide.rs)
-                let mut pic = self.guide.pic.borrow_mut();
-                pic.upload(&gpu.device, &gpu.queue, frame.texture.format());
-                let at = pic.place.map_or(self.ui_n, |p| (p.0 as u32).min(self.ui_n));
-                rp.draw(0..6, 0..at);
-                if at < self.ui_n {
-                    pic.draw(&mut rp, w() as f32, h() as f32);
-                    rp.set_bind_group(0, &gpu.bind, &[]);
-                    rp.set_pipeline(&gpu.ui_pipeline);
-                    rp.draw(0..6, at..self.ui_n);
-                }
-            }
-        }
-        stamp(&mut enc, 7);
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        self.draw_scene(&mut enc, &stamps, &lists, &scene);
+        let gpu = self.gpu.as_ref().unwrap();
+        stamps.at(&mut enc, 7);
         if let (Some(i), Some((qs, resolve, ring))) = (ts_use, &gpu.ts) {
             // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame
             let n = if gbsplit { 19 + crate::gpu::SC_STAGES.len() - 1 } else { 8 };
@@ -2916,8 +921,8 @@ impl App {
             s.sel_ms.push((sel * 1000.0) as f32);
             s.submit_ms.push((sub * 1000.0) as f32);
             s.acq_ms.push((acq * 1000.0) as f32);
-            s.draws += args.len() as u64;
-            s.quads += nquads;
+            s.draws += lists.args.len() as u64;
+            s.quads += lists.nquads;
             s.frames += 1;
             s.missing_max = s.missing_max.max(st.missing);
             s.holes_max = s.holes_max.max(st.holes);
@@ -2941,37 +946,8 @@ impl App {
                 rt_pending
             );
         }
-        // a shot waits longer than a run for the whole world: one of half of it on a busy PC was compared (ADR 0073)
         if self.loaded_at.is_none() {
-            let el = self.start.elapsed().as_secs_f64();
-            // (a played world opens on the view it shows: the drawn walk also asks for chunks behind the horizon, and a
-            // broken save waited out the 60 s cap for them. The view must hold for 2 s. Every other run measures or
-            // compares, so it waits for the streamer to be done)
-            let visible = view_complete(st.missing, rt_pending, self.streamer.frame);
-            self.settled_at = if visible { self.settled_at.or(Some(Instant::now())) } else { None };
-            let held = self.run == "play" && self.shot.is_none() && self.settled_at.is_some_and(|t| t.elapsed().as_secs_f64() > 2.0);
-            let ready = visible && (held || self.streamer.idle());
-            let cap = if self.shot.is_some() { 180.0 } else { 60.0 };
-            if ready || el > cap {
-                eprintln!(
-                    "[technoape] loaded in {:.2} s{}, {} chunks, {} quads, {} visible missing",
-                    el,
-                    if el > cap { " (capped)" } else { "" },
-                    self.streamer.slot_count(),
-                    self.streamer.alloc.used,
-                    st.missing
-                );
-                self.loaded_at = Some(Instant::now());
-                self.loaded_frame = self.streamer.frame;
-                if let (Some(gi), true) = (self.gi.as_mut(), self.shot.is_some()) {
-                    gi.drop_history();
-                }
-                self.jobs_at_load = (self.streamer.job_us_total, self.streamer.jobs_done);
-                if self.run == "play" {
-                    self.chat_line("Welcome to Terra. T chats, / runs a command, Esc opens the menu.".to_string());
-                }
-                self.last_pos = p.pos;
-            }
+            self.settle(&p, &st, rt_pending);
         }
         lap!("tail");
         self.seg_prev = seg;
@@ -3589,6 +1565,15 @@ mod tests {
                 assert_eq!(ks[0] / 3, which.unwrap() as u32, "split {s}: triangle {t}'s first corner is the other triangle's");
             }
         }
+    }
+
+    /// `fluff_m=0` draws the crowns' cards all the way; any other reach fits the shader's eleven bits of whole metres.
+    #[test]
+    fn the_fluffs_reach_is_whole_metres_or_all_the_way() {
+        let args = |v: &str| Args(std::iter::once(("fluff_m".to_string(), v.to_string())).collect());
+        assert_eq!(fluff_reach(&Args(Default::default()), 1.0), FLUFF_M);
+        assert!(fluff_reach(&args("0"), 1.0).is_infinite());
+        assert_eq!(fluff_reach(&args("500"), 8.0), 2047.0);
     }
 
     #[test]

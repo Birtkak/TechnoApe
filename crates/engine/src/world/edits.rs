@@ -122,25 +122,21 @@ impl World {
     }
     /// The solid world as the water sees it.
     pub fn ground(&self) -> Solid<'_> {
-        Solid { gases: &self.gases, ..Solid::at(&self.bodies, &self.edits, &self.sky, self.time) }
+        Solid { gases: &self.gases, ..Solid::at(&self.bodies, &self.edits, self.time) }
     }
     /// Fills the water's aquifer cache for every stored column before the first tick (the first `seep` otherwise
     /// asks the map for a big strike's thousands of columns on the tick: 2.9 s). A load may
     /// wait; the tick may not.
     pub fn warm_aquifers(&mut self) {
-        let World { bodies, edits, sky, time, water, gases, .. } = self;
-        let mut g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, time, water, gases, .. } = self;
+        let mut g = Solid::at(bodies, edits, *time);
         g.gases = gases;
         water.warm_aquifers(&g);
     }
-    /// The planet's tide now, to the frame (`Solid` takes it at the whole second): what the sea's shader is given.
-    pub fn tide(&self) -> Tide {
-        self.sky.tide(self.time, &self.bodies[0].ocean)
-    }
     /// Steps the water once (1/60 s).
     pub fn step_water(&mut self) {
-        let World { bodies, edits, water, sky, time, .. } = self;
-        water.step(&Solid::at(bodies, edits, sky, *time));
+        let World { bodies, edits, water, time, .. } = self;
+        water.step(&Solid::at(bodies, edits, *time));
     }
     /// `step_water` within the players' reach and the cap (`Liquids::budget`, ADR 0468): water of a tile whose centre
     /// lies over `reach` m from every point of `at` sleeps until one comes near, and past `cap` awake nodes the farthest
@@ -161,8 +157,8 @@ impl World {
     /// gave the coarse land's stores goes into them, what the land ran into the stores the stored water owns is poured at
     /// their inlets, and the land is told which stores the stored water owns now. Whole units, so nothing is lost.
     pub fn trade_water(&mut self, sim: &mut crate::weather::Sim) {
-        let World { bodies, edits, water, sky, time, .. } = self;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = self;
+        let g = Solid::at(bodies, edits, *time);
         let Some(land) = sim.land.as_mut() else { return };
         let given = water.hand();
         for (&k, &x) in &given {
@@ -175,8 +171,8 @@ impl World {
     }
     /// Block b changed: its column's water finds its new gaps.
     pub fn regap(&mut self, b: Block) {
-        let World { bodies, edits, water, sky, time, .. } = self;
-        water.regap(&Solid::at(bodies, edits, sky, *time), World::col(b));
+        let World { bodies, edits, water, time, .. } = self;
+        water.regap(&Solid::at(bodies, edits, *time), World::col(b));
     }
     /// The stream through block b, its speed and depth (m/s, m; `shaft::stream`), where water stands in the block's
     /// lower half; None in still water, a lake or the dry (ADR 0374).
@@ -234,7 +230,7 @@ impl World {
         let suns = self.suns();
         let cells = {
             let World { bodies, edits, water, sky, time, gases, .. } = self;
-            let mut g = Solid::at(bodies, edits, sky, *time);
+            let mut g = Solid::at(bodies, edits, *time);
             g.gases = gases;
             g.suns = &suns;
             g.air = Some(Air { sky, t: *time, temp, humid });
@@ -275,8 +271,8 @@ impl World {
             self.set_block(b, AIR);
             self.regap(b);
             let poured = units == 0 || {
-                let World { bodies, edits, water, sky, time, .. } = self;
-                water.pour(&Solid::at(bodies, edits, sky, *time), c, z, units)
+                let World { bodies, edits, water, time, .. } = self;
+                water.pour(&Solid::at(bodies, edits, *time), c, z, units)
             };
             if !poured {
                 // its water has no place (the gap at its most layers): it stays ice and tries again the next second

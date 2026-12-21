@@ -19,12 +19,7 @@ fn lava_beside_a_log_sets_it_alight() {
     let l = &links[0];
     let b = s.world.bodies[0].clone();
     let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..2000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let d = spread(2000)
         .find(|&d| b.height(d) > sea + 3.0)
         .expect("the planet has land");
     let top = s.world.air_over_ground(0, d);
@@ -651,8 +646,8 @@ fn the_water_over_a_divers_eye_presses_on_it() {
     }
     s.world.regap(cell(0));
     {
-        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour(&g, World::col(cell(0)), cell(-10).pos.z, 10 * U));
     }
     let up = phys::up(&s.world, s.world.block_centre(cell(-10)));
@@ -723,8 +718,8 @@ fn a_log_let_go_over_a_pool_floats_and_iron_sinks() {
     }
     s.world.regap(cell(0));
     {
-        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour(&g, World::col(cell(0)), cell(-5).pos.z, 5 * U));
     }
     let (log, iron) = (BLOCKS.id("log"), engine::items::ITEMS.named("iron ingot").unwrap());

@@ -157,12 +157,12 @@ pub(crate) fn new_world_args(w: &NewWorld, clock: i32, taken: impl Fn(&str) -> b
     a
 }
 
-/// What a new world of the arguments `then` bakes: each baked body of its generation (`gen=`, `mantle=`; the
+/// What a new world of the arguments `then` bakes: each baked body of its generation (`gen=`; the
 /// newest by default) at its columns (planet= and moon=, `bodies::sizes`), with the seed; None without seed= and planet=.
 pub(crate) fn world_bakes(then: &[String]) -> Option<(u8, Vec<(engine::bodies::Bake, i32, i32)>)> {
     let num = |k: &str| then.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
     let (seed, n) = (num("seed")?, num("planet")?);
-    let gen = server::gen_arg(num("mantle").unwrap_or(1), num("gen").unwrap_or(-1), num("flat").unwrap_or(0));
+    let gen = server::gen_arg(num("gen").unwrap_or(-1), num("flat").unwrap_or(0));
     let rows = engine::bodies::of(gen);
     let sizes = engine::bodies::sizes(rows, n, num("moon").unwrap_or(engine::bodies::moon_columns(n)));
     // (the flat world's Terra is made on the spot, `bake::flat`: nothing to bake or wait for)
@@ -1543,7 +1543,9 @@ impl App {
         gpu.grown = true;
         gpu.up = crate::upscale::Upscale::new(&gpu.device, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();
-        self.gi = Some(gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl));
+        let mut gi = gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl);
+        gi.set_rebuild(&gpu.device, gpu.up.as_ref(), gpu.pipes.as_ref());
+        self.gi = Some(gi);
         eprintln!("[technoape] the render size is {}x{}, the scene {}x{}", w(), h(), sw(), sh());
     }
 }

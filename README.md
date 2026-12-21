@@ -27,7 +27,7 @@ Recorded from the game itself, as it runs today.
 ## How the world is simulated
 
 Rivers carved by the bake, a weather model that runs whether anyone is near or not, lava and water as one
-counted fluid, gravity and tides from real masses, ledgers that never make matter from nothing: the systems
+counted fluid, gravity from real masses, ledgers that never make matter from nothing: the systems
 under the game are explained in **[How the world is simulated](docs/simulation.md)**.
 
 ## Status
@@ -46,7 +46,7 @@ The full plan, with dates and the decision behind each step, is in
 | Area | What is built |
 |:-----|:--------------|
 | **Engine** | Rust + wgpu from scratch · cube-sphere planets of 1 m blocks · streaming and meshing on worker threads · ray-traced light with coloured block light and soft shadows |
-| **Terra** | Baked from a seed: plates, mountains, erosion, rivers and lakes, climate, biomes · seasons, weather, tides · plants and herds of animals |
+| **Terra** | Baked from a seed: plates, mountains, erosion, rivers and lakes, climate, biomes · seasons, weather · plants and herds of animals |
 | **Luna** | Craters, maria and polar shadow · highland and mare rock · ilmenite, merrillite and meteoritic iron · lava tubes with skylights |
 | **The deep world** | Mantle and liquid metal core · gravity and pressure from each body's mass · rock that forms by pressure and heat, warmer with depth · lava tubes, fissures and karst caves by rock |
 | **Volcanoes** | Cones on the plates' arcs, some alive: a chamber held hot, a lava lake, a bare upper cone · eruptions when a chamber bursts its plug, pouring lava that runs down the cone and freezes to basalt |

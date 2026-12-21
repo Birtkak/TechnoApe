@@ -10,7 +10,7 @@ impl Server {
     pub fn baked(planet_n: i32, moon_n: i32, seed: i32, accept: Receiver<ServerLink>) -> Server {
         Server::with_world(World::baked(planet_n, moon_n, seed), seed, accept)
     }
-    /// `baked`, the world of generation `gen` (`Body::gen`): the newest unless `gen=` or `mantle=0` (`gen_arg`); the
+    /// `baked`, the world of generation `gen` (`Body::gen`): the newest unless `gen=` (`gen_arg`); the
     /// save and the welcome say it, and the block grid follows from it (`world::grid_warp`, ADR 0131). `warp`
     /// warps the grid of a world of an earlier generation (tests; it is in no save).
     pub fn baked_warp(planet_n: i32, moon_n: i32, seed: i32, warp: f64, gen: u8, accept: Receiver<ServerLink>) -> Server {
@@ -71,12 +71,11 @@ impl Server {
             t = std::time::Instant::now();
         }
         let ore_open = world.ore_left.clone().unwrap_or_default();
-        let cycle = world.bodies[0].gen >= engine::world::WATER_CYCLE;
         engine::bake::report("the weather and its cycle", 0.86);
         let weather = world.bodies[0].map().and_then(|m| {
             let w = engine::weather::Weather::new(m.climate.as_ref()?, None, world.sky.year).expect("a map's climate was checked on load");
-            // the water cycle (ADR 0236 stage 3): the coarse land under the air; before it, the reaches fed by the runoff
-            Some(if cycle { w.cycle(m, None).expect("a land at the bake's rest fits its map") } else { w.feeding(m) })
+            // the water cycle (ADR 0236 stage 3): the coarse land under the air
+            Some(w.cycle(m, None).expect("a land at the bake's rest fits its map"))
         });
         if laps {
             eprintln!("[world] the weather and its cycle: {:.2} s", t.elapsed().as_secs_f64());
@@ -325,7 +324,7 @@ impl Server {
             s.world.watch_ice_near(*b);
         }
         // the clock of the save's last step first (a save's tick is one past it): its water is restored at that
-        // step's tide, and the next step retides exactly when the running world's did (ADR 0067)
+        // step's second, and the next step's once-a-second work falls when the running world's did
         s.world.time = save.tick.saturating_sub(1) as f64 / TICK_HZ;
         // (nobody rides yet; one off this planet's grid, or two in a cell, from a damaged save, left out)
         for c in &save.carts {
@@ -344,10 +343,10 @@ impl Server {
                 s.world.add_scar(b as usize, sc);
             }
         }
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        water.restore(&engine::world::Solid::at(bodies, edits, sky, *time), &save.water);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        water.restore(&engine::world::Solid::at(bodies, edits, *time), &save.water);
         water.restore_gens(&save.water, &save.gens);
-        water.restore_heat(&engine::world::Solid::at(bodies, edits, sky, *time), &save.heat.0, &save.kinds);
+        water.restore_heat(&engine::world::Solid::at(bodies, edits, *time), &save.heat.0, &save.kinds);
         water.froze = save.heat.1.iter().copied().collect();
         (water.vapour, water.spilt, water.waiting) = (save.booked.0.iter().copied().collect(), save.booked.1.iter().copied().collect(), save.booked.2.clone());
         (water.chambers, water.erupted) = save.chambers.clone();
@@ -360,9 +359,9 @@ impl Server {
         water.poured = save.reaches.1.iter().find(|r| r.0 == engine::liquid::POURED).map_or(0, |r| r.1);
         water.rain_held = save.rain.0.iter().copied().collect();
         water.steps = save.rain.2;
-        water.level_reshaped(&engine::world::Solid::at(bodies, edits, sky, *time), &save.water);
+        water.level_reshaped(&engine::world::Solid::at(bodies, edits, *time), &save.water);
         if save.version < 27 {
-            let took = water.clear_sheets(&engine::world::Solid::at(bodies, edits, sky, *time));
+            let took = water.clear_sheets(&engine::world::Solid::at(bodies, edits, *time));
             if took > 0 {
                 eprintln!("[technoape-server] an older save: {} blocks of water taken off the sea ice", took / engine::liquid::U);
             }
@@ -379,16 +378,12 @@ impl Server {
         if let (Some(state), Some(m)) = (&save.air, s.world.bodies[0].map().filter(|m| m.climate.is_some())) {
             match engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year) {
                 Ok(w) => {
-                    let w = if s.world.bodies[0].gen >= engine::world::WATER_CYCLE {
-                        match w.cycle(m, save.land.as_ref()) {
-                            Ok(w) => w,
-                            Err(e) => {
-                                eprintln!("[technoape-server] the save's land does not fit its map ({e}): it starts from the bake's rest");
-                                engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year).unwrap().cycle(m, None).unwrap()
-                            }
+                    let w = match w.cycle(m, save.land.as_ref()) {
+                        Ok(w) => w,
+                        Err(e) => {
+                            eprintln!("[technoape-server] the save's land does not fit its map ({e}): it starts from the bake's rest");
+                            engine::weather::Weather::new(m.climate.as_ref().unwrap(), Some(state), s.world.sky.year).unwrap().cycle(m, None).unwrap()
                         }
-                    } else {
-                        w.feeding(m)
                     };
                     s.weather = Some(w.with_pending(save.rain.1.clone(), s.tick));
                 }
@@ -399,20 +394,7 @@ impl Server {
         s.air0 = s.weather.as_ref().map_or(0, |w| w.ledger()) + s.world.water.rained as i128 + (s.world.snow.lent - s.world.snow.owing()) as i128;
         let cols: Vec<Col> = save.water.iter().map(|w| w.0).collect();
         s.water_changed(&cols);
-        // A save from before Luna's grid and frame moved (ADR 0041, version 5 and older): a player on Luna moves with
-        // it; one in space (past the old Terra frame, at most 43 km out, not on Luna) goes to the spawn.
-        let (old, spawn) = (save.version < 6, s.spawn());
-        let moved = |p: &save::Saved| {
-            let mut p = p.clone();
-            let at = DVec3::from(p.pos);
-            if old && (at - engine::world::OLD_MOON_AT).length() < 2.0e5 {
-                p.pos = (at - engine::world::OLD_MOON_AT + engine::world::MOON_AT).to_array();
-            } else if old && at.length() > 2.0e5 {
-                p.pos = spawn.to_array();
-            }
-            p
-        };
-        s.absent = save.players.iter().map(|p| (p.name.clone(), moved(p))).collect();
+        s.absent = save.players.iter().map(|p| (p.name.clone(), p.clone())).collect();
         // the piles, and the players of a save from before slots (ADR 0074): their stacks into slots, what does
         // not fit laid at their feet
         // the bodies first (ADR 0226): what is laid below is let go among them as loose stacks (ADR 0341)

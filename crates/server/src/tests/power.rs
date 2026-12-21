@@ -9,12 +9,7 @@ fn panel_wheel_lamp(s: &mut Server) -> (Block, Block, Block, glam::DVec3) {
     let sun = to_sun(&s.world, 0);
     let body = &s.world.bodies[0];
     let sea = body.layer_r(body.sea.unwrap());
-    let land = (0..4000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
-            let t = k as f64 * 2.4;
-            glam::DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let land = spread(4000)
         .filter(|d| d.dot(sun) > 0.9 && body.height(*d) > sea + 2.0)
         .max_by(|a, b| a.dot(sun).total_cmp(&b.dot(sun)))
         .expect("land under the sun");
@@ -1228,8 +1223,8 @@ fn water_under(s: &mut Server, cs: &[Block]) {
             }
         }
     }
-    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-    let g = engine::world::Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water, time, .. } = &mut s.world;
+    let g = engine::world::Solid::at(bodies, edits, *time);
     for p in &pools {
         assert!(water.pour_kind(&g, World::col(*p), p.pos.z, engine::liquid::U, engine::fluids::WATER));
     }

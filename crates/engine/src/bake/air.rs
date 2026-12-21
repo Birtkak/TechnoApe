@@ -774,12 +774,9 @@ impl Air {
 
     /// Air pressure at column c's mean ground, Pa (liquids.md "Gases" step 6; ADR 0245): the body's air (`gases`, pull
     /// `g`) thinned by scale height H = R T / (M g) at the surface air's T (isothermal; layers differ by under 3 % over
-    /// 1500 m), over the ground (`phases::pressure`), plus the tide's equilibrium rise dp = p rise / H. `tide` is
-    /// `Sky::tide`, body frame. Nothing reads it yet; Terra's half-millimetre tide is about 0.01 Pa.
-    pub fn pressure(&self, c: usize, gases: &crate::bodies::Gases, g: f64, tide: &crate::sky::Tide) -> f64 {
-        let t = self.surface_t(c) as f64;
-        let p = crate::liquid::phases::pressure(gases, self.ground[c] as f64, t, g);
-        p * (1.0 + tide.at(self.dir[c]) * gases.molar * g / (crate::liquid::phases::R_GAS * (t + 273.15)))
+    /// 1500 m), over the ground (`phases::pressure`). Nothing reads it yet.
+    pub fn pressure(&self, c: usize, gases: &crate::bodies::Gases, g: f64) -> f64 {
+        crate::liquid::phases::pressure(gases, self.ground[c] as f64, self.surface_t(c) as f64, g)
     }
 
     /// Each column's surface pressure over the planet's mean, Pa ([draft], a weather station's barometer): what the momentum step pushes
@@ -2415,29 +2412,15 @@ mod tests {
     }
 
     /// The air's pressure at a column's ground (liquids.md "Gases", step 6): the body's own air thinned by its own
-    /// scale height over the ground, and the tide's equilibrium rise on top (dp = p rise / H), as the sea's.
+    /// scale height over the ground.
     #[test]
-    fn a_columns_pressure_falls_with_its_ground_and_rises_under_the_moon() {
+    fn a_columns_pressure_falls_with_its_ground() {
         let a = small();
         let (terra, g) = (crate::bodies::BODIES[0].gases.unwrap(), 19.62);
         let c = (0..a.n).max_by(|&x, &y| a.ground[x].total_cmp(&a.ground[y])).unwrap();
         let t = a.surface_t(c) as f64;
-        let still = a.pressure(c, &terra, g, &crate::sky::Tide::NONE);
+        let still = a.pressure(c, &terra, g);
         assert!(a.ground[c] > 10.0 && (still - crate::liquid::phases::pressure(&terra, a.ground[c] as f64, t, g)).abs() < 1e-9, "{still}");
-        let tide = crate::sky::Tide { luna: a.dir[c], h_luna: 5e-4, ..crate::sky::Tide::NONE };
-        let h = 8.314_462_618 * (t + 273.15) / (terra.molar * g);
-        let lift = a.pressure(c, &terra, g, &tide) - still;
-        assert!((lift - still * 1.5 * 5e-4 / h).abs() < 1e-9 && lift > 0.0, "under Luna {lift} Pa");
-        // the whole sphere's tide (`Sky::tide` with a third of the identity: base -h / 2): high under and opposite
-        // the body, low on the ring between, and no air made on the mean
-        let sphere = crate::sky::Tide { sun: glam::DVec3::new(0.6, 0.0, 0.8), h_sun: 5e-4, base: -2.5e-4, ..crate::sky::Tide::NONE };
-        let rise = |c: usize| a.pressure(c, &terra, g, &sphere) / a.pressure(c, &terra, g, &crate::sky::Tide::NONE) - 1.0;
-        let under = |x: usize| a.dir[x].dot(sphere.sun).abs();
-        let top = (0..a.n).max_by(|&x, &y| under(x).total_cmp(&under(y))).unwrap();
-        let low = (0..a.n).min_by(|&x, &y| under(x).total_cmp(&under(y))).unwrap();
-        assert!(rise(top) > 0.0 && rise(low) < 0.0 && (rise(top) + 2.0 * rise(low)).abs() < 0.2 * rise(top), "{} {}", rise(top), rise(low));
-        let mean = (0..a.n).map(|x| sphere.at(a.dir[x]) * a.area[x] as f64).sum::<f64>() / a.area.iter().map(|&s| s as f64).sum::<f64>();
-        assert!(mean.abs() < 0.02 * 5e-4, "the sphere's mean rise {mean}");
     }
 
     /// A new grid's air starts at 0.6 of saturation (`Air::new`), and its humidity reads that back.
@@ -2565,73 +2548,6 @@ mod tests {
             })
         };
         assert_eq!(run(1), run(4));
-    }
-
-    #[test]
-    #[ignore]
-    fn probe_operator() {
-        let (g, w) = test_world(48, 3900.0);
-        let mut p = Params::default();
-        p.push_scale = 0.0;
-        if std::env::var("NOSPIN").is_ok() { p.spin = 0.0; }
-        if std::env::var("NOMIX").is_ok() { p.k_mix = 0.0; }
-        let mut a = Air::new(48, 3900.0, g, w, p);
-        let mut x = 12345u64;
-        for v in a.vel.iter_mut() {
-            x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            *v = ((x >> 33) as f32 / (1u64 << 31) as f32 - 0.5) * 0.02;
-        }
-        a.draw();
-        for k in 0..2000 {
-            if k % 250 == 0 {
-                let rms = |l: usize| (a.wind.iter().skip(l).step_by(LAYERS).map(|v| v * v).sum::<f32>() / (a.wind.len() / LAYERS) as f32).sqrt();
-                eprintln!("step {k}: rms by layer {:.2e} {:.2e} {:.2e} {:.2e}", rms(0), rms(1), rms(2), rms(3));
-            }
-            a.momentum(10.0);
-        }
-    }
-
-    #[test]
-    #[ignore]
-    fn probe_momentum() {
-        let m: usize = std::env::var("M").ok().and_then(|x| x.parse().ok()).unwrap_or(48);
-        let dt: f32 = std::env::var("DT").ok().and_then(|x| x.parse().ok()).unwrap_or(10.0);
-        let per = (1800.0 / dt) as usize;
-        for mom in [false, true] {
-            let (g, w) = test_world(m, 3900.0);
-            let mut p = Params::default();
-            p.momentum = mom;
-            if mom { if let Some(x) = std::env::var("SCALE").ok().and_then(|x| x.parse().ok()) { p.push_scale = x; } }
-            if let Some(x) = std::env::var("SIDE").ok().and_then(|x| x.parse().ok()) { p.k_side = x; }
-            let mut a = Air::new(m, 3900.0, g, w, p);
-            let days: usize = std::env::var("DAYS").ok().and_then(|x| x.parse().ok()).unwrap_or(10);
-            let mut speeds: Vec<f32> = Vec::new();
-            for s in 0..days * per {
-                a.step(dt);
-                if s >= days * per / 2 && s % (per / 10) == 0 {
-                    speeds.extend((0..a.n).filter(|&c| a.water[c] == 1.0).map(|c| { let (e, n) = a.surface_wind(c); (e * e + n * n).sqrt() }));
-                }
-            }
-            speeds.sort_by(|x, y| x.total_cmp(y));
-            let mean = speeds.iter().sum::<f32>() / speeds.len() as f32;
-            if mom {
-                // how rough the surface wind is from column to column: the neighbours' difference over the wind
-                let v = |c: usize| { let (ex, ey) = basis(a.dir[c]); ex * a.vel[c * LAYERS * 2] as f64 + ey * a.vel[c * LAYERS * 2 + 1] as f64 };
-                let d2 = a.edges.iter().map(|e| (v(e.a as usize) - v(e.b as usize)).length_squared()).sum::<f64>() / a.edges.len() as f64;
-                let v2 = (0..a.n).map(|c| v(c).length_squared()).sum::<f64>() / a.n as f64;
-                let at30 = (0..a.n).filter(|&c| v(c).length() > 29.9).count();
-                eprintln!("roughness: neighbours' rms difference {:.2} m/s against rms wind {:.2}; {at30} columns at the clamp", d2.sqrt(), v2.sqrt());
-            }
-            let q = |f: f64| speeds[((speeds.len() - 1) as f64 * f) as usize];
-            eprintln!("momentum {mom}: sea surface speed mean {mean:.2} median {:.2} p95 {:.2} max {:.2}", q(0.5), q(0.95), q(1.0));
-            for (lo, hi) in [(-90.0, -60.0), (-60.0, -35.0), (-35.0, -15.0), (-15.0, 0.0), (0.0, 15.0), (15.0, 35.0), (35.0, 60.0), (60.0, 90.0f32)] {
-                let cs: Vec<usize> = (0..a.n).filter(|&c| (lo..hi).contains(&a.lat[c].to_degrees())).collect();
-                let m = |f: &dyn Fn(usize) -> f32| cs.iter().map(|&c| f(c)).sum::<f32>() / cs.len() as f32;
-                let land: Vec<usize> = cs.iter().copied().filter(|&c| a.water[c] == 0.0).collect();
-                let lsp = land.iter().map(|&c| { let (e, n) = a.surface_wind(c); (e * e + n * n).sqrt() }).sum::<f32>() / land.len().max(1) as f32;
-                eprintln!("  {lo:>4}..{hi:<4} east {:6.2} north {:6.2} speed {:5.2} land {:5.2} theta0 {:6.1} theta3 {:6.1}", m(&|c| a.surface_wind(c).0), m(&|c| a.surface_wind(c).1), m(&|c| { let (e, n) = a.surface_wind(c); (e * e + n * n).sqrt() }), lsp, m(&|c| a.theta[c * LAYERS]), m(&|c| a.theta[c * LAYERS + 3]));
-            }
-        }
     }
 
     /// The bands: easterlies at the equator, westerlies in the middle latitudes, after the wind settled.

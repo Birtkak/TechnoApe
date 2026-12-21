@@ -413,7 +413,7 @@ impl Effects {
                 }
             });
             crate::drive::mark(ui.ctx(), "pick:map", r.response.rect);
-            look::tip(r.response, "What pushes the particles: the built-in noise, or a direction map of the Maps page", "");
+            look::tip(r.response, "What pushes the particles: the built-in noise, or a direction map of data/maps", "");
         });
         if pick.as_deref() != cur {
             self.edit(&format!("field: {}", pick.as_deref().unwrap_or(BUILT_IN)), |k, _| effect::set_map(k, pick.as_deref()));

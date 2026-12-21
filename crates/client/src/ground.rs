@@ -1,6 +1,6 @@
 //! The ground answers the feet (ADR 0266): prints pressed into soft ground and snow, a kick of the ground's own grains
 //! on a sprint's steps and a landing on dry loose ground, a ring of ripples round the feet each step wading. The
-//! player's own steps (`frame.rs`, where its footsteps sound). A print is a contact shadow (`piles::shade`) at the
+//! player's own steps (`frame/eye.rs`, where its footsteps sound). A print is a contact shadow (`piles::shade`) at the
 //! foot, left and right of the way walked in turn, two a footstep sound (one a stride); it stays `PRINT_SECS` and the oldest go past `PRINTS`.
 
 use crate::fx::{At, FxGpu};
