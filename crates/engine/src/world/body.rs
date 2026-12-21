@@ -591,7 +591,8 @@ impl Body {
             self.tiles.epoch.fetch_add(1, SeqCst);
             let tiles: Vec<_> = m.extract_if(|k, _| on(*k)).collect();
             let heat = std::mem::take(&mut *self.tiles.heat.lock().unwrap_or_else(|e| e.into_inner()));
-            (tiles, heat)
+            let heights = std::mem::take(&mut *self.tiles.heights.lock().unwrap_or_else(|e| e.into_inner()));
+            (tiles, heat, heights)
         };
         if let Some(b) = &self.baked {
             let at = |c: i32| (c * crate::biomes::SPACING).div_euclid(CS);

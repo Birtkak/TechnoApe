@@ -68,7 +68,7 @@ impl World {
         c
     }
     pub fn column_height(&self, b: Block) -> f64 {
-        self.bodies[b.body as usize].col_height(b.face, b.pos.x, b.pos.y)
+        self.bodies[b.body as usize].kept_col_height(b.face, b.pos.x, b.pos.y)
     }
     /// The generated material of block b under a surface at radius `height` (its `column_height`).
     pub fn generated_under(&self, b: Block, height: f64) -> u16 {
