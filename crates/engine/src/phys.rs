@@ -190,7 +190,7 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     let (bi, face, g) = world.grid_at(pos);
     let b = &world.bodies[bi];
     let ht = HEIGHT / BLOCK;
-    let (hi, hj) = half_widths(b, face, g);
+    let (hi, hj) = half_widths(b, g);
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
@@ -256,16 +256,16 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     .chain(over)
 }
 
-/// The player's box's half width in the columns at grid point `g` of face `face`: on the warped grid (ADR 0131) a
+/// The player's box's half width in the columns at grid point `g` of a face: on the warped grid (ADR 0131) a
 /// column can be a third of a metre.
-fn half_widths(b: &crate::world::Body, face: usize, g: DVec3) -> (f64, f64) {
+fn half_widths(b: &crate::world::Body, g: DVec3) -> (f64, f64) {
     let hw = WIDTH * 0.5 / BLOCK;
     if b.warp == 0.0 {
         return (hw, hw);
     }
-    let r = b.layer_r(g.z);
-    let wide = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).length() * r;
-    (WIDTH * 0.5 / wide(0.5, 0.0), WIDTH * 0.5 / wide(0.0, 0.5))
+    let (wi, wj) = b.col_wide(g.x, g.y);
+    let half = WIDTH * 0.5 / b.layer_r(g.z);
+    (half / wi, half / wj)
 }
 
 /// Whether the box at `pos` overlaps piece `m`'s boxes in cell `b` (ADR 0420), as `cells` meets cells. No entry, or met
@@ -276,7 +276,7 @@ fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
     if bi != b.body as usize || face != b.face as usize {
         return true;
     }
-    let (hi, hj) = half_widths(&world.bodies[bi], face, g);
+    let (hi, hj) = half_widths(&world.bodies[bi], g);
     // the box in the cell's units, along the piece's axes: x the grid's j, y up, z its i
     let p = b.pos.as_dvec3();
     let lo = [g.y - hj - p.y, g.z - p.z, g.x - hi - p.x];
@@ -1386,7 +1386,7 @@ mod tests {
                     for _ in 0..(5.0 / DT) as usize {
                         step(&w, &mut p, &go, DT);
                         let l = w.grid_at(p.pos + super::up(&w, p.pos) * 0.05).2.z.floor() as i32;
-                        assert!(!p.on_ground || l <= bot + 1, "{name} warp {warp}, pressing {mv:?}: stood on a wall at layer {l} of {top}..{bot}, grid {:?} from {i0} {j0}, half widths {:?}, vel {:?}", w.grid_at(p.pos), half_widths(&w.bodies[bi], face, w.grid_at(p.pos).2), p.vel);
+                        assert!(!p.on_ground || l <= bot + 1, "{name} warp {warp}, pressing {mv:?}: stood on a wall at layer {l} of {top}..{bot}, grid {:?} from {i0} {j0}, half widths {:?}, vel {:?}", w.grid_at(p.pos), half_widths(&w.bodies[bi], w.grid_at(p.pos).2), p.vel);
                     }
                     let l = w.grid_at(p.pos + super::up(&w, p.pos) * 0.05).2.z.floor() as i32;
                     assert_eq!(l, bot + 1, "{name} warp {warp}, pressing {mv:?}: at the bottom");
