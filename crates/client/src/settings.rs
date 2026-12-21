@@ -875,6 +875,8 @@ mod tests {
         s.set(S::Reflections, 1.0);
         assert_eq!(gfx_bits(&s), 32768);
         s.set_preset(3);
+        assert_eq!(gfx_bits(&s), 16384);
+        s.set(S::Bounce, 2.0);
         assert_eq!(gfx_bits(&s), 16384 | 131072);
         assert_eq!(Settings::parse(&s.text()), s);
     }
