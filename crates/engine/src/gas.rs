@@ -112,6 +112,10 @@ pub fn seen(m: &[f32; NS], rest: f32) -> Option<(usize, f32)> {
     (0..NS).map(|s| (s, m[s] / SEEN[s])).filter(|w| w.1 >= 1.0).max_by(|a, b| a.1.total_cmp(&b.1))
 }
 
+/// A near-gas cell as a player is sent it for the overlay (`ToClient::Gas`): each species' kg over the air at rest
+/// there (`SPECIES` order), the air at rest's kg there, and the cell's own pressure, Pa.
+pub type Sent = (crate::world::Block, [f32; NS], f32, f32);
+
 /// The air at rest at one place, as a 1 m3 cell would hold it.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct Amb {
@@ -420,13 +424,13 @@ impl Gas {
     }
 
     /// Each cell's way off its rest (the 3D gas overlay, ADR 0337): each species' kg over the air at rest there (a
-    /// cell is 1 m3), negative where it has less, and the air at rest's kg there.
-    pub fn excess(&self) -> Vec<(Pos, [f32; NS], f32)> {
+    /// cell is 1 m3), negative where it has less, the air at rest's kg there, and the cell's pressure, Pa.
+    pub fn excess(&self) -> Vec<(Pos, [f32; NS], f32, f32)> {
         self.cells
             .iter()
             .filter_map(|c| {
                 let a = &self.amb.get(&c.p)?.0;
-                Some((c.p, std::array::from_fn(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64) as f32), a.rho as f32))
+                Some((c.p, std::array::from_fn(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64) as f32), a.rho as f32, (moles(&c.m) * R * temp(&c.m, c.e)) as f32))
             })
             .collect()
     }

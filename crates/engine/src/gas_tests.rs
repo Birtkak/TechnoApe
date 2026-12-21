@@ -375,9 +375,11 @@ fn excess_gives_each_cells_excess_over_its_rest() {
     gas.release(&g, col(5, 5), 1, CO2, 0.5, t + 40.0);
     let off = gas.excess();
     assert_eq!(off.len(), 1);
-    let ((c, z), d, rest) = off[0];
+    let ((c, z), d, rest, pa) = off[0];
     assert_eq!((c, z), (col(5, 5), 1));
     assert!((d[CO2] - 0.5).abs() < 1e-4 && d[N2].abs() < 1e-6 && rest > 1.0 && rest < 1.4, "{d:?} {rest}");
+    let held = gas.breath_at(c, z).unwrap().0;
+    assert!(pa > 1.1e5 && (pa as f64 - held).abs() < 1.0, "the pressure an ape there breathes at: {pa} Pa, not {held}");
     run(&mut gas, &g, 200);
     let co2: f64 = gas.excess().iter().map(|o| o.1[CO2] as f64).sum();
     // (cells at the store's edge trade with the air at rest, and settled ones dissolve into it: some is given back)

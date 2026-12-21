@@ -904,6 +904,10 @@ fn gas_beside_a_player_is_sent_for_the_overlay() {
     let co2: f32 = sent.iter().map(|c| c.1[engine::gas::CO2]).sum();
     eprintln!("{} cells in the store, {} sent, {co2} kg of CO2 in them", s.gas.len(), sent.len());
     assert!(co2 > 0.5 && sent.iter().all(|c| engine::gas::seen(&c.1, c.2).is_some()), "the CO2 beside the player: {co2} kg in {} cells", sent.len());
+    let (lo, hi) = sent.iter().fold((f32::MAX, 0.0f32), |a, c| (a.0.min(c.3), a.1.max(c.3)));
+    eprintln!("pressures sent: {lo} to {hi} Pa");
+    // (a cell the release's wave all but empties holds a thousandth of its air)
+    assert!(lo > 0.0 && (9e4..5e5).contains(&hi), "each with its pressure: {lo} to {hi} Pa");
     assert!(sent.len() < 2000, "not the release's pressure wave: {} cells", sent.len());
 }
 

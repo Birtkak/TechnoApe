@@ -350,7 +350,7 @@ pub(crate) struct App {
     pub(crate) ghost_n: u32,
     /// 3D gas overlay (F7, ADR 0337): on/off, cells last sent, whether its buffer needs rewriting, vertex count.
     pub(crate) gas_view: bool,
-    pub(crate) gas_cells: Vec<(Block, [f32; engine::gas::NS], f32)>,
+    pub(crate) gas_cells: Vec<engine::gas::Sent>,
     /// The open cells near the player (the overlay's air dots) and the player's cell they are for.
     pub(crate) gas_open: (Option<Block>, Vec<Block>),
     pub(crate) gas_dirty: bool,

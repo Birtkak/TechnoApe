@@ -3322,7 +3322,7 @@ impl App {
             self.gas_dirty = true;
         }
         if self.gas_dirty {
-            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA)) } else { Vec::new() };
+            let verts = if self.gas_view { hud::gas(&self.world, &self.gas_cells, &self.gas_open.1, self.args.get("gas_alpha", hud::AIR_ALPHA), self.gas_open.0.unwrap_or(self.world.block_at(self.me.pos))) } else { Vec::new() };
             gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
@@ -3593,7 +3593,10 @@ impl App {
         }
         // which colour is which gas while the gas overlay is on (ADR 0337)
         if self.gas_view && !title {
-            hud::gas_legend(&mut paint, lh);
+            // the open cell before the block aimed at; with none in reach the eye's own
+            let eye = || self.world.block_at(self.me.pos + phys::up(&self.world, self.me.pos) * self.eye_h());
+            let (title, at) = self.aim.map_or_else(|| ("here", eye()), |(_, before)| ("aimed at", before));
+            hud::gas_legend(&mut paint, lh, title, &hud::gas_here(&self.world, &self.gas_cells, at));
         }
         // The block in hand, large at lower right (ADR 0031): dips when it digs or places, bobs with the steps.
         if !title {
