@@ -272,6 +272,7 @@ mod tests {
         s.set(S::Aa, 2.0);
         assert_eq!(post(&none, &s), 40 << 1 | 1 << 9);
         assert_eq!(post(&a, &s), 100 << 1, "the argument wins");
+        s.set(S::Aa, 0.0);
         s.set(S::Upscaling, 1.0);
         assert_eq!(post(&a, &s), 100 << 1 | 1 << 8);
         assert_eq!(post(&crate::Args(std::iter::once(("upscale".into(), "sharpened".into())).collect()), &s) >> 8, 0);

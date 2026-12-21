@@ -396,7 +396,7 @@ pub fn help(row: Row) -> &'static str {
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
         S::Upscaling => "How the smaller picture fills the window when Render scale is under 100%. Rebuilt gathers detail over several frames, so 50% looks close to full; fast things may leave a faint trail. Sharpened uses each frame alone.",
-        S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so thin and far things stop flickering too; fast things may leave a faint trail. Under a Render scale it is the rebuilt upscaling.",
+        S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so far things stop flickering too; fast ones may leave a faint trail.",
         S::Sharpness => "How much the picture is sharpened after it is scaled up or gathered over frames. It acts only when Render scale is under 100% or Anti-aliasing is TAA.",
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
         S::Fog => "Mist lying on the ground and a thin haze, lit by the sun so its shafts show. Thickest around dawn and dusk.",

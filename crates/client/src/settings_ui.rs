@@ -520,7 +520,7 @@ mod tests {
         let b = layout(1280.0, 720.0).row(2);
         let v = value_box(b);
         assert!(backward(Row::Set(S::Display), b, v[0] + 4.0) && !backward(Row::Set(S::Display), b, v[0] + v[2] - 4.0));
-        assert!(!backward(Row::Set(S::Vsync), b, v[0] + 4.0), "a switch flips either way");
+        assert!(!backward(Row::Set(S::ShowFps), b, v[0] + 4.0), "a switch flips either way");
         assert!(backward(Row::Key(settings::Act::Jump), b, v[0] + v[2] - 4.0) && !backward(Row::Key(settings::Act::Jump), b, v[0] + 4.0));
         // every page's rows have a name, and the longest labels fit beside the value column at 720p
         for p in 0..PAGES.len() {
