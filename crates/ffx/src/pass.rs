@@ -13,6 +13,26 @@ pub(crate) struct FsrPass {
     bgl: wgpu::BindGroupLayout,
 }
 
+/// The module without its `Coherent` decorations: naga 30 refuses them on storage images, where naga 29 ignored them.
+/// shortcut: the two pyramid passes then rely on the driver keeping one mip coherent between workgroups; build them
+/// from passthrough shaders if their smallest mips ever flicker.
+fn without_coherent(spirv: &[u8]) -> Vec<u32> {
+    const COHERENT: u32 = 23;
+    let words: Vec<u32> = bytemuck::pod_collect_to_vec(spirv);
+    let (header, mut rest) = words.split_at(5);
+    let mut out = header.to_vec();
+    while let Some(first) = rest.first() {
+        let (one, after) = rest.split_at((first >> 16) as usize);
+        // OpDecorate target decoration; OpMemberDecorate struct member decoration
+        let coherent = matches!((one[0] & 0xffff, one.len()), (71, 3) | (72, 4)) && one.last() == Some(&COHERENT);
+        if !coherent {
+            out.extend(one);
+        }
+        rest = after;
+    }
+    out
+}
+
 impl FsrPass {
     pub fn new(
         device: &wgpu::Device,
@@ -20,31 +40,12 @@ impl FsrPass {
         flags: FsrContextFlags,
         shaders: &Shaders,
     ) -> Self {
-        let shader_module = if device
-            .features()
-            .contains(wgpu::Features::PASSTHROUGH_SHADERS)
-        {
-            unsafe {
-                device.create_shader_module_passthrough(wgpu::ShaderModuleDescriptorPassthrough {
-                    label: Some(kind.label()),
-                    num_workgroups: (0, 0, 0),
-                    spirv: Some(Cow::Borrowed(bytemuck::cast_slice(kind.shader(shaders)))),
-                    dxil: None,
-                    msl: None,
-                    hlsl: None,
-                    glsl: None,
-                    wgsl: None,
-                    metallib: None,
-                })
-            }
-        } else {
-            device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                label: Some(kind.label()),
-                source: wgpu::ShaderSource::SpirV(std::borrow::Cow::Borrowed(
-                    bytemuck::cast_slice(kind.shader(shaders)),
-                )),
-            })
-        };
+        let shader_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some(kind.label()),
+            source: wgpu::ShaderSource::SpirV(Cow::Owned(without_coherent(
+                kind.shader(shaders),
+            ))),
+        });
 
         let resources = kind.resources(flags);
 

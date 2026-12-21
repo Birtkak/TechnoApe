@@ -3,12 +3,15 @@
 use crate::gpu::{h, sh, sw, w};
 use wgpu::TextureFormat as F;
 
+/// FSR's pipelines, some ten, made once a device.
+pub(crate) type Kept = std::sync::OnceLock<std::sync::Arc<ffx::FsrContext>>;
+
 pub(crate) struct Fsr {
     pipe: wgpu::RenderPipeline,
     /// The motion pass's group by the frame's parity (which G-buffer is this frame's).
     groups: [wgpu::BindGroup; 2],
     motion: wgpu::TextureView,
-    ctx: ffx::FsrContext,
+    ctx: std::sync::Arc<ffx::FsrContext>,
     view: ffx::FsrView,
     /// What FSR writes for itself and passes on.
     dilated: [wgpu::Texture; 2],
@@ -20,7 +23,7 @@ pub(crate) struct Fsr {
 
 impl Fsr {
     /// `post` is gi.rs's uniforms, `gbuf` its two G-buffers.
-    pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue, up: &crate::upscale::Upscale, grown: &wgpu::TextureView, depth: &wgpu::TextureView, post: &wgpu::Buffer, gbuf: &[wgpu::TextureView; 2], cache: Option<&wgpu::PipelineCache>) -> Fsr {
+    pub(crate) fn new(device: &wgpu::Device, queue: &wgpu::Queue, kept: &Kept, up: &crate::upscale::Upscale, grown: &wgpu::TextureView, depth: &wgpu::TextureView, post: &wgpu::Buffer, gbuf: &[wgpu::TextureView; 2], cache: Option<&wgpu::PipelineCache>) -> Fsr {
         let head = include_str!("post.wgsl").split_once("// ---- end of the movers").unwrap().0;
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("motion"), source: wgpu::ShaderSource::Wgsl(format!("{head}{}", include_str!("motion.wgsl")).into()) });
         let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -47,7 +50,7 @@ impl Fsr {
             device.create_texture(&wgpu::TextureDescriptor { label: Some(label), size, mip_level_count: 1, sample_count: 1, dimension: wgpu::TextureDimension::D2, format, usage: usage | T::TEXTURE_BINDING, view_formats: &[] })
         };
         use ffx::FsrContextFlags as Flags;
-        let ctx = ffx::FsrContext::new(ffx::FsrContextInfo { device: device.clone(), flags: Flags::DEPTH_INVERTED | Flags::DEPTH_INFINITE });
+        let ctx = kept.get_or_init(|| ffx::FsrContext::new(ffx::FsrContextInfo { device: device.clone(), flags: Flags::DEPTH_INVERTED | Flags::DEPTH_INFINITE }).into()).clone();
         let view = ctx.create_view(queue, [sw(), sh()], [w(), h()]);
         Fsr {
             pipe,

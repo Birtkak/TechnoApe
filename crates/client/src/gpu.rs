@@ -1297,6 +1297,8 @@ pub(crate) struct Gpu {
     pub(crate) air: AirTable,
     /// The pipelines' cache (`PipeCache`), for those made after the start.
     pub(crate) pipes: Option<wgpu::PipelineCache>,
+    /// FSR 3's pipelines, made when it is first chosen and kept over a change of size.
+    pub(crate) fsr: crate::fsr::Kept,
     /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
     pub(crate) waves_tex: wgpu::Texture,
     pub(crate) waves_view: wgpu::TextureView,
@@ -1980,9 +1982,16 @@ impl Gpu {
         let want = wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
         // the quad ops that share a metal's reflection ray (`refl_share`)
         let want = want | wgpu::Features::PIPELINE_CACHE | wgpu::Features::SUBGROUP | wgpu::Features::SHADER_EARLY_DEPTH_TEST;
-        let feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
+        let mut feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
         let mut limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
         let al = adapter.limits();
+        // FSR 3's; without them its setting is the rebuilt upscale (upscale.rs `post`)
+        let fsr = af.contains(ffx::FEATURES) && al.max_storage_textures_per_shader_stage >= ffx::STORAGE_TEXTURES;
+        crate::upscale::NO_FSR3.store(!fsr, std::sync::atomic::Ordering::Relaxed);
+        if fsr {
+            feats |= ffx::FEATURES;
+            limits.max_storage_textures_per_shader_stage = ffx::STORAGE_TEXTURES;
+        }
         limits.max_storage_buffer_binding_size = al.max_storage_buffer_binding_size;
         limits.max_buffer_size = al.max_buffer_size;
         // the models' two buffers (ADR 0047) take the main bind group past the default 8 storage buffers a stage
@@ -2545,11 +2554,13 @@ impl Gpu {
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         let up = crate::upscale::Upscale::new(&device, format, pc);
-        gi.set_rebuild(&device, &queue, &depth, up.as_ref(), pc);
+        let fsr = Default::default();
+        gi.set_rebuild(&device, &queue, &depth, up.as_ref(), &fsr, pc);
         if let Some(p) = &pipes {
             p.save();
         }
         let gpu = Gpu {
+            fsr,
             pipes: pipes.map(|p| p.cache),
             waves_tex,
             sea_blocks,

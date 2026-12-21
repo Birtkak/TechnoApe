@@ -780,9 +780,9 @@ impl Gi {
     }
 
     /// The pass that rebuilds the picture over frames, for the targets `up` made (after `new`; none without them).
-    pub fn set_rebuild(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, depth: &wgpu::TextureView, up: Option<&crate::upscale::Upscale>, cache: Option<&wgpu::PipelineCache>) {
+    pub fn set_rebuild(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, depth: &wgpu::TextureView, up: Option<&crate::upscale::Upscale>, fsr: &crate::fsr::Kept, cache: Option<&wgpu::PipelineCache>) {
         let made = up.and_then(|u| u.grown.as_ref().map(|g| (u, g)));
-        self.fsr = made.filter(|_| crate::upscale::fsr3()).map(|(up, grown)| crate::fsr::Fsr::new(device, queue, up, &grown[0], depth, &self.ubufs[0], &self.gbuf, cache));
+        self.fsr = made.filter(|_| crate::upscale::fsr3()).map(|(up, grown)| crate::fsr::Fsr::new(device, queue, fsr, up, &grown[0], depth, &self.ubufs[0], &self.gbuf, cache));
         self.rebuild = made.filter(|_| self.fsr.is_none()).map(|(up, grown)| {
             let head = include_str!("post.wgsl").split_once("// ---- end of the movers").unwrap().0;
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("rebuild"), source: wgpu::ShaderSource::Wgsl(format!("{head}{}", include_str!("rebuild.wgsl")).into()) });

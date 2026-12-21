@@ -100,6 +100,13 @@ pub struct FsrView {
     frame_kind: FrameKind,
 }
 
+/// What the device must have been made with, and as many storage textures a stage as [`STORAGE_TEXTURES`].
+pub const FEATURES: wgpu::Features = wgpu::Features::CLEAR_TEXTURE
+    .union(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES)
+    .union(wgpu::Features::FLOAT32_FILTERABLE)
+    .union(wgpu::Features::TEXTURE_FORMAT_16BIT_NORM);
+pub const STORAGE_TEXTURES: u32 = 8;
+
 impl FsrContext {
     /// Create a new FSR3 upscaler context.
     ///
@@ -963,8 +970,11 @@ fn fsr_smoke() {
         .expect("Failed to find an appropriate adapter");
 
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features(),
-        required_limits: adapter.limits(),
+        required_features: FEATURES,
+        required_limits: wgpu::Limits {
+            max_storage_textures_per_shader_stage: STORAGE_TEXTURES,
+            ..Default::default()
+        },
         memory_hints: wgpu::MemoryHints::default(),
         experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
         trace: wgpu::Trace::Off,
@@ -991,8 +1001,11 @@ fn fsr_dispatch_smoke() {
         .expect("Failed to find an appropriate adapter");
 
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-        required_features: adapter.features(),
-        required_limits: adapter.limits(),
+        required_features: FEATURES,
+        required_limits: wgpu::Limits {
+            max_storage_textures_per_shader_stage: STORAGE_TEXTURES,
+            ..Default::default()
+        },
         memory_hints: wgpu::MemoryHints::default(),
         experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
         trace: wgpu::Trace::Off,
