@@ -475,7 +475,7 @@ pub fn cost(s: S) -> Option<&'static str> {
 pub const PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 /// What a preset sets, and each preset's values (a choice by its index).
 const PRESET_ROWS: [S; 5] = [S::Detail, S::Shadows, S::Bounce, S::Reflections, S::Lamps];
-const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 1.0, 1.0], [4.0, 1.0, 1.0, 2.0, 2.0], [6.0, 2.0, 2.0, 2.0, 2.0]];
+const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 1.0, 1.0], [4.0, 1.0, 1.0, 2.0, 2.0], [6.0, 2.0, 1.0, 2.0, 2.0]];
 
 /// The preset for a PC with `vram_mb` of graphics memory and `threads` hardware threads: High is tuned for
 /// 8 GB and 12 threads (ADR 0004's dev PC, 6 GB of VRAM at High); the weaker of the two decides.

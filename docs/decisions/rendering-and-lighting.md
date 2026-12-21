@@ -403,10 +403,10 @@ The developer's call: the graphics options players expect, with DLSS wanted and 
   on any card. `motion.wgsl` gives it the motion from depth and the bodies' own turn; water, glass, gas and swaying plants
   have none, so they may trail. naga 30 refuses its two pyramid passes' `Coherent` images, so that mark is blanked.
 - **Render scale**'s steps are named Native, 67 Quality, 59 Balanced, 50 Performance. **Dynamic resolution** (off) steps
-  through them to hold the frame cap, down at once when late, up with room to spare, never over the setting.
+  through them to hold the frame cap, down when frames are late, up with room to spare, never over the setting; a step costs 2 to 4 ms (`maker.rs` keeps the pipelines).
 - **Wait for the display** is off, on, fast (mailbox; on where there is none) or adaptive; **Low latency** queues one
   frame, not two.
-- **Sun shadows** gain fine (up to 8 rays), **Bounce light** off / half / full (4 rays), **Reflections** off / low / high
+- **Sun shadows** gain fine (up to 8 rays), **Bounce light** off / half / full (4 rays, 7 ms more at 1440p, so in no preset), **Reflections** off / low / high
   (low: what is within reach of the eye, a short ray). The files' old `on` reads as today's picture.
 - **Ambient occlusion** (off, low, high) sets only how dark the mesher's corner shade is: the traced bounce light already
   shades what is shut in, so there is no screen-space pass.
