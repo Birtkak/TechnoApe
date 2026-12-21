@@ -241,10 +241,10 @@ impl World {
     fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>, bi: Option<usize>) -> Option<(f64, f64)> {
         let place = |t: f64| self.grid_in(bi.unwrap_or_else(|| self.nearest(p + dir * t)), p + dir * t);
         // placing a point is the dear part, and over a leg the grid is straight to some hundredths of a column: only the
-        // legs' ends are placed, but over a face's edge, by a cube corner, where the grid bends (`bent`), and within 100 m of
+        // legs' ends are placed, but over a face's edge, by a cube corner, where the grid bends (`bent`), and within 64 m of
         // a body's middle (the reference places all)
         let first = place(0.0);
-        let all = bi.is_none_or(|b| (p - self.bodies[b].centre).length() < RAY_REACH + 100.0 || bent(self.bodies[b].n, first.2));
+        let all = bi.is_none_or(|b| (p - self.bodies[b].centre).length() < 64.0 || bent(self.bodies[b].n, first.2));
         let mut leg = (0, first, if all { first } else { place(LEG) });
         let mut grid_at = |t: f64| {
             if all {

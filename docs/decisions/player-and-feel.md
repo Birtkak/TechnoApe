@@ -577,12 +577,12 @@ No wire change: a client keeps no node's heat, so stored lava reads its pour hea
   lake's edge by the lake rule before rays, air 15 C).
 Open: a message for the looked-at node's heat if the pour heat misleads; the felt value feeding body temperature.
 
-### The felt rays place a point every 4 m, not twice a cell [draft, 2026-12-21]
+### The felt rays place a point every 4 m, not twice a cell [0541, 2026-12-21]
 A ray's stretches of 4 m (`LEG`, `World::ray`) are taken as straight in the grid between their two placed ends: placing a
 point (`grid_at`) is 160 ns, a block's look-up some 20. Off by at most 0.04 of a column. Each step is placed as before in a stretch over a
-face's edge, within some 100 m of a body's middle, and by a cube corner (a twelfth of a face both ways, 3 % of the ground: the warp
+face's edge, within 64 m of a body's middle, and by a cube corner (a twelfth of a face both ways, 3 % of the ground: the warp
 bends there, up to 1.6 columns a stretch). The rays meet what they met (tests, against placing every step); a cell only grazed
-may be passed by. Server: 3.07 -> 1.47 ms a tick with 50 players, the tick 16.5 -> 15.0, the soak's end the same to its hash.
+may be passed by. Server, 50 players: 3.06 -> 1.81 ms a tick on the soak's 256 planet (the tick 16.5 -> 15.2), 2.66 -> 1.98 on 6144 (22.8 -> 22.1), each soak's end the same to its hash.
 Not kept (measured the same day): a table a thread of generated blocks asked for lately (branch `block-memo`), under and with
 the physics: 1 % of the tick.
 
