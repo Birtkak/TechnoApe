@@ -139,6 +139,12 @@ impl App {
             None => self.cap_hz().filter(|_| self.settings.on(S::DynamicRes)).map(|hz| 1000.0 / hz),
         };
         if let Some(want) = want {
+            if self.dynamic.pct == 0 && self.gpu.is_some() {
+                // turned on, at the load or in the menu: the upscale's pipelines made now, not at the first step in play
+                crate::gpu::SCALE.store(50, Ordering::Relaxed);
+                crate::upscale::POST.store(crate::upscale::post(&self.args, &self.settings), Ordering::Relaxed);
+                self.scene_targets();
+            }
             // (in the background or behind the map the card's time says nothing of the world's: the scale waits)
             pct = if self.focused && !map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0) {
                 self.dynamic.step(pct, self.gpu_all, want, self.last_frame.elapsed().as_secs_f64())
