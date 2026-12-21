@@ -2001,7 +2001,7 @@ The developer picked the next pass from the review list: the pipe's segmented lo
 parts that read as plates, the repeated casing and the cable's clamp chain.
 - **Pipes**: the coupling is a 12 px dark band at the arm's own diameter (14 px lagged), not a plate; a small bronze
   pressure gauge on the joint (a dark face, not a white bead) shows the line's `filled` or `steam` state, set from
-  `ToClient::Pipes` in `frame.rs` (a low ice light, or a steam wisp and a white light). It shows that a pipe carries
+  `ToClient::Pipes` in `frame/messages.rs` (a low ice light, or a steam wisp and a white light). It shows that a pipe carries
   something, not a level; end caps, elbows and brackets still need a run direction the model is not told.
 - **Cables**: a cable is one cloth strap through the cell, with no splice or clamp between blocks. A copper terminal
   is drawn only at an open run's end: a new `end` link part, shown when that side is open, its opposite is joined and

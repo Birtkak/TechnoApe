@@ -32,7 +32,6 @@ impl App {
             if let Some(k) = crate::tips::first_new(seen, now_true) {
                 self.tip = Some((k, Instant::now()));
                 self.settings.set(S::HintsSeen, (seen | 1 << k) as f64);
-                // (as save_settings, which the gpu's borrow here keeps out)
                 if self.revert.is_none() {
                     let _ = menu::write_over(&self.settings_file, &self.settings.text());
                 }

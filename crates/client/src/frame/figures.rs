@@ -76,7 +76,6 @@ impl App {
                 self.samples.fx_live += k as u64;
             }
         }
-        // taken again: the cracks above needed all of self
     }
 
     /// The models (ADR 0047): this frame's pieces; the bodies whose bounce light goes along with them.

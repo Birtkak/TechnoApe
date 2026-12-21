@@ -108,7 +108,6 @@ impl App {
                 ts_use = Some(i);
             }
         }
-        // (its own handle of the query set: `gpu` is taken again below when the TLAS grows)
         ts_use
     }
 
