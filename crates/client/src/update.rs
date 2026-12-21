@@ -10,13 +10,16 @@ use std::time::Duration;
 pub(crate) const RESTART: &str = "update_restart=1";
 /// What the running exe is renamed to while its new one takes its name (Windows keeps a running exe's file open).
 const OLD_EXE: &str = "TechnoApe.old.exe";
+/// NVIDIA's DLL and what it is renamed to: DLSS has it loaded under the title (dlss.rs).
+const DLL: [&str; 2] = ["nvngx_dlss.dll", "nvngx_dlss.old.dll"];
 
-/// The folder to update and its exe's name: the exe's own, when it carries version.txt. The old exe a finished
-/// update left is removed here.
+/// The folder to update and its exe's name: the exe's own, when it carries version.txt. The old exe and DLL
+/// a finished update left are removed here.
 pub(crate) fn folder() -> Option<(PathBuf, String)> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?.to_path_buf();
     let _ = std::fs::remove_file(dir.join(OLD_EXE));
+    let _ = std::fs::remove_file(dir.join(DLL[1]));
     dir.join("version.txt").is_file().then(|| (dir, exe.file_name().unwrap_or_default().to_string_lossy().into_owned()))
 }
 
@@ -110,8 +113,8 @@ pub(crate) fn run(dir: PathBuf, exe: String) -> Result<(), String> {
     Ok(())
 }
 
-/// Moves every file under `from` to the same place under `to`, over what is there; the running exe `exe` first
-/// steps aside to `OLD_EXE`, and comes back if its new one cannot take its name. `version.txt` moves last: an
+/// Moves every file under `from` to the same place under `to`, over what is there; the running exe `exe` and
+/// the loaded `DLL` first step aside, and come back if their new one cannot take their name. `version.txt` moves last: an
 /// update that fails halfway leaves the old one, and the next start tries again.
 /// shortcut: a file the new build no longer has stays in the folder; a list in the zip if one ever matters.
 pub(crate) fn lay_over(from: &Path, to: &Path, exe: &str) -> Result<(), String> {
@@ -128,13 +131,13 @@ pub(crate) fn lay_over(from: &Path, to: &Path, exe: &str) -> Result<(), String> 
             if rel.as_os_str() == "version.txt" {
                 continue;
             }
-            let running = rel.as_os_str() == exe;
-            if running {
-                std::fs::rename(&dst, to.join(OLD_EXE)).map_err(|e| format!("{}: {e}", dst.display()))?;
+            let aside = if rel.as_os_str() == exe { Some(OLD_EXE) } else { (rel.as_os_str() == DLL[0] && dst.exists()).then_some(DLL[1]) };
+            if let Some(old) = aside {
+                std::fs::rename(&dst, to.join(old)).map_err(|e| format!("{}: {e}", dst.display()))?;
             }
             if let Err(e) = std::fs::rename(&src, &dst) {
-                if running {
-                    let _ = std::fs::rename(to.join(OLD_EXE), &dst);
+                if let Some(old) = aside {
+                    let _ = std::fs::rename(to.join(old), &dst);
                 }
                 return Err(format!("{}: {e}", dst.display()));
             }
@@ -189,6 +192,34 @@ mod tests {
             [read("TechnoApe.exe"), read(OLD_EXE), read("version.txt"), read("data/models/ape.toml"), read("data/added.toml"), read("data/kept.toml")],
             ["new exe", "old exe", "new", "new ape", "added", "kept"]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// Under the title DLSS has its DLL loaded (dlss.rs): Windows lets it be renamed, not replaced.
+    #[cfg(windows)]
+    #[test]
+    fn a_loaded_dll_steps_aside() {
+        extern "system" {
+            fn LoadLibraryW(name: *const u16) -> *mut std::ffi::c_void;
+            fn FreeLibrary(lib: *mut std::ffi::c_void) -> i32;
+        }
+        use std::os::windows::ffi::OsStrExt;
+        let root = std::env::temp_dir().join(format!("technoape-update-dll-{}", std::process::id()));
+        let (from, to) = (root.join("new"), root.join("game"));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&from).unwrap();
+        std::fs::create_dir_all(&to).unwrap();
+        let dll = to.join("nvngx_dlss.dll");
+        std::fs::copy(PathBuf::from(std::env::var_os("SystemRoot").unwrap()).join(r"System32\version.dll"), &dll).unwrap();
+        std::fs::write(from.join("nvngx_dlss.dll"), "new").unwrap();
+        let name: Vec<u16> = dll.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: a system DLL's copy, let go below
+        let lib = unsafe { LoadLibraryW(name.as_ptr()) };
+        assert!(!lib.is_null());
+        let laid = lay_over(&from, &to, "TechnoApe.exe");
+        unsafe { FreeLibrary(lib) };
+        laid.unwrap();
+        assert_eq!(std::fs::read_to_string(&dll).unwrap(), "new");
         let _ = std::fs::remove_dir_all(&root);
     }
 

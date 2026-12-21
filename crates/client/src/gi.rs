@@ -850,6 +850,11 @@ impl Gi {
         p
     }
 
+    /// Whether DLSS draws the picture (not ours while NVIDIA's library starts).
+    pub fn has_dlss(&self) -> bool {
+        self.dlss.is_some()
+    }
+
     /// The composite of direct and bounce light, before the screen's pass (after `record`); `composite` copies it on.
     pub fn composite_pass(&self, enc: &mut wgpu::CommandEncoder) {
         let mut cp = enc.begin_compute_pass(&wgpu::ComputePassDescriptor { label: Some("composite"), timestamp_writes: None });

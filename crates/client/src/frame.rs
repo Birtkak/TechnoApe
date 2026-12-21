@@ -190,6 +190,10 @@ impl App {
             crate::upscale::POST.store(post, Ordering::Relaxed);
             self.scene_targets();
         }
+        // NVIDIA's library has started (dlss.rs): DLSS takes over from our rebuilt picture
+        if crate::upscale::dlss() && self.gi.as_ref().is_some_and(|g| !g.has_dlss()) && self.gpu.as_ref().is_some_and(|g| g.dlss.ready()) {
+            self.scene_targets();
+        }
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
             self.note(line);
         }
@@ -767,7 +771,7 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
         if let (Some(i), Some((qs, resolve, ring))) = (ts_use, &gpu.ts) {
-            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame
+            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame (under DLSS those before its own commands do)
             let n = if gbsplit { 19 + crate::gpu::SC_STAGES.len() - 1 } else { 8 };
             enc.resolve_query_set(qs, (i * TS_N) as u32..(i * TS_N + n) as u32, resolve, (i * 256) as u64);
             enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (n * 8) as u64);

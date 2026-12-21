@@ -125,7 +125,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   scene's edges before the upscale, at 100 % alone; TAA gathers the picture over frames; `aa=fxaa|taa|off`; ADR 0277).
   Dynamic resolution (off) steps the scale down while the graphics card misses the frame cap (`dynamic=ms` holds any run to that). Upscaling (FSR 1, rebuilt,
   FSR 3 or DLSS; `upscale=fsr1|rebuilt|fsr3|dlss`) is how the smaller picture fills the window. DLSS shows on RTX cards only, with
-  `nvngx_dlss.dll` beside the exe; with TAA at 100 % it runs at full size. `tools/playtest.sh` and `tools/deploy.sh` build it in
+  `nvngx_dlss.dll` beside the exe; with TAA at 100 % it runs at full size; it takes no scale under 50 %. `tools/playtest.sh` and `tools/deploy.sh` build it in
   where `~/Tools` holds `dlss-sdk` (github.com/NVIDIA/DLSS at v310.9.1), `vulkan-sdk` (LunarG's, installed with `copy_only=1`) and
   `llvm` (`bin/libclang.dll` and `lib/clang`), and leave it out elsewhere (`tools/dlss.sh`). On Display, Wait for the display is off,
   on, fast or adaptive, and Low latency lets one frame wait for the screen, not two. Block textures' row is followed by Texel relief (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at

@@ -420,7 +420,7 @@ The developer's call: NVIDIA's licence accepted, its SDK, the Vulkan SDK and cla
   `tools/dlss.sh` turns it on for the developer's and the friends' builds where the SDKs are.
 - Listed only on an RTX card with the DLL beside the exe. Elsewhere, and when it fails in play, its setting is FSR 3.
 - One context, NVIDIA's Quality mode, serves every render scale: its model (K) costs 1.7 ms less on an RTX 3070 than the one
-  NVIDIA picks for Performance (M), and a step of Dynamic resolution then makes no context.
+  NVIDIA picks for Performance (M), and a step of Dynamic resolution then makes no context (with TAA, one to or from 100 %).
 - It takes half the Sharpness setting: with all of it the sky came out hatched.
 - NVIDIA's library starts when DLSS is first chosen; it then looks online for newer models by itself (`dlss_wgpu` asks it to).
 **The licence** (NVIDIA RTX SDKs, 2024-03-14): the DLL may go out inside the game only, never by itself, nor in this

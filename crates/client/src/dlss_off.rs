@@ -13,6 +13,10 @@ impl Kept {
     pub(crate) fn new(_: &wgpu::Adapter) -> Kept {
         Kept
     }
+
+    pub(crate) fn ready(&self) -> bool {
+        false
+    }
 }
 
 /// (none is ever made)
