@@ -120,7 +120,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Graphics' first row, Render scale (50, 59, 67, 77, 85 or 100 %, default 100): the scene is drawn at that share of
   the window's size and upscaled to it by an edge-aware upscale and a sharpen (FSR 1's EASU and RCAS); the HUD, the
   menus and the block outline stay at full size (rendering-and-lighting.md "Render scale and upscaling", ADR 0272).
-  Any run's `render_scale=77` sets it over the settings. Under it, Sharpness (0 to 100 %, default 85; the upscale's
+  Any run's `render_scale=77` sets it over the settings. Under it, Upscaling (sharpened, the default, or rebuilt, which gathers
+  detail over several frames so 50 % looks far closer to full, a little softer in motion; `upscale=rebuilt`), Sharpness (0 to 100 %, default 85; the upscale's
   sharpen, so it acts below 100 % only; `sharpness=`) and Anti-aliasing (off, FXAA; default off; FXAA smooths the
   scene's edges before the upscale, at 100 % alone; `aa=fxaa|off`; ADR 0277). Block textures' row is followed by Texel relief (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at
   all, so no sun or lamp shadows, no bounce light (the flat fill), sky-only reflections and simple water whatever
