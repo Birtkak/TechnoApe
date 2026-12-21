@@ -8,7 +8,7 @@ use std::sync::LazyLock;
 static MAP: LazyLock<Arc<Map>> = LazyLock::new(|| crate::bake::shared(5, 1536));
 
 fn world() -> World {
-    World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, GROUND_WATER)
+    World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, 12)
 }
 
 /// Every column of face `f` stepping by `step`, with its generated caves as air runs (merged), its ground's first air
@@ -344,7 +344,7 @@ fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
     // the reaches before are kept, each as it was
     assert!(old.rivers.iter().all(|r| new.rivers.iter().any(|n| n.cell == r.cell && n.to == r.to)));
     // and a stream holds water in the world
-    let w = World::with_grid(1536, 32, 5, Some(steep.clone()), None, 0.0, GROUND_WATER);
+    let w = World::with_grid(1536, 32, 5, Some(steep.clone()), None, 0.0, 12);
     let b = &w.bodies[0];
     let m = new.m as usize;
     let h = heads[0].cell as usize;
@@ -375,7 +375,7 @@ fn two_worlds_of_one_seed_agree() {
     assert!(a.table == b.table && !a.table.is_empty());
     let copy = Arc::new(crate::bake::Map::from_bytes(&MAP.to_bytes()).unwrap());
     assert_eq!((copy.hash, &copy.table), (MAP.hash, &MAP.table));
-    let [wa, wb] = [MAP.clone(), copy].map(|m| World::with_grid(1536, 32, 5, Some(m), None, 0.0, GROUND_WATER));
+    let [wa, wb] = [MAP.clone(), copy].map(|m| World::with_grid(1536, 32, 5, Some(m), None, 0.0, 12));
     let (ga, gb) = (wa.ground(), wb.ground());
     let mut wet = 0;
     for f in 0..6u8 {
@@ -559,10 +559,6 @@ fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
         }
     }
     let (c, zs, raw) = site.expect("a column far from water whose baked table is at the ground");
-    // a world of the generation before keeps the bake's table (its saves' cave water and ledgers hold)
-    let old = world();
-    let ob = &old.bodies[0];
-    assert_eq!(ob.table_at(c.face(), c.i(), c.j()), ob.map_table(c.face(), c.i(), c.j()), "generation {GROUND_WATER} keeps the bake's");
     let mut w = w;
     let got = dig3(&mut w, c, zs, 300);
     println!("({}, {}, {}): ground {zs}, baked table {raw:.2}, the world's {:?}: {got} units in the hole", c.face(), c.i(), c.j(), w.bodies[0].table_at(c.face(), c.i(), c.j()));
@@ -592,10 +588,10 @@ fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
 }
 
 /// `aquifer` asks the column's height and open water once and gives what `table_at` and `open_water` gave
-/// (`aquifer_ref`), to the bit, over land, sea, rivers and lakes, before and from generation `DRY_ZONE`.
+/// (`aquifer_ref`), to the bit, over land, sea, rivers and lakes, in the oldest generation played and the newest.
 #[test]
 fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
-    for gen in [GROUND_WATER, crate::world::DRY_ZONE, GENERATION] {
+    for gen in [OLDEST, GENERATION] {
         let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, gen);
         let b = &w.bodies[0];
         let (mut some, mut open, mut n, mut land, mut lowered) = (0, 0, 0, 0, 0);
@@ -613,8 +609,8 @@ fn the_aquifer_asked_in_one_pass_is_the_two_calls() {
             }
         }
         assert!(some > n / 20 && open > n / 20, "gen {gen}: {some} aquifers, {open} open water of {n}");
-        // (a river's or a lake's columns, and from `DRY_ZONE` columns whose table the dry zone moved)
-        assert!(land > 0 && (gen < crate::world::DRY_ZONE || lowered > 0), "gen {gen}: {land} river or lake, {lowered} moved");
+        // (a river's or a lake's columns, and columns whose table the dry zone moved)
+        assert!(land > 0 && lowered > 0, "gen {gen}: {land} river or lake, {lowered} moved");
     }
 }
 

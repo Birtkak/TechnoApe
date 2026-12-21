@@ -475,7 +475,7 @@ fn goto_knows_the_bodies_by_name_only() {
 }
 
 /// The review of the volcano fixes: `/spawn <creature> live` onto lava (or a live volcano's hot ground) says so,
-/// not "(water)" (every generation still played is past hot ground's, `world::HOT_GROUND`).
+/// not "(water)".
 #[test]
 fn spawn_live_onto_lava_says_so() {
     {

@@ -912,26 +912,6 @@ fn baked_tiles_match_the_direct_columns() {
     assert!(b.col_height(2, 3, 4) - b.radius < AMP && b.radius - b.col_height(2, 3, 4) < AMP);
 }
 
-/// From generation 15 the spawn's column has its first air a block and a half over the sea (ADR 0207): on hill country
-/// the nearest column of this planet clear of plants was a beach 0.58 m over the water. A world of an earlier generation
-/// keeps the old rule, so its spawn is where it was: the generation-0 world's on that beach. (Generation 14's, on the
-/// warped grid, is 1.9 m over already: the rule leaves it where it was, the column generation 15 picks too.)
-#[test]
-fn a_generation_15_spawn_stands_clear_of_the_sea() {
-    let over = |w: &World| {
-        let b = &w.bodies[0];
-        let (f, i, j) = b.locate(b.spawn);
-        b.first_air(b.col_height(f as u8, i as i32, j as i32)) as f64 - b.sea.unwrap()
-    };
-    let at = |gen: u8| World::with_grid(512, 32, 5, Some(MAP_BANDS.clone()), None, 0.0, gen);
-    let (w14, w15, w0) = (at(HILL_COUNTRY - 1), at(HILL_COUNTRY), world_bands());
-    eprintln!("first air over the sea at the spawn: generation 0 {:.3}, 14 {:.3}, 15 {:.3}", over(&w0), over(&w14), over(&w15));
-    assert!(over(&w15) > 1.5, "generation 15: {}", over(&w15));
-    assert!(over(&w0) < 1.5, "generation 0 keeps the old rule's beach: {}", over(&w0));
-    let (f, i, j) = w14.bodies[0].locate(w14.bodies[0].spawn);
-    assert_eq!((f, i as i32, j as i32), (4, 317, 445), "generation 14's spawn where it was");
-}
-
 /// ADR 0107: on the developer's world the polar sea carries a sheet of ice one block thick at its surface, over
 /// open water, and the far tiles show it; nowhere else is there ice over air (no sheet over land or in a cave).
 #[test]
@@ -975,7 +955,7 @@ fn the_polar_sea_carries_a_sheet_of_ice_over_open_water() {
 /// sheet, no water made, all asleep (`Ground::grown`; bugs/2026-12-06_19-16-54's world).
 #[test]
 fn a_hole_in_the_polar_sheet_leaves_the_sea_under_it() {
-    let mut w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, grid_warp(LAKE_SILLS), LAKE_SILLS);
+    let mut w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, OLDEST);
     let b = &w.bodies[0];
     let frozen = |i: i32, j: i32| (-4..=4).all(|a| (-4..=4).all(|c| b.ice_sheet(4, i + a, j + c).is_some()));
     let (i, j) = (8..b.n - 8).step_by(7).flat_map(|i| (8..b.n - 8).step_by(7).map(move |j| (i, j))).find(|&(i, j)| frozen(i, j)).expect("a frozen sea at the pole");
@@ -1828,7 +1808,7 @@ fn a_round_tubes_cross_section_is_one_flat_floored_opening_at_most_7_m_wide() {
     // own; but the conformal grid (13) lays this seed's tubes elsewhere, and two of them break the shape at their 8th
     // station, as seed 6 does on the old grid: a defect at a tube's start, not the grid's. Back to GENERATION once
     // a tube's start is fixed.
-    let (w, sys) = dense_caves_of(GROUND_WATER);
+    let (w, sys) = dense_caves_of(12);
     let b = &w.bodies[0];
     let tubes = round_tubes(&sys);
     assert!(tubes.len() >= 6, "{} round tubes", tubes.len());
@@ -1929,14 +1909,14 @@ fn every_skylight_is_open_to_the_sky_over_3_by_3_columns_with_no_plant() {
     assert!(n >= 6 && bad.is_empty(), "{} of {n} skylights not seen from the sky, e.g. {:?}", bad.len(), &bad[..bad.len().min(3)]);
 }
 
-/// From generation 2 nothing is placed for where the spawn is but copper (the developer, 2026-11-18): other ore bodies
+/// Nothing is placed for where the spawn is but copper (the developer, 2026-11-18): other ore bodies
 /// lie where they lie whichever way the spawn is, while copper gravel has a body within 150 m of the spawn and deep
-/// copper one 1 to 3 km out; generation 1 still pulls tin, iron, coal and lead to their rings.
+/// copper one 1 to 3 km out.
 #[test]
-fn from_generation_2_only_copper_is_placed_near_the_spawn() {
+fn only_copper_is_placed_near_the_spawn() {
     use crate::ore::{place, MINERALS};
-    let at = |gen: u8, spawn: Option<DVec3>| {
-        let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, gen);
+    let at = |spawn: Option<DVec3>| {
+        let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
         let b = &mut w.body_mut(0);
         if let Some(s) = spawn {
             b.spawn = s;
@@ -1946,40 +1926,18 @@ fn from_generation_2_only_copper_is_placed_near_the_spawn() {
     };
     let kinds = |gives: &[&str], ores: &[crate::ore::OreBody]| ores.iter().filter(|o| gives.contains(&MINERALS.kinds[o.kind as usize].gives.as_str())).copied().collect::<Vec<_>>();
     let others = ["tin", "iron", "coal", "lead"];
-    for gen in [1, GENERATION] {
-        let (a, spawn, radius) = at(gen, None);
-        let (b, _, _) = at(gen, Some(-spawn));
-        let same = kinds(&others, &a) == kinds(&others, &b);
-        assert_eq!(same, gen >= 2, "generation {gen}: tin, iron, coal and lead the same for two spawns {same}");
-        // copper still follows the spawn: deep copper's first body in its ring from either (this planet has no
-        // stream within 150 m of its spawn for the gravel; `report=1` on the 4 km planet shows it)
-        let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, gen);
-        let body = &w.bodies[0];
-        for (ores, s) in [(&a, spawn), (&b, -spawn)] {
-            let deep = ores.iter().filter(|o| MINERALS.kinds[o.kind as usize].name == "deep copper").map(|o| radius * body.dir(o.face as usize, o.at.x, o.at.y).angle_between(s)).fold(f64::MAX, f64::min);
-            assert!((1000.0..=3000.0).contains(&deep), "generation {gen}: deep copper {deep:.0} m from the spawn");
-        }
-        assert_ne!(kinds(&["copper"], &a), kinds(&["copper"], &b), "generation {gen}: copper moves with the spawn");
+    let (a, spawn, radius) = at(None);
+    let (b, _, _) = at(Some(-spawn));
+    assert_eq!(kinds(&others, &a), kinds(&others, &b), "tin, iron, coal and lead the same for two spawns");
+    // copper still follows the spawn: deep copper's first body in its ring from either (this planet has no
+    // stream within 150 m of its spawn for the gravel; `report=1` on the 4 km planet shows it)
+    let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    let body = &w.bodies[0];
+    for (ores, s) in [(&a, spawn), (&b, -spawn)] {
+        let deep = ores.iter().filter(|o| MINERALS.kinds[o.kind as usize].name == "deep copper").map(|o| radius * body.dir(o.face as usize, o.at.x, o.at.y).angle_between(s)).fold(f64::MAX, f64::min);
+        assert!((1000.0..=3000.0).contains(&deep), "deep copper {deep:.0} m from the spawn");
     }
-}
-
-/// What the geotherm moves on the 4 km planet, printed: diamond bodies and the mantle's boundaries under a shield and
-/// a rift, generation 10 against 11; run by hand (`--ignored`).
-#[test]
-#[ignore]
-fn print_what_the_geotherm_moves() {
-    use crate::bake::rock::{RIFT, SHIELD};
-    let k = crate::ore::MINERALS.kinds.iter().position(|k| k.name == "diamond").unwrap();
-    for gen in [VOLCANOES, GEOTHERM] {
-        let w = World::with_grid(6144, 32, 1, Some(crate::bake::shared(1, 6144)), None, 0.0, gen);
-        let b = &w.bodies[0];
-        let ds: Vec<_> = b.ores.iter().filter(|o| o.kind as usize == k).map(|o| (b.radius - b.layer_r(o.at.z)).round()).collect();
-        let column = |p: u8| Rock { province: p, top: 0.0, air: 15.0, wobble: 0.0, flow: 0.0 };
-        let feet: Vec<_> = ROCKS.mantle.iter().enumerate().map(|(m, _)| {
-            [SHIELD, RIFT].map(|p| (0..b.layers).rev().find(|&z| ROCKS.mantle[m..].iter().any(|d| d.block == b.rock(column(p), b.layer_r(z as f64 + 0.5) as f32, 0))).map(|z| (b.radius - b.layer_r(z as f64 + 0.5)).round()))
-        }).collect();
-        eprintln!("generation {gen}: {} diamonds at depths {ds:?}; mantle tops (shield, rift) {feet:?}", ds.len());
-    }
+    assert_ne!(kinds(&["copper"], &a), kinds(&["copper"], &b), "copper moves with the spawn");
 }
 
 /// Water on rock by the geotherm (generation 11), 4 km planet: an eighth of a block poured at a shaft's foot under a
@@ -2219,13 +2177,12 @@ fn bake_same_as_kept() {
 }
 
 
-/// Coastal cliffs (ADR 0222): on a world of generation 17 the coasts of hard rock facing the open sea stand in
-/// cliffs, a face of 6 m or more from the beach in one column; a world of generation 16 has its coasts as before,
-/// with almost none. Each face counted lies in a province that holds a cliff.
+/// Coastal cliffs (ADR 0222): the coasts of hard rock facing the open sea stand in
+/// cliffs, a face of 6 m or more from the beach in one column. Each face counted lies in a province that holds a cliff.
 #[test]
 fn hard_coasts_facing_the_sea_stand_in_cliffs() {
-    let faces = |gen: u8| {
-        let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, gen);
+    let (n, tall) = {
+        let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, OLDEST);
         let b = &w.bodies[0];
         let sea = b.radius - SEA_DEPTH;
         let (mut n, mut tall) = (0, 0.0f64);
@@ -2240,15 +2197,13 @@ fn hard_coasts_facing_the_sea_stand_in_cliffs() {
                         if lo > sea && lo < sea + 2.0 && hi - lo > 6.0 {
                             n += 1;
                             tall = tall.max(hi - lo);
-                            if gen >= COAST_CLIFFS {
-                                // no taller than the tallest province's cliff round it (the cliff's own cells, not the
-                                // jittered border `col_rock` reads), with the detail's few metres; none in the basin
-                                let m = b.baked.as_ref().unwrap().map.clone();
-                                let s = m.m as f64 / b.n as f64;
-                                let (x, y) = b.map_xy(s, li as f64 + 0.5, lj as f64 + 0.5);
-                                let most = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].iter().map(|(dx, dy)| ROCKS.provinces[m.rock(face as usize, x + dx, y + dy).unwrap() as usize].cliff).fold(0.0f32, f32::max);
-                                assert!(most > 0.0 && hi - lo < most as f64 + 6.0, "a face of {:.1} m at face {face} ({li}, {lj}) where the cliff is {most} m", hi - lo);
-                            }
+                            // no taller than the tallest province's cliff round it (the cliff's own cells, not the
+                            // jittered border `col_rock` reads), with the detail's few metres; none in the basin
+                            let m = b.baked.as_ref().unwrap().map.clone();
+                            let s = m.m as f64 / b.n as f64;
+                            let (x, y) = b.map_xy(s, li as f64 + 0.5, lj as f64 + 0.5);
+                            let most = [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)].iter().map(|(dx, dy)| ROCKS.provinces[m.rock(face as usize, x + dx, y + dy).unwrap() as usize].cliff).fold(0.0f32, f32::max);
+                            assert!(most > 0.0 && hi - lo < most as f64 + 6.0, "a face of {:.1} m at face {face} ({li}, {lj}) where the cliff is {most} m", hi - lo);
                         }
                     }
                 }
@@ -2256,19 +2211,16 @@ fn hard_coasts_facing_the_sea_stand_in_cliffs() {
         }
         (n, tall)
     };
-    let (old, new) = (faces(GENTLE_RISE), faces(COAST_CLIFFS));
-    eprintln!("cliff faces: generation 16 {old:?}, 17 {new:?}");
-    assert!(new.0 > 200 && new.0 > 20 * old.0.max(1), "generation 16 {old:?}, 17 {new:?}");
+    eprintln!("cliff faces: {n}, the tallest {tall:.1} m");
+    assert!(n > 200, "{n} cliff faces");
 }
 
-/// Hillside mouths (ADR 0223): from generation 18 a round lava tube or karst passage near a hillside opens into it
+/// Hillside mouths (ADR 0223): a round lava tube or karst passage near a hillside opens into it
 /// through a level side passage; at each mouth the ground lies under the passage floor plus half its height and at most
-/// `MOUTH_DROP` under the floor, and a cave's span reaches over the ground there. Generation 17 has none.
+/// `MOUTH_DROP` under the floor, and a cave's span reaches over the ground there.
 #[test]
-fn tubes_and_karst_open_into_hillsides_from_generation_18() {
-    let (_, old) = dense_caves_of(COAST_CLIFFS);
-    assert!(old.iter().all(|s| s.mouths.is_empty()));
-    let (w, sys) = dense_caves_of(CAVE_MOUTHS);
+fn tubes_and_karst_open_into_hillsides() {
+    let (w, sys) = dense_caves_of(OLDEST);
     let b = &w.bodies[0];
     let kinds = dense_kinds();
     let (mut tube, mut karst) = (0, 0);
@@ -2289,11 +2241,11 @@ fn tubes_and_karst_open_into_hillsides_from_generation_18() {
     assert!(tube >= 5 && karst >= 10, "{tube} tube mouths, {karst} karst mouths");
 }
 
-/// Natural cliffs (ADR 0224): from generation 18 a cliff stands where generation 17 had one, but its faces differ in
+/// Natural cliffs (ADR 0224): a cliff's faces differ in
 /// height (the height and tiers wander), and a cliff column is rock 2 m under its top, not the biome's soil band.
 #[test]
 fn natural_cliffs_vary_and_show_rock_under_a_thin_top() {
-    let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, NATURAL_CLIFFS);
+    let w = World::with_grid(512, 32, 5, Some(MAP.clone()), None, 0.0, OLDEST);
     let b = &w.bodies[0];
     let sea = b.radius - SEA_DEPTH;
     let (mut faces, mut rock) = (Vec::new(), 0);
@@ -2319,18 +2271,15 @@ fn natural_cliffs_vary_and_show_rock_under_a_thin_top() {
     assert!(n > 500 && q3 - q1 > 3.0 && rock * 10 > n * 8, "{n} faces, quartiles {q1:.1} to {q3:.1} m, {rock} with rock under the top");
 }
 
-/// Sea caves (ADR 0225): from generation 19 the waves have cut caves into the foot of the coast's cliffs. Each opens
+/// Sea caves (ADR 0225): the waves have cut caves into the foot of the coast's cliffs. Each opens
 /// at its mouth a little over the sea (its floor at most 3 m over it): there a cave's span stands from the floor 2 m
 /// up at least (one walks in), and a metre toward the sea the ground lies under the floor (the shore, open to the
 /// sky); it runs in under the cliff, past its mouth at least `depth`'s first of ground over its roof somewhere.
-/// Generation 18 has none.
 #[test]
-fn sea_caves_open_at_the_foot_of_cliffs_from_generation_19() {
+fn sea_caves_open_at_the_foot_of_cliffs() {
     let kinds = dense_kinds();
     let is_sea = |s: &crate::caves::System| kinds[s.kind as usize].shape == crate::caves::Shape::Sea;
-    let (_, old) = dense_caves_of(NATURAL_CLIFFS);
-    assert!(!old.iter().any(is_sea));
-    let (w, sys) = dense_caves_of(SEA_CAVES);
+    let (w, sys) = dense_caves_of(OLDEST);
     let b = &w.bodies[0];
     let sea = b.radius - SEA_DEPTH;
     let (mut n, mut long) = (0, 0usize);

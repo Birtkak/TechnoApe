@@ -147,14 +147,9 @@ impl Body {
     pub(super) fn bare_cone(&self, face: u8, i: i32, j: i32) -> bool {
         self.craters().iter().any(|c| c.heat > 0.0 && c.face == face && (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) < BARE * c.v.crater as f64)
     }
-    /// The live volcano whose hot ground direction d is on (ADR 0205, hot ground; from generation
-    /// `HOT_GROUND`): its crater and its bare upper cone, within `BARE` crater radii of its middle in metres on the
-    /// ground (by direction, so the same on the conformal grid and over a face's seam); None elsewhere, and in a
-    /// world of an earlier generation. No animal is made, stands or walks there (`herds`).
+    /// The live volcano whose hot ground direction d is on (ADR 0205, hot ground): its crater and its bare upper cone, within `BARE` crater radii of its middle in metres on the
+    /// ground (by direction, so the same on the conformal grid and over a face's seam); None elsewhere. No animal is made, stands or walks there (`herds`).
     pub fn hot_ground(&self, d: DVec3) -> Option<&Crater> {
-        if self.gen < HOT_GROUND {
-            return None;
-        }
         self.craters().iter().find(|c| c.heat > 0.0 && (d - c.top.normalize()).length() * c.top.length() < BARE * c.v.crater as f64)
     }
     /// The water tiles (`liquid::Col::tile`) of body `body` (this one) that hold a live crater's lake: what a client
@@ -478,12 +473,8 @@ impl World {
 mod tests {
     use super::*;
 
-    /// A world of generation 10 on the first small planet with a live volcano; `dead`: the same map with it dead.
+    /// The first small planet with a live volcano, on the unwarped grid (generation 10's); `dead`: the same map with it dead.
     fn world(dead: bool) -> World {
-        world_of(dead, VOLCANOES)
-    }
-    /// `world` in a world of generation `gen`.
-    fn world_of(dead: bool, gen: u8) -> World {
         let (seed, map) = crate::bake::volcano::tests::live_seed();
         let map = if dead {
             let mut m = Map::from_bytes(&map.to_bytes()).unwrap();
@@ -492,7 +483,7 @@ mod tests {
         } else {
             map
         };
-        World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, gen)
+        World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, 10)
     }
     fn live(w: &World) -> Crater {
         w.bodies[0].craters().iter().find(|c| c.heat > 0.0).expect("a live volcano").clone()
@@ -813,7 +804,7 @@ mod tests {
     fn freezing_water_never_buries_a_player_and_its_ice_melts_back_in_warm_air() {
         // (on hill country seed 2's spawn, on rock at 58 C, which keeps the pond over freezing in any air)
         let (seed, map) = crate::bake::volcano::tests::live_seed_v11();
-        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, VOLCANOES);
+        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(map), None, 0.0, 10);
         let water = crate::fluids::WATER;
         let units = 2 * U + U / 3;
         let (cols, z0) = pit(&mut w, 1, 3, units, water);
@@ -975,12 +966,12 @@ mod tests {
         assert!(w.water.heats().iter().all(|h| h.2.t > lava().1 as f64), "every heat held is over the freeze point");
     }
 
-    /// The geotherm under the volcanoes (generation 11): with every volcano dead the rock's heat is the year's air plus
+    /// The geotherm under the volcanoes: with every volcano dead the rock's heat is the year's air plus
     /// `geotherm` by the province, exactly; with one live its chamber is its row's heat and the far side of the planet is
-    /// that curve plus the chamber's faint R / r; a generation 10 world reads the straight line it read, to the bit.
+    /// that curve plus the chamber's faint R / r.
     #[test]
     fn far_from_a_live_chamber_the_rock_is_the_plain_geotherm_and_in_it_the_chambers_heat() {
-        let (live_w, dead_w, old) = (world_of(false, GEOTHERM), world_of(true, GEOTHERM), world_of(true, VOLCANOES));
+        let (live_w, dead_w) = (world(false), world(true));
         let c = live(&live_w);
         let b = &dead_w.bodies[0];
         let (f, i, j) = (c.face ^ 1, c.at.0 as i32, c.at.1 as i32);
@@ -993,7 +984,6 @@ mod tests {
             assert!(plain > air + g * (ground - b.layer_r(z)) as f32, "{d} m down: over the line");
             let t = live_w.bodies[0].heat(f, i, j, z).unwrap();
             assert!(t >= plain && t - plain < 0.02 * (c.heat - plain), "{d} m down, a live chamber a planet away: {t} C, the curve {plain}");
-            assert_eq!(old.bodies[0].heat(f, i, j, z), Some(air + g * (ground - b.layer_r(z)).max(0.0) as f32), "generation 10: the line");
         }
         let lb = &live_w.bodies[0];
         let mid = lb.layer_of(c.chamber.length());
@@ -1449,7 +1439,7 @@ mod tests {
         let (seed, map) = crate::bake::volcano::tests::live_seed();
         let mut m = Map::from_bytes(&map.to_bytes()).unwrap();
         m.volcanoes.iter_mut().for_each(|v| v.chamber_r = 0.0);
-        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(Arc::new(m)), None, 0.0, VOLCANOES);
+        let mut w = World::with_grid(768, crate::bodies::moon_columns(768), seed, Some(Arc::new(m)), None, 0.0, 10);
         let k = live_k(&w);
         assert_eq!(w.chamber(k), None);
         assert!(w.erupt(1.0e4).is_empty() && w.water.erupted == 0);
@@ -1510,7 +1500,7 @@ mod tests {
     /// was given; the same water in a pit dug into the flank's hottest rock (over 180 C 3 m down) boils.
     #[test]
     fn water_boils_on_a_volcanos_own_hot_rock_and_not_in_a_basin_of_placed_blocks_over_it() {
-        let w0 = world_of(false, GEOTHERM);
+        let w0 = world(false);
         let c = live(&w0);
         let b = w0.bodies[0].clone();
         let (f, r) = (c.face, c.v.crater as f64);
@@ -1539,7 +1529,7 @@ mod tests {
         let units = 5 * U + U / 3;
         let basalt = crate::blocks::BLOCKS.id("basalt");
         for basin in [true, false] {
-            let mut w = world_of(false, GEOTHERM);
+            let mut w = world(false);
             let set = |w: &mut World, i: i32, j: i32, z: i32, m: u16| w.set_block(Block { body: 0, face: f, pos: IVec3::new(i, j, z) }, m);
             let (col, z0) = if basin {
                 let z = floor(bi, bj);

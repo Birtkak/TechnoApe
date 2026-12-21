@@ -448,7 +448,7 @@ fn ground_wet(body: &Body, tile: &HeightTile, face: u8, i: i32, j: i32, depth: f
     if w.is_some_and(|w| w.0 - z as f64 >= depth) {
         return None;
     }
-    Some((z, tile.g[k][0], tile.biome[k], w.is_some_and(|w| z as f64 <= w.0 && (body.gen < crate::world::LAKE_SILLS || (z as f64) < w.0))))
+    Some((z, tile.g[k][0], tile.biome[k], w.is_some_and(|w| (z as f64) < w.0)))
 }
 
 /// The parts of the year a look names, a bit each of `part`'s eighths: "summer" both halves, "early summer" or
@@ -539,7 +539,7 @@ fn column(world: &World, b: Block, built: bool, wade: f64) -> Option<Column<'_>>
         return None;
     }
     // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
-    let wet = body.water_at(b.face, i, j).is_some_and(|w| z as f64 <= w.0 && (body.gen < crate::world::LAKE_SILLS || (z as f64) < w.0));
+    let wet = body.water_at(b.face, i, j).is_some_and(|w| (z as f64) < w.0);
     Some((body, seed, tile, top, biome, wet))
 }
 

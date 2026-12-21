@@ -9,37 +9,9 @@ use engine::world::Block;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
-/// 2 added water (ADR 0020), 3 the world's time (ADR 0022), 4 is the world of 1 m blocks (ADR 0033), 5 keeps
-/// every player's health and hunger (ADR 0040), 6 was two things on two branches, 7 is both: the shared
-/// coordinates of ADR 0041 (Luna's grid and the inertial frame moved out; `Server::from_save` moves the players
-/// of a save older than 6) and the name of the baked map it was played on (ADR 0043). A 6 without a map has
-/// the coordinates; a 6 that names a map is from before them, and is read as a 5 so its players are moved. A
-/// save of versions 1 to 3 holds a world of 0.5 m blocks, whose cells mean other places now: it is refused.
-/// One of version 4 loads, its players at full health and hunger; one from before the bake keeps its noise
-/// land. A save keeps the version it was read as until it is written again. 8 keeps the live air grid (W3);
-/// an older one on a map with a climate starts its air from the map's. A save on a map of version 1 or 2 needs
-/// that map's file in `saves/bakes/`: since map version 3 a bake makes another climate (ADR 0060). 9 keeps the
-/// river reaches' open water too (W5, ADR 0059); an 8 or older loads with none. 10 is the 192 m crust (ADR
-/// 0063): the same layers, some 140 more under them, so a save of 9 or older moves its cells and water up by
-/// its bodies' `deep_layers` on reading (9 lies on disk as 10 does).
-/// 11 names Luna's baked map (W6, ADR 0070); a 10 or older keeps Luna on its hills, so edits there stay on the
-/// ground they were made on. 12 keeps the rain each river reach holds and an air job back but not shown yet
-/// (W5, ADR 0059), so a loaded server hands that job's runoff to the reaches on the same tick; an 11 or older
-/// loads with none. 13 keeps slots in place of counts (ADR 0074): each player's stacks, the items' names (an
-/// item's id is given at load, so a save maps its ids by name) and the piles on the ground; a 12 or older loads
-/// its counts into slots in block id order, and what does not fit lies at the player's feet (`Server::from_save`).
-/// 14 keeps the pick-ups taken (ADR 0082); a 13 loads with none taken. 15 keeps the furnaces (ADR 0141:
-/// each one's slots, heat, fire, work and choice); a 14 loads with none. 16 gives a furnace its second input
-/// (ADR 0142: five slots); a 15 is read as a 16 is, its furnaces' fifth slot empty. 17 keeps each player's thirst
-/// (ADR 0145); a 16 or older loads its players with thirst full. 18 keeps each player's death mark and sleeping place
-/// (draft death's cost, `Marks`); a 17 or older loads its players with neither. 19 keeps each player's journal
-/// (ADR 0150): the entries it has done, by name (the ticks, ADR 0405; written empty from ADR 0302 until then). 20 says whether the
-/// planet's grid goes down through the mantle (ADR 0154, 0152): a new world's does; a 19 or older
-/// keeps its 192 m floor and every layer index it holds, and so does such a world written again as a 20. 21 keeps
-/// the world's generation (`Body::gen`, ADR 0160-generation-number-and-arc-basalt) in its place: a 20 reads as
-/// generation 1 with the mantle and 0 without. 22 keeps every body's columns and map as a list in
-/// `data/bodies.toml`'s row order (0163-n-bodies) in place of the planet's and the moon's: a 21 or older lies
-/// on disk as a `Save21` and reads as its two bodies, Terra (`planet_n`, `map`) and Luna (`moon_n`, `luna`).
+/// A save of 21 or older holds a world of a generation no longer played (ADR 0470): refused unread, by its version.
+/// A save keeps the version it was read as until it is written again. 22 keeps every body's columns and map as a list
+/// in `data/bodies.toml`'s row order (0163-n-bodies).
 /// 23 to 26 kept the pieces of broken planets, in one, two and then four lists after `bodies` (`pieces`: an empty list
 /// is one 0 byte); a world with any is refused. 25 keeps the dev heat gun's heat by cell and the fluid it owes (ADR 0361
 /// amended: `dev_heat`, after `gen`); a 24 or older reads with none.
@@ -77,9 +49,9 @@ const COOLING_BIT: u32 = 1 << 19;
 /// The flags' bit that says the liquids of the pipes' lines other than water ([draft]) follow the pole lines.
 const PIPE_KINDS_BIT: u32 = 1 << 18;
 
-/// A save of this version (27, and 26): `Save21`'s fields, every body in a list, empty lists of pieces, dev heat.
+/// A save of this version (27, and 26).
 /// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Clone, Debug, Default, PartialEq)]
 pub struct Save<P = [u8; 4], H = DevHeat> {
     pub version: u32,
     pub seed: i32,
@@ -87,18 +59,27 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     pub bodies: Vec<(i32, Option<u64>)>,
     /// The empty lists of a broken planet's pieces: 0s, the bytes older builds read and wrote.
     pub pieces: P,
+    /// Every registered block as (id, name) when saved: ids must keep their names (ADR 0013).
     pub blocks: Vec<(u16, String)>,
+    /// Every edited cell, sorted, so one state always gives the same file.
     pub edits: Vec<(Block, u16)>,
+    /// Sorted by name.
     pub players: Vec<Saved>,
+    /// Every stored column's water, sorted, and what creative put in and took out (ADR 0020).
     pub water: Vec<ColWater>,
     pub made: i64,
     pub removed: i64,
+    /// What the open sea took in (`Liquids::sea_extra`).
     pub sea_extra: i64,
+    /// The world's age in ticks: the sky's clock (ADR 0022).
     pub tick: u64,
+    /// The live air grid's state (W3, `engine::weather`); None on the noise land.
     pub air: Option<engine::bake::air::State>,
+    /// The river reaches' open water (W5).
     pub reaches: Reaches,
     pub rain: Rain,
     pub held: Held,
+    /// The world's generation (`Body::gen`).
     pub gen: u8,
     /// The dev heat gun's heat by cell, J over the place's rest, and the fluid its melts still owe by kind, units
     /// (`Server::dev_heat`, `Server::dev_owed`; ADR 0361 amended); none before 25.
@@ -210,14 +191,6 @@ pub type Heat = (Vec<(engine::liquid::Col, i32, engine::liquid::Therm)>, Vec<(u8
 /// `Liquids::vapour`, `Liquids::spilt` and `Liquids::waiting` (blocks frozen whose cell was taken).
 pub type Booked = (Vec<(u8, i64)>, Vec<(u8, i64)>, Vec<(engine::liquid::Col, i32, u8)>);
 
-impl From<Save21> for Save {
-    /// Terra and Luna, as a 21 or older names them.
-    fn from(s: Save21) -> Save {
-        let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen } = s;
-        Save { version, seed, bodies: vec![(planet_n, map), (moon_n, luna)], pieces: [0; 4], blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: DevHeat::default(), heat: Heat::default(), booked: Booked::default(), kinds: Vec::new(), chambers: Chambers::default(), crust: Vec::new(), snow: Default::default(), ground: GroundTail::default(), gens: Vec::new(), looks: Vec::new(), rigid: Default::default(), land: None, scars: Vec::new(), carts: Vec::new(), melts: Vec::new(), pipes: Vec::new(), steam: Default::default(), charge: Vec::new(), cable_heat: Vec::new(), pipe_heat: Vec::new(), works: Works::default(), balloons: Vec::new(), spans: Vec::new(), cooling: Default::default(), pipe_kinds: Vec::new() }
-    }
-}
-
 /// The rain each reach holds (`Liquids::rain_held`), an air job back but not shown (`Weather::pending`), and the
 /// water's steps (`Liquids::steps`, once a second, as a running server).
 pub type Rain = (Vec<(u32, i64)>, Option<(u64, engine::weather::View)>, u64);
@@ -226,51 +199,7 @@ pub type Rain = (Vec<(u32, i64)>, Option<(u64, engine::weather::View)>, u64);
 /// `Liquids::reach_extra`).
 pub type Reaches = (i64, Vec<(u32, i64)>);
 
-/// A save of version 21 or older as written; `Save21<SavedV4, (), (), (), ()>` is how version 4 lies on disk, `Save21<Saved, (), (), (), ()>`
-/// version 5, `Save21<Saved, Option<u64>, (), (), ()>` 6 and 7 and `Save21<Saved, Option<u64>, Option<State>, (), ()>` 8, `Save21<.., Reaches, ()>` 9 and 10
-/// (postcard keeps no field names, so a player with one more field is another layout; `()` is no bytes).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Save21<P = Saved, M = Option<u64>, A = Option<engine::bake::air::State>, R = Reaches, L = Option<u64>, W = Rain, I = Held, D = u8> {
-    pub version: u32,
-    pub seed: i32,
-    pub planet_n: i32,
-    pub moon_n: i32,
-    /// Every registered block as (id, name) when saved: ids must keep their names (ADR 0013).
-    pub blocks: Vec<(u16, String)>,
-    /// Every edited cell, sorted, so one state always gives the same file.
-    pub edits: Vec<(Block, u16)>,
-    /// Sorted by name.
-    pub players: Vec<P>,
-    /// Every stored column's water, sorted, and what creative put in and took out (ADR 0020).
-    pub water: Vec<ColWater>,
-    pub made: i64,
-    pub removed: i64,
-    /// What the open sea took in (`Liquids::sea_extra`).
-    pub sea_extra: i64,
-    /// The world's age in ticks: the sky's clock (ADR 0022).
-    pub tick: u64,
-    /// The hash of the baked map the planet stands on (`engine::bake::Map`); None: the noise land of a save
-    /// from before the bake.
-    pub map: M,
-    /// The live air grid's state (W3, `engine::weather`); None on the noise land or an older map.
-    pub air: A,
-    /// The river reaches' open water (W5); none before version 9.
-    pub reaches: R,
-    /// The hash of Luna's baked map (`engine::bake::luna`); None: Luna's hills, as every save before version 10.
-    pub luna: L,
-    /// The reaches' rain and the air's pending job (W5); none before version 12.
-    pub rain: W,
-    /// The items' names and the piles (ADR 0074); none before version 13.
-    pub held: I,
-    /// The world's generation (`Body::gen`); version 20 kept the mantle flag (generation 1, ADR 0152) in this byte; 19
-    /// or older keeps its 192 m floor.
-    pub gen: D,
-}
-
-/// The layout of versions 13 to 19 (before `mantle`), with players `P` and items `I`.
-type Was<P, I = Held> = Save21<P, Option<u64>, Option<engine::bake::air::State>, Reaches, Option<u64>, Rain, I, ()>;
-
-/// What a save of version 13 keeps of items: the (id, name) of every item that is not a block when saved, and
+/// What a save keeps of items: the (id, name) of every item that is not a block when saved, and
 /// every pile on the ground, sorted by cell.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 pub struct Held {
@@ -278,56 +207,10 @@ pub struct Held {
     /// The piles on the ground, then the chests' slots (lane C: a list `items::CHEST_SLOTS` long is a chest's, one
     /// `PILE_SLOTS` long a pile's; so a save kept its layout and version).
     pub piles: Vec<(Block, Vec<Slot>)>,
-    /// The pick-ups taken (ADR 0082): the cell each lay in and the year, sorted by cell; none before 14.
+    /// The pick-ups taken (ADR 0082): the cell each lay in and the year, sorted by cell.
     pub taken: Vec<(Block, u32)>,
-    /// The furnaces (ADR 0141), sorted by cell; none before 15.
+    /// The furnaces (ADR 0141), sorted by cell.
     pub furnaces: Vec<(Block, engine::furnace::Furnace)>,
-}
-
-/// `Held` as version 14 keeps it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct Held14 {
-    pub items: Vec<(u16, String)>,
-    pub piles: Vec<(Block, Vec<Slot>)>,
-    pub taken: Vec<(Block, u32)>,
-}
-
-/// `Held` as version 13 keeps it.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
-pub struct Held13 {
-    pub items: Vec<(u16, String)>,
-    pub piles: Vec<(Block, Vec<Slot>)>,
-}
-
-/// A save of version 12 or older, before slots: what every older layout is read into first.
-type Old = Save21<SavedV12, Option<u64>, Option<engine::bake::air::State>, Reaches, Option<u64>, Rain, (), ()>;
-
-/// `Vitals` as a save of 16 or older keeps them: before thirst.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Vitals16 {
-    pub health: u8,
-    pub hunger: f64,
-    pub clock: u32,
-    pub dead: Option<String>,
-}
-
-impl Default for Vitals16 {
-    fn default() -> Vitals16 {
-        let Vitals { health, hunger, clock, dead, .. } = Vitals::default();
-        Vitals16 { health, hunger, clock, dead }
-    }
-}
-
-impl From<Vitals16> for Vitals {
-    /// Thirst full.
-    fn from(v: Vitals16) -> Vitals {
-        Vitals { health: v.health, hunger: v.hunger, clock: v.clock, dead: v.dead, ..Vitals::default() }
-    }
-}
-
-/// A save of 13 to 16's players as this version's.
-fn thirsty(ps: Vec<Saved<Vitals16, (), ()>>) -> Vec<Saved> {
-    ps.into_iter().map(|p| Saved { name: p.name, pos: p.pos, fwd: p.fwd, creative: p.creative, slots: p.slots, water: p.water, vitals: p.vitals.into(), marks: Marks::default(), journal: Vec::new() }).collect()
 }
 
 /// A player's marks from the game (draft death's cost): the cells its last death's things were laid in, lowest first,
@@ -347,138 +230,26 @@ impl Marks {
     }
 }
 
-/// A player the save remembers, found again by name on `Hello` (`V`: its vitals' layout, `Vitals16` up to 16;
-/// `K`: its marks, `()` up to 17).
+/// A player the save remembers, found again by name on `Hello`.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct Saved<V = Vitals, K = Marks, J = Vec<(String, engine::journal::State)>> {
+pub struct Saved {
     pub name: String,
     pub pos: [f64; 3],
     pub fwd: [f32; 3],
     pub creative: bool,
-    /// Its slots (`items::APE_SLOTS`; a save of 12 or older gives its counts as a longer list of stacks, which
-    /// `Server::from_save` puts into slots).
+    /// Its slots (`items::SLOTS`; `Server::from_save` packs again what no longer fits).
     pub slots: Vec<Slot>,
     /// Units in the bucket.
     pub water: u32,
     /// Health and hunger (ADR 0040), and how it died if it is dead; on disk with thirst too (`vitals::OnDisk`).
-    pub vitals: V,
-    pub marks: K,
+    pub vitals: Vitals,
+    pub marks: Marks,
     /// Its journal (ADR 0150): the entries it has done, by name (the ticks, ADR 0405).
-    pub journal: J,
-}
-
-/// A player in a save of version 5 to 12: counts by block id in place of slots.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SavedV12 {
-    pub name: String,
-    pub pos: [f64; 3],
-    pub fwd: [f32; 3],
-    pub creative: bool,
-    pub inv: Vec<(u16, u32)>,
-    pub water: u32,
-    pub vitals: Vitals16,
-}
-
-/// A player in a save of version 4: before health and hunger.
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
-pub struct SavedV4 {
-    pub name: String,
-    pub pos: [f64; 3],
-    pub fwd: [f32; 3],
-    pub creative: bool,
-    pub inv: Vec<(u16, u32)>,
-    pub water: u32,
+    pub journal: Vec<(String, engine::journal::State)>,
 }
 
 pub fn registry() -> Vec<(u16, String)> {
     BLOCKS.placeable().map(|d| (d.id, d.name.clone())).collect()
-}
-
-/// A save of 12 or older as this version: each player's counts as stacks, no piles.
-fn upgrade(o: Old) -> Save21 {
-    let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, .. } = o;
-    let players = players.into_iter().map(|p| Saved { name: p.name, pos: p.pos, fwd: p.fwd, creative: p.creative, slots: items::from_counts(&p.inv), water: p.water, vitals: p.vitals.into(), marks: Marks::default(), journal: Vec::new() }).collect();
-    Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held: Held::default(), gen: 0 }
-}
-
-impl Save21 {
-    /// Reads a save of version 4 to 21 as a 21, unchecked (`Save::from_bytes` checks it).
-    fn from_bytes(b: &[u8]) -> Result<Save21, String> {
-        let v13 = || postcard::take_from_bytes::<Was<Saved<Vitals16, (), ()>, Held13>>(b).ok().filter(|(s, rest)| rest.is_empty() && s.version == 13).map(|(s, _)| s);
-        let v16 = || postcard::take_from_bytes::<Was<Saved<Vitals16, (), ()>>>(b).ok().filter(|(s, rest)| rest.is_empty() && (s.version == 16 || s.version == 15)).map(|(s, _)| s);
-        let v18 = || postcard::take_from_bytes::<Was<Saved<Vitals, Marks, ()>>>(b).ok().filter(|(s, rest)| rest.is_empty() && s.version == 18).map(|(s, _)| s);
-        let v17 = || postcard::take_from_bytes::<Was<Saved<Vitals, (), ()>>>(b).ok().filter(|(s, rest)| rest.is_empty() && s.version == 17).map(|(s, _)| s);
-        let v19 = || postcard::take_from_bytes::<Was<Saved>>(b).ok().filter(|(s, rest)| rest.is_empty() && s.version == 19).map(|(s, _)| s);
-        // (a 20 lies on disk as a 21 does: its `mantle` was one byte, 0 or 1, as generation 0 or 1 is)
-        let now = postcard::from_bytes::<Save21>(b).ok().filter(|s| s.version == 21 || s.version == 20);
-        let now = now.or_else(|| {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = v19()?;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: 0 })
-        });
-        let now = now.or_else(|| {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = v18()?;
-            let players = players.into_iter().map(|p| Saved { name: p.name, pos: p.pos, fwd: p.fwd, creative: p.creative, slots: p.slots, water: p.water, vitals: p.vitals, marks: p.marks, journal: Vec::new() }).collect();
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: 0 })
-        });
-        let now = now.or_else(|| {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = v17()?;
-            let players = players.into_iter().map(|p| Saved { name: p.name, pos: p.pos, fwd: p.fwd, creative: p.creative, slots: p.slots, water: p.water, vitals: p.vitals, marks: Marks::default(), journal: Vec::new() }).collect();
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: 0 })
-        });
-        let now = now.or_else(|| {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = v16()?;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players: thirsty(players), water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: 0 })
-        });
-        let now = now.or_else(|| {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = v13()?;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players: thirsty(players), water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held: Held { items: held.items, piles: held.piles, taken: Vec::new(), furnaces: Vec::new() }, gen: 0 })
-        });
-        let v14 = || postcard::take_from_bytes::<Was<Saved<Vitals16, (), ()>, Held14>>(b).ok().filter(|(s, rest)| rest.is_empty() && s.version == 14).map(|(s, _)| s);
-        let now = now.or_else(|| {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = v14()?;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players: thirsty(players), water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held: Held { items: held.items, piles: held.piles, taken: held.taken, furnaces: Vec::new() }, gen: 0 })
-        });
-        let v12 = || postcard::take_from_bytes::<Old>(b).ok().filter(|(s, rest)| rest.is_empty() && s.version == 12).map(|(s, _)| s);
-        // nothing left over: W6's pre-merge builds wrote a 10 with `luna` after it, on the old crust (ADR 0070)
-        let lunar = || postcard::take_from_bytes::<Save21<SavedV12, Option<u64>, Option<engine::bake::air::State>, Reaches, Option<u64>, (), (), ()>>(b).ok().filter(|(s, rest)| rest.is_empty() && s.version == 11).map(|(s, _)| s);
-        let rivered = || postcard::take_from_bytes::<Save21<SavedV12, Option<u64>, Option<engine::bake::air::State>, Reaches, (), (), (), ()>>(b).ok().filter(|(s, rest)| rest.is_empty() && (s.version == 10 || s.version == 9)).map(|(s, _)| s);
-        let aired = || postcard::from_bytes::<Save21<SavedV12, Option<u64>, Option<engine::bake::air::State>, (), (), (), (), ()>>(b).ok().filter(|s| s.version == 8);
-        let mapped = || postcard::from_bytes::<Save21<SavedV12, Option<u64>, (), (), (), (), (), ()>>(b).ok().filter(|s| s.version == 7 || s.version == 6);
-        let bare = || postcard::from_bytes::<Save21<SavedV12, (), (), (), (), (), (), ()>>(b).ok().filter(|s| s.version == 5 || s.version == 6);
-        let old: Option<Old> = if now.is_some() {
-            None
-        } else if let Some(s) = v12() {
-            Some(s)
-        } else if let Some(s) = lunar() {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, .. } = s;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain: Rain::default(), held: (), gen: () })
-        } else if let Some(s) = rivered() {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, .. } = s;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna: None, rain: Rain::default(), held: (), gen: () })
-        } else if let Some(s) = aired() {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, .. } = s;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches: Reaches::default(), luna: None, rain: Rain::default(), held: (), gen: () })
-        } else if let Some(s) = mapped() {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, .. } = s;
-            Some(Save21 { version: if version == 6 { 5 } else { version }, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air: None, reaches: Reaches::default(), luna: None, rain: Rain::default(), held: (), gen: () })
-        } else if let Some(s) = bare() {
-            let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, .. } = s;
-            Some(Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map: None, air: None, reaches: Reaches::default(), luna: None, rain: Rain::default(), held: (), gen: () })
-        } else {
-            match postcard::from_bytes::<Save21<SavedV4, (), (), (), (), (), (), ()>>(b) {
-                Ok(s) if s.version == 4 => {
-                    let players = s.players.into_iter().map(|p| SavedV12 { name: p.name, pos: p.pos, fwd: p.fwd, creative: p.creative, inv: p.inv, water: p.water, vitals: Vitals16::default() }).collect();
-                    let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, .. } = s;
-                    Some(Save21 { version: 4, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map: None, air: None, reaches: Reaches::default(), luna: None, rain: Rain::default(), held: (), gen: () })
-                }
-                _ => return Err(format!("not a save of version 4 to {VERSION}: older ones are worlds of 0.5 m blocks (ADR 0033)")),
-            }
-        };
-        Ok(match old {
-            None => now.expect("read as this version"),
-            Some(o) => upgrade(o),
-        })
-    }
 }
 
 impl<P, H> Save<P, H> {
@@ -635,12 +406,14 @@ impl Save {
     /// Reads a save and checks it is this version (or 4 to 26, carried over), of a generation still played
     /// (`engine::world::known_generation`: none before `world::OLDEST`, ADR 0470) and its blocks are this build's blocks.
     pub fn from_bytes(b: &[u8]) -> Result<Save, String> {
-        Save::parse(b, Vec::new(), true)
+        Save::parse(b, Vec::new())
     }
 
     /// `from_bytes` with `regions`' edits (a region save's, `Regions`) added before the edits are checked.
-    /// `played`: refuse a generation no longer played (false: the tests of the older layouts, read for their generation).
-    fn parse(b: &[u8], regions: Vec<(Block, u16)>, played: bool) -> Result<Save, String> {
+    fn parse(b: &[u8], regions: Vec<(Block, u16)>) -> Result<Save, String> {
+        if let Ok((version @ 1..22, _)) = postcard::take_from_bytes::<u32>(b) {
+            return Err(format!("made by an older build: a save of version {version} is no longer played"));
+        }
         if let Ok(((version, ..), lists)) = postcard::take_from_bytes::<(u32, i32, Vec<(i32, Option<u64>)>)>(b) {
             let n = [1, 2, 2, 4, 4].get((version as usize).wrapping_sub(23)).copied().unwrap_or(0);
             if lists.iter().take(n).any(|&b| b != 0) {
@@ -967,12 +740,10 @@ impl Save {
                 }
                 s
             }
-            None => Save21::from_bytes(b)?.into(),
+            None => return Err(format!("not a save of version 22 to {VERSION}")),
         };
         s.edits.extend(regions);
-        if played {
-            engine::world::known_generation(s.gen)?;
-        }
+        engine::world::known_generation(s.gen)?;
         // (the dev heat's cells on a body the save has, on its grid: another would index past the bodies; dropped)
         let before = s.dev_heat.0.len();
         let bodies = s.bodies.clone();
@@ -992,21 +763,6 @@ impl Save {
         }
         if let Some((c, _)) = s.water.iter().find(|(c, _)| !on(&Block { body: c.body(), face: c.face(), pos: glam::IVec3::new(c.i(), c.j(), 0) })) {
             return Err(format!("the save names water in column {} {} of face {} of body {}, which is not there", c.i(), c.j(), c.face(), c.body()));
-        }
-        if s.version < 10 {
-            let deep: Vec<i32> = s.bodies.iter().map(|b| engine::world::deep_layers(b.0)).collect();
-            for (b, _) in &mut s.edits {
-                b.pos.z += deep[b.body as usize];
-            }
-            for (c, gaps) in &mut s.water {
-                let d = deep[c.body() as usize];
-                for g in gaps {
-                    g.0 += d;
-                    if g.1 != engine::liquid::OPEN {
-                        g.1 += d;
-                    }
-                }
-            }
         }
         use engine::blocks::{AIR, DELETED};
         for (id, name) in s.blocks.iter().filter(|b| !DELETED.contains(&(b.0, b.1.as_str()))) {
@@ -1100,7 +856,7 @@ impl Save {
         }
         // (in `snapshot`'s order, so a save read back is the save written)
         edits.sort_unstable_by_key(|(b, _)| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
-        Save::parse(rest, edits, true)
+        Save::parse(rest, edits)
     }
 }
 
@@ -1188,40 +944,18 @@ mod tests {
     use super::*;
     use glam::IVec3;
 
-    // Tests write a save in the layouts of 21 and older as a `Save21`; one of this version is written as `Save`, and
-    // every save read is looked at as a 21 (`planet_n`, `map`, `moon_n`, `luna`).
-    impl Save21 {
-        fn to_bytes(&self) -> Vec<u8> {
-            if self.version == VERSION { Save::from(self.clone()).to_bytes() } else { postcard::to_allocvec(self).unwrap() }
-        }
-    }
-
-    impl From<Save> for Save21 {
-        fn from(s: Save) -> Save21 {
-            let Save { version, seed, bodies, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, .. } = s;
-            let [(planet_n, map), (moon_n, luna)] = bodies[..] else { panic!("two bodies: {bodies:?}") };
-            Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen }
-        }
-    }
-
-    /// A save read in any layout and of any generation (`Save::parse`): what its older layouts held.
-    fn load(b: &[u8]) -> Result<Save21, String> {
-        Save::parse(b, Vec::new(), false).map(Save21::from)
-    }
-
     /// 22 keeps every body in a list (0163-n-bodies): three bodies read back as written; its bytes are not a 21's.
     #[test]
     fn a_save_of_three_bodies_reads_back() {
-        let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (32, None)], ..Save::from(save(VERSION, registry())) };
+        let s = Save { bodies: vec![(256, Some(0x5eed)), (64, Some(0x1a2a)), (32, None)], ..save(registry()) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap(), s);
-        assert!(postcard::from_bytes::<Save21>(&s.to_bytes()).map_or(true, |o| o.version != 21 && o.version != 20));
     }
 
     /// A save that names a cell on no body, a face it has not or a column past its edge is refused with words,
     /// not left to index past the world when it loads; a cell on it still reads.
     #[test]
     fn a_save_that_names_a_cell_off_its_body_is_refused() {
-        let base = || Save::from(save(VERSION, registry()));
+        let base = || save(registry());
         let stone = BLOCKS.id("stone");
         let n = base().bodies[0].0;
         for b in [Block { body: 9, face: 2, pos: IVec3::new(1, 1, 1) }, Block { body: 0, face: 7, pos: IVec3::new(1, 1, 1) }, Block { body: 0, face: 2, pos: IVec3::new(n, 1, 1) }, Block { body: 0, face: 2, pos: IVec3::new(1, -1, 1) }] {
@@ -1242,7 +976,7 @@ mod tests {
     fn a_save_of_a_broken_planet_is_refused() {
         // the lists after `bodies` as those builds wrote them, what they hold cut down to a name
         type Lists = (Vec<String>, Vec<u16>, Vec<u16>, Option<u64>);
-        let s = Save { looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
+        let s = Save { looks: vec![("anna".into(), "ape yeti grey".into())], ..save(registry()) };
         let none: Lists = Default::default();
         let at = |version| Save { version, ..s.clone() };
         assert_eq!(at(27).to_bytes(), at(27).with(none.clone(), DevHeat::default()).to_bytes(), "the same bytes");
@@ -1277,7 +1011,7 @@ mod tests {
     fn a_save_keeps_the_dev_heat_and_a_24_reads_with_none() {
         let b = Block { body: 0, face: 4, pos: IVec3::new(255, 7, 90) };
         let dev_heat = (vec![(b, 1.5e9), (Block { face: 5, pos: IVec3::new(0, 7, 90), ..b }, 3.25)], vec![(2, 0.51), (3, 0.125)]);
-        let s = Save { dev_heat, looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
+        let s = Save { dev_heat, looks: vec![("anna".into(), "ape yeti grey".into())], ..save(registry()) };
         assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (28, s.clone()));
         let old = Save { version: 24, ..s.clone() }.with([0u8; 2], ());
         assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 24, dev_heat: DevHeat::default(), ..s });
@@ -1287,7 +1021,7 @@ mod tests {
     /// the tails' flags were bits of `next`, and a save past them panicked).
     #[test]
     fn a_save_with_body_ids_past_the_old_flags_round_trips() {
-        let mut s = Save::from(save(VERSION, registry()));
+        let mut s = save(registry());
         s.rigid.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("stone")], glam::DVec3::X * 100.0, glam::DQuat::IDENTITY, true);
         s.rigid.next = (1 << 22) | (1 << 20) | 5;
         let (a, b) = (Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) }, Block { body: 0, face: 2, pos: IVec3::new(25, 6, 7) });
@@ -1299,7 +1033,7 @@ mod tests {
     /// A 27 kept its tails' flags in `next`'s bits 21 to 31: one whose `next` is between 2^20 and 2^21 loads it whole.
     #[test]
     fn a_27_with_body_ids_past_2_20_loads_them() {
-        let mut s = Save { version: 27, looks: vec![("anna".into(), "ape yeti grey".into())], ..Save::from(save(VERSION, registry())) };
+        let mut s = Save { version: 27, looks: vec![("anna".into(), "ape yeti grey".into())], ..save(registry()) };
         // a 27's bytes: the save up to its looks, then its bodies with no flag set
         let mut b = s.to_bytes();
         s.rigid.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("stone")], glam::DVec3::X * 100.0, glam::DQuat::IDENTITY, true);
@@ -1316,7 +1050,7 @@ mod tests {
         let ok = Block { body: 1, face: 5, pos: IVec3::new(31, 0, 4) };
         let bad = [Block { body: 7, ..ok }, Block { face: 6, ..ok }, Block { pos: IVec3::new(32, 0, 4), ..ok }, Block { pos: IVec3::new(0, -1, 4), ..ok }, Block { pos: IVec3::new(0, 0, -1), ..ok }];
         let cells = std::iter::once((ok, 5.0)).chain(bad.iter().map(|b| (*b, 1.0))).collect();
-        let s = Save { dev_heat: (cells, Vec::new()), ..Save::from(save(VERSION, registry())) };
+        let s = Save { dev_heat: (cells, Vec::new()), ..save(registry()) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap().dev_heat.0, vec![(ok, 5.0)]);
     }
 
@@ -1326,178 +1060,39 @@ mod tests {
     fn a_save_is_checked_as_the_wire_is() {
         let fluids = engine::fluids::FLUIDS.now().rows.len() as u8;
         let owed = vec![(2, 0.5), (fluids, 0.5), (3, f64::NAN), (1, f64::INFINITY)];
-        let s = Save { dev_heat: (Vec::new(), owed), ..Save::from(save(VERSION, registry())) };
+        let s = Save { dev_heat: (Vec::new(), owed), ..save(registry()) };
         assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap().dev_heat.1, vec![(2, 0.5)]);
     }
 
-    fn save(version: u32, blocks: Vec<(u16, String)>) -> Save21 {
+    fn save(blocks: Vec<(u16, String)>) -> Save {
         let b = Block { body: 0, face: 1, pos: IVec3::new(3, 4, 5) };
-        Save21 { version, seed: 9, planet_n: 256, moon_n: 32, blocks, edits: vec![(b, 0)], players: Vec::new(), water: Vec::new(), made: 0, removed: 0, sea_extra: 0, tick: 7, map: Some(0x5eed), air: None, reaches: Reaches::default(), luna: None, rain: Rain::default(), held: Held { items: if version >= 13 { ITEMS.table() } else { Vec::new() }, piles: Vec::new(), taken: Vec::new(), furnaces: Vec::new() }, gen: engine::world::GENERATION }
+        let held = Held { items: ITEMS.table(), ..Held::default() };
+        Save { version: VERSION, seed: 9, bodies: vec![(256, Some(0x5eed)), (32, None)], blocks, edits: vec![(b, 0)], tick: 7, held, gen: engine::world::GENERATION, ..Save::default() }
     }
 
-    /// A hurt player in the vitals' layout of 16 and older, and the vitals it loads with: the same, thirst full.
-    fn old_player() -> (Saved<Vitals16, (), ()>, Vitals) {
-        let v = Vitals16 { health: 7, hunger: 3.5, clock: 11, dead: None };
-        (Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: v.clone(), marks: (), journal: () }, v.into())
-    }
-
-    /// The same save in the layout of versions 6 and 7: no air.
-    fn without_air(s: &Save21) -> Vec<u8> {
-        let Save21 { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, .. } = s.clone();
-        postcard::to_allocvec(&Save21::<Saved, Option<u64>, (), (), (), (), (), ()> { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air: (), reaches: (), luna: (), rain: (), held: (), gen: () }).unwrap()
-    }
-
-    /// A version 7 save (before the live air) loads with its map and no air; this version keeps the air's state.
+    /// Everything a save keeps of the world and its players reads back as written; one of 21 or older is refused, and
+    /// says why.
     #[test]
-    fn a_save_from_before_the_air_loads_and_this_one_keeps_it() {
-        let s = save(VERSION, registry());
-        let v7 = load(&without_air(&Save21 { version: 7, ..s.clone() })).expect("version 7 loads");
-        assert_eq!((v7.version, v7.map, v7.air.is_none()), (7, Some(0x5eed), true));
-        let a = engine::bake::air::State { t: 12.5, theta: vec![1.0; 8], vap: vec![2; 8], cloud: vec![0; 8], dirt: vec![0; 8], wind: vec![0.5; 4], tg: vec![3.0; 2], soil: vec![4; 2], snow: vec![0; 2], dirt_down: vec![0; 2], sea: 99 };
-        let aired = Save21 { air: Some(a), ..s };
-        assert_eq!(load(&aired.to_bytes()).unwrap(), aired);
-    }
-
-    /// A save written while block ids were 8 bits (ADR 0062) loads unchanged: postcard writes a u16 under 128
-    /// as the same one byte, and no build had a block id over 29 then.
-    #[test]
-    fn a_save_with_8_bit_block_ids_loads() {
-        let b = Block { body: 0, face: 1, pos: IVec3::new(3, 4, 5) };
-        // (the blocks of that time: Luna's from 200 came later, and a u8 over 127 is not a u16's byte)
-        let then: Vec<(u16, String)> = registry().into_iter().filter(|b| b.0 < 128).collect();
-        let blocks: Vec<(u8, String)> = then.iter().map(|(id, n)| (*id as u8, n.clone())).collect();
-        let stone = BLOCKS.id("stone");
-        let player = ("ape".to_string(), [1.0f64, 2.0, 3.0], [1.0f32, 0.0, 0.0], false, vec![(stone as u8, 5u32)], 7u32, Vitals16::default());
-        let old = (9u32, 9i32, 256i32, 32i32, blocks, vec![(b, stone as u8)], vec![player], Vec::<ColWater>::new(), 0i64, 0i64, 0i64, 7u64, Some(0x5eedu64), None::<engine::bake::air::State>, Reaches::default());
-        let s = load(&postcard::to_allocvec(&old).unwrap()).expect("an 8-bit save loads");
-        assert_eq!((s.edits.clone(), s.players[0].slots.clone()), (vec![(b, stone)], vec![Some(items::Stack::new(stone, 5))]));
-        assert_eq!(s.blocks, then);
-        let mut bad = Save21 { version: VERSION, ..s.clone() };
-        bad.players[0].slots.push(Some(items::Stack::new(4000, 1)));
-        assert!(load(&bad.to_bytes()).unwrap_err().contains("unknown block"));
-    }
-
-    /// A save from before the 192 m crust (ADR 0063) moves its cells and water up by the deep layers of
-    /// each body; one of this version reads as written.
-    #[test]
-    fn a_save_from_before_the_deep_ground_moves_up() {
-        let (n, m) = (1536, 32);
-        assert_eq!((engine::world::deep_layers(n), engine::world::deep_layers(m)), (146, 0));
-        let at = |body: u16, z: i32| Block { body, face: 1, pos: IVec3::new(3, 4, z) };
-        let col = engine::liquid::Col::new(0, 1, 3, 4);
-        let mut s = Save21 { planet_n: n, moon_n: m, edits: vec![(at(0, 70), 0), (at(1, 70), 0)], water: vec![(col, vec![(60, 62, 5), (70, engine::liquid::OPEN, 0)])], gen: 0, ..save(9, registry()) };
-        let mut bytes = s.to_bytes();
-        let n = bytes.len();
-        assert_eq!(bytes.split_off(n - 9), vec![0; 9], "a 9 has no `luna` (a None's one byte), `rain` (three: none, none, 0), `held` (four empty lists) nor `mantle` (false)");
-        let old = load(&bytes).unwrap();
-        assert_eq!(old.edits, vec![(at(0, 216), 0), (at(1, 70), 0)]);
-        assert_eq!(old.water, vec![(col, vec![(206, 208, 5), (216, engine::liquid::OPEN, 0)])]);
-        (s.version, s.held.items) = (VERSION, ITEMS.table());
-        assert_eq!(load(&s.to_bytes()).unwrap(), s);
-    }
-
-    /// A save reads back as written; one from the world of 0.5 m blocks is refused, and says why.
-    #[test]
-    fn a_save_reads_back_and_an_older_world_is_refused() {
-        let s = save(VERSION, registry());
-        assert_eq!(load(&s.to_bytes()).unwrap(), s);
-        let old = load(&save(3, registry()).to_bytes()).unwrap_err();
-        assert!(old.contains("0.5 m"), "{old}");
-    }
-
-    /// A save of version 4 (before health and hunger) loads, its players at full health and hunger; a player
-    /// that is hurt, hungry or dead comes back so from a save of this version.
-    #[test]
-    fn a_save_from_before_vitals_loads_at_full_health() {
-        let p4 = SavedV4 { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, inv: vec![(2, 5)], water: 7 };
-        let s = save(VERSION, registry());
-        let old = Save21::<SavedV4, (), (), (), (), (), (), ()> {
-            version: 4, seed: s.seed, planet_n: s.planet_n, moon_n: s.moon_n, blocks: s.blocks.clone(), edits: s.edits.clone(), players: vec![p4],
-            water: Vec::new(), made: 0, removed: 0, sea_extra: 0, tick: 7, map: (), air: (), reaches: (), luna: (), rain: (), held: (), gen: (),
-        };
-        let back = load(&postcard::to_allocvec(&old).unwrap()).expect("version 4 loads");
-        assert_eq!((back.version, back.map), (4, None), "an old save keeps its version and its noise land");
-        assert_eq!((back.players[0].name.as_str(), back.players[0].water, &back.players[0].vitals), ("ape", 7, &Vitals::default()));
-        assert_eq!(back.edits, s.edits);
-        let hurt = Vitals { health: 3, hunger: 0.25, clock: 17, dead: Some("ape fell 30 m".into()) };
-        let mut now = back.clone();
-        (now.version, now.players[0].vitals) = (VERSION, hurt.clone());
-        assert_eq!(load(&now.to_bytes()).unwrap().players[0].vitals, hurt);
-    }
-
-    /// A save of version 5 (before the bake) loads on its noise land; this version keeps its map's hash.
-    #[test]
-    fn a_save_from_before_the_bake_keeps_its_noise_land() {
-        let s = save(VERSION, registry());
-        let Save21 { seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, .. } = s.clone();
-        let v5 = Save21::<Saved, (), (), (), (), (), (), ()> { version: 5, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map: (), air: (), reaches: (), luna: (), rain: (), held: (), gen: () };
-        let back = load(&postcard::to_allocvec(&v5).unwrap()).expect("version 5 loads");
-        assert_eq!((back.map, back.edits.clone()), (None, s.edits.clone()));
-        assert_eq!(load(&s.to_bytes()).unwrap().map, Some(0x5eed));
-    }
-
-    /// Version 6 was two layouts on two branches: without a map it has ADR 0041's coordinates and stays a 6; with
-    /// a map it is from before them and reads as a 5, so `Server::from_save` moves its players.
-    #[test]
-    fn the_two_saves_of_version_6_are_told_apart() {
-        let s = save(6, registry());
-        let baked = load(&without_air(&s)).expect("a 6 with a map loads");
-        assert_eq!((baked.version, baked.map), (5, Some(0x5eed)));
-        let Save21 { seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, .. } = s;
-        let bare = Save21::<Saved, (), (), (), (), (), (), ()> { version: 6, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map: (), air: (), reaches: (), luna: (), rain: (), held: (), gen: () };
-        let moved = load(&postcard::to_allocvec(&bare).unwrap()).expect("a 6 without a map loads");
-        assert_eq!((moved.version, moved.map), (6, None));
-    }
-
-    /// The reaches' open water (W5, ADR 0059) is kept: what each took in and the rain that came, so the count
-    /// holds across a reload; a save of version 7, from before them, loads with none.
-    #[test]
-    fn the_reaches_water_is_kept_and_a_version_7_still_loads() {
-        let mut s = save(VERSION, registry());
+    fn a_save_reads_back_and_an_older_one_is_refused() {
+        use engine::journal::State;
+        let cell = |face: u8, x: i32| Block { body: 0, face, pos: IVec3::new(x, 8, 9) };
+        let mut s = save(registry());
+        s.bodies[1].1 = Some(0x1a2a);
+        s.air = Some(engine::bake::air::State { t: 12.5, theta: vec![1.0; 8], vap: vec![2; 8], cloud: vec![0; 8], dirt: vec![0; 8], wind: vec![0.5; 4], tg: vec![3.0; 2], soil: vec![4; 2], snow: vec![0; 2], dirt_down: vec![0; 2], sea: 99 });
         s.reaches = (5, vec![(3, -40), (17, 12)]);
-        assert_eq!(load(&s.to_bytes()).unwrap().reaches, s.reaches);
-        let v7 = load(&without_air(&Save21 { version: 7, ..s })).expect("version 7 loads");
-        assert_eq!((v7.version, v7.map, v7.reaches), (7, Some(0x5eed), Reaches::default()));
-    }
-
-    /// A save of version 8 (W3's live air, ADR 0060, before the reaches) loads with its air and no reaches.
-    #[test]
-    fn a_version_8_loads_with_its_air() {
-        let Save21 { seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, .. } = save(VERSION, registry());
-        let a = engine::bake::air::State { t: 12.5, theta: vec![1.0; 8], vap: vec![2; 8], cloud: vec![0; 8], dirt: vec![0; 8], wind: vec![0.5; 4], tg: vec![3.0; 2], soil: vec![4; 2], snow: vec![0; 2], dirt_down: vec![0; 2], sea: 99 };
-        let v8 = Save21::<Saved, Option<u64>, Option<engine::bake::air::State>, (), (), (), (), ()> { version: 8, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air: Some(a.clone()), reaches: (), luna: (), rain: (), held: (), gen: () };
-        let back = load(&postcard::to_allocvec(&v8).unwrap()).expect("version 8 loads");
-        assert_eq!((back.version, back.map, back.air, back.reaches), (8, Some(0x5eed), Some(a), Reaches::default()));
-    }
-
-    /// A save of version 9 or 10 (before Luna's bake, ADR 0070) loads with Luna on its hills; this version names
-    /// Luna's map and reads back with it.
-    #[test]
-    fn a_version_9_or_10_keeps_luna_on_its_hills() {
-        for version in [9, 10] {
-            let Save21 { seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, .. } = save(VERSION, registry());
-            let reaches: Reaches = (5, vec![(2, 3)]);
-            let old = Save21::<Saved, Option<u64>, Option<engine::bake::air::State>, Reaches, (), (), (), ()> { version, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air: None, reaches: reaches.clone(), luna: (), rain: (), held: (), gen: () };
-            let back = load(&postcard::to_allocvec(&old).unwrap()).unwrap_or_else(|e| panic!("version {version} loads: {e}"));
-            assert_eq!((back.version, back.map, back.reaches, back.luna), (version, Some(0x5eed), reaches, None));
-        }
-        let now = Save21 { luna: Some(0x1a2a), ..save(VERSION, registry()) };
-        assert_eq!(load(&now.to_bytes()).unwrap().luna, Some(0x1a2a));
-        // W6's builds before the merge wrote version 10 with `luna` on the old crust: refused, not read as W4's 10
-        let branch = Save21 { version: 10, luna: Some(0x1a2a), ..save(VERSION, registry()) };
-        assert!(load(&branch.to_bytes()).is_err());
-    }
-
-    /// 12 keeps the reaches' rain, the air job back but not shown, and the water's steps (W5); an 11 loads with none.
-    #[test]
-    fn the_rain_is_kept_and_a_version_11_loads_without_it() {
-        let mut s = save(VERSION, registry());
         s.rain = (vec![(3, 40), (9, -2)], None, 1234);
-        assert_eq!(load(&s.to_bytes()).unwrap().rain, s.rain);
-        let Save21 { seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, .. } = s;
-        let v11 = Save21::<Saved, Option<u64>, Option<engine::bake::air::State>, Reaches, Option<u64>, (), (), ()> { version: 11, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain: (), held: (), gen: () };
-        let back = load(&postcard::to_allocvec(&v11).unwrap()).expect("version 11 loads");
-        assert_eq!((back.version, back.map, back.rain), (11, Some(0x5eed), Rain::default()));
+        s.held.taken = vec![(cell(2, 1), 3)];
+        s.players = vec![Saved {
+            name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5,
+            vitals: Vitals { health: 3, hunger: 0.25, clock: 17, dead: Some("ape fell 30 m".into()) },
+            marks: Marks { death: vec![cell(3, 4), cell(3, 5)], home: Some(cell(2, 7)) },
+            journal: vec![("flint".into(), State::Known), ("workbench".into(), State::Noticed)],
+        }];
+        assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap(), s);
+        for version in [3, 12, 21] {
+            let e = Save::from_bytes(&Save { version, ..s.clone() }.to_bytes()).unwrap_err();
+            assert_eq!(e, format!("made by an older build: a save of version {version} is no longer played"));
+        }
     }
 
     /// The reed block is gone (2026-12-07): a save that holds one loads, air in its cell, its stacks gone.
@@ -1506,10 +1101,10 @@ mod tests {
         let b = Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) };
         let mut blocks = registry();
         blocks.push((21, "reed".into()));
-        let mut s = save(VERSION, blocks);
+        let mut s = save(blocks);
         s.edits = vec![(b, 21)];
         s.held.piles = vec![(b, vec![Some(items::Stack::new(21, 3)); items::PILE_SLOTS])];
-        let back = load(&s.to_bytes()).unwrap();
+        let back = Save::from_bytes(&s.to_bytes()).unwrap();
         assert!(back.held.piles[0].1.iter().all(|s| s.is_none()));
         assert_eq!(back.edits, vec![(b, 0)]);
         // the bodies' too (the review, 2026-12-07): its cell of a body air, a body of it alone and its loose stack gone, and
@@ -1517,7 +1112,6 @@ mod tests {
         let stone = engine::blocks::BLOCKS.id("stone");
         let flint = ITEMS.named("flint").unwrap();
         let (at, rot) = (glam::DVec3::X * 100.0, glam::DQuat::IDENTITY);
-        let mut s: Save = s.into();
         s.held.items = vec![(60001, "flint".into())];
         s.rigid.spawn(IVec3::new(2, 1, 1), vec![21, stone], at, rot, true);
         s.rigid.spawn(IVec3::ONE, vec![21], at, rot, true);
@@ -1539,10 +1133,10 @@ mod tests {
         let (a, b) = (Block { body: 0, face: 2, pos: IVec3::new(5, 6, 7) }, Block { body: 0, face: 2, pos: IVec3::new(5, 6, 8) });
         let mut blocks = registry();
         blocks.extend([(754, "brazier".into()), (776, "sundial".into())]);
-        let mut s = save(VERSION, blocks);
+        let mut s = save(blocks);
         s.edits = vec![(a, 754), (b, 776)];
         s.held.piles = vec![(a, vec![Some(items::Stack::new(776, 1)); items::PILE_SLOTS])];
-        let back = load(&s.to_bytes()).unwrap();
+        let back = Save::from_bytes(&s.to_bytes()).unwrap();
         assert_eq!(back.edits, vec![(a, 0), (b, 0)]);
         assert!(back.held.piles[0].1.iter().all(|s| s.is_none()));
     }
@@ -1552,12 +1146,12 @@ mod tests {
     fn a_save_with_a_renamed_block_loads() {
         let old: Vec<(u16, String)> = registry().into_iter().map(|(id, n)| (id, if n == "regolith" { "moon dust".into() } else { n })).collect();
         assert!(old.iter().any(|b| b.1 == "moon dust"));
-        assert!(load(&save(VERSION, old).to_bytes()).is_ok());
-        assert!(load(&save(VERSION, vec![(7, "cheese".to_string())]).to_bytes()).is_err(), "an unknown name is still refused");
+        assert!(Save::from_bytes(&save(old).to_bytes()).is_ok());
+        assert!(Save::from_bytes(&save(vec![(7, "cheese".to_string())]).to_bytes()).is_err(), "an unknown name is still refused");
     }
 
     /// 13 keeps slots, the items' names and the piles (ADR 0074): an item's id is mapped by its name, so a save
-    /// whose items had other ids loads; an unknown name is refused; a 12 loads its counts as stacks.
+    /// whose items had other ids loads; an unknown name is refused.
     #[test]
     fn slots_and_piles_are_kept_and_items_are_found_by_name() {
         use items::Stack;
@@ -1567,66 +1161,23 @@ mod tests {
         (slots[0], slots[1]) = (Some(Stack::new(stone, 5)), Some(Stack::new(basket + 7, 1)));
         let cell = Block { body: 0, face: 2, pos: IVec3::new(1, 2, 3) };
         let held = Held { items: vec![(basket + 7, "basket".into())], piles: vec![(cell, vec![Some(Stack::new(basket + 7, 1)), None, None, None])], taken: vec![(cell, 3)], furnaces: Vec::new() };
-        let s = Save21 { players: vec![p(slots)], held, ..save(VERSION, registry()) };
-        let back = load(&s.to_bytes()).expect("loads");
+        let s = Save { players: vec![p(slots)], held, ..save(registry()) };
+        let back = Save::from_bytes(&s.to_bytes()).expect("loads");
         assert_eq!((back.players[0].slots[1], back.held.piles[0].1[0]), (Some(Stack::new(basket, 1)), Some(Stack::new(basket, 1))));
         assert_eq!(back.held.items, ITEMS.table());
-        let gone = Save21 { held: Held { items: vec![(basket + 7, "sledge".into())], ..s.held.clone() }, ..s.clone() };
-        assert!(load(&gone.to_bytes()).unwrap_err().contains("sledge"));
-        // a 12: counts
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, .. } = s;
-        let old = SavedV12 { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, inv: vec![(stone, 70)], water: 0, vitals: Vitals16::default() };
-        let v12: Old = Save21 { version: 12, seed, planet_n, moon_n, blocks, edits, players: vec![old], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held: (), gen: () };
-        let back = load(&postcard::to_allocvec(&v12).unwrap()).expect("version 12 loads");
-        assert_eq!((back.version, back.players[0].slots.clone()), (12, vec![Some(Stack::new(stone, 64)), Some(Stack::new(stone, 6))]));
+        let gone = Save { held: Held { items: vec![(basket + 7, "sledge".into())], ..s.held.clone() }, ..s.clone() };
+        assert!(Save::from_bytes(&gone.to_bytes()).unwrap_err().contains("sledge"));
     }
 
-    /// 14 keeps the pick-ups taken (ADR 0082); a 13 loads with none taken.
+    /// The furnaces (ADR 0141) are kept, their items mapped by name as the slots'.
     #[test]
-    fn the_pick_ups_taken_are_kept_and_a_13_has_none() {
-        let cell = Block { body: 0, face: 2, pos: IVec3::new(1, 2, 3) };
-        let mut s = save(VERSION, registry());
-        s.held.taken = vec![(cell, 3)];
-        assert_eq!(load(&s.to_bytes()).expect("loads").held.taken, vec![(cell, 3)]);
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = s;
-        let (p, v) = old_player();
-        let v13 = Save21 { version: 13, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held: Held13 { items: held.items, piles: held.piles }, gen: () };
-        let back = load(&postcard::to_allocvec(&v13).unwrap()).expect("version 13 loads");
-        assert_eq!((back.version, back.held.taken, &back.players[0].vitals), (13, Vec::new(), &v));
-    }
-
-    /// 15 keeps the furnaces (ADR 0141), their items mapped by name as the slots'; a 14 loads with none.
-    #[test]
-    fn the_furnaces_are_kept_and_a_14_has_none() {
+    fn the_furnaces_are_kept() {
         let (cell, ingot) = (Block { body: 0, face: 2, pos: IVec3::new(1, 2, 3) }, ITEMS.named("copper ingot").unwrap());
-        let mut s = save(VERSION, registry());
+        let mut s = save(registry());
         let mut f = engine::furnace::Furnace { heat: 900.5, burn: 3.25, flame: 1150.0, work: 1.5, doing: Some("copper from gravel".into()), choice: Some("cast pick head".into()), ..Default::default() };
         f.slots[3] = Some(items::Stack::new(ingot, 2));
         s.held.furnaces = vec![(cell, f)];
-        assert_eq!(load(&s.to_bytes()).expect("loads"), s);
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = s;
-        let (p, v) = old_player();
-        let v14 = Save21 { version: 14, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held: Held14 { items: held.items, piles: held.piles, taken: vec![(cell, 4)] }, gen: () };
-        let back = load(&postcard::to_allocvec(&v14).unwrap()).expect("version 14 loads");
-        assert_eq!((back.version, back.held.taken, back.held.furnaces, &back.players[0].vitals), (14, vec![(cell, 4)], Vec::new(), &v));
-    }
-
-    /// 16 keeps a furnace's second input (ADR 0142); a 15's furnaces had four slots and load with the fifth empty.
-    #[test]
-    fn a_15s_furnaces_load_with_their_second_input_empty() {
-        let (cell, gravel, ingot) = (Block { body: 0, face: 2, pos: IVec3::new(1, 2, 3) }, ITEMS.named("copper gravel").unwrap(), ITEMS.named("copper ingot").unwrap());
-        let mut s = save(15, registry());
-        let old = vec![Some(items::Stack::new(gravel, 2)), None, None, Some(items::Stack::new(ingot, 1))];
-        s.held.furnaces = vec![(cell, engine::furnace::Furnace { slots: old.clone(), heat: 700.0, doing: Some("copper from gravel".into()), ..Default::default() })];
-        // (its players in the vitals' old layout)
-        let Save21 { version, seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = s;
-        let (p, v) = old_player();
-        let v15: Was<Saved<Vitals16, (), ()>> = Save21 { version, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        let back = load(&postcard::to_allocvec(&v15).unwrap()).expect("version 15 loads");
-        assert_eq!(back.players[0].vitals, v);
-        let f = &back.held.furnaces[0].1;
-        assert_eq!((back.version, f.slots.len(), &f.slots[..4], f.slots[engine::furnace::IN2], f.heat), (15, engine::furnace::SLOTS, &old[..], None, 700.0));
-        assert!(VERSION > 15);
+        assert_eq!(Save::from_bytes(&s.to_bytes()).expect("loads"), s);
     }
 
     /// [draft] several inputs and outputs: a save's furnace of six slots (before the third input and the two more outputs)
@@ -1634,7 +1185,7 @@ mod tests {
     #[test]
     fn a_six_slot_furnace_loads_with_nine_and_works() {
         let (cell, id) = (Block { body: 0, face: 2, pos: IVec3::new(1, 2, 3) }, |n: &str| ITEMS.named(n).unwrap());
-        let mut s = Save::from(save(VERSION, registry()));
+        let mut s = save(registry());
         let old = vec![Some(items::Stack::new(id("water bucket"), 1)), None, None, None, Some(items::Stack::new(id("crushed galena"), 2)), None];
         s.held.furnaces = vec![(cell, engine::furnace::Furnace { slots: old.clone(), ..Default::default() })];
         let mut back = Save::from_bytes(&s.to_bytes()).expect("it loads");
@@ -1645,118 +1196,23 @@ mod tests {
         assert_eq!(f.slots[engine::furnace::OUT2], Some(items::Stack::new(id("lead ingot"), 1)), "{f:?}");
     }
 
-    /// 17 kept a player's thirst (ADR 0145, gone 2026-11-30); a 16, from before it, loads its players as they were.
-    #[test]
-    fn a_16s_players_load_as_they_were() {
-        let old = Vitals16 { health: 7, hunger: 3.5, clock: 11, dead: None };
-        let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: old.clone(), marks: (), journal: () };
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(16, registry());
-        let v16: Was<Saved<Vitals16, (), ()>> = Save21 { version: 16, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        let back = load(&postcard::to_allocvec(&v16).unwrap()).expect("version 16 loads");
-        let v = &back.players[0].vitals;
-        assert_eq!((back.version, v.health, v.hunger, v.clock, back.players[0].water), (16, 7, 3.5, 11, 5));
-    }
-
-    /// 18 keeps each player's death mark and sleeping place (draft death's cost); a 17 loads its players as they
-    /// were with neither (they wake at the spawn), and so does every older one through the 17's mapping.
-    #[test]
-    fn a_17s_players_load_with_no_marks_and_this_version_keeps_them() {
-        let hurt = Vitals { health: 7, ..Vitals::default() };
-        let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: hurt.clone(), marks: (), journal: () };
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(17, registry());
-        let v17: Was<Saved<Vitals, (), ()>> = Save21 { version: 17, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        let back = load(&postcard::to_allocvec(&v17).unwrap()).expect("version 17 loads");
-        assert_eq!((back.version, &back.players[0].vitals, back.players[0].water, &back.players[0].marks), (17, &hurt, 5, &Marks::default()));
-        let mut now = back.clone();
-        now.version = VERSION;
-        let (death, home) = (Block { body: 1, face: 3, pos: IVec3::new(4, 5, 6) }, Block { body: 0, face: 2, pos: IVec3::new(7, 8, 9) });
-        now.players[0].marks = Marks { death: vec![death, Block { pos: death.pos + IVec3::Z, ..death }], home: Some(home) };
-        assert_eq!(load(&now.to_bytes()).unwrap().players[0].marks, now.players[0].marks);
-        // the 16 and older paths too
-        let (old, _) = old_player();
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(16, registry());
-        let v16: Was<Saved<Vitals16, (), ()>> = Save21 { version: 16, seed, planet_n, moon_n, blocks, edits, players: vec![old], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        assert_eq!(load(&postcard::to_allocvec(&v16).unwrap()).unwrap().players[0].marks, Marks::default());
-    }
-
-    /// 20 says whether the planet's grid goes down through the mantle (ADR 0152) and keeps it; a 19, from before,
-    /// loads without one, all it held as it was.
-    #[test]
-    fn a_19_loads_without_the_mantle_and_this_version_keeps_it() {
-        let deep = Save21 { gen: 1, ..save(VERSION, registry()) };
-        assert_eq!(load(&deep.to_bytes()).unwrap().gen, 1);
-        let Save21 { seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = deep.clone();
-        let v19: Was<Saved> = Save21 { version: 19, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        let back = load(&postcard::to_allocvec(&v19).unwrap()).expect("version 19 loads");
-        assert_eq!(back, Save21 { version: 19, gen: 0, ..deep });
-    }
-
-    /// 21 keeps the generation (`Body::gen`, ADR 0160-generation-number-and-arc-basalt) and round-trips it; a 20 loads
-    /// as generation 1 with the mantle and 0 without.
-    #[test]
-    fn a_20_loads_as_generation_1_or_0_and_this_version_keeps_the_generation() {
-        for gen in [2, 3] {
-            let s = Save21 { gen, ..save(VERSION, registry()) };
-            assert_eq!(load(&s.to_bytes()).unwrap(), s, "generation {gen}");
-        }
-        let new = Save21 { gen: engine::world::GENERATION, ..save(VERSION, registry()) };
-        for mantle in [true, false] {
-            let Save21 { seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = new.clone();
-            let v20: Save21<Saved, Option<u64>, Option<engine::bake::air::State>, Reaches, Option<u64>, Rain, Held, bool> = Save21 { version: 20, seed, planet_n, moon_n, blocks, edits, players, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: mantle };
-            let back = load(&postcard::to_allocvec(&v20).unwrap()).expect("version 20 loads");
-            assert_eq!(back, Save21 { version: 20, gen: mantle as u8, ..new.clone() }, "a 20 with the mantle {mantle}");
-        }
-    }
-
     /// A save of a generation newer than this build's is refused, not loaded on other ground (the client and
     /// the bot ask the same `engine::world::known_generation` of a welcome).
     #[test]
     fn a_world_of_a_newer_generation_is_refused_with_update_the_game() {
         let newer = engine::world::GENERATION + 1;
-        let e = Save::from_bytes(&Save21 { gen: newer, ..save(VERSION, registry()) }.to_bytes()).expect_err("a newer generation refused");
+        let e = Save::from_bytes(&Save { gen: newer, ..save(registry()) }.to_bytes()).expect_err("a newer generation refused");
         assert!(e.contains(&format!("generation {newer}")) && e.contains("update the game"), "{e}");
         assert!(engine::world::known_generation(engine::world::GENERATION).is_ok());
     }
 
-    /// A save of a generation before `world::OLDEST` (ADR 0470: its maps are no longer baked) is refused with words, in
-    /// this layout and in a 21's, which read as before; the oldest generation played still loads.
+    /// A save of a generation before `world::OLDEST` (ADR 0470: its maps are no longer baked) is refused with words; the oldest generation played still loads.
     #[test]
     fn a_world_of_a_dropped_generation_is_refused_made_by_an_older_build() {
         use engine::world::OLDEST;
-        for s in [Save21 { gen: OLDEST - 1, ..save(VERSION, registry()) }, Save21 { version: 21, gen: 4, ..save(21, registry()) }] {
-            let gen = s.gen;
-            assert!(load(&s.to_bytes()).is_ok(), "the layout of {} reads", s.version);
-            assert_eq!(Save::from_bytes(&s.to_bytes()).unwrap_err(), format!("made by an older build: generation {gen} is no longer played"));
-        }
-        assert_eq!(Save::from_bytes(&Save21 { gen: OLDEST, ..save(VERSION, registry()) }.to_bytes()).unwrap().gen, OLDEST);
+        let e = Save::from_bytes(&Save { gen: OLDEST - 1, ..save(registry()) }.to_bytes()).unwrap_err();
+        assert_eq!(e, format!("made by an older build: generation {} is no longer played", OLDEST - 1));
+        assert_eq!(Save::from_bytes(&Save { gen: OLDEST, ..save(registry()) }.to_bytes()).unwrap().gen, OLDEST);
     }
 
-    /// 19 keeps each player's journal (draft ADR journal-data); an 18 loads its players as they were with every
-    /// entry unknown, and so does every older path (a 17, a 16, a 12 before slots).
-    #[test]
-    fn an_18s_players_load_with_an_empty_journal_and_this_version_keeps_it() {
-        use engine::journal::State;
-        let marks = Marks { death: Vec::new(), home: Some(Block { body: 0, face: 2, pos: IVec3::new(7, 8, 9) }) };
-        let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: Vitals::default(), marks: marks.clone(), journal: () };
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(18, registry());
-        let v18: Was<Saved<Vitals, Marks, ()>> = Save21 { version: 18, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        let back = load(&postcard::to_allocvec(&v18).unwrap()).expect("version 18 loads");
-        assert_eq!((back.version, &back.players[0].marks, back.players[0].water, back.players[0].journal.is_empty()), (18, &marks, 5, true));
-        let mut now = back.clone();
-        now.version = VERSION;
-        now.players[0].journal = vec![("flint".into(), State::Known), ("workbench".into(), State::Noticed)];
-        assert_eq!(load(&now.to_bytes()).unwrap().players[0].journal, now.players[0].journal);
-        // the older paths
-        let p = Saved { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, slots: items::ape(), water: 5, vitals: Vitals::default(), marks: (), journal: () };
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(17, registry());
-        let v17: Was<Saved<Vitals, (), ()>> = Save21 { version: 17, seed, planet_n, moon_n, blocks, edits, players: vec![p], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        assert!(load(&postcard::to_allocvec(&v17).unwrap()).unwrap().players[0].journal.is_empty());
-        let (old, _) = old_player();
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, .. } = save(16, registry());
-        let v16: Was<Saved<Vitals16, (), ()>> = Save21 { version: 16, seed, planet_n, moon_n, blocks, edits, players: vec![old], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held, gen: () };
-        assert!(load(&postcard::to_allocvec(&v16).unwrap()).unwrap().players[0].journal.is_empty());
-        let Save21 { seed, planet_n, moon_n, blocks, edits, water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, .. } = save(12, registry());
-        let v12: Old = Save21 { version: 12, seed, planet_n, moon_n, blocks, edits, players: vec![SavedV12 { name: "ape".into(), pos: [1.0, 2.0, 3.0], fwd: [1.0, 0.0, 0.0], creative: false, inv: vec![(2, 5)], water: 0, vitals: Vitals16::default() }], water, made, removed, sea_extra, tick, map, air, reaches, luna, rain, held: (), gen: () };
-        assert!(load(&postcard::to_allocvec(&v12).unwrap()).unwrap().players[0].journal.is_empty());
-    }
 }

@@ -130,7 +130,7 @@ impl Body {
             let g = |lo: f32, hi: f32| lo.abs().max(hi.abs()) + 0.4375 * (hi - lo);
             let (h0, h1) = (h0 - 0.28125 * (h1 - h0), h1 + 0.28125 * (h1 - h0));
             let (mut up, mut down) = detail_range((a1 + 0.28125 * (a1 - a0)) as f64);
-            if self.gen >= COAST_CLIFFS && h1 > 0.0 {
+            if h1 > 0.0 {
                 let top = [c, c + 1, c + m, c + m + 1].iter().filter_map(|&c| ROCKS.provinces.get(*map.rock.get(c)? as usize)).map(|p| p.cliff as f64).fold(0.0, f64::max);
                 if top > 0.0 && self.blur_low(b, f, i, j, blur) < CLIFF_LAND {
                     up += top * (0.7 + 0.3 * NOISE);
@@ -158,7 +158,7 @@ impl Body {
             if four.iter().any(|&c| lake[c] || map.lines.near_cell(c as u32)) {
                 return false;
             }
-            let cliffs = self.gen >= COAST_CLIFFS && four.iter().any(|&c| map.rock.get(c).and_then(|&p| ROCKS.provinces.get(p as usize)).is_some_and(|p| p.cliff > 0.0));
+            let cliffs = four.iter().any(|&c| map.rock.get(c).and_then(|&p| ROCKS.provinces.get(p as usize)).is_some_and(|p| p.cliff > 0.0));
             // (a cliff raises only land: not where the smooth ground stays under the sea)
             let h = || (0..4).flat_map(|k| { let o = (f * m + j - 1 + k) * m + i - 1; &map.h[o..o + 4] }).fold((f32::INFINITY, f32::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
             !cliffs || self.blur_low(b, f, i, j, blur) >= CLIFF_LAND || { let (lo, hi) = h(); (hi + 0.28125 * (hi - lo)) as f64 + SLACK <= 0.0 }

@@ -670,8 +670,7 @@ impl Body {
     /// (the continents where the row says so). `World::of`'s last step, and a lazy body's `loader`'s.
     pub(crate) fn on(self, row: &Row, map: Option<Arc<Map>>, seed: i32) -> Body {
         match (map, &row.bake, row.generator) {
-            (Some(m), Some(k), _) if k.plates() => self.with_map(m),
-            (Some(m), Some(_), _) => self.with_luna(m),
+            (Some(m), Some(_), _) => self.with_map(m),
             (Some(_), None, _) => panic!("body '{}' has no bake, so no map", row.name),
             (None, _, Generator::Continents) => self.with_continents(seed),
             _ => self,
