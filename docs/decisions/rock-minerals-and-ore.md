@@ -113,8 +113,7 @@ Alternatives rejected: a new number per body (an interior temperature): not need
   ringwoodite; no rift or arc; ingots in the report are gems by the ore grade rule. No item, recipe or use beyond its
   rubble. Seed 1, 4 km: 8 bodies, 481 blocks, 595.6-695.0 m down, nearest 985 m from the spawn. [0158]
 - **Only copper near the spawn (generation 2).** `near` stays on copper gravel and deep copper; the rings of tin vein,
-  bog iron, banded iron, coal seam and lead pocket are `near_before_2` (a row has one or the other), which
-  `ore::Kind::ring(gen)` applies below generation 2 only. [0160] (The spawn keep-outs this kept were dropped
+  bog iron, banded iron, coal seam and lead pocket are gone with generation 1 (0535). [0160] (The spawn keep-outs this kept were dropped
   2026-12-18: [draft] Nothing keeps off the spawn.)
 - **Ore per body.** A kind's body (`ore::Kind::body`) is its provinces' (`rock::Province::body`); a row whose
   provinces are two bodies' is refused; a kind is made only on its own body. Rings apply to the
@@ -383,10 +382,10 @@ How it is carried (ADR 0160):
   `Save { bodies, .. }`; see `multiplayer-saves-and-data.md`).
 - On the wire: `ToClient::Welcome { id, seed, bodies, blocks, items, gen }`; the client and the bot build their
   world of it; refused when newer than the build (`world::known_generation` on a save read, `Server::from_save`, the
-  client's and bot's welcome). `gen=` with `mantle=0` and a generation over 0: `gen=` wins, and a line says so.
+  client's and bot's welcome).
 - In recordings: `Ev::Gen(g)` after `Start` for a world from the seed of generation 2 or later (generation 1 still
   writes `Ev::Mantle`); a replay takes it; one from a save: the save says it.
-- By argument: `gen=k` on the game, the server and `report=1` (`server::gen_arg`; `mantle=0` is `gen=0`);
+- By argument: `gen=k` on the game, the server and `report=1` (`server::gen_arg`);
   `report=1` prints `gen`.
 - A cave row says the generations it is made in (`generations = [least, most]` in `data/caves.toml`); a row's place
   in the file seeds it, so rows are appended and an old row is given an end, never changed.

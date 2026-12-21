@@ -952,23 +952,16 @@ mod tests {
         }
     }
 
-    /// Luna's body stands on the bake: no sea, its tubes hollow the ground under a roof, the highland's dust
-    /// lies on anorthosite and a mare's on basalt.
+    /// Luna's body stands on the bake: no sea, the highland's dust lies on anorthosite and a mare's on basalt.
     #[test]
     fn luna_stands_on_its_bake() {
-        use crate::blocks::{AIR, BLOCKS};
+        use crate::blocks::BLOCKS;
         use crate::world::{Block, World};
         let map = Arc::new(bake(7, 416));
         let w = World::with_grid(256, 416, 7, None, Some(map.clone()), 0.0, 0);
         let b = &w.bodies[1];
         assert!(b.sea.is_none() && b.map().is_some());
-        assert_eq!(b.caves.len(), map.tubes.len());
         let at = |face: u8, i: i32, j: i32, z: i32| w.generated_block(Block { body: 1, face, pos: glam::IVec3::new(i, j, z) });
-        // a tube's ball under its roof (not a pit): air in the middle, rock over it
-        let (k, cave) = map.tubes.iter().zip(&b.caves).find(|(t, _)| t.1 > t.2 + 3.0).expect("a roofed ball");
-        let (i, j, z) = (cave.at.x as i32, cave.at.y as i32, cave.at.z as i32);
-        assert_eq!(at(cave.face, i, j, z), AIR, "inside the tube of {k:?}");
-        assert_ne!(at(cave.face, i, j, z + cave.r.ceil() as i32 + 1), AIR, "its roof");
         // the dust and the rock under it, by kind
         let m = map.m as usize;
         for (kind, dust, rock) in [(HIGHLAND, "regolith", "anorthosite"), (MARE, "mare regolith", "mare basalt")] {
@@ -987,24 +980,22 @@ mod tests {
         }
     }
 
-    /// Luna's generated blocks of generation `gen` on the small Luna: an FNV over every 97th column of each face, 70 m
-    /// down from ground to a metre over it. `col_caves` answers each cave's span round her lava tubes (generation 4)
-    /// and baked ones (generation 3).
+    /// `col_caves` answers each cave's span round her lava tubes.
     #[test]
     fn luna_col_caves_merged_is_the_union() {
         let map = Arc::new(bake(1, 1664));
-        for gen in [3, 4] {
-            let w = crate::world::World::with_grid(256, 1664, 1, None, Some(map.clone()), 0.0, gen);
-            let n = w.bodies[1].check_col_caves();
-            assert!(n > 1000, "generation {gen}: {n} hollow columns checked");
-            let found = w.bodies[1].check_over_cave();
-            assert!(found > 10, "generation {gen}: {found} squares over a mouth");
-            // (her tube walk's faces side by side are the walk in order)
-            let (b, seed) = (&w.bodies[1], w.bodies[1].baked_seed().unwrap());
-            assert!(crate::caves::systems(b, seed) == crate::caves::systems_of_slow(b, seed, &crate::caves::CAVES.kinds));
-        }
+        let w = crate::world::World::with_grid(256, 1664, 1, None, Some(map.clone()), 0.0, 4);
+        let n = w.bodies[1].check_col_caves();
+        assert!(n > 1000, "{n} hollow columns checked");
+        let found = w.bodies[1].check_over_cave();
+        assert!(found > 10, "{found} squares over a mouth");
+        // (her tube walk's faces side by side are the walk in order)
+        let (b, seed) = (&w.bodies[1], w.bodies[1].baked_seed().unwrap());
+        assert!(crate::caves::systems(b, seed) == crate::caves::systems_of_slow(b, seed, &crate::caves::CAVES.kinds));
     }
 
+    /// Luna's generated blocks of generation `gen` on the small Luna: an FNV over every 97th column of each face, 70 m
+    /// down from ground to a metre over it.
     fn luna_blocks_hash(gen: u8) -> u64 {
         use crate::world::{Block, World};
         // (the map a world of these generations bakes, `get_at`: hers before the later kinds)
@@ -1022,18 +1013,9 @@ mod tests {
         h
     }
 
-    /// A lock taken on the code before Luna's rock field (0165-bake-stages): her ground of generations 0 to 3,
-    /// block for block, as it was.
-    #[test]
-    fn luna_generates_as_before_up_to_generation_3() {
-        for gen in [0, 3] {
-            assert_eq!(format!("{:016x}", luna_blocks_hash(gen)), "a22a376de6be21ba", "generation {gen}");
-        }
-    }
-
     /// Generation 4 (0165-bake-stages): Luna's rock field. Her provinces are hers alone, the maria's share of her
     /// columns is her map's, `Body::rock` (`Rocks::at`) answers what is generated there, and under the dust the
-    /// highlands are anorthosite and the maria basalt over anorthosite; her ground differs from generation 3's.
+    /// highlands are anorthosite and the maria basalt over anorthosite.
     #[test]
     fn a_generation_4_luna_has_anorthosite_highlands_and_basalt_maria() {
         use crate::bake::rock::{LUNA_HIGHLAND, LUNA_KREEP, LUNA_MARE};
@@ -1089,8 +1071,7 @@ mod tests {
         assert!(seen.iter().all(|&k| k > 0), "every province seen: {seen:?}");
         println!("highland {:.3}, mare {:.3}, kreep {:.3} of {cols} columns; the map's maria {want:.3}", seen[0] as f64 / cols as f64, seen[1] as f64 / cols as f64, seen[2] as f64 / cols as f64);
         let h = format!("{:016x}", luna_blocks_hash(4));
-        assert_ne!(h, "a22a376de6be21ba", "generation 4's ground is not 3's");
-        // and a lock on it, as generation 3's above (b0f00158257f21d2 until d0ba7d63 retuned her lava tubes, `data/caves.toml`)
+        // a lock on it (b0f00158257f21d2 until d0ba7d63 retuned her lava tubes, `data/caves.toml`)
         assert_eq!(h, "82b0a2b3f11a64ea");
         // generation 5 (Mars) leaves her as 4 made her
         assert_eq!(format!("{:016x}", luna_blocks_hash(5)), h);
@@ -1188,82 +1169,20 @@ mod tests {
         assert_eq!(left[base], open[base] - 1, "the dig books against Luna's body");
         assert_eq!(left.iter().sum::<i64>(), open.iter().sum::<i64>() - 1, "and nothing else");
         assert_eq!(w.ore_recount(&open), left, "the recount from the edits agrees");
-        // generation 3: none of it, her baked tubes as before
-        let w3 = World::with_grid(256, 1664, 1, None, Some(map.clone()), 0.0, 3);
-        assert!(w3.bodies[luna].ores.is_empty() && w3.bodies[luna].caves.len() == map.tubes.len(), "generation 3's Luna as before");
     }
 
-    /// What generation 4's ore and caves cost the standard Luna's load (seed 1), against generation 3's on the
-    /// same code; run by hand: `cargo test -p engine --release luna_load_cost -- --ignored --nocapture`.
+    /// What generation 4's ore and caves cost the standard Luna's load (seed 1); run by hand: `cargo test -p engine --release luna_load_cost -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn luna_load_cost() {
         use crate::world::World;
         let map = Arc::new(bake(1, 1664));
-        for gen in [3, 4, 3, 4] {
+        for gen in [4, 4] {
             let t = std::time::Instant::now();
             let mut w = World::with_grid(256, 1664, 1, None, Some(map.clone()), 0.0, gen);
             let built = t.elapsed().as_secs_f64();
             w.open_ledger();
             eprintln!("LUNA_LOAD gen {gen}: world {built:.3} s, ledger {:.3} s more, {} caves, {} ore bodies", t.elapsed().as_secs_f64() - built, w.bodies[1].caves.len(), w.bodies[1].ores.len());
-        }
-    }
-
-    /// Stand lines inside the standard Luna's longest lava tube (seed 1, generation 4), feet a metre over its floor,
-    /// looking along it: `cargo test -p engine luna_tube_stands -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn luna_tube_stands() {
-        use crate::world::World;
-        let w = World::with_grid(256, 1664, 1, None, Some(Arc::new(bake(1, 1664))), 0.0, 4);
-        let b = &w.bodies[1];
-        let sys = crate::caves::systems(b, b.baked_seed().unwrap());
-        // a stand line beside the first body of each of her minerals, a gallery dug toward its middle, lamps in it
-        for k in (0..crate::ore::MINERALS.kinds.len()).filter(|&k| crate::ore::MINERALS.kinds[k].body == 1) {
-            let Some(o) = b.ores.iter().find(|o| o.kind as usize == k) else { continue };
-            let f = o.face as usize;
-            let (c, sn) = (o.angle.cos(), o.angle.sin());
-            let back = o.a + 3.0;
-            let (si, sj) = (o.at.x - c * back, o.at.y - sn * back);
-            let up = b.dir(f, si, sj);
-            let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
-            let ahead = (r - up * r.dot(up)).normalize();
-            let to = b.dir(f, o.at.x, o.at.y) - up;
-            let yaw = to.dot(up.cross(ahead)).atan2(to.dot(ahead)).to_degrees();
-            let feet = o.at.z.floor() - 1.0;
-            let depth = b.ground_r(f, si, sj) - b.layer_r(feet);
-            let mut place = Vec::new();
-            for step in 0..(back as i32 - 1) {
-                let (di, dj) = ((c * step as f64).round() as i32, (sn * step as f64).round() as i32);
-                for (wi, wj) in [(0, 0), (-sn.round() as i32, c.round() as i32), (sn.round() as i32, -c.round() as i32)] {
-                    for dz in 0..3 {
-                        place.push(format!("{}:{}:{dz}:{}", di + wi, dj + wj, if step % 4 == 2 && dz == 2 && (wi, wj) != (0, 0) { "lamp" } else { "air" }));
-                    }
-                }
-            }
-            let mut dug = std::collections::BTreeMap::new();
-            for p in &place {
-                let d: Vec<i32> = p.split(':').take(3).map(|v| v.parse().unwrap()).collect();
-                let at = glam::IVec3::new(si.floor() as i32 + d[0], sj.floor() as i32 + d[1], feet as i32 + d[2]);
-                *dug.entry(w.generated_block(crate::world::Block { body: 1, face: f as u8, pos: at })).or_insert(0) += 1;
-            }
-            println!("DUG {dug:?}");
-            println!("ORE {} at={:.6},{:.6},{:.6} depth={depth:.1} yaw={yaw:.0} pitch=-5 place={}", crate::ore::MINERALS.kinds[k].name, up.x, up.y, up.z, place.join(","));
-        }
-        let s = sys.iter().max_by_key(|s| s.axis.len()).unwrap();
-        for k in [s.axis.len() / 3, s.axis.len() / 2] {
-            let (q, at) = (s.axis[k], s.axis[k + 12]);
-            let f = s.face as usize;
-            let up = b.dir(f, q.x, q.y);
-            let r = if up.y.abs() > 0.9 { DVec3::Z } else { DVec3::Y };
-            let ahead = (r - up * r.dot(up)).normalize();
-            let to = b.dir(f, at.x, at.y) - up;
-            let yaw = to.dot(up.cross(ahead)).atan2(to.dot(ahead)).to_degrees();
-            let floor = s.balls[k].at.z - s.balls[k].floor;
-            let (ci, cj) = (q.x.floor() as i32, q.y.floor() as i32);
-            let col: Vec<u16> = (floor as i32 - 1..floor as i32 + 8).map(|z| w.generated_block(crate::world::Block { body: 1, face: s.face, pos: glam::IVec3::new(ci, cj, z) })).collect();
-            println!("COLUMN from layer {}: {col:?}, caves {:?}", floor as i32 - 1, b.col_caves(s.face, ci, cj));
-            println!("STAND at={:.6},{:.6},{:.6} depth={:.1} yaw={yaw:.0} pitch=0 (tube of {} m, point {k})", up.x, up.y, up.z, b.ground_r(f, q.x, q.y) - b.layer_r(floor + 1.0), s.axis.len());
         }
     }
 

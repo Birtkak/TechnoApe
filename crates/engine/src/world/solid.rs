@@ -358,7 +358,7 @@ impl Ground for Solid<'_> {
         q * crate::weather::BASE * U as f64
     }
     fn cycle(&self) -> bool {
-        self.bodies[0].gen >= crate::world::WATER_CYCLE && self.bodies[0].baked.is_some()
+        self.bodies[0].baked.is_some()
     }
     fn coarse(&self, c: Col) -> u32 {
         self.coarse_of(c, self.generated(c))
@@ -379,8 +379,8 @@ impl Ground for Solid<'_> {
         let Some(w) = bk.map.water(face, mx, my, b.dir(face, ci, cj)) else { return crate::liquid::SEA };
         crate::hydro::key(&bk.map, w.seg, w.reach)
     }
-    fn real_water(&self, c: Col) -> bool {
-        self.bodies[c.body() as usize].gen >= crate::world::LAKE_SILLS
+    fn real_water(&self, _: Col) -> bool {
+        true
     }
     fn neighbours(&self, c: Col) -> [Option<Col>; 4] {
         let n = self.bodies[c.body() as usize].n;

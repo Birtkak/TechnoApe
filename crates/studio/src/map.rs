@@ -1,5 +1,5 @@
 //! Maps (ADR 0153): the file and its working out are the engine's (`engine::map`, which the game reads too);
-//! what only the Studio does with one is here: `check=1` over the folder, a picture's PNG bytes, export, `map=`.
+//! what only the Studio does with one is here: `check=1` over the folder and `map=`, a map drawn to a PNG.
 pub use engine::map::*;
 use engine::palette::Palette;
 use std::path::Path;
@@ -35,15 +35,6 @@ pub fn strip(g: &mut Graph, frames: &[usize]) -> (usize, usize, Vec<u8>) {
     let row = s * 4;
     let px = (0..s).flat_map(|y| pics.iter().flat_map(move |p| p[y * row..(y + 1) * row].iter().copied())).collect();
     (s * frames.len(), s, px)
-}
-
-/// Export: the map's out at its size (an animated one as a strip of its frames) written to `out` as a PNG,
-/// free colours; its width and height.
-pub fn export(m: &Map, out: &str) -> Result<(usize, usize), String> {
-    let mut g = Graph::new(m.clone());
-    let (w, h, px) = strip(&mut g, &(0..m.frames).collect::<Vec<_>>());
-    crate::write_rgba(out, w as u32, h as u32, &px)?;
-    Ok((w, h))
 }
 
 /// `map=<name> out=x.png [frame=k]`: the map's out at its size, an animated one without `frame` as a strip of

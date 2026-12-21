@@ -1322,28 +1322,6 @@ mod tests {
         assert_eq!(p.grains() % GRAIN, 0);
     }
 
-    /// Timing, by hand: 10,000 cells in a line, the ns a cell a step with and without steam.
-    #[test]
-    #[ignore]
-    fn time_a_long_line() {
-        for steam in [0, 8 * GRAIN] {
-            let mut p = Pipes::new(&(0..10_000).map(|x| (at(x, 0, 3), 0, false, steam)).collect::<Vec<_>>());
-            let t = std::time::Instant::now();
-            for _ in 0..600 {
-                p.step();
-            }
-            eprintln!("steam {steam}: {:.1} ns a cell a step", t.elapsed().as_nanos() as f64 / 600.0 / 10_000.0);
-            // (and its second's cooling, every cell holding water, ADR 0445)
-            p.add(at(0, 0, 3), 10 * FULL);
-            (0..10_000).for_each(|x| _ = p.add(at(x, 0, 3), FULL / 2));
-            let t = std::time::Instant::now();
-            for _ in 0..60 {
-                p.cool(|_| 20);
-            }
-            eprintln!("steam {steam}: cool {:.1} ns a cell a second", t.elapsed().as_nanos() as f64 / 60.0 / 10_000.0);
-        }
-    }
-
     /// [draft] A welded steel tank holds more than the riveted pressure tank, which holds more than a copper pipe; it is a tank of the line.
     #[test]
     fn a_welded_tank_holds_more_than_a_riveted_one() {

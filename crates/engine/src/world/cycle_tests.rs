@@ -8,7 +8,7 @@ use crate::weather::Weather;
 /// middle of the river cell carrying most of the flow outside a lake.
 fn cycle_world() -> (World, Weather, Col) {
     let map = crate::bake::shared(5, 1536);
-    let w = World::with_grid(1536, 32, 5, Some(map.clone()), None, grid_warp(WATER_CYCLE), WATER_CYCLE);
+    let w = World::with_grid(1536, 32, 5, Some(map.clone()), None, 0.0, OLDEST);
     let weather = Weather::new(map.climate.as_ref().unwrap(), None, w.sky.year).unwrap().cycle(&map, None).unwrap();
     // the river cell of most flow whose middle column is not under the sea (a mouth the sea stands over is the sea's)
     let mut ks: Vec<usize> = (0..map.rivers.len()).filter(|&k| !map.lines.lake_of.contains_key(&map.rivers[k].cell)).collect();
@@ -104,7 +104,7 @@ fn a_unit_in_is_a_unit_out_across_the_hand_over() {
 #[ignore = "about three minutes: bakes the 1536 planet, then an hour of game"]
 fn a_drained_lake_refills() {
     let map = crate::bake::shared(5, 1536);
-    let mut w = World::with_grid(1536, 32, 5, Some(map.clone()), None, grid_warp(WATER_CYCLE), WATER_CYCLE);
+    let mut w = World::with_grid(1536, 32, 5, Some(map.clone()), None, 0.0, OLDEST);
     let mut weather = Weather::new(map.climate.as_ref().unwrap(), None, w.sky.year).unwrap().cycle(&map, None).unwrap();
     let land = crate::hydro::Land::new(&map, &map.climate.as_ref().unwrap().air().unwrap());
     let (m, nr) = (map.m, map.rivers.len() as u32);

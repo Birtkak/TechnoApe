@@ -9,6 +9,7 @@
 - **[`research/`](research/)**: what other games and papers do, written up before a round of work.
 - [`simulation.md`](simulation.md): how the world is simulated, for readers new to the project.
 - [`playing.md`](playing.md): keys, chat commands and scripted input.
+- [`code-map.md`](code-map.md): where the lines of code are, what could still go, what is slow.
 - [`perf-debt.md`](perf-debt.md): what features cost that has not been won back yet; [`benchmarks.md`](benchmarks.md):
   the shared benchmark's history.
 - `images/`, `media/`: pictures and clips the docs and the top README show.

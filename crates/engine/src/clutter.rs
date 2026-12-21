@@ -448,7 +448,7 @@ fn ground_wet(body: &Body, tile: &HeightTile, face: u8, i: i32, j: i32, depth: f
     if w.is_some_and(|w| w.0 - z as f64 >= depth) {
         return None;
     }
-    Some((z, tile.g[k][0], tile.biome[k], w.is_some_and(|w| z as f64 <= w.0 && (body.gen < crate::world::LAKE_SILLS || (z as f64) < w.0))))
+    Some((z, tile.g[k][0], tile.biome[k], w.is_some_and(|w| (z as f64) < w.0)))
 }
 
 /// The parts of the year a look names, a bit each of `part`'s eighths: "summer" both halves, "early summer" or
@@ -539,7 +539,7 @@ fn column(world: &World, b: Block, built: bool, wade: f64) -> Option<Column<'_>>
         return None;
     }
     // (from generation 21 a lake's top is a whole layer: the cell at it is dry)
-    let wet = body.water_at(b.face, i, j).is_some_and(|w| z as f64 <= w.0 && (body.gen < crate::world::LAKE_SILLS || (z as f64) < w.0));
+    let wet = body.water_at(b.face, i, j).is_some_and(|w| (z as f64) < w.0);
     Some((body, seed, tile, top, biome, wet))
 }
 
@@ -1013,6 +1013,13 @@ fn mean_colour(p: &crate::models::Painting) -> u32 {
 mod tests {
     use super::*;
 
+    /// The data's still models and plants.
+    fn still() -> Still {
+        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
+        Still::load(&data.join("models"), &data.join("plants"), &pal).0
+    }
+
     /// A shrub (four planes or more) is several bulging clumps, not one card cross (ADR 0091): three crosses of
     /// different sizes, set apart in the cell, wider than tall together.
     #[test]
@@ -1061,9 +1068,7 @@ mod tests {
         use glam::DVec3;
         let map = crate::bake::shared(5, 1536);
         let w = World::with_grid(1536, 32, 5, Some(map.clone()), None, 0.0, 0);
-        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let still = still();
         let b = &w.bodies[0];
         let (f, si, sj) = b.locate(b.spawn);
         let (f, si, sj) = (f as u8, si as i32, sj as i32);
@@ -1165,9 +1170,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[ignore]
     fn aim_over_a_mine_cost() {
         use glam::DVec3;
-        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let still = still();
         let mut w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
         w.open_far();
         let (f, si, sj) = w.bodies[0].locate(w.bodies[0].spawn);
@@ -1203,9 +1206,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     fn a_plant_is_aimed_at_by_its_box() {
         use glam::DVec3;
         let w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
-        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let still = still();
         let b = &w.bodies[0];
         let (f, si, sj) = b.locate(b.spawn);
         let (f, si, sj) = (f as u8, si as i32, sj as i32);
@@ -1257,9 +1258,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     #[test]
     fn a_plant_is_aimed_at_where_it_overhangs_the_next_column() {
         let w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
-        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let still = still();
         let b = &w.bodies[0];
         let (f, si, sj) = b.locate(b.spawn);
         let (f, si, sj) = (f as u8, si as i32, sj as i32);
@@ -1304,9 +1303,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     fn a_plants_box_stands_where_its_planes_are_drawn() {
         use glam::{DVec2, DVec3};
         let w = World::with_grid(1536, 32, 5, Some(crate::bake::shared(5, 1536)), None, 0.0, 0);
-        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let data = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data");
-        let still = Still::load(&data.join("models"), &data.join("plants"), &pal).0;
+        let still = still();
         let b = &w.bodies[0];
         let (f, si, sj) = b.locate(b.spawn);
         let (f, si, sj) = (f as u8, si as i32, sj as i32);
@@ -1566,29 +1563,6 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
                 let up = glam::DVec3::new(0.4, 0.0, z).normalize();
                 if stamp(t, y) == stamp(t + y / 400.0, y) {
                     assert_eq!(part(up, t + 1.0, y), part(up, t + y / 400.0 - 1.0, y), "t {t}");
-                }
-            }
-        }
-    }
-
-    /// Where each biome with clutter lies on land near the spawn of the 4 km planet of seed 1337: an `at=` for a
-    /// filmstrip (cargo test -p engine --lib where_the_biomes_lie -- --ignored --nocapture).
-    #[test]
-    #[ignore]
-    fn where_the_biomes_lie() {
-        let w = World::baked(6144, crate::bodies::moon_columns(6144), 1337);
-        let b = &w.bodies[0];
-        let mut seen = std::collections::BTreeSet::new();
-        for k in 0..40000 {
-            let (x, z) = ((k % 200) as f64 / 100.0 - 1.0, (k / 200) as f64 / 100.0 - 1.0);
-            let d = glam::DVec3::new(x * 0.6, 1.0, z * 0.6).normalize();
-            let (f, i, j) = b.locate(d);
-            let (i, j) = (i as i32, j as i32);
-            let tile = b.tile(f as u8, 0, i.div_euclid(CS), j.div_euclid(CS));
-            if let Some((_, _, bi)) = ground(b, &tile, f as u8, i, j) {
-                let name = &crate::biomes::ROWS.biomes[bi as usize].name;
-                if seen.insert(name.clone()) {
-                    println!("{name}: at={:.4},{:.4},{:.4}", d.x, d.y, d.z);
                 }
             }
         }
