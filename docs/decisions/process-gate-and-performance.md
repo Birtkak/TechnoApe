@@ -22,7 +22,7 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
 - **Lattice merging of terrain quads adopted** (2026-11-11): `Body::lattice(level)` (see streaming-and-meshing.md) [0025 I2].
 - **Thinner traces taste calls:** the half-resolution history and smoothing of package C was a taste call, yes [0025 C].
 - **The look-changing options stay off unless the developer takes them:** `shadows=sharp` (-3.3 ms of the forest's GPU),
-  `leaves=fast` (-0.8 to -1.3 ms) [0103, 0111, 0120]. Fluff within 64 m was taken once far faces carried its shade [draft, 2026-12-21].
+  `leaves=fast` (-0.8 to -1.3 ms) [0103, 0111, 0120]. Fluff within 64 m was taken once far faces carried its shade [0539, 2026-12-21].
 - **A frame cap at the display's refresh rate in `run=play`** (on screen only) closes "the frame loop holds a core" [0025;
   built with ADR 0028's settings pages].
 
@@ -313,7 +313,7 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
 - 0025 K's `vram_mb` guard: replaced by `gpu_alloc_mb`.
 - 0025 D2 (`light()` as a compute pass): not done; the idea lives on as "sun rays once a texel".
 - 0025's "open: the frame loop holds a core": closed by the frame cap in play.
-- 0103's depth pre-pass for the terrain, fluff cut at a distance (taken in [draft, 2026-12-21] with its shade on the faces), local-array removal: tried, not kept.
+- 0103's depth pre-pass for the terrain, fluff cut at a distance (taken in [0539, 2026-12-21] with its shade on the faces), local-array removal: tried, not kept.
 - 0111/0120 tried and dropped: shared sun rays in a 2 x 2 quad, an alpha-only texel for ray candidates, dropping old BLAS
   a few a frame, keeping drawn bounds from the walk, a filter or a heap before dispatch's sort, a flood stop for the
   undercut, piles and painted boxes as greedy quads, `grid_items()` caching.
