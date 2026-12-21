@@ -7,9 +7,8 @@ use super::*;
 use engine::fire;
 use engine::lightning::{self as lt, Hit};
 
-/// Strikes met a tick at most: the rest of that tick's are passed over. One, as a strike's search costs up to 7 ms on
-/// ground no player has near (docs/perf-debt.md); strikes fall at random through their 2 s slots, so two players' rarely
-/// share a tick of 50 ms, but a time warp through a storm loses most.
+/// Strikes met per tick at most; the rest are passed over (up to 7 ms a search on ground no player is near,
+/// docs/perf-debt.md). Strikes fall at random through 2 s slots, so a 50 ms tick rarely serves two players.
 pub const MOST_A_TICK: usize = 1;
 /// A struck player's hurt, of `vitals::MAX`, before armour: most of its health, rarely its death.
 pub const HURT: u8 = 14;
@@ -21,9 +20,8 @@ pub const WATER_M: f64 = 4.0;
 /// of each tick's span; a jump of the clock strikes the `SPAN` before its end).
 pub const SPAN: f64 = 5.0;
 
-/// The strikes of a tick's span [from, to) round each of `dirs` (unit directions of players on the planet) over the air as
-/// the clients are sent it (`sky`, `m` columns a face edge): one each where the players' columns overlap, in time order,
-/// `MOST_A_TICK` at most. The directions their leaders come down along.
+/// Strikes of a tick's span [from, to) round each of `dirs` (unit directions of players) over the air as clients get it
+/// (`sky`, `m` columns a face edge): one each where columns overlap, in time order, `MOST_A_TICK` at most.
 pub(super) fn schedule(sky: &[engine::weather::Cell], m: usize, seed: i32, dirs: &[DVec3], from: f64, to: f64) -> Vec<DVec3> {
     let mut all: Vec<(f64, DVec3)> = dirs.iter().flat_map(|&d| lt::strikes(sky, m, seed, d, 1.0, from, to, lt::WITHIN)).collect();
     all.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.to_array().partial_cmp(&b.1.to_array()).unwrap_or(std::cmp::Ordering::Equal)));

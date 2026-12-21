@@ -340,7 +340,7 @@ impl Server {
                 b.due = due;
             }
         }
-        if self.tick % TICK_HZ as u64 == 0 {
+        if self.tick.is_multiple_of(TICK_HZ as u64) {
             self.send_dev_hot();
         }
     }
@@ -390,10 +390,9 @@ impl Server {
     pub(super) fn dev_conduct(&mut self, dt: f64, changed: &mut Vec<(Block, u16)>) -> (f64, f64, f64) {
         self.dev_conduct_part(dt, None, &mut { usize::MAX }, changed)
     }
-    /// `dev_conduct` for the cells of part `part` of `TICK_HZ` (by their cell, `heat_part`), all with None: a tick steps
-    /// one part a second's worth, so every cell and every pair (by the part of its lower cell) is stepped once a second
-    /// and the cost is spread over the ticks. Its melts, tried or done, `left` at most (counted off it); a cell past
-    /// them keeps its heat and melts on a later step.
+    /// `dev_conduct` for the cells of part `part` of `TICK_HZ` (by their cell, `heat_part`): a tick steps one part a
+    /// second's worth, so every cell and pair is stepped once a second and the cost is spread over the ticks. Its
+    /// melts, tried or done, `left` at most; a cell past them keeps its heat and melts on a later step.
     pub(super) fn dev_conduct_part(&mut self, dt: f64, part: Option<u64>, left: &mut usize, changed: &mut Vec<(Block, u16)>) -> (f64, f64, f64) {
         use engine::interior::{HEAT_PACE, LIGHT};
         // (each block's asked once a step)
@@ -570,13 +569,11 @@ impl Server {
         }
     }
 
-    /// Block m at cell b melted through (`melt_of`): its fluid where it stood. Rock lava, a cubic metre booked as
-    /// erupted; an ore its metal as its molten metal (`ore_metal`, booked out of `froze` as a thaw is) and lava for
-    /// the rest of its mass, each by its fluid's density, the fraction of a unit owed (`pour_owed`); a metal its
-    /// molten metal and frozen water its water, booked out of `froze` as a thaw is; a
-    /// block whose row names its melt (snow) its share, booked as made (it was no counted water), or, a block the snow
-    /// store packed, nothing poured: the tick's edits give its units back as a dig's. Its edit into `changed`; false,
-    /// and nothing changed, when its gap has no room (at its most layers).
+    /// Block m at cell b melted through (`melt_of`): its fluid where it stood. Rock gives lava, a cubic metre booked as
+    /// erupted; an ore gives its metal as molten metal (`ore_metal`, booked out of `froze` as a thaw is) and lava for
+    /// the rest of its mass, each by its fluid's density, the fraction owed (`pour_owed`); a metal its molten metal;
+    /// frozen water its water; a block whose row names its melt (snow) its share, booked as made; a block the snow
+    /// store packed gives nothing. Its edit into `changed`; false, and nothing changed, when its gap has no room.
     pub(super) fn melt_cell(&mut self, b: Block, m: u16, changed: &mut Vec<(Block, u16)>) -> bool {
         let (into, share, _) = engine::fluids::melt_of(m);
         let was = self.world.edit(b);
@@ -623,11 +620,10 @@ impl Server {
         true
     }
 
-    /// Pours `units` of fluid k into cell b's gap with what k was owed (`dev_owed`): the whole units, the fraction
-    /// owed on (never rounded away); lava booked as erupted, another fluid out of `froze` as a thaw is (as a metal
-    /// block's melt is: `froze` below 0 is metal that was never frozen fluid, and every ledger sums `counted_of + froze`
-    /// by kind, none asks it to be 0 or more). When the gap has no room: false, and with `must` nothing changed, else
-    /// all of it owed on.
+    /// Pours `units` of fluid k into cell b's gap with what k was owed (`dev_owed`): the whole units, the fraction owed
+    /// on (never rounded away); lava booked as erupted, another fluid out of `froze` as a thaw is (`froze` below 0 is
+    /// metal never frozen, and every ledger sums `counted_of + froze` by kind). When the gap has no room: false, and
+    /// with `must` nothing changed, else all of it owed on.
     fn pour_owed(&mut self, b: Block, k: u8, units: f64, must: bool) -> bool {
         let owed = self.dev_owed.get(&k).copied().unwrap_or(0.0) + units;
         let whole = owed.floor() as i64;
@@ -823,7 +819,7 @@ impl Server {
         self.gas_due.push((hit.before, engine::gas::H2O, took as f64 * kg_unit, tb));
         // its steam seen over the whole ball the beam heats, every half second (the client's "steam" lasts 1.5 s), as
         // lava's boil is (bugs/2026-12-09_19-03-28: "barely steam": the one or two cells scooped a tick showed it)
-        if self.tick % (TICK_HZ as u64 / 2) == 0 {
+        if self.tick.is_multiple_of(TICK_HZ as u64 / 2) {
             // (the water's top cells: steam rises off the surface, not out of the sea under it)
             let g = self.world.ground();
             let top: Vec<Block> = cells.into_iter().filter(|b| self.world.water.kind_in(&g, World::col(*b), b.pos.z + 1).is_none() && !BLOCKS.solid(self.world.block(Block { pos: b.pos + glam::IVec3::Z, ..*b }))).collect();

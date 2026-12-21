@@ -46,9 +46,8 @@ pub struct Air {
     pub wind: DVec3,
 }
 
-/// The air of `gases` `over` m over its datum at `t` C (the weather's temperature at that height): the world's isothermal
-/// column (`phases::pressure`, at the datum's temperature `t0` and its pull `g`, as the body's air's mass is reckoned), its
-/// density p M / (R T) at `t`.
+/// Air of `gases` `over` m above its datum at `t` C: the isothermal column (`phases::pressure`, datum temperature `t0`,
+/// pull `g`); density p M / (R T) at `t`.
 pub fn air(gases: &Gases, over: f64, t0: f64, t: f64, g: f64, wind: DVec3) -> Air {
     let pa = crate::liquid::phases::pressure(gases, over, t0, g);
     Air { pa, t, rho: pa * gases.molar / (R_GAS * (t + 273.15).max(1.0)), wind }
@@ -134,9 +133,8 @@ mod tests {
         lo
     }
 
-    /// Filled from a hydrogen tank at the ground, it climbs to where its full envelope's lift is its weight (a few km up on Terra)
-    /// and no higher; drifts with the wind there; the gas it let go past its ceiling lost, it sinks no faster than a walk; ballast let
-    /// go climbs it again; vented, it comes down, slowly enough to land.
+    /// Filled from a hydrogen tank, it climbs to where lift equals weight (a few km on Terra) and no higher, drifting
+    /// with the wind; venting brings it down slowly enough to land.
     #[test]
     fn a_balloon_climbs_to_its_ceiling_and_vents_down() {
         let up = DVec3::Z;

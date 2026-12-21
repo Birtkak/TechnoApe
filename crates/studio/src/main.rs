@@ -127,8 +127,7 @@ fn shot(studio: &mut ui::Studio, path: &str, w: u32, h: u32, pointer: Option<egu
     ctx.set_zoom_factor(studio.settings.scale);
     let textures = &mut reel.textures;
     let mut out = None;
-    // a few passes, so sizes measured in one frame are laid out in the next; half a second apart, so a
-    // tooltip under `pointer` shows
+    // A few passes, so sizes measured in one frame lay out the next; half a second apart, so a `pointer` tooltip shows.
     let mut time = 0.0;
     let mut frame = |studio: &mut ui::Studio, f: drive::Frame, dt: f64| {
         // the scale as of now: a command (the interface font) may change it between frames

@@ -133,10 +133,9 @@ const INSET: [f32; 4] = [0.0, 0.01, 0.03, 0.45];
 const INSET_PAD: f32 = 4.0;
 const HINT_CREATIVE: &str = "Click: stack, put  Right: one, put one  Shift: hotbar  Wheel: more";
 
-/// A furnace's crucible slot (ADR 0324): none (the bloomery: in, fuel, out), empty (a campfire: those and the
-/// crucible), or a crucible in it (and the second input and the mould: it melts and casts the metals). Full too
-/// while the second input or the mould holds something, so it can be taken out. Driven: a shaft's machine (the
-/// crusher), in and out alone.
+/// A furnace's crucible slot (ADR 0324): none (bloomery: in, fuel, out), empty (campfire: those plus crucible), or a
+/// crucible holding things (second input, mould). Full while the second input or mould holds something. Driven machines
+/// (a crusher on a shaft): in and out alone.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(crate) enum Pot {
     None,
@@ -207,9 +206,8 @@ pub(crate) const CUT_ROWS: usize = 5;
 const CUT_ROW_H: f32 = 40.0;
 const CUT_VIEW: f32 = 240.0;
 
-/// Where the screen's parts lie, in UI pixels: each slot with its holder and index (creative's grid: the
-/// item's id), the tabs (creative's, an icon each), and the panel; a click outside the panel and the
-/// viewer throws.
+/// Screen parts in UI pixels: each slot with its holder and index (creative's grid: item id), the tabs (an icon each),
+/// the panel; a click outside the panel and the viewer closes.
 #[derive(Default, Clone)]
 pub(crate) struct Layout {
     pub spots: Vec<(Holder, u16, [f32; 4])>,
@@ -224,8 +222,7 @@ pub(crate) struct Layout {
     /// The inventory: the pile's room. All: the hotbar's row.
     pub ground: [f32; 4],
     pub hot: [f32; 4],
-    /// The crafting grid's room (its cells are spots of the ape's `items::CRAFT_AT` on) and the output's square;
-    /// a furnace's top part.
+    /// The crafting grid's room (cells are spots of `items::CRAFT_AT`) and the output square; a furnace's top part.
     pub craft: [f32; 4],
     pub out: [f32; 4],
     /// A block window: the inset behind its own part.
@@ -247,10 +244,9 @@ pub(crate) struct Layout {
     pub fav_dock: [f32; 4],
     pub fcols: usize,
     pub favs: Vec<(u16, [f32; 4])>,
-    /// The recipe window in the middle (`win_layout`; JEI's recipe screen): its room, the item's icon in its
-    /// header, the Recipes and Uses tabs, Back, the close button, a tab a category along its top, the category's
-    /// catalysts down its left, the category's name line with the pages' arrows, the rows' room with its
-    /// scrollbar, a row's height and how many rows fit.
+    /// The recipe window in the middle (`win_layout`; JEI's recipe screen): room, item icon in the header, Recipes and
+    /// Uses tabs, Back, close, category tabs along the top, catalysts down the left, name line with page arrows, rows'
+    /// room with scrollbar, row height, rows that fit.
     pub win: [f32; 4],
     pub win_icon: [f32; 4],
     pub win_tabs: [[f32; 4]; 2],
@@ -362,8 +358,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             (l.craft[2], HEAD + l.craft[3])
         }
         Screen::Cutter(_) => {
-            // the input over the list at the left, the view in the middle with the name under it, the buttons down
-            // the right
+            // Input over the list at the left, the view in the middle with its name under it, buttons down the right.
             let w = COLS as f32 * step - GAP;
             let h = CUT_VIEW + 8.0 + 24.0;
             l.craft = [x, y0, w, h];
@@ -382,12 +377,11 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
     }
 }
 
-/// The screen on a `lw` x `lh` UI: the recipe viewer docked at the right edge (its search over `dock`'s items
-/// from its row on, the recipe shown under them) and the window in the room left of it. Creative: the title, the
-/// ape over its clothes, Pack slot and offhand | the categories, a row each | `grid`'s items from its row on
-/// with a scrollbar, over the worn pack's rows and the hotbar. Otherwise the inventory, the ape over the worn slot | the rows the worn
-/// pack opens (`open`, `items::open`) over the hotbar | a pile's 4 slots over the 2 x 2 and its output; a block's
-/// window, its own part (`top`) over the pack's rows and the hotbar.
+/// Screen on a `lw` x `lh` UI: recipe viewer docked right (`dock`'s items), the window in the room left of it.
+/// Creative: title, ape over clothes, Pack slot and offhand | categories | `grid`'s items with a scrollbar over the
+/// worn pack's rows and hotbar. Else the inventory: ape over worn slot | rows the worn pack opens (`open`,
+/// `items::open`) over the hotbar | a pile's 4 slots over the 2 x 2 and output; a block's window, its own part (`top`)
+/// over pack rows and hotbar.
 pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], usize), (dock, dock_scroll, cols): (&[u16], usize, usize), favs: &[u16], open: usize, pile: Option<Block>) -> Layout {
     let step = SIZE + GAP;
     let wide = COLS as f32 * step - GAP;
@@ -408,9 +402,8 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     };
     // (room for the mouse's outline only: its hints show over it on hover)
     let (pw, ph) = (iw + 2.0 * PAD, TITLE_H + ih + 18.0 + 20.0 + 10.0);
-    // the item list's width and the height its parts need: as many items a row as asked, as many as fit beside
-    // the window and the favourites one item wide, at the least 4, the setting's least (the window is never drawn smaller for the
-    // list's width)
+    // Item list width and height its parts need: as many items a row as asked, as many as fit beside the window, at
+    // least 4 (the setting's least); the window is never drawn smaller for the list.
     let cols = cols.min(((lw - pw - 16.0 - fav_w(1) - 2.0 * VPAD + VGAP) / vstep).floor().max(4.0) as usize);
     let (dw, dh) = (dock_w(cols), TITLE_H + VROWS as f32 * vstep - VGAP + 8.0 + 30.0 + VPAD);
     // a UI too small for the window (a small window at a large interface scale) draws all of it smaller, so every
@@ -539,10 +532,9 @@ pub(crate) fn layout(lw: f32, lh: f32, screen: Screen, (grid, scroll): (&[u16], 
     l
 }
 
-/// The recipe window (JEI's recipe screen) laid in `l` (a `layout`'s), in the middle of the room between the two
-/// docks: its header (the item's icon and name, the Recipes and Uses tabs, Back, close), `cats` category tabs along
-/// its top, `catalysts` stations down its left (as many as fit), the category's name line with the pages' arrows,
-/// and the rows' room under it, `fit` rows of category `cat`'s height.
+/// The recipe window (JEI's recipe screen) laid by a `layout`'s `l`, centred between the two docks: header (icon, name,
+/// Recipes and Uses tabs, Back, close), `cats` category tabs along the top, `catalysts` down the left, the name line
+/// with page arrows, and `fit` rows of category `cat`'s height.
 pub(crate) fn win_layout(l: &mut Layout, cats: usize, catalysts: usize, cat: Option<Cat>) {
     let sh = l.dock[3];
     let (a, b) = (l.fav_dock[0] + l.fav_dock[2], l.dock[0]);
@@ -582,9 +574,8 @@ fn row_h(cat: Option<Cat>) -> f32 {
     rows * (PSIZE + VGAP) - VGAP + 16.0
 }
 
-/// The boxes of the window's `k`th row in view for a card of `cat`: its 3 x 3 squares (as a grid recipe's cells,
-/// a work's in the first row), its output, the station it needs, its text, and its Fill ("+", JEI's) at its lower
-/// right.
+/// The boxes of the window's `k`th visible row for a card of `cat`: its 3 x 3 squares (a work's in the first row), its
+/// output, the station it needs, its text, and Fill ("+") at its lower right.
 #[derive(Default, Clone, Copy, Debug)]
 pub(crate) struct RowBoxes {
     pub cells: [[f32; 4]; 9],
@@ -825,9 +816,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 assert!(within(l.panel, *b), "{at}: box {k} {b:?} out of the panel");
                 assert!(own[..k].iter().all(|o| !over(*o, *b)) && l.spots.iter().all(|s| !over(s.2, *b)), "{at}: box {k} over another");
             }
-            // the item list: docked at the right edge, all the screen's height, beside the window and never over it;
-            // its pages' arrows (right of its title), items and search (at its foot) inside it and apart; creative
-            // has it too (bugs/2026-11-25_20-03-16)
+            // The item list docked at the right edge, full height, beside the window and never over it; its page arrows
+            // right of its title; items and search inside it; creative has it too (bugs/2026-11-25_20-03-16).
             assert_eq!((l.dock[0] + l.dock[2], l.dock[1], l.dock[3]), (sw, 0.0, sh), "{at}: the viewer is not docked right");
             assert!(!over(l.dock, l.panel) && l.panel[0] + l.panel[2] <= l.dock[0], "{at}: the window under the viewer");
             assert!(!over(l.list_title, l.list_pages[0]) && (l.list_title[2] == 0.0 || within(l.dock, l.list_title)), "{at}: the pages' arrows over the title");
@@ -964,9 +954,8 @@ pub(crate) enum Cat {
     Fire(usize),
     /// The works of a crucible in a fire (ADR 0324): the metals' melts and the casts.
     Crucible,
-    /// The works of a machine alone (the crusher, the electrolyser; `RECIPES::machine`), its place in
-    /// `RECIPES.furnaces`: a machine is no fire, and its works are the machine's, not the coolest fire hot enough
-    /// for them (bugs/2026-12-06_15-09-02: a crusher's work read "Campfire, to 600 °C").
+    /// The works of a machine alone (crusher, electrolyser; `RECIPES::machine`), its place in `RECIPES.furnaces`: not
+    /// the coolest fire's (bugs/2026-12-06_15-09-02: a crusher's work read "Campfire, to 600 °C").
     Machine(usize),
 }
 
@@ -1849,10 +1838,9 @@ impl App {
         matches!(self.screen(), Screen::Inventory | Screen::Bench).then(|| !RECIPES.rows[k].bench() || self.bench.is_some())
     }
 
-    /// Every item the recipe window shows, with its square, its count, whether the slots lack it (red, on a
-    /// crafting screen) and what a click on it does: the item in the header; the category's catalysts; each row
-    /// in view's inputs (a cell of alternatives shows the one carried, else each in turn), its output and the
-    /// station it needs.
+    /// Every item the window shows, with its square and count, whether the slots lack it (red on a crafting screen),
+    /// and what a click does: the header item; the category's catalysts; each visible row's inputs (a cell of
+    /// alternatives shows the one carried), output and station.
     pub(crate) fn win_slots(&self, l: &Layout) -> Vec<([f32; 4], u16, u16, bool, On)> {
         let v = &self.recipe_view;
         let mut out = Vec::new();
@@ -2722,7 +2710,7 @@ impl App {
         p.rect(s[0], s[1], s[2], s[3], [0.01, 0.03, 0.06, 1.0], 0);
         edge(p, s, if on { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
         let q = &self.inv_query;
-        let caret = self.start.elapsed().as_millis() / 500 % 2 == 0;
+        let caret = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
         if q.is_empty() && !on {
             p.text_px(s[0] + 8.0, s[1] + 8.0, "Search...", dim, hud::PX);
         } else {
@@ -2970,7 +2958,7 @@ impl App {
         let c = self.cutter.as_ref()?;
         let (x, y) = self.inv_pointer(l);
         let v = l.cut_view;
-        if !inside(v, (x, y)) || c.drag.is_some_and(|d| crate::cutter::moved(d)) {
+        if !inside(v, (x, y)) || c.drag.is_some_and(crate::cutter::moved) {
             return None;
         }
         crate::cutter::hit(&c.ed.shape, (c.yaw, c.pitch), (x - v[0]) / v[2] * 2.0 - 1.0, 1.0 - (y - v[1]) / v[3] * 2.0).map(|h| crate::cutter::reach(h.0, h.1, self.shift))
@@ -3303,11 +3291,10 @@ impl App {
         }
     }
 
-    /// Stack `s`'s look in a square of `size` at (x, y), for the inventory and the hotbar alike (`look`).
-    /// Its rects are kept (`hud::Looks`) by all they are made from: the item, a bucket's fill, its block's colours this season,
-    /// the textures and models loaded, the square's and the screen's size. A seasonal block's colour drifts every
-    /// frame of the year: it is made again when a colour has moved by 1/4096 (a sixteenth of a step of the
-    /// screen's 8 bits), not every frame.
+    /// Stack `s`'s look in a square of `size` at (x, y), for the inventory and the hotbar alike (`look`). Its rects are
+    /// kept (`hud::Looks`) by all they are made from: the item, a bucket's fill, its block's colours this season, the
+    /// textures and models, the sizes. A seasonal colour is made again only when it moves by 1/4096 (a sixteenth of a
+    /// step of the screen's 8 bits).
     pub(crate) fn look_of(&self, p: &mut hud::Paint, s: Stack, x: f32, y: f32, size: f32, season: (f64, f64)) {
         let item = s.item;
         let (colour, side, pattern) = BLOCKS.get(ITEMS.look(item)).map_or(([0.0; 3], [0.0; 3], 0), |d| crate::gpu::shown(d, season));
@@ -3342,9 +3329,8 @@ impl App {
         let block = (item < items::ITEM_BASE).then(|| BLOCKS.get(item)).flatten();
         match look(item, block, &|n| self.models.picture(n, 0).is_some()) {
             Look::Model(name) => {
-                // 1 px in from the square's edge: a picture is fitted to its own edges (flint fills it)
-                // (a bucket's at its fill)
-                // (a bucket's water part tinted by the fluid it holds: its colour over water's, from data/fluids.toml)
+                // 1 px in from the square's edge: a picture is fitted to its own edges (flint fills it); a bucket's at
+                // its fill; its water tinted by the fluid it holds (`data/fluids.toml`).
                 let tint = ITEMS.held_fluid(s).map(|(k, ..)| {
                     let f = engine::fluids::FLUIDS.now();
                     let (c, w) = (f.get(k).colour, f.get(0).colour);
@@ -3404,11 +3390,10 @@ fn a_slot_shows_a_block_as_the_world_does() {
     assert_eq!(look(axe, None, &none), Look::Cube, "no picture yet: the cube of its look");
 }
 
-/// A one pixel edge round a box.
-/// A key pressed on the inventory's screen (ADR 0075), as the acts it plays: `text` what it types, `focused` the
-/// item list's search taking the keys (JEI's: only while focused, by a click on it; a click elsewhere, Enter or Esc
-/// let it go), `window` the recipe window open, `acts` the actions bound to the key. Its own key or Esc closes the
-/// screen; while focused the keys type; else R, U and A act over the hovered item.
+/// A one pixel edge round a box. A key pressed on the inventory (ADR 0075), as the acts it plays: `text` what it types,
+/// `focused` whether the item list's search takes keys (JEI's: only by a click on it; a click elsewhere, Enter or Esc
+/// release it), `window` the recipe window open, `acts` the bound actions. Its own key or Esc closes the screen;
+/// focused, keys type; else R, U and A act over the hovered item.
 pub(crate) fn inv_key_acts(code: winit::keyboard::KeyCode, text: Option<&str>, focused: bool, window: bool, repeat: bool, acts: &[crate::settings::Act]) -> Vec<String> {
     use crate::settings::Act;
     use winit::keyboard::KeyCode as K;
@@ -3477,9 +3462,8 @@ pub(crate) enum HintOf {
     Unmade,
 }
 
-/// The tooltip's hints (the developer, 2026-11-28: the one green line "not clear enough"): a short line a key in
-/// plain words, `keys` the names the Recipes, Uses and Favourite actions are bound to (none: its line says the
-/// click alone), `fav` whether the item is a favourite.
+/// The tooltip's hints (developer, 2026-11-28: the one green line was "not clear enough"): a short plain line naming
+/// the keys for Recipes, Uses and Favourite (`keys`; none: the click alone), `fav` whether the item is a favourite.
 pub(crate) fn key_hints(of: HintOf, keys: [Option<String>; 3], fav: bool) -> Vec<String> {
     let [r, u, a] = keys;
     let or = |click: &str, k: &Option<String>| k.as_ref().map_or(click.to_string(), |k| format!("{click} / {k}"));

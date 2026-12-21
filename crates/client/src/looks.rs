@@ -12,14 +12,12 @@ pub const RUN: &str = "p.run";
 /// The flinch a hurt figure plays (ADR 0229; `creatures::act`'s "hurt").
 pub const HURT: &str = "p.hurt";
 
-/// How far a swimmer's figure lies forward (radians from upright), and how fast its legs kick at rest in the
-/// water (of the walk's pace).
+/// A swimmer's forward lean (radians from upright) and its resting leg kick (share of the walk's pace).
 pub const SWIM_LEAN: f32 = 1.2;
 const TREAD: f64 = 0.35;
 
-/// The clip of a figure moving at `speed` m/s that does `state` (`Mover`'s bits), the clip's time after `strode`
-/// metres moved in all and `t` seconds, and how far it lies forward: a walker's step is as long at any speed, so
-/// its feet do not slide; a swimmer lies in the water and kicks; a flyer or a faller stands.
+/// Clip of a figure at `speed` m/s doing `state` (`Mover`'s bits), its time after `strode` m and `t` s, and its lean:
+/// steps as long at any speed, so feet don't slide; a swimmer kicks; a flyer stands.
 pub fn clip_at(speed: f64, state: u8, strode: f64, t: f64) -> (&'static str, f64, f32) {
     use engine::phys::{SPRINT, WALK as V};
     match speed {
@@ -49,9 +47,8 @@ pub(crate) fn lain(world: &engine::world::World, feet: DVec3) -> Option<(DVec3, 
     Some((feet + d * (HEIGHT * 0.5 - (0.4 - LIE_HEAD)) + up(world, feet) * (BACK - HEIGHT * 0.5), d))
 }
 
-/// Another player as the server tells it: eased from where its figure was at the last message to where that
-/// message put it, over `span`. Near ones come in `ToClient::Near` ten times a second with what they do; the
-/// rest (and all of them from a server of before ADR 0212) in the roster once a second (ADR 0117).
+/// Another player, eased from its figure's last place to the new one over `span`. Near ones come in `ToClient::Near`
+/// ten times a second, the rest in the roster once a second (ADR 0117; all in the roster before ADR 0212).
 #[derive(Clone, Copy, Debug)]
 pub struct Seen {
     pub from: (DVec3, DVec3),
@@ -74,8 +71,7 @@ pub struct Seen {
     pub hit: Option<Instant>,
 }
 
-/// Seconds a figure takes to the roster's place: a little over the second between rosters, so a walker is still
-/// on its way when the next comes and never stands in between (the review of ADR 0209).
+/// Seconds to a roster's place: just over one, so walkers never stand between rosters (ADR 0209).
 pub const SPAN: f64 = 1.1;
 /// The same for a `Near`: half again its 0.1 s, so one late or lost does not stop the figure.
 pub const NEAR_SPAN: f64 = NEAR_EVERY as f64 / TICK_HZ * 1.5;
@@ -145,8 +141,7 @@ impl Seen {
         (self.from.0.lerp(self.to.0, k), self.from.1.lerp(self.to.1, k).normalize_or(self.to.1), speed)
     }
 
-    /// How far through its swing its arm is at `now` (0 at rest, 1 at its peak): once after each dig, place,
-    /// strike or pick-up, and again and again while it holds a dig.
+    /// Arm swing at `now` (0 rest, 1 peak), set after each dig, place, strike or pick-up, and each hit of a held dig.
     pub fn swing_at(&self, now: Instant, clock: f64) -> f32 {
         let hand = &engine::hand::HAND;
         if self.state & Mover::DIGGING != 0 {
@@ -160,8 +155,7 @@ impl Seen {
 mod tests {
     use super::*;
 
-    /// On a bed the figure lies on its back along it, its back on the mattress and its head's top by the headboard;
-    /// on a chair, or beside the bed's seat point, it is as it was.
+    /// On a bed a figure lies on its back, head at the headboard; on a chair or beside the seat it stays as it was.
     #[test]
     fn a_figure_lies_on_a_bed_not_on_a_chair() {
         use engine::phys;
@@ -239,8 +233,7 @@ mod tests {
         }
     }
 
-    /// ADR 0229: a rise of a near player's hurt is a hit (its flinch and cry); the same hurt again is not, nor is
-    /// the hurt it already had when first seen.
+    /// ADR 0229: a near player's hurt rising is a hit (flinch, cry); the same hurt again or first seen is not.
     #[test]
     fn a_rise_of_hurt_is_a_hit_and_nothing_else_is() {
         let t0 = Instant::now();

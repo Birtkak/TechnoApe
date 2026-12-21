@@ -65,12 +65,10 @@ impl Body {
         self.water_at(face, i, j).is_some_and(|w| w.0 > self.first_air(self.col_height(face, i, j)) as f64)
     }
 
-    /// The water generation puts in column (i, j)'s caves (ADR 0190, "caves below the table are flooded"): each cave
-    /// whose floor lies under the table holds water up to it, a closed one full under it with the pressure share that
-    /// gives its head the table's (`liquid::K`), a cave open to the sky up to the table in the open gap (never over the
-    /// ground). As `lava_col`: (bottom, top, units held under pressure, kind) in units, bottom-up. None in a column of
-    /// generated open water (the sea, a river, a lake: the table's fixed heads) or lava. None from generation
-    /// `world::DEEP_TABLE`: caves are made dry, and water comes out of the rock where one digs under the table (`seep`).
+    /// The water generation puts in column (i, j)'s caves (ADR 0190): each cave whose floor lies under the table holds
+    /// water up to it, a closed one full with the pressure share that gives its head the table's (`liquid::K`), an open
+    /// one up to the table. As `lava_col`: (bottom, top, units under pressure, kind). None in a column of open water or
+    /// lava, or from generation `world::DEEP_TABLE`, where caves are dry and water seeps from the rock (`seep`).
     pub fn ground_water_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
         if self.gen >= super::DEEP_TABLE {
             return Vec::new();

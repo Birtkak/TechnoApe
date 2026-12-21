@@ -15,7 +15,7 @@ impl Server {
     /// One tick of the near gas: once a second the lava surfaces near players found and what is far from them given
     /// back; every tick the surfaces' free convection put in and the store stepped.
     pub(crate) fn gas_tick(&mut self) {
-        let second = self.tick % TICK_HZ as u64 == 0;
+        let second = self.tick.is_multiple_of(TICK_HZ as u64);
         if second {
             self.gas_sources = self.lava_near();
             self.gas_fires = self.fires_near();
@@ -33,17 +33,15 @@ impl Server {
         };
         let mut g = world.ground();
         g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: Some(&live), humid: None });
-        // the planet's air at rest under the live air is the weather's view's (its theta) and the rock's, whatever the
-        // hour: kept from step to step until the next landing or a /heat (the baked year's air, without a live grid,
-        // follows the hour: asked each step); given before the sources, which may make cells
-        // (and the planet's whole air, ADR 0333: its mix and pressure are the air at rest's)
+        // The planet's air at rest under the live air is the weather's view's (its theta) and the rock's, whatever the
+        // hour: kept from step to step until the next landing or a /heat; given before the sources, which may make
+        // cells (and the planet's whole air, ADR 0333).
         let air = world.gases.first().copied().flatten().map_or(0, |g| g.pa.to_bits() ^ g.mix[engine::gas::O2].to_bits().rotate_left(13) ^ g.mix[engine::gas::CO2].to_bits().rotate_left(29));
         let key = weather.as_ref().map(|w| (0u16, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
         gas.key(key);
-        // what was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
-        // (Luna: it is gone to space)
-        // (none farther than `KEEP` from every player: the store follows players, and steam off a sea of lava far
-        // from anyone made cells over the whole planet each tick, the step seconds long, bugs/2026-12-09_19-36-03)
+        // What was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
+        // (Luna: it is gone to space). None farther than `KEEP` from every player: the store follows players, and steam
+        // off a sea of lava far from anyone made cells over the whole planet each tick (bugs/2026-12-09_19-36-03).
         let near = |b: Block| clients.iter().any(|c| (world.block_centre(b) - c.phys.pos).length() < KEEP);
         let mut runs = engine::gas::Runs::default();
         for (b, s, kg, t) in gas_due.drain(..).filter(|d| near(d.0)) {
@@ -117,7 +115,7 @@ impl Server {
         let flame = BLOCKS.get(engine::fire::id()).map_or(800.0, |d| d.radiates as f64);
         let heat = |b: Block| engine::recipes::RECIPES.furnace(w.block(b)).map_or(flame, |f| f.top as f64);
         let mut out: Vec<_> = w.fires.iter().copied().filter(near).map(|b| (engine::world::World::col(b), b.pos.z + 1, heat(b))).collect();
-        out.sort_by(|a, b| (a.0, a.1).cmp(&(b.0, b.1)));
+        out.sort_by_key(|a| (a.0, a.1));
         out.dedup_by(|a, b| (a.0, a.1) == (b.0, b.1));
         out
     }

@@ -72,8 +72,7 @@ pub fn kind_row(text: &str, block: &str, see: See) -> Option<String> {
     Some(k.text())
 }
 
-/// Block `block`'s row with `fluff` (its crown's cards, ADR 0090, 0099) set to `f`, every number written;
-/// None when the file has no such row.
+/// Block `block`'s row with `fluff` (ADR 0090, 0099) set to `f`, every number written; None if no such row.
 pub fn fluff_row(text: &str, block: &str, f: engine::blocks::Fluff) -> Option<String> {
     let span = crate::rows::spans(text).into_iter().find(|s| s.header == "block" && s.name == block)?;
     let mut k = crate::rows::Keys::parse(&text[span.at]);
@@ -238,9 +237,8 @@ impl Textures {
         (self.pat, self.pending, self.gen, self.wall, self.ask_remove) = (None, None, false, None, None);
     }
 
-    /// The picture a face shows in the season painted: its own file, else (dimmed, `false`) the season's
-    /// every-face file, the base face's, the base every-face file.
-    /// A pending change (a pattern, a set of variants) shows in its place until Use or Cancel.
+    /// The picture a face shows in the season painted: its own file, else (dimmed, `false`) the season's every-face
+    /// file, then the base's. A pending change shows until Use or Cancel.
     fn shown<'a>(&'a self, app: &'a App) -> Option<(&'a Img, bool)> {
         match &self.pending {
             Some((f, img)) if *f == self.file(self.face) => Some((img, true)),
@@ -489,9 +487,8 @@ impl Textures {
         }
     }
 
-    /// "Kind": the block made opaque or cutout, one undo step (in the open face's history, else the page's). To
-    /// opaque, the open face's empty pixels are filled with its mean colour in that step; empty pixels in the
-    /// block's other files refuse it, so none are lost unseen.
+    /// "Kind": the block made opaque or cutout, one undo step. To opaque, empty pixels fill with the face's mean
+    /// colour; empty pixels in other files refuse it.
     fn set_kind(&mut self, app: &mut App, see: See) {
         if self.kind(app) == see {
             return;
@@ -936,7 +933,7 @@ impl Textures {
                     _ => format!("The block in {}: <block>@{}.png{}", engine::blocks::SEASONS[q], engine::blocks::SEASONS[q], if own { "" } else { "; dimmed: it shows the base until added" }),
                 };
                 let r = ui.selectable_label(self.season == q, t);
-                crate::drive::mark(ui.ctx(), &format!("season:{q}"), r.rect);
+                crate::drive::mark(ui.ctx(), format!("season:{q}"), r.rect);
                 if look::tip(r, &help, "").clicked() {
                     self.run(app, &format!("season:{}", engine::blocks::SEASONS[q]));
                 }
@@ -1875,10 +1872,9 @@ pub fn colour_name(pal: &Palette, c: [u8; 3]) -> String {
     pal.find(c).map_or(format!("{} (not in the palette)", to_hex(c)), |i| pal.colours[i].name.clone())
 }
 
-/// The two colours and the palette's ramps as rows (the loose colours last): left click takes the first colour,
-/// right click the second. Every page that paints with the palette shows this one.
-/// The colour a left click took, if one did.
-/// `key` names the page, for its own search and "+" (`grow.rs`).
+/// The two colours and the palette's ramps as rows (loose colours last): left click takes the first colour, right the
+/// second; every page painting with the palette shows it. Returns the colour a left click took. `key` names the page
+/// for search and "+" (`grow.rs`).
 pub fn palette_picker(ui: &mut Ui, key: &str, pal: &Palette, first: &mut [u8; 3], second: &mut [u8; 3]) -> Option<[u8; 3]> {
     ui.horizontal(|ui| {
         for (k, c) in [(0, *first), (1, *second)] {

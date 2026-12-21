@@ -239,7 +239,11 @@ fn act(b: &mut Bot, s: &Server, me: usize) {
 /// The share of a bot's ticks that move items (ADR 0074).
 const ITEM_SHARE: f64 = 0.01;
 
-fn check(s: &Server) -> Result<(), String> {
+/// Ticks an animal may stay inside a block placed on it: it climbs out on its next step (`herds::move_on`), and a tick
+/// over the herds' cap steps only some sites, so that step may come some ticks later (seed 1: 8 ticks).
+const STUCK_TICKS: u64 = 40;
+
+fn check(s: &Server, stuck: &mut std::collections::BTreeMap<u32, u64>, t: u64) -> Result<(), String> {
     // no item appears or vanishes: what every player and pile holds is what digs, places, the grid and /give made
     if let Some(&(k, held, made)) = s.item_ledger().first() {
         return Err(format!("{}: {held} held, {made} made", engine::items::ITEMS.name(k)));
@@ -247,7 +251,10 @@ fn check(s: &Server) -> Result<(), String> {
     // no animal is left inside the ground or off to infinity (ADR 0083); rubble and sand that fell on one bury it
     // as they bury a player (ADR 0079, 0093)
     let fell = |b| s.world.edit(b).map_or(!BLOCKS.solid(s.world.block(b)), |m| !BLOCKS.solid(m) || BLOCKS.get(m).is_some_and(|d| d.falls));
-    if let Some(a) = s.herds.all().find(|a| !a.p.pos.is_finite() || (engine::phys::inside(&s.world, &a.p) && !engine::phys::cells(&s.world, a.p.pos).all(fell))) {
+    let inside = |a: &engine::herds::Animal| a.p.pos.is_finite() && engine::phys::inside(&s.world, &a.p) && !engine::phys::cells(&s.world, a.p.pos).all(fell);
+    let now: std::collections::BTreeMap<u32, u64> = s.herds.all().filter(|a| inside(a)).map(|a| (a.id, stuck.get(&a.id).copied().unwrap_or(t))).collect();
+    *stuck = now;
+    if let Some(a) = s.herds.all().find(|a| !a.p.pos.is_finite() || stuck.get(&a.id).is_some_and(|&from| t - from > STUCK_TICKS)) {
         return Err(format!("animal {} at {:?} is inside the ground", a.id, a.p.pos));
     }
     // no water appears or vanishes: what differs from the seed is what buckets hold plus what creative made
@@ -312,9 +319,8 @@ pub fn run(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Option<&
     run_warp(seed, which, ticks, planet_n, record, 1)
 }
 
-/// `run` with the clock `warp` times faster (/timewarp): the tide (ADR 0067) runs through many cycles in a short
-/// soak. The first bot of `which` asks for it in chat as it joins, so the recording carries it and a replay, or a
-/// repro with `only=` any subset, warps the same.
+/// `run` with the clock `warp` times faster (/timewarp): the tide (ADR 0067) runs many cycles in a short soak. The
+/// first bot of `which` asks for it in chat as it joins, so a recording or `only=` repro warps the same.
 pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Option<&Path>, warp: u64) -> Result<(u64, WaterStats), Fail> {
     let mut ws = WaterStats::default();
     let (tx, rx) = channel();
@@ -340,6 +346,7 @@ pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Opt
         })
         .collect();
     s.tick(); // everyone joins
+    let mut stuck = std::collections::BTreeMap::new();
     for t in 1..ticks {
         for (me, b) in bots.iter_mut().enumerate() {
             act(b, &s, me);
@@ -375,7 +382,7 @@ pub fn run_warp(seed: u64, which: &[u32], ticks: u64, planet_n: i32, record: Opt
                 }
             }
         });
-        check(&s).map_err(|what| Fail { tick: t, what })?;
+        check(&s, &mut stuck, t).map_err(|what| Fail { tick: t, what })?;
         (ws.stored, ws.awake) = (ws.stored.max(s.world.water.stored()), ws.awake.max(s.world.water.awake()));
         if t % 100 == 0 || t + 1 == ticks {
             let truth = s.world.chunk_hashes();
@@ -445,12 +452,9 @@ mod tests {
     #[test]
     fn soak_holds_its_invariants() {
         let bots: Vec<u32> = (0..8).collect();
-        match run(7, &bots, 600, N, None) {
-            Err(f) => {
-                let (keep, f) = shrink(7, bots, f, N, 1);
-                panic!("tick {}: {} (bots {keep:?})", f.tick, f.what);
-            }
-            Ok(_) => {}
+        if let Err(f) = run(7, &bots, 600, N, None) {
+            let (keep, f) = shrink(7, bots, f, N, 1);
+            panic!("tick {}: {} (bots {keep:?})", f.tick, f.what);
         }
     }
 
@@ -483,9 +487,8 @@ mod tests {
         assert_eq!(r.server.hash(), end.0, "the replay ends in the soak's state");
     }
 
-    /// A soak under time warp (`warp=`): the clock runs that many times as far, the invariants hold, and the
-    /// warp is in the recording, so its replay ends in the soak's state with no argument of its own; also when
-    /// the run is a subset of bots without bot 0 (a repro's `only=`).
+    /// A soak under time warp (`warp=`): the clock runs that many times as fast, invariants hold, and the warp is in
+    /// the recording, so its replay ends in the soak's state; also for a subset without bot 0 (`only=`).
     #[test]
     fn a_warped_soak_runs_the_clock_faster_and_its_replay_follows() {
         let path = |w| std::env::temp_dir().join(format!("technoape-warp-test-{w}-{}.rec", std::process::id()));

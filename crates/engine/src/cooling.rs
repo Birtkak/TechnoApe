@@ -86,9 +86,8 @@ pub fn particles(sealed: Option<(f64, f64)>, smog: f64, smoke: f64) -> f64 {
     }
 }
 
-/// The share of chips that come out good in air of `n` particles per m3 (Murphy's yield, its defects by the dust that lands).
-/// The whole units of `x` paid now, what is short of one carried in `rest` to the next (a heat or a boil too small to pay each second
-/// is not lost).
+/// Share of chips good in air of `n` particles per m3 (Murphy's yield). Whole units of `x` paid now, the short
+/// remainder carried in `rest` (a heat too small to pay each second is not lost).
 pub fn whole(rest: &mut f64, x: f64) -> i64 {
     *rest += x;
     let n = rest.round();
@@ -125,8 +124,8 @@ pub struct Gauge {
 impl Gauge {
     /// Whether a gauge off the wire is one a server makes.
     pub fn fits(&self) -> bool {
-        let air = self.air.map_or(true, |(iso, good)| iso.is_finite() && (0.0..=1.0).contains(&good));
-        self.heat.is_finite() && (0.0..=1.0).contains(&self.speed) && self.pa.map_or(true, |p| p.is_finite() && p >= 0.0) && air
+        let air = self.air.is_none_or(|(iso, good)| iso.is_finite() && (0.0..=1.0).contains(&good));
+        self.heat.is_finite() && (0.0..=1.0).contains(&self.speed) && self.pa.is_none_or(|p| p.is_finite() && p >= 0.0) && air
     }
 }
 

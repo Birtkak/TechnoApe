@@ -2,15 +2,13 @@
 //! when the feet land from a fall, and shivers in the cold. Only the first-person camera moves: aiming, digging and
 //! the shadow stay the eye's. The setting "Head bob and sway" scales it, 0 none.
 
-/// A player's walking stride on Terra at the walk (4.3 m/s): about a body height's 0.75 m a step, longer as it runs
-/// (stride ~ speed^0.6 for one leg and gravity, Alexander's dynamic similarity, as the figures' walk).
+/// Stride on Terra at 4.3 m/s: 0.75 m a step, longer running (stride ~ speed^0.6, Alexander's similarity).
 const STEP: f64 = 0.75;
 const WALK: f64 = 4.3;
 /// The head's rise and fall over a step at the walk, and its sway to a side over a stride, in metres.
 const BOB: f64 = 0.022;
 const SWAY: f64 = 0.012;
-/// The landing's spring: stiffness (1/s, critically damped) and the dip per m/s of the fall past `DIP_FROM`, at most
-/// `DIP_MAX`: a 1 m block stepped down (about 5.5 m/s under Terra's pull) dips 7 cm, a jump's landing about 10.
+/// Landing spring (1/s): dip/(m/s) past `DIP_FROM`, max `DIP_MAX`; 1 m step at 5.5 m/s dips 7 cm, jump 10.
 const SPRING: f64 = 11.0;
 const DIP_PER: f64 = 0.03;
 const DIP_MAX: f64 = 0.22;
@@ -75,8 +73,7 @@ impl Body {
         (std::f64::consts::PI * self.walked, self.amp)
     }
 
-    /// One frame: the speed over the ground and along up (m/s), whether the feet are down, the felt temperature (C,
-    /// none when not known), the frame's seconds and the setting's scale.
+    /// Frame: ground and up speed (m/s), feet down, felt C (none if unknown), seconds, setting's scale.
     pub(crate) fn step(&mut self, ground: f64, along_up: f64, on_ground: bool, felt: Option<f64>, dt: f64, scale: f64) -> Offset {
         let dt = dt.clamp(0.0, 0.1);
         let speed = if on_ground { ground } else { 0.0 };
@@ -115,8 +112,7 @@ impl Body {
             up += 0.004 * cold * ((16.0 * w).sin() * 0.7 + (23.0 * w).sin() * 0.3);
             side += 0.003 * cold * ((19.0 * w).sin() * 0.6 + (11.0 * w).sin() * 0.4);
         }
-        // standing still the head rises and falls with a slow breath, a few millimetres, gone as the walk comes in
-        // (ADR 0270)
+        // Standing, the head rises and falls with a slow breath, a few mm; gone as the walk comes in (ADR 0270).
         let still = (1.0 - self.amp).clamp(0.0, 1.0);
         if still > 0.0 && on_ground && !self.breathless {
             self.rest_t += dt;
@@ -128,10 +124,8 @@ impl Body {
         Offset { up: up * k, side: side * k }
     }
 
-    /// One frame of the breath: whether the ape sprints. Past `PANT_AFTER` seconds of sprint it pants (the developer,
-    /// 2026-11-27: no stamina, a pant after 10 s of sprint).
-    /// Whether the teeth chatter this frame (bugs/2026-11-30_19-21-09): while the shiver shakes (from -2 C felt), one
-    /// about every 3 s, a little sooner the colder; `felt` none where there is no air to breathe.
+    /// Breath: pants past `PANT_AFTER` s of sprint (10 s, 2026-11-27). Teeth chatter (bugs/2026-11-30_19-21-09): while
+    /// shivering from -2 C felt, about every 3 s, sooner colder; none without air (`felt`).
     pub(crate) fn chatter(&mut self, felt: Option<f64>, dt: f64) -> bool {
         let cold = felt.map_or(0.0, |c| ((-2.0 - c) / 15.0).clamp(0.0, 1.0));
         if cold <= 0.0 {
@@ -175,8 +169,7 @@ pub(crate) fn breath_every(ground: f64) -> f64 {
     3.6 / (1.0 + ground / WALK)
 }
 
-/// How strongly the screen's edge shows a core of `c` C (frost, glow), 0 to 1 each: none while the body only feels the
-/// air, from a little before the core hurts (`vitals::HYPO`, `vitals::STROKE`) to full a degree past it.
+/// Edge frost/glow of core `c` C, 0 to 1: from before `vitals::HYPO` and `vitals::STROKE`, full a degree past.
 pub(crate) fn core_edge(c: f32) -> (f32, f32) {
     let (lo, hi) = (engine::vitals::HYPO as f32, engine::vitals::STROKE as f32);
     (((lo + 0.5 - c) / 1.5).clamp(0.0, 1.0), ((c - hi + 0.5) / 1.5).clamp(0.0, 1.0))
@@ -329,20 +322,17 @@ mod tests {
 }
 
 impl crate::app::App {
-    /// Every frame of a played run: the body stepped (so a landing or a sprint seen in third person is not felt late),
-    /// a breath seen ahead of the mouth in cold air or when panting, the pant heard; the first-person camera with
-    /// the body's motion on it, or the camera as it was.
+    /// Each played frame: body stepped (third-person landings not felt late), breath seen ahead of the mouth in cold or
+    /// panting, pant heard; camera with the body's motion, or as it was.
     pub(crate) fn felt_camera(&mut self, eye: &crate::bench::Pose, cam: crate::bench::Pose, dt: f64) -> crate::bench::Pose {
         let up = eye.up;
-        // the way the eye really went since the last frame, not the body's velocity: one held against a wall keeps
-        // its speed but goes nowhere (a teleport's jump is cut to a run's)
+        // Eye's real move since last frame, not body velocity: wall-held goes nowhere; a teleport's jump is cut.
         let v = if dt > 0.0 && self.last_pos != glam::DVec3::ZERO { (eye.pos - self.last_pos) / dt } else { glam::DVec3::ZERO };
         let along = v.dot(up).clamp(-60.0, 60.0);
         let ground = (v - up * v.dot(up)).length().min(12.0);
         let on = self.me.on_ground && !self.flying;
         let b = self.world.block_at(eye.pos);
-        // breath, shiver and pant need air to breathe, a living ape and the head out of water: the felt temperature
-        // on an airless body is the ground's glow, and under water it is the water's
+        // Breath, shiver, pant need air: alive, head up; felt temp is ground glow airless, water under water.
         let breathes = self.world.bodies[b.body as usize].air && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
         let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
         let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;

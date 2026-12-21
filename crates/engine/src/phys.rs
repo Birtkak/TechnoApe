@@ -19,8 +19,7 @@ pub const SPRINT: f64 = 1.5;
 /// [draft] How many times quicker the walk is on asphalt, a road's firm, even top (taste default).
 pub const ROAD: f64 = 1.3;
 static ASPHALT: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| crate::blocks::BLOCKS.id("asphalt"));
-/// The push of a jump, m/s, the same on every body: 1.25 m high at G stepped at DT (ADR 0037); higher
-/// where gravity is weaker.
+/// A jump's push, m/s, same on every body: 1.25 m high at G stepped at DT (ADR 0037); higher where gravity is weaker.
 pub const JUMP: f64 = 6.84;
 /// Crouch (ADR 0307): the down key walking on land; the walk's share and how much lower the eye.
 pub const CROUCH: f64 = 0.3;
@@ -31,9 +30,8 @@ pub const G: f64 = crate::interior::G;
 /// Swimming (ADR 0020): rising speed with jump held, m/s; a body floats with this share of it under water.
 pub const SWIM: f64 = 2.0;
 const FLOAT: f64 = 0.8;
-/// Swimming (ADR 0118, ADR 0459): with the eyes under the body rises this fast of itself, m/s; without a sprint it swims
-/// along the look at SWIM_SLOW; a sprint strokes along it at SWIM_FAST, once more than
-/// STROKE_SUB of the body is in. Under water the velocity eases to what is wanted at WATER_EASE a second.
+/// Swimming (ADR 0118, ADR 0459): eyes under, the body rises this fast, m/s; walking strokes along the look at
+/// SWIM_SLOW, a sprint at SWIM_FAST once over STROKE_SUB of the body is in; eases at WATER_EASE.
 pub const RISE: f64 = 0.6;
 pub const SWIM_SLOW: f64 = WALK * 0.5;
 pub const SWIM_FAST: f64 = 4.0;
@@ -66,12 +64,9 @@ pub const NEAR: f64 = 1500.0;
 pub const FREE_G: f64 = G / 9.81;
 pub const FREE_TILT: f64 = 0.1;
 
-/// What a player wants this tick: `mv` is forward and right in -1..1, `pitch` the head's look over the body's
-/// horizon. The body's orientation is the player's own (`Player::fwd`, `Player::up`): `turn` turns it about its
-/// up, radians to the left; `tilt` about its right, radians up, and `roll` about its look, radians to the right
-/// (a client sends those two only where `free` says the body turns itself).
-/// A non-zero `fwd` instead sets it outright, in the coordinates of the frame the player is in: for scripts
-/// (bots, the soak). A client uses `turn` only, as a direction would mean another one once a step changes frames.
+/// Wanted this tick: `mv` forward and right (-1..1), `pitch` the head's look. the body's orientation is the player's
+/// own (`Player::fwd`, `Player::up`): `turn` turns about the up (radians, left); `tilt` and `roll` (sent where `free`
+/// says). Non-zero `fwd` sets the frame (scripts); clients use `turn` only.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 pub struct Input {
     pub mv: [f32; 2],
@@ -97,9 +92,8 @@ pub struct Input {
     pub fly: f32,
     #[serde(default)]
     pub down: bool,
-    /// The world time the client stepped this at, 0 for none. Out of a body's frame where the player goes
-    /// depends on where the bodies are, so the server steps it at the same time (`step_at`), or a client
-    /// whose clock is a little off is corrected all the way.
+    /// The world time the client stepped at (0: none). Where a player goes out of a body's frame depends on the bodies,
+    /// so the server steps at the same time (`step_at`).
     #[serde(default)]
     pub t: f64,
     /// Sprint held (ADR 0118): walking, the forward share of the move is `SPRINT` times as fast. Not in this
@@ -162,10 +156,8 @@ pub fn up(world: &World, p: DVec3) -> DVec3 {
     pull(world, p).0
 }
 
-/// Whether gravity holds the body upright at once: standing, or near a body when flying or when its pull `s` is
-/// under FREE_G. A fall near a weak moon is not space: free there, a block's drop down a shaft folded the look
-/// into the body and the landing swung it level (bug 2026-11-21_18-02-54). A fall under a stronger pull is
-/// righted at RIGHT as before (it is never free once upright), so earlier recordings replay.
+/// Gravity holds the body upright at once: standing, or near a body flying, or with pull `s` under FREE_G (a weak
+/// moon's fall is free; bug 2026-11-21_18-02-54). Under a stronger pull it rights at RIGHT, as before.
 fn held(world: &World, p: &Player, flying: bool, s: f64) -> bool {
     p.on_ground || (flying || s < FREE_G) && world.altitude(p.pos) < NEAR
 }
@@ -202,10 +194,9 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
-    // Deep in a body the columns and the layers are thinner than the box: past 256 cells it is
-    // met point by point in metres, so it keeps its size and no place stalls a tick (a box 1.1 m from Terra's centre
-    // asked 56,402,685 cells, 50 s of one `blocked`; bugs/2026-12-03_17-28-50). shortcut: a wall thinner than 0.2 m
-    // between two points is missed.
+    // Deep in a body, columns are thinner than the box: past 256 cells it is met point by point in metres, so no place
+    // stalls (bugs/2026-12-03_17-28-50: 1.1 m from Terra's centre, 56,402,685 cells in one `blocked`). shortcut: walls
+    // under 0.2 m between points are missed.
     let mut over: Vec<Block> = Vec::new();
     let (is, js) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len()) > 256 {
         let u = (pos - b.centre).normalize_or(DVec3::Y);
@@ -227,9 +218,8 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     } else {
         (is, js)
     };
-    // On the warped grid the columns over a seam are not this face's lattice carried on (near a corner one is
-    // narrower than half of those, so a sample a cell met the second column, not the first): the part of the box
-    // past the edge is met point by point, every 0.2 m, which no column is narrower than.
+    // On the warped grid, columns over a seam are not this face's lattice carried on: the box past the edge is met
+    // point by point every 0.2 m, finer than any column.
     let warped = b.warp != 0.0;
     if warped && (is.start < 0 || js.start < 0 || is.end > b.n || js.end > b.n) {
         let (d0, r0) = (b.dir(face, g.x, g.y), b.layer_r(g.z));
@@ -278,9 +268,8 @@ fn half_widths(b: &crate::world::Body, face: usize, g: DVec3) -> (f64, f64) {
     (WIDTH * 0.5 / wide(0.5, 0.0), WIDTH * 0.5 / wide(0.0, 0.5))
 }
 
-/// Whether the player's box with its feet at `pos` overlaps the boxes of piece `m` in cell `b` (ADR 0420), in the
-/// grid's coordinates as `cells` meets cells. A piece with no entry, or met past the face's edge (shortcut: a piece
-/// across a seam is its whole cell there), is the whole cell.
+/// Whether the box at `pos` overlaps piece `m`'s boxes in cell `b` (ADR 0420), as `cells` meets cells. No entry, or met
+/// past a face's edge (shortcut: a seam piece is its whole cell): the whole cell.
 fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
     let Some(boxes) = world.cuts.boxes(m) else { return BLOCKS.solid(m) };
     let (bi, face, g) = world.grid_at(pos);
@@ -300,13 +289,16 @@ fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
 pub fn blocked(world: &World, pos: DVec3) -> bool {
     // (the bodies last: most calls are settled by the ground, and a world without bodies pays one empty list)
     // (and the pole lines, their posts and crossarms, [draft]: a world with none pays one empty check)
-    in_ground(world, pos) || world.lines.hits(world, pos, WIDTH * 0.5, HEIGHT) || in_a_body(world, pos)
+    blocked_seen(world, pos, None)
 }
 
-/// Where a player at `pos` standing on body `b` is taken by the body's move (bugs/2026-11-26_14-51-04: it slid off,
-/// or the client was corrected each tick): `feet` and `look` were in the body's cells before the move, `b` is after
-/// it. None when the player is not on or in it, or the ground is in the way. The server and the client's
-/// prediction both carry by it, so they agree.
+/// `blocked`, with the cells whose ground is known in `seen` (`in_ground_seen`).
+fn blocked_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)>>) -> bool {
+    in_ground_seen(world, pos, seen) || world.lines.hits(world, pos, WIDTH * 0.5, HEIGHT) || in_a_body(world, pos)
+}
+
+/// Where a player at `pos` on body `b` is taken by the body's move (bugs/2026-11-26_14-51-04): `feet` and `look` in the
+/// body's cells before, `b` after. None when not on or in it, or ground is in the way. Server and prediction agree.
 pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, look: DVec3, fwd: DVec3) -> Option<(DVec3, DVec3)> {
     let u = up(world, pos);
     if !box_in(b, pos - u * 0.05, u) {
@@ -319,6 +311,12 @@ pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, 
 
 /// `blocked` by the ground (and a gas body's cloud tops) alone, not by rigid bodies.
 pub fn in_ground(world: &World, pos: DVec3) -> bool {
+    in_ground_seen(world, pos, None)
+}
+
+/// `in_ground`, each cell's answer kept in `seen` for the next ask in the same world: a slide asks nearly the same cells
+/// nine times.
+fn in_ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool)>>) -> bool {
     // a gas body's cloud tops hold the box as a floor (step 6a): shortcut: the dive under them is its own run.
     // Its cells are all air, so only its sphere blocks; a world without gas pays nothing here.
     if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
@@ -327,8 +325,18 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
     // `cells` walks the layers of one column after another: one terrain lookup per column, not per cell
     let mut col: Option<((u16, u8, i32, i32), f64)> = None;
     cells(world, pos).any(|b| {
+        if let Some(&(_, solid)) = seen.as_ref().and_then(|s| s.iter().find(|s| s.0 == b)) {
+            return solid;
+        }
+        let mut keep = |solid| {
+            if let Some(s) = &mut seen {
+                s.push((b, solid));
+            }
+            solid
+        };
         if let Some(m) = world.edit(b) {
-            return if crate::cut::is(m) { cut_hits(world, pos, b, m) } else { BLOCKS.solid(m) };
+            // (a cut piece's answer is the place's, not the cell's: never kept)
+            return if crate::cut::is(m) { cut_hits(world, pos, b, m) } else { keep(BLOCKS.solid(m)) };
         }
         let key = (b.body, b.face, b.pos.x, b.pos.y);
         let h = match col {
@@ -336,14 +344,12 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
             _ => world.column_height(b),
         };
         col = Some((key, h));
-        world.generated_solid_under(b, h)
+        keep(world.generated_solid_under(b, h))
     })
 }
 
-/// True when the player's box with its feet at `pos` overlaps a solid block of a rigid body (ADR 0226;
-/// bugs/2026-11-26_14-51-04: it fell through one). shortcut: the box is met at points 0.3 m apart across and 0.45 m
-/// up, so a turned body's edge can poke between them by a few centimetres; an exact box against turned cubes when
-/// ships want it.
+/// True when the box at `pos` overlaps a solid block of a rigid body (ADR 0226; bugs/2026-11-26_14-51-04). shortcut:
+/// points 0.3 m apart across, 0.45 m up: a turned edge may poke between by a few cm.
 pub fn in_a_body(world: &World, pos: DVec3) -> bool {
     // (a loose stack, ADR 0341, is walked through and over: it is taken by walking to it, and never bars the way)
     let mut near = world.rigid.list.iter().filter(|b| b.loose.is_none() && b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi(2))).peekable();
@@ -354,8 +360,7 @@ pub fn in_a_body(world: &World, pos: DVec3) -> bool {
     near.any(|b| box_in(b, pos, up))
 }
 
-/// Whether the player's box with its feet at `pos`, standing along `up`, overlaps a solid block of body `b`
-/// (`in_a_body`).
+/// Whether the box at `pos`, standing along `up`, overlaps a solid block of body `b` (`in_a_body`).
 pub fn box_in(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3) -> bool {
     let a = up.any_orthonormal_vector();
     let (a, c, e) = (a * (WIDTH * 0.5 - 1e-3), up.cross(a) * (WIDTH * 0.5 - 1e-3), 1e-3);
@@ -365,9 +370,8 @@ pub fn box_in(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3) -> bool {
     })
 }
 
-/// A player a rigid body moved into (or one put there) is lifted out of it along up, a quarter metre at a time, at
-/// most 4 m and only into a place free of the ground too: else it would be blocked every way and stuck in the body
-/// (deeper than that, or under rock, it stays).
+/// A player a rigid body moved into is lifted out along up, a quarter metre at a time, at most 4 m, to a place free of
+/// ground too; deeper, or under rock, it stays.
 fn out_of_bodies(world: &World, p: &mut Player) {
     if !in_a_body(world, p.pos) {
         return;
@@ -404,7 +408,8 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     if d.length_squared() == 0.0 {
         return false;
     }
-    if !blocked(world, *pos + d) {
+    let mut seen = Vec::new();
+    if !blocked_seen(world, *pos + d, Some(&mut seen)) {
         *pos += d;
         return false;
     }
@@ -419,7 +424,7 @@ fn slide(world: &World, pos: &mut DVec3, d: DVec3) -> bool {
     let (mut lo, mut hi) = (0.0, 1.0);
     for _ in 0..8 {
         let mid = 0.5 * (lo + hi);
-        if blocked(world, *pos + d * mid) {
+        if blocked_seen(world, *pos + d * mid, Some(&mut seen)) {
             hi = mid;
         } else {
             lo = mid;
@@ -529,9 +534,8 @@ pub fn onto_ground(world: &World, p: &mut Player) {
     p.vel -= n * p.vel.dot(n).min(0.0);
 }
 
-/// Where a player leaving spectator mode at `pos` stands (ADR 0202): on the open ground of its
-/// column, the first solid cell from the sky down, so not in a cave under it nor in the air over it; on the
-/// surface of water there (it swims). None where that ground is lava, on a gas body, or out of every body's frame.
+/// Where a player leaving spectator mode at `pos` stands (ADR 0202): open ground of its column, the first solid cell
+/// from the sky down, or water's surface. None over lava, a gas body, or out of every frame.
 pub fn open_ground(world: &World, pos: DVec3) -> Option<DVec3> {
     // (in space: past a body radius over the ground, it is not over a column but out at the sky)
     let b = world.bodies.get(world.frame_at(pos)).filter(|b| !b.gas && (pos - b.centre).length() < 2.0 * b.radius)?;
@@ -602,9 +606,8 @@ pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
 pub const HOOK_REACH: f64 = 24.0;
 pub const HOOK_PULL: f64 = 14.0;
 
-/// The velocity a grapple gun's hook gives in the step `inp` takes `p` through (ADR 0402), slowing as it gets there; None: no hook,
-/// or it holds nothing (its block gone, or far off after a teleport). Onto the block where there is room to stand, else up to
-/// it, and there it hangs.
+/// Grapple hook velocity in the step `inp` takes `p` through (ADR 0402), slowing on arrival; None: no hook, or its
+/// block gone or far off after a teleport. Onto the block where there is room, else up to it, and it hangs.
 pub fn hooked(world: &World, p: &Player, inp: &Input) -> Option<DVec3> {
     let b = inp.hook.filter(|b| inp.fly <= 0.0 && b.face < 6 && (b.body as usize) < world.bodies.len() && b.body as usize == world.frame_at(p.pos))?;
     // (a block off its face has no column to look up)
@@ -650,9 +653,8 @@ pub fn step_at(world: &mut World, p: &mut Player, inp: &Input, dt: f64) -> bool 
     sprinted
 }
 
-/// A spectator's step (ADR 0202): flight along the look at the input's `fly` speed (`GHOST_FLY` when 0), up and down
-/// with jump and `down`, through blocks and fluids, with no gravity, no box and no ground. The body stays upright on
-/// the pull's up and turns with the input; it changes frame as any step does.
+/// A spectator's step (ADR 0202): flight along the look at `fly` (`GHOST_FLY` at 0), up and down with jump and `down`;
+/// through blocks and fluids, no gravity, box or ground. Turns with the input.
 pub fn ghost(world: &World, p: &mut Player, inp: &Input, dt: f64) {
     let up = pull(world, p.pos).0;
     let look = DVec3::new(inp.fwd[0] as f64, inp.fwd[1] as f64, inp.fwd[2] as f64);
@@ -755,10 +757,8 @@ pub fn lift_car(world: &World, b: Block) -> Option<Block> {
     [1, -1].into_iter().find_map(|d| (1..=64).map(|k| Block { pos: b.pos + glam::IVec3::Z * k * d, ..b }).find(|&c| world.block(c) != crate::blocks::AIR).filter(|&c| is_lift(world.block(c))))
 }
 
-/// A seated player's step (ADR 0216), `(seat, stand)` its feet on the seat and where it stood
-/// before: held on the seat with no speed, only the look turning; the jump or the down key stands it up where it
-/// stood. True: it stood up. (A player in a chair's cell is inside a solid block: the physics' step never runs.)
-/// A stand point walled up since stands it on the chair's top; both walled up, it stays seated.
+/// A seated step (ADR 0216), `(seat, stand)`: held with no speed, only the look turns; jump or down stands it up. True
+/// when it stood. A walled stand point puts it on the chair's top; both walled, it stays.
 pub fn sit(world: &World, p: &mut Player, (seat, stand): (DVec3, DVec3), inp: &Input) -> bool {
     (p.vel, p.push) = (DVec3::ZERO, DVec3::ZERO);
     if inp.jump || inp.down {
@@ -804,13 +804,11 @@ pub fn crouches(inp: &Input, sub: f64) -> bool {
     inp.down && inp.fly <= 0.0 && sub < 0.3
 }
 
-/// One step of `dt` seconds for one player. True when it sprinted (ADR 0118): the sprint was applied and the
-/// body went further forward than the walk would have taken it, so a sprint into a wall or in the water is
-/// none. What a sprint's hunger and its wider view go by.
+/// One step of `dt` seconds for one player. True when it sprinted (ADR 0118): the body went further forward than
+/// walking would; a sprint into a wall or water is none.
 pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
-    // a body whose ground is not in yet (step 6b) holds one near it where it is until it is: nothing to stand on or
-    // bump into there yet, and neither falling nor flying through it. A pause, not a brake: its speed is kept for
-    // when the ground comes, and it may look round meanwhile
+    // A body whose ground is not in yet (step 6b) is held near where it is: no standing, bumping, falling or flying
+    // through. A pause, not a brake: speed kept for when the ground comes.
     if held_by_a_body(world, p.pos, p.vel.length() * dt) {
         let look = DVec3::new(inp.fwd[0] as f64, inp.fwd[1] as f64, inp.fwd[2] as f64);
         if look.is_finite() && look != DVec3::ZERO {
@@ -874,9 +872,8 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // how deep the feet are under the fluid's surface, and how much of the body is under it, 0 to 1
     let fluid = world.fluid_surface(p.pos + up * 0.05);
     let deep = fluid.map_or(0.0, |(r, _)| r - (p.pos - world.bodies[world.nearest(p.pos)].centre).length());
-    // the fluid's row (lava basics): a body floats with `float` of it under (Archimedes: its density over the fluid's,
-    // FLOAT in water) and moves through it slowed by its viscosity; only water is swum in. Water's ratio is 1.0, so
-    // its numbers are the very ones they were
+    // A fluid's row (lava basics): a body floats with `float` of it under (Archimedes; FLOAT in water) and moves slowed
+    // by its viscosity; only water is swum. Water's ratio is 1.0, so its numbers are unchanged.
     let rows = crate::fluids::FLUIDS.now();
     let kind = fluid.map_or(crate::fluids::WATER, |f| f.1);
     let float = FLOAT * (rows.rows[0].density as f64 / rows.get(kind).density as f64);
@@ -917,10 +914,8 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         // [draft] a road: on asphalt the walk is quicker (shortcut: one block by name; a row's field once a second road comes)
         let road = if p.on_ground && world.block(world.block_at(p.pos - up * 0.05)) == *ASPHALT { ROAD } else { 1.0 };
         let wish = dir * WALK * road * (1.0 - 0.5 * sub) / (1.0 + (visc - 1.0) * sub / 16.0) * (1.0 - crate::snow::DRAG * sunk);
-        // climbing OUT: jump held (or a stroke) in real water near the surface, the look not down, against a
-        // bank whose top is at or over the surface and within reach; elsewhere a stroke slides along a wall
-        // (real water: a third of the body in, or still in with water, not a floor, under the feet; a puddle's
-        // jump is the old jump)
+        // Climbing OUT (ADR 0118): jump held or a stroke in water near the surface, look not down, against a bank at or
+        // over the surface within reach. Else a stroke slides along a wall; a puddle's jump is the old jump.
         let climb = (sub > 0.3 || sub > 0.0 && !solid_at(world, p.pos - up * 0.6))
             && deep <= HEIGHT + UNDER
             && (inp.jump || stroke)
@@ -965,9 +960,8 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 if swims && inp.down && sub > 0.3 && !inp.jump {
                     v_up = v_up.min(-SWIM);
                 }
-                // a ledge in the way climbs out (W5): a river's bed steps a block under shallow water, where
-                // swimming up never lifts the feet over the step
-                // (and a bank over the surface, climbed to its edge, is jumped onto: ADR 0118)
+                // A ledge in the way climbs out (W5): a river bed's block step under shallow water, which swimming
+                // never lifts the feet over. (A bank climbed to its edge is jumped onto: ADR 0118)
                 if (inp.jump || stroke) && v_up < JUMP && ledge(world, p, wish) {
                     v_up = if climb { CLIMB } else { JUMP };
                 }
@@ -1005,10 +999,9 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
         for h in parts {
             let was = *pos;
             if slide(world, pos, h) {
-                // the floor itself can be in the way by a hair (up is the pull's, which another body tilts
-                // off the grid's): the same move from SKIM higher, then back down; and a step of half a block (a
-                // BlockCutter's slab or stairs, ADR 0420) from STEP higher. A ledge of a whole block still stops it.
-                // (the step only onto a piece in the way, so the ground walks as it always has)
+                // The floor can be in the way by a hair (up is the pull's, tilted off the grid's): the same move from
+                // SKIM higher, then down; a half-block step (a BlockCutter's slab or stairs, ADR 0420) from STEP
+                // higher. A whole-block ledge still stops it.
                 let piece = || cells(world, was + h).any(|b| world.edit(b).is_some_and(crate::cut::is));
                 let lifted = [SKIM, STEP].into_iter().filter(|&lift| lift == SKIM || piece()).find_map(|lift| {
                     let mut q = was + up * lift;
@@ -1034,9 +1027,8 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     for _ in 0..n as usize {
         let was = p.pos;
         if level_move(&mut p.pos, [dr, df]) {
-            // stopped: the move again along the grid's own two lines, so a walk or flight into a wall at a slant
-            // slides along it instead of stopping dead (bug 2026-11-25_20-05-44); whichever went further is kept.
-            // (the lines cross at a slant away from a face's middle: the level move is solved in their basis)
+            // Stopped: the move again along the grid's two lines, so a walk into a slanted wall slides along it (bug
+            // 2026-11-25_20-05-44); the further one is kept.
             let (gi, gj) = grid_lines(world, was, up, right);
             let (level, k) = (dr + df, gi.dot(gj));
             let det = 1.0 - k * k;
@@ -1064,8 +1056,7 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
             p.vel -= up * p.vel.dot(up);
         }
     }
-    // (under water it swims, also along the bed: it does not stand)
-    // (a wall the box touches is no ground: the fall goes on past it, as above)
+    // (Under water it swims, also along the bed.) (A wall the box touches is no ground: the fall goes on past it.)
     let touch = down * (2.0 * CONTACT);
     p.on_ground = !submerged && (on_ground || (p.vel.dot(down) >= 0.0 && blocked(world, p.pos + touch) && off_wall(world, p.pos, touch, up).is_none()));
     // a sprint went further forward than the walk's share would in the step, with a twentieth to spare; a
@@ -1206,8 +1197,7 @@ mod tests {
         assert!(!blocked(&w, floor(&w, at(0, 3, 1))), "dug, its post goes with it");
     }
 
-    /// [draft] A box already inside a pole's post or a line (the review of 2026-12-18: a pole placed under it, a line strung
-    /// through it) walks out of it, and not further in.
+    /// [draft] A box already inside a pole's post or line (review, 2026-12-18) walks out of it, not further in.
     #[test]
     fn a_box_inside_a_post_or_a_line_walks_out() {
         let (mut w, at, up) = floor_world();
@@ -1342,11 +1332,9 @@ mod tests {
         assert!(blocked(&w, floor(&w, at(5, 0)) + up * 0.8));
     }
 
-    /// A fall down a dug shaft reaches its bottom (the developer's report, 2026-12-17: "when falling it's still quite
-    /// easy to get stuck in the side of the blocks", a shaft 345 m down on Callisto). A column's walls run to the
-    /// body's centre, so they lean in as the box falls past them: 1 x 1 and 2 x 2, one that widens on the way, deep
-    /// where the cells are smaller, across a cube face's seam; falling straight, pressed into a wall and into a corner;
-    /// on both grids.
+    /// A fall down a dug shaft reaches its bottom (developer, 2026-12-17: stuck in a side, 345 m down on Callisto).
+    /// Walls lean in as the box falls past them: 1 x 1 and 2 x 2, widening shafts, smaller deep cells, across a cube
+    /// face's seam, into walls and corners; both grids.
     #[test]
     fn a_fall_down_a_shaft_never_stops_on_its_walls() {
         let stone = BLOCKS.id("granite");
@@ -1407,9 +1395,8 @@ mod tests {
         }
     }
 
-    /// What a fall going on past a wall (`off_wall`) must leave as it was: ground stays ground, steady over 60 ticks with
-    /// no flicker, on a floor, pressed against a wall on it, at an edge with the box's middle over air (down to an
-    /// overlap of half a millimetre), landed on that edge from a fall, crouched at an edge, on a slab, on a rigid body.
+    /// A fall past a wall (`off_wall`) keeps it as it was: ground stays ground over 60 ticks, on a floor, against a
+    /// wall, at an edge (to half a millimetre overlap), on a slab, on a rigid body.
     #[test]
     fn ground_stays_ground_where_a_fall_goes_past_walls() {
         use crate::cut::{Cut, Shape};
@@ -1573,9 +1560,8 @@ mod tests {
         }
     }
 
-    /// `grid_cost`'s look-ups and a walking step on the baked 4 km planet the game plays (`run=sim`'s 50 players
-    /// took 40-60 us a step on the server, 2026-11-28; by hand, the bake cached in saves/bakes:
-    /// cargo test -p engine --profile play --lib baked_step_cost -- --ignored --nocapture).
+    /// `grid_cost`'s look-ups and a walking step on the baked 4 km planet (`run=sim`'s 50 players took 40-60 us a step,
+    /// 2026-11-28; cargo test -p engine --profile play --lib baked_step_cost -- --ignored --nocapture).
     #[test]
     #[ignore]
     fn baked_step_cost() {
@@ -1631,10 +1617,8 @@ mod tests {
         println!("baked_step_cost: {ns:?}, a step {cold:.0} ns; with tiles ({build:.2} ms a tile): blocked {blk:.0} ns, a step {:.0} ns", t.elapsed().as_secs_f64() * 1e9 / steps as f64);
     }
 
-    /// On the conformal grid a column near a cube corner is narrower than half a column of the old grid, and the
-    /// box's cells past a face edge were one sample a cell of the face's own lattice carried on past the edge:
-    /// half an old column out, which is the second column over there, so a wall in the first was walked into
-    /// (the review of generation 13).
+    /// On the conformal grid a column near a cube corner is narrower than half an old one; a box past a face edge met
+    /// the second column over, so a wall in the first was walked into (review of generation 13).
     #[test]
     fn a_wall_one_column_past_a_seam_near_a_corner_blocks() {
         let mut w = World::with_grid(768, 64, 5, None, None, 1.0, 0);
@@ -1661,6 +1645,48 @@ mod tests {
 
     fn world() -> World {
         World::with_grid(256, 32, 1337, None, None, 0.0, 0)
+    }
+
+    /// A slide with its cells kept ends where one asking `blocked` anew each time does, to the bit: on open ground, by dug
+    /// pits and built walls, cut pieces among them.
+    #[test]
+    fn a_slide_with_kept_cells_ends_where_the_plain_one_does() {
+        let mut w = World::baked(256, 64, 3);
+        let b = w.bodies[0].clone();
+        let at = b.spawn_point();
+        let g = w.block_at(at);
+        let mut rng = 1u32;
+        let mut r = || {
+            rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+            (rng >> 8) as f64 / (1 << 24) as f64
+        };
+        let stone = crate::blocks::BLOCKS.id("stone");
+        let slab = w.cuts.id(crate::cut::Cut { block: stone, turn: 0, shape: crate::cut::Shape::preset("slab").unwrap() }).unwrap().0;
+        for _ in 0..120 {
+            let by = |r: &mut dyn FnMut() -> f64, n: f64| (r() * n - n * 0.5).floor() as i32;
+            let c = Block { pos: g.pos + glam::IVec3::new(by(&mut r, 12.0), by(&mut r, 12.0), by(&mut r, 6.0)), ..g };
+            w.set_block(c, [0, stone, slab][(r() * 3.0) as usize]);
+        }
+        let (mut stopped, mut free) = (0, 0);
+        for _ in 0..20_000 {
+            let mut v = || DVec3::new(r() - 0.5, r() - 0.5, r() - 0.5);
+            let (from, d) = (at + v() * 10.0, v() * 0.6);
+            let (mut kept, mut plain) = (from, from);
+            let hit = slide(&w, &mut kept, d);
+            if blocked(&w, from + d) {
+                let (mut lo, mut hi) = (0.0, 1.0);
+                for _ in 0..8 {
+                    let mid = 0.5 * (lo + hi);
+                    if blocked(&w, from + d * mid) { hi = mid } else { lo = mid }
+                }
+                plain += d * lo;
+            } else {
+                plain += d;
+            }
+            assert_eq!((kept, hit), (plain, blocked(&w, from + d)), "from {from} by {d}");
+            if hit { stopped += 1 } else { free += 1 }
+        }
+        assert!(stopped > 1000 && free > 1000, "{stopped} stopped, {free} free");
     }
 
     /// What rigid bodies add to `blocked` (perf-debt.md): none, 160 far off (a meteorite's ejecta), one 3-cube at the
@@ -1922,11 +1948,9 @@ mod tests {
         assert!(!free(&w, &p, false));
     }
 
-    /// Bug report 2026-11-21_18-02-54 ("mining down in a moon with not good gravity every time u fall a block down
-    /// ur entire screen flips"): on the giant's icy moon, whose pull is under FREE_G, a player looking down a shaft
-    /// drops a block at a time. The client (frame.rs) folds the head's pitch into the body whenever `free` says so,
-    /// and the landing rights the body: the look, the body turned by the head's pitch as frame.rs draws it, must
-    /// not swing on any step.
+    /// Bug 2026-11-21_18-02-54 (mining down on a moon with weak gravity flips the screen each block fallen): on the
+    /// giant's icy moon, under FREE_G, looking down a shaft folds the head's pitch into the body (frame.rs) whenever
+    /// `free` says so, and the landing rights the body; the look must not swing on any step.
     #[test]
     fn looking_down_a_shaft_on_a_weak_moon_the_look_holds_through_each_drop() {
         let mut w = World::with_grid(1536, crate::bodies::moon_columns(1536), 1, None, None, 0.0, 7);
@@ -2053,9 +2077,8 @@ mod tests {
         (w, d, r)
     }
 
-    /// A body floats in a fluid by Archimedes (lava basics, draft decision): it sinks until the share of it under
-    /// is its density over the fluid's, FLOAT in water, FLOAT times 1000 / 2600 in lava, so lava carries it mostly
-    /// out; and it does not sink to the floor of a pit of lava.
+    /// A body floats by Archimedes (lava basics, draft): it sinks until the share under is its density over the fluid's
+    /// (FLOAT in water, FLOAT times 1000 / 2600 in lava); it does not sink to a lava pit's floor.
     #[test]
     fn a_body_floats_higher_in_lava_than_in_water_by_the_densities() {
         let rows = crate::fluids::FLUIDS.now();
@@ -2310,9 +2333,8 @@ mod tests {
         }
     }
 
-    /// A ladder (ADR 0307): walked into, forward climbs it to the top of the wall it stands
-    /// against and onto it; on it with no key the box holds still, neither falling nor rising; the down key takes it
-    /// down to the ground; a jump climbs too.
+    /// A ladder (ADR 0307): forward climbs it to the top of its wall; on it, no key holds still; down takes it to the
+    /// ground; jump climbs too.
     #[test]
     fn a_ladder_is_climbed_held_on_and_climbed_down() {
         let mut w = world();
@@ -2417,9 +2439,8 @@ mod tests {
         }
     }
 
-    /// Bug report 2026-11-11_12-59-49 ("i get stuck on nothing it seems", in a room dug 6 m down): a room
-    /// two blocks high under the ground is walked every way, at the spawn and far from it, where the
-    /// grid's up and the pull's lie further apart.
+    /// Bug 2026-11-11_12-59-49 ("stuck on nothing", a room dug 6 m down): a room two blocks high is walked every way,
+    /// where the grid's up and the pull's lie further apart.
     #[test]
     fn a_dug_room_is_walked_every_way() {
         let mut w = World::with_grid(6144, 256, 1337, None, None, 0.0, 0);
@@ -2528,8 +2549,7 @@ mod tests {
         assert_eq!(fly(false), fly(true));
     }
 
-    /// A deep spot of the sea on a small planet: the world, the way up there, the sea's surface radius and a
-    /// level way ahead.
+    /// A deep spot of a small planet's sea: the world, the way up, the sea's surface radius and a level way ahead.
     fn sea() -> (World, DVec3, f64, DVec3) {
         let w = World::with_grid(1536, 32, 1, None, None, 0.0, 0);
         let b = &w.bodies[0];
@@ -2581,12 +2601,11 @@ mod tests {
         assert!(feet > HEIGHT + UNDER + 1.0, "down held at the surface: feet only {feet} m under");
     }
 
-    /// Bug 2026-12-12_09-20-55, "i walk underground not swim": in a river 2.6 m deep a player who came down to its bed
-    /// and holds forward swims: off the bed, up to where it floats, at the slow swim's speed, not along the bed on
-    /// its feet. Looking down and forward it goes down; at rest under water it rises.
+    /// Bug 2026-12-12_09-20-55 ("walk underground not swim"): in a 2.6 m river, a player on the bed holding forward
+    /// swims up to where it floats, at the slow swim's speed.
     #[test]
     fn forward_under_water_swims_off_the_bed() {
-        let (mut w, d, r, ahead) = sea();
+        let (mut w, d, r, _ahead) = sea();
         let (start, _, ahead) = shore(&mut w, d, r, 2.6, None);
         let f = ahead.as_vec3().to_array();
         let mut p = Player::at(start, ahead);
@@ -2631,9 +2650,8 @@ mod tests {
         assert!((across - SWIM_SLOW).abs() < 0.05, "{across}");
     }
 
-    /// Builds a stone floor `depth` m under the surface (a block thick, cells -6..=12 by -6..=6 around the spot; the sea over it is as generated)
-    /// and, from 4 blocks ahead on, a bank up to the first layer at least `bank` m over the surface; the feet's
-    /// start on the floor, the bank's top over the surface and the way to it.
+    /// Builds a stone floor `depth` m under the surface (a block thick, cells -6..=12 by -6..=6) and, from 4 blocks
+    /// ahead, a bank up to the first layer at least `bank` m over the surface.
     fn shore(w: &mut World, d: DVec3, r: f64, depth: f64, bank: Option<f64>) -> (DVec3, f64, DVec3) {
         let b0 = w.block_at(d * (r - depth - 0.5));
         let layer_r = |w: &World, l: i32| w.bodies[0].layer_r(l as f64);
@@ -2756,8 +2774,7 @@ mod tests {
         assert!(v < SWIM_FAST + 0.02, "a diagonal stroke at {v} m/s");
     }
 
-    /// The review of ADR 0118's swimming: a stroke down along a cliff face under water slides down it; the
-    /// climb out of the water is no push up there.
+    /// Review of ADR 0118: a stroke down a cliff under water slides down it; the climb out is no push up there.
     #[test]
     fn a_dive_along_a_cliff_keeps_going_down() {
         let (mut w, d, r, _) = sea();
@@ -2775,8 +2792,7 @@ mod tests {
         }
     }
 
-    /// The review of ADR 0118's swimming: a stroke at a block-high step of the sea floor, deep under, does not
-    /// throw the body up.
+    /// Review of ADR 0118: a stroke at a block-high step of the deep sea floor does not throw the body up.
     #[test]
     fn a_stroke_at_a_seabed_step_does_not_launch() {
         let (mut w, d, r, _) = sea();
@@ -2793,8 +2809,7 @@ mod tests {
         assert!(top < 0.5, "thrown up at {top} m/s");
     }
 
-    /// The review of ADR 0118's swimming: in a puddle (under the wading depth) a jump at a ledge is the old
-    /// jump, not the climb out of the water.
+    /// Review of ADR 0118: in a puddle (under the wading depth) a jump at a ledge is the old jump, not the climb out.
     #[test]
     fn a_jump_at_a_ledge_in_a_puddle_is_the_old_jump() {
         // on land: a channel two cells long, a block deep, walled round, a ledge a block high at its end, and

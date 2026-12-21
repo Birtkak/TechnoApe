@@ -353,9 +353,8 @@ pub fn sees(w: &World, b: Block, s: DVec3) -> bool {
     let p = w.block_centre(b);
     let up = (p - body.centre).normalize();
     let top = p + up * 0.51;
-    // (bug hunt S16) what a block lets through: no block row says, so a solid one takes the sun (glass, leaves), and
-    // water over the panel does. shortcut: only the cell over the panel is asked for a fluid (one look-up, not one a
-    // cell of the ray); water the slanting ray crosses beside it lets the sun through.
+    // (bug hunt S16) what a block lets through: no row says, so a solid one takes the sun (glass, leaves), and water
+    // over the panel does. shortcut: only the cell over the panel is asked for fluid.
     if w.fluid_at(top).is_some() {
         return false;
     }
@@ -421,10 +420,9 @@ pub fn draw(stores: &mut [Store], joules: f64, dt: f64) -> f64 {
     joules.max(0.0) - left
 }
 
-/// One network's step of `dt` s: its panels making `made_w`, its machines wanting `want_w` and its cables losing
-/// `lost_w` (a demand beside the machines', ADR 0438). The machines and the cables first, the rest into the stores;
-/// short, the stores make up what they can, and the machines and the cables get one share alike. Returns the share
-/// served (1 with no want) and the ledger.
+/// One network's step of `dt` s: panels make `made_w`, machines want `want_w`, cables lose `lost_w` (ADR 0438).
+/// Machines and cables first, the rest into stores; short, all share alike. Returns the share served (1 with no want)
+/// and the ledger.
 pub fn step(made_w: f64, want_w: f64, lost_w: f64, stores: &mut [Store], dt: f64) -> (f64, Ledger) {
     let (made, want, lost) = (made_w * dt, want_w * dt, lost_w * dt);
     if made >= want + lost {
@@ -510,19 +508,16 @@ pub struct Edge {
 }
 
 impl Edge {
-    /// The power this run loses carrying `flow` W: its current squared times its resistance, the current capped at
-    /// its limit's (far past it, a cable at one fixed voltage would book more loss than the supply; overheating is a
-    /// later rule).
+    /// Power lost carrying `flow` W: current squared times resistance, the current capped at the limit (a fixed voltage
+    /// would book more than the supply; overheating is a later rule).
     pub fn loss(&self, flow: f64) -> f64 {
         (flow.abs().min(self.carries) / VOLTS).powi(2) * self.ohm
     }
 }
 
-/// One network's cables as a graph (ADR 0438), kept between edits: its nodes (machines that touch face to face are
-/// one; a cable cell that is a dead end or a junction is one), its edges (the runs of cable between them), a spanning
-/// tree from the node of its first cell that is a node, and the rings the other edges close, set up once (the ring
-/// matrix and its Cholesky factor, `prototypes/wire-rings`) so a solve is two passes along the tree and a small
-/// triangular solve.
+/// One network's cables as a graph (ADR 0438), kept between edits: nodes (machines touching are one; dead ends and
+/// junctions are nodes), edges (cable runs), a spanning tree, and the rings others close, factored once
+/// (`prototypes/wire-rings`): a solve is two tree passes and a triangular solve.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Graph {
     /// Each cell's place.
@@ -539,10 +534,9 @@ pub struct Graph {
 }
 
 impl Graph {
-    /// The graph of one network's `cells` (sorted, as `networks` gives them) and their machines' kinds. A cable cell
-    /// with exactly two neighbours in the network is in a run; a run is one edge, of 1 m a cell, and a cable cell that
-    /// is a node gives half its metre to each edge at it (a machine gives none). Two node cells side by side, one a
-    /// cable, are an edge of their halves. Everything in a fixed order: cells, then the six sides.
+    /// The graph of one network's `cells` (sorted, as `networks` gives) and machine kinds. A cable with exactly two
+    /// neighbours is in a run, one edge, 1 m a cell; a node cable gives half its metre to each edge (a machine none).
+    /// Two node cells side by side are an edge of their halves. Fixed order.
     pub fn new(cells: &[Block], kinds: &[Kind]) -> Graph {
         Graph::tapped(cells, kinds, &[], &[])
     }
@@ -902,9 +896,8 @@ mod tests {
         assert!(!sunlight(&w, b).2, "the sea takes the sun");
     }
 
-    /// A flat panel on Luna's equator through three of her days (28,800 s each, half of it night) with a lamp: with a
-    /// flywheel the lamp has its full power through every night after the first day; without, none at night. Every
-    /// second's ledger balances, and the store holds what was charged less what was drawn.
+    /// A flat panel on Luna's equator over three days (28,800 s each, half night) with a lamp: with a flywheel the lamp
+    /// runs every night after the first day; without, none at night. Every second's ledger balances.
     #[test]
     fn a_store_carries_the_night_and_energy_is_conserved() {
         let day = crate::sky::MONTH;
@@ -1210,9 +1203,8 @@ mod tests {
         assert!((g.edges[0].ohm - ohm).abs() < 1e-12 * ohm, "{} vs {ohm}", g.edges[0].ohm);
     }
 
-    /// ADR 0440: every edge with a limit has a weak cell, the first cable cell in the order end a, its run, end b whose
-    /// limit is the edge's: a thin junction's three edges to its lamps (no run cells) have the junction, and a thick
-    /// run from a panel ending in a thin junction has that thin node cell.
+    /// ADR 0440: every edge with a limit has a weak cell: the first cable in order end a, its run, end b whose limit is
+    /// the edge's. A thin junction's lamp edges have the junction itself.
     #[test]
     fn every_edge_has_its_weak_cell() {
         let (cells, g) = graph_of(&[(0, 0, "electric lamp"), (1, 0, "copper cable"), (1, 1, "electric lamp"), (2, 0, "electric lamp")]);

@@ -4,10 +4,9 @@ use super::*;
 /// Seconds a heartbeat, as `heartbeat`'s loop in data/sounds.toml: the hurt screen edge beats with it.
 pub(crate) const HEART_S: f32 = 0.9;
 
-/// The playtest menu's rows (F10, rebuilt for the sky, ADR 0202): a name and the sight it takes you to. Each is
-/// found in the world's own orbits from now on (`sights::find`): the clock goes to that moment and the player to a
-/// place it is seen from, looking at it. An annular eclipse of the sun by Luna is not a row: from no ground on
-/// Terra does Luna ever look smaller than Sol (sights.rs's test).
+/// F10 playtest rows (ADR 0202): a name and its sight, found in the world's orbits (`sights::find`): the clock goes to
+/// that moment and the player to a place it is seen from, looking at it. No annular eclipse row: from no ground on
+/// Terra does Luna look smaller than Sol (sights.rs test).
 pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
     use sights::{Cover::*, Event::*};
     &[
@@ -97,9 +96,8 @@ pub(crate) struct Looked {
     pub(crate) note: String,
     /// A pick-up or plant aimed at (bugs/2026-11-28_22-26-44): the item it gives, drawn as that item's look.
     pub(crate) item: Option<u16>,
-    /// The model the thing aimed at is drawn by, when it has one of its own (the reeds, the flowers, a wild crop):
-    /// the panel shows its picture, not the block its item's look is (bugs/2026-12-06_15-01-30: the reeds' panel
-    /// showed a grass block).
+    /// The model a thing aimed at is drawn by, when it has its own (reeds, flowers, wild crops): the panel shows its
+    /// picture, not its item's block (bugs/2026-12-06_15-01-30).
     pub(crate) model: Option<String>,
 }
 
@@ -157,12 +155,10 @@ fn line_looked(w: &World, (a, b): (Block, Block)) -> Looked {
     Looked { what: edit::Look::Block(a), name: "Power line".into(), note, item: None, model: None }
 }
 
-/// The look-at panel's lines for target `look`, `live` the weather's air at the eye: a block's name and its
-/// temperature, hardness, the tool it wants and what else it is; a fluid's name (sea water by the sea's salt), its
-/// temperature and depth.
+/// Look-at lines for target `look` (`live`: the weather's air at the eye): a block's name, temperature, hardness, the
+/// tool it wants; a fluid's name (sea water by its salt), temperature and depth.
 pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
-    // snow, ice or rock in eighths lying on the block aimed at, or on the fluid's cell (ADR 0189): named first,
-    // with its depth in eighths
+    // Snow, ice or rock in eighths on the aimed block or fluid cell (ADR 0189): named first, with depth in eighths.
     let (b, on) = match look {
         edit::Look::Block(b) => (b, 1),
         edit::Look::Fluid(b, _) => (b, 0),
@@ -314,9 +310,8 @@ pub fn boiler_water(w: &World, b: Block) -> Option<u32> {
     (!inlets.is_empty()).then(|| inlets.iter().map(|c| w.told_pipes.get(c).map_or(0, |p| p.0 as u32)).sum::<u32>() / inlets.len() as u32)
 }
 
-/// What holds the steel boiler at `b` back (ADR 0430, `boiler::holds`): its fire (out, or under 100 C), its water (it boiled less than its
-/// fire could) or its demand (its shaft takes less than all its steam), the least of them; "At full power" when none does. `short`: a few
-/// words for the look-at panel.
+/// What holds the steel boiler at `b` back (ADR 0430, `boiler::holds`): fire (out or under 100 C), water, or demand,
+/// the least of them; "At full power" when none does; `short` for the panel.
 pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
     let lit = w.fires.contains(&b);
     let hot = lit && w.told_heat.get(&b).is_some_and(|h| *h as f32 >= 100.0);
@@ -334,10 +329,9 @@ pub fn boiler_holds(w: &World, b: Block, short: bool) -> String {
     if short { says } else { capital(&says) }
 }
 
-/// The look-at panel's lines for clutter thing `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name
-/// and what a click gives, not the block it lies on.
-/// The pile (a stack lying on the ground, `App::piles`) the ray from `eye` along unit `fwd` meets within `AIM_REACH`
-/// before a solid block: its cell and its first stack, where the ray passes the cell's lowest 0.4 m (bugs/2026-11-30_19-15-13).
+/// Look-at lines for clutter `th` aimed in cell `b` (bugs/2026-11-28_22-26-44): its row's name and what a click gives.
+/// The pile the ray from `eye` along `fwd` meets within `AIM_REACH` before a solid block (`App::piles`): its cell and
+/// first stack, where the ray passes the cell's lowest 0.4 m (bugs/2026-11-30_19-15-13).
 pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block, Vec<engine::items::Slot>>, eye: DVec3, fwd: DVec3) -> Option<(Block, engine::items::Stack)> {
     if piles.is_empty() {
         return None;
@@ -386,9 +380,8 @@ fn piece_boxes(world: &World, id: u16) -> Option<Vec<[glam::Vec3; 2]>> {
     Some(c.shape.turned(c.turn).boxes().into_iter().map(|(at, size)| { let at = glam::Vec3::from(at.map(f32::from)); [at / n, (at + glam::Vec3::from(size.map(f32::from))) / n] }).collect())
 }
 
-/// Whether block `name` in hand is the HUD's flat cube: only one with neither a model nor a painting, which the hand
-/// cannot draw in the world (models.rs `held_block`). A painted one never is, the hand hidden or not: the flat cube
-/// came back on the death screen.
+/// Whether block `name` in hand is the HUD's flat cube: only one with neither model nor painting (models.rs
+/// `held_block`); a painted one never is, hand hidden or not.
 fn flat_in_hand(name: &str, model: bool, painted: bool) -> bool {
     !model && !(painted && crate::models::block_in_hand(name))
 }
@@ -438,8 +431,7 @@ pub(crate) fn folder_word(line: &str) -> Option<(usize, usize)> {
     None
 }
 
-/// Whether `line` names one of `OPEN_FOLDERS`: the chat marks such a line as clickable (a colour, so it reads as a
-/// link), without touching the disk on every frame.
+/// Whether `line` names one of `OPEN_FOLDERS` (the chat colours it as a link, without touching the disk each frame).
 pub(crate) fn opens_a_folder(line: &str) -> bool {
     folder_word(line).is_some()
 }
@@ -460,18 +452,14 @@ fn openable_path(line: &str) -> Option<std::path::PathBuf> {
     Some(std::env::current_dir().ok()?.join(path.strip_prefix(&here).ok()?))
 }
 
-/// What a hotbar slot shows over its stack's look: how many (in creative too, bugs/2026-12-06_15-01-16: "show numbers
-/// in your inventory so u see how many items u have"), or a tool's wear.
+/// What a hotbar slot shows over its stack: how many (creative too, bugs/2026-12-06_15-01-16), or a tool's wear.
 fn slot_shown(s: engine::items::Stack) -> hud::Slot {
     hud::Slot { count: Some(s.n as u32), wear: wear(s) }
 }
 
-/// Opens `path`'s location in the platform's file manager (a folder as itself, a file as the folder it lies in), best
-/// effort: a run off screen has no one to show it to.
-///
-/// Windows opens it by `ShellExecuteW`, as a double-click does: `explorer` spawned from the game came up with
-/// "Application Error 0xc0000142" (bugs/2026-12-06_14-08-21's follow-up), and `cmd /C start` reads an `&` in a
-/// folder's name as a second command and never says that it failed.
+/// Opens `path`'s location in the file manager (a folder as itself, a file as its folder), best effort. Windows uses
+/// `ShellExecuteW`, as a double-click does: a spawned `explorer` failed with 0xc0000142 (bugs/2026-12-06_14-08-21), and
+/// `cmd /C start` reads an `&` in a folder name as a second command.
 fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
     let folder = if path.is_dir() { path.to_path_buf() } else { path.parent().map_or_else(|| path.to_path_buf(), std::path::Path::to_path_buf) };
     #[cfg(target_os = "windows")]
@@ -498,10 +486,9 @@ fn open_in_file_manager(path: &std::path::Path) -> Result<(), String> {
 const SIGN_FAR: f64 = 16.0;
 
 impl App {
-    /// The felt temperature at the eye and the look-at target's lines (run=play, where the HUD shows them): the
-    /// rays a few a frame under `FRAME_PROBES` cells, the value from the last whole set; the lines again when the
-    /// aimed cell or its block changes, else every `SENSE_S`, the fluid test (`edit::look`) with them, so a name and
-    /// its note are always one target's.
+    /// Felt temperature at the eye and look-at lines (run=play, HUD): rays a few a frame under `FRAME_PROBES` cells,
+    /// the value from the last whole set; lines again when the aimed cell or block changes, else every `SENSE_S`, with
+    /// the fluid test (`edit::look`), so a name and its note match one target.
     pub(crate) fn sense(&mut self, p: &Pose) {
         if self.world.bodies.is_empty() {
             return;
@@ -600,11 +587,9 @@ pub(crate) fn parse_acts(s: &str) -> Vec<(f64, String)> {
 /// How long an F10 row's tilt waits for its jump to land (`App::sight_pitch`): a later teleport is level.
 const SIGHT_S: f64 = 3.0;
 
-/// One predicted step, as the server takes it (ADR 0118): the sprint refused at the floor by the `hunger`
-/// carried, the step, then that step's drain (`drains`: survival and alive). True when it sprinted. A spectator
-/// (`ghost`) steps as the server steps it, through everything at the input's time (`phys::ghost_at`, draft ADR
-/// spectator-and-sky), and drains nothing.
-/// Seated (`seat`, ADR 0216) it steps as `phys::sit`, as the server does, and stands on the jump.
+/// One predicted step as the server takes it (ADR 0118): sprint refused at the floor by the carried `hunger`, the step,
+/// then its drain (`drains`); true when it sprinted. A spectator (`ghost`) steps as `phys::ghost_at` (draft ADR
+/// spectator-and-sky), draining nothing; seated (`seat`, ADR 0216) as `phys::sit`.
 pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64, (creative, ghost): (bool, bool), drains: bool, inp: &Input, seat: &mut Option<(DVec3, DVec3)>) -> bool {
     if ghost {
         phys::ghost_at(world, me, inp, phys::DT);
@@ -626,9 +611,8 @@ pub(crate) fn predict(world: &mut World, me: &mut phys::Player, hunger: &mut f64
     sprinted
 }
 
-/// Where the steps the server has not answered take a player from the server's last word on it (ADR 0019),
-/// and the hunger they leave (from the server's, `(hunger, creative, drains)` as `predict` takes them).
-/// `seat`: the server's word on whether it sits.
+/// Where unanswered steps take a player from the server's last word (ADR 0019), and the hunger they leave (`(hunger,
+/// creative, drains)` as `predict` takes them); `seat`: the server's word on whether it sits.
 pub(crate) fn replay(world: &mut World, server: phys::Player, (mut hunger, creative, drains): (f64, (bool, bool), bool), steps: &VecDeque<(u32, Input)>, mut seat: Option<(DVec3, DVec3)>) -> (phys::Player, f64) {
     let mut me = server;
     for (_, inp) in steps {
@@ -799,16 +783,14 @@ fn the_playtest_command_rows_name_what_the_game_has() {
     }
 }
 
-/// Whether press `a` acts on the aimed thing (ADR 0144, ADR 0147): the dig button whatever is in hand
-/// (a plant is cut), the place button only on a pick-up and with the hand empty, so a place, a strike or a window
-/// keeps its button.
+/// Whether press `a` acts on the aimed thing (ADR 0144, ADR 0147): dig always (a plant is cut); place only on a pick-up
+/// with the hand empty, so a place, strike or window keeps its button.
 pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> bool {
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
 }
 
-/// Whether the place button on a pick-up takes it with `held` in hand (bugs/2026-11-28_22-27-27): with nothing,
-/// or an item that is no block and no bucket (flint, a stick, a tool, food), which has nothing to place there; a
-/// block in hand places, a bucket fills or pours, as ever.
+/// Whether place takes a pick-up with `held` in hand (bugs/2026-11-28_22-27-27): with nothing, or a non-block
+/// non-bucket item (flint, stick, tool, food); a block places, a bucket fills or pours, as ever.
 pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
     // (a bucket, empty or full, keeps its click for the water: the review of ADR 0288)
     held.is_none_or(|s| BLOCKS.get(s.item).is_none() && engine::items::ITEMS.get(s.item).is_none_or(|d| d.melts.is_none() && d.full.is_none()))
@@ -905,9 +887,8 @@ fn the_place_button_picks_up_with_an_item_in_hand_but_not_a_block() {
     assert!(!picks_with(st("bucket")) && !picks_with(st("water bucket")));
 }
 
-/// The place button held on a pick-up (ADR 0144): `picking` (its cell, the clock at the press) at clock
-/// `now`, the aim on `aim`: let go when the aim left it or the hand took something, the cell to take once held
-/// `PICK_HOLD`, else kept.
+/// Place held on a pick-up (ADR 0144): `picking` (cell, clock at the press) at clock `now`, aim `aim`: let go if the
+/// aim left or the hand took something; the cell is taken once held `PICK_HOLD`, else kept.
 pub(crate) fn pick_step(picking: Option<(Block, f64)>, aim: Option<Block>, hand_empty: bool, now: f64) -> (Option<(Block, f64)>, Option<Block>) {
     match picking {
         Some((b, _)) if aim != Some(b) || !hand_empty => (None, None),
@@ -949,9 +930,8 @@ fn the_hand_goes_to_the_mouth_while_eating_and_comes_back() {
     assert_eq!(mouth(50.0, f64::NEG_INFINITY), 0.0);
 }
 
-/// What a menu opening (`m`, the book's J or the inventory's Tab among them) does to the place button's hold: a
-/// pick-up held lets go, since its button's release is not seen while a menu is open (the review of draft
-/// journal-book: a thing was taken with the book open).
+/// What a menu opening (`m`, the book's J, the inventory's Tab) does to the place hold: a held pick-up lets go, as its
+/// release isn't seen while a menu is open (draft journal-book review).
 pub(crate) fn let_go(m: Option<Menu>, picking: &mut Option<(Block, f64)>) {
     if m.is_some() {
         *picking = None;
@@ -1079,10 +1059,9 @@ fn a_bed_is_claimed_only_when_no_pick_up_takes_the_button() {
     assert!(on_thing("R", true, false, true), "and the pick-up still has it");
 }
 
-/// The dev telescope (bugs/2026-11-29_15-30-09, docs/design/telescope.md; the developer's calls of 2026-11-30): `reach`
-/// metres from the eye to the point zoomed on, fixed as it comes up (it pans with the view at that distance); `zoom` 1 and up, without a top. At zoom z the
-/// drawing eye stands on the line of sight at `reach / z` from the point (`scope_eye`): the player stays, the stream
-/// loads the fine land where the eye is, and through hills between it sees what a real telescope could not.
+/// Dev telescope (bugs/2026-11-29_15-30-09, docs/design/telescope.md): `reach` metres from the eye to the zoomed point,
+/// fixed as it comes up; `zoom` 1 and up. At zoom z the drawing eye stands on the line of sight at `reach / z`
+/// (`scope_eye`): the player stays, the stream loads the fine land there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Scope {
     pub(crate) reach: f64,
@@ -1120,9 +1099,8 @@ pub(crate) fn scope_watch(eye: &Pose, s: Scope) -> Option<DVec3> {
 pub(crate) const CAM_REACH: f64 = 4.0;
 const CAM_GAP: f64 = 0.25;
 
-/// The third-person camera for the eye `eye` (ADR 0208): `person` 1 behind the head looking where the player
-/// looks, 2 ahead of it looking back; `CAM_REACH` away along the look, or short of the first solid point on the
-/// way, so it never looks through the ground. The up is the eye's (the planet's at the player, with its roll).
+/// Third-person camera for `eye` (ADR 0208): `person` 1 behind the head looking where the player looks, 2 ahead looking
+/// back; `CAM_REACH` away along the look, or short of the first solid point, never through ground. Up is the eye's.
 // shortcut: one ray in 5 cm steps, as `edit::aim`; a wall grazed beside the ray can cut the near plane: sweep a box when it shows
 pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8) -> Pose {
     let dir = if person == 2 { eye.fwd } else { -eye.fwd };
@@ -1131,8 +1109,7 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 }
 
 impl App {
-    /// Whether the view is from outside the player (F5, ADR 0208): in play, not as a spectator, who has no body
-    /// (ADR 0202).
+    /// Whether the view is from outside the player (F5, ADR 0208): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
         self.run == "play" && self.person != 0 && !self.spectator
     }
@@ -1223,10 +1200,9 @@ fn the_wheel_steps_through_the_hotbar_round_its_ends() {
 }
 
 impl App {
-    /// One input of run=play's building, from the keyboard and mouse or from acts=: L/R press and l/r release
-    /// the dig and place buttons, h takes up or puts away the build hammer, b the bucket, q cycles its box, cylinder and
-    /// cone, up/down change a cylinder's or cone's height, C and c press and let go of the zoom, 1-9 pick a hotbar slot,
-    /// m:dx:dy turns the look.
+    /// One input of run=play's building, from keyboard, mouse or acts=: L/R press and l/r release dig and place; h
+    /// hammer, b bucket, q cycles box/cylinder/cone; up/down a cylinder's or cone's height; C and c zoom; 1-9 hotbar
+    /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
         match a {
             // a star telescope looked through ([draft], `telescope`): the place button or Esc leaves it, the dig button
@@ -1289,9 +1265,8 @@ impl App {
             // a cart looked at (ADR 0402): taken up, or ridden or opened; one in hand put on the rail looked at
             "L" | "R" if self.aim_cart.is_some() => self.use_cart(self.aim_cart.unwrap(), a == "L"),
             "R" if self.cart_goes().is_some() => self.put_cart(self.cart_goes().unwrap()),
-            // a block with a window (a workbench, ADR 0140): the place button uses it, whatever is in
-            // hand, before a pick-up, a pour, a strike or a place against it
-            // a fire tool on a furnace lights it (ADR 0283), before its window opens
+            // A block with a window (a workbench, ADR 0140): place uses it, whatever is in hand, before a pick-up,
+            // pour, strike or place against it; a fire tool on a furnace lights it (ADR 0283) before its window opens.
             "R" if self.kindle_target().is_some() => self.strike(),
             // a hoe on dirt or grass tills it, a potato or a carrot on farmland plants it (simple farming)
             "R" if self.farm_target().is_some() => self.strike(),
@@ -1403,10 +1378,9 @@ impl App {
             "zoom" => self.zoomed = self.settings.at(S::ZoomMode) == 0 || !self.zoomed,
             "unzoom" => self.zoomed &= self.settings.at(S::ZoomMode) == 1,
             "sprint" => self.sprint_latch = !self.sprint_latch,
-            // the menu by keys: next and prev move along the rows, go presses one (a slider: types its number),
-            // nudge+ and nudge- change a value; scroll:n moves the window of rows; bind:name gives a waiting
-            // key row its key (bind:none clears it)
-            // remove: the world under the keyboard's row, asked about first (the Delete key)
+            // Menu by keys: next and prev move the rows, go presses one (a slider types its number), nudge+ and nudge-
+            // change a value; scroll:n moves the rows' window; bind:name gives a waiting key row its key (bind:none
+            // clears it); remove: the world under the row, asked first (Delete).
             "remove" => {
                 let (x, y) = self.pointer;
                 let under = self.menu_boxes.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]).map(|v| v + self.scroll);
@@ -1447,10 +1421,9 @@ impl App {
                     self.bind_event(b, a.starts_with("key+"), true);
                 }
             }
-            // the wheel (bugs/2026-11-11_13-14-13): a cylinder's or cone's height while the hammer holds one,
-            // else the flight speed while flying, else the hotbar's slot as the number keys pick it
-            // the dev telescope (bugs/2026-11-29_15-30-09): Z brings it up or puts it down, the wheel zooms it, and
-            // `scope:<zoom>` sets the zoom (off-screen films)
+            // The wheel (bugs/2026-11-11_13-14-13): a cylinder's or cone's height while the hammer holds one, else
+            // flight speed while flying, else the hotbar slot. Dev telescope (bugs/2026-11-29_15-30-09): Z raises or
+            // lowers it, the wheel zooms, `scope:<zoom>` sets it (off-screen films).
             "telescope" => self.telescope(),
             "up" | "down" if self.scope.is_some() => {
                 let s = self.scope.as_mut().unwrap();
@@ -1708,9 +1681,8 @@ impl App {
                 }
                 (self.recall, self.pick) = (at, None);
             }
-            // the open chat (bugs/2026-11-25_19-51-24): chatwheel:<n> scrolls n rows back (less than 0: on), the
-            // wheel's; chatclick, a click: on a line with a place (x,y,z) in creative, /goto there
-            // (bugs/2026-11-25_20-15-07)
+            // The open chat (bugs/2026-11-25_19-51-24): chatwheel:<n> scrolls n rows back (under 0: forward); chatclick
+            // on a line with a place (x,y,z) in creative does /goto there (bugs/2026-11-25_20-15-07).
             a if a.starts_with("chatwheel:") && self.typing.is_some() => {
                 let n = a[10..].parse::<i64>().unwrap_or(0);
                 self.chat_scroll = (self.chat_scroll as i64 + n).max(0) as usize;
@@ -1809,9 +1781,8 @@ impl App {
         }
     }
 
-    /// A typed text or a key on the text field with the focus (bugs/2026-11-29_15-21-22): the one opened last,
-    /// so the bug report's form over everything (it took no typing with the recipe list open), then the chat's
-    /// line, a menu's field, the recipe list's search.
+    /// Typed text or keys go to the text field with focus (bugs/2026-11-29_15-21-22): the one opened last first (bug
+    /// report form, then chat line, a menu's field, the recipe list's search).
     fn field_act(&mut self, a: &str) {
         use crate::textedit::Key;
         // a slider's number takes digits and a point only; the keys' search and a waypoint's name take words
@@ -1936,10 +1907,9 @@ impl App {
         self.note(line);
     }
 
-    /// The dev telescope up or down (docs/design/telescope.md): a spectator's, or creative's while flying (the stream
-    /// follows the drawing eye, so ground under a walking player could go); up, the point zoomed on is the open cell
-    /// before the land the middle of the view meets within `SCOPE_AIM`, so the deepest zoom ends in the air before
-    /// its face (the review: to the block's centre it ended inside the block).
+    /// Dev telescope up or down (docs/design/telescope.md): a spectator's, or creative's while flying; up, the zoomed
+    /// point is the open cell before the land the view's middle meets within `SCOPE_AIM`, so the deepest zoom ends in
+    /// the air before its face.
     pub(crate) fn telescope(&mut self) {
         if self.scope.take().is_some() {
             return self.note("Telescope down".into());
@@ -1975,11 +1945,10 @@ impl App {
         }
     }
 
-    /// F10's big meteorite (bugs/2026-11-29_15-27-54): `/meteor ahead` with `BIG_METEOR` sent from where the player
-    /// is (the strike 60 m ahead, as the server finds it), then the player stood 300 m to the side of its path as a
-    /// spectator, turned to see the strike and the path's last seconds (`side_view`), so it crosses the sky to the
-    /// ground and is not a dot flying straight at the eye. The server tells a fireball that far (`ERUPT_SEEN`).
-    /// `destroyer`: the planet destroyer instead (ADR 0338), watched `DESTROYER_FAR` times as far.
+    /// F10's big meteorite (bugs/2026-11-29_15-27-54): `/meteor ahead` with `BIG_METEOR`, the strike 60 m ahead; the
+    /// player stands 300 m to the side as a spectator, turned to the strike and the path's last seconds (`side_view`),
+    /// so it crosses the sky. `ERUPT_SEEN` tells the fireball's reach. `destroyer`: the planet destroyer (ADR 0338),
+    /// watched `DESTROYER_FAR` times as far.
     pub(crate) fn big_meteor_row(&mut self, destroyer: bool) {
         let row = if destroyer { DESTROYER_ROW } else { BIG_METEOR_ROW };
         if self.dead.is_some() {
@@ -2254,9 +2223,8 @@ impl App {
         (text(l), text(r))
     }
 
-    /// F3's numbers in groups (ADR 0023; regrouped 2026-11-11): what the game costs, how the simulation
-    /// keeps up, where the player is, the world, the player; then what is drawn, the machine, the session.
-    /// A value is coloured by how it stands against its limit (ADR 0004).
+    /// F3's numbers in groups (ADR 0023; regrouped 2026-11-11): game cost, simulation keeping up, player position,
+    /// world, player; then drawn, machine, session. Values are coloured against their limit (ADR 0004).
     pub(crate) fn debug_sections(&self) -> (Vec<hud::Section>, Vec<hud::Section>) {
         let (pos, fwd, _) = self.cam;
         let w = &self.world;
@@ -2502,9 +2470,8 @@ impl App {
         (left, right)
     }
 
-    /// F9's report (ADR 0023): bugs/<UTC time>/ gets report.md (the text, a line that stands at the same
-    /// spot, F3's lines, the chat, the arguments), screen.png (the frame when F9 was pressed) and world.sav (a
-    /// copy of the save). The files are written on a thread.
+    /// F9's report (ADR 0023): bugs/<UTC time>/ gets report.md (text, a line at the same spot, F3's lines, chat,
+    /// arguments), screen.png (the frame at F9) and world.sav (a save copy), written on a thread.
     pub(crate) fn report_bug(&mut self, text: String) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
         let dir = format!("bugs/{}", sys::utc_stamp(now));
@@ -2583,9 +2550,8 @@ impl App {
         // its own seq: a refused item move's `Done` of a shared one would clear `taking`
         let seq = self.pred.fresh();
         self.link.send(ToServer::Take { seq, at });
-        // a plant cut, or leaves scattered, is heard at the click; the server's delta of it is air to air, which
-        // `heard` passes over
-        // (what comes into the slots is heard when it does: `picked_up`)
+        // A plant cut or leaves scattered is heard at the click (the server's delta is air to air, which `heard` passes
+        // over); what enters the slots is heard then (`picked_up`).
         if self.aim_plant() || self.aim_thing.is_some_and(|(_, th)| engine::clutter::CLUTTER[th.row].gives.is_none()) {
             self.audio.play("dig.plant", Some(self.world.block_centre(at)), 1.0, 1.0, true);
         }
@@ -2593,8 +2559,7 @@ impl App {
         self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Take);
     }
 
-    /// No hammer, no bucket and nothing to place in the hotbar slot in hand: the place button takes a pick-up
-    /// (`picks_with`).
+    /// No hammer, no bucket, nothing to place in the hand's slot: place takes a pick-up (`picks_with`).
     pub(crate) fn hand_picks(&self) -> bool {
         !self.hammer && picks_with(self.inv.get(self.slot).copied().flatten())
     }
@@ -2746,9 +2711,8 @@ impl App {
         if dig { hit } else { beside_line(&self.world, hit, before, self.me.fwd) }
     }
 
-    /// What a press at `at` released at `end` does (ADR 0017): bare hands dig and place one block where the
-    /// release is; the build hammer places the tool's shape over the drag. shortcut: digging stays one block
-    /// until mining tools come.
+    /// What a press at `at` released at `end` does (ADR 0017): bare hands dig and place one block where released; the
+    /// build hammer places the tool's shape over the drag. shortcut: digging stays one block until mining tools.
     pub(crate) fn shape(&self, dig: bool, at: Block, end: Block) -> Option<Shape> {
         if dig || !self.hammer {
             return Some(Shape::one(end));
@@ -2845,9 +2809,8 @@ impl App {
         (log && near && self.hand_tool()?.kind.as_deref() == Some("knife")).then_some(hit)
     }
 
-    /// The block the thing in hand farms (simple farming, the server's `farm`): dirt or grass a hoe tills, farmland
-    /// a crop's item is planted on; the cell over it open, within `REACH`. Before eating: a potato aimed at
-    /// farmland is planted, aimed elsewhere eaten.
+    /// The block the held thing farms (`farm`): dirt or grass a hoe tills, or farmland a crop's item is planted on; the
+    /// cell over it open, within `REACH`. A potato on farmland is planted, else eaten.
     pub(crate) fn farm_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
@@ -2862,9 +2825,8 @@ impl App {
         (fits && near && open).then_some(hit)
     }
 
-    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (the bow drill) would light (ADR 0283): not
-    /// burning (`World::fires`), and a tinder in the pack or in its fuel slot as last seen. Else the place button opens
-    /// its window as with anything else in hand.
+    /// The furnace aimed at within `BENCH_REACH` that the fire tool in hand (bow drill) would light (ADR 0283): not
+    /// burning (`World::fires`), with tinder in the pack or fuel slot as last seen. Else place opens its window.
     pub(crate) fn kindle_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| !self.hammer && self.dead.is_none())?;
         let hit = engine::multiblocks::of(&self.world, hit).unwrap_or(hit);
@@ -2955,10 +2917,9 @@ impl App {
         // what the player sees of it at once (ADR 0031): the hand dips, the cells break or place with their effects
         let now = self.start.elapsed().as_secs_f64();
         self.swung(now, if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
-        // the cells' deltas, as the server's are (frame.rs): each its effect, the first its sound, heard the
-        // frame of the click (fundamentals.md)
-        // a block that turns goes down by the look and the side clicked (`edit::facing`), and the server is told which
-        // (a bed's head comes in its answer)
+        // Cell deltas as the server's (frame.rs): each its effect, the first its sound, heard the click's frame
+        // (fundamentals.md). A block that turns goes down by the look and side clicked (`edit::facing`), and the server
+        // is told which (a bed's head comes in its answer).
         let item = m;
         let side = self.aim.filter(|(hit, before)| before.pos == s.min && hit.face == before.face && hit != before).map(|(hit, before)| before.pos - hit.pos);
         let m = if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
@@ -3104,9 +3065,8 @@ impl App {
         }
     }
 
-    /// Cracks over the cells being dug, this frame (ADR 0034): this player's dig, the shapes it left half dug
-    /// while they keep their time, and the other players' digs run on from what the server told, with their
-    /// hits.
+    /// Cracks over cells being dug this frame (ADR 0034): this player's dig, shapes left half dug while they keep their
+    /// time, and other players' digs run on from the server's word, with their hits.
     pub(crate) fn cracks(&mut self, now: f64) {
         let tool = self.hand_tool();
         let (world, fx, models) = (&self.world, &mut self.fx, &mut self.models);
@@ -3177,17 +3137,14 @@ impl App {
         self.fx.play(fx::id("grains"), &fx::At::cell(&self.world, from, m));
     }
 
-    /// One placed block grows into place over its cell (ADR 0031); its own mesh waits until the grow is done
-    /// (frame.rs).
+    /// A placed block grows into place over its cell (ADR 0031); its mesh waits until the grow is done (frame.rs).
     pub(crate) fn grow(&mut self, b: Block, m: u16) {
         let tag = self.fx.play(fx::id("grow"), &fx::At::cell(&self.world, b, m));
         self.growing.push((self.start.elapsed().as_secs_f64() + GROW_S, b, m, tag, false));
     }
 
-    /// The in-game loading bar's fill (the screen that shows while the first chunks stream in): the share of the most
-    /// chunks the load saw missing that have arrived, and never less than it has shown. `seen`: that most and that
-    /// fill. (The first frame may ask for few and a later one for hundreds: against the first's count alone the bar
-    /// stood at 0, the developer, 2026-12-06: "the loading bar progress always stays stuck on 0 procent".)
+    /// In-game loading bar fill: the share of the most chunks seen missing that have arrived, never below what it
+    /// showed. `seen`: that most and that fill. (Against the first frame's count alone it stood at 0; 2026-12-06.)
     fn load_fill(missing: u32, seen: &mut (u32, f32)) -> f32 {
         seen.0 = seen.0.max(missing);
         if seen.0 > 0 {
@@ -3223,9 +3180,8 @@ impl App {
             self.act(&a);
         }
         self.globe_frame();
-        // lines=stdin: each line as if typed and sent. What the player has in hand is kept: a line being
-        // typed, the place in the lines sent before, and those lines themselves. A field being edited (a
-        // waypoint's name) makes the lines wait; four a frame at the most, however many are written.
+        // lines=stdin: each line as if typed and sent; a line being typed, the place in lines sent before, and those
+        // lines are kept. A field being edited (a waypoint's name) makes lines wait; four a frame at most.
         for _ in 0..4 {
             if self.edit.is_some() {
                 break;
@@ -3592,10 +3548,9 @@ impl App {
                 }
             }
         }
-        // what the crosshair is on (the developer, 2026-11-11), when no menu or overlay is over the top
-        // (its lines from `sense`, made again in this frame when the aimed cell or its block changed, else every
-        // `SENSE_S`: a block's temperature and hardness, a fluid's name)
-        // a creature aimed at (bugs/2026-11-26_14-58-51), which stands before any block: its name and health
+        // What the crosshair is on (2026-11-11), when no menu or overlay covers it: lines from `sense`, remade when the
+        // aimed cell or block changes, else every `SENSE_S` (temperature, hardness, fluid name); a creature aimed at
+        // (bugs/2026-11-26_14-58-51) stands before any block: its name and health.
         let creature = self.aim_animal.and_then(|id| self.animals.get(&id)).and_then(|(a, _, _)| Some((a.hurt, self.kind_info.get(a.kind as usize)?)));
         if let (Some((hurt, (name, max))), None, false) = (creature, self.menu, self.f3 || title) {
             hud::looking_at_creature(&mut paint, &capital(name), creature_health(hurt, *max), *max, label_y);
@@ -3642,8 +3597,7 @@ impl App {
             let feet = self.world.block_at(self.me.pos);
             hud::gas_legend(&mut paint, lh, &hud::gas_here(&self.world, &self.gas_cells, engine::world::Block { pos: feet.pos + glam::IVec3::Z, ..feet }));
         }
-        // the block in hand, large at the lower right, on its tracks (ADR 0031): the dip when it digs or places,
-        // a bob with the steps
+        // The block in hand, large at lower right (ADR 0031): dips when it digs or places, bobs with the steps.
         if !title {
             if let (Some(d), false) = (self.slot_block(self.slot).and_then(|m| BLOCKS.get(m)), self.hammer || self.f3 || self.spectator || self.third() || lw < 1100.0) {
                 let [dx, dy] = self.dip.at(self.start.elapsed().as_secs_f64());
@@ -3875,8 +3829,7 @@ impl App {
             return;
         }
         self.skipped = 0;
-        // (the faster the player, the more a few lost steps move it: no jump yet)
-        // (in a cart it is drawn where the cart is: `ride`)
+        // (the faster the player, the more lost steps move it; in a cart it is drawn where the cart is: `ride`)
         let jump = self.rides().is_none() && is_jump(off.length(), self.me.vel.length().max(me.vel.length()));
         if jump {
             // a teleport (/goto, a respawn): the look is the server's, in the frame it lands in, level; the
@@ -3920,8 +3873,7 @@ fn complete(line: &str) -> (usize, Vec<String>) {
 fn complete_with(line: &str, structures: &[String], creatures: &[String]) -> (usize, Vec<String>) {
     let (at, v) = engine::net::complete(line);
     let Some(rest) = line.strip_prefix('/') else { return (at, v) };
-    // (the place in the line is counted in the line as typed: a small letter may be longer or shorter than
-    // its capital)
+    // (the place in the line counts as typed: a small letter may be longer or shorter than its capital)
     match rest.split_once(' ') {
         // its one name (what follows a name is a number: no list)
         Some((cmd, arg)) if ["structure", "spawn"].contains(&cmd.to_lowercase().as_str()) && !arg.trim_start().contains(' ') => {
@@ -3980,8 +3932,7 @@ mod complete_tests {
         let _ = std::fs::remove_dir("out/path-test");
     }
 
-    /// The chat marks the path it would open, and only one in our own folders: a line about the weather or another
-    /// machine's path reads as plain text.
+    /// The chat marks only a path in our own folders as clickable; other paths read as plain text.
     #[test]
     fn the_chat_finds_the_folder_a_click_would_open() {
         let line = "bug report saved to bugs/2026-12-06_14-08-21/";
@@ -4039,9 +3990,8 @@ mod complete_tests {
     }
 }
 
-/// How much larger than its row (4.5 m squares) a meteor's glowing head is drawn, the rock `size` m across and `far` m
-/// away: some 8 times the rock across (the air it heats round it; ADR 0340), at most 100 m more than it, and since it glares far beyond its size,
-/// never smaller to the eye than the row is at 300 m.
+/// A meteor's glowing head drawn larger than its row (4.5 m squares): rock `size` m across at `far` m, about 8 times
+/// the rock across (ADR 0340), at most 100 m more, and never smaller to the eye than the row at 300 m.
 fn head_scale(size: f64, far: f64) -> f32 {
     ((size + (7.0 * size).min(100.0)) / 4.5).max(far / 300.0).max(1.0) as f32
 }
@@ -4361,9 +4311,8 @@ mod panel_tests {
         assert!(!flat_in_hand("torch", true, false), "its model is the hand's");
     }
 
-    /// A plant's panel shows the plant, not the block its item's look is (bugs/2026-12-06_15-01-30: aiming at the
-    /// reeds, whose item is plant fibre, the panel showed a grass block): the thing carries the name of its own
-    /// model, and the panel draws that model's picture ahead of the item's look.
+    /// A plant's panel shows the plant, not its item's block (bugs/2026-12-06_15-01-30): the thing carries its own
+    /// model's name, and the panel draws that picture first.
     #[test]
     fn a_plants_panel_carries_its_own_model() {
         use engine::clutter::{Thing, CLUTTER};

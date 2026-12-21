@@ -358,7 +358,7 @@ impl Server {
                 self.look(b);
             }
         }
-        if self.tick % hz != 0 {
+        if !self.tick.is_multiple_of(hz) {
             self.elec.nets = Some(nets);
             return;
         }
@@ -367,12 +367,10 @@ impl Server {
         let t0 = self.elec.t;
         let dt = self.world.time - t0;
         self.elec.t = self.world.time;
-        // a step longer than SUB (a time warp's, a /time jump) is credited whole, in sub-steps that each take the sun
-        // at their middle (bug hunt S12: one look over hours filled the stores or not by aliasing), at most MAX_SUB.
-        // The sun's direction and flux are worked out once a sub-step for each body; a panel then costs a dot product a
-        // sub-step, its shade its last look's while the sun was up (the review: marching every panel's ray every
-        // sub-step stalled the tick). shortcut: a shade that changes with the sun's path through the day (a wall to the
-        // east) is the last look's all step. A step of a second uses each panel's look of the last second.
+        // A step longer than SUB (a warp's, a /time jump) is credited whole, in sub-steps each taking the sun at its
+        // middle (bug hunt S12), at most MAX_SUB. Sun direction and flux once a sub-step per body; a panel's shade is
+        // its last look while the sun was up. shortcut: a shade changing with the sun's path is the last look's all
+        // step.
         let n = if dt <= SUB { 1 } else { (dt / SUB).ceil().min(MAX_SUB) as usize };
         let h = dt / n as f64;
         let mut suns: HashMap<u16, Vec<(glam::DVec3, f64)>> = HashMap::new();
@@ -507,10 +505,9 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
-                    // an air liquefier ([draft]): draws while a tank has room, as a machine at work
-                    // (and a weather station always: its share is whether it reads)
-                    // (and an air filter, [draft]: `cooling`)
-                    // (and an oil derrick, [draft]: while it bores or pumps, `oil`)
+                    // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
+                    // always (its share is whether it reads); an air filter [draft: `cooling`]; an oil derrick while it
+                    // bores or pumps [draft: `oil`].
                     Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::cooling::is_filter(m) || crate::oil::is_derrick(m) => {
                         self.elec.shares.remove(&key(b));
                         if crate::instruments::is_station(m) || crate::cooling::is_filter(m) || if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
@@ -592,9 +589,8 @@ impl Server {
                 let cap = turned_w.min((want + net.lost - panels_w).max(0.0) + turned_w * real);
                 let tf = if turned_w > 0.0 { cap / turned_w } else { 0.0 };
                 let made = panels_w + cap;
-                // One solve a sub-step: the pool without the loss (on a copy of the stores) says what each node puts in or
-                // takes out, the graph gives the flows and their loss, and the pool then serves the loss beside the
-                // machines' want at its one share.
+                // One solve a sub-step: the pool without loss (on a copy of the stores) says what each node puts in or
+                // takes out; the graph gives flows and loss; the pool serves the loss beside the machines' want.
                 let mut dry = s.clone();
                 let (sh, l) = power::step(made, want + leak_w, 0.0, &mut dry, h);
                 let give = if l.made > 0.0 { 1.0 - l.spilled / l.made } else { 0.0 };
@@ -657,7 +653,7 @@ impl Server {
                 history: Vec::new(),
                 ..Default::default()
             };
-            if self.tick % (power::SAMPLE_S * hz) == 0 {
+            if self.tick.is_multiple_of(power::SAMPLE_S * hz) {
                 for &b in &net.cells {
                     if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("screen")) {
                         let q = self.elec.screens.entry(key(b)).or_default();
@@ -685,11 +681,9 @@ impl Server {
                     trips.extend(tripped(m).map(|to| (b, to)));
                 }
             }
-            // what the network asks of its dynamos for the next step, every one alike: its machines' want, its runs' loss
-            // just solved and what its stores can still take at their rate in a second, less what its panels make, over
-            // what they could give at their shafts' rate now (at a standing shaft, all of it). Their shafts answer a step
-            // late and slow as they take a load, so they are asked `MARGIN` more than that; what is over charges a store
-            // or is spilled.
+            // What the network asks of its dynamos next step: its machines' want, its runs' loss, and what its stores
+            // can take in a second, less its panels' make, over what shafts can give now. Shafts answer late, so they
+            // are asked `MARGIN` more; the surplus charges a store or is spilled.
             let room: f64 = s.iter().map(|x| x.rate.min(x.capacity - x.energy).max(0.0)).sum();
             let need = want + net.lost + room - panels_w;
             let ask = if need <= 0.0 { 0.0 } else if full > 0.0 { (need * (1.0 + MARGIN) / full).min(1.0) } else { 1.0 };
@@ -783,10 +777,9 @@ impl Server {
         self.chests.get(&key(b)).is_some_and(|v| v.iter().flatten().any(|st| items::charge_left(*st).is_some_and(|j| Some(j) < ITEMS.get(st.item).and_then(|d| d.battery))))
     }
 
-    /// Each run's heat over `secs` real seconds from the flows just solved (ADR 0440): kept by its weak cell, one whose cell
-    /// is no longer a weak cell dropped. Smoking: an event, and the cell kept for `burn`. At 1 the cell is air as an edit of
-    /// this tick, the cable destroyed (ADR 0441: nothing left lying; a block in the world is in no ledger of the items, so
-    /// nothing is booked, as for one a fire burns away). Whether any melted.
+    /// Each run's heat over `secs` real seconds from the flows (ADR 0440), kept by its weak cell. Smoking is an event,
+    /// the cell kept for `burn`. At 1 the cell is air as this tick's edit: the cable destroyed (ADR 0441), nothing
+    /// booked. Whether any melted.
     fn heat_cables(&mut self, nets: &[Net], secs: f64, changed: &mut Vec<(Block, u16)>) -> bool {
         // each weak cell's worst x over the edges it limits (a junction's arms share it)
         let mut worst: BTreeMap<PileKey, f64> = BTreeMap::new();
@@ -863,10 +856,9 @@ impl Server {
         given
     }
 
-    /// What cable cell `b` reads at the last step (ADR 0438, 0443): the flow through its run, W (unsigned), its limit and
-    /// its loss, W, and the heat of the run's weak cell, 0 to 1. A cell that is a node (a junction, a dead end, one beside
-    /// a machine) reads the edge at it with the greatest flow over its limit; one with no edge 0 W at its own limit. None
-    /// for a cell that is no cable, while the networks are stale, or before its network is stepped once since it was built.
+    /// What cable cell `b` reads at the last step (ADR 0438, 0443): its run's flow (W, unsigned), limit and loss (W),
+    /// and the run's weak-cell heat, 0 to 1. A node reads its edge with the greatest flow over its limit; none for a
+    /// non-cable or while networks are stale.
     pub fn cable_flow(&self, b: Block) -> Option<(f64, f64, f64, f64)> {
         let Some(Kind::Wire { carries, .. }) = MACHINES.of(self.world.block(b)).map(|m| m.kind) else { return None };
         let net = self.elec.nets.as_ref()?.iter().find(|n| n.solved && n.cells.contains(&b))?;
@@ -952,14 +944,13 @@ impl Server {
 
     /// Every looking client's reading after a power step (ADR 0443).
     pub(super) fn tell_cables(&mut self) {
-        if self.tick % TICK_HZ as u64 == 0 {
+        if self.tick.is_multiple_of(TICK_HZ as u64) {
             (0..self.clients.len()).for_each(|i| self.tell_cable(i));
         }
     }
 
-    /// Client i's looked-at cable's reading, sent when it differs from the last sent it and the cell is within `net::REACH`
-    /// of the feet (the client aims a block up to `AIM_REACH`, 8 m, from the eye: whatever its panel names is read); out of
-    /// range or with no reading nothing is sent, the look kept. A dead or spectating player is read to too (no action).
+    /// Client i's looked-at cable reading, sent when it changes and the cell is within `net::REACH` of the feet (the
+    /// client aims up to `AIM_REACH`, 8 m, from the eye). Out of range or with no reading, nothing is sent.
     fn tell_cable(&mut self, i: usize) {
         let Some(at) = self.clients[i].look else { return };
         // (a pole line, [draft]: its own reading, in range of the line, not of its pole)
@@ -1028,7 +1019,7 @@ impl Server {
 
     /// Every client with a screen open is told its reading once a second ([draft]); one walked away from, or dead, closes.
     pub(super) fn tell_screens(&mut self) {
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         for i in 0..self.clients.len() {
@@ -1054,8 +1045,7 @@ impl Server {
     }
 
     /// A save's charges, after its edits are noted: each into its store, at most its capacity. A restored charge is no
-    /// flow, so the ledger books none of it (it counts from the load); a charge whose cell is no store, or past its
-    /// capacity, is dropped.
+    /// flow, so the ledger books none of it; a charge in a non-store cell is dropped.
     pub(super) fn restore_charges(&mut self, charge: &[(Block, f64)]) {
         let e = &mut self.elec;
         for &(b, j) in charge.iter().filter(|c| c.1.is_finite() && c.1 > 0.0) {

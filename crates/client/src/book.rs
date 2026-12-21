@@ -23,13 +23,11 @@ const TITLE_H: f32 = 50.0;
 const TABS_H: f32 = 36.0;
 const HINT_H: f32 = 28.0;
 const GAP: f32 = 20.0;
-/// Text at the HUD's own size (a whole number of screen pixels a font pixel: the pixel font stays whole), the
-/// titles a step larger (3 pixels a font pixel, as the windows' titles).
+/// HUD text at a whole number of screen pixels a font pixel; titles a step larger (3 px a font px).
 const TEXT: f32 = hud::PX;
 const BIG: f32 = hud::PX * 1.5;
 const LINE_H: f32 = hud::LINE;
-/// A cell of the map and a node's frame in it; a slot of the page; the chosen entry's frame at the page's head.
-/// An icon is as many whole 16 pixels as its frame holds (a cube's texels stay whole pixels).
+/// Map cell, node frame, page slot, page head frame; an icon is whole 16 px units its frame holds.
 const PITCH: f32 = 64.0;
 const NODE: f32 = 44.0;
 const SLOT: f32 = 40.0;
@@ -61,8 +59,7 @@ pub(crate) struct Layout {
     /// The title row's text; the tabs' row under it (a tab an age).
     pub title: [f32; 4],
     pub tabs: [f32; 4],
-    /// The map (left): the field its nodes lie in over the strip that names what comes next. The chosen entry's page (right): its
-    /// head (icon and title) over its parts (`body`). The hint under both.
+    /// Map left: nodes, strip of what's next. Page right: head (icon, title) over `body`; hint under both.
     pub map: [f32; 4],
     pub field: [f32; 4],
     pub strip: [f32; 4],
@@ -75,10 +72,8 @@ pub(crate) struct Layout {
     pub head_cols: usize,
 }
 
-/// How many times larger than its layout the book is drawn on a `lw` x `lh` UI at interface scale `ui` (the
-/// developer, 2026-12-09: "a bit bigger and the texts even more clear"): the most, up to `ZOOM`, that leaves its
-/// layout no smaller than a 1280 x 720 UI's (which shows the whole Steam Age) and its text on whole screen
-/// pixels (a step is one more screen pixel a font pixel: 1.5 at scale 1, 4/3 at 1.5); else 1.
+/// Book's draw zoom on `lw` x `lh` at `ui`: most, up to `ZOOM`, keeping layout no smaller than a 1280 x 720 UI's and
+/// text on whole screen pixels (1.5 at scale 1, 4/3 at 1.5); else 1 (2026-12-09).
 pub(crate) fn zoom(lw: f32, lh: f32, ui: f32) -> f32 {
     let step = 1.0 / (hud::PX * ui);
     let first = (hud::PX * ui).floor() as u32 + 1;
@@ -138,8 +133,7 @@ fn fit(s: &str, cols: usize) -> String {
     t
 }
 
-/// A text in lines of at most `cols` characters: broken between words, a word longer than a line broken across
-/// lines, and a blank line between paragraphs (a blank line in the text). The inventory's `wrap` stays as it was.
+/// Wraps text to `cols` by word, splitting long words, keeping blank lines; inventory `wrap` unchanged.
 pub(crate) fn wrap(s: &str, cols: usize) -> Vec<String> {
     let cols = cols.max(1);
     let mut out: Vec<String> = Vec::new();
@@ -189,8 +183,7 @@ pub(crate) fn ages() -> Vec<&'static str> {
     ages
 }
 
-/// For every entry: the entries of its age that lead to it, and whether its age's map has leads at all (the
-/// recipes' has none). Made once: `Book::stage` is asked for every node every frame.
+/// Per entry: same-age entries leading to it, and whether its age has leads; built once for `Book::stage`.
 static LEADS: std::sync::LazyLock<Vec<(Vec<usize>, bool)>> = std::sync::LazyLock::new(|| {
     let es = &JOURNAL.entries;
     let same = |k: usize| es.iter().enumerate().filter(move |(_, f)| f.age == es[k].age);
@@ -205,8 +198,7 @@ fn colour(e: &Entry) -> [f32; 4] {
     })
 }
 
-/// The colour of an entry's frame (ADR 0408; the developer, 2026-12-09): gold on its age's main path, grey for an
-/// optional one.
+/// Entry frame colour (ADR 0408): gold on its age's main path, grey if optional (2026-12-09).
 fn rim(e: &Entry) -> [f32; 4] {
     if e.main {
         GOLD
@@ -215,8 +207,7 @@ fn rim(e: &Entry) -> [f32; 4] {
     }
 }
 
-/// What an entry is about: the things `known_by` names (to make or find: the page's slots) and the things
-/// `noticed_by` names beside them (to look for), none twice.
+/// Entry's things: `known_by` (to make or find: page slots) and `noticed_by` (to look for), none twice.
 fn things(e: &Entry) -> (Vec<u16>, Vec<u16>) {
     let id = |t: &Trigger| match *t {
         Trigger::Look(i) | Trigger::Have(i) => i,
@@ -235,11 +226,8 @@ fn things(e: &Entry) -> (Vec<u16>, Vec<u16>) {
     (made, found)
 }
 
-/// What making `item` takes, each thing with how many it takes and how many `held` says the ape has: the things
-/// of its grid recipe, else its furnace work's input, what goes in with it and its mould. A cell that takes any
-/// of several things (any log) shows as the one held, else as its first, and counts all of them held (the
-/// review: an oak log and a birch log are two logs); a tool that stays counts once. Nothing for a thing that is
-/// only found.
+/// Making `item` takes: each thing, count and `held`: grid recipe's, else furnace input, partner, mould. Any-of cells
+/// show the one held, counting all (review: oak and birch are two logs); staying tools count once; found-only: none.
 pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)> {
     // what a cell takes (any one of them), and how many such cells
     let mut v: Vec<(Vec<u16>, u32)> = Vec::new();
@@ -266,8 +254,7 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
     v.into_iter().map(|(any, n)| (any.iter().copied().find(|i| held(*i) > 0).unwrap_or(any[0]), n, any.iter().map(|i| held(*i)).sum())).collect()
 }
 
-/// A short recipe generated from the same rows the crafting and furnace windows use: its ingredients stay current
-/// when a recipe changes. The item icons alongside it open their own recipe/uses pages.
+/// Short recipe from the crafting and furnace rows (stays current); its item icons open recipe/uses pages.
 fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
     let amount = |n: u16, name: &str| if n == 1 { name.to_string() } else { format!("{n} x {name}") };
     if let Some(r) = RECIPES.making(item) {
@@ -315,8 +302,7 @@ fn made(item: u16) -> bool {
     RECIPES.making(item).is_some() || RECIPES.work_making(item).is_some()
 }
 
-/// The entry about `item` (the journal's key over it in the inventory): an entry of the file that shows it or
-/// has it made or found, else one that has it looked for, else its recipe's page.
+/// Journal entry for `item`: one showing it or making/finding it, else one seeking it, else its recipe page.
 pub(crate) fn entry_of(item: u16) -> Option<usize> {
     let es = &JOURNAL.entries;
     es.iter()
@@ -381,8 +367,7 @@ pub(crate) enum Target {
     Track(usize),
 }
 
-/// How an entry stands on its map (ADR 0410): done; to do next (nothing that leads to it is left); for later;
-/// or open, on a tab whose entries lead nowhere (the recipes), where nothing comes before anything.
+/// Entry state (ADR 0410): done, next (nothing leads to it left), later, or open on a no-lead tab (recipes).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Stage {
     Done,
@@ -391,8 +376,7 @@ pub(crate) enum Stage {
     Open,
 }
 
-/// The line from node `a` to node `b` as 2 pixel rects: straight along a column; else out of a's side, along its
-/// row to the gap beside b's column, along the gap to b's row and into b's side.
+/// Line `a` to `b`, 2 px rects: straight in a column; else out a's side, along the gap by b, into b's side.
 pub(crate) fn wire(a: [f32; 4], b: [f32; 4]) -> Vec<[f32; 4]> {
     let h = |x0: f32, x1: f32, y: f32| [x0.min(x1), y, (x1 - x0).abs(), 2.0];
     let v = |x: f32, y0: f32, y1: f32| [x, y0.min(y1), 2.0, (y1 - y0).abs() + 2.0];
@@ -417,8 +401,7 @@ pub(crate) struct Book {
     pub sel: Option<usize>,
     /// The tab shown, by its index in `ages`.
     pub tab: usize,
-    /// How far the map is moved and the page scrolled, in pixels; read through `Book::pans` and `Book::placed`,
-    /// which hold them to what runs over its room now.
+    /// Map pan and page scroll in px, via `Book::pans` and `Book::placed`, held to what overruns the room.
     pub pan: (f32, f32),
     pub page_scroll: f32,
     /// Where the pointer was while the map is dragged.
@@ -443,8 +426,7 @@ impl Book {
         (0..JOURNAL.entries.len()).filter(move |&k| JOURNAL.entries[k].age == age)
     }
 
-    /// The server's word on what this ape has done (`ToClient::Journal`): each entry it names known is ticked.
-    /// Returns those it did not know done yet. A tracked entry done is tracked no longer.
+    /// Applies `ToClient::Journal`: ticks known entries, returns newly done ones; done tracked ones are untracked.
     pub fn take(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
         let known = v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n));
         let new: Vec<usize> = known.filter(|k| self.done.insert(*k)).collect();
@@ -454,8 +436,7 @@ impl Book {
         new
     }
 
-    /// `take` for the messages of play: the server's first since the join is the ticks a save brings, no news (the server sends it
-    /// even empty); after it, what is newly done, and an entry among it that ends an age starts the age-over pop-up ([draft]).
+    /// `take` (play): join's first message is no news; else new done entries; an age ender starts the [draft] pop-up.
     pub fn news(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
         let new = self.take(v);
         if !std::mem::replace(&mut self.joined, true) {
@@ -481,9 +462,8 @@ impl Book {
         }
     }
 
-    /// The goal (ADR 0410): the tracked entry while it is not done, else the main path's first entry to do next
-    /// (should the data ever leave none ready, a loop or a main entry behind an optional one, its first not done:
-    /// the review; today's data has no such case, so no test reaches it); none once the main path is done.
+    /// The goal (ADR 0410): the tracked entry while not done, else the main path's first entry to do next (a loop or
+    /// main entry behind an optional one: its first undone, review); none once main is done.
     pub fn goal(&self) -> Option<usize> {
         let main = |want: Option<Stage>| (0..JOURNAL.entries.len()).find(|&k| JOURNAL.entries[k].main && !self.done.contains(&k) && want.is_none_or(|s| self.stage(k) == s));
         self.pin.filter(|k| !self.done.contains(k)).or_else(|| main(Some(Stage::Next))).or_else(|| main(None))
@@ -500,9 +480,8 @@ impl Book {
         (self.done.iter().filter(|k| main(k)).count(), (0..JOURNAL.entries.len()).filter(main).count())
     }
 
-    /// The words of the goal's card on the HUD: the entry it shows, its heading, its title and a line. For
-    /// `FRESH_S` after an entry is done in play that entry, as done, and what comes next; else the goal and what
-    /// to get for it; nothing with no goal.
+    /// Goal card's words on the HUD: the entry, heading, title, a line. For `FRESH_S` after play finishes an entry, it
+    /// shows that entry done and what's next; else the goal and what to get; none without a goal.
     pub fn card(&self) -> Option<(usize, &'static str, String, String)> {
         let es = &JOURNAL.entries;
         let goal = self.goal();
@@ -516,9 +495,8 @@ impl Book {
         Some((g, if self.pin == Some(g) { "TRACKED" } else { "GOAL" }, es[g].title.clone(), format!("{verb}: {}", names.join(" or "))))
     }
 
-    /// What the strip under the map names (ADR 0407; the developer, 2026-12-09: no legend of the groups there,
-    /// "actual useful info"): the entries of the tab shown to do next, in the journal's order: not done, and every entry
-    /// that leads to them done. None on a tab without leads (the recipes).
+    /// Strip under the map (ADR 0407; 2026-12-09): the shown tab's entries to do next, in journal order: not done, with
+    /// all leading to them done; none on a no-lead tab (recipes).
     pub fn next(&self) -> Vec<usize> {
         let mut next: Vec<usize> = self.shown().filter(|&k| self.stage(k) == Stage::Next).collect();
         // the main path's before the optional ones (ADR 0408), each in the journal's order
@@ -531,8 +509,7 @@ impl Book {
         self.tab_words(tab, 0)
     }
 
-    /// A tab's words at a length: 0 its age's heading and its count, 1 the age's name and its count, 2 the name
-    /// alone (the bar under it still says how far).
+    /// Tab words by length: 0 heading and count, 1 name and count, 2 name only (the bar says how far).
     fn tab_words(&self, tab: usize, short: usize) -> String {
         let ((n, of), age) = (self.tab_count(tab), ages().get(tab).copied().unwrap_or(""));
         match short {
@@ -582,8 +559,7 @@ impl Book {
         (self.pan.0.clamp(0.0, (w - l.field[2]).max(0.0)), self.pan.1.clamp(0.0, (h - l.field[3]).max(0.0)))
     }
 
-    /// Where the map's cell (0, 0) begins: the map in the middle of the field along an axis it fits, moved by
-    /// its pan along one it runs over.
+    /// Cell (0, 0)'s start: centred on each axis the map fits, else moved by the pan on the axis it overruns.
     fn origin(&self, l: &Layout) -> (f32, f32) {
         let (size, pan) = (self.extent(), self.pans(l));
         let o = |from: f32, room: f32, size: f32, pan: f32| (from + if size <= room { (room - size) / 2.0 } else { -pan }).floor();
@@ -602,9 +578,8 @@ impl Book {
             .collect()
     }
 
-    /// The chosen entry's page, one part under the other: its text; the things to make or find and to look for;
-    /// a guide of any of them; the entries it leads to and comes from. With none chosen, a line that says what
-    /// to do.
+    /// Chosen entry's page, parts stacked: its text; the things to make, find or look for; a guide of any; the entries
+    /// it leads to and comes from. None chosen: a line saying what to do.
     pub fn parts(&self, l: &Layout, guides: &Guides) -> Vec<Part> {
         // (a column short of the page: its scroll bar stands on the last one)
         let text = |s: &str| wrap(s, l.cols.saturating_sub(1).max(1)).into_iter().map(Part::Text);
@@ -657,8 +632,7 @@ impl Book {
         v
     }
 
-    /// The page's parts that lie whole in its room, each with its rect; the height of all of them and how far
-    /// they are scrolled (held to what runs over the room).
+    /// Page parts wholly in the room, each with rect; total height and scroll (held to what overruns).
     pub fn placed(&self, l: &Layout, guides: &Guides) -> (Vec<([f32; 4], Part)>, f32, f32) {
         let parts = self.parts(l, guides);
         let total: f32 = parts.iter().map(Part::h).sum();
@@ -675,8 +649,7 @@ impl Book {
         (out, total, scroll)
     }
 
-    /// All a click can land on, each with its rect: the tabs, the nodes in the field, the page's slots, leads
-    /// and guides in view.
+    /// Everything clickable with its rect: tabs, field nodes, page slots, leads and guides in view.
     pub fn targets(&self, l: &Layout, guides: &Guides) -> Vec<([f32; 4], Target)> {
         let mut v: Vec<_> = self.tabs(l).into_iter().map(|(r, k)| (r, Target::Tab(k))).collect();
         v.extend(self.nodes(l).into_iter().filter(|n| within(n.0, l.field)).map(|(r, k)| (r, Target::Entry(k))));
@@ -710,8 +683,7 @@ impl Book {
         self.page_scroll = 0.0;
     }
 
-    /// Chooses entry k, the map moved to put its node in the middle when it was out of the field (a lead
-    /// followed, the inventory's key, a script).
+    /// Chooses entry k, centring its node if off-field (lead followed, inventory key, script).
     pub fn go(&mut self, l: &Layout, k: usize) {
         self.select(k);
         if !self.nodes(l).iter().any(|n| n.1 == k && within(n.0, l.field)) {
@@ -721,8 +693,7 @@ impl Book {
         }
     }
 
-    /// The wheel by `d` rows: the map's when `at` is over it (a cell a row), else the page's (a line a row),
-    /// each only as far as it runs over.
+    /// Wheel `d` rows: map if `at` is over it (cell a row), else page (line a row), only as far as it overruns.
     pub fn scroll(&mut self, l: &Layout, guides: &Guides, at: (f32, f32), d: i32) {
         if inside(l.map, at) {
             self.pan = self.pans(l);
@@ -746,8 +717,7 @@ impl Book {
 }
 
 impl App {
-    /// The book's key: opens it, or closes it (as the inventory's); over an item in the inventory or the recipe
-    /// window it opens the book on the entry about that item.
+    /// Book key: opens or closes it; over an item in the inventory or recipe window, opens that item's entry.
     pub(crate) fn toggle_book(&mut self) {
         match self.menu {
             Some(Menu::Book) => self.set_menu(None),
@@ -794,8 +764,7 @@ impl App {
         self.book.go(&l, k);
     }
 
-    /// A click (`right`: the right button): a tab shown, an entry chosen, a thing's recipes (right: its uses)
-    /// in the recipe window, a guide played; on the bare map it takes hold of the map.
+    /// Click (`right` for right button): tab, entry, recipes (right: uses), guide; bare map grabs.
     pub(crate) fn book_click(&mut self, right: bool) {
         let (l, at) = (self.book_layout(), self.book_point(self.pointer));
         match self.book.hit(&l, &self.guide.guides, at) {
@@ -834,8 +803,7 @@ impl App {
         p.out.append(&mut q.out);
     }
 
-    /// The goal's card on the HUD (ADR 0410): for an ape in survival (only it is ticked), unless switched off. And an age over
-    /// in the middle of the screen, whatever the mode ([draft]).
+    /// Goal card (ADR 0410): survival only, unless off; age-over pop-up mid-screen in any mode ([draft]).
     pub(crate) fn goal_draw(&self, p: &mut hud::Paint, season: (f64, f64)) {
         age_over(&self.book, p);
         if self.spawned && self.dead.is_none() && !self.creative && !self.spectator && self.settings.on(crate::settings::S::Goal) {
@@ -859,8 +827,7 @@ impl App {
     }
 }
 
-/// A node: an item drawn as the inventory draws it (`look`), in a frame of colour `c` with cut corners; lit under
-/// the pointer, bracketed when chosen.
+/// Node: item as `look` draws it, in a `c` cut-corner frame; lit under the pointer, bracketed if chosen.
 fn node(p: &mut hud::Paint, r: [f32; 4], c: [f32; 4], tint: [f32; 4], icon: Option<u16>, lit: bool, on: bool, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, s, _] = r;
     hud::cut(p, x + 2.0, y + 3.0, s, s, [0.0, 0.0, 0.0, 0.3]);
@@ -888,8 +855,7 @@ fn tick(p: &mut hud::Paint, r: [f32; 4]) {
     }
 }
 
-/// Drawing over the named rects: the tabs, the map (its lines under its nodes, the chosen entry's lines lit),
-/// the strip naming what to do next, the page, the hint for what is under the pointer and that thing's name.
+/// Draws the named rects: tabs, map (chosen entry's lines lit), next strip, page, the pointer's hint and name.
 pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, pointer: (f32, f32), t: f32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) {
     let [x, y, w, h] = l.panel;
     let cyan = hud::CYAN;
@@ -964,8 +930,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
             }
         }
     }
-    // an entry to do next breathes (a soft ring in its frame's colour, the goal's wider and brighter), a done one is
-    // ticked, one for later lies under a veil: where to go on is seen at a glance (ADR 0410)
+    // Next entry breathes (soft ring, goal's wider); done is ticked; later ones under a veil (ADR 0410).
     let goal = b.goal();
     for &(r, k) in nodes.iter().filter(|n| within(n.0, l.field)) {
         let stage = b.stage(k);
@@ -1109,8 +1074,7 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
 /// Seconds the age-over pop-up shows, its last fading.
 const OVER_S: f32 = 6.0;
 
-/// The age-over pop-up ([draft]): in the middle of the screen, over the crosshair's height, the age ended large and the next begun under
-/// it, on the HUD's glass with a gold rim; for `OVER_S`, fading over its last second.
+/// Age-over pop-up ([draft]): mid-screen, the age ended large, next below, gold rim; `OVER_S`, fading last second.
 pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) {
     let Some((k, t)) = b.over else { return };
     let (Some((ended, next)), s) = (&JOURNAL.entries[k].age_over, t.elapsed().as_secs_f32()) else { return };
@@ -1132,13 +1096,10 @@ pub(crate) fn age_over(b: &Book, p: &mut hud::Paint) {
     p.text_px(x + (w - width(&under, small)) / 2.0, y + 18.0 + 10.0 * big + 12.0, &under, [0.95, 0.95, 0.95, a], small);
 }
 
-/// The goal's card on the HUD (ADR 0410): at the right edge, under the rows the top of the screen holds (the
-/// frame rate, the compass and the ground's name beside it, a first-hour hint, the looked-at panel, which ends
-/// 116 down: the review found the card over each of them in the corner itself), the entry's node, its heading
-/// (the journal's key beside it), its title and what to make or find; under them what making it takes, each
-/// thing with how many the ape has (`held`) of how many, green once it has them (the line then says "Ready");
-/// the main path's progress along its foot; green a moment when an entry was just done. Returns its rect, None
-/// with nothing to show.
+/// Goal card (ADR 0410) on the HUD at right edge below the top rows (below fps, compass, ground name, hint, looked-at
+/// panel ending 116 down): node, heading (journal key beside), title, what to make or find; what making it takes, each
+/// with `held` of how many, green once held ("Ready"); main path's progress along its foot; green when just done.
+/// Returns its rect or None.
 pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -> u32, look: &mut dyn FnMut(&mut hud::Paint, u16, f32, f32, f32)) -> Option<[f32; 4]> {
     let (k, head, title, mut line) = b.card()?;
     let e = &JOURNAL.entries[k];
@@ -1222,9 +1183,8 @@ mod tests {
         n[0] >= f[0] && n[0] + n[2] <= f[0] + f[2]
     }
 
-    /// The book's parts at 1280 x 720 and 1920 x 1080 (and the smallest UI a scale of 2 leaves at 1280 x 720):
-    /// inside the panel and the screen, the tabs over the map and the page side by side with no overlap, the
-    /// page's head over its parts, the hint under both, room for nodes and lines, the text at the HUD's whole size.
+    /// Book parts at 1280 x 720, 1920 x 1080 and the smallest UI at scale 2 (1280 x 720): inside panel and screen, tabs
+    /// over map beside page, no overlap, head over parts, hint under, text at HUD's whole size.
     #[test]
     fn the_books_parts_lie_apart_inside_the_panel_at_both_sizes() {
         assert!(TEXT.fract() == 0.0 && BIG.fract() == 0.0, "whole screen pixels a font pixel");
@@ -1250,9 +1210,8 @@ mod tests {
         assert_eq!(layout(1280.0, 720.0).panel[2], MAX_W, "at 1280 x 720 too");
     }
 
-    /// Every entry is a node from the start (ADR 0302) on the tab of its age, the ages in the journal's order;
-    /// at 1280 x 720 the whole width of the Steam Age lies in the field (it runs over downwards: the wheel moves
-    /// it), no two nodes on each other.
+    /// Every entry is a node from the start (ADR 0302) on its age's tab, ages in journal order; at 1280 x 720 the whole
+    /// Steam Age width fits the field (overruns downwards; wheel moves it), no nodes overlap.
     #[test]
     fn every_entry_is_a_node_on_its_ages_tab() {
         let l = layout(1280.0, 720.0);
@@ -1276,9 +1235,8 @@ mod tests {
         }
     }
 
-    /// A page: the entry's text; the things to make or find and to look for as slots; a guide of one of them; a
-    /// lead to every entry it points at and from every entry that points at it. None chosen, a line that says
-    /// what to do. Every line wrapped to the page.
+    /// Page: entry's text; things to make, find or look for as slots; a guide of one; a lead to each entry it points at
+    /// and from each pointing at it; none chosen: a line saying what to do; lines wrapped.
     #[test]
     fn a_page_shows_its_text_its_things_its_guide_and_every_lead() {
         let (l, gs) = (layout(1280.0, 720.0), guides());
@@ -1305,8 +1263,7 @@ mod tests {
         assert!(b.parts(&l, &gs).contains(&Part::Items(vec![item("workbench")])));
     }
 
-    /// The book's wrap: between words, a blank line between paragraphs, a word longer than a line broken across
-    /// lines with nothing dropped; the inventory's own `wrap` is untouched (its tests hold it).
+    /// Book wrap: between words, blank lines kept, long words split; inventory `wrap` unchanged.
     #[test]
     fn the_books_text_keeps_its_paragraphs_and_long_words() {
         assert_eq!(wrap("one two three", 7), ["one two", "three"]);
@@ -1315,8 +1272,7 @@ mod tests {
         assert_eq!(wrap("  \n\n ", 10), Vec::<String>::new());
     }
 
-    /// A click lands on a tab, a node, a slot of the page (the item whose recipes open), a lead (the entry it
-    /// goes to) or a guide's button; on the bare map on nothing.
+    /// A click hits a tab, node, page slot (its recipes open), lead or guide button; bare map: nothing.
     #[test]
     fn a_click_lands_on_what_is_under_it() {
         let (l, gs) = (layout(1280.0, 720.0), guides());
@@ -1335,8 +1291,7 @@ mod tests {
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("clay-mould"))));
     }
 
-    /// The journal's key over an item in the inventory: the entry of the file about it, by what it makes, shows
-    /// or has looked for; an item with no entry of its own, its recipe's page.
+    /// Journal key on an item: its entry (by what makes, shows or seeks it), else its recipe page.
     #[test]
     fn an_item_finds_its_entry() {
         assert_eq!(entry_of(item("copper ingot")), Some(k("copper")));
@@ -1347,8 +1302,7 @@ mod tests {
         assert_eq!(entry_of(item("granite")), None, "nothing about granite");
     }
 
-    /// A line: straight between two nodes of a column; else three pieces that touch, out of the one's side and
-    /// into the other's, turning in the gap beside the node it goes to, leading right or left.
+    /// Line: straight in a column; else three touching pieces out one side and into the other, turning in the gap.
     #[test]
     fn a_line_joins_two_nodes_by_their_sides() {
         let at = |c: f32, r: f32| [c * PITCH + 10.0, r * PITCH + 10.0, NODE, NODE];
@@ -1365,9 +1319,8 @@ mod tests {
         }
     }
 
-    /// Moving: a map that fits its field stays; one that runs over (the recipes, a small screen) follows the
-    /// wheel and a drag to its end and no further; going to an entry out of the field brings its node in; the
-    /// page scrolls only when it runs over.
+    /// Moving: a map that fits stays; one that overruns (recipes, small screen) follows wheel and drag to its end;
+    /// going to an entry off-field brings its node in; page scrolls only when it overruns.
     #[test]
     fn the_map_and_the_page_move_as_far_as_they_run_over() {
         let (l, gs) = (layout(1280.0, 720.0), guides());
@@ -1407,9 +1360,8 @@ mod tests {
         assert!(scroll > 0.0 && scroll == total - s.body[3] && placed.iter().all(|x| within(x.0, s.body)), "to its end, whole parts only");
     }
 
-    /// The open book's cost on the frame thread: copper's page chosen, drawn at 1920 x 1080 (the rects it
-    /// makes and the time; an icon here one rect, in the game the inventory's kept look); `--profile play` for
-    /// the number.
+    /// Open book's frame-thread cost: copper's page at 1920 x 1080 (rects made and time; an icon is one rect, the game
+    /// uses the inventory's kept look); `--profile play` for the number.
     #[test]
     fn the_open_book_costs_little_a_frame() {
         let gs = guides();
@@ -1432,11 +1384,9 @@ mod tests {
         assert!(us < limit, "{us} us");
     }
 
-    /// The book is drawn larger where there is room (the developer, 2026-12-09), whatever the interface scale: on
-    /// a 1920 x 1080 window at scale 1, the developer's 2560 x 1440 at 1.5 (a UI of 1707 x 960, where a rule
-    /// by the UI's size alone drew it no larger: seen in a frame filmed with those settings) and a 3840 x 2160
-    /// at 2 it takes most of the screen and still shows the Steam Age's whole width, its text more whole screen pixels
-    /// a font pixel than the HUD's; a smaller window keeps the plain size, down to the smallest.
+    /// Book drawn larger where there is room (2026-12-09), at any interface scale: 1920 x 1080 at 1, 2560 x 1440 at 1.5
+    /// (UI 1707 x 960, where a UI-size rule drew it no larger), 3840 x 2160 at 2 filling most of the screen with the
+    /// whole Steam Age width; smaller windows keep plain size.
     #[test]
     fn the_book_is_drawn_larger_where_there_is_room() {
         // a window and its interface scale: the UI is the window over the scale
@@ -1455,8 +1405,7 @@ mod tests {
         }
     }
 
-    /// The main path (ADR 0408): an entry on it is framed in gold, any other in grey whatever its group, a
-    /// recipe's page too; the strip names the main path's next entries before the optional ones.
+    /// Main path (ADR 0408): gold frame, others grey; the strip lists main-path next entries first.
     #[test]
     fn the_main_path_is_gold_and_comes_first() {
         let es = &JOURNAL.entries;
@@ -1466,8 +1415,7 @@ mod tests {
         assert!(optional > 0 && next[optional..].iter().all(|&k| !es[k].main), "{next:?}");
     }
 
-    /// The strip under the map names what to do next: at first the entries nothing leads to; an entry two lead
-    /// to only when both are done; never a done one; nothing on the recipes' tab, which has no leads.
+    /// Strip: next = entries nothing leads to, or whose leads are all done; never done; none on no-lead tabs.
     #[test]
     fn the_strip_under_the_map_names_what_comes_next() {
         let es = &JOURNAL.entries;
@@ -1485,9 +1433,8 @@ mod tests {
         assert!(b.next().is_empty(), "the recipes have no leads");
     }
 
-    /// The ticks (ADR 0405): the book ticks the entries the server names known, counts them on their age's tab
-    /// and draws a mark on each one's node; an entry only noticed (a save from before ADR 0302) and a name the
-    /// journal has not are not ticked.
+    /// Ticks (ADR 0405): entries the server names known are ticked, counted on their age's tab and marked on the node;
+    /// entries only noticed (saves from before ADR 0302) and unknown names are not.
     #[test]
     fn the_book_ticks_what_the_server_says_is_done() {
         use engine::journal::State;
@@ -1514,9 +1461,8 @@ mod tests {
         }
     }
 
-    /// The goal (ADR 0410): the main path's first entry to do next, moving on as entries are done; a tracked entry
-    /// instead while it is not done (a second click on its button, or its being done, stops that); none once the
-    /// main path is done.
+    /// Goal (ADR 0410): main path's first entry to do next, moving on as they finish; a tracked entry instead while
+    /// undone (a second click or its being done stops it); none once main is done.
     #[test]
     fn the_goal_is_the_main_paths_next_entry_or_the_tracked_one() {
         use engine::journal::State;
@@ -1539,8 +1485,7 @@ mod tests {
         assert_eq!(b.goal(), None);
     }
 
-    /// The age-over pop-up ([draft]): an entry that ends an age, done in play, shows it once; told again, or among the ticks a join brings
-    /// (a load), it does not.
+    /// Age-over pop-up ([draft]): an age-ending entry done in play shows once; not if told again or in join ticks.
     #[test]
     fn an_age_ends_once_in_play_and_not_on_a_load() {
         use engine::journal::State;
@@ -1559,8 +1504,7 @@ mod tests {
         assert!(loaded.news(&[("compute-box".to_string(), State::Known)]) == [k("compute-box")] && loaded.over.map(|o| o.0) == Some(k("compute-box")));
     }
 
-    /// The map tells its entries apart: one done, one to do next, one for later; on the recipes' tab, which has
-    /// no leads, an entry is neither next nor later. The entries for later are drawn with a veil more.
+    /// Map marks done, next, later entries; no-lead recipes tab: neither next nor later. Later ones get a veil.
     #[test]
     fn the_map_tells_done_next_and_later_apart() {
         let mut b = Book::default();
@@ -1570,8 +1514,7 @@ mod tests {
         assert_eq!(b.main_done(), (1, JOURNAL.entries.iter().filter(|e| e.main).count()));
     }
 
-    /// A page starts with its goal: what to get, as slots, and the button that tracks it on the HUD, inside the
-    /// page; a done entry's page has no button, a recipe's neither goal nor button.
+    /// Page opens with its goal (slots) and a HUD-track button; none on done entries; recipes get neither.
     #[test]
     fn a_page_starts_with_its_goal_and_the_button_that_tracks_it() {
         let (l, gs) = (layout(1280.0, 720.0), guides());
@@ -1587,10 +1530,8 @@ mod tests {
         assert!(!b.parts(&l, &gs).iter().any(|x| matches!(x, Part::Track(_)) || matches!(x, Part::Label(t) if t.starts_with("GOAL"))));
     }
 
-    /// The goal's card on the HUD: the goal, "GOAL" (a tracked one "TRACKED"), its title and what to get; for
-    /// `FRESH_S` after an entry is done in play that entry as done and what comes next; drawn inside the screen
-    /// and clear of the compass (560 wide in the middle, the hint's line under it) at the smallest UI too;
-    /// nothing with no goal.
+    /// Goal card on HUD: "GOAL" or "TRACKED", title, what to get; for `FRESH_S` after a play-done entry, that entry
+    /// done and what's next; inside the screen, clear of the compass (560 wide); none without a goal.
     #[test]
     fn the_hud_card_names_the_goal_and_what_was_just_done() {
         let now = std::time::Instant::now;
@@ -1619,9 +1560,8 @@ mod tests {
         assert!(b.card().is_none() && card(&b, &mut hud::Paint::new(1024.0, 600.0), "J", &|_| 0, &mut |_, _, _, _, _| {}).is_none());
     }
 
-    /// What making a thing takes: the things of its recipe with how many, and how many are held; a thing only
-    /// found takes nothing. The card of a goal that is made is taller by that row, says "Make", and "Ready" once
-    /// everything is held.
+    /// What making a thing takes: its recipe's things with counts and held; found-only takes nothing. A made goal's
+    /// card is taller by that row, says "Make", and "Ready" once all are held.
     #[test]
     fn the_card_says_what_the_goal_takes_and_what_is_held() {
         let bench = item("workbench");

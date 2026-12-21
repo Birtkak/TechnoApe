@@ -15,9 +15,8 @@ const BLOCK_M: f32 = 0.2;
 /// A block still to place, its edge of a whole block's: smaller, so it is told from one that stands.
 const PLAN_SIZE: f32 = 0.8;
 
-/// A stack drawn as a model (`Models::frame`): the model's name, whether an item's (a tool is laid down flat), its
-/// place on the floor in its body's frame from the body's centre, the cell's up and ground axes, and its turn
-/// about up in radians.
+/// A stack drawn as a model (`Models::frame`): model name, whether an item (a tool lies flat), its floor place in its
+/// body's frame, the cell's up and ground axes, and its turn about up (radians).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Lying {
     /// (borrowed for a model block's name, made for a stack's)
@@ -33,11 +32,9 @@ pub struct Lying {
     pub fit: f32,
 }
 
-/// The piles within `PILE_DRAWN` of `me` as drawn: the stacks whose item or block names a model (`footprint`: its
-/// lying footprint's half width in metres, by name, whether an item, whether a tool) as models, the others as
-/// cubes of their look among the particles, and a contact shadow under each (`shade`). Up to four stacks a cell,
-/// each at its own corner, turned by the cell's hash, so a pile looks the same every frame and unlike its
-/// neighbour.
+/// Piles within `PILE_DRAWN` of `me`: stacks naming a model (`footprint`) drawn as models, others as cubes of their
+/// look among the particles, each with a contact shadow (`shade`). Up to four stacks a cell, each at its own corner,
+/// turned by the cell's hash, so a pile looks the same each frame.
 pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Slot>>, me: DVec3, footprint: &dyn Fn(&str, bool, bool) -> Option<f32>) -> (Vec<Lying>, Vec<FxGpu>, Vec<FxGpu>) {
     let (mut models, mut still, mut shades) = (Vec::new(), Vec::new(), Vec::new());
     for (b, slots) in piles {
@@ -144,9 +141,8 @@ pub(crate) fn nearest(world: &World, piles: &std::collections::HashMap<Block, Ve
     piles.keys().filter(lying).map(|b| (world.block_centre(*b).distance(me), *b)).filter(|(d, _)| *d <= reach).min_by(|a, b| a.0.total_cmp(&b.0)).map(|p| p.1)
 }
 
-/// The text of the sign in cell `b` as the eye sees it (ADR 0419, family 4): each character's square, its lower left
-/// and upper right corner (world), on the board's face that is toward `eye`; the lines centred, the four of them
-/// about the row's place. Nothing from behind a board whose back is not written, or where no sign stands.
+/// Sign text in cell `b` as the eye sees it (ADR 0419, family 4): each character's square (lower left, upper right,
+/// world) on the board's face toward `eye`; lines centred about the row's place; nothing from behind unwritten backs.
 pub(crate) fn written(world: &World, b: Block, slots: &[Slot], eye: DVec3) -> Vec<(char, DVec3, DVec3)> {
     let Some((d, [x, y, z, width, thick])) = engine::blocks::BLOCKS.get(world.block(b)).and_then(|d| Some((d, d.sign?))) else { return Vec::new() };
     let c = world.block_centre(b);
@@ -290,9 +286,8 @@ mod tests {
         assert_eq!(shade(&at, (0.0, 0.0), 0.1, false), None, "none on glass or in water");
     }
 
-    /// ADR 0114 review: through `lay` itself, a pile on solid opaque dry ground gets one contact shadow for all
-    /// its stacks (overlapping shades would multiply darker), none over air (dug out from under it), glass,
-    /// leaves or under water.
+    /// ADR 0114 review: via `lay`, a pile on solid opaque dry ground gets one contact shadow for all its stacks; none
+    /// over air, glass, leaves or under water.
     #[test]
     fn a_pile_shades_only_solid_dry_opaque_ground_once() {
         use engine::blocks::{AIR, BLOCKS};
@@ -318,8 +313,7 @@ mod tests {
         assert_eq!(shades(None, false).len(), 1, "one shade for the pile's four stacks");
     }
 
-    /// ADR 0114 review: a thing whose footprint would reach past its cell (a made-up long tool) is shrunk to fit
-    /// it, turned any way, and its shadow follows the shrunk footprint.
+    /// ADR 0114 review: a footprint past its cell (a long tool) is shrunk to fit, any turn, and its shadow follows.
     #[test]
     fn a_long_tool_shrinks_to_fit_its_cell() {
         let w = World::new(768, 256, 1);

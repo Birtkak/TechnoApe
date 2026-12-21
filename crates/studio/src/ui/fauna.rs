@@ -190,8 +190,7 @@ impl Fauna {
         self.merging = Some(name.into());
     }
 
-    /// A new creature: the open one's row under a free name made from `base` (its model when it names a model),
-    /// unsaved, to give its own model in Body.
+    /// A new creature: the open row under a free name from `base`, unsaved, to give its own model in Body.
     fn new_creature(&mut self, base: &str) {
         let Some(mut c) = self.doc().map(|d| d.c.clone()) else { return };
         let base = if base.is_empty() { c.name.clone() } else { base.to_string() };

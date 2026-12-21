@@ -130,8 +130,7 @@ settings! {
     WeatherSound "weather_sound" "Weather sound" Kind::Choice(&["soft", "strong"]), 0.0;
 }
 
-/// A key or a mouse button, by where it is on the board (a KeyCode), so WASD stays under the same fingers on
-/// any layout.
+/// A key or mouse button by its board position (a KeyCode), so WASD stays under the same fingers on any layout.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Bind {
     Key(KeyCode),
@@ -257,9 +256,8 @@ acts! {
     Slot9 "slot9" "Hotbar 9" k(KeyCode::Digit9), "9" "";
 }
 
-/// The inventory's own keys (the recipe window's, JEI's R, U and A) work only while it is open, when the world's
-/// keys do nothing: sharing a key with a world's action is no clash (A is Left and Favourite). The inventory's key
-/// and the guide's work there too.
+/// The inventory's keys (recipe window's, JEI's R, U, A) work only while it's open, when world keys do nothing; sharing
+/// a key with a world action is no clash (A is Left and Favourite). The inventory's and guide's keys work there too.
 fn apart(a: Act, o: Act) -> bool {
     let screen = |a: Act| matches!(a, Act::Recipes | Act::Uses | Act::Favourite | Act::Sort);
     let both = |a: Act| matches!(a, Act::Inventory | Act::Guide);
@@ -715,9 +713,8 @@ impl Settings {
     }
 }
 
-/// The shader's graphics bits (`g.opt.x`): 1 sharp shadows, 2 no reflections, 4 flat colours, 8 no stars, 16-32
-/// the water's quality (0 traced), 64 no rays, 65536 the outline's colours moving.
-/// The bounce light: its setting, and never without rays.
+/// Shader graphics bits (`g.opt.x`): 1 sharp shadows, 2 no reflections, 4 flat colours, 8 no stars, 16-32 water quality
+/// (0 traced), 64 no rays, 65536 outline colours moving. Bounce light: its setting, never without rays.
 pub fn bounce_on(s: &Settings) -> bool {
     s.on(S::Bounce) && s.on(S::RayTracing)
 }
@@ -741,10 +738,9 @@ pub fn outline_colour(s: &Settings) -> [u8; 4] {
 /// less, so a screen need only fit `UI_MIN` and up, of any shape.
 pub const UI_MIN: (f64, f64) = (1024.0, 600.0);
 
-/// The interface's scale on a `w` x `h` window, `chosen` the setting (0 Auto). Auto: the window over 1920 x 1080 (its
-/// tighter side) to the nearest half (the pixel font's pixels stay whole: 1080p 1, 1440p 1.5, 4K 2), never under 1.
-/// Either is held to the largest half step that leaves `UI_MIN`; a window smaller than `UI_MIN` draws the UI smaller
-/// still, by as much as it lacks (ADR 0279: any size, a window dragged to any size).
+/// Interface scale on a `w` x `h` window, `chosen` the setting (0 Auto). Auto: the window over 1920 x 1080 (tighter
+/// side) to the nearest half (pixel font stays whole: 1080p 1, 1440p 1.5, 4K 2), never under 1. Either is held to the
+/// largest half step leaving `UI_MIN`; a window smaller than `UI_MIN` draws the UI smaller still (ADR 0279).
 pub fn ui_scale(chosen: f64, w: u32, h: u32) -> f64 {
     let (w, h) = (w.max(1) as f64, h.max(1) as f64);
     let want = if chosen == 0.0 { ((h / 1080.0).min(w / 1920.0) * 2.0).round() / 2.0 } else { chosen }.max(if chosen == 0.0 { 1.0 } else { 0.5 });

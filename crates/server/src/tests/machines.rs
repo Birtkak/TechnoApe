@@ -3,10 +3,9 @@
 use super::*;
 use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, OUT};
 
-/// The line, stacked on land: a chest of `ore` chalcopyrite rubble at the top, a chute, the crusher (a shaft along
-/// +i beside it, a wheel past the shaft), a chute, a campfire with a crucible in it, charcoal and its embers hot, a
-/// chute, a chest at the bottom. Every wheel is given `stream` (speed, depth) in place of a river's. Returns the top
-/// chest, the crusher, the wheel, the campfire and the bottom chest.
+/// The line, stacked on land: a chest of `ore` chalcopyrite rubble, a chute, the crusher (a shaft along +i, a wheel
+/// past it), a chute, a campfire with a crucible, charcoal and hot embers, a chute, a chest at the bottom. Each wheel
+/// is given `stream` (speed, depth). Returns the top chest, crusher, wheel, campfire and bottom chest.
 fn line(s: &mut Server, ore: u16, stream: (f64, f64)) -> (Block, Block, Block, Block, Block) {
     let (_, air) = on_land(s);
     let at = |di: i32, dz: i32| Block { pos: air.pos + glam::IVec3::new(di, 0, dz), ..air };
@@ -105,9 +104,8 @@ fn a_chute_puts_fuel_in_the_fire_and_refuses_what_a_furnace_cannot_work() {
     assert_eq!(count(&s.chests[&key(at(2))], "dirt"), 4);
 }
 
-/// The portable boiler (ADR 0384): a water bucket and logs in it and its fire lit, it gets up steam and turns the crusher
-/// on its shaft at full rate; the bucket boiled away, the empty one lies in Out, its water is booked as gone, no more
-/// wood is burnt and the line stands.
+/// The portable boiler (ADR 0384): water and logs in it, fire lit, it gets up steam and turns the crusher on its shaft
+/// at full rate; the bucket boils away, the empty one lies in Out, its water booked as gone, and the line stands.
 #[test]
 fn a_portable_boiler_turns_a_crusher_until_its_bucket_is_dry() {
     let (mut s, _l) = server_with(0);
@@ -1119,7 +1117,10 @@ fn a_boilers_parts_work_in_any_casings_place() {
     steel_boiler_with(&mut s, heart, 0, |d, m| m == out && d == glam::IVec3::new(1, 1, 1) || m == gen && d == glam::IVec3::new(2, -1, 2) || m == v || m == i);
     let mut edits = vec![(at(1, 2, 1), shaft_along_j()), (at(1, 3, 1), BLOCKS.id("crusher"))];
     edits.extend((0..20).map(|k| (at(2, -2 - k, 2), BLOCKS.id("electric lamp"))));
-    edits.iter().for_each(|&(b, m)| drop(s.world.set_block(b, m)));
+    edits.iter().for_each(|&(b, m)| {
+        let _: () = s.world.set_block(b, m);
+        drop(())
+    });
     s.note_shafts(&edits);
     s.note_power(&edits);
     wait(&mut s, 15.0);
@@ -1167,7 +1168,10 @@ fn two_boilers(s: &mut Server) -> ([Block; 2], Block) {
     let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
     let mut changed: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps[0].placed(0))).filter(|c| s.world.block(c.0) == AIR).collect();
     assert_eq!(changed.len(), 18, "the wall's nine stand already");
-    changed.iter().for_each(|&(c, m)| drop(s.world.set_block(c, m)));
+    changed.iter().for_each(|&(c, m)| {
+        s.world.set_block(c, m);
+        drop(())
+    });
     s.boilers(&mut changed);
     s.note_shafts(&changed);
     s.note_pipes(&changed);
@@ -2775,7 +2779,10 @@ fn a_turbine_on_a_shared_wall_draws_on_both_boilers() {
         let b = Block { pos: a.pos + glam::IVec3::new(0, 2, 0), ..a };
         let p = engine::multiblocks::MULTIBLOCKS.named("steel boiler").unwrap();
         let mut changed: Vec<(Block, u16)> = p.cells(0).map(|(d, ps)| (Block { pos: b.pos + d, ..b }, ps[0].placed(0))).filter(|c| s.world.block(c.0) == AIR).collect();
-        changed.iter().for_each(|&(c, m)| drop(s.world.set_block(c, m)));
+        changed.iter().for_each(|&(c, m)| {
+            let _: () = s.world.set_block(c, m);
+            drop(())
+        });
         s.boilers(&mut changed);
         s.note_shafts(&changed);
         s.note_pipes(&changed);
@@ -3200,7 +3207,7 @@ fn give_makes_a_bucket_of_any_fluid() {
     let f = engine::fluids::FLUIDS.now();
     let held: Vec<_> = s.clients[0].slots.iter().flatten().map(|st| (st.item, st.n, ITEMS.held_fluid(*st).map(|h| (h.0, h.1)))).collect();
     let (steel, copper) = (ITEMS.named("steel bucket").unwrap(), ITEMS.named("bucket").unwrap());
-    let u = engine::liquid::U as i64;
+    let u = engine::liquid::U;
     assert!(held.contains(&(steel, 1, Some((f.kind("lava").unwrap(), u)))), "{held:?}");
     assert_eq!(held.iter().filter(|h| h.0 == copper && h.2 == Some((f.kind("oil").unwrap(), u))).map(|h| h.1).sum::<u16>(), 2, "{held:?}");
 }

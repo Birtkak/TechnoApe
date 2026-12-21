@@ -248,9 +248,8 @@ fn a_gallery_under_the_table_takes_water_slowly_and_is_bailed_dry() {
     assert_eq!(w.water.ground_ledger(), 0);
 }
 
-/// `seep` looks only at the gaps that may be wells, and `relay` only at the tiles whose tide changed: the same water, heat
-/// and aquifers as the walks of every stored column (`slow_walks`), side by side: a well dug, deepened and walled up again,
-/// water and lava poured beside it, the tide moving by hours.
+/// `seep` looks only at the gaps that may be wells, and `relay` only at tiles whose tide changed: the same water, heat
+/// and aquifers as the walks of every stored column (`slow_walks`), side by side.
 #[test]
 fn the_shorter_looks_seep_and_lay_the_same_water() {
     let run = |slow: bool| {
@@ -258,7 +257,7 @@ fn the_shorter_looks_seep_and_lay_the_same_water() {
         w.water.slow_walks = slow;
         w.sky.tide_moon = 0.006;
         let (c, zs, t) = well_site(&w);
-        let mut set = |w: &mut World, i: i32, z: std::ops::Range<i32>, m: u16| {
+        let set = |w: &mut World, i: i32, z: std::ops::Range<i32>, m: u16| {
             for z in z {
                 let b = Block { body: 0, face: c.face(), pos: IVec3::new(c.i() + i, c.j(), z) };
                 w.set_block(b, m);
@@ -320,8 +319,7 @@ fn a_tiles_tide_is_every_columns() {
 }
 
 /// A spring is a cell where the table meets the ground; where its flow is a litre a second or more a stream starts
-/// there (a reach the map without ground water does not have), running down to a river, a lake or the sea with water
-/// in it.
+/// there, running down to a river, lake or sea with water in it.
 #[test]
 fn a_spring_where_the_table_meets_the_ground_starts_a_stream() {
     // (the map without ground water is the same land with the table off: version 9 is the land before hill country).
@@ -536,10 +534,9 @@ fn a_cave_under_the_table_stays_dry_until_the_rock_under_it_is_dug() {
     assert!(in_well(&w, c) > 0, "the rock dug out under it gives its water");
 }
 
-/// The developer's (2026-11-28): a hole 1 to 3 blocks deep "in most place on the world surface" filled with a row of
-/// water. Away from open water, outside a wetland, the table lies at least `DRY_ZONE` under the ground, so such a
-/// hole stays dry where the bake's table stood at the ground (a valley floor far from any river); by a river, a lake
-/// or the sea it lies no lower than that water's level, so a hole dug under it fills; dug deeper it fills.
+/// The developer's (2026-11-28): a hole 1 to 3 blocks deep filled with a row of water. Away from open water and wetland
+/// the table lies at least `DRY_ZONE` under the ground, so such a hole stays dry; by a river, lake or sea it lies no
+/// lower than that water's level, so a hole under it fills; dug deeper it fills.
 #[test]
 fn a_shallow_dig_far_from_water_stays_dry_and_one_under_a_rivers_level_fills() {
     let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, GENERATION);
@@ -633,6 +630,31 @@ fn a_scar_told_twice_is_one() {
     assert_eq!((b.scars(), b.height(s.dir)), (vec![s], h));
 }
 
+/// The heights kept for the world's look-ups are the ones made afresh, before a scar and after it.
+#[test]
+fn a_kept_height_is_the_made_one_before_and_after_a_scar() {
+    for w in [World::new(256, 64, 3), World::baked(256, 64, 3)] {
+        let b = &w.bodies[0];
+        let (f, i, j) = b.locate(b.spawn);
+        let (f, i, j) = (f as u8, i as i32, j as i32);
+        let made = |i: i32, j: i32| {
+            let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
+            b.height_at(f as usize, ci, cj, b.dir(f as usize, ci, cj), 0)
+        };
+        let same = || {
+            // (asked twice: the second is the kept one)
+            for (x, y) in (-6..=6).flat_map(|x| (-6..=6).map(move |y| (i + x, j + y))).chain([(i, j)]) {
+                assert_eq!([b.kept_col_height(f, x, y); 2], [made(x, y), b.kept_col_height(f, x, y)], "({x}, {y})");
+            }
+            made(i, j)
+        };
+        let before = same();
+        assert!(!b.tiles.heights.lock().unwrap().is_empty(), "nothing kept");
+        b.add_scar(crate::impact::scar(b.spawn, 20.0));
+        assert_ne!(before, same(), "the scar did not move the ground");
+    }
+}
+
 /// A melt's step drops what was kept of the ring it ran over and nothing else, and a step told late (a singleplayer client
 /// hears of it after the server's next) does not set it back.
 #[test]
@@ -651,8 +673,12 @@ fn a_melts_step_drops_only_its_ring() {
     assert_eq!(kept(), n, "the far side's heights are kept");
     b.set_melt(m(far * 0.2));
     assert_eq!(b.melts(), vec![m(far * 0.3)], "a step told late");
+    // (a column far from it, so no tile holds it)
+    b.kept_col_height(((f + 1) % 6) as u8, b.n / 2, b.n / 2);
+    assert_eq!(b.tiles.heights.lock().unwrap().len(), 1);
     b.set_melt(m(far * 1.1));
     assert_eq!(kept(), 0, "the ring's heights are dropped");
+    assert!(b.tiles.heights.lock().unwrap().is_empty(), "a look-up's height is dropped");
 }
 
 /// A whole melt that cools takes only the older ones with it: a younger crater's floor stays molten in it. With the clock

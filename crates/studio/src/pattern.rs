@@ -221,9 +221,8 @@ pub const NAMES: [(Pattern, &str); 12] = [
     (Pattern::Leaves, "leaves"),
 ];
 
-/// What the pattern panel chose (docs/design/studio.md, usability round step 2): a pattern, its three
-/// colours (the second and third None: "auto", one step darker and lighter on the base's ramp), its values
-/// and a seed (the cell it is drawn at, so another seed is another draw of the same values).
+/// What the pattern panel chose (docs/design/studio.md, usability round step 2): a pattern, three colours (second and
+/// third None: "auto", a step darker and lighter), its values, and a seed (another seed, another draw).
 #[derive(Clone, PartialEq, Debug)]
 pub struct Recipe {
     pub pattern: Pattern,
@@ -267,8 +266,7 @@ impl Recipe {
     pub fn draw(&self, reg: &Registry, b: &Def, face: usize, pal: &Palette, seed: i32) -> Img {
         face_at(reg, &self.def(b, pal), face, pal, [seed, 0, 0])
     }
-    /// The file with the recipe filled in: variant `v` alone, or every variant from its own seed (a file of one
-    /// variant then gets four: one pattern, four seeds, a varied field).
+    /// The file with the recipe filled in: variant `v`, or all from their own seeds (one variant gets four).
     pub fn fill(&self, img: &Img, v: usize, every: bool, reg: &Registry, b: &Def, face: usize, pal: &Palette) -> Img {
         let mut out = if every && img.variants() == 1 { Img::filled(4, [0; 3]) } else { img.clone() };
         for k in 0..out.variants() {

@@ -66,8 +66,7 @@ pub fn inlets(w: &World, b: Block) -> Vec<Block> {
     multiblocks::cells_of(w, b).into_iter().filter(|c| w.edit(*c).is_some_and(inlet)).collect()
 }
 
-/// The heat the boiler at `b` bursts at: `BURST_WELDED` for a formed steel boiler of welded walls none of whose cells is a riveted wall, else `BURST` (its
-/// weakest seam).
+/// Burst heat of the boiler at `b`: `BURST_WELDED` if formed of welded walls only, else `BURST` (its weakest seam).
 pub fn burst(w: &World, b: Block) -> f32 {
     let (riveted, welded) = (BLOCKS.id("boiler wall"), BLOCKS.id("welded boiler wall"));
     // (anything but a formed steel boiler with welded walls and no riveted one, the portable boiler too, bursts at `BURST`)
@@ -162,8 +161,7 @@ mod tests {
         assert!((heat_of(bar(150.0)) - 150.0).abs() < 0.01 && (heat_of(10.0) - 177.8).abs() < 0.1);
     }
 
-    /// [draft] A steel boiler of welded casings, none riveted, bursts at 40 bar, not 20: wet it never climbs that far with its steam unused,
-    /// dry it still does. One riveted wall in it and it bursts at 20 again.
+    /// [draft] Welded-casing steel boiler bursts at 40 bar, not 20; one riveted wall and it bursts at 20 again.
     #[test]
     fn a_welded_boiler_holds_twice_the_pressure() {
         use crate::multiblocks::{settle, MULTIBLOCKS};

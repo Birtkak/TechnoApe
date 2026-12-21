@@ -303,8 +303,7 @@ impl Run {
         self.have_of(|i| is(item, i))
     }
 
-    /// The way on foot to within `gap` m of `to`: cells to stand in, a block up or three down a step, round trunks and
-    /// walls, water only where it must; to the nearest cell it reaches when `STEPS` cells do not get there.
+    /// Foot path to within `gap` m of `to`, round walls and steps; nearest reachable cell if `STEPS` run out.
     // shortcut: one face of the planet only: over a seam it goes straight, and hops when that fails
     fn path(&self, to: Block, gap: f64) -> Vec<Block> {
         const STEPS: usize = 30_000;

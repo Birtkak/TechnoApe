@@ -22,8 +22,7 @@ pub(crate) struct Loads {
 }
 
 impl Server {
-    /// The tick's first step for lazy bodies: those done go in (logged), those now wanted start, and what waited
-    /// for one that is in goes on.
+    /// The tick's first step for lazy bodies: finished ones go in (logged), wanted ones start, waiters go on.
     pub(super) fn bodies_in(&mut self) {
         if self.world.lazy.iter().all(|l| l.as_ref().is_none_or(|l| l.loaded)) && self.loads.gotos.is_empty() && self.loads.maps.is_empty() {
             return;
@@ -159,8 +158,7 @@ impl Server {
         }
     }
 
-    /// Every lazy body in now, on this thread: a replay of a recording from before bodies came in late, which
-    /// had them all from the start.
+    /// Every lazy body in now, on this thread: for a replay of a recording made before bodies came in late.
     pub fn load_all(&mut self) {
         for i in 0..self.world.bodies.len() {
             if let Some(load) = self.world.loader(i) {
@@ -188,9 +186,8 @@ impl Server {
         }
     }
 
-    /// Whether message m of client i is refused because the body it is on has no ground yet: an edit, dig,
-    /// bucket, pick-up, strike, use or items to or from the ground there. A refused one with a `seq` is
-    /// answered `Done` false; the client is told why once a tick (`told`).
+    /// Whether message m of client i is refused for a body with no ground yet (an edit, dig, bucket, pick-up, strike,
+    /// use, items). A refused `seq` gets `Done` false; told once a tick (`told`).
     pub(super) fn refused_on_a_stub(&mut self, i: usize, m: &ToServer, told: &mut bool) -> bool {
         let world_side = |h: &(Holder, u16)| !matches!(h.0, Holder::Ape | Holder::Grid);
         let seq = match m {

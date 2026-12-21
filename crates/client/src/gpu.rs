@@ -64,10 +64,9 @@ pub(crate) fn sway_view(device: &wgpu::Device, queue: &wgpu::Queue, w: Option<&c
         .create_view(&Default::default())
 }
 
-/// The sway's watcher: `[sway]` of the effects file and the map it names, its field worked out on the watcher's
-/// thread (again only when the map's text changed); none without `[sway]`, or with its map refused (said on
-/// stderr: the plants keep the sines).
-/// `Globals::sway` for a wind: 1 / tile, its loops an hour of the sky's clock, on; none, all 0 (the sines).
+/// Sway watcher: `[sway]` of the effects file and its map, field worked out on the watcher's thread (again only when
+/// the map's text changed); none without `[sway]`, or with its map refused (stderr says so; plants keep the sines).
+/// `Globals::sway`: 1 / tile, loops an hour of the sky's clock; none: all 0 (the sines).
 fn sway_globals(w: Option<&crate::fx::Wind>) -> [f32; 4] {
     w.map_or([0.0; 4], |w| [1.0 / w.tile, (3600.0 / w.field.seconds).round().max(1.0), 1.0, 0.0])
 }
@@ -158,13 +157,11 @@ pub(crate) fn sea_big(runs: &[(u32, u8)], from: u32) -> u32 {
     runs.iter().rev().find(|r| r.0 >= from).map_or(1, |r| r.1 as u32)
 }
 
-/// The grid a chunk's sea quads are cut into, as (its first instance in the chunk's SEA_STRIDE, pieces a side).
-/// Near, where a wave or a sag could show, every quad in SEA_SUB^2 as ever (start 0). Far (a 2 m wave under a
-/// quarter pixel), only as fine as keeps a piece's sag, the seam it would open onto the seabed, under a quarter pixel
-/// for the chunk's largest sea quad, `big` cells of its level (rounded up to B, a power of two): the grid
-/// 64 + (log2 B * 4 + log2 n) * 64, in which vs_sea gives each quad only as many pieces as its own size needs.
-/// `px` is radians a pixel, `radius`
-/// the body's, `dist` to the chunk.
+/// The grid a chunk's sea quads are cut into: (first instance in the chunk's SEA_STRIDE, pieces a side). Near, where a
+/// wave or sag could show, every quad in SEA_SUB^2 (start 0). Far (a 2 m wave under a quarter pixel), only as fine as
+/// keeps a piece's sag under a quarter pixel for the largest sea quad, `big` cells of its level (rounded up to B, a
+/// power of two): grid 64 + (log2 B * 4 + log2 n) * 64, where vs_sea gives each quad only the pieces its size needs.
+/// `px` radians a pixel, `radius` the body's, `dist` to the chunk.
 pub(crate) fn sea_grid(dist: f32, px: f64, radius: f64, level: u8, big: u32) -> (u32, u32) {
     // a 2 m wave (the longest band's height, and more) under a quarter pixel
     // (not the sea's own highest wave: in a calm sea the coarse chunks' seams showed as dark dots along the horizon)
@@ -228,12 +225,10 @@ fn waves_texture(device: &wgpu::Device, blocks: u32) -> (wgpu::Texture, wgpu::Te
 
 /// A body without a GPU slot (`slots_for`): past the 256 nearest, not drawn.
 pub(crate) const NO_SLOT: u16 = u16::MAX;
-/// Each body's GPU slot (ADR 0356): every word the GPU reads a body from (a chunk's info, a water quad, the
-/// G-buffer, a lamp, the far lights, a particle's body word) holds its slot, the index of `Globals::bodies`. A world of
-/// up to 256 bodies has each in its own (every word as before); past that the 256 nearest the camera (`dist`, one
-/// a body; the home always among them) have one, each keeping its slot while it stays among them, and the one that
-/// comes takes a slot one that left freed. A body past them is drawn as a point of light only (frame.rs
-/// `far_lights`' far list, ADR 0359).
+/// Each body's GPU slot (ADR 0356), the index of `Globals::bodies`, held by every word the GPU reads a body from (chunk
+/// info, water quad, G-buffer, lamp, far lights, particle body word). Up to 256 bodies each have their own; past that
+/// the 256 nearest the camera (`dist`, one a body; the home always among them) keep one, each while it stays near, the
+/// newcomer taking a freed slot. Others are drawn as points of light only (frame.rs `far_lights`, ADR 0359).
 pub(crate) fn slots_for(prev: &[u16], dist: &[f64]) -> Vec<u16> {
     let n = dist.len();
     if n <= MAX_BODIES {
@@ -375,10 +370,9 @@ pub(crate) fn held_lamp(world: &World, d: Option<&engine::blocks::Def>, cf: u16,
     d.filter(|d| d.light != [0.0; 3] && !(d.flame && world.water_surface(at).is_some())).map(|d| (cf, at, d.light))
 }
 
-/// The lamps the other players hold (ADR 0117): from each one's roster entry (`net::Player::hand`, once a
-/// second), at its hand as `held_lamp` puts this player's, its eye 1.5 m over its feet, each with its holder's
-/// id; `me` is left out.
-/// (shortcut: a light moves with the roster's once a second; with the players' own moves when they are sent)
+/// Lamps other players hold (ADR 0117): from each roster entry (`net::Player::hand`, once a second), at its hand as
+/// `held_lamp` puts this player's, eye 1.5 m over its feet, each with its holder's id; `me` left out. (shortcut: a
+/// light moves with the roster's once a second, not with the players' own moves)
 pub(crate) fn others_lamps(world: &World, others: &[engine::net::Player], me: u32) -> Vec<(u32, (u16, DVec3, [f32; 3]))> {
     others
         .iter()
@@ -629,9 +623,8 @@ mod eclipse_tests {
         seen
     }
 
-    /// A mask per receiving body (the 0368 row's idea): Luna passing between Terra and the sun covers the same share
-    /// of the sun with Terra's row as with every body tested, and Terra's row leaves out a body that shades only
-    /// another one far off.
+    /// A mask per receiving body (the 0368 row's idea): Luna passing between Terra and the sun covers the same share of
+    /// the sun with Terra's row as with every body tested; Terra's row leaves out a body shading only another far off.
     #[test]
     fn a_receivers_row_gives_the_same_eclipse_as_every_body() {
         let mut g: Globals = bytemuck::Zeroable::zeroed();
@@ -875,11 +868,10 @@ fn the_camera_moon_outline_and_spray_go_by_slot() {
     assert!(include_str!("water.rs").contains("let bi = of_slot[slot] as usize;"), "the spray's body from its quad's slot");
 }
 
-/// 256 bodies (step 6b): a body's number up to 255 survives every packer that carries one,
-/// and is what each shader's unpacking reads (the WGSL lines held letter for letter, and what they compute
-/// mirrored here): the chunk's info (8 bits), a particle's and a model's body word (its slot, ADR 0359), a water
-/// quad's (`water::info` and `water::col_j`), the G-buffer's albedo alpha (`gb_alpha`), the eclipse masks (a bit a
-/// slot), and the shaders' body arrays and loops. Bodies under 16 keep the bytes they had.
+/// 256 bodies (step 6b): a body's number up to 255 survives every packer that carries one and is what each shader
+/// unpacks (WGSL lines held letter for letter, mirrored here): chunk info (8 bits), particle and model body words
+/// (slot, ADR 0359), a water quad's (`water::info`, `water::col_j`), the G-buffer's albedo alpha (`gb_alpha`), eclipse
+/// masks (a bit a slot), and the shaders' body arrays and loops. Bodies under 16 keep their bytes.
 #[test]
 fn a_body_past_fifteen_survives_every_packer_and_shader() {
     let vertex = include_str!("shader_vertex.wgsl");
@@ -887,7 +879,7 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("eclipse: array<vec4u, 4>,"));
     assert!(include_str!("overlay.wgsl").contains(&format!("bodies: array<Body, {MAX_BODIES}>,")), "overlay.wgsl's copy of the globals");
     // (wgpu's default uniform binding, which the device asks for)
-    assert!(std::mem::size_of::<Globals>() % 16 == 0 && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
+    assert!(std::mem::size_of::<Globals>().is_multiple_of(16) && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
     let all = [vertex, include_str!("shader_light.wgsl"), include_str!("shader.wgsl"), include_str!("shader_water.wgsl"), include_str!("shader_sky_fx.wgsl"), include_str!("shader_models.wgsl"), include_str!("post.wgsl")];
     for (k, s) in all.iter().enumerate() {
         // no body read through two or four bits, no body loop of four, no G-buffer body in thirds or fifteenths,
@@ -1074,11 +1066,10 @@ pub(crate) fn eclipse_union(rows: &[[[u32; 8]; 2]]) -> [[u32; 8]; 2] {
     }
     out
 }
-/// `eclipse_masks` per receiving slot (`ecl_buf`, shader_light.wgsl `light()`): row j holds the bodies that can cover
-/// a light from some point of body j's surface, so a pixel loops only the bodies between its own body and the light
-/// (the union, `eclipse_masks`, loops every body that shades any).
-/// How far over a body's radius its eclipse row holds: the terrain's reach `AMP` and a margin (shader_light.wgsl
-/// `ECL_REACH`, which tests every body for a point farther out).
+/// `eclipse_masks` per receiving slot (`ecl_buf`, shader_light.wgsl `light()`): row j holds the bodies that can cover a
+/// light from some point of body j's surface, so a pixel loops only those between its body and the light (the union,
+/// `eclipse_masks`, loops every body that shades any). How far over a body's radius its row holds: the terrain's reach
+/// `AMP` plus a margin (`ECL_REACH`, which tests every body for points farther out).
 pub(crate) const ECL_REACH: f64 = engine::world::AMP + 100.0;
 pub(crate) fn eclipse_masks_by_receiver(g: &Globals) -> Vec<[[u32; 8]; 2]> {
     let v = |a: [f32; 4]| (DVec3::new(a[0] as f64, a[1] as f64, a[2] as f64), a[3] as f64);
@@ -1287,9 +1278,8 @@ pub(crate) const IND_GLASS: u64 = IND_CUT + MAX_CHUNKS as u64 * 20;
 pub(crate) const IND_STILL: u64 = IND_GLASS + MAX_CHUNKS as u64 * 20;
 pub(crate) const IND_FLUFF: u64 = IND_STILL + MAX_CHUNKS as u64 * 20;
 
-/// Set when wgpu reports the device lost: every buffer, texture and bind group behind it is gone, so no frame can go
-/// on (the swapchain then fails with `Validation` on every attempt; a views batch spun on it for its 240 s cap,
-/// 2026-12-04).
+/// Set when wgpu reports the device lost: every buffer, texture and bind group behind it is gone, so no frame can go on
+/// (the swapchain then fails with `Validation` each attempt; a views batch spun on it to its 240 s cap, 2026-12-04).
 pub(crate) static DEVICE_LOST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 pub(crate) struct Gpu {
@@ -1324,11 +1314,10 @@ pub(crate) struct Gpu {
     /// The opaque land's depth, then its light where that depth is (`Equal`): each pixel lit once.
     pub(crate) land_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) land_lit_pipeline: wgpu::RenderPipeline,
-    /// The cutout blocks' quads (ADR 0069): the terrain's, through `fs_cut`, which discards an empty texel, so
-    /// the opaque terrain keeps early depth.
-    /// The cutout blocks in two passes around the opaque terrain (ADR 0090): their depth alone first (`fs_cut_depth`
-    /// discards an empty texel and writes nothing else), so the terrain behind a crown is never shaded; then their
-    /// G-buffer where the depth is theirs (`Equal`), with no discard, so each pixel is shaded once with early depth.
+    /// Cutout blocks' quads (ADR 0069): the terrain's, through `fs_cut`, which discards an empty texel, so opaque
+    /// terrain keeps early depth. Cutout blocks run in two passes around the opaque terrain (ADR 0090): depth alone
+    /// first (`fs_cut_depth` discards empty texels, writes nothing else), so terrain behind a crown is never shaded;
+    /// then G-buffer where the depth is theirs (`Equal`), no discard, so each pixel is shaded once.
     pub(crate) cut_depth_pipeline: wgpu::RenderPipeline,
     pub(crate) cut_lit_pipeline: wgpu::RenderPipeline,
     /// The crowns' fluff (ADR 0090, `vs_fluff`): the cutout quads again as larger planes stood out of the crown,
@@ -1471,10 +1460,9 @@ pub(crate) fn side_by_side<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Syn
 /// The painted faces' 16 x 16 layers (2 MB); a block past them keeps its pattern.
 const TEX_LAYERS: u32 = 2048;
 
-/// What the hotbar and the "looking at" cube show of a painted block: its top's mean and its side's, per look
-/// row (`looks_of`: IDS a season).
-/// The terrain's bind group: `b` the buffers globals, quads, chunks, looks, water quads, lamps, lamp cells, effects,
-/// paintings, model quads, model pieces, globe, still faces, still paintings, far points
+/// What the hotbar and "looking at" cube show of a painted block: its top's and side's mean, per look row (`looks_of`:
+/// IDS a season). Terrain bind group: `b` the buffers: globals, quads, chunks, looks, water quads, lamps, lamp cells,
+/// effects, paintings, model quads, model pieces, globe, still faces, still paintings, far points.
 #[allow(clippy::too_many_arguments)]
 fn main_bind(device: &wgpu::Device, bgl: &wgpu::BindGroupLayout, b: [&wgpu::Buffer; 19], tlas: &wgpu::Tlas, sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView), warp: &wgpu::TextureView, sway: (&wgpu::TextureView, &wgpu::Sampler), waves: &wgpu::TextureView, air: &AirTable) -> wgpu::BindGroup {
     let [globals, quads, chunks, looks, wquads, lamps, lamp_cells, fx_buf, tex, mquads, mpieces, globe_buf, sfaces, spaint, far_buf, ecl_buf, tl_h, tl_idx, tl_ent] = b;
@@ -1576,8 +1564,7 @@ impl AirTable {
                 wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth) },
             ],
         });
-        // (clamped at the edges: the first and last columns are towards and away from the sun, the rows the zenith
-        // and the nadir)
+        // (clamped at the edges: first and last columns towards and away from the sun, rows the zenith and nadir).
         let samp = device.create_sampler(&wgpu::SamplerDescriptor { label: Some("air table"), mag_filter: wgpu::FilterMode::Linear, min_filter: wgpu::FilterMode::Linear, ..Default::default() });
         let mirror = device
             .create_texture(&wgpu::TextureDescriptor {
@@ -1629,8 +1616,7 @@ impl Gpu {
         ]
     }
 
-    /// Writes a vertex buffer made again each frame it is drawn (`ui_buf`, `gas_buf`), first made larger when `data`
-    /// outgrew it.
+    /// Writes a vertex buffer (`ui_buf`, `gas_buf`), made again each frame drawn, first larger when `data` outgrew it.
     pub(crate) fn write_verts(&self, buf: &std::cell::RefCell<wgpu::Buffer>, data: &[u8]) {
         let mut b = buf.borrow_mut();
         if data.len() as u64 > b.size() {
@@ -1731,10 +1717,9 @@ fn a_fine_face_halved_keeps_its_quarters_in_place_and_its_holes() {
     assert_eq!(halve(&q)[8 * 16 + 8], [0; 4], "one of four: a hole");
 }
 
-/// A block as the hotbar's cubes draw it in the season `sn` where the player stands (`season_here`): top
-/// colour, side colour, pattern; a painted block in its faces' means with plain noise (ADR 0045), any other in
-/// its colours (a grass block's sides are its `side` block's), each mixed by the season as shader.wgsl
-/// `look_in` mixes its rows (no stagger).
+/// A block as the hotbar's cubes draw it in season `sn` where the player stands (`season_here`): top colour, side
+/// colour, pattern; a painted block by its faces' means with plain noise (ADR 0045), others in their colours (sides:
+/// `side`), each mixed by season as shader.wgsl `look_in` does (no stagger).
 pub(crate) fn shown(d: &engine::blocks::Def, sn: (f64, f64)) -> ([f32; 3], [f32; 3], u8) {
     let painted = SHOWN.read().unwrap();
     let id = d.id as usize;
@@ -1886,10 +1871,9 @@ fn rows_of(set: engine::textures::Set) -> Vec<((u16, usize), engine::textures::P
     set.blocks.into_iter().map(|(id, p)| ((id, 0), p)).chain(set.seasons.into_iter().map(|(id, q, p)| ((id, q), p))).collect()
 }
 
-/// The watcher (ADR 0045, 0047): a thread named `name` that calls `load` on `dir` at the start and again within
-/// a second of a file there (or one of `also`) changing, appearing or going, and sends what it made, so reading
-/// and decoding never run on the frame thread. `load` says whether it found anything: the first look at an empty
-/// folder sends nothing.
+/// The watcher (ADR 0045, 0047): a thread named `name` that calls `load` on `dir` at start and again within a second of
+/// a file there (or one of `also`) changing, appearing or going, sending what it made, so reading never runs on the
+/// frame thread. `load` says whether it found anything; an empty folder sends nothing.
 pub(crate) fn watch<T: Send + 'static>(name: &str, dir: std::path::PathBuf, also: Vec<std::path::PathBuf>, load: impl Fn(&std::path::Path) -> (T, bool) + Send + 'static) -> std::sync::mpsc::Receiver<T> {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::Builder::new()

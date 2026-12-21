@@ -68,10 +68,9 @@ pub fn reloaded() -> Option<(String, String)> {
     TEXTS.lock().unwrap().clone()
 }
 
-/// Puts the two files' text in force: Ok(true) when the rows changed, Ok(false) when they are what was in
-/// force already. An error names the file and the row and changes nothing: a file that does not parse, or one
-/// that drops, renames or moves a block or an item the world may hold (rows are added and changed in place
-/// while a world is up).
+/// Puts the two files' text in force: Ok(true) if rows changed, Ok(false) if unchanged. An error names the file and row
+/// and changes nothing: a file that does not parse, or drops, renames or moves a block or item the world may hold (rows
+/// are added or changed in place).
 pub fn apply(blocks: &str, items: &str) -> Result<bool, String> {
     let mut texts = TEXTS.lock().unwrap();
     let (was_b, was_i) = texts.as_ref().map_or((BLOCKS_TOML, ITEMS_TOML), |t| (t.0.as_str(), t.1.as_str()));
@@ -91,16 +90,14 @@ pub fn apply(blocks: &str, items: &str) -> Result<bool, String> {
     crate::blocks::BLOCKS.set(new);
     let undo = |e: String| {
         crate::blocks::BLOCKS.set(crate::blocks::Registry::parse(was_b).expect("the blocks in force parsed before"));
-        // (a worker may have read the refused rows in this gap: derive again from the blocks put back, so no
-        // chunk keeps what the refused file had said)
+        // (A worker may have read refused rows in this gap: derive again from the restored blocks.)
         crate::mesh::tables_again();
         REV.fetch_add(1, Ordering::AcqRel);
         e
     };
     let new_items = crate::items::Items::parse(items).map_err(|e| undo(format!("data/items.toml: {e}")))?;
-    // (a table of items reads the blocks in force for its block rows, so only its own rows are compared)
-    // an item's id is its row's place after the blocks: a row taken out or renamed would turn what the slots
-    // hold into its neighbour, so rows are only changed in place and added at the end
+    // (An item table reads the blocks in force, so only its own rows are compared.) An item's id is its row's place
+    // after the blocks: rows are only changed in place and added at the end.
     let blocks_now = crate::blocks::BLOCKS.now();
     if let Some(id) = old_items.all().filter(|&id| old.get(id).is_none() && blocks_now.get(id).is_none()).find(|&id| !new_items.all().any(|n| n == id) || new_items.name(id) != old_items.name(id)) {
         return Err(undo(format!("data/items.toml: item {id} ('{}') is gone or moved: a running world may hold it", old_items.name(id))));
@@ -112,8 +109,7 @@ pub fn apply(blocks: &str, items: &str) -> Result<bool, String> {
     Ok(true)
 }
 
-/// Reads the two files from `dir` (the game's `data` folder) and applies them; a file that cannot be read
-/// counts as refused.
+/// Reads the two files from `dir` (the game's `data` folder) and applies them; an unreadable file counts as refused.
 pub fn load(dir: &std::path::Path) -> Result<bool, String> {
     let read = |f: &str| std::fs::read_to_string(dir.join(f)).map_err(|e| format!("{}: {e}", dir.join(f).display()));
     apply(&read("blocks.toml")?, &read("items.toml")?)

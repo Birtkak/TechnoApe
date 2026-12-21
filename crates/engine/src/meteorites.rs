@@ -58,8 +58,7 @@ pub fn fall(seed: i32, slot: u64, slot_s: f64, try_k: u32) -> Fall {
     Fall { slot, t, dir, heading: std::f64::consts::TAU * u(5), strike }
 }
 
-/// The first slot whose fall comes in the clock's step (t0, t1]; a jump of many slots (a sleep's warp) looks at the
-/// last 64 alone.
+/// The first slot whose fall comes in the clock's step (t0, t1]; a jump of many slots looks at the last 64 alone.
 pub fn due(seed: i32, t0: f64, t1: f64, slot_s: f64) -> Option<u64> {
     if !(t1 > t0) || slot_s <= 0.0 {
         return None;

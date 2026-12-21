@@ -122,8 +122,7 @@ fn gap(p: &Piece, pos: DVec3, u: DVec3, half: f64, height: f64) -> f64 {
     (w0 + dw * t).length() - half - p.r
 }
 
-/// Whether a box (as `gap`'s) with its feet at `pos` meets any of `pieces` ([draft]): a pole or span refused where it would
-/// hold someone.
+/// Whether a box (as `gap`'s) at `pos` meets any of `pieces` ([draft]): such a pole or span is refused.
 pub fn meets(w: &World, pieces: &[Piece], pos: DVec3, half: f64, height: f64) -> bool {
     pieces.iter().any(|p| gap(p, pos, (pos - w.bodies[p.body as usize].centre).normalize_or(DVec3::Y), half, height) < 0.0)
 }

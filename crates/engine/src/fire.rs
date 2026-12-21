@@ -179,7 +179,7 @@ impl Fires {
                 out.extend(self.adopt(w, b, seed, tick));
             }
         }
-        if tick % STEP == 0 {
+        if tick.is_multiple_of(STEP) {
             self.damp.retain(|_, u| *u > tick);
         }
         let due: Vec<(K, Burn)> = self.burning.iter().filter(|(k, _)| key_hash(**k) % STEP == tick % STEP).map(|(k, b)| (*k, *b)).collect();

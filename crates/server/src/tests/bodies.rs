@@ -16,9 +16,8 @@ fn build(s: &mut Server, pole: DVec3) -> (u32, DVec3) {
     (id, ground)
 }
 
-/// Lava bombs (bugs/2026-11-26_14-53-31): an eruption throws glowing bombs from its crater as bodies; they fly on
-/// arcs under the planet's gravity, cool to scoria as they go and land as blocks (a hot one as a splash of lava);
-/// none is left flying, and few fly at once.
+/// Lava bombs (bugs/2026-11-26_14-53-31): an eruption throws glowing bombs as bodies; they arc under gravity, cool to
+/// scoria and land as blocks (a hot one as a lava splash); none is left flying, and few fly at once.
 #[test]
 fn an_eruption_throws_lava_bombs_that_land_as_blocks() {
     let (tx, rx) = channel();
@@ -38,7 +37,7 @@ fn an_eruption_throws_lava_bombs_that_land_as_blocks() {
         let t0 = std::time::Instant::now();
         s.tick();
         let ms = t0.elapsed().as_secs_f64() * 1000.0;
-        if s.world.rigid.list.iter().any(|b| is_bomb(b)) { with.push(ms) } else { without.push(ms) }
+        if s.world.rigid.list.iter().any(&is_bomb) { with.push(ms) } else { without.push(ms) }
         drain(&l);
         // a hot bomb gone in a tick is a splash (or the pour of that second, which is far more than a cubic metre)
         let gone = hot_before.iter().filter(|id| s.world.rigid.get(**id).is_none()).count();

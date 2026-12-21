@@ -7,11 +7,10 @@ pub const FLAT_CANOPY: u8 = 3;
 
 /// Built tiles that reached over their footprint's ceiling estimate (`Ceiling::raise`), for the tests and gauges.
 pub static CEILING_RAISED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-/// Far colour (ADR 0352; the client sets it unless `farcolour=0`; prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees stays its
-/// ground and carries its canopy: how many of sixteen points in it lie under leaves, and the commonest of those
-/// leaves (not the highest crown of four points in the ground's place). The renderer mixes the ground's colour and
-/// the leaves' by that cover and takes the leaves' mean over the season's spread. Its ground is its biome's
-/// commonest block, the next commonest's share carried beside it (`biomes::Biome::top_far`, `far_patch`).
+/// Far colour (ADR 0352; `farcolour=0` turns it off; prototypes/far-colour): from `FLAT_CANOPY` up a cell under trees
+/// stays its ground and carries its canopy: how many of sixteen points lie under leaves, and the commonest of those
+/// leaves. The renderer mixes ground and leaves by that cover. Its ground is its biome's commonest block, the next's
+/// share beside it (`biomes::Biome::top_far`, `far_patch`).
 // shortcut: one switch for the process, read when a far tile is built; a setting or the only rule once it is chosen
 pub static FAR_COVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -640,13 +639,12 @@ impl Body {
                         // coarse column's middle (level 1) or its four quarter points, with that tree's top block,
                         // so a forest reads as one (ADR 0100)
                         if counted {
-                            // far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
-                            // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell
-                            // half full or more is a cell of what it holds most of: a crown hangs over air and keeps
-                            // its volume. A trunk alone is a cell at 2 m and none at 4 m, where only a trunk of 2 x 2
-                            // is one. A column a trunk stands in whose cells are all thinner keeps its fullest of
-                            // leaves (a small tree over four columns would be none). The ground keeps its height;
-                            // `generate` stamps `plants` into the chunks
+                            // Far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
+                            // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell half
+                            // full or more is a cell of what it holds most of, so a crown hangs over air and keeps its
+                            // volume. A trunk alone is a cell at 2 m and none at 4 m. A column a trunk stands in whose
+                            // cells are all thinner keeps its fullest of leaves. The ground keeps its height;
+                            // `generate` stamps `plants` into the chunks.
                             let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
                             for k in 0..q * q {
                                 match trees {
@@ -768,17 +766,43 @@ impl Body {
     /// The surface radius over level-0 column (i, j) of a face: from its tile when one is cached, else computed,
     /// never building a tile (the frame thread's physics calls it).
     pub fn col_height(&self, face: u8, i: i32, j: i32) -> f64 {
+        self.held_height(face, i, j).unwrap_or_else(|| self.made_height(face, i, j))
+    }
+    /// `col_height`, kept until the land is reshaped: a player's step asks the same few columns some 20 times, and
+    /// where no tile holds them each was about 1 us.
+    pub(super) fn kept_col_height(&self, face: u8, i: i32, j: i32) -> f64 {
+        if let Some(h) = self.held_height(face, i, j) {
+            return h;
+        }
+        let kept = || self.tiles.heights.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(&h) = kept().get(&(face, i, j)) {
+            return h;
+        }
+        let epoch = self.scar_epoch();
+        let h = self.made_height(face, i, j);
+        let mut m = kept();
+        if self.scar_epoch() == epoch {
+            // (some 12 MB before it starts again)
+            if m.len() >= 1 << 18 {
+                m.clear();
+            }
+            m.insert((face, i, j), h);
+        }
+        h
+    }
+    /// Column (face, i, j)'s height where a tile or its heat's part holds it, or on a gas body.
+    fn held_height(&self, face: u8, i: i32, j: i32) -> Option<f64> {
         if self.gas {
-            return self.radius;
+            return Some(self.radius);
         }
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
         if let Some(e) = self.tiles.map.lock().unwrap().get(&(face, 0, x, y)) {
-            return e.0.h[(i - x * CS + 1) as usize + (j - y * CS + 1) as usize * P];
+            return Some(e.0.h[(i - x * CS + 1) as usize + (j - y * CS + 1) as usize * P]);
         }
         // (kept with the column's heat: 26 us made in a crater, and the stored water's air asks it every round)
-        if let Some(h) = self.kept_height(face, i, j) {
-            return h;
-        }
+        self.kept_height(face, i, j)
+    }
+    fn made_height(&self, face: u8, i: i32, j: i32) -> f64 {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         self.height_at(face as usize, ci, cj, self.dir(face as usize, ci, cj), 0)
     }

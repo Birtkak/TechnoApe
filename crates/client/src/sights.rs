@@ -56,9 +56,8 @@ pub struct Sight {
 /// The years ahead F10 searches, in the home's years: an event the orbits do not give within it is not offered.
 pub const YEARS: f64 = 3.0;
 
-/// The first time from `from` on when the world's own orbits give `e`, and where on which body it is seen
-/// (ADR 0202): nothing is posed, the poses are `World::pose` at the found time. None when they do not give it
-/// within `YEARS`.
+/// The first time from `from` when the world's orbits give `e`, and where and on which body it is seen (ADR 0202):
+/// nothing posed; the poses are `World::pose` at that time. None if not within `YEARS`.
 pub fn find(w: &engine::world::World, from: f64, e: Event) -> Option<Sight> {
     let sky = &w.sky;
     let until = from + YEARS * sky.year;
@@ -183,10 +182,9 @@ pub const OVER: f64 = 40.0;
 /// The eye's height over the feet.
 const EYE: f64 = 1.7;
 
-/// Where F10 stands the player for sight `s`: `OVER` metres over the ground in its direction, and for an eclipse of
-/// the sun on the shadow's axis at the eye's own height, not on the sphere of `radius` (the review: with Sol 45
-/// degrees up that was some 70 m off the axis, outside a 50 m umbra). The feet (body frame), the eye (inertial)
-/// and the share seen from the eye: of Sol hidden for an eclipse of the sun, else the sight's own.
+/// Where F10 stands the player for sight `s`: `OVER` metres over the ground in its direction; for a sun eclipse, on the
+/// shadow's axis at eye height, not the sphere of `radius` (review: 70 m off the axis at Sol 45 degrees, outside a 50 m
+/// umbra). Gives feet (body frame), eye (inertial), and the share seen.
 pub fn stand(w: &engine::world::World, s: &Sight) -> (DVec3, DVec3, f64) {
     let b = &w.bodies[s.body];
     let pose = w.pose(s.body, s.t);

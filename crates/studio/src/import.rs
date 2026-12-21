@@ -178,8 +178,7 @@ pub fn wav_bytes(x: &[f32]) -> Vec<u8> {
     out.into_inner()
 }
 
-/// Writes a file through a temporary one renamed over it (a game reading the folder never sees half a file),
-/// or removes it for None.
+/// Writes a file via a temporary one renamed over it (no reader sees half a file), or removes it for None.
 pub fn put_file(path: &str, bytes: Option<&[u8]>) -> Result<(), String> {
     let why = |e: std::io::Error| format!("{path}: {e}");
     match bytes {
@@ -200,8 +199,7 @@ pub fn put_file(path: &str, bytes: Option<&[u8]>) -> Result<(), String> {
     }
 }
 
-/// "Use as this sound": `<row>.wav` in `dir`, or the next free take `<row>.N.wav` when the row has one; none
-/// when its eight takes are there.
+/// "Use as this sound": `<row>.wav` in `dir`, or the next free take `<row>.N.wav`; none when its eight takes are there.
 pub fn take_name(dir: &Path, row: &str) -> Option<String> {
     std::iter::once(format!("{row}.wav")).chain((1..=TAKES).map(|k| format!("{row}.{k}.wav"))).find(|n| !dir.join(n).exists())
 }

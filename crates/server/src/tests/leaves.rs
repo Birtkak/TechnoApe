@@ -59,7 +59,7 @@ fn decayed_leaves_drop_saplings_that_grow_into_their_tree() {
     wait(&mut s, crate::leaves::WAIT_S as f32 + 4.0);
     assert!(crown.iter().all(|b| s.world.block(*b) != leaf), "the crown fell");
     let saplings: u32 = lying(&s).iter().flatten().filter(|t| t.item == sapling).map(|t| t.n as u32).sum();
-    assert!(saplings >= 2 && saplings <= 30, "{saplings} saplings from 200 leaves");
+    assert!((2..=30).contains(&saplings), "{saplings} saplings from 200 leaves");
     // two saplings: one on grass, one on stone
     let (grass, stone) = (at(-6, 0, 0), at(-6, 8, 0));
     for (b, under) in [(grass, "grass"), (stone, "stone")] {

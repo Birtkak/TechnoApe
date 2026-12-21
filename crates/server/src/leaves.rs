@@ -7,8 +7,7 @@ use engine::biomes::ROWS;
 pub(super) const REACH: u32 = engine::biomes::LEAF_REACH;
 /// Seconds a leaf cut off waits before it falls, at most (each its own share, by its cell).
 pub(super) const WAIT_S: f64 = 6.0;
-/// The most leaves one change looks through: a crown larger is left as it is (shortcut: none of it falls; a
-/// larger reach when such crowns are met).
+/// Most leaves one change looks through; a larger crown is left (shortcut: none falls; reach grows when met).
 const MOST: usize = 4096;
 /// A decaying leaf drops its tree's sapling one time in this many (Minecraft's 1 in 20).
 const SAPLING_ONE_IN: u64 = 20;
@@ -19,8 +18,7 @@ pub(super) const GROW_M: f64 = 32.0;
 /// Leaves that fall a tick, at most; the rest wait their turn.
 const A_TICK: usize = 64;
 
-/// The 26 cells round b on its face (edges and corners too: the willow's curtains hang by their corners; none across
-/// a face's edge, none under layer 0).
+/// The 26 cells round b on its face, edges and corners too; none across a face's edge or under layer 0.
 fn round(w: &World, b: Block) -> impl Iterator<Item = Block> {
     let n = w.bodies[b.body as usize].n;
     (-1..=1)
@@ -40,14 +38,11 @@ fn is_wood(m: u16) -> bool {
 }
 
 impl Server {
-    /// Leaves beside this tick's changes that no wood holds now (none within `REACH` steps through leaves) wait to
-    /// fall, each its own share of `WAIT_S`. shortcut: the wait is not saved (a load leaves them hanging until the
-    /// next change beside them); placed leaves fall as grown ones do (Minecraft keeps placed leaves); wood across a
-    /// face's edge holds nothing (`round` stays on the face), so such a crown cut beside it may lose its far leaves.
+    /// Leaves beside changes with no wood within `REACH` steps wait to fall, each its `WAIT_S` share. shortcut: wait
+    /// not saved (a load hangs them); placed leaves fall too; wood across a face's edge doesn't count (`round`).
     pub(super) fn note_leaves(&mut self, changed: &[(Block, u16)]) {
         let mut seen = BTreeSet::new();
-        // only a cell gone (dug, burnt, fallen) can cut leaves off: water and snow changing are no reason to look; a
-        // trunk burnt out is its ash, not air
+        // Only a gone cell (dug, burnt, fallen) cuts leaves off; water and snow don't count; a burnt trunk is ash.
         let burnt = |m: u16| ROWS.plants.iter().any(|p| p.trunk != AIR && BLOCKS.get(p.trunk).and_then(|d| d.ash) == Some(m));
         for &(b, m) in changed {
             if m != AIR && !burnt(m) {
@@ -105,8 +100,7 @@ impl Server {
         }
     }
 
-    /// The leaves whose wait is over fall, `A_TICK` at most, each looked at again: one wood holds again (a log
-    /// put back) stays.
+    /// Leaves past their wait fall, `A_TICK` at most, each rechecked; one with wood again (a log put back) stays.
     pub(super) fn drop_leaves(&mut self, changed: &mut Vec<(Block, u16)>) {
         let mut fell = 0;
         while fell < A_TICK {
@@ -125,7 +119,7 @@ impl Server {
             changed.push((b, AIR));
             // now and then its tree's sapling, by the cell (the same on every run)
             if let Some(p) = ROWS.plants.iter().find(|p| p.leaves == m) {
-                if cell_hash(b, 0x5a91) % SAPLING_ONE_IN == 0 {
+                if cell_hash(b, 0x5a91).is_multiple_of(SAPLING_ONE_IN) {
                     let id = BLOCKS.id(&format!("{} sapling", p.name));
                     *self.item_made.entry(id).or_default() += 1;
                     self.lay(b, items::stacks(id, 1).collect(), (0, 0));
@@ -192,8 +186,7 @@ impl Server {
         }
     }
 
-    /// Tree `p` grown at once from cell `b` (its trunk's foot, the cell over the ground): its height and shape by the
-    /// cell, its blocks only where air is, a player's feet and head kept clear.
+    /// Tree `p` grown now at foot `b`, shaped by that cell; blocks only in air, the player's feet and head clear.
     pub(super) fn grow_tree(&mut self, b: Block, p: &engine::biomes::Plant, changed: &mut Vec<(Block, u16)>) {
         let v = engine::farm::hash(self.seed as u64, b, 0) as u32;
         let h = p.height[0] + (v % (p.height[1] - p.height[0] + 1) as u32) as i32;
@@ -220,8 +213,7 @@ impl Server {
         }
     }
 
-    /// `/grow` (the developer, 2026-12-09): with a tree's name, that tree grown on the ground five blocks ahead of
-    /// player `i`; alone, every sapling within `GROW_M` of them grown now. The answer.
+    /// `/grow` (2026-12-09): named tree grown five ahead of player `i`; alone, saplings within `GROW_M` grow.
     pub(super) fn grow_command(&mut self, i: usize, name: &str, changed: &mut Vec<(Block, u16)>) -> String {
         let trees = || ROWS.plants.iter().filter(|p| BLOCKS.get(p.leaves).is_some_and(|d| d.name.ends_with(" leaves"))).map(|p| p.name.as_str()).collect::<Vec<_>>().join(", ");
         let feet = self.clients[i].phys.pos;

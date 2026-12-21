@@ -69,7 +69,7 @@ fn empties(w: &Work) -> bool {
 fn is_input(s: Stack, item: u16, whole: bool) -> bool {
     match ITEMS.get(item).and_then(|d| d.full.as_ref()) {
         Some(f) if whole => {
-            let u = crate::liquid::U as i64;
+            let u = crate::liquid::U;
             if s.item == item {
                 s.payload == 0 || s.payload as i64 >= u
             } else {
@@ -147,11 +147,10 @@ impl Furnace {
         self.runnable(f, r).any(|w| w.mould == Some(item))
     }
 
-    /// The work its slots hold now, whatever the heat: of the works `f` reaches (a crucible's only with one in
-    /// it, and then no other: ADR 0324), its inputs there (enough of
-    /// them, each in an input slot of its own, any order, and nothing else in the input slots: a work of one input runs
-    /// only with the others empty), for a cast its mould there (ADR 0323: the mould is the shape), and room for every
-    /// output, each in its own out slot (`OUTS`, [draft]).
+    /// The work its slots hold now, whatever the heat: of the works `f` reaches (a crucible's only with one in it, and
+    /// then no other: ADR 0324), its inputs there (enough of them, each in an input slot of its own, any order, nothing
+    /// else in the input slots; a work of one input runs only with the others empty), for a cast its mould there (ADR
+    /// 0323: the mould is the shape), and room for every output, each in its own out slot (`OUTS`, [draft]).
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots[k]).collect();
         self.runnable(f, r).find(|w| {

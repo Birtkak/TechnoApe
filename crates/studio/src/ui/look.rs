@@ -26,8 +26,7 @@ pub const DISABLED: Color32 = hex(0x6e6e6e);
 /// The one blue: the page's main action and focus.
 pub const ACCENT: Color32 = hex(0x2680eb);
 pub const ACCENT_HOVER: Color32 = hex(0x378ef0);
-/// Status colours, never for what is chosen (a step lighter than Spectrum's fills, so text in them reads at
-/// 4.5:1 on a panel).
+/// Status colours, never for what is chosen (a step lighter than Spectrum's fills: text reads at 4.5:1 on a panel).
 pub const GOOD: Color32 = hex(0x33ab84);
 /// Claude's drafts, unsaved work: notice.
 pub const DRAFT: Color32 = hex(0xe68619);
@@ -75,8 +74,7 @@ pub fn split(ui: &Ui, name: &str, default: f32, total: f32) -> f32 {
     let (lo, hi) = crate::shell::Settings::SPLIT;
     (l.splits.get(&format!("{}/{name}", l.page)).copied().unwrap_or(default).clamp(lo, hi) * total).round()
 }
-/// The bar between the two parts: a drag gives the upper part more or less of `total`, a double click puts
-/// it back.
+/// The bar between two parts: a drag gives the upper part more or less of `total`; double click puts it back.
 pub fn split_bar(ui: &mut Ui, name: &str, default: f32, total: f32) {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 8.0), Sense::click_and_drag());
     crate::drive::mark(ui.ctx(), format!("split:{name}"), r);
@@ -114,8 +112,7 @@ static GAME_FONT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool:
 pub fn game_font() -> bool {
     GAME_FONT.load(std::sync::atomic::Ordering::Relaxed)
 }
-/// The two text sizes: body and small (the game font has one: it is sharp at one pixel size only, and small
-/// text is told by its colour).
+/// Two text sizes: body and small (the game font is sharp at one pixel size only; small text is told by colour).
 pub fn body() -> f32 {
     if game_font() { 14.0 } else { 13.0 }
 }
@@ -127,9 +124,8 @@ pub fn strong(size: f32) -> FontId {
     FontId::new(size, FontFamily::Name("strong".into()))
 }
 
-/// The fonts: the clean sans read from the system (Segoe UI, regular and semibold; egui's own where it is
-/// missing), or the game's own font (data/font.txt as outlines, `crate::font`), whose missing characters (a
-/// degree sign) fall back to egui's.
+/// Fonts: the clean sans from the system (Segoe UI; egui's where missing), or the game's own (data/font.txt,
+/// `crate::font`), missing characters falling back to egui's.
 pub fn fonts(ctx: &egui::Context, game: bool) {
     GAME_FONT.store(game, std::sync::atomic::Ordering::Relaxed);
     let mut f = egui::FontDefinitions::default();
@@ -303,7 +299,7 @@ pub fn draw(p: &egui::Painter, img: &Img, v: usize, at: Pos2, scale: f32, dimmed
             let r = Rect::from_min_size(at + Vec2::new(x as f32, y as f32) * scale, Vec2::splat(scale));
             if c == crate::art::EMPTY {
                 // an empty pixel: a checkerboard, two squares a side on a large canvas, one a pixel when small
-                let grey = |k: usize| Color32::from_gray(if k % 2 == 0 { 78 } else { 118 });
+                let grey = |k: usize| Color32::from_gray(if k.is_multiple_of(2) { 78 } else { 118 });
                 if scale >= 8.0 {
                     let h = scale / 2.0;
                     for k in 0..4 {
@@ -340,8 +336,7 @@ pub fn display_order(user: Option<&Vec<String>>, seen: &[String]) -> Vec<String>
     let user = user.map_or(&[][..], |u| &u[..]);
     user.iter().filter(|t| seen.contains(t)).chain(seen.iter().filter(|t| !user.contains(t))).cloned().collect()
 }
-/// `title` moved to stand before `at` others of the shown ones; titles the order names that are not shown now
-/// (another kind of file's) keep their turn after them.
+/// `title` moved before `at` others of those shown; titles the order names but not shown keep their turn after them.
 pub fn reorder(user: Option<&Vec<String>>, shown: &[String], title: &str, at: usize) -> Vec<String> {
     let mut v: Vec<String> = shown.iter().filter(|t| *t != title).cloned().collect();
     v.insert(at.min(v.len()), title.to_string());
@@ -391,9 +386,8 @@ fn measured(ctx: &egui::Context, flow: egui::Id, title: &str, h: f32) {
     }
 }
 
-/// A section's title in the inspector: a band across the panel with the page's colour on its left, so the
-/// groups are told apart at a glance (no line between them is needed). A click folds the section shut or
-/// opens it; a drag up or down moves it among the others (both kept in studio.txt). None: draw nothing of it.
+/// A section's title in the inspector: a band, the page's colour on its left. A click folds or opens; a drag moves it
+/// among others (both kept in studio.txt). None: draw nothing.
 #[must_use]
 pub fn section<'a>(ui: &'a mut Ui, title: &str) -> Option<Sec<'a>> {
     let ctx = ui.ctx().clone();
@@ -485,9 +479,8 @@ pub fn band(ui: &mut Ui, title: &str, sense: Sense) -> (Rect, Response) {
     p.text(r.left_center() + Vec2::new(GAP + 2.0, 0.5), Align2::LEFT_CENTER, title, strong(body()), Color32::WHITE);
     (r, resp)
 }
-/// A label and its control on one line, every label in one column so the controls line up; the label goes
-/// over the control when the panel is narrow (a large interface scale). A slider in it fills the line.
-/// A slider's number box in a [`row`] ("1.20 m/s" fits).
+/// A label and its control on one line, labels in one column; over the control when narrow (large interface scale). A
+/// slider fills the line; its number box sits in a [`row`] ("1.20 m/s" fits).
 pub const VALUE: f32 = 80.0;
 pub fn row<R>(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui) -> R) -> R {
     if ui.available_width() < 250.0 {
@@ -656,8 +649,7 @@ mod tests {
     }
 }
 
-/// A chip: one segment of a group (side by side in a [`row`], or in [`segmented`]); the chosen one raised in
-/// white.
+/// A chip: one segment of a group (in a [`row`] or [`segmented`]); the chosen one raised in white.
 pub fn chip(ui: &mut Ui, on: bool, text: &str) -> Response {
     let t = RichText::new(text).size(body());
     ui.add(egui::Button::new(if on { t.color(Color32::WHITE) } else { t.color(TEXT2) }).fill(if on { PRESSED } else { BG }).corner_radius(4.0).min_size(Vec2::new(0.0, 24.0)))

@@ -51,10 +51,9 @@ fn main() {
         return run_replay(path, args.get("until").and_then(|v| v.parse().ok()));
     }
     let listen = args.get("listen").cloned().unwrap_or_else(|| format!("0.0.0.0:{DEFAULT_PORT}"));
-    // `stop` typed in the terminal, or written by the container's wrapper on docker stop (ADR 0130), saves
-    // and ends the server. The end of stdin does not: a server started without one runs on.
-    // Read from the start, so a stop during the bake is taken once the world is up. Any other line is the
-    // console's (`Server::console`: op, deop, ops; lane C's roles), taken by the loop.
+    // `stop` typed in the terminal, or written by the container wrapper on docker stop (ADR 0130), saves and ends the
+    // server; end of stdin does not. A stop during the bake waits for the world. Other lines go to the console
+    // (`Server::console`: op, deop, ops).
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
     let stopped = stop.clone();
     let (said, console) = channel::<String>();
@@ -86,8 +85,7 @@ fn main() {
         }
     };
     server.autosave = (save != "0").then(|| (save.clone().into(), 30 * TICK_HZ as u64));
-    // everyone an admin for now (the developer, 2026-11-28, ADR 0271: until a full playthrough); `roles=1` gives
-    // admin only to the operators the console made (ADR 0262)
+    // Everyone admin for now (2026-11-28, ADR 0271); `roles=1` makes only console operators admin (ADR 0262).
     server.admin_all = num("roles", 0) == 0;
     // the water's cap a step and its simulation distance in m (ADR 0468; 0: none)
     if let Some(c) = args.get("water_cap").and_then(|v| v.parse::<usize>().ok()) {
@@ -144,7 +142,7 @@ fn main() {
             report = Instant::now();
             // TICK_LAPS=1: the tick's parts so far, every 30 s
             reports += 1;
-            if let Some(l) = server.laps.as_ref().filter(|_| reports % 6 == 0) {
+            if let Some(l) = server.laps.as_ref().filter(|_| reports.is_multiple_of(6)) {
                 eprintln!("{}", l.line());
             }
             let w = &server.world.water;

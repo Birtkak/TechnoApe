@@ -111,8 +111,7 @@ impl Step {
     }
 }
 
-/// `spread = { pitch = 1.5, lowpass = 400, reverb = { mix = 0.1 } }`: a step's name sets its first
-/// number's spread, a table under it any of its numbers by name.
+/// `spread = { pitch = 1.5, lowpass = 400, reverb = { mix = 0.1 } }`: a step's name sets its first number's spread.
 pub fn parse_spread(t: &toml::Table) -> Result<Vec<Spread>, String> {
     let mut out = Vec::new();
     for (k, v) in t {
@@ -204,8 +203,7 @@ pub fn resample(x: &[f32], step: f32) -> Vec<f32> {
         .collect()
 }
 
-/// Times as fast with the pitch kept: WSOLA, grains of 30 ms at half overlap, each placed where it best
-/// continues the last one within 5 ms of where it should be.
+/// Faster with pitch kept: WSOLA, 30 ms grains at half overlap, each placed within 5 ms where it best continues.
 pub fn speed(x: &[f32], times: f32) -> Vec<f32> {
     if (times - 1.0).abs() < 1e-4 || x.is_empty() {
         return x.to_vec();
@@ -267,9 +265,8 @@ pub fn biquad(x: &[f32], kind: &str, hz: f32, q: f32) -> Vec<f32> {
         .collect()
 }
 
-/// A small Schroeder reverb after Freeverb: four damped combs side by side, then two all-passes. `size`
-/// sets how long it rings (0.3 to 4 s to fall to a thousandth), `damping` how much sooner the highs go,
-/// `mix` how loud the room is under the sound. The sound itself comes through untouched.
+/// Small Schroeder reverb (after Freeverb): four damped combs, two all-passes. `size`: ring time (0.3 to 4 s to a
+/// thousandth), `damping`: highs' early fall, `mix`: room loudness; dry untouched.
 pub fn reverb(x: &[f32], size: f32, damping: f32, mix: f32) -> Vec<f32> {
     let t60 = (0.3 + 3.7 * size) * RATE;
     let scale = RATE / 44100.0;
@@ -298,8 +295,7 @@ pub fn reverb(x: &[f32], size: f32, damping: f32, mix: f32) -> Vec<f32> {
     (0..len).map(|i| x.get(i).copied().unwrap_or(0.0) + mix * wet[i]).collect()
 }
 
-/// Repeats `seconds` apart, each `feedback` times the last, until they fall to a thousandth; `mix` how
-/// loud the first is. The sound itself comes through untouched.
+/// Repeats `seconds` apart, each `feedback` times the last, to a thousandth; `mix` its loudness; dry untouched.
 pub fn echo(x: &[f32], seconds: f32, feedback: f32, mix: f32) -> Vec<f32> {
     let d = ((seconds * RATE) as usize).max(1);
     let repeats = if feedback < 1e-3 { 1 } else { (0.001f32.ln() / feedback.ln()).ceil() as usize };

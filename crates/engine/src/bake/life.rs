@@ -109,17 +109,15 @@ pub struct LifeParams {
     pub air_coarse: usize,
     /// Days the live grid then runs at its own size into the year's turn, from the coarse year's end laid on it.
     pub air_settle: usize,
-    /// The share of the year the bake's air runs, its seasons that much faster (ADR 0456: 0.5 from map version 22;
-    /// 1 before). The year's means are the same within a few hundredths of a degree and a hundredth of the rain
-    /// (docs/perf-debt.md, "The bake, 2026-12-12"), and the year is most of a bake.
+    /// Share of the year the bake's air runs, seasons that much faster (ADR 0456: 0.5 from map version 22; 1 before);
+    /// means match within a few hundredths of a degree (docs/perf-debt.md, "The bake, 2026-12-12").
     pub air_year: f64,
     /// the year the air is run over, seconds (`sky::Sky::year`: real gravity's from bake version 8, ADR 0180)
     pub year: f64,
     /// mm a day that evaporates per C over 0 (what rain must beat to run off or wet the ground)
     pub pet_per_c: f32,
-    /// a wetland: ground flatter than this, water at least this many m^3/s through it, a lake within
-    /// `wet_lake_m` or a low coast within `wet_coast_m` (a marsh), and rain over this many times the
-    /// evaporation
+    /// Wetland: ground flatter than this, water at least this many m^3/s through it, a lake within `wet_lake_m` or a
+    /// low coast within `wet_coast_m`, and rain over this many times the evaporation.
     pub wet_slope: f32,
     pub wet_flow: f32,
     /// The rivers' rest flow from the air's own runoff over the year (`Means::runoff`, ADR 0236 stage 3: the coarse
@@ -143,10 +141,9 @@ pub struct LifeParams {
     /// rain bounds, mm a day: cold (tundra, grassland, forest), temperate (desert, scrub, grass, forest),
     /// warm (desert, scrub, savanna, rain forest)
     pub r_cold: [f32; 2],
-    /// the polar caps (ADR 0107): the air model's poles are a few degrees under 0 the year round (its sea keeps
-    /// them mild and it has no ice to brighten them), so for ice the year's mean counts `polar_k` K colder at
-    /// the pole, nothing equatorward of `polar_from` degrees (linear between); land under `t_ice` so counted is
-    /// an ice sheet, sea under `t_sea_ice` carries sea ice. `polar_k` 0 and `t_sea_ice` -inf: no caps (version 6).
+    /// Polar caps (ADR 0107): the air model's poles sit a few degrees under 0, so ice counts `polar_k` K colder there,
+    /// nothing equatorward of `polar_from` degrees (linear between); land under `t_ice` is ice sheet, sea under
+    /// `t_sea_ice` sea ice. `polar_k` 0 and `t_sea_ice` -inf: none (version 6).
     pub polar_from: f32,
     pub polar_k: f32,
     pub t_sea_ice: f32,
@@ -255,9 +252,8 @@ impl Life {
 /// The sea floor this near the land (and shallower than the shelf) is sand, metres.
 const SHELF_SAND_M: f32 = 400.0;
 
-/// `distance` out to `cap` metres: a cell within it gets `distance`'s bits (its shortest path's every step lies
-/// within it too, the steps adding up from 0), one beyond it infinity. The bake only asks whether a cell lies within
-/// some tens of metres, and the whole planet's search was most of the life stage.
+/// `distance` out to `cap` metres: a cell within gets `distance`'s bits (each step of its path within too, adding up
+/// from 0), beyond it infinity; the full search was most of the life stage.
 pub(super) fn distance_within(g: &Grid, source: impl Fn(usize) -> bool, cap: f32) -> Vec<f32> {
     let n = g.n();
     let mut d = vec![f32::INFINITY; n];
@@ -305,9 +301,8 @@ pub(super) fn distance(g: &Grid, source: impl Fn(usize) -> bool) -> Vec<f32> {
     d
 }
 
-/// The ground's slope over about 24 m, m/m: the heights smoothed twice over the 8 neighbours, then the
-/// mean drop to a neighbour. (The steepest drop between 8 m cells is the bake's fine detail: its median
-/// on land is 0.47 and almost nothing is flat, measured.)
+/// Ground slope over about 24 m (m/m): heights smoothed twice over the 8 neighbours, then mean drop to a neighbour.
+/// (Steepest drop between 8 m cells is fine detail: median on land 0.47, almost nothing flat: measured.)
 pub(super) fn slope(b: &Bake) -> Vec<f32> {
     let g = &b.g;
     let blur = |v: &Vec<f32>| -> Vec<f32> {
@@ -409,10 +404,8 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
         let runoff = upsample(&ga, g, &m.runoff);
         (m, theta, rain, swing, runoff)
     } else {
-        // The year on a grid `air_coarse` times as coarse, in steps as many times as long: a year's means are
-        // smooth over hundreds of metres and are smoothed onto the cells below either way, and the year is most of
-        // a bake (real gravity's is 334 days on the 4 km planet, 472 on the 8 km one). The coarse columns' ground
-        // and water as the live grid's are made, from the cells.
+        // Year on a grid `air_coarse` times as coarse, steps as long: its means are smooth over hundreds of metres,
+        // smoothed onto the cells anyway (real gravity's year: 334 days on the 4 km planet, 472 on the 8 km).
         let gb = Grid::new(mb, g.r);
         let (mut sum, mut land, mut all) = (vec![0f64; gb.n()], vec![0u32; gb.n()], vec![0u32; gb.n()]);
         let colb: Vec<u32> = (0..n as u32).into_par_iter().map(|c| gb.locate(g.d(c))).collect();
@@ -433,12 +426,9 @@ pub fn climate(b: &Bake, p: &LifeParams) -> Year {
         // and snow (what is counted by its share of the area), then the grid runs `air_settle` days at its own
         // size into world time 0, so its winds and its own columns' land and water are its own
         let parent: Vec<usize> = (0..ga.n() as u32).map(|c| gb.locate(ga.d(c)) as usize).collect();
-        // what lies on the ground (soil water, snow, dirt come down) is laid by the square metre of land: a live
-        // column's land holds what its coarse column's land held on as much ground, so soil a year left full is full.
-        // (By area alone a column of land beside the sea began drier than that; by the coarse column's share among
-        // the live columns whose middles lie in it, the 1536 planet's 12 cells on 8 left half its land short of
-        // full, and soil short of full gives the rivers no runoff: the save-mid-rain test waited 50 minutes of
-        // rain for none.)
+        // Soil water, snow and dirt are laid per square metre of land, so soil left full stays full. (By area, or
+        // coarse share among live columns, the 1536 planet's 12 cells on 8 left land short; short soil means no runoff:
+        // the save-mid-rain test waited 50 minutes.)
         for c in 0..ga.n() {
             let k = parent[c];
             let share = (air.area[c] / airb.area[k]) as f64;
@@ -684,11 +674,9 @@ pub fn shares(b: &Bake, l: &Life) -> [f64; ALL_BIOMES] {
     a
 }
 
-/// The land biome of a cell over the ice's line by ADR 0329's table: the heights, then the coast (a salt marsh or
-/// mangrove where it is low, flat and sheltered: by a river's mouth or wet; else a beach on sand), then wet ground by its heat (bog, marsh, swamp), then
-/// Whittaker's table by heat and rain with the bands between (steppe, forest tundra, temperate rain forest, dry
-/// forest), montane forest under the tree line, and an oasis where a dry biome lies by a river. `tt` the jittered
-/// mean temperature, `rr` the jittered rain, `h` the height, `sl` the slope.
+/// Land biome above the ice line (ADR 0329): heights, then coast (salt marsh, mangrove or beach), wet ground by heat
+/// (bog, marsh, swamp), Whittaker's table by heat and rain, montane forest under the tree line, oasis by a river. `tt`
+/// jittered temperature, `rr` jittered rain, `h` height, `sl` slope.
 #[allow(clippy::too_many_arguments)]
 fn more_biome(p: &LifeParams, tt: f32, rr: f32, h: f32, sl: f32, soil: u8, wet: bool, to_sea: f32, to_river: f32) -> u8 {
     if h > p.alpine_m {
@@ -739,8 +727,7 @@ fn more_biome(p: &LifeParams, tt: f32, rr: f32, h: f32, sl: f32, soil: u8, wet: 
 mod more_tests {
     use super::*;
 
-    /// The capped search gives every cell within its cap the whole search's bits, and infinity past it: on a coast
-    /// of noise over the seams, a few sources, none.
+    /// Capped search: cells within the cap get the search's bits, past it infinity.
     #[test]
     fn the_distance_within_a_cap_is_the_whole_search_to_the_bit() {
         let g = Grid::new(48, 500.0);
@@ -852,9 +839,8 @@ mod air_tests {
         }
     }
 
-    /// The bake runs its air twice as coarse as the live grid from generation 14 (a year of weather was 147 s of
-    /// the 4 km planet's 187, 531 of the 8 km one's): half the cells a face edge on the real planets, the same
-    /// grid where the live one is already at its least.
+    /// The bake runs its air twice as coarse as the live grid from generation 14 (a weather year was 147 s of the 4 km
+    /// planet's 187, 531 of the 8 km's); the same grid where the live one is already coarsest.
     #[test]
     fn the_bakes_air_is_half_the_live_grids_cells_a_face_edge() {
         assert_eq!(air_cells(6144.0, 128.0, 2), (48, 24));

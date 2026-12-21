@@ -1,0 +1,373 @@
+use super::*;
+
+#[test]
+fn walking_input_moves_the_player_on_the_ground() {
+    let (mut s, links) = server_with(1);
+    drain(&links[0]);
+    let start = DVec3::from_array(s.clients[0].player.pos);
+    links[0].send(ToServer::Input(Input { mv: [1.0, 0.0], jump: true, fwd: [1.0, 0.0, 0.0], pitch: 0.0, ..Default::default() }));
+    for _ in 0..60 {
+        s.tick(); // 3 s at the default 20 Hz
+    }
+    let p = &s.clients[0].phys;
+    let up = phys::up(&s.world, p.pos);
+    // the spawn faces a steep slope that takes a jump per wall; walking speed is phys's test
+    assert!((p.pos - start).reject_from(up).length() > 3.0, "moved {:?}", p.pos - start);
+    assert!(!phys::inside(&s.world, p));
+    let seen = drain(&links[0]).into_iter().filter_map(|m| if let ToClient::You { me, .. } = m { Some(me) } else { None }).next_back().unwrap();
+    assert_eq!(seen.pos, p.pos, "clients get the server's position");
+}
+
+#[test]
+fn steps_are_taken_once_in_order_and_replay_to_the_same_place() {
+    let (mut s, links) = server_with(1);
+    drain(&links[0]);
+    let l = &links[0];
+    let start = s.clients[0].phys;
+    // each step at its own time near the server's clock, as a client sends it: the moon's pull moves with
+    // the clock (ADR 0024)
+    let t0 = s.world.time + 0.5;
+    let inp = |k: u32| Input { mv: [1.0, (k % 7) as f32 / 7.0 - 0.5], jump: k.is_multiple_of(40), fwd: [1.0, 0.0, 0.2], pitch: 0.0, t: t0 + k as f64 * phys::DT, ..Default::default() };
+    // 3 s of steps in batches of three, one batch a tick, with a duplicate and an old one thrown in
+    let mut me = start;
+    for t in 0..60u32 {
+        l.send(ToServer::Steps { first: t * 3 + 1, inputs: (t * 3 + 1..t * 3 + 4).map(inp).collect() });
+        if t == 30 {
+            l.send(ToServer::Steps { first: 2, inputs: vec![inp(2)] });
+        }
+        for k in t * 3 + 1..t * 3 + 4 {
+            phys::step_at(&mut s.world, &mut me, &inp(k), phys::DT);
+        }
+        s.tick();
+    }
+    let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).next_back().unwrap();
+    assert_eq!(you, (180, me), "the server took every step once and lands where the client predicted");
+    // a client ten seconds ahead is held to real time: QUEUE_MAX steps waiting at most, and in one tick the
+    // three of this tick, the three it had left over and the one more of a late queue (`QUEUE_LATE`)
+    l.send(ToServer::Steps { first: 181, inputs: (181..181 + QUEUE_MAX as u32 + 40).map(inp).collect() });
+    s.tick();
+    assert_eq!((s.clients[0].acked, s.clients[0].queue.len()), (187, QUEUE_MAX - 7));
+    // and the wait shortens, where it stood for good: in step with real time it is under a second's again
+    for t in 0..(QUEUE_MAX as u32) {
+        let first = 181 + QUEUE_MAX as u32 + t * 3;
+        l.send(ToServer::Steps { first, inputs: (first..first + 3).map(inp).collect() });
+        s.tick();
+    }
+    assert!(s.clients[0].queue.len() <= QUEUE_LATE, "{} steps still waiting", s.clients[0].queue.len());
+    assert!((start.pos - me.pos).length() > 3.0);
+}
+
+/// Sprint (ADR 0118): a survival player sprinting 100 ticks ends where the engine's step puts it and has lost
+/// the sprint's hunger; at the floor the bit is refused and it walks; creative sprints for nothing.
+#[test]
+fn a_sprint_lands_where_predicted_costs_hunger_and_stops_at_the_floor() {
+    let (mut s, links) = server_with(1);
+    drain(&links[0]);
+    let l = &links[0];
+    let mut seq = 0u32;
+    // 100 ticks of sprinting steps sent as a client sends them; `predict` the sprint bit the client steps with
+    let mut go = |s: &mut Server, predict: bool| {
+        let (mut me, mut sprinted) = (s.clients[0].phys, 0);
+        for _ in 0..100 {
+            let t0 = s.world.time + 0.5;
+            // as a client steers: by turning, with a jump now and then
+            let inp = |k: u32, sprint: bool| Input { mv: [1.0, 0.0], jump: k.is_multiple_of(40), turn: if k.is_multiple_of(50) { 0.4 } else { 0.0 }, t: t0 + (k % 3) as f64 * phys::DT, sprint, ..Default::default() };
+            let inputs: Vec<Input> = (seq + 1..seq + 4).map(|k| inp(k, true)).collect();
+            for k in seq + 1..seq + 4 {
+                sprinted += phys::step_at(&mut s.world, &mut me, &inp(k, predict), phys::DT) as u32;
+            }
+            l.send(ToServer::steps(seq + 1, inputs));
+            seq += 3;
+            s.tick();
+        }
+        let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { me, .. } = m { Some(me) } else { None }).next_back().unwrap();
+        (you, me, sprinted)
+    };
+    let h0 = s.clients[0].vitals.hunger;
+    let (you, me, sprinted) = go(&mut s, true);
+    assert_eq!(you, me, "the server sprinted where the client predicted");
+    // a sprint's drain for each step that sprinted (not a ledge's, which stopped it), a walk's for the rest
+    let lost = h0 - s.clients[0].vitals.hunger;
+    let want = vitals::DRAIN * vitals::WALK_DRAIN * (sprinted as f64 * 3.0 + (300 - sprinted) as f64);
+    assert!(sprinted > 200 && (lost - want).abs() < 1e-9, "lost {lost}, the rule says {want} ({sprinted} of 300 sprinted)");
+    s.clients[0].vitals.hunger = 6.0;
+    let (you, me, _) = go(&mut s, false);
+    assert_eq!(you, me, "at 6 of 20 the bit is refused and the player walks");
+    l.send(ToServer::Creative(true));
+    s.tick();
+    let h = s.clients[0].vitals.hunger;
+    let (you, me, _) = go(&mut s, true);
+    assert_eq!((you, s.clients[0].vitals.hunger), (me, h), "creative sprints at the floor and for nothing");
+}
+
+/// Swimming (ADR 0118): a dive along the look, a turn under water and a stroke back up to the surface land
+/// where the client predicted, step for step, and the stroke costs a sprint's hunger.
+#[test]
+fn a_dive_turn_and_surfacing_land_where_predicted() {
+    // (a planet whose sea is deeper than the test planet's 4 m)
+    let (tx, rx) = channel();
+    let mut s = Server::new(1536, 32, 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let l = &l;
+    let b = &s.world.bodies[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let d = (0..4000)
+        .map(|k| {
+            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
+            let t = k as f64 * 2.4;
+            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+        })
+        .min_by(|a, c| b.height(*a).total_cmp(&b.height(*c)))
+        .unwrap();
+    assert!(b.height(d) < sea - 6.0, "the deepest sea is {} m", sea - b.height(d));
+    let at = b.centre + d * (sea - 1.0);
+    l.send(ToServer::Move { pos: at.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    drain(l);
+    let mut me = s.clients[0].phys;
+    let h0 = s.clients[0].vitals.hunger;
+    let t0 = s.world.time + 0.5;
+    // 2 s down at a pitch of -0.9, a turn, 6 s up at +0.7 with a little strafe: 160 ticks of 3 steps
+    let inp = |k: u32| {
+        let pitch = if k < 120 { -0.9 } else { 0.7 };
+        Input { mv: [1.0, if k >= 120 { 0.2 } else { 0.0 }], sprint: true, pitch, turn: if k == 120 { 1.2 } else { 0.0 }, t: t0 + k as f64 * phys::DT, ..Default::default() }
+    };
+    let (mut deepest, mut strokes) = (0f64, 0);
+    for t in 0..160u32 {
+        let (first, inputs): (u32, Vec<Input>) = (t * 3 + 1, (t * 3 + 1..t * 3 + 4).map(inp).collect());
+        for i in &inputs {
+            strokes += phys::step_at(&mut s.world, &mut me, i, phys::DT) as u32;
+        }
+        deepest = deepest.max(sea - (me.pos - s.world.bodies[0].centre).length());
+        l.send(ToServer::steps(first, inputs));
+        s.tick();
+    }
+    let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).next_back().unwrap();
+    assert_eq!(you, (480, me), "the server swam where the client predicted");
+    let feet = sea - (me.pos - s.world.bodies[0].centre).length();
+    eprintln!("dived to {deepest:.2} m, came up to {feet:.2} m under");
+    assert!(deepest > 4.0 && feet < 1.8, "dived to {deepest} m and came up to {feet} m under");
+    let lost = h0 - s.clients[0].vitals.hunger;
+    // every step that stroked (or sprinted) drains at the sprint's rate, the rest as a walk
+    let want = vitals::DRAIN * vitals::WALK_DRAIN * (strokes as f64 * vitals::SPRINT_DRAIN + (480 - strokes) as f64);
+    assert!(strokes > 300 && (lost - want).abs() < 1e-9, "lost {lost}, {want} for {strokes} strokes");
+}
+
+/// The review of ADR 0118: a client that predicts hunger across its steps with the server's drain refuses the
+/// sprint at the very step the server does, so a run through the floor reconciles with no correction.
+#[test]
+fn a_sprint_through_the_hunger_floor_needs_no_correction() {
+    let (mut s, links) = server_with(1);
+    drain(&links[0]);
+    let l = &links[0];
+    s.clients[0].vitals.hunger = 6.0507; // (the floor falls inside a tick)
+    let (mut me, mut h) = (s.clients[0].phys, 6.0507);
+    let t0 = s.world.time + 0.5;
+    let inp = |k: u32| Input { mv: [1.0, 0.0], jump: k.is_multiple_of(40), turn: if k.is_multiple_of(50) { 0.4 } else { 0.0 }, t: t0 + k as f64 * phys::DT, sprint: true, ..Default::default() };
+    let mut refused = 0;
+    for t in 0..40u32 {
+        let inputs: Vec<Input> = (t * 3 + 1..t * 3 + 4).map(inp).collect();
+        // the client's prediction: each step gated at the hunger it predicts, then drained as the server drains
+        for i in &inputs {
+            let g = vitals::gate(*i, h, false);
+            refused += !g.sprint as u32;
+            let sprinted = phys::step_at(&mut s.world, &mut me, &g, phys::DT);
+            h = vitals::drained(h, vitals::rate(&g, sprinted));
+        }
+        l.send(ToServer::steps(t * 3 + 1, inputs));
+        s.tick();
+        let you = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, hunger, .. } = m { Some((step, me, hunger)) } else { None }).next_back().unwrap();
+        assert_eq!(you, (t * 3 + 3, me, h), "tick {t}: a correction");
+    }
+    assert!(refused > 30 && refused < 110, "the floor was crossed on the way: {refused} steps refused");
+}
+
+/// The review of ADR 0118: a sprint held in the sea drains as a sprint only on the steps that stroke along the
+/// look, the rest (the body not yet deep enough in) as a walk.
+#[test]
+fn a_sprint_held_in_the_sea_drains_only_where_it_strokes() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let b = &s.world.bodies[0];
+    let sea = b.radius - engine::world::SEA_DEPTH;
+    let d = (0..2000)
+        .map(|k| {
+            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
+            let t = k as f64 * 2.4;
+            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
+        })
+        .find(|&d| b.height(d) < sea - 3.0)
+        .expect("the planet has sea");
+    l.send(ToServer::Move { pos: (b.centre + d * (sea - 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    drain(l);
+    let (h0, mut me, mut strokes) = (s.clients[0].vitals.hunger, s.clients[0].phys, 0);
+    let inp = Input { mv: [1.0, 0.0], sprint: true, ..Default::default() };
+    for t in 0..20u32 {
+        for _ in 0..3 {
+            strokes += phys::step_at(&mut s.world, &mut me, &inp, phys::DT) as u32;
+        }
+        l.send(ToServer::steps(t * 3 + 1, vec![inp; 3]));
+        s.tick();
+    }
+    let lost = h0 - s.clients[0].vitals.hunger;
+    let want = vitals::DRAIN * vitals::WALK_DRAIN * (strokes as f64 * vitals::SPRINT_DRAIN + (60 - strokes) as f64);
+    assert!((lost - want).abs() < 1e-9, "lost {lost}, {want} for {strokes} strokes");
+}
+
+#[test]
+fn a_client_whose_clock_is_off_lands_where_it_predicted_in_space() {
+    // out of a body's frame, up and the way ahead follow where the bodies are: the server must step at
+    // the client's time, or every flight there is corrected (the camera glitch of bugs/2026-11-10_19-03-47)
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Creative(true));
+    s.tick();
+    let w = &s.world;
+    let (pc, mc) = (w.sky.planet(w.time).centre, w.sky.moon(w.time).centre);
+    // (past Terra's frame: as far out as Luna, on the other side; ADR 0041 moved Luna to 60 radii)
+    let (pos, f) = w.locate(pc + (pc - mc).normalize() * w.sky.moon_orbit);
+    assert_eq!(f, engine::world::INERTIAL);
+    l.send(ToServer::Move { pos: pos.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    drain(l);
+    let mut me = s.clients[0].phys;
+    let mut cw = World::new(256, 32, 1);
+    for t in 0..40u32 {
+        cw.time = s.world.time - 0.04; // the client's clock a little behind the server's
+        let inp = Input { mv: [1.0, 0.3], fwd: [0.0, 1.0, 0.0], fly: 1000.0, jump: t % 2 == 0, t: cw.time, ..Default::default() };
+        for _ in 0..3 {
+            phys::step(&cw, &mut me, &inp, phys::DT);
+        }
+        l.send(ToServer::Steps { first: t * 3 + 1, inputs: vec![inp; 3] });
+        s.tick();
+    }
+    let (step, server) = drain(l).into_iter().filter_map(|m| if let ToClient::You { step, me, .. } = m { Some((step, me)) } else { None }).next_back().unwrap();
+    assert_eq!(step, 120);
+    assert!((server.pos - me.pos).length() < 1e-9, "the server is {} m off", (server.pos - me.pos).length());
+    assert!((me.pos - pos).length() > 100.0, "it flew");
+}
+
+/// Feel-run correction after a dig (ADR 0015, 0019): steps a client sent before its edit are taken before the edit too,
+/// however few were stepped; else they fell where the client stood.
+#[test]
+fn the_steps_sent_before_an_edit_are_taken_before_it() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    let ground = Block { pos: over.pos - glam::IVec3::Z, ..over };
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    // steps standing, all taken: it lands on the ground
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
+    wait(&mut s, 2.0);
+    drain(l);
+    assert!(s.clients[0].phys.on_ground && s.clients[0].queue.is_empty() && s.world.block(ground) != AIR);
+    // what the client predicted: six steps standing on the ground, then the dig under its feet
+    let (first, inputs) = (s.clients[0].acked + 1, vec![Input::default(); 6]);
+    let mut truth = s.clients[0].phys;
+    for inp in &inputs {
+        phys::step_at(&mut s.world, &mut truth, inp, phys::DT);
+    }
+    let last = first + inputs.len() as u32 - 1;
+    l.send(ToServer::Steps { first, inputs });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(ground), material: AIR, put: None });
+    for _ in 0..20 {
+        s.tick();
+        if s.clients[0].acked == last {
+            break;
+        }
+    }
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: true }));
+    assert_eq!((s.clients[0].acked, s.world.block(ground)), (last, AIR));
+    let d = s.clients[0].phys.pos.distance(truth.pos);
+    assert!(d < 1e-9, "after step {last} the server's player is {d:.3} m from where the client's steps took it");
+}
+
+/// The same for a place (the feel run's hammer box over the feet): a cell the player walked into before the
+/// place is kept clear on the server as in the client's prediction, judged where the steps took it.
+#[test]
+fn a_place_is_kept_clear_of_where_the_steps_before_it_took_the_player() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, _) = on_land(&s);
+    l.send(ToServer::Creative(true));
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    l.send(ToServer::Steps { first: s.clients[0].acked + 1, inputs: vec![Input::default(); 60] });
+    wait(&mut s, 2.0);
+    drain(l);
+    // half a second walking ahead, then stone placed in the cell its body is in by then
+    let (first, inputs) = (s.clients[0].acked + 1, vec![Input { mv: [1.0, 0.0], ..Default::default() }; 30]);
+    let (start, mut truth) = (s.clients[0].phys, s.clients[0].phys);
+    for inp in &inputs {
+        phys::step_at(&mut s.world, &mut truth, inp, phys::DT);
+    }
+    let cell = s.world.block_at(truth.pos + phys::up(&s.world, truth.pos) * 0.5);
+    assert!(s.world.block(cell) == AIR && phys::holds(&s.world, &truth, cell) && !phys::holds(&s.world, &start, cell));
+    l.send(ToServer::Steps { first, inputs });
+    l.send(ToServer::Edit { seq: 1, shape: Shape::one(cell), material: BLOCKS.id("stone"), put: None });
+    wait(&mut s, 1.0);
+    assert_eq!(s.world.block(cell), AIR, "stone placed in the cell the player had walked into");
+}
+
+/// The review: steps taken ahead of the credit at an edit stop at its floor, so a flood of a second of steps
+/// and an edit, again and again in one tick, takes no more steps in that tick than a full queue and the credit.
+#[test]
+fn a_flood_of_steps_and_edits_takes_a_bounded_number_of_steps() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, over) = on_land(&s);
+    l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    s.tick();
+    let before = s.clients[0].acked;
+    let mut first = before + 1;
+    for k in 0..MSGS_PER_TICK as u32 / 2 {
+        l.send(ToServer::Steps { first, inputs: vec![Input { mv: [1.0, 0.0], ..Default::default() }; QUEUE_MAX] });
+        // refused (survival, nothing held), which must not matter
+        l.send(ToServer::Edit { seq: k + 1, shape: Shape::one(over), material: BLOCKS.id("stone"), put: None });
+        first += QUEUE_MAX as u32;
+    }
+    s.tick();
+    let taken = (s.clients[0].acked - before) as usize;
+    assert!(taken <= (EDIT_FLOOR + CREDIT_MAX) as usize, "{taken} steps in one tick");
+}
+
+/// bugs/2026-11-30_18-28-02: a player holding the down key on the ground is sent to the others as crouching
+/// (`Mover::CROUCH`), so their figure sneaks; let go, it stands.
+#[test]
+fn a_crouch_is_sent_to_the_others() {
+    let (mut s, links) = server_with(2);
+    let (pole, _) = on_land(&s);
+    for l in &links {
+        l.send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+    }
+    let crouched = |s: &mut Server, down: bool| {
+        for _ in 0..4 {
+            s.clients[1].last.down = down;
+            s.clients[1].phys.on_ground = true;
+            s.tick();
+        }
+        let other = s.clients[1].player.id;
+        drain(&links[0]).iter().rev().find_map(|m| match m {
+            ToClient::Near(v) => v.iter().find(|n| n.id == other).map(|n| n.state & engine::net::Mover::CROUCH != 0),
+            _ => None,
+        })
+    };
+    crouched(&mut s, false);
+    assert_eq!(crouched(&mut s, true), Some(true), "crouching");
+    assert_eq!(crouched(&mut s, false), Some(false), "standing");
+}
+
+/// A move whose pitch is no number is dropped whole, as one whose place is: the pitch goes to every other client.
+#[test]
+fn a_move_with_a_pitch_that_is_no_number_is_dropped() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    links[0].send(ToServer::Move { pos: pole.to_array(), fwd: [1.0, 0.0, 0.0], pitch: f32::NAN });
+    s.tick();
+    assert!(s.clients[0].player.pitch.is_finite());
+}

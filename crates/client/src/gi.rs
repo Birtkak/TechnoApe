@@ -29,8 +29,7 @@ struct Post {
     /// The clouds' (ADR 0076, post.wgsl `Post`): the planet's centre and frame, the sun, its light, the sky's
     /// light, `Globals::cloud`; and the aurora's (frame.rs `aurora_post`).
     clouds: [[f32; 4]; 9],
-    /// The scattered air (ADR 0342, post.wgsl `atmo`): the sea radius (0: off) and the overcast's share; the sun
-    /// above the air.
+    /// Scattered air (ADR 0342, post.wgsl `atmo`): sea radius (0: off), overcast share; the sun above the air.
     atmo: [[f32; 4]; 2],
     /// The clouds' last picture (post.wgsl `cl_vp`, `cl_move`).
     cl_vp: [[f32; 4]; 4],
@@ -1196,10 +1195,9 @@ mod tests {
         assert!(l(9).is_finite() && t(9).is_finite() && l(9).max_element() < 0.05, "a dark finite sky at midnight: {} {}", l(9), t(9));
         // (it had no air under the level: the haze ended in a line across a dried sea's floor, 2026-12-09)
         assert!(l(10).min_element() > 0.0 && (l(10) - l(16)).abs().max_element() < 0.02 * l(10).max_element(), "no line at the eye's level under the sea's: {} {}", l(10), l(16));
-        // the air before land is the light the unbroken ray would give, as much of it as is gathered by the land:
-        // the sky's colour that way, dimmer. By the sky's gain on the short path alone 300 m of air was half as
-        // much again in blue as in red, a blue wash over all that is seen from a hill (the developer, 2026-12-02:
-        // "make the blue less intense")
+        // Air before land: the light the unbroken ray would give, as much as the land gathers, dimmer. On the short
+        // path alone, 300 m of air was half again as blue as red, a wash over every hill view (2026-12-02: "make the
+        // blue less intense").
         let (near, mid) = (l(12) / l(11), l(3) / l(11));
         assert!(near.max_element() < 1.2 * near.min_element() && near.max_element() < 0.25, "300 m of air is a like share of each of the sky's colours: {near}");
         assert!(mid.min_element() > 2.0 * near.max_element() && mid.max_element() < 0.8 && mid.z < 1.5 * mid.x, "1 km a larger one, the blue ahead: {mid}");
@@ -1275,10 +1273,9 @@ mod tests {
         Some(all)
     }
 
-    /// The frame reads the air from its table (gpu.rs `AirTable`: 5.3 -> 4.0 ms of the GPU on the stand run), and
-    /// the table is held to the march it replaces: from the ground, a hill, the air's top and orbit, under a high,
-    /// a low and a set sun, for rays all round and ending anywhere, the light and what is let through are the
-    /// march's but for the few rays the table's texels blur across an edge (the sea's horizon, the air's rim).
+    /// The frame reads the air from its table (gpu.rs `AirTable`: 5.3 -> 4.0 ms of GPU), held to the march it replaces:
+    /// from ground, hill, air's top and orbit, under high, low and set suns, for rays all round, the march's light but
+    /// for rays the table's texels blur across an edge.
     #[test]
     fn the_air_table_reads_as_the_march() {
         let rg = 3911.0f32;
@@ -1323,10 +1320,9 @@ mod tests {
     const SNAP: &str = " let at = tx_grid_of(c.xyz, gr);\n let gs = tx_snap(at.g, u32(c.w), 16.0);\n \
                         outs[id.x] = vec4f(tx_point(at.face, gs, gr), bitcast<f32>(tx_seed(at.face, gs, u32(c.w), 16.0).x));";
 
-    /// Every pixel of a texel takes its light at one point, the texel's middle; the next texel's is a texel away
-    /// (ADR 0108, bug 2026-11-14_01-59-35): on every cube face of the 4 km planet, for all six ways a block face
-    /// looks, found on the GPU from the body-frame point as `gi_trace` does. The texel's seed `tx_seed` gives is
-    /// checked too, though `gi_trace` now takes its bounce direction from the pixel's own (bug 2026-11-25_19-49-02).
+    /// Every pixel of a texel takes its light at the texel's middle; the next texel's is a texel away (ADR 0108, bug
+    /// 2026-11-14_01-59-35): on every cube face of the 4 km planet, for all six ways a face looks, found on the GPU
+    /// from the body-frame point as `gi_trace` does; the seed `tx_seed` gives is checked too (bug 2026-11-25_19-49-02).
     #[test]
     fn the_light_is_one_a_texel() {
         // the 4 km planet's grid (frame.rs `Body`): 6144 columns a face edge, a layer about a metre at the sea

@@ -583,10 +583,9 @@ mod tests {
         }
     }
 
-    /// Two boilers with one wall between them (ADR 0477), side by side and back to back: the second takes the first's
-    /// formed wall for its own; a casing of the wall gone parts both, one of the first's own parts the first alone, and put back each forms
-    /// again. A machine reaching into another, not only its wall, does not form.  (One on the other shares none: the upper one's
-    /// interface is in the layer between.)
+    /// Two boilers with one wall between them (ADR 0477), side by side or back to back: the second takes the first's
+    /// wall for its own; a wall casing gone parts both; one of the first's own parts the first alone; put back, each
+    /// forms again. A machine reaching into another, not only its wall, does not form. (One on the other shares none.)
     #[test]
     fn two_boilers_share_a_wall() {
         let p = MULTIBLOCKS.named("steel boiler").unwrap();

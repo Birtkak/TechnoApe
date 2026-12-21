@@ -11,10 +11,9 @@ pub const MAX_BOX: u32 = 32;
 /// One model pixel in metres: a painted box's corner and size are in these (ADR 0081), 32 a metre; blocks are
 /// painted at 16.
 pub const PIXEL: f32 = 1.0 / 32.0;
-/// A painted box is at most this many pixels a side (8 m): its pixels' grid is a `Quad`'s u8 corner. A painting has
-/// no limit (ADR 0323, the developer: big models, a drill of 5 x 5 x 5 blocks); the client draws a box over the
-/// quad's 6 bits in tiles (`TILE`). A model holds at most `MAX_BOXES` boxes (ADR 0081's 64, raised for
-/// the gearbox's solid wheels, ADR 0398).
+/// A painted box is at most this many pixels a side (8 m): its grid is a `Quad`'s u8 corner. A painting has no limit
+/// (ADR 0323: big models, a drill of 5 x 5 x 5 blocks); the client draws a box over the quad's 6 bits in tiles
+/// (`TILE`). A model holds at most `MAX_BOXES` boxes (ADR 0081's 64, raised by ADR 0398).
 pub const MAX_BOX_PX: u32 = 255;
 /// The side of a tile of a box's pixel grid the client draws as one: what `vs_model`'s 6-bit corner reaches.
 pub const TILE: u32 = 63;
@@ -29,9 +28,8 @@ pub const LETTERS: &[u8] = b"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXY
 pub struct Model {
     /// Palette names; a voxel's letter picks one.
     pub colours: Vec<String>,
-    /// How large one cell (8 voxels) of it is drawn as an item, in hand and lying in a pile, metres (ADR 0114):
-    /// 0.05 to 1; absent, `ITEM_M` in hand, and in a pile that too or, for a model of painted boxes (clutter, which
-    /// lies at its real size), 1.
+    /// How large one cell (8 voxels) is drawn as an item, in hand and in a pile, metres (ADR 0114): 0.05 to 1; absent:
+    /// `ITEM_M` in hand and in a pile; painted-box clutter lies at its real size, 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub item: Option<f32>,
     #[serde(default, rename = "part", skip_serializing_if = "Vec::is_empty")]
@@ -81,10 +79,9 @@ fn zero3(v: &[f32; 3]) -> bool {
     *v == [0.0; 3]
 }
 
-/// A painted box (ADR 0081): its corner and size in model pixels (`PIXEL`) in its part, a turn about its middle in
-/// degrees, and where its faces lie in the model's painting `data/models/<name>.png`: the net of its six faces
-/// from `uv` (`Bx::rects`). A box with no thickness on one axis is a plane, drawn from both sides with the one
-/// rectangle of its positive face.
+/// A painted box (ADR 0081): corner and size in model pixels (`PIXEL`) in its part, a turn about its middle in degrees,
+/// and its faces' places in the painting `data/models/<name>.png`: the net of six faces from `uv` (`Bx::rects`). A box
+/// thin on one axis is a plane, drawn from both sides on its positive face's rectangle.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Bx {
@@ -408,9 +405,8 @@ impl Model {
     }
 }
 
-/// A model and its life from a file's text; every refusal names `file` and why: a state or event naming no clip,
-/// point, effect (`effect` says which exist) or sound (`sound`), a light's colour not in the palette, an event's
-/// time outside its clip.
+/// A model and its life from a file's text; every refusal names `file` and why: a state or event naming no clip, point,
+/// effect (`effect`) or sound (`sound`), a light's colour not in the palette, or an event's time outside its clip.
 pub fn parse_life(file: &str, text: &str, palette: &Palette, effect: &dyn Fn(&str) -> bool, sound: &dyn Fn(&str) -> bool) -> Result<(Model, Life), String> {
     let at = |e: String| format!("{file}: {e}");
     let mut t: toml::Table = toml::from_str(text).map_err(|e| at(e.to_string()))?;
@@ -672,10 +668,9 @@ impl Bx {
         [[u + sz + sx, v + sz, sz, sy], [u, v + sz, sz, sy], [u + sz, v, sx, sz], [u + sz + sx, v, sx, sz], [u + sz, v + sz, sx, sy], [u + 2 * sz + sx, v + sz, sx, sy]]
     }
 
-    /// Its painting as quads of one pixel each in a grid of its own pixels (corner at 0, before its turn; a plane's
-    /// thin axis one pixel thick), each with its pixel's colour, empty pixels none: what `vs_model` draws with
-    /// `frame` (ADR 0114, a model of painted boxes in hand or in a pile). Corners past `TILE` are the client's to
-    /// draw in tiles (ADR 0323); none past `MAX_BOX_PX`.
+    /// Its painting as one quad per pixel in its own grid (corner at 0, before its turn; a plane's thin axis one pixel
+    /// thick), each in its pixel's colour, empty pixels none: what `vs_model` draws with `frame` (ADR 0114). Corners
+    /// past `TILE` are the client's to draw in tiles (ADR 0323); none past `MAX_BOX_PX`.
     pub fn pixel_quads(&self, p: &Painting) -> Vec<(Quad, [u8; 3])> {
         let g = self.size.map(|v| v.max(1));
         if g.iter().any(|&v| v > MAX_BOX_PX) {
@@ -749,8 +744,7 @@ impl Bx {
         let p1 = p0 + s;
         let r = self.rects();
         let (x, y, z) = (Vec3::X, Vec3::Y, Vec3::Z);
-        // (corner, along the rectangle's width, along its height): the face seen from outside, read left to right
-        // and top to bottom
+        // (corner, along the width, along the height): the face seen from outside, left to right and top to bottom.
         let all = [
             (Vec3::new(p1.x, p1.y, p1.z), -z * s.z, -y * s.y, r[0]),
             (Vec3::new(p0.x, p1.y, p0.z), z * s.z, -y * s.y, r[1]),
@@ -817,7 +811,7 @@ pub fn painting(bytes: &[u8], palette: &Palette) -> Result<Painting, String> {
     }
     let mut buf = vec![0; r.output_buffer_size().ok_or("too large")?];
     r.next_frame(&mut buf).map_err(|e| format!("unreadable ({e})"))?;
-    let px: Vec<[u8; 4]> = buf.chunks_exact(4).map(|p| [p[0], p[1], p[2], p[3]]).collect();
+    let px: Vec<[u8; 4]> = buf.as_chunks::<4>().0.iter().map(|p| [p[0], p[1], p[2], p[3]]).collect();
     let known = palette.rgbs();
     for (k, p) in px.iter().enumerate() {
         let (x, y) = (k as u32 % w, k as u32 / w);

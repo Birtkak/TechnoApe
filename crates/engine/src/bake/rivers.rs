@@ -10,15 +10,13 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::f64::consts::FRAC_PI_2;
 
-/// A river cell of the bake (worldgen.md stage 4): it drains `area` m^2 into cell `to` (the next river cell,
-/// or a cell of the sea).
+/// River cell (worldgen.md stage 4): drains `area` m^2 into cell `to`, the next river cell or the sea.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
 pub struct Reach {
     pub cell: u32,
     pub to: u32,
     pub area: f32,
-    /// The mean flow out of the cell, m^3/s (the bake's rain less what evaporates, gathered downstream; since
-    /// version 3, 0 before).
+    /// Mean flow out of the cell, m^3/s (rain less evaporation, gathered downstream; 0 before version 3).
     pub flow: f32,
 }
 
@@ -27,15 +25,13 @@ const A0: f32 = 1.5e5;
 /// How far past its half width a bed's bank cuts the ground, metres, at a slope of 1.
 pub const BANK: f32 = 6.0;
 
-/// Half the width of a river that drains `area` m^2 on a map before wide rivers (version 17 and older): 1 m (a 2 m
-/// stream) to 6 m.
+/// Half-width of a river draining `area` m^2 on maps of version 17 and older: 1 m to 6 m.
 pub fn half_width(area: f32) -> f32 {
     (area / A0).powf(0.4).clamp(1.0, 6.0)
 }
 
-/// The first Terra map whose rivers widen with what they drain (ADR 0295, the developer 2026-11-29: "springs with 1
-/// block rivers ... some bigger rivers"): a spring 1 block, a river of 1 km^2 about 6 m across, the largest of the
-/// 8 km planet (10 to 17 km^2) 20 to 30 m. The bodies' own versions (Luna, Mars, the icy ones) are 100 and over.
+/// First Terra map whose rivers widen with what they drain (ADR 0295, developer 2026-11-29): a spring 1 block, 1 km^2
+/// about 6 m across, the 8 km planet's largest (10 to 17 km^2) 20 to 30 m. Bodies' own versions are 100 and over.
 pub const WIDE: u32 = 18;
 
 /// Half the width of a river that drains `area` m^2 on a map of `version`.
@@ -81,8 +77,7 @@ pub struct Seg {
     pub lake: bool,
 }
 
-/// A reach (rivers-and-tides.md): the segments from a spring, a confluence or a lake's outlet to the next, or
-/// a lake.
+/// A reach (rivers-and-tides.md): the segments from a spring, confluence or lake outlet to the next, or to a lake.
 #[derive(Clone, Debug, Default)]
 pub struct ReachDef {
     /// Its segments, upstream first (none for a lake).
@@ -173,17 +168,15 @@ fn locate(m: u32, d: DVec3) -> (usize, f64, f64) {
 }
 
 impl Lines {
-    /// Whether map cell c (`(face * m + y) * m + x`) is wet (`wet`): a lake's cells and the ring of eight round each
-    /// are, so a cell that is not has no lake cell among its own eight.
+    /// Whether map cell c (`(face * m + y) * m + x`) is wet (`wet`): lake cells and their eight neighbours are.
     pub fn wet_cell(&self, c: u32) -> bool {
         self.wet.get(c as usize / 64).is_some_and(|w| w & (1 << (c % 64)) != 0)
     }
     pub fn new(map: &Map) -> Lines {
         let m = map.m;
         let r = map.radius();
-        // a cell's centre is a corner of the columns under it: the line goes through the centre of the column
-        // just past it instead, so a reach along a row or a diagonal of columns crosses their centres in order
-        // (and the walk's column tops fall with the bed)
+        // A cell's centre is a column corner, so the line uses the next column's centre; reaches along rows or
+        // diagonals cross centres in order.
         let off = 0.5 + 0.5 * m as f64 / map.n as f64;
         let centre = |c: u32| {
             let (f, i, j) = (c as usize / (m * m) as usize, c % m, (c / m) % m);
@@ -216,8 +209,7 @@ impl Lines {
         }
         // a cell's surface: a lake's level, or its ground
         let surf = |c: u32| level.get(&c).copied().unwrap_or(map.h[c as usize]);
-        // the banks: the lowest ground at or upstream of each river cell (downstream first, so upstream first
-        // reversed: every donor is done before its receiver)
+        // The banks: lowest ground at or upstream of each river cell, downstream first (donors before receivers).
         let mut s: Vec<f32> = map.rivers.iter().map(|v| surf(v.cell)).collect();
         for k in (0..map.rivers.len()).rev() {
             if let Some(&j) = node.get(&map.rivers[k].to) {
@@ -323,8 +315,7 @@ impl Lines {
         let to = from + self.at[from..].partition_point(|e| e.0 == c);
         &self.at[from..to]
     }
-    /// The cut at p (metres from the centre, in map cell c) of the segments `segs`, leaving out rivers
-    /// narrower than `col_m` (a far chunk's column would only alias them).
+    /// Cut at p (metres from centre, in map cell c) of `segs`, leaving out rivers narrower than `col_m`.
     pub fn cut_of(&self, segs: impl Iterator<Item = u32>, p: DVec3, col_m: f32) -> Option<Cut> {
         let mut cut = f32::INFINITY;
         let (mut best, mut floor) = (f32::INFINITY, f32::NEG_INFINITY);
@@ -479,13 +470,10 @@ pub struct Water {
 }
 
 impl Map {
-    /// The rivers' and lakes' water over unit direction d, at face point (x, y) in cells: a river's inside its
-    /// channel (where its level stands over its bed), a lake's over its cells and the cells next to them. The
-    /// higher of the two where both are; None on a map of version 3 or before (dry beds, lakes as flats).
-    /// Whether a river line or a lake lies over or next to map cells x0..=x1, y0..=y1 of a face (folded past
-    /// its edges): a chunk with none skips `water`'s lookups.
-    /// The lowest and highest water level (metres over the sea) a river or lake near cells x0..=x1, y0..=y1
-    /// may give (`water` never gives one outside it); None: none there.
+    /// Rivers' and lakes' water over unit direction d at face point (x, y) in cells: a river's inside its channel, a
+    /// lake's over its cells and neighbours; the higher where both; None before version 3. Whether a river or lake lies
+    /// over or next to cells x0..=x1, y0..=y1 of a face: a chunk with none skips `water`'s lookups. Lowest and highest
+    /// water level there (metres over sea); None: none.
     pub fn wet_near(&self, face: usize, x0: i32, y0: i32, x1: i32, y1: i32) -> Option<(f32, f32)> {
         if !self.holds_water() {
             return None;
@@ -580,8 +568,7 @@ impl Map {
     pub fn radius(&self) -> f64 {
         self.n as f64 / (2.0 * std::f64::consts::PI / 3.0).sqrt()
     }
-    /// The rivers' cut at unit direction d, which lies at face point (x, y) in cells, for columns `col_m`
-    /// metres wide; None: no river near.
+    /// Rivers' cut at unit direction d at face point (x, y) for columns `col_m` metres wide; None: no river near.
     pub fn river(&self, face: usize, x: f64, y: f64, d: DVec3, col_m: f32) -> Option<Cut> {
         let m = self.m as i32;
         let (f, i, j) = fold(face, (x.floor() as i32).clamp(0, m - 1), (y.floor() as i32).clamp(0, m - 1), m);
@@ -638,9 +625,8 @@ mod tests {
         assert!(beside > 20, "only {beside} cells beside a lake");
     }
 
-    /// Two diagonal reaches that cross (a 2 x 2 of cells draining crosswise) would give two beds where they
-    /// meet. Steepest descent cannot make one (each diagonal needs the other's end lower); a flat's flood
-    /// order could.
+    /// Crossing diagonal reaches (2 x 2 cells draining crosswise) would give two beds; steepest descent cannot make
+    /// one, a flat's flood order can.
     fn crossings(map: &Map) -> usize {
         let m = map.m;
         let cells: HashMap<u32, u32> = map.rivers.iter().map(|r| (r.cell, r.to)).collect();
@@ -693,8 +679,7 @@ mod tests {
             }
         }
         assert!(cut > tried / 4, "{cut} of {tried} points cut");
-        // its cells in order, and within each the segments (the ground's answer hangs on it), each once; and no water out
-        // of a cell said to have none
+        // Cells in order, each cell's segments once; no water out of a cell said to have none.
         let at = &map.lines.at;
         assert!(at.is_sorted() && at.windows(2).all(|w| w[0] != w[1]));
         for (k, g) in segs.iter().enumerate().filter(|(_, g)| !g.lake) {
@@ -711,9 +696,8 @@ mod tests {
         assert!(Map::from_bytes(&v1).is_err());
     }
 
-    /// The walk test (worldgen-plan W2): along every river from its spring, the ground of the game's own
-    /// height function never climbs, nor the top block of the columns the river crosses, and the river ends
-    /// in the sea.
+    /// Walk test (worldgen-plan W2): along each river from its spring the height function never climbs, nor the top
+    /// blocks crossed; the river ends in the sea.
     #[test]
     fn every_river_walks_downhill_from_spring_to_sea() {
         let map = MAP.clone();
@@ -759,8 +743,7 @@ mod tests {
         assert!(climbs == 0 && steps_up == 0, "{climbs} climbs in {walked:.0} m of rivers, the worst {worst:.3} m; {steps_up} blocks up");
     }
 
-    /// `wet_near`'s range holds every level `water` gives in the cells it covers: `river_quads` turns away the
-    /// chunks above and under it on that range alone.
+    /// `wet_near`'s range holds every level `water` gives in its cells; `river_quads` skips chunks outside it.
     #[test]
     fn wet_near_bounds_the_water_levels() {
         let map = &*MAP;
@@ -929,9 +912,8 @@ mod tests {
         assert!(apart.is_empty(), "{} of {shared} corners apart, by up to {:?} m", apart.len(), apart.last());
     }
 
-    /// Generation's lakes and rivers are drawn at least `THICK` over a floor right under them, as the stored water is:
-    /// a swamp's water a centimetre over its dirt was drawn in its plane and the two fought for the pixels, the dirt
-    /// in spikes over the water (bugs/2026-12-03_14-33-41).
+    /// Lakes and rivers are drawn at least `THICK` over the floor beneath, so water and dirt do not fight for pixels
+    /// (bugs/2026-12-03_14-33-41).
     #[test]
     fn rivers_and_lakes_are_drawn_clear_of_the_floor_under_them() {
         use crate::world::{generate, pidx, river_quads, Gen, Key, CS, THICK};
@@ -1016,9 +998,8 @@ mod tests {
                 continue;
             }
             if ticks % 60 == 0 {
-                // (no way made: it stood a second, or, since a wall met at a slant slides it along, went to and fro
-                // round a pillar between it and its point for 2 s without passing a point, bug 2026-11-25_20-05-44:
-                // then a longer sidestep, to get round the pillar)
+                // (Stood a second, or went to and fro round a pillar for 2 s, since a slanted wall slides it along; bug
+                // 2026-11-25_20-05-44: then a longer sidestep.)
                 let (stood, circled) = ((p.pos - was).length() < 1.0, ticks - passed >= 120);
                 if (stood || circled) && side == 0 {
                     stalls += 1.0;
@@ -1139,9 +1120,8 @@ mod tests {
         println!("a second of steps with {} reaches holding water: {:.1} us", map.lines.reaches.len(), t.elapsed().as_secs_f64() * 1e6);
     }
 
-    /// The detail follows the slope (ADR 0058): on the game's own heights, steep ground is several times
-    /// rougher than a plain, and the sea floor by the coast stays calm under its water. Measured as the RMS
-    /// of the ground over the map's spline, away from the river beds.
+    /// Detail follows slope (ADR 0058): steep ground is several times rougher than a plain; coastal sea floor stays
+    /// calm. RMS of ground over the spline, away from river beds.
     #[test]
     fn steep_ground_is_rougher_than_flat() {
         let map = MAP.clone();
@@ -1275,9 +1255,8 @@ mod tests {
         }
     }
 
-    /// The rivers of a world as the game makes them (the developer, 2026-11-29: "all our rivers are just 1 block
-    /// wide"): how wide, how many reach the sea and how big the largest are. `cargo test --release -p engine --lib --
-    /// --ignored --nocapture river_census`
+    /// How wide a world's rivers are, how many reach the sea, how big the largest are (developer, 2026-11-29: "all our
+    /// rivers are just 1 block wide"). `cargo test --release -p engine --lib -- --ignored --nocapture river_census`
     #[test]
     #[ignore]
     fn river_census() {

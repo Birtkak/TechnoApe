@@ -345,7 +345,7 @@ impl Server {
 
     /// The second of cooling, the pumps and the fabs' air (after the power step).
     pub(super) fn cooling(&mut self) {
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         if self.elec.machines.is_empty() && self.cool.heat.is_empty() && self.pipes.cells.is_empty() {
@@ -448,7 +448,7 @@ impl Server {
         // the fabs' air
         // (each in its own second of `ROOM_S`, by its cell: not all on one tick)
         let now = self.tick / TICK_HZ as u64;
-        let due: Vec<Block> = self.cool.fabs.iter().map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && (now + cell_hash(*b, 0)) % ROOM_S == 0).collect();
+        let due: Vec<Block> = self.cool.fabs.iter().map(|k| unkey(*k)).filter(|b| self.world.loaded(b.body as usize) && (now + cell_hash(*b, 0)).is_multiple_of(ROOM_S)).collect();
         for b in due {
             let a = self.fab_air(b);
             self.cool.air.insert(key(b), a);

@@ -45,9 +45,8 @@ pub(crate) fn crash_tail() -> String {
     )
 }
 
-/// At the start of `main`: a terminal that started the game (cmd, PowerShell) gets its output, as under the console
-/// subsystem; with no terminal and no pipe or file (a double-click) stdout and stderr go to the ring instead.
-/// A pipe or a file the starter set (Git Bash's `| head`, `> out.json`, the tools) is left alone.
+/// At `main`'s start: a starting terminal (cmd, PowerShell) gets the output, as a console app would; with no terminal,
+/// pipe or file (a double-click), output goes to the ring; a starter's `| head` or `> out.json` is left alone.
 pub(crate) fn attach() {
     use windows::Win32::System::Console::{AttachConsole, GetStdHandle, SetStdHandle, ATTACH_PARENT_PROCESS, STD_ERROR_HANDLE, STD_OUTPUT_HANDLE};
     use windows::Win32::Storage::FileSystem::{GetFileType, FILE_TYPE_UNKNOWN};
@@ -94,8 +93,7 @@ fn capture(id: windows::Win32::System::Console::STD_HANDLE) {
     if unsafe { CreatePipe(&mut r, &mut w, None, 1 << 16) }.is_err() || unsafe { SetStdHandle(id, w) }.is_err() {
         return;
     }
-    // (the write end stays open with the process; Rust's stdout and stderr look the std handle up at each write)
-    // (never panics while holding the lock: a reader gone would leave the pipe full and every print stuck)
+    // Write end stays open with the process; never panics holding the lock (a gone reader jams every print).
     let read = unsafe { std::fs::File::from_raw_handle(r.0 as _) };
     let _ = std::thread::Builder::new().name("console".into()).spawn(move || {
         let mut read = std::io::BufReader::new(read);

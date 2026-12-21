@@ -48,8 +48,7 @@ impl Img {
     }
 }
 
-/// An empty pixel, kept as a colour so every tool (fill, move, shift, undo) carries it like any other; `encode`
-/// writes it with alpha 0, `decode` reads alpha 0 as it.
+/// An empty pixel, kept as a colour so every tool carries it; `encode` writes alpha 0, `decode` reads alpha 0 as empty.
 // shortcut: a key colour, so a palette colour of exactly this value would paint holes; `check=1` refuses one
 pub const EMPTY: [u8; 3] = [254, 1, 253];
 
@@ -192,8 +191,7 @@ pub struct Step<T = Img> {
     pub img: T,
 }
 
-/// Undo and redo of one file: whole snapshots, a few KB each, each with its edit's name.
-/// (any snapshot type: a model's history is whole models, ADR 0049)
+/// Undo and redo of one file: whole snapshots, a few KB each, named by edit (a model's: whole models, ADR 0049).
 #[derive(Clone)]
 pub struct History<T = Img> {
     pub undo: Vec<Step<T>>,
@@ -376,8 +374,7 @@ pub fn pngs(dir: &Path) -> Vec<String> {
     v
 }
 
-/// Every texture of a textures folder by name: its PNGs and those of `hd/`, which the game reads in their
-/// namesakes' place (ADR 0090).
+/// Every texture of a folder by name: its PNGs and those of `hd/`, read in their namesakes' place (ADR 0090).
 pub fn textures(dir: &Path) -> Vec<String> {
     let mut v = pngs(dir);
     v.extend(pngs(&dir.join(engine::textures::HD)));
@@ -423,8 +420,7 @@ pub fn repaint(img: &mut Img, from: [u8; 3], to: [u8; 3]) -> bool {
     any
 }
 
-/// Repaints every texture in `dir` that uses `from` and writes it: the files it wrote, and the ones it could not
-/// write (each with why; the others are still repainted).
+/// Repaints every texture in `dir` using `from`, writing it: returns the files written and those not, each with why.
 pub fn repaint_dir(dir: &Path, from: [u8; 3], to: [u8; 3]) -> (Vec<String>, Vec<(String, String)>) {
     let (mut done, mut failed) = (vec![], vec![]);
     for n in textures(dir) {
@@ -488,9 +484,8 @@ pub fn set_draft(text: &str, path: &str, listed: bool) -> String {
     v.iter().map(|p| format!("{p}\n")).collect()
 }
 
-/// Which variant the block at tile (i, j) shows.
-/// The variant the game paints on the block at `cell` (`paint_texel` in `crates/client/src/shader.wgsl`); a
-/// flat preview lays its tiles at cells (i, j, 0).
+/// Which variant the block at tile (i, j) shows: the one the game paints at `cell` (`paint_texel` in
+/// `crates/client/src/shader.wgsl`); a flat preview lays tiles at cells (i, j, 0).
 pub fn variant_at(cell: [i32; 3], variants: usize) -> usize {
     let n = variants.max(1);
     ((crate::pattern::hash(cell[0], cell[1], cell[2] + 4099) * n as f32) as usize).min(n - 1)

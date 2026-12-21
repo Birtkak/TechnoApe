@@ -409,7 +409,7 @@ fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32) -> Vec<(Ve
             let mut at = Vec3::new((q[0] & 63) as f32, (q[0] >> 6 & 63) as f32, (q[0] >> 12 & 63) as f32);
             let dir = (q[0] >> 18 & 7) as usize;
             let a = dir / 2;
-            if dir % 2 == 0 {
+            if dir.is_multiple_of(2) {
                 at[a] += 1.0;
             }
             let (mut eu, mut ev, mut n) = (Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);
@@ -1130,8 +1130,7 @@ impl App {
         }
     }
 
-    /// The hold's bar under the pointer (in the inventory) or the crosshair, while the key is held over a thing
-    /// with a guide.
+    /// The hold's bar under the pointer (inventory) or the crosshair, while the key is held over a thing with a guide.
     pub(crate) fn guide_hold_draw(&self, p: &mut hud::Paint, f: f32) {
         let (lw, lh) = self.ui_size();
         let (x, y) = if self.menu == Some(Menu::Inventory) { (self.pointer.0 - 20.0, self.pointer.1 + 24.0) } else { (lw / 2.0 - 20.0, lh / 2.0 + 20.0) };

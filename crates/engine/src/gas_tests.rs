@@ -22,8 +22,7 @@ fn excess(gas: &Gas, g: &Box3, s: usize, inside: bool) -> f64 {
     gas.cells().filter(|((c, z), _)| ((5..7).contains(&c.i()) && (5..7).contains(&c.j()) && *z < 4) == inside).map(|((c, z), p)| p.share[s] * p.rho - amb(g, c, z).unwrap().m[s] as f64 / MU_PER_KG as f64).sum()
 }
 
-/// Carbon dioxide let out at the bottom of a pit is heavier than the air: it pools there, where water vapour, lighter,
-/// rises out; and every unit and millijoule is kept through every step.
+/// CO2 let out at a pit's bottom pools; water vapour, lighter, rises out; every unit and millijoule kept.
 #[test]
 fn heavy_gas_pools_in_a_pit_and_every_ledger_closes() {
     let g = pit();
@@ -56,10 +55,8 @@ fn a_warm_plume_rises() {
     assert!(top >= 6, "the warm air rose off layer 4: to {top}");
 }
 
-/// Air that rises cools as the air at rest does with height, so a puff of a fire's warm air is no warmer against it for
-/// having risen: three minutes after the fire the store's heat over the rest's is about what the fire gave, and it
-/// holds about the cells it does where the air is as warm at every height. The game's air cools 0.1 K a metre: while a
-/// parcel kept its heat as it rose, one fire's stirring fed itself until the store was full, and after the fire was out.
+/// Rising air cools with height as resting air does (0.1 K a metre), so a fire's puff is no warmer than the rest; a
+/// parcel keeping its heat would feed one fire's stirring until the store filled.
 #[test]
 fn air_that_cools_with_height_does_not_feed_a_puff_of_warm_air() {
     let mut cells = [0; 2];
@@ -84,10 +81,8 @@ fn air_that_cools_with_height_does_not_feed_a_puff_of_warm_air() {
     assert!(cells[1] <= cells[0] * 3 / 2, "{} cells in air as warm at every height, {} where it cools", cells[0], cells[1]);
 }
 
-/// The work of rising comes out of the air's heat and back as it sinks: in a sealed shaft stirred by a warm floor the
-/// heat and the height (m g z) together are what they were and what the floor gave.
-/// In air that cools faster than g / cp (the game's 0.1 K a metre) the cost is the air's cooling instead: heat plus
-/// cp x lapse x z is what it was and what the floor gave.
+/// Rising costs heat, sinking returns it: in a sealed shaft warmed below, heat plus m g z is what the floor gave. Where
+/// air cools faster than g / cp (0.1 K a metre), heat plus cp x lapse x z is what the floor gave.
 #[test]
 fn rising_air_pays_its_height_in_heat() {
     for lapse in [0.0065, 0.1] {
@@ -119,8 +114,7 @@ fn pays_its_height(lapse: f64) {
     assert!((e - e0 + h - h0 - 20_000.0).abs() < 1.0, "at {lapse} K/m heat {:.1} J and height {:.1} J of 20,000 given", e - e0, h - h0);
 }
 
-/// The day's warming of the resting air is the cells' too: a cell keeps what it is off the air at rest by as that moves
-/// (here 2 K in 20 s, then back), so the day wakes nothing; every ledger closes.
+/// The day's warming of resting air is the cells' too: 2 K in 20 s, then back, and no cell wakes.
 #[test]
 fn cells_follow_the_air_at_rest_through_the_day() {
     let mut most = [0; 2];
@@ -139,9 +133,8 @@ fn cells_follow_the_air_at_rest_through_the_day() {
     assert!(most[1] <= most[0] + most[0] / 10, "a 100 W plume holds {} cells in still air, {} as the day warms it", most[0], most[1]);
 }
 
-/// A cave's warm air under the cold open air (the air at rest 0.5 K warmer a metre down, as at a cave's mouth) still
-/// rises as a draught: a warm plume there climbs higher than in air as warm at every height. And a body without
-/// air, whose stand-ins can differ by hundreds of K a layer, makes no more heat a climb than the world's lapse does.
+/// Warm cave air under cold open air (0.5 K warmer a metre down, as at a mouth) still rises, higher than in air warm at
+/// every height. A body without air adds no heat to a climb beyond the world's lapse.
 #[test]
 fn cave_air_rises_out_into_colder_air() {
     let mut top = [0; 2];
@@ -165,8 +158,7 @@ fn cave_air_rises_out_into_colder_air() {
     assert_eq!(climb(&m, 9.81, 300.0), climb(&m, 9.81, LAPSE_MAX), "a stand-in's 300 K a layer");
 }
 
-/// The store holds nothing where nothing happens: a disturbance inside the rest's tolerance is kept while its source
-/// holds it, then given back, every unit and millijoule.
+/// Small disturbances are kept while their source holds them, then given back, every unit and millijoule.
 #[test]
 fn the_store_gives_back_what_is_at_rest() {
     let mut g = Box3::new(12, 12, 40);
@@ -184,8 +176,7 @@ fn the_store_gives_back_what_is_at_rest() {
     assert_eq!(gas.steps, steps, "an empty store does not step");
 }
 
-/// A block placed into gas gives what that place held back to the air at rest and shuts the faces beside it; dug
-/// again, they open: the gas follows the world's edits, every ledger closing.
+/// A block placed in gas returns its gas to the air and shuts the faces beside it; dug, they open.
 #[test]
 fn gas_follows_a_block_placed_and_dug() {
     let mut g = pit();
@@ -213,11 +204,9 @@ fn gas_follows_a_block_placed_and_dug() {
     assert!(gas.probe(col(5, 5), 2).map_or(false, |p| p.share[CO2] > 0.001) || gas.cells().any(|((_, z), _)| z == 3), "the opened lid is open air again");
 }
 
-/// Free convection off a hot plate facing up, by hand (McAdams' turbulent Nu = 0.15 Ra^(1/3), the air's properties
-/// at the film's heat): lava at 1100 C under air at 15 C, film 830 K, k 0.059 W/(m K), nu 8.8e-5 m2/s, alpha 1.38e-4
-/// m2/s, under Terra's 19.62 m/s2: g beta dT / (nu alpha) = 2.1e9, its cube root 1280, h = 0.15 x 0.059 x 1280 =
-/// 11.3 W/(m2 K), 12 kW a square metre; under Earth's pull 2^(1/3) less. A pool of lava 4 x 4 m warms the air over it
-/// into a plume, every ledger closing; the store keeps only the cells it is told to.
+/// Hot plate facing up, McAdams' Nu = 0.15 Ra^(1/3): lava 1100 C under 15 C air (film 830 K, k 0.059, nu 8.8e-5, alpha
+/// 1.38e-4 m2/s), Terra's 19.62 m/s2: Ra 2.1e9, cube root 1280, h = 11.3 W/(m2 K), 12 kW/m2; Earth's pull 2^(1/3) less.
+/// 4 x 4 m pool.
 #[test]
 fn lava_warms_the_air_over_it_into_a_plume() {
     let h = h_free(1100.0 + 273.15, 15.0 + 273.15, 19.62);
@@ -245,9 +234,8 @@ fn lava_warms_the_air_over_it_into_a_plume() {
     assert!(gas.cells().all(|((c, z), _)| c.i() < 8 && z < 8) && gas.closes(), "only what is kept, given back whole");
 }
 
-/// The step as optimised (each cell's air at rest and shares once a step, the air at rest kept while its key holds)
-/// gives the reference step's numbers to the unit and the millijoule: a lava plume of some thousand cells stepped
-/// 300 times both ways, the air at rest and the key changed once on the way.
+/// The optimised step (resting air and shares once a step, kept while its key holds) gives the reference's numbers
+/// exactly: a lava plume of some thousand cells, 300 steps both ways, key changed once.
 #[test]
 fn the_kept_air_and_the_cheaper_transport_give_the_reference_numbers() {
     let mut g = Box3::new(16, 16, 40);
@@ -285,8 +273,7 @@ fn the_kept_air_and_the_cheaper_transport_give_the_reference_numbers() {
     }
 }
 
-/// A full store steps as the reference does too (`rest` tries no growth while it is full): a lava plume against a cap
-/// of 400 cells, stepped 300 times both ways, cells dissolving and growing again at the cap.
+/// Full stores step as the reference (`rest`): a lava plume at a cap of 400 cells, 300 steps both ways.
 #[test]
 fn a_full_store_gives_the_reference_numbers() {
     let mut g = Box3::new(16, 16, 40);
@@ -335,8 +322,7 @@ fn a_full_stores_cost() {
     }
 }
 
-/// ADR 0332: a meteorite into a lake lets tonnes of steam into a few cells at once: the store stays finite and every
-/// ledger closes while it spreads.
+/// ADR 0332: a meteorite's steam into a few cells: the store stays finite and every ledger closes.
 #[test]
 fn tonnes_of_steam_at_once_spread_and_every_ledger_closes() {
     let mut g = Box3::new(24, 24, 24);
@@ -349,8 +335,7 @@ fn tonnes_of_steam_at_once_spread_and_every_ledger_closes() {
     assert!(gas.len() > 100, "it spread: {} cells", gas.len());
 }
 
-/// ADR 0335: what an ape breathes in a cell is the cell's own: CO2 let into it raises its share and its pressure, smoke
-/// its smoke; a place with no cell has none to read.
+/// ADR 0335: an ape breathes its cell's own air; CO2 let in raises its share and pressure. No cell, no air.
 #[test]
 fn a_cell_is_breathed_as_it_holds() {
     let g = pit();
@@ -365,8 +350,7 @@ fn a_cell_is_breathed_as_it_holds() {
     assert!((smoke - 0.004).abs() < 1e-6, "{smoke}");
 }
 
-/// Heat beats weight: carbon dioxide let out hot (600 K, thinner than the air at rest though heavier by the mole)
-/// climbs out of the pit in half a minute (about 0.11 kg of 0.5), where the same let out cool pools (none).
+/// Hot CO2 (600 K) climbs out of a pit in half a minute (0.11 kg of 0.5); let out cool, it pools: none.
 #[test]
 fn hot_co2_rises_out_of_a_pit_where_cool_co2_pools() {
     let g = pit();
@@ -382,8 +366,7 @@ fn hot_co2_rises_out_of_a_pit_where_cool_co2_pools() {
     assert!(out[0] < 0.01 && out[1] > 0.08, "{out:?}");
 }
 
-/// What the 3D gas overlay is sent (ADR 0337): each cell's excess over the air at rest there per species, and the
-/// air at rest's kg.
+/// The 3D gas overlay (ADR 0337): each cell's excess over resting air per species, and the resting air's kg.
 #[test]
 fn excess_gives_each_cells_excess_over_its_rest() {
     let g = pit();
@@ -401,8 +384,7 @@ fn excess_gives_each_cells_excess_over_its_rest() {
     assert!(co2 > 0.1 && co2 < 0.5 + 1e-3, "the excess is at most what was let out: {co2}");
 }
 
-/// The overlay's rule (ADR 0337): the species most over its threshold; a cell nearly empty is vacuum; a species
-/// short of its rest, alone, shows nothing.
+/// Overlay (ADR 0337): the species most over its threshold; nearly empty is vacuum; short of rest, nothing.
 #[test]
 fn seen_picks_the_species_most_over_or_vacuum() {
     let mut m = [0.0f32; NS];
@@ -419,9 +401,8 @@ fn seen_picks_the_species_most_over_or_vacuum() {
     assert_eq!(seen(&empty, 1.2).map(|w| w.0), Some(VACUUM), "under a tenth of its air");
 }
 
-/// A growing store asks each column's air runs once a step, not seven times a cell it makes (bugs/2026-12-09_19-45-46:
-/// on a melted world's scarred columns a column's runs were some 0.3 ms, and a plume growing 2,600 cells a step held
-/// the tick 5 s): a lava plume growing over 200 steps.
+/// A growing store asks each column's air runs once a step, not once per cell made (bugs/2026-12-09_19-45-46: 0.3 ms a
+/// column; 2,600 cells a step held the tick 5 s): a lava plume growing over 200 steps.
 #[test]
 fn a_growing_plume_asks_each_column_once_a_step() {
     let mut g = Box3::new(16, 16, 40);
@@ -443,8 +424,7 @@ fn a_growing_plume_asks_each_column_once_a_step() {
     assert!(asked <= 2 * made, "{asked} column runs asked for {made} cells made");
 }
 
-/// A batch of releases (a second's steam off a melted world) asks each column's air runs once: 40 releases over a
-/// 4 x 4 patch, each into its own cell.
+/// Releases in a batch ask each column's air once: 40 releases over a 4 x 4 patch, each into its own cell.
 #[test]
 fn a_batch_of_releases_asks_each_column_once() {
     let mut g = Box3::new(12, 12, 16);
@@ -459,8 +439,7 @@ fn a_batch_of_releases_asks_each_column_once() {
     assert!(g.gaps_asked.get() <= 32, "{} column runs asked for 40 releases", g.gaps_asked.get());
 }
 
-/// A fire of `kw` on the ground of column (x, y) at layer z for one step: its flame's heat into the air over it, the
-/// oxygen it breathes taken and given back as CO2 and smoke (the server's `breathe_out`).
+/// Fire of `kw` on column (x, y) at layer z, one step: heat into air; oxygen to CO2, smoke (`breathe_out`).
 fn burn(gas: &mut Gas, g: &Box3, (x, y, z): (i32, i32, i32), kw: f64) {
     gas.hot_surface(g, col(x, y), z, 800.0);
     let took = gas.take_o2(g, col(x, y), z, kw * 1e3 / 13.1e6 * DT);
@@ -479,9 +458,8 @@ fn run_wind(gas: &mut Gas, g: &Box3, n: usize, w: f64) -> f64 {
     t.elapsed().as_secs_f64() * 1e3
 }
 
-/// A 50 kW fire on open ground burns 30 s and goes out. In a 3 m/s wind its smoke and CO2 are carried off with the
-/// open air: its cells are back at rest and given back within 70 s, while it burnt its plume showed about as in still air. In still air some linger longer, and in a shut
-/// stone room the wind takes nothing: its CO2 stays for minutes. Every ledger closes.
+/// A 50 kW fire on open ground burns 30 s. At 3 m/s its smoke and CO2 are carried off, cells at rest within 70 s; in
+/// still air some linger; in a shut stone room its CO2 stays for minutes.
 #[test]
 fn the_wind_carries_a_fires_remnant_away_but_not_out_of_a_shut_room() {
     let open_fire = |w: f64| {
@@ -533,8 +511,7 @@ fn the_wind_carries_a_fires_remnant_away_but_not_out_of_a_shut_room() {
     assert!(made > 0.0 && kept > 0.95 * made, "a shut room keeps its CO2 in a gale: {kept} of {made} kg");
 }
 
-/// [draft] A vent fan's push: half the smoke over the rest in a cell goes into the next cell, warm air's heat with it, and every
-/// ledger closes; from a place that is no cell nothing moves.
+/// [draft] Vent fan: half a cell's smoke over rest goes to the next cell, with its heat; no cell, no move.
 #[test]
 fn a_blow_moves_a_share_of_what_is_over_the_rest_and_the_ledgers_close() {
     let g = pit();

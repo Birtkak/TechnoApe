@@ -1,0 +1,16 @@
+# Docs
+
+- **[`design/`](design/)**: what the game is and should be. Start with [`vision.md`](design/vision.md) (ground
+  truth), [`fundamentals.md`](design/fundamentals.md) (what the code must do) and
+  [`progression.md`](design/progression.md) (the ages). One file per system; each opens with its status.
+- **[`decisions/`](decisions/)**: what holds today, one file per topic, every entry dated and numbered.
+  "ADR NNNN" anywhere is looked up in [`INDEX.md`](decisions/INDEX.md); `archive/` keeps the old one-file records.
+- **[`plans/`](plans/)**: what is being built next: [`roadmap.md`](plans/roadmap.md) and a list per age or round.
+- **[`research/`](research/)**: what other games and papers do, written up before a round of work.
+- [`simulation.md`](simulation.md): how the world is simulated, for readers new to the project.
+- [`playing.md`](playing.md): keys, chat commands and scripted input.
+- [`perf-debt.md`](perf-debt.md): what features cost that has not been won back yet; [`benchmarks.md`](benchmarks.md):
+  the shared benchmark's history.
+- `images/`, `media/`: pictures and clips the docs and the top README show.
+
+Spikes and their measured answers are in [`../prototypes/`](../prototypes/README.md).

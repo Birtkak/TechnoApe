@@ -14,17 +14,14 @@ pub(crate) fn frustum_planes(m: Mat4) -> [Vec4; 6] {
     p
 }
 
-/// How far the plants reach at each Vegetation setting, m (ADR 0091): each has its own reach, 55 to 100 % of this,
-/// and shrinks into the ground over the last fifth of it, so they thin and none pops.
+/// Plant reach per Vegetation setting, m (ADR 0091): 55-100 % of this, shrinking into ground over last fifth.
 const PLANTS_FAR: [f32; 3] = [48.0, 80.0, 112.0];
 // shader.wgsl `trace` skips a near plant's reach hash on the bound a shrub keeps only to 120 m (ADR 0104)
 const _: () = assert!(PLANTS_FAR[2] <= 120.0);
 
-/// Land nearer than this, m, has its depth drawn before its light, so the light runs once a pixel. Past it the quads
-/// are small and come near to far, so little is lit twice, and drawing them twice cost more than it saved.
+/// Land nearer than this (m): depth first, so light runs once a pixel; farther, double draws cost more.
 const PREPASS_M: f32 = 100.0;
-/// Looking down steeper than this (the sine) all the land has it: a forest's crowns and the ground under them are about as
-/// far then, near to far does not sort them, and most of what is under was lit first.
+/// Steeper than this sine looking down: all land is depth-first (crowns and ground are then equally far).
 const PREPASS_DOWN: f64 = 0.4;
 
 /// Chunk-table entry `ci`'s `n` quads from quad `first`, as indexed draws over `quad_index` (ADR 0103: four corners
@@ -36,9 +33,8 @@ fn quad_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, n: u32, c
     }
 }
 
-/// `quad_draws` for a chunk's opaque quads, grouped by the six ways they face (`counts`), without the groups that
-/// `sees` says look away from the camera: the GPU would drop each of those quads after its vertices. A group of few
-/// quads between two drawn ones is drawn along, cheaper than one more draw.
+/// `quad_draws` for a chunk's opaque quads by the six facings (`counts`), skipping groups `sees` says face away (the
+/// GPU would drop them after their vertices); a few quads between drawn groups are drawn along.
 fn facing_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, counts: &[u32; 6], sees: impl Fn(usize) -> bool, ci: u32) {
     const GAP: u32 = 64;
     let (mut at, mut run) = (first, first..first);
@@ -56,9 +52,8 @@ fn facing_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, counts:
 }
 
 impl App {
-    /// Step 6b: the bodies loaded on approach. Those done go in; each in `want` (`Streamer::seen`) starts loading
-    /// on a thread of its own; one in that the streamer has let go (under `OUT_PX`, the camera not in its frame)
-    /// goes out, its map and tables freed once no mesh job holds them.
+    /// Step 6b: bodies load on approach; finished ones go in; each in `want` (`Streamer::seen`) loads on its own
+    /// thread; one let go (under `OUT_PX`, out of frame) goes out, its map freed once no mesh job holds it.
     fn bodies_in(&mut self, want: &[usize]) {
         let mut done = Vec::new();
         self.body_loads.0.retain(|(b, rx)| match rx.try_recv() {
@@ -222,10 +217,8 @@ impl App {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
             let (mx, my) = std::mem::take(&mut self.mouse);
-            // C held zooms 3x, eased over about 0.1 s, the telescope as far as it is set (put away, it is let go);
-            // the mouse turns as much slower
-            // (and when a menu opens: the button's release goes to the menu, bugs' review)
-            // (a star telescope used holds the look without a button, `telescope`)
+            // C held: 3x zoom over ~0.1 s, to the telescope's set zoom; mouse slows to match. A menu takes the release
+            // (bugs' review); a star telescope in use holds the look with no button (`telescope`).
             if self.mount_gone() {
                 self.mount = None;
             }
@@ -302,9 +295,8 @@ impl App {
                 if rode && self.seat.is_none() {
                     self.got_out = Some(self.next_step);
                 }
-                // the metres fallen since the ground was left (a flight or a swim is no fall)
-                // (nothing is added in the step that changes the frame the place is told in: `prev` is still
-                // in the old one)
+                // Metres fallen since the ground was left (a flight or swim is no fall); nothing is added in the step
+                // that changes the frame the place is told in (`prev` is still in the old one).
                 let sunk = if self.world.frame_at(self.me.pos) == f0 { -(self.me.pos - self.prev).dot(phys::up(&self.world, self.me.pos)) } else { 0.0 };
                 // (a step of more than 3 m is a teleport; the water is asked only in the air)
                 self.fell = if self.me.on_ground {
@@ -389,13 +381,11 @@ impl App {
                 self.debt -= phys::DT;
             }
             self.input = inp;
-            // the look turns every frame; the position is drawn between the last two physics steps, plus what
-            // is left of the last correction
+            // The look turns each frame; position drawn between the last two physics steps, plus leftover correction.
             self.smooth *= (-dt / CORRECT_S).exp();
             self.ride();
             let pos = self.prev.lerp(self.me.pos, self.debt / phys::DT) + self.smooth;
-            // the body as last stepped, with the turn, tilt and roll the next step takes shown now; the head's
-            // pitch over its horizon
+            // Body as last stepped, with the next step's turn, tilt, roll shown now; head pitch over its horizon.
             let up = self.me.body_up(phys::up(&self.world, pos));
             // a star telescope's clock drive (`telescope::drive`): the look turns with the sky
             let on = self.world.frame_at(pos);
@@ -431,8 +421,7 @@ impl App {
                 self.ghost_n = verts.len() as u32;
             }
         }
-        // the eye: where the player aims, senses, casts its shadow and holds its lamp; `p` from here is the camera,
-        // in third person off the head (ADR 0208)
+        // The eye: aims, senses, casts the shadow, holds the lamp; `p` here is the camera (ADR 0208).
         let eye = p;
         if self.run == "play" {
             self.scope_frame(&eye);
@@ -452,10 +441,8 @@ impl App {
         }
         lap!("pose");
 
-        // the server's deltas: edits land in the world and remesh their chunks here, never directly
-        // the server's word on this player: answers in a row are replayed once, from the last of them (a server
-        // catching up a held tick sends one a tick, back to back, each with seconds of steps to replay); any other
-        // message first takes the one waiting, so the order against seats and edits holds
+        // Server deltas: edits land in the world and remesh here. Its word on this player: answers in a row replay
+        // once, from the last; other messages first take the waiting one, keeping order against seats and edits.
         let mut you: Option<(u32, phys::Player, f64)> = None;
         // the liquids' tiles the messages changed, meshed once after them (`water.update`): meshed a message at a
         // time, a flowing lava pool's 20 a second outran the frame and held it in this loop for minutes (ADR 0351)
@@ -476,11 +463,9 @@ impl App {
             }
             match got {
                 Recv::Msg(ToClient::Edits(v)) => {
-                    // each cell's delta as the tick's events said (ADR 0149, `fx::server_edits`): a dig or a
-                    // place plays its effect and, for up to three cells of a message, its sound (another player's
-                    // digging and building; this player's own were seen and heard at the click); a loose block's
-                    // move (ADR 0079) breaks nothing and places nothing, the block arriving glides in from the cell
-                    // it left (ADR 0101; ADR 0106: with the slopes, a cell a tick), one hiss a slump
+                    // Cell deltas per the tick's events (ADR 0149, `fx::server_edits`): a dig or place plays its effect
+                    // and up to three sounds a message; a loose block's move (ADR 0079) breaks nothing, its block
+                    // glides in (ADR 0101; ADR 0106), one hiss per slump.
                     let a = fx::server_edits(&mut self.fx, &mut self.pred, &mut self.world, &mut self.pending, &v, self.loaded_at.is_some());
                     if self.fx.on && engine::fall::SLOPES_AND_SLIDES {
                         for &(from, to, m) in &a.glides {
@@ -652,8 +637,7 @@ impl App {
                         self.audio.play("tool.break", None, 1.0, 1.0, false);
                         self.fx.play(fx::id("knap"), &fx::At::cell(&self.world, ahead, engine::items::ITEMS.look(item)));
                     }
-                    // water a reaction boiled off (lava meeting it, liquids.md step 4): its steam, a lasting row, for
-                    // the second until the next boil there
+                    // Water a reaction boiled off (liquids.md step 4): a lasting steam row to the next boil.
                     for e in &v {
                         self.died(e);
                         if let engine::events::Event::Jet { by } = e {
@@ -691,11 +675,9 @@ impl App {
                         if let engine::events::Event::Boil { at, .. } = e {
                             self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
                         }
-                        // a volcano erupting (bugs/2026-11-25_20-16-52): its ash plume, lava fountain and glow at the crater's
-                        // lake for the second until the next, and its rumble, fainter the further off (as thunder's)
-                        // (the server sends it within `events::ERUPT_SEEN`; the rumble carries `ERUPT_HEARD`)
-                        // a meteorite coming in, and its impact: the flash, the flung rock, the dust and the boom
-                        // (its path by gravity and the water's drag, a point a tick, as the server flies it: ADR 0343)
+                        // A volcano erupting (bugs/2026-11-25_20-16-52): ash plume, lava fountain, crater glow, and a
+                        // rumble fainter farther off (sent within `events::ERUPT_SEEN`; rumble to `ERUPT_HEARD`). A
+                        // meteorite coming in (ADR 0343): flash, flung rock, dust, boom.
                         if let engine::events::Event::Meteoroid { at, from, v, secs, size } = e {
                             let d = |a: &[f32; 3]| DVec3::from_array(a.map(|x| x as f64));
                             let ticks = (*secs as f64 * engine::net::TICK_HZ).round() as usize;
@@ -704,9 +686,8 @@ impl App {
                         }
                         if let engine::events::Event::Impact { at, radius, joules } = e {
                             let far = self.world.block_centre(*at).distance(self.me.pos);
-                            // one rule for every strike (ADR 0340): its fireball and its cloud as large as its
-                            // energy makes them (`impact::fireball_m`, `cloud_m`), the rows drawn for a 100 m fireball and
-                            // a 2 km cloud; at most 5 and 1.2 times that: a planet melter's were flat grey cubes over half the sky
+                            // One rule per strike (ADR 0340): fireball and cloud sized by energy (`impact::fireball_m`,
+                            // `cloud_m`), rows drawn for a 100 m fireball and 2 km cloud, at most 5 and 1.2 times that.
                             let j = *joules as f64;
                             let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0).min(5.0) as f32, (engine::impact::cloud_m(j) / 2000.0).min(1.2) as f32);
                             let here = fx::At::cell(&self.world, *at, 0).flung();
@@ -791,8 +772,7 @@ impl App {
                     self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
                     self.chat_line(line);
                 }
-                // a furnace's window, and the fires burning in the world (ADR 0141): the model's `working`
-                // state plays while one burns (its fire, smoke, sound and light)
+                // Furnace window and fires (ADR 0141): the model's `working` state plays while burning.
                 Recv::Msg(ToClient::Furnace { at, f }) => {
                     if self.furnace.as_ref().is_some_and(|o| o.0 == at) {
                         self.furnace = Some((at, f.whole()));
@@ -1129,8 +1109,7 @@ impl App {
                 self.fx.play(brk, &crate::fx::At::cell(&self.world, c, under));
             }
         }
-        // pour=: creative's bucket of a fluid, through the server
-        // (the server takes a chat command after the tick's buckets: a change of fluid goes a frame ahead of its pour)
+        // pour=: creative's bucket of a fluid through the server (chat commands come after the tick's buckets).
         while let Some(&(at, b, k)) = self.pours.last().filter(|e| self.loaded_at.is_some() && e.0 <= t) {
             if self.pour_fluid != Some(k) {
                 self.pour_fluid = Some(k);
@@ -1220,9 +1199,8 @@ impl App {
         }
         self.streamer.send_touched(&self.world);
         lap!("edits");
-        // the bodies this place streams by their size on screen (step 6b): one wanted whose ground is not in loads
-        // on a thread of its own, one left far behind goes out (before the apply, so a body let go gives its room back)
-        let want = self.streamer.seen(&self.world, &View::new(p.pos, [Vec4::ZERO; 6], &self.world), (self.fov() as f64).to_radians() / h() as f64);
+        // Bodies streamed by screen size (6b): wanted ones load on threads; far-left ones go out before the apply.
+        let want = self.streamer.seen(&self.world, &View::new(p.pos, [Vec4::ZERO; 6], &self.world), self.fov().to_radians() / h() as f64);
         self.bodies_in(&want);
 
         let gpu = self.gpu.as_ref().unwrap();
@@ -1276,8 +1254,7 @@ impl App {
         let viewm = glam::camera::rh::view::look_to_mat4(Vec3::ZERO, p.fwd.as_vec3(), up.as_vec3());
         let vp = proj * viewm;
         let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
-        // (a telescope's zoom: another body drawn by her size on screen, `View::lod_dist`; the zoom set, not the eased
-        // one, so a zoom on its way walks her once, not every frame)
+        // (Telescope zoom: body drawn by screen size, `View::lod_dist`; set zoom not eased, so walked once.)
         view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
         let mut reqs = Vec::new();
@@ -1288,17 +1265,15 @@ impl App {
         let pf = self.streamer.opts.prefetch_s;
         // the look-ahead only requests chunks, so every `prefetch_every`th frame is enough
         let every: u64 = self.args.get("prefetch_every", 4);
-        // (a drawn walk that asks many times what the workers hold has its own backlog: the look-ahead's asks would
-        // only wait behind it)
+        // (A drawn walk asking the workers many times has its own backlog; look-ahead asks would wait behind it.)
         let backlog = reqs.len() > 16 * self.streamer.opts.max_inflight;
         if backlog {
             self.streamer.ahead_reqs.clear();
         }
         if pf > 0.0 && vel.length() > 1.0 && !backlog {
-            // between refreshes the last look-ahead requests stay in the queue, or the workers fill up with
-            // low-priority hidden chunks and the look-ahead arrives late
+            // Last look-ahead requests stay queued between refreshes, else hidden chunks fill the workers.
             let mut ahead_reqs = std::mem::take(&mut self.streamer.ahead_reqs);
-            if self.streamer.frame % every == 0 {
+            if self.streamer.frame.is_multiple_of(every) {
                 ahead_reqs.clear();
                 let ahead = View::ahead(&self.world, p.pos, vel * pf, view.planes);
                 let mut sink = Vec::new();
@@ -1311,8 +1286,7 @@ impl App {
         lap!("select");
         // the Leaves setting (ADR 0069), or a run's leaves=fancy|fast: level 0 meshed again when it changes
         let fancy = self.args.0.get("leaves").map_or(self.settings.at(S::Leaves) == 1, |v| v == "fancy");
-        // the block rows changed under the game (ADR 0134): this world's lights and models of placed blocks
-        // again, then every chunk meshed again
+        // Block rows changed live (ADR 0134): lights and placed-block models again, then every chunk re-meshed.
         if self.streamer.set_defs(engine::live::rev()) {
             crate::fx::refresh_defs(&mut self.world);
         }
@@ -1331,7 +1305,7 @@ impl App {
                 self.coarse_since = None;
             }
         }
-        if self.streamer.frame % 30 == 0 {
+        if self.streamer.frame.is_multiple_of(30) {
             self.streamer.evict(120);
             let rt = self.rt.as_mut().unwrap();
             for off in self.streamer.released.drain(..) {
@@ -1345,8 +1319,7 @@ impl App {
         let body_dist: Vec<f64> = (0..self.world.bodies.len()).map(|b| (at - self.world.pose(b, self.world.time).centre).length() - self.world.bodies[b].radius).collect();
         let (of_slot, moved) = crate::gpu::set_slots(&body_dist);
         self.water.reslot(&moved);
-        // the indirect args per frame; the chunk table's entries only for meshes new to it (ADR 0025, B), or whose
-        // body's slot moved
+        // Indirect args each frame; chunk-table entries only for new meshes (ADR 0025, B) or moved body slots.
         let mut table: Vec<(u32, ChunkGpu)> = Vec::new();
         let mut args: Vec<(f32, DrawIndexed)> = Vec::with_capacity(draws.len());
         let mut sea_args: Vec<DrawIndexed> = Vec::new();
@@ -1361,7 +1334,7 @@ impl App {
         // `facing=0` draws the faces that look away from the camera too, to measure what leaving them out saves
         let all_ways = self.args.0.get("facing").is_some_and(|v| v == "0");
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
-        let px = (self.fov() as f64).to_radians() / h() as f64;
+        let px = self.fov().to_radians() / h() as f64;
         let plants_far = PLANTS_FAR[self.vegetation()];
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
@@ -1380,10 +1353,9 @@ impl App {
                 }
                 self.slots.facing[ci as usize] = self.streamer.facing(&k).unwrap_or_else(|| self.world.bodies[k.body as usize].facing(k));
             }
-            // the cutout blocks' quads (ADR 0088): drawn with their holes open on level 0, fast or fancy (a coarse
-            // level's are one colour, opaque); to a ray they are the BLAS's second geometry, not opaque: fancy leaves
-            // take their texels, fast ones are whole blocks unless bare (above). The mesh says which: a chunk meshed
-            // before the setting changed keeps its split until it is meshed again
+            // Cutout quads (ADR 0088): holes open on level 0, fast or fancy (coarse levels one opaque colour); to a
+            // ray, the BLAS's second geometry: fancy leaves take texels, fast ones whole blocks unless bare. Old chunks
+            // keep their split until re-meshed.
             let (draw_cut, ray_cut) = (d.cut, if shell { d.cut } else { d.ray_cut });
             // the GPU counts a body's layers from the floor of the worlds before the mantle (`BodyGpu::r0`, ADR
             // 0152): the shaders' hashes, light seeds and f32 positions are an old world's, so its surface looks the same
@@ -1428,9 +1400,8 @@ impl App {
             }
             nquads += d.len as u64;
         }
-        // (shortcut: each list holds MAX_CHUNKS draws, its region of `indirect`; past that, which chunks split at
-        // QUAD_INDEX quads or by the ways they face can reach, the farthest are not drawn: when a view holds over 20,000)
-        // near to far, so the depth test drops what is hidden before its fragments trace their rays (ADR 0025, D)
+        // (shortcut: each list holds MAX_CHUNKS draws in its `indirect` region; past that the farthest are dropped when
+        // a view holds over 20,000) near to far, so hidden fragments are dropped before tracing (ADR 0025, D).
         args.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
         // those near enough for their light texels to span pixels (`tl_worth`), and those with a depth prepass of their own:
         // these, or all of them looking down (`PREPASS_DOWN`)
@@ -1519,8 +1490,7 @@ impl App {
         // taken again: the cracks above needed all of self
         let gpu = self.gpu.as_ref().unwrap();
         lap!("fx");
-        // the sun where the sky has it, seen from the camera's frame (ADR 0022)
-        // (the eye's frame: the camera is in its coordinates, ADR 0208)
+        // The sun where the sky has it, in the camera's frame (ADR 0022; camera in its coordinates, ADR 0208).
         let cf = self.world.frame_at(eye.pos);
         let sun = (self.world.from_inertial(cf, self.world.sky.sun(self.world.time)) - p.pos).normalize().as_vec3();
         let clock = self.start.elapsed().as_secs_f32();
@@ -1594,8 +1564,7 @@ impl App {
         self.audio.levels(if listening { vol(S::Volume) } else { 0.0 }, [vol(S::VolWorld), vol(S::VolSteps), vol(S::VolUi), vol(S::VolMusic)]);
         // (the title has its music and no wind: bug reports 2026-11-11_12-53-31 and 12-55-41)
         let title = self.home() == Menu::Title;
-        // the weather where the camera is (ADR 0076): the wind rises with its speed; the rain is heard through
-        // the open sky over the head, dulled where a roof is between
+        // Weather at camera (ADR 0076): wind rises with speed; rain through open sky overhead, dulled under roofs.
         let here = self.air.filter(|_| !title && cf == 0).unwrap_or_default();
         let blow = here.wind[0].hypot(here.wind[1]) as f64;
         // gusting, and mostly kept out by a cave or a roof (ADR 0268)
@@ -1659,8 +1628,7 @@ impl App {
         if let Some(at) = self.ambience.drip(cave, dt, p.pos, p.up, p.fwd, &solid) {
             self.audio.play("cave.drip", Some(at), 1.0, 1.0, false);
         }
-        // birds by day and crickets on warm nights where things grow (ADR 0268)
-        // (none heard by the dead, a spectator or a head under water: the review of 0268)
+        // Birds by day, crickets on warm nights (ADR 0268); none for the dead, spectators or underwater heads.
         let live = !title && cf == 0 && self.dead.is_none() && !self.spectator && self.world.water_surface(p.pos).is_none();
         if live && t - self.ambience.felt_at >= 1.0 {
             self.ambience.felt_at = t;
@@ -1691,9 +1659,8 @@ impl App {
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });
         self.audio.music(world_music);
-        // a grey sky under cloud, darker in rain (ADR 0076)
-        // (by the cover the clouds fill to, clouds.wgsl `cl_cover`: a fair sky of scattered heaps stays blue, ADR 0108)
-        // (only as they close over it: between heaps the sky keeps its colours, 2026-12-07)
+        // Grey under closed cloud, darker in rain (ADR 0076), by the cover (clouds.wgsl `cl_cover`: scattered heaps
+        // stay blue, ADR 0108); between heaps the sky keeps its colours (2026-12-07).
         let grey = {
             let x = ((crate::weather::cl_cover(here.cover) - 0.55) / 0.4).clamp(0.0, 1.0);
             x * x * (3.0 - 2.0 * x) * air
@@ -1704,17 +1671,15 @@ impl App {
         let (sky_c, dust_sun, dust_sky) = dusty(sky_c, tau);
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
-        // the air: the horizon's colour (as `sky_colour` in shader.wgsl makes it) for far ground to fade
-        // into, a third of the way by 1 km; and the bounce drawn half again as strong in the air, so a
-        // shadow under the open sky keeps its colour while a cave stays dark
-        // (with the night's glow at the horizon, NIGHT_GLOW in shader.wgsl `sky_colour`)
+        // Air: horizon colour (as `sky_colour` in shader.wgsl) for far ground to fade into, a third of the way by 1 km;
+        // bounce half again as strong in air, so open-sky shadows keep colour and caves stay dark (`NIGHT_GLOW` in
+        // `sky_colour`).
         let x = (day * air / 0.15).clamp(0.0, 1.0);
         let night = 1.0 - x * x * (3.0 - 2.0 * x);
         let haze = sky_c + Vec3::new(0.55, 0.60, 0.62) * day * air * dust_sky * 0.45 + Vec3::new(0.02, 0.03, 0.07) * air * night * 1.5;
-        // under water (ADR 0071): a blue fog over everything, thick by 12 m, as dim as the day above it
-        // inside lava (bug 2026-11-24_18-47-07): its own glow close around the eye and nothing through it, thick by
-        // a metre; told to the composite by the fog's sign (post.wgsl). What is drawn over the composite is left
-        // out below: the fluids' surfaces from inside, glass, the clouds and the aurora
+        // Under water (ADR 0071): blue fog, thick by 12 m, as dim as the day above; in lava (bug 2026-11-24_18-47-07):
+        // glow round the eye, nothing through, thick by a metre; the composite reads the fog's sign (post.wgsl); fluid
+        // surfaces from inside, glass, clouds, aurora are left out.
         let fog = eye_fog(&self.world, p.pos);
         let in_lava = fog < 0.0;
         let deep_light = 0.04 + 0.96 * day;
@@ -1747,8 +1712,7 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         let mut g = Globals {
             tide: [pull(tide.luna, tide.h_luna), pull(tide.sun, tide.h_sun)],
-            // a shot's ripples stand still: it is taken after as many frames as the PC draws, the clock in wall time
-            // w: the wind here for the leaves' sway (ADR 0090), a breeze in calm air, none in a shot
+            // Shot ripples stand still; w: wind for leaf sway (ADR 0090): a breeze in calm air, none in a shot.
             water: [if self.shot.is_some() { 0.0 } else { self.world.time.rem_euclid(3600.0) as f32 }, fog.max(0.0), deep_light, if self.shot.is_some() { 0.0 } else { 0.5 + blow as f32 }],
             cloud: [0.0; 4],
             // the plants' sway and how far they reach (ADR 0091)
@@ -1759,8 +1723,7 @@ impl App {
                 };
                 [wind.x, wind.y, wind.z, PLANTS_FAR[self.vegetation()]]
             },
-            // the plants' wind map (ADR 0157), as the sway's watcher last gave it
-            // (w: a telescope's zoom, 3.5x to 8x, fades the moon's night gain to the day's, `moon_gain`)
+            // Plants' wind map (ADR 0157); w: telescope zoom 3.5x to 8x fades the moon's night gain (`moon_gain`).
             sway: [gpu.sway[0], gpu.sway[1], gpu.sway[2], ((self.zoom as f32 - 3.5) / 4.5).clamp(0.0, 1.0)],
             far: [[0.0; 4]; MAX_BODIES],
             gas: [-1.0, 0.0, 0.0, 0.0],
@@ -1827,10 +1790,9 @@ impl App {
             cams[bi] = (c + b.centre, m.as_dmat3());
         }
         // the far bodies as points, the giant's disc (step 6a)
-        let px = (self.fov() as f64).to_radians() / h() as f64;
+        let px = self.fov().to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
-        // the scattered air (ADR 0342): on over the planet's air while the camera is not under water or in lava, and
-        // the overcast's share, whose grey only the flat sky knows
+        // Scattered air (ADR 0342): on over planet air unless under water or in lava; the overcast share.
         let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
@@ -1850,15 +1812,13 @@ impl App {
         }
         (g.gas2[2], g.gas2[3]) = (if scatter { 1.0 + lit } else { -lit }, grey);
         gpu.take_textures();
-        // the players' bodies in the traced scene (ADR 0119): this one's while playing, the roster's near, and
-        // `bodies=n` more round the camera for a measure or a still; `proxy=0` none
+        // Players' bodies in the traced scene (ADR 0119): this one's, the near roster, `bodies=n` more; `proxy=0` none.
         let near_cams: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
         let proxies = if self.args.get("proxy", 1u32) == 0 {
             Vec::new()
         } else {
-            // where the camera is drawn (eased between two physics steps), not the last step's raw place: else the
-            // shadow runs a step ahead of its body and trails it in a fast flight (the review of ADR 0119)
-            // (the dead cast none: their bodies lie, ADR 0231)
+            // Where the camera is drawn (eased between physics steps), not the last raw place, else the shadow trails a
+            // step behind in fast flight (review of ADR 0119); the dead cast none (ADR 0231).
             let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| {
                 let feet = eye.pos - eye.up * self.eye_h();
                 (self.globe.id, feet, crate::watch::facing(&self.turned, self.globe.id, self.world.frame_at(feet), eye.fwd))
@@ -1888,9 +1848,8 @@ impl App {
         self.models.hand = crate::proxy::holder(&proxies, self.globe.id) as u32;
         // (the ape's parts, the bodies' one shape; a box of the player's size before it loads)
         let proxy_tris = crate::proxy::triangles(&self.models.list.iter().find(|l| l.0.name == crate::models::FIGURE).map_or_else(crate::proxy::plain, |l| crate::proxy::boxes(&l.0.model)));
-        // the models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table")
-        // (a spectator has no hand: it holds and strikes nothing, ADR 0202)
-        // (a grapple gun whose hook is out is drawn without it)
+        // The models (ADR 0047): the watcher's newest, then this frame's pieces (timed under "table"); a spectator has
+        // no hand (ADR 0202); a grapple gun whose hook is out is drawn without it.
         let out = self.hook.is_some();
         let hand = self.hand_shown_now().then(|| self.inv.get(self.slot).copied().flatten().map(|s| if out { crate::models::FIRED.into() } else { crate::models::stack_name(s) }));
         let off_name = self.inv.get(engine::items::OFFHAND).copied().flatten().map(crate::models::stack_name);
@@ -1959,13 +1918,11 @@ impl App {
             *y = crate::watch::ease(*y, want, dt_w);
             b.look = if y.abs() < 1e-3 { 0.0 } else { *y };
         }
-        // the players' figures (ADR 0209): this player's own in third person, from the camera, not on the title nor
-        // with the camera in its head (ADR 0208); and the roster's others within 128 m, eased between its rosters,
-        // each in the look its name has in this universe
+        // Players' figures (ADR 0209): own in third person, from the camera (not on the title, or camera in head: ADR
+        // 0208); the roster's others within 128 m, eased, in their name's look.
         let looks = &self.models.looks;
         let seed = self.seed;
-        // a look is the one the server keeps for the player (ADR 0212), when this client has its model; else, and
-        // on a server of before, the one its name has in this universe
+        // Look: the server's per-player look (ADR 0212) if this client has its model; else the name's look.
         let worn = &self.worn;
         let look = |id: u32, name: &str| {
             let kept = worn.get(&id).filter(|n| looks.binary_search(n).is_ok()).cloned();
@@ -2112,9 +2069,8 @@ impl App {
         // the lamps of the world, then the glowing lasting effects' and the models' states' (ADR 0050)
         let near: Vec<DVec3> = cams.iter().map(|c| c.0).collect();
         let cap = [16, 64, MAX_LAMPS][self.settings.at(S::Lamps)];
-        // and the block in hand's, when it gives light, while the hand is there (not on the title or the death
-        // screen, nor with a tool of its own up), and the other players' (their roster's hands, ADR 0117); none
-        // between the bodies, in the inertial frame: lamps belong to a body
+        // And the held block's light while the hand shows (not on title or death screen, nor with a tool up), and
+        // others' (roster hands, ADR 0117); none between bodies, in the inertial frame: lamps belong to a body.
         let held = (hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
             .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten();
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
@@ -2153,8 +2109,7 @@ impl App {
         // (none on the title: its planet is so small that they hang a planet's radius off it, bugs/2026-12-08_20-54-30)
         let clouds_on = !title && self.settings.at(S::Clouds) > 0 && b0.sea.is_some() && self.sky.m() > 0 && !in_lava;
         if b0.sea.is_some() && self.sky.m() > 0 {
-            // a shot's clock stands still, so it shows the newest map whole rather than a blend stuck where a
-            // message's time left it (a forced weather= came in as a step: ADR 0073)
+            // Shot clock stands still: newest map shown whole, not a blend stuck at a message's time (ADR 0073).
             self.sky.upload(&gpu.queue, &gpu.sky_tex, if self.shot.is_some() { f64::INFINITY } else { wt });
             // a shot's clouds stand at its time=, however long its load took (the views compare it by pixels)
             g.cloud = self.sky.cloud(if self.shot.is_some() { self.time0 } else { wt }, b0.layer_r(b0.sea.unwrap()));
@@ -2204,8 +2159,7 @@ impl App {
         let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
         // (a lightning's light in it, for the gas: both passes write the one buffer)
         let vfog = vfog.map(|[a, b, c]| [a, b, [c[0], c[1], c[2], flash]]);
-        // the traced scene's lanes (step 6b): the bodies with chunks or players in it, nearest first; a ray on a body
-        // reads its lane from rot1.w
+        // Traced scene's lanes (6b): bodies with chunks or players, nearest first; rays read their lane from rot1.w.
         {
             // (by slot: an instance's body is its slot, a proxy's its body)
             let near: Vec<(usize, f64)> = insts.iter().map(|i| i.body as usize).chain(proxies.iter().filter_map(|p| crate::gpu::slot(p.body))).map(|s| (s, body_dist[of_slot[s] as usize])).collect();
@@ -2426,9 +2380,8 @@ impl App {
             if bare {
                 // (the land is still there for the light: only its picture is left out)
             } else {
-                // the cutout blocks' depth first, the plants' too (ADR 0103: the ground under the grass is never
-                // shaded), the terrain, then their colour where their depth is (ADR 0090); all indexed over
-                // `quad_index` (ADR 0103)
+                // Cutout blocks' depth first, plants too (ADR 0103: ground under grass is never shaded), then terrain,
+                // then their colour where their depth is (ADR 0090); all indexed over `quad_index` (ADR 0103).
                 rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
                 let mdi = self.args.get("mdi", 1) == 1;
                 let each = |rp: &mut wgpu::RenderPass, p: &wgpu::RenderPipeline, at: u64, list: &[DrawIndexed]| {
@@ -2514,9 +2467,8 @@ impl App {
                 each(&mut rp, &gpu.land_lit_pipeline, IND_LAND, &args[..lit]);
                 cut!(6);
                 each(&mut rp, &gpu.pipeline, IND_LAND + lit as u64 * 20, &args[lit..]);
-                // the sky, only where nothing drawn so far is nearer (a depth of 0, the pass's clear; the cutouts' depth
-                // is there already). The crack detector's shots keep the plain clear colour; so does the Studio's view
-                // with no background
+                // The sky, only where nothing drawn so far is nearer (depth 0, the pass's clear; cutouts' depth is
+                // there already). Crack shots and the Studio's view with no background keep the plain clear colour.
                 if self.shot.is_none() {
                     rp.set_pipeline(&gpu.sky_pipeline);
                     rp.draw(0..3, 0..1);
@@ -2589,9 +2541,8 @@ impl App {
                     stamp(enc, 19 + k);
                 }
             };
-            // the clouds' march at half resolution (ADR 0206), counted in the screen's stage as the full march is;
-            // `clouds_res=full` keeps the march per pixel to compare,
-            // `clouds_res=half` that of every half-resolution pixel each frame
+            // The clouds' march at half resolution (ADR 0206), counted in the screen stage; `clouds_res=full` keeps the
+            // per-pixel march to compare, `clouds_res=half` that of every half-resolution pixel.
             let clouds_half = self.args.0.get("clouds_res").is_none_or(|v| v != "full");
             if !map_only && clouds_seen && clouds_half {
                 gi.clouds_half(&mut enc, self.args.0.get("clouds_res").is_some_and(|v| v == "half"));
@@ -2742,8 +2693,7 @@ impl App {
                 sky(&mut rp);
             }
             sc_cut!(6);
-            // the billows of gas, seen through (ADR 0397): over the clouds, which fill the sky behind them (those before
-            // them are in their own light, `cs_puff`)
+            // Gas billows, seen through (ADR 0397): over clouds; earlier ones light themselves (`cs_puff`).
             if !gas.is_empty() {
                 gi.gas(&mut rp, false, gas);
             }
@@ -2789,9 +2739,8 @@ impl App {
             enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (n * 8) as u64);
             self.ts_frames[i] = self.streamer.frame;
         }
-        // a shot waits exactly SHOT_FRAMES frames after loading, whatever the clock says: the bounce light settles
-        // by frames, a shot beside a build got a handful of them and came out dark (2026-11-12), and one on a quiet
-        // PC averaged more frames than one on a busy PC (ADR 0073)
+        // A shot waits exactly SHOT_FRAMES frames after loading, whatever the clock: bounce light settles by frames (a
+        // shot beside a build came out dark, 2026-11-12); a quiet PC averaged more than a busy one (ADR 0073).
         let cap_at = if self.shot.is_some() { 0.0 } else { self.next_cap };
         let film = self.shot.is_some() || self.args.get("capture_ms", 0.0) > 0.0;
         let settled = self.shot.is_none() || bench::shot_settled(self.streamer.frame - self.loaded_frame);
@@ -2894,7 +2843,7 @@ impl App {
         if self.recent.len() > 240 {
             self.recent.pop_front();
         }
-        if self.f3 && self.streamer.frame % 30 == 0 {
+        if self.f3 && self.streamer.frame.is_multiple_of(30) {
             self.mem = (sys::ram_mb(), sys::vram_mb());
         }
         if measuring && skip {
@@ -2909,8 +2858,7 @@ impl App {
             for (v, x) in s.cpu_st.iter_mut().zip(fs) {
                 v.push((x * 1000.0) as f32);
             }
-            // every frame over the 120 fps budget names where its time went (ADR 0004); the GPU's stages are
-            // the last frame's, filled in when they are read back
+            // Frames over the 120 fps budget name where time went (ADR 0004); GPU stages are read back a frame late.
             if dt * 1000.0 > 8.3 && s.spikes.len() < 50 {
                 let stages: Vec<String> = CPU_STAGES.iter().zip(fs).map(|(n, x)| format!("\"{n}\":{:.2}", x * 1000.0)).collect();
                 s.spikes.push((
@@ -2949,7 +2897,7 @@ impl App {
             }
         }
         // stream_log=1: the streamer's state every 30th frame, one JSON line on stderr (how long a /goto's ground takes)
-        if self.streamer.frame % 30 == 0 && self.args.get("stream_log", 0) == 1 {
+        if self.streamer.frame.is_multiple_of(30) && self.args.get("stream_log", 0) == 1 {
             eprintln!(
                 "{{\"stream_t\":{:.2},\"missing\":{},\"holes\":{},\"requests\":{},\"inflight\":{},\"slots\":{},\"rt_pending\":{}}}",
                 self.start.elapsed().as_secs_f64(),
@@ -2986,7 +2934,7 @@ impl App {
                 if let (Some(gi), true) = (self.gi.as_mut(), self.shot.is_some()) {
                     gi.drop_history();
                 }
-                self.jobs_at_load = (self.streamer.job_us_total, self.streamer.jobs_done as u64);
+                self.jobs_at_load = (self.streamer.job_us_total, self.streamer.jobs_done);
                 if self.run == "play" {
                     self.chat_line("Welcome to Terra. T chats, / runs a command, Esc opens the menu.".to_string());
                 }
@@ -3037,8 +2985,7 @@ impl crate::app::App {
         }
     }
 
-    /// A death among the events (ADR 0231): an animal killed or a player died leaves its body where it fell, an
-    /// animal with its cry (a player's cry is its hurt's).
+    /// A death event (ADR 0231): the body stays where it fell; an animal also cries (a player's is its hurt).
     fn died(&mut self, e: &engine::events::Event) {
         use engine::events::Event;
         let now = Instant::now();
@@ -3087,8 +3034,7 @@ impl crate::app::App {
         self.corpses.push((corpse, now));
     }
 
-    /// Where animal `id` is drawn now (ADR 0083): lerped from where it was to its last view over a
-    /// tick and a half, so a view a little late does not stop it in between (as `looks::NEAR_SPAN`).
+    /// Animal `id`'s spot (ADR 0083): lerped over a tick and a half, so late views don't stall it (`looks::NEAR_SPAN`).
     pub(crate) fn animal_at(&self, id: u32, now: Instant) -> Option<DVec3> {
         let (a, from, at) = self.animals.get(&id)?;
         let k = (now.duration_since(*at).as_secs_f64() * engine::net::TICK_HZ / 1.5).min(1.0);
@@ -3096,47 +3042,40 @@ impl crate::app::App {
     }
 }
 
-/// Whether anything is shown in hand at the lower right (ADR 0115): in play, no hammer or bucket up, no F3, not
-/// the title's world, not dead.
+/// Whether the hand shows, lower right (ADR 0115): in play, no hammer or bucket up, no F3, not title, not dead.
 fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) -> bool {
     play && !tool && !f3 && home != Menu::Title && menu != Some(Menu::Dead)
 }
 
-/// Whether the frame leaves the world out behind an opaque screen: the globe map open, with the HUD on and no
-/// `map_world=1` asking for the old path (ADR 0534).
+/// Whether the frame omits the world: globe map open with HUD on, unless `map_world=1` (ADR 0534).
 fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
     menu == Some(Menu::Globe) && hud && !map_world
 }
 
 impl App {
-    /// Whether this frame draws the hand at the lower right: `hand_shown` and every view that hides it (a spectator,
-    /// the third person, the telescope's look and the dev scope).
+    /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
         hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && !self.looking
     }
 }
 
-/// The music's two voices: the title's (`music.menu`) and a world's. They play only where someone is at the window
-/// and has not scripted the run: a test, a benchmark, a shot or the gate's runs go off screen (or are `acts=`
-/// scripted) and must not start music on the developer's machine.
+/// Two music voices: the title's (`music.menu`) and a world's. Music plays only with someone at the window and no
+/// `acts=` script: tests, benchmarks, shots and gate runs stay silent.
 fn music_voices(title: bool, onscreen: bool, scripted: bool) -> (bool, bool) {
     let listen = onscreen && !scripted;
     (listen && title, listen && !title)
 }
 
-/// The `field=` argument: the home's field is scaled by it for this run (0164-magnetic-field).
-/// Not a finite number reads as none given (1); a number is held to 0..10 (at 10 the oval is 6 degrees from the
-/// pole, its band clear of it).
+/// `field=` scales the home's field for this run (0164-magnetic-field); a non-finite value reads as 1, a number is held
+/// to 0..10 (at 10 the oval is 6 degrees from the pole, its band clear of it).
 pub(crate) fn field_scale(args: &Args) -> f64 {
     let f: f64 = args.get("field", 1.0);
     if f.is_finite() { f.clamp(0.0, 10.0) } else { 1.0 }
 }
 
-/// The far bodies' points and the gas giant's disc for the sky's shader (step 6a; `Globals::far`, `gas`, `gas2`):
-/// The pixel angle a far body's point is handed to its disc by (`sky::disc_share`): a body `held` (loaded on
-/// approach, its ground not drawn whole yet: step 6b) keeps its whole point HELD_HAND times longer, from 6 to 16
-/// pixels across instead of 1.5 to 4, so a ground still coming in shows the point, and a ground that never comes
-/// whole (a full quad buffer) never has a point over a wide disc.
+/// Far points and giant disc for the sky shader (`Globals::far`, `gas`, `gas2`): the angle a far point hands its disc
+/// (`sky::disc_share`); a `held` body keeps its point HELD_HAND times longer, 6 to 16 px not 1.5 to 4, so a coming
+/// ground shows it.
 pub(crate) fn held_px(px: f64, held: bool) -> f64 {
     if held {
         px * HELD_HAND
@@ -3155,13 +3094,11 @@ fn a_held_point_never_sits_on_a_wide_disc() {
     assert_eq!((share(1.0, false), share(4.0, false)), (0.0, 1.0), "not held: handed over at 1.5 to 4 px");
 }
 
-/// The far bodies' points of light and the gas giant's disc (step 6a): `Globals::far` by slot, `gas`, `gas2`, and
-/// the points of the bodies without a slot (ADR 0359: past the 256 nearest, a point is all they show). Each body's
-/// point by `sky::point_light` from the eye at inertial `eye`, in its row's colour, none where another body is in the
-/// way (`sky::hidden`: the eye's own horizon too) or the sky is light (the stars' darkness from `sky_c`); the giant's
-/// slot only while its disc is a pixel or more, in the frustum and not wholly behind a body, so the shader skips it
-/// otherwise. `px` a pixel's angle, `ctrs` each body's centre from the camera in the camera's frame, w its radius
-/// (`BodyGpu::ctr`, one a body), `planes` the camera-centred frustum, `field` the `field=` scale.
+/// Far points and giant disc (step 6a): `Globals::far` by slot, `gas`, `gas2`, and points of slotless bodies (ADR 0359:
+/// past the 256 nearest, a point is all they show). Each by `sky::point_light` from the inertial `eye`, in its row's
+/// colour; none where another body is in the way (`sky::hidden`) or the sky is light (`sky_c`); the giant's slot only
+/// while its disc is a pixel or more, in the frustum, not wholly behind a body. `px`: pixel angle; `ctrs`: body centres
+/// from the camera; w: radius (`BodyGpu::ctr`); `planes`: camera-centred frustum; `field`: the `field=` scale.
 pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: &[[f32; 4]], planes: &[Vec4; 6], field: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], [f32; 4], [f32; 4], Vec<crate::gpu::FarGpu>) {
     let t = world.time;
     let sun = world.sky.sun(t);
@@ -3178,8 +3115,7 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
             continue;
         }
         let phase = (sun - c).normalize().dot((eye - c).normalize());
-        // a body `held` (loaded on approach, its ground not yet drawn whole: step 6b) keeps its point till its disc
-        // is 6 to 16 pixels across (`held_px`), so no frame shows neither and none a point on a wide disc
+        // `held` body keeps its point till its disc is 6 to 16 px across (`held_px`), so no frame shows neither.
         let b = engine::sky::point_light(r, dist, home_sun / (c - sun).length(), phase, held_px(px, held.get(i) == Some(&true)), dark);
         // a dark slotless body needs no occlusion test; the rest test the others in place (no list a body: 1024
         // bodies would copy a million balls a frame)
@@ -3217,20 +3153,17 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
     (far, gas, gas2, points)
 }
 
-/// The aurora's numbers for post.wgsl (`Post::aurora`, 0164-magnetic-field): the oval's colatitude, its
-/// brightness at the home's field times `scale` (the `field=` argument) faded out by the daylight in the air here
-/// (`Globals::sky` w), the home's sea radius and the sky's clock in the hour. Body 0 is the home.
-/// The fog per metre with the eye inside lava: the world is gone within a metre (98 % at 1 m).
+/// Aurora numbers for post.wgsl (`Post::aurora`, 0164-magnetic-field): oval colatitude, brightness at field × `scale`
+/// (`field=`) less daylight (`Globals::sky` w), sea radius, hour; body 0 is home. Lava fog per metre inside: gone
+/// within a metre (98 % at 1 m).
 const LAVA_FOG: f32 = 4.0;
 /// The fog per metre with the eye under water (ADR 0071): thick by 12 m.
 const WATER_FOG: f32 = 0.09;
 
-/// The fog of the fluid the eye at world point `eye` is in, per metre: water's, lava's as a negative number (the
-/// composite's sign for its glow, post.wgsl), 0 in the air.
-/// The volumetric fog's numbers (ADR 0275, shader.wgsl `FogU`): None when it is off or there is no air. `level`
-/// 1 low, 2 high; `sun_h` the sun's height (sine); `air` the air at the camera (0 in space); `k` a multiplier
-/// (`fog_k=`); `ground` the ground's height over the sea under the camera, where the mist lies.
-/// The volumetric fog's shadow rays: one every this many steps of its march (ADR 0275, the march's cost).
+/// Fluid fog per metre at world point `eye`: water's, lava's negative (the composite's sign, post.wgsl), 0 in air.
+/// Volumetric fog (ADR 0275, shader.wgsl `FogU`): None if off or airless; `level` 1 low, 2 high; `sun_h` sun height;
+/// `air` at camera; `k` multiplier (`fog_k=`); `ground` height over the sea under the camera. Shadow rays: one every
+/// this many steps.
 const FOG_RAY_EVERY: f32 = 4.0;
 
 pub(crate) fn fog_numbers(level: usize, sun_h: f32, air: f32, k: f32, ground: f32, rays: Option<&str>) -> Option<[[f32; 4]; 3]> {
@@ -3269,12 +3202,10 @@ pub(crate) fn aurora_post(world: &World, scale: f64, day: f32, clock: f64) -> [f
     [a.colat as f32, 0.7 * a.bright as f32 * (1.0 - x * x * (3.0 - 2.0 * x)), sea as f32, clock.rem_euclid(3600.0) as f32]
 }
 
-/// Whether any of the aurora's light can reach the screen this frame (0164-magnetic-field, Speed): false only when
-/// no piece of either oval's band (post.wgsl `aurora`: 450 to 900 m over the sea, `AU_BAND` either side of the
-/// oval) is at once in the frustum, over the sea's horizon and where its own sun is down. Conservative: each of
-/// `AU_SEGS` pieces a ring is tested as a sphere round it. `planes` are `frustum_planes` of the camera-centred
-/// view-projection; `ctr`, `rot` and `sun` as `Post` (the planet's centre from the camera, its frame's columns,
-/// the sun's direction, all in the camera's frame); `post` is `aurora_post`'s.
+/// Whether any aurora light can reach the screen this frame (0164-magnetic-field): false only when no piece of either
+/// oval's band (post.wgsl `aurora`: 450 to 900 m over the sea, `AU_BAND` either side) is in the frustum, over the
+/// horizon and in night. Each of `AU_SEGS` pieces tested as a sphere. `planes`: `frustum_planes` of the camera-centred
+/// view-projection; `ctr`, `rot`, `sun` as `Post`; `post` is `aurora_post`'s.
 pub(crate) fn aurora_seen(planes: &[Vec4; 6], ctr: Vec3, rot: [Vec3; 3], sun: Vec3, post: [f32; 4]) -> bool {
     const AU_SEGS: usize = 48;
     let (colat, sea) = (post[0] as f64, post[2] as f64);
@@ -3362,11 +3293,9 @@ pub(crate) fn view_complete(missing: u32, rt_pending: usize, frame: u64) -> bool
     missing == 0 && rt_pending == 0 && frame > 10
 }
 
-/// Whether a run with no one at the window gives up on a lost surface: an **off-screen** run (a shot, a bench)
-/// stops instead of retrying every frame (a views batch hung its 240 s cap on it, 2026-12-04), while an on-screen
-/// window may come back (minimised, the desktop locked). Three frames: the miss rate off-screen is thousands a second; one
-/// when the GPU device is `lost`. Play on screen with a lost device leaves by its event loop instead (`about_to_wait`):
-/// the local server saves after it, which an exit here would skip.
+/// Whether a run with no one at the window gives up on a lost surface: off-screen (a shot, a bench) it stops rather
+/// than retrying each frame (a views batch hung its 240 s cap, 2026-12-04); on-screen it may come back. When the device
+/// is `lost`, play on screen leaves by its event loop (`about_to_wait`), so the local server saves.
 pub(crate) fn surface_gives_up(off_screen: bool, lost: bool, misses: u32) -> bool {
     off_screen && (lost || misses >= 3)
 }
@@ -3467,16 +3396,15 @@ mod tests {
         let mut last = (sky, 1.0, 1.0);
         for tau in [1.0, 10.0, 100.0] {
             let (c, sun, light) = dusty(sky, tau);
-            assert!((sun - (-tau as f32).exp()).abs() < 1e-6, "the sun's beam at tau {tau}: {sun}");
+            assert!((sun - (-tau).exp()).abs() < 1e-6, "the sun's beam at tau {tau}: {sun}");
             assert!(light < last.2 && c.length() < last.0.length() && c.x / c.z > last.0.x / last.0.z, "tau {tau}: {c} {light}");
             last = (c, sun, light);
         }
         assert!(last.0.length() < 0.01 && last.2 < 0.01, "a sky under tau 100 is dark");
     }
 
-    /// The in-view test never hides an aurora that a dense sampling of the band finds on screen, over the
-    /// horizon and in the night (it may draw one that is not there), over many camera poses; and it does skip
-    /// some (the equator at night with the oval at 70 degrees among them).
+    /// The in-view test never hides an aurora that dense sampling finds on screen (over the horizon, at night), over
+    /// many camera poses; it may draw one not there, and skips some (the equator at night, oval at 70 degrees).
     #[test]
     fn the_aurora_is_drawn_whenever_any_of_it_is_seen() {
         let sea = 3900.0f64;
@@ -3594,8 +3522,7 @@ mod tests {
         assert_eq!(music_voices(true, true, true), (false, false), "nor on its title");
     }
 
-    /// ADR 0115: the hand (an item or the bare arm) shows in play, not with a tool of its own up, the numbers'
-    /// overlay, the title's world behind its menu, or the death screen.
+    /// ADR 0115: the hand shows in play, not with a tool up, numbers' overlay, title's world, or death screen.
     #[test]
     fn the_hand_shows_in_play_only() {
         assert!(hand_shown(true, false, false, Menu::Pause, None));
@@ -3712,9 +3639,8 @@ mod tests {
     }
 }
 
-/// Each lift car a rider's feet are in, and how far over its floor they are, m ([draft]): drawn there, so a car rises with its
-/// rider rather than a cell at a time, this client's own ride and every other player's alike (their feet eased as any figure's).
-/// A player standing on a car at rest has its feet in the cell over it: none.
+/// Each lift car a rider's feet are in, and how far over its floor they are, m ([draft]): drawn there, so a car rises
+/// with its rider, own ride and others' alike. A player standing on a car at rest: its feet in the cell over it, none.
 pub(crate) fn lifted(world: &engine::world::World, feet: &[glam::DVec3]) -> Vec<(engine::world::Block, f32)> {
     feet.iter()
         .map(|&s| (world.block_at(s), s))

@@ -6,8 +6,7 @@ use std::time::SystemTime;
 
 pub const SETTINGS: &str = "studio.txt";
 
-/// What `studio.txt` keeps: the panel widths (points), the interface scale and the layout as the developer
-/// left it.
+/// What `studio.txt` keeps: panel widths (points), interface scale and layout as the developer left them.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Settings {
     pub files_w: f32,
@@ -131,9 +130,8 @@ impl Settings {
 
 /// A pixel of the game's font in points at scale 1 (`font.rs`: size 14 of an em of 9.33 pixels).
 pub const FONT_PIXEL: f32 = 1.5;
-/// The interface scale next to `scale` (`dir` 1 up, -1 down, 0 the nearest) among those that draw a pixel of
-/// the font on whole screen pixels, so the text is sharp; `native` is the screen's pixels a point. `scale`
-/// itself when the range holds none.
+/// The interface scale next to `scale` (`dir` 1 up, -1 down, 0 nearest) that draws the font on whole pixels, so text is
+/// sharp; `native` is screen pixels a point. `scale` itself if none.
 pub fn sharp_scale(scale: f32, native: f32, dir: i32) -> f32 {
     let unit = FONT_PIXEL * native.max(0.1);
     let (lo, hi) = ((Settings::SCALE.0 * unit).ceil().max(1.0), (Settings::SCALE.1 * unit).floor());

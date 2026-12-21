@@ -1,6 +1,5 @@
 //! The TechnoApe client binary: the library (lib.rs) does the work.
-// a windowed program, so a double-click opens no console beside the game (ADR 0281); a terminal that
-// starts it gets its output back (`console::attach`)
+// Windowed, so no console opens beside the game (ADR 0281); a terminal start gets its output (`console::attach`).
 #![windows_subsystem = "windows"]
 
 /// mimalloc: the Windows heap is slow under many threads (speed-lever spike, ADR 0012).

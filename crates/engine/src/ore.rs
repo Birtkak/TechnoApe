@@ -118,16 +118,14 @@ pub struct Kind {
     pub halo: Vec<u16>,
     /// How far out the halo reaches from the ore, metres.
     pub halo_m: f64,
-    /// The item that lies loose on the ground over its bodies (a sample, clutter's), by name: the items' rows
-    /// read these, so `items::Items::parse` holds it to a row.
+    /// Item loose on the ground over bodies (a sample, clutter's), by name: `items::Items::parse` holds it to a row.
     pub sample: Option<String>,
     /// Where it forms (ADR 0158): a body only where `Body::pressure` (MPa) and `Body::heat`
     /// (C) at its middle lie in these [min, max]. A kind with a window forms in the mantle, on a body with one.
     pub pressure: Option<[f64; 2]>,
     pub heat: Option<[f64; 2]>,
-    /// The row of `data/bodies.toml` its provinces are of (`rock::Province::body`): it forms on that body
-    /// only, its `count` is on that body's standard size (`bodies::columns` of the 4 km planet), and a ring from
-    /// the spawn is the home's (row 0) alone.
+    /// The `data/bodies.toml` row its provinces belong to (`rock::Province::body`): forms on that body only, its
+    /// `count` on that body's standard size (`bodies::columns`, 4 km planet); a ring from spawn is row 0's alone.
     pub body: usize,
     /// [draft] The rock a body rises under through its host (`seal`): placed, it rises until the rock over its top is no longer
     /// its host, and that rock must be this (oil under shale).
@@ -289,11 +287,9 @@ impl OreBody {
     pub fn within(&self, i: i32, j: i32, z: i32, t: f64) -> bool {
         self.grown(self.local(i, j, z), t)
     }
-    /// The halo grade of cell (i, j, z) around it (0 the outermost), if its kind has a halo and the cell lies in
-    /// it and not in the body: grade g reaches `halo_m` (1 - g / grades) out, each cell's reach frayed by a hash
-    /// of the cell so a grade's edge is ragged (two grades mix over 30 % of the reach where they meet). The
-    /// richest grade lies next to the ore.
-    /// `mantle`: the body's mantle layers, taken off z for the hash.
+    /// Halo grade of cell (i, j, z), 0 outermost: if its kind has a halo and the cell lies in it, not the body. Grade g
+    /// reaches `halo_m` (1 - g / grades) out, edges frayed by a cell hash (grades mix over 30 % where they meet).
+    /// `mantle`: layers for the hash.
     pub fn halo_grade(&self, face: u8, i: i32, j: i32, z: i32, mantle: i32) -> Option<usize> {
         let kind = &MINERALS.kinds[self.kind as usize];
         let n = kind.halo.len();
@@ -308,8 +304,7 @@ impl OreBody {
         let fray = (crate::world::unit(h) as f64 - 0.5) * 2.0 * FRAY;
         (0..n).rev().find(|&g| self.grown(p, kind.halo_m * (1.0 - g as f64 / n as f64 - fray)))
     }
-    /// The layers [lo, hi) its halo can reach in column (i, j): its box widened by the halo's reach, None
-    /// where the column lies outside that (the mesher's cut before it asks `halo_grade` per cell).
+    /// Layers [lo, hi) its halo reaches in column (i, j), None outside (the mesher's cut before `halo_grade`).
     pub fn halo_span(&self, i: i32, j: i32) -> Option<(i32, i32)> {
         let r = MINERALS.kinds[self.kind as usize].halo_m * (1.0 + FRAY) + 1.0;
         let (dx, dy) = (i as f64 + 0.5 - self.at.x, j as f64 + 0.5 - self.at.y);
@@ -331,8 +326,7 @@ impl OreBody {
         }
         to_surface([u, v, w], [self.a, self.b, self.h])
     }
-    /// Its middle in `body`'s frame, from the centre (for a kind that follows the ground, `at.z` under the ground of
-    /// its middle column).
+    /// Its middle in `body`'s frame from the centre (ground-following: `at.z` under the middle column's ground).
     pub fn middle(&self, body: &Body) -> DVec3 {
         let r = if MINERALS.kinds[self.kind as usize].shape.follows_ground() {
             body.col_height(self.face, self.at.x.floor() as i32, self.at.y.floor() as i32) - self.at.z
@@ -341,9 +335,8 @@ impl OreBody {
         };
         body.dir(self.face as usize, self.at.x, self.at.y) * r
     }
-    /// Metres from point `p` of `body`'s frame to its surface, `p` laid into its face's grid about its middle by
-    /// the grid's tangents there (ADR 0242): a strike on another face, over the seam. Near `distance` on its own
-    /// face; the grid bends across the seam, so it is close only within a few tens of columns.
+    /// Metres from point `p` of `body`'s frame to its surface, laid into its face's grid by tangents (ADR 0242): a
+    /// strike across the seam. Near `distance` on its own face.
     pub fn distance_from(&self, body: &Body, p: DVec3) -> f64 {
         let (c, f, x, y) = (self.middle(body), self.face as usize, self.at.x, self.at.y);
         let col = |di: f64, dj: f64| (body.dir(f, x + di, y + dj) - body.dir(f, x - di, y - dj)) * c.length();
@@ -575,10 +568,9 @@ pub fn to_surface(p: [f64; 3], e: [f64; 3]) -> f64 {
     (0..3).map(|k| (p[k] - e[k] * e[k] * p[k] / (hi + e[k] * e[k])).powi(2)).sum::<f64>().sqrt()
 }
 
-/// Where a strike's strongest body lies (ADR 0242), as coarse as its band: `ways` sectors of the compass
-/// (`sector` 0 is north, counting east), and with 8 ways `tilt` 1 up, 0 level, -1 down; `ways` 0 when it lies
-/// steeply above or below (`tilt` then says which), where a compass way would be noise. North is the body's +z,
-/// as on the compass (`nav::north_east`).
+/// Where a strike's strongest body lies (ADR 0242), as coarse as its band: `ways` compass sectors (`sector` 0 north,
+/// counting east); with 8 ways `tilt` 1 up, 0 level, -1 down; `ways` 0 when steeply above or below. North is body +z
+/// (`nav::north_east`).
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bearing {
     pub ways: u8,
@@ -605,11 +597,9 @@ impl Bearing {
     }
 }
 
-/// What a prospecting strike on cell `at` of `w` with a tool of `range` metres hears: per element with ore left
-/// in the ground (the ledger's count, when it is open) within range of the cell, its band, strongest first, at
-/// most `PROSPECT_NAMES`; empty for none. A body fades by `FADE` with its ledger count over `open`, its blocks as
-/// generated (the server's `ore_open`). With it the way to the strongest body (`bearing`, ADR 0242); bodies over a
-/// face's seam are heard too (`OreBody::distance_from`).
+/// What a strike on cell `at` of `w` with `range` m hears: per element with ore left (`open` ledger), its band,
+/// strongest first, at most `PROSPECT_NAMES`; fades by `FADE` (`ore_open`). With it the way to the strongest
+/// (`bearing`, ADR 0242), across seams (`OreBody::distance_from`).
 pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, open: &[i64]) -> (Vec<(String, u8)>, Option<Bearing>) {
     let Some(b) = w.bodies.get(at.body as usize) else { return (Vec::new(), None) };
     let (i, j, z) = (at.pos.x, at.pos.y, at.pos.z);
@@ -661,9 +651,8 @@ pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, op
 /// developer, 2026-12-18: early prospecting gave no heading to go and find iron by).
 pub const FAR: f64 = 50.0;
 
-/// What a strike hears past its range (`prospect`) and within `FAR` times it: per element not in `heard`, with ore
-/// left, the way to the middle of its nearest body (of 8, no depth; above or below when steep), nearest first, at
-/// most `PROSPECT_NAMES`.
+/// What a strike hears past its range (`prospect`) up to `FAR` times: per element not in `heard`, with ore left, the
+/// way to its nearest body (of 8, no depth), nearest first, at most `PROSPECT_NAMES`.
 pub fn prospect_far(w: &crate::world::World, at: crate::world::Block, range: f64, heard: &[(String, u8)]) -> Vec<(String, Bearing)> {
     let Some(b) = w.bodies.get(at.body as usize) else { return Vec::new() };
     let p = b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5) * b.layer_r(at.pos.z as f64 + 0.5);
@@ -688,9 +677,8 @@ pub fn prospect_far(w: &crate::world::World, at: crate::world::Block, range: f64
     far.into_iter().filter_map(|(_, e, m)| bearing(p, m, 2).map(|w| (e.clone(), if w.ways > 0 { Bearing { tilt: None, ..w } } else { w }))).collect()
 }
 
-/// The way from `p` to `to` (both in a body's frame) as coarse as `band` lets (ADR 0242): traces none; some the
-/// nearest of 4 ways; strong and rich of 8, and up or down past 30 degrees; past `STEEP_DEG` above or below only.
-/// Steeper than this, degrees, a bearing says only above or below.
+/// Way from `p` to `to` (body frame), as coarse as `band` allows (ADR 0242): traces none; some the nearest of 4; strong
+/// and rich of 8, up or down past 30 degrees; beyond `STEEP_DEG` only above or below.
 pub const STEEP_DEG: f64 = 60.0;
 pub fn bearing(p: DVec3, to: DVec3, band: u8) -> Option<Bearing> {
     let ways = match band {
@@ -784,8 +772,7 @@ pub fn cells(b: &Body, k: usize) -> Vec<glam::IVec3> {
         // (`Body::col_height` without its look at the heights kept, whose locks every thread of `count` would wait for)
         let ground = b.ground_r(o.face as usize, i as f64 + 0.5, j as f64 + 0.5);
         let Some((lo, hi)) = o.span(b, i, j, ground) else { continue };
-        // (`Body::ore_at` of each cell, what is the column's asked once: the bodies before this one, which win a cell
-        // they share, and the caves)
+        // (`Body::ore_at` of each cell: the column asked once, for the bodies before this one, and the caves)
         let on = b.tile_ores(o.face, i.div_euclid(crate::world::CS), j.div_euclid(crate::world::CS));
         let Some(at) = on.iter().position(|&q| q == k as u32) else { continue };
         before.clear();
@@ -835,10 +822,9 @@ mod tests {
         assert!(shared > 0 && hollow > 0, "{shared} cells shared, {hollow} hollowed");
     }
 
-    /// The first body of every kind with a ring from the spawn lies in that ring (bugs found by the playthrough,
-    /// 2026-12-15: copper gravel 348-528 m from the spawn on three 8 km worlds in six, the ring 0-150 m). Baked worlds:
-    /// RING_SEEDS= (default 1337,1,3), RING_N= (default 12288); maps under crates/engine/saves/bakes
-    /// (cargo test -p engine --profile play --lib the_rings_kinds -- --ignored --nocapture).
+    /// The first body of each ring kind lies in its ring (bugs, 2026-12-15: copper gravel 348-528 m out on 3 of 6 8 km
+    /// worlds, ring 0-150 m). Baked worlds: RING_SEEDS= (default 1337,1,3), RING_N= (default 12288); `cargo test -p
+    /// engine --profile play --lib the_rings_kinds -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn the_rings_kinds_lie_in_their_ring_on_baked_worlds() {
@@ -980,9 +966,8 @@ mod tests {
         }
     }
 
-    /// A prospecting strike (ADR 0138) hears each element's nearest body by band:
-    /// rich under R/8, strong under R/3, some under 2R/3, traces under R, nothing beyond, the strongest first; a
-    /// body the ledger has dug out says nothing.
+    /// A strike (ADR 0138) hears each element's nearest body by band: rich under R/8, strong under R/3, some under
+    /// 2R/3, traces under R, none beyond, strongest first; a body the ledger dug out says nothing.
     #[test]
     fn a_strike_hears_the_bands_by_distance() {
         use crate::world::{Block, World};
@@ -1020,9 +1005,8 @@ mod tests {
         assert_eq!(hear(&w, 0), s(&[("tin", 1)]));
     }
 
-    /// The bearing (ADR 0242): a lump placed 8 m east and 6 m under a strike is "E" at some (4 ways, no tilt)
-    /// for a 16 m head, "E, down" at strong for a 32 m one; north-east of it "NE"; traces give none; a body
-    /// mined past half drops a band and its bearing coarsens with it.
+    /// Bearing (ADR 0242): a lump 8 m east and 6 m under is "E" at some (4 ways, no tilt) for a 16 m head, "E, down" at
+    /// strong for 32 m; traces give none; mined past half, it coarsens.
     #[test]
     fn a_strike_points_at_the_strongest_body() {
         use crate::world::{Block, World};
@@ -1107,9 +1091,8 @@ mod tests {
         assert_eq!((way.sector, way.tilt), (want, Some(0)));
     }
 
-    /// [draft] A kind added to the file (fluorite, 2026-12-18) comes after every row, `appended`: every older kind's bodies, on the home
-    /// and on Luna, lie where they did without it, in the same order and with the same indices, and the gossan keeps its index. An old
-    /// world gets the new kind's bodies in rock nobody dug and loses none.
+    /// [draft] A kind added (fluorite, 2026-12-18) comes last, `appended`: older bodies, home and Luna, keep place and
+    /// index; an old world gets the new bodies in unmined rock.
     #[test]
     fn an_appended_kind_moves_no_other_kinds_bodies() {
         // (each appended kind in turn, oil after fluorite: the file cut from its row on places every older body as it was)
@@ -1148,9 +1131,8 @@ mod tests {
         }
     }
 
-    /// [draft] The developer, 2026-12-18: every ore is random, only copper keeps a loose ring near the spawn. With the spawn moved onto
-    /// a lead pocket (any body not of a ring), every kind without a ring places the same bodies as before, and the caves are the same:
-    /// no keep-out round the spawn.
+    /// [draft] Developer, 2026-12-18: every ore is random; only copper keeps a ring. With the spawn moved onto a lead
+    /// pocket, ringless kinds place the same bodies and caves are the same: no keep-out.
     #[test]
     fn only_coppers_ring_follows_the_spawn() {
         let mut w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);

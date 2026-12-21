@@ -198,8 +198,7 @@ impl Hand {
         self.curve_at(Swing::Dig, age)
     }
 
-    /// How far through its swing the hand is `age` seconds after a dig, place, strike or pick-up: 0 at rest and
-    /// at its end, 1 once, early (a quick strike, an eased return).
+    /// Hand's swing `age` s after a dig, place, strike or pick-up: 0 at rest and at its end, 1 once, early.
     pub fn curve_at(&self, kind: Swing, age: f64) -> f32 {
         let m = self.motion(kind);
         let x = age / m.seconds;
@@ -235,8 +234,7 @@ impl Hand {
         (fwd * v[0] + right * v[1] + up * v[2]).normalize()
     }
 
-    /// The swing `sw` (0 at rest, 1 at its peak) in the eye's frame: the hand thrust toward the aim (a point
-    /// ahead on the look), lifted, chopped down about itself and rolled about the look.
+    /// Swing `sw` (0 rest, 1 peak), eye frame: thrust to the aim, lifted, chopped down, rolled about the look.
     pub fn turn(&self, sw: f64, kind: Swing, fwd: DVec3, right: DVec3, up: DVec3) -> DMat4 {
         let m = self.motion(kind);
         let hand_at = self.hand_at(fwd, right, up);
@@ -245,14 +243,12 @@ impl Hand {
         DMat4::from_translation(p) * DMat4::from_axis_angle(right, -m.chop * sw) * DMat4::from_axis_angle(fwd, m.roll * sw) * DMat4::from_translation(-hand_at)
     }
 
-    /// The hand's own bob at a step's `phase` (radians, the body's) and pace `amp` (0 standing, 1 at a walk, past
-    /// it running) and `t` seconds for the resting breath: (side, up) metres in the eye's frame, and its roll in
-    /// radians. (The camera already bobs with the body; this is the hand's share, its own rhythm.)
+    /// Hand's own bob at step `phase` (radians) and pace `amp` (0 standing, 1 walking, past it running), `t` s for the
+    /// resting breath: (side, up) m in the eye's frame, and its roll in radians.
     pub fn bob(&self, phase: f64, amp: f64, t: f64) -> ([f64; 2], f64) {
         let amp = amp.max(0.0);
         let side = self.bob_side * amp * phase.sin();
-        // (in step with the body's own rise and fall: `BOB * (sin^2 - 0.5)` is `-cos(2 phi) / 2`, so the hand's
-        // rise is the same shape, not a quarter step off it)
+        // (In step with the body's rise and fall: `BOB * (sin^2 - 0.5)` is `-cos(2 phi) / 2`, the same shape.)
         let up = -self.bob_up * amp * (2.0 * phase).cos();
         let still = (1.0 - amp).clamp(0.0, 1.0);
         let breath = self.idle * still * (std::f64::consts::TAU * t / self.idle_s).sin();

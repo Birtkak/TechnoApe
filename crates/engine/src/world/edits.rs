@@ -46,11 +46,9 @@ impl World {
     pub fn generated_block(&self, b: Block) -> u16 {
         self.generated_under(b, self.column_height(b))
     }
-    /// The terrain's surface radius over block b's column: the costly part of `generated_block`, the same for
-    /// every layer of a column.
-    /// The first air cell over the ground (edits and plants counted) along direction d from body `bi`'s centre:
-    /// where a model, an effect or a structure stands. The height along d can fall inside the top block, or over
-    /// it (the column's own height is at its centre): walked up to air, then down onto the ground, 16 at most.
+    /// The terrain's surface radius over block b's column: the costly part of `generated_block`, the same for every
+    /// layer of a column. Also the first air cell over the ground along direction d from body `bi`'s centre, where a
+    /// model, effect or structure stands: walked up to air, then down onto the ground, 16 at most.
     pub fn air_over_ground(&self, bi: usize, d: DVec3) -> Block {
         let pl = &self.bodies[bi];
         let mut c = self.block_at(pl.centre + d * (pl.height(d) + 0.1));
@@ -70,7 +68,7 @@ impl World {
         c
     }
     pub fn column_height(&self, b: Block) -> f64 {
-        self.bodies[b.body as usize].col_height(b.face, b.pos.x, b.pos.y)
+        self.bodies[b.body as usize].kept_col_height(b.face, b.pos.x, b.pos.y)
     }
     /// The generated material of block b under a surface at radius `height` (its `column_height`).
     pub fn generated_under(&self, b: Block, height: f64) -> u16 {
@@ -180,9 +178,8 @@ impl World {
         let World { bodies, edits, water, sky, time, .. } = self;
         water.regap(&Solid::at(bodies, edits, sky, *time), World::col(b));
     }
-    /// The stream through block b, its speed and depth (m/s, m; `shaft::stream` from the map's river), where water
-    /// stands in the block's lower half; None in still water, a lake or the dry (the water wheel's read, ADR
-    /// 0374).
+    /// The stream through block b, its speed and depth (m/s, m; `shaft::stream`), where water stands in the block's
+    /// lower half; None in still water, a lake or the dry (ADR 0374).
     pub fn stream(&self, b: Block) -> Option<(f64, f64)> {
         let w = self.bodies.get(b.body as usize)?.river_at(b.face, b.pos.x, b.pos.y)?;
         let c = self.block_centre(b);
@@ -314,11 +311,10 @@ impl World {
     pub fn take_boils(&mut self) -> Vec<(Block, u8, i64)> {
         std::mem::take(&mut self.water.boils).into_iter().map(|(c, z, k, u)| (Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, k, u)).collect()
     }
-    /// The lamps of glowing fluids (`data/fluids.toml`'s `light`) within `reach` m of each body's camera `cams`, as
-    /// a lamp block's (`lights`): a stored one's surface's top cells, one lamp a 2 x 2 columns' patch (its first cell
-    /// in column order) at its row's light, from the tiles round the camera on every face within reach (over a seam
-    /// too: ADR 0250); a live crater's lake by its own few lamps (`Crater::lamps`), worked out when the map came in,
-    /// its stored columns left to them.
+    /// The lamps of glowing fluids (`data/fluids.toml`'s `light`) within `reach` m of each body's camera `cams`, as a
+    /// lamp block's (`lights`): a stored one's surface's top cells, one lamp per 2 x 2 columns' patch at its row's
+    /// light, from the tiles round the camera on every face within reach (over a seam too, ADR 0250); a live crater's
+    /// lake by its own few lamps (`Crater::lamps`).
     pub fn fluid_lamps(&self, cams: &[DVec3], reach: f64) -> Vec<(u16, DVec3, [f32; 3])> {
         let rows = crate::fluids::FLUIDS.now();
         let mut out = Vec::new();
@@ -387,10 +383,9 @@ impl World {
         }
         light
     }
-    /// Whether cell b is a closed floor (ADR 0179): layer 0 of a body with no metal sea under it, which
-    /// nothing digs or edits, so nothing is ever open under the grid. From generation 9 (`DEEP_BODIES`) on a body
-    /// with the deep grid that is the top of its solid core, iron-nickel (`Body::rock`); on one too small for it, or
-    /// in an older world, the old floor of rock.
+    /// Whether cell b is a closed floor (ADR 0179): layer 0 of a body with no metal sea under it, which nothing digs or
+    /// edits. From generation 9 (`DEEP_BODIES`) on a deep-grid body it is the top of its solid core (iron-nickel,
+    /// `Body::rock`); on a smaller body, or in an older world, the old rock floor.
     pub fn closed_floor(&self, b: Block) -> bool {
         b.pos.z == 0 && self.bodies[b.body as usize].core.is_none()
     }

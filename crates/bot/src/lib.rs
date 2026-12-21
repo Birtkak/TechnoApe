@@ -66,8 +66,7 @@ pub enum Cmd {
     Report,
     /// A chat line or a '/' command (ADR 0023): the rest of the line.
     Say(String),
-    /// Items (ADR 0074): report the slots; a move within them; a throw; to and from the pile at a cell; from
-    /// creative's grid (an item by name).
+    /// Items (ADR 0074): report slots, move within them, throw, pile at a cell, creative grid by name.
     Slots,
     Shift(u16, u16, u16),
     /// Sort the pack's rows as the inventory's Sort does (`items::sort_moves`).
@@ -87,8 +86,7 @@ pub enum Cmd {
     Prospect(DVec3),
     /// Walk this many metres the way the last prospecting answer pointed (ADR 0242).
     Follow(f64),
-    /// Take the crafting grid's output n times; use the block at this offset; close the screen (draft ADR
-    /// crafting-grid).
+    /// Crafting output taken n times; uses the block at this offset; closes the screen (draft ADR crafting-grid).
     Craft(u16),
     Use(DVec3),
     Close,
@@ -102,16 +100,13 @@ pub enum Cmd {
     Eat,
     /// Hit the nearest animal (ADR 0211), wherever it is: the server judges the reach.
     Hit,
-    /// Look at the middle of the block at this offset from the feet, until the next walk (sent as the
-    /// player's look; nothing reads it for the journal any more, draft ADR journal-open).
+    /// Looks at the block's middle at this offset until the next walk (the player's look; draft ADR journal-open).
     Look(DVec3),
-    /// A dev tool's beam (ADR draft-dev-tools) at this power, fired from the eye until `beam 0`: straight down, or at
-    /// the middle of the block at this offset from the feet (`beam <power> dx dy dz`).
+    /// Dev beam (ADR draft-dev-tools): `beam <power> dx dy dz` from the eye, down or at a block; `beam 0` stops.
     Beam(f32, Option<DVec3>),
-    /// The BlockCutter (ADR 0420): keep a design by a name of one word (`design <name> <shape>`), cut the open
-    /// cutter's input into a shape (`cut <shape>`), place the first piece held at this offset (`placecut dx dy dz`),
-    /// report the designs (`designs`). A shape is a preset (`slab`, `stairs`, `vslab`) or one of its designs, then
-    /// any of `rx ry rz` (a quarter turn about that axis) and `fx fy fz` (a flip along it), in order.
+    /// BlockCutter (ADR 0420): `design <name> <shape>`, `cut <shape>`, `placecut dx dy dz` (first held piece),
+    /// `designs`. A shape is a preset (`slab`, `stairs`, `vslab`) or a design, then `rx ry rz` turns and `fx fy fz`
+    /// flips.
     Design(String, Vec<String>),
     Cut(Vec<String>),
     PlaceCut(DVec3),
@@ -186,11 +181,10 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
 
 /// `a; b; c` or one command per line.
 pub fn parse_script(s: &str) -> Result<Vec<Cmd>, String> {
-    s.split(|c| c == ';' || c == '\n').filter_map(|l| parse(l).transpose()).collect()
+    s.split([';', '\n']).filter_map(|l| parse(l).transpose()).collect()
 }
 
-/// A bot's shape words (`Cmd::Cut`): a preset or one of `designs`, then turns and flips; None for an unknown first word
-/// or an unknown step.
+/// Bot's shape words (`Cmd::Cut`): a preset or `designs` entry, then turns and flips; None if unknown.
 pub fn shape_of(words: &[String], designs: &[(String, engine::cut::Shape)]) -> Option<engine::cut::Shape> {
     let first = words.first()?;
     let name = if first == "vslab" { "vertical slab" } else { first.as_str() };
@@ -226,11 +220,9 @@ pub struct Bot {
     seq: u32,
     id: u32,
     flying: bool,
-    /// The server's ticks seen (one `You` a tick): the bot's clock. Its waits, walks and held digs count these,
-    /// not wall time, so a server slowed by a busy PC is waited for (the gate's tests under load).
+    /// Server ticks seen (one `You` a tick): the bot's clock for waits, walks and digs, not wall time.
     ticks: u64,
-    /// When the server last sent anything: one that keeps the link open but ticks no more (stalled, suspended)
-    /// would hold a wait forever, so after `SILENT` of nothing the bot takes it for gone.
+    /// When the server last sent anything; after `SILENT` of nothing the bot takes it for gone.
     heard: Instant,
     /// The walk: where to, and the tick to give up at.
     target: Option<(DVec3, u64)>,
@@ -240,8 +232,7 @@ pub struct Bot {
     air: Option<engine::weather::Here>,
     idle_until: Option<u64>,
     start: Instant,
-    /// Plays creative (bots start so, ADR 0074); `say /playmode survival` turns it off, and its digs are then held
-    /// for their time as a player's are (ADR 0034, 0097).
+    /// Plays creative (ADR 0074) until `say /playmode survival`; its digs then take time (ADR 0034, 0097).
     creative: bool,
     /// Spectator mode as the server says (`ToClient::Spectator`, ADR 0202).
     spectator: bool,
@@ -272,8 +263,7 @@ pub struct Bot {
     pub marks: (Option<engine::world::Block>, Option<engine::world::Block>),
     /// Its journal's entries not unknown, as the server last told them (draft ADR journal-data).
     pub journal: std::collections::BTreeMap<String, engine::journal::State>,
-    /// What it shares with the bots of its driver (`Shared`), and the welcome it had (`Welcome`'s seed, bodies,
-    /// generation, which says the grid)
+    /// Shared with its driver's bots (`Shared`), and the welcome it had (`Welcome`: seed, bodies, generation).
     shared: Shared,
     welcome: Option<Welcome>,
     /// Bodies loaded on approach whose map this build cannot make (another build's): they stay stubs
@@ -283,8 +273,7 @@ pub struct Bot {
     pub near: usize,
     /// The last reading of the cable it looks at (`ToClient::Cable`, ADR 0443): flow, limit, loss, W, and heat percent.
     cable: Option<(f32, f32, f32, u8)>,
-    /// How fast its head turns, radians a second: None at once (a script's), else it looks where it walks and acts as
-    /// a person does, and `look` holds the next command till it looks there.
+    /// Head turn speed, radians a second (None: at once, a script's); `look` waits until it looks there.
     pub turn: Option<f64>,
     /// Where its head points (along the ground, pitch) and where `look` turns it to.
     face: (DVec3, f64),
@@ -301,10 +290,8 @@ fn turned(face: (DVec3, f64), goal: (DVec3, f64), up: DVec3, most: f64) -> (DVec
 /// A world told apart by its welcome: seed, every body's columns and map hash, generation (the grid's too, ADR 0131).
 type Welcome = (i32, Vec<(i32, Option<u64>)>, u8);
 
-/// What the bots of one driver share (run=sim's 50, technoape-bot's n=): the world of the last welcome, kept
-/// fresh, so a bot welcomed to the same starts from its bodies (`World::fresh`) instead of building them again,
-/// and takes a body loaded on approach another loaded (each built it, 0.7 s and some tenths, one after another
-/// on the thread that drives them all). One driver's, so two in a process (tests) never mix.
+/// Bots of one driver (run=sim's 50, technoape-bot's n=) share the last welcome's world (`World::fresh`): bodies built
+/// once, not per bot (0.7 s each). Per driver: tests never mix.
 #[derive(Clone, Default)]
 pub struct Shared(std::sync::Arc<std::sync::Mutex<Option<(Welcome, World)>>>);
 
@@ -327,8 +314,7 @@ impl Shared {
     }
 }
 
-/// A server silent this long is taken for gone (it sends `You` every tick; a baked world's first map takes
-/// some tens of seconds to make).
+/// Silence after which a server is gone (`You` each tick; a baked world's first map takes tens of seconds).
 const SILENT: Duration = Duration::from_secs(120);
 
 impl Bot {
@@ -469,8 +455,7 @@ impl Bot {
                         w.set_spans(v);
                     }
                 }
-                // a bot that dies respawns at once (ADR 0040); it builds in creative, so only a switch to
-                // survival can get it there
+                // A dead bot respawns at once (ADR 0040); it builds in creative, so only survival gets it there.
                 Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
                     (self.vitals, self.core) = ((health, hunger, breath), core);
                     if dead.is_some() {
@@ -578,9 +563,8 @@ impl Bot {
         if !self.receive() {
             return false;
         }
-        // in the frame of a body loaded on approach: its ground in first, another bot's of this driver if it has
-        // it, else built (some tenths of a second, this thread) and handed to them; one this build cannot make
-        // stays a stub, as the client's (the server holds or lets go a player there by its own rule)
+        // In a loaded-on-approach body's frame: its ground from this driver's other bot if it has it, else built here
+        // (some tenths of a second) and shared; one this build cannot make stays a stub, as the client's.
         if let (Some(w), Some(key)) = (self.world.as_mut(), self.welcome.as_ref()) {
             let i = w.frame_at(self.pos);
             if !w.loaded(i) && !self.failed.contains(&i) {
@@ -821,13 +805,12 @@ impl Bot {
             }
             Cmd::Say(t) => {
                 // the play mode it asks for (the server answers in chat; shortcut: a refusal is not read back)
-                match t.split_whitespace().collect::<Vec<_>>()[..] {
-                    ["/playmode" | "/gamemode", m, ..] => match m.to_lowercase().as_str() {
+                if let ["/playmode" | "/gamemode", m, ..] = t.split_whitespace().collect::<Vec<_>>()[..] {
+                    match m.to_lowercase().as_str() {
                         "creative" | "c" | "1" => self.creative = true,
                         "survival" | "s" | "0" => self.creative = false,
                         _ => {} // the server refuses it and keeps the mode
-                    },
-                    _ => {}
+                    }
                 }
                 self.link.send(ToServer::Chat(t.clone()))
             }
@@ -891,8 +874,7 @@ impl Bot {
         format!("{{\"seen\":{},\"nearest\":[{}]}}", self.animals.len(), list.join(","))
     }
 
-    /// Runs the script at TICK_HZ, then commands from `live` as they come (none: stop after the script),
-    /// calling `out` for every JSON line. Ends on `quit`, a closed link, or the script's end without `live`.
+    /// Runs the script at TICK_HZ, then `live` commands; `out` gets each JSON line; `quit` or a closed link ends it.
     pub fn run(&mut self, script: Vec<Cmd>, live: Option<Receiver<Cmd>>, mut out: impl FnMut(String)) {
         let mut queue: VecDeque<Cmd> = script.into();
         let step = Duration::from_secs_f64(1.0 / TICK_HZ);
@@ -973,8 +955,7 @@ mod tests {
         engine::bodies::sizes(engine::bodies::of(engine::world::GENERATION), 1536, 32)[2]
     }
 
-    /// Welcomes `bot` to the newest generation's bodies at small sizes (each other one the seed's noise), Mars on approach on the map of `mars` (a hash),
-    /// and puts it over Mars, in its frame; the server's end, kept open
+    /// Welcomes `bot` to the newest bodies (others: seed noise) and Mars on approach from the `mars` hash.
     fn over_mars(bot_name: &str, mars: u64, shared: &Shared) -> (Bot, Link<ToClient, ToServer>) {
         let (c, s) = local::<ToServer, ToClient>();
         let mut bot = Bot::sharing(bot_name, c, shared);
@@ -989,8 +970,7 @@ mod tests {
         (bot, s)
     }
 
-    /// A bot in the frame of a body whose map this build cannot make (a bot of another build on a remote server)
-    /// keeps it a stub, as the client does, and carries on: it panicked
+    /// Bot in a body this build cannot make (remote server, another build) keeps a stub, as clients do.
     #[test]
     fn a_bot_keeps_a_body_it_cannot_make_a_stub() {
         let (mut bot, _s) = over_mars("lost", 0x5eed, &Shared::default());
@@ -1010,9 +990,8 @@ mod tests {
         assert!(std::sync::Arc::ptr_eq(&wa.bodies[2], &wb.bodies[2]), "built once");
     }
 
-    /// Bots of one driver welcomed to the same world build its bodies once (run=sim's 50 built them 50 times,
-    /// 0.7 s each, while the frames were timed); each still has its own edits, and a bot of another driver its
-    /// own bodies
+    /// One driver's bots in the same world build its bodies once (run=sim's 50 built them 50 times, 0.7 s each); each
+    /// keeps its own edits.
     #[test]
     fn bots_of_one_world_share_its_bodies_not_their_edits() {
         let gen = engine::world::GENERATION;
@@ -1039,8 +1018,7 @@ mod tests {
         assert!(!std::sync::Arc::ptr_eq(&other.world.as_ref().unwrap().bodies, &b.world.as_ref().unwrap().bodies), "another driver's are its own");
     }
 
-    // These servers tick at the game's own rate (they ran at 200 Hz): a bot's clock is the server's ticks, 20 a
-    // second, so a script's `wait 0.5` is ten ticks, however long a busy PC takes over them.
+    // Servers tick at the game's 20 a second (not 200 Hz); a bot's clock is their ticks: `wait 0.5` is ten.
 
     #[test]
     fn parse_script_and_errors() {
@@ -1090,9 +1068,8 @@ mod tests {
         assert!(report.contains("\"near\":1"), "{report}");
     }
 
-    /// ADR 0443: `look` at a cable cell asks the server for its reading, and the next report carries it: a cable between an
-    /// empty flywheel and a lamp carries nothing of its 3600 W;
-    /// a look at the ground after it carries none (the review).
+    /// ADR 0443: `look` at a cable cell asks the server for its reading, in the next report; a cable between an empty
+    /// flywheel and a lamp carries nothing of its 3600 W; a ground look carries none.
     #[test]
     fn a_bot_looking_at_a_cable_reports_its_reading() {
         let (tx, rx) = channel();
@@ -1124,9 +1101,8 @@ mod tests {
             .collect();
         let watcher = bots.pop().unwrap();
         let mut digger = bots.pop().unwrap();
-        // the digger stands at the +y pole and the watcher 2 m aside; the digger makes a 2-deep hole next to
-        // its feet, and the watcher reads those blocks from the deltas it received (offsets aim at the
-        // middle of a column: the pole itself is a column corner)
+        // Digger at the +y pole, watcher 2 m aside: the digger makes a 2-deep hole by its feet; the watcher reads it
+        // from the deltas (offsets aim at a column's middle, not its corner).
         let h = World::new(256, 32, 1).bodies[0].height(DVec3::Y);
         let w = std::thread::spawn(move || {
             let mut watcher = watcher;
@@ -1144,8 +1120,7 @@ mod tests {
         assert!(wout[2].contains("\"players\":2") && wout[2].contains("\"edits_applied\":2"), "{wout:?}");
     }
 
-    /// Breath through the protocol (draft breath): a survival bot on the sea bed loses its breath in 30 s and
-    /// then health; walked out onto the land its breath is back in 2 s.
+    /// Breath (draft breath): on the sea bed a survival bot loses it in 30 s, then health; on land, back in 2 s.
     #[test]
     fn a_bot_under_water_loses_its_breath_then_health_and_air_brings_it_back() {
         let w = World::new(256, 32, 1);
@@ -1174,8 +1149,7 @@ mod tests {
         assert!(r[1][2] == 20 && r[1][0] + 1 >= r[0][0], "out: the breath back, no more health gone: {:?} {:?}", r[0], r[1]);
     }
 
-    /// Flint by script (ADR 0097): a survival bot digs a generated gravel cell that holds a flint, holding the dig
-    /// for its time as a player does, walks onto the pile, and has the gravel and the flint in its slots.
+    /// Flint (ADR 0097): a survival bot digs a flint-holding gravel cell for its time, then has gravel and flint.
     #[test]
     fn a_survival_bot_digs_flint_out_of_gravel() {
         let w = World::baked(1536, 32, 7);
@@ -1206,8 +1180,7 @@ mod tests {
         assert!(line.contains("\"flint\",1") && line.contains("\"gravel\",1"), "{line} ({} refused)", bot.refused);
     }
 
-    /// The journal's ticks by script (ADR 0405): a survival bot has flint's entry done once it holds flint, not
-    /// before, and no entry about a thing it never held.
+    /// Journal ticks (ADR 0405): flint's entry is done once held, not before; no entry for a thing never held.
     #[test]
     fn a_survival_bot_has_an_entry_done_once_it_holds_its_thing() {
         let (tx, rx) = channel();
@@ -1224,9 +1197,8 @@ mod tests {
         assert!(reports[1].contains("\"flint\":\"known\"") && !reports[1].contains("\"clay\":"), "{out:?}");
     }
 
-    /// Crafting by script, end to end (ADR 0140, 0213): a survival bot moves two flint over two logs into the 2 x 2 and
-    /// takes a workbench, places it, uses it, lays a copper pick head over a stick in the far column (the bench's
-    /// alone), takes a pick and digs copper with it (grade 2): one use less.
+    /// Crafting end to end (ADR 0140, 0213): flint over logs in the 2 x 2, a workbench placed and used, a copper pick
+    /// head over a stick, then a pick digs copper (grade 2), one use less.
     #[test]
     fn a_survival_bot_makes_a_workbench_then_a_copper_pick_at_it_and_digs_copper() {
         let (tx, rx) = channel();
@@ -1260,9 +1232,8 @@ mod tests {
         assert!(parse("craft copper pick").is_err(), "crafting by name is gone");
     }
 
-    /// The copper age end to end (ADR 0141): a survival bot given logs, clay, malachite rubble and a stick
-    /// makes a workbench and at it a crucible, and is given a pick head's mould (ADR 0323); fed rubble and logs the crucible melts two
-    /// ingots (lit with tinder and the bow drill, ADR 0283), which cast in the mould into a pick head; the head on the stick is a copper pick, which digs.
+    /// Copper age (ADR 0141): with logs, clay, malachite rubble and a stick, a bot makes a workbench and crucible and a
+    /// pick head's mould (ADR 0323); melted ingots cast a head: a copper pick that digs (ADR 0283).
     #[test]
     fn a_survival_bot_melts_gravel_casts_a_head_and_digs_with_the_pick() {
         let (tx, rx) = channel();
@@ -1303,8 +1274,7 @@ mod tests {
         assert!(blocks[1].contains("\"material\":0"), "{out:?}");
     }
 
-    /// Draft ADR tin-and-bronze: a bot puts copper ingots into the second input (slot 4) of a campfire with a crucible (ADR 0324) and tin into
-    /// the first, and the furnace it reports has melted them into bronze.
+    /// Draft ADR tin-and-bronze: copper in slot 4, tin in the first, of a crucible campfire (ADR 0324): bronze.
     #[test]
     fn a_survival_bot_alloys_bronze_through_the_second_input() {
         let (tx, rx) = channel();
@@ -1327,9 +1297,8 @@ mod tests {
         assert!(f.contains("[3,\"bronze ingot\",4]") && !f.contains("tin") && !f.contains("copper"), "{out:?}");
     }
 
-    /// Prospecting by script (ADR 0138): a survival bot given a flint pick strikes granite
-    /// beside its feet and prints the answer as one JSON line (no ore on the noise land: the rock rings empty); a
-    /// strike sooner than a second after is not answered, and each answered one costs the axe a use.
+    /// Prospecting (ADR 0138): a flint pick strikes granite by the feet, one JSON line answers (noise land: no ore,
+    /// rock rings empty); a strike within a second is ignored, and each answer costs the axe a use.
     #[test]
     fn a_survival_bot_prospects_and_prints_the_answer() {
         let (tx, rx) = channel();
@@ -1350,9 +1319,8 @@ mod tests {
         assert!(out.last().unwrap().contains(&format!("[0,\"flint pick\",1,{}]", uses - 2)), "{out:?}");
     }
 
-    /// Following the bearing (ADR 0242): a lead lump lies 20 m east of the spawn and 5 m down; a bot with a
-    /// copper hammer (36 m) strikes granite under its feet, walks 6 m the way each answer points, and strikes
-    /// again: the band rises from some to rich and it ends over the lump.
+    /// Bearing (ADR 0242): lead lies 20 m east of spawn, 5 m down; a copper hammer (36 m) bot strikes granite, walks 6
+    /// m toward each answer, and ends over it.
     #[test]
     fn a_bot_follows_the_bearing_to_a_body() {
         use engine::ore::{OreBody, MINERALS};
@@ -1391,8 +1359,7 @@ mod tests {
         assert!((end - DVec3::new(-20.0, end.y, 0.25)).length() < 6.0, "ends over the lump: {end}");
     }
 
-    /// A bot drives the items (ADR 0074): given stone, it moves some along its slots, throws some, and
-    /// reports what it holds.
+    /// Bot drives items (ADR 0074): given stone, moves some along its slots, throws some, reports its holdings.
     #[test]
     fn a_bot_moves_throws_and_reports_its_slots() {
         let (tx, rx) = channel();
@@ -1406,9 +1373,8 @@ mod tests {
         assert!(line.contains("[0,\"stone\",5]") && line.contains("[4,\"stone\",3]") && line.contains("[2,\"blue lamp\",64]"), "{line}");
     }
 
-    /// Sprint by script (ADR 0118): over the same 60 server ticks from the same spawn, a survival bot told to
-    /// sprint covers half as much ground again as one that walks (ticks, not seconds: the review of ADR 0118), and
-    /// one told to crouch `phys::CROUCH` of it, sprint or not (ADR 0307).
+    /// Sprint by script (ADR 0118): over the same 60 ticks from the same spawn, a sprinter covers half as much ground
+    /// again as a walker (ticks, not seconds); a crouched one covers `phys::CROUCH` of that (ADR 0307).
     #[test]
     fn a_sprinting_bot_covers_half_as_much_again_and_a_crouching_one_less() {
         let covered = |sprint: bool, crouch: bool| {
@@ -1439,8 +1405,7 @@ mod tests {
         assert!((crouch / walk - phys::CROUCH).abs() < 0.05, "walked {walk:.2} m, crouched {crouch:.2} m");
     }
 
-    /// Swimming by script (ADR 0118): a sprinting bot set down in the sea swims 15 m across it at the stroke's
-    /// speed and arrives.
+    /// Swim (ADR 0118): a sprinting bot dropped in the sea swims 15 m across at the stroke's speed.
     #[test]
     fn a_sprinting_bot_swims_across_the_sea() {
         let w = World::new(256, 32, 1);
@@ -1523,8 +1488,7 @@ mod tests {
             let level = tops.iter().fold(f64::MIN, |m, &t| m.max(t)) - tops.iter().fold(f64::MAX, |m, &t| m.min(t)) < 2.0 && tops.windows(2).all(|w| (w[1] - w[0]).abs() < 0.8);
             (dry(a) && dry(p) && dry(to) && level).then_some((a, to))
         };
-        // over a face edge, 6 columns either side, near some edge's middle; through a cube corner diagonally, from 5
-        // columns inside both of a face's edges there to as far beyond (where the corner's other two faces meet)
+        // Over a face edge (6 columns either side); through a cube corner diagonally, 5 columns in to beyond.
         let edge = (0..6)
             .flat_map(|f| (0..b.n - 32).flat_map(move |k| {
                 // (from the edge's middle out)
@@ -1585,8 +1549,7 @@ mod tests {
         assert!(!phys::blocked(w, b.pos) && phys::blocked(w, b.pos - up * 0.05), "feet on the ground at {:?}", b.pos);
     }
 
-    /// Death's cost through the protocol (draft): a bot claims a bed of leaves beside a torch, dies with what it
-    /// carries, and its report shows the death mark where it died and its pos on the bed it woke at.
+    /// Death cost (draft): a bot on a leaf bed by a torch dies; its report gives the death mark and bed pos.
     #[test]
     fn a_bot_that_dies_reports_its_death_mark_and_wakes_on_its_bed() {
         let h = World::new(256, 32, 1).bodies[0].height(DVec3::Y);

@@ -295,9 +295,8 @@ pub struct JobResult {
     facing: Option<Box<Facing>>,
 }
 
-/// One drawable range of the quad buffer: `len` quads, the last `water` of them the sea's surface and the `cut`
-/// before those the still models' (clutter, ADR 0082), the `glass` before those the glass blocks' (ADR 0081) and
-/// the `cut` before those the cutout blocks' (ADR 0069).
+/// One drawable range of the quad buffer: `len` quads, the last `water` the sea surface, the `cut` before them the
+/// still models (ADR 0082), `glass` before those (ADR 0081), and the cutout blocks' `cut` (ADR 0069).
 #[derive(Clone, Copy)]
 pub struct DrawChunk {
     pub key: Key,
@@ -390,8 +389,7 @@ pub struct Streamer {
     /// Each root's place in the slab when the walk last made or met it (checked by key: it may have been evicted).
     /// A walk at detail 8 starts from some 25,000 roots, and looking each up by its key was half its visits' hashing.
     root_ids: Vec<u32>,
-    /// The bounds of the chunks this walk drew, in their order in its output (`emit_at`): `Walk::draws` without
-    /// a look-up by key each.
+    /// The bounds of the chunks this walk drew, in output order (`emit_at`): `Walk::draws`, without a key look-up each.
     drawn: Vec<Bounds>,
     pub opts: Opts,
     pub job_us_total: f64,
@@ -646,10 +644,9 @@ impl Streamer {
         }
     }
 
-    /// Step 6b: which bodies this view streams, by how big each looks (`IN_PX`, `OUT_PX`; the camera's own body
-    /// always). One that drops out has its chunks and their quad-buffer room released now. Returns the bodies it
-    /// would stream whose ground is not in (`World::loaded`): the caller loads them, and they stream from the first
-    /// view after.
+    /// Step 6b: which bodies this view streams, by how big each looks (`IN_PX`, `OUT_PX`; the camera's own always); one
+    /// that drops out releases its chunks now. Returns those it would stream whose ground is not in (`World::loaded`):
+    /// the caller loads them.
     pub fn seen(&mut self, world: &World, view: &View, px: f64) -> Vec<usize> {
         let cf = world.frame_at(view.cam);
         let mut want = Vec::new();
@@ -738,10 +735,9 @@ impl Streamer {
                 }))
     }
 
-    /// `complete` for the slot at `id` (`NONE`: by its key), remembered per slot for this walk: every level asked
-    /// it of the whole subtree under each child again (most of a walk at detail 8, `walk_cost`). Within one walk
-    /// the answer cannot change: no job is applied, the camera and `kk` are one, and a slot the walk makes is
-    /// pending, as a missing one counts.
+    /// `complete` for the slot at `id` (`NONE`: by key), remembered per slot for this walk, so no subtree is asked
+    /// twice (most of a detail-8 walk's cost, `walk_cost`). The answer can't change within a walk: no job is applied,
+    /// the camera and `kk` are one, and a slot the walk makes is pending.
     fn complete_at(&mut self, world: &World, view: &View, k: &Key, id: u32, kk: f64) -> bool {
         if id == NONE {
             return self.complete(world, view, k, kk);
@@ -902,10 +898,9 @@ impl Streamer {
         // (chunk, covered, its slot's place when its parent knew it, which root it is or `NONE`)
         let slots = &self.slots;
         let known = |k: &Key, i: u32| (!self.slow_walk && i != NONE && slots.slab[i as usize].live && slots.slab[i as usize].key == *k).then_some(i);
-        // the look-ahead passes over a body too far for its camera to split a root (its roots would only repeat the
-        // drawn walk's asks); the slow walk, the reference, walks them all
-        // The look-ahead splits 10 % earlier: its camera is a straight-line guess, and a chunk the real camera
-        // only grazes (a few frames inside the split distance) would otherwise never be requested ahead.
+        // The look-ahead passes over a body too far to split a root (its roots would repeat the drawn walk's asks); the
+        // slow walk, the reference, walks them all. The look-ahead splits 10 % earlier: its camera is a guess, and a
+        // chunk the real camera only grazes would never be asked ahead.
         let kk = if draw { self.opts.k } else { self.opts.k * 1.1 };
         // (by each root's own bounds, which stand out past the body's top by hundreds of metres: by the distance to that top
         // alone, a root near enough to split was passed over, and nothing of it asked ahead)
@@ -960,14 +955,11 @@ impl Streamer {
                     }
                 }
                 let kids = &kids[..nk];
-                // a child that splits too never gets a mesh of its own (only leaves do): it counts as done once its
-                // own children are, so this chunk covers until then and never forever (a chunk meshed as a leaf
-                // from far away would otherwise cover forever once the camera is back), and a camera that nears
-                // the children before they are meshed leaves no hole (ADR 0038 B)
-                // a child wholly out of view does not hold it either: it would cover the visible children that are in,
-                // over their finer ground, until the hidden ones came last in the queue (bug 2026-11-12_21-00-30)
-                // one look-up of each child answers both: does it draw without this chunk's cover, and is it a leaf
-                // for this camera that is empty and wants no job (the air over the ground, the rock under it)
+                // A child that splits too never gets a mesh (only leaves do): it counts as done once its children are,
+                // so the chunk covers until then and never forever (ADR 0038 B). A child wholly out of view doesn't
+                // hold it either (it would cover visible children over finer ground until hidden ones came last: bug
+                // 2026-11-12_21-00-30). One look-up of each child says whether it draws without this cover and is an
+                // empty leaf wanting no job.
                 let (mut by_view, mut all, mut empty_leaves) = (false, true, !self.slow_walk);
                 if self.slow_walk && !covered {
                     // the walk before the shortcut, the test's reference
@@ -1025,9 +1017,8 @@ impl Streamer {
                 }
                 continue;
             }
-            // wanted leaf
-            // (an empty one that wants no job never reads it: most of a walk's leaves at detail 8, the air and rock
-            // of the far roots)
+            // wanted leaf (an empty one wanting no job never reads it: most of a detail-8 walk's leaves, the air and
+            // rock of far roots)
             let empty = self.slots.at(id).state == State::Empty;
             let hidden = (needs_job || (draw && !empty && (pending || !covered))) && self.hidden(view, k.body, &bd);
             // stand-in from finer chunks left over from before, as deep as a fast camera left them (ADR 0038 B)
@@ -1044,10 +1035,9 @@ impl Streamer {
                 if (!pending || covered || hidden || stand_in) && !hurry {
                     p += REFINE;
                 }
-                // a pending chunk is not meshed while the quad buffer is full (`dispatch` passes over it): it is not
-                // handed over, thousands a frame at detail 8 in a forest. For the drawn walk that changes nothing
-                // (`dispatch` runs this same frame); the look-ahead's requests are kept up to `prefetch_every`
-                // frames, so when room comes its pending chunks are asked for that many frames later at most
+                // A pending chunk isn't meshed while the quad buffer is full (`dispatch` passes over it), so a forest
+                // at detail 8 isn't handed thousands a frame. The drawn walk changes nothing; the look-ahead's requests
+                // are kept up to `prefetch_every` frames.
                 if !(pending && self.alloc.full) {
                     reqs.push((p, k));
                 }
@@ -1152,10 +1142,9 @@ impl Streamer {
             self.keep_behind(reqs);
             return;
         }
-        // nearest first, as a stable sort hands them out (ties in the order asked), but sorted only as far as the
-        // workers take: a flight at detail 8 asks for some 20,000 a frame and sends a handful, and sorting them
-        // all was most of this (`walk_cost`, ADR 0120). The nearest `FIRST` are picked out and sorted; the rest
-        // only when those did not fill the workers
+        // Nearest first, as a stable sort hands them out, sorted only as far as the workers take: a flight at detail 8
+        // asks some 20,000 a frame and sends a handful (`walk_cost`, ADR 0120). The nearest `FIRST` are picked and
+        // sorted; the rest only if those didn't fill the workers.
         const FIRST: usize = 256;
         let mut order: Vec<(f64, u32)> = reqs.iter().enumerate().map(|(i, r)| (r.0, i as u32)).collect();
         let by = |a: &(f64, u32), b: &(f64, u32)| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1));
@@ -1618,9 +1607,8 @@ mod tests {
         let _ = row(crate::blocks::BLOCKS.id("limestone"));
     }
 
-    /// ADR 0109's benchmark: what the frame thread pays for far builds in a world of about 200k edits in one
-    /// place (a quarry of digs and rubble, buildings, lamp posts). `cargo test -p engine --profile play --lib
-    /// far_edit_cost -- --ignored --nocapture`
+    /// ADR 0109's benchmark: the frame thread's cost for far builds in a world of about 200k edits (a quarry,
+    /// buildings, lamp posts). `cargo test -p engine --profile play --lib far_edit_cost -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn far_edit_cost() {
@@ -1712,9 +1700,8 @@ mod tests {
         eprintln!("[far_edit_cost] {out}");
     }
 
-    /// ADR 0109: an edit meshes a coarse chunk again only where a far cell's pick changed: a dig off the middle
-    /// of a cell that counts nothing bumps no coarse slot; the block that completes a line of s in a level 2
-    /// cell bumps that level's chunk.
+    /// ADR 0109: an edit remeshes a coarse chunk only where a far cell's pick changed: a dig off a cell's middle that
+    /// counts nothing bumps no coarse slot; a block completing a line of s in a level 2 cell bumps that level's chunk.
     #[test]
     fn an_edit_bumps_only_the_coarse_slots_whose_cells_changed() {
         let lamp = crate::blocks::BLOCKS.id("lamp");
@@ -1744,9 +1731,8 @@ mod tests {
         assert!(edit(&mut w, &mut s, at(IVec3::new(1, 0, 3)), lamp).contains(&2), "the fourth lamp of a level 2 cell");
     }
 
-    /// ADR 0109: every chunk whose edits change after an edit is meshed again: at levels 0 to 4, a block that
-    /// turns a corner cell of a chunk (the cell already holding s - 1 placed blocks) changes the edits of that
-    /// chunk and the seven around the corner, and `sampling` names them all.
+    /// ADR 0109: every chunk whose edits change is remeshed: at levels 0 to 4, a block turning a corner cell (already
+    /// holding s - 1 placed blocks) changes that chunk's edits and the seven around the corner; `sampling` names them.
     #[test]
     fn every_chunk_an_edit_changes_is_sampled() {
         let lamp = crate::blocks::BLOCKS.id("lamp");
@@ -2301,7 +2287,7 @@ mod tests {
         };
         settle(&mut s, &w, at(0.0, 0.0));
         let (mut x, mut y, mut last) = (0.0, 0.0, at(0.0, 0.0));
-        let mut frame = |s: &mut Streamer, cam: DVec3, vel: DVec3| {
+        let frame = |s: &mut Streamer, cam: DVec3, vel: DVec3| {
             let view = View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], &w);
             let (mut out, mut reqs, mut st) = (Vec::new(), Vec::new(), FrameStats::default());
             std::thread::sleep(std::time::Duration::from_micros(300));
@@ -2576,10 +2562,9 @@ mod tests {
         assert_eq!(s.iter().count(), 3);
     }
 
-    /// A block changed under the player's hand is meshed before the chunks still streaming in: its request is
-    /// ranked by distance alone, with the holes, on a walk and on a frame that only culls. (Ranked after every
-    /// pending chunk, a click's change took 14 to 38 frames to show while walking at detail 8: the gate's feel
-    /// run, 2026-11-25; it showed in one on 2026-11-12, before the deep grid's chunks kept the workers busy.)
+    /// A block changed under the player's hand is meshed before the chunks still streaming: its request is ranked by
+    /// distance alone, with the holes (ranked after every pending chunk, a click's change took 14 to 38 frames to show
+    /// at detail 8: the gate's feel run, 2026-11-25; on 2026-11-12 it showed in one).
     #[test]
     fn an_edits_mesh_goes_before_the_chunks_still_to_come() {
         let w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
@@ -2789,12 +2774,10 @@ mod tests {
     }
 }
 
-/// The crack faces (ADR 0094) of a level-0 chunk's cells that a face shows: cracking rock beside an open cell; None
-/// when it has none (most chunks: no rock in sight). shortcut: a cell beside glass or a cutout block draws no crack.
-/// The cracks of a level-0 chunk's exposed cracking rock (ADR 0094), padded as `c`: per cell its joint faces
-/// (`crack::faces` less the bedding bits, drawn on the face edges) and the bedding line across each of its four side
-/// faces that is open (`crack::bed`, from the folded top at the face's two vertical edges, so a line runs on through
-/// the faces beside it). None for a chunk with none. Column and corner tops are looked up once each.
+/// The crack faces (ADR 0094) of a level-0 chunk's cells that a face shows, padded as `c`: cracking rock beside an open
+/// cell; None when it has none (most chunks: no rock in sight). Per cell its joint faces (`crack::faces` less the
+/// bedding bits) and the bedding line across each open side face (`crack::bed`, so a line runs through the faces beside
+/// it). shortcut: a cell beside glass or a cutout block draws no crack.
 fn cracks(body: &crate::world::Body, k: Key, c: &[u16; P * P * P]) -> Option<Box<[[u8; 5]; P * P * P]>> {
     use crate::crack::{bed, faces, salt, ML, PL};
     let cracking = |m: u16| crate::blocks::BLOCKS.get(m).filter(|d| d.bedding > 0.0 || d.joints > 0);

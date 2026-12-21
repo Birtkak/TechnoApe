@@ -20,9 +20,8 @@ fn files(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
-/// The one copy of the repository's `data/` every scratch folder links to, kept between runs: a copy a test cost
-/// 10 s (a virus scanner reads every new file) and as much again at the Studio's first look at it. Each file with
-/// its time, by which a write into it is noticed (`scratch`).
+/// The one copy of the repository's `data/` every scratch folder links to, kept between runs (a copy cost a test 10 s).
+/// Each file with its time, so a write into it is noticed (`scratch`).
 static BASE: std::sync::LazyLock<(PathBuf, Vec<(PathBuf, std::time::SystemTime)>)> = std::sync::LazyLock::new(|| {
     let (from, base) = (root().join("data"), root().join("out/drive/base"));
     std::fs::create_dir_all(&base).unwrap();
@@ -121,8 +120,7 @@ fn textures_paint_undo_save() {
     assert!(check.status.success(), "{}", String::from_utf8_lossy(&check.stdout));
 }
 
-/// ADR 0090: a fine painting (32 high) is painted and saved at its own size, and a new face of a block that has
-/// one is fine too.
+/// ADR 0090: a fine painting (32 high) is painted and saved at its own size; a new face of such a block is fine too.
 #[test]
 fn a_fine_painting_paints_at_its_size_and_a_new_face_takes_it() {
     let dir = scratch_unpainted("fine", "shrub");
@@ -866,9 +864,8 @@ fn maps_starter_used_on_a_block() {
     assert!(!dir.join("data/maps/rock.toml").exists(), "a new map is not saved before Save");
 }
 
-/// Every page tab is drawn whole inside the window, none over another, at the developer's scales and both
-/// fonts; at 1600 x 900 and 125 % the clean font keeps the nine in one row. A kept 1.33 is snapped as the
-/// window snaps it (the clean font's 1.25).
+/// Every page tab drawn whole inside the window, none over another, at the developer's scales and both fonts; at 1600 x
+/// 900 and 125 % the clean font keeps the nine in one row. A kept 1.33 snaps as the window does (1.25).
 #[test]
 fn every_tab_is_drawn_inside_the_window_at_every_scale() {
     let dir = scratch("tabs");
@@ -876,7 +873,7 @@ fn every_tab_is_drawn_inside_the_window_at_every_scale() {
         // (the clean font as the developer's studio.txt has it: no command, which would snap the scale itself)
         for font in ["clean", "frame:font:game"] {
             let line = studio(&dir, &[&format!("size={size}"), &format!("scale={scale}"), "rects=1", &format!("cmd={}", font.replace("clean", "")), "input=wait; wait"]);
-            let k: f32 = line.split("\"scale\":").nth(1).and_then(|s| s.split(|c| c == '}' || c == ',').next()).and_then(|s| s.parse().ok()).unwrap();
+            let k: f32 = line.split("\"scale\":").nth(1).and_then(|s| s.split(['}', ',']).next()).and_then(|s| s.parse().ok()).unwrap();
             let (w, h) = size.split_once('x').map(|(w, h)| (w.parse::<f32>().unwrap() / k, h.parse::<f32>().unwrap() / k)).unwrap();
             let tabs: Vec<[f32; 4]> = ["Textures", "Palette", "Models", "Sounds", "Effects", "Structures", "Plants", "Fauna", "Maps"].iter().map(|n| rect(&line, &format!("tab:{n}"))).collect();
             let at = format!("{size} at {scale} ({k}), {font}");

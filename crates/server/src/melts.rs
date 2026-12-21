@@ -25,8 +25,7 @@ impl Server {
         !b.gas && engine::impact::disruption(self.world.mass(body), b.radius, engine::impact::impactor_kg(s), s.speed, self.world.big_g()).breaks()
     }
 
-    /// The whole surface of the body struck at `hit`, unit direction `up`, begins to melt from the crater's `reach` on
-    /// (`run_melts` runs its front round).
+    /// Surface of the body struck at `hit` (unit direction `up`) melts from the crater's `reach` on (`run_melts`).
     pub(super) fn melt_world(&mut self, hit: Block, up: DVec3, reach: f64) {
         let body = hit.body as usize;
         self.lay_melt_sheet(body, Melt::whole(up, self.world.bodies[body].radius, reach, self.world.time));
@@ -34,9 +33,8 @@ impl Server {
         self.say(format!("{}'s surface is melting: the fire is round it in {:.0} s. Only what lies {SAFE_M} blocks deep or more will last", self.world.rows[body].name, engine::world::FRONT_S));
     }
 
-    /// The ground from `from` to `to` m round unit direction `up` melts: every animal and build on it gone
-    /// (`burn_builds`), the stored water boiled (booked as steam), but
-    /// for what lies under a roof `SAFE_M` deep.
+    /// Ground from `from` to `to` m round unit direction `up` melts: animals and builds on it burn (`burn_builds`),
+    /// stored water boils (booked as steam), except what lies under a roof `SAFE_M` deep.
     fn burn_ring(&mut self, body: usize, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[body].clone();
         let far = |d: DVec3| d.dot(up).clamp(-1.0, 1.0).acos() * b.radius;
@@ -48,10 +46,9 @@ impl Server {
         self.burn_builds(self.world.air_over_ground(body, up), up, from, to);
     }
 
-    /// What was built or dug from `from` to `to` m round unit direction `up`, from `SAFE_M` under the ground up, goes: air over
-    /// the ground, rock in it. Laid over ticks as a crater's edits are (`form`), so machines, chests and rails end as they
-    /// do in a crater. shortcut: a save made while over `FORM_EDITS` of them are still being laid (some ticks) keeps the
-    /// rest of the builds, as a crater's; save `forming` if that is ever met.
+    /// What is built or dug from `from` to `to` m round `up`, from `SAFE_M` under ground up, goes: air over ground,
+    /// rock in it; laid over ticks (`form`). shortcut: a save mid-laying (over `FORM_EDITS`) keeps the rest of the
+    /// builds; save `forming` if met.
     pub(super) fn burn_builds(&mut self, hit: Block, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[hit.body as usize].clone();
         let rock = BLOCKS.id("basalt");

@@ -25,9 +25,8 @@ fn runs(cell: &[u8; 8]) -> Vec<(i16, i16, i16)> {
     v
 }
 
-/// A character's runs with the empty columns on its left taken off, and how far it steps in pixels: its lit
-/// columns and one, the space 4. A digit keeps the game's cell and fixed 6: a number being dragged must not
-/// shake.
+/// A character's runs with empty left columns taken off, and its step in pixels: its lit columns and one, the space 4.
+/// A digit keeps the game's cell, fixed 6, so a dragged number does not shake.
 pub fn glyph(c: char, cell: &[u8; 8]) -> (Vec<(i16, i16, i16)>, i16) {
     let mut rs = runs(cell);
     if c.is_ascii_digit() {
@@ -81,7 +80,7 @@ pub fn ttf(glyphs: &[(char, [u8; 8])]) -> Vec<u8> {
                 w16(&mut glyf, k as i32 * 4 + 3);
             }
             w16(&mut glyf, 0);
-            glyf.extend(std::iter::repeat(1u8).take(pts.len()));
+            glyf.extend(std::iter::repeat_n(1u8, pts.len()));
             for coords in [xs.collect::<Vec<_>>(), ys.collect::<Vec<_>>()] {
                 let mut last = 0;
                 for c in coords {
@@ -118,8 +117,7 @@ pub fn ttf(glyphs: &[(char, [u8; 8])]) -> Vec<u8> {
     for x in [n, most_points as i32, most_contours as i32, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0] {
         w16(&mut maxp, x);
     }
-    // characters that follow each other are a segment: (first, last, the first's glyph); the last segment
-    // is the format's own end
+    // Consecutive characters are a segment: (first, last, the first's glyph); the last segment is the format's end.
     let mut segs: Vec<(i32, i32, i32)> = vec![];
     for (i, (c, _)) in glyphs.iter().enumerate() {
         match segs.last_mut() {
@@ -165,8 +163,7 @@ mod tests {
     use super::*;
     use eframe::egui;
 
-    /// egui reads the made file: a text in it is as wide as its characters' cells say, and an "l" is narrower
-    /// than an "m" (each as wide as it is drawn).
+    /// egui reads the made file: text is as wide as its cells say, so an "l" is narrower than an "m" (each as drawn).
     #[test]
     fn egui_sets_text_in_the_games_font_each_character_as_wide_as_drawn() {
         let cells = client::font_cells(include_str!("../../../data/font.txt")).unwrap();

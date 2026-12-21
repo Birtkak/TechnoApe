@@ -38,8 +38,7 @@ impl Volcano {
 /// TASTE CALL (default, 2026-11-23): six, two in three of them alive.
 const PER_4KM: f64 = 6.0;
 
-/// The cone's height over its foot at `d` metres from its middle: the crater's bowl inside `crater`, its flank
-/// falling concave (as a stratovolcano's) to 0 at the foot.
+/// Cone's height at `d` metres from its middle: the crater bowl inside `crater`, its flank concave to 0 at the foot.
 fn rise(d: f32, v: &Volcano, height: f32) -> f32 {
     if d < v.crater {
         let t = d / v.crater;
@@ -50,12 +49,10 @@ fn rise(d: f32, v: &Volcano, height: f32) -> f32 {
     height * (t * t * t).sqrt()
 }
 
-/// Places the volcanoes of a bake of `n` columns per face edge and raises their cones in its heights. On the arc's
-/// land (the lower flank may reach into the sea), no lake or river cell under the foot (two cells to spare), clear
-/// of the face's seams (the world's caves are cut there), spaced eight foot radii apart; which arc cells first is a
-/// hash of the seed alone, nothing is placed by the spawn. Exaggerated as the other landforms are (ADR 0105): the
-/// foot 4.5 % of the planet's radius (191 m on the 4 km planet; 64 m at least, on a planet of 430 m radius or
-/// more), the cone about two thirds as high.
+/// Places a bake's volcanoes (`n` columns per face edge) and raises their cones: on arc land (the lower flank may reach
+/// the sea), no lake or river under the foot, clear of face seams, eight foot radii apart; cells in order hashed from
+/// the seed. Foot 4.5 % of the planet's radius (191 m on the 4 km planet; 64 m at least from 430 m radius), cone two
+/// thirds as high (ADR 0105).
 pub fn place(b: &mut Bake, n: u32, seed: u64) -> Vec<Volcano> {
     let (g, cell_m) = (&b.g, b.g.r as f32 * std::f32::consts::FRAC_PI_2 / b.g.m as f32);
     let radius = (0.045 * g.r as f32).clamp(64.0, 200.0);

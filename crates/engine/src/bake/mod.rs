@@ -30,46 +30,31 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock, Mutex, Weak};
 
-/// Changes whenever the bake's code or parameters change what it makes: a map of another version is baked
-/// anew, and a save names the map it was played on (by hash). 3 keeps the climate (W3) and bakes it over a
-/// year with the sky's seasons; 4 adds the lakes and each river cell's flow (W5, ADR 0059); 5 keeps each cell's
-/// rock province (W4, ADR 0063); 6 stretches the peaks (ADR 0105: the same layout as 5, other heights over
-/// `land::STRETCH_FROM`; a save on a 5 is baked back by `Map::bake_v5`); 7 lays the polar caps (ADR 0107: the same
-/// layout and ground as 6, ICE on the cold land and sea; a save on a 6 is baked back by `Map::bake_v6`); 8 runs the
-/// climate over the year of real gravity (ADR 0180, `world::REAL`: Kepler's from the masses, `world::year_of`; the
-/// layout of 7): a world of an earlier generation plays on a 7 (`get_at`, `Map::bake_v7`); 9 raises the volcanoes
-/// on the arcs and keeps them after the map (`volcano`, draft 2026-11-23): a world before generation 10
-/// (`world::VOLCANOES`) plays on an 8 (`Map::bake_v8`, the same bytes as before); 10 solves the water table and lays
-/// the springs' streams (`ground`, ADR 0190) and keeps the table after the volcanoes: a world before generation 12
-/// (`world::GROUND_WATER`) plays on a 9 (`Map::bake_v9`, the same bytes as before); 11 runs the climate's year on an
-/// air grid twice as coarse (ADR 0204): a world before generation 14 (`world::COARSE_AIR`) plays on a 10
-/// (`Map::bake_v10`); 12 is hill country (ADR 0207: the shields' rise, hills, the stretch from 10 m, the tree line at
-/// 150 m; the layout of 11): a world of generation 14 plays on an 11 (`Map::bake_v11`); 13 is the gentle rise (draft
-/// gentle-rise: part of the peaks' extra as a broad rise of the land, `land::rise`; the layout of 12): a world of
-/// generation 15 plays on a 12 (`Map::bake_v12`); 14 takes the rivers' rest flow from the air's own runoff over the
-/// year (ADR 0236 stage 3, `land::Params::rest_from_air`; the layout of 13): a world before generation 22
-/// (`world::WATER_CYCLE`) plays on a 13 (`Map::bake_v13`); 15 blows the year's wind by its forces (ADR 0264,
-/// `land::Params::wind_forces`; the layout of 14): a world before generation 23 (`world::WIND_FORCES`) plays on a 14
-/// (`Map::bake_v14`); 16 bakes the 8 km planet and larger ones on 12 m cells with 24 fine erosion steps (ADR 0292,
-/// `land::Params::huge`; the layout of 15, the same land below 8 km): a world before generation 25
-/// (`world::HUGE_CELLS`) plays on a 15 (`Map::bake_v15`); 17 the same on 10 m cells (ADR 0293; the layout of 15): a
-/// world of generation 25 plays on a 16 (`Map::bake_v16`); 18 the same bake, its rivers wider by what they drain
-/// (ADR 0295, `rivers::WIDE`): a world of generation 26 plays on a 17 (`Map::bake_v17`); 19 bakes the 8 km planet's
-/// land scaled with it, 48 fine erosion steps and the gentle rise as wide as the planet (ADR 0320,
-/// `land::Params::rise_scaled`; the layout of 18, the same land up to 4 km): a world of generation 27 plays on an 18
-/// (`Map::bake_v18`); 20 raises hotspot island chains in the open ocean (ADR 0328, `land::Params::isles`): a world of
-/// generation 28 plays on a 19 (`Map::bake_v19`); 20 also lays ten later biomes (ADR 0329, `life::MORE`);
-/// 21 cuts pools 1 to 4 m deep into the swamps (`swamp`; the layout of 20): a world of generation 29 plays on a 20
-/// (`Map::bake_v20`); 22 runs its climate over half the year (ADR 0456, `land::Params::half_year`; the layout of 21): a
-/// world of generation 30 plays on a 21 (`Map::bake_v21`); 23 gently softens relief within desert patches after
-/// biome selection and before the water table is solved (generation 31 plays on version 22); 24 solves the table coarse
-/// to fine (ADR 0465). Versions 1 to 17, and the worlds before generation 27 that played on them, are dropped (ADR 0470):
-/// their maps are neither read nor baked; the history above names the generations they were made for.
+/// Changes whenever the bake's code or parameters change its output; a save names its map by hash. 3: climate over a
+/// year with seasons (W3). 4: lakes and river flow (W5, ADR 0059). 5: rock provinces (W4, ADR 0063). 6: stretched peaks
+/// (ADR 0105, `land::STRETCH_FROM`; `Map::bake_v5`). 7: polar caps (ADR 0107; `Map::bake_v6`). 8: real gravity's year
+/// (ADR 0180, `world::REAL`, `world::year_of`; earlier worlds play on 7: `get_at`, `Map::bake_v7`). 9: volcanoes on the
+/// arcs (`volcano`, draft 2026-11-23; before generation 10, `world::VOLCANOES`, plays on 8: `Map::bake_v8`). 10: water
+/// table and springs (ADR 0190, `ground`; before generation 12, `world::GROUND_WATER`, on 9: `Map::bake_v9`). 11:
+/// coarse air year (ADR 0204; before generation 14, `world::COARSE_AIR`, on 10: `Map::bake_v10`). 12: hill country (ADR
+/// 0207: shields' rise, hills, stretch from 10 m, tree line at 150 m; generation 14 plays on 11: `Map::bake_v11`). 13:
+/// gentle rise (draft gentle-rise, `land::rise`; generation 15 plays on 12: `Map::bake_v12`). 14: rest flow from air
+/// runoff (ADR 0236 stage 3, `land::Params::rest_from_air`; before generation 22, `world::WATER_CYCLE`, on 13:
+/// `Map::bake_v13`). 15: wind by forces (ADR 0264, `land::Params::wind_forces`; before generation 23,
+/// `world::WIND_FORCES`, on 14: `Map::bake_v14`). 16: 8 km and larger on 12 m cells, 24 fine steps (ADR 0292,
+/// `land::Params::huge`; before generation 25, `world::HUGE_CELLS`, on 15: `Map::bake_v15`). 17: 10 m cells (ADR 0293;
+/// generation 25 plays on 16: `Map::bake_v16`). 18: wider rivers (ADR 0295, `rivers::WIDE`; generation 26 plays on 17:
+/// `Map::bake_v17`). 19: 8 km land scaled, 48 fine steps, rise as wide as the planet (ADR 0320,
+/// `land::Params::rise_scaled`; generation 27 plays on 18: `Map::bake_v18`). 20: island chains (ADR 0328,
+/// `land::Params::isles`; generation 28 plays on 19: `Map::bake_v19`) and later biomes (ADR 0329, `life::MORE`). 21:
+/// swamp pools 1 to 4 m deep (`swamp`; generation 29 plays on 20: `Map::bake_v20`). 22: climate over half the year (ADR
+/// 0456, `land::Params::half_year`; generation 30 plays on 21: `Map::bake_v21`). 23: relief softened in desert patches
+/// before the water table (generation 31 plays on 22). 24: table solved coarse to fine (ADR 0465). Versions 1 to 17,
+/// and worlds before generation 27 on them, are dropped (ADR 0470).
 pub const VERSION: u32 = 24;
 
-/// How far in longitude from the +y meridian the spawn may lie, radians (about 26 degrees: 9 am at world
-/// time 0 is then between 7 and 11 am at the spawn). shortcut: until the sky's clock takes the spawn's own
-/// longitude (sky.rs), which is the sky's code.
+/// Spawn's longitude reach from the +y meridian, radians (about 26 degrees: 9 am at world time 0 is then 7 to 11 am at
+/// the spawn). shortcut: until the sky's clock takes the spawn's own longitude (sky.rs).
 const SPAWN_LON: f64 = 0.45;
 
 /// Where maps are kept, relative to the game's folder (next to the saves).
@@ -95,8 +80,7 @@ pub struct Map {
     /// The lakes' cells and each one's level, metres over the sea, sorted (since version 4; ADR 0059). `h`
     /// holds the bed under the water; before version 4 a lake was a flat at its level and held none.
     pub lakes: Vec<(u32, f32)>,
-    /// The air columns, the year's climate and the air's state at world time 0 (since version 3, W3); None on
-    /// a map of an older version.
+    /// Air columns, the year's climate and air state at world time 0 (since version 3, W3); None on older maps.
     pub climate: Option<Climate>,
     /// Each cell's rock province (`rock::SHIELD` .. `rock::OCEAN`, the rows of `data/rocks.toml`; since
     /// version 5, ADR 0063); empty on an older map, whose rock is the biomes' plain stone.
@@ -182,8 +166,7 @@ impl Map {
         m.finish(&m.to_bytes());
         m
     }
-    /// The bake of version 18, before the 8 km planet's land was scaled with it (ADR 0320): the map of the worlds of
-    /// generation 27.
+    /// Bake of version 18, before the 8 km planet's land was scaled (ADR 0320): the map of generation 27 worlds.
     pub fn bake_v18(seed: i32, n: i32) -> Map {
         // (up to 4 km the same land as 19: its map read back and relabelled, never baked twice)
         if n <= 6144 {
@@ -285,9 +268,8 @@ impl Map {
             || m.h.iter().any(|h| !h.is_finite())
             || m.biome.iter().any(|&b| b as usize >= crate::biomes::ROWS.biomes.len())
             || !m.spawn.iter().all(|c| c.is_finite()) || (m.spawn.iter().map(|c| c * c).sum::<f64>().sqrt() - 1.0).abs() > 1e-3;
-        // Luna's maps (`luna::VERSION`) hold no rock provinces: her rock is her kinds' (`Map::rock`); a Terra map's
-        // are Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet (their
-        // provinces are later runs')
+        // Luna's maps (`luna::VERSION`) hold no rock provinces (her rock is her kinds', `Map::rock`); Terra's are
+        // Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet.
         let rocks = if ![luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, mars::CONES, icy::VERSION].contains(&m.version) { m.rock.len() == cells && m.rock.iter().all(|&r| r <= rock::OCEAN) } else { m.rock.is_empty() };
         let kinds = match m.version {
             mars::VERSION | mars::CONES => m.biome.iter().all(|k| (mars::HIGHLAND..=mars::FROST).contains(k)),
@@ -309,7 +291,7 @@ impl Map {
     fn derive(&mut self) {
         self.mips.clear();
         let mut m = self.m as usize;
-        while m % 2 == 0 && m > 2 {
+        while m.is_multiple_of(2) && m > 2 {
             let src = self.mips.last().unwrap_or(&self.h);
             let h = m / 2;
             let next: Vec<f32> = (0..6 * h * h)
@@ -327,9 +309,8 @@ impl Map {
         self.rough = if self.version == 1 { Vec::new() } else { self.roughs() };
         self.air = self.climate.as_ref().map(Climate::grid);
     }
-    /// The year's climate at face point (x, y), in cells: the surface air's potential temperature (C at sea
-    /// level: less `air::Params::lapse` a metre over the sea is the air there), its day swing (K) and rain
-    /// (mm a day); None on a map from before the climate.
+    /// Year's climate at face point (x, y), in cells: surface air's potential temperature (C at sea level, less
+    /// `air::Params::lapse` a metre over sea), day swing (K), rain (mm a day); None before the climate.
     pub fn climate_at(&self, face: usize, x: f64, y: f64) -> Option<(f32, f32, f32)> {
         let (c, g) = (self.climate.as_ref()?, self.air.as_ref()?);
         Some(c.at(g, grid::Grid::bare(self.m as usize, c.r).dir_at(face, x, y)))
@@ -467,10 +448,9 @@ impl Map {
     }
 }
 
-/// A stage of the one bake (0165-bake-stages; planet-model.md section 3): a body's row lists the stages it
-/// runs, in their order (`data/bodies.toml` `stages`), and `run` calls each on what the ones before it made.
-/// Two crusts are built: `plates` (Terra's: plates, boundaries, their uplift) and `crust` (Luna's: an old crust
-/// without plates); `check` says which stage needs which before it.
+/// A stage of the one bake (0165-bake-stages; planet-model.md section 3): a body's row lists its stages in order
+/// (`data/bodies.toml` `stages`); `run` calls each on what came before. Crusts: `plates` (Terra's) and `crust` (Luna's,
+/// no plates); `check` says which stage needs which.
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Stage {
@@ -487,8 +467,6 @@ pub enum Stage {
 impl Stage {
     /// Terra's bake (ADR 0043): her ice is the polar caps, which the `life` stage lays (ADR 0107).
     pub const TERRA: [Stage; 5] = [Stage::Plates, Stage::Erosion, Stage::Climate, Stage::Ice, Stage::Life];
-    /// Terra's bake before the polar caps (map versions 5 and 6).
-    pub const TERRA_ICELESS: [Stage; 4] = [Stage::Plates, Stage::Erosion, Stage::Climate, Stage::Life];
     /// Luna's bake (ADR 0070): her maria flood among the impacts when `volcanism` runs, which then lays the
     /// thorium province and the lava tubes; her ice is the polar shadow.
     pub const LUNA: [Stage; 4] = [Stage::Crust, Stage::Impacts, Stage::Ice, Stage::Volcanism];
@@ -497,13 +475,10 @@ impl Stage {
     }
 }
 
-/// Whether a list of stages can be baked on a `moon` (a body that circles another) or not: it starts with a crust
-/// (`plates` or `crust`), names no stage twice, and every stage has what it needs before it. What a stage needs is
-/// what today's code reads: on plates, `erosion` then `climate` then `life` (whose biomes are the map's ground), and
-/// `ice` is the caps `life` lays, so it comes between `climate` and `life`; on a crust without plates, `impacts`,
-/// then `volcanism` and `ice`, and on a planet's (`mars`, a body that circles the sun) `erosion` too: its dry beds
-/// cut what the impacts made. The other pairs (craters on plates, air or life on a crust without plates, rivers on a
-/// moon's) are not built yet.
+/// Whether a stage list can bake on a `moon`: it starts with a crust (`plates` or `crust`), names no stage twice, and
+/// each stage has its needs before it. Today: plates need `erosion`, `climate`, `life`, with `ice` between `climate`
+/// and `life`; a crust without plates needs `impacts`, `volcanism`, `ice`; on `mars` (circling the sun) also `erosion`.
+/// Other pairs are not built yet.
 pub fn check(stages: &[Stage], moon: bool) -> Result<(), String> {
     use Stage::*;
     let plates = match stages.first() {
@@ -598,11 +573,9 @@ pub fn run_with(stages: &[Stage], seed: i32, n: i32, p: &land::Params, year: f64
     Map::of_life(seed, n, p.swamps, if !soften_deserts { 22 } else if p.nested_water { VERSION } else { 23 }, b, l, volcanoes, table, t)
 }
 
-/// How rough the ground of a cell is, metres of detail over the map's spline (ADR 0058): by its slope (m/m),
-/// its biome and its height over the sea (`h`, m). Plains and beaches are smooth, steep ground rough; the
-/// sea floor by the coast is calm, and a lake's flat (no slope at all) has none. Until rock provinces exist,
-/// height and biome stand in for rock. W4 hands this function the cell's rock as one more argument: hard rock
-/// raises it (and so the crags of `World::height_at`), soft rock lowers it, in place of the `high` factor.
+/// Cell ground roughness, metres of detail over the map's spline (ADR 0058), by slope (m/m), biome and height over sea
+/// (`h`, m): steep ground rough, plains and beaches smooth, a lake's flat none. W4 passes the cell's rock instead of
+/// the `high` factor: hard rock raises it (the crags of `World::height_at`), soft rock lowers it.
 pub fn rough(slope: f32, biome: u8, h: f32) -> f32 {
     if slope == 0.0 {
         return 0.0;
@@ -646,7 +619,7 @@ fn spawn(b: &land::Bake, l: &life::Life) -> [f64; 3] {
                 continue;
             }
             let score = -(l.temp[c] - 14.0).abs() - 40.0 * slope[c] - water[c] / 80.0;
-            if best.map_or(true, |(s, _)| score > s) {
+            if best.is_none_or(|(s, _)| score > s) {
                 best = Some((score, c));
             }
         }
@@ -816,7 +789,7 @@ pub fn find(seed: i32, n: i32, hash: Option<u64>) -> Option<Arc<Map>> {
 
 /// `find` among maps of these versions.
 fn find_in(seed: i32, n: i32, hash: Option<u64>, versions: &[u32]) -> Option<Arc<Map>> {
-    let ok = |m: &Map| hash.map_or(true, |h| h == m.hash);
+    let ok = |m: &Map| hash.is_none_or(|h| h == m.hash);
     for &v in versions {
         if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, v)).and_then(Weak::upgrade).filter(|m| ok(m)) {
             return Some(m);
@@ -961,9 +934,8 @@ pub(crate) fn kept_for_tests(name: &str, bake: impl FnOnce() -> Map) -> Map {
 mod tests {
     use super::*;
 
-    /// A load's parts map into the window set around them, and the bar never falls: the caves' walks report inside
-    /// the body's window (the loading screen's bar, bugs/2026-12-06: "the loading bar progress always stays stuck on
-    /// 0").
+    /// A load's parts map into the window set around them, and the bar never falls: caves' walks report inside the
+    /// body's window (loading bar, bugs/2026-12-06: stuck on 0).
     #[test]
     fn a_loads_parts_move_the_bar_inside_its_window() {
         let p = std::sync::Arc::new(Progress::default());
@@ -1171,9 +1143,8 @@ mod tests {
         assert!(Map::from_bytes(&b[..b.len() - 3]).is_err(), "a map cut short");
     }
 
-    /// A map's heights, biomes and spawn are checked as its rivers and table are: a height that is not a number
-    /// poisons every terrain read, a biome past the rows panics a generation worker (`ground_biome_from`), and a
-    /// spawn that is no direction (or no unit one) puts a player nowhere.
+    /// A map's heights, biomes and spawn are checked: a non-number height poisons terrain reads, a biome past the rows
+    /// panics a generation worker (`ground_biome_from`), a spawn that is no unit direction puts a player nowhere.
     #[test]
     fn a_map_with_a_bad_height_biome_or_spawn_is_refused() {
         let mut m = small();
@@ -1193,8 +1164,7 @@ mod tests {
         assert!(Map::from_bytes(&m.to_bytes()).is_err(), "a spawn no unit and past any world");
     }
 
-    /// Version 3 keeps the lakes (each cell with its level; `h` holds the bed under it) and each river cell's
-    /// mean flow; a map of version 2, with neither, is refused (ADR 0470).
+    /// Version 3 keeps lakes (`h` holds the bed) and each river cell's mean flow; version 2 is refused (ADR 0470).
     #[test]
     fn lakes_and_flows_survive_and_a_version_2_map_is_refused() {
         let mut m = small();
@@ -1208,8 +1178,7 @@ mod tests {
         assert!(Map::from_bytes(&m.to_bytes()).is_err(), "a lake cell off the map");
     }
 
-    /// A map's size from a server is refused, not a panic, when nothing can be built on it: no cells, so many
-    /// that a cell's index overflows, a planet the engine cannot make.
+    /// Map sizes that cannot be built (no cells, index overflow) are refused, not a panic.
     #[test]
     fn a_map_of_an_impossible_size_is_refused() {
         let river = vec![Reach { cell: 9, to: 10, area: 2e5, flow: 0.0 }];
@@ -1245,9 +1214,8 @@ mod tests {
         }
     }
 
-    /// The map keeps each cell's baked temperature (W3): the climate it holds gives back the bake's own
-    /// `life::Life::temp` at every cell that is not a lake, after a round trip through its bytes too.
-    /// A desert cell whose hill was softened after the climate (version 23) is read at its new height: carried back to the old one.
+    /// Map keeps each cell's baked temperature (W3): the climate gives back `life::Life::temp` at non-lake cells, after
+    /// a byte round trip; a desert cell softened after the climate (version 23) is read at its old height.
     #[test]
     fn the_map_keeps_each_cells_baked_temperature() {
         let (seed, n) = (5, 256);
@@ -1327,8 +1295,7 @@ mod tests {
         }
     }
 
-    /// A map of version 2 or 3 (before the climate, and before the lakes) is refused (ADR 0470); so is a climate cut
-    /// short.
+    /// Maps of version 2 or 3 (before climate and lakes) are refused (ADR 0470); so is a cut-short climate.
     #[test]
     fn a_version_2_or_3_map_and_a_cut_climate_are_refused() {
         let fresh = shared(5, 256);
@@ -1368,9 +1335,8 @@ mod tests {
         assert!(a.biome.iter().any(|&x| x < life::LAND_BIOMES) && a.h.iter().any(|&h| h < 0.0), "land and sea");
     }
 
-    /// The coarse year and its hand-over to the live air (map version 11; a planet this size is the smallest that
-    /// takes them, 12 air cells a face edge on 8): the same map to the bit on the pool and on one thread.
-    /// (5 minutes: by hand when the bake's climate changes; passed 2026-11-25.)
+    /// Coarse year and its hand-over to the live air (map version 11; 12 air cells a face edge on 8): same map to the
+    /// bit on the pool and one thread (5 minutes; by hand; passed 2026-11-25).
     #[ignore]
     #[test]
     fn the_coarse_year_bakes_the_same_on_one_thread() {
@@ -1395,10 +1361,9 @@ mod tests {
 
 #[cfg(test)]
 mod probe {
-    /// A Terra map by numbers and as a picture (the 2026-11-30 report "world generation isnt right"): the land's
-    /// heights, each land biome's share, the lakes' and rivers' cells, and PROBE_PNG an equirectangular picture
-    /// (biomes, lakes and rivers blue, slopes shaded). PROBE_SEED, PROBE_N. `cargo test -p engine --profile play
-    /// --lib probe_terra -- --ignored --nocapture`
+    /// Terra map by numbers and as a picture (2026-11-30 report): land heights, biome shares, lake and river cells,
+    /// PROBE_PNG (blue water, shaded slopes). PROBE_SEED, PROBE_N. `cargo test -p engine --profile play --lib
+    /// probe_terra -- --ignored --nocapture`
     #[test]
     #[ignore]
     fn probe_terra() {
@@ -1464,9 +1429,8 @@ mod probe {
     }
 }
 
-/// The flat world's Terra (`world::FLAT`): every cell `FLAT_M` over the sea, grassland on basin rock (sediment in
-/// layers), no river, lake, volcano, water table or climate, its detail none; made in a moment, so kept only in
-/// memory (`LOADED`, under a version no file has). shortcut: no climate, so its air is the old world's plain one.
+/// Flat Terra (`world::FLAT`): every cell `FLAT_M` over sea, grassland on basin rock, no river, lake, volcano, water
+/// table or climate; memory only (`LOADED`). shortcut: no climate, so plain air.
 pub fn flat(seed: i32, n: i32) -> Arc<Map> {
     const KEY: u32 = u32::MAX;
     if let Some(m) = LOADED.lock().unwrap().get(&(seed, n, KEY)).and_then(Weak::upgrade) {

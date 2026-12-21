@@ -26,8 +26,7 @@ pub(super) struct Instruments {
     pub(super) taken: BTreeMap<PileKey, f64>,
     /// Each liquefier's tanks: liquid nitrogen, oxygen and argon, units (saved).
     pub(super) tanks: BTreeMap<PileKey, [f64; 3]>,
-    /// The kilograms of each gas (n2, o2, ar) the liquefiers took from the air, and those boiled back into it, ever (not saved): what the
-    /// tests weigh.
+    /// Kg of each gas (n2, o2, ar) liquefiers took from the air and returned, ever (not saved); for the tests.
     pub(super) liquefied: [f64; 3],
     pub(super) boiled_off: [f64; 3],
     /// The heat the rock around has given back to worked cubes, J, ever (not saved).
@@ -70,8 +69,7 @@ fn liquids() -> [Option<u8>; 3] {
 }
 
 impl Server {
-    /// The works a save held ([draft]): the rock the wells cooled and the tanks, of the liquefiers its edits still have (`note_instruments`
-    /// first); a stale tank is dropped.
+    /// Works a save held [draft]: well rock and tanks kept after `note_instruments`; stale tanks dropped.
     pub(super) fn restore_works(&mut self, edits: &[(Block, u16)], works: &crate::save::Works) {
         self.note_instruments(edits);
         self.note_fabs(edits);
@@ -79,8 +77,7 @@ impl Server {
         self.ins.tanks = works.1.iter().copied().filter(|(k, _)| self.ins.at.get(k).is_some_and(|m| is_liquefier(*m) || crate::oil::is_derrick(*m))).collect();
     }
 
-    /// The instruments the edits put down or took away (`changed`, or a save's edits): a liquefier taken away lets what it held boil back
-    /// into the air.
+    /// Instruments the edits add or remove (`changed`, a save's edits); a removed liquefier boils its gas back.
     pub(super) fn note_instruments(&mut self, changed: &[(Block, u16)]) {
         for &(b, m) in changed {
             let k = key(b);
@@ -138,8 +135,7 @@ impl Server {
         (ins::rock_now(rest, self.ins.taken.get(&cube).copied().unwrap_or(0.0)), rest)
     }
 
-    /// Whether the drill head at `b` has rock to bore under its well: not past `DEEPEST`, its bottom's rock not yet hot enough for a
-    /// well's full heat, and under it rock (solid, nothing built, no liquid, over the world's floor).
+    /// Whether the drill head at `b` can bore: not past `DEEPEST`, not hot enough yet, solid unbuilt rock below.
     pub(super) fn bores_now(&self, b: Block) -> bool {
         // (an oil derrick bores as a drill head does, to oil rather than to hot rock, [draft])
         let derrick = crate::oil::is_derrick(self.world.block(b));
@@ -168,7 +164,7 @@ impl Server {
     /// Once a second: the stations sample, the drill heads bore, the wells draw on the rock and the liquefiers on the air; and the cold
     /// liquids in buckets boil off. A metre bored is this tick's edit.
     pub(super) fn instruments(&mut self, changed: &mut Vec<(Block, u16)>) {
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         // (the clock kept while idle, so a cold bucket given after a quiet stretch boils a second's worth, not the stretch's)
@@ -181,7 +177,7 @@ impl Server {
         let now = self.world.time;
         let dt = self.ins.t.map_or(1.0, |t| (now - t).max(0.0));
         self.ins.t = Some(now);
-        let work_s = TICK_HZ as f64 * self.dt;
+        let work_s = TICK_HZ * self.dt;
         // the rock around warms each worked cube back by conduction, over the world's time
         for t in self.ins.taken.values_mut() {
             let now = ins::recovered(*t, dt);
@@ -190,7 +186,7 @@ impl Server {
         }
         self.ins.taken.retain(|_, t| *t > 1.0);
         let casing = BLOCKS.id("well casing");
-        let sample = self.tick % (ins::SAMPLE_S as u64 * TICK_HZ as u64) == 0;
+        let sample = self.tick.is_multiple_of(ins::SAMPLE_S as u64 * TICK_HZ as u64);
         for (k, m) in self.ins.at.clone() {
             let b = unkey(k);
             if !self.world.loaded(b.body as usize) {
@@ -222,9 +218,8 @@ impl Server {
                 Some("well head") => {
                     let depth = self.bore(b);
                     let q = if depth > 0 { ins::draw(self.rock(b, depth).0) } else { 0.0 };
-                    // the heat the work its shaft took at the last step costs, at a steel boiler's 300 kW of heat for its best 3 kW of
-                    // shaft (its torque times its speed over 4), no more than its rock gives: a well with nothing on its shaft draws
-                    // only its friction's
+                    // Heat the shaft's work costs at the last step: 300 kW per 3 kW of shaft at a steel boiler (torque
+                    // times speed over 4), capped by its rock; an empty shaft draws friction only.
                     let best = engine::shaft::SHAFTS.of(m).map_or(1.0, |p| match p.kind { engine::shaft::Kind::Engine { torque, speed } => torque * speed / 4.0, _ => 1.0 });
                     let want = (ins::FULL_W * self.shafts.put.get(&k).copied().unwrap_or(0.0) / best).min(q);
                     // water by pipe on its faces, what boils at that heat (`pipes::BOILS` units a second at 300 kW)
@@ -279,8 +274,7 @@ impl Server {
         self.boil_off(now, dt);
     }
 
-    /// Whether a bucket of a cold liquid (one that boils under 0 C) is anywhere a stack lives: a player's slots, a chest, a pile, a
-    /// furnace, a loose stack (on a belt, thrown, a death's).
+    /// Whether a cold-liquid bucket (boils under 0 C) is in any stack: slots, chest, pile, furnace, loose stack.
     fn cold_anywhere(&self) -> bool {
         let c = |s: &Slot| s.is_some_and(|s| cold(s).is_some());
         self.clients.iter().any(|p| p.slots.iter().any(c))
@@ -290,10 +284,9 @@ impl Server {
             || self.world.rigid.list.iter().any(|r| r.loose.as_ref().is_some_and(|l| cold(l.stack).is_some()))
     }
 
-    /// The `dt` s of the world's clock up to `t` of every bucket of a cold liquid boiling off, by one rule wherever a stack lives: by the air
-    /// where it is (a player's, a chest's, a pile's, a furnace's, a loose stack's), and in a fridge holding liquid nitrogen by the fridge's
-    /// cabinet's leak shared by its nitrogen buckets (they keep it and the rest in it cold: it draws nothing, `fridge_cold`); in a fridge
-    /// without, at the fridge's cold. Only the holders with one are looked at. What boils off goes back into the air.
+    /// `dt` s of the clock up to `t` for each boiling cold-liquid bucket: by the air where its stack is; in a fridge
+    /// with liquid nitrogen, by the cabinet's leak shared among its nitrogen buckets (`fridge_cold`); else at the
+    /// fridge's cold. Boiled-off liquid goes to air.
     fn boil_off(&mut self, t: f64, dt: f64) {
         let kinds = liquids();
         let has = |v: &[Slot]| v.iter().any(|s| s.is_some_and(|s| cold(s).is_some()));
@@ -308,7 +301,7 @@ impl Server {
             let leak = open(air(self, pos));
             let was = back.len();
             for s in self.clients[i].slots.iter_mut().flatten() {
-                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (body, g, n)));
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (body, g, n)));
             }
             self.clients[i].inv_dirty |= back.len() > was;
         }
@@ -321,8 +314,7 @@ impl Server {
             let at = air(self, self.world.block_centre(b));
             for s in self.chests.get_mut(&k).unwrap().iter_mut().flatten() {
                 let nitrogen = cold(*s).is_some_and(|c| Some(c.0) == kinds[0]);
-                // in a fridge the cabinet's leak is shared: by the liquid nitrogen when it holds some (what else it holds stays as cold as
-                // it), else by every cold bucket in it
+                // In a fridge, the cabinet's leak is shared by liquid nitrogen if any, else by every cold bucket.
                 let leak = |boil_c: f64| match (in_fridge, n2 > 0) {
                     (true, true) if nitrogen => ins::FRIDGE_W / n2 as f64,
                     (true, true) => 0.0,
@@ -336,7 +328,7 @@ impl Server {
             let b = unkey(k);
             let leak = open(air(self, self.world.block_centre(b)));
             for s in self.piles.get_mut(&k).unwrap().slots.iter_mut().flatten() {
-                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (b.body, g, n)));
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (b.body, g, n)));
             }
         }
         // shortcut: a furnace's cold bucket boils by the air at it, not its fire's heat; by the fire when one is put in a lit one on purpose
@@ -344,7 +336,7 @@ impl Server {
             let b = unkey(k);
             let leak = open(air(self, self.world.block_centre(b)));
             for s in self.furnaces.get_mut(&k).unwrap().slots.iter_mut().flatten() {
-                back.extend(boil(s, t, dt, &leak).map(|(g, n)| (b.body, g, n)));
+                back.extend(boil(s, t, dt, leak).map(|(g, n)| (b.body, g, n)));
             }
         }
         let loose: Vec<usize> = (0..self.world.rigid.list.len()).filter(|&i| self.world.rigid.list[i].loose.as_ref().is_some_and(|l| cold(l.stack).is_some())).collect();
@@ -352,7 +344,7 @@ impl Server {
             let pos = self.world.rigid.list[i].pos;
             let (leak, body) = (open(air(self, pos)), self.world.block_at(pos).body);
             if let Some(l) = self.world.rigid.list[i].loose.as_mut() {
-                back.extend(boil(&mut l.stack, t, dt, &leak).map(|(g, n)| (body, g, n)));
+                back.extend(boil(&mut l.stack, t, dt, leak).map(|(g, n)| (body, g, n)));
             }
         }
         for (body, s, units) in back {
@@ -360,8 +352,7 @@ impl Server {
         }
     }
 
-    /// Whether the fridge at `b` holds a bucket of liquid nitrogen: it keeps it cold and the fridge draws nothing (liquid oxygen or argon
-    /// alone does not).
+    /// Whether the fridge at `b` holds liquid nitrogen (then it draws nothing; oxygen or argon alone don't).
     pub(super) fn fridge_cold(&self, b: Block) -> bool {
         let n2 = liquids()[0];
         self.chests.get(&key(b)).is_some_and(|v| v.iter().any(|s| s.is_some_and(|s| cold(s).is_some_and(|c| Some(c.0) == n2))))
@@ -406,8 +397,7 @@ impl Server {
         })
     }
 
-    /// Client i uses the air liquefier at `at` with an empty bucket in hand: filled from its fullest tank (a bucket's worth at most), at the
-    /// liquid's boiling point. Whether it was.
+    /// Client i fills an empty bucket in hand from the air liquefier at `at`'s fullest tank; whether it was.
     pub(super) fn fill_from_liquefier(&mut self, i: usize, at: Block) -> bool {
         if !is_liquefier(self.world.block(at)) {
             return false;
@@ -446,8 +436,7 @@ fn cold(st: Stack) -> Option<(u8, usize, i64)> {
     Some((kind, s, units))
 }
 
-/// A second of the bucket `st` boiling off by the heat `leak` (W, of its liquid's boiling point, C) lets in: its units less what boiled,
-/// empty when none is left; returns its gas's index and the units boiled, if any.
+/// Bucket `st` boils a second off under heat `leak` (W, C): returns its gas index and units boiled, if any.
 fn boil(st: &mut Stack, t: f64, dt: f64, leak: impl Fn(f64) -> f64) -> Option<(usize, f64)> {
     let (kind, s, units) = cold(*st)?;
     let f = engine::fluids::FLUIDS.now();

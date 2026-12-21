@@ -14,8 +14,7 @@ pub fn note(s: String) {
     }
 }
 
-/// The state as last noted, for a crash's or a freeze's report: never waits (the panic, or the frozen thread, may
-/// hold the lock).
+/// State as last noted, for a crash's or freeze's report: never waits (the panic, or frozen thread, may hold the lock).
 pub fn noted() -> String {
     match NOTE.try_lock() {
         Ok(n) if n.is_empty() => "(none noted)".into(),
@@ -49,10 +48,9 @@ pub fn write(root: &std::path::Path, program: &str, what: &str) -> std::io::Resu
     Ok(dir)
 }
 
-/// From now on a panic, on any thread, writes its folder under `bugs/` (of the working directory at the time) and
-/// says so on stderr, then goes on as before (the release builds abort).
-/// `program` names it and its build; `more` adds what the program can tell at the time (the client: its console's
-/// last lines), and must not wait on a lock.
+/// A panic on any thread writes its folder under `bugs/` (of the working directory then) and says so on stderr, then
+/// goes on (release builds abort). `program` names it and its build; `more` adds what the program can tell then (the
+/// client: its console's last lines), and must not wait on a lock.
 pub fn install(program: &'static str, more: fn() -> String) {
     let before = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

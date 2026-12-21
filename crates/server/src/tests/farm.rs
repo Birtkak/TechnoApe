@@ -31,7 +31,7 @@ fn use_on(s: &mut Server, l: &Link<ToServer, ToClient>, item: &str, at: Block) -
 
 /// Of `item`, what the player holds and what lies in piles.
 fn found(s: &Server, item: u16) -> u32 {
-    items::count(&s.clients[0].slots, item) + lying(&s).iter().flatten().filter(|t| t.item == item).map(|t| t.n as u32).sum::<u32>()
+    items::count(&s.clients[0].slots, item) + lying(s).iter().flatten().filter(|t| t.item == item).map(|t| t.n as u32).sum::<u32>()
 }
 
 /// The world's clock set to the middle of the season the cell has as `q` (0 spring .. 3 winter), and the crops
@@ -132,9 +132,8 @@ fn a_crop_grows_by_the_worlds_time_under_a_time_warp() {
     assert_eq!(s.world.block(up(cell)), *stages.last().unwrap(), "ripe after 10,000 s of spring");
 }
 
-/// A sleep's warp is no multiple of a look's ticks (8 hours over 5 s is 120x): a crop grows by the world's time
-/// through it, a look for each look's seconds the clock passes, not now and then a warp's worth (the review of
-/// sleeping as a time warp: most sleeps grew nothing, the rest 40 times too much).
+/// A sleep's warp is no multiple of a look's ticks (8 hours over 5 s is 120x): a crop grows by the world's time through
+/// it, a look for each look's seconds the clock passes (review: most sleeps grew nothing, the rest 40 times too much).
 #[test]
 fn a_crop_grows_by_the_worlds_time_under_a_warp_that_is_no_multiple_of_a_look() {
     let (mut s, links) = server_with(1);

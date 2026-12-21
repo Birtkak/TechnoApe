@@ -52,7 +52,7 @@ fn best_adapter() -> Option<(usize, IDXGIAdapter1)> {
         let mut i = 0;
         while let Ok(a) = f.EnumAdapters1(i) {
             if let Ok(d) = a.GetDesc1() {
-                if best.as_ref().map_or(true, |b| d.DedicatedVideoMemory > b.0) {
+                if best.as_ref().is_none_or(|b| d.DedicatedVideoMemory > b.0) {
                     best = Some((d.DedicatedVideoMemory, a));
                 }
             }

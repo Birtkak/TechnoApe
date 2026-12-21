@@ -14,9 +14,8 @@ pub(super) struct Shafts {
     /// Every part, by its cell, and its inertia (kg m2); each part's speed after the last step, rad/s.
     parts: BTreeMap<PileKey, f64>,
     speed: HashMap<PileKey, f64>,
-    /// The networks of the parts on loaded bodies; None after an edit that adds or takes one, a load, or a body
-    /// coming in (`loaded`, how many were in at the last build).
-    /// Each part with its ratio to its network's speed (`shaft::networks`).
+    /// The networks of the parts on loaded bodies; None after an edit that adds or takes one, a load, or a body coming
+    /// in (`loaded`). Each part with its ratio to its network's speed (`shaft::networks`).
     nets: Option<Vec<Vec<(Block, f64)>>>,
     loaded: usize,
     /// Each wheel's stream at its last look, speed and depth (m/s, m).
@@ -112,9 +111,8 @@ impl Server {
         }
     }
 
-    /// The networks, built again when an edit, a load or a body coming in made them stale: a cell that is no part
-    /// now (built over by no edit this server saw) leaves. A network made of others turns at their angular
-    /// momentum over its inertia, each through its ratio (a clutch: the spin energy that loses goes to friction).
+    /// The networks, built again when stale: a cell that is no part now leaves. A network turns at its angular momentum
+    /// over its inertia, each through its ratio (a clutch: spin lost goes to friction).
     fn shaft_nets(&mut self) {
         let loaded = (0..self.world.bodies.len()).filter(|&i| self.world.loaded(i)).count();
         if self.shafts.nets.is_some() && loaded == self.shafts.loaded {
@@ -277,14 +275,14 @@ impl Server {
     /// The steam carried on players' backs (ADR 0402): a jetpack that pushed and a grapple gun that held since are told ten times a second (`Event::Jet`, `Event::Hook`), and a
     /// tank worn beside a boiler with steam up fills in `FILL_S`, a whole one for a tenth of a bucket of the boiler's water.
     pub(super) fn steam_gear(&mut self) {
-        if self.tick % 2 == 0 {
+        if self.tick.is_multiple_of(2) {
             let jetted = self.clients.iter_mut().filter_map(|c| std::mem::take(&mut c.jetted).then_some(c.player.id));
             self.events.extend(jetted.map(|by| Event::Jet { by }));
             let hooked = self.clients.iter_mut().filter_map(|c| c.hooked.take().map(|at| Event::Hook { at, by: c.player.id }));
             self.events.extend(hooked);
         }
         const EVERY: u64 = 5;
-        if self.tick % EVERY != 0 {
+        if !self.tick.is_multiple_of(EVERY) {
             return;
         }
         let share = EVERY as f64 / TICK_HZ / FILL_S;

@@ -52,8 +52,7 @@ struct Wrote {
     name: String,
     /// The WAV: its path, its bytes before (none: no file) and after.
     wav: (String, Option<Vec<u8>>, Vec<u8>),
-    /// Its credits row: the file's name there, the row before (none: no row) and after. Only this row moves on
-    /// undo; the rest of the credits file is left as it is then.
+    /// Its credits row: the file's name, the row before (none: no row) and after. Only this row moves on undo.
     credit: (String, Option<String>, String),
     done: bool,
 }
@@ -452,9 +451,8 @@ impl Sounds {
         app.toast(if as_base { format!("Kept {path}: a row made from '{}' plays it", rel.trim_start_matches("base/").trim_end_matches(".wav")) } else { format!("Used {path}: the game plays it for {row} within a second") });
     }
 
-    /// Writes a Use's files as after it (`on`) or as before it.
-    /// The WAV is touched only while it is what the step left (a file edited since is never removed or
-    /// replaced); the credits row is set or taken out in the file as it is now.
+    /// Writes a Use's files as after (`on`) or before it. A WAV is touched only while it is what the step left; the
+    /// credits row is set or taken out as the file is now.
     fn apply(w: &mut Wrote, on: bool) -> Result<(), String> {
         let (path, before, after) = &w.wav;
         let (want, put) = if on { (before.as_deref(), Some(after.as_slice())) } else { (Some(after.as_slice()), before.as_deref()) };
@@ -1460,7 +1458,8 @@ impl Page for Sounds {
             let ui = &mut *sec;
             let cmds = self.commands(app);
             ui.horizontal_wrapped(|ui| {
-                for (id, label) in [("copy", "Copy")] {
+                {
+                    let (id, label) = ("copy", "Copy");
                     let c = cmds.iter().find(|c| c.id == id).unwrap();
                     if look::tip(ui.button(label), &c.help, &c.keys()).clicked() {
                         self.run(app, id);

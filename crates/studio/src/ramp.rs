@@ -70,8 +70,7 @@ impl RampSpec {
     }
 }
 
-/// A ramp from dark to light with the base colour exactly at its middle (the lighter middle of an even ramp),
-/// every colour different.
+/// Dark-to-light ramp, base colour at its middle (the lighter of an even ramp's two), all colours different.
 pub fn make(spec: &RampSpec) -> Vec<[u8; 3]> {
     let n = spec.steps.clamp(3, 9);
     let m = n / 2;
@@ -94,8 +93,7 @@ pub fn make(spec: &RampSpec) -> Vec<[u8; 3]> {
     out
 }
 
-/// Nudges colours (never the one at the middle of a ramp: callers keep a base exactly by putting it first in
-/// `taken` order) until none equals another or any of `taken`.
+/// Nudges colours (never a ramp's middle; keep a base by putting it first in `taken`) until all differ.
 pub fn distinct(cs: &mut [[u8; 3]], taken: &[[u8; 3]]) {
     for i in 0..cs.len() {
         let mut k = 0u8;
@@ -103,7 +101,7 @@ pub fn distinct(cs: &mut [[u8; 3]], taken: &[[u8; 3]]) {
             // one step of blue, away from the edge it would hit, then green
             let c = &mut cs[i];
             k = k.wrapping_add(1);
-            let ch = if k % 2 == 0 { 1 } else { 2 };
+            let ch = if k.is_multiple_of(2) { 1 } else { 2 };
             c[ch] = if c[ch] < 128 { c[ch] + 1 } else { c[ch] - 1 };
         }
     }
@@ -154,9 +152,8 @@ pub fn set(pal: &mut Palette, ramp: &str, colours: &[[u8; 3]]) -> Result<Vec<([u
     Ok(pairs)
 }
 
-/// "Add shades" (studio.md step 8): the palette with four shades of colour `i` around it, two darker leaning
-/// cooler and two lighter leaning warmer (a ramp of five, `make`'s), named after it; they join its ramp, or a new
-/// ramp named after it, ordered dark to light. Also the names added.
+/// "Add shades" (studio.md step 8): four shades of colour `i`, two darker (cooler), two lighter (warmer), a ramp of
+/// five as `make`'s; they join its ramp or a new one. Also returns names added.
 pub fn shades(pal: &Palette, i: usize) -> Result<(Palette, Vec<String>), String> {
     let c = pal.colours.get(i).ok_or(format!("there is no colour {}", i + 1))?.clone();
     let five = make(&RampSpec::new(c.rgb));
@@ -212,8 +209,7 @@ pub fn suggest(pal: &Palette, c: [u8; 3]) -> String {
     free(&word, |n| pal.colours.iter().all(|c| c.name != n))
 }
 
-/// The mood sliders over the whole palette, each -1..1: warmer (+) or cooler, more saturated, lighter. The
-/// colours in the palette's order, every one still different.
+/// Mood sliders (-1..1 each): warmer (+) or cooler, more saturated, lighter; all colours stay different.
 pub fn mood(pal: &Palette, warm: f32, sat: f32, light: f32) -> Vec<[u8; 3]> {
     let mut out: Vec<[u8; 3]> = pal
         .colours

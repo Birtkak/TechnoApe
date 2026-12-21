@@ -57,9 +57,8 @@ fn colour_at(t: &toml::Table, pal: &engine::palette::Palette, x: f32) -> Color32
     Color32::from_rgb(m(c[0]), m(c[1]), m(c[2]))
 }
 
-/// A small moving picture of a row, side on, in closed form: no state, the same for the same time (the wall's
-/// previews and the view's stand-in). shortcut: noise as a wobble and no collisions, good enough to choose by;
-/// the game's renderer shows the real thing.
+/// Small moving picture of a row, side on, in closed form: same for the same time (the wall's previews). shortcut:
+/// noise as wobble, no collisions; the game renders the real thing.
 fn sketch(p: &egui::Painter, r: Rect, t: &toml::Table, pal: &engine::palette::Palette, now: f32) {
     let g = |k: &str, d: f32| t.get(k).and_then(|v| v.as_float().map(|f| f as f32).or(v.as_integer().map(|i| i as f32))).unwrap_or(d);
     let pair = |k: &str, d: [f32; 2]| {
@@ -637,9 +636,8 @@ impl Effects {
         look::tip(resp, &format!("{title} over the life (the line is 1): drag a point, click to add one, right click to remove"), "");
     }
 
-    /// The field a map row names, worked out from its file (kept while the file's text is the same); none when
-    /// the game would refuse it. shortcut: worked out here, a fifth of a second once a map is chosen or changed,
-    /// on a worker when that is felt.
+    /// The field a map row names, worked out from its file (kept while the text is the same); none when the game would
+    /// refuse it. shortcut: a fifth of a second per choice or change, on a worker when felt.
     fn map_field(&mut self, name: &str, pal: &engine::palette::Palette) -> Option<std::sync::Arc<crate::map::Field>> {
         let (text, m) = client::fx::read_map(client::fx::maps_dir(), name, pal).ok()?;
         if let Some((_, _, f)) = self.field.as_ref().filter(|(n, t, _)| n == name && *t == text) {

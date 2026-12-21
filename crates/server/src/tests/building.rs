@@ -1,9 +1,8 @@
 //! Building and decorating (ADR 0419): fences and openings.
 use super::*;
 
-/// A gate and a trapdoor go down turned (by the server's own facing, or as the client drew it), the place button swings
-/// each into its open twin of the same turn and back, a save keeps them as they stand, and dug open each gives its
-/// item once.
+/// A gate and a trapdoor go down turned (the server's facing, or as drawn); the place button swings each into its open
+/// twin of the same turn; a save keeps them; dug open, each gives its item once.
 #[test]
 fn a_gate_and_a_trapdoor_go_down_turned_swing_and_are_kept() {
     let (mut s, links) = server_with(1);
@@ -175,7 +174,7 @@ fn a_holder_takes_shows_and_gives_back() {
     s.tick();
     drain(l);
     let held = |s: &Server| s.clients[0].slots[hand].map_or(0, |x| x.n);
-    let told = |l: &Link<ToServer, ToClient>, b: Block| drain(l).into_iter().filter_map(|m| if let ToClient::Piles(v) = m { v.into_iter().find(|p| p.0 == b).map(|p| p.1) } else { None }).last();
+    let told = |l: &Link<ToServer, ToClient>, b: Block| drain(l).into_iter().filter_map(|m| if let ToClient::Piles(v) = m { v.into_iter().find(|p| p.0 == b).map(|p| p.1) } else { None }).next_back();
     let one = Some(Stack::new(stick, 1));
     // one at a time onto the shelf, each told to the client
     for n in 1..=3u16 {
@@ -243,7 +242,7 @@ fn a_sign_is_written_cleaned_told_and_kept() {
         s.world.set_block(b, id("wooden sign 1"));
     }
     drain(l);
-    let told = |l: &Link<ToServer, ToClient>, b: Block| drain(l).into_iter().filter_map(|m| if let ToClient::Piles(v) = m { v.into_iter().find(|p| p.0 == b).map(|p| p.1) } else { None }).last();
+    let told = |l: &Link<ToServer, ToClient>, b: Block| drain(l).into_iter().filter_map(|m| if let ToClient::Piles(v) = m { v.into_iter().find(|p| p.0 == b).map(|p| p.1) } else { None }).next_back();
     l.send(ToServer::Chat(format!("/sign Mine  shaft|keep{}out! {}|a line that is far too long|4|5", char::from(9u8), char::from_u32(0xe9).unwrap())));
     s.tick();
     let want = ["Mine  shaft".to_string(), "keepout!".into(), "a line that is f".into(), "4".into()];

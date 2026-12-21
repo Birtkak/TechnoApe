@@ -124,10 +124,9 @@ struct File {
     chem: BTreeMap<String, String>,
 }
 
-/// What a furnace works (ADR 0141): `in` of one item in an input slot becomes `out` once it has
-/// been at least `heat` (C) for `secs`. A melt `with` a second input needs both, one in each input slot, in
-/// either order; a work of one input runs only while the other input slot is empty, so what runs is never in
-/// doubt (ADR 0142). A cast needs its `mould` in the mould slot (kept): the mould is the shape (ADR 0323).
+/// What a furnace works (ADR 0141): `in` in an input slot becomes `out` once at `heat` (C) for `secs`. A melt `with` a
+/// second input needs both, either order; a one-input work runs only while the other slot is empty (ADR 0142). A cast
+/// needs its `mould` kept (ADR 0323).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Work {
     pub name: String,
@@ -228,9 +227,8 @@ pub struct Recipes {
     pub chem: std::collections::HashMap<u16, BTreeMap<String, f64>>,
 }
 
-/// The tanks a melt may hand back holding what it made, not their own empty one (Luna's water and air): the water
-/// split leaves its tank holding hydrogen, the reduction its hydrogen's tank holding water, the molten dust its
-/// empty tank holding oxygen. Input, then what it leaves.
+/// Tanks a melt may hand back holding what it made, not their empty one (Luna's water and air): water split leaves
+/// hydrogen, the reduction leaves water, molten dust leaves oxygen. Input, then what it leaves.
 pub const TANK_LEAVES: [(&str, &str); 3] = [("water tank", "hydrogen tank"), ("hydrogen tank", "water tank"), ("empty tank", "oxygen tank")];
 
 /// The elements of `formula`, kmol each: terms `N F` joined by ` + `, F a formula of element symbols each with an
@@ -303,11 +301,10 @@ pub fn density_of(id: u16) -> f64 {
     }
 }
 
-/// Every item's mass (lane C): a block's its cell's (unless a recipe makes it), an item's its row's; a grid recipe's or a cast's output weighs
-/// what it takes (a kept tool not), a full bucket its bucket (the fluid is in the water's ledger). So a grid or a
-/// cast keeps matter exactly; a melt and a worn tool may only lose it, never make it. A grid's output may name its
-/// own mass when grids make each other (an ingot from nine nuggets, nine nuggets from an ingot): the check below
-/// holds every grid recipe to what it takes.
+/// Every item's mass (lane C): a block's cell's (unless a recipe makes it), an item's row's; grid and cast outputs
+/// weigh what they take (a kept tool not), a full bucket its bucket. So grids and casts keep matter exactly; melts and
+/// worn tools may only lose it. A grid output may name its own mass when grids make each other; the check holds every
+/// grid recipe to what it takes.
 fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collections::HashMap<u16, f64>, String> {
     let mut m: std::collections::HashMap<u16, f64> = crate::blocks::BLOCKS.placeable().map(|d| (d.id, density(d))).collect();
     let cast = |w: &&Work| w.mould.is_some();
@@ -512,8 +509,7 @@ impl Recipes {
         self.works.iter().any(|w| w.machine == Some(block))
     }
 
-    /// The furnace that block `m` is, if it is one.
-    /// (a turned twin, the portable boiler's, is the block it drops)
+    /// The furnace block `m` is, if it is one. (A turned twin, the portable boiler's, is the block it drops.)
     pub fn furnace(&self, m: u16) -> Option<&FurnaceDef> {
         let base = crate::blocks::BLOCKS.get(m).map_or(m, |d| d.upright());
         self.furnaces.iter().find(|f| f.block == base)
@@ -539,11 +535,10 @@ impl Recipes {
     }
 }
 
-/// Reads and checks the furnaces' rows (ADR 0141), refused with the row's name: an unknown item or
-/// block, an amount of 0, a heat or seconds out of range, a melt with a mould or a cast without, a work that
-/// makes its own input or mould, a name any other recipe or work has, two melts of one input in one machine (or one pair of
-/// inputs, either order), a second input on a cast or the same as the first, two casts of one mould and
-/// input, a fuel twice, a furnace whose block opens no crucible's window.
+/// Checks the furnaces' rows (ADR 0141), refused by name: unknown item or block, amount 0, heat or seconds out of
+/// range, melt without or cast with a mould (wrong), a work making its own input or mould, a name used twice, two melts
+/// of one input in one machine, a cast's second input the same as its first, two casts of one mould and input, a fuel
+/// twice, a furnace whose block opens no crucible window.
 fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fuel>, Vec<FurnaceDef>), String> {
     let item = |who: &str, n: &str| items.named(n).ok_or(format!("'{who}': no item '{n}'"));
     let heat = |who: &str, h: f32| if h > 0.0 && h <= HEAT_MAX { Ok(h) } else { Err(format!("'{who}': a heat over 0 to {HEAT_MAX} C")) };
@@ -691,11 +686,10 @@ impl Recipes {
 /// place while a game runs (ADR 0134), so the ids it holds stay right.
 pub static RECIPES: std::sync::LazyLock<Recipes> = std::sync::LazyLock::new(|| Recipes::parse(include_str!("../../../data/recipes.toml"), &ITEMS).unwrap_or_else(|e| panic!("data/recipes.toml: {e}")));
 
-/// Makes `r` up to `n` times from the grid's cells in an ape's slots: each make takes one item from every full
-/// cell and puts the output into the usable slots (`items::give`). It stops when the cells no longer hold `r`
-/// or the output has no room (that make changes nothing). A kept cell's tool is worn a use instead (`keep`);
-/// one worn away counts as taken and what it leaves (a saw's stick) as given. Returns how many were made, every
-/// item taken and every item a worn tool left.
+/// Makes `r` up to `n` times from the grid's cells in an ape's slots: each make takes one item from each full cell and
+/// puts output in usable slots (`items::give`), stopping when cells no longer hold `r` or output has no room. A kept
+/// cell's tool wears a use (`keep`); one worn away counts as taken, its leftover (a saw's stick) as given. Returns the
+/// count made, items taken, and items a worn tool left.
 pub fn make(slots: &mut Vec<Slot>, r: &Recipe, n: u32) -> (u32, Vec<u16>, Vec<u16>) {
     let (mut used, mut left) = (Vec::new(), Vec::new());
     for made in 0..n {
@@ -1221,9 +1215,8 @@ seconds=8
         assert!(empty == id("empty tank") && (o2 - RECIPES.chem[&id("oxygen tank")]["O"] * atomic("O")).abs() < 0.01);
     }
 
-    /// The energies are real: water split takes at least its Gibbs energy (237.13 kJ/mol, NIST) and at most twice its
-    /// enthalpy (285.83); the reduction at least its reaction's 46.2 kJ/mol; and a kilogram of oxygen from molten
-    /// dust costs more than one from ice (melted, then split): the costly route.
+    /// Energies are real: water split takes at least its Gibbs energy (237.13 kJ/mol, NIST) and at most twice its
+    /// enthalpy (285.83); the reduction at least 46.2 kJ/mol; oxygen from molten dust costs more than from ice.
     #[test]
     fn the_works_take_their_real_energies() {
         let w = |n: &str| RECIPES.works.iter().find(|w| w.name == n).unwrap_or_else(|| panic!("no work {n}"));
@@ -1351,10 +1344,9 @@ seconds=8
             assert!(watts(n) > 0.0 && RECIPES.furnace(block(n)).is_some_and(|f| f.driven), "{n}");
         }
     }
-    /// [draft] Oil's products have their uses: the refinery column splits a crude bucket into naphtha, diesel and heavy residue (the
-    /// bucket back) and the residue into lubricant and bitumen, both while heated by wire; naphtha and diesel burn stronger than coal;
-    /// naphtha cracks into plastic; plastic insulates cable (as rubber does) and packages chips; lubricant turns more ball bearings than charcoal; bitumen
-    /// binds asphalt.
+    /// [draft] Oil's products: the refinery column splits crude into naphtha, diesel and residue (the bucket back), the
+    /// residue into lubricant and bitumen, both while heated by wire; naphtha and diesel burn stronger than coal;
+    /// naphtha cracks into plastic, which insulates cable and packages chips.
     #[test]
     fn oils_products_have_their_uses() {
         let block = |n: &str| crate::blocks::BLOCKS.id(n);
@@ -1386,10 +1378,8 @@ seconds=8
         assert!(takes("asphalt", "bitumen") && RECIPES.named("asphalt").unwrap().out.0 == id("asphalt"));
     }
 
-    /// [draft] Cryolite (the developer, 2026-12-18): the aluminium smelter takes a cryolite bath, and that is made of what the world's
-    /// minerals give. Every input down the chain to its aluminium is made by a work or a grid, or dug from an ore body
-    /// `data/minerals.toml` places (its yield, its rubble, or the block), or is water in a bucket; the bath goes at an eighth of the
-    /// alumina's rate.
+    /// [draft] Cryolite (developer, 2026-12-18): the aluminium smelter takes a cryolite bath made of what the world's
+    /// minerals give (`data/minerals.toml`), or water in a bucket; the bath goes at an eighth of the alumina's rate.
     #[test]
     fn the_smelters_cryolite_is_made_from_world_minerals() {
         use crate::blocks::BLOCKS;

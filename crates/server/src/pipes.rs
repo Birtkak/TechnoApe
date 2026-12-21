@@ -36,8 +36,7 @@ pub(super) struct Pipes {
     /// Each pipe's fill, percent, its pressure and its steam's, hundredths of a bar, its water's temperature, C (ADR 0445), what moved
     /// through it and its liquid ([draft]), as everyone was last told it (`ToClient::Pipes`).
     pub(super) told: BTreeMap<PileKey, (u8, u16, u16, i16, [i8; 3], u8)>,
-    /// The units of water the boilers have given the pipes as steam, ever (not kept in a save): what the tests weigh
-    /// against what came back.
+    /// Units of water boilers gave the pipes as steam, ever (not saved): what the tests weigh against what came back.
     pub(super) boiled: i64,
     /// Those over their pressure at the last second's look (ADR 0427): broken at the next tick's edits.
     pub(super) burst: Vec<Block>,
@@ -62,9 +61,8 @@ impl Server {
         }
     }
 
-    /// The pipe or tank at `b` over its pressure burst (ADR 0427): set to air as an edit of this tick, so `note_pipes` pours out
-    /// what it held where it stood; left lying, everyone near told, who stands by hurt. Nothing where it is no longer one,
-    /// or no longer over (one dug and laid again holds nothing).
+    /// Pipe or tank at `b` over its pressure bursts (ADR 0427): set to air as this tick's edit, so `note_pipes` pours
+    /// out what it held; left lying, those near are told and hurt. Nothing where it is no longer one or over.
     pub(super) fn pipe_burst(&mut self, b: Block, changed: &mut Vec<(Block, u16)>) {
         let m = self.world.block(b);
         if !pipes::is_cell(m) || self.pipes.net.over_at(b, pipes::burst(m)).is_none() {
@@ -176,17 +174,15 @@ impl Server {
         self.pipes.told.remove(&key(at));
     }
 
-    /// A pipe on a face of the pump at `b` whose head is under the pump's own height and `PUMP_HEAD`, and the units it takes
-    /// before it reaches that: where its water goes.
-    /// A pump lifts only water: a line holding another liquid takes none of it.
+    /// A pipe on a face of the pump at `b` whose head is under the pump's height and `PUMP_HEAD`, and the units it
+    /// takes before reaching it: where its water goes. A pump lifts only water.
     pub(super) fn pipe_to_fill(&self, b: Block) -> Option<(Block, i64)> {
         let top = (b.pos.z as i64 + PUMP_HEAD) * U;
         FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter(|n| self.pipes.net.takes(*n, engine::fluids::WATER)).find_map(|n| self.pipes.net.room(n, top).filter(|&r| r > 0).map(|r| (n, r)))
     }
 
-    /// Why liquid `kind` at `temp` C may not come into the line of the pipe or tank at `b` ([draft]): it holds another liquid
-    /// (never two in one: drain it first), or it is hotter than the line's coolest cell takes (`pipes::hot`: copper well under
-    /// lava). None: it may.
+    /// Why liquid `kind` at `temp` C may not enter the line of the pipe or tank at `b` ([draft]): it holds another
+    /// liquid (never two: drain first), or it is hotter than the coolest cell takes (`pipes::hot`). None: it may.
     pub(super) fn pipe_refuses(&self, b: Block, kind: u8, temp: f32) -> Option<String> {
         let fluids = engine::fluids::FLUIDS.now();
         if let Some(k) = self.pipes.net.kind(b).filter(|&k| k != kind) {
@@ -283,10 +279,9 @@ impl Server {
         Some(true)
     }
 
-    /// Once a second each machine (not a boiler: `thirsty` feeds those) with a bucket in an input slot, empty or part full of a
-    /// line's liquid, beside a pipe or tank of that line fills it there to a full bucket ([draft]), when a work it can run takes
-    /// that liquid's full bucket (`ITEMS::filled`: the water bucket; crude oil's) and the line holds that much: the bucket is the
-    /// vessel the machine's work empties, so a recipe's liquid input comes by pipe.
+    /// Once a second, each machine (not a boiler: `thirsty` feeds those) with an empty or part-full bucket in an input
+    /// slot, beside a pipe or tank of that liquid, fills it to full ([draft]) when a work takes that bucket
+    /// (`ITEMS::filled`) and the line holds enough; a recipe's liquid comes by pipe.
     pub(super) fn feed_machines(&mut self) {
         let cells: Vec<Block> = self.pipes.net.cells().filter(|c| c.1 > 0).map(|c| c.0).collect();
         for b in cells {
@@ -368,9 +363,8 @@ impl Server {
         self.pipes.net.cool(|b| world.block_temp(b, super::tick::felt_live(world, weather, world.block_centre(b))).round() as i64);
     }
 
-    /// Once a second, after the boilers' steam and before the look for bursts, each pipe or tank holding steam with a safety valve
-    /// face to face lets out what is over the valve's pressure (`pipes::VALVE_BAR`, ADR 0445) to the air's water, as a steel boiler's
-    /// unused steam goes. Returns the pressure each one let out at, hundredths of a bar.
+    /// Once a second, after boilers' steam, each pipe or tank holding steam with a safety valve face to face vents what
+    /// is over `pipes::VALVE_BAR` (ADR 0445) to the air's water; returns each vented pressure, hundredths of a bar.
     fn vent(&mut self) -> BTreeMap<PileKey, i64> {
         let valve = BLOCKS.id("safety valve");
         let cells: Vec<Block> = self.pipes.net.cells().map(|c| c.0).filter(|b| self.pipes.net.steam_bar(*b).is_some_and(|p| p > pipes::VALVE_BAR)).collect();
@@ -398,7 +392,7 @@ impl Server {
         for _ in 0..steps {
             self.pipes.net.step();
         }
-        if self.tick % TICK_HZ as u64 != 0 {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
         self.cool_pipes();
@@ -412,8 +406,7 @@ impl Server {
         self.tell_boilers();
         self.book_steam(left.values().sum());
         let vented = self.vent();
-        // (one a second, the furthest over: a line over together does not hurt one player many times at once; a tie the last in the cells' order)
-        // (of those `pipe_burst` takes, ADR 0430: an inlet over its pressure would hide a pipe that bursts)
+        // The furthest over, once a second (ties: last in cell order); of those `pipe_burst` takes (ADR 0430).
         let worst = self.pipes.net.cells().filter(|c| pipes::is_cell(self.world.block(c.0))).filter_map(|c| Some((c.0, self.pipes.net.over_at(c.0, pipes::burst(self.world.block(c.0)))?))).max_by_key(|c| c.1);
         self.pipes.burst.extend(worst.map(|c| c.0));
         // (a boiler drinks water only)

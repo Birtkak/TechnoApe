@@ -463,9 +463,8 @@ fn a_cables_heat_is_saved() {
     assert_eq!(back.world.block(cable), BLOCKS.id("copper cable"));
 }
 
-/// ADR 0440: a cable just over its limit (63 lamps, 1.05 times) smokes for most of a minute before it melts, and sets
-/// a log beside it alight; with granite beside it nothing burns. The catching is a roll by seed, tick and cell: the log's
-/// ten seconds hold at this seed, not at every one.
+/// ADR 0440: a cable at 1.05 times its limit (63 lamps) smokes most of a minute, then melts, lighting a log beside it;
+/// granite beside it burns nothing. The roll is by seed, tick and cell: ten seconds at this seed.
 #[test]
 fn a_smoking_cable_sets_a_log_beside_it_alight() {
     for (beside, burns) in [("log", true), ("granite", false)] {
@@ -500,8 +499,7 @@ fn a_smoking_cable_sets_a_log_beside_it_alight() {
     }
 }
 
-/// A charged flywheel (it gives at most its 10 kW) touching `n` lamps (60 W each) in rows of ten, and a vacuum pump at
-/// work over it and another beside that if `pumps` (100 W each), over land beside client `l`: the lamps and the pumps.
+/// Flywheel (10 kW) with `n` lamps (60 W, rows of ten) and `pumps` vacuum pumps (100 W), beside client `l`.
 fn wheel_lamps(s: &mut Server, l: &Link<ToServer, ToClient>, n: usize, pumps: bool) -> (Vec<Block>, Vec<Block>) {
     let mut put = vec![(0, 0, 0, "electric flywheel")];
     put.extend((0..n as i32).map(|k| (1 + k / 10, k % 10, 0, "electric lamp")));
@@ -518,9 +516,8 @@ fn wheel_lamps(s: &mut Server, l: &Link<ToServer, ToClient>, n: usize, pumps: bo
     (b[1..1 + n].to_vec(), pumps)
 }
 
-/// ADR 0442: a network short of power lights its lamps by its share: fed at 60 % of its want (278 lamps on a flywheel's
-/// 10 kW) every lamp is dim and the step books 0.6 of the want as used; in full (160 lamps) every lamp is lit; under 20 %
-/// (900 lamps) dark.
+/// ADR 0442: short of power, lamps light by the network's share: at 60 % of want (278 lamps on a flywheel's 10 kW) all
+/// dim, 0.6 of want booked used; full (160 lamps) all lit; under 20 % (900 lamps) dark.
 #[test]
 fn lamps_dim_on_short_supply() {
     for (n, block) in [(278, "electric lamp dim"), (160, "electric lamp lit"), (900, "electric lamp")] {
@@ -539,8 +536,7 @@ fn lamps_dim_on_short_supply() {
     }
 }
 
-/// ADR 0442, the review: lamps made dim (176 on a flywheel's 10 kW, 0.947) come back to full once the supply is 0.992
-/// (168 lamps), not only at exactly 1.
+/// ADR 0442 review: 176 lamps dim at 0.947 on a 10 kW flywheel come full at supply 0.992 (168 lamps), not only at 1.
 #[test]
 fn dim_lamps_light_again_short_of_a_full_share() {
     let (mut s, l) = server_with(1);
@@ -556,8 +552,7 @@ fn dim_lamps_light_again_short_of_a_full_share() {
     assert!(lamps[..168].iter().all(|b| s.world.block(*b) == BLOCKS.id("electric lamp lit")), "168 lamps at 0.992 are lit");
 }
 
-/// ADR 0442: a share that wobbles by about 0.01 round the border of full light (0.97: 171 lamps take 0.975 of their want,
-/// 173 0.963) changes no lamp, lit or dim; one past it by more than the hold (176 lamps, 0.947) dims them all.
+/// ADR 0442: a 0.01 wobble near 0.97 (171 lamps at 0.975, 173 at 0.963) changes no lamp; 0.947 (176 lamps) dims all.
 #[test]
 fn a_share_wobbling_round_a_border_changes_no_lamp() {
     let (mut s, l) = server_with(1);
@@ -596,9 +591,8 @@ fn a_share_wobbling_round_a_border_changes_no_lamp() {
     assert!(base.iter().all(|b| s.world.block(*b) == dim));
 }
 
-/// ADR 0442: short of power every machine slows alike: two vacuum pumps at work and 300 lamps on a flywheel's 10 kW
-/// (18.2 kW wanted) each get the network's one share, 0.55, and the lamps at it are dim.
-/// (the vacuum pump is the only machine with works that draws by wire today, so two of them)
+/// ADR 0442: short of power, every machine slows alike: two vacuum pumps and 300 lamps on a 10 kW flywheel (18.2 kW
+/// wanted) get one share, 0.55; the lamps dim (the only wired machine with works, so two).
 #[test]
 fn machines_short_of_power_slow_alike() {
     let (mut s, l) = server_with(1);
@@ -662,9 +656,8 @@ fn a_looked_at_cable_is_read_to_that_client() {
     assert_eq!(cables(l), vec![], "out of reach");
 }
 
-/// ADR 0443, the review: a look is kept from any distance and read only within `net::REACH` of the feet, checked at each
-/// send: set from 20 m it reads nothing, then within a second of the player being moved up to it (no new look); out of
-/// range again a changed reading is not sent. The same look ten times is read once.
+/// ADR 0443 review: a look reads only within `net::REACH` of the feet, checked each send: from 20 m nothing, within a
+/// second of moving up it does; out of range, changes are not sent. Ten same looks read once.
 #[test]
 fn a_look_is_read_only_within_the_aims_range() {
     let (mut s, l) = server_with(1);
@@ -745,8 +738,7 @@ fn a_half_hot_run_reads_its_heat() {
     assert!(got.first().is_some_and(|r| r.4 == (heat * 100.0).ceil() as u8 && r.4 >= 50), "{got:?}");
 }
 
-/// Electric heat ([draft]): an electric furnace touching a charged flywheel draws its power while it has work and smelts bog iron
-/// into iron on it, no fuel; one on no network stays at the air's heat with its bog iron in it.
+/// [draft] Electric furnace on a charged flywheel smelts bog iron, no fuel; off network, air heat.
 #[test]
 fn an_electric_furnace_on_a_network_melts_and_one_off_it_stays_cold() {
     use engine::furnace::{Furnace, AIR_C, IN, OUT};
@@ -766,12 +758,10 @@ fn an_electric_furnace_on_a_network_melts_and_one_off_it_stays_cold() {
     assert!(g.heat == AIR_C && g.slots[IN].is_some() && g.slots[OUT].is_none(), "off the network: {g:?}");
 }
 
-/// Electric motor (ADR 0484): a motor, either way round, touching a charged flywheel draws nothing while nothing on its line works; given a crusher's
-/// rubble it turns the shaft through it and the crusher crushes at full rate; the flywheel taken away, the line stands.
+/// Electric motor (ADR 0484) on a charged flywheel: idle, draws nothing; with rubble it crushes at full rate.
 #[test]
 fn an_electric_motor_turns_a_crusher_by_wire() {
-    // (along i, and turned along j: its turned twin, as the portable boiler's)
-    // (and stood up under a standing shaft, a gearbox on top beside the crusher: ADR 0488)
+    // (Along i; turned along j as the portable boiler's; stood up under a shaft, gearbox atop: ADR 0488)
     for way in 0..3 {
         motor_turns_a_crusher(way);
     }
@@ -807,8 +797,7 @@ fn motor_turns_a_crusher(way: u8) {
     assert_eq!(s.shaft_speed(b[1]), 0.0, "no power, the line stands");
 }
 
-/// The review of ADR 0484: a crusher turned at its full rate by a wheel's shaft draws nothing by the cable it also touches; its shaft
-/// gone, it runs by wire.
+/// ADR 0484 review: a crusher turning on a wheel's shaft draws no cable power; shaft gone, it runs by wire.
 #[test]
 fn a_shaft_machine_at_full_rate_draws_no_power_by_wire() {
     use engine::furnace::{Furnace, IN};
@@ -833,9 +822,8 @@ fn a_shaft_machine_at_full_rate_draws_no_power_by_wire() {
     assert!(s.power_ledger().used > used, "by wire once the wheel is gone");
 }
 
-/// Mining drill ([draft]): on a charged flywheel, a drill headed -i (turned a half: placed looking along -i) digs the three stones ahead of its head one by one into the chest behind it
-/// (their rubble, as a pick's dig gives) and stops at a chest built in its line, leaving the stone past it; one with no power digs nothing, and
-/// one before rock no tool of the Electric age takes (grade 4) leaves it.
+/// [draft] Mining drill on a charged flywheel, headed -i: digs the three stones ahead into the chest behind (as a
+/// pick's dig gives rubble), stopping at a chest in its line; unpowered, or before grade 4 rock, digs nothing.
 #[test]
 fn a_mining_drill_digs_the_stone_ahead_into_the_chest_behind() {
     let (stone, rubble) = (BLOCKS.id("stone"), BLOCKS.get(BLOCKS.id("stone")).unwrap().rubble.unwrap());
@@ -857,8 +845,7 @@ fn a_mining_drill_digs_the_stone_ahead_into_the_chest_behind() {
     assert_eq!(s.world.block(cell(-1, 2)), BLOCKS.id("bridgmanite"), "past its grade");
 }
 
-/// Mining drill, the review: seconds spent on one cell are not carried to another block put there, and a drill at a face's edge with its back
-/// to it puts what it digs in its own cell, not off the face.
+/// Drill review: seconds on one cell don't carry to another block; at a face's edge it digs into its own cell.
 #[test]
 fn a_mining_drill_starts_a_changed_cell_again_and_keeps_its_output_on_the_face() {
     let (mut s, l) = server_with(1);
@@ -900,8 +887,7 @@ fn a_mining_drill_with_its_chest_full_stops_and_draws_nothing() {
     assert_eq!(s.world.block(b[3]), AIR, "room again: dug");
 }
 
-/// [draft] The switch: closed it joins a flywheel to its lamps as a cable does; opened (used: its `switch off`, no machine) the
-/// lamps past it go dark; closed again they light.
+/// [draft] Switch: closed, a cable; opened (`switch off`), the lamps past it go dark.
 #[test]
 fn a_switch_parts_the_network_when_open() {
     let (mut s, l) = server_with(1);
@@ -926,14 +912,13 @@ fn a_switch_parts_the_network_when_open() {
     assert!(lit(&s), "closed again: lit");
 }
 
-/// [draft] The circuit breaker: three flywheels (30 kW) on 400 lamps (24 kW) through it trip it within a few seconds (its
-/// `circuit breaker tripped`, no machine, the lamps dark); 100 lamps (6 kW) do not. Reset, it closes again.
+/// [draft] Breaker: 30 kW through 400 lamps (24 kW) trips it (`circuit breaker tripped`); 100 lamps (6 kW) do not.
 #[test]
 fn a_breaker_trips_past_its_rating_and_parts_the_network() {
     for (n, trips) in [(400, true), (100, false)] {
         let (mut s, l) = server_with(1);
         let mut put = vec![(0, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel"), (0, 2, 0, "electric flywheel"), (1, 0, 0, "circuit breaker"), (2, 0, 0, "bus bar")];
-        put.extend((0..n as i32).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
+        put.extend((0..n).map(|k| (3 + k / 20, k % 20, 0, "electric lamp")));
         let b = machines_at(&mut s, &l[0], &put);
         let brk = b[3];
         wait(&mut s, 5.0);
@@ -961,8 +946,7 @@ fn a_turned_breaker_trips_and_resets_facing_its_wall() {
     let now = s.world.block(b[3]);
     assert_eq!(now, BLOCKS.id("circuit breaker tripped 2"), "tripped, still facing its wall: {}", BLOCKS.get(now).unwrap().name);
     assert_eq!(BLOCKS.get(now).unwrap().opens, Some(BLOCKS.id("circuit breaker 2")), "reset by a use, the same way");
-    // and the circuit is parted: the tripped twin conducts no more than the tripped row, also once its cell is noted
-    // again as a load notes it (the review: it was taken for the closed breaker, the lamps past it drew in it)
+    // Review: a tripped breaker conducts nothing, even when its cell is noted as a load again.
     s.note_power(&[(b[3], now)]);
     let drawn = s.power_ledger().drawn;
     wait(&mut s, 3.0);
@@ -983,8 +967,7 @@ fn a_turned_open_switch_parts_the_circuit() {
     }
 }
 
-/// [draft] The electric heater: on a charged flywheel it draws its 2 kW and warms the air beside it, and is told working
-/// (its light); with no power it warms nothing.
+/// [draft] Electric heater: on a flywheel draws 2 kW, warms the air beside, is told working; unpowered, nothing.
 #[test]
 fn an_electric_heater_warms_the_air_beside_it_on_a_network() {
     for powered in [true, false] {
@@ -1005,8 +988,7 @@ fn an_electric_heater_warms_the_air_beside_it_on_a_network() {
     }
 }
 
-/// [draft] The vent fan by wire: smoke let into the cell behind it is pushed out of its front while it has power; unpowered the
-/// smoke there lingers longer.
+/// [draft] Electric vent fan: pushes smoke out its front while powered; unpowered it lingers.
 #[test]
 fn a_vent_fan_by_wire_pushes_the_smoke_behind_it_out() {
     let mut left = Vec::new();
@@ -1027,15 +1009,14 @@ fn a_vent_fan_by_wire_pushes_the_smoke_behind_it_out() {
     assert!(left[0] < 0.5 * left[1], "powered {} against {}", left[0], left[1]);
 }
 
-/// [draft] A breaker at a junction measures what passes through it, the flow into it from all its runs: two feeds of some
-/// 12 kW each into two loads of 12 kW each are 24 kW through it, past its 20 kW, though no one run is (the review of the power round).
+/// [draft] A junction breaker counts all flow into it: two 12 kW feeds into two 12 kW loads are 24 kW, past its 20 kW.
 #[test]
 fn a_breaker_at_a_junction_trips_on_what_passes_through_it() {
     for (n, trips) in [(200, true), (130, false)] {
         let (mut s, l) = server_with(1);
         let mut put = vec![(5, 5, 0, "circuit breaker"), (4, 5, 0, "bus bar"), (3, 5, 0, "electric flywheel"), (2, 5, 0, "electric flywheel"), (5, 4, 0, "bus bar"), (5, 3, 0, "electric flywheel"), (5, 2, 0, "electric flywheel"), (6, 5, 0, "bus bar"), (5, 6, 0, "bus bar")];
-        put.extend((0..n as i32).map(|k| (7 + k / 20, 5 - k % 20, 0, "electric lamp")));
-        put.extend((0..n as i32).map(|k| (5 - k / 20, 7 + k % 20, 0, "electric lamp")));
+        put.extend((0..n).map(|k| (7 + k / 20, 5 - k % 20, 0, "electric lamp")));
+        put.extend((0..n).map(|k| (5 - k / 20, 7 + k % 20, 0, "electric lamp")));
         let b = machines_at(&mut s, &l[0], &put);
         wait(&mut s, 5.0);
         let want = if trips { "circuit breaker tripped" } else { "circuit breaker" };
@@ -1043,10 +1024,9 @@ fn a_breaker_at_a_junction_trips_on_what_passes_through_it() {
     }
 }
 
-/// [draft] The screen: on a tracker, a charged flywheel, a lamp, a Compute Box, the screen and an electric heater, its reading is
-/// what the network made (the tracker, its one source) and drew (heater 2 kW, lamp 60 W, screen 50 W, box 30 W, the biggest first),
-/// the flywheel's charge running down by the difference, and a sample of history every 5 s. Without the Compute Box beside it it
-/// says so; without power it is dark and says that.
+/// [draft] Screen on a tracker: reads what the network made (its one source) and drew (heater 2 kW, lamp 60 W, screen
+/// 50 W, box 30 W, biggest first), the flywheel's charge falling by the difference; history every 5 s. No Compute Box:
+/// says so; unpowered: dark.
 #[test]
 fn a_screen_on_a_compute_box_reads_its_network() {
     let (mut s, _l) = server_with(1);
@@ -1085,8 +1065,7 @@ fn a_screen_on_a_compute_box_reads_its_network() {
     assert!(s.screen_reading(screen).unwrap_err().contains("dark"), "{:?}", s.screen_reading(screen));
 }
 
-/// [draft] An electric heater far from every player (past the near gas's reach): it still draws its 2 kW and is told working (its
-/// light), but it makes no gas cells there, which the near gas would only give back to the air at rest within the second.
+/// [draft] A heater past the near gas's reach draws 2 kW and is told working; it makes no gas cells.
 #[test]
 fn a_far_heater_draws_and_works_but_makes_no_far_air() {
     let (mut s, l) = server_with(1);
@@ -1134,8 +1113,7 @@ fn a_turned_screen_keeps_its_turn_lit_and_reads_its_network() {
     assert_eq!(s.world.block(screen), BLOCKS.id("screen 2"), "dark, still turned");
 }
 
-/// [draft] The review: a Compute Box beside a lit screen that is not on the screen's network (here one the networks never took
-/// in) is no Compute Box for it: the screen says so rather than reading.
+/// [draft] Review: a Compute Box on a network the screen is not on is no box for it; the screen says so.
 #[test]
 fn a_screen_reads_only_with_a_compute_box_on_its_network() {
     let (mut s, _l) = server_with(1);
@@ -1184,8 +1162,7 @@ fn a_great_current_multiblock_works_by_its_walls_only_with_enough_power() {
     assert_eq!(si.slots[OUT], Some(Stack::new(ITEMS.named("silicon").unwrap(), 1)), "{si:?}");
 }
 
-/// ADR 0506, the review: the smelter formed from its placed pieces joins its walls to the wires and draws; one wall dug, it parts
-/// and draws nothing; the wall put back, it forms and draws again (`boilers` then `note_power`, as a tick runs them).
+/// ADR 0506 review: smelter draws when formed, parts when a wall is dug (`boilers`, `note_power`).
 #[test]
 fn forming_and_parting_a_smelter_rebuilds_its_power() {
     use engine::furnace::{Furnace, IN, IN2, IN3};
@@ -1240,8 +1217,7 @@ fn a_lone_formed_heart_is_its_interface() {
     assert_eq!(s.world.block(b[0]), BLOCKS.id("arc furnace interface"));
 }
 
-/// A trough of water one cell under the cells `cs` (a row along x; machines stand in the air), walled in stone: the water
-/// touches each one's bottom face.
+/// Water trough one cell under the cells `cs` (a row along x), walled in stone: touches each one's bottom face.
 fn water_under(s: &mut Server, cs: &[Block]) {
     let pools: Vec<Block> = cs.iter().map(|c| Block { pos: c.pos - glam::IVec3::Z, ..*c }).collect();
     for p in &pools {
@@ -1304,8 +1280,7 @@ fn bare_wire_lying_in_water_overloads_and_heats() {
     assert!(s.elec.heat.values().any(|h| *h > 0.0), "it heats");
 }
 
-/// Electric step 2 ([draft]): in rain a bare wire open to the sky leaks about 58 W a metre; one under a roof and a coated cable
-/// beside it do not.
+/// Step 2 [draft]: in rain, bare wire open to sky leaks about 58 W a metre; under a roof, or coated, none.
 #[test]
 fn a_bare_wire_leaks_in_rain_open_to_the_sky_and_not_under_a_roof() {
     let (mut s, l) = server_with(1);
@@ -1349,9 +1324,8 @@ fn a_looked_at_machine_reads_its_watts_and_a_wet_cell_its_leak() {
     assert_eq!(leak, Some(engine::power::SHORT_W as f32));
 }
 
-/// [draft] (the review): a bare cell that turns wet in a run is drawn from at the step that finds it, its network's graph made
-/// again once; rain that comes and goes after does not build any graph again (the cell stays a node `DRY_S`), and the leak
-/// flows only while it rains.
+/// [draft] Review: a bare cell turning wet is drawn from at the step that finds it, its graph made again once; later
+/// rain builds no graph (the cell stays node `DRY_S`); leak flows only while raining.
 #[test]
 fn wetness_coming_and_going_builds_the_graph_once() {
     let (mut s, l) = server_with(1);
@@ -1374,8 +1348,7 @@ fn wetness_coming_and_going_builds_the_graph_once() {
     assert_eq!(s.elec.builds, built + 1, "no graph built again while the rain comes and goes");
 }
 
-/// The cost of 1,000 m of bare wire in rain (docs/perf-debt.md, [draft]): a flywheel, a lamp and ten 100 m lines of bare wire
-/// side by side, every cell wet; each step's wall time, printed. A network every cell of which is a node.
+/// Cost of 1,000 m bare wire in rain (docs/perf-debt.md, [draft]): ten 100 m lines, each step's wall time.
 #[test]
 fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     let (mut s, l) = server_with(1);
@@ -1401,8 +1374,7 @@ fn a_long_bare_run_in_rain_costs_what_perf_debt_says() {
     assert!(wet > 900, "{wet}");
 }
 
-/// [draft] The charging bench: a battery pack in its slots fills at its 1 kW while it has power, and is told working; unpowered the
-/// pack keeps what it had; a full pack draws nothing.
+/// [draft] Charging bench: a pack fills at 1 kW while powered; unpowered or full, it draws nothing.
 #[test]
 fn a_charging_bench_fills_a_pack_only_while_powered() {
     let pack = ITEMS.named("battery pack").unwrap();
@@ -1461,10 +1433,8 @@ fn a_weak_bench_fills_by_what_it_is_given_and_its_window_by_the_kilojoule() {
     assert_eq!(sent(&l[0]), 1, "a kilojoule");
 }
 
-/// [draft] The transformer and the power poles: a charged flywheel through a transformer onto a wooden pole, `gap` m to another pole and
-/// a transformer down to a lamp (`low` the first's place: the transformer, or a cable that cannot join a pole); the lines strung by
-/// client 0 from the first pole to the second when `strung`. The server, the cells (flywheel, low, pole, pole, transformer, lamp) and
-/// what stringing said.
+/// [draft] Transformer and poles: flywheel through a transformer onto a wooden pole, `gap` m to a second pole,
+/// transformer down to a lamp (`low`); client 0 strings it when `strung`.
 fn pole_line(gap: i32, low: &'static str, strung: bool) -> (Server, Vec<Link<ToServer, ToClient>>, Vec<Block>, String) {
     let (mut s, l) = server_with(1);
     let put = [(0, 0, 0, "electric flywheel"), (1, 0, 0, low), (2, 0, 0, "wooden power pole"), (2 + gap, 0, 0, "wooden power pole"), (3 + gap, 0, 0, "transformer"), (4 + gap, 0, 0, "electric lamp")];
@@ -1487,9 +1457,8 @@ fn coils_lying(s: &Server) -> u16 {
     s.world.rigid.loose().iter().filter(|l| l.1.stack.item == coil).map(|l| l.1.stack.n).sum()
 }
 
-/// [draft] A pole line carries power only where it is strung by hand (the developer, 2026-12-18): unstrung poles 20 m apart carry
-/// nothing; strung, the lamp lights and the multimeter on a pole reads its 60 W and next to no loss. 25 m (past a wooden pole's 24 m)
-/// is refused, and a pole touching the cable with no transformer carries nothing though strung.
+/// [draft] A pole line carries power only when strung by hand (developer, 2026-12-18): unstrung poles 20 m apart carry
+/// nothing; strung, the lamp lights, the multimeter reads 60 W. 25 m (past a wooden pole's 24 m) is refused.
 #[test]
 fn a_pole_line_carries_power_where_strung() {
     let lit = |s: &Server, b: &[Block]| s.world.block(b[5]) == BLOCKS.id("electric lamp lit");
@@ -1536,8 +1505,7 @@ fn digging_a_pole_drops_its_lines_coils() {
     assert_ne!(s.world.block(b[5]), BLOCKS.id("electric lamp lit"));
 }
 
-/// [draft] A line strung in creative costs its coil as anywhere (the review, 2026-12-18: free there, a survival player took a coil out
-/// of nothing when they took it down).
+/// [draft] A creative-strung line costs its coil too (review, 2026-12-18).
 #[test]
 fn a_creative_player_pays_a_coil_for_a_line() {
     let (s, _l, _b, said) = pole_line(20, "transformer", true);
@@ -1546,8 +1514,7 @@ fn a_creative_player_pays_a_coil_for_a_line() {
     assert_eq!(s.clients[0].slots[h].map(|st| st.n), Some(4), "one of the five coils went into the line");
 }
 
-/// [draft] A save's line on a body not loaded yet (Luna after a restart reads as air) is kept, not dropped with its coil (the review,
-/// 2026-12-18).
+/// [draft] A save's line on an unloaded body (Luna, after restart) is kept (review, 2026-12-18).
 #[test]
 fn a_line_on_an_unloaded_body_is_kept_by_a_load() {
     let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, channel().1);
@@ -1579,8 +1546,7 @@ fn a_line_leaves_with_its_pole_or_its_reach() {
     assert!(s.span_list().is_empty() && coils_lying(&s) == 1, "40 m is past a wooden pole's 24 m");
 }
 
-/// [draft] A span whose line would pass through something solid is refused, saying why (the developer, 2026-12-18): a wall of
-/// stone between the poles under the line's height.
+/// [draft] A span whose line would pass through solid ground or wall is refused, saying why (developer, 2026-12-18).
 #[test]
 fn a_span_through_a_hill_is_refused() {
     let (mut s, l) = server_with(1);
@@ -1641,8 +1607,7 @@ fn a_pick_on_a_line_takes_that_span_down() {
     assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1)), "the clients told");
 }
 
-/// [draft] A pole is not placed where its post would stand through a player, nor a line strung through one (the review of
-/// 2026-12-18: they were held in it for good).
+/// [draft] A pole or line is not placed through a player (review, 2026-12-18: held in it for good).
 #[test]
 fn a_pole_or_a_line_is_refused_through_a_player() {
     let (mut s, l) = server_with(1);

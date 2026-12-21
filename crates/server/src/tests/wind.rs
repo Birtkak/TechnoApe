@@ -60,8 +60,7 @@ fn blow(s: &mut Server, wind: f32) {
     s.force = Some(engine::weather::Force { wind, ..engine::weather::Force::named("clear").unwrap().unwrap() });
 }
 
-/// Used, the bearing's blades become one body that turns its shaft line in an 8 m/s wind along its axle; a 30 m/s storm furls it; used
-/// again it stops and its blocks stand on the grid again, every one.
+/// Used, the blades turn the shaft in an 8 m/s wind; 30 m/s furls them; used again, they stop and rejoin the grid.
 #[test]
 fn a_windmill_turns_its_shaft_in_the_wind_and_settles_back_when_stopped() {
     let (mut s, l) = server_with(1);
@@ -164,8 +163,7 @@ fn the_sample_windmill_is_built_ahead_and_turns() {
     assert!(said.starts_with("a wind turbine 14 m ahead: 18 blades sweep 19.0 m across") && s.mills.len() == 1, "{said}");
 }
 
-/// Only what is in front of the bearing, at most 3 deep, and joined to its blades turns: the log tower it stands on and a plank wall the
-/// blades lean on stay where they are (the review: the gather took towers, houses and trees).
+/// Only blades and what joins them, up to 3 deep in front of the bearing, turn; towers and walls stay (review).
 #[test]
 fn a_windmill_takes_neither_its_tower_nor_a_wall_behind_its_blades() {
     let (mut s, _l) = server_with(1);

@@ -76,8 +76,7 @@ pub struct WaterMesh {
     pub cut_told: bool,
     /// The spray's numbers (ADR 0020, its droplets ADR 0031).
     rng: u32,
-    /// The tiles of the volcanoes' lava lakes (`Body::lava_tiles`), meshed as stored ones are; None until the
-    /// home's ground is in.
+    /// Volcano lava-lake tiles (`Body::lava_tiles`), meshed as stored ones are; None until the home's ground is in.
     lava: Option<Vec<Col>>,
     /// A melted sea's lava tiles near the eye (ADR 0437, `load_melt_sea`), sorted, and what they were found for: the
     /// eye's tile and the melts' reach and stage.
@@ -453,10 +452,8 @@ impl<'a> Near<'a> {
             _ => Beside::Shut,
         }
     }
-    /// The surface at point (a, b) of column (x, y), in half columns from its low corner, as the water of column `of`
-    /// there has it, and the columns it is the surface of: all the water round the point that meets (`Beside::Same`),
-    /// so each of them draws the same point and no seam opens. Their mean; lower where it ends on the ground (`EDGE`) or
-    /// goes over a fall (`LIP`).
+    /// Surface at (a, b) of column (x, y), in half columns from its low corner, as column `of`'s water has it: the mean
+    /// of water round it (`Beside::Same`), so no seam opens; lower at ground (`EDGE`) or a fall (`LIP`).
     fn point(&self, x: i32, y: i32, (a, b): (i32, i32), of: (i32, i32), s: usize) -> (f32, [Option<(i32, i32)>; 4]) {
         let mut on = [None; 4];
         let Some((h, fl, _)) = self.wet(of.0, of.1, s) else {
@@ -511,9 +508,8 @@ impl<'a> Near<'a> {
         };
         (h.min(mean), on)
     }
-    /// Wet column (x, y)'s slope as drawn (layers a column along i and j) and its flow (m/s): downhill by its own level
-    /// and its neighbours', as fast as a river of that fall is drawn (`vs_sea`); a shore's edge makes none, so a still
-    /// puddle is still.
+    /// Wet column (x, y)'s drawn slope (layers along i and j) and flow (m/s): downhill by level and neighbours', as
+    /// fast as a river of that fall (`vs_sea`); a shore edge makes none, so a puddle stays still.
     fn lean(&self, x: i32, y: i32) -> ([f32; 2], [f32; 2]) {
         let e = |p| self.point(x, y, p, (x, y), 1).0;
         let slope = [e((2, 1)) - e((0, 1)), e((1, 2)) - e((1, 0))];
@@ -531,11 +527,9 @@ impl<'a> Near<'a> {
     }
 }
 
-/// The wind seas as the server last told them, a body's in its own six layers (ADR 0255, `ToClient::Waves`): a texel a cell, a face a layer, for the
-/// GPU's `waves_tex` (`gpu::WAVES_TEX` a side): Hs in 4 cm and the peak period in 0.1 s as sent, and the direction's
-/// cosine and sine along the face's +i and +j as 0.5 + 0.5 x, so the sampler's blend between cells turns it smoothly.
-/// Every body's sea is kept; the nearest hold a block of six layers on the GPU (`place`, ADR 0359: block x 6 + face).
-/// Indexed by body; a body never sent any has m 0.
+/// Wind seas from the server (ADR 0255, `ToClient::Waves`), per body in six layers for `waves_tex` (`gpu::WAVES_TEX` a
+/// side): Hs in 4 cm, peak period in 0.1 s, direction's cosine and sine along +i and +j as 0.5 + 0.5 x. Nearest bodies
+/// get a GPU block (`place`, ADR 0359: block x 6 + face); unsent bodies m 0.
 #[derive(Default)]
 pub struct Sea {
     pub bodies: Vec<SeaBody>,
@@ -757,10 +751,9 @@ fn floor(world: &World, c: Col, level: f32) -> Option<f32> {
 mod tests {
     use super::*;
 
-    /// Water poured on the planet's land: the tile is meshed with a top per wet column and sides at its edge,
-    /// and the move starts from what was shown.
-    /// On a body with a mantle (ADR 0152) the GPU counts layers from the old floor (`frame::gpu_r0`): a wet column's
-    /// top goes out in those layers, or it is drawn `mantle` layers up, out of sight (stored water and lava unseen).
+    /// Water poured on land: the tile is meshed with a top per wet column and sides at its edge, and the move starts
+    /// from what was shown. On a body with a mantle (ADR 0152) the GPU counts layers from the old floor
+    /// (`frame::gpu_r0`), else a wet top is drawn `mantle` layers up, unseen.
     #[test]
     fn a_wet_tile_on_a_deep_body_is_meshed_in_the_gpus_layers() {
         use engine::liquid::Ground;
@@ -780,9 +773,8 @@ mod tests {
         assert_eq!(m.all[0].cur, [(floor - 1280) as f32 + 0.5; 4]);
     }
 
-    /// A far tile's coarse copy (ADR 0250) replaces the whole tile the client held: the tile is dropped and each cell
-    /// is one flat top FAR_CELL columns a side at its corner, in the GPU's layers and its fluid's look; an empty copy
-    /// clears it.
+    /// A far tile's coarse copy (ADR 0250) replaces the whole tile held: dropped, each cell one flat top FAR_CELL
+    /// columns a side at its corner, in the GPU's layers and fluid look; an empty copy clears it.
     #[test]
     fn a_far_copy_replaces_the_whole_tile_with_a_top_a_cell() {
         use engine::liquid::Ground;
@@ -899,9 +891,8 @@ mod tests {
         assert_eq!(m.all[0].info >> 10, 0, "water alone: no look bits");
     }
 
-    /// Water in a tunnel under the ground (a closed gap, the open one dry over it) is drawn at its own surface: the
-    /// mesh drew only open gaps, so a block placed in a dug tunnel's ground water stored it and it vanished from
-    /// sight (F9 2026-11-26_14-48-38).
+    /// Water in a tunnel under ground (closed gap, dry open one over it) is drawn at its own surface; the mesh drew
+    /// only open gaps, so water placed in a dug tunnel vanished (F9 2026-11-26_14-48-38).
     #[test]
     fn water_in_a_closed_gap_under_the_ground_is_meshed() {
         use engine::liquid::Ground;
@@ -1039,10 +1030,9 @@ mod tests {
         assert!((edge - THICK).abs() < 1e-3, "the two meet on their edge, at {edge}");
     }
 
-    /// Settling water is one surface (the developer, 2026-12-07: "like its actually connected and flowing not like now
-    /// it looks like its stuck layer to block faces"): over any ground and any water, two columns whose water meets
-    /// draw the same height at every point they share, and where one falls past the other the sheet between them
-    /// starts at the one's edge and ends at the other's, so no slit opens. And a level step of it flows downhill.
+    /// Settling water is one surface (2026-12-07): where two columns' water meets they draw the same height at every
+    /// shared point; where one falls past the other, the sheet between starts at its edge and ends at the other's, so
+    /// no slit opens. A level step flows downhill.
     #[test]
     fn settling_water_is_one_surface_without_slits() {
         use engine::liquid::Ground;
@@ -1113,9 +1103,8 @@ mod tests {
         }
     }
 
-    /// Where two tiles meet, the water is one surface whichever tile changed: after any change sent for one tile alone,
-    /// every quad of both draws what both meshed again draw (its heights, slope and flow), so no seam opens
-    /// at the tile's border and the ripples run on across it.
+    /// Where two tiles meet, water is one surface whichever changed: after a change sent for one tile, every quad of
+    /// both draws what both draw when meshed again (heights, slope, flow), so no seam opens and ripples run across.
     #[test]
     fn a_change_in_one_tile_leaves_no_seam_with_its_neighbour() {
         use engine::liquid::Ground;
@@ -1281,9 +1270,8 @@ mod tests {
         assert_eq!(m.all.len(), 2);
     }
 
-    /// A tile whose border columns did not change is meshed alone: its neighbours read only those (a flowing scar
-    /// pool's 3 tiles a tick meshed 27, 67 ms a frame; docs/perf-debt.md). The quads stay those of a mesh made
-    /// afresh of every tile (the reference).
+    /// A tile whose border columns did not change is meshed alone, its neighbours reading only those (a flowing scar
+    /// pool's 3 tiles a tick meshed 27, 67 ms a frame; docs/perf-debt.md); quads equal a fresh mesh of every tile.
     #[test]
     fn a_tile_changed_inside_is_meshed_alone() {
         use engine::liquid::Ground;

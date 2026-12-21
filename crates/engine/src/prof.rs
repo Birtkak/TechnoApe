@@ -35,10 +35,9 @@ pub fn name_thread(_name: &str) {
     }
 }
 
-// Laps: back-to-back zones named as each ends, for the timings that name a stretch after it ran (the frame's
-// `lap!`, the tick's `Lap::mark`, the bake's `lap`). `laps()` opens a stretch, `lap(name)` ends the one under way
-// as `name` and opens the next, the guard's drop ends the last unnamed. They nest (a bake inside a frame), a stack a
-// thread; a zone opened inside a stretch must end before its `lap`. `lap` with none open does nothing.
+// Laps: back-to-back zones, each named as it ends (`lap!`, `Lap::mark`, the bake's `lap`). `laps()` opens a stretch;
+// `lap(name)` ends it as `name` and opens the next; the guard's drop ends the last. Nested per thread; `lap` with none
+// open does nothing.
 
 /// The guard of `laps()`: its drop ends the last stretch.
 #[must_use]

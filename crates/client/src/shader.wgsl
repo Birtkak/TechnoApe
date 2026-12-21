@@ -325,7 +325,7 @@ fn texel(mat: u32, dir: u32, cell: vec3i, t: vec2f, hgt: f32, sn: vec3f) -> vec3
     return texel_a(mat, dir, cell, t, hgt, sn).rgb;
 }
 
-// a joining block's painted frame, texels wide (`lamp` in tools/paint_textures.py)
+// a joining block's painted frame, texels wide
 const JOIN_FRAME: i32 = 2;
 const LEAVES: u32 = 11u;
 // (m a block id: a quad's is `quad_id`)
