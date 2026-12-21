@@ -19,6 +19,8 @@ pub const RAYS: usize = 384;
 /// before rays read 17 C at 60 m from a lake's edge in air at 15 C); a longer reach or a coarser far march when a
 /// glowing sight farther off matters.
 pub const RAY_REACH: f64 = 48.0;
+/// The stretch of a ray taken as straight in the grid, m (`World::ray`).
+const LEG: f64 = 4.0;
 /// The emissivity a burning open fire's cell is seen with (ADR 0251): a wood fire's flame and embers fill little of
 /// its cell and its flame is thin, so a cell of it radiates about a third of a black body at the fire's heat.
 pub const FLAME_EPS: f64 = 0.3;
@@ -230,15 +232,30 @@ impl World {
     /// In body `bi`'s grid, the one nearest its start (None asks `nearest` at each step: the reference).
     #[allow(clippy::too_many_arguments)]
     fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>, bi: Option<usize>) -> Option<(f64, f64)> {
-        let grid_at = |q: DVec3| self.grid_in(bi.unwrap_or_else(|| self.nearest(q)), q);
-        // where the ray is now, in the grid: placed once a step (placing a point is the dear part)
-        let mut here = grid_at(p);
+        let place = |t: f64| self.grid_in(bi.unwrap_or_else(|| self.nearest(p + dir * t)), p + dir * t);
+        // placing a point is the dear part, and over a leg the grid is straight to LEG^2 / 8r, 0.5 mm on the ground: only the
+        // legs' ends are placed, but over a face's edge and within 100 m of a body's middle (the reference places all)
+        let all = bi.is_none_or(|b| (p - self.bodies[b].centre).length() < RAY_REACH + 100.0);
+        let mut leg = (0, place(0.0), place(LEG));
+        let mut grid_at = |t: f64| {
+            if all {
+                return place(t);
+            }
+            let k = (t / LEG) as u32;
+            if k != leg.0 {
+                let from = if k == leg.0 + 1 { leg.2 } else { place(k as f64 * LEG) };
+                leg = (k, from, place((k + 1) as f64 * LEG));
+            }
+            let (_, (b, f, from), (_, to_f, to)) = leg;
+            if f == to_f { (b, f, from.lerp(to, t / LEG - k as f64)) } else { place(t) }
+        };
+        let mut here = grid_at(0.0);
         let mut cell = self.block_of(here);
         let (mut t, mut looked, mut steps) = (0.0, 0, 0);
         while t < RAY_REACH && looked < RAY_CELLS && steps < 4 * RAY_CELLS {
             steps += 1;
             let (_, f0, g0) = here;
-            let (_, f1, g1) = grid_at(p + dir * (t + 0.01));
+            let (_, f1, g1) = grid_at(t + 0.01);
             let wall = if f0 == f1 {
                 let d = (g1 - g0) / 0.01;
                 let exit = |g: f64, d: f64| if d > 1e-9 { (g.floor() + 1.0 - g) / d } else if d < -1e-9 { (g - g.floor()) / -d } else { f64::INFINITY };
@@ -247,7 +264,7 @@ impl World {
                 0.0
             };
             t += wall + 1e-3;
-            here = grid_at(p + dir * t);
+            here = grid_at(t);
             let next = self.block_of(here);
             if next == cell {
                 continue;
@@ -607,7 +624,7 @@ mod tests {
     }
 
 
-    /// The cells a march keeps for its rays give the reference's sets to the bit: on a live crater's lava shore (rays
+    /// The cells a march keeps for its rays give the reference's sets: on a live crater's lava shore (rays
     /// that meet lava) and on open ground, whole and a frame's budget at a time.
     #[test]
     fn the_kept_cells_give_the_reference_rays() {
@@ -621,12 +638,7 @@ mod tests {
         let open = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
         for p in [shore, open] {
             for budget in [u64::MAX, FRAME_PROBES] {
-                let (mut kept, mut reference) = (Rays::default(), Rays::default());
-                while kept.done < RAYS {
-                    w.march(p, &mut kept, budget);
-                    w.march_ref(p, &mut reference, budget);
-                    assert_eq!(kept, reference);
-                }
+                same_rays(&w, p, budget);
             }
             let mut r = Rays::default();
             w.march(p, &mut r, u64::MAX);
@@ -635,18 +647,27 @@ mod tests {
     }
 
     /// A march's rays read their start's body's grid and give the reference's
-    /// sets (`nearest` asked at every step) to the bit.
+    /// sets (`nearest` asked at every step).
     #[test]
     fn rays_in_one_bodys_grid_give_the_reference_rays() {
         let w = volcano_world();
         let b = &w.bodies[0];
         let p = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
+        same_rays(&w, p, FRAME_PROBES);
+    }
+
+    /// A set from p, `budget` cells a call, is the reference's: every ray meets the same but one or two that only graze a
+    /// cell, for a ray's legs are straight in the grid (`LEG`) where the reference places each step.
+    fn same_rays(w: &World, p: DVec3, budget: u64) {
         let (mut kept, mut reference) = (Rays::default(), Rays::default());
         while kept.done < RAYS {
-            w.march(p, &mut kept, FRAME_PROBES);
-            w.march_ref(p, &mut reference, FRAME_PROBES);
-            assert_eq!(kept, reference);
+            w.march(p, &mut kept, budget);
         }
+        while reference.done < RAYS {
+            w.march_ref(p, &mut reference, budget);
+        }
+        eprintln!("legs {kept:?}, reference {reference:?}");
+        assert!((kept.eps - reference.eps).abs() < 2.5 && kept.probes.abs_diff(reference.probes) * 100 <= reference.probes, "{kept:?} {reference:?}");
     }
 
     fn near(a: f64, b: f64, tol: f64) -> bool {
