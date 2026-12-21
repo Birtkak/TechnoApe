@@ -17,7 +17,7 @@ Counted on 2026-12-21 at 6674b096. "~" marks an estimate; the other counts come 
 
 Not in that total: `data/*.toml` 79,191 lines (models 48,518, `palette.toml` 8,994, `blocks.toml` 6,817).
 
-Longest functions: `frame.rs` `frame` 2,841 lines, `tick.rs` `tick` 1,390, `commands.rs` `order` 702,
+Longest functions: `tick.rs` `tick` 1,390 lines, `frame.rs` `frame` 785 (its parts in `frame/`), `commands.rs` `order` 702,
 `models.rs` `frame` 701, `play.rs` `build` 624, `play.rs` `act` 577, `gi.rs` `new` 519, `save.rs` `parse` 437.
 
 **There is little copy-paste.** Runs of 7 or more identical lines add up to about 1,000 in all of `crates/`, half of them
@@ -54,7 +54,7 @@ Measured ones are from `docs/perf-debt.md`; nothing was measured again for this 
 - **GPU, low over a forest:** 10.1 ms p50, over the 8.3 ms budget alone. The shadow rays through leaves are 2.6 ms of it;
   two redesigns were tried and dropped (0531, 0532).
 - **Item look-ups by name, not measured:** `ITEMS.named` makes a string and compares it with up to some 630 names.
-  `play.rs` `sense` (the multimeter, with something in hand) and `frame.rs` `frame` (the flint hint, with hints on) call it
+  `play.rs` `sense` (the multimeter, with something in hand) and `frame/hear.rs` `hint` (the flint hint, with hints on) call it
   while playing. Look each id up once.
 - **Model look-ups by name, not measured:** `models.rs` `frame` scans the list of some 480 models for every animal, player
   and cart it draws. A name-to-index map, made when the models load, replaces the scan.

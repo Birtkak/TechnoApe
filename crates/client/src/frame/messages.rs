@@ -1,0 +1,623 @@
+//! The server's messages, taken each frame.
+use super::*;
+
+impl App {
+    /// Everything the server sent since the last frame, and this client's own move sent back; false when the game ended or
+    /// started again with it.
+    pub(super) fn take_messages(&mut self, tick: Tick, p: &Pose) -> bool {
+        let Tick { now, t, measuring, .. } = tick;
+        // Server deltas: edits land in the world and remesh here. Its word on this player: answers in a row replay
+        // once, from the last; other messages first take the waiting one, keeping order against seats and edits.
+        let mut you: Option<(u32, phys::Player, f64)> = None;
+        // the liquids' tiles the messages changed, meshed once after them (`water.update`): meshed a message at a
+        // time, a flowing lava pool's 20 a second outran the frame and held it in this loop for minutes (ADR 0351)
+        let mut wet_tiles: Vec<engine::liquid::Col> = Vec::new();
+        loop {
+            let got = self.link.try_recv();
+            // a cell or block id the world lacks would index past its tables and abort the game
+            if let Recv::Msg(m) = &got {
+                if !engine::net::fits(&self.world, m) {
+                    eprintln!("[technoape] dropped a server message naming a cell or block this world lacks");
+                    continue;
+                }
+            }
+            if !matches!(got, Recv::Msg(ToClient::You { .. })) {
+                if let Some((step, me, hunger)) = you.take() {
+                    self.reconcile(step, me, hunger, t);
+                }
+            }
+            match got {
+                Recv::Msg(ToClient::Edits(v)) => {
+                    // Cell deltas per the tick's events (ADR 0149, `fx::server_edits`): a dig or place plays its effect
+                    // and up to three sounds a message; a loose block's move (ADR 0079) breaks nothing, its block
+                    // glides in (ADR 0101; ADR 0106), one hiss per slump.
+                    let a = fx::server_edits(&mut self.fx, &mut self.pred, &mut self.world, &mut self.pending, &v, self.loaded_at.is_some());
+                    if self.fx.on && engine::fall::SLOPES_AND_SLIDES {
+                        for &(from, to, m) in &a.glides {
+                            self.glide(from, to, m);
+                        }
+                    }
+                    // (after the glides: a gliding cell is meshed as air meanwhile)
+                    for &b in &a.shown {
+                        self.streamer.touch_block(&self.world, b);
+                    }
+                    // the map works out every edited column again, wherever it is (the server sends every edit)
+                    for &(b, _) in &v {
+                        self.globe.touch(b);
+                    }
+                    for &(b, was, m) in &a.heard {
+                        self.heard(b, was, m, false);
+                    }
+                    self.edits_applied += v.len() as u64;
+                    if measuring {
+                        self.samples.edits += v.len() as u64;
+                    }
+                    // a slump is one rolling hiss: a take at most every SLUMP_S while blocks keep moving, louder
+                    // the more move at once, never one a block
+                    let now = self.start.elapsed().as_secs_f64();
+                    if let Some(b) = a.slid_at.filter(|_| now >= self.slump_quiet && self.loaded_at.is_some()) {
+                        self.audio.play("slump", Some(self.world.block_centre(b)), (0.4 + 0.1 * a.slid as f32).min(1.0), 1.0, false);
+                        self.slump_quiet = now + crate::app::SLUMP_S;
+                    }
+                }
+                Recv::Msg(ToClient::Done { seq, ok }) => {
+                    self.items_pending.retain(|s| *s != seq);
+                    // a take refused may be tried again (ADR 0144); one taken lies there no more
+                    if !ok && self.taking.is_some_and(|k| k.1 == seq) {
+                        self.taking = None;
+                    }
+                    for b in self.pred.done(&mut self.world, seq) {
+                        self.streamer.touch_block(&self.world, b);
+                        self.globe.touch(b);
+                    }
+                }
+                Recv::Msg(ToClient::Players(ps)) => {
+                    // each one's figure sets off from where it is to where this roster puts it (ADR 0209)
+                    let now = Instant::now();
+                    self.seen = ps.iter().map(|p| (p.id, crate::looks::Seen::roster(self.seen.get(&p.id).copied(), (DVec3::from_array(p.pos), DVec3::from_array(p.fwd.map(f64::from))), now))).collect();
+                    (self.players, self.globe.others) = (ps.len(), ps);
+                }
+                // those near, ten times a second, with what they do (ADR 0212)
+                Recv::Msg(ToClient::Near(v)) => {
+                    let now = Instant::now();
+                    for m in &v {
+                        let s = crate::looks::Seen::near(self.seen.get(&m.id).copied(), m, now);
+                        // another hurt (ADR 0229): its cry where it stands (this player's own is `vitals_in`'s)
+                        if s.hit == Some(now) && m.id != self.globe.id && self.world.frame_at(self.me.pos) == 0 {
+                            self.audio.play("hurt", Some(DVec3::from_array(m.pos)), 1.0, 1.0, false);
+                        }
+                        self.seen.insert(m.id, s);
+                    }
+                }
+                Recv::Msg(ToClient::Looks(v)) => self.worn = v.into_iter().collect(),
+                Recv::Msg(ToClient::Kinds(k)) => {
+                    // shortcut: the creatures file is read here, once on join (small); the server's index wins
+                    let rows = engine::creatures::rows(&std::fs::read_to_string("data/creatures.toml").unwrap_or_default()).unwrap_or_default();
+                    self.kind_info = k.iter().map(|n| (n.clone(), rows.iter().find(|c| &c.name == n).map_or(0, |c| c.health))).collect();
+                    self.kinds = k.iter().map(|n| rows.iter().find(|c| &c.name == n).map(|c| (c.model.clone(), c.voice.clone(), c.scale))).collect();
+                }
+                Recv::Msg(ToClient::Animals { seen, gone }) => {
+                    for id in gone {
+                        self.animals.remove(&id);
+                        self.animal_hits.remove(&id);
+                    }
+                    let now = Instant::now();
+                    for a in seen {
+                        let was = self.animals.get(&a.id).map(|(o, _, _)| *o);
+                        // a new call plays its voice where it stands
+                        if was.is_some_and(|o| o.call != a.call) {
+                            if let Some(Some((_, voice, _))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
+                                // a hunter's call as it charges is its growl (ADR 0447)
+                                let growl = self.kind_info.get(a.kind as usize).map_or(String::new(), |k| format!("{}.growl", k.0));
+                                let row = crate::ambience::call_row(voice, &growl, a.act, |r| self.audio.has(r));
+                                if !row.is_empty() {
+                                    self.audio.play(row, Some(DVec3::from_array(a.pos)), 1.0, 1.0, false);
+                                }
+                            }
+                        }
+                        // hurt more (ADR 0229): it flinches and cries out where it stands, a small one higher
+                        if was.is_some_and(|o| a.hurt > o.hurt) {
+                            self.animal_hits.insert(a.id, now);
+                            if let Some(Some((_, _, scale))) = self.kinds.get(a.kind as usize).filter(|_| self.world.frame_at(self.me.pos) == 0) {
+                                self.audio.play("hurt", Some(DVec3::from_array(a.pos)), 1.0, 1.0 / scale.max(0.25).sqrt(), false);
+                            }
+                        }
+                        let from = self.animal_at(a.id, now).unwrap_or(DVec3::from_array(a.pos));
+                        self.animals.insert(a.id, (a, from, now));
+                    }
+                }
+                // another player's dig (ADR 0034): its cracks run on from this
+                Recv::Msg(ToClient::Digging { id, at }) => {
+                    let now = self.start.elapsed().as_secs_f64();
+                    self.digs.retain(|d| d.0 != id);
+                    if let Some((s, done, rate)) = at {
+                        self.digs.push((id, s, done, rate, now, now - HIT_S));
+                    }
+                }
+                Recv::Msg(ToClient::You { step, me, time, warp, hunger, push }) if self.run == "play" => {
+                    // the first, or a jump (/time set): straight there
+                    if self.clock.is_none_or(|(_, w, _)| (time - self.world.time).abs() > 2.0 * w.max(warp) + 1.0) {
+                        self.world.time = time;
+                    }
+                    self.clock = Some((time, warp, Instant::now()));
+                    you = Some((step, engine::phys::Player { push, ..me }, hunger));
+                }
+                Recv::Msg(ToClient::You { .. }) => {}
+                // spectator mode on or off (ADR 0202): it flies from now on; out of it, flying is creative's again
+                Recv::Msg(mut m @ ToClient::Rigid { .. }) => {
+                    // (the loose stacks given to their bodies first, ADR 0341)
+                    if let ToClient::Rigid { full, loose, .. } = &mut m {
+                        engine::rigid::with_loose(full, loose);
+                    }
+                    // the physics' copy too: the player stands on them and aims at them as the server has them
+                    if let ToClient::Rigid { full, poses, gone, .. } = &m {
+                        self.carry_news(full, poses, gone);
+                    }
+                    crate::rigid::take(&mut self.rigid, m, std::time::Instant::now())
+                }
+                Recv::Msg(ToClient::Seat(s)) => {
+                    let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));
+                    let was = self.seat.is_some();
+                    (self.seat, self.seat_told) = (s.filter(|_| self.got_out.is_none()), s);
+                    // just lain down on a bed: the look turned along it, head to feet, and up at the sky, and the sleep
+                    // panel open (only once the server has laid the ape down; it closes when the ape gets up)
+                    if let (false, Some(d), Some((at, _))) = (was, self.lies(), s) {
+                        let up = phys::up(&self.world, at);
+                        let f = phys::tangent(self.me.fwd, up, self.me.fwd);
+                        self.turn += f.cross(d).dot(up).atan2(f.dot(d));
+                        self.pitch = 0.9;
+                        if self.menu.is_none() {
+                            self.set_menu(Some(Menu::Sleep));
+                        }
+                    }
+                    if s.is_none() && self.menu == Some(Menu::Sleep) {
+                        self.set_menu(None);
+                    }
+                }
+                Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
+                Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
+                    (self.creative, self.bucket_water) = (creative, water);
+                    // the slots once every move sent is answered: until then the prediction stands
+                    if self.items_pending.is_empty() && slots.len() == engine::items::SLOTS {
+                        let first = self.steps.front().map_or(u32::MAX, |s| s.0);
+                        self.jetted.retain(|s| *s >= first);
+                        engine::items::jetted_since(&mut slots, self.jetted.len());
+                        // what came in off the ground is heard, in three sizes (bugs/2026-12-12_09-25-39); not what a
+                        // window's moves and crafts bring, nor the first slots told
+                        let told = std::mem::replace(&mut self.inv_told, true);
+                        let came = if self.menu.is_some() || self.creative || !told { 0 } else { crate::inventory::gained(&self.inv, &slots) };
+                        if came > 0 {
+                            self.audio.play(crate::inventory::pickup_sound(came), None, 1.0, 1.0, true);
+                        }
+                        self.inv = slots;
+                    }
+                }
+                // what happened this tick (ADR 0149): the cells of the edits that follow, and this
+                // player's own tool wearing out (ADR 0110): its snap and a few chips
+                Recv::Msg(ToClient::Events(v)) => {
+                    self.pending.take(&v);
+                    for item in fx::worn(&v, self.globe.id) {
+                        let feet = self.me.pos;
+                        let ahead = self.world.block_at(feet + phys::up(&self.world, feet) * 1.2 + self.me.fwd * 0.6);
+                        self.audio.play("tool.break", None, 1.0, 1.0, false);
+                        self.fx.play(fx::id("knap"), &fx::At::cell(&self.world, ahead, engine::items::ITEMS.look(item)));
+                    }
+                    // Water a reaction boiled off (liquids.md step 4): a lasting steam row to the next boil.
+                    for e in &v {
+                        self.died(e);
+                        if let engine::events::Event::Jet { by } = e {
+                            self.jet_steam(*by);
+                        }
+                        if let engine::events::Event::Hook { at, by } = e {
+                            self.hook_seen(*by, *at);
+                        }
+                        if let engine::events::Event::Burst { at } = e {
+                            for z in 0..2 {
+                                self.fx.play(fx::id("boiler burst"), &fx::At::cell(&self.world, Block { pos: at.pos + glam::IVec3::Z * z, ..*at }, 0));
+                            }
+                            self.audio.play("boiler.burst", Some(self.world.block_centre(*at)), 1.0, 1.0, false);
+                        }
+                        // a cable over its limit (ADR 0440): its smoke and a sizzle for the second until the next, sparks and a
+                        // snap as it melts (ADR 0441)
+                        if let engine::events::Event::Cable { at, melted } = e {
+                            let a = fx::At::cell(&self.world, *at, 0);
+                            self.fx.start_for("smoke", &a, 1.0);
+                            let p = Some(self.world.block_centre(*at));
+                            if *melted {
+                                self.fx.play(fx::id("sparks"), &a);
+                                self.audio.play("cable.melt", p, 1.0, 1.0, false);
+                            } else {
+                                self.audio.play("cable.sizzle", p, 1.0, 1.0, false);
+                            }
+                        }
+                        // lightning ([draft]): its bolt from the clouds, a flash over the land and thunder as late as it is far
+                        if let engine::events::Event::Strike { at, from } = e {
+                            let ground = self.world.block_centre(*at);
+                            let far = ground.distance(self.me.pos);
+                            self.fall.strike(self.world.time, far);
+                            self.bolt(*at, ground, ground + DVec3::from_array(from.map(f64::from)), far);
+                        }
+                        if let engine::events::Event::Boil { at, .. } = e {
+                            self.fx.start_for("steam", &fx::At::cell(&self.world, *at, 0), 1.5);
+                        }
+                        // A volcano erupting (bugs/2026-11-25_20-16-52): ash plume, lava fountain, crater glow, and a
+                        // rumble fainter farther off (sent within `events::ERUPT_SEEN`; rumble to `ERUPT_HEARD`). A
+                        // meteorite coming in (ADR 0343): flash, flung rock, dust, boom.
+                        if let engine::events::Event::Meteoroid { at, from, v, secs, size } = e {
+                            let d = |a: &[f32; 3]| DVec3::from_array(a.map(|x| x as f64));
+                            let ticks = (*secs as f64 * engine::net::TICK_HZ).round() as usize;
+                            let path = engine::impact::flight(&self.world, self.world.block_centre(*at) + d(from), d(v), *size as f64, 1.0 / engine::net::TICK_HZ, ticks);
+                            self.meteors.push((Instant::now(), *at, path, *secs as f64, None, *size as f64));
+                        }
+                        if let engine::events::Event::Impact { at, radius, joules } = e {
+                            let far = self.world.block_centre(*at).distance(self.me.pos);
+                            // One rule per strike (ADR 0340): fireball and cloud sized by energy (`impact::fireball_m`,
+                            // `cloud_m`), rows drawn for a 100 m fireball and 2 km cloud, at most 5 and 1.2 times that.
+                            let j = *joules as f64;
+                            let (kf, kc) = ((engine::impact::fireball_m(j) / 100.0).min(5.0) as f32, (engine::impact::cloud_m(j) / 2000.0).min(1.2) as f32);
+                            let here = fx::At::cell(&self.world, *at, 0).flung();
+                            // the rock under the strike (what glows there now is the melt it left)
+                            let g = engine::impact::ground_under(&self.world, *at);
+                            let m = self.world.block(Block { pos: g.pos - IVec3::Z * 6, ..g });
+                            let m = if BLOCKS.get(m).is_some_and(|d| d.solid && d.radiates == 0.0) { m } else { BLOCKS.id("basalt") };
+                            self.fx.throw_blocks(&fx::At { block: m, ..here }, *radius);
+                            self.fx.start_scaled("impact fireball", &here, 1.0, kf);
+                            self.fx.start_scaled("impact cloud", &here, 8.0, kc);
+                            // (told within ERUPT_SEEN since bugs/2026-11-29_15-27-54; heard, as an eruption, within ERUPT_HEARD)
+                            if far <= engine::events::ERUPT_HEARD {
+                                self.audio.play("eruption", None, (1.6 - far / 1500.0).clamp(0.2, 1.5) as f32, 0.7, false);
+                                self.audio.play("thunder", None, (1.4 - far / 1500.0).clamp(0.2, 1.3) as f32, 0.8, false);
+                            }
+                        }
+                        if let engine::events::Event::Erupt { at } = e {
+                            let far = self.world.block_centre(*at).distance(self.me.pos);
+                            if far <= engine::events::ERUPT_SEEN {
+                                self.fx.start_for("eruption", &fx::At::cell(&self.world, *at, 0), 1.2);
+                            }
+                            if far <= engine::events::ERUPT_HEARD {
+                                self.audio.play("eruption", None, (1.4 - far / 2000.0).clamp(0.15, 1.2) as f32, 1.0, false);
+                            }
+                        }
+                    }
+                }
+                Recv::Msg(ToClient::Taken(v)) => {
+                    for (b, y) in v {
+                        self.streamer.take(&self.world, b, y);
+                        // its take is answered: the cell is marked taken now
+                        if self.taking.is_some_and(|k| k.0 == b) {
+                            self.taking = None;
+                        }
+                    }
+                }
+                Recv::Msg(ToClient::Piles(v)) => {
+                    for (b, s) in v {
+                        if s.is_empty() {
+                            self.piles.remove(&b);
+                        } else {
+                            self.piles.insert(b, s);
+                        }
+                    }
+                }
+                Recv::Msg(ToClient::Vitals { health, hunger, breath, dead, core }) => {
+                    self.breath = breath;
+                    self.core_in(core);
+                    self.vitals_in(health, hunger, dead)
+                },
+                Recv::Msg(ToClient::Water(v)) => {
+                    for (t, cols) in &v {
+                        let was = self.world.water.wet(*t);
+                        self.world.water.set_tile(*t, cols);
+                        self.water.whole(*t);
+                        if was != self.world.water.wet(*t) {
+                            // the chunks' sea leaves this tile out, or covers it again
+                            self.streamer.touch_tile(&self.world, *t);
+                        }
+                        wet_tiles.push(*t);
+                    }
+                }
+                Recv::Msg(ToClient::FarWater(v)) => {
+                    for (t, cells) in &v {
+                        if self.water.set_far(&mut self.world, *t, cells) {
+                            self.streamer.touch_tile(&self.world, *t);
+                        }
+                        wet_tiles.push(*t);
+                    }
+                }
+                Recv::Msg(ToClient::Waves { body, m, cells }) => self.sea.take(body as usize, m as usize, &cells),
+                Recv::Msg(ToClient::Air(h)) => self.air = h,
+                Recv::Msg(ToClient::Sky { t, all, changed }) => self.sky.take(t, all, changed),
+                // a prospecting strike's answer (ADR 0138): a line to read, and the knock
+                // rings higher the stronger the best band; the way to the strongest body ends the line and shows
+                // on the compass for `PROSPECT_WAY_S` (ADR 0242)
+                Recv::Msg(ToClient::Prospect(v, way, far)) => {
+                    let line = prospect_line(&v, way, &far);
+                    // (nothing near: the compass shows the way to the nearest far off)
+                    self.prospect_way = way.or(far.first().map(|f| f.1)).and_then(|b| b.deg()).map(|d| (d, self.start.elapsed().as_secs_f64() + crate::play::PROSPECT_WAY_S));
+                    let pitch = v.first().map_or(0.85, |(_, b)| 1.0 + 0.12 * (*b as f32 + 1.0));
+                    self.audio.play("knap", Some(self.struck_at), 1.0, pitch, false);
+                    self.chat_line(line);
+                }
+                // Furnace window and fires (ADR 0141): the model's `working` state plays while burning.
+                Recv::Msg(ToClient::Furnace { at, f }) => {
+                    if self.furnace.as_ref().is_some_and(|o| o.0 == at) {
+                        self.furnace = Some((at, f.whole()));
+                    }
+                }
+                // the world's pieces (ADR 0420): every entry at the join, a new one as it is first cut or turned
+                Recv::Msg(ToClient::Cuts(v)) => v.into_iter().for_each(|(id, c)| self.world.cuts.put(id, c)),
+                Recv::Msg(ToClient::Designs(v)) => self.designs = v,
+                // the pole lines strung by hand ([draft]): their pieces worked out once here, drawn every frame
+                Recv::Msg(ToClient::Spans(v)) => {
+                    // (solid and aimed at as the server's are, [draft])
+                    let all = [v, self.models.stand_spans.clone()].concat();
+                    self.models.lines = pole_lines(&self.world, &all);
+                    self.world.set_spans(all);
+                }
+                Recv::Msg(ToClient::Chest { at, slots }) => {
+                    if self.chest.as_ref().is_some_and(|o| o.0 == at) {
+                        self.chest = Some((at, slots));
+                    }
+                }
+                // a prospecting drill used (ADR 0475): its page, over the game or over itself
+                Recv::Msg(ToClient::Drill { at, line, found, saved }) => {
+                    self.drill = Some((at, line, found, saved));
+                    if self.menu.is_none() {
+                        self.set_menu(Some(Menu::Drill));
+                    }
+                }
+                // a screen used ([draft]): its panel opens; once a second after, its reading while it is open
+                Recv::Msg(ToClient::Screen { at, open, reading }) => {
+                    if open && self.menu.is_none() {
+                        self.screen = Some((at, reading));
+                        self.set_menu(Some(Menu::Screen));
+                    } else if self.menu == Some(Menu::Screen) && self.screen.as_ref().is_some_and(|s| s.0 == at) {
+                        self.screen = Some((at, reading));
+                    } else if open && self.menu != Some(Menu::Inventory) {
+                        // (another menu came first: the panel is not shown, so its readings stop; the inventory's own
+                        // closing sends the Close, which a Close now would send early, putting its grid away)
+                        self.link.send(ToServer::Close);
+                    }
+                }
+                Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
+                // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
+                Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
+                Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
+                // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
+                Recv::Msg(ToClient::Journal(v)) => {
+                    // an entry done in play shows on the goal's card with a sound (ADR 0410); a save's ticks come
+                    // as the server's first message since the join (sent even empty) and are no news (`news`; one that ends an age
+                    // shows the age-over pop-up)
+                    let new = self.book.news(&v);
+                    if let Some(&k) = new.iter().find(|k| engine::journal::JOURNAL.entries[**k].age != "recipes") {
+                        self.book.fresh = Some((k, Instant::now()));
+                        self.audio.play("ui.pick", None, 1.0, 1.0, false);
+                    }
+                }
+                // (the air over lava the near gas warmed, ADR 0257)
+                Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
+                // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
+                Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
+                Recv::Msg(ToClient::Turning(v)) => {
+                    for (b, pace) in v {
+                        if pace > 0 {
+                            self.world.turning.insert(b, pace);
+                        } else {
+                            self.world.turning.remove(&b);
+                        }
+                        self.models.set_machine(b, self.world.fires.contains(&b), pace > 0);
+                    }
+                }
+                // the near gas's cells for the 3D gas overlay (ADR 0337)
+                Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
+                // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
+                Recv::Msg(ToClient::Pipes(v)) => {
+                    let valve = engine::blocks::BLOCKS.id("safety valve");
+                    let near = |b: Block| engine::pipes::FACES.map(|d| Block { pos: b.pos + d, ..b });
+                    let mut valves = Vec::new();
+                    for (b, fill, bar, steam, temp, flow, kind) in v {
+                        // a cooling tower steams while its water is warm ([draft]: the server cools it by boiling some off)
+                        if BLOCKS.get(self.world.block(b)).and_then(|d| BLOCKS.get(d.upright())).is_some_and(|d| d.name == "cooling tower") {
+                            self.models.set_state(b, (fill > 0 && temp >= 30).then_some("working"));
+                        }
+                        if (fill, bar, steam) == (0, 0, 0) {
+                            self.world.told_pipes.remove(&b);
+                        } else {
+                            self.world.told_pipes.insert(b, (fill, bar, steam, temp, flow, kind));
+                        }
+                        valves.extend(near(b).into_iter().filter(|n| self.world.block(*n) == valve));
+                    }
+                    // a safety valve on a line blows off while a pipe beside it is told over its pressure: the server told the
+                    // pressure it let steam out at (ADR 0445)
+                    for n in valves {
+                        // (a pipe or tank only: a boiler's inlet is never vented)
+                        let blows = near(n).iter().any(|p| engine::pipes::is_cell(self.world.block(*p)) && self.world.told_pipes.get(p).is_some_and(|t| t.2 as i64 > engine::pipes::VALVE_BAR));
+                        self.models.set_state(n, blows.then_some("working"));
+                    }
+                }
+                // the steel boilers' water and demand (ADR 0430): what holds one back, in its window and the look-at panel
+                Recv::Msg(ToClient::Boilers(v)) => {
+                    for (b, water, used) in v {
+                        if (water, used) == (100, 100) {
+                            self.world.told_boilers.remove(&b);
+                        } else {
+                            self.world.told_boilers.insert(b, (water, used));
+                        }
+                    }
+                }
+                // the looked-at cable's reading (ADR 0443): kept only for the cell looked at now (a late one for a cell
+                // left is dropped); the look-at panel shows it while the look is on that cell
+                // the looked-at machine's reading ([draft]), kept as a cable's is
+                Recv::Msg(ToClient::Gauge { at, gauge }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_gauge = Some((at, gauge));
+                    }
+                }
+                Recv::Msg(ToClient::Cable { at, flow, limit, loss, heat, leak }) => {
+                    if self.sensed.cable == Some(at) {
+                        self.world.told_cable = Some((at, flow, limit, loss, heat, leak));
+                    }
+                }
+                // furnaces' heat (ADR 0276): their light glows by it
+                Recv::Msg(ToClient::Heats(v)) => {
+                    for (b, h) in v {
+                        self.models.set_heat(b, h as f32);
+                        if h > 0 {
+                            self.world.told_heat.insert(b, h);
+                        } else {
+                            self.world.told_heat.remove(&b);
+                        }
+                        // a steel boiler near its valve's pressure blows off, or whistles with no valve (ADR 0402)
+                        // (the cell is kept with it: once the boiler is gone its pattern no longer says where it was)
+                        let valve = engine::boiler::valve_cell(&self.world, b).filter(|_| h as f32 >= engine::boiler::VALVE && self.world.edit(b).is_some_and(engine::boiler::formed));
+                        if let Some(over) = valve {
+                            // (its valve put in another place: the old one is quiet)
+                            if let Some(old) = self.blowing.insert(b, over).filter(|o| !self.blowing.values().any(|v| v == o)) {
+                                self.models.set_state(old, None);
+                            }
+                            self.models.set_state(over, Some("working"));
+                        } else if let Some(over) = self.blowing.remove(&b) {
+                            // (a valve in a wall two boilers share blows while either does, ADR 0477)
+                            if !self.blowing.values().any(|v| *v == over) {
+                                self.models.set_state(over, None);
+                            }
+                        }
+                    }
+                }
+                // each body's whole air and liquids (ADR 0333): the map's panels
+                Recv::Msg(ToClient::Totals(t)) => {
+                    // each body's air at rest as its whole air makes it now, as the server's world has it (ADR 0333)
+                    let of = |b: usize| t.iter().find(|x| x.body as usize == b).and_then(|x| x.air).map(|a| a.gases());
+                    self.world.gases = (0..self.world.bodies.len()).map(of).collect();
+                    self.globe.totals = t;
+                }
+                // the other players' dev tool beams (ADR 0361; `fits` checked them), drawn by `dev_frame`
+                Recv::Msg(ToClient::Radiation { dose, rate, storm }) => self.rad = (dose, rate, storm, Instant::now()),
+                Recv::Msg(ToClient::Beams(v)) => (self.dev.others, self.dev.others_at) = (v, self.start.elapsed().as_secs_f64()),
+                // ground melted by a strike, or cooled a stage: every chunk over it meshed again
+                Recv::Msg(ToClient::Melts(v)) => {
+                    for (b, m) in v {
+                        if (b as usize) < self.world.bodies.len() {
+                            // only the ring its front ran over since the last told, else all of it (by this list: a
+                            // singleplayer server has changed the body itself, which is this one, already)
+                            let was = self.melted.iter().find(|o| o.0 == b && o.1.dir == m.dir && o.1.born == m.born).map(|o| o.1);
+                            let from = was.filter(|o| o.stage == m.stage).map_or(0.0, |o| o.reach);
+                            self.melted.retain(|o| Some(o.1) != was);
+                            self.melted.push((b, m));
+                            self.world.set_melt(b as usize, m);
+                            self.streamer.touch_ring(&self.world, b, m.dir, from, m.reach + 64.0);
+                            let body = &self.world.bodies[b as usize];
+                            self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);
+                        }
+                    }
+                }
+                // scars on the land (ADR 0351): its heights made again, every chunk over it meshed again
+                Recv::Msg(ToClient::Scars(v)) => {
+                    for (b, s) in v {
+                        if (b as usize) < self.world.bodies.len() {
+                            self.world.add_scar(b as usize, s);
+                            self.streamer.touch_region(&self.world, b, s.dir, 3.0 * s.radius + 64.0);
+                            let body = &self.world.bodies[b as usize];
+                            self.globe.set_scars(b as usize, body.scars(), body.melts(), body.radius);
+                        }
+                    }
+                }
+                // furnaces holding a crucible (ADR 0325): drawn standing in the fire
+                Recv::Msg(ToClient::Pots(v)) => {
+                    for (b, on) in v {
+                        self.models.set_pot(b, on);
+                    }
+                }
+                Recv::Msg(ToClient::Fires(v)) => {
+                    let mut whoosh = false;
+                    for (b, on) in v {
+                        self.models.set_machine(b, on, self.world.turning.contains_key(&b));
+                        // (what the felt temperature's rays see burn, ADR 0251)
+                        if on {
+                            // a fireplace or furnace kindled catches with a whoosh, once a message (ADR 0447)
+                            if self.world.fires.insert(b) && !whoosh && engine::recipes::RECIPES.furnace(self.world.block(b)).is_some() {
+                                whoosh = self.audio.play("torch.light", Some(self.world.block_centre(b)), 0.8, 1.0, false);
+                            }
+                        } else {
+                            self.world.fires.remove(&b);
+                        }
+                        // (a burning cell of fire that spreads keeps its block and glows as the fire does)
+                        crate::fx::glow(&mut self.world, b, on);
+                    }
+                }
+                // snow, ice and rock in eighths (ADR 0189): the slabs are laid again once, not each frame
+                Recv::Msg(ToClient::Layers(v)) => {
+                    self.world.snow.apply(&v);
+                    self.slabs_at = None;
+                }
+                // a snow block over a plant gone: the cell is generation's again, its plant drawn
+                Recv::Msg(ToClient::Unedit(v)) => {
+                    for b in v {
+                        self.world.put_edit(b, None);
+                        self.streamer.touch_block(&self.world, b);
+                        self.globe.touch(b);
+                    }
+                }
+                Recv::Msg(ToClient::Welcome { .. } | ToClient::Map { .. }) => {}
+                // (what was derived from the old rows follows `live::rev`, below, whoever applied them)
+                Recv::Msg(ToClient::Defs { blocks, items }) => {
+                    if let Err(e) = engine::live::apply(&blocks, &items) {
+                        eprintln!("[technoape] data: the server's rows refused, the rows before stay: {e}");
+                    }
+                }
+                Recv::Msg(ToClient::Chat(text)) => {
+                    for line in text.lines() {
+                        // (with stderr kept in F1's ring, `chat_line` puts it there already)
+                        if !crate::console::captured() {
+                            eprintln!("[chat] {line}");
+                        }
+                        self.chat_line(line.to_string());
+                    }
+                }
+                Recv::Empty => break,
+                Recv::Closed => {
+                    if self.reconnect.is_some() {
+                        break;
+                    }
+                    eprintln!("[technoape] the server closed the connection");
+                    // a remote server's (connect=) is tried again under "Connection lost"; singleplayer's ends the run
+                    // (a rejoined run the server closed again before it was let in keeps the tries already used,
+                    // `rejoin=`, so a port that answers and hangs up is not tried forever)
+                    if let Some(addr) = self.args.0.get("connect").filter(|_| self.run == "play") {
+                        let used = if self.spawned { 0 } else { self.args.get("rejoin", 0usize).min(crate::reconnect::WAITS.len()) };
+                        self.reconnect = Some((crate::reconnect::Reconnect::new(crate::menu::server_addr(addr), &crate::reconnect::WAITS[used..]), now));
+                        self.rejoin_used = used;
+                        self.set_menu(Some(Menu::Lost));
+                        break;
+                    }
+                    self.finish();
+                    return false;
+                }
+            }
+        }
+        wet_tiles.sort_unstable();
+        wet_tiles.dedup();
+        self.water.update(&self.world, &wet_tiles, self.start.elapsed().as_secs_f32());
+        // the server answered a try: joined again as the same player, the way the title's Multiplayer joins
+        if let Some((r, at)) = &mut self.reconnect {
+            if r.tick((now - *at).as_secs_f64()) == crate::reconnect::Step::Rejoin {
+                let addr = r.addr.clone();
+                eprintln!("[technoape] {addr} answers again: joining");
+                // the same name the first join gave (`Hello`), and the tries used so far
+                let (name, used) = (self.args.s("name", "player"), self.rejoin_used + r.tries);
+                self.start_again(vec![format!("connect={addr}"), format!("name={name}"), format!("rejoin={used}")]);
+                return false;
+            }
+        }
+        if (now - self.last_move).as_secs_f64() >= 1.0 / TICK_HZ {
+            if self.run == "play" {
+                self.send_steps();
+            } else {
+                // the benchmark runs fly: the camera position is sent as the player's position
+                self.link.send(ToServer::Move { pos: p.pos.to_array(), fwd: p.fwd.as_vec3().to_array(), pitch: 0.0 });
+            }
+            self.last_move = now;
+        }
+        true
+    }
+}
