@@ -1540,10 +1540,10 @@ impl App {
         let t0 = std::time::Instant::now();
         let gpu = self.gpu.as_mut().unwrap();
         gpu.depth = depth_view(&gpu.device);
-        gpu.up = crate::upscale::Upscale::new(&gpu.device, gpu.config.format, gpu.pipes.as_ref());
+        gpu.up = crate::upscale::Upscale::new(&gpu.maker, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();
-        let mut gi = gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl);
-        gi.set_rebuild(&gpu.device, &gpu.queue, &gpu.depth, gpu.up.as_ref(), &gpu.fsr, gpu.pipes.as_ref());
+        let mut gi = gi::Gi::new(&gpu.maker, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl);
+        gi.set_rebuild(&gpu.maker, &gpu.queue, &gpu.depth, gpu.up.as_ref(), &gpu.fsr, gpu.pipes.as_ref());
         self.gi = Some(gi);
         eprintln!("[technoape] the render size is {}x{}, the scene {}x{} (made in {:.1} ms)", w(), h(), sw(), sh(), t0.elapsed().as_secs_f64() * 1000.0);
     }

@@ -156,7 +156,7 @@ fn chain(scaled: bool, aa: bool, rebuilt: bool) -> Vec<Stage> {
 
 impl Upscale {
     /// None when nothing follows the scene: it then draws straight to the swap chain as before.
-    pub(crate) fn new(device: &wgpu::Device, format: wgpu::TextureFormat, cache: Option<&wgpu::PipelineCache>) -> Option<Upscale> {
+    pub(crate) fn new(device: &crate::maker::Maker, format: wgpu::TextureFormat, cache: Option<&wgpu::PipelineCache>) -> Option<Upscale> {
         let post = POST.load(Ordering::Relaxed);
         let scaled = (sw(), sh()) != (w(), h());
         let stages = chain(scaled, post & 1 == 1, rebuilds(post, scaled));

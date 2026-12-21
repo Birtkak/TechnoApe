@@ -30,6 +30,7 @@ mod hud;
 mod inventory;
 /// The game's font as cells, for the Studio's interface (its `font.rs`).
 pub use hud::font_cells;
+mod maker;
 mod menu;
 pub mod models;
 mod piles;

@@ -249,7 +249,7 @@ impl Gi {
     /// `shared` is the terrain's resources for the trace's group 0: globals, quads, chunks, looks, TLAS, lamps, lamp cells.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        device: &wgpu::Device,
+        device: &crate::maker::Maker,
         shader: &wgpu::ShaderModule,
         shared: [wgpu::BindingResource; 17],
         sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView),
@@ -787,7 +787,7 @@ impl Gi {
     }
 
     /// The pass that rebuilds the picture over frames, for the targets `up` made (after `new`; none without them).
-    pub fn set_rebuild(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, depth: &wgpu::TextureView, up: Option<&crate::upscale::Upscale>, fsr: &crate::fsr::Kept, cache: Option<&wgpu::PipelineCache>) {
+    pub fn set_rebuild(&mut self, device: &crate::maker::Maker, queue: &wgpu::Queue, depth: &wgpu::TextureView, up: Option<&crate::upscale::Upscale>, fsr: &crate::fsr::Kept, cache: Option<&wgpu::PipelineCache>) {
         let made = up.and_then(|u| u.grown.as_ref().map(|g| (u, g)));
         self.fsr = made.filter(|_| crate::upscale::fsr3()).map(|(up, grown)| crate::fsr::Fsr::new(device, queue, fsr, up, &grown[0], depth, &self.ubufs[0], &self.gbuf, cache));
         self.rebuild = made.filter(|_| self.fsr.is_none()).map(|(up, grown)| {

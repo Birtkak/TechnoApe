@@ -1295,6 +1295,8 @@ pub(crate) struct Gpu {
     pub(crate) pipes: Option<wgpu::PipelineCache>,
     /// FSR 3's pipelines, made when it is first chosen and kept over a change of size.
     pub(crate) fsr: crate::fsr::Kept,
+    /// The device for what a change of the render size makes again.
+    pub(crate) maker: crate::maker::Maker,
     /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
     pub(crate) waves_tex: wgpu::Texture,
     pub(crate) waves_view: wgpu::TextureView,
@@ -2509,12 +2511,13 @@ impl Gpu {
         });
         // play keeps one for the bug report's screenshot (F9)
         let capture = (a.get("capture_ms", 0) > 0 || a.0.contains_key("shot") || ["play", "view"].contains(&a.s("run", "stand").as_str())).then(|| capture_buf(&device));
+        let maker = crate::maker::Maker::new(&device);
         // the pipelines all at once: one by one a first start (no cache, or a shader changed) compiled for 142 s, 51 of
         // them the water's
         let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline], mut gi, tl_pipeline) = std::thread::scope(|s| {
             let gi = s.spawn(|| {
                 gi::Gi::new(
-                    &device,
+                    &maker,
                     &shader,
                     [
                         globals.as_entire_binding(),
@@ -2549,14 +2552,15 @@ impl Gpu {
         });
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
-        let up = crate::upscale::Upscale::new(&device, format, pc);
+        let up = crate::upscale::Upscale::new(&maker, format, pc);
         let fsr = Default::default();
-        gi.set_rebuild(&device, &queue, &depth, up.as_ref(), &fsr, pc);
+        gi.set_rebuild(&maker, &queue, &depth, up.as_ref(), &fsr, pc);
         if let Some(p) = &pipes {
             p.save();
         }
         let gpu = Gpu {
             fsr,
+            maker,
             pipes: pipes.map(|p| p.cache),
             waves_tex,
             sea_blocks,
