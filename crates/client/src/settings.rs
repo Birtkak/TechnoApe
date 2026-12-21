@@ -63,9 +63,9 @@ settings! {
     HeadBob "head_bob" "Head bob and sway" Kind::Slider { lo: 0.0, hi: 100.0, step: 10.0, max: 100.0, unit: Unit::Pct }, 100.0;
     Brightness "brightness" "Brightness" Kind::Slider { lo: 0.5, hi: 1.5, step: 0.05, max: 1.5, unit: Unit::Times }, 1.0;
     // the scene drawn at this share of the window's size and upscaled to it (ADR 0272): fewer pixels to light
-    RenderScale "render_scale" "Render scale" Kind::Choice(&["50%", "59%", "67%", "77%", "85%", "100%"]), 5.0;
+    RenderScale "render_scale" "Render scale" Kind::Choice(&["50% Performance", "59% Balanced", "67% Quality", "77%", "85%", "100% Native"]), 5.0;
     // under 100 %: scaled up from this frame alone, or gathered over frames (upscale.rs)
-    Upscaling "upscaling" "Upscaling" Kind::Choice(&["sharpened", "rebuilt"]), 0.0;
+    Upscaling "upscaling" "Upscaling" Kind::Choice(&["FSR 1", "rebuilt", "FSR 3"]), 0.0;
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
     // the picture's edges (ADR 0277): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
@@ -395,7 +395,7 @@ pub fn help(row: Row) -> &'static str {
         S::HeadBob => "How much the view bobs with your steps, sways, dips on a landing and shivers in the cold. Turn it down if the motion makes you feel unwell.",
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
-        S::Upscaling => "How the smaller picture fills the window when Render scale is under 100%. Rebuilt gathers detail over several frames, so 50% looks close to full; fast things may leave a faint trail. Sharpened uses each frame alone.",
+        S::Upscaling => "How the smaller picture fills the window when Render scale is under 100%. Rebuilt gathers detail over several frames, so 50% looks close to full; fast things may leave a faint trail. FSR 3 is AMD's way of doing the same, on any graphics card. FSR 1 uses each frame alone and costs the least.",
         S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so far things stop flickering too; fast ones may leave a faint trail.",
         S::Sharpness => "How much the picture is sharpened after it is scaled up or gathered over frames. It acts only when Render scale is under 100% or Anti-aliasing is TAA.",
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
@@ -653,10 +653,16 @@ impl Settings {
             };
             if let Some(i) = DEFS.iter().position(|d| d.key == key) {
                 let id = &DEFS[i];
-                // these were off and on
+                // a value's name in older files
                 let v = match (key, v) {
                     ("bounce", "on") => "half",
                     ("reflections", "on") => "high",
+                    ("upscaling", "sharpened") => "FSR 1",
+                    // (the percent alone, before the steps had names)
+                    ("render_scale", "50%") => "50% Performance",
+                    ("render_scale", "59%") => "59% Balanced",
+                    ("render_scale", "67%") => "67% Quality",
+                    ("render_scale", "100%") => "100% Native",
                     _ => v,
                 };
                 let n = match id.kind {
@@ -868,6 +874,14 @@ mod tests {
         s.set_preset(3);
         assert_eq!(gfx_bits(&s), 16384 | 131072);
         assert_eq!(Settings::parse(&s.text()), s);
+    }
+
+    #[test]
+    fn an_old_file_s_render_scale_and_upscaling_still_read() {
+        for (i, old) in ["50%", "59%", "67%", "77%", "85%", "100%"].iter().enumerate() {
+            assert_eq!(Settings::parse(&format!("render_scale={old}\n")).at(S::RenderScale), i);
+        }
+        assert_eq!((Settings::parse("upscaling=sharpened\n").at(S::Upscaling), Settings::parse("upscaling=rebuilt\n").at(S::Upscaling)), (0, 1));
     }
 
     #[test]

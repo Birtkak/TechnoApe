@@ -33,7 +33,8 @@ pub(crate) fn depth_view(device: &wgpu::Device) -> wgpu::TextureView {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            // (read by FSR 3)
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
         .create_view(&Default::default())
@@ -2544,7 +2545,7 @@ impl Gpu {
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         let up = crate::upscale::Upscale::new(&device, format, pc);
-        gi.set_rebuild(&device, up.as_ref(), pc);
+        gi.set_rebuild(&device, &queue, &depth, up.as_ref(), pc);
         if let Some(p) = &pipes {
             p.save();
         }

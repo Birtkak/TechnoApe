@@ -1260,6 +1260,7 @@ impl App {
         // the view moved by a part of a pixel while the picture is rebuilt over frames
         let jit = crate::upscale::jitter(self.gi.as_ref().unwrap().frame());
         let jit_ndc = [2.0 * jit[0], -2.0 * jit[1]];
+        let fov_y = (self.fov() as f32).to_radians();
         let vp = proj * viewm;
         let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
         let vp = Mat4::from_translation(Vec3::new(jit_ndc[0], jit_ndc[1], 0.0)) * vp;
@@ -2715,7 +2716,7 @@ impl App {
             }
             if let Some(up) = &gpu.up {
                 drop(rp);
-                let k = if up.grown.is_some() { gi.rebuild(&mut enc) } else { 0 };
+                let k = if up.grown.is_some() { gi.rebuild(&mut enc, fov_y) } else { 0 };
                 rp = up.record(&mut enc, &fview, k);
                 rp.set_bind_group(0, &gpu.bind, &[]);
             }

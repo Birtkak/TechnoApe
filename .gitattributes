@@ -9,3 +9,4 @@ tests/perf/baseline.json merge=ours
 *.ogg binary
 *.wav binary
 *.map binary
+*.spv binary

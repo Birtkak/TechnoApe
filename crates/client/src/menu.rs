@@ -1542,7 +1542,7 @@ impl App {
         gpu.up = crate::upscale::Upscale::new(&gpu.device, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();
         let mut gi = gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl);
-        gi.set_rebuild(&gpu.device, gpu.up.as_ref(), gpu.pipes.as_ref());
+        gi.set_rebuild(&gpu.device, &gpu.queue, &gpu.depth, gpu.up.as_ref(), gpu.pipes.as_ref());
         self.gi = Some(gi);
         eprintln!("[technoape] the render size is {}x{}, the scene {}x{}", w(), h(), sw(), sh());
     }

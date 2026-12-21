@@ -52,6 +52,7 @@ mod telescope;
 mod tips;
 mod textedit;
 mod update;
+mod fsr;
 mod upscale;
 mod view;
 mod water;

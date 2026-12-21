@@ -1,0 +1,15 @@
+# AMD's FSR 3 upscaler for wgpu: github.com/cwfitzgerald/wgpu-ffx at 6fe70640 (MIT, LICENSE.MIT), its two crates in
+# one, on the workspace's wgpu 30. Only the changes wgpu 30 needs: take a newer upstream rather than edit it here.
+[package]
+name = "ffx"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+
+[dependencies]
+bitflags = "2"
+bytemuck = { version = "1", features = ["derive"] }
+half = { version = "2.7", features = ["bytemuck"] }
+thiserror = "2"
+pollster = "1"
+wgpu = { version = "30", features = ["spirv"] }

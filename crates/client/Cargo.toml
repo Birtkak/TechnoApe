@@ -13,6 +13,7 @@ tracy = ["engine/tracy", "server/tracy"]
 
 [dependencies]
 engine = { path = "../engine" }
+ffx = { path = "../ffx" }
 server = { path = "../server" }
 bot = { path = "../bot" }
 glam.workspace = true

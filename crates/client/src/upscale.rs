@@ -23,27 +23,32 @@ pub(crate) struct Upscale {
 /// `Upscale::grown`'s format: what a history gathers is less than a step of eight bits.
 pub(crate) const GROWN: wgpu::TextureFormat = wgpu::TextureFormat::Rgba16Float;
 
-/// Anti-aliasing, the sharpness and the upscale the targets were made for, `FXAA | sharpness % << 1 | rebuilt << 8 | TAA << 9`: frame.rs makes the targets
+/// Anti-aliasing, the sharpness and the upscale the targets were made for, `FXAA | sharpness % << 1 | rebuilt << 8 | TAA << 9 | FSR 3 << 10`: frame.rs makes the targets
 /// again when the settings' word differs.
 pub(crate) static POST: AtomicU32 = AtomicU32::new(85 << 1);
 
 /// The render scale in percent: `render_scale=` on the command line, else the setting.
 pub(crate) fn percent(args: &crate::Args, s: &crate::settings::Settings) -> u32 {
-    let set = s.name(crate::settings::S::RenderScale).trim_end_matches('%').parse().unwrap_or(100);
+    let set = s.name(crate::settings::S::RenderScale).split('%').next().unwrap().parse().unwrap_or(100);
     args.get("render_scale", set).clamp(25, 100)
 }
 
-/// `POST`'s word from the settings; `aa=fxaa|taa|off`, `sharpness=0..100` and `upscale=sharpened|rebuilt` on the command line win.
+/// `POST`'s word from the settings; `aa=fxaa|taa|off`, `sharpness=0..100` and `upscale=fsr1|rebuilt|fsr3` on the command line win.
 pub(crate) fn post(args: &crate::Args, s: &crate::settings::Settings) -> u32 {
     use crate::settings::S;
     let aa = args.0.get("aa").map_or(s.at(S::Aa), |v| ["off", "fxaa", "taa"].iter().position(|n| n == v).unwrap_or(0));
-    let rebuilt = args.0.get("upscale").map_or(s.at(S::Upscaling) == 1, |v| v == "rebuilt");
-    (aa == 1) as u32 | ((aa == 2) as u32) << 9 | (rebuilt as u32) << 8 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
+    let up = args.0.get("upscale").map_or(s.at(S::Upscaling), |v| ["fsr1", "rebuilt", "fsr3"].iter().position(|n| n == v).unwrap_or(0));
+    (aa == 1) as u32 | ((aa == 2) as u32) << 9 | ((up == 1) as u32) << 8 | ((up == 2) as u32) << 10 | (args.get("sharpness", s.get(S::Sharpness)).clamp(0.0, 100.0).round() as u32) << 1
 }
 
 /// Whether the picture is rebuilt over frames: TAA at any size, or chosen and drawn at less than the window's.
 fn rebuilds(post: u32, scaled: bool) -> bool {
-    post >> 9 & 1 == 1 || post >> 8 & 1 == 1 && scaled
+    post >> 9 & 1 == 1 || post >> 8 & 0b101 != 0 && scaled
+}
+
+/// Whether FSR 3 rebuilds it (fsr.rs), not rebuild.wgsl.
+pub(crate) fn fsr3() -> bool {
+    POST.load(Ordering::Relaxed) >> 10 & 1 == 1
 }
 
 /// How far frame `n`'s view is moved, in shares of the screen (x right, y down): within half a scene pixel, each place of a
@@ -179,7 +184,7 @@ impl Upscale {
                 cache,
             })
         };
-        let grown = (stages[0] == Stage::Rebuild).then(|| [0, 1].map(|_| tex("grown", GROWN, (w(), h()), rt)));
+        let grown = (stages[0] == Stage::Rebuild).then(|| [0, 1].map(|_| tex("grown", GROWN, (w(), h()), if fsr3() { rt | T::STORAGE_BINDING } else { rt })));
         let from = grown.as_ref().map(|g| g.each_ref().map(bind));
         let mut passes = Vec::new();
         let mut src = bind(&scene);
@@ -241,6 +246,7 @@ mod tests {
         assert_eq!(chain(true, true, true), vec![Rebuild, Rcas]);
         assert_eq!(chain(false, false, true), vec![Rebuild, Rcas], "TAA at 100 %");
         assert!(!rebuilds(1 << 8, false) && rebuilds(1 << 8, true), "nothing to rebuild at 100 %");
+        assert!(!rebuilds(1 << 10, false) && rebuilds(1 << 10, true) && rebuilds(1 << 10 | 1 << 9, false), "FSR 3 as the rebuilt one");
         assert!(rebuilds(1 << 9, false) && rebuilds(1 << 9, true) && !rebuilds(1 | 85 << 1, true));
     }
 
@@ -275,7 +281,7 @@ mod tests {
         s.set(S::Aa, 0.0);
         s.set(S::Upscaling, 1.0);
         assert_eq!(post(&a, &s), 100 << 1 | 1 << 8);
-        assert_eq!(post(&crate::Args(std::iter::once(("upscale".into(), "sharpened".into())).collect()), &s) >> 8, 0);
+        assert_eq!(post(&crate::Args(std::iter::once(("upscale".into(), "fsr1".into())).collect()), &s) >> 8, 0);
     }
 
     #[test]
