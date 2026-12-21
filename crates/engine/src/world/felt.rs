@@ -170,6 +170,13 @@ fn furnace_flame(f: &crate::recipes::FurnaceDef) -> Option<(f64, f64)> {
     Some((t, flame_eps(t, f.hrr))).filter(|x| f.open && x.1 > 0.0)
 }
 
+/// Whether grid point g lies by a corner of a face `n` columns wide, within a twelfth of it both ways: there the warped grid
+/// bends, a `LEG`'s middle up to 1.6 columns off the straight line between its ends (0.04 past it).
+fn bent(n: i32, g: DVec3) -> bool {
+    let (n, by) = (n as f64, n as f64 / 12.0);
+    g.x.min(n - g.x) < by && g.y.min(n - g.y) < by
+}
+
 impl World {
     /// The temperature felt at world point p (an eye), its rays all marched at once (`felt_of`), for a run's last line,
     /// a bot's report and tests. `live`: the weather's air there (the server's `Air`), None for the baked climate's.
@@ -233,10 +240,12 @@ impl World {
     #[allow(clippy::too_many_arguments)]
     fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>, bi: Option<usize>) -> Option<(f64, f64)> {
         let place = |t: f64| self.grid_in(bi.unwrap_or_else(|| self.nearest(p + dir * t)), p + dir * t);
-        // placing a point is the dear part, and over a leg the grid is straight to LEG^2 / 8r, 0.5 mm on the ground: only the
-        // legs' ends are placed, but over a face's edge and within 100 m of a body's middle (the reference places all)
-        let all = bi.is_none_or(|b| (p - self.bodies[b].centre).length() < RAY_REACH + 100.0);
-        let mut leg = (0, place(0.0), place(LEG));
+        // placing a point is the dear part, and over a leg the grid is straight to some hundredths of a column: only the
+        // legs' ends are placed, but over a face's edge, by a cube corner, where the grid bends (`bent`), and within 100 m of
+        // a body's middle (the reference places all)
+        let first = place(0.0);
+        let all = bi.is_none_or(|b| (p - self.bodies[b].centre).length() < RAY_REACH + 100.0 || bent(self.bodies[b].n, first.2));
+        let mut leg = (0, first, if all { first } else { place(LEG) });
         let mut grid_at = |t: f64| {
             if all {
                 return place(t);
@@ -249,7 +258,7 @@ impl World {
             let (_, (b, f, from), (_, to_f, to)) = leg;
             if f == to_f { (b, f, from.lerp(to, t / LEG - k as f64)) } else { place(t) }
         };
-        let mut here = grid_at(0.0);
+        let mut here = first;
         let mut cell = self.block_of(here);
         let (mut t, mut looked, mut steps) = (0.0, 0, 0);
         while t < RAY_REACH && looked < RAY_CELLS && steps < 4 * RAY_CELLS {
@@ -656,6 +665,31 @@ mod tests {
         same_rays(&w, p, FRAME_PROBES);
     }
 
+    /// Where `ray` takes its legs as straight, a leg's middle is within 0.04 of a column of where the grid has it, on every
+    /// size of body; by a corner it is not.
+    #[test]
+    fn a_leg_is_straight_but_by_a_corner() {
+        for n in [768, 3328, 6144, 12288] {
+            let w = World::with_grid(n, crate::bodies::moon_columns(n), 1, None, None, 1.0, 0);
+            let b = &w.bodies[0];
+            let half = n as f64 / 2.0;
+            // (0 straight, 1 bent)
+            let mut worst = [0.0f64; 2];
+            for k in 0..100_000u32 {
+                let r = |s: u32| (k.wrapping_mul(s) >> 8) as f64 / (1u32 << 24) as f64;
+                // (denser towards the corner)
+                let (i, j) = (half.powf(r(2_654_435_761)), half.powf(r(1_597_334_677)));
+                let (p, d) = (b.centre + b.dir(0, i, j) * b.radius, ray_dir((k % RAYS as u32) as usize));
+                let [a, m, z] = [0.0, LEG / 2.0, LEG].map(|t| w.grid_in(0, p + d * t));
+                if a.1 == z.1 && a.1 == m.1 {
+                    let at = &mut worst[bent(b.n, a.2) as usize];
+                    *at = at.max((a.2.lerp(z.2, 0.5) - m.2).abs().max_element());
+                }
+            }
+            assert!(worst[0] < 0.04 && worst[1] > 0.5, "n {n}: {worst:?}");
+        }
+    }
+
     /// A set from p, `budget` cells a call, is the reference's: every ray meets the same but one or two that only graze a
     /// cell, for a ray's legs are straight in the grid (`LEG`) where the reference places each step.
     fn same_rays(w: &World, p: DVec3, budget: u64) {
@@ -667,7 +701,7 @@ mod tests {
             w.march_ref(p, &mut reference, budget);
         }
         eprintln!("legs {kept:?}, reference {reference:?}");
-        assert!((kept.eps - reference.eps).abs() < 2.5 && kept.probes.abs_diff(reference.probes) * 100 <= reference.probes, "{kept:?} {reference:?}");
+        assert!((kept.eps - reference.eps).abs() < 2.5 && (kept.mrt(15.0) - reference.mrt(15.0)).abs() < 1.0 && kept.probes.abs_diff(reference.probes) * 100 <= reference.probes, "{kept:?} {reference:?}");
     }
 
     fn near(a: f64, b: f64, tol: f64) -> bool {

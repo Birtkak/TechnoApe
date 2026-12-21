@@ -579,8 +579,9 @@ Open: a message for the looked-at node's heat if the pour heat misleads; the fel
 
 ### The felt rays place a point every 4 m, not twice a cell [draft, 2026-12-21]
 A ray's stretches of 4 m (`LEG`, `World::ray`) are taken as straight in the grid between their two placed ends: placing a
-point (`grid_at`) is 160 ns, a block's look-up some 20. Off by 4^2 / 8r, 0.5 mm on the 4 km planet. Each step is placed as before in a
-stretch over a face's edge and within some 100 m of a body's middle. The rays meet what they met (tests, against placing every step); a cell only grazed
+point (`grid_at`) is 160 ns, a block's look-up some 20. Off by at most 0.04 of a column. Each step is placed as before in a stretch over a
+face's edge, within some 100 m of a body's middle, and by a cube corner (a twelfth of a face both ways, 3 % of the ground: the warp
+bends there, up to 1.6 columns a stretch). The rays meet what they met (tests, against placing every step); a cell only grazed
 may be passed by. Server: 3.07 -> 1.47 ms a tick with 50 players, the tick 16.5 -> 15.0, the soak's end the same to its hash.
 Not kept (measured the same day): a table a thread of generated blocks asked for lately (branch `block-memo`), under and with
 the physics: 1 % of the tick.
