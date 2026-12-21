@@ -1313,6 +1313,8 @@ pub(crate) struct Gpu {
     pub(crate) queue: wgpu::Queue,
     pub(crate) surface: wgpu::Surface<'static>,
     pub(crate) config: wgpu::SurfaceConfiguration,
+    /// The surface can show the newest frame without tearing (`present_mode`'s fast).
+    pub(crate) mailbox: bool,
     pub(crate) pipeline: wgpu::RenderPipeline,
     /// The opaque land's depth, then its light where that depth is (`Equal`): each pixel lit once.
     pub(crate) land_depth_pipeline: wgpu::RenderPipeline,
@@ -1928,6 +1930,18 @@ fn watch_textures(dir: std::path::PathBuf) -> std::sync::mpsc::Receiver<engine::
     })
 }
 
+/// The Wait for the display setting's present mode (0 off, 1 on, 2 fast, 3 adaptive). wgpu's Auto modes fall back by
+/// themselves; fast has none, so it waits where the surface has no `mailbox`.
+pub(crate) fn present_mode(vsync: usize, mailbox: bool) -> wgpu::PresentMode {
+    use wgpu::PresentMode::*;
+    match vsync {
+        0 => AutoNoVsync,
+        2 if mailbox => Mailbox,
+        3 => AutoVsync,
+        _ => Fifo,
+    }
+}
+
 /// The terrain shader with `REFL_SHARE` set to `mode` (shader.wgsl: a metal's reflection ray a pixel, a pair or a
 /// quad); without subgroups every pixel traces its own and the quad swaps are taken out.
 fn refl_share(src: &str, mode: u32, subgroups: bool) -> String {
@@ -2016,6 +2030,7 @@ impl Gpu {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
+        let mailbox = caps.present_modes.contains(&wgpu::PresentMode::Mailbox);
         let buf = |label, size: u64, usage| {
             device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false })
         };
@@ -2552,6 +2567,7 @@ impl Gpu {
             queue,
             surface,
             config,
+            mailbox,
             pipeline,
             land_depth_pipeline,
             land_lit_pipeline,

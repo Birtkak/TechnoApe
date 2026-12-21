@@ -1151,7 +1151,7 @@ impl App {
     pub(crate) fn apply_settings(&mut self, before: &Settings) {
         self.streamer.set_detail(self.settings.get(S::Detail));
         hud::set_contrast(self.settings.on(S::Contrast));
-        if self.settings.on(S::Vsync) != before.on(S::Vsync) {
+        if [S::Vsync, S::LowLatency].iter().any(|s| self.settings.get(*s) != before.get(*s)) {
             self.apply_present();
         }
         if settings::RISKY.iter().any(|s| self.settings.get(*s) != before.get(*s)) {
@@ -1170,11 +1170,11 @@ impl App {
         }
     }
 
-    /// The surface waits for the display or does not, as the settings say.
+    /// The surface waits for the display, and for how many frames, as the settings say.
     pub(crate) fn apply_present(&mut self) {
-        let vsync = self.settings.on(S::Vsync);
         let Some(gpu) = self.gpu.as_mut() else { return };
-        gpu.config.present_mode = if vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
+        gpu.config.present_mode = crate::gpu::present_mode(self.settings.at(S::Vsync), gpu.mailbox);
+        gpu.config.desired_maximum_frame_latency = if self.settings.on(S::LowLatency) { 1 } else { 2 };
         gpu.surface.configure(&gpu.device, &gpu.config);
     }
 

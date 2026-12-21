@@ -53,7 +53,10 @@ settings! {
     Display "display" "Display" Kind::Choice(&["windowed", "windowed fullscreen", "fullscreen"]), 1.0;
     FrameCap "frame_cap" "Frame cap" Kind::Choice(&["refresh rate", "half refresh rate", "30", "60", "120", "144", "240", "none"]), 0.0;
     BackCap "background_cap" "Cap in the background" Kind::Choice(&["30", "same"]), 0.0;
-    Vsync "vsync" "Wait for the display" Kind::Choice(OFF_ON), 0.0;
+    // how a frame reaches the screen (gpu.rs `present_mode`); the file's old off and on read as before
+    Vsync "vsync" "Wait for the display" Kind::Choice(&["off", "on", "fast", "adaptive"]), 0.0;
+    // one frame waiting for the screen at most, not two
+    LowLatency "low_latency" "Low latency" Kind::Choice(OFF_ON), 0.0;
     ShowFps "show_fps" "FPS counter" Kind::Choice(OFF_ON), 0.0; // the frame rate at the top right, F3 or not
     Fov "fov" "Field of view" Kind::Slider { lo: 30.0, hi: 130.0, step: 1.0, max: 130.0, unit: Unit::Deg }, 70.0;
     // the first-person camera's step bob, sway, landing dip and shiver (ADR 0263); 0 holds it still
@@ -313,7 +316,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
         // grouped under headings (bugs/2026-11-29_08-09-26: "the recommended preset should not just be lost in the
         // list"); since the settings screen (2026-12-18) every row shows, no group folds
         0 => vec![
-            Row::Group("Screen"), Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps),
+            Row::Group("Screen"), Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::LowLatency), Set(S::ShowFps),
             Row::Group("View"), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness),
         ],
         1 => vec![
@@ -381,7 +384,8 @@ pub fn help(row: Row) -> &'static str {
         S::Display => "Windowed is a window you can move and size. Windowed fullscreen fills the screen and is quick to switch away from. Fullscreen takes the screen over alone.",
         S::FrameCap => "The most frames drawn a second. A cap keeps the graphics card cooler and quieter; none draws as many as it can.",
         S::BackCap => "The frame cap while another window is in front. 30 saves power while you do something else; same keeps the cap above.",
-        S::Vsync => "Waits for the screen before showing each frame. It stops torn lines across the picture but adds a little delay to the mouse.",
+        S::Vsync => "Off is quickest but can tear the picture. On never tears, with a little delay to the mouse. Fast never tears either: it draws on and shows the newest frame. Adaptive is on, but tears instead of stuttering when a frame is late. Fast is on where the graphics driver has no fast mode.",
+        S::LowLatency => "Lets one finished frame wait for the screen instead of two, so the mouse feels quicker. It can lower the frame rate when the graphics card is the limit.",
         S::ShowFps => "Shows the frame rate at the top right of the screen while you play.",
         S::Fov => "How wide you see, in degrees. Wider shows more around you but makes things look smaller and further away.",
         S::HeadBob => "How much the view bobs with your steps, sways, dips on a landing and shivers in the cold. Turn it down if the motion makes you feel unwell.",
@@ -819,6 +823,13 @@ mod tests {
         s.set(S::Water, 0.0);
         assert_eq!((gfx_bits(&s) >> 4) & 3, 2, "water off stays off");
         assert!(!bounce_on(&s) && { s.set(S::RayTracing, 1.0); bounce_on(&s) });
+    }
+
+    #[test]
+    fn an_old_file_s_vsync_still_reads() {
+        for (old, at) in [("off", 0), ("on", 1)] {
+            assert_eq!(Settings::parse(&format!("version=3\nvsync={old}\n")).at(S::Vsync), at);
+        }
     }
 
     #[test]

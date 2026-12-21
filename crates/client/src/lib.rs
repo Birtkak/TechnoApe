@@ -153,7 +153,7 @@ impl ApplicationHandler for App {
         self.start = Instant::now();
         self.last_frame = Instant::now();
         hud::set_contrast(self.settings.on(S::Contrast));
-        if play && self.settings.on(S::Vsync) {
+        if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
             self.apply_present();
         }
         if self.home() == Menu::Title {
