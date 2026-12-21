@@ -78,6 +78,8 @@ settings! {
     Detail "detail" "Detail distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;
     Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft"]), 1.0;
     Bounce "bounce" "Bounce light" Kind::Choice(OFF_ON), 1.0;
+    // how dark a corner between blocks is in the light from around (the mesher's corner occlusion)
+    Ao "ambient_occlusion" "Ambient occlusion" Kind::Choice(&["off", "low", "high"]), 1.0;
     Reflections "reflections" "Reflections" Kind::Choice(OFF_ON), 1.0;
     Lamps "lamps" "Lamp light" Kind::Choice(&["nearest 16", "nearest 64", "all in range"]), 2.0;
     Particles "particles" "Particles" Kind::Choice(&["few", "normal", "many"]), 1.0;
@@ -322,7 +324,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
         1 => vec![
             Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
             Row::Group("Picture"), Set(S::RenderScale), Set(S::Upscaling), Set(S::Sharpness), Set(S::Aa),
-            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
+            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Ao), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
@@ -399,6 +401,7 @@ pub fn help(row: Row) -> &'static str {
         S::Detail => "How far the world is shown in full detail before it gives way to simpler land. Further looks better but asks more of everything.",
         S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Needs Ray tracing.",
         S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Needs Ray tracing.",
+        S::Ao => "Darkens the corners where blocks meet, as less light reaches into them. It adds to what Bounce light already does.",
         S::Reflections => "Shiny blocks and water show the world in them. Off, they reflect only the sky. Needs Ray tracing.",
         S::Lamps => "How many lamps light a place at once: the nearest 16, the nearest 64, or every lamp in range.",
         S::Particles => "How many particles effects make: smoke, sparks, dust and chips of stone.",
@@ -445,7 +448,7 @@ pub fn cost(s: S) -> Option<&'static str> {
     Some(match s {
         S::RenderScale => "lower is less work for the graphics card.",
         S::Aa | S::Upscaling => "a little graphics card time.",
-        S::Sharpness | S::Textures | S::Stars => "none to speak of.",
+        S::Sharpness | S::Textures | S::Stars | S::Ao => "none to speak of.",
         S::RayTracing => "the largest graphics card cost of all; off saves the most.",
         S::Fog => "graphics card; high more than low.",
         S::Detail => "processor, graphics card and memory: more land to build and draw.",
@@ -721,7 +724,7 @@ impl Settings {
 }
 
 /// Shader graphics bits (`g.opt.x`): 1 sharp shadows, 2 no reflections, 4 flat colours, 8 no stars, 16-32 water quality
-/// (0 traced), 64 no rays, 65536 outline colours moving. Bounce light: its setting, never without rays.
+/// (0 traced), 64 no rays, 4096 no corner shade, 8192 twice as much, 65536 outline colours moving. Bounce light: its setting, never without rays.
 pub fn bounce_on(s: &Settings) -> bool {
     s.on(S::Bounce) && s.on(S::RayTracing)
 }
@@ -733,6 +736,7 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         | (!rays as u32) << 6
         // the texels' tilt and its strength in halves (shader.wgsl `texel_heights`)
         | if s.on(S::Relief) { 128 | 2 << 8 } else { 0 }
+        | [4096, 0, 8192][s.at(S::Ao)]
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
@@ -808,6 +812,17 @@ mod tests {
         assert_eq!(gfx_bits(&s) & 0xf80, 0);
         s.set(S::Relief, 1.0);
         assert_eq!(gfx_bits(&s) & 0xf80, 128 | 2 << 8);
+    }
+
+    #[test]
+    fn ambient_occlusion_is_today_s_at_low() {
+        let mut s = Settings::default();
+        let bits = |s: &Settings| gfx_bits(s) & 0x3000;
+        assert_eq!((s.name(S::Ao), bits(&s)), ("low", 0));
+        s.set(S::Ao, 0.0);
+        assert_eq!(bits(&s), 4096);
+        s.set(S::Ao, 2.0);
+        assert_eq!(bits(&s), 8192);
     }
 
     #[test]
