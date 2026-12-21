@@ -892,7 +892,7 @@ impl Gi {
             let groups = [0usize, 1].map(|p| {
                 let group = |k, entries: &[wgpu::BindGroupEntry]| device.create_bind_group(&wgpu::BindGroupDescriptor { label: Some("rebuild"), layout: &pipe.get_bind_group_layout(k), entries });
                 [
-                    group(0, &[wgpu::BindGroupEntry { binding: 0, resource: self.ubufs[0].as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: view(&self.gbuf[p]) }]),
+                    group(0, &[wgpu::BindGroupEntry { binding: 0, resource: self.ubufs[0].as_entire_binding() }, wgpu::BindGroupEntry { binding: 2, resource: view(&self.gbuf[p]) }, wgpu::BindGroupEntry { binding: 3, resource: view(&self.gbuf[1 - p]) }]),
                     group(1, &[wgpu::BindGroupEntry { binding: 0, resource: view(&up.scene) }, wgpu::BindGroupEntry { binding: 1, resource: view(&grown[1 - p]) }, wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::Sampler(&samp) }]),
                 ]
             });

@@ -98,6 +98,17 @@ fn fs_rebuild(@builtin(position) pos: vec4f) -> @location(0) vec4f {
     if (u.was_move.w != 0.0 || (c.w <= 0.0 && held == 0u) || any(was < vec2f(0.0)) || any(was > vec2f(1.0))) {
         return vec4f(rgb_of(now), near);
     }
+    // uncovered since: all that was drawn round there stood nearer, so the history is of what hid this
+    if (held == 0u) {
+        let far = length(at + u.was_move.xyz);
+        let q = vec2i(floor((was + u.jit.zw) * vec2f(ss)));
+        var deep = 0.0;
+        for (var k = 0; k < 9; k++) {
+            let g = bitcast<f32>(textureLoad(gbuf_prev, clamp(q + vec2i(k % 3 - 1, k / 3 - 1), vec2i(0), ss - 1), 0).y);
+            deep = max(deep, select(1e30, g, g > 0.0));
+        }
+        if (deep < 0.93 * min(far, 1e7) - 0.1) { return vec4f(rgb_of(now), near); }
+    }
     let h = rb_was(was, out);
     m1 /= 9.0;
     let sd = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0.0)));
