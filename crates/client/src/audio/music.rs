@@ -84,7 +84,7 @@ pub fn piece(seed: u32) -> Vec<f32> {
     let bars = 16;
     // a key from C3 to A3, a major or a minor pentatonic
     let root = 48.0 + [0.0, 2.0, 3.0, 5.0, 7.0, 9.0][r.next() as usize % 6];
-    let scale: [f64; 5] = if r.next() % 2 == 0 { [0.0, 2.0, 4.0, 7.0, 9.0] } else { [0.0, 3.0, 5.0, 7.0, 10.0] };
+    let scale: [f64; 5] = if r.next().is_multiple_of(2) { [0.0, 2.0, 4.0, 7.0, 9.0] } else { [0.0, 3.0, 5.0, 7.0, 10.0] };
     let pitch = |k: i32| root + 12.0 * k.div_euclid(5) as f64 + scale[k.rem_euclid(5) as usize];
     // four bars' chords by the scale's steps, played four times (the last time back home)
     let chords = [[0, 3, 1, 4], [0, 2, 3, 0], [0, 4, 3, 2], [0, 1, 3, 4]][r.next() as usize % 4];

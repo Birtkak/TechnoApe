@@ -299,7 +299,7 @@ pub fn draw(p: &egui::Painter, img: &Img, v: usize, at: Pos2, scale: f32, dimmed
             let r = Rect::from_min_size(at + Vec2::new(x as f32, y as f32) * scale, Vec2::splat(scale));
             if c == crate::art::EMPTY {
                 // an empty pixel: a checkerboard, two squares a side on a large canvas, one a pixel when small
-                let grey = |k: usize| Color32::from_gray(if k % 2 == 0 { 78 } else { 118 });
+                let grey = |k: usize| Color32::from_gray(if k.is_multiple_of(2) { 78 } else { 118 });
                 if scale >= 8.0 {
                     let h = scale / 2.0;
                     for k in 0..4 {

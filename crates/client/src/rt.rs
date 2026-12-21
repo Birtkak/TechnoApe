@@ -471,7 +471,7 @@ mod tests {
         for r in 1..2000usize {
             for i in 0..if r == 500 { 18_000 } else { s } { d.push(r, i); }
             d.release(r);
-            if r < 500 || r > 600 { assert!(d.q.len() <= s * (DEAD_FRAMES + 1), "bounded: {} at {r}", d.q.len()); }
+            if !(500..=600).contains(&r) { assert!(d.q.len() <= s * (DEAD_FRAMES + 1), "bounded: {} at {r}", d.q.len()); }
         }
         assert!(d.peak <= 18_000 + s * (DEAD_FRAMES + 2), "peak {}", d.peak);
     }

@@ -495,7 +495,7 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         let (nw, nh) = (2 * (b.size[0] + b.size[2]), b.size[2] + b.size[1]);
         for y in 0..nh {
             for x in 0..nw {
-                let n = ((x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ pi as u32 * 83_492_791) >> 4) % 7;
+                let n = ((x.wrapping_mul(73_856_093) ^ y.wrapping_mul(19_349_663) ^ (pi as u32 * 83_492_791)) >> 4) % 7;
                 // which face of the box's net this pixel is on, and where on it: the top strip as the top face, the sides below
                 let (sx, sy, sz) = (b.size[0], b.size[1], b.size[2]);
                 let (fx, fw, fy, fh) = if y < sz {
@@ -745,10 +745,10 @@ fn worn_px(stuff: usize, base: [u8; 3], face: usize, fx: u32, fw: u32, fy: u32, 
             v += 0.08;
         }
     } else {
-        v += if (fx + fy) % 2 == 0 { 0.03 } else { -0.03 };
+        v += if (fx + fy).is_multiple_of(2) { 0.03 } else { -0.03 };
         if stuff == CORD {
-            v += if (fx + fy) % 3 == 0 { 0.1 } else { -0.04 };
-        } else if side && fy % 5 == 4 && (fx + fy / 5) % 3 != 0 {
+            v += if (fx + fy).is_multiple_of(3) { 0.1 } else { -0.04 };
+        } else if side && fy % 5 == 4 && !(fx + fy / 5).is_multiple_of(3) {
             v -= 0.07;
         } else if side && edge_x {
             v -= 0.06;
@@ -2439,7 +2439,7 @@ impl Models {
                     let o = fwd * 0.8 + right * side - up * low - (right + up - fwd) * (s * 0.5);
                     let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
                     let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
-                    let turn = eye_turn * pose_of(&k, &h, fwd, right, up, mouth, o + (right + up - fwd) * (s * 0.5));
+                    let turn = eye_turn * pose_of(k, &h, fwd, right, up, mouth, o + (right + up - fwd) * (s * 0.5));
                     let place = (turn * x).as_mat4() * hold * l.held();
                     held = Some((m, inst[m].len()));
                     inst[m].push((idle(m), t, place, cf as u32, 1.0));
@@ -2459,7 +2459,7 @@ impl Models {
                         let o = hand_at - (ax * 0.5 + az) * v;
                         let x = DMat4::from_cols((ax * v).extend(0.0), (way * v).extend(0.0), (az * v).extend(0.0), o.extend(1.0));
                         let rest = self.list[m].0.model.pose(None, 0.0)[a].as_dmat4();
-                        let turn = eye_turn * pose_of(&k, &h, fwd, right, up, mouth, hand_at);
+                        let turn = eye_turn * pose_of(k, &h, fwd, right, up, mouth, hand_at);
                         bare = Some((m, a, (turn * x * rest.inverse()).as_mat4()));
                     }
                 }
@@ -2481,7 +2481,7 @@ impl Models {
             let x = DMat4::from_cols((right * s).extend(0.0), (up * s).extend(0.0), (-fwd * s).extend(0.0), o.extend(1.0));
             // the offhand does not swing: its own swing is at rest, but it bobs and lags with the hand
             let still = Hand { item: Some(n), swing: 0.0, kind: engine::hand::Swing::Dig, mouth: 0.0, off: None, gait: hand.unwrap().gait, t: hand.unwrap().t, sway: hand.unwrap().sway, bob: hand.unwrap().bob };
-            let turn = eye_turn * pose_of(&k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
+            let turn = eye_turn * pose_of(k, &still, fwd, right, up, DVec3::ZERO, o + (right + up - fwd) * (s * 0.5));
             let hold = if is_block { block_turn(k.block_yaw, k.block_pitch) } else { tool_turn(n) };
             let place = (turn * x).as_mat4() * hold * l.held();
             held_off = Some((m, inst[m].len()));
@@ -3395,7 +3395,8 @@ mod tests {
         assert!(near(s[0].1, 12.0) && near(s[2].1, s[0].0) && near(s[2].0, 12.0 - 0.4 * 7.0), "left {s:?}");
         assert!(near(s[1].0, 20.0) && near(s[3].0, s[1].1) && near(s[3].1, 20.0 + 0.4 * 7.0), "right {s:?}");
         // a shovel's blade lies across the middle: no end, nothing worn away
-        for name in ["copper shovel"] {
+        {
+            let name = "copper shovel";
             let text = std::fs::read_to_string(format!("{}/../../data/models/{name}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
             let m = Model::parse(&format!("{name}.toml"), &text, &pal).unwrap();
             let bs: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
@@ -4006,7 +4007,7 @@ want {want:?}");
         for item in [Some("torch"), None] {
             let h = Hand { item, swing: 0.0, kind: engine::hand::Swing::Dig, gait: (0.0, 0.0), t: 0.0, sway: [0.0, 0.0], bob: 1.0, mouth: 0.0, off: Some("torch") };
             m.frame(&w, &cams, engine::world::INERTIAL, eye, 1.0, Some(h), &[], &mut fx, &mut audio);
-            assert!(m.pieces.len() > 0, "{item:?}: the hand is drawn");
+            assert!(!m.pieces.is_empty(), "{item:?}: the hand is drawn");
         }
     }
 

@@ -113,7 +113,7 @@ pub(crate) fn paint(p: &hud::Paint, w: usize, h: usize) -> Vec<u32> {
                 // (the small digits, glyphs 1..10, are not on the loading screen)
                 if r.glyph >= 32 {
                     let (u, v) = (((x as f32 + 0.5 - left) / rw * 8.0) as usize, ((y as f32 + 0.5 - top) / rh * 8.0) as usize);
-                    if cells.get(r.glyph as usize - 32).map_or(true, |c| c[v.min(7)] >> u.min(7) & 1 == 0) {
+                    if cells.get(r.glyph as usize - 32).is_none_or(|c| c[v.min(7)] >> u.min(7) & 1 == 0) {
                         continue;
                     }
                 } else if r.glyph > 0 {

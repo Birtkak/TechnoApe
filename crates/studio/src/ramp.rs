@@ -101,7 +101,7 @@ pub fn distinct(cs: &mut [[u8; 3]], taken: &[[u8; 3]]) {
             // one step of blue, away from the edge it would hit, then green
             let c = &mut cs[i];
             k = k.wrapping_add(1);
-            let ch = if k % 2 == 0 { 1 } else { 2 };
+            let ch = if k.is_multiple_of(2) { 1 } else { 2 };
             c[ch] = if c[ch] < 128 { c[ch] + 1 } else { c[ch] - 1 };
         }
     }

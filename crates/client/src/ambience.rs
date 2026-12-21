@@ -294,7 +294,7 @@ impl Ambience {
     /// A step taken (`holding`: with a lantern in a hand): whether it rattles, every other one; never without.
     pub fn rattle(&mut self, holding: bool) -> bool {
         self.steps = if holding { self.steps + 1 } else { 0 };
-        holding && self.steps % 2 == 0
+        holding && self.steps.is_multiple_of(2)
     }
 
     fn rnd(&mut self) -> f64 {

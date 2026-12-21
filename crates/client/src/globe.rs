@@ -496,7 +496,7 @@ impl Seen {
     pub fn from_bytes(size: (usize, usize), b: &[u8]) -> Seen {
         let mut s = Seen::new(size);
         if b.len() == s.bits.len() * 4 {
-            s.bits = b.chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+            s.bits = b.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
         }
         s
     }
@@ -1171,7 +1171,7 @@ pub fn clip(a: (f64, f64), b: (f64, f64), (w, h): (f64, f64)) -> Option<((f64, f
             t1 = t1.min(q / p);
         }
     }
-    (t0 <= t1).then(|| ((a.0 + dx * t0, a.1 + dy * t0), (a.0 + dx * t1, a.1 + dy * t1)))
+    (t0 <= t1).then_some(((a.0 + dx * t0, a.1 + dy * t0), (a.0 + dx * t1, a.1 + dy * t1)))
 }
 
 /// The radius at which the whole globe fits a screen whose shorter side is h, pixels.

@@ -455,7 +455,7 @@ impl App {
         let o = &self.streamer.opts;
         let a = &self.args;
         let job_us = self.streamer.job_us_total / self.streamer.jobs_done.max(1) as f64;
-        let later = (self.streamer.jobs_done as u64).saturating_sub(self.jobs_at_load.1);
+        let later = self.streamer.jobs_done.saturating_sub(self.jobs_at_load.1);
         let job_us_after = (self.streamer.job_us_total - self.jobs_at_load.0) / later.max(1) as f64;
         let (p99, max) = (pct(&mut s.frame_ms, 0.99), pct(&mut s.frame_ms, 1.0));
         // ADR 0004; an unknown RAM or VRAM reading fails
@@ -637,7 +637,7 @@ impl App {
         }
         if !self.sheet.is_empty() {
             let cols = 6.min(self.sheet.len() as u32);
-            let rows = (self.sheet.len() as u32 + cols - 1) / cols;
+            let rows = (self.sheet.len() as u32).div_ceil(cols);
             // a run resized (`size:` acts) has frames of other heights: each cell as tall as the tallest
             let (tw, th) = (self.sheet[0].width(), self.sheet.iter().map(|i| i.height()).max().unwrap());
             let mut big = image::RgbaImage::new(tw * cols, th * rows);

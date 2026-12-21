@@ -482,7 +482,7 @@ fn drops_texture(n: usize, l: &Layer, seed: &mut u32, plan: &mut u32, lap: usize
     let k = (2.0 + rand(plan) * 5.0).round().max(1.0);
     let ph = rand(plan) * TAU;
     let mut out = vec![0.0f32; n];
-    let mut at = rand(seed) * 0.02 * RATE as f32;
+    let mut at = rand(seed) * 0.02 * RATE;
     while (at as usize) < n {
         let dens = 1.0 - depth + depth * (0.5 + 0.5 * (TAU * k * at / (lap_s * RATE) + ph).sin());
         // a wait drawn from the field's rate now (an exponential wait, so drops bunch as they do)
@@ -1523,6 +1523,12 @@ impl Audio {
             played.join(","),
             held.join(",")
         )
+    }
+}
+
+impl Default for Audio {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

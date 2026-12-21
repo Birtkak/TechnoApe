@@ -114,6 +114,7 @@ const NW_HEADS: [usize; 3] = [0, 3, 5];
 const SIZE_WORDS: [(&str, u8); 2] = [("Terra", 6), ("giant Terra", 7)];
 
 /// The new world page's choices.
+#[derive(Default)]
 pub(crate) struct NewWorld {
     pub name: String,
     /// As typed: a number is the seed itself, words are hashed to one, nothing takes one from the clock.
@@ -124,13 +125,6 @@ pub(crate) struct NewWorld {
     pub flat: bool,
 }
 
-impl Default for NewWorld {
-    fn default() -> Self {
-        NewWorld { name: String::new(), seed: String::new(), size: 0, creative: false, flat: false }
-    }
-}
-
-/// The seed a typed text means, None for none typed. (Luna's is the seed + 1, so the ends of i32 are hashed too.)
 pub(crate) fn seed_of(text: &str) -> Option<i32> {
     let t = text.trim();
     if t.is_empty() {

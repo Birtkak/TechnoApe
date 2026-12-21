@@ -1458,7 +1458,8 @@ impl Page for Sounds {
             let ui = &mut *sec;
             let cmds = self.commands(app);
             ui.horizontal_wrapped(|ui| {
-                for (id, label) in [("copy", "Copy")] {
+                {
+                    let (id, label) = ("copy", "Copy");
                     let c = cmds.iter().find(|c| c.id == id).unwrap();
                     if look::tip(ui.button(label), &c.help, &c.keys()).clicked() {
                         self.run(app, id);
