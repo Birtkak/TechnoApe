@@ -153,6 +153,9 @@ pub struct Gi {
     /// the frame's parity); the view of this frame, and of the last picture when the last frame drew one.
     clouds_part: wgpu::RenderPipeline,
     clouds_join: wgpu::RenderPipeline,
+    /// The pixels the join found nothing for, marched: where it left a depth of 1 in `cloud_left`.
+    clouds_left: wgpu::RenderPipeline,
+    cloud_left: wgpu::TextureView,
     cloud_part: [wgpu::TextureView; 3],
     cloud_join: [wgpu::BindGroup; 2],
     /// The mirror's map of the clouds (gpu.rs `AirTable::mirror`) and how it was last drawn.
@@ -539,20 +542,24 @@ impl Gi {
             device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &jbgl, entries: &entries })
         });
         let jlayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&jbgl)], immediate_size: 0 });
-        let marched = |entry: &'static str, layout: &wgpu::PipelineLayout| {
+        let marked = |write, depth_compare| wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(write), depth_compare: Some(depth_compare), stencil: Default::default(), bias: Default::default() };
+        let cloud_left = tex_at("clouds-left", wgpu::TextureFormat::Depth32Float, T::RENDER_ATTACHMENT, (w.div_ceil(2), h.div_ceil(2)));
+        let marched = |vs, entry: &'static str, layout: &wgpu::PipelineLayout, depth_stencil| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(layout),
-                vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
+                vertex: wgpu::VertexState { module: &post, entry_point: Some(vs), buffers: &[], compilation_options: Default::default() },
                 fragment: Some(wgpu::FragmentState { module: &post, entry_point: Some(entry), targets: &[Some(f16.into()), Some(wgpu::TextureFormat::Rgba32Float.into()), Some(r32.into())], compilation_options: Default::default() }),
                 primitive: Default::default(),
-                depth_stencil: None,
+                depth_stencil,
                 multisample: Default::default(),
                 multiview_mask: None,
                 cache,
             })
         };
-        let (clouds_half, clouds_part, clouds_join) = (marched("fs_clouds_half", &clayout), marched("fs_clouds_part", &clayout), marched("fs_clouds_join", &jlayout));
+        let (clouds_half, clouds_part) = (marched("vs_composite", "fs_clouds_half", &clayout, None), marched("vs_composite", "fs_clouds_part", &clayout, None));
+        let clouds_join = marched("vs_composite", "fs_clouds_join", &jlayout, Some(marked(true, wgpu::CompareFunction::Always)));
+        let clouds_left = marched("vs_clouds_left", "fs_clouds_half", &clayout, Some(marked(false, wgpu::CompareFunction::Equal)));
         let clouds_mirror = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("clouds-mirror"),
             layout: Some(&clayout),
@@ -759,7 +766,7 @@ impl Gi {
             multiview_mask: None,
             cache,
         });
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, last: None, rebuild: None, movers: BTreeMap::new(), frame: 0, size: (w, h) }
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, clouds_left, cloud_left, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, last: None, rebuild: None, movers: BTreeMap::new(), frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -1060,7 +1067,7 @@ impl Gi {
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("clouds-half"),
                 color_attachments: &to.each_ref().map(target),
-                depth_stencil_attachment: None,
+                depth_stencil_attachment: join.then(|| wgpu::RenderPassDepthStencilAttachment { view: &self.cloud_left, depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Discard }), stencil_ops: None }),
                 timestamp_writes: None,
                 occlusion_query_set: None,
                 multiview_mask: None,
@@ -1071,6 +1078,10 @@ impl Gi {
                 rp.set_bind_group(1, &self.cloud_join[p], &[]);
             }
             rp.draw(0..3, 0..1);
+            if join {
+                rp.set_pipeline(&self.clouds_left);
+                rp.draw(0..3, 0..1);
+            }
         };
         if every {
             pass(enc, &self.cloud_half[p], &self.clouds_half, false);
