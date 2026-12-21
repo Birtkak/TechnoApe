@@ -54,11 +54,8 @@ impl Server {
             if self.air_ready {
                 w.landing = engine::weather::Land::Ready;
             }
-            // Air runoff into rivers (W5, ADR 0059), out of the air's sea term; snow owed the air settled (ADR 0189);
-            // ADR 0236 stage 3 trades with coarse land instead.
-            for (reach, units) in w.tick_world(self.tick, &mut self.world) {
-                self.world.water.rain(reach, units);
-            }
+            // Air steps; snow owed the air settled (ADR 0189), stored water traded with coarse land (ADR 0236 stage 3).
+            w.tick_world(self.tick, &mut self.world);
             landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
@@ -75,11 +72,7 @@ impl Server {
                     self.log(Ev::Tails(b));
                 }
             } else {
-                match self.world.bodies[0].gen {
-                    0 => {}
-                    1 => self.log(Ev::Mantle),
-                    g => self.log(Ev::Gen(g)),
-                }
+                self.log(Ev::Gen(self.world.bodies[0].gen));
             }
             if let Some(b) = self.herds_loaded.take() {
                 self.log(Ev::Herds(b));

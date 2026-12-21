@@ -19,12 +19,7 @@ fn lava_beside_a_log_sets_it_alight() {
     let l = &links[0];
     let b = s.world.bodies[0].clone();
     let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..2000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let d = spread(2000)
         .find(|&d| b.height(d) > sea + 3.0)
         .expect("the planet has land");
     let top = s.world.air_over_ground(0, d);

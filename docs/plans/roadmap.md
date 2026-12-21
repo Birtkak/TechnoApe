@@ -172,7 +172,7 @@ data or save format may assume the core is never dug or that water is a fixed am
 
 ## The Studio, beside all of the above
 Our own program in which the developer makes the game's textures, voxel models, effects, sounds, maps, trees
-and structures (ADR 0044; `docs/design/studio.md`, `studio-tools.md`, `studio-maps.md`). Built and in use;
+and structures (ADR 0044; `docs/design/studio.md`, `studio-tools.md`). Built and in use;
 its rounds are tool-tier work (CLAUDE.md principle 13).
 
 ## The benchmark

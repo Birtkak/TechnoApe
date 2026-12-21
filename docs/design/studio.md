@@ -58,7 +58,7 @@ in the block's other files refuse it. The **Eraser** (X) is offered only on a cu
 as a checkerboard on the canvas, the previews and the pattern panel (the leaves pattern's holes).
 
 ### The window's layout
-One window, three columns under a bar of pages (Textures, Palette; later Models, Effects, Structures).
+One window, three columns under a bar of pages (Textures, Palette, Models, Sounds, Effects, Plants, Fauna).
 
 - **Left, narrow: the files.** Every block of `blocks.toml` by name with a small picture of its face, a
   search box on top. A painted block shows its texture, an unpainted one its `colour` greyed; a draft carries
@@ -122,7 +122,7 @@ off the list when the developer saves it. A release check can refuse to ship whi
 ## Later pages
 - **Effects:** edit the rows of `data/effects.toml` with a live preview (ADR 0031).
 - **Trees and structures:** build from whole world blocks; world generation places them.
-  Built (ADR 0052) as one Structures page for hand-made and grown files; world generation does not place them yet.
+  Built (ADR 0052), removed on 2026-12-21: the files are edited as text; world generation does not place them yet.
 
 Both wait until textures and models are in use. The Studio's shell (file list, preview, undo, save, the
 watch on `data/`) is built once in steps 3 and 5 and these pages reuse it.

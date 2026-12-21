@@ -51,7 +51,6 @@ fn the_sea_is_generated_where_the_ground_is_low() {
     let b = &w.bodies[0];
     // find a low column on face 2
     let (i, j) = (0..b.n).step_by(7).flat_map(|i| (0..b.n).step_by(7).map(move |j| (i, j))).find(|&(i, j)| b.height(b.dir(2, i as f64 + 0.5, j as f64 + 0.5)) < b.radius - 10.0).unwrap();
-    let d = b.dir(2, i as f64 + 0.5, j as f64 + 0.5);
     let sea = b.sea.unwrap();
     let c = Col::new(0, 2, i, j);
     let (lo, hi) = w.ground().generated(c);

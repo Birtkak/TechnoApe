@@ -73,8 +73,6 @@ pub const AMP: f64 = 400.0;
 const NOISE_AMP: f64 = 80.0;
 /// The deepest a baked sea floor lies under the sea level, metres: the bake's 60 m would reach `r0`.
 const FLOOR: f64 = CRUST - SEA_DEPTH - 4.0;
-/// The ground of a baked planet is this rough over its map's smooth 8 m cells, metres (ADR 0043).
-const DETAIL_M: f64 = 1.0;
 /// The coast's cliff (ADR 0222, `Body::cliff`): its face stands where the map's smooth ground is this many metres over
 /// the sea; how open the sea is is read from the map blurred over `CLIFF_BLUR` m, all of it where the blurred ground
 /// lies `CLIFF_SEA` m or more under the sea, none at `CLIFF_LAND` or over.
@@ -139,82 +137,10 @@ pub const REAL: u8 = 8;
 /// body with blocks big enough for the deep crust, not the home alone, has its grid carried down to its core's top
 /// (`Body::with_mantle`); a liquid core is a metal sea under it, a solid one a closed floor of metal.
 pub const DEEP_BODIES: u8 = 9;
-/// The generation of Terra's volcanoes (volcanoes.md steps 1 and 2, draft 2026-11-23): her map of version 9, whose
-/// arcs hold cones, and under each live one a chamber, a conduit and a crater lake of generated lava, with the
-/// heat round them (`volcano`). A world of an earlier generation plays on the map of version 8, as before.
-pub const VOLCANOES: u8 = 10;
-/// The generation of the geotherm (draft 2026-11-24): the rock's heat under the ground is a sphere's steady
-/// conduction from the province's gradient at the top (`Body::geotherm`), not a straight line; it reads in the deep
-/// minerals' windows, the mantle's rock and generated lava, so an earlier generation keeps the line.
-pub const GEOTHERM: u8 = 11;
-/// The generation of ground water (ADR 0190): Terra's map of version 10, whose water table floods the caves under it
-/// and whose springs start streams, and the aquifer a well or a cave trades with (`liquid::Liquids::seep`). A world of
-/// an earlier generation plays on the map of version 9 and stays dry, as before.
-pub const GROUND_WATER: u8 = 12;
-/// The generation of hot ground (ADR 0205, plants-and-creatures.md "Hot ground"): no animal is made,
-/// stands or walks on a live volcano's hot ground or on lava, and one found there flees or dies (`herds`,
-/// `Body::hot_ground`). A world of an earlier generation keeps its herds as they were, on the cone too, so its
-/// recordings replay to the bit. (Its own number: `GENERATION` reaches it with the branch that brings 14.)
-pub const HOT_GROUND: u8 = 14;
 /// The generation of the conformal grid (ADR 0131, the developer's 2026-11-15 choice, the default from 2026-11-24):
 /// every body's block grid is warped by the table (`Body::warp` 1), so block tops are square but near the cube's 8
 /// corners. A world of an earlier generation keeps the equi-angular grid to the bit (`grid_warp`).
 pub const CONFORMAL: u8 = 13;
-/// The generation of the bake's coarser year (the developer, 2026-11-25): Terra's map of version 11, its climate run on
-/// an air grid twice as coarse as the live one, in steps twice as long, the live grid laid from it. Earlier worlds play
-/// on version 10.
-pub const COARSE_AIR: u8 = 14;
-/// The generation of hill country (ADR 0207, the developer, 2026-11-25: "more irregular and hilly all over the
-/// board", "mars it's mountains look not right too"): Terra's map of version 12, the land inside her continents
-/// in hills and uplands, and Mars's of version 202, his shields broad lobed domes. A world of an earlier generation
-/// plays on Terra's map of version 11 or older and Mars's of 201, baked as before.
-pub const HILL_COUNTRY: u8 = 15;
-/// The generation of the gentle rise (ADR 0221, bugs/2026-11-25_19-58-17: "the heights the world reach is
-/// fine but it should be more gradual"): Terra's map of version 13, part of the peaks' extra height a broad rise of
-/// the highlands instead of a steepening of every slope. A world of an earlier generation plays on its map of version
-/// 12 or older, baked as before.
-pub const GENTLE_RISE: u8 = 16;
-/// The generation of coastal cliffs (ADR 0222): a coast of hard rock facing the open sea stands in a cliff
-/// (`Body::cliff`), on the same map as generation 16 (version 13). Earlier worlds keep their coasts to the bit.
-pub const COAST_CLIFFS: u8 = 17;
-/// The generation of hillside cave mouths (ADR 0223, the developer 2026-11-26: caves were hard to find): a round
-/// lava tube or a karst passage that runs near a hillside or a valley's wall opens into it through a short level side
-/// passage (`caves::mouths`). A world of an earlier generation keeps its caves as they were.
-pub const CAVE_MOUTHS: u8 = 18;
-/// The generation of natural cliffs (ADR 0224, the developer 2026-11-26: "the cliffs look man made"): a coast's cliff
-/// wanders in height and line, stands in two tiers and has scree at its foot (`Body::cliff_raise`). Generation 17
-/// keeps its one straight step. (Its own number: it came on the branch of the mouths, 18.)
-pub const NATURAL_CLIFFS: u8 = 18;
-/// The generation of sea caves (ADR 0225): the waves have cut caves into the foot of the coast's cliffs
-/// (`caves::sea_cave`, the "sea cave" row of `data/caves.toml`). A world of an earlier generation has none.
-pub const SEA_CAVES: u8 = 19;
-/// The generation of hillside caves (ADR 0237, the developer 2026-11-26: "I could not find caves on the surface"):
-/// short caves into the foot of steep faces inland, by rock (`caves::hill_cave`, the "karst cave", "lava cave" and
-/// "rock shelter" rows of `data/caves.toml`). A world of an earlier generation has none.
-pub const HILL_CAVES: u8 = 20;
-/// The generation of lakes that hold (ADR 0236 stage 1): a lake's level is a whole layer, and a lake column beside
-/// lower ground is raised to that level as its sill (`Body::sill`), so a stored lake keeps its level; a lake spilling
-/// over a drop is stored near a player and falls (`World::store_falls`).
-pub const LAKE_SILLS: u8 = 21;
-/// The generation of the water cycle (ADR 0236 stage 3): the coarse land (`hydro::Land`: ground water, a store a river
-/// cell, a lake's volume) carries the air's runoff to the sea, and stored water trades with it whole at the stored
-/// region's edge (`liquid::Ground::cycle`); the rivers' rest is the air's runoff (map version 14). A world of an
-/// earlier generation keeps the reaches' accounts and plays on a map of version 13.
-pub const WATER_CYCLE: u8 = 22;
-/// The generation of the wind from its forces (ADR 0264): the air grid's wind is pushed by its pressure, turned by
-/// the spin and dragged by the ground (`bake::air::Params::momentum`), in the bake's year (map version 15) and live. A
-/// world of an earlier generation keeps the bands and plays on a map of version 14.
-pub const WIND_FORCES: u8 = 23;
-/// The generation of the dry zone (ADR 0289): the table a column sees lies at least
-/// `ground::DRY_ZONE` under the ground away from open water and wetland (`Body::table_at`), so its caves and wells
-/// near the surface are dry. Same map (version 15). A world of an earlier generation keeps the bake's table.
-pub const DRY_ZONE: u8 = 24;
-/// The generation of the huge planet's coarser bake (ADR 0292): the 8 km planet and larger ones on 12 m map cells
-/// with 24 fine erosion steps (map version 16). A world of an earlier generation plays on a map of version 15.
-pub const HUGE_CELLS: u8 = 25;
-/// The generation of the huge planet on 10 m map cells (ADR 0293, the developer: 12 m was "a small bit too coarse
-/// on the map"), 24 fine erosion steps as at 25 (map version 17). A world of generation 25 plays on a map of version 16.
-pub const TEN_M_CELLS: u8 = 26;
 /// The generation of rivers that widen with what they drain (ADR 0295): a spring 1 block, the largest 20 to 30 m
 /// (map version 18, the same bake as 17). A world of generation 26 plays on a map of version 17.
 pub const WIDE_RIVERS: u8 = 27;
@@ -262,7 +188,9 @@ pub fn year_of(planet_n: i32, gen: u8) -> f64 {
 pub const FLAT: u8 = u8::MAX;
 
 /// The oldest generation still played (ADR 0470, the developer 2026-12-15: "yes drop older versions"): Terra's maps of
-/// versions 1 to 17 and the worlds before this generation are no longer made or read.
+/// versions 1 to 17 and the worlds before this generation are no longer made or read. What came in before it holds in
+/// every world. Only the grid (`CONFORMAL`, `DEEP_BODIES`) and gravity (`REAL`) still ask for less: the tests' bare
+/// worlds of generation 0 stand on the plain grid without a mantle.
 pub const OLDEST: u8 = WIDE_RIVERS;
 
 /// Refuses a world of a generation newer than this build's (it would generate other ground under the edits), and one
@@ -901,8 +829,6 @@ pub const MOON_AT: DVec3 = DVec3::new(1.0e7, 0.0, 0.0);
 /// A gas body's grid lies its index times this out instead (step 6a): its sphere of influence from its mass
 /// (`World::soi`, 7.5 Mm for the giant) would reach the grids MOON_AT apart.
 pub const GAS_AT: DVec3 = DVec3::new(1.0e8, 0.0, 0.0);
-/// Where MOON_AT was before ADR 0041: a save's players there are moved (server `from_save`).
-pub const OLD_MOON_AT: DVec3 = DVec3::new(1.0e6, 0.0, 0.0);
 /// The inertial frame's origin (the sun's centre) in the shared coordinates: far enough that the sun's
 /// surroundings (/goto sun, some million km out at 23,500 planet radii) never fall in a body's frame.
 pub const INERTIAL_AT: DVec3 = DVec3::new(0.0, 0.0, -1.0e10);

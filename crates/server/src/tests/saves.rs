@@ -219,27 +219,6 @@ fn an_old_saves_one_high_doors_load_and_swing_alone() {
     assert_eq!((s.world.block(low), s.world.block(high)), (open, door), "the lower swings alone");
 }
 
-/// A save from before ADR 0041 (version 5 and older): a player on Luna moves with Luna's frame, one in space goes to
-/// the spawn, keeping what it held; a save of this version leaves the same places alone.
-#[test]
-fn players_of_a_save_before_the_frames_moved_are_moved_with_them() {
-    let (s, _links) = server_with(0);
-    let mut save = s.snapshot();
-    let player = |name: &str, at: DVec3| save::Saved {
-        name: name.into(), pos: at.to_array(), fwd: [1.0, 0.0, 0.0], creative: false, slots: items::from_counts(&[(2, 5)]), water: 0, vitals: Default::default(), marks: Default::default(), journal: Vec::new(),
-    };
-    let on_luna = engine::world::OLD_MOON_AT + DVec3::Y * 30.0;
-    let in_space = DVec3::new(500.0, 0.0, -1.0e6);
-    save.players = vec![player("luna", on_luna), player("space", in_space)];
-    let at = |sv: &Server, name: &str| DVec3::from(sv.absent[name].pos);
-    let now = Server::from_save(save.clone(), channel().1);
-    assert_eq!((at(&now, "luna"), at(&now, "space")), (on_luna, in_space), "this version's save is left alone");
-    save.version = 5;
-    let old = Server::from_save(save, channel().1);
-    assert_eq!(at(&old, "luna"), on_luna - engine::world::OLD_MOON_AT + engine::world::MOON_AT);
-    assert_eq!((at(&old, "space"), held(&old.absent["space"].slots)), (old.spawn(), vec![(2, 5)]));
-}
-
 #[test]
 fn a_saved_player_comes_back_with_what_it_held() {
     let (mut s, links) = server_with(1);
@@ -449,16 +428,15 @@ fn save_now_right_after_an_autosave_leaves_a_whole_save() {
     std::fs::remove_file(&path).unwrap();
 }
 
-/// A save and three recordings written by the build before the bodies were a list (save version 21, generation 0,
-/// `tests/fixtures`) are refused with words (ADR 0470: generations before `world::OLDEST` are no longer played).
+/// A save and three recordings written by the build before the bodies were a list (save version 21, `tests/fixtures`) are
+/// refused with words (ADR 0470: generations before `world::OLDEST` are no longer played).
 #[test]
 fn a_version_21_save_and_recordings_are_refused_made_by_an_older_build() {
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-    assert_eq!(Save::read(&dir.join("v21.sav")).unwrap_err(), "made by an older build: generation 0 is no longer played");
+    assert_eq!(Save::read(&dir.join("v21.sav")).unwrap_err(), "made by an older build: a save of version 21 is no longer played");
     for name in ["v21-save.rec", "v21-seed.rec", "v21-moving.rec"] {
         let e = replay(&dir.join(name), None).err().unwrap_or_else(|| panic!("{name} replayed"));
-        // (the seed's recording is of generation 2, the others of 0)
-        assert!(e.to_string().starts_with("made by an older build: generation ") && e.to_string().ends_with(" is no longer played"), "{name}: {e}");
+        assert_eq!(e.to_string(), "made by an older build: this recording is no longer played", "{name}");
     }
 }
 

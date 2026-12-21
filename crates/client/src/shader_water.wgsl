@@ -267,12 +267,6 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     // a far coarse cell that holds the sea level but is solid: the water lies a layer over its top, or the
     // top face hides it
     var layer = b.sea;
-    if (bi == 0u) {
-        // the waterline rule: never within 1/64 layer of a block's top, where the two would flicker; the
-        // sea steps over it, 3 cm in an instant
-        let fr = layer - round(layer);
-        if (abs(fr) < 1.0 / 64.0) { layer = round(layer) + select(-1.0, 1.0, fr >= 0.0) / 64.0; }
-    }
     if (q.y == 1u) {
         layer = max(layer, f32(c.base.z + (i32((lo >> 12u) & 63u) << level)) + 1.0);
     }

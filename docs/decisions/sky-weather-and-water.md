@@ -787,7 +787,7 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
   The sea level is 4 m under the planet's radius [0020] (also grid-and-planets: snapped to 1/8 block under a layer
   top, ADR 0021). The moon has no sea [0020].
 - **No tide:** untouched, the sea stands at its one level; the shader and the physics (`World::water_surface`) ask the
-  same number, so generation, swimming and the underwater test agree [0020, draft].
+  same number, so generation, swimming and the underwater test agree [0020, 0537].
 - A column is stored only once water near it moves. The edge of the stored region is open sea: a stored column next
   to unstored sea, within 1.5 cm of the sea's level, is held at that level and the difference goes to the counted
   reservoir `sea_extra`. A calm body touching the open sea is laid at the sea's level; columns that are as
@@ -1463,7 +1463,7 @@ dirt are carried.
 ### The live air knows the ice, follows the seasons under a warp, and takes a dev heat [ADR 0310, 2026-11-30]
 - **Ice in the live grid** (bugs/2026-11-29_15-16-03: 17.7 C over the ice cap at 80 N in late spring): each column's
   share of the map's ice biome (ADR 0107's sheets and sea ice) is `Air::ice`, set when the live grid is made
-  (`Weather::cycle`/`feeding`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
+  (`Weather::cycle`). Ice reflects as snow (0.65) in the ground's and the upper air's balance and holds the
   ground at its melting point, the sun's surplus going into melt (a sheet metres thick outlasts any summer). On a
   1 km test planet an iced pole's summer air is 5.6 C where the same land bare reaches 25 C. The bake's year still
   runs without it (the ice biome comes from the bake's climate; ADR 0107's colder count stands), so maps do not change.

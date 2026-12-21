@@ -34,15 +34,15 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 /// year with seasons (W3). 4: lakes and river flow (W5, ADR 0059). 5: rock provinces (W4, ADR 0063). 6: stretched peaks
 /// (ADR 0105, `land::STRETCH_FROM`; `Map::bake_v5`). 7: polar caps (ADR 0107; `Map::bake_v6`). 8: real gravity's year
 /// (ADR 0180, `world::REAL`, `world::year_of`; earlier worlds play on 7: `get_at`, `Map::bake_v7`). 9: volcanoes on the
-/// arcs (`volcano`, draft 2026-11-23; before generation 10, `world::VOLCANOES`, plays on 8: `Map::bake_v8`). 10: water
-/// table and springs (ADR 0190, `ground`; before generation 12, `world::GROUND_WATER`, on 9: `Map::bake_v9`). 11:
-/// coarse air year (ADR 0204; before generation 14, `world::COARSE_AIR`, on 10: `Map::bake_v10`). 12: hill country (ADR
+/// arcs (`volcano`, draft 2026-11-23; before generation 10, plays on 8: `Map::bake_v8`). 10: water
+/// table and springs (ADR 0190, `ground`; before generation 12, on 9: `Map::bake_v9`). 11:
+/// coarse air year (ADR 0204; before generation 14, on 10: `Map::bake_v10`). 12: hill country (ADR
 /// 0207: shields' rise, hills, stretch from 10 m, tree line at 150 m; generation 14 plays on 11: `Map::bake_v11`). 13:
 /// gentle rise (draft gentle-rise, `land::rise`; generation 15 plays on 12: `Map::bake_v12`). 14: rest flow from air
-/// runoff (ADR 0236 stage 3, `land::Params::rest_from_air`; before generation 22, `world::WATER_CYCLE`, on 13:
+/// runoff (ADR 0236 stage 3, `land::Params::rest_from_air`; before generation 22, on 13:
 /// `Map::bake_v13`). 15: wind by forces (ADR 0264, `land::Params::wind_forces`; before generation 23,
-/// `world::WIND_FORCES`, on 14: `Map::bake_v14`). 16: 8 km and larger on 12 m cells, 24 fine steps (ADR 0292,
-/// `land::Params::huge`; before generation 25, `world::HUGE_CELLS`, on 15: `Map::bake_v15`). 17: 10 m cells (ADR 0293;
+/// on 14: `Map::bake_v14`). 16: 8 km and larger on 12 m cells, 24 fine steps (ADR 0292,
+/// `land::Params::huge`; before generation 25, on 15: `Map::bake_v15`). 17: 10 m cells (ADR 0293;
 /// generation 25 plays on 16: `Map::bake_v16`). 18: wider rivers (ADR 0295, `rivers::WIDE`; generation 26 plays on 17:
 /// `Map::bake_v17`). 19: 8 km land scaled, 48 fine steps, rise as wide as the planet (ADR 0320,
 /// `land::Params::rise_scaled`; generation 27 plays on 18: `Map::bake_v18`). 20: island chains (ADR 0328,
@@ -213,7 +213,7 @@ impl Map {
     /// Its bytes in the layout of its version (an older map as it was read, so its hash holds).
     pub fn to_bytes(&self) -> Vec<u8> {
         match self.version {
-            luna::VERSION | luna::BEFORE_RIMS | luna::BEFORE_MORE | mars::VERSION | mars::CONES => postcard::to_stdvec(&(self, &self.tubes)),
+            luna::VERSION | luna::BEFORE_RIMS | luna::BEFORE_MORE | mars::VERSION => postcard::to_stdvec(&(self, &self.tubes)),
             VERSION | 23 | 22 | 21 | 20 | 19 | 18 => postcard::to_stdvec(&(self, &self.volcanoes, &self.table, self.solve)),
             _ => postcard::to_stdvec(self),
         }
@@ -231,7 +231,7 @@ impl Map {
                 let (table, solve) = postcard::from_bytes(rest).map_err(|e| format!("not a map's water table: {e}"))?;
                 Map { volcanoes, table, solve, ..m }
             }
-            luna::VERSION | luna::BEFORE_RIMS | luna::BEFORE_MORE | mars::VERSION | mars::CONES => {
+            luna::VERSION | luna::BEFORE_RIMS | luna::BEFORE_MORE | mars::VERSION => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 Map { tubes: postcard::from_bytes(rest).map_err(|e| format!("not a map's tubes: {e}"))?, ..m }
             }
@@ -270,9 +270,9 @@ impl Map {
             || !m.spawn.iter().all(|c| c.is_finite()) || (m.spawn.iter().map(|c| c * c).sum::<f64>().sqrt() - 1.0).abs() > 1e-3;
         // Luna's maps (`luna::VERSION`) hold no rock provinces (her rock is her kinds', `Map::rock`); Terra's are
         // Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet.
-        let rocks = if ![luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, mars::CONES, icy::VERSION].contains(&m.version) { m.rock.len() == cells && m.rock.iter().all(|&r| r <= rock::OCEAN) } else { m.rock.is_empty() };
+        let rocks = if ![luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, icy::VERSION].contains(&m.version) { m.rock.len() == cells && m.rock.iter().all(|&r| r <= rock::OCEAN) } else { m.rock.is_empty() };
         let kinds = match m.version {
-            mars::VERSION | mars::CONES => m.biome.iter().all(|k| (mars::HIGHLAND..=mars::FROST).contains(k)),
+            mars::VERSION => m.biome.iter().all(|k| (mars::HIGHLAND..=mars::FROST).contains(k)),
             icy::VERSION => m.biome.iter().all(|k| (icy::PLAIN..=icy::FROST).contains(k)) && m.tubes.is_empty(),
             _ => true,
         };
@@ -306,7 +306,7 @@ impl Map {
             m = h;
         }
         self.lines = Lines::new(self);
-        self.rough = if self.version == 1 { Vec::new() } else { self.roughs() };
+        self.rough = self.roughs();
         self.air = self.climate.as_ref().map(Climate::grid);
     }
     /// Year's climate at face point (x, y), in cells: surface air's potential temperature (C at sea level, less
@@ -400,7 +400,7 @@ impl Map {
     }
     /// Whether it is an airless crust's map, Luna's, a planet's (Mars's) or an icy body's: no sea on it.
     pub fn crust(&self) -> bool {
-        [luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, mars::CONES, icy::VERSION].contains(&self.version)
+        [luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, icy::VERSION].contains(&self.version)
     }
     /// The rock province of the cell that holds face point (x, y), in cells; None on a map from before the rock.
     /// Luna's from her kinds (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
@@ -1189,31 +1189,6 @@ mod tests {
         assert!(Map::from_bytes(&Map { rivers: river, ..small() }.to_bytes()).is_ok());
     }
 
-    /// A kept map's read by its parts (MAP_FILE= the file), three times: cargo test -p engine --profile play --lib
-    /// a_maps_read_cost -- --ignored --nocapture.
-    #[test]
-    #[ignore]
-    fn a_maps_read_cost() {
-        let path = std::env::var("MAP_FILE").expect("MAP_FILE= a map");
-        for _ in 0..3 {
-            let t = std::time::Instant::now();
-            let lap = |name: &str| eprintln!("[map] {name} by {:.3} s", t.elapsed().as_secs_f64());
-            let bytes = std::fs::read(&path).unwrap();
-            lap("the file");
-            let hash = crate::world::fnv(crate::world::FNV0, &bytes);
-            lap("its hash");
-            drop(postcard::take_from_bytes::<Map>(&bytes).unwrap());
-            lap("parsed");
-            let m = Map::from_bytes(&bytes).unwrap();
-            lap("from_bytes, all of it");
-            assert_eq!(m.hash, hash);
-            drop(Lines::new(&m));
-            lap("its lines again");
-            drop(m.roughs());
-            lap("its roughness again");
-        }
-    }
-
     /// Map keeps each cell's baked temperature (W3): the climate gives back `life::Life::temp` at non-lake cells, after
     /// a byte round trip; a desert cell softened after the climate (version 23) is read at its old height.
     #[test]
@@ -1239,33 +1214,6 @@ mod tests {
             seen += 1;
         }
         assert!(seen > map.h.len() / 2);
-    }
-
-    /// The poles' year under the bands and the forces (ADR 0264): ice and mean heat poleward of 80 degrees
-    /// (cargo test -p engine --profile play --lib probe_poles -- --ignored --nocapture).
-    #[test]
-    #[ignore]
-    fn probe_poles() {
-        let n: i32 = std::env::var("PLANET").ok().and_then(|x| x.parse().ok()).unwrap_or(6144);
-        for (name, m) in [("forces", get(933105400, n)), ("bands", get_at(933105400, n, crate::world::WATER_CYCLE))] {
-            let g = grid::Grid::new(m.m as usize, 1.0);
-            let lat = |c: usize| g.d(c as u32).z.clamp(-1.0, 1.0).asin().to_degrees();
-            let c = m.climate.as_ref().unwrap();
-            let a = c.air().unwrap();
-            let mut sp: Vec<f32> = (0..a.n).filter(|&k| a.water[k] == 1.0).map(|k| { let (e, n) = a.surface_wind(k); (e * e + n * n).sqrt() }).collect();
-            sp.sort_by(f32::total_cmp);
-            eprintln!("{name}: the map's live sea wind mean {:.2} p95 {:.2} max {:.2} m/s", sp.iter().sum::<f32>() / sp.len() as f32, sp[sp.len() * 95 / 100], sp[sp.len() - 1]);
-            for pole in [1.0, -1.0] {
-                let cs: Vec<usize> = (0..g.n()).filter(|&c| lat(c) * pole > 80.0).collect();
-                let ice = cs.iter().filter(|&&c| m.biome[c] == life::ICE).count() as f64 / cs.len() as f64;
-                let gc = c.grid();
-                let ac: Vec<usize> = (0..gc.n()).filter(|&k| gc.d(k as u32).z * pole > 80f64.to_radians().sin()).collect();
-                let th = ac.iter().map(|&k| c.theta[k] as f64).sum::<f64>() / ac.len() as f64;
-                let sw = ac.iter().map(|&k| c.swing[k] as f64).sum::<f64>() / ac.len() as f64;
-                let rn = ac.iter().map(|&k| c.rain[k] as f64).sum::<f64>() / ac.len() as f64;
-                eprintln!("{name} pole {pole}: ice {:.0} %, year's theta {th:.1} C, swing {sw:.1} K, rain {rn:.2} mm/d", ice * 100.0);
-            }
-        }
     }
 
     /// ADR 0107: both poles carry a cap of ice (biome ICE) on land and on the sea. On a new world's planet, the 8 km
@@ -1355,7 +1303,7 @@ mod tests {
             assert_eq!(m.version, v, "generation {gen}");
             assert!(file_at(5, 256, gen).to_str().unwrap().ends_with(&format!("-v{v}.map")), "{:?}", file_at(5, 256, gen));
         }
-        assert!(std::panic::catch_unwind(|| file_at(5, 256, TEN_M_CELLS)).is_err(), "generation 26 is no longer played");
+        assert!(std::panic::catch_unwind(|| file_at(5, 256, OLDEST - 1)).is_err(), "generation 26 is no longer played");
     }
 }
 

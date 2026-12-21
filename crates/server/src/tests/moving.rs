@@ -113,12 +113,7 @@ fn a_dive_turn_and_surfacing_land_where_predicted() {
     let l = &l;
     let b = &s.world.bodies[0];
     let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..4000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 4000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let d = spread(4000)
         .min_by(|a, c| b.height(*a).total_cmp(&b.height(*c)))
         .unwrap();
     assert!(b.height(d) < sea - 6.0, "the deepest sea is {} m", sea - b.height(d));
@@ -192,12 +187,7 @@ fn a_sprint_held_in_the_sea_drains_only_where_it_strokes() {
     let l = &links[0];
     let b = &s.world.bodies[0];
     let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..2000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let d = spread(2000)
         .find(|&d| b.height(d) < sea - 3.0)
         .expect("the planet has sea");
     l.send(ToServer::Move { pos: (b.centre + d * (sea - 1.0)).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });

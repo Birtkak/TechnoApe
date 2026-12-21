@@ -32,17 +32,14 @@ pub const GOOD: Color32 = hex(0x33ab84);
 pub const DRAFT: Color32 = hex(0xe68619);
 pub const BAD: Color32 = hex(0xf0626a);
 /// A colour per page, for its tab and its inspector's section marks: where you are. Never for what is chosen.
-pub const PAGES: [(&str, Color32); 9] = [
+pub const PAGES: [(&str, Color32); 7] = [
     ("Textures", Color32::from_rgb(64, 186, 170)),
     ("Palette", Color32::from_rgb(214, 108, 180)),
     ("Models", Color32::from_rgb(150, 124, 236)),
     ("Sounds", Color32::from_rgb(168, 200, 72)),
     ("Effects", Color32::from_rgb(236, 132, 66)),
-    ("Structures", Color32::from_rgb(190, 150, 110)),
     ("Fauna", Color32::from_rgb(232, 104, 128)),
     ("Plants", Color32::from_rgb(120, 196, 96)),
-    // an ice cyan: lighter and greener than the accent, bluer than Textures' teal
-    ("Maps", Color32::from_rgb(110, 214, 240)),
 ];
 pub fn page_colour(name: &str) -> Color32 {
     PAGES.iter().find(|p| p.0 == name).map_or(ACCENT, |p| p.1)

@@ -349,7 +349,7 @@ const BAND_ROWS: i32 = 8;
 
 /// The walk from one start, the one of its kind's square (cx, cy) on the probe's face.
 fn walk_start(probe: &mut Probe, seed: u64, k: usize, kind: &Kind, cx: i32, cy: i32, out: &mut Vec<System>) {
-    let (b, face, s) = (probe.b, probe.face, kind.spacing);
+    let (face, s) = (probe.face, kind.spacing);
     let mut rng = Rng(seed ^ 0xca5e_4b1d ^ (k as u64) << 60 ^ (face as u64) << 52 ^ (cx as u64) << 26 ^ cy as u64);
     let (i, j) = ((cx * s) as f64 + rng.f() * s as f64, (cy * s) as f64 + rng.f() * s as f64);
     if rng.f() >= kind.chance || probe.off(i, j, 0.0) || probe.refuses(kind.shape, i, j, kind.height[0]) {
@@ -360,11 +360,7 @@ fn walk_start(probe: &mut Probe, seed: u64, k: usize, kind: &Kind, cx: i32, cy: 
         return;
     }
     match kind.shape {
-        Shape::Tube if b.gen >= 2 => round_tube(probe, kind, k as u8, &mut rng, i, j, None, 2, out),
-        Shape::Tube => {
-            let a = rng.f() * std::f64::consts::TAU;
-            tube(probe, kind, k as u8, &mut rng, i, j, a, None, 2, out);
-        }
+        Shape::Tube => round_tube(probe, kind, k as u8, &mut rng, i, j, None, 2, out),
         Shape::Fissure => fissure(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Karst => karst(probe, kind, k as u8, &mut rng, i, j, out),
         Shape::Sea => sea_cave(probe, kind, k as u8, &mut rng, i, j, out),
@@ -595,98 +591,6 @@ fn wrap(a: f64) -> f64 {
     (a + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI
 }
 
-/// Lava tube from (i, j) heading `a` (deep-world.md 4): follows the ground downhill a metre a step, a few metres under,
-/// floor never rising (`floor`; a branch starts at its parent's); ends where the slope flattens under `slope`, the host
-/// or province ends, the depth window is left, or near sea, water or a seam; then its skylights (each over a heap of
-/// fallen roof) and branches.
-#[allow(clippy::too_many_arguments)]
-fn tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: f64, mut a: f64, mut floor: Option<f64>, branches: u32, out: &mut Vec<System>) {
-    let (b, face, sea) = (p.b, p.face, shore(p.b));
-    let (w, hgt) = (lerp(rng, kind.width), lerp(rng, kind.height));
-    let roof = kind.depth[0] + rng.f() * (kind.depth[1] - kind.depth[0] - hgt).clamp(0.0, 2.0);
-    let len = lerp(rng, kind.length) as usize;
-    // an arched roof over a flat floor: the ball stretched to the height, cut flat a third of the way down
-    let (r, hz) = (w / 2.0, hgt / 1.35);
-    let fl = 0.35 * hz;
-    let phase = rng.f() * std::f64::consts::TAU;
-    let (mut axis, mut balls, mut forks) = (Vec::new(), Vec::new(), Vec::new());
-    for step in 0..len {
-        if p.off(i, j, r) {
-            break;
-        }
-        let ground = p.r(i, j);
-        if ground - sea < DRY + hgt || p.wet(i, j) {
-            break;
-        }
-        let (gx, gy) = p.grad(i, j);
-        if gx.hypot(gy) < kind.slope {
-            break;
-        }
-        let f = floor.map_or(ground - roof - hgt, |f: f64| f.min(ground - roof - hgt));
-        if ground - f > kind.depth[1] {
-            break;
-        }
-        let c = Cave { face, at: DVec3::new(i, j, b.layer_of(f) + fl), r, h: hz, floor: fl, kind: k };
-        if !p.fits(&c, kind, false) {
-            break;
-        }
-        floor = Some(f);
-        axis.push(DVec3::new(i, j, f));
-        balls.push(c);
-        if branches > 0 && rng.f() < kind.branch / 100.0 {
-            let side = if rng.f() < 0.5 { 1.0 } else { -1.0 };
-            forks.push((axis.len() - 1, a + side * (0.5 + rng.f() * 0.5)));
-        }
-        // downhill, winding a little as lava does, never more than a tenth of a radian a metre
-        let wind = 0.25 * (step as f64 / 23.0 + phase).sin();
-        a += wrap((-gy).atan2(-gx) + wind - a).clamp(-0.1, 0.1);
-        (i, j) = (i + a.cos(), j + a.sin());
-    }
-    if axis.len() < MIN_RUN {
-        return;
-    }
-    // Skylights: the first within 0.8 of the spacing, then every 0.7 to 1.3 of it; a stretch fallen in is a trench.
-    let n = axis.len();
-    let mut at = kind.skylight * (0.3 + 0.5 * rng.f());
-    let mut tries = Vec::new();
-    while at < n as f64 - 4.0 {
-        tries.push(at as usize);
-        at += kind.skylight * (0.7 + 0.6 * rng.f());
-    }
-    if tries.is_empty() {
-        tries.push(n / 2);
-    }
-    let mut openings = Vec::new();
-    for s in tries {
-        let trench = rng.f() < kind.trench;
-        let e = (s + if trench { 20.0 + rng.f() * 30.0 } else { 3.0 + rng.f() * 2.0 } as usize).min(n - 1);
-        let mut shaft = Vec::new();
-        for q in &axis[s..=e] {
-            let zg = b.layer_of(p.r(q.x, q.y)) + 1.0;
-            let zc = b.layer_of(q.z) + fl;
-            shaft.push(Cave { face, at: DVec3::new(q.x, q.y, zg), r: r * if trench { 0.9 } else { 0.8 }, h: 1.6 * (zg - zc), floor: zg - zc, kind: k });
-        }
-        if axis[s..=e].iter().any(|q| p.wet(q.x, q.y)) || !shaft.iter().all(|c| p.fits(c, kind, true)) {
-            continue;
-        }
-        // the roof that fell: a heap under the opening, its foot the tube's radius and 3 m out
-        let m = (r + 3.0).ceil() as usize;
-        for (q, c) in balls.iter_mut().enumerate().take((e + m).min(n - 1) + 1).skip(s.saturating_sub(m)) {
-            let out_by = s.saturating_sub(q).max(q.saturating_sub(e)) as f64;
-            c.floor -= 0.45 * hgt * (1.0 - out_by / m as f64).max(0.0);
-        }
-        balls.extend(shaft);
-        openings.push((s, e));
-    }
-    if openings.is_empty() {
-        return;
-    }
-    out.push(System { kind: k, face, axis: axis.clone(), openings, balls, halls: Vec::new(), mouths: Vec::new() });
-    for (q, heading) in forks {
-        tube(p, kind, k, rng, axis[q].x, axis[q].y, heading, Some(axis[q].z), branches - 1, out);
-    }
-}
-
 impl Probe<'_> {
     /// Whether a round tube of radius r at (i, j) comes within `WALL` of another's wall (but the tube `except`).
     fn crowds(&self, i: f64, j: f64, r: f64, except: Option<usize>) -> bool {
@@ -846,12 +750,10 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
         openings.push((s, e));
     }
     let mut ms = Vec::new();
-    if b.gen >= crate::world::CAVE_MOUTHS {
-        // round: its height over the floor is the radius and a third of it
-        for (_, m, side) in mouths(p, kind, &axis, &rs, 4.0 / 3.0, None, |i, j, f, r| Cave { face, at: DVec3::new(i, j, b.layer_of(f) + r / 3.0), r, h: r, floor: r / 3.0, kind: k }) {
-            ms.push((m, balls.len()..balls.len() + side.len()));
-            balls.extend(side);
-        }
+    // round: its height over the floor is the radius and a third of it
+    for (_, m, side) in mouths(p, kind, &axis, &rs, 4.0 / 3.0, None, |i, j, f, r| Cave { face, at: DVec3::new(i, j, b.layer_of(f) + r / 3.0), r, h: r, floor: r / 3.0, kind: k }) {
+        ms.push((m, balls.len()..balls.len() + side.len()));
+        balls.extend(side);
     }
     if openings.is_empty() && ms.is_empty() {
         return;
@@ -1389,12 +1291,10 @@ fn passage(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
             s += 3;
         }
     }
-    if b.gen >= crate::world::CAVE_MOUTHS {
-        for (_, m, side) in mouths(p, kind, &axis, &vec![r; n], hgt / r, Some(id), |i, j, f, r| Cave { face, at: DVec3::new(i, j, b.layer_of(f) + fl), r, h: hz, floor: fl, kind: k }) {
-            p.keep(id, &side.iter().map(|c| c.at).collect::<Vec<_>>(), &side.iter().map(|c| c.r).collect::<Vec<_>>());
-            sys.mouths.push((m, sys.balls.len()..sys.balls.len() + side.len()));
-            sys.balls.extend(side);
-        }
+    for (_, m, side) in mouths(p, kind, &axis, &vec![r; n], hgt / r, Some(id), |i, j, f, r| Cave { face, at: DVec3::new(i, j, b.layer_of(f) + fl), r, h: hz, floor: fl, kind: k }) {
+        p.keep(id, &side.iter().map(|c| c.at).collect::<Vec<_>>(), &side.iter().map(|c| c.r).collect::<Vec<_>>());
+        sys.mouths.push((m, sys.balls.len()..sys.balls.len() + side.len()));
+        sys.balls.extend(side);
     }
     // halls where the roof broke down: along the passage, where there is room under the ground and limestone
     // over the floor for the least hall (checked first in the middle column), `HALLS` metres apart at least
@@ -1699,11 +1599,11 @@ pub fn make(b: &Body, seed: u64) -> Vec<Cave> {
     let mut out = Vec::new();
     let n = b.n;
     let home = b.rock_body() == 0;
-    // from generation 3 a planet with the mantle has the karst of data/caves.toml in the limestone instead
+    // a planet with the mantle has the karst of data/caves.toml in the limestone instead
     // (0161-karst-caves); the tubes here are only a planet's without the mantle, so such a planet makes none here
     // (one without the mantle, a small one, has no kind of data/caves.toml and keeps both worms). These worms are
     // the home's provinces' (`rocks.toml` `caves`); another body has only the kinds of data/caves.toml.
-    for face in (0..6).filter(|_| home && (b.gen < 3 || b.mantle == 0)) {
+    for face in (0..6).filter(|_| home && b.mantle == 0) {
         for cy in 0..n / SPACING {
             for cx in 0..n / SPACING {
                 let mut rng = Rng(seed ^ 0xca5e ^ (face as u64) << 52 ^ (cx as u64) << 26 ^ cy as u64);
@@ -1726,9 +1626,7 @@ pub fn make(b: &Body, seed: u64) -> Vec<Cave> {
             }
         }
     }
-    // (generation 1 came in on the mantle flag, and these gates stay on it: the same worlds. A rule new since asks
-    // `b.gen`, ADR 0160-generation-number-and-arc-basalt; the kinds of a generation are chosen in `systems_of`). The
-    // home's kinds come with its mantle; another body's (Luna's rock field is generation 4's) need none.
+    // (the home's kinds come with its mantle; another body's need none)
     if b.mantle > 0 || !home {
         out.extend(systems(b, seed).into_iter().flat_map(|s| s.balls));
     }

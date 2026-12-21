@@ -289,7 +289,7 @@ pub trait Ground {
     fn real_water(&self, _c: Col) -> bool {
         false
     }
-    /// Whether the home's water runs in the water cycle (ADR 0236 stage 3, `world::WATER_CYCLE`): stored water gives
+    /// Whether the home's water runs in the water cycle (ADR 0236 stage 3): stored water gives
     /// its open-water hand-outs to the coarse land's store (`coarse`, keyed in `reach_extra`), not the reaches; takes
     /// in what it runs (`rain_held`); no reach pours its baked flow.
     fn cycle(&self) -> bool {
@@ -925,7 +925,7 @@ pub struct Liquids {
     /// kind: never forgotten, a column of it stays stored.
     gen_other: std::collections::BTreeMap<u8, i64>,
     /// `Ground::generated` of columns next to awake ones, kept (the terrain noise is slow, and a sea shore asks the
-    /// same columns every step); `relay` prunes it to stored columns at twice their number.
+    /// same columns every step); `new_second` prunes it to stored columns at twice their number.
     gen_at: GenAt,
     /// `open_ends`' columns (`Edge`), and the columns stored or taken out since it last looked, whose neighbours' views
     /// are dropped (the map's lookups were most of the soak's `open_ends`).
@@ -955,8 +955,6 @@ pub struct Liquids {
     /// Lakes spilling over a drop, held stored (`World::store_falls`) by account; never forgotten. Not saved: the next
     /// `store_falls` holds them again. (false: not spilling, or too big.)
     pub falls: std::collections::BTreeMap<u32, bool>,
-    /// Baked river flow into stored water with no river column (`store_falls`): (column, units/s), in `poured`.
-    pub pours: Vec<(Col, i64)>,
     /// Rain each reach holds (W5, ADR 0059), kept apart from `reach_extra` so the rain's flow (`reach_flow`) never
     /// feeds on itself; the rest runs to the sea.
     pub rain_held: std::collections::BTreeMap<u32, i64>,
@@ -2022,14 +2020,6 @@ impl Liquids {
     /// The open node of column c's water, if it is stored and has one.
     pub fn column_open(&self, c: Col) -> Option<u32> {
         self.cols.get(&c)?.iter().copied().find(|&a| self.nodes[a as usize].ceil == OPEN && self.nodes[a as usize].kind == crate::fluids::WATER)
-    }
-    /// Pours `units` of water onto node a, counted as carried in (`poured`), and sends it.
-    pub fn lift(&mut self, a: u32, units: i64) {
-        let n = &mut self.nodes[a as usize];
-        n.water += units;
-        self.poured += units;
-        let c = n.col;
-        self.dirty.insert(c, ());
     }
     /// Wakes column c's stored nodes, if it has any.
     pub fn wake_col(&mut self, c: Col) {
@@ -3279,17 +3269,6 @@ impl Liquids {
 
         if g.cycle() {
             self.pour_inlets(g);
-        }
-        // the poured flows, exact over each second
-        let s = (self.steps % 60) as i64;
-        for k in 0..self.pours.len() {
-            let (c, per_s) = self.pours[k];
-            let u = per_s * (s + 1) / 60 - per_s * s / 60;
-            let Some(a) = self.column_open(c) else { continue };
-            if u > 0 {
-                self.lift(a, u);
-                self.wake(a);
-            }
         }
         self.awake.sort_unstable();
         self.awake.dedup();
