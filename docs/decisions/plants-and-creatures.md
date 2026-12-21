@@ -225,7 +225,7 @@ Cutout leaf blocks (`see = "cutout"`) are drawn as cutout quads in two passes wi
   Non-fluff cutouts (`through` 0) stop a ray at once. A leaf's shade follows the Leaves setting and the level (fancy
   leaves keep their texel shadows, coarse levels stay whole blocks) [0090].
 - **A bare crown is lit like bark**: a crown block where winter outweighs the season mix takes its winter painting
-  alone (`bare_of`, `is_bare`); level 0's fast leaves are the BLAS's second geometry (`frame.rs` `shell`, chunk info
+  alone (`bare_of`, `is_bare`); level 0's fast leaves are the BLAS's second geometry (`frame/lists.rs` `shell`, chunk info
   bit 18); a ray takes them whole unless they are bare where they stand (`hit_season`, with the column's stagger)
   [0090].
 - **A plant is lit as one mass**: a cutout block's direct light takes its normal bent half way toward up

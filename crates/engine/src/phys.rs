@@ -1949,7 +1949,7 @@ mod tests {
     }
 
     /// Bug 2026-11-21_18-02-54 (mining down on a moon with weak gravity flips the screen each block fallen): on the
-    /// giant's icy moon, under FREE_G, looking down a shaft folds the head's pitch into the body (frame.rs) whenever
+    /// giant's icy moon, under FREE_G, looking down a shaft folds the head's pitch into the body (frame/eye.rs) whenever
     /// `free` says so, and the landing rights the body; the look must not swing on any step.
     #[test]
     fn looking_down_a_shaft_on_a_weak_moon_the_look_holds_through_each_drop() {

@@ -198,7 +198,7 @@ Sounds and Effects pages and sound import. What holds today. Numbers in brackets
   (a burrow) to 3 s (a 24 m hall); at most half as loud as the sound; only the World and Steps buses feed it (the
   interface and music are in the head). Its share and feedback ease (no click); fully out it is not run and its
   buffers are cleared; a 1e-20 floor on the comb input stops denormals [0054].
-- `Msg::Room { wet, size }`; `Audio::listen` (each frame in `frame.rs`, measures every 250 ms, sends on a change
+- `Msg::Room { wet, size }`; `Audio::listen` (each frame in `frame/hear.rs`, measures every 250 ms, sends on a change
   of 0.02 or 1 m); `"room":{"wet","size","us_max"}` in every run's `audio` JSON. No rays without a card (an
   off-screen run measures with `sound=1`) or more than 24 m over the build headroom (`Body::over_top`): there the
   place is the open [0054].
@@ -310,7 +310,7 @@ down, takes the box out, rolls off the hiss over 9 kHz and puts a soft puff at 7
 box (one take 16 %), clicks at most 14 times the mean, all eight equally loud. Open, the developer's ear.
 
 ### The eleven waiting rows played from what the client knows [0447, 2026-12-11]
-All in `crates/client/src/ambience.rs` (pure functions, a test each), wired in `frame.rs`'s sound block and
+All in `crates/client/src/ambience.rs` (pure functions, a test each), wired in `frame/hear.rs`'s sound block and
 `play.rs` `heard`; no wire, no server. Once a second `ambience::near` looks at 97 columns round the eye (rings
 of twelve at 1.5 to 24 m, level whatever the look's pitch) at four heights (+1, -1, -2.5, -5 m) and keeps the nearest river water
 (`World::stream`), still water and lava (`lava_at`, the seas of 0437 included), and the share of plant or grass
