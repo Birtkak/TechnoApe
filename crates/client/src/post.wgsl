@@ -563,16 +563,31 @@ fn cl_was(dir: vec3f, d: f32, hs: vec2f) -> vec2f {
     let c = u.cl_vp * vec4f(dir + u.cl_move.xyz / d, 0.0);
     if (c.w <= 0.0) { return vec2f(-1.0); }
     let q = (vec2f(c.x, -c.y) / c.w * 0.5 + 0.5) * vec2f(textureDimensions(gbuf)) * 0.5;
-    if (any(q < vec2f(0.5)) || any(q > hs - 0.5)) { return vec2f(-1.0); }
+    // (the edge's own pixels too: a still camera finds each where it was, but for the last digit)
+    if (any(q < vec2f(0.0)) || any(q >= hs)) { return vec2f(-1.0); }
     return q;
 }
 
+// What `fs_clouds_join` cannot take from the last picture is marched after it, by `fs_clouds_half` where the depth it leaves
+// is 1 (`vs_clouds_left`): a march in the join itself made every pixel of it slower, though hardly any ran it.
+struct CloudsJoin {
+    @location(0) col: vec4f,
+    @location(1) span: vec4f,
+    @location(2) first: f32,
+    @builtin(frag_depth) left: f32,
+};
+@vertex
+fn vs_clouds_left(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {
+    let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u));
+    return vec4f(p * 2.0 - 1.0, 1.0, 1.0);
+}
+
 @fragment
-fn fs_clouds_join(@builtin(position) pos: vec4f) -> CloudsHalf {
+fn fs_clouds_join(@builtin(position) pos: vec4f) -> CloudsJoin {
     let hp = vec2i(pos.xy);
     if (all((hp & vec2i(1)) == cl_turn())) {
         let q = hp / 2;
-        return CloudsHalf(textureLoad(clp_col, q, 0), textureLoad(clp_span, q, 0), textureLoad(clp_first, q, 0).x);
+        return CloudsJoin(textureLoad(clp_col, q, 0), textureLoad(clp_span, q, 0), textureLoad(clp_first, q, 0).x, 0.0);
     }
     let s = cl_span(hp);
     if (u.cl_move.w == 0.0) {
@@ -602,14 +617,14 @@ fn fs_clouds_join(@builtin(position) pos: vec4f) -> CloudsHalf {
                     }
                     if (even) {
                         let c = textureSampleLevel(clo_col, cl_samp, q / hs, 0.0);
-                        return CloudsHalf(c, vec4f(s, select(o.z, c.a, o.z == o.w), c.a), f);
+                        return CloudsJoin(c, vec4f(s, select(o.z, c.a, o.z == o.w), c.a), f, 0.0);
                     }
-                    return CloudsHalf(textureLoad(clo_col, vec2i(q), 0), vec4f(s, o.zw), f);
+                    return CloudsJoin(textureLoad(clo_col, vec2i(q), 0), vec4f(s, o.zw), f, 0.0);
                 }
             }
         }
     }
-    return cl_half(hp, s);
+    return CloudsJoin(vec4f(0.0), vec4f(s, 0.0, 0.0), -1.0, 1.0);
 }
 
 // The clouds as the water mirrors them (shader_water.wgsl `clouds_in`): every direction from the eye, in the planet's frame
