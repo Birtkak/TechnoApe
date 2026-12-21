@@ -224,8 +224,10 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
 
 // ---- the sun's shadows kept between frames ----
 // The sun turns 0.2 degrees a second, so what a light texel saw of it last frame still holds: `sun_seen` takes it from
-// last frame's picture, found where the texel was on that screen and used only if the same texel was there (its tag),
-// and traces one place in `g.sk.x` a frame, patch by patch in turn, so no answer is older than that many frames.
+// last frame's picture, found where the texel was on that screen and used only if the same texel was there (its tag;
+// where texels are smaller than pixels, whatever was there), and one block of 8 x 8 pixels in `g.sk.x` is traced anew
+// a frame. Whole blocks: the GPU shades 32 pixels together, and one that traces holds up the 31 that do not (2 % of the
+// pixels missed one by one among swaying leaves cost all that was gained).
 // What moves or was just built (a player, an edited chunk: `g.sk_balls`) has its shade traced every frame.
 // sk_buf: two halves, last frame's and this one's, a pixel each: the tag; then the tint (24 bits), the sun's share
 // in quarters (3) and the frame's stamp (5), so an answer left there by an older frame is never taken
@@ -235,6 +237,7 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
 var<private> sk_tag: u32 = 0u;
 var<private> sk_at: vec3f;
 var<private> sk_turn: bool = false;
+var<private> sk_loose: bool = false;
 var<private> sk_word: u32 = 0u;
 fn sk_find(p: vec3f, sd: vec3f) -> u32 {
     if (sk_turn || g.sk.x <= 1u) { return 0u; }
@@ -242,8 +245,19 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
     if (c.w <= 0.0) { return 0u; }
     let q = vec2i(floor(vec2f(c.x / c.w + 1.0, 1.0 - c.y / c.w) * 0.5 * vec2f(g.sk_size.zw)));
     if (any(q < vec2i(0)) || any(q >= vec2i(g.sk_size.zw))) { return 0u; }
-    let e = sk_buf[g.sk_size.x + u32(q.y) * g.sk_size.z + u32(q.x)];
-    if (e.x != sk_tag || (e.y >> 27u) != g.sk.y) { return 0u; }
+    let at = g.sk_size.x + u32(q.y) * g.sk_size.z + u32(q.x);
+    var e = sk_buf[at];
+    var had = (e.y >> 27u) == g.sk.y && (e.x == sk_tag || sk_loose);
+    // (a leaf swayed over a face turned from the sun, or the sky, which keep none: the nearest that has one)
+    if (!had && sk_loose) {
+        let last = arrayLength(&sk_buf) - 1u;
+        for (var k = 0u; k < 8u && !had; k++) {
+            let w = array<u32, 4>(1u, 0xffffffffu, g.sk_size.z, 0u - g.sk_size.z)[k & 3u];
+            e = sk_buf[min(at + w * (1u + k / 4u), last)];
+            had = (e.y >> 27u) == g.sk.y;
+        }
+    }
+    if (!had) { return 0u; }
     for (var k = 0u; k < 8u && g.sk_balls[k].w > 0.0; k++) {
         let v = g.sk_balls[k].xyz - p;
         let t = max(dot(v, sd), 0.0);
@@ -252,13 +266,16 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
     }
     return e.y;
 }
-// a light texel's tag and turn: `gs` its middle on the grid, `f` its cube face and way, `patch` the patches' side
-fn sk_ask(gs: vec3f, f: u32, side: f32, at: vec3f) {
+// a light texel asks: `gs` its middle on the grid, `f` its cube face and way, `at` the point to look for, `block` the
+// pixels it is shaded with; `loose`: smaller than a pixel. (The order moves on after each round, or a block could keep
+// pace with something crossing the screen.)
+fn sk_ask(gs: vec3f, f: u32, at: vec3f, block: u32, loose: bool) {
     if (g.sk.x == 0u) { return; }
-    let m = vec3u(vec3i(round(gs * 32.0)));
-    sk_tag = tl_hash(vec4u(m, f));
+    sk_tag = tl_hash(vec4u(vec3u(vec3i(round(gs * 32.0))), f));
     sk_at = at;
-    sk_turn = (tl_hash(vec4u(vec3u(vec3i(floor(gs / side + 0.01))), f)) >> 1u) % max(g.sk.x, 1u) == g.sk.w % max(g.sk.x, 1u);
+    sk_loose = loose;
+    let round = g.sk.w / g.sk.x;
+    sk_turn = (block + round * 3u + g.sk.w) % g.sk.x == 0u;
 }
 // this pixel's answer kept for the next frame (only from entry points that test the depth first)
 fn sk_keep(clip: vec4f, tag: u32) {

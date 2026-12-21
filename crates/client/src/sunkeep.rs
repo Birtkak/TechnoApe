@@ -3,7 +3,8 @@
 use crate::gpu::SK_BALLS;
 use glam::{DVec3, Mat4};
 
-/// One place in this many is traced anew a frame (the setting on): no kept shadow is older than that many frames.
+/// One block of pixels in this many is traced anew a frame (the setting on): with the camera still, no kept shadow is
+/// older than two rounds; as it moves, most are younger and a few older.
 pub const EVERY: u32 = 8;
 /// The sun may turn this far, in radians, over a kept shadow's life (a day's pace is a tenth of it); faster, as in a
 /// slept or skipped night, everything is traced.

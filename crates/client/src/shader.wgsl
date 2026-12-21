@@ -753,7 +753,7 @@ fn foot(p: vec3f) -> f32 { return max(length(dpdx(p)), length(dpdy(p))); }
 // `fpx` the pixel's footprint (`foot`), or below 0 for a pixel lit where it is: a still's `local` and `dir` are its
 // painting's and its face's index, not the grid's. `ok`: lit at its light texel's middle, so the same as every
 // pixel of that texel (`key`); `emits`: a face that gives light, which takes none
-struct LitPt { key: vec4u, ok: bool, emits: bool, at: vec3f, ln: vec3f, bn: vec3f, n: vec3f, body: u32, k: f32, sg: vec3f, side: f32, sf: u32 };
+struct LitPt { key: vec4u, ok: bool, emits: bool, at: vec3f, ln: vec3f, bn: vec3f, n: vec3f, body: u32, k: f32, sg: vec3f, keep: bool, sf: u32 };
 fn lit_point(i: VOut, fpx: f32) -> LitPt {
     let c = chunks[i.ci];
     let body = (c.info >> 8u) & 255u;
@@ -773,11 +773,11 @@ fn lit_point(i: VOut, fpx: f32) -> LitPt {
     o.k = 0.0;
     let k = tx_k(TEXELS / f32(1u << ((c.info >> 3u) & 31u)), max(fpx, 0.0));
     // (the kept shadows' texel: the light's own, or past a block a pixel the grid's cells of about a pixel)
-    o.side = 0.0;
+    o.keep = false;
     if (fpx >= 0.0 && !sloped && g.sk.x != 0u) {
         let ks = select(exp2(-max(ceil(log2(max(fpx, 1e-6))), 0.0)), k, k > 0.0);
         o.sg = tx_snap(grid(c, i.local), i.dir / 2u, ks);
-        o.side = max(2.0, 8.0 / ks * select(1.0, 0.0, ks >= 4.0));
+        o.keep = true;
         o.sf = ((c.info & 7u) << 3u) | i.dir | (body << 6u);
     }
     // (k 0: the pixel's own point, nothing to find)
@@ -844,7 +844,7 @@ fn tl_request(lp: LitPt) {
         if (was.exchanged) {
             let e = atomicAdd(&tl_h[0], 1u);
             if (e < TL_TEXELS) {
-                tl_ent[e] = TlEnt(lp.key, vec4f(lp.at, bitcast<f32>(lp.body)), vec4f(lp.ln, select(0.0, f32(lp.sf + 1u), lp.side > 0.0)), vec4f(lp.bn, 0.0), vec4f(0.0));
+                tl_ent[e] = TlEnt(lp.key, vec4f(lp.at, bitcast<f32>(lp.body)), vec4f(lp.ln, select(0.0, f32(lp.sf + 1u), lp.keep)), vec4f(lp.bn, 0.0), vec4f(0.0));
                 tl_idx[s - 1u] = e + 1u;
             } else {
                 tl_idx[s - 1u] = 0u;
@@ -906,7 +906,7 @@ fn tl_light(@builtin(global_invocation_id) id: vec3u) {
     let e = tl_ent[id.x];
     bump_n = e.bn.xyz;
     // (its middle may be a pixel no one showed last frame: then it is traced)
-    if (e.ln.w > 0.0) { sk_ask(bitcast<vec3f>(e.key.xyz), u32(e.ln.w) - 1u, 2.0, e.at.xyz); }
+    if (e.ln.w > 0.0) { sk_ask(bitcast<vec3f>(e.key.xyz), u32(e.ln.w) - 1u, e.at.xyz, id.x >> 6u, false); }
     let l = light(e.at.xyz, e.ln.xyz, bitcast<u32>(e.at.w));
     tl_ent[id.x].r = vec4f(l.l, l.sun);
     tl_ent[id.x].bn.w = l.day;
@@ -955,12 +955,15 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         bump_n = lp.bn;
         // (the soft edge of a tree's shadow is some 0.15 m)
         sun_soft = 1.0 - smoothstep(0.1, 0.2, fpx);
-        if (lp.side > 0.0) { sk_ask(lp.sg, lp.sf, lp.side, i.rel); }
+        if (lp.keep) {
+            let q = vec2u(i.clip.xy) >> vec2u(3u);
+            sk_ask(lp.sg, lp.sf, i.rel, q.x + q.y * 5u, lp.k == 0.0);
+        }
         l = light(lp.at, lp.ln, body);
         sk_tag = 0u;
         bump_n = vec3f(0.0);
     }
-    if (lp.side > 0.0) { sk_mine = tl_hash(vec4u(vec3u(vec3i(round(lp.sg * 32.0))), lp.sf)); }
+    if (lp.keep) { sk_mine = tl_hash(vec4u(vec3u(vec3i(round(lp.sg * 32.0))), lp.sf)); }
     var out = col * l.l;
     // its own shade darkens its sunlit side too, so a plane facing the sun keeps the painting's greens
     if (((look.info >> 25u) & 1u) == 1u) { out *= i.ao; }
