@@ -1304,8 +1304,8 @@ pub const AIR_ALPHA: f32 = 0.05;
 /// (`gas_colour`), and every other open cell in `open`, in the colour of one gas of its air (`air_dot`) at
 /// `air_alpha`, as a translucent box filling the cell: a cloud off its rest by its skin (faces to a cell not shown or
 /// of another kind), each air box its three lower faces; triangles, seen through the ground. The air's boxes fade out
-/// with their distance from the player's cell `at` (`air_alpha` halfway out, near twice it, none past `AIR_R`): 8 m of boxes at one
-/// opacity tinted the whole view. Each face is shaded by its side (the top full, the bottom darkest) so a cloud
+/// with their distance from the player's cell `at` (`air_alpha` to
+/// halfway out, then less, none past `AIR_R`): 8 m of boxes at one opacity tinted the whole view. Each face is shaded by its side (the top full, the bottom darkest) so a cloud
 /// reads as a shape, and the boxes are drawn far to near, as blending without depth needs.
 /// shortcut: neighbours on the same face only, so a cloud over a face's edge shows a seam there; the order by the
 /// grid's distance, so cells on another face of the cube sort by a wrong one (seen only at a face's edge).
