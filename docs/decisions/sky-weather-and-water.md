@@ -1576,8 +1576,8 @@ near air stronger, the readout of the open cell before the block aimed at (8 m; 
 and pressure. `ToClient::Gas` carries each cell's own pressure (`gas::Sent`, four bytes more a cell; the
 protocol's number raised); a cell not sent reads the air at rest there as the body's whole air is now (the client's
 `World::gases` from `ToClient::Totals`), none over the air's top; under a liquid no gas and its weight over the air's.
-Cost, by count, not measured: with F7 on, a sort of at most ~9,000 cells on a rebuild (once a second or a cell moved)
-and a scan of at most 4,096 cells a frame.
+Cost, with F7 on: 3.0 ms of the frame thread at the most cells, once a second or a cell moved; 5 us a frame for the
+readout (docs/perf-debt.md).
 Open: a cell off only in heat or pressure is not sent, so it reads the air at rest's pressure.
 
 ### Dust aloft dims the sunlight: an impact winter [0339, 2026-12-01]

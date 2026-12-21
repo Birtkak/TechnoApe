@@ -1336,8 +1336,10 @@ pub fn gas(world: &World, cells: &[engine::gas::Sent], open: &[engine::world::Bl
     let mut order: Vec<_> = shown.iter().collect();
     order.sort_by(|p, q| d2(q.0).total_cmp(&d2(p.0)));
     let mut out = Vec::new();
+    // each corner worked out once: up to eight boxes share it (7 ms a rebuild without, `gas_overlay_cost`)
+    let mut corners: FxMap<(u16, u8, IVec3), [f32; 3]> = FxMap::default();
     for (b, &(kind, colour, air)) in order {
-        let corner = grid_point(world, b.body, b.face);
+        let mut corner = |p: IVec3| *corners.entry((b.body, b.face, p)).or_insert_with(|| grid_point(world, b.body, b.face)(p));
         for ax in 0..3 {
             for side in [0, 1] {
                 let mut e = IVec3::ZERO;
