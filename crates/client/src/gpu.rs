@@ -1152,6 +1152,9 @@ pub(crate) struct Globals {
     pub(crate) stars: [[f32; 4]; 3],
     /// x: the settings' graphics rows, a bit each (`App::gfx_bits`).
     pub(crate) opt: [u32; 4],
+    /// How far the view is moved this frame while the picture is rebuilt over frames (`upscale::jitter`), in clip space (xy);
+    /// z the scene's size to the window's then, else 1.
+    pub(crate) jit: [f32; 4],
     /// The water (ADR 0071): x its ripples' clock in s (the sky's, so a view is the same every time), y the
     /// fog per metre with the camera under water (0 above), z the light down there (0 night .. 1 noon).
     pub(crate) water: [f32; 4],
@@ -2483,7 +2486,7 @@ impl Gpu {
         let capture = (a.get("capture_ms", 0) > 0 || a.0.contains_key("shot") || ["play", "view"].contains(&a.s("run", "stand").as_str())).then(|| capture_buf(&device));
         // the pipelines all at once: one by one a first start (no cache, or a shader changed) compiled for 142 s, 51 of
         // them the water's
-        let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline], gi, tl_pipeline) = std::thread::scope(|s| {
+        let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline], mut gi, tl_pipeline) = std::thread::scope(|s| {
             let gi = s.spawn(|| {
                 gi::Gi::new(
                     &device,
@@ -2522,6 +2525,7 @@ impl Gpu {
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
         let up = crate::upscale::Upscale::new(&device, format, pc);
+        gi.set_rebuild(&device, up.as_ref(), pc);
         if let Some(p) = &pipes {
             p.save();
         }

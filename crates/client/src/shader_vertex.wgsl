@@ -45,6 +45,9 @@ struct Globals {
     // y: the settings' brightness in thousandths (post.wgsl has it as `tune.w`), for what is drawn after
     // the composite
     opt: vec4u,
+    // how far the view is moved this frame while the picture is rebuilt over frames (upscale.rs `jitter`), in clip space
+    // (xy); z the scene's size to the window's then, else 1
+    jit: vec4f,
     // the water (ADR 0071, gpu.rs `Globals::water`): x the ripples' clock in s, y the fog per metre with the
     // camera under water (0 above), z the light down there
     water: vec4f,
@@ -274,6 +277,23 @@ fn corner_k(vi: u32, swap: bool) -> u32 {
     return select(i, 5u, i == 3u);
 }
 
+// the share of its fluff a crown still has at `local` (cells of the chunk's grid): all of it near, none from the
+// reach on (`g.opt.x`'s top bits, m; frame.rs `fluff_reach`; 0: all the way), its cards drawn in over the last third
+fn fluff_left(c: Chunk, b: Body, local: vec3f, at: vec3f) -> f32 {
+    let far = f32(g.opt.x >> 21u);
+    if (far == 0.0) { return 1.0; }
+    return 1.0 - smoothstep(far * 0.67, far, length((place(c, b, local, at) - b.cam_hi) - b.cam_lo));
+}
+// clumps: a smooth field of the place, about 2.5 m across
+fn fluff_clump(c: Chunk, cell: vec3f) -> f32 {
+    return smoothstep(0.3, 0.7, vnoise(cell * 0.4 + f32(c.info & 7u) * 17.0));
+}
+
+// whether a cutout face grows a card: `dense` (`Fluff::packed`, blocks.rs) keeps that share of them, a size of 0 none
+fn fluffy(fw: u32, cell: vec3i, dir: u32) -> bool {
+    return (fw & 63u) != 0u && hash(cell + vec3i(29, 31, i32(dir) * 31 + 7)) < f32((fw >> 24u) & 63u) / 63.0;
+}
+
 fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
     let q = quads[vi / 4u];
     let dir = (q.x >> 28u) & 7u;
@@ -312,19 +332,31 @@ fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
         shade = 1.0 - 0.45 * select(0.0, 1.0 - f32((q.y >> 23u) & 3u) / 3.0, ((q.y >> 20u) & 7u) != 0u);
         if (dir == 5u) { shade *= 0.6; }
         var reach = 0.5;
+        if (mode == 1u && ((q.y >> 25u) & 1u) == 1u) {
+            // where its fluff draws in, the face takes on the cards' shade, so a crown keeps its lobes and its tone
+            let gone = 1.0 - fluff_left(c, g.bodies[(c.info >> 8u) & 255u], paint, quad_at(q));
+            if (gone > 0.0 && fluffy(looks[quad_id(q.y)].fluff, vec3i(floor(quad_corner(q, 0u, 0.0))) + c.base, dir)) {
+                shade *= mix(1.0, mix(0.55, 1.0, fluff_clump(c, paint + vec3f(c.base))), gone);
+                sun_face = select(1.0, 1.0 - 0.28 * gone, dir == 4u);
+            }
+        }
         if (mode == 2u) {
             let at0 = quad_corner(q, 0u, 0.0);
+            let left = fluff_left(c, g.bodies[(c.info >> 8u) & 255u], at0, quad_at(q));
+            if (left <= 0.0) {
+                o.clip = vec4f(0.0, 0.0, 0.0, 1.0);
+                return o;
+            }
             let cell0 = vec3i(floor(at0)) + c.base;
             // the block's fluff (`Fluff::packed`, blocks.rs): size, push, droop, long (unread since ADR 0099), dense
             let fw = looks[quad_id(q.y)].fluff;
             let size = f32(fw & 63u) * 0.05;
             let fpush = f32((fw >> 6u) & 63u) * 0.025;
             let droop = f32((fw >> 12u) & 63u) * 0.025;
-            let dense = f32((fw >> 24u) & 63u) / 63.0;
             // clumps: a smooth field of the place, about 2.5 m across, spills some faces' leaves further and others
             // less, so a crown bulges in lobes with dents, never a ball or a box; `dense` keeps that share of cards
-            let clump = smoothstep(0.3, 0.7, vnoise(vec3f(cell0) * 0.4 + f32(c.info & 7u) * 17.0));
-            if (size == 0.0 || hash(cell0 + vec3i(29, 31, i32(dir) * 31 + 7)) >= dense) {
+            let clump = fluff_clump(c, vec3f(cell0));
+            if (!fluffy(fw, cell0, dir)) {
                 o.clip = vec4f(0.0, 0.0, 0.0, 1.0);
                 return o;
             }
@@ -336,18 +368,19 @@ fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
             let top = dir == 4u;
             shade *= mix(0.55, 1.0, clump);
             sun_face = select(1.0, 0.72, top);
-            reach = 1.0;
+            // (drawn in, it sways with its face)
+            reach = mix(0.5, 1.0, left);
             // over and under a plant the card stays closer and smaller: one stood off and spilling read from the side
             // as a lid on a shrub or a slab floating under a crown with the sky between; the side cards' lobes round
             // its top and underside
             let under = select(select(1.0, 0.5, top), 0.3, dir == 5u);
-            let over = 0.2 * size * mix(0.6, 1.4, clump) * under;
+            let over = 0.2 * size * mix(0.6, 1.4, clump) * under * left;
             let su = f32(ku) * (1.0 + 2.0 * over) - over;
             let sv = f32(kv) * (1.0 + 2.0 * over) - over;
             let phi = hf * 6.2831853;
             let slope = tan(radians(4.0 + 8.0 * hg));
             // never behind the face: the tilt rises one side and the other stays a hand out
-            let push = max((0.03 + fpush * mix(0.1, 0.4, clump)) + slope * ((su - 0.5) * cos(phi) + (sv - 0.5) * sin(phi)), 0.03) * under;
+            let push = max((0.03 + fpush * mix(0.1, 0.4, clump)) + slope * ((su - 0.5) * cos(phi) + (sv - 0.5) * sin(phi)), 0.03) * under * left;
             // the painting at its own size across the card, shifted half a face so it does not repeat the face under
             // it; one shift for every card, so the lobes' field (`fluff_in`, read at the painting's point) is one of the
             // place and neighbouring cards agree at a shared edge; the mask's texels stay on the painting's grid

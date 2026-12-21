@@ -17,8 +17,8 @@ eclipses and the moon's look, and the magnetic field. What holds today. Numbers 
 - **A 30 minute day** (`sky::DAY` = 1800 s). [0041]
 - **Seasons from an axial tilt** were chosen as a live system of the world (2026-11-10). [0026] The tilt is 25 degrees,
   raised from 20 on the developer's trial. [0055, 0060]
-- **No tides** (2026-12-21): the sea stands still. [0537]
-- **Real gravity stays as built** (2026-12-21): all four choices of 0181 kept. [0537]
+- **No tides** (2026-12-21): the sea stands still. [0540]
+- **Real gravity stays as built** (2026-12-21): all four choices of 0181 kept. [0540]
 - **Keep the orbit, glow the night:** an empty moonless sky is not a bug; a faint blue night glow in air instead.
   [0041]
 - **The stars are fixed in space and turn as the body turns**: "keep it true". [0041]
@@ -513,7 +513,7 @@ Open: Mars's axial tilt and seasons.
 - **Night glow:** `NIGHT_GLOW` in `sky_colour`, in air at night a faint blue brighter towards the horizon (also in the
   fog's horizon colour). [0041] (also sky-weather-and-water.md)
 
-## No tides, and real gravity stays [0537, 2026-12-21]
+## No tides, and real gravity stays [0540, 2026-12-21]
 
 The developer, going through real gravity's choices (0181) one by one: "keep all but remove tides all together".
 - **Kept:** Luna of the Moon's make-up (3.60 m/s^2); water falling by its body's own pull; no pull set by hand (`weight_g`
@@ -617,7 +617,7 @@ Replaces: 0162's field of liquid share x spin alone.
 
 ## No longer holds
 
-- (0537, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
+- (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
   tide as a force in stored water. Spikes: `prototypes/tides`, `prototypes/tide-force`.
 
 - Fragments: bodies added at runtime [0357], moved by live gravity [0358], cut from their parent's cells [0360]. No

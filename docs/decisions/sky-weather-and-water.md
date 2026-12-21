@@ -787,7 +787,7 @@ Limits: oil in a cave reflects the open sky (no rays of its own).
   The sea level is 4 m under the planet's radius [0020] (also grid-and-planets: snapped to 1/8 block under a layer
   top, ADR 0021). The moon has no sea [0020].
 - **No tide:** untouched, the sea stands at its one level; the shader and the physics (`World::water_surface`) ask the
-  same number, so generation, swimming and the underwater test agree [0020, 0537].
+  same number, so generation, swimming and the underwater test agree [0020, 0540].
 - A column is stored only once water near it moves. The edge of the stored region is open sea: a stored column next
   to unstored sea, within 1.5 cm of the sea's level, is held at that level and the difference goes to the counted
   reservoir `sea_extra`. A calm body touching the open sea is laid at the sea's level; columns that are as

@@ -495,7 +495,7 @@ fn luna_in(p: vec3f, d: vec3f, body: u32) -> vec3f {
 @fragment
 fn fs_water(i: WOut) -> @location(0) vec4f {
     // a pixel's footprint on the water in metres, before any branch (derivatives need uniform control flow)
-    let foot = max(length(fwidth(i.grid.xy)), 1e-4);
+    let foot = max(length(fwidth(i.grid.xy)) * g.jit.z, 1e-4);
     if ((i.side & 4u) != 0u) { return lava(i, foot); }
     if ((i.side & 2u) != 0u) { return metal_sea(i); }
     if ((i.side & 8u) != 0u) { return tinted(i, foot); }
