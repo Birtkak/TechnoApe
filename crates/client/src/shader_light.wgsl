@@ -225,7 +225,7 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
 // ---- the sun's shadows kept between frames ----
 // The sun turns 0.2 degrees a second, so what a light texel saw of it last frame still holds: `sun_seen` takes it from
 // last frame's picture, found where the texel was on that screen and used only if the same texel was there (its tag;
-// where texels are smaller than pixels, whatever was there), and one block of 8 x 8 pixels in `g.sk.x` is traced anew
+// farther than some 10 m, whatever was there), and one block of 8 x 8 pixels in `g.sk.x` is traced anew
 // a frame. Whole blocks: the GPU shades 32 pixels together, and one that traces holds up the 31 that do not (2 % of the
 // pixels missed one by one among swaying leaves cost all that was gained).
 // What moves or was just built (a player, an edited chunk: `g.sk_balls`) has its shade traced every frame.
@@ -267,7 +267,7 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
     return e.y;
 }
 // a light texel asks: `gs` its middle on the grid, `f` its cube face and way, `at` the point to look for, `block` the
-// pixels it is shaded with; `loose`: smaller than a pixel. (The order moves on after each round, or a block could keep
+// pixels it is shaded with; `loose`: a pixel over 1 cm wide, some 10 m off, where a neighbour's will do. (The order moves on after each round, or a block could keep
 // pace with something crossing the screen.)
 fn sk_ask(gs: vec3f, f: u32, at: vec3f, block: u32, loose: bool) {
     if (g.sk.x == 0u) { return; }

@@ -957,7 +957,7 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         sun_soft = 1.0 - smoothstep(0.1, 0.2, fpx);
         if (lp.keep) {
             let q = vec2u(i.clip.xy) >> vec2u(3u);
-            sk_ask(lp.sg, lp.sf, i.rel, q.x + q.y * 5u, lp.k == 0.0);
+            sk_ask(lp.sg, lp.sf, i.rel, q.x + q.y * 5u, fpx > 0.01);
         }
         l = light(lp.at, lp.ln, body);
         sk_tag = 0u;
