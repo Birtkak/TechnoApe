@@ -1329,22 +1329,6 @@ mod tests {
         assert!(grey(crag) < 20.0 && crag[0] < scree[0] - 15.0, "a crag is darker rock: {crag:?}");
     }
 
-    /// Not a check: the map's terrain picture of PROBE_SEED on PROBE_N to PROBE_PNG, run in PROBE_DIR (its saves/bakes).
-    #[test]
-    #[ignore]
-    fn probe_globe_png() {
-        let var = |k: &str| std::env::var(k).unwrap();
-        std::env::set_current_dir(var("PROBE_DIR")).unwrap();
-        let (seed, n) = (var("PROBE_SEED").parse().unwrap(), var("PROBE_N").parse().unwrap());
-        // PROBE_LUNA=1: her map; PROBE_MODE=k: `Mode::ALL[k]` in place of the terrain
-        let map = if std::env::var("PROBE_LUNA").is_ok() { engine::bake::luna::get(seed, n) } else { engine::bake::get(seed, n) };
-        let size = (2048, 1024);
-        let mode = std::env::var("PROBE_MODE").map_or(Mode::Terrain, |k| Mode::ALL[k.parse::<usize>().unwrap()]);
-        let img = picture(&map, DVec3::Y, size, 10.0, mode, None, None, &Scars::default()).0;
-        let px: Vec<u8> = img.iter().flat_map(|&p| [p as u8, (p >> 8) as u8, (p >> 16) as u8]).collect();
-        image::save_buffer(var("PROBE_PNG"), &px, size.0 as u32, size.1 as u32, image::ColorType::Rgb8).unwrap();
-    }
-
     #[test]
     fn a_direction_comes_back_through_its_latitude_and_longitude() {
         let zero = DVec3::new(0.3, 0.9, 0.1);

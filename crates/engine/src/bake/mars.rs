@@ -36,12 +36,9 @@ use std::time::Instant;
 
 /// Changes whenever this bake makes other ground or bytes: 200 + its own version.
 pub const VERSION: u32 = 202;
-/// The version before the domes (`bodies::Planet::cones`): the shields round cones, the map of a world before
-/// generation 15 (`world::HILL_COUNTRY`).
-pub const CONES: u32 = 201;
-/// Whether `version` is a map of a planet's crust (today's or the cones').
+/// Whether `version` is a map of a planet's crust.
 pub fn is(version: u32) -> bool {
-    version == VERSION || version == CONES
+    version == VERSION
 }
 
 /// The kinds, after Luna's (rows of `data/biomes.toml` to come, with the run that puts the planet in the world).
@@ -173,9 +170,6 @@ pub struct Work {
     rivers: Vec<Reach>,
     stats: Stats,
     t0: Instant,
-    /// The shields as broad lobed domes (map version 202, world generation 15, ADR 0207); false: the round cones
-    /// before (`CONES`).
-    pub domes: bool,
 }
 
 impl Work {
@@ -189,10 +183,6 @@ impl Work {
 /// The bake of a list (`super::check`ed for a planet) on a planet's crust, the stages in its order, and what it
 /// measured; `age` is the row's (`bodies::Planet`).
 pub fn run(stages: &[Stage], seed: i32, n: i32, age: f64) -> (Map, Stats) {
-    run_as(stages, seed, n, age, true)
-}
-/// `run` with the shields as domes, or as the cones of the maps before version 202.
-pub fn run_as(stages: &[Stage], seed: i32, n: i32, age: f64, domes: bool) -> (Map, Stats) {
     use Stage::*;
     super::check(stages, false).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
     assert_eq!(stages[0], Crust, "a planet's crust");
@@ -210,7 +200,6 @@ pub fn run_as(stages: &[Stage], seed: i32, n: i32, age: f64, domes: bool) -> (Ma
     say(0);
     let mut lap = Instant::now();
     let mut w = crust(seed, n);
-    w.domes = domes;
     w.stats.stages.push(("crust", lap.elapsed().as_secs_f64()));
     super::body_lap("mars", "crust", &mut lap);
     for (k, &st) in stages.iter().enumerate().skip(1) {
@@ -258,7 +247,7 @@ pub fn crust(seed: i32, n: i32) -> Work {
     let land = Land { h: cells.iter().map(|c| c.0).collect(), kind: low.iter().map(|&l| if l { PLAIN } else { HIGHLAND }).collect(), g, r };
     let age = low.iter().map(|&l| if l { T_PLAINS } else { 0.0 }).collect();
     let stats = Stats { north, ..Stats::default() };
-    Work { seed, n, r, rng, land, age, low, north, theta0, craters: Vec::new(), young: Vec::new(), canyon: Vec::new(), tubes: Vec::new(), rivers: Vec::new(), stats, t0, domes: true }
+    Work { seed, n, r, rng, land, age, low, north, theta0, craters: Vec::new(), young: Vec::new(), canyon: Vec::new(), tubes: Vec::new(), rivers: Vec::new(), stats, t0 }
 }
 
 /// A giant basin: a deep flat floor, steep walls and a broad low rim, older than everything on it.
@@ -314,7 +303,6 @@ pub fn impacts(w: &mut Work, volcanism: bool, age: f64) {
 /// The `volcanism` stage: the bulge, its lava plains, the shields and their calderas and tubes, the canyon, then the
 /// craters younger than the lava.
 pub fn volcanism(w: &mut Work) {
-    let domes = w.domes;
     let Work { seed, r, rng, land, age, north, theta0, craters, young, canyon, tubes, stats, .. } = w;
     let (seed, r, north) = (*seed, *r, *north);
     let (e1, e2) = (north.any_orthonormal_vector(), north.cross(north.any_orthonormal_vector()));
@@ -366,35 +354,33 @@ pub fn volcanism(w: &mut Work) {
     let (outline, tongue) = (luna::noise(seed, 0x43, 1.0 / 320.0, 2), luna::noise(seed, 0x44, 1.0 / 90.0, 2));
     for (sc, rad, top) in plan {
         let giant = top.is_some();
-        // a dome is half again as wide as the cone was (a quarter for the giant): the same height on a gentler flank
-        let rad = if domes { rad * if giant { 1.25 } else { 1.35 } } else { rad };
+        // wide and gently flanked (the giant's a little less so)
+        let rad = rad * if giant { 1.25 } else { 1.35 };
         let (e3, n3) = (east(sc), northward(sc));
         let base = (0..16).map(|k| land.h[land.g.locate(toward(sc, e3 * (k as f64 / 16.0 * TAU).cos() + n3 * (k as f64 / 16.0 * TAU).sin(), rad)) as usize]).sum::<f32>() / 16.0;
         let summit = top.unwrap_or(base + rng.range(150.0, 190.0) as f32) as f64;
         let (rc, scarp): (f64, f64) = if giant { (0.13, 35.0) } else { (0.1, 0.0) };
-        // the flank's height over its foot at x of the way out: a cone's, or a dome's (flat on top, steepest two
-        // thirds out, level where it meets the plain)
-        let flank = |x: f64| if domes { (1.0 - x.powf(1.6)).max(0.0).powf(1.4) } else { (1.0 - x).powf(1.15) };
+        // the flank's height over its foot at x of the way out: flat on top, steepest two
+        // thirds out, level where it meets the plain
+        let flank = |x: f64| (1.0 - x.powf(1.6)).max(0.0).powf(1.4);
         let hh = (summit - base as f64 - scarp) / flank(rc);
         let cd = 0.07 * hh;
         // the giant's caldera is two, nested
         let inner = toward(sc, e3 * rng.range(-1.0, 1.0) + n3 * rng.range(-1.0, 1.0), 0.05 * rad);
         let (mut h, mut kind) = (std::mem::take(&mut land.h), std::mem::take(&mut land.kind));
-        Work::each(land, sc, if domes { 1.35 * rad } else { rad }, |cell, ang| {
+        Work::each(land, sc, 1.35 * rad, |cell, ang| {
             let p = land.g.d(cell as u32) * r;
             // a dome's foot runs out in lobes and tongues of lava, not a circle; its summit is where it was
-            let (lobe, flow) = if domes { (at(&outline, p) as f64, at(&tongue, p) as f64) } else { (0.0, 0.0) };
+            let (lobe, flow) = (at(&outline, p) as f64, at(&tongue, p) as f64);
             let x = ang / (rad * (1.0 + smooth(0.45, 1.1, ang / rad) * (0.22 * lobe + 0.02 * flow)));
             if x >= 1.0 {
                 return;
             }
             let wall = scarp * (1.0 - smooth(0.9, 0.95, x));
             let mut v = base as f64 + hh * flank(x) + wall;
-            if domes {
-                // its foot lies on the ground as it is there (no step where the ground is under the foot's level),
-                // and flows a few metres high run down the flank
-                v += (h[cell] as f64 - base as f64) * smooth(0.7, 1.0, x) + 2.5 * flow * smooth(rc, 2.0 * rc, x) * (1.0 - smooth(0.8, 1.0, x));
-            }
+            // its foot lies on the ground as it is there (no step where the ground is under the foot's level),
+            // and flows a few metres high run down the flank
+            v += (h[cell] as f64 - base as f64) * smooth(0.7, 1.0, x) + 2.5 * flow * smooth(rc, 2.0 * rc, x) * (1.0 - smooth(0.8, 1.0, x));
             if x < rc {
                 v = summit - cd * (1.0 - smooth(0.7 * rc, rc, x));
             }
@@ -737,7 +723,6 @@ pub fn ice(w: &mut Work) {
 impl Work {
     /// The map of what the stages made, and what they measured.
     pub fn finish(self) -> (Map, Stats) {
-        let version = if self.domes { VERSION } else { CONES };
         let Work { seed, n, land, age, low, craters, tubes, rivers, mut stats, t0, .. } = self;
         // which craters can still be seen: youngest first, a crater hides under a younger, wider one over its middle
         // and under ground made after it
@@ -765,7 +750,7 @@ impl Work {
         }
         stats.lowland = lowland / all;
         let spawn = luna::spawn(&land, CELL);
-        let mut map = Map { version, seed, n, m: land.g.m as u32, h: land.h, biome: land.kind, spawn, rivers, tubes, ..Map::empty() };
+        let mut map = Map { version: VERSION, seed, n, m: land.g.m as u32, h: land.h, biome: land.kind, spawn, rivers, tubes, ..Map::empty() };
         map.finish(&map.to_bytes());
         stats.seconds = t0.elapsed().as_secs_f64();
         eprintln!("[bake] a planet's crust of seed {seed} planet {n}: {:.1} s", stats.seconds);
@@ -788,7 +773,7 @@ pub fn file(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> PathBuf {
 
 /// The map version a named bake makes: a planet's crust's, or an icy body's (`bake::icy`).
 pub fn version(p: &Planet) -> u32 {
-    if p.icy.is_some() { super::icy::VERSION } else if p.cones { CONES } else { VERSION }
+    if p.icy.is_some() { super::icy::VERSION } else { VERSION }
 }
 
 /// Maps of planets' crusts in memory, by file.
@@ -804,7 +789,7 @@ pub fn get(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> Arc<Map> {
         Some(m) => remember(path, m),
         None => match p.icy {
             Some(high) => keep(stages, seed, n, p, super::icy::run(stages, seed, n, high).0),
-            None => keep(stages, seed, n, p, run_as(stages, seed, n, p.age, !p.cones).0),
+            None => keep(stages, seed, n, p, run(stages, seed, n, p.age).0),
         },
     }
 }
@@ -820,7 +805,6 @@ pub fn keep(stages: &[Stage], seed: i32, n: i32, p: &Planet, map: Map) -> Arc<Ma
 /// bakes a planet's crust: what `bake::find` gives a client before it asks the server for a map.
 pub fn find(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
     planets().find_map(|(s, p)| {
-        let p = &p;
         let path = file(s, seed, n, p);
         let kept = KEPT.lock().unwrap().get(&path).and_then(Weak::upgrade);
         match kept {
@@ -836,16 +820,12 @@ pub fn find(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
 /// of either needs the map to name its row.
 pub fn keep_any(map: Map) -> Arc<Map> {
     let (s, p) = planets().find(|(_, p)| version(p) == map.version).expect("a planet's map, so a row that bakes one");
-    keep(s, map.seed, map.n, &p, map)
+    keep(s, map.seed, map.n, p, map)
 }
 
 /// The rows' stage lists and rows that bake a planet's crust.
-/// (A planet's row twice: as its maps are baked today, and with its shields the cones of the maps before 202.)
-fn planets() -> impl Iterator<Item = (&'static [Stage], Planet)> {
-    crate::bodies::BODIES.iter().filter_map(|r| r.bake.as_ref().and_then(|b| Some((&b.0[..], b.2.as_ref()?)))).flat_map(|(s, p)| {
-        let old = (p.icy.is_none() && !p.cones).then(|| (s, Planet { cones: true, ..p.clone() }));
-        std::iter::once((s, p.clone())).chain(old)
-    })
+fn planets() -> impl Iterator<Item = (&'static [Stage], &'static Planet)> {
+    crate::bodies::BODIES.iter().filter_map(|r| r.bake.as_ref().and_then(|b| Some((&b.0[..], b.2.as_ref()?))))
 }
 
 fn remember(path: PathBuf, map: Map) -> Arc<Map> {
@@ -893,12 +873,11 @@ mod tests {
 
     const MARS: [Stage; 5] = [Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Ice];
 
-    /// One bake of (seed, n) for the tests that only read it: the map of version 201 (`CONES`, the shields before the
-    /// domes), which these tests' pinned hashes and the worlds of generation 5 they make are of.
+    /// One bake of (seed, n), shared by the tests that only read it.
     fn shared(seed: i32, n: i32) -> Arc<(Map, Stats)> {
         static MAPS: LazyLock<Mutex<HashMap<(i32, i32), Arc<std::sync::OnceLock<Arc<(Map, Stats)>>>>>> = LazyLock::new(Mutex::default);
         let cell = MAPS.lock().unwrap().entry((seed, n)).or_default().clone();
-        cell.get_or_init(|| Arc::new(run_as(&MARS, seed, n, 1.0, false))).clone()
+        cell.get_or_init(|| Arc::new(run(&MARS, seed, n, 1.0))).clone()
     }
 
     /// The heights stay within the world's columns at every size of planet: what scales with the body (the basins,
@@ -915,32 +894,28 @@ mod tests {
     }
 
     /// A dome's foot is no circle (ADR 0207): round the giant at its radius some of the ground is the shield's and
-    /// some is not, where a cone's foot was all of it just inside and none just outside; the summit is as high.
+    /// some is not.
     #[test]
     fn a_domes_foot_runs_out_in_lobes() {
-        let share = |domes: bool, k: f64| {
-            let (m, s) = run_as(&MARS, 1337, 3328, 1.0, domes);
+        let (m, s) = run(&MARS, 1337, 3328, 1.0);
+        let share = {
             let g = Grid::new(m.m as usize, 3328.0 / (2.0 * PI / 3.0).sqrt());
             let sh = s.shields.iter().find(|s| s.giant).unwrap();
             let on = (0..256).filter(|&a| {
                 let a = a as f64 / 256.0 * TAU;
-                m.biome[g.locate(toward(sh.c, east(sh.c) * a.cos() + northward(sh.c) * a.sin(), k * sh.radius / g.r)) as usize] == SHIELD
+                m.biome[g.locate(toward(sh.c, east(sh.c) * a.cos() + northward(sh.c) * a.sin(), 0.95 * sh.radius / g.r)) as usize] == SHIELD
             });
-            (on.count() as f64 / 256.0, sh.summit)
+            on.count() as f64 / 256.0
         };
-        let (cone_in, cone_out, dome) = (share(false, 0.9), share(false, 1.03), share(true, 0.95));
-        assert!(cone_in.0 > 0.95 && cone_out.0 < 0.05, "a cone's foot is a circle: {} inside, {} outside", cone_in.0, cone_out.0);
-        assert!(dome.0 > 0.2 && dome.0 < 0.8, "a dome's foot at 0.95 of its radius: {} of the way round is shield", dome.0);
-        assert!((dome.1 - cone_in.1).abs() < 15.0, "the summit {} against {}", dome.1, cone_in.1);
-        // and the domes' map keeps what every map of Mars does: its heights in the world's columns, its tubes on shields
-        let m = run_as(&MARS, 1337, 3328, 1.0, true).0;
+        assert!(share > 0.2 && share < 0.8, "a dome's foot at 0.95 of its radius: {share} of the way round is shield");
+        // and the map keeps what every map of Mars does: its heights in the world's columns, its tubes on shields
         let (lo, hi) = m.h.iter().fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
         assert!(m.version == VERSION && lo >= -56.0 && hi < 378.0, "version {}, heights {lo:.1} to {hi:.1}", m.version);
         assert!(!m.tubes.is_empty() && m.tubes.iter().all(|t| m.biome[t.0 as usize] == SHIELD), "a tube off the shields");
     }
 
     fn planet() -> Planet {
-        Planet { name: "Mars".into(), age: 1.0, icy: None, cones: false }
+        Planet { name: "Mars".into(), age: 1.0, icy: None }
     }
 
     /// The bake is the same twice and reads back from its bytes, kept under its own name: read back from that file if
@@ -952,7 +927,6 @@ mod tests {
         assert_eq!(a.hash, b.hash, "deterministic");
         let back = Map::from_bytes(&a.to_bytes()).unwrap();
         assert_eq!((back.hash, back.version, &back.tubes, back.rivers.len(), &back.biome), (a.hash, VERSION, &a.tubes, a.rivers.len(), &a.biome));
-        assert_eq!(version(&Planet { cones: true, ..planet() }), CONES, "a world before generation 15 keeps the cones' map");
         assert!(!a.tubes.is_empty() && !a.rivers.is_empty());
         let mut odd = Map::from_bytes(&a.to_bytes()).unwrap();
         odd.biome[0] = HIGHLAND - 1;
@@ -1055,10 +1029,10 @@ mod tests {
         assert!((angle(g1, s1) - angle(g2, s2)).abs() > 0.05, "the giant is not placed by the landing point");
     }
 
-    /// Mars's map bytes as `bakemap=` made them before Mars was a body (seed 1 at n 832 and its full 3328).
+    /// Mars's map bytes as `bakemap=` makes them (seed 1 at n 832 and its full 3328).
     #[test]
     fn the_map_is_as_it_was_baked() {
-        for (n, want) in [(832, 0x552a1c34492c457fu64), (3328, 0x8703842819e918b5)] {
+        for (n, want) in [(832, 0xce7efbbff65382b5u64), (3328, 0xf3a6fe913216e273)] {
             let m = &shared(1, n).0;
             assert_eq!(m.hash, want, "n {n}: {:016x}", m.hash);
         }
@@ -1079,7 +1053,7 @@ mod tests {
         use crate::world::Block;
         let w = world();
         let b = &w.bodies[2];
-        assert_eq!((b.name.as_str(), b.map().map(|m| m.version), b.sea, b.caves.len(), b.ores.len()), ("Mars", Some(CONES), None, 0, 0));
+        assert_eq!((b.name.as_str(), b.map().map(|m| m.version), b.sea, b.caves.len(), b.ores.len()), ("Mars", Some(VERSION), None, 0, 0));
         let (mut seen, mut tops) = ([0usize; 11], [false; 11]);
         let n = 832;
         for c in (0..6 * n * n).step_by(53) {
@@ -1116,50 +1090,10 @@ mod tests {
         println!("Mars: g {m:.3} m/s2 (Terra {t:.3}, Luna {l:.3}), field {:.4}", w.field(2));
     }
 
-    /// Places to stand on seed 1's full-size Mars, for pictures (`run=stand body=2 at=`): `cargo test -p engine --lib
-    /// mars_places -- --ignored --nocapture`.
-    #[test]
-    #[ignore]
-    fn mars_places() {
-        let st = shared(1, 3328);
-        let (m, s) = (&st.0, &st.1);
-        let g = Grid::new(m.m as usize, m.radius());
-        let p = |w: &str, d: DVec3| println!("PLACE {w} at={:.5},{:.5},{:.5}", d.x, d.y, d.z);
-        let giant = s.shields.iter().find(|v| v.giant).unwrap();
-        p("giant", giant.c);
-        // halfway down the giant's flank, toward the bulge
-        let side = (s.bulge - giant.c * giant.c.dot(s.bulge)).normalize();
-        let a = 0.5 * giant.radius / m.radius();
-        p("flank", (giant.c * a.cos() + side * a.sin()).normalize());
-        let mid = s.canyon[s.canyon.len() / 2];
-        p("canyon", mid);
-        // the rim: the first highland or lava cell going out from the axis
-        let along = (s.canyon[s.canyon.len() / 2 + 1] - mid).normalize();
-        let across = mid.cross(along).normalize();
-        for k in 1..400 {
-            let d = (mid + across * (k as f64 * 2.0 / m.radius())).normalize();
-            if m.biome[g.locate(d) as usize] != CANYON {
-                p("rim", (mid + across * ((k + 6) as f64 * 2.0 / m.radius())).normalize());
-                println!("PLACE rim_look {:.5},{:.5},{:.5}", -across.x, -across.y, -across.z);
-                break;
-            }
-        }
-        p("north cap", DVec3::new(0.05, 0.0, 1.0).normalize());
-        for (w, kind) in [("plain", PLAIN), ("sediment", SEDIMENT), ("delta", DELTA), ("lava", LAVA)] {
-            let c = (0..g.n() as u32).filter(|&c| m.biome[c as usize] == kind && g.d(c).z.abs() < 0.5).nth(2000).or_else(|| (0..g.n() as u32).find(|&c| m.biome[c as usize] == kind));
-            if let Some(c) = c {
-                p(w, g.d(c));
-            }
-        }
-        if let Some(c) = s.craters.iter().filter(|c| c.2 && (80.0..160.0).contains(&c.1) && m.biome[g.locate(c.0) as usize] == HIGHLAND).nth(5) {
-            p(&format!("crater d {:.0}", c.1), c.0);
-        }
-    }
-
     /// Mars's generated blocks at generation 5, locked (as `luna_blocks_hash` locks Luna's).
     #[test]
     fn mars_generates_as_locked() {
-        assert_eq!(format!("{:016x}", blocks_hash(&world())), "3b6b6a314af6caa5");
+        assert_eq!(format!("{:016x}", blocks_hash(&world())), "58f5c35ef10692b7");
     }
 
     /// Step 6b: Mars loaded on approach is a stub (no map, heights, caves or ores) until built, then generates bit for

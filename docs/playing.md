@@ -178,14 +178,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   bottom of layer k (`floor=3 place=...` with `air` down to `0:0:-3` opens the floor onto the metal sea).
 - `gen=k` (the game, the server and `report=1`): a new world of generation k, 27 (`world::OLDEST`) to the newest: ADR
   0470 dropped every generation before 27 (and `mantle=0`); a save or recording of one is refused, "made by an older
-  build: generation N is no longer played", and the title's world list shows it as an older world. The generations,
-  for history (ADR
-  0160-generation-number-and-arc-basalt): 0 the worlds before the mantle (as `mantle=0`), 1 the mantle's (ADR 0154,
-  0159), 2 (arcs' basalt flows, round lava tubes, only copper placed for where the spawn is), 3 (karst), 4 (Luna's
-  rock field), 5 (Mars, the third body), 6 (the gas giant, the fourth), 7 (the giant's icy moon, the
-  fifth), 8 (real gravity), 9 (every body with blocks has the deep grid down to its core: Luna over a metal
-  sea, Mars over a closed floor of iron-nickel, Callisto of stone), 10 (Terra's volcanoes, below), 11 (the geotherm), 12 (ground water, below), 13 the newest (the conformal grid,
-  below). A world keeps
+  build: generation N is no longer played", and the title's world list shows it as an older world. (What each generation brought: `docs/decisions/`; from 27 also `crates/engine/src/world/mod.rs`.) A world keeps
   its generation in its save and sends it to clients and bots; `report=1` prints it as `gen`. For tests and for
   comparing one seed's worlds; a new world without it is the newest.
 - `flat=1` (the game, the server; the title's new world page: Land, natural or flat): the flat world for tests and

@@ -478,51 +478,29 @@ impl Gi {
             cache,
         });
         let crlayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&crbgl)], immediate_size: 0 });
-        let composite = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("composite"),
-            layout: Some(&crlayout),
-            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &post,
-                entry_point: Some("fs_composite"),
-                targets: &[Some(screen.into())],
-                compilation_options: Default::default(),
-            }),
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache,
-        });
+        // a pass over the whole screen, at any depth; `hide`: it writes its own
+        let over = |label: &'static str, layout: &wgpu::PipelineLayout, [vs, fs]: [&'static str; 2], target: wgpu::ColorTargetState, hide: bool| {
+            device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(label),
+                layout: Some(layout),
+                vertex: wgpu::VertexState { module: &post, entry_point: Some(vs), buffers: &[], compilation_options: Default::default() },
+                fragment: Some(wgpu::FragmentState { module: &post, entry_point: Some(fs), targets: &[Some(target)], compilation_options: Default::default() }),
+                primitive: Default::default(),
+                depth_stencil: Some(wgpu::DepthStencilState {
+                    format: wgpu::TextureFormat::Depth32Float,
+                    depth_write_enabled: Some(hide),
+                    depth_compare: Some(wgpu::CompareFunction::Always),
+                    stencil: Default::default(),
+                    bias: Default::default(),
+                }),
+                multisample: Default::default(),
+                multiview_mask: None,
+                cache,
+            })
+        };
+        let composite = over("composite", &crlayout, ["vs_composite", "fs_composite"], screen.into(), false);
         // the clouds over it all, premultiplied (post.wgsl fs_clouds)
-        let clouds = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("clouds"),
-            layout: Some(&clayout),
-            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &post,
-                entry_point: Some("fs_clouds"),
-                targets: &[Some(wgpu::ColorTargetState { format: screen, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
-                compilation_options: Default::default(),
-            }),
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache,
-        });
+        let clouds = over("clouds", &clayout, ["vs_composite", "fs_clouds"], wgpu::ColorTargetState { format: screen, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL }, false);
         // the clouds at half resolution (ADR 0206, post.wgsl fs_clouds_half): their colour, and each ray's two
         // distances with what the clouds hide up to each; then the upsample onto the screen in the full pass's place
         // (and how far the first cloud is; two of each, the last picture read while this one is drawn)
@@ -544,12 +522,12 @@ impl Gi {
         let jlayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&jbgl)], immediate_size: 0 });
         let marked = |write, depth_compare| wgpu::DepthStencilState { format: wgpu::TextureFormat::Depth32Float, depth_write_enabled: Some(write), depth_compare: Some(depth_compare), stencil: Default::default(), bias: Default::default() };
         let cloud_left = tex_at("clouds-left", wgpu::TextureFormat::Depth32Float, T::RENDER_ATTACHMENT, (w.div_ceil(2), h.div_ceil(2)));
-        let marched = |vs, entry: &'static str, layout: &wgpu::PipelineLayout, depth_stencil| {
+        let marched = |vs, entry: &'static str, layout: &wgpu::PipelineLayout, targets: &[Option<wgpu::ColorTargetState>], depth_stencil| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(entry),
                 layout: Some(layout),
                 vertex: wgpu::VertexState { module: &post, entry_point: Some(vs), buffers: &[], compilation_options: Default::default() },
-                fragment: Some(wgpu::FragmentState { module: &post, entry_point: Some(entry), targets: &[Some(f16.into()), Some(wgpu::TextureFormat::Rgba32Float.into()), Some(r32.into())], compilation_options: Default::default() }),
+                fragment: Some(wgpu::FragmentState { module: &post, entry_point: Some(entry), targets, compilation_options: Default::default() }),
                 primitive: Default::default(),
                 depth_stencil,
                 multisample: Default::default(),
@@ -557,20 +535,11 @@ impl Gi {
                 cache,
             })
         };
-        let (clouds_half, clouds_part) = (marched("vs_composite", "fs_clouds_half", &clayout, None), marched("vs_composite", "fs_clouds_part", &clayout, None));
-        let clouds_join = marched("vs_composite", "fs_clouds_join", &jlayout, Some(marked(true, wgpu::CompareFunction::Always)));
-        let clouds_left = marched("vs_clouds_left", "fs_clouds_half", &clayout, Some(marked(false, wgpu::CompareFunction::Equal)));
-        let clouds_mirror = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("clouds-mirror"),
-            layout: Some(&clayout),
-            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState { module: &post, entry_point: Some("fs_clouds_mirror"), targets: &[Some(f16.into())], compilation_options: Default::default() }),
-            primitive: Default::default(),
-            depth_stencil: None,
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache,
-        });
+        let parts = [Some(f16.into()), Some(wgpu::TextureFormat::Rgba32Float.into()), Some(r32.into())];
+        let (clouds_half, clouds_part) = (marched("vs_composite", "fs_clouds_half", &clayout, &parts, None), marched("vs_composite", "fs_clouds_part", &clayout, &parts, None));
+        let clouds_join = marched("vs_composite", "fs_clouds_join", &jlayout, &parts, Some(marked(true, wgpu::CompareFunction::Always)));
+        let clouds_left = marched("vs_clouds_left", "fs_clouds_half", &clayout, &parts, Some(marked(false, wgpu::CompareFunction::Equal)));
+        let clouds_mirror = marched("vs_composite", "fs_clouds_mirror", &clayout, &[Some(f16.into())], None);
         // (the colour filterable: where all four rays count whole, the clouds' sampler blends them in one read)
         let ubgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor { label: Some("clouds-up"), entries: &[fcol(0), texture(1, fs)] });
         let cloud_up = [0, 1].map(|p: usize| {
@@ -581,51 +550,9 @@ impl Gi {
             })
         });
         let ulayout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: None, bind_group_layouts: &[Some(&cbgl), Some(&ubgl)], immediate_size: 0 });
-        let clouds_up = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("clouds-up"),
-            layout: Some(&ulayout),
-            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &post,
-                entry_point: Some("fs_clouds_up"),
-                targets: &[Some(wgpu::ColorTargetState { format: screen, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL })],
-                compilation_options: Default::default(),
-            }),
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache,
-        });
+        let clouds_up = over("clouds-up", &ulayout, ["vs_composite", "fs_clouds_up"], wgpu::ColorTargetState { format: screen, blend: Some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING), write_mask: wgpu::ColorWrites::ALL }, false);
         // its depth alone where they hide all that is behind them (post.wgsl fs_clouds_hide)
-        let clouds_hide = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("clouds-hide"),
-            layout: Some(&ulayout),
-            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_clouds_hide"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &post,
-                entry_point: Some("fs_clouds_hide"),
-                targets: &[Some(wgpu::ColorTargetState { format: screen, blend: None, write_mask: wgpu::ColorWrites::empty() })],
-                compilation_options: Default::default(),
-            }),
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(true),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache,
-        });
+        let clouds_hide = over("clouds-hide", &ulayout, ["vs_clouds_hide", "fs_clouds_hide"], wgpu::ColorTargetState { format: screen, blend: None, write_mask: wgpu::ColorWrites::empty() }, true);
         // the volumetric fog (ADR 0275): the march at half resolution with the trace's group 0, then its upsample
         let cs = wgpu::ShaderStages::COMPUTE;
         let fbgl = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -744,28 +671,7 @@ impl Gi {
             color: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::SrcAlpha, operation: wgpu::BlendOperation::Add },
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
         };
-        let fog_up = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: Some("fog-up"),
-            layout: Some(&fulayout),
-            vertex: wgpu::VertexState { module: &post, entry_point: Some("vs_composite"), buffers: &[], compilation_options: Default::default() },
-            fragment: Some(wgpu::FragmentState {
-                module: &post,
-                entry_point: Some("fs_fog_up"),
-                targets: &[Some(wgpu::ColorTargetState { format: screen, blend: Some(fog_blend), write_mask: wgpu::ColorWrites::ALL })],
-                compilation_options: Default::default(),
-            }),
-            primitive: Default::default(),
-            depth_stencil: Some(wgpu::DepthStencilState {
-                format: wgpu::TextureFormat::Depth32Float,
-                depth_write_enabled: Some(false),
-                depth_compare: Some(wgpu::CompareFunction::Always),
-                stencil: Default::default(),
-                bias: Default::default(),
-            }),
-            multisample: Default::default(),
-            multiview_mask: None,
-            cache,
-        });
+        let fog_up = over("fog-up", &fulayout, ["vs_composite", "fs_fog_up"], wgpu::ColorTargetState { format: screen, blend: Some(fog_blend), write_mask: wgpu::ColorWrites::ALL }, false);
         Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, clouds_left, cloud_left, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, last: None, rebuild: None, movers: BTreeMap::new(), frame: 0, size: (w, h) }
     }
 
@@ -1099,6 +1005,45 @@ mod tests {
     use glam::DVec3;
     use wgpu::util::DeviceExt;
 
+    /// A device on a Vulkan GPU; None on a PC without one.
+    fn vulkan() -> Option<(wgpu::Device, wgpu::Queue)> {
+        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
+        idesc.backends = wgpu::Backends::VULKAN;
+        let Ok(adapter) = pollster::block_on(wgpu::Instance::new(idesc).request_adapter(&wgpu::RequestAdapterOptions::default())) else {
+            eprintln!("skipped: no Vulkan GPU to run the shader on");
+            return None;
+        };
+        Some(pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap())
+    }
+
+    /// Runs `wgsl`'s `main` once a case: `cases` at binding 0, what it writes at 1, the warp's table at 18 if `warp`.
+    fn run_on_gpu<C: bytemuck::Pod, O: bytemuck::Pod>(wgsl: String, cases: &[C], warp: bool) -> Option<Vec<O>> {
+        let (device, queue) = vulkan()?;
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
+        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
+        let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(cases), usage: wgpu::BufferUsages::STORAGE });
+        let size = (cases.len() * size_of::<O>()) as u64;
+        let out = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
+        let read = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let mut entries = vec![wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: out.as_entire_binding() }];
+        let table = warp.then(|| crate::gpu::warp_view(&device, &queue));
+        entries.extend(table.iter().map(|t| wgpu::BindGroupEntry { binding: 18, resource: wgpu::BindingResource::TextureView(t) }));
+        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor { label: None, layout: &pipe.get_bind_group_layout(0), entries: &entries });
+        let mut enc = device.create_command_encoder(&Default::default());
+        {
+            let mut cp = enc.begin_compute_pass(&Default::default());
+            cp.set_pipeline(&pipe);
+            cp.set_bind_group(0, &bind, &[]);
+            cp.dispatch_workgroups(cases.len() as u32, 1, 1);
+        }
+        enc.copy_buffer_to_buffer(&out, 0, &read, 0, size);
+        queue.submit([enc.finish()]);
+        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let _ = device.poll(wgpu::PollType::wait_indefinitely());
+        let v = bytemuck::cast_slice(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
+        Some(v)
+    }
+
     /// shader.wgsl's free part that finds a pixel's texel (ADR 0108), with a kernel round it whose `body` reads
     /// `cases[id.x]` (a vec4f) and writes `outs[id.x]`; None, with the reason printed, on a PC without a Vulkan GPU.
     fn texels_on_gpu(cases: &[[f32; 4]], gr: [f32; 5], body: &str) -> Option<Vec<[f32; 4]>> {
@@ -1119,50 +1064,7 @@ mod tests {
             gr[3],
             gr[4]
         );
-        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
-        idesc.backends = wgpu::Backends::VULKAN;
-        let instance = wgpu::Instance::new(idesc);
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-            eprintln!("skipped: no Vulkan GPU to run the shader's texels on");
-            return None;
-        };
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
-        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-            label: None,
-            layout: None,
-            module: &module,
-            entry_point: Some("main"),
-            compilation_options: Default::default(),
-            cache: None,
-        });
-        let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(cases), usage: wgpu::BufferUsages::STORAGE });
-        let size = (cases.len() * 16) as u64;
-        let out = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
-        let read = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &pipe.get_bind_group_layout(0),
-            entries: &[
-                wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() },
-                wgpu::BindGroupEntry { binding: 1, resource: out.as_entire_binding() },
-                // (every run binds the warp's table: the body above reads it, so the layout has it, ADR 0131)
-                wgpu::BindGroupEntry { binding: 18, resource: wgpu::BindingResource::TextureView(&crate::gpu::warp_view(&device, &queue)) },
-            ],
-        });
-        let mut enc = device.create_command_encoder(&Default::default());
-        {
-            let mut cp = enc.begin_compute_pass(&Default::default());
-            cp.set_pipeline(&pipe);
-            cp.set_bind_group(0, &bind, &[]);
-            cp.dispatch_workgroups(cases.len() as u32, 1, 1);
-        }
-        enc.copy_buffer_to_buffer(&out, 0, &read, 0, size);
-        queue.submit([enc.finish()]);
-        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
-        let v = bytemuck::cast_slice::<u8, [f32; 4]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
-        Some(v)
+        run_on_gpu(wgsl, cases, true)
     }
 
     /// A point on a walking, turning body is found where that same point was last frame; the ground under it and what
@@ -1197,38 +1099,7 @@ mod tests {
              outs[id.x] = array<vec4f, 2>(vec4f(a.light, 0.0), vec4f(a.trans, 0.0));\n}}",
             include_str!("atmo.wgsl")
         );
-        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
-        idesc.backends = wgpu::Backends::VULKAN;
-        let instance = wgpu::Instance::new(idesc);
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-            eprintln!("skipped: no Vulkan GPU to run the air on");
-            return None;
-        };
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
-        let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });
-        let input = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: None, contents: bytemuck::cast_slice(cases), usage: wgpu::BufferUsages::STORAGE });
-        let size = (cases.len() * 32) as u64;
-        let out = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC, mapped_at_creation: false });
-        let read = device.create_buffer(&wgpu::BufferDescriptor { label: None, size, usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: None,
-            layout: &pipe.get_bind_group_layout(0),
-            entries: &[wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() }, wgpu::BindGroupEntry { binding: 1, resource: out.as_entire_binding() }],
-        });
-        let mut enc = device.create_command_encoder(&Default::default());
-        {
-            let mut cp = enc.begin_compute_pass(&Default::default());
-            cp.set_pipeline(&pipe);
-            cp.set_bind_group(0, &bind, &[]);
-            cp.dispatch_workgroups(cases.len() as u32, 1, 1);
-        }
-        enc.copy_buffer_to_buffer(&out, 0, &read, 0, size);
-        queue.submit([enc.finish()]);
-        read.slice(..).map_async(wgpu::MapMode::Read, |_| {});
-        let _ = device.poll(wgpu::PollType::wait_indefinitely());
-        let v = bytemuck::cast_slice::<u8, [[f32; 4]; 2]>(&read.slice(..).get_mapped_range().unwrap()[..]).to_vec();
-        Some(v)
+        run_on_gpu(wgsl, cases, false)
     }
 
     /// The scattered air (ADR 0342) on the 4 km planet: a blue zenith at noon near the old sky's, a horizon lighter
@@ -1305,14 +1176,7 @@ mod tests {
              outs[id.x] = array<vec4f, 4>(vec4f(a.light, 0.0), vec4f(a.trans, 0.0), vec4f(b.light, 0.0), vec4f(b.trans, 0.0));\n}}",
             include_str!("atmo.wgsl")
         );
-        let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
-        idesc.backends = wgpu::Backends::VULKAN;
-        let instance = wgpu::Instance::new(idesc);
-        let Ok(adapter) = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions::default())) else {
-            eprintln!("skipped: no Vulkan GPU to run the air on");
-            return None;
-        };
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor::default())).unwrap();
+        let (device, queue) = vulkan()?;
         let table = crate::gpu::AirTable::new(&device, None);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: None, source: wgpu::ShaderSource::Wgsl(wgsl.into()) });
         let pipe = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor { label: None, layout: None, module: &module, entry_point: Some("main"), compilation_options: Default::default(), cache: None });

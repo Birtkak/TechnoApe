@@ -30,8 +30,6 @@ and the walk rig, and the peaceful animals of the world. What holds today. Numbe
 
 ## Structure files and grown flora
 
-(also studio-and-art.md for the Studio's Structures page)
-
 - **`data/structures/<name>.toml`**, read by `engine::structures` (`Structure::parse(file, text, &blocks)`; every
   refusal names the file and the field, or the layer, row and column; `write` is byte-exact on its own output) [0052]:
   - `size = [x, y, z]`, 1..=64 blocks a side (`MAX_SIDE` 64).

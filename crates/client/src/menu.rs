@@ -157,12 +157,12 @@ pub(crate) fn new_world_args(w: &NewWorld, clock: i32, taken: impl Fn(&str) -> b
     a
 }
 
-/// What a new world of the arguments `then` bakes: each baked body of its generation (`gen=`, `mantle=`; the
+/// What a new world of the arguments `then` bakes: each baked body of its generation (`gen=`; the
 /// newest by default) at its columns (planet= and moon=, `bodies::sizes`), with the seed; None without seed= and planet=.
 pub(crate) fn world_bakes(then: &[String]) -> Option<(u8, Vec<(engine::bodies::Bake, i32, i32)>)> {
     let num = |k: &str| then.iter().find_map(|a| a.strip_prefix(k)?.strip_prefix('=')?.parse::<i32>().ok());
     let (seed, n) = (num("seed")?, num("planet")?);
-    let gen = server::gen_arg(num("mantle").unwrap_or(1), num("gen").unwrap_or(-1), num("flat").unwrap_or(0));
+    let gen = server::gen_arg(num("gen").unwrap_or(-1), num("flat").unwrap_or(0));
     let rows = engine::bodies::of(gen);
     let sizes = engine::bodies::sizes(rows, n, num("moon").unwrap_or(engine::bodies::moon_columns(n)));
     // (the flat world's Terra is made on the spot, `bake::flat`: nothing to bake or wait for)

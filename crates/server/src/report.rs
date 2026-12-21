@@ -132,16 +132,11 @@ fn baked_tubes(b: &engine::world::Body) -> String {
         }
     }
     lengths.sort_by(f64::total_cmp);
-    // the first pit, and a roofed ball four on from it with its depth under the ground (`run=stand at= depth=`)
+    // the first pit
     let pit = map.tubes.iter().position(|t| t.1 < t.2).unwrap_or(0);
-    // only where this world cuts them (to generation 3); from 4 the made tubes' lines under `caves` serve
-    let on = map.tubes.get(pit + 4).filter(|t| t.1 > t.2 && !b.rock_field() && engine::bake::luna::is(map.version)).map_or("null".to_string(), |t| {
-        let d = at(t.0).normalize();
-        format!("\"at={:.6},{:.6},{:.6} depth={:.1}\"", d.x, d.y, d.z, t.1 + t.2 - 1.0)
-    });
     let p = map.tubes.get(pit).map_or(glam::DVec3::ZERO, |t| at(t.0).normalize());
     format!(
-        "{{\"tubes\": {}, \"balls\": {}, \"median_m\": {:.0}, \"longest_m\": {:.0}, \"pits\": {pits}, \"pit_at\": [{:.6}, {:.6}, {:.6}], \"inside\": {on}}}",
+        "{{\"tubes\": {}, \"balls\": {}, \"median_m\": {:.0}, \"longest_m\": {:.0}, \"pits\": {pits}, \"pit_at\": [{:.6}, {:.6}, {:.6}]}}",
         lengths.len(),
         map.tubes.len(),
         lengths.get(lengths.len() / 2).copied().unwrap_or(0.0),
@@ -637,26 +632,5 @@ mod tests {
         let num = |k: &str| line.split(&format!("\"{k}\": ")).nth(1).and_then(|s| s.split([',', '}']).next()).and_then(|s| s.parse::<f64>().ok());
         assert!(num("rims").unwrap() >= 1.0 && num("cells_2m").unwrap() > 0.0, "{line}");
         assert!(num("nearest_ice_m").is_some_and(|m| m < 500.0) && line.contains("\"nearest_ice_at\": \"at="), "{line}");
-    }
-
-    /// The `inside` stand line of Luna's baked tubes puts its feet in air: a world that does not cut them
-    /// (generation 4) prints none (the made tubes have their own lines under `caves`).
-    #[test]
-    fn the_baked_tubes_inside_stand_is_in_air() {
-        use std::sync::Arc;
-        for gen in [3, 4] {
-            let w = World::with_grid(256, 1664, 1, None, Some(Arc::new(engine::bake::luna::bake(1, 1664))), 0.0, gen);
-            let b = &w.bodies[engine::bodies::moon(&engine::bodies::BODIES).unwrap()];
-            let line = baked_tubes(b);
-            let Some(s) = line.split("\"inside\": \"").nth(1) else {
-                assert!(gen >= 4 && line.contains("\"inside\": null"), "generation {gen}: {line}");
-                continue;
-            };
-            let v: Vec<f64> = s.trim_start_matches("at=").split([',', ' ', '=', '"']).filter_map(|x| x.parse().ok()).collect();
-            let up = glam::DVec3::new(v[0], v[1], v[2]).normalize();
-            let feet = b.centre + up * (b.top(up) - v[3] + 0.5);
-            let id = w.generated_block(w.block_at(feet));
-            assert!(!engine::blocks::BLOCKS.solid(id), "generation {gen}: the stand's feet are in block {id}: {line}");
-        }
     }
 }

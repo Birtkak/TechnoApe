@@ -85,12 +85,7 @@ fn landing_in_water_costs_nothing() {
     let (mut s, links) = server_with(1);
     let b = &s.world.bodies[0];
     let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..2000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
-            let t = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * t.cos(), z, (1.0 - z * z).sqrt() * t.sin())
-        })
+    let d = spread(2000)
         .find(|&d| b.height(d) < sea - 3.0)
         .expect("the planet has sea");
     let at = b.centre + d * (sea + 15.0);

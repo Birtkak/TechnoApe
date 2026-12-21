@@ -751,22 +751,25 @@ fn floor(world: &World, c: Col, level: f32) -> Option<f32> {
 mod tests {
     use super::*;
 
+    /// A column in the middle of a tile all on land, and its ground's top layer.
+    fn on_dry_land(w: &World) -> (Col, i32) {
+        use engine::liquid::Ground;
+        let n = w.bodies[0].n / TILE;
+        let g = w.ground();
+        let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
+        let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
+        let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
+        (c, g.gaps(c).last().unwrap().0)
+    }
+
     /// Water poured on land: the tile is meshed with a top per wet column and sides at its edge, and the move starts
     /// from what was shown. On a body with a mantle (ADR 0152) the GPU counts layers from the old floor
     /// (`frame::gpu_r0`), else a wet top is drawn `mantle` layers up, unseen.
     #[test]
     fn a_wet_tile_on_a_deep_body_is_meshed_in_the_gpus_layers() {
-        use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
         std::sync::Arc::get_mut(&mut std::sync::Arc::make_mut(&mut w.bodies)[0]).expect("one owner").mantle = 1280;
-        let n = w.bodies[0].n / TILE;
-        let (c, floor) = {
-            let g = w.ground();
-            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
-            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
-            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
-            (c, g.gaps(c).last().unwrap().0)
-        };
+        let (c, floor) = on_dry_land(&w);
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
         let mut m = WaterMesh::default();
         m.update(&w, &[c.tile()], 1.0);
@@ -777,16 +780,8 @@ mod tests {
     /// columns a side at its corner, in the GPU's layers and fluid look; an empty copy clears it.
     #[test]
     fn a_far_copy_replaces_the_whole_tile_with_a_top_a_cell() {
-        use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
-        let n = w.bodies[0].n / TILE;
-        let (c, floor) = {
-            let g = w.ground();
-            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
-            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
-            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
-            (c, g.gaps(c).last().unwrap().0)
-        };
+        let (c, floor) = on_dry_land(&w);
         let t = c.tile();
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
         let mut m = WaterMesh::default();
@@ -868,16 +863,8 @@ mod tests {
     /// colour in the glow bits); water alone carries none of them.
     #[test]
     fn oil_on_water_is_meshed_at_the_stacks_top_in_its_colour() {
-        use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
-        let n = w.bodies[0].n / TILE;
-        let (c, floor) = {
-            let g = w.ground();
-            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
-            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
-            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
-            (c, g.gaps(c).last().unwrap().0)
-        };
+        let (c, floor) = on_dry_land(&w);
         let oil = engine::fluids::FLUIDS.kind("oil").unwrap();
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2), (floor, OPEN, engine::liquid::pack(oil, U / 4))]));
         let mut m = WaterMesh::default();
@@ -895,16 +882,8 @@ mod tests {
     /// only open gaps, so water placed in a dug tunnel vanished (F9 2026-11-26_14-48-38).
     #[test]
     fn water_in_a_closed_gap_under_the_ground_is_meshed() {
-        use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
-        let n = w.bodies[0].n / TILE;
-        let (c, floor) = {
-            let g = w.ground();
-            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
-            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
-            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
-            (c, g.gaps(c).last().unwrap().0)
-        };
+        let (c, floor) = on_dry_land(&w);
         w.water.set_column(&(c, vec![(floor - 12, floor - 6, U / 2), (floor, OPEN, 0)]));
         let mut m = WaterMesh::default();
         m.update(&w, &[c.tile()], 1.0);
@@ -923,16 +902,8 @@ mod tests {
     /// over the lake, so no side is drawn down to the cave's water (the review of the fix: a false fall and its spray).
     #[test]
     fn water_in_a_cave_under_a_shore_is_not_the_lakes_neighbour() {
-        use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
-        let n = w.bodies[0].n / TILE;
-        let (c, floor) = {
-            let g = w.ground();
-            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
-            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
-            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
-            (c, g.gaps(c).last().unwrap().0)
-        };
+        let (c, floor) = on_dry_land(&w);
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
         let d = Col::new(0, 2, c.i() + 1, c.j());
         w.water.set_column(&(d, vec![(floor - 20, floor - 14, U / 2), (floor + 3, OPEN, 0)]));
@@ -944,17 +915,8 @@ mod tests {
 
     #[test]
     fn a_wet_tile_is_meshed_with_tops_and_sides() {
-        use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
-        // a tile all on land, and a column in the middle of it
-        let n = w.bodies[0].n / TILE;
-        let (c, floor) = {
-            let g = w.ground();
-            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
-            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
-            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
-            (c, g.gaps(c).last().unwrap().0)
-        };
+        let (c, floor) = on_dry_land(&w);
         w.water.set_column(&(c, vec![(floor, OPEN, U / 2)]));
         let mut m = WaterMesh::default();
         m.update(&w, &[c.tile()], 1.0);
@@ -986,16 +948,8 @@ mod tests {
     /// 2026-12-07: "super thin"): `THICK` over its floor, its edge `EDGE` of that, with a front down to the ground.
     #[test]
     fn a_film_on_a_ledge_is_not_drawn_and_a_puddle_has_a_body() {
-        use engine::liquid::Ground;
         let mut w = World::new(256, 512, 1);
-        let n = w.bodies[0].n / TILE;
-        let (c, floor) = {
-            let g = w.ground();
-            let dry = |t: Col| tile_cols(t).all(|c| { let (lo, hi) = g.generated(c); lo >= hi });
-            let t = (0..n * n).map(|k| Col::new(0, 2, k % n, k / n)).find(|&t| dry(t)).expect("a dry tile");
-            let c = Col::new(0, 2, t.i() * TILE + 8, t.j() * TILE + 8);
-            (c, g.gaps(c).last().unwrap().0)
-        };
+        let (c, floor) = on_dry_land(&w);
         let m0 = w.bodies[0].mantle as f32;
         w.water.set_column(&(c, vec![(floor, OPEN, 2)]));
         for (i, j, f) in [(1, 0, floor - 3), (-1, 0, floor), (0, 1, floor), (0, -1, floor)] {

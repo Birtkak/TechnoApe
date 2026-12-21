@@ -246,12 +246,7 @@ fn near_says_walking_flying_swimming_digging_and_swings() {
     you.send(ToServer::Creative(false));
     let b = &s.world.bodies[0];
     let sea = b.radius - engine::world::SEA_DEPTH;
-    let d = (0..2000)
-        .map(|k| {
-            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 2000.0;
-            let a = k as f64 * 2.4;
-            DVec3::new((1.0 - z * z).sqrt() * a.cos(), z, (1.0 - z * z).sqrt() * a.sin())
-        })
+    let d = spread(2000)
         .find(|&d| b.height(d) < sea - 3.0)
         .expect("the planet has sea");
     let wet = b.centre + d * (sea - 1.0);

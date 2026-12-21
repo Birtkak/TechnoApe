@@ -10,21 +10,7 @@ fn a_tick_does_not_wait_on_the_global_pool() {
     flood(&mut s, 25);
     s.world.step_water();
     assert!(s.world.water.awake() > 2048, "{} awake", s.world.water.awake());
-    let threads = rayon::current_num_threads();
-    let gate = std::sync::Arc::new(std::sync::RwLock::new(()));
-    let held = gate.write().unwrap();
-    let (started_tx, started) = channel();
-    for _ in 0..threads {
-        let (gate, started_tx) = (gate.clone(), started_tx.clone());
-        rayon::spawn(move || {
-            started_tx.send(()).unwrap();
-            drop(gate.read().unwrap());
-        });
-    }
-    // every pool thread is in a task that waits on the gate
-    for _ in 0..threads {
-        started.recv().unwrap();
-    }
+    let held = hold_pool();
     let (done_tx, done) = channel();
     let t = std::thread::spawn(move || {
         s.tick();
