@@ -19,6 +19,9 @@ const PLANTS_FAR: [f32; 3] = [48.0, 80.0, 112.0];
 // shader.wgsl `trace` skips a near plant's reach hash on the bound a shrub keeps only to 120 m (ADR 0104)
 const _: () = assert!(PLANTS_FAR[2] <= 120.0);
 
+/// The crowns' fluff reaches this far, m: its cards draw in to their faces over the last third (`fluff_m=`; 0: all the way).
+const FLUFF_M: f32 = 64.0;
+
 /// Land nearer than this (m): depth first, so light runs once a pixel; farther, double draws cost more.
 const PREPASS_M: f32 = 100.0;
 /// Steeper than this sine looking down: all land is depth-first (crowns and ground are then equally far).
@@ -30,6 +33,14 @@ fn quad_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, n: u32, c
     for at in (0..n).step_by(QUAD_INDEX as usize) {
         let k = (n - at).min(QUAD_INDEX);
         out.push((key, DrawIndexed { index_count: k * 6, instance_count: 1, first_index: 0, base_vertex: ((first + at) * 4) as i32, first_instance: ci }));
+    }
+}
+
+/// How far the crowns' fluff reaches (`FLUFF_M`), m; infinite for `fluff_m=0`.
+fn fluff_reach(args: &Args) -> f32 {
+    match args.get("fluff_m", FLUFF_M) {
+        m if m > 0.0 => m.min(2047.0),
+        _ => f32::INFINITY,
     }
 }
 
@@ -1341,6 +1352,7 @@ impl App {
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
         let px = self.fov().to_radians() / h() as f64;
         let plants_far = PLANTS_FAR[self.vegetation()];
+        let fluff_far = fluff_reach(&self.args);
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
             let Some(gs) = crate::gpu::slot(k.body) else { continue };
@@ -1389,7 +1401,9 @@ impl App {
             facing_draws(&mut args, d.dist, d.off, &d.counts, |dir| all_ways || facing.sees(dir, cam), ci);
             quad_draws(&mut cut_args, d.dist, d.off + opq, draw_cut, ci);
             // the fluff grows only on the cutout faces that open on air, which lead the cutout quads (ADR 0103)
-            quad_draws(&mut fluff_args, d.dist, d.off + opq, d.fluff, ci);
+            if d.dist < fluff_far {
+                quad_draws(&mut fluff_args, d.dist, d.off + opq, d.fluff, ci);
+            }
             quad_draws(&mut glass_args, d.centre, d.off + opq + draw_cut, d.glass, ci);
             quad_draws(&mut still_args, d.dist, d.off + land, if grass { d.still } else { d.still - d.low }, ci);
             if d.water > 0 {
@@ -1755,7 +1769,7 @@ impl App {
             opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
                 Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
                 None => self.gfx_bits(),
-            } | ((self.args.get("wl", 1) == 1) as u32) << 20, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            } | ((self.args.get("wl", 1) == 1) as u32) << 20 | (Some(fluff_reach(&self.args)).filter(|m| m.is_finite()).map_or(0, |m| m as u32)) << 21, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
                 [to_stars.y_axis.x, to_stars.y_axis.y, to_stars.y_axis.z, sun_h],
@@ -3562,6 +3576,15 @@ mod tests {
                 assert_eq!(ks[0] / 3, which.unwrap() as u32, "split {s}: triangle {t}'s first corner is the other triangle's");
             }
         }
+    }
+
+    /// `fluff_m=0` draws the crowns' cards all the way; any other reach fits the shader's eleven bits of whole metres.
+    #[test]
+    fn the_fluffs_reach_is_whole_metres_or_all_the_way() {
+        let args = |v: &str| Args(std::iter::once(("fluff_m".to_string(), v.to_string())).collect());
+        assert_eq!(fluff_reach(&Args(Default::default())), FLUFF_M);
+        assert!(fluff_reach(&args("0")).is_infinite());
+        assert_eq!(fluff_reach(&args("5000")), 2047.0);
     }
 
     #[test]
