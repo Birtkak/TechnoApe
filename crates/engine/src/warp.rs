@@ -333,7 +333,7 @@ mod tests {
         }
     }
 
-    /// A column's width by the slope is the one measured half a column each way, but for the kink at a table line.
+    /// A column's width by the slope is the one measured half a column each way, over the table's lines too, so a box's never jumps.
     #[test]
     fn a_columns_width_is_the_measured_one() {
         for warp in [0.0, 1.0] {
@@ -344,9 +344,7 @@ mod tests {
                 let (i, j) = (f(2_654_435_761), f(1_597_334_677));
                 let wide = |di: f64, dj: f64| (b.dir(2, i + di, j + dj) - b.dir(2, i - di, j - dj)).length();
                 let (got, want) = (b.col_wide(i, j), (wide(0.5, 0.0), wide(0.0, 0.5)));
-                // (a column over a table line by a cube corner has two slopes)
-                let by = |x: f64| x.min(b.n as f64 - x) < b.n as f64 / 12.0;
-                assert!((got.0 / want.0 - 1.0).abs().max((got.1 / want.1 - 1.0).abs()) < if by(i) && by(j) { 0.06 } else { 0.01 }, "warp {warp} ({i}, {j}): {got:?} for {want:?}");
+                assert!((got.0 / want.0 - 1.0).abs().max((got.1 / want.1 - 1.0).abs()) < 1e-5, "warp {warp} ({i}, {j}): {got:?} for {want:?}");
             }
         }
     }

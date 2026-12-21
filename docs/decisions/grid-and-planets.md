@@ -92,8 +92,8 @@ The conformal grid is the equi-angular grid with its face coordinates warped fir
 
 ### A column's width by the warp's slope; the last Newton step unchecked [draft, 2026-12-21]
 The physics asks at every box how wide the columns are there (`half_widths`): `Body::col_wide` gives it from the warp's own
-derivatives, where four `dir`s half a column off were taken before. The same to 1 %, but for a column over one of the table's
-lines by a cube corner (up to 6 %, a centimetre or two of the box). `warp::unwarp` stops after a step from within 1e-9 instead of
+derivatives, where four `dir`s half a column off were taken before. The same to 1e-5: over one of the table's lines, where the
+slope jumps (up to 6 % by a cube corner) and a box would grow into the wall it touches, the `dir`s are still taken. `warp::unwarp` stops after a step from within 1e-9 instead of
 working its answer out once more to see that it is within 1e-14. A step 7.5 -> 6.3 us; `locate` 144 -> 121 ns. Moves differ from
 before in their last bits, so a recording made before plays on its own way.
 
