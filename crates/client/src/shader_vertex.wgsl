@@ -292,6 +292,11 @@ fn fluff_clump(c: Chunk, cell: vec3f) -> f32 {
     return smoothstep(0.3, 0.7, vnoise(cell * 0.4 + f32(c.info & 7u) * 17.0));
 }
 
+// whether a cutout face grows a card: `dense` (`Fluff::packed`, blocks.rs) keeps that share of them, a size of 0 none
+fn fluffy(fw: u32, cell: vec3i, dir: u32) -> bool {
+    return (fw & 63u) != 0u && hash(cell + vec3i(29, 31, i32(dir) * 31 + 7)) < f32((fw >> 24u) & 63u) / 63.0;
+}
+
 fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
     let q = quads[vi / 4u];
     let dir = (q.x >> 28u) & 7u;
@@ -333,7 +338,7 @@ fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
         if (mode == 1u && ((q.y >> 25u) & 1u) == 1u) {
             // where its fluff draws in, the face takes on the cards' shade, so a crown keeps its lobes and its tone
             let gone = 1.0 - fluff_left(c, g.bodies[(c.info >> 8u) & 255u], paint, quad_at(q));
-            if (gone > 0.0) {
+            if (gone > 0.0 && fluffy(looks[quad_id(q.y)].fluff, vec3i(floor(quad_corner(q, 0u, 0.0))) + c.base, dir)) {
                 shade *= mix(1.0, mix(0.55, 1.0, fluff_clump(c, paint + vec3f(c.base))), gone);
                 sun_face = select(1.0, 1.0 - 0.28 * gone, dir == 4u);
             }
@@ -351,11 +356,10 @@ fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
             let size = f32(fw & 63u) * 0.05;
             let fpush = f32((fw >> 6u) & 63u) * 0.025;
             let droop = f32((fw >> 12u) & 63u) * 0.025;
-            let dense = f32((fw >> 24u) & 63u) / 63.0;
             // clumps: a smooth field of the place, about 2.5 m across, spills some faces' leaves further and others
             // less, so a crown bulges in lobes with dents, never a ball or a box; `dense` keeps that share of cards
             let clump = fluff_clump(c, vec3f(cell0));
-            if (size == 0.0 || hash(cell0 + vec3i(29, 31, i32(dir) * 31 + 7)) >= dense) {
+            if (!fluffy(fw, cell0, dir)) {
                 o.clip = vec4f(0.0, 0.0, 0.0, 1.0);
                 return o;
             }
@@ -367,7 +371,8 @@ fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
             let top = dir == 4u;
             shade *= mix(0.55, 1.0, clump);
             sun_face = select(1.0, 0.72, top);
-            reach = 1.0;
+            // (drawn in, it sways with its face)
+            reach = mix(0.5, 1.0, left);
             // over and under a plant the card stays closer and smaller: one stood off and spilling read from the side
             // as a lid on a shrub or a slab floating under a crown with the sky between; the side cards' lobes round
             // its top and underside

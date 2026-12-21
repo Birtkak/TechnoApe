@@ -524,8 +524,9 @@ var<private> refl_quad_ok: bool = false;
 @fragment
 fn fs(i: VOut) -> GOut {
     refl_quad_ok = true;
-    let dx = dpdx(i.local);
-    let dy = dpdy(i.local);
+    // (a rebuilt picture's pixel is the window's, not the scene's)
+    let dx = dpdx(i.local) * g.jit.z;
+    let dy = dpdy(i.local) * g.jit.z;
     return terrain_lit(i, canopy_mix(i, texels_under(i, dx, dy)), foot(i.rel));
 }
 
@@ -738,8 +739,7 @@ fn texel_heights(i: VOut) -> vec2f {
 }
 
 // a pixel's footprint on the surface (`terrain_lit`'s `fpx`): taken where every pixel of the quad is still there
-// (a rebuilt picture's pixel is the window's, not the scene's)
-fn foot(p: vec3f) -> f32 { return max(length(dpdx(p)), length(dpdy(p))) * g.jit.z; }
+fn foot(p: vec3f) -> f32 { return max(length(dpdx(p)), length(dpdy(p))); }
 
 // Where a terrain pixel's light is worked out and by what (`terrain_lit`, and the light texels' requests).
 // `fpx` the pixel's footprint (`foot`), or below 0 for a pixel lit where it is: a still's `local` and `dir` are its

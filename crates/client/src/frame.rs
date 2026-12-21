@@ -36,10 +36,10 @@ fn quad_draws(out: &mut Vec<(f32, DrawIndexed)>, key: f32, first: u32, n: u32, c
     }
 }
 
-/// How far the crowns' fluff reaches (`FLUFF_M`), m; infinite for `fluff_m=0`.
-fn fluff_reach(args: &Args) -> f32 {
+/// How far the crowns' fluff reaches (`FLUFF_M`, farther through a telescope), m; infinite for `fluff_m=0`.
+fn fluff_reach(args: &Args, zoom: f64) -> f32 {
     match args.get("fluff_m", FLUFF_M) {
-        m if m > 0.0 => m.min(2047.0),
+        m if m > 0.0 => (m * zoom as f32).min(2047.0),
         _ => f32::INFINITY,
     }
 }
@@ -1356,7 +1356,7 @@ impl App {
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
         let px = self.fov().to_radians() / h() as f64;
         let plants_far = PLANTS_FAR[self.vegetation()];
-        let fluff_far = fluff_reach(&self.args);
+        let fluff_far = fluff_reach(&self.args, self.zoom);
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
             let Some(gs) = crate::gpu::slot(k.body) else { continue };
@@ -1773,7 +1773,7 @@ impl App {
             opt: [match self.args.0.get("bump").and_then(|v| v.parse::<u32>().ok()) {
                 Some(k) => self.gfx_bits() & !0xf80 | if k > 0 { 128 | k.min(15) << 8 } else { 0 },
                 None => self.gfx_bits(),
-            } | ((self.args.get("wl", 1) == 1) as u32) << 20 | (Some(fluff_reach(&self.args)).filter(|m| m.is_finite()).map_or(0, |m| m as u32)) << 21, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
+            } | ((self.args.get("wl", 1) == 1) as u32) << 20 | (Some(fluff_reach(&self.args, self.zoom)).filter(|m| m.is_finite()).map_or(0, |m| m as u32)) << 21, (self.settings.get(S::Brightness) * 1000.0).round() as u32, w(), h()],
             jit: [jit_ndc[0], jit_ndc[1], if gpu.up.as_ref().is_some_and(|u| u.grown.is_some()) { sw() as f32 / w() as f32 } else { 1.0 }, 0.0],
             stars: [
                 [to_stars.x_axis.x, to_stars.x_axis.y, to_stars.x_axis.z, air],
@@ -3588,9 +3588,9 @@ mod tests {
     #[test]
     fn the_fluffs_reach_is_whole_metres_or_all_the_way() {
         let args = |v: &str| Args(std::iter::once(("fluff_m".to_string(), v.to_string())).collect());
-        assert_eq!(fluff_reach(&Args(Default::default())), FLUFF_M);
-        assert!(fluff_reach(&args("0")).is_infinite());
-        assert_eq!(fluff_reach(&args("5000")), 2047.0);
+        assert_eq!(fluff_reach(&Args(Default::default()), 1.0), FLUFF_M);
+        assert!(fluff_reach(&args("0"), 1.0).is_infinite());
+        assert_eq!(fluff_reach(&args("500"), 8.0), 2047.0);
     }
 
     #[test]
