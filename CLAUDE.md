@@ -14,12 +14,13 @@ history unless the developer asks.
 
 ## Where things are
 
+- Map of all the docs: `docs/README.md`.
 - Ground truth: `docs/design/vision.md`. What the code must do (feel, expandability, performance, testing):
   `docs/design/fundamentals.md`. The ages: `docs/design/progression.md`.
 - Decisions: `docs/decisions/*.md` (what holds today; start with `vision-and-scope.md`).
   "ADR NNNN" anywhere → look it up in `docs/decisions/INDEX.md`. Old records: `docs/decisions/archive/`.
 - Plan: `docs/plans/roadmap.md`. Perf debt: `docs/perf-debt.md`. Keys and chat commands: `docs/playing.md`.
-- Prototype results: `prototypes/*/README.md`.
+- Prototype results: `prototypes/README.md` (the index), then `prototypes/*/README.md`.
 
 ## Working principles
 
