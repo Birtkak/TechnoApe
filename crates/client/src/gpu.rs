@@ -879,7 +879,7 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("eclipse: array<vec4u, 4>,"));
     assert!(include_str!("overlay.wgsl").contains(&format!("bodies: array<Body, {MAX_BODIES}>,")), "overlay.wgsl's copy of the globals");
     // (wgpu's default uniform binding, which the device asks for)
-    assert!(std::mem::size_of::<Globals>() % 16 == 0 && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
+    assert!(std::mem::size_of::<Globals>().is_multiple_of(16) && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
     let all = [vertex, include_str!("shader_light.wgsl"), include_str!("shader.wgsl"), include_str!("shader_water.wgsl"), include_str!("shader_sky_fx.wgsl"), include_str!("shader_models.wgsl"), include_str!("post.wgsl")];
     for (k, s) in all.iter().enumerate() {
         // no body read through two or four bits, no body loop of four, no G-buffer body in thirds or fifteenths,

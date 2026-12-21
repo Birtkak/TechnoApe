@@ -873,7 +873,7 @@ fn every_tab_is_drawn_inside_the_window_at_every_scale() {
         // (the clean font as the developer's studio.txt has it: no command, which would snap the scale itself)
         for font in ["clean", "frame:font:game"] {
             let line = studio(&dir, &[&format!("size={size}"), &format!("scale={scale}"), "rects=1", &format!("cmd={}", font.replace("clean", "")), "input=wait; wait"]);
-            let k: f32 = line.split("\"scale\":").nth(1).and_then(|s| s.split(|c| c == '}' || c == ',').next()).and_then(|s| s.parse().ok()).unwrap();
+            let k: f32 = line.split("\"scale\":").nth(1).and_then(|s| s.split(['}', ',']).next()).and_then(|s| s.parse().ok()).unwrap();
             let (w, h) = size.split_once('x').map(|(w, h)| (w.parse::<f32>().unwrap() / k, h.parse::<f32>().unwrap() / k)).unwrap();
             let tabs: Vec<[f32; 4]> = ["Textures", "Palette", "Models", "Sounds", "Effects", "Structures", "Plants", "Fauna", "Maps"].iter().map(|n| rect(&line, &format!("tab:{n}"))).collect();
             let at = format!("{size} at {scale} ({k}), {font}");

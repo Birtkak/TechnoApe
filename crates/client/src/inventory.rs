@@ -2710,7 +2710,7 @@ impl App {
         p.rect(s[0], s[1], s[2], s[3], [0.01, 0.03, 0.06, 1.0], 0);
         edge(p, s, if on { CYAN } else { [1.0, 1.0, 1.0, 0.16] });
         let q = &self.inv_query;
-        let caret = self.start.elapsed().as_millis() / 500 % 2 == 0;
+        let caret = (self.start.elapsed().as_millis() / 500).is_multiple_of(2);
         if q.is_empty() && !on {
             p.text_px(s[0] + 8.0, s[1] + 8.0, "Search...", dim, hud::PX);
         } else {
@@ -2958,7 +2958,7 @@ impl App {
         let c = self.cutter.as_ref()?;
         let (x, y) = self.inv_pointer(l);
         let v = l.cut_view;
-        if !inside(v, (x, y)) || c.drag.is_some_and(|d| crate::cutter::moved(d)) {
+        if !inside(v, (x, y)) || c.drag.is_some_and(crate::cutter::moved) {
             return None;
         }
         crate::cutter::hit(&c.ed.shape, (c.yaw, c.pitch), (x - v[0]) / v[2] * 2.0 - 1.0, 1.0 - (y - v[1]) / v[3] * 2.0).map(|h| crate::cutter::reach(h.0, h.1, self.shift))

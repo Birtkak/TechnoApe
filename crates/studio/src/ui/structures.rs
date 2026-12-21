@@ -400,7 +400,7 @@ impl Structures {
         }
         let cell = |pos: Pos2| {
             let v = (pos - rect.min) / k;
-            (v.x >= 0.0 && v.y >= 0.0 && (v.x as u32) < s.size[0] && (v.y as u32) < s.size[2]).then(|| (v.x as u32, v.y as u32))
+            (v.x >= 0.0 && v.y >= 0.0 && (v.x as u32) < s.size[0] && (v.y as u32) < s.size[2]).then_some((v.x as u32, v.y as u32))
         };
         self.hover = resp.hover_pos().and_then(cell);
         // the selection, held to the box (a smaller structure may be open than it was made on)
@@ -671,7 +671,8 @@ impl Page for Structures {
         if let Some(mut sec) = look::section(ui, "Structure") {
             let ui = &mut *sec;
             ui.horizontal_wrapped(|ui| {
-                for (id, label) in [("new", "New")] {
+                {
+                    let (id, label) = ("new", "New");
                     button(ui, self, app, id, label);
                 }
             });

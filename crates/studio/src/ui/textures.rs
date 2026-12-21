@@ -933,7 +933,7 @@ impl Textures {
                     _ => format!("The block in {}: <block>@{}.png{}", engine::blocks::SEASONS[q], engine::blocks::SEASONS[q], if own { "" } else { "; dimmed: it shows the base until added" }),
                 };
                 let r = ui.selectable_label(self.season == q, t);
-                crate::drive::mark(ui.ctx(), &format!("season:{q}"), r.rect);
+                crate::drive::mark(ui.ctx(), format!("season:{q}"), r.rect);
                 if look::tip(r, &help, "").clicked() {
                     self.run(app, &format!("season:{}", engine::blocks::SEASONS[q]));
                 }

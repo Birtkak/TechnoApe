@@ -55,7 +55,7 @@ pub fn start(accept: Sender<ServerLink>, n: usize, seed: u64) {
                     if !pourer_placed {
                         pourer_placed = true;
                         b.exec(&Cmd::Walk(ahead(up) * 6.0));
-                    } else if tick % (TICK_HZ as u64 / 2) == 0 {
+                    } else if tick.is_multiple_of(TICK_HZ as u64 / 2) {
                         let at = b.world.as_ref().unwrap().block_at(b.pos - ahead(up) * 1.5 + up * 0.25);
                         b.link.send(ToServer::Bucket { seq: 0, at, fill: false });
                     }

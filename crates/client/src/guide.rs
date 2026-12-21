@@ -409,7 +409,7 @@ fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32) -> Vec<(Ve
             let mut at = Vec3::new((q[0] & 63) as f32, (q[0] >> 6 & 63) as f32, (q[0] >> 12 & 63) as f32);
             let dir = (q[0] >> 18 & 7) as usize;
             let a = dir / 2;
-            if dir % 2 == 0 {
+            if dir.is_multiple_of(2) {
                 at[a] += 1.0;
             }
             let (mut eu, mut ev, mut n) = (Vec3::ZERO, Vec3::ZERO, Vec3::ZERO);

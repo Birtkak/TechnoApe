@@ -1200,7 +1200,7 @@ impl App {
         self.streamer.send_touched(&self.world);
         lap!("edits");
         // Bodies streamed by screen size (6b): wanted ones load on threads; far-left ones go out before the apply.
-        let want = self.streamer.seen(&self.world, &View::new(p.pos, [Vec4::ZERO; 6], &self.world), (self.fov() as f64).to_radians() / h() as f64);
+        let want = self.streamer.seen(&self.world, &View::new(p.pos, [Vec4::ZERO; 6], &self.world), self.fov().to_radians() / h() as f64);
         self.bodies_in(&want);
 
         let gpu = self.gpu.as_ref().unwrap();
@@ -1273,7 +1273,7 @@ impl App {
         if pf > 0.0 && vel.length() > 1.0 && !backlog {
             // Last look-ahead requests stay queued between refreshes, else hidden chunks fill the workers.
             let mut ahead_reqs = std::mem::take(&mut self.streamer.ahead_reqs);
-            if self.streamer.frame % every == 0 {
+            if self.streamer.frame.is_multiple_of(every) {
                 ahead_reqs.clear();
                 let ahead = View::ahead(&self.world, p.pos, vel * pf, view.planes);
                 let mut sink = Vec::new();
@@ -1305,7 +1305,7 @@ impl App {
                 self.coarse_since = None;
             }
         }
-        if self.streamer.frame % 30 == 0 {
+        if self.streamer.frame.is_multiple_of(30) {
             self.streamer.evict(120);
             let rt = self.rt.as_mut().unwrap();
             for off in self.streamer.released.drain(..) {
@@ -1334,7 +1334,7 @@ impl App {
         // `facing=0` draws the faces that look away from the camera too, to measure what leaving them out saves
         let all_ways = self.args.0.get("facing").is_some_and(|v| v == "0");
         let no_cast = self.args.0.get("plant_shadows").is_some_and(|v| v == "0");
-        let px = (self.fov() as f64).to_radians() / h() as f64;
+        let px = self.fov().to_radians() / h() as f64;
         let plants_far = PLANTS_FAR[self.vegetation()];
         for d in draws.iter().take(MAX_CHUNKS) {
             let k = d.key;
@@ -1790,7 +1790,7 @@ impl App {
             cams[bi] = (c + b.centre, m.as_dmat3());
         }
         // the far bodies as points, the giant's disc (step 6a)
-        let px = (self.fov() as f64).to_radians() / h() as f64;
+        let px = self.fov().to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
         // Scattered air (ADR 0342): on over planet air unless under water or in lava; the overcast share.
         let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
@@ -2843,7 +2843,7 @@ impl App {
         if self.recent.len() > 240 {
             self.recent.pop_front();
         }
-        if self.f3 && self.streamer.frame % 30 == 0 {
+        if self.f3 && self.streamer.frame.is_multiple_of(30) {
             self.mem = (sys::ram_mb(), sys::vram_mb());
         }
         if measuring && skip {
@@ -2897,7 +2897,7 @@ impl App {
             }
         }
         // stream_log=1: the streamer's state every 30th frame, one JSON line on stderr (how long a /goto's ground takes)
-        if self.streamer.frame % 30 == 0 && self.args.get("stream_log", 0) == 1 {
+        if self.streamer.frame.is_multiple_of(30) && self.args.get("stream_log", 0) == 1 {
             eprintln!(
                 "{{\"stream_t\":{:.2},\"missing\":{},\"holes\":{},\"requests\":{},\"inflight\":{},\"slots\":{},\"rt_pending\":{}}}",
                 self.start.elapsed().as_secs_f64(),
@@ -2934,7 +2934,7 @@ impl App {
                 if let (Some(gi), true) = (self.gi.as_mut(), self.shot.is_some()) {
                     gi.drop_history();
                 }
-                self.jobs_at_load = (self.streamer.job_us_total, self.streamer.jobs_done as u64);
+                self.jobs_at_load = (self.streamer.job_us_total, self.streamer.jobs_done);
                 if self.run == "play" {
                     self.chat_line("Welcome to Terra. T chats, / runs a command, Esc opens the menu.".to_string());
                 }
@@ -3396,7 +3396,7 @@ mod tests {
         let mut last = (sky, 1.0, 1.0);
         for tau in [1.0, 10.0, 100.0] {
             let (c, sun, light) = dusty(sky, tau);
-            assert!((sun - (-tau as f32).exp()).abs() < 1e-6, "the sun's beam at tau {tau}: {sun}");
+            assert!((sun - (-tau).exp()).abs() < 1e-6, "the sun's beam at tau {tau}: {sun}");
             assert!(light < last.2 && c.length() < last.0.length() && c.x / c.z > last.0.x / last.0.z, "tau {tau}: {c} {light}");
             last = (c, sun, light);
         }

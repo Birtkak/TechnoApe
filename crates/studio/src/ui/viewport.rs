@@ -67,7 +67,7 @@ pub fn checker(px: &mut [u8], w: usize, h: usize) -> Option<[u8; 3]> {
     let at = |x: usize, y: usize| [px[(y * w + x) * 4], px[(y * w + x) * 4 + 1], px[(y * w + x) * 4 + 2]];
     let corners = [at(0, 0), at(w - 1, 0), at(0, h - 1), at(w - 1, h - 1)];
     let ground = corners.into_iter().find(|c| corners.iter().filter(|d| *d == c).count() >= 3)?;
-    for (i, p) in px.chunks_exact_mut(4).take(w * h).enumerate() {
+    for (i, p) in px.as_chunks_mut::<4>().0.iter_mut().take(w * h).enumerate() {
         if p[..3] == ground {
             let light = (i % w / CHECK.0 + i / w / CHECK.0) % 2 == 1;
             p[..3].copy_from_slice(if light { &CHECK.2 } else { &CHECK.1 });

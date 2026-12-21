@@ -3212,7 +3212,7 @@ mod tests {
         assert!(fx.pool.iter().all(|p| fx.set.rows[p.row as usize].name != "break"));
         fx.step(&w, 0.5);
         assert!(fx.live() > live, "the lasting fire burns on");
-        assert_eq!(fx.play(id("break"), &at) > 0, true);
+        assert!(fx.play(id("break"), &at) > 0);
         assert!(fx.pool.iter().any(|p| fx.set.rows[p.row as usize].name == "break"), "id's numbers follow the new order");
         fx.stop(h);
         // a set without a row the code plays is refused

@@ -865,7 +865,8 @@ impl Studio {
                     }
                     ui.separator();
                     look::weak(ui, "everywhere");
-                    for (id, on, label) in [("frame:swap", s.swap, "Inspector on the left")] {
+                    {
+                        let (id, on, label) = ("frame:swap", s.swap, "Inspector on the left");
                         if ui.selectable_label(on, label).clicked() {
                             run = Some(id);
                         }
@@ -1428,29 +1429,26 @@ impl Studio {
         } else if let Some((i, files)) = self.page_left.first() {
             // then each page's own, one page at a time
             let names: Vec<String> = files.iter().map(|f| f.0.clone()).collect();
-            match crate::recover::offer(ctx, &self.pages[*i].name().to_lowercase(), &names) {
-                Some(answer) => {
-                    let (i, files) = self.page_left.remove(0);
-                    if answer {
-                        let page = self.pages[i].name().to_lowercase();
-                        // a file the page refuses (a colour since removed, say) is set aside, never dropped
-                        for (f, b, why) in self.pages[i].restore(&mut self.app, files) {
-                            let dir = std::path::Path::new(crate::recover::DIR).join(format!("{page}-refused"));
-                            let kept = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join(&f), &b));
-                            self.app.refuse(match kept {
-                                Ok(()) => format!("Could not restore {f}: {why}. Your copy is kept in {}", dir.join(&f).display()),
-                                Err(e) => format!("Could not restore {f}: {why}. It could not be kept either: {e}"),
-                            });
-                        }
-                        self.app.toast(format!("Restored as unsaved work: {}", names.join(", ")));
-                        for p in &mut self.pages {
-                            p.refresh(&self.app);
-                        }
-                    } else if let Some((_, r)) = self.page_kept.iter_mut().find(|(k, _)| *k == i) {
-                        r.clear();
+            if let Some(answer) = crate::recover::offer(ctx, &self.pages[*i].name().to_lowercase(), &names) {
+                let (i, files) = self.page_left.remove(0);
+                if answer {
+                    let page = self.pages[i].name().to_lowercase();
+                    // a file the page refuses (a colour since removed, say) is set aside, never dropped
+                    for (f, b, why) in self.pages[i].restore(&mut self.app, files) {
+                        let dir = std::path::Path::new(crate::recover::DIR).join(format!("{page}-refused"));
+                        let kept = std::fs::create_dir_all(&dir).and_then(|_| std::fs::write(dir.join(&f), &b));
+                        self.app.refuse(match kept {
+                            Ok(()) => format!("Could not restore {f}: {why}. Your copy is kept in {}", dir.join(&f).display()),
+                            Err(e) => format!("Could not restore {f}: {why}. It could not be kept either: {e}"),
+                        });
                     }
+                    self.app.toast(format!("Restored as unsaved work: {}", names.join(", ")));
+                    for p in &mut self.pages {
+                        p.refresh(&self.app);
+                    }
+                } else if let Some((_, r)) = self.page_kept.iter_mut().find(|(k, _)| *k == i) {
+                    r.clear();
                 }
-                None => {}
             }
         } else if self.write_settings && self.recovering && !self.quit && !self.closing {
             let docs = &self.app.docs;

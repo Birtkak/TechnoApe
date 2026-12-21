@@ -80,7 +80,7 @@ pub fn ttf(glyphs: &[(char, [u8; 8])]) -> Vec<u8> {
                 w16(&mut glyf, k as i32 * 4 + 3);
             }
             w16(&mut glyf, 0);
-            glyf.extend(std::iter::repeat(1u8).take(pts.len()));
+            glyf.extend(std::iter::repeat_n(1u8, pts.len()));
             for coords in [xs.collect::<Vec<_>>(), ys.collect::<Vec<_>>()] {
                 let mut last = 0;
                 for c in coords {

@@ -60,7 +60,7 @@ pub(crate) fn downscale(src: &[u8], sw: u32, sh: u32, row: usize, bgra: bool) ->
             let mut s = [0u32; 3];
             for y in y0..y1 {
                 let r = &src[y as usize * row + x0 as usize * 4..y as usize * row + x1 as usize * 4];
-                for p in r.chunks_exact(4) {
+                for p in r.as_chunks::<4>().0 {
                     (s[0], s[1], s[2]) = (s[0] + p[0] as u32, s[1] + p[1] as u32, s[2] + p[2] as u32);
                 }
             }
@@ -102,9 +102,9 @@ pub(crate) fn encode(shots: &[Arc<Shot>]) -> Result<Vec<u8>, String> {
         .zip(masks.par_iter())
         .enumerate()
         .map(|(i, (s, m))| {
-            let rgba: Vec<u8> = s.rgb.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+            let rgba: Vec<u8> = s.rgb.as_chunks::<3>().0.iter().flat_map(|p| [p[0], p[1], p[2], 255]).collect();
             let nq = color_quant::NeuQuant::new(10, 255, &rgba);
-            let px: Vec<u8> = rgba.chunks_exact(4).zip(m).map(|(p, &on)| if on { nq.index_of(p) as u8 } else { 255 }).collect();
+            let px: Vec<u8> = rgba.as_chunks::<4>().0.iter().zip(m).map(|(p, &on)| if on { nq.index_of(p) as u8 } else { 255 }).collect();
             let end = shots.get(i + 1).map_or(cs(s.t) + (100.0 / FPS) as i64, |n| cs(n.t));
             let mut f = gif::Frame {
                 width: w as u16,
@@ -345,7 +345,7 @@ mod tests {
         while let Some(f) = d.read_next_frame().unwrap() {
             assert_eq!((f.width, f.height, f.left, f.top), (w as u16, h as u16, 0, 0));
             delays.push(f.delay);
-            for (p, px) in f.buffer.chunks_exact(4).enumerate() {
+            for (p, px) in f.buffer.as_chunks::<4>().0.iter().enumerate() {
                 if px[3] != 0 {
                     screen[p * 4..p * 4 + 4].copy_from_slice(px);
                 }

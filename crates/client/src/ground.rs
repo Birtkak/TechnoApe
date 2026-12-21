@@ -120,9 +120,9 @@ fn soft_ground_takes_prints_dry_ground_kicks_and_water_ripples() {
     assert_eq!(answer("dirt", false, false, false), Answer { print: true, kick: false, ripple: false });
     assert_eq!(answer("dust", false, false, true), Answer { print: true, kick: true, ripple: false });
     assert_eq!(answer("stone", false, false, true), Answer { print: false, kick: false, ripple: false });
-    assert_eq!(answer("grass", false, false, false).print, false, "grass springs back");
-    assert_eq!(answer("stone", true, false, false).print, true, "snow on rock takes a print");
-    assert_eq!(answer("dirt", true, false, true).kick, false, "snow is not kicked up as dust");
+    assert!(!answer("grass", false, false, false).print, "grass springs back");
+    assert!(answer("stone", true, false, false).print, "snow on rock takes a print");
+    assert!(!answer("dirt", true, false, true).kick, "snow is not kicked up as dust");
     assert_eq!(answer("dirt", false, true, true), Answer { print: false, kick: false, ripple: true });
 }
 
