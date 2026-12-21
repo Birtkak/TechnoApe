@@ -224,9 +224,7 @@ impl WaterMesh {
         self.far.remove(&t);
     }
 
-    /// The lava lakes once the home's ground is in (`Body::lava_tiles`): generated, so no message brings them. The
-    /// tide moves no mesh here: stored water follows it on the server (ADR 0236 stage 2), the chunks' sea in the
-    /// shader, every frame.
+    /// The lava lakes once the home's ground is in (`Body::lava_tiles`): generated, so no message brings them.
     pub fn load_lava(&mut self, world: &World, now: f32) {
         if self.lava.is_none() && world.loaded(0) {
             let ts = world.bodies[0].lava_tiles(0);

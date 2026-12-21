@@ -1013,8 +1013,8 @@ const SEA_HIGH: f64 = 40.0;
 /// Its mouth: its passage from where it first cuts into the ground and this many metres on, which may cut the soil
 /// band (the arch's lip).
 const SEA_LIP: usize = 5;
-/// A sea cave's floor over the mean sea, m: the hand-set highest tide it was cut at (ADR 0067's metre), kept when the
-/// tide became derived (ADR 0236 stage 2) so the caves of every generation stand as they did.
+/// A sea cave's floor over the mean sea, m: a metre, what it was first cut at (ADR 0067), kept so the caves of
+/// every generation stand as they did.
 const FLOOR_OVER_SEA: f64 = 1.0;
 
 /// Sea cave near (i, j) (generation 19, ADR 0225): from the start down the slope to the sea; if the ground a few metres

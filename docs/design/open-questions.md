@@ -70,7 +70,7 @@ From `worldgen.md`:
 land 20 m on seed 1), and the bake's file size matters less than its speed; how deep the ground goes; the
 ~~look of the default Terra~~ decided 2026-11-11: seed 5 of the sheet of 12 in
 `prototypes/world-bake/images/` (the engine's default seed moves to it in W2); the wait when a
-world is made (Terra bakes in about 18 s, the huge planet in about 105 s: is that fine?); the tilt and how strong seasons are; ~~the tide's height~~ decided 2026-11-12, 1 m low to high at springs; ~~the biome list~~ decided 2026-11-11, the design's 15 (ADR 0042), each biome's look still open; Luna's
+world is made (Terra bakes in about 18 s, the huge planet in about 105 s: is that fine?); the tilt and how strong seasons are; ~~the biome list~~ decided 2026-11-11, the design's 15 (ADR 0042), each biome's look still open; Luna's
 ice; how much the player is told (map, compass, rock names).
 
 ## Decided 2026-11-30

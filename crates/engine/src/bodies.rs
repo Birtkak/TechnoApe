@@ -260,7 +260,7 @@ pub struct Row {
     /// The row it circles; None: the sun.
     pub parent: Option<usize>,
     /// Whether it is the home world (the first row, and only it): the spawn, the ore and its ledger, the
-    /// weather, the tide and the herds are its.
+    /// weather and the herds are its.
     pub home: bool,
     /// The bake that makes its map; None: generated from the seed alone.
     pub bake: Option<Bake>,
@@ -485,7 +485,7 @@ pub fn of(gen: u8) -> &'static [Row] {
     &BODIES[..BODIES.iter().take_while(|r| r.since <= gen).count()]
 }
 
-/// The home body's first moon: the one the sky's eclipses, tides and moonlight are of (`sky::Sky`).
+/// The home body's first moon: the one the sky's eclipses and moonlight are of (`sky::Sky`).
 pub fn moon(rows: &[Row]) -> Option<usize> {
     rows.iter().position(|r| r.parent == Some(0))
 }

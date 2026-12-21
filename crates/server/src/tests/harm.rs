@@ -400,8 +400,8 @@ fn lava_burns_a_player_whose_feet_are_in_it() {
         s.world.set_block(Block { body: 0, face: f, pos: glam::IVec3::new(i + di, j, z0 + z) }, AIR);
     }
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, engine::liquid::Col::new(0, f, i, j), z0, 2 * U, lava));
     }
     let feet = |di: i32| b.centre + b.dir(f as usize, (i + di) as f64 + 0.5, j as f64 + 0.5) * (b.layer_r(z0 as f64) + 0.3);
@@ -459,8 +459,8 @@ fn lava_beside_a_player_warms_the_air_it_feels() {
         }
     }
     for &(x, y) in &pit {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour_kind(&g, engine::liquid::Col::new(0, f, x, y), top(x, y) - 2, U, lava));
     }
     l.send(ToServer::hello("ape".into()));

@@ -66,8 +66,8 @@ fn a_cave_under_the_table_is_flooded_to_it_and_one_over_it_is_dry() {
     // stored: what generation gave, nothing made or lost
     let before = w.water.counted();
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut w;
-        water.materialize(&Solid::at(bodies, edits, sky, *time), c);
+        let World { bodies, edits, water, time, .. } = &mut w;
+        water.materialize(&Solid::at(bodies, edits, *time), c);
     }
     let held: Vec<(i32, i32, i64)> = w.water.all().into_iter().find(|x| x.0 == c).unwrap().1;
     assert!(held.contains(&(lo, hi, tu - lo as i64 * U)), "{held:?}");
@@ -177,8 +177,8 @@ fn a_hole_dug_under_the_table_fills_to_it_at_the_rule_and_the_ledger_holds() {
     let mut took = 0;
     while took < bail {
         let z = (top(&w) - 1e-6).floor() as i32;
-        let World { bodies, edits, water, sky, time, .. } = &mut w;
-        took += water.scoop(&Solid::at(bodies, edits, sky, *time), c, z, (bail - took).min(U));
+        let World { bodies, edits, water, time, .. } = &mut w;
+        took += water.scoop(&Solid::at(bodies, edits, *time), c, z, (bail - took).min(U));
     }
     assert_eq!((took, w.water.counted()), (bail, -bail), "the bucket's");
     for _ in 0..secs + 200 {
@@ -236,8 +236,8 @@ fn a_gallery_under_the_table_takes_water_slowly_and_is_bailed_dry() {
     assert!(minute > 0 && minute < U / 2, "{minute} units in the first minute, a bucket is {U}");
     for &c in &cols {
         while in_well(&w, c) > 0 {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            assert!(water.scoop(&Solid::at(bodies, edits, sky, *time), c, floor, U) > 0, "water the bucket cannot reach");
+            let World { bodies, edits, water, time, .. } = &mut w;
+            assert!(water.scoop(&Solid::at(bodies, edits, *time), c, floor, U) > 0, "water the bucket cannot reach");
         }
     }
     assert_eq!(held(&w), 0, "bailed dry");
@@ -248,14 +248,13 @@ fn a_gallery_under_the_table_takes_water_slowly_and_is_bailed_dry() {
     assert_eq!(w.water.ground_ledger(), 0);
 }
 
-/// `seep` looks only at the gaps that may be wells, and `relay` only at tiles whose tide changed: the same water, heat
+/// `seep` looks only at the gaps that may be wells: the same water, heat
 /// and aquifers as the walks of every stored column (`slow_walks`), side by side.
 #[test]
 fn the_shorter_looks_seep_and_lay_the_same_water() {
     let run = |slow: bool| {
         let mut w = world();
         w.water.slow_walks = slow;
-        w.sky.tide_moon = 0.006;
         let (c, zs, t) = well_site(&w);
         let set = |w: &mut World, i: i32, z: std::ops::Range<i32>, m: u16| {
             for z in z {
@@ -273,9 +272,9 @@ fn the_shorter_looks_seep_and_lay_the_same_water() {
                 20 => set(&mut w, 0, deep - 3..zs, AIR),
                 60 => set(&mut w, 2, deep - 2..zs, AIR),
                 90 | 91 => {
-                    let World { bodies, edits, water, sky, time, .. } = &mut w;
+                    let World { bodies, edits, water, time, .. } = &mut w;
                     let d = Col::new(0, c.face(), c.i() + 6, c.j());
-                    assert!(water.pour_kind(&Solid::at(bodies, edits, sky, *time), d, zs + 8, 6 * U, if s == 90 { crate::fluids::WATER } else { super::volcano::lava().0 }));
+                    assert!(water.pour_kind(&Solid::at(bodies, edits, *time), d, zs + 8, 6 * U, if s == 90 { crate::fluids::WATER } else { super::volcano::lava().0 }));
                 }
                 150 => set(&mut w, 0, deep - 3..zs, BLOCKS.id("stone")),
                 _ => {}
@@ -294,28 +293,6 @@ fn the_shorter_looks_seep_and_lay_the_same_water() {
     for (k, (a, b)) in fast.iter().zip(&slow).enumerate() {
         assert!(a == b, "at {} s: {:?} against {:?}", k * 10 + 9, (a.0.len(), a.1, a.2, a.3, a.4), (b.0.len(), b.1, b.2, b.3, b.4));
     }
-}
-
-/// A tile's one tide (`Ground::tile_tide`) is every column's of it, over the planet and the day.
-#[test]
-fn a_tiles_tide_is_every_columns() {
-    use crate::liquid::TILE;
-    let mut w = world();
-    // (this small planet's own tide is under a unit: a tide of Terra's before real gravity)
-    w.sky.tide_moon = 0.006;
-    let (mut one, mut tides) = (0, std::collections::BTreeSet::new());
-    for h in 0..8 {
-        w.time = h as f64 * 2000.0;
-        let g = w.ground();
-        for (f, k) in (0..6u8).flat_map(|f| (0..40).map(move |k| (f, k))) {
-            let side = w.bodies[0].n / TILE;
-            let t = Col::new(0, f, k * 37 % side, k * 61 % side);
-            let Some(x) = g.tile_tide(t) else { continue };
-            (one, _) = (one + 1, tides.insert(x));
-            assert!((0..TILE * TILE).all(|q| g.tide(Col::new(0, f, t.i() * TILE + q % TILE, t.j() * TILE + q / TILE)) == x), "tile {t:?} at {} s", w.time);
-        }
-    }
-    assert!(one > 1000 && tides.len() > 5, "{one} tiles of one tide, {tides:?}");
 }
 
 /// A spring is a cell where the table meets the ground; where its flow is a litre a second or more a stream starts

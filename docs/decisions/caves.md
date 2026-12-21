@@ -175,7 +175,7 @@ provinces that stand in cliffs (every land province but the basin) and their roc
 one tried) under 40 m over the sea walks down the slope a metre a step, up to 48 m, to the sea (water over ground under
 the sea level; a river or a lake ends it); there, if 2 to 10 m back up the slope the ground stands a block over the
 cave's roof (a cliff, not a beach), a level passage runs from the water's edge into the cliff. Its floor is at the
-highest tide (`sky::TIDE_HIGH`, 1 m over the mean sea: the waves cut at the waterline, the springs' high water reaches
+highest tide of the time (1 m over the sea, `caves::FLOOR_OVER_SEA`; there are no tides since 2026-12-21: the waves cut at the waterline, the springs' high water reaches
 its floor); it is 4 to 9 m wide and 3 to 7 m tall at its mouth, a flat floor under an arch (an ellipsoid's upper 0.6),
 narrowing and lowering to half at its end, 12 to 45 m in, its heading wandering 0.4 rad. Its mouth is where it first
 cuts into the ground: from there 5 m in may cut the soil band (the arch's lip, as a hillside mouth's); past that it ends

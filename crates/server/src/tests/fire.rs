@@ -651,8 +651,8 @@ fn the_water_over_a_divers_eye_presses_on_it() {
     }
     s.world.regap(cell(0));
     {
-        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour(&g, World::col(cell(0)), cell(-10).pos.z, 10 * U));
     }
     let up = phys::up(&s.world, s.world.block_centre(cell(-10)));
@@ -723,8 +723,8 @@ fn a_log_let_go_over_a_pool_floats_and_iron_sinks() {
     }
     s.world.regap(cell(0));
     {
-        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour(&g, World::col(cell(0)), cell(-5).pos.z, 5 * U));
     }
     let (log, iron) = (BLOCKS.id("log"), engine::items::ITEMS.named("iron ingot").unwrap());

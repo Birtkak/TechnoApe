@@ -1228,8 +1228,8 @@ fn water_under(s: &mut Server, cs: &[Block]) {
             }
         }
     }
-    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-    let g = engine::world::Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water, time, .. } = &mut s.world;
+    let g = engine::world::Solid::at(bodies, edits, *time);
     for p in &pools {
         assert!(water.pour_kind(&g, World::col(*p), p.pos.z, engine::liquid::U, engine::fluids::WATER));
     }

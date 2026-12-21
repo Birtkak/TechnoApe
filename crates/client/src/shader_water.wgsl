@@ -268,10 +268,6 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     // top face hides it
     var layer = b.sea;
     if (bi == 0u) {
-        // the tide (ADR 0067): the port of `Tide::at`, a dozen multiplications a vertex
-        let l = dot(f.up, g.tide[0].xyz);
-        let s = dot(f.up, g.tide[1].xyz);
-        layer += g.tide[0].w * l * l + g.tide[1].w * s * s;
         // the waterline rule: never within 1/64 layer of a block's top, where the two would flicker; the
         // sea steps over it, 3 cm in an instant
         let fr = layer - round(layer);

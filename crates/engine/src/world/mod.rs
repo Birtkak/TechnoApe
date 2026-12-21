@@ -7,7 +7,7 @@ use crate::rock::{Rock, ROCKS};
 use crate::bodies::{Generator, Row, BODIES};
 use crate::interior::Interior;
 use crate::liquid::{Col, Ground, Liquids, OPEN, TILE, U};
-use crate::sky::{Pose, Sky, Tide};
+use crate::sky::{Pose, Sky};
 use fastnoise_lite::{FastNoiseLite, FractalType, NoiseType};
 use glam::{DQuat, DVec3, IVec3};
 use std::collections::HashMap;
@@ -132,7 +132,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
 pub const GENERATION: u8 = NESTED_WATER;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
-/// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row, tides from masses and distances,
+/// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
 pub const REAL: u8 = 8;
 /// The generation of the deep grid on every body (the developer, 2026-11-23: "everything gets a deep grid"): every
@@ -520,9 +520,6 @@ pub struct Body {
     land: Option<Box<Land>>,
     /// Where players start: the land nearest the +y pole (a direction from the centre).
     pub spawn: DVec3,
-    /// The second moment of the sea's area: the mean of d d^T over its directions (ADR 0067; a third of the
-    /// identity with no sea), which keeps the tide's volume (`Sky::tide`).
-    pub ocean: glam::DMat3,
     /// What generation lays down: the top, the band under it, the rock below (block ids).
     pub ground: [u16; 3],
     /// Generated hollows in the ground (ADR 0062, 0063), in the order they were made: every reader asks
@@ -921,7 +918,7 @@ pub struct World {
     pub rows: Vec<crate::bodies::Row>,
     /// The sky's mechanics, and the world's time in seconds that poses them (ADR 0022).
     pub sky: Sky,
-    /// The home's first moon (`bodies::moon`): the body the sky's eclipses, tides and moonlight are of.
+    /// The home's first moon (`bodies::moon`): the body the sky's eclipses and moonlight are of.
     pub moon: usize,
     pub time: f64,
     /// Edits bucketed by level 0 chunk; value = material that replaces the generated one.

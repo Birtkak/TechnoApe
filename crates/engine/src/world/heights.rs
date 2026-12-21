@@ -377,7 +377,6 @@ impl Body {
         // instead of flickering through it
         self.sea = Some(self.layer_of(land.sea_r).floor() + 0.875);
         self.land = Some(Box::new(land));
-        self.ocean = self.ocean_moments();
         // the land nearest the +y pole, a little above the sea
         let sea_r = self.radius - SEA_DEPTH;
         self.spawn = lattice(4096).filter(|d| d.y > 0.0 && self.height(*d) > sea_r + 2.0).max_by(|a, b| a.y.total_cmp(&b.y)).unwrap_or(DVec3::Y);
@@ -399,21 +398,6 @@ impl Body {
         }
         // (a block's top stands up to half a block over its column's height)
         self.centre + d * (top + 0.6 + 0.5 * BLOCK)
-    }
-    /// The tide at body-frame direction d in layers over the mean sea (the sea's layers are a metre thick to
-    /// within a part in a thousand).
-    pub fn tide_layers(&self, t: &Tide, d: DVec3) -> f64 {
-        t.at(d) / (self.layer_r(self.sea.unwrap_or(0.0)) * self.lnq)
-    }
-    /// The sea's `ocean`: the mean of d d^T over 4096 even directions whose ground is under the sea.
-    pub(super) fn ocean_moments(&self) -> glam::DMat3 {
-        let r = self.layer_r(self.sea.expect("a sea"));
-        let (mut m, mut k) = (glam::DMat3::ZERO, 0usize);
-        for d in lattice(4096).filter(|&d| self.height(d) < r) {
-            m += glam::DMat3::from_cols(d * d.x, d * d.y, d * d.z);
-            k += 1;
-        }
-        if k == 0 { glam::DMat3::from_diagonal(DVec3::splat(1.0 / 3.0)) } else { m * (1.0 / k as f64) }
     }
     /// The radius of the surface over direction d: the ground, or the sea over it.
     pub fn top(&self, d: DVec3) -> f64 {

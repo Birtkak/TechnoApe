@@ -96,8 +96,8 @@ impl World {
         while budget > 0 && !self.fall_jobs.is_empty() {
             let Some(map) = self.bodies[0].map().cloned() else { return true };
             let mut j = self.fall_jobs.remove(0);
-            let World { bodies, edits, water, sky, time, .. } = self;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = self;
+            let g = Solid::at(bodies, edits, *time);
             // its columns, by their four neighbours (generation's water of its account)
             let wet = |c: Col| {
                 let (lo, hi) = g.generated(c);

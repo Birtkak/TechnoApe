@@ -1152,10 +1152,6 @@ pub(crate) struct Globals {
     pub(crate) stars: [[f32; 4]; 3],
     /// x: the settings' graphics rows, a bit each (`App::gfx_bits`).
     pub(crate) opt: [u32; 4],
-    /// The planet's tide (ADR 0067, `sky::Tide`): Luna's and the sun's directions in its frame, w their pull
-    /// in layers (1.5 times their rise, `sky::Sky::tide_moon` and `tide_sun`, over a layer's thickness at the sea); its `base` is in
-    /// body 0's sea level.
-    pub(crate) tide: [[f32; 4]; 2],
     /// The water (ADR 0071): x its ripples' clock in s (the sky's, so a view is the same every time), y the
     /// fog per metre with the camera under water (0 above), z the light down there (0 night .. 1 noon).
     pub(crate) water: [f32; 4],

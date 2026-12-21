@@ -122,8 +122,8 @@ fn a_meteorite_boils_a_pond_into_the_air() {
     }
     let hit = Block { pos: top.pos - glam::IVec3::Z * 3, ..top };
     {
-        let engine::world::World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let engine::world::World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         for (di, dj) in (-2..=2).flat_map(|i| (-2..=2).map(move |j| (i, j))) {
             let c = Block { pos: top.pos + glam::IVec3::new(di, dj, -2), ..top };
             assert!(water.pour(&g, engine::world::World::col(c), c.pos.z, 2 * U));
@@ -480,8 +480,8 @@ fn the_sea_over_a_scar_loads_level() {
     };
     let cols: Vec<Col> = (-12..=12).flat_map(|x| (-12..=12).map(move |y| Col::new(0, c.face(), c.i() + x, c.j() + y))).collect();
     for &c in &cols {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        water.materialize(&engine::world::Solid::at(bodies, edits, sky, *time), c);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        water.materialize(&engine::world::Solid::at(bodies, edits, *time), c);
     }
     let stored = s.world.water.stored();
     s.world.add_scar(0, engine::world::Scar { dir: b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5), radius: 8.0, depth: 5.0, rim: 2.0 });
@@ -608,7 +608,7 @@ fn a_scars_iron_lies_in_its_floor() {
     // its bowl under the sea's level stays dry: no sea in it
     let body = &s.world.bodies[0];
     assert!(body.sea.is_some_and(|sea| (floor.pos.z as f64) < sea), "the floor under the sea's level ({} against {:?})", floor.pos.z, body.sea);
-    assert_eq!(body.sea_tide(floor.face, floor.pos.x, floor.pos.y, None), None, "no sea in the bowl");
+    assert_eq!(body.sea_top(floor.face, floor.pos.x, floor.pos.y), None, "no sea in the bowl");
 }
 
 #[test]

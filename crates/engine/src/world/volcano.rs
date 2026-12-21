@@ -354,8 +354,8 @@ impl World {
                 // the lava's flow runs at its own steps, and a coarse step's melt in one column stood kilometres
                 // tall over the bowl, at the air's heat, and froze to a pillar of basalt
                 let n = (ch.flow * dt.min(1.0)).min(ch.fill.floor()) as i64;
-                let World { bodies, edits, water, sky, time, .. } = self;
-                let g = Solid::at(bodies, edits, sky, *time);
+                let World { bodies, edits, water, time, .. } = self;
+                let g = Solid::at(bodies, edits, *time);
                 // the conduit's foot; refused there (its cell built over, its gap full of layers), the eruption ends
                 // with its melt left below, rather than open and telling every second for ever (the review of ADR 0220)
                 let foot = Col::new(0, c.face, c.at.0.floor() as i32, c.at.1.floor() as i32);
@@ -424,8 +424,8 @@ impl World {
     }
     /// `m3` cubic metres of melt poured in cell `at` as counted lava, at once; whether there was room.
     pub fn pour_melt(&mut self, at: Block, m3: i64) -> bool {
-        let World { bodies, edits, water, sky, time, .. } = self;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = self;
+        let g = Solid::at(bodies, edits, *time);
         let ok = water.pour_kind(&g, World::col(at), at.pos.z, m3 * U, lava().0);
         if ok {
             water.erupted += m3 * U;
@@ -437,8 +437,8 @@ impl World {
     /// and nothing poured, where it would run further or onto water.
     pub fn lay_melt(&mut self, at: Block, m3: i64, reach: f64) -> bool {
         let mid = self.block_centre(at);
-        let World { bodies, edits, water, sky, time, .. } = self;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = self;
+        let g = Solid::at(bodies, edits, *time);
         let b = &bodies[at.body as usize];
         // (along the ground: the column's place at the cell's own height)
         let r = (mid - b.centre).length();
@@ -452,8 +452,8 @@ impl World {
 
     /// The fluid lying in `at`'s column, and what is joined to it, laid at rest (`Liquids::settle_at`).
     pub fn settle_at(&mut self, at: Block) {
-        let World { bodies, edits, water, sky, time, .. } = self;
-        water.settle_at(&Solid::at(bodies, edits, sky, *time), World::col(at));
+        let World { bodies, edits, water, time, .. } = self;
+        water.settle_at(&Solid::at(bodies, edits, *time), World::col(at));
     }
 
     /// Tops the live chamber of the home's nearest to world point p up to its plug's strength, so it erupts by the
@@ -512,8 +512,8 @@ mod tests {
                 w.set_block(Block { body: 0, face: f, pos: IVec3::new(c.i(), c.j(), z) }, AIR);
             }
         }
-        let World { bodies, edits, water, sky, time, .. } = w;
-        let g = Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = w;
+        let g = Solid::at(bodies, edits, *time);
         for &c in &cols {
             assert!(water.pour_kind(&g, c, z0, units, kind));
         }
@@ -646,8 +646,8 @@ mod tests {
         assert!(!lamps.is_empty() && lamps.len() <= 16, "the lake's lamps: {}", lamps.len());
         assert!((sum - want).abs() < 1e-3 * want, "as bright as {want} patches: {sum}");
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             let cols: Vec<Col> = c.lake_cols.iter().map(|&(i, j)| Col::new(0, c.face, i, j)).collect();
             cols.iter().for_each(|&k| water.materialize(&g, k));
             cols.iter().for_each(|&k| water.regap(&g, k));
@@ -719,8 +719,8 @@ mod tests {
         w.set_block(hole, AIR);
         w.regap(hole);
         let poured = {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, cols[0], z0, 2 * U, kind));
             water.total_of(kind)
         };
@@ -765,8 +765,8 @@ mod tests {
         assert!(w.lava_at(mid(&w, 0.0)), "in molten copper");
         let v0 = w.water.vapour.get(&crate::fluids::WATER).copied().unwrap_or(0);
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             assert!(water.pour_kind(&g, cols[0], z0 + 2, U / 2, crate::fluids::WATER));
         }
         w.cool_fluids(1.0, |_| false);
@@ -959,8 +959,8 @@ mod tests {
         let cols: Vec<Col> = (i - r..=i + r).flat_map(|a| (j - r..=j + r).map(move |e| Col::new(0, c.face, a, e))).collect();
         let lake = c.lake.unwrap();
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             cols.iter().for_each(|&k| water.materialize(&g, k));
             cols.iter().for_each(|&k| water.regap(&g, k));
             assert!(water.pour_kind(&g, Col::new(0, c.face, i, j), lake - 1, U, kind));
@@ -1054,8 +1054,8 @@ mod tests {
         let r = c.v.crater.ceil() as i32 + 3;
         let cols: Vec<Col> = (i - r..=i + r).flat_map(|a| (j - r..=j + r).map(move |e| Col::new(0, c.face, a, e))).collect();
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = Solid::at(bodies, edits, *time);
             cols.iter().for_each(|&k| water.materialize(&g, k));
             // every node awake: a step looks at all of them
             cols.iter().for_each(|&k| water.regap(&g, k));
@@ -1524,7 +1524,7 @@ mod tests {
         let floor = |i: i32, j: i32| ring(i, j).iter().map(|&(a, e)| air(a, e)).fold(air(i, j), i32::max) + 2;
         // (on ground that holds no generated water, itself or its ring: water on its own hot ground beside the basin
         // would boil by right, and the proof is that none boils by the basin)
-        let g0 = Solid::at(&w0.bodies, &w0.edits, &w0.sky, w0.time);
+        let g0 = Solid::at(&w0.bodies, &w0.edits, w0.time);
         let wet = |i: i32, j: i32| std::iter::once((i, j)).chain(ring(i, j)).any(|(a, e)| {
             let (lo, hi) = crate::liquid::Ground::generated(&g0, Col::new(0, f, a, e));
             lo < hi
@@ -1558,8 +1558,8 @@ mod tests {
                 (Col::new(0, f, di, dj), z)
             };
             {
-                let World { bodies, edits, water, sky, time, .. } = &mut w;
-                let g = Solid::at(bodies, edits, sky, *time);
+                let World { bodies, edits, water, time, .. } = &mut w;
+                let g = Solid::at(bodies, edits, *time);
                 assert!(water.pour(&g, col, z0, units));
                 let h = crate::liquid::Therm { t: 95.0, age: 0.0, frac: 0.0, solid: 0 };
                 water.restore_heat(&g, &[(col, z0, h)], &[crate::fluids::WATER]);

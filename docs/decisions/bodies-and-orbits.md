@@ -1,6 +1,6 @@
 # Bodies and orbits
 
-Terra, Luna and any other body as rows of `data/bodies.toml`: parents, poses, the sky's clock, tilt and seasons, tides,
+Terra, Luna and any other body as rows of `data/bodies.toml`: parents, poses, the sky's clock, tilt and seasons,
 eclipses and the moon's look, and the magnetic field. What holds today. Numbers in brackets are the ADRs
 (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every number.
 
@@ -17,13 +17,13 @@ eclipses and the moon's look, and the magnetic field. What holds today. Numbers 
 - **A 30 minute day** (`sky::DAY` = 1800 s). [0041]
 - **Seasons from an axial tilt** were chosen as a live system of the world (2026-11-10). [0026] The tilt is 25 degrees,
   raised from 20 on the developer's trial. [0055, 0060]
-- **Tides follow Luna:** 1 m from low to high at spring tides (2026-11-12). [0067]
+- **No tides** (2026-12-21): the sea stands still. [draft]
+- **Real gravity stays as built** (2026-12-21): all four choices of 0181 kept. [draft]
 - **Keep the orbit, glow the night:** an empty moonless sky is not a bug; a faint blue night glow in air instead.
   [0041]
 - **The stars are fixed in space and turn as the body turns**: "keep it true". [0041]
 - **Seasons stay close to realism** (the seasons reach the whole air). [0060]
-- **Open taste calls:** the tilt (`TILT`, 25 degrees; 23.4 is the Earth's), the year's length (54 days of 30 minutes,
-  27 hours of play, a season about 7 hours) and the season's strength (`SEASON_K`). [0055, 0060]
+- **Open taste calls:** the tilt (`TILT`, 25 degrees; 23.4 is the Earth's), and the season's strength (`SEASON_K`). [0055, 0060]
 - **Bodies are data, any number of them**, a body posed on its parent, the GPU's four bodies a stated limit
   (planet-model.md's order of steps). [0163]
 - **The magnetic field is a value of the world** and its first effect is the aurora; draining the core must change the
@@ -34,10 +34,10 @@ eclipses and the moon's look, and the magnetic field. What holds today. Numbers 
 - A body is a row of `data/bodies.toml`; a row's place is its index, on the wire, in saves and in every frame; never
   reorder rows. Row keys of 0163:
   - `parent`: `"sun"` or the name of a row **above** it (a pose is worked out down the rows, never round a loop).
-  - `home = true`: the home world, whose are the spawn, the ore and its ledger, the weather, the tide and the herds.
+  - `home = true`: the home world, whose are the spawn, the ore and its ledger, the weather and the herds.
     Exactly one row, and it must be the **first** (checked): every frame index 0 stays the home's. It circles the
     sun and has a moon (`bodies::moon`, its first moon, which sizes the sun and is the one the sky's eclipses,
-    tides and moonlight are of).
+    and moonlight are of).
   - `bake`: `"terra"` (ADR 0043) or `"luna"` (ADR 0070); none: the seed's noise alone. [0163] (the row later carries
     `stages` in place of `bake`, 0165)
   - `orbit` is in the **parent's** radii (Luna's parent is Terra, so her 60 stands) and never nearer than
@@ -88,7 +88,7 @@ eclipses and the moon's look, and the magnetic field. What holds today. Numbers 
   does (`terra_and_luna_pose_as_the_sky_does`). [0163]
 - **Open:** real orbits (planet-model.md "Orbits are real"): the sun-parent pose and the Kepler rounding are
   stand-ins; the home must stay the first row (lifting it means every `bodies[0]` of the home's systems); eclipses,
-  tides and moonlight count only the home's first moon; the globe overlay and the waypoint colours know Terra and
+  and moonlight count only the home's first moon; the globe overlay and the waypoint colours know Terra and
   Luna by name; a world made before keeps its bodies, so a new body needs a generation number. [0163]
 
 ### Mars is a body in the world [0173, 2026-11-19]
@@ -129,7 +129,7 @@ two, bit for bit. Mars's row moved from `data/drafts/bodies-mars.toml` (deleted)
 - **From its row:** its interior (gravity 8.40 m/s^2 against Terra's 19.62, 0.43; field 0.0000: no aurora), no air,
   no sea; its pose is 0163's sun ring at 1.5 AU (year 1.84 of Terra's). **Still Terra's or none:** it does not spin
   (0163's identity rotation: its day is its year, the sun crosses its sky once in 1.84 Terra years); weather,
-  clouds, aurora, seasons, tides, plants and herds are the home's (body 0's frame) and none reach it; the sun's
+  clouds, aurora, seasons, plants and herds are the home's (body 0's frame) and none reach it; the sun's
   light is one strength everywhere (its disc is drawn smaller from Mars by distance alone); the globe overlay (M)
   keeps Terra and Luna only (its seen masks are two in its file and GPU buffer); `MOON_AT * 2` places its grid.
 - **Left** (each its own run): rock provinces under its ground stack (`rocks.toml` rows with `body = "Mars"`, so
@@ -429,7 +429,7 @@ rocky and gas planets and moons"; step 6 names the giant's moons and icy bodies.
   under the horizon. Its eclipses of the sun darken the moon's ground through the shaders' per-body eclipse mask
   (`eclipse_masks`, `light`: every body's sphere over the sun's disc): filmed at the sub-giant point when the sun is behind the giant, the
   ground's mean brightness 39 out of 255 a little before and 1.3 at it; the CPU's `Sky::eclipse`
-  (the sun's colour in the air, the HUD) and the tides are the home's moon's only.
+  (the sun's colour in the air, the HUD) are the home's moon's only.
 - **From Terra it is not seen apart from the giant**, and should not be: at opposition (399 Mm) its 374 km orbit is
   0.94 mrad, 0.55 of a pixel at 1280 x 720 (70 degrees high), so its point falls in the giant's; its light is
   (1061 / 46700)^2 = 5e-4 of the giant's, 0.05 of its point's brightness (`point_light`'s 0.4th power). A zoom of
@@ -515,40 +515,22 @@ Open: Mars's axial tilt and seasons.
 - **Night glow:** `NIGHT_GLOW` in `sky_colour`, in air at night a faint blue brighter towards the horizon (also in the
   fog's horizon colour). [0041] (also sky-weather-and-water.md)
 
-## Tides
+## No tides, and real gravity stays [draft, 2026-12-21]
 
-The sea's tide is the equilibrium of the tidal potential of the bodies' real positions; stored water moves by that
-potential as a force (ADR 0236 stage 2). [0067, amended 0236]
-
-- **The function** (`sky.rs`, `Sky::tide`, `Tide::at`): `tide(up, t) = 1.5 (A_L (up . luna)^2 + A_S (up . sun)^2) +
-  base`, Luna's and the sun's directions in Terra's body frame. A_L and A_S are derived in every world from the
-  masses and distances (`sky::tide_rise`, `World::of_sources`; before real gravity from that sky's own masses).
-  Terra's springs: 0.55 mm (Luna's range 0.40 mm, the sun's 0.15 mm); generation 7's, 6.3 mm. The developer
-  (2026-11-26, "Keep tides real-small") kept them so rather than move Luna in (sky-weather-and-water.md, 0236).
-  `base` = -1.5 (A_L l^T M l + A_S s^T M s), M the mean of d d^T over `Body::ocean` (4096 even directions whose
-  ground is under the sea, at load): the tide's mean over the ocean is 0 (to 1e-9 m).
-- **Generated sea at rest takes the formula** (0177's exception): untouched, the sea's level in a column is the mean
-  plus the tide there (`Body::water_tide`, through `world::Solid`); swimming and the underwater test
-  (`World::water_surface`) follow it.
-- **Stored water flows by the potential** (`liquid.rs`): `Ground::tide(c)` is the formula in a column's units, taken
-  once a second into each node (`Node::eta`). A link speeds up by the difference of the two heads less their tides;
-  `settle` judges calm and lays a body by head less tide (beside the sea, at the sea's head less its tide), so water
-  at rest stands the tide over its level. Once a second (`relay`, when `Ground::moment` moves) a sleeping body whose
-  tide moved `BAND` (1/256 block) since it was laid is laid again in place, asleep (beside the sea, the difference
-  to its account); a body found off calm is woken instead. The tide's slope a column is under `VSTOP`'s head, so the
-  links alone would never raise it (`prototypes/tide-force`). Tests: `liquid::tide_tests` (a harbour beside the sea,
-  a closed basin, a block set in the band, water laid at the formula) on a box with a metre's tide.
-- **The water is not created or destroyed**: the bulge under Luna is the water of the low ring 90 degrees off it;
-  stored water trades with the open sea only at the stored edge, booked to `sea_extra` (until 0236 retires it).
-- **Two highs a lunar day** (1920 s), 16 minutes apart; Luna's orbit leans 2 degrees, so the two daily highs differ
-  mostly by latitude and the sun's season.
-- **The sea's quads** are meshed at the mean's cell (the tide, a millimetre, never leaves it); the shader (`vs_sea`)
-  lays each vertex at the mean plus the tide from `Globals::tide`. **Nothing remeshes for the tide**: the client's
-  stored-water mesh follows the stored water it is sent.
-- **Waterline rule:** the mean sea lies 1/8 under a layer's top; the shader keeps the level 1/64 layer off any top.
-- **Shortcuts:** under `/timewarp` `relay` runs every tick, O(stored nodes). A node's `laid` is not saved, so a
-  loaded world may lay a sleeping body again a second apart from the running one, only with a tide over `BAND`.
-- A tide mill needs a body with a tide to see; on Terra a pond's gate holds a fraction of a millimetre.
+The developer, going through real gravity's choices (0181) one by one: "keep all but remove tides all together".
+- **Kept:** Luna of the Moon's make-up (3.60 m/s^2); water falling by its body's own pull; no pull set by hand (`weight_g`
+  only in `[body.old]`); every period by Kepler's law. The year and Luna's month change with the calendar
+  (`docs/design/reactive-world.md`), by the sun's and Luna's rows.
+- **No tides:** the sea stands at one level, `Body::sea_top`, for generation, physics, stored water and the shader.
+  Honest tides were 0.55 mm, too small to see, and a metre needs a Luna and sun that break the eclipses and the year
+  (sky-weather-and-water.md, 0236). Gone: `sky::Tide`, `tide_rise`, `Body::ocean`, `Ground::tide`, `Node::eta`,
+  `relay`'s laying again of sleeping water, `Globals::tide`, the tide in `Air::pressure`.
+- **Kept with it:** `Ground::moment`, the second what `Liquids` keeps of the ground is dropped by (`new_second`); the
+  waterline rule (the sea lies 1/8 under a layer's top, and the shader keeps it 1/64 layer off any top); the sea caves'
+  floor a metre over the sea (`caves::FLOOR_OVER_SEA`), so they generate as they did.
+- Not a tide of the sea, so unchanged: near a moon a body still feels the difference of the pulls (`World::gravity`).
+- No world generation: the level moves by under a millimetre, and nothing of a tide was saved.
+Replaces: 0067; 0236's stage 2; 0245's tide term; 0181's tides.
 
 ## The magnetic field
 
@@ -584,12 +566,12 @@ potential as a force (ADR 0236 stage 2). [0067, amended 0236]
 - **Cost:** GPU p50 +1.9 to 2.0 ms where the oval fills half the screen at night (`docs/perf-debt.md`); none by day
   or at `field=0`. [0164]
 
-### Real gravity: one G, Kepler's periods, derived tides [0181, 2026-11-23]
+### Real gravity: one G, Kepler's periods [0181, 2026-11-23]
 A new universe (world generation 8, `world::REAL`) follows one constant of gravity (ADR 0180): `interior::constant`,
 the one at which Terra's row pulls 19.62 m/s^2 at her surface (2.2364e-7 m^3/(kg s^2) on the 4 km planet; it goes as
 1/radius, so `planet=` scales the whole system), and nothing after it is set by hand. Worlds of generation 7 or before
 keep every number below as it was, so their saves, maps and recordings replay to the bit. Each choice is one row
-value or constant, listed with its revert in `docs/design/real-gravity-changes.md`; the developer picks what stays.
+value or constant; the developer kept them all (2026-12-21, "No tides, and real gravity stays").
 - **Pulls:** every body's from its own mass and radius, its rock weighed by it (`weight_g` is no longer a row value;
   only `[body.old]` keeps it, the make-up a row had before generation 8). Luna has the Moon's make-up (`iron` 0.2,
   `density` [2550, 3310, 7000], a mean of 3340 kg/m3): 3.60 m/s^2, 0.183 of Terra (5.31 before; Terra's mean, 4933
@@ -608,11 +590,6 @@ value or constant, listed with its revert in `docs/design/real-gravity-changes.m
   is **bake version 8**, its climate run over that year (`bake::get_at`; a world before 8 plays on a version 7,
   `Map::bake_v7`, which the bake also makes back for an old save's hash). Cost: the climate stage runs 334 days
   instead of 54, about 6 times its 16 s (not measured on the 4 km planet).
-- **Tides** from the masses and distances (`sky::tide_rise`, h = (M_k / M)(R / d)^3 R, the spike's): on Terra
-  Luna's range 0.40 mm and the sun's 0.15 mm, 0.55 mm at springs (was 0.75, 0.25 and 1 m); every other raiser's under a micrometre, so the
-  sea sums those two (`Tide::h_luna`, `h_sun`). The sea's quads are meshed for the derived high (`Body::tide_high`
-  = 1.5 (h_luna + h_sun)), not a metre. `retide` works on at that size. The tide as a force in `liquid.rs`
-  (liquids.md step 2) waits for a body with a sea and a large tide: at these sizes nothing visible moves.
 - **Water by its body's pull** (liquids.md step 1): `Ground::g` (`liquid::EARTH_G`, 9.81, before generation 8), the
   link speed-up, `fall_cap`, `drag_for` and `steady_speed` per body; `moves` keeps reckoning its dead band as a head
   (1.6 mm on every body). A dam break under 1.85 m/s^2 runs sqrt(19.62 / 1.85) = 3.26 times slower (3.45 measured over 10 m; the fixed
@@ -641,6 +618,9 @@ cooling model yet). Open: `heat` is still a row value; early thermal dynamos (a 
 Replaces: 0162's field of liquid share x spin alone.
 
 ## No longer holds
+
+- (draft, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's
+  tide as a force in stored water. Spikes: `prototypes/tides`, `prototypes/tide-force`.
 
 - Fragments: bodies added at runtime [0357], moved by live gravity [0358], cut from their parent's cells [0360]. No
   planet breaks since 0404 (physics-and-destruction.md).

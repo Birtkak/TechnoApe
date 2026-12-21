@@ -45,9 +45,6 @@ struct Globals {
     // y: the settings' brightness in thousandths (post.wgsl has it as `tune.w`), for what is drawn after
     // the composite
     opt: vec4u,
-    // the planet's tide (ADR 0067, engine `sky::Tide`): Luna's and the sun's directions in its frame, w their
-    // pull in layers; its base is in bodies[0].sea (gpu.rs `Globals::tide`)
-    tide: array<vec4f, 2>,
     // the water (ADR 0071, gpu.rs `Globals::water`): x the ripples' clock in s, y the fog per metre with the
     // camera under water (0 above), z the light down there
     water: vec4f,

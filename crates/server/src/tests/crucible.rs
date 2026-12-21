@@ -126,8 +126,8 @@ fn water_in_a_campfires_cell_puts_it_out() {
     }
     {
         let c = engine::liquid::Col::new(at.body, at.face, at.pos.x, at.pos.y);
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         water.regap(&g, c);
         assert!(water.pour_kind(&g, c, at.pos.z, U / 2, engine::fluids::WATER));
     }

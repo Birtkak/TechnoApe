@@ -621,8 +621,8 @@ fn a_melt_with_no_room_keeps_its_heat() {
     s.world.set_block(ground, tin);
     let rows = engine::fluids::FLUIDS.now();
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         for name in ["water", "oil", "molten copper", "molten iron"] {
             assert!(water.pour_kind(&g, World::col(ground), ground.pos.z, 64, rows.kind(name).unwrap()), "{name} poured");
         }
@@ -674,8 +674,8 @@ fn every_smelted_ore_has_its_metal() {
 
 /// Pours `n` units of fluid `k` into cell b's gap.
 fn pour(s: &mut Server, b: Block, n: i64, k: u8) {
-    let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-    let g = engine::world::Solid::at(bodies, edits, sky, *time);
+    let World { bodies, edits, water, time, .. } = &mut s.world;
+    let g = engine::world::Solid::at(bodies, edits, *time);
     assert!(water.pour_kind(&g, World::col(b), b.pos.z, n, k), "poured");
 }
 

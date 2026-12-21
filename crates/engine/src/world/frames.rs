@@ -95,16 +95,13 @@ impl World {
         let mut sky = Sky::new(r0, Body::radius_of(list[moon].0), (r0 * k).max(min) / r0, rows[0].sun.expect("the home has the sun's distance"));
         let real = gen >= REAL;
         let big_g = crate::interior::constant(rows[0].makeup_at(gen), r0);
-        let (home_mass, moon_mass) = (Interior::new(rows[0].makeup_at(gen), r0, 0.0, None).mass, Interior::new(rows[moon].makeup_at(gen), sky.moon_radius, 0.0, None).mass);
+        let home_mass = Interior::new(rows[0].makeup_at(gen), r0, 0.0, None).mass;
         sky.sun_mass = if real {
             rows[0].sun_density.unwrap_or(crate::bodies::SUN_DENSITY) * 4.0 / 3.0 * std::f64::consts::PI * sky.sun_radius.powi(3)
         } else {
             // what Kepler's law needs for the hand-set year
             (std::f64::consts::TAU / sky.year).powi(2) * sky.sun_dist.powi(3) / big_g - home_mass
         };
-        // The home's tide from its moon's mass and the sun's, at their distances (`sky::tide_rise`), in every world
-        // (ADR 0236 stage 2); every other raiser's is under a micrometre (gravity_tests).
-        (sky.tide_moon, sky.tide_sun) = (crate::sky::tide_rise(moon_mass, home_mass, r0, sky.moon_orbit), crate::sky::tide_rise(sky.sun_mass, home_mass, r0, sky.sun_dist));
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
         let laps = std::env::var_os("WORLD_LAPS").is_some();

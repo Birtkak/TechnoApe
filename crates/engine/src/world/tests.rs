@@ -593,8 +593,8 @@ fn the_sea_is_salt_and_a_pond_on_land_is_fresh() {
         w.set_block(c, AIR);
         w.regap(c);
     }
-    let World { bodies, edits, water, sky, time, .. } = &mut w;
-    assert!(water.pour(&Solid::at(bodies, edits, sky, *time), World::col(pit[1]), pit[1].pos.z, 2 * crate::liquid::U));
+    let World { bodies, edits, water, time, .. } = &mut w;
+    assert!(water.pour(&Solid::at(bodies, edits, *time), World::col(pit[1]), pit[1].pos.z, 2 * crate::liquid::U));
     assert!(w.water_surface(w.block_centre(pit[1])).is_some(), "the pit holds water");
     assert!(!w.salt(pit[1]), "a pond on land is fresh");
 }

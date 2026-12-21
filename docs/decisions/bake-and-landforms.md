@@ -21,7 +21,7 @@ are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists every nu
 - **Stay close to realism for the seasons** [0060]: the seasons reach the whole air (upper layers, wind bands), not only
   the surface.
 - **Rain raises live rivers** [0059, 2026-11-12]: rain is a flow on top of a dry-weather base.
-- **Rivers and lakes first, tides later** [0059, 2026-11-12].
+- **Rivers and lakes first** [0059, 2026-11-12].
 - **Realistic-ish, exaggerated for small planets** [0105, 2026-11-13]: landforms follow real-world logic (how and where
   they form); relief and contrast are exaggerated so they read on a 4 km radius world.
 - **Taller mountains, clouds back up** [0105]: "the highest mountain peak [should] be able to reach the clouds". The
@@ -631,7 +631,7 @@ the land); a coarser air grid (another climate: 22 % of the land another biome, 
   map with no caps. Moving it to v7 would need a one-off rewrite of its map hash; not done, the developer's call.
 - Sea ice is solid: a boat or swimmer stops at its edge; a player walks on it and digs through to water. Digging the
   sheet gives snow.
-- Known and open: the tide under a sheet is not verified (ADR 0067); the far sheet stands up to half a coarse cell over
+- Known and open: the far sheet stands up to half a coarse cell over
   the sea (a step at the cap's edge from far away); anything keyed on the biome (herds, F3 line, rain per biome) sees ice
   over the sea there; `plant_top_with` does not see the sheet. Revisit: when the air model has cold poles, `polar_k` goes
   to 0.

@@ -44,7 +44,7 @@ fails=()
 # - the `play` build of the game and the server (the gate runs neither the Studio nor the bot's binary), then on
 #   it the viewpoints, the soak and its replay. The soak runs its clock 32 times faster
 #   (the bots' first says /timewarp, so the replay follows): a minute of ticks is 1920 s of the world, a whole
-#   day and night and a full cycle of the tide, where three minutes unwarped were a tenth of a day (ADR 0067);
+#   day and night, where three minutes unwarped were a tenth of a day;
 # - the tests, every test binary side by side (tools/partest.py).
 # The benchmark and the played run measure frame times, so they wait until all of it is done.
 rm -f out/check/soak.json out/check/replay.json out/check/views.json out/check/built

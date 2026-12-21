@@ -2355,7 +2355,7 @@ impl App {
                     let rock = b.heat(blk.face, i, j, blk.pos.z as f64 + 0.5).map_or("no map's rock here".into(), |c| format!("{c:.1} °C at layer {}, the ground's top at {:.0}", blk.pos.z, b.col_height(blk.face, i, j) - b.radius));
                     let fluids = engine::fluids::FLUIDS.now();
                     let wet = |p: DVec3| w.fluid_at(p).map_or("none".to_string(), |k| fluids.get(k).name.clone());
-                    let mut rows = vec![
+                    vec![
                         ("Biome", name(biome), 0),
                         ("Province", name(nav::province_name(b, blk.face, i, j)), 0),
                         ("Rock heat", rock, 0),
@@ -2363,11 +2363,7 @@ impl App {
                         // what lies in eighths on this column (ADR 0189), as the server last sent it
                         ("Snow", w.snow.seen.get(&World::col(blk)).map_or("none".into(), |s| format!("{} eighths of {} on layer {}", s.eighths, BLOCKS.get(s.block).map_or("?", |d| d.name.as_str()), s.z)), 0),
                         ("Generation", format!("{} (map version {})", b.gen, b.map().map_or("none".into(), |m| m.version.to_string())), 0),
-                    ];
-                    if bi == 0 {
-                        rows.push(("Tide", format!("{:+.2} m over the mean sea", w.tide().at(up)), 0));
-                    }
-                    rows
+                    ]
                 },
             ),
             section(
@@ -4103,8 +4099,8 @@ mod looked_tests {
         w.set_block(at(-1), AIR);
         w.set_block(at(0), AIR);
         {
-            let World { bodies, edits, water, sky, time, .. } = &mut w;
-            let g = engine::world::Solid::at(bodies, edits, sky, *time);
+            let World { bodies, edits, water, time, .. } = &mut w;
+            let g = engine::world::Solid::at(bodies, edits, *time);
             let c = World::col(at(0));
             water.regap(&g, c);
             assert!(water.pour_kind(&g, c, at(-1).pos.z, engine::liquid::U, lava));

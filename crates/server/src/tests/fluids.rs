@@ -31,7 +31,7 @@ fn reeds_in_water_are_cut_and_the_water_is_unchanged() {
     let around = |s: &Server| {
         use engine::liquid::Ground;
         let w = &s.world;
-        let g = engine::world::Solid::at(&w.bodies, &w.edits, &w.sky, w.time);
+        let g = engine::world::Solid::at(&w.bodies, &w.edits, w.time);
         let mut v = Vec::new();
         for (di, dj) in (-1..=1).flat_map(|a| (-1..=1).map(move |c| (a, c))) {
             let c = engine::world::World::col(Block { pos: at.pos + glam::IVec3::new(di, dj, 0), ..at });
@@ -210,8 +210,8 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
     // a film in each pit: an eighth of a block, and three quarters
     let made = U / 8 + 3 * U / 4;
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour(&g, World::col(pits[0]), pits[0].pos.z, U / 8));
         assert!(water.pour(&g, World::col(pits[1]), pits[1].pos.z, 3 * U / 4));
     }
@@ -237,8 +237,8 @@ fn a_bucket_takes_thin_water_and_tops_up_to_a_block() {
     l.send(ToServer::Chat("/give water bucket 1".into()));
     s.tick();
     {
-        let World { bodies, edits, water, sky, time, .. } = &mut s.world;
-        let g = engine::world::Solid::at(bodies, edits, sky, *time);
+        let World { bodies, edits, water, time, .. } = &mut s.world;
+        let g = engine::world::Solid::at(bodies, edits, *time);
         assert!(water.pour(&g, World::col(pits[0]), pits[0].pos.z, U / 4));
     }
     s.made += U / 4;
@@ -341,7 +341,7 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     l.send(ToServer::Creative(false));
     s.tick();
     let col = World::col(over);
-    let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, &s.world.sky, s.world.time);
+    let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, s.world.time);
     let z = (0..3).map(|dz| over.pos.z + dz).find(|&z| s.world.water.kind_at(&g, col, z as f64 + 0.5) == Some(lava));
     let lava_at = Block { pos: glam::IVec3::new(over.pos.x, over.pos.y, z.expect("lava in the pit")), ..over };
     drain(l);
@@ -352,7 +352,7 @@ fn a_copper_bucket_carries_a_block_of_water_and_refuses_lava() {
     assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("melted"))), "{got:?}");
     // ([draft] any liquid: the lava there is hotter than copper melts, so the copper bucket is gone and the lava stays)
     assert_eq!(hand(&s), None, "the copper bucket melted in the lava");
-    let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, &s.world.sky, s.world.time);
+    let g = engine::world::Solid::at(&s.world.bodies, &s.world.edits, s.world.time);
     assert_eq!(s.world.water.kind_at(&g, col, lava_at.pos.z as f64 + 0.5), Some(lava), "the lava stays");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
     // a steel bucket (steel melts at 1480 C) takes it, the lava and its heat in its payload, and pours it back
