@@ -90,7 +90,7 @@ The conformal grid is the equi-angular grid with its face coordinates warped fir
   `cl_locate`), the weather and air grid (`weather.rs`, `bake/air.rs`): each has its own equi-angular map by
   direction. The globe map reads the bake grid.
 
-### A column's width by the warp's slope; the last Newton step unchecked [draft, 2026-12-21]
+### A column's width by the warp's slope; the last Newton step unchecked [0542, 2026-12-21]
 The physics asks at every box how wide the columns are there (`half_widths`): `Body::col_wide` gives it from the warp's own
 derivatives, where four `dir`s half a column off were taken before. The same to 1e-5: over one of the table's lines, where the
 slope jumps (up to 6 % by a cube corner) and a box would grow into the wall it touches, the `dir`s are still taken. `warp::unwarp` stops after a step from within 1e-9 instead of
