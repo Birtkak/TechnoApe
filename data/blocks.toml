@@ -1777,7 +1777,7 @@ colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
 # A wooden door's top half (ADR 0215): set over the door when it is placed, swung and dug with
-# it, never an item of its own (`drops` the door). shortcut: drawn with the door's own models, a knob in each half.
+# it, never an item of its own (`drops` the door).
 
 [[block]]
 id = 246
@@ -1786,7 +1786,7 @@ turns = [650, 651, 652]
 swing = "door"
 burns = 50.0
 catches = 0.08
-model = "door"
+model = "door top"
 opens = "open wooden door top"
 drops = "wooden door"
 hardness = 2.0
@@ -1806,7 +1806,7 @@ swing = "door"
 burns = 50.0
 catches = 0.08
 solid = false
-model = "open door"
+model = "open door top"
 opens = "wooden door top"
 drops = "wooden door"
 hardness = 2.0

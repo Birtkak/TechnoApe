@@ -1,6 +1,6 @@
-# A draft ladder (Claude's, listed in data/drafts.txt): a block's model, ADR crouch-and-ladders (draft). Painted
-# boxes at 32 px a metre (a ladder of sticks against the wall).
-colours = ["log"]
+# ladder (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# two rails and five rungs, each lashed with cord
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -18,26 +18,76 @@ size = [3, 32, 3]
 uv = [12, 0]
 
 [[part.boxes]]
-at = [5.0, 3.0, 28.5]
-size = [22, 2, 2]
-uv = [24, 0]
-
-[[part.boxes]]
-at = [5.0, 9.5, 28.5]
-size = [22, 2, 2]
-uv = [72, 0]
-
-[[part.boxes]]
-at = [5.0, 16.0, 28.5]
-size = [22, 2, 2]
+at = [3.4, 3.0, 28.4]
+size = [25, 2, 2]
 uv = [0, 35]
 
 [[part.boxes]]
-at = [5.0, 22.5, 28.5]
-size = [22, 2, 2]
-uv = [48, 35]
+at = [3.7, 2.5, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
 
 [[part.boxes]]
-at = [5.0, 29.0, 28.5]
-size = [22, 2, 2]
+at = [24.7, 2.5, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [3.4, 9.5, 28.4]
+size = [25, 2, 2]
+uv = [14, 39]
+
+[[part.boxes]]
+at = [3.7, 9.0, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [24.7, 9.0, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [3.4, 16.0, 28.4]
+size = [25, 2, 2]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [3.7, 15.5, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [24.7, 15.5, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [3.4, 22.5, 28.4]
+size = [25, 2, 2]
+uv = [14, 39]
+
+[[part.boxes]]
+at = [3.7, 22.0, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [24.7, 22.0, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [3.4, 29.0, 28.4]
+size = [25, 2, 2]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [3.7, 28.5, 27.6]
+size = [4, 3, 3]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [24.7, 28.5, 27.6]
+size = [4, 3, 3]
 uv = [0, 39]

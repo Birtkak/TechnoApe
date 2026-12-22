@@ -1334,3 +1334,7 @@ data/models/crude oil bucket 2.toml
 data/models/crude oil bucket 2.png
 data/models/crude oil bucket 3.toml
 data/models/crude oil bucket 3.png
+data/models/door top.toml
+data/models/door top.png
+data/models/open door top.toml
+data/models/open door top.png

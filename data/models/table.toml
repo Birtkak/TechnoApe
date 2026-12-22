@@ -1,6 +1,6 @@
-# A draft table (Claude's, listed in data/drafts.txt): a block's model, ADR 0213. Painted
-# boxes at 32 px a metre (a plank table on four legs).
-colours = ["log"]
+# table (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a boarded top over a mortised apron on four turned legs
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,26 +8,119 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 27.0, 0.0]
-size = [32, 3, 32]
+at = [0.0, 28.0, 0.0]
+size = [32, 2, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [2.0, 0.0, 2.0]
-size = [3, 27, 3]
-uv = [0, 35]
+at = [1.0, 27.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 34]
 
 [[part.boxes]]
-at = [27.0, 0.0, 2.0]
-size = [3, 27, 3]
-uv = [12, 35]
+at = [3.0, 0.0, 2.5]
+size = [2, 23, 3]
+uv = [128, 0]
 
 [[part.boxes]]
-at = [2.0, 0.0, 27.0]
-size = [3, 27, 3]
-uv = [24, 35]
+at = [3.0, 0.015, 2.5]
+size = [2, 23, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [128, 0]
 
 [[part.boxes]]
-at = [27.0, 0.0, 27.0]
-size = [3, 27, 3]
-uv = [36, 35]
+at = [3.0, 0.03, 2.5]
+size = [2, 23, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [2.0, 22.0, 2.0]
+size = [4, 5, 4]
+uv = [0, 65]
+
+[[part.boxes]]
+at = [3.0, 0.0, 26.5]
+size = [2, 23, 3]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [3.0, 0.015, 26.5]
+size = [2, 23, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [3.0, 0.03, 26.5]
+size = [2, 23, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [2.0, 22.0, 26.0]
+size = [4, 5, 4]
+uv = [0, 65]
+
+[[part.boxes]]
+at = [27.0, 0.0, 2.5]
+size = [2, 23, 3]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [27.0, 0.015, 2.5]
+size = [2, 23, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [27.0, 0.03, 2.5]
+size = [2, 23, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [26.0, 22.0, 2.0]
+size = [4, 5, 4]
+uv = [0, 65]
+
+[[part.boxes]]
+at = [27.0, 0.0, 26.5]
+size = [2, 23, 3]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [27.0, 0.015, 26.5]
+size = [2, 23, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [27.0, 0.03, 26.5]
+size = [2, 23, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [26.0, 22.0, 26.0]
+size = [4, 5, 4]
+uv = [0, 65]
+
+[[part.boxes]]
+at = [6.0, 23.0, 3.0]
+size = [20, 4, 2]
+uv = [16, 65]
+
+[[part.boxes]]
+at = [6.0, 23.0, 27.0]
+size = [20, 4, 2]
+uv = [16, 65]
+
+[[part.boxes]]
+at = [3.0, 23.0, 6.0]
+size = [2, 4, 20]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [27.0, 23.0, 6.0]
+size = [2, 4, 20]
+uv = [0, 74]

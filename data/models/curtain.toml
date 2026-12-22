@@ -1,6 +1,6 @@
-# A draft curtain (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a pleated linen curtain on bronze rings on a rod, across the cell, a red band near its hem).
-colours = ["sand"]
+# curtain (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# linen in soft folds with a red hem, hung by bronze rings
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,7 +8,7 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 29.0, 15.0]
+at = [0.0, 29.2, 15.0]
 size = [32, 2, 2]
 uv = [0, 0]
 
@@ -21,14 +21,24 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 0.5, 15.5]
-size = [8, 28, 1]
-uv = [68, 0]
+at = [0.0, 0.5, 15.0]
+size = [3, 28, 1]
+uv = [0, 4]
 
 [[part.boxes]]
-at = [3.0, 28.5, 14.5]
-size = [2, 3, 3]
-uv = [86, 0]
+at = [3.0, 0.5, 15.9]
+size = [2, 28, 1]
+uv = [8, 4]
+
+[[part.boxes]]
+at = [5.0, 0.5, 15.3]
+size = [3, 28, 1]
+uv = [14, 4]
+
+[[part.boxes]]
+at = [3.03, 28.0, 14.5]
+size = [2, 4, 3]
+uv = [0, 33]
 
 [[part]]
 name = "cloth 1"
@@ -39,14 +49,24 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 0.5, 15.5]
-size = [8, 28, 1]
-uv = [96, 0]
+at = [8.0, 0.5, 15.0]
+size = [3, 28, 1]
+uv = [0, 4]
 
 [[part.boxes]]
-at = [11.0, 28.5, 14.5]
-size = [2, 3, 3]
-uv = [114, 0]
+at = [11.0, 0.5, 15.9]
+size = [2, 28, 1]
+uv = [8, 4]
+
+[[part.boxes]]
+at = [13.0, 0.5, 15.3]
+size = [3, 28, 1]
+uv = [14, 4]
+
+[[part.boxes]]
+at = [11.03, 28.0, 14.5]
+size = [2, 4, 3]
+uv = [0, 33]
 
 [[part]]
 name = "cloth 2"
@@ -57,14 +77,24 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [16.0, 0.5, 15.5]
-size = [8, 28, 1]
-uv = [0, 29]
+at = [16.0, 0.5, 15.0]
+size = [3, 28, 1]
+uv = [0, 4]
 
 [[part.boxes]]
-at = [19.0, 28.5, 14.5]
-size = [2, 3, 3]
-uv = [18, 29]
+at = [19.0, 0.5, 15.9]
+size = [2, 28, 1]
+uv = [8, 4]
+
+[[part.boxes]]
+at = [21.0, 0.5, 15.3]
+size = [3, 28, 1]
+uv = [14, 4]
+
+[[part.boxes]]
+at = [19.03, 28.0, 14.5]
+size = [2, 4, 3]
+uv = [0, 33]
 
 [[part]]
 name = "cloth 3"
@@ -75,16 +105,25 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [24.0, 0.5, 15.5]
-size = [8, 28, 1]
-uv = [28, 29]
+at = [24.0, 0.5, 15.0]
+size = [3, 28, 1]
+uv = [0, 4]
 
 [[part.boxes]]
-at = [27.0, 28.5, 14.5]
-size = [2, 3, 3]
-uv = [46, 29]
+at = [27.0, 0.5, 15.9]
+size = [2, 28, 1]
+uv = [8, 4]
 
-# cloth: it swings at the wind's pace (ADR 0419, family 4)
+[[part.boxes]]
+at = [29.0, 0.5, 15.3]
+size = [3, 28, 1]
+uv = [14, 4]
+
+[[part.boxes]]
+at = [27.03, 28.0, 14.5]
+size = [2, 4, 3]
+uv = [0, 33]
+
 [[clip]]
 name = "sway"
 length = 3.0
