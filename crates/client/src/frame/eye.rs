@@ -198,16 +198,18 @@ impl App {
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
             // aboard a ship under way ([draft]) the view goes with it as it is drawn, a tick behind and eased: the cabin stands still round it
             let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((self.rigid.get(&a.0)?, self.world.rigid.get(a.0)?)));
-            let (pos, up, fwd, look) = match deck {
+            let (pos, up, look) = match deck {
                 Some((s, b)) => {
                     let (at, rot) = s.pose(Instant::now());
                     let turn = rot * b.rot.inverse();
-                    let q = if self.helm.is_some() { DQuat::IDENTITY } else { turn };
-                    (at + turn * (pos - b.pos), q * up, q * fwd, q * look)
+                    match self.helm {
+                        // (the pilot: right where the seat is drawn, high enough to look over the console and the sill)
+                        Some(h) => (at + rot * (DVec3::from_array(h.seat) + DVec3::Z * 0.35 - b.shape.as_ref().map_or(DVec3::ZERO, |s| s.com)), up, look),
+                        None => (at + turn * (pos - b.pos), turn * up, turn * look),
+                    }
                 }
-                None => (pos, up, fwd, look),
+                None => (pos, up, look),
             };
-            let _ = fwd;
             self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up })
         } else if let Some(v) = &self.view {
             v.pose(&self.world)

@@ -17,7 +17,7 @@ helm = true
 kg = 400
 
 [[part]]
-block = "rocket engine"
+block = "ship engine"
 engine = "chemical"
 thrust = 845e3
 exhaust = 2770

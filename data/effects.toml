@@ -1186,3 +1186,38 @@ look = "square"
 face = "flight"
 gradient = [[0.0, "blue lamp light"], [1.0, "blue lamp"]]
 then = "splash"
+
+# a rocket engine's fire ([draft], the spaceship): a white and orange jet straight down out of the bell, and the smoke it leaves behind.
+# Played twenty times a second under each engine that burns (crates/client/src/rigid.rs `exhaust`).
+[[effect]]
+name = "exhaust flame"
+count = 7
+start = "point"
+speed = [0.0, 1.6]
+gravity = 0.0
+drag = 0.4
+wind = 0.0
+life = [0.08, 0.3]
+size = [0.45, 0.8]
+size_curve = [[0.0, 0.8], [0.3, 1.0], [1.0, 0.2]]
+look = "square"
+gradient = [[0.0, "fire light"], [0.25, "fire lit"], [0.6, "fire"], [1.0, "fire shade"]]
+glow = 3.0
+spin = 3.0
+
+[[effect]]
+name = "exhaust smoke"
+count = 1
+start = "point"
+speed = [0.5, 3.0]
+gravity = 0.0
+drag = 1.2
+wind = 0.4
+ground = "stop"
+life = [1.5, 3.5]
+size = [0.6, 1.0]
+size_curve = [[0.0, 0.3], [0.2, 1.2], [1.0, 3.2]]
+shrink = 0.2
+look = "square"
+face = "puff"
+gradient = [[0.0, "stone light"], [1.0, "stone lit"]]

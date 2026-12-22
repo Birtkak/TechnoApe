@@ -1525,10 +1525,11 @@ data/textures/rocket works wall.png
 data/textures/induction wall.png
 data/models/cockpit.toml
 data/models/cockpit.png
-data/models/rocket engine.toml
-data/models/rocket engine.png
+data/models/ship engine.toml
+data/models/ship engine.png
 data/models/fuel tank.toml
 data/models/fuel tank.png
 data/textures/ship hull.png
-data/textures/ship window.png
+data/models/ship window.toml
+data/models/ship window.png
 data/textures/launch pad.png

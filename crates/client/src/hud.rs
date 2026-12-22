@@ -2047,7 +2047,7 @@ pub fn helm(p: &mut Paint, h: &engine::ship::Helm, here: usize, names: &[&str]) 
     let fuel = format!("fuel {:.0}%{}", share * 100.0, if low { "  LOW: land or refuel" } else { "" });
     let picks = names.iter().take(9).enumerate().map(|(k, n)| if k == here { format!("{} land here", k + 1) } else { format!("{} {n}", k + 1) }).collect::<Vec<_>>().join("   ");
     let w = [&state, &line, &fuel, &picks].iter().map(|s| text_width(s)).fold(0.0, f32::max) + 24.0;
-    let (x, y) = (((p.w - w) / 2.0).round(), 44.0);
+    let (x, y) = (((p.w - w) / 2.0).round(), 92.0);
     p.rect(x, y, w, LINE * 4.0 + 28.0, [0.03, 0.04, 0.06, 0.62], 0);
     p.text(x + 12.0, y + 8.0, &state, [1.0, 0.86, 0.5, 1.0]);
     p.text(x + 12.0, y + 8.0 + LINE, &line, [0.92, 0.94, 0.97, 1.0]);

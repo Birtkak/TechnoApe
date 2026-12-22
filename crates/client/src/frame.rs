@@ -1101,7 +1101,7 @@ fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
 impl App {
     /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
-        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && !self.looking
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && !self.looking && self.helm.is_none()
     }
 }
 

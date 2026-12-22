@@ -251,6 +251,35 @@ impl App {
                 }
             }
         }
+        self.exhaust(now);
+    }
+
+    /// The flames under the engines of the ships in flight ([draft]), twenty times a second: this player's own by its throttle, another's
+    /// while it moves (its throttle is not told); none on the long glide between bodies.
+    fn exhaust(&mut self, now: Instant) {
+        if self.world.rigid.decks.is_empty() || self.exhaust_at.elapsed().as_secs_f32() < 0.05 {
+            return;
+        }
+        self.exhaust_at = now;
+        for s in self.world.rigid.decks.iter().filter_map(|id| self.rigid.get(id)) {
+            let (pos, rot) = s.pose(now);
+            let v = (s.body.pos - s.was.0) * engine::net::TICK_HZ;
+            let burns = match self.helm.filter(|h| h.body == s.body.id) {
+                Some(h) => h.burn > 0,
+                None => (0.05..1500.0).contains(&v.length()),
+            };
+            if !burns || pos.distance(self.me.pos) > DRAWN {
+                continue;
+            }
+            let bi = self.world.nearest(pos);
+            let (centre, com) = (self.world.bodies[bi].centre, s.body.shape.as_ref().expect("made in Seen::new").com);
+            for (c, ..) in s.shell.iter().filter(|c| engine::ship::SHIPS.of(c.1).is_some_and(|p| p.thrust > 0.0) && !s.body.solid(c.0 - IVec3::Z)) {
+                let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, -0.05) - com) - centre;
+                let at = fx::At::point(bi as u16, p, v - rot * DVec3::Z * 22.0, 0.0);
+                self.fx.play_named("exhaust flame", &at);
+                self.fx.play_named("exhaust smoke", &at);
+            }
+        }
     }
 }
 

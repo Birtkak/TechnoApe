@@ -1,4 +1,3 @@
-# A ship ready to fly, on its pad ([draft]): `/structure ship`. Four engines, a cabin of three metres by five and tanks to Luna.
 size = [9, 5, 11]
 anchor = [4, 0, 0]
 layers = """
@@ -17,7 +16,7 @@ ppppppppp
 .........
 .........
 ..hhhhh..
-..hhhhh..
+.hhhhhhh.
 .ehhhhhe.
 ..hhhhh..
 ..hhhhh..
@@ -29,7 +28,7 @@ ppppppppp
 .........
 .........
 ..hhDhh..
-..hb__h..
+.thb__ht.
 .th___ht.
 ..h___h..
 ..h_c_h..
@@ -41,7 +40,7 @@ ppppppppp
 .........
 .........
 ..hhThh..
-..h___h..
+.th___ht.
 .th___ht.
 ..w___w..
 ..w___w..
@@ -53,7 +52,7 @@ ppppppppp
 .........
 .........
 ..hhhhh..
-..httth..
+.thtttht.
 .thtttht.
 ..htlth..
 ..httth..
@@ -64,13 +63,13 @@ ppppppppp
 """
 
 [key]
-p = "launch pad"
-h = "ship hull"
-w = "ship window"
-e = "rocket engine"
-t = "fuel tank"
-c = "cockpit"
-b = "chest"
-l = "lamp"
 D = "sliding door"
 T = "sliding door top"
+b = "chest"
+c = "cockpit"
+e = "ship engine"
+h = "ship hull"
+l = "lamp"
+p = "launch pad"
+t = "fuel tank"
+w = "ship window"

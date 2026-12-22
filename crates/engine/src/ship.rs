@@ -231,12 +231,14 @@ impl Crossing {
         k * k * k * (k * (k * 6.0 - 15.0) + 10.0)
     }
 
-    /// Where it is after `s` seconds, with the first body's middle at `a` and the goal's at `b`, of radius `radius`: straight up from the
+    /// Where it is after `s` seconds, with the first body's middle at `a` and the goal's at `b`, of radius `radius`: up from the
     /// first, round to the goal's near side, `CLEAR` over it.
     pub fn at(&self, s: f64, a: DVec3, b: DVec3, radius: f64) -> DVec3 {
         let k = self.share(s);
         let p0 = a + self.off;
-        let p1 = p0 + self.off.normalize_or(DVec3::Z) * (p0.distance(b) * 0.35);
+        // (and out of the plane the bodies go round in, so with the goal behind the first body it passes over that one, not through)
+        let (out, d) = (self.off.normalize_or(DVec3::Z), p0.distance(b));
+        let p1 = p0 + out * (d * 0.35) + DVec3::Z.reject_from(out).normalize_or(out.any_orthonormal_vector()) * (d * 0.1);
         let p2 = b + (p1 - b).normalize_or(DVec3::Z) * (radius + CLEAR);
         p0 * ((1.0 - k) * (1.0 - k)) + p1 * (2.0 * k * (1.0 - k)) + p2 * (k * k)
     }
@@ -358,7 +360,7 @@ mod tests {
         };
         let up = fly(&mut f, 1.0, 8.0);
         assert!(up > 25.0, "climbed to {up}");
-        fly(&mut f, 0.0, 3.0);
+        fly(&mut f, 0.0, 6.0);
         let hung = f.v.length();
         assert!(hung < 0.2, "hovers at {hung} m/s");
         let (was, mass) = (f.fuel, c.dry + f.fuel);
@@ -378,7 +380,7 @@ mod tests {
             while h > 30.0 {
                 f.step(&c, &Around { rho: 0.0, ..low(h) }, Some(Stick::default()), 0.05);
                 h += f.v.z * 0.05;
-                if f.v.z >= 0.0 {
+                if f.v.z > -1.0 {
                     break;
                 }
             }

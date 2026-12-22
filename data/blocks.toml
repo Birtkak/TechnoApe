@@ -7468,8 +7468,8 @@ metal = 0.3
 
 [[block]]
 id = 2305
-name = "rocket engine"
-model = "rocket engine"
+name = "ship engine"
+model = "ship engine"
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -7512,6 +7512,7 @@ metal = 0.0
 [[block]]
 id = 2308
 name = "ship window"
+model = "ship window"
 hardness = 3.0
 tool = "pick"
 loose = true

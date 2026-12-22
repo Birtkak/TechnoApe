@@ -212,6 +212,8 @@ pub(crate) struct App {
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
     pub(crate) aboard: Option<(u32, Instant)>,
+    /// When the ships' engines last flamed (`rigid::exhaust`).
+    pub(crate) exhaust_at: Instant,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
     pub(crate) jetted: Vec<u32>,
     /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.

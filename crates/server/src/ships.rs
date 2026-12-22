@@ -162,7 +162,7 @@ impl Server {
         let dims = hi - lo + 1;
         let mut craft = Craft::of(&blocks, dims);
         if craft.engines == 0 {
-            return Err("this ship has no engine: put a rocket engine under it, joined to the hull".into());
+            return Err("this ship has no engine: put a ship engine under it, joined to the hull".into());
         }
         if craft.tank <= 0.0 {
             return Err("this ship has no fuel tank".into());
@@ -378,7 +378,8 @@ impl Server {
     fn hits(&self, body: &Rigid, shell: &[DVec3], up: DVec3, shift: DVec3) -> bool {
         shell.iter().any(|c| {
             let mid = body.to_world(*c) + shift;
-            [-0.45, 0.45].iter().any(|h| BLOCKS.solid(self.world.block(self.world.block_at(mid + up * *h))))
+            // (a crown's leaves give way)
+            [-0.45, 0.45].iter().any(|h| BLOCKS.get(self.world.block(self.world.block_at(mid + up * *h))).is_some_and(|d| d.solid && d.fluff.is_none()))
         })
     }
 
@@ -577,7 +578,7 @@ impl Server {
             .filter(|c| c.1 != AIR)
             .collect();
         let place = |s: &Server, lift: i32| -> Option<Vec<Block>> {
-            cells.iter().map(|(c, _)| step(&s.world, at, across(*c - s.ships[k].helm) + IVec3::Z * lift).filter(|b| !BLOCKS.solid(s.world.block(*b)))).collect()
+            cells.iter().map(|(c, _)| step(&s.world, at, across(*c - s.ships[k].helm) + IVec3::Z * lift).filter(|b| BLOCKS.get(s.world.block(*b)).is_none_or(|d| !d.solid || d.fluff.is_some()))).collect()
         };
         let Some(to) = (0..=LIFT).find_map(|l| place(self, l)) else {
             if !self.ships[k].told {

@@ -4037,7 +4037,7 @@ machine = "cryocooler"
 [[recipe]]
 name = "launch pad"
 grid = ["SSS", "SPS", "SSS"]
-key = { S = "stone", P = "steel plate" }
+key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"], P = "steel plate" }
 out = ["launch pad", 8]
 
 [[recipe]]
@@ -4059,10 +4059,10 @@ key = { V = "propellant valve", S = "tank section", W = "wiring harness" }
 out = ["fuel tank", 1]
 
 [[recipe]]
-name = "rocket engine"
+name = "ship engine"
 grid = ["VWV", "TET", "TWT"]
 key = { V = "propellant valve", W = "wiring harness", T = "duralumin tube", E = "engine core" }
-out = ["rocket engine", 1]
+out = ["ship engine", 1]
 
 [[recipe]]
 name = "cockpit"

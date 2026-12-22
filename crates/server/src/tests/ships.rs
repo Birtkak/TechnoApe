@@ -19,7 +19,7 @@ fn built(s: &mut Server) -> Block {
             for z in 0..5 {
                 let wall = x.abs() == 2 || y.abs() == 2 || z == 1 || z == 4;
                 let m = match (x, y, z) {
-                    (0, 0, 0) => "rocket engine",
+                    (0, 0, 0) => "ship engine",
                     (_, _, 0) if x.abs() == 1 && y.abs() == 1 => "fuel tank",
                     (_, _, 0) => continue,
                     _ if wall => "ship hull",
@@ -48,7 +48,7 @@ fn built(s: &mut Server) -> Block {
 }
 
 fn blocks(s: &Server) -> usize {
-    s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| matches!(d.name.as_str(), "ship hull" | "chest" | "rocket engine" | "fuel tank") || engine::ship::is_helm(d.id))).count()
+    s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| matches!(d.name.as_str(), "ship hull" | "chest" | "ship engine" | "fuel tank") || engine::ship::is_helm(d.id))).count()
 }
 
 fn run(s: &mut Server, seconds: f64) {
@@ -133,7 +133,7 @@ fn the_autopilot_flies_to_luna_and_lands() {
         }
     }
     for o in [IVec3::X, IVec3::Y, IVec3::NEG_X, IVec3::NEG_Y] {
-        s.world.set_block(Block { pos: helm.pos + IVec3::new(-1, 0, -2) + o, ..helm }, BLOCKS.id("rocket engine"));
+        s.world.set_block(Block { pos: helm.pos + IVec3::new(-1, 0, -2) + o, ..helm }, BLOCKS.id("ship engine"));
     }
     let n = blocks(&s);
     l[0].send(ToServer::Use(helm));

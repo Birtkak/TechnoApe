@@ -1081,6 +1081,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         helm: None,
         aboard: None,
+        exhaust_at: Instant::now(),
         jetted: Vec::new(),
         carts: Default::default(),
         aim_cart: None,
