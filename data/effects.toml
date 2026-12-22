@@ -918,13 +918,13 @@ face = "puff"
 gradient = [[0.0, "stone dark"], [0.3, "stone"], [1.0, "stone light"]]
 noise = { strength = 8.0, scale = 120.0, speed = 0.3 }
 
-# the front of a strike that melts a whole world, running round it: a wall of fire and the soot over it, a few billows a
-# frame along it
+# the front of a strike that melts a whole world, running round it: a wall of fire and the soot over it, 90 billows a
+# second along it
 [[effect]]
 name = "fire front"
 count = 1
 start = "box"
-box = [60.0, 20.0, 60.0]
+box = [110.0, 25.0, 110.0]
 speed = [10.0, 60.0]
 up = 60.0
 gravity = 0.0
@@ -932,7 +932,7 @@ rise = 8.0
 spread = 1.0
 drag = 0.4
 life = [2.0, 4.5]
-size = [60.0, 130.0]
+size = [110.0, 220.0]
 size_curve = [[0.0, 0.5], [0.2, 1.0], [1.0, 1.7]]
 look = "square"
 face = "puff"

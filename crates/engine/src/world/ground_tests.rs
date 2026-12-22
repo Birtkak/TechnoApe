@@ -612,7 +612,7 @@ fn a_melts_step_drops_only_its_ring() {
 /// set back to long before it, it is over: it does not stand half run until its hour comes again.
 #[test]
 fn a_cooling_world_keeps_its_younger_melts() {
-    use crate::world::{Melt, CRUSTS_S, FRONT_S};
+    use crate::world::{Melt, COOL_S, FRONT_S, STEPS};
     let w = World::new(256, 64, 3);
     let b = &w.bodies[0];
     let (dir, born) = (b.spawn, 5000.0);
@@ -623,20 +623,20 @@ fn a_cooling_world_keeps_its_younger_melts() {
     assert_eq!(b.melts().len(), 1, "the older sheet went");
     let young = Melt::sheet(-dir, 20.0, born + 800.0);
     b.set_melt(young);
-    b.set_melt(whole.at(born + CRUSTS_S, b.radius));
-    assert_eq!((b.melts().len(), b.melt_stage(-dir), b.melt_stage(dir)), (2, Some(0), Some(1)));
+    b.set_melt(whole.at(born + COOL_S * 0.9, b.radius));
+    assert_eq!((b.melts().len(), b.melt_stage(-dir), b.melt_stage(dir)), (2, Some(0), Some(2)));
     // (singleplayer's client may hear of the old sheet after the server's whole melt took it)
     b.set_melt(old);
-    assert_eq!((b.melts().len(), b.melt_stage(dir)), (2, Some(1)), "an old melt told late");
+    assert_eq!((b.melts().len(), b.melt_stage(dir)), (2, Some(2)), "an old melt told late");
     let back = whole.at(0.0, b.radius);
-    assert_eq!((back.reach, back.stage), (back.end, 2), "the clock set back");
+    assert_eq!((back.reach, back.stage), (back.end, STEPS), "the clock set back");
 }
 
 /// Ground an impact melted (`Melt`): a whole body's has magma on top, no sea, plants or ice and its own biome, crusts over
 /// and goes cold by the clock; a sheet's leaves the ground beyond it as it was.
 #[test]
 fn melted_ground_glows_and_cools_to_rock() {
-    use crate::world::{Melt, COLD_S, CRUSTS_S, FRONT_S};
+    use crate::world::{Melt, COOL_S, FRONT_S};
     let mut w = World::baked(256, 64, 3);
     let up = w.bodies[0].spawn;
     let tops = |w: &World| -> Vec<u16> {
@@ -673,9 +673,9 @@ fn melted_ground_glows_and_cools_to_rock() {
         assert_eq!(w.bodies[0].water_at(c.face, c.pos.x, c.pos.y), None, "no sea, river or lake");
     }
     let mut left = usize::MAX;
-    for t in [0.0, CRUSTS_S, COLD_S] {
+    for t in [0.0, COOL_S * 0.2, COOL_S * 0.6, COOL_S * 0.9] {
         let m = w.bodies[0].melts()[0];
-        w.set_melt(0, Melt { stage: m.stage_at(t), ..m });
+        w.set_melt(0, m.at(t, b.radius));
         assert_eq!(w.bodies[0].melts().len(), 1, "the same melt, cooler");
         let n = tops(&w).iter().filter(|m| **m == magma || **m == glowing).count();
         assert!(n < left, "less of it glows at {t} s: {n} of {left}");
@@ -684,14 +684,16 @@ fn melted_ground_glows_and_cools_to_rock() {
     assert_eq!(left, 0, "cold rock");
 }
 
-/// Where a melt took the sea its floor holds a sea of lava up to the old sea's level, not water (ADR 0437): open while
-/// it is magma, under a sheet of its crust once the clock crusts it, and of cold rock after; hot as poured lava.
+/// Where a melt took the sea its floor holds a sea of lava over the old sea's level, not water (ADR 0437): open while
+/// it is magma, under a sheet of its crust once the clock crusts it, and of cold rock after; hot as poured lava. When
+/// the planet has cooled the lava is gone and the sea is back.
 #[test]
-fn a_melted_sea_is_lava_to_the_old_sea_level() {
-    use crate::world::{Melt, COLD_S, CRUSTS_S, FRONT_S};
+fn a_melted_sea_is_lava_until_the_sea_returns() {
+    use crate::world::{Melt, COOL_S, FRONT_S, LAVA_RISE};
     let mut w = World::baked(256, 64, 3);
     let b = w.bodies[0].clone();
-    let sea = b.sea.expect("a baked planet has a sea");
+    let old = b.sea.expect("a baked planet has a sea");
+    let sea = old + LAVA_RISE;
     let lava = super::volcano::lava().0;
     // a column of the open sea, its floor well under the level
     let n = b.n;
@@ -715,11 +717,40 @@ fn a_melted_sea_is_lava_to_the_old_sea_level() {
     assert!(under < super::volcano::lava().1, "lava let into the floor under it rests at the rock's: {under} C");
     assert!(b.col_plants(f, i, j).iter().all(|p| p.0 < sea.floor() as i32), "open: no crust on it yet");
     let [crust, basalt] = ["glowing crust", "basalt"].map(|n| BLOCKS.id(n));
-    for (s, top) in [(CRUSTS_S, crust), (COLD_S, basalt)] {
+    for (s, top) in [(COOL_S * 0.55, crust), (COOL_S * 0.85, basalt)] {
         let m = w.bodies[0].melts()[0];
-        w.set_melt(0, Melt { stage: m.stage_at(s), ..m });
+        w.set_melt(0, m.at(s, b.radius));
         let z = sea.floor() as i32;
-        assert!(w.bodies[0].col_plants(f, i, j).contains(&(z, top)), "a sheet of {} at {s} s", BLOCKS.get(top).unwrap().name);
+        // (plates of basalt with glowing cracks between them, then all basalt)
+        let sheet = w.bodies[0].col_plants(f, i, j);
+        assert!(sheet.iter().any(|p| p.0 == z && (p.1 == top || p.1 == basalt)), "a sheet at {s} s: {sheet:?}");
         assert_eq!(w.ground().generated_other(c), vec![(zs as i64 * U, z as i64 * U, 0, lava)], "molten under it");
+    }
+    let m = w.bodies[0].melts()[0];
+    w.set_melt(0, m.at(COOL_S, b.radius));
+    assert!(w.ground().generated_other(c).is_empty(), "no lava left");
+    assert_eq!(w.ground().generated(c).1, (old * U as f64) as i64, "the sea is back");
+    assert_eq!(w.bodies[0].blaze(), 0.0);
+}
+
+/// A melted planet cools from its peaks down: they never go molten, the ground at the lava's edge crusts before the seas
+/// do, and `turns_between` never misses a height that turned.
+#[test]
+fn a_melted_planet_cools_from_its_peaks_down() {
+    use crate::world::{Melt, COLD, CRUSTED, MAGMA, STEPS};
+    let r = 1000.0;
+    let at = |step: u8, rise: f64, w: f64| Melt { stage: step, ..Melt::whole(DVec3::Y, r, 0.0, 0.0) }.stage_on(r, rise, w);
+    assert_eq!((at(0, 200.0, 0.0), at(0, 10.0, 0.0), at(0, -20.0, 0.0)), (CRUSTED, MAGMA, MAGMA));
+    assert_eq!((at(16, 200.0, 0.0), at(16, 5.0, 0.0), at(16, -20.0, 0.0)), (COLD, CRUSTED, MAGMA));
+    assert_eq!(at(STEPS, -20.0, -1.0), COLD);
+    for step in 1..=STEPS {
+        for rise in (-20..220).map(f64::from) {
+            for w in [-1.0, 0.0, 1.0] {
+                let turned = at(step, rise, w) != at(step - 1, rise, w);
+                assert!(at(step, rise, w) >= at(step - 1, rise, w), "it only cools");
+                let m = Melt { stage: step, ..Melt::whole(DVec3::Y, r, 0.0, 0.0) };
+                assert!(!turned || m.turns_between(step - 1, rise - 3.0, rise + 3.0), "step {step}, {rise} m");
+            }
+        }
     }
 }

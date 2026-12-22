@@ -583,7 +583,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         // (a scar on a body there is, its numbers finite: ADR 0351)
-        ToClient::Melts(v) => v.iter().all(|(b, m)| (*b as usize) < crate::bodies::MAX && m.dir.is_finite() && m.dir.length() > 0.5 && m.reach.is_finite() && m.end.is_finite() && m.born.is_finite() && m.stage <= 2),
+        ToClient::Melts(v) => v.iter().all(|(b, m)| (*b as usize) < crate::bodies::MAX && m.dir.is_finite() && m.dir.length() > 0.5 && m.reach.is_finite() && m.end.is_finite() && m.born.is_finite() && m.stage <= crate::world::STEPS),
         ToClient::Scars(v) => v.iter().all(|(b, s)| (*b as usize) < crate::bodies::MAX && s.dir.is_finite() && s.dir.length() > 0.5 && [s.radius, s.depth, s.rim].iter().all(|x| x.is_finite() && *x >= 0.0)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),

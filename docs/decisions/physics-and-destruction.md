@@ -126,6 +126,33 @@ for longer: Luna's pull might lift one into a lasting orbit, which this drops). 
 (it flies its 10 minutes again). Also: the crater's chat counted its thrown blocks as 0 (a later
 tick's empty list overwrote them).
 
+### A melted planet has lava seas, foul air and cools from its peaks down in 20 days [draft, 2026-12-22]
+The developer's picks from seven questions ("rework molten worlds, more realistic"): still only a planet killer makes
+one; lava seas in the low land and crusted high ground between them; gradual cooling, some 20 days; dark ash lit red from below, scorching
+air that cannot be breathed, then rain; open ground kills within minutes, deep shelters are safe, fresh crust breaks; no
+ores of its own; the seas return, the land stays dead.
+- **Lava stands 8 layers over the old sea** (`LAVA_RISE`), generated as 0437's was, so it lies still and costs nothing
+  until a column is touched. Its surface is meshed with the chunks as the sea's is (`lava_quads`), from any height.
+- **It cools by height, not all at once** (`Melt::stage_on`): 40 steps over 36,000 s (`STEPS`, `COOL_S`), a step a
+  record told as before. Ground 150 m over the lava is crusted from the start, the coasts crust at two fifths of the time,
+  the seas at not quite half and go cold at three quarters, in patches some 300 m wide. A step makes again only the tiles and chunks
+  whose heights turn (`turns_between`). A lone crater keeps 0404's 15 and 90 minutes.
+- **At the last step** the lava is gone and the old sea is back; lakes, rivers, plants and animals are not.
+- **`Body::blaze`, 1 falling to 0 at 85 % of the time, drives the rest:** 60 K on the air's heat and ash of optical depth 1.4 over
+  the whole sky (`weather::BLAZE_K`, `ASH_TAU`; the rain is the weather's own as the hot air cools), a red glow on sky and clouds
+  from below, and foul air (`Atmos::fouled`: a sixth of the oxygen burnt to CO2, a sixth bound in the melt), which starves
+  and chokes in some 3 minutes without a suit. None of it is kept: it follows from the record.
+- **A shelter** (`World::sheltered`: `SAFE_M`, 8 blocks, under the ground with a roof over it) has the rock's temperature and the
+  air from before.
+- **A lava sea's fresh crust** cracks under who stands a second on one block of it and breaks, 3 by 3, at two and a half; keep walking.
+- **Who dies with no bed** wakes in a small shelter dug 13 deep under the nearest ground over the lava, with a stair up, the ground
+  over it cooled; the same one the next time (was: on a cooled disc in the open, 0404).
+- Shortcuts: a roof is any block over the head in its column, a stair beside it lets nothing in; the lava goes and the sea comes in one
+  step; a planet melted before this and younger than 20 days takes the new clock from its hour, so it may glow again.
+- Rejected: real lava flowing over the land (0404's reason: the liquids cannot hold a planet of it); clocks per region
+  (height and a patch give the same look from one record).
+- Replaces: 0404's cooling clock and wake place for a whole planet, 0437's level, clock and drawing near the eye only.
+
 ### A planet killer melts the world; large craters are records [0404, 2026-12-09]
 The developer's call ("molten world"), after two weeks of making planets that break into pieces run well: no planet
 breaks any more. A strike is one of three sizes, and past the first what is left of it is a small record the land is
@@ -546,6 +573,8 @@ Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so
 - 0226's step of one substep count (4 to 8) for every awake body, from the fastest of all: each island of bodies
   that could touch takes its own since 0449.
 
+- A melted planet's clock of 15 and 90 minutes all over at once, its cooled disc to wake on [0404], its lava at the old
+  sea's level, drawn near the eye only [0437]: it cools by height over 20 days since draft-molten (above).
 - 0404's melted world with "no sea": its sea is lava to the old level since 0437 (lakes and rivers stay dry).
 - Planets that break into pieces [0362, 0370, 0372] and the colour of a piece [0371]: a strike that large melts the
   surface since 0404. (0371's round billows for a meteor's head and trail hold.)

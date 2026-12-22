@@ -2026,6 +2026,10 @@ impl App {
     /// is near enough to be seen.
     pub(crate) fn fire_front(&mut self) {
         const SEEN_M: f64 = 4000.0;
+        // (by the clock, not the frame: 90 a second at any rate)
+        let due = (self.world.time * 90.0) as u32;
+        let n = due.wrapping_sub(self.front_n).min(4);
+        self.front_n = due.wrapping_sub(n);
         let i = self.world.frame_at(self.cam.0);
         let Some(b) = self.world.bodies.get(i) else { return };
         for m in b.melts().iter().filter(|m| m.end > m.reach) {
@@ -2037,7 +2041,7 @@ impl App {
             }
             // the front's nearest point to the eye, and a stretch of it either way
             let mid = glam::DQuat::from_axis_angle(side, run / b.radius) * m.dir;
-            for _ in 0..4 {
+            for _ in 0..n {
                 self.front_n = self.front_n.wrapping_add(1);
                 // (golden steps fill the stretch evenly)
                 let a = (self.front_n as f64 * 0.618_034).fract() * 2.0 - 1.0;

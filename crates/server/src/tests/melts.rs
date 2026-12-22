@@ -1,6 +1,6 @@
 //! Ground that impacts melted (`melts.rs`): the planet killer, its cooling, the save.
 use super::*;
-use engine::world::{COLD_S, CRUSTS_S, FRONT_S};
+use engine::world::{COOL_S, FRONT_S, STEPS};
 
 /// The destroyer aimed at the spawn of `s`'s home: the block it strikes and the meteoroid.
 fn destroyer_at_spawn(s: &Server) -> (Block, engine::impact::Meteoroid) {
@@ -65,10 +65,11 @@ fn the_destroyer_melts_terra_and_it_cools() {
     assert_eq!(s.herds.all().count(), 0, "no animal lives");
     // cooler by the clock, told each time
     let born = melts[0].born;
-    for (t, stage) in [(CRUSTS_S, 1), (COLD_S, 2)] {
+    for (t, stage) in [(COOL_S / 2.0, STEPS / 2), (COOL_S, STEPS)] {
         s.world.time = born + t;
         s.run_melts();
         assert_eq!(s.world.bodies[0].melts()[0].stage, stage);
+        assert!(engine::net::fits(&s.world, &ToClient::Melts(s.melts())), "a client takes step {stage}");
         assert!(drain(&c).iter().any(|m| matches!(m, ToClient::Melts(v) if v[0].1.stage == stage)), "told at {t} s");
         s.run_melts();
         assert!(!drain(&c).iter().any(|m| matches!(m, ToClient::Melts(_))), "once");
@@ -103,7 +104,7 @@ fn molten_ground_burns_the_feet_until_it_is_cold() {
         let d = (0..500).map(|k| (up + DVec3::new(0.0, 0.001 * k as f64, 0.0007 * k as f64)).normalize()).find(|d| {
             let a = s.world.air_over_ground(0, *d);
             let top = s.world.block(Block { pos: a.pos - glam::IVec3::Z, ..a });
-            (BLOCKS.get(top).unwrap().radiates > 0.0) == (stage < 2)
+            (BLOCKS.get(top).unwrap().radiates > 0.0) == (stage < STEPS)
         }).expect("such ground");
         let a = s.world.air_over_ground(0, d);
         let was = s.clients[0].vitals.health;
@@ -116,8 +117,10 @@ fn molten_ground_burns_the_feet_until_it_is_cold() {
     };
     assert!(hurt(&mut s, 0) > 0, "molten ground");
     // (it only cools, `Body::set_melt`)
-    s.clients[0].vitals = Default::default();
-    assert_eq!(hurt(&mut s, 2), 0, "cold rock");
+    let c = &mut s.clients[0];
+    (c.vitals, c.air, c.core) = (Default::default(), Default::default(), Default::default());
+    s.atmos_tick();
+    assert_eq!(hurt(&mut s, STEPS), 0, "cold rock: {:?}", s.clients[0].vitals);
 }
 
 /// Whether the ground under feet `p` still glows from a melt: the top of its column.
@@ -127,8 +130,8 @@ fn glows_under(s: &Server, p: DVec3) -> bool {
     BLOCKS.get(s.world.block(Block { pos: a.pos - glam::IVec3::Z, ..a })).unwrap().radiates > 0.0
 }
 
-/// One who dies with no sleeping place while the spawn glows wakes on the nearest cold ground; while the whole planet is
-/// still a magma sea it stays dead, told why, and wakes once it has crusted over.
+/// One who dies with no sleeping place while the spawn glows wakes on ground cooled for it; while the whole planet blazes
+/// in a shelter dug deep under the high ground, out of the heat and the foul air, with a stair to the open.
 #[test]
 fn a_death_on_molten_ground_wakes_somewhere_safe() {
     let (tx, rx) = channel();
@@ -157,29 +160,85 @@ fn a_death_on_molten_ground_wakes_somewhere_safe() {
     let p = s.clients[0].phys.pos;
     assert!(!glows_under(&s, p), "on cold ground");
     assert!(p.distance(s.spawn()) < 200.0, "near the spawn: {:.0} m", p.distance(s.spawn()));
-    // the whole planet a magma sea: the spawn cools at once, wide enough that no glow is within the felt heat's reach
-    let born = s.world.time;
-    s.lay_melt_sheet(0, engine::world::Melt::whole(up, r, 60.0, born));
+    // the whole planet molten: a shelter
+    s.lay_melt_sheet(0, engine::world::Melt::whole(up, r, 60.0, s.world.time));
+    s.world.time += FRONT_S + 1.0;
+    s.run_melts();
     die(&mut s);
     assert!(s.clients[0].vitals.dead.is_none(), "woke at once");
     let p = s.clients[0].phys.pos;
-    let cold_round = |s: &Server| {
-        let (x, y) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
-        (0..8).all(|j| {
-            let t = std::f64::consts::TAU * j as f64 / 8.0;
-            let d = (up + (x * t.cos() + y * t.sin()) * ((engine::world::RAY_REACH + 2.0) / r)).normalize();
-            !glows_under(s, s.world.bodies[0].centre + d * r)
-        })
-    };
-    assert!(!glows_under(&s, p) && p.distance(s.spawn()) < 3.0, "on cold rock at the spawn");
-    assert!(cold_round(&s), "no glow within reach");
-    // and it stays so as the front runs round and the sea crusts
-    for t in [FRONT_S + 1.0, CRUSTS_S] {
-        s.world.time = born + t;
-        s.run_melts();
-        assert!(!glows_under(&s, s.spawn()) && cold_round(&s), "at {t} s");
-        if t < CRUSTS_S {
-            assert!(glows_under(&s, s.world.bodies[0].centre - up * r), "the far side a magma sea");
-        }
+    let bed = s.world.block_at(p + (p - s.world.bodies[0].centre).normalize() * 0.5);
+    assert!(s.world.sheltered(bed), "deep, under a roof");
+    assert!(s.world.rest_temp(bed, None) < 45.0, "cool: {} C", s.world.rest_temp(bed, None));
+    let top = (0..60).map(|k| Block { pos: bed.pos + glam::IVec3::new(2 + k, 0, k), ..bed }).find(|c| !s.world.sheltered(*c)).expect("a way up");
+    assert!((3..60).contains(&(top.pos.z - bed.pos.z)));
+    s.tick0 += 60 * TICK_HZ as u64;
+    for _ in 0..30 * TICK_HZ as u32 {
+        s.tick();
     }
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].vitals.health >= 18, "it can wait there: {}", s.clients[0].vitals.health);
+    die(&mut s);
+    assert!(s.clients[0].phys.pos.distance(p) < 1.0, "the same one the next time");
+}
+
+/// A blazing planet's air starves and chokes, over minutes, and is good again when it has cooled.
+#[test]
+fn a_blazing_planets_air_is_foul_until_it_cools() {
+    let (_tx, rx) = channel();
+    let mut s = Server::new(768, 32, 1, rx);
+    let o2 = |s: &mut Server| {
+        s.atmos_tick();
+        s.world.gases[0].expect("Terra has air").mix[engine::gas::O2]
+    };
+    let was = o2(&mut s);
+    let (up, r) = (s.world.bodies[0].spawn, s.world.bodies[0].radius);
+    s.lay_melt_sheet(0, engine::world::Melt { reach: r * 4.0, ..engine::world::Melt::whole(up, r, 60.0, s.world.time) });
+    let foul = o2(&mut s);
+    assert!(foul < 0.75 * was, "{foul} of {was}");
+    let g = s.world.gases[0].unwrap();
+    let harms = engine::vitals::harms(g.pa, g.mix, 0.0, true);
+    assert!(harms.len() == 2 && harms.iter().all(|h| h.1 == engine::vitals::Level::Hard), "minutes, not seconds: {harms:?}");
+    s.world.time += COOL_S;
+    s.run_melts();
+    assert!((o2(&mut s) - was).abs() < 0.01 * was);
+}
+
+/// The fresh crust on a lava sea breaks under one who stands still on it, not before two seconds, and not once it is cold.
+#[test]
+fn a_lava_seas_fresh_crust_breaks_under_who_stays() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked(256, 128, 5, rx);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::hello("a".into()));
+    c.send(ToServer::Input(Input::default()));
+    s.tick();
+    s.clients[0].creative = false;
+    let b = s.world.bodies[0].clone();
+    // a column of the open sea
+    let d = (0..5000).map(|k| DVec3::new((k as f64).cos(), (k as f64 * 1.7).sin(), (k as f64 * 0.3).cos()).normalize()).find(|d| b.height(*d) < b.layer_r(b.sea.unwrap() - 6.0)).expect("a sea");
+    let whole = |stage| engine::world::Melt { reach: b.radius * 4.0, stage, ..engine::world::Melt::whole(b.spawn, b.radius, 60.0, s_time()) };
+    fn s_time() -> f64 { 0.0 }
+    let stand = |s: &mut Server, stage: u8, ticks: u32| {
+        s.lay_melt_sheet(0, whole(stage));
+        let z = s.world.bodies[0].lava_top().unwrap().floor() as i32;
+        let (f, i, j) = b.locate(d);
+        let crust = Block { body: 0, face: f as u8, pos: glam::IVec3::new(i as i32, j as i32, z) };
+        s.world.set_block(Block { pos: crust.pos + glam::IVec3::Z, ..crust }, engine::blocks::AIR);
+        assert!(BLOCKS.solid(s.world.block(crust)), "a crust to stand on: {:?} {:?} {:?}", s.world.bodies[0].lava_sea(f as u8, i as i32, j as i32), s.world.block(crust), s.world.bodies[0].melts());
+        let mut changed = Vec::new();
+        for _ in 0..ticks {
+            s.clients[0].vitals = Default::default();
+            s.clients[0].phys.pos = b.centre + (s.world.block_centre(crust) - b.centre).normalize() * (b.layer_r(z as f64 + 1.0) + 0.01);
+            s.clients[0].phys.on_ground = true;
+            s.thin_crust(&mut changed);
+        }
+        changed.len()
+    };
+    assert_eq!(stand(&mut s, 20, TICK_HZ as u32 * 2), 0, "it holds for two seconds");
+    assert!(stand(&mut s, 20, TICK_HZ as u32) >= 4, "then it breaks");
+    let mut s2 = Server::baked(256, 128, 5, channel().1);
+    std::mem::swap(&mut s2.clients, &mut s.clients);
+    assert_eq!(stand(&mut s2, 34, TICK_HZ as u32 * 4), 0, "cold rock holds");
 }

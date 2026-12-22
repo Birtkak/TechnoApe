@@ -386,6 +386,8 @@ struct Client {
     shade: [f64; 2],
     sky: [f64; 2],
     rad_rate: f64,
+    /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
+    crust: Option<(Block, u32)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,

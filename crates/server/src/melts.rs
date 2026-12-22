@@ -1,9 +1,16 @@
 //! Server: the ground impacts melt (`world::Melt`): laid by a strike, cooled a stage at a time, told to everyone.
 use super::*;
-use engine::world::Melt;
+use engine::world::{Melt, COLD, CRUSTED, SAFE_M};
+use glam::IVec3;
 
-/// Builds and diggings this far under the ground or deeper live through its melting, m (the melt is 4 m deep).
-const SAFE_M: i32 = 8;
+/// The radius of the ground that cools at once for one waking on a molten planet (`Server::wake_point`), m: past the felt
+/// heat's rays, so the glow beyond it does not cook the ape.
+const SPARED_M: f64 = engine::world::RAY_REACH + 16.0;
+/// The floor of the shelter one wakes in there, layers under its ground.
+const SHELTER: i32 = SAFE_M + 5;
+/// Ticks one stands on one block of a lava sea's fresh crust before it is felt to give, and before it breaks.
+const CREAKS: u32 = TICK_HZ as u32;
+const BREAKS: u32 = 5 * TICK_HZ as u32 / 2;
 
 impl Server {
     /// Every body's melted ground, by body: for the save and a joining client.
@@ -101,6 +108,93 @@ impl Server {
                 if m.reach > was.reach {
                     self.burn_ring(b, m.dir, was.reach, m.reach);
                 }
+            }
+        }
+    }
+
+    /// Where one with no sleeping place wakes: the spawn, or while the planet blazes from a melt (`world::Melt`) a shelter
+    /// `SHELTER` deep under the nearest ground over the lava, dug the first time with a stair up, the ground over it cooled
+    /// at once: one who dies on a molten planet plays on at once, out of its heat and foul air.
+    pub(super) fn wake_point(&mut self, changed: &mut Vec<(Block, u16)>) -> DVec3 {
+        let b = self.world.bodies[0].clone();
+        if b.blaze() <= 0.0 {
+            // (a lone crater's glowing floor over the spawn cools at once)
+            if b.melt_stage(b.spawn).is_some_and(|s| s < COLD) {
+                self.spare(b.spawn);
+            }
+            return self.spawn();
+        }
+        let side = b.spawn.any_orthonormal_vector();
+        let sea = b.lava_top().unwrap_or(0.0);
+        // (rings 40 m apart round the spawn, out to 2 km)
+        let high = |d: &DVec3| b.layer_of(b.height(*d)) > sea + 4.0;
+        let radius = b.radius;
+        let up = (0..50)
+            .flat_map(|r| (0..(r * 6).max(1)).map(move |k| (r as f64 * 40.0 / radius, k as f64 / (r * 6).max(1) as f64 * std::f64::consts::TAU)))
+            .map(|(a, t)| (b.spawn * a.cos() + (side * t.cos() + b.spawn.cross(side) * t.sin()) * a.sin()).normalize())
+            .find(high);
+        let Some(up) = up else {
+            self.spare(b.spawn);
+            return self.spawn();
+        };
+        let g = self.world.air_over_ground(0, up);
+        let first = |c: Block| b.first_air(b.col_height(c.face, c.pos.x, c.pos.y));
+        let g = Block { pos: g.pos.with_z(first(g)), ..g };
+        let at = |x: i32, y: i32, z: i32| Block { pos: g.pos + IVec3::new(x, y, z - SHELTER), ..g };
+        if self.world.block(at(0, 0, 0)) != engine::blocks::AIR {
+            self.spare(up);
+            let mut open: Vec<Block> = (-2..=2).flat_map(|x| (-2..=2).flat_map(move |y| (0..3).map(move |z| (x, y, z)))).map(|(x, y, z)| at(x, y, z)).collect();
+            // the stair out, three high, up to the open air
+            for k in 1..60 {
+                let foot = at(2 + k, 0, k);
+                open.extend((0..3).map(|z| Block { pos: foot.pos + IVec3::Z * z, ..foot }));
+                if foot.pos.z >= first(foot) {
+                    break;
+                }
+            }
+            for c in open {
+                let was = self.world.block(c);
+                if was != engine::blocks::AIR {
+                    self.world.set_block(c, engine::blocks::AIR);
+                    changed.push((c, engine::blocks::AIR));
+                }
+            }
+        }
+        b.centre + (self.world.block_centre(at(0, 0, 0)) - b.centre).normalize() * (b.layer_r(at(0, 0, 0).pos.z as f64) + 0.01)
+    }
+
+    /// Cools the ground `SPARED_M` round unit direction `up` of the home at once.
+    fn spare(&mut self, up: DVec3) {
+        // (a melt is known by its direction and hour: a millisecond on, never a strike's there that second)
+        self.lay_melt_sheet(0, Melt { stage: COLD, ..Melt::sheet(up, SPARED_M, self.world.time + 1e-3) });
+    }
+
+    /// The fresh crust of a lava sea under each player: it creaks, then breaks, under one who stays on one block of it.
+    pub(super) fn thin_crust(&mut self, changed: &mut Vec<(Block, u16)>) {
+        for i in 0..self.clients.len() {
+            let c = &self.clients[i];
+            let under = self.world.block_at(c.phys.pos - phys::up(&self.world, c.phys.pos) * 0.3);
+            let b = &self.world.bodies[under.body as usize];
+            let thin = |c: Block| b.lava_sea(c.face, c.pos.x, c.pos.y).is_some_and(|s| s.1 == CRUSTED && s.0.floor() as i32 == c.pos.z) && !b.melt_sea_col(c.face, c.pos.x, c.pos.y).is_empty() && self.world.edit(c).is_none();
+            // (the blaze first: no other world asks more)
+            if b.blaze() <= 0.0 || c.creative || c.spectator || c.vitals.dead.is_some() || !c.phys.on_ground || !thin(under) {
+                self.clients[i].crust = None;
+                continue;
+            }
+            let held = c.crust.filter(|k| k.0 == under).map_or(0, |k| k.1) + 1;
+            let broken: Vec<Block> = if held < BREAKS { Vec::new() } else {
+                (-1..=1).flat_map(|x| (-1..=1).map(move |y| Block { pos: under.pos + IVec3::new(x, y, 0), ..under })).filter(|c| thin(*c)).collect()
+            };
+            let c = &mut self.clients[i];
+            c.crust = (held < BREAKS).then_some((under, held));
+            if held == CREAKS {
+                c.link.send(ToClient::Chat("The crust cracks under you".into()));
+            }
+            for at in broken {
+                let was = self.world.block(at);
+                self.world.set_block(at, engine::blocks::AIR);
+                changed.push((at, engine::blocks::AIR));
+                self.events.push(Event::Edit { at, was, now: engine::blocks::AIR, by: None });
             }
         }
     }
