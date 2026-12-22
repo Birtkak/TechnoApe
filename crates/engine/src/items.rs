@@ -160,11 +160,20 @@ pub struct Suit {
     /// Heater draw, W per kelvin below `warm` (C), holding the body while charged (`vitals::suit_power_draw`).
     pub heater: f64,
     pub warm: f64,
-    /// The pressure outside its joints hold, Pa: over it the air (or the water) crushes the one in it.
+    /// Its filters keep out a dust storm (`duststorm`).
+    #[serde(default)]
+    pub sealed: bool,
+    /// The pressure outside its joints hold, Pa: over it the air (or the water) crushes the one in it. A soft suit's if left out.
+    #[serde(default = "soft_joints")]
     pub holds: f64,
     /// Cooler draw, W per kelvin over `vitals::SUIT_COOL`, holding the body while charged (0: it has none).
     #[serde(default)]
     pub cooler: f64,
+}
+
+/// What a soft suit's joints hold, Pa: 20 bar.
+fn soft_joints() -> f64 {
+    2.0e6
 }
 
 /// Steam carried on the back (ADR 0402), in the pack's slot: fly or carry more. The stack's payload counts the physics steps of

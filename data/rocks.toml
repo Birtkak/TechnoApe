@@ -169,6 +169,59 @@ fold = [2.0, 400.0]
 heat = 0.02
 caves = "none"
 
+# Mars's provinces, read from the kinds of ground her bake laid (crates/engine/src/bake/mars.rs `province`), so her map is
+# as it was and a world made before has them too. One plate that never moved: the rock is what fell on it, flowed over it
+# or dried on it. The datum lies 60 m over her zero; the plains lie some 25 m under it, the highlands 40 m over it.
+# The southern highlands: old crust the impacts broke and welded again, over the first basalt.
+[[province]]
+name = "cratered crust"
+about = "Mars's oldest crust, broken and welded again by four billion years of impacts, over the basalt of her first lavas."
+body = "Mars"
+layers = [["breccia", 75.0], ["basalt", 90.0], ["gabbro", 0.0]]
+fold = [4.0, 500.0]
+heat = 0.02
+caves = "none"
+
+# The northern plains: basalt, floored flat by lava and dust. Old glaciers lie buried in it (data/minerals.toml).
+[[province]]
+name = "northern plains"
+about = "The low, smooth north of Mars: lava sheets under dust. Where an old ocean may have stood, its ice lies buried."
+body = "Mars"
+layers = [["basalt", 150.0], ["gabbro", 0.0]]
+fold = [3.0, 600.0]
+heat = 0.02
+caves = "none"
+
+# The young lava and the shields: basalt all the way, its flows drained into wide tubes (data/caves.toml).
+[[province]]
+name = "volcanic rise"
+about = "Mars's shield volcanoes and the lava plains round them, dead now. Their flows drained into tubes wide enough to live in, out of the storms."
+body = "Mars"
+layers = [["basalt", 0.0]]
+fold = [3.0, 500.0]
+heat = 0.03
+caves = "none"
+
+# The lakes and the canyon's floor: what the water left as it dried, sulfate over sand. Salt lies at its top.
+[[province]]
+name = "dry lakes"
+about = "The beds of Mars's lakes and the floor of her great canyon: gypsum and sandstone the water left. The last brine dried to perchlorate salt."
+body = "Mars"
+layers = [["gypsum", 95.0], ["sandstone", 25.0], ["basalt", 0.0]]
+fold = [2.0, 300.0]
+heat = 0.02
+caves = "none"
+
+# The poles: some 40 m of layered ice and dust over the old crust.
+[[province]]
+name = "polar layers"
+about = "Mars's polar caps: ice and dust laid down in layers, one for each swing of her climate."
+body = "Mars"
+layers = [["dusty ice", 60.0], ["breccia", 40.0], ["basalt", 0.0]]
+fold = [2.0, 400.0]
+heat = 0.01
+caves = "none"
+
 # Venus's (worlds of generation 34 on), read off her kinds of ground (crates/engine/src/bake/venus.rs `province`). She
 # has no plates and no water: basalt flood on basalt flood, over gabbro; the highlands an older, lighter crust.
 [[province]]

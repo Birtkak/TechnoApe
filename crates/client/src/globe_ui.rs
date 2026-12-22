@@ -451,10 +451,11 @@ impl App {
                 vec![("clear".into(), globe::DRY), ("cloud".into(), globe::CLOUD)],
             ),
             Mode::Rock => {
-                // the provinces the map holds: Terra's six, Luna's three, none (a grey) on the rest
+                // the provinces the map holds: Terra's six, Luna's three, Mars's five, none (a grey) on the rest
                 let map = w.bodies[b].map().or(g.maps[b].as_ref());
                 ids = match map {
                     Some(m) if engine::bake::luna::is(m.version) => 6..9,
+                    Some(m) if engine::bake::mars::is(m.version) => 9..14,
                     Some(m) if engine::bake::venus::is(m.version) => {
                         let k = engine::bake::venus::province(engine::bake::venus::PLAIN) as usize;
                         k..k + 3

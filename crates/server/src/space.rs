@@ -51,13 +51,15 @@ pub(super) struct Kept {
     /// The ore bodies told of already: (body, its place in `Body::ores`).
     pub(super) told: BTreeSet<(u16, u32)>,
     pub(super) launched: u32,
+    pub(super) station: Option<crate::station::Station>,
 }
 
 /// A stack in the file by its item's name: item ids move when rows are added.
 type Named = (String, u16, u64);
 /// `Kept` as the file holds it, after a byte that is its version.
 type KeptFile = (Vec<Sat>, u32, Vec<(Does, Block, u16, f64, Vec<Named>)>, Option<Block>, Vec<(u16, u32)>, u32);
-const VERSION: u8 = 1;
+/// 1: without the station; 2: it after the rest.
+const VERSION: u8 = 2;
 
 impl Kept {
     pub(super) fn to_bytes(&self) -> Vec<u8> {
@@ -65,16 +67,19 @@ impl Kept {
         let flights = self.flights.iter().map(|f| (f.kind, f.gantry, f.to, f.lands, f.cargo.iter().map(name).collect())).collect();
         let file: KeptFile = (self.sats.clone(), self.next, flights, self.probe, self.told.iter().copied().collect(), self.launched);
         let mut b = vec![VERSION];
-        b.extend(postcard::to_allocvec(&file).expect("the satellites serialise"));
+        b.extend(postcard::to_allocvec(&(file, &self.station)).expect("the satellites serialise"));
         b
     }
     pub(super) fn from_bytes(b: &[u8]) -> Result<Kept, String> {
-        let Some((&VERSION, b)) = b.split_first() else { return Err("the satellites' file is of another version".into()) };
-        let f: KeptFile = postcard::from_bytes(b).map_err(|e| e.to_string())?;
+        let (f, station): (KeptFile, _) = match b.split_first() {
+            Some((1, b)) => (postcard::from_bytes(b).map_err(|e| e.to_string())?, None),
+            Some((&VERSION, b)) => postcard::from_bytes(b).map_err(|e| e.to_string())?,
+            _ => return Err("the satellites' file is of another version".into()),
+        };
         // (an item this build has no more is left out)
         let stack = |(name, n, payload): Named| ITEMS.named(&name).map(|item| Stack { payload, ..Stack::new(item, n) });
         let flights = f.2.into_iter().map(|(kind, gantry, to, lands, c)| Flight { kind, gantry, to, lands, cargo: c.into_iter().filter_map(stack).collect() }).collect();
-        Ok(Kept { sats: f.0, next: f.1, flights, probe: f.3, told: f.4.into_iter().collect(), launched: f.5 })
+        Ok(Kept { sats: f.0, next: f.1, flights, probe: f.3, told: f.4.into_iter().collect(), launched: f.5, station })
     }
 }
 
@@ -95,6 +100,9 @@ pub(super) struct Space {
     standing: BTreeMap<PileKey, u32>,
     count: BTreeMap<PileKey, u32>,
     rising: Vec<Rising>,
+    /// The riders of crew capsules under way: player, rocket, and where they stood; and who stands on the station's hatch, for how many seconds.
+    pub(super) riding: Vec<(u32, u32, DVec3)>,
+    pub(super) hatch: HashMap<u32, u32>,
     /// The share of a satellite's beam each rectenna gets.
     beams: HashMap<PileKey, f64>,
     /// Whether the bodies a save kept of rockets were cleared away.
@@ -122,10 +130,10 @@ pub(super) fn is_control(m: u16) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name.starts_with("mission control"))
 }
 
-/// The layers of a rocket from its engine up, the engine lit or not.
-fn rocket(lit: bool) -> Vec<u16> {
-    let t = BLOCKS.id("rocket stage");
-    vec![BLOCKS.id(if lit { "rocket engine lit" } else { "rocket engine" }), t, t, t, BLOCKS.id("rocket nose")]
+/// The layers of a rocket from its engine up, the engine lit or not; `crew`: a glass cabin for one two cells tall under its nose.
+fn rocket(lit: bool, crew: bool) -> Vec<u16> {
+    let (t, g) = (BLOCKS.id("rocket stage"), BLOCKS.id("glass"));
+    vec![BLOCKS.id(if lit { "rocket engine lit" } else { "rocket engine" }), t, t, if crew { g } else { t }, if crew { g } else { t }, BLOCKS.id("rocket nose")]
 }
 
 /// `s` seconds as a player reads them.
@@ -155,7 +163,7 @@ impl Server {
 
     /// Whether rigid body `id` is a rocket this file moves: the solver leaves it alone.
     pub(super) fn is_rocket(&self, id: u32) -> bool {
-        self.space.standing.values().any(|b| *b == id) || self.space.rising.iter().any(|r| r.body == id)
+        self.space.standing.values().any(|b| *b == id) || self.space.rising.iter().any(|r| r.body == id) || self.space.kept.station.as_ref().is_some_and(|s| s.id == id)
     }
 
     /// The share of its full power the rectenna at `b` gets now.
@@ -172,6 +180,8 @@ impl Server {
             }
         }
         self.climb();
+        self.ride_up();
+        self.air_crew();
         if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
@@ -192,6 +202,7 @@ impl Server {
         self.land_flights(changed);
         self.survey_pass();
         self.beam_down();
+        self.hatch();
     }
 
     /// What the gantry at `b` holds and lacks for a launch.
@@ -209,6 +220,12 @@ impl Server {
                 }
                 if p.kind == Does::Supply && self.cargo(slots, p).is_empty() {
                     lacks.push("Something to send: put it in the gantry too".into());
+                }
+                match p.kind {
+                    Does::Station => lacks.extend(self.module_lacks(b)),
+                    Does::Lab | Does::Crew if self.outpost(b.body).is_none() => lacks.push("A space station to fly to: launch a station module".into()),
+                    Does::Crew if self.boarder(b).is_none() => lacks.push("Someone beside the gantry to ride along".into()),
+                    _ => {}
                 }
                 if has(orbit::FUEL) < p.fuel as u32 {
                     lacks.push(format!("{}: {} of {}", orbit::FUEL, has(orbit::FUEL), p.fuel));
@@ -248,11 +265,12 @@ impl Server {
         let there = named(self.world.block(b), "launch gantry");
         let has_rocket = there && self.chests.get(&k).is_some_and(|v| v.iter().flatten().any(|s| Some(s.item) == ITEMS.named(orbit::ROCKET)));
         let ready = has_rocket.then(|| self.ready(b));
-        // (five cells free is room for it to stand; `ready` asks for the rest)
-        let stands = has_rocket && (1..=5).all(|i| self.world.block(over(b, i)) == AIR);
+        // (six cells free is room for it to stand; `ready` asks for the rest)
+        let stands = has_rocket && (1..=6).all(|i| self.world.block(over(b, i)) == AIR);
         match (stands, self.space.standing.get(&k).copied()) {
             (true, None) => {
-                let id = self.stand(b, false);
+                let crew = self.chests.get(&k).is_some_and(|v| v.iter().flatten().any(|s| orbit::payload(s.item).is_some_and(|p| p.kind == Does::Crew)));
+                let id = self.stand(b, false, crew);
                 self.space.standing.insert(k, id);
             }
             (false, Some(id)) => {
@@ -293,9 +311,9 @@ impl Server {
     }
 
     /// A rocket stood over the gantry at `b`; its rigid body.
-    fn stand(&mut self, b: Block, lit: bool) -> u32 {
+    fn stand(&mut self, b: Block, lit: bool, crew: bool) -> u32 {
         let (rot, _) = engine::rigid::cell_turn(&self.world, b);
-        let cells = rocket(lit);
+        let cells = rocket(lit, crew);
         let n = cells.len() as i32;
         let floor = self.world.block_centre(b) + phys::up(&self.world, self.world.block_centre(b)) * 0.5;
         let id = self.world.rigid.spawn(IVec3::new(1, 1, n), cells, DVec3::ZERO, rot, false);
@@ -333,7 +351,7 @@ impl Server {
         if let Some(id) = self.space.standing.remove(&k) {
             self.world.rigid.remove(id);
         }
-        let body = self.stand(b, true);
+        let body = self.stand(b, true, p.kind == Does::Crew);
         let r = self.world.rigid.get(body).expect("just stood");
         self.space.rising.push(Rising { body, from: r.pos, rot: r.rot, secs: 0.0 });
         self.events.push(Event::Burst { at: over(b, 1) });
@@ -351,6 +369,19 @@ impl Server {
                 kept.sats.push(Sat { id: kept.next, kind: p.kind, orbit: o, up: now, until: p.days.map_or(f64::INFINITY, |d| now + d * engine::sky::DAY) });
                 self.tell_satellites(None);
                 format!("Lift-off: the {} is on its way to orbit", p.name)
+            }
+            Way::Station if p.kind == Does::Crew => {
+                let Some(i) = self.boarder(b) else { return };
+                let c = &self.clients[i];
+                self.space.riding.push((c.player.id, body, c.phys.pos));
+                format!("Lift-off: {} is on the way to the space station", if c.player.name.is_empty() { "a player" } else { &c.player.name })
+            }
+            Way::Station => {
+                // (a lab capsule grows as many as the station has room for as it comes)
+                let n = self.outpost(b.body).map_or(0, |s| s.0.modules as u16);
+                let cargo = if p.kind == Does::Lab { ITEMS.named("space-grown crystal").map(|i| Stack::new(i, crate::station::LAB * n)).into_iter().collect() } else { Vec::new() };
+                self.space.kept.flights.push(Flight { kind: p.kind, gantry: b, to: b.body, lands: now + p.trip, cargo });
+                if p.kind == Does::Lab { format!("Lift-off: the {} is home again in {}", p.name, span(p.trip)) } else { format!("Lift-off: the {} docks in {}", p.name, span(p.trip)) }
             }
             Way::Luna => {
                 let to = self.moon(i) as u16;
@@ -407,9 +438,15 @@ impl Server {
                 self.space.kept.flights.push(f);
                 continue;
             }
-            // home from a probe: into its gantry, or down beside where it stood
+            if f.kind == Does::Station {
+                let line = self.dock(f.gantry);
+                self.say(line);
+                continue;
+            }
+            // home from a probe or the station's lab: into its gantry, or down beside where it stood
             if f.to == f.gantry.body {
                 let n = f.cargo.iter().map(|s| s.n as u32).sum::<u32>();
+                let what = f.cargo.first().map_or("samples", |_| if f.kind == Does::Lab { "crystals" } else { "samples" });
                 let mut over_n = Vec::new();
                 for s in f.cargo {
                     self.book(s.item, s.n as i64);
@@ -419,7 +456,7 @@ impl Server {
                     }
                 }
                 self.lay(over(f.gantry, 1), over_n, (0, 0));
-                self.say(format!("A capsule is home at the launch gantry with {n} samples"));
+                self.say(format!("A capsule is home at the launch gantry with {n} {what}"));
                 continue;
             }
             let beacon = self.space.kept.probe.filter(|p| p.body == f.to && named(self.world.block(*p), "luna probe lander"));
@@ -470,7 +507,7 @@ impl Server {
     }
 
     /// The nearest free cell on firm ground round `near` on body `i`, two to eight cells off; None where none is.
-    fn free_ground(&self, i: usize, near: DVec3) -> Option<Block> {
+    pub(super) fn free_ground(&self, i: usize, near: DVec3) -> Option<Block> {
         let c = self.world.bodies[i].centre;
         let up = (near - c).normalize();
         let e = up.any_orthonormal_vector();
@@ -622,6 +659,10 @@ impl Server {
         sheets.push(Sheet { title: 0, rows });
         let now = self.world.time;
         let kept = &self.space.kept;
+        let station = self.outpost(b.body).map(|s| {
+            let crew = self.clients.iter().filter(|c| c.aired).count();
+            (format!("Space station: {} of {} modules, {crew} aboard", s.0.modules, crate::station::MODULES), 1)
+        });
         let mut rows: Vec<(String, u8)> = kept
             .sats
             .iter()
@@ -635,11 +676,12 @@ impl Server {
         if kept.sats.len() > 12 {
             rows.push((format!("and {} more", kept.sats.len() - 12), 0));
         }
+        rows.splice(0..0, station);
         if rows.is_empty() {
             rows.push(("Nothing yet".into(), 0));
         }
         sheets.push(Sheet { title: 1, rows });
-        let mut rows: Vec<(String, u8)> = kept.flights.iter().map(|f| (format!("{} to {}, lands in {}", if f.to == f.gantry.body { "capsule" } else { &orbit::of(f.kind).name }, self.world.bodies[f.to as usize].name, span(f.lands - now)), 1)).collect();
+        let mut rows: Vec<(String, u8)> = kept.flights.iter().map(|f| (format!("{} to {}, lands in {}", if f.to == f.gantry.body && f.kind == Does::Probe { "capsule" } else { &orbit::of(f.kind).name }, self.world.bodies[f.to as usize].name, span(f.lands - now)), 1)).collect();
         rows.truncate(8);
         match kept.probe {
             Some(p) => rows.push((format!("Beacon stands on {}", self.world.bodies[p.body as usize].name), 1)),

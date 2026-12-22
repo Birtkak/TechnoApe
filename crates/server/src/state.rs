@@ -100,6 +100,7 @@ impl Server {
             data: "data".into(),
             tick0: 0,
             storm_phase: None,
+            dust_phase: Default::default(),
             sleep_vote: None,
             sleeping: None,
             warp: 1,

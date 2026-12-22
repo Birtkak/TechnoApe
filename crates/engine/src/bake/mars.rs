@@ -55,6 +55,18 @@ pub const CAP: u8 = 31;
 pub const FROST: u8 = 32;
 pub const KINDS: [&str; 11] = ["cratered highland", "dust plain", "lava plain", "basalt shield", "canyon floor", "chaos", "outflow channel", "sediment basin", "delta", "polar ice", "frost"];
 
+/// The rock province of a kind of ground (`data/rocks.toml`): her map keeps no rock field, as Luna's keeps none.
+pub fn province(kind: u8) -> u8 {
+    use super::rock::{MARS_CAPS, MARS_CRUST, MARS_LAKES, MARS_LAVA, MARS_PLAINS};
+    match kind {
+        PLAIN | CHANNEL => MARS_PLAINS,
+        LAVA | SHIELD => MARS_LAVA,
+        CANYON | SEDIMENT | DELTA => MARS_LAKES,
+        CAP => MARS_CAPS,
+        _ => MARS_CRUST,
+    }
+}
+
 /// Columns per cell: 4 m cells (Terra's 8, Luna's 2).
 const CELL: i32 = 4;
 /// Metres over the world's sea datum: the highlands' mean and the plains'.
@@ -1047,14 +1059,14 @@ mod tests {
     }
 
     /// Each of Mars's kinds has its own ground from `data/biomes.toml` (planet-model.md step 5b): top, band under it,
-    /// rock below, generated so in its columns; no Terra or Luna biome, water, plant, cave or ore.
+    /// its province's rock below, generated so in its columns; no Terra or Luna biome, water or plant.
     #[test]
     fn each_kind_of_mars_generates_its_ground_and_nothing_of_terra_or_luna() {
         use crate::biomes::ROWS;
         use crate::world::Block;
         let w = world();
         let b = &w.bodies[2];
-        assert_eq!((b.name.as_str(), b.map().map(|m| m.version), b.sea, b.caves.len(), b.ores.len()), ("Mars", Some(VERSION), None, 0, 0));
+        assert_eq!((b.name.as_str(), b.map().map(|m| m.version), b.sea), ("Mars", Some(VERSION), None));
         let (mut seen, mut tops) = ([0usize; 11], [false; 11]);
         let n = 832;
         for c in (0..6 * n * n).step_by(53) {
@@ -1070,13 +1082,73 @@ mod tests {
             // the layer's middle; on a small body's thicker layers the top block's metre can fall between two)
             let z0 = b.layer_of(top).floor() as i32;
             for z in b.layer_of(top - 12.0).floor() as i32..=z0 + 1 {
-                let want = crate::world::material(top - b.layer_r(z as f64 + 0.5), &ground);
+                let deep = top - b.layer_r(z as f64 + 0.5);
+                let mut want = crate::world::material(deep, &ground);
+                if want == ground[2] {
+                    want = crate::rock::ROCKS.at(b.col_rock(f, i, j), b.layer_r(z as f64 + 0.5) as f32, want);
+                }
+                // (a tube, a salt crust, a glacier or an ore's halo has the cell)
+                if b.col_caves(f, i, j).iter().any(|&(lo, hi)| (lo..hi).contains(&z)) || !b.col_ores(f, i, j, top).is_empty() {
+                    continue;
+                }
                 assert_eq!(w.generated_block(Block { body: 2, face: f, pos: glam::IVec3::new(i, j, z) }), want, "column {c} ({}), layer {z} of {z0}", KINDS[(kind - HIGHLAND) as usize]);
                 tops[(kind - HIGHLAND) as usize] |= want == ground[0];
             }
         }
         assert!(seen.iter().all(|&k| k > 0), "every kind seen: {seen:?}");
         assert!(tops.iter().all(|&t| t), "every kind's top block generated somewhere: {tops:?}");
+    }
+
+    /// Mars's rock is her provinces', every one of them somewhere; her own ores lie in it, the perchlorate at the ground and nowhere
+    /// but on her.
+    #[test]
+    fn mars_has_her_rock_and_her_ores() {
+        use crate::bake::rock::{MARS_CAPS, MARS_CRUST};
+        use crate::ore::MINERALS;
+        use crate::world::Block;
+        let w = world();
+        let b = &w.bodies[2];
+        let me = b.rock_body();
+        assert_eq!((w.rows[me].name.as_str(), b.rock_field()), ("Mars", true));
+        let mut seen = [0usize; 5];
+        for c in (0..6 * 832 * 832usize).step_by(97) {
+            let (f, i, j) = ((c / (832 * 832)) as u8, (c % 832) as i32, ((c / 832) % 832) as i32);
+            let p = b.col_rock(f, i, j).province;
+            assert!((MARS_CRUST..=MARS_CAPS).contains(&p), "province {p}");
+            seen[(p - MARS_CRUST) as usize] += 1;
+        }
+        assert!(seen.iter().all(|&n| n > 0), "{seen:?}");
+        let count = |n: &str| b.ores.iter().filter(|o| MINERALS.kinds[o.kind as usize].name == n).count();
+        println!("Mars at 832: provinces {seen:?}, {} ore bodies, {} cave balls", b.ores.len(), b.caves.len());
+        for k in MINERALS.kinds.iter().filter(|k| k.body == me) {
+            assert!(count(&k.name) > 0, "no {} on Mars", k.name);
+        }
+        assert!(w.bodies[..2].iter().all(|o| o.ores.iter().all(|x| MINERALS.kinds[x.kind as usize].body != me)));
+        // the salt shows: at the middle of a crust the ground's top block is it
+        let salt = crate::blocks::BLOCKS.id("perchlorate salt");
+        for o in b.ores.iter().filter(|o| MINERALS.kinds[o.kind as usize].block == salt) {
+            let (i, j) = (o.at.x as i32, o.at.y as i32);
+            let top = b.layer_of(w.column_height(Block { body: 2, face: o.face, pos: glam::IVec3::new(i, j, 0) })).floor() as i32;
+            assert!((-1..=0).any(|d| w.generated_block(Block { body: 2, face: o.face, pos: glam::IVec3::new(i, j, top + d) }) == salt), "a crust under cover at {i}, {j}");
+        }
+    }
+
+    /// Her lava has tubes, in the lava alone. At her full size: at the tests' quarter of it the shields are four times as steep, and
+    /// a tube climbs into the caldera's wall and ends there.
+    #[test]
+    fn mars_at_her_full_size_has_lava_tubes() {
+        let map = Arc::new(Map::from_bytes(&shared(1, 3328).0.to_bytes()).unwrap());
+        let list = vec![(1536, None), (32, None), (3328, Some(map))];
+        let w = crate::world::World::of(crate::bodies::of(5), list, 1, 0.0, 5);
+        let b = &w.bodies[2];
+        let kind = crate::caves::CAVES.kinds.iter().position(|k| k.name == "martian lava tube").unwrap();
+        let made = crate::caves::systems(b, b.baked_seed().unwrap());
+        println!("Mars at 3328: {} tubes, the longest {} m", made.len(), made.iter().map(|s| s.axis.len()).max().unwrap_or(0));
+        assert!(made.len() >= 10, "{} lava tubes", made.len());
+        assert!(made.iter().all(|s| {
+            let o = s.balls[0];
+            s.kind as usize == kind && b.col_rock(o.face, o.at.x as i32, o.at.y as i32).province == crate::bake::rock::MARS_LAVA
+        }));
     }
 
     /// Mars pulls with its own interior: not Terra's nor Luna's, and with no field to speak of (no aurora).
@@ -1094,7 +1166,7 @@ mod tests {
     /// Mars's generated blocks at generation 5, locked (as `luna_blocks_hash` locks Luna's).
     #[test]
     fn mars_generates_as_locked() {
-        assert_eq!(format!("{:016x}", blocks_hash(&world())), "58f5c35ef10692b7");
+        assert_eq!(format!("{:016x}", blocks_hash(&world())), "d80d401323859b07");
     }
 
     /// Step 6b: Mars loaded on approach is a stub (no map, heights, caves or ores) until built, then generates bit for

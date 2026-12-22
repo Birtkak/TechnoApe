@@ -23,7 +23,6 @@ use glam::DVec3;
 use rayon::prelude::*;
 use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
-use std::sync::LazyLock;
 
 /// Changes whenever this bake makes other ground or bytes: 400 + its own version.
 pub const VERSION: u32 = 401;
@@ -43,13 +42,13 @@ pub const FROST: u8 = 59;
 pub const CRATER: u8 = 60;
 pub const KINDS: [&str; 8] = ["volcanic plain", "tessera", "shield flow", "corona", "pancake dome", "lava channel", "metal frost peak", "bright crater"];
 
-/// The rock under a kind of ground (rows of `data/rocks.toml`, by name: which number they have is that file's).
+/// The rock province under a kind of ground (`data/rocks.toml`).
 pub fn province(kind: u8) -> u8 {
-    static P: LazyLock<[u8; 3]> = LazyLock::new(|| ["lava plains", "tessera highland", "shield volcano"].map(|n| super::rock::NAMES.iter().position(|x| *x == n).expect("Venus's provinces") as u8));
+    use super::rock::{VENUS_PLAINS, VENUS_SHIELDS, VENUS_TESSERA};
     match kind {
-        TESSERA | FROST => P[1],
-        FLOW | DOME | CORONA => P[2],
-        _ => P[0],
+        TESSERA | FROST => VENUS_TESSERA,
+        FLOW | DOME | CORONA => VENUS_SHIELDS,
+        _ => VENUS_PLAINS,
     }
 }
 
