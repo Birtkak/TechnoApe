@@ -534,6 +534,14 @@ fn fauna_slider_and_a_gait_from_the_wall_save_the_row_as_shown() {
     assert_eq!(before.replacen(old, "", 1), after.replacen(new, "", 1), "a line outside the row changed");
 }
 
+/// A drag whose first frames move nothing (zoomed in, half a voxel is many pixels) is a step of its own all the same.
+#[test]
+fn a_slow_start_to_a_drag_does_not_lose_its_undo_step() {
+    let dir = scratch("slow-drag");
+    let line = studio(&dir, &["cmd=open:Models:furnace", "size=1280x1000", "input=click @part:door; key V; move @pivot; wheel 20; wait 40; drag @pivot @pivot:-40,-20; drag @pivot @pivot:40,20"]);
+    assert!(line.contains("\"undo\":[\"Move the pivot\",\"Move the pivot\"]"), "{line}");
+}
+
 /// docs/design/seasonal-looks.md: a season tab paints `<block>@<season>.png` from the base, "Add season" puts the
 /// base colour in a `[block.<season>]` and "Remove" drops the files and the look again.
 #[test]
@@ -552,6 +560,11 @@ fn a_season_is_added_painted_and_removed() {
     let row = &row[..row.find("[[block]]").unwrap_or(row.len())];
     assert!(row.contains("[block.winter]"), "a [block.winter] after dirt's row: {row}");
     assert_eq!(d.tone(3).colour, d.colour, "with the base colour");
+    // a stroke there is the season's: the base picture stays as it was
+    let base = png(&dir.join("data/textures/dirt.png")).2;
+    let line = studio(&dir, &["open=dirt", "season=winter", "input=click @btn:pattern; click @pat:bricks; click @btn:pat.use; key B; drag @canvas:0.3,0.52 @canvas:0.7,0.52; key Ctrl+S"]);
+    assert_eq!(png(&dir.join("data/textures/dirt.png")).2, base, "a stroke in winter painted the base: {line}");
+    assert!(line.contains("\"undo\":[\"Start from pattern\",\"Pencil\"]"), "the stroke is a step of winter's file: {line}");
     let line = studio(&dir, &["open=dirt", "season=winter", "cmd=season.remove"]);
     assert!(!winter.exists(), "{line}");
     assert_eq!(blocks(), before, "data/blocks.toml as it was, byte for byte");

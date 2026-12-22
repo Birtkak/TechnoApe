@@ -25,6 +25,11 @@ impl Img {
     pub fn sized(variants: usize, side: usize, c: [u8; 3]) -> Img {
         Img { w: variants * side, h: side, px: vec![c; variants * side * side] }
     }
+    /// Its first variant at `side` px a side, each pixel repeated (or left out).
+    pub fn at_side(&self, side: usize) -> Img {
+        let px = (0..side * side).map(|n| self.get(0, n % side * self.h / side, n / side * self.h / side)).collect();
+        Img { w: side, h: side, px }
+    }
     pub fn variants(&self) -> usize {
         self.w / self.h
     }
