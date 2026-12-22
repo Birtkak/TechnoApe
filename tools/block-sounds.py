@@ -6,7 +6,9 @@ small blows of its own, scattered in time.
 
 Writes <folder>/<style>/dig.<material>.wav, .1.wav ... and place.<material>...: takes the game plays as recordings of those rows
 (data/sounds/). Every file's loudest sample is 0.9; how loud a row plays is its `gain` in data/sounds.toml.
-Styles: real (the full event with its debris), soft (short, round, little debris), heavy (deep and weighty, long debris)."""
+Styles: real (the full event with its debris), soft (short, round, little debris), heavy (deep and weighty, long debris), and
+wood's own (knock, hollow, snap) and metal's own (dull, clank, hum), which are made for that material alone.
+Style `picked` writes the developer's picks (PICKS) straight into <folder>, which is data/sounds for the game."""
 import sys
 import wave
 import zlib
@@ -21,7 +23,16 @@ STYLES = {
     "real": dict(weight=0.5, bright=1.0, debris=1.0, tail=1.0, top=14000),
     "soft": dict(weight=0.33, bright=0.72, debris=0.35, tail=0.6, top=5000),
     "heavy": dict(weight=0.95, bright=0.8, debris=0.9, tail=1.35, top=8500),
+    # wood's and metal's own, all near `soft`, which most picks are
+    "knock": dict(weight=0.35, bright=0.75, debris=0.35, tail=0.7, top=3800),
+    "hollow": dict(weight=0.45, bright=0.85, debris=0.3, tail=0.8, top=2800),
+    "snap": dict(weight=0.35, bright=0.72, debris=0.5, tail=0.65, top=4500),
+    "dull": dict(weight=0.5, bright=0.72, debris=0.3, tail=0.6, top=3000),
+    "clank": dict(weight=0.4, bright=0.7, debris=0.35, tail=0.65, top=3800),
+    "hum": dict(weight=0.4, bright=0.72, debris=0.3, tail=1.0, top=2600),
 }
+# the developer's picks by ear, 2026-12-22
+PICKS = {"stone": "soft", "dirt": "soft", "grass": "soft", "gravel": "soft", "dust": "real", "plant": "soft", "glass": "real", "wood": "hollow", "metal": "hum"}
 
 
 class Take:
@@ -277,6 +288,94 @@ def place_gravel(k):
     k.scatter(0, 0.15, 28, lambda at, z: k.pebble(at, z, 600, 2800, 0.3, 0.017), early=1.5)
 
 
+def dig_wood_knock(k):
+    # a dry stick struck, then a small split
+    k.ring(0, PLANK * 2.0, 0.075, 0.9, hard=0.0005, damp=0.5)
+    k.thump(0, 150, 0.06, 0.6)
+    k.scatter(0.02, 0.12, 14, lambda a, z: k.ring(a, PLANK * (4.2 - z), 0.02, 0.05 + 0.2 * z, hard=0.0003, stray=0.12), early=1.3)
+
+
+def place_wood_knock(k):
+    k.ring(0, PLANK * 1.9, 0.07, 0.9, hard=0.0007, damp=0.6)
+    k.thump(0, 150, 0.06, 0.6)
+
+
+HOLLOW = np.array([236, 402, 655, 1180, 1790])
+
+
+def dig_wood_hollow(k):
+    # a log: the air in it answers the blow
+    k.ring(0, HOLLOW, 0.17, 0.9, hard=0.0012, damp=0.8)
+    k.thump(0, 118, 0.08, 0.6)
+    k.ring(k.r.uniform(0.045, 0.07), HOLLOW * 1.3, 0.1, 0.45, hard=0.001, damp=0.8, stray=0.08)
+    k.scatter(0.04, 0.16, 10, lambda a, z: k.puff(a, 700, 2600, 0.0006, 0.006 + 0.01 * z, 0.05 + 0.12 * z, slope=3))
+
+
+def place_wood_hollow(k):
+    k.ring(0, HOLLOW * 0.95, 0.14, 0.9, hard=0.0015, damp=0.9)
+    k.thump(0, 118, 0.07, 0.5)
+
+
+def dig_wood_snap(k):
+    # a stick breaking in the hands: two soft cracks and a little splinter
+    at = k.r.uniform(0.03, 0.05)
+    k.ring(0, PLANK * 1.7, 0.06, 0.55, hard=0.0006, damp=0.5, stray=0.08)
+    k.ring(at, PLANK * 2.1, 0.07, 0.9, hard=0.0005, damp=0.5, stray=0.08)
+    k.puff(at, 700, 4000, 0.0008, 0.018, 0.16)
+    k.thump(at, 135, 0.07, 0.7)
+    k.scatter(0, 0.14, 34, lambda a, z: k.puff(a, 1100, 4500, 0.0005, 0.004 + 0.008 * z, 0.04 + 0.14 * z, slope=3), early=1.4)
+
+
+def place_wood_snap(k):
+    # two boards meeting flat
+    k.ring(0, PLANK * 1.6, 0.05, 0.4, hard=0.0008, damp=0.6)
+    k.ring(k.r.uniform(0.014, 0.022), PLANK * 1.8, 0.06, 0.8, hard=0.0007, damp=0.6)
+    k.thump(0.016, 135, 0.07, 0.7)
+
+
+def dig_metal_dull(k):
+    # a thick block: a clunk that is over at once
+    k.thump(0, 125, 0.09, 0.8)
+    k.ring(0, PLATE * 1.1, 0.11, 0.8, hard=0.0006, damp=0.5)
+    k.ring(k.r.uniform(0.04, 0.06), PLATE * 1.35, 0.08, 0.35, hard=0.0006, damp=0.5, stray=0.08)
+
+
+def place_metal_dull(k):
+    k.thump(0, 120, 0.09, 0.9)
+    k.ring(0, PLATE, 0.09, 0.8, hard=0.0008, damp=0.5)
+
+
+def dig_metal_clank(k):
+    # two pieces knocking together, muffled by their own weight
+    at = k.r.uniform(0.028, 0.045)
+    k.ring(0, PLATE[2:], 0.16, 0.8, hard=0.0003, damp=0.45, stray=0.06)
+    k.ring(at, PLATE[2:] * 1.17, 0.2, 0.6, hard=0.0003, damp=0.45, stray=0.06)
+    k.ring(at + k.r.uniform(0.05, 0.07), PLATE[2:] * 1.08, 0.12, 0.25, hard=0.0003, damp=0.45, stray=0.06)
+    k.thump(0, 140, 0.07, 0.7)
+
+
+def place_metal_clank(k):
+    k.ring(0, PLATE[2:] * 0.9, 0.12, 0.8, hard=0.0004, damp=0.45)
+    k.ring(k.r.uniform(0.02, 0.035), PLATE[2:] * 1.05, 0.1, 0.4, hard=0.0004, damp=0.45)
+    k.thump(0, 130, 0.07, 0.8)
+
+
+HUM = np.array([262, 415, 688, 1015, 1530])
+
+
+def dig_metal_hum(k):
+    # struck with something padded: it answers low and round
+    k.ring(0, HUM, 0.26, 0.9, hard=0.0016, damp=0.6, stray=0.03)
+    k.ring(0.002, HUM * 1.12, 0.18, 0.4, hard=0.0016, damp=0.6, stray=0.03)
+    k.thump(0, 115, 0.08, 0.7)
+    k.puff(0, 500, 2600, 0.0012, 0.02, 0.08)
+
+
+def place_metal_hum(k):
+    k.ring(0, HUM * 0.92, 0.15, 0.9, hard=0.002, damp=0.7, stray=0.03)
+    k.thump(0, 110, 0.08, 0.8)
+
+
 MAKERS = {n.replace("_", "."): f for n, f in list(globals().items()) if n.startswith(("dig_", "place_"))}
 
 
@@ -285,7 +384,7 @@ def takes(row, style):
     out = []
     for n in range(TAKES[row.split(".")[0]]):
         k = Take(zlib.crc32(f"{row} {n}".encode()), style)
-        MAKERS[row](k)
+        MAKERS.get(f"{row}.{style}", MAKERS[row])(k)
         out.append(k.done())
     return out
 
@@ -299,8 +398,14 @@ def write(p, x):
 if __name__ == "__main__":
     out = Path(sys.argv[1])
     for style in sys.argv[2:] or STYLES:
-        (out / style).mkdir(parents=True, exist_ok=True)
-        for row in MAKERS:
-            for n, x in enumerate(takes(row, style)):
+        folder = out if style == "picked" else out / style
+        folder.mkdir(parents=True, exist_ok=True)
+        rows = [r for r in MAKERS if r.count(".") == 1]
+        if style == "picked":
+            rows = [r for r in rows if r.split(".")[1] in PICKS]
+        elif own := {k.split(".")[1] for k in MAKERS if k.endswith("." + style)}:
+            rows = [r for r in rows if r.split(".")[1] in own]
+        for row in rows:
+            for n, x in enumerate(takes(row, PICKS[row.split(".")[1]] if style == "picked" else style)):
                 assert np.isfinite(x).all() and 0.03 < len(x) / RATE < 1.5 and abs(x[-1]) < 1e-3, (row, style, n)
-                write(out / style / (f"{row}.{n}.wav" if n else f"{row}.wav"), x)
+                write(folder / (f"{row}.{n}.wav" if n else f"{row}.wav"), x)

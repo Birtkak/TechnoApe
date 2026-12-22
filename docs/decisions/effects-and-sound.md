@@ -309,6 +309,14 @@ The developer: the grass walk sounds hollow. Measured: the eight takes, cut from
 down, takes the box out, rolls off the hiss over 9 kHz and puts a soft puff at 70 to 240 Hz under each: now 26 to 38 % low, 0 to 3 %
 box (one take 16 %), clicks at most 14 times the mean, all eight equally loud. Open, the developer's ear.
 
+### Breaking and placing: takes made from blows and debris [draft, 2026-12-22]
+The developer's call, by ear from three styles beside the old sounds: soft for stone, dirt, grass, gravel and plants, real for
+dust and glass, hollow for wood, hum for metal (short, round, few high tones). `tools/block-sounds.py` makes them: a blow rings a
+body's modes, the debris is many small blows scattered after it. `python -I tools/block-sounds.py data/sounds picked` writes the picks
+(`PICKS`) as recordings, `dig.<material>*.wav` (5 takes) and `place.<material>*.wav` (4), each at 0.9 of full; a row's `gain` sets
+its level, near the old sound's by A-weighted loudness (wood, and placing dirt and grass, louder: the old were almost only bass).
+Each row's layers stay as its fallback without the files.
+
 ### The eleven waiting rows played from what the client knows [0447, 2026-12-11]
 All in `crates/client/src/ambience.rs` (pure functions, a test each), wired in `frame/hear.rs`'s sound block and
 `play.rs` `heard`; no wire, no server. Once a second `ambience::near` looks at 97 columns round the eye (rings

@@ -1297,3 +1297,570 @@ source = "pixabay"
 licence = "CC0"
 author = ""
 title = ""
+
+[[credit]]
+name = "dig.dirt.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dirt.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dirt.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dirt.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dirt.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dust.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dust.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dust.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dust.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.dust.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.glass.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.glass.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.glass.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.glass.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.glass.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.grass.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.grass.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.grass.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.grass.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.grass.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.gravel.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.gravel.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.gravel.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.gravel.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.gravel.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.plant.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.plant.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.plant.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.plant.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.plant.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.stone.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.stone.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.stone.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.stone.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.stone.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dirt.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dirt.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dirt.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dirt.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dust.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dust.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dust.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.dust.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.glass.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.glass.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.glass.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.glass.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.grass.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.grass.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.grass.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.grass.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.gravel.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.gravel.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.gravel.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.gravel.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.plant.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.plant.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.plant.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.plant.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.stone.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.stone.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.stone.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.stone.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.metal.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.metal.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.metal.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.metal.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.metal.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.wood.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.wood.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.wood.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.wood.4.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "dig.wood.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.metal.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.metal.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.metal.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.metal.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.wood.1.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.wood.2.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.wood.3.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
+
+[[credit]]
+name = "place.wood.wav"
+source = "tools/block-sounds.py"
+licence = "own"
+author = ""
+title = ""
