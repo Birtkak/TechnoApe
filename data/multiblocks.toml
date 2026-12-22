@@ -108,6 +108,68 @@ guide = [
 H = { placed = "refinery column interface", formed = "refinery column" }
 C = { placed = "column section", formed = "column tray" }
 
+# The thorium reactor ([draft]): 26 shielded casings behind and over its interface, as the steel boiler's. Its power comes out at any wall.
+[[multiblock]]
+name = "thorium reactor"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC", "CCC CCC CCC"]
+guide = [
+    "Put thorium fuel rods in its interface. It needs no air, no sun and no spark, so it runs through Luna's night.",
+    "It gives up to 100 kW by wire at any of its walls, and burns only for what is asked: a rod lasts ten minutes at full power, hours on a few lamps.",
+    "It heats. Past 60 C it slows and at 120 C it stops: run a pipe of water along its walls to a radiator to keep full power.",
+    "Take the spent rods out, or it stops when they fill its slot. A centrifuge wins thorium back from eight of them.",
+]
+
+[multiblock.key]
+H = { placed = "thorium reactor interface", formed = "thorium reactor" }
+C = { placed = "shielded casing", formed = "shielded wall" }
+
+# The fusion reactor ([draft]): 74 fusion casings, 5 by 5 by 3, its interface in the middle of the front's bottom row.
+[[multiblock]]
+name = "fusion reactor"
+heart = "H"
+layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
+guide = [
+    "Put fusion cells in its interface: each holds 64 helium-3 and burns ten minutes at full power, longer when less is asked.",
+    "It gives up to 2 MW by wire at any of its walls. A bus bar melts at that: lead it off by superconducting cable.",
+    "The empty cells come out at its interface. Fill them again in a chemical reactor.",
+]
+
+[multiblock.key]
+H = { placed = "fusion reactor interface", formed = "fusion reactor" }
+C = { placed = "fusion casing", formed = "fusion wall" }
+
+# --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
+# The induction furnace: coils round a pot, metal by the batch. Its walls carry its power as the smelter's do.
+[[multiblock]]
+name = "induction furnace"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC"]
+guide = [
+    "It melts by the batch: 32 ingots of concentrate, steel, bronze or duralumin at a time, some twelve electric furnaces' work.",
+    "It draws 60 kW by wire into any of its walls, and wants nine tenths of it to reach steel's 1540 C.",
+    "Steel takes 8 coke for 32 iron ingots here, and no bellows.",
+]
+
+[multiblock.key]
+H = { placed = "induction furnace interface", formed = "induction furnace" }
+C = { placed = "bus casing", formed = "induction wall" }
+
+# The rocket works: the hall where an engine is put together, 5 by 5 by 3.
+[[multiblock]]
+name = "rocket works"
+heart = "H"
+layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
+guide = [
+    "It takes parts by the stack at its interface: by hand, chute or belt. Each batch wants all three of its inputs.",
+    "It builds combustion chambers, engine nozzles, whole engine cores, heat shields and landing struts.",
+    "It draws 60 kW by wire into any of its walls. Short of power it works slower.",
+]
+
+[multiblock.key]
+H = { placed = "rocket works interface", formed = "rocket works" }
+C = { placed = "works casing", formed = "rocket works wall" }
+
 # The Sabatier reactor (Mars): a pressure vessel in 17 bus casings, 3 by 3 by 2, under a roof of nine air intakes. Power comes in at any
 # wall or intake, as the arc furnace's; its works draw the air where it stands (data/recipes.toml `air`).
 [[multiblock]]
@@ -117,7 +179,7 @@ layers = ["CCC HCC CCC", "CCC CCC CCC", "III III III"]
 guide = [
     "It works only where the air is mostly carbon dioxide: on Mars. It draws 30 kW by wire into any of its walls.",
     "A water tank and an empty tank become a methane tank and an oxygen tank. Melt Mars's dusty ice for the water.",
-    "An empty tank alone fills with oxygen, split from the air. One methane tank and two of oxygen make methalox propellant.",
+    "An empty tank alone fills with oxygen, split from the air. The two tanks one run gives make methalox propellant.",
 ]
 
 [multiblock.key]

@@ -1,0 +1,83 @@
+# A draft fusion cell (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a flask between two pale rings); made by tools/paint_luna.py.
+colours = ["iron"]
+item = 0.45
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 0.0, 13.5]
+size = [12, 3, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 0.06, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 0.12, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 0.18, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.5, 3.0, 14.0]
+size = [9, 9, 4]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [11.5, 3.06, 14.0]
+size = [9, 9, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [11.5, 3.12, 14.0]
+size = [9, 9, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [11.5, 3.18, 14.0]
+size = [9, 9, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [10.0, 12.0, 13.5]
+size = [12, 3, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 12.06, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 12.12, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 12.18, 13.5]
+size = [12, 3, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.5, 15.2, 14.5]
+size = [3, 2, 3]
+uv = [60, 0]

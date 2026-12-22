@@ -181,6 +181,7 @@ impl Server {
             mills: Vec::new(),
             mills_found: false,
             mining: Default::default(),
+            strips: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,

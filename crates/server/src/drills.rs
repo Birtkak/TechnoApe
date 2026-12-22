@@ -115,8 +115,7 @@ impl Server {
 
     /// Where the mining drill at `b` puts what it digs: the cell behind it, or its own when that is over its face's edge (the review).
     pub(super) fn mine_out(&self, b: Block) -> Block {
-        let (n, back) = (self.world.bodies[b.body as usize].n, b.pos - mine_way(self.world.block(b)).unwrap_or_default());
-        if (0..n).contains(&back.x) && (0..n).contains(&back.y) { Block { pos: back, ..b } } else { b }
+        self.behind(b)
     }
 
     /// Whether the drill at `b` has rock to bore: what makes it a load on its shaft.
@@ -251,7 +250,9 @@ const MINE_SPEED: f32 = 3.0;
 /// The way mining drill `m`'s head faces (its model's +z, turned a half in its file: `edit::TURNS` by its turn, the look it was placed
 /// along); None for any other block.
 pub(super) fn mine_way(m: u16) -> Option<IVec3> {
-    let d = BLOCKS.get(m).filter(|d| d.upright() == BLOCKS.id("mining drill"))?;
+    // (kept: asked of every working machine every tick, thousands of belts among them)
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("mining drill"));
+    let d = BLOCKS.get(m).filter(|d| d.upright() == *ID)?;
     let t = engine::edit::TURNS[d.turn as usize];
     Some(IVec3::new(t[0], t[1], 0))
 }

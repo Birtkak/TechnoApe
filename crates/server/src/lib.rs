@@ -52,6 +52,7 @@ mod oil;
 mod cooling;
 mod wind;
 mod lifts;
+mod luna;
 mod balloons;
 mod chutes;
 mod gas;
@@ -648,6 +649,8 @@ pub struct Server {
     /// The prospecting drills with a bit or a hole done, and the findings on everyone's map (`drills`, ADR 0475): kept beside the save as
     /// `<save>.survey`.
     drills: BTreeMap<PileKey, drills::Drill>,
+    /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
+    strips: HashMap<PileKey, luna::Strip>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,

@@ -155,6 +155,8 @@ pub enum Does {
     Vent,
     /// Fills the battery packs in its slots (the charging bench, [draft]); it draws only while one is short of full.
     Charge,
+    /// Turns its own belt (the conveyor and the sorter, `belt`, ADR 0559): it runs, and draws, always.
+    Carry,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -279,7 +281,8 @@ impl Machines {
                 (Some("heat"), Kind::Use { .. }) => Some(Does::Heat),
                 (Some("vent"), Kind::Use { .. }) => Some(Does::Vent),
                 (Some("charge"), Kind::Use { .. }) => Some(Does::Charge),
-                (Some(d), _) => return Err(format!("{who}: does '{d}' is heat, vent or charge, on a use")),
+                (Some("carry"), Kind::Use { .. }) => Some(Does::Carry),
+                (Some(d), _) => return Err(format!("{who}: does '{d}' is heat, vent, charge or carry, on a use")),
             };
             if (r.bare || r.refined) && !matches!(kind, Kind::Wire { .. }) {
                 return Err(format!("{who}: bare and refined go on a wire"));
@@ -828,8 +831,8 @@ mod tests {
             (row("wire", "copper = 1.5\ncarries = 1.0\ntrips = 1.0"), "go together"),
             (row("use", "watts = 1.0\ntrips = 1.0\ntripped = \"granite\""), "go together"),
             (row("wire", "copper = 1.5\ncarries = 1.0\ntrips = 0.0\ntripped = \"granite\""), "trips"),
-            (row("use", "watts = 1.0\ndoes = \"sing\""), "heat, vent or charge"),
-            (row("wire", "copper = 1.5\ncarries = 1.0\ndoes = \"heat\""), "heat, vent or charge"),
+            (row("use", "watts = 1.0\ndoes = \"sing\""), "heat, vent, charge or carry"),
+            (row("wire", "copper = 1.5\ncarries = 1.0\ndoes = \"heat\""), "heat, vent, charge or carry"),
             (row("use", "watts = 1.0\nbare = true"), "on a wire"),
             (row("use", "watts = 1.0\nrefined = true"), "on a wire"),
             (format!("{}{}", row("wire", "copper = 1.5\ncarries = 1.0"), row("wire", "copper = 1.5\ncarries = 1.0")), "twice"),

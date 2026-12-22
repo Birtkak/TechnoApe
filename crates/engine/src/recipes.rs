@@ -108,6 +108,8 @@ struct FurnaceRow {
     /// Makes the grid recipe chosen in it (`FurnaceDef::assembles`).
     #[serde(default)]
     assembles: bool,
+    /// How many seconds of work it does in one at full power (`FurnaceDef::speed`); left out, one.
+    speed: Option<f32>,
     /// The block that blows it and the heat that adds to its fire, C (`FurnaceDef::blast`).
     blast: Option<(String, f32)>,
 }
@@ -193,6 +195,8 @@ pub struct FurnaceDef {
     pub powered: bool,
     /// The assembler ([draft]): it works no melt or cast but the grid recipe chosen in it (`Furnace::choice`, `Recipes::assembly`).
     pub assembles: bool,
+    /// Seconds of work a driven one does a second at its full rate: 1, the industrial assembler's 4.
+    pub speed: f32,
     /// Blown (the blast furnace, ADR 0399): the part of a shaft's line (the bellows) that blows it from any of its four
     /// sides, and how much hotter its fuel then burns at that part's full rate, C (`Furnace::step`'s `drive`).
     pub blast: Option<(u16, f32)>,
@@ -674,6 +678,10 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !r.driven && !r.powered && !(r.hrr > 0.0 && r.hrr <= 10e6) {
             return Err(format!("{who}: a fire's hrr, W, over 0 and at most 10 MW"));
         }
+        let speed = r.speed.unwrap_or(1.0);
+        if !(speed > 0.0 && speed <= 64.0) || r.speed.is_some() && !r.driven {
+            return Err(format!("{who}: a speed over 0 to 64, of a driven one only"));
+        }
         let crucible = match &r.crucible {
             Some((n, t)) => Some((item(&who, n)?, heat(&format!("{who} crucible"), *t)?)),
             None => None,
@@ -685,7 +693,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, assembles: r.assembles, blast });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, assembles: r.assembles, speed, blast });
     }
     Ok((works, fuels, furnaces))
 }
@@ -996,7 +1004,8 @@ seconds=8
         assert!(c.bench() && c.out == (id("raw crucible"), 1) && c.cells.iter().filter(|k| k.is_some()).count() == 5);
         let fired = RECIPES.work_making(id("crucible")).unwrap();
         assert!(fired.input == (id("raw crucible"), 1) && !fired.crucible && fired.heat <= RECIPES.furnace(id("campfire")).unwrap().top);
-        assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || ["copper ingot", "copper nugget", "tin ingot", "bronze ingot", "lead ingot", "solder"].iter().any(|&n| w.out.0 == id(n)))));
+        // (the induction furnace has its own pot: a machine's work wants none)
+        assert!(RECIPES.works.iter().all(|w| w.crucible == (w.mould.is_some() || w.machine.is_none() && ["copper ingot", "copper nugget", "tin ingot", "bronze ingot", "lead ingot", "solder"].iter().any(|&n| w.out.0 == id(n)))));
         // ADR 0323: a mould a shape, of clay raw (the small ones by hand, the pick's arch and the saw's row at a
         // bench), fired at a campfire's heat into the mould
         let campfire = RECIPES.furnace(id("campfire")).unwrap().top;
@@ -1506,6 +1515,45 @@ seconds=8
         assert!(al.more[0].1 * 8 <= al.input.1, "the bath goes slowly: {:?} for {:?}", al.more, al.input);
         for (i, _) in al.inputs() {
             assert!(made(i, &ground, &mut Vec::new()), "{} is not made from the world's minerals", ITEMS.name(i));
+        }
+    }
+
+    /// The rocket's parts ([draft]): every item of the chain can be made from what the ground gives, step by step, so no part waits on
+    /// one that nothing makes; and an engine core stands on hundreds of parts, where the first machines take tens.
+    #[test]
+    fn a_rocket_engine_stands_on_hundreds_of_parts() {
+        // what one of `i` takes, everything made on the way counted (each by the first way there is of making it; `seen` stops a ring)
+        fn takes(i: u16, seen: &mut Vec<u16>) -> f64 {
+            if seen.contains(&i) {
+                return 1.0;
+            }
+            seen.push(i);
+            let grid = RECIPES.rows.iter().find(|r| r.out.0 == i).map(|r| (r.cells.iter().zip(&r.kept).filter(|(_, k)| !**k).filter_map(|(c, _)| Some((c.as_ref()?[0], 1))).collect::<Vec<_>>(), r.out.1));
+            let made = grid.or(RECIPES.works.iter().find(|w| w.out.0 == i).map(|w| (w.inputs().collect(), w.out.1)));
+            let n = made.map_or(0.0, |(ins, out)| ins.into_iter().map(|(k, n)| takes(k, seen) * n as f64).sum::<f64>() / out as f64);
+            seen.pop();
+            1.0 + n
+        }
+        let of = |n: &str| takes(id(n), &mut Vec::new());
+        for n in ["engine core", "tank section", "guidance unit", "life support unit", "landing strut", "heat shield panel", "hull panel", "propellant canister"] {
+            assert!(RECIPES.making(id(n)).is_some() || RECIPES.work_making(id(n)).is_some(), "{n}: nothing makes it");
+        }
+        let (engine, press) = (of("engine core"), of("hydraulic press"));
+        assert!(engine > 1000.0 && press < engine / 4.0, "an engine core {engine}, a first press {press}");
+    }
+
+    /// A machine that starts a work on part of another's inputs would eat what a belt brings for the other: of the rocket parts' machines no
+    /// work's inputs are all among another's.
+    #[test]
+    fn no_batch_starts_on_part_of_anothers_inputs() {
+        for m in ["hydraulic press", "extruder", "machining centre", "autoclave", "cryocooler", "ball mill", "flotation cell", "induction furnace", "rocket works", "arc furnace", "arc welder"] {
+            let works: Vec<&Work> = RECIPES.works.iter().filter(|w| w.machine == Some(id(m))).collect();
+            assert!(!works.is_empty(), "{m} works nothing");
+            for a in &works {
+                for b in works.iter().filter(|b| b.name != a.name) {
+                    assert!(!a.inputs().all(|p| b.inputs().any(|q| q.0 == p.0)), "{m}: '{}' starts on what '{}' waits for", a.name, b.name);
+                }
+            }
         }
     }
 }
