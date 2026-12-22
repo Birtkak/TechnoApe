@@ -264,6 +264,9 @@ impl Server {
                 let slots = has.get_or_insert_with(|| vec![None; items::CHEST_SLOTS]);
                 if let Some(free) = slots.iter_mut().find(|s| s.is_none()) {
                     *free = ITEMS.named("oxygen tank").map(|t| Stack::new(t, 1));
+                    if let Some(t) = *free {
+                        *self.item_made.entry(t.item).or_default() += 1;
+                    }
                 }
             }
             chests.extend(has.map(|s| (c, s)));
@@ -346,7 +349,8 @@ impl Server {
                     self.stand_by(i, mid);
                     if self.ships[k].to.is_none() {
                         self.ships[k].landing = true;
-                        self.clients[i].link.send(ToClient::Chat("the ship lands by itself while nobody is at the helm".into()));
+                        let line = if self.world.bodies[self.world.nearest(mid)].gas { "the ship goes on circling while nobody is at the helm" } else { "the ship lands by itself while nobody is at the helm" };
+                        self.clients[i].link.send(ToClient::Chat(line.into()));
                     }
                 }
                 None if self.clients[i].seat.is_none() => {
@@ -400,12 +404,14 @@ impl Server {
                 let name = &self.world.rows[t].name;
                 let rho = self.air_at(p).map_or(0.0, |a| a.rho);
                 let mass = s.craft.dry + s.flight.fuel;
-                let end = |b: usize, rho: f64, down: bool| ship::well(&s.craft, mass, self.world.surface_g(b), rho, down) + ship::away(self.world.surface_g(b), self.world.bodies[b].radius);
+                // (a giant is circled, not landed on: nothing to climb from, nothing to land on)
+                let end = |b: usize, mass: f64, rho: f64, down: bool| {
+                    let g = self.world.surface_g(b);
+                    ship::away(g, self.world.bodies[b].radius) + if self.world.bodies[b].gas { 0.0 } else { ship::well(&s.craft, mass, g, rho, down) }
+                };
                 // (the far end's air is not known from here: as none, the third over covers it, and a hand's detour; crates/server/src/tests/ships.rs)
-                // (a giant is circled, not landed on)
                 let gas = self.world.bodies[t].gas;
-                let there = if gas { ship::away(self.world.surface_g(t), self.world.bodies[t].radius) } else { end(t, 0.0, true) };
-                let need = (end(here, rho, false) + there) * 1.3;
+                let need = (end(here, mass, rho, false) + end(t, mass, 0.0, true)) * 1.3;
                 let have = ship::reach(&s.craft, s.flight.fuel);
                 let time = self.world.rigid.get(s.body).and_then(|b| trip(&self.world, &b.cells, here, t));
                 if time.is_none() {
@@ -415,12 +421,12 @@ impl Server {
                     let what = if full >= need { "fill the tanks".to_string() } else { format!("it needs about {:.0} % more tank, or a lighter hull", (((need / (s.craft.thrust / s.craft.flow)).exp() - 1.0) * s.craft.dry / s.craft.tank - 1.0).max(0.01) * 100.0) };
                     format!("Not enough fuel to reach {name}: this load takes the ship {:.0} % of the way. To go there, {what}.", have / need * 100.0)
                 } else {
-                    (s.to, s.landing) = (Some(t as u16), false);
                     // (what this trip leaves, a little on the safe side, against what the autopilot will ask for the way back)
                     let ve = s.craft.thrust / s.craft.flow;
                     let left = mass * (-need / 1.2 / ve).exp() - s.craft.dry;
-                    let start = if gas { there } else { end(t, 0.0, false) };
-                    let want = s.craft.dry * (((start + end(here, 0.0, true)) * 1.3 / ve).exp() - 1.0);
+                    let ground = self.world.bodies[t].centre + DVec3::Z * self.world.bodies[t].radius;
+                    let thick = self.air_at(ground).map_or(0.0, |a| a.rho);
+                    let want = s.craft.dry * (((end(t, s.craft.dry, thick, false) + end(here, s.craft.dry, 0.0, true)) * 1.3 / ve).exp() - 1.0);
                     let cell = self.world.rigid.get(s.body).and_then(|b| b.cells.iter().find_map(|m| SHIPS.of(*m).filter(|p| p.thrust > 0.0)));
                     let fuel = cell.and_then(|p| SHIPS.fuel.iter().rev().find(|f| f.engine == p.engine));
                     let back = match fuel {
@@ -428,7 +434,13 @@ impl Server {
                         Some(f) if want <= s.craft.tank => format!("To come back it needs more fuel than is left then: take {:.0} {}s along.", ((want - left) / f.kg).ceil(), f.item),
                         _ => "Full tanks would not bring it back from there: it needs more tanks for that, or a lighter hull.".to_string(),
                     };
-                    format!("Autopilot: to {name}, about {:.0} minutes. It climbs, crosses and lands by itself. {back}", (time.unwrap_or(0.0) + 75.0) / 60.0)
+                    // (over a giant nothing can be filled: no way back is no trip)
+                    if gas && left < want {
+                        format!("Not enough fuel to go to {name} and come back: there is no ground there to refuel on. {}", if want <= s.craft.tank && s.flight.fuel < s.craft.tank * 0.98 { "Fill up first." } else { "It needs more engines or tanks, or a lighter hull." })
+                    } else {
+                        (s.to, s.landing) = (Some(t as u16), false);
+                        format!("Autopilot: to {name}, about {:.0} minutes. It climbs, crosses and {} by itself. {back}", (time.unwrap_or(0.0) + 75.0) / 60.0, if gas { "circles there" } else { "lands" })
+                    }
                 }
             }
         };

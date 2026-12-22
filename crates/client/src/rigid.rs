@@ -83,7 +83,7 @@ impl Seen {
 }
 
 /// A `ToClient::Rigid` taken in: new bodies kept, poses moved on, the gone dropped.
-pub(crate) fn take(seen: &mut BTreeMap<u32, Seen>, m: ToClient, now: Instant) {
+pub(crate) fn take(world: &World, seen: &mut BTreeMap<u32, Seen>, m: ToClient, now: Instant) {
     let ToClient::Rigid { full, poses, gone, .. } = m else { return };
     for b in full {
         seen.insert(b.id, Seen::new(b, now));
@@ -91,8 +91,9 @@ pub(crate) fn take(seen: &mut BTreeMap<u32, Seen>, m: ToClient, now: Instant) {
     for (id, p, q) in poses {
         if let Some(s) = seen.get_mut(&id) {
             s.was = s.pose(now);
-            // (into another body's frame the place is told in others: no easing over what is no way at all)
-            if s.was.0.distance(DVec3::from_array(p)) > 1000.0 {
+            // (into another body's frame the place is told in others: no easing over what is no way at all. A crossing's own tick may be km)
+            let to = DVec3::from_array(p);
+            if s.was.0.distance(to) > 1000.0 && world.frame_at(s.body.pos) != world.frame_at(to) {
                 s.was = (DVec3::from_array(p), DQuat::from_array(q));
             }
             (s.body.pos, s.body.rot, s.at) = (DVec3::from_array(p), DQuat::from_array(q), now);
@@ -364,13 +365,13 @@ mod tests {
         bodies.spawn(IVec3::splat(3), vec![stone; 27], p, DQuat::IDENTITY, false);
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
-        take(&mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
+        take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
         assert_eq!(cubes(&w, &seen, p, t0, &|_| None).len(), 26, "the middle of a 3-cube is hidden");
-        take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![(0, (p + DVec3::X).to_array(), DQuat::IDENTITY.to_array())], gone: vec![], loose: vec![] }, t0);
+        take(&w, &mut seen, ToClient::Rigid { full: vec![], poses: vec![(0, (p + DVec3::X).to_array(), DQuat::IDENTITY.to_array())], gone: vec![], loose: vec![] }, t0);
         let half = t0 + std::time::Duration::from_secs_f64(0.5 / engine::net::TICK_HZ);
         assert!((seen[&0].pose(half).0 - (p + DVec3::X * 0.5)).length() < 1e-6, "half way at half a tick (a Duration is whole nanoseconds)");
         assert!((seen[&0].pose(t0 + std::time::Duration::from_secs(1)).0 - (p + DVec3::X)).length() < 1e-9);
-        take(&mut seen, ToClient::Rigid { full: vec![], poses: vec![], gone: vec![0], loose: vec![] }, t0);
+        take(&w, &mut seen, ToClient::Rigid { full: vec![], poses: vec![], gone: vec![0], loose: vec![] }, t0);
         assert!(seen.is_empty());
     }
 
@@ -390,7 +391,7 @@ mod tests {
         bodies.spawn(IVec3::new(1, 1, 19), cells, p, DQuat::IDENTITY, false);
         let t0 = Instant::now();
         let mut seen = BTreeMap::new();
-        take(&mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
+        take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
         let names: Vec<String> = (0..450).map(|k| format!("model {k}")).chain(["windmill hub", "windmill blade root", "windmill blade middle", "windmill blade tip"].map(String::from)).collect();
         let find = |n: &str| names.iter().position(|m| m == n).map(|_| 1.0f32);
         let n = 20_000;
@@ -400,5 +401,21 @@ mod tests {
             k += cubes(&w, &seen, p, t0, &find).len() + modelled(&w, &seen, p, t0, &find).len();
         }
         println!("rotor draw: {:.2} us a frame ({k})", t.elapsed().as_secs_f64() * 1e6 / n as f64);
+    }
+
+    /// News taken in after the frame's eye was worked out leaves a body, that frame, where the eye had it, however fast it goes.
+    #[test]
+    fn news_within_a_frame_does_not_move_the_ship_from_under_the_eye() {
+        let w = World::new(768, 256, 1);
+        let mut bodies = engine::rigid::Bodies::default();
+        let id = bodies.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("ship hull")], DVec3::ZERO, DQuat::IDENTITY, false);
+        let t0 = Instant::now();
+        let mut seen = BTreeMap::from([(id, Seen::new(bodies.get(id).unwrap().clone(), t0))]);
+        let news = |k: f64| ToClient::Rigid { full: vec![], poses: vec![(id, [750.0 * k, 0.0, 0.0], [0.0, 0.0, 0.0, 1.0])], gone: vec![], loose: vec![] };
+        take(&w, &mut seen, news(1.0), t0);
+        let eye = t0 + std::time::Duration::from_millis(30);
+        let had = seen[&id].pose(eye).0;
+        take(&w, &mut seen, news(2.0), eye);
+        assert!((had.x - 450.0).abs() < 1e-6 && seen[&id].pose(eye).0 == had, "{had} {}", seen[&id].pose(eye).0);
     }
 }

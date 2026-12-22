@@ -232,7 +232,14 @@ pub fn reach(c: &Craft, fuel: f64) -> f64 {
 /// from there, m/s: the speed it climbs at, its weight held up meanwhile (longer coming down: it feels its way over the last 600 m), and
 /// the drag in air of density `rho`.
 pub fn well(c: &Craft, mass: f64, g: f64, rho: f64, down: bool) -> f64 {
-    FASTEST + (g + 0.4 * rho * CD * c.area * FASTEST * FASTEST / mass) * (CLEAR / FASTEST + if down { 24.0 } else { 8.0 })
+    let v = climbs(c, mass, g, rho);
+    v + (g + 0.4 * rho * CD * c.area * v * v / mass) * (CLEAR / v + if down { 24.0 } else { 8.0 })
+}
+
+/// The fastest the computer climbs a ship of `c` weighing `mass` in air of density `rho`, m/s: in thick air (Venus's) only as fast as costs
+/// about the least propellant, its drag one and a half times its weight.
+pub fn climbs(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {
+    FASTEST.min((1.5 * g * mass / (0.4 * rho * CD * c.area).max(1e-9)).sqrt())
 }
 
 /// Over this the autopilot turns from its climb to the crossing, m; it ends the crossing as high over the goal, and lands from there.
@@ -329,7 +336,7 @@ impl Flight {
             let (f, fast) = (level(s.look), cruise(a.ground));
             let across = (f * s.fwd + f.cross(a.up) * s.right).clamp_length_max(1.0) * fast;
             // (down slower the nearer the ground: a landing touches at under 2 m/s)
-            let rise = if s.rise < 0.0 { s.rise * (1.0 + a.ground.max(0.0) * 0.25).min(fast) } else { s.rise * fast };
+            let rise = if s.rise < 0.0 { s.rise * (1.0 + a.ground.max(0.0) * 0.25).min(fast) } else { s.rise * fast.min(climbs(c, mass, pull, a.rho)) };
             let rise = if late { rise.max(-(2.0 * spare * a.ground.max(0.0)).sqrt() * 0.9) } else { rise };
             (across + a.up * rise - self.v) / EASE - a.g
         } else {

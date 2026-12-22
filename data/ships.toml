@@ -50,19 +50,19 @@ block = "large ship engine frame"
 kg = 100
 
 # 3 m, a helium-3 flame held by magnets. Its products leave at up to 26,000 km/s; hydrogen from its walls let into them makes that 2,000 km/s and
-# a push that lifts a ship. It holds its own fuel, ten kg a cell: amounts for play, as the canister's.
+# a push that lifts a ship. It holds its own fuel, twelve kg a cell: amounts for play, as the canister's.
 [[part]]
 block = "fusion ship engine"
 engine = "fusion"
 thrust = 12e6
 exhaust = 2e6
-fuel = 10
+fuel = 12
 kg = 9000
 
 [[part]]
 block = "fusion ship engine frame"
 engine = "fusion"
-fuel = 10
+fuel = 12
 kg = 100
 
 # A cubic metre of oxygen and kerosene at 2.56 to 1 is 1030 kg; its shell of duralumin some 60.
@@ -97,5 +97,5 @@ leaves = ["empty canister", 1]
 [[fuel]]
 item = "fusion cell"
 engine = "fusion"
-kg = 10
+kg = 12
 leaves = ["empty fusion cell", 1]

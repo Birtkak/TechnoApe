@@ -427,7 +427,7 @@ fn a_fusion_ship_reaches_jupiter() {
         assert_eq!(s.clients[0].slots[0].map(|t| (ITEMS.name(t.item), t.n)), Some(("empty fusion cell", 9)));
         run(&mut s, 0.6);
     }
-    assert_eq!(s.tanks.values().sum::<f64>(), 270.0);
+    assert_eq!(s.tanks.values().sum::<f64>(), 324.0);
     s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(0, 0, 4)));
     chat(&l);
     l.send(ToServer::Use(helm));
@@ -531,6 +531,49 @@ fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
             s.tanks.insert(t, kg);
         }
         helm = s.snapshot().edits.iter().find(|e| engine::ship::is_helm(e.1)).unwrap().0;
+    }
+}
+
+/// Venus's air is 90 times Terra's: the ready-made fusion ship climbs out of it slowly, and comes back as the autopilot said it would.
+#[test]
+fn a_fusion_ship_comes_back_from_venus() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let (_, air) = on_land(&s);
+    s.clients[0].creative = true;
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    l.send(ToServer::Chat("/structure fusion-ship".into()));
+    run(&mut s, 0.5);
+    let venus = s.world.rows.iter().position(|r| r.name == "Venus").unwrap();
+    for to in [venus, 0] {
+        let helm = s.snapshot().edits.iter().find(|e| engine::ship::is_helm(e.1)).unwrap().0;
+        let up = phys::up(&s.world, s.world.block_centre(helm));
+        // (full in creative on Terra, then as a survival player)
+        s.clients[0].creative = to == venus;
+        if to == venus {
+            s.clients[0].phys.pos = s.world.block_centre(Block { pos: helm.pos - IVec3::X, ..helm }) - up * 0.49;
+        }
+        l.send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+        s.clients[0].creative = false;
+        chat(&l);
+        l.send(ToServer::Bound(Some(to as u16)));
+        s.tick();
+        let lines = chat(&l);
+        assert!(lines.iter().any(|t| t.contains("enough to come back too")) || to == 0 && s.ships[0].to.is_some(), "{lines:?}");
+        let mut t = 0.0;
+        while !s.ships.is_empty() && t < 1500.0 {
+            run(&mut s, 1.0);
+            t += 1.0;
+        }
+        let c = &s.clients[0];
+        println!("to {to} in {t} s: {:.0} kg left, rho {:?}, {:?} C, health {}", s.tanks.values().sum::<f64>(), s.air_at(c.phys.pos).map(|a| a.rho), c.felt, c.vitals.health);
+        assert!(s.ships.is_empty() && s.world.nearest(c.phys.pos) == to && c.vitals.health == engine::vitals::MAX, "{t} s, {:?}", chat(&l));
     }
 }
 
