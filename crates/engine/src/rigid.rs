@@ -144,6 +144,8 @@ pub struct Shape {
     pub count: usize,
     /// Its volume, m^3 (what it puts aside in a liquid).
     pub volume: f64,
+    /// Whether it is a ship ([draft], `ship`): it has a cockpit.
+    pub ship: bool,
 }
 
 impl Rigid {
@@ -152,6 +154,18 @@ impl Rigid {
             return AIR;
         }
         self.cells[((c.z * self.dims.y + c.y) * self.dims.x + c.x) as usize]
+    }
+
+    /// Whether it is a ship with one standing at `l`, in its cells, aboard ([draft]): within its box, a block of it under the feet.
+    pub fn aboard(&self, l: DVec3) -> bool {
+        let c = (l + DVec3::Z * 0.05).floor().as_ivec3();
+        self.shape.as_ref().is_some_and(|s| s.ship)
+            && l.x > -0.3
+            && l.y > -0.3
+            && l.x < self.dims.x as f64 + 0.3
+            && l.y < self.dims.y as f64 + 0.3
+            && l.z < self.dims.z as f64 + 2.0
+            && (0..=c.z).any(|z| (-1..=1).any(|x| (-1..=1).any(|y| self.solid(IVec3::new(c.x + x, c.y + y, z)))))
     }
 
     pub fn solid(&self, c: IVec3) -> bool {
@@ -235,11 +249,11 @@ impl Rigid {
             // one box of its own size and mass, its points scaled by `to_world`
             let (s, m) = (l.size, l.kg);
             let ib = DMat3::from_diagonal(DVec3::new(s.y * s.y + s.z * s.z, s.x * s.x + s.z * s.z, s.x * s.x + s.y * s.y) * (m / 12.0));
-            return Shape { com, inv_mass: 1.0 / m, inv_ib: ib.inverse(), radius: (s * 0.5).length(), points, count: n, volume: s.x * s.y * s.z };
+            return Shape { com, inv_mass: 1.0 / m, inv_ib: ib.inverse(), radius: (s * 0.5).length(), points, count: n, volume: s.x * s.y * s.z, ship: false };
         }
         let mass = n.max(1) as f64 * BLOCK_KG;
         let inv_ib = if n > 0 { ib.inverse() } else { DMat3::IDENTITY / mass };
-        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64 }
+        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64, ship: self.cells.iter().any(|m| crate::ship::is_helm(*m)) }
     }
 
     /// A point of the body's cell coordinates in shared coordinates.
@@ -636,6 +650,9 @@ pub struct Bodies {
     /// The sleepers a build under way took along in the last tick (`riders`): their poses are news though they sleep.
     #[serde(skip)]
     pub carried: BTreeSet<u32>,
+    /// The ships in flight ([draft], `ship`): who is in one stands on its floor (`deck`), whatever pulls outside.
+    #[serde(skip)]
+    pub decks: Vec<u32>,
 }
 
 /// Alike in all but a step's own notes (its load, what it left out, what `rouse` need not ask again).
@@ -1528,6 +1545,13 @@ impl Bodies {
             }
         }
         self.list.retain(|b| !gone.contains(&b.id));
+        self.decks.retain(|id| !gone.contains(id));
+        let ships = full.iter().filter(|b| self.get(b.id).is_some_and(|b| b.sh().ship)).map(|b| b.id).collect::<Vec<_>>();
+        for id in ships {
+            if !self.decks.contains(&id) {
+                self.decks.push(id);
+            }
+        }
     }
 
     /// Whether sleeper `s` is a stack whose touching neighbour, the way `-n` from it, is under it and moving away.
@@ -1563,6 +1587,11 @@ impl Bodies {
         self.let_down(&b);
         self.gone.push(id);
         true
+    }
+
+    /// The ship `p` is in or on ([draft]): within its box, a block of it under the feet.
+    pub fn deck(&self, p: DVec3) -> Option<&Rigid> {
+        self.decks.iter().filter_map(|id| self.get(*id)).find(|b| b.aboard(b.to_local(p)))
     }
 
     /// The bodies made and gone since the last call.

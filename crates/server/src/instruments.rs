@@ -291,7 +291,7 @@ impl Server {
     fn boil_off(&mut self, t: f64, dt: f64) {
         let kinds = liquids();
         let has = |v: &[Slot]| v.iter().any(|s| s.is_some_and(|s| cold(s).is_some()));
-        let air = |s: &Server, p: DVec3| super::tick::felt_live(&s.world, s.weather.as_ref(), p).unwrap_or(engine::liquid::AMBIENT as f64);
+        let air = |s: &Server, p: DVec3| super::tick::felt_live(&s.world, s.skies(), p).unwrap_or(engine::liquid::AMBIENT as f64);
         let open = |at: f64| move |b: f64| ins::BUCKET_W_K * (at - b);
         let mut back: Vec<(u16, usize, f64)> = Vec::new();
         for i in 0..self.clients.len() {
@@ -367,11 +367,11 @@ impl Server {
 
     /// The weather station at `b`'s reading of the air grid, or why it has none (no live air there).
     fn station(&self, b: Block) -> Result<ins::Station, String> {
-        let (Some(w), Some(gases)) = (self.weather.as_ref().filter(|_| b.body == 0), self.world.gases.first().copied().flatten()) else {
+        let (Some(w), Some(gases)) = (self.skies().of(b.body as usize), self.world.gases.get(b.body as usize).copied().flatten()) else {
             return Err("No weather to read here.".into());
         };
         let pos = self.world.block_centre(b);
-        let b0 = &self.world.bodies[0];
+        let b0 = &self.world.bodies[b.body as usize];
         let d = (pos - b0.centre).normalize();
         let over = b0.over_sea(pos).unwrap_or(0.0);
         let here = w.here(d, over);

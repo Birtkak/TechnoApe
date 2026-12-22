@@ -61,7 +61,7 @@ impl App {
         // (the title has its music and no wind: bug reports 2026-11-11_12-53-31 and 12-55-41)
         let title = self.home() == Menu::Title;
         // Weather at camera (ADR 0076): wind rises with speed; rain through open sky overhead, dulled under roofs.
-        let here = self.air.filter(|_| !title && cf == 0).unwrap_or_default();
+        let here = self.air.filter(|_| !title).unwrap_or_default();
         let blow = here.wind[0].hypot(here.wind[1]) as f64;
         // gusting, and mostly kept out by a cave or a roof (ADR 0268)
         let t = self.start.elapsed().as_secs_f64();

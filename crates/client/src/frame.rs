@@ -422,10 +422,10 @@ impl App {
         self.hint(&p, sun_at);
         // the bodies with air (data/bodies.toml): the nearest one's sky
         let x = self.world.to_inertial(p.pos);
-        let over_air = (0..self.world.bodies.len())
+        let (over_air, sky_of) = (0..self.world.bodies.len())
             .filter(|&i| self.world.bodies[i].air)
-            .map(|i| (x - self.world.pose(i, wt).centre).length() - self.world.bodies[i].radius)
-            .fold(f64::MAX, f64::min);
+            .map(|i| ((x - self.world.pose(i, wt).centre).length() - self.world.bodies[i].radius, i))
+            .fold((f64::MAX, 0), |a, b| if b.0 < a.0 { b } else { a });
         let air = (1.0 - over_air.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
         let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
@@ -454,6 +454,9 @@ impl App {
             Some((thin, storm, light)) => dust_sky_of(day * thin, storm, light),
             None => dusty(sky_c, tau),
         };
+        // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
+        let murk = if self.world.rows[sky_of].gases.is_some_and(|g| g.pa > MURK_PA) { air } else { 0.0 };
+        let (sky_c, dust_sun, dust_sky, grey) = murky(sky_c, (dust_sun, dust_sky, grey), day, murk);
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
@@ -472,7 +475,7 @@ impl App {
         let tune = (
             crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
-            [haze.x, haze.y, haze.z, desert.map_or(air / 2500.0, |(thin, storm, _)| thin * dust_haze(storm, open))],
+            [haze.x, haze.y, haze.z, desert.map_or(air / 2500.0 * (1.0 + murk * (2500.0 / MURK_M - 1.0)), |(thin, storm, _)| thin * dust_haze(storm, open))],
             [0.5 * air, fog, deep_light, crate::gpu::body_word(cf)],
         );
         // the sunlight through the air: the longer its way through it (the lower the sun), the more blue and
@@ -575,7 +578,7 @@ impl App {
         let px = self.fov().to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
         // Scattered air (ADR 0342): on over planet air unless under water or in lava; the overcast share.
-        let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && desert.is_none() && b0.air && b0.sea.is_some() && fog == 0.0;
+        let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && desert.is_none() && b0.air && b0.sea.is_some() && fog == 0.0 && murk == 0.0;
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
         let mut atmo = [
@@ -1115,7 +1118,7 @@ fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
 impl App {
     /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
-        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && !self.looking
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && !self.looking && self.helm.is_none()
     }
 }
 
@@ -1346,6 +1349,18 @@ pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
     (sky.lerp(brown, 1.0 - sun) * light, sun, light)
 }
 
+/// The air's pressure at the datum past which its cloud never opens, Pa, and how far one sees in it, m: light falls to a third.
+const MURK_PA: f64 = 1e6;
+const MURK_M: f32 = 450.0;
+
+/// The sky under `murk` (0 to 1) of an air like Venus's (her landers' pictures): orange from edge to edge by day, some 3 % of
+/// the sun coming straight through, its light all from the sky; (the sky's colour, the sun's share, the sky's, the grey).
+pub(crate) fn murky(sky: Vec3, (sun, light, grey): (f32, f32, f32), day: f32, murk: f32) -> (Vec3, f32, f32, f32) {
+    let to = |a: f32, b: f32| a + (b - a) * murk;
+    // (never redder than 2.5 times its blue: `sky_colour` takes such a sky for a molten world's)
+    (sky.lerp(Vec3::new(0.74, 0.47, 0.30) * day + Vec3::new(0.012, 0.009, 0.006), murk), to(sun, 0.03), to(light, 0.4), grey.max(murk))
+}
+
 /// The sky of a world of dust storms (Mars) as `dusty` gives one: (the sky's colour, the sun's direct light, the sky's light). By day the
 /// tan the fine dust always in her air gives it, `lit` the day's share; in a storm (`storm` 0 to 1) a dark brown, the sun down to the
 /// share `light` and the sky's own light to half.
@@ -1472,6 +1487,21 @@ mod tests {
         assert!(kept.iter().all(|p| p.pos[0] >= -reach(p)), "none far behind the view");
         assert!(kept.len() >= points.iter().filter(|p| p.pos[0] >= 0.0).count() && kept.len() < points.len(), "{} of {}", kept.len(), points.len());
         assert!(far[255][..3].iter().sum::<f32>() > 0.0, "slot 255's point as before");
+    }
+
+    /// Venus's sky is orange by day and near dark by night, never red enough to be drawn as a molten world's, with next to
+    /// no sun straight through; out of her air, and under every other, nothing changes.
+    #[test]
+    fn a_murky_sky_is_orange_without_a_sun() {
+        let sky = Vec3::new(0.45, 0.65, 0.95);
+        assert_eq!(murky(sky, (1.0, 0.9, 0.2), 1.0, 0.0), (sky, 1.0, 0.9, 0.2));
+        let (day, sun, _, grey) = murky(sky, (1.0, 1.0, 0.2), 1.0, 1.0);
+        assert!(day.x > day.y && day.y > day.z && day.x <= 2.5 * day.z && sun < 0.05 && grey == 1.0, "{day}");
+        let night = murky(sky, (1.0, 1.0, 0.2), 0.0, 1.0).0;
+        assert!(night.max_element() < 0.02 && night.x <= 2.5 * night.z, "{night}");
+        let rows = engine::bodies::of(engine::world::GENERATION);
+        let thick: Vec<&str> = rows.iter().filter(|r| r.air && r.gases.is_some_and(|g| g.pa > MURK_PA)).map(|r| r.name.as_str()).collect();
+        assert_eq!(thick, ["Venus"]);
     }
 
     /// A clear sky is left as it was; dust dims the sun by its optical depth and the sky with it, the thicker the

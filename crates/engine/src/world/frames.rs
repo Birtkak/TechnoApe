@@ -230,13 +230,16 @@ impl World {
     pub fn loader(&self, i: usize) -> Option<impl FnOnce() -> Result<Body, String> + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
         let (row, seed, n, hash) = (self.rows[i].clone(), l.seed, self.bodies[i].n, l.hash);
-        let build = self.builder(i)?;
+        let (build, ledger) = (self.builder(i)?, self.ore_left.is_some());
         Some(move || {
             let bake = row.bake.as_ref().expect("a lazy body has a bake");
             let map = bake.for_hash(seed, n, hash).ok_or_else(|| format!("this world was played on another map of {} of seed {seed} (map version {}): it stays out of reach", row.name, bake.version()))?;
             // (the walk's ceiling made here, off the frame thread: a few tens of ms on the 4 km planet)
             let b = build(map);
             b.ceiling();
+            if ledger {
+                b.ore_blocks();
+            }
             Ok(b)
         })
     }
@@ -265,7 +268,7 @@ impl World {
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
-            let mut add: Vec<i64> = crate::ore::count(&self.bodies[i]).into_iter().map(|h| h.blocks as i64).collect();
+            let mut add: Vec<i64> = self.bodies[i].ore_blocks().to_vec();
             for (key, cells) in self.edits.iter().filter(|(k, _)| k.body as usize == i) {
                 for (pos, &m) in cells {
                     if let Some(k) = self.ore_cell(Block { body: key.body, face: key.face, pos: *pos }) {
@@ -601,7 +604,10 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
         _ => {
             b.orbit = b.radius * row.sun.expect("a body that circles the sun has its distance (bodies::parse)");
             b.period = if real {
-                kepler(b.orbit, sky.sun_mass + own)
+                // (one that turns in step with its year: an even count of years, so its half turns repeat with the sky)
+                let a = b.orbit;
+                let year = std::f64::consts::TAU * (a.powi(3) / (big_g * (sky.sun_mass + own))).sqrt();
+                if row.turns.is_some() { crate::sky::period_in(year, crate::sky::REPEAT / 2.0) } else { kepler(a, sky.sun_mass + own) }
             } else if i == 0 {
                 crate::sky::YEAR
             } else {
@@ -611,11 +617,11 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
         }
     };
     // (one that circles the sun and is not home turns only with a `day`: its pose does not, 0163's ring)
-    let spin = if row.parent.is_none() && !row.home { row.day.map_or(0.0, |d| 1.0 / (d * crate::sky::DAY)) } else { crate::interior::spin(month, if real { f64::INFINITY } else { crate::sky::YEAR }, if i == 0 { b.period } else { bodies[0].period }) };
+    let spin = if row.parent.is_none() && !row.home { row.turns.map_or(row.day.map_or(0.0, |d| 1.0 / (d * crate::sky::DAY)), |k| k / b.period) } else { crate::interior::spin(month, if real { f64::INFINITY } else { crate::sky::YEAR }, if i == 0 { b.period } else { bodies[0].period }) };
     // its pose turns too (F9 "mars does not rotate"); shortcut: the giant's bands take their own angle in the
     // client (frame.rs `far_lights`), so its pose stays still until that angle is read from here
     if row.parent.is_none() && !row.home && !row.gas() {
-        b.day = row.day.map_or(0.0, |d| crate::sky::period_in(d * crate::sky::DAY, repeat));
+        b.day = row.turns.map_or(row.day.map_or(0.0, |d| crate::sky::period_in(d.abs() * crate::sky::DAY, repeat) * d.signum()), |k| b.period / k);
     }
     b.year = if i == 0 { b.period } else { bodies[0].period };
     b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first);

@@ -1,0 +1,75 @@
+size = [9, 5, 11]
+anchor = [4, 0, 0]
+layers = """
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+ppppppppp
+
+.........
+.........
+..hhhhh..
+.hhhhhhh.
+.ehhhhhe.
+..hhhhh..
+..hhhhh..
+.ehhhhhe.
+..hhhhh..
+.........
+.........
+
+.........
+.........
+..hhDhh..
+.thb__ht.
+.th___ht.
+..h___h..
+..h_c_h..
+.th___ht.
+..hwwwh..
+.........
+.........
+
+.........
+.........
+..hhThh..
+.th___ht.
+.th___ht.
+..w___w..
+..w___w..
+.th___ht.
+..hwwwh..
+.........
+.........
+
+.........
+.........
+..hhhhh..
+.thtttht.
+.thtttht.
+..htlth..
+..httth..
+.thtttht.
+..hhhhh..
+.........
+.........
+"""
+
+[key]
+D = "sliding door"
+T = "sliding door top"
+b = "chest"
+c = "cockpit"
+e = "ship engine"
+h = "ship hull"
+l = "lamp"
+p = "launch pad"
+t = "fuel tank"
+w = "ship window"

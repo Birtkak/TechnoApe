@@ -1,0 +1,290 @@
+//! Spaceships ([draft], `server::ships`): blocks on a launch pad lift off as one body, are flown by hand or by the autopilot, and settle
+//! back into blocks with what they held.
+use super::*;
+use glam::IVec3;
+
+/// A ship of 5 x 5 x 5 on a pad high over the land of `s`: a hollow hull, an engine and tanks in its floor, a cockpit and a chest inside.
+/// Its cockpit's cell; client 0 stands beside it, in creative.
+fn built(s: &mut Server) -> Block {
+    let (_, air) = on_land(s);
+    let b = |o: IVec3| Block { pos: air.pos + IVec3::new(0, 0, 12) + o, ..air };
+    let id = |n: &str| BLOCKS.id(n);
+    for x in -4..=4 {
+        for y in -4..=4 {
+            s.world.set_block(b(IVec3::new(x, y, -1)), id("launch pad"));
+        }
+    }
+    for x in -2i32..=2 {
+        for y in -2i32..=2 {
+            for z in 0..5 {
+                let wall = x.abs() == 2 || y.abs() == 2 || z == 1 || z == 4;
+                let m = match (x, y, z) {
+                    (0, 0, 0) => "ship engine",
+                    (_, _, 0) if x.abs() == 1 && y.abs() == 1 => "fuel tank",
+                    (_, _, 0) => continue,
+                    _ if wall => "ship hull",
+                    _ => continue,
+                };
+                s.world.set_block(b(IVec3::new(x, y, z)), id(m));
+            }
+        }
+    }
+    let helm = b(IVec3::new(1, 0, 2));
+    s.world.set_block(helm, id("cockpit"));
+    let chest = b(IVec3::new(-1, -1, 2));
+    s.world.set_block(chest, id("chest"));
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[3] = Some(Stack::new(ITEMS.named("iron plate").unwrap(), 7));
+    s.chests.insert(key(chest), slots);
+    let up = phys::up(&s.world, s.world.block_centre(helm));
+    for i in 0..s.clients.len() {
+        // the pilot at the back wall; any other in the corner by the chest
+        let at = s.world.block_centre(b(IVec3::new(0, if i == 0 { 0 } else { 1 }, 2))) - up * 0.49;
+        (s.clients[i].phys.pos, s.clients[i].player.pos) = (at, at.to_array());
+        s.clients[i].phys.vel = DVec3::ZERO;
+        s.clients[i].creative = true;
+    }
+    helm
+}
+
+fn blocks(s: &Server) -> usize {
+    s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| matches!(d.name.as_str(), "ship hull" | "chest" | "ship engine" | "fuel tank") || engine::ship::is_helm(d.id))).count()
+}
+
+fn run(s: &mut Server, seconds: f64) {
+    for _ in 0..(seconds * TICK_HZ) as usize {
+        s.tick();
+    }
+}
+
+fn chat(l: &Link<ToServer, ToClient>) -> Vec<String> {
+    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect()
+}
+
+/// It lifts off as one body with the block round its pilot, one standing in its cabin goes along on its floor, and let down it stands as
+/// the same blocks, the chest with what it held.
+#[test]
+fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
+    let (mut s, l) = server_with(2);
+    let helm = built(&mut s);
+    let n = blocks(&s);
+    chat(&l[0]);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    let lines = chat(&l[0]);
+    assert_eq!(s.ships.len(), 1, "{lines:?}");
+    assert_eq!(blocks(&s), 0, "all of it is the body");
+    println!("{lines:?}");
+    run(&mut s, 3.0);
+    assert_eq!(s.ships.len(), 1, "it waits for its pilot");
+    let h0 = s.world.altitude(s.clients[0].phys.pos);
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 10.0);
+    let rose = s.world.altitude(s.clients[0].phys.pos) - h0;
+    let apart = s.clients[0].phys.pos.distance(s.clients[1].phys.pos);
+    println!("rose {rose:.1} m, {apart:.2} m apart, fuel {:.0}", s.ships[0].flight.fuel);
+    assert!(rose > 50.0, "{rose}");
+    assert!(apart < 3.0, "who stands aboard goes along: {apart} m");
+    // across, by the look, then let go: it hovers
+    let up = phys::up(&s.world, s.clients[0].phys.pos);
+    l[0].send(ToServer::Input(Input { mv: [1.0, 0.0], fwd: up.any_orthonormal_vector().as_vec3().to_array(), ..Default::default() }));
+    let p = s.clients[0].phys.pos;
+    run(&mut s, 4.0);
+    assert!(s.clients[0].phys.pos.distance(p) > 15.0);
+    assert!(s.clients[0].phys.pos.distance(s.clients[1].phys.pos) < 3.5);
+    l[0].send(ToServer::Input(Input::default()));
+    run(&mut s, 6.0);
+    assert!(s.ships[0].flight.v.length() < 0.5, "let go it hovers: {}", s.ships[0].flight.v);
+    l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
+    let mut t = 0.0;
+    while !s.ships.is_empty() && t < 180.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    println!("down in {t} s: {:?}", chat(&l[0]));
+    assert!(s.ships.is_empty() && s.world.rigid.list.is_empty());
+    assert_eq!(blocks(&s), n, "every block of it is back");
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
+    let kept: Vec<_> = s.chests.values().filter_map(|c| c[3]).collect();
+    assert_eq!(kept.iter().map(|x| x.n).collect::<Vec<_>>(), [7]);
+    assert!(!phys::blocked(&s.world, s.clients[1].phys.pos), "nobody stands in a wall");
+}
+
+/// The autopilot takes it to Luna by itself in the trip's minutes, the ones aboard with it, and lands it; it is saved on the way.
+#[test]
+fn the_autopilot_flies_to_luna_and_lands() {
+    // (the standard planet's size: Luna's reach on the tests' small one is under the ship's climb)
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let l: Vec<_> = (0..2)
+        .map(|_| {
+            let (c, sv) = local();
+            tx.send(sv).unwrap();
+            c
+        })
+        .collect();
+    s.tick();
+    let helm = built(&mut s);
+    // a second storey of tanks on its roof
+    let tank = BLOCKS.id("fuel tank");
+    for x in -3..=1 {
+        for y in -2..=2 {
+            s.world.set_block(Block { pos: helm.pos + IVec3::new(x, y, 3), ..helm }, tank);
+        }
+    }
+    for o in [IVec3::X, IVec3::Y, IVec3::NEG_X, IVec3::NEG_Y] {
+        s.world.set_block(Block { pos: helm.pos + IVec3::new(-1, 0, -2) + o, ..helm }, BLOCKS.id("ship engine"));
+    }
+    let n = blocks(&s);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    l[0].send(ToServer::Bound(Some(luna as u16)));
+    let mut t = 0.0;
+    let mut saved = false;
+    while !s.ships.is_empty() && t < 900.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+        if let Some(k) = s.ships.first() {
+            let far = s.clients[0].phys.pos.distance(s.clients[1].phys.pos);
+            assert!(far < 4.0, "the passenger is left behind at {t} s: {far} m, {k:?}");
+            if t as i64 % 30 == 0 {
+                println!("{t} s: {:.0} m up over {}, {:.0} m/s, fuel {:.0}, {:?}", s.world.altitude(s.clients[0].phys.pos), s.world.nearest(s.clients[0].phys.pos), k.flight.v.length(), k.flight.fuel, k.to);
+            }
+        }
+        if t == 60.0 {
+            let back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+            assert_eq!(back.ships, s.ships_file());
+            assert_eq!(back.ships.flying.len(), 1);
+            saved = true;
+        }
+    }
+    let left = s.tanks.values().sum::<f64>();
+    println!("{t} s, {left:.0} kg left: {:?}", chat(&l[0]));
+    assert!(left > 0.0, "the fuel it said was enough was");
+    assert!(saved && s.ships.is_empty());
+    assert_eq!(s.world.nearest(s.clients[0].phys.pos), luna);
+    assert_eq!(s.world.nearest(s.clients[1].phys.pos), luna);
+    assert!((180.0..420.0).contains(&t), "five minutes: {t} s");
+    assert_eq!(blocks(&s), n);
+    assert!(s.clients.iter().all(|c| c.vitals.dead.is_none()));
+}
+
+/// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
+/// its charge; a dead pilot's helm is let go and the ship lands; a tank dug up takes its propellant with it.
+#[test]
+fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(256, 32, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let join = |s: &mut Server, name: &str| {
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c.send(ToServer::hello(name.into()));
+        run(s, 0.2);
+        c
+    };
+    let (ann, bob) = (join(&mut s, "ann"), join(&mut s, "bob"));
+    let helm = built(&mut s);
+    let b = |x: i32, y: i32, z: i32| Block { pos: helm.pos + IVec3::new(x, y, z), ..helm };
+    s.world.set_block(b(0, 1, 0), BLOCKS.id("lead-acid battery"));
+    s.elec.stored.insert(key(b(0, 1, 0)), 1000.0);
+    // a beam out of both sides: under 64 steps from the cockpit each way, over 64 m in all
+    let beam: Vec<Block> = (-42..=40).filter(|x| !(-4..=2).contains(x)).chain([-4, 2]).map(|x| b(x, 0, 0)).collect();
+    for c in &beam {
+        s.world.set_block(*c, BLOCKS.id("ship hull"));
+        s.world.set_block(Block { pos: IVec3::new(c.pos.x, c.pos.y, helm.pos.z - 3), ..*c }, BLOCKS.id("launch pad"));
+    }
+    chat(&ann);
+    ann.send(ToServer::Use(helm));
+    s.tick();
+    let said = chat(&ann);
+    assert!(s.ships.is_empty() && said.iter().any(|t| t.contains("at most 64 m")), "{said:?}");
+    for c in &beam {
+        s.world.set_block(*c, AIR);
+    }
+    run(&mut s, 0.6);
+    ann.send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&ann));
+    ann.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 6.0);
+    drop(bob);
+    run(&mut s, 5.0);
+    assert!(s.absent.contains_key("bob") && s.ships[0].riders.contains_key("bob"));
+    let bob = join(&mut s, "bob");
+    let i = s.clients.iter().position(|c| c.player.name == "bob").unwrap();
+    let ship = s.world.rigid.get(s.ships[0].body).unwrap();
+    assert!(ship.aboard(ship.to_local(s.clients[i].phys.pos)), "back aboard: {:?}", ship.to_local(s.clients[i].phys.pos));
+    let a = s.clients.iter().position(|c| c.player.name == "ann").unwrap();
+    s.clients[a].vitals.dead = Some("a test".into());
+    drain(&ann);
+    s.tick();
+    assert!(drain(&ann).iter().any(|m| matches!(m, ToClient::Helm(None))), "told the helm is let go");
+    assert!(s.ships[0].pilot.is_none());
+    let mut t = 0;
+    while !s.ships.is_empty() && t < 180 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    assert!(s.ships.is_empty(), "nobody at the helm, it lands");
+    assert_eq!(s.elec.stored.values().copied().collect::<Vec<_>>(), [1000.0]);
+    let tank = *s.tanks.keys().next().unwrap();
+    let at = Block { body: tank.0, face: tank.1, pos: IVec3::new(tank.2, tank.3, tank.4) };
+    s.note_ships(&[(at, AIR)]);
+    assert!(s.tanks.contains_key(&tank), "it still stands");
+    s.world.set_block(at, AIR);
+    s.note_ships(&[(at, AIR)]);
+    assert!(!s.tanks.contains_key(&tank));
+    drop(bob);
+}
+
+/// What ships cost a tick (`cargo test -p server --lib -- --ignored --nocapture cost_of_ships`): the ready-made one's size and a hollow hull of
+/// near 4,000 blocks, climbing, sinking and falling dry near the ground.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_ships() {
+    for side in [7, 26] {
+        let (mut s, l) = server_with(1);
+        let (_, air) = on_land(&s);
+        let b = |o: IVec3| Block { pos: air.pos + IVec3::new(0, 0, 12) + o, ..air };
+        for x in 0..side {
+            for y in 0..side {
+                s.world.set_block(b(IVec3::new(x, y, -1)), BLOCKS.id("launch pad"));
+                for z in 0..side {
+                    let rim = [x, y, z].iter().any(|v| *v == 0 || *v == side - 1);
+                    let m = if (x, y, z) == (2, 2, 1) { "cockpit" } else if z == 0 && x % 4 == 0 && y % 4 == 0 { "ship engine" } else if z == side - 1 { "fuel tank" } else if rim { "ship hull" } else { continue };
+                    s.world.set_block(b(IVec3::new(x, y, z)), BLOCKS.id(m));
+                }
+            }
+        }
+        let helm = b(IVec3::new(2, 2, 1));
+        let at = s.world.block_centre(b(IVec3::new(3, 2, 1)));
+        (s.clients[0].phys.pos, s.clients[0].creative) = (at, true);
+        let mut took = |s: &mut Server, what: &str, n: usize| {
+            let mut v: Vec<f64> = (0..n)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    s.tick();
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            v.sort_by(f64::total_cmp);
+            let ship = s.ships.first().map(|k| (k.flight.v.length(), s.world.rigid.get(k.body).map_or(0, |b| b.cells.iter().filter(|c| **c != AIR).count())));
+            println!("{side} m, {what}: p50 {:.2} ms, p90 {:.2}, max {:.2}; (m/s, blocks) {ship:?}", v[n / 2], v[n * 9 / 10], v[n - 1]);
+        };
+        took(&mut s, "still blocks", 40);
+        l[0].send(ToServer::Use(helm));
+        took(&mut s, "the lift-off tick", 1);
+        println!("{:?}", chat(&l[0]));
+        l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+        took(&mut s, "climbing", 400);
+        l[0].send(ToServer::Input(Input::default()));
+        took(&mut s, "hovering", 100);
+        (s.ships[0].flight.fuel, s.ships[0].flight.v) = (0.0, DVec3::ZERO);
+        while s.world.altitude(s.clients[0].phys.pos) > 60.0 {
+            s.tick();
+        }
+        took(&mut s, "falling dry", 10);
+        took(&mut s, "after", 60);
+    }
+}

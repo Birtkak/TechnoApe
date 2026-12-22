@@ -142,7 +142,7 @@ impl Server {
             }
         }
         // (a balloon's rider rides too, [draft]: its basket holds it, `balloons`; and a crew capsule's, `station`)
-        let aloft: Vec<u32> = self.balloons.iter().filter_map(|b| b.rider).chain(self.space.riding.iter().map(|r| r.0)).collect();
+        let aloft: Vec<u32> = self.balloons.iter().filter_map(|b| b.rider).chain(self.space.riding.iter().map(|r| r.0)).chain(self.ships.iter().filter_map(|s| s.pilot)).collect();
         for c in self.clients.iter_mut().filter(|c| c.rides && !aloft.contains(&c.player.id)) {
             let at = carts.iter().find(|k| k.rider == Some(c.player.id)).and_then(|k| rail::place(&self.world, k.at, k.s));
             let Some((p, _)) = at else {

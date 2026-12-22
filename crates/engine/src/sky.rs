@@ -171,11 +171,11 @@ impl Sky {
         Pose { centre: around + e1 * radius, rot }
     }
     /// A body circling the sun, not the home (0163-n-bodies): in the ecliptic at `dist`, once a `year` (`period`),
-    /// starting where the home starts, turning once a sidereal `day` (seconds; 0: never turning).
+    /// starting where the home starts, turning once a sidereal `day` (seconds; under 0: the other way; 0: never turning).
     pub fn round_sun(&self, dist: f64, year: f64, day: f64, t: f64) -> Pose {
         let t = t.rem_euclid(self.repeat);
         let a = TAU * t / year;
-        let rot = if day > 0.0 { DQuat::from_rotation_z(TAU * t / day) } else { DQuat::IDENTITY };
+        let rot = if day != 0.0 { DQuat::from_rotation_z(TAU * t / day) } else { DQuat::IDENTITY };
         Pose { centre: -DVec3::new(a.cos(), a.sin(), 0.0) * dist, rot }
     }
     /// The share of the sun's disc the moon hides, seen from inertial point p: 0 none, 1 total.

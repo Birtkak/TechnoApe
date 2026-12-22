@@ -7693,3 +7693,392 @@ colour = [0.36, 0.38, 0.41]
 colour2 = [0.08, 0.09, 0.14]
 pattern = "frame"
 metal = 0.3
+
+# Venus's ground ([draft], ids 2800 to 2899; crates/engine/src/bake/venus.rs). The slab: thin plates of basalt baked and
+# cracked under the hot air, lying flat, their orange from the light alone (the rock is grey-brown).
+[[block]]
+id = 2800
+name = "venus slab"
+hardness = 7.0
+tool = "pick"
+grade = 1
+rubble = 2805
+stack = 16
+colour = [0.47, 0.34, 0.24]
+colour2 = [0.33, 0.24, 0.18]
+colour3 = [0.60, 0.45, 0.31]
+pattern = "plain"
+
+# The grit between the slabs: basalt broken small, blown together by an air as thick as a slow river.
+[[block]]
+id = 2801
+name = "venus grit"
+hardness = 0.8
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.40, 0.29, 0.20]
+colour2 = [0.28, 0.20, 0.15]
+colour3 = [0.53, 0.39, 0.26]
+pattern = "pebbles"
+amount = 0.4
+
+# Tessera rock: the highlands' old pale crust (a rock like granite; a building stone).
+[[block]]
+id = 2802
+name = "tessera rock"
+hardness = 8.0
+tool = "pick"
+grade = 1
+rubble = 2807
+stack = 16
+colour = [0.62, 0.52, 0.40]
+colour2 = [0.46, 0.38, 0.30]
+colour3 = [0.74, 0.64, 0.50]
+pattern = "stone"
+
+[[block]]
+id = 2803
+name = "tessera scree"
+hardness = 1.2
+tool = "shovel"
+loose = true
+sound = "gravel"
+colour = [0.58, 0.48, 0.37]
+colour2 = [0.42, 0.34, 0.27]
+colour3 = [0.70, 0.60, 0.47]
+pattern = "pebbles"
+size = 3
+amount = 0.5
+
+# Ropy lava: the skin of a young flow, wrinkled as it moved on under it.
+[[block]]
+id = 2804
+name = "ropy lava"
+hardness = 8.5
+tool = "pick"
+grade = 1
+rubble = 2808
+stack = 16
+colour = [0.20, 0.16, 0.14]
+colour2 = [0.12, 0.10, 0.09]
+colour3 = [0.31, 0.25, 0.21]
+pattern = "plain"
+
+# Metal frost: lead and bismuth sulfides that boil out of the hot lowland rock and settle as a bright rime where the
+# mountains are a little cooler (the radar-bright tops of Maxwell Montes): lead and bismuth.
+[[block]]
+id = 2806
+name = "metal frost"
+hardness = 1.0
+tool = "shovel"
+loose = true
+sound = "glass"
+colour = [0.80, 0.80, 0.84]
+colour2 = [0.60, 0.61, 0.68]
+colour3 = [0.95, 0.94, 0.90]
+pattern = "speckle"
+metal = 0.5
+
+# Mercury (ids 2900 to 2999; data/biomes.toml's Mercury kinds). Its ground: grey-brown dust, a little warmer than Luna's, dark with
+# graphite and metal grains.
+[[block]]
+id = 2900
+name = "mercury regolith"
+hardness = 0.75
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.42, 0.38, 0.34]
+pattern = "speckle"
+colour2 = [0.30, 0.27, 0.25]
+colour3 = [0.56, 0.51, 0.46]
+size = 1
+amount = 0.35
+
+# The bright dust of a hollow or a young ray: rock the sun has not darkened, bluish white (the real hollows').
+[[block]]
+id = 2901
+name = "hollow dust"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.78, 0.80, 0.84]
+pattern = "speckle"
+colour2 = [0.62, 0.66, 0.74]
+colour3 = [0.90, 0.91, 0.93]
+size = 1
+amount = 0.3
+
+# Boninite: lava rich in magnesium and poor in iron, the nearest rock on Terra to what covers Mercury.
+[[block]]
+id = 2902
+name = "boninite"
+hardness = 8.5
+tool = "pick"
+grade = 1
+rubble = 2910
+stack = 16
+sound = "stone"
+colour = [0.33, 0.31, 0.29]
+pattern = "speckle"
+colour2 = [0.45, 0.44, 0.38]
+colour3 = [0.22, 0.21, 0.20]
+size = 1
+amount = 0.35
+
+# Enstatite: magnesium silicate with next to no iron in it, pale; the rock the sulfides sit in.
+[[block]]
+id = 2903
+name = "enstatite"
+hardness = 9.0
+tool = "pick"
+grade = 1
+rubble = 2911
+stack = 16
+sound = "stone"
+colour = [0.62, 0.60, 0.54]
+pattern = "speckle"
+colour2 = [0.74, 0.73, 0.68]
+colour3 = [0.46, 0.44, 0.40]
+size = 2
+amount = 0.4
+
+# Graphite rock: what is left of the planet's first crust, a scum of graphite on its magma ocean, broken into the lava.
+[[block]]
+id = 2904
+name = "graphite rock"
+hardness = 4.0
+tool = "pick"
+grade = 1
+rubble = 2912
+stack = 16
+sound = "stone"
+colour = [0.13, 0.13, 0.14]
+pattern = "speckle"
+colour2 = [0.24, 0.24, 0.27]
+colour3 = [0.07, 0.07, 0.08]
+size = 2
+amount = 0.4
+metal = 0.15
+
+# Oldhamite: calcium sulfide, amber, with grains of cobalt-bearing metal. Water and air turn it to lime and stink, so it lasts only
+# where neither has ever been. In it sits the rock's samarium, which without oxygen takes calcium's place.
+[[block]]
+id = 2905
+name = "oldhamite"
+density = 3000
+hardness = 10.0
+tool = "pick"
+grade = 2
+rubble = 2913
+stack = 16
+sound = "stone"
+colour = [0.62, 0.42, 0.20]
+pattern = "speckle"
+colour2 = [0.88, 0.66, 0.30]
+colour3 = [0.55, 0.56, 0.60]
+size = 2
+amount = 0.45
+metal = 0.1
+
+# Red glass beads: lava blown to spray by its own gas at a vent, frozen before it fell.
+[[block]]
+id = 2906
+name = "red glass beads"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.50, 0.27, 0.18]
+pattern = "speckle"
+colour2 = [0.68, 0.38, 0.22]
+colour3 = [0.32, 0.17, 0.13]
+size = 1
+amount = 0.4
+
+# Mercury's machines ([draft]). The solar furnace: eight mirrors round a pot, heated by the sun alone (crates/server/src/furnaces.rs).
+[[block]]
+id = 2920
+name = "solar furnace"
+window = "crucible"
+model = "solar furnace"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.37, 0.4]
+colour2 = [0.7, 0.76, 0.82]
+pattern = "plain"
+
+# The sun engine ([draft]): a dish with a sulfide ceramic at its focus that makes current of the heat (data/power.toml).
+[[block]]
+id = 2921
+name = "sun engine"
+model = "sun engine"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.37, 0.4]
+colour2 = [0.7, 0.45, 0.2]
+pattern = "plain"
+
+# The mass driver ([draft]; a multiblock, crates/server/src/luna.rs): a straight rail of superconducting coils that throws cargo off a body
+# with no air, home to a cargo catcher, on electricity alone.
+[[block]]
+id = 2540
+name = "driver coil"
+model = "driver coil"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+
+[[block]]
+id = 2541
+name = "driver rail"
+drops = "driver coil"
+model = "driver coil"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+
+[[block]]
+id = 2542
+name = "mass driver interface"
+model = "mass driver interface"
+turns = [2543, 2544, 2545]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2546
+name = "mass driver"
+window = "chest"
+drops = "mass driver interface"
+alike = "mass driver"
+model = "mass driver"
+turns = [2547, 2548, 2549]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+# The cargo catcher: a net of coils that brakes what a mass driver on another body throws.
+[[block]]
+id = 2550
+name = "cargo catcher"
+model = "cargo catcher"
+window = "chest"
+tip = ["Catches what mass drivers on other worlds throw", "2000 W by wire"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+# The spaceship's blocks ([draft]; what each does aboard is data/ships.toml, how a ship flies crates/engine/src/ship.rs): a launch pad laid as
+# a floor, on it a hull of any blocks with these joined to it. The cockpit's nose is the way its placer looks.
+[[block]]
+id = 2300
+name = "launch pad"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "stone"
+tip = ["Lay it as a floor and build a ship on it", "What stands over it, joined to a cockpit, is the ship"]
+colour = [0.42, 0.43, 0.45]
+colour2 = [0.85, 0.66, 0.16]
+pattern = "tiles"
+
+[[block]]
+id = 2301
+name = "cockpit"
+turns = [2302, 2303, 2304]
+model = "cockpit"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["The seat a ship is flown from", "Use it to lift off; needs an engine and a fuel tank joined to the hull"]
+colour = [0.80, 0.82, 0.84]
+colour2 = [0.20, 0.24, 0.30]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 2305
+name = "ship engine"
+model = "ship engine"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["845 kN: lifts about 60 t", "Join it under a ship's hull"]
+colour = [0.35, 0.33, 0.32]
+colour2 = [0.70, 0.44, 0.26]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 2306
+name = "fuel tank"
+model = "fuel tank"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["Holds 1000 kg of propellant", "Use propellant canisters on it to fill it"]
+colour = [0.88, 0.89, 0.90]
+colour2 = [0.60, 0.62, 0.65]
+pattern = "frame"
+metal = 0.3
+
+# A hull's own block: two thin sheets on a honeycomb, light as real spacecraft walls are for their size. Any other block flies too, only heavier.
+[[block]]
+id = 2307
+name = "ship hull"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 150.0
+tip = ["A light wall for ships: 150 kg", "Steel weighs fifty times as much"]
+colour = [0.86, 0.87, 0.88]
+colour2 = [0.66, 0.68, 0.71]
+pattern = "tiles"
+metal = 0.0
+
+[[block]]
+id = 2308
+name = "ship window"
+model = "ship window"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "glass"
+density = 150.0
+see = "cutout"
+tip = ["A light window for a ship's hull"]
+colour = [0.70, 0.80, 0.88]
+colour2 = [0.60, 0.63, 0.67]
+pattern = "plain"

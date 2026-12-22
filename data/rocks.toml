@@ -221,3 +221,80 @@ layers = [["dusty ice", 60.0], ["breccia", 40.0], ["basalt", 0.0]]
 fold = [2.0, 400.0]
 heat = 0.01
 caves = "none"
+
+# Venus's (worlds of generation 34 on), read off her kinds of ground (crates/engine/src/bake/venus.rs `province`). She
+# has no plates and no water: basalt flood on basalt flood, over gabbro; the highlands an older, lighter crust.
+[[province]]
+name = "lava plains"
+about = "The floods of basalt that buried Venus's whole surface, flow on flow, not long ago as planets go."
+body = "Venus"
+layers = [["basalt", 90.0], ["gabbro", 0.0]]
+fold = [3.0, 700.0]
+heat = 0.15
+caves = "none"
+
+[[province]]
+name = "tessera highland"
+about = "The oldest ground on Venus: a pale crust squeezed from two sides until it crumpled into crossing ridges."
+body = "Venus"
+layers = [["tessera rock", 130.0], ["gabbro", 0.0]]
+fold = [16.0, 120.0]
+heat = 0.12
+caves = "none"
+
+[[province]]
+name = "shield volcano"
+about = "Thin runny lava that piled up into wide, low volcanoes. Long tubes run under its flanks."
+body = "Venus"
+layers = [["ropy lava", 24.0], ["basalt", 70.0], ["gabbro", 0.0]]
+fold = [2.0, 500.0]
+heat = 0.25
+caves = "none"
+
+# Mercury's (crates/engine/src/bake/mercury.rs `province`), read from its map's kinds as Luna's are. Its lavas are rich in
+# magnesium and poor in iron, like Terra's boninite; under them lies enstatite, iron-free magnesium rock with sulfides in
+# it; its first crust was graphite. The deep is warm: the great core is near.
+[[province]]
+name = "mercury crust"
+about = "Mercury's old crust: magnesium-rich lavas, almost without iron, broken by four billion years of impacts."
+body = "Mercury"
+layers = [["boninite", 50.0], ["enstatite", 0.0]]
+fold = [4.0, 300.0]
+heat = 0.05
+caves = "none"
+
+[[province]]
+name = "mercury plains"
+about = "Lava plains that drowned the low ground after the great impacts. Tubes the lava left are shelter from the sun."
+body = "Mercury"
+layers = [["boninite", 80.0], ["enstatite", 0.0]]
+fold = [2.0, 500.0]
+heat = 0.05
+caves = "none"
+
+[[province]]
+name = "graphite terrain"
+about = "Remains of Mercury's first crust, a scum of graphite that floated on its magma ocean, dug up by later impacts."
+body = "Mercury"
+layers = [["graphite rock", 66.0], ["boninite", 40.0], ["enstatite", 0.0]]
+fold = [4.0, 200.0]
+heat = 0.05
+caves = "none"
+
+[[province]]
+name = "hollow field"
+about = "Bright pits where sulfides in the rock boil away in the sun. What has not boiled off yet lies just under them: oldhamite."
+body = "Mercury"
+layers = [["enstatite", 0.0]]
+fold = [2.0, 300.0]
+heat = 0.05
+caves = "none"
+
+[[province]]
+name = "jumbled terrain"
+about = "Hills and grooves on the far side of the giant basin. Its shock ran round the planet, met here and broke the crust."
+body = "Mercury"
+layers = [["breccia", 45.0], ["boninite", 40.0], ["enstatite", 0.0]]
+fold = [10.0, 160.0]
+heat = 0.05
+caves = "none"

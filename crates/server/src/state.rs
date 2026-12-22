@@ -89,6 +89,7 @@ impl Server {
         Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,
+            airs: Vec::new(),
             seas,
             world,
             seed,
@@ -184,7 +185,9 @@ impl Server {
             mining: Default::default(),
             strips: Default::default(),
             rooms: Default::default(),
-            rooms_seen: false,
+            suns: Default::default(),
+            rooms_full: Default::default(),
+            shots: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
@@ -192,6 +195,9 @@ impl Server {
             lifts: Vec::new(),
             space: Default::default(),
             balloons: Vec::new(),
+            ships: Vec::new(),
+            tanks: BTreeMap::new(),
+            flown: BTreeSet::new(),
             grav: Default::default(),
             grav_wait: Default::default(),
             fires_changed: Vec::new(),
@@ -288,6 +294,7 @@ impl Server {
         }
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
+        s.rooms_full = s.elec.machines.iter().filter(|m| crate::luna::is_habitat(*m.1)).map(|m| *m.0).collect();
         s.note_pipes(&save.edits);
         // the works ([draft]): the rock the wells cooled, and the tanks of the liquefiers still standing
         s.restore_works(&save.edits, &save.works);
@@ -295,6 +302,7 @@ impl Server {
         s.note_chutes(&save.edits);
         s.note_space(&save.edits);
         s.note_drones(&save.edits);
+        s.note_bases(&save.edits);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
         s.boilers(&mut formed);
@@ -408,6 +416,7 @@ impl Server {
         s.world.rigid = save.rigid.clone();
         // balloons in flight: a ridden one hangs where it was for its rider to come back aboard
         s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight, ridden)| balloons::Balloon::saved(body, flight, ridden)).collect();
+        s.load_ships(&save.ships);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -604,6 +613,7 @@ impl Server {
             pipe_heat: self.pipes.net.cells().filter(|c| c.1 > 0).map(|c| (c.0, self.pipes.net.heat(c.0).unwrap_or(0))).collect(),
             works: self.works_file(),
             balloons: self.balloons_file(),
+            ships: self.ships_file(),
             spans: self.span_list(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
@@ -737,6 +747,10 @@ impl Server {
         // the balloons' gas and ballast ([draft])
         if !self.balloons.is_empty() {
             h = fnv(h, &postcard::to_allocvec(&self.balloons_file()).unwrap());
+        }
+        let ships = self.ships_file();
+        if ships != Default::default() {
+            h = fnv(h, &postcard::to_allocvec(&ships).unwrap());
         }
         // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
         let works = self.works_file();
