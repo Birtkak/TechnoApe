@@ -1239,7 +1239,7 @@ bus = "world"
 reach = 20
 gain = 0.2
 from = [{ base = "base.whoosh" }, { base = "base.hiss", gain = 0.5 }]
-chain = [{ pitch = -5 }, { lowpass = 1800 }]
+chain = [{ pitch = -5 }, { lowpass = 1800 }, { fade = 0.0, out = 0.12 }]
 
 # the steel boiler (ADR 0402): its safety valve blowing off, the whistle of one with no valve whose pressure is up, and its burst
 [[sound]]
