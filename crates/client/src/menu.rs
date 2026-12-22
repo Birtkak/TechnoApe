@@ -260,7 +260,7 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     // everything kept beside it goes with it (its animals, regions, charts, cut pieces, operators, waypoints ...), so the next
     // world of that name starts with none and this one keeps its own: before the save, and back again when a later one
     // cannot move, so a world is never parted
-    let sides = ["herds", "regions", "survey", "charts", "cuts", "atmos", "ops"].map(|x| (from.with_extension(x), to.with_extension(x)));
+    let sides = ["herds", "regions", "survey", "space", "charts", "cuts", "atmos", "ops"].map(|x| (from.with_extension(x), to.with_extension(x)));
     let named = ["waypoints", "seen"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
     let sides = sides.into_iter().chain(named);
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();

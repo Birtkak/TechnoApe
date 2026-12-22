@@ -425,3 +425,16 @@ copper = 50.0
 carries = 2500000.0
 high = true
 reach = 48.0
+
+# Mission control ([draft], the satellites): its screens and radio.
+[[machine]]
+block = "mission control"
+kind = "use"
+watts = 200.0
+
+# The rectenna ([draft]): a dynamo with no shaft, turned by nothing: a power satellite's beam gives it its watts by the share of a satellite it
+# gets (`server::space`). As the boiler's turbine, and under what a thick cable carries.
+[[machine]]
+block = "rectenna"
+kind = "dynamo"
+watts = 15000.0

@@ -7022,3 +7022,137 @@ colour = [0.36, 0.42, 0.40]
 colour2 = [0.80, 0.80, 0.78]
 pattern = "frame"
 metal = 0.4
+
+# Unmanned flight ([draft], the satellites; ids 2700 to 2799; `server::space`, data/satellites.toml). The launch gantry is a chest a hand or a
+# belt loads with a carrier rocket, its propellant and a payload; the rocket stands on it and goes when nobody has its window open.
+[[block]]
+id = 2700
+name = "launch gantry"
+model = "launch gantry"
+tip = ["Load a carrier rocket, rocket propellant and a payload, then close it", "It needs open sky over it", "Mission control says what is missing"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# Mission control: what the nearest gantry lacks, what is in orbit and what is on its way. Dark without power (data/power.toml).
+[[block]]
+id = 2710
+name = "mission control"
+model = "mission control"
+tip = ["Shows what a launch still needs, and what is in orbit", "Needs power by wire"]
+window = "screen"
+turns = [2711, 2712, 2713]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# The rectenna: takes a power satellite's beam as electricity, day and night (data/power.toml).
+[[block]]
+id = 2702
+name = "rectenna"
+model = "rectenna"
+tip = ["Turns a power satellite's beam into electricity, day and night", "One satellite feeds one rectenna in full"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.85, 0.52, 0.32]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# The rocket that stands on a gantry and climbs from it: a rigid body for show, never placed by a player.
+[[block]]
+id = 2703
+name = "rocket engine"
+model = "rocket engine"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2704
+name = "rocket engine lit"
+model = "rocket engine lit"
+drops = "rocket engine"
+light = [1.0, 0.80, 0.45]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2705
+name = "rocket stage"
+model = "rocket stage"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2706
+name = "rocket nose"
+model = "rocket nose"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# What stands on Luna after a flight: the probe, whose beacon supply pods land by, and a pod, a chest of what was sent.
+[[block]]
+id = 2707
+name = "luna probe lander"
+model = "luna probe lander"
+tip = ["Its beacon guides supply pods down"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.95, 0.78, 0.25]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2708
+name = "landed pod"
+model = "landed pod"
+tip = ["A supply pod from home: open it"]
+window = "chest"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"

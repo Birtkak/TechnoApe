@@ -229,7 +229,7 @@ impl Server {
         }
     }
 
-    fn tell_finding(&self, f: Finding) {
+    pub(super) fn tell_finding(&self, f: Finding) {
         for c in &self.clients {
             c.link.send(ToClient::Findings(vec![f.clone()]));
         }
@@ -238,7 +238,7 @@ impl Server {
 
 /// What a mining drill's dig of block `m` gives, as a pick's would: what it yields (coal's lumps), else its rubble, else the block itself as
 /// it drops. shortcut: no flint from gravel (`edit::held`), no crop's seeds, no cut piece's shape; add them when a drill should find them.
-fn mined(m: u16) -> (u16, u16) {
+pub(super) fn mined(m: u16) -> (u16, u16) {
     engine::edit::yields(m).unwrap_or_else(|| (BLOCKS.get(m).and_then(|d| d.rubble.or(d.drops)).unwrap_or(m), 1))
 }
 
