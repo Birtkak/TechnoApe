@@ -903,6 +903,10 @@ pub struct Liquids {
     /// Columns laid asleep at the open water's level and those around them, sorted, for `forget` a share a step. Not
     /// saved: `restore` queues what lies at generation's level again.
     matched: Vec<Col>,
+    /// Nodes `lay` left awake on a body's shore, for what they would spill: a body none of whose other nodes woke since
+    /// lies as it was laid, and `settle` does not walk it from them again (a flood of 30,000 nodes was walked and laid
+    /// every `SETTLE_EVERY` steps for its shore, 12 ms). A node that would run into the shore is woken by the step.
+    shore: FxMap<u32, ()>,
     /// Columns `budget` put to sleep out of every player's reach or past its cap, by tile: woken, nearest first,
     /// when a player comes within reach and the cap has room (ADR 0468). Not saved: a load lays all water asleep.
     parked: std::collections::BTreeMap<Col, std::collections::BTreeSet<Col>>,
@@ -2023,6 +2027,7 @@ impl Liquids {
         match self.free.pop() {
             Some(i) => {
                 self.nodes[i as usize] = n;
+                self.shore.remove(&i);
                 i
             }
             None => {
@@ -2428,6 +2433,7 @@ impl Liquids {
             }
             self.nodes[a as usize].quiet = 0;
             self.free.push(a);
+            self.shore.remove(&a);
             self.heat.remove(&a);
             // (its id may come back as a film: no progress from the water that was here)
             self.films.remove(&a);
@@ -2951,6 +2957,7 @@ impl Liquids {
                     self.drop_layer(a);
                     self.awake.retain(|&i| i != a);
                     self.free.push(a);
+                    self.shore.remove(&a);
                     self.restack(col);
                 }
             } else {
@@ -3976,7 +3983,10 @@ impl Liquids {
         self.settle_with(g, vec![false; self.nodes.len()]);
     }
     fn settle_with(&mut self, g: &impl Ground, mut seen: impl Marks) {
-        let starts = self.awake.clone();
+        // (a shore that fell asleep, or went, is a shore no more)
+        let nodes = &self.nodes;
+        self.shore.retain(|&a, _| nodes.get(a as usize).is_some_and(|n| n.quiet != u16::MAX));
+        let starts: Vec<u32> = self.awake.iter().copied().filter(|a| !self.shore.contains_key(a)).collect();
         for a in starts {
             if seen.has(a) {
                 continue;
@@ -4071,7 +4081,10 @@ impl Liquids {
                     && n.links.iter().any(|l| body.binary_search(&l.to).is_err() && pushes(&self.nodes, &self.cols, &pu, a, l.to))
             })
             .collect();
-        shore.into_iter().for_each(|a| self.wake(a));
+        for a in shore {
+            self.wake(a);
+            self.shore.insert(a, ());
+        }
         if self.other {
             let mut cols: Vec<Col> = body.iter().filter(|&&a| self.nodes[a as usize].stack > 1).map(|&a| self.nodes[a as usize].col).collect();
             cols.dedup();
@@ -5750,7 +5763,8 @@ mod tests {
 
     /// Water alone steps to the bit as before layers (liquids.md step 4): the `deterministic` run's hashed columns and
     /// gaps after every step match the pre-layer build (commit cddfd4f2's engine). Re-pinned for edge drips
-    /// (bugs/2026-11-30_18-37-16) and `SPREAD` stops (2026-12-07): ledger the same, trace re-pinned.
+    /// (bugs/2026-11-30_18-37-16) and `SPREAD` stops (2026-12-07), and a laid body not walked again from its shore (2026-12-22: at most a unit
+    /// of a column apart at 340 steps, none at 3,000): ledger the same, trace re-pinned.
     #[test]
     fn water_alone_steps_to_the_bit_as_before_layers() {
         let mut g = Box3::new(30, 30, 6);
@@ -5773,7 +5787,7 @@ mod tests {
                 gaps.iter().for_each(|&(f, t, u)| [f as i64, t as i64, u].into_iter().for_each(&mut eat));
             }
         }
-        assert_eq!((h, w.counted()), (16552820061897122174, 164620), "the trace's hash and the ledger");
+        assert_eq!((h, w.counted()), (15200677829881151540, 164620), "the trace's hash and the ledger");
     }
 
     const LAVA: u8 = 1;
