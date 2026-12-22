@@ -1,0 +1,58 @@
+# wiring harness (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a loom of coloured cables on two plugs
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 1.0, 11.0]
+size = [20, 2, 2]
+turn = [0.0, 3.0, 0.0]
+uv = [0, 44]
+
+[[part.boxes]]
+at = [6.0, 1.02, 14.0]
+size = [20, 2, 2]
+turn = [0.0, -3.0, 0.0]
+uv = [0, 48]
+
+[[part.boxes]]
+at = [6.0, 1.04, 17.0]
+size = [20, 2, 2]
+turn = [0.0, 3.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [6.0, 1.06, 20.0]
+size = [20, 2, 2]
+turn = [0.0, -3.0, 0.0]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [1.0, 0.0, 9.0]
+size = [6, 5, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 9.0]
+size = [6, 5, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.4, 1.0, 10.5]
+size = [1, 3, 11]
+uv = [32, 19]
+
+[[part.boxes]]
+at = [30.6, 1.0, 10.5]
+size = [1, 3, 11]
+uv = [32, 19]
+
+[[part.boxes]]
+at = [14.5, 0.4, 10.0]
+size = [3, 4, 13]
+uv = [0, 19]

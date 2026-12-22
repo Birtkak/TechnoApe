@@ -1,0 +1,78 @@
+# injector plate (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a round copper plate drilled with rings of holes
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 11.0]
+size = [24, 3, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.015, 11.0]
+size = [24, 3, 10]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.03, 11.0]
+size = [24, 3, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.045, 11.0]
+size = [24, 3, 10]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.5, 2.2, 11.5]
+size = [19, 2, 9]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [6.5, 2.215, 11.5]
+size = [19, 2, 9]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [6.5, 2.23, 11.5]
+size = [19, 2, 9]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [6.5, 2.245, 11.5]
+size = [19, 2, 9]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 13]
+
+[[part.boxes]]
+at = [14.0, 4.1, 15.0]
+size = [4, 1, 2]
+uv = [56, 13]
+
+[[part.boxes]]
+at = [14.0, 4.115, 15.0]
+size = [4, 1, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [56, 13]
+
+[[part.boxes]]
+at = [14.0, 4.13, 15.0]
+size = [4, 1, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [56, 13]
+
+[[part.boxes]]
+at = [14.0, 4.145, 15.0]
+size = [4, 1, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [56, 13]

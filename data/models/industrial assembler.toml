@@ -1,0 +1,328 @@
+# industrial assembler (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# the assembler grown up: a white portal, two green arms over a lit table, a screen and bins of parts
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [4, 2, 4]
+uv = [16, 148]
+
+[[part.boxes]]
+at = [1.0, 0.0, 27.0]
+size = [4, 2, 4]
+uv = [16, 148]
+
+[[part.boxes]]
+at = [27.0, 0.0, 1.0]
+size = [4, 2, 4]
+uv = [16, 148]
+
+[[part.boxes]]
+at = [27.0, 0.0, 27.0]
+size = [4, 2, 4]
+uv = [16, 148]
+
+[[part.boxes]]
+at = [0.0, 2.0, 0.0]
+size = [32, 3, 32]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [1.0, 5.0, 1.0]
+size = [30, 9, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.6, 14.0, 0.6]
+size = [31, 2, 31]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [1.0, 16.0, 12.0]
+size = [4, 22, 8]
+uv = [124, 74]
+
+[[part.boxes]]
+at = [27.0, 16.0, 12.0]
+size = [4, 22, 8]
+uv = [124, 74]
+
+[[part.boxes]]
+at = [0.0, 38.0, 10.0]
+size = [32, 6, 12]
+uv = [0, 107]
+
+[[part.boxes]]
+at = [1.0, 44.0, 11.0]
+size = [30, 1, 10]
+uv = [68, 125]
+
+[[part.boxes]]
+at = [6.0, 36.6, 14.0]
+size = [20, 2, 4]
+uv = [72, 148]
+
+[[part.boxes]]
+at = [8.0, 16.0, 8.0]
+size = [16, 1, 16]
+uv = [88, 107]
+
+[[part.boxes]]
+at = [11.0, 17.0, 11.0]
+size = [10, 4, 10]
+uv = [0, 125]
+
+[[part.boxes]]
+at = [12.0, 21.0, 12.0]
+size = [8, 1, 8]
+uv = [28, 139]
+
+[[part.boxes]]
+at = [1.4, 16.0, 2.0]
+size = [6, 3, 8]
+uv = [40, 125]
+
+[[part.boxes]]
+at = [2.0, 18.4, 2.6]
+size = [5, 1, 7]
+uv = [60, 139]
+
+[[part.boxes]]
+at = [20.6, 16.06, 2.0]
+size = [6, 3, 8]
+uv = [40, 125]
+
+[[part.boxes]]
+at = [21.2, 18.4, 2.6]
+size = [5, 1, 7]
+uv = [60, 139]
+
+[[part.boxes]]
+at = [3.0, 5.8, 0.2]
+size = [11, 7, 1]
+uv = [84, 139]
+
+[[part.boxes]]
+at = [4.0, 6.8, -0.3]
+size = [5, 5, 1]
+uv = [32, 148]
+
+[[part.boxes]]
+at = [10.0, 9.8, -0.3]
+size = [2, 2, 1]
+uv = [140, 148]
+
+[[part.boxes]]
+at = [10.0, 6.8, -0.3]
+size = [3, 2, 1]
+uv = [146, 148]
+
+[[part.boxes]]
+at = [18.0, 6.0, 0.4]
+size = [11, 6, 1]
+uv = [122, 139]
+
+[[part.boxes]]
+at = [24.0, 45.0, 12.0]
+size = [6, 7, 2]
+uv = [12, 139]
+
+[[part.boxes]]
+at = [24.5, 46.0, 11.4]
+size = [5, 5, 1]
+uv = [44, 148]
+
+[[part.boxes]]
+at = [13.0, 6.0, 30.4]
+size = [6, 6, 1]
+uv = [108, 139]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.0]
+size = [4, 2, 2]
+uv = [128, 148]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.015]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [128, 148]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.03]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [128, 148]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.045]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [128, 148]
+
+[[part]]
+name = "left"
+parent = "body"
+at = [0, 0, 0]
+pivot = [2.25, 9.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 33.6, 15.0]
+size = [6, 4, 2]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [6.0, 33.615, 15.0]
+size = [6, 4, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [6.0, 33.63, 15.0]
+size = [6, 4, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [6.0, 33.645, 15.0]
+size = [6, 4, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [7.5, 28.0, 14.5]
+size = [3, 7, 3]
+turn = [0.0, 0.0, -14.0]
+uv = [148, 125]
+
+[[part.boxes]]
+at = [8.6, 27.0, 14.0]
+size = [4, 2, 4]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [8.6, 27.0, 14.015]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [8.6, 27.0, 14.03]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [8.6, 27.0, 14.045]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [10.3, 22.4, 14.6]
+size = [3, 6, 3]
+turn = [0.0, 0.0, 22.0]
+uv = [0, 139]
+
+[[part.boxes]]
+at = [12.2, 21.6, 14.9]
+size = [2, 2, 2]
+uv = [120, 148]
+
+[[part]]
+name = "right"
+parent = "body"
+at = [0, 0, 0]
+pivot = [5.75, 9.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [20.0, 33.6, 15.0]
+size = [6, 4, 2]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [20.0, 33.615, 15.0]
+size = [6, 4, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [20.0, 33.63, 15.0]
+size = [6, 4, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [20.0, 33.645, 15.0]
+size = [6, 4, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [56, 148]
+
+[[part.boxes]]
+at = [21.5, 28.0, 14.5]
+size = [3, 7, 3]
+turn = [0.0, 0.0, 14.0]
+uv = [148, 125]
+
+[[part.boxes]]
+at = [19.4, 27.0, 14.0]
+size = [4, 2, 4]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [19.4, 27.0, 14.015]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [19.4, 27.0, 14.03]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [19.4, 27.0, 14.045]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [18.7, 22.4, 14.6]
+size = [3, 6, 3]
+turn = [0.0, 0.0, -22.0]
+uv = [0, 139]
+
+[[part.boxes]]
+at = [17.8, 21.6, 14.9]
+size = [2, 2, 2]
+uv = [120, 148]
+
+[[clip]]
+name = "turn"
+length = 1.2
+loop = true
+key = [
+  { part = "left", t = 0.0, turn = [0, 0, 0] },
+  { part = "left", t = 0.3, turn = [0, 75, 0] },
+  { part = "left", t = 0.6, turn = [0, 0, 0] },
+  { part = "left", t = 1.2, turn = [0, 0, 0] },
+  { part = "right", t = 0.0, turn = [0, 0, 0] },
+  { part = "right", t = 0.6, turn = [0, 0, 0] },
+  { part = "right", t = 0.9, turn = [0, -75, 0] },
+  { part = "right", t = 1.2, turn = [0, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "dynamo.hum"

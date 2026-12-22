@@ -1,0 +1,25 @@
+# graphite (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# three black bars of pressed carbon
+colours = ["hematite"]
+item = 0.45
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 0.0, 8.0]
+size = [20, 5, 7]
+uv = [0, 12]
+
+[[part.boxes]]
+at = [7.0, 0.1, 17.0]
+size = [20, 5, 7]
+uv = [0, 24]
+
+[[part.boxes]]
+at = [9.0, 5.0, 12.4]
+size = [17, 5, 7]
+turn = [0.0, 14.0, 0.0]
+uv = [0, 0]

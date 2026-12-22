@@ -40,6 +40,7 @@ mod harm;
 mod dying;
 mod crucible;
 mod meteorites;
+mod space;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {
     server_of(n, engine::world::GENERATION)
