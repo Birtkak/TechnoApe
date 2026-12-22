@@ -2912,4 +2912,6 @@ machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs 
   a box. About 38 raw items instead of 7.
 - Propellant is a canister of kerosene and liquid oxygen, carried as an item.
 - The journal has a fourth age, `compute`.
+- A belt brings a machine that mixes no more of one input than four makes' worth, as it does an assembler (`Furnace::wants_brought`): a chest of
+  mostly iron no longer fills the belt so the coke behind it cannot come. Machines of one input, and works that take a bucket, are not bounded.
 No save, protocol or map version changes: items are saved by name and the block numbers are new.
