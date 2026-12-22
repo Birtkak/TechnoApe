@@ -81,7 +81,7 @@ them. The earlier design here (a voltage per node, tiers, burn-out by the wrong 
   moves the whole run by shrinking the first gap. A full, blocked belt costs nothing per tick.
 - Built (2026-12-22, `engine::belt`): two lanes of places along each belt block instead of one list a run (0.25 m apart); a full line is
   still stepped, the sleep is owed (docs/perf-debt.md). A sorter with nothing set is the splitter; no inserters.
-- Splitters, sorters and inserters are nodes. A belt has its own motor and passes the power on ([draft]); its
+- Splitters, sorters and inserters are nodes. A belt has its own motor and passes the power on (ADR 0557); its
   speed is taken from its network's share.
 - Clients draw items from the gap list; only nearby runs are sent.
 - Conserves: items in = items out + items on the belt.

@@ -424,11 +424,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   shaft jam the line. The `clutch` (a stick, 2 wooden shafts, leather, 2 iron plates, planks): the place button throws its lever and parts the line,
   or joins it; with a block in hand it places. The `flywheel` (8 iron ingots, a wooden shaft) stores spin: slow to start, and it carries the machines on for a
   while. Parts are seen turning at their own pace, a doubling a step. Check: `cargo test -p engine shaft`, `cargo test -p server clutch`.
-- The `conveyor` (2 iron plates, leather, 2 copper wire and a wooden shaft make 4; ADR 0402, [draft]): each belt has a motor of its own, 10 W by wire. Belts and machines
+- The `conveyor` (2 iron plates, leather, 2 copper wire and a wooden shaft make 4; ADR 0402, ADR 0557): each belt has a motor of its own, 10 W by wire. Belts and machines
   that touch are one network, so one cable (or a dynamo) at any belt runs the whole line and the machines it touches: 2 metres a second, one on less than nine tenths of
   the power it wants, none under a fifth. Hold the place button and sweep to lay a line: it follows the aim, turns a corner when you aim two blocks off to a side, and
   runs the way you lay it; aimed at a belt from above it goes on from that belt's end. One click places one belt along your look. It carries what lies on it and who stands on it. The chest or machine
-  behind its start (at its level or one up) puts items on it one by one, on two lanes ([draft]): 16 a second at full power; the chest, machine or chute at its end
+  behind its start (at its level or one up) puts items on it one by one, on two lanes (ADR 0556): 16 a second at full power; the chest, machine or chute at its end
   takes what comes, and while it is full the line stands packed. A belt run into another's side fills the lane on its side, so two feeders fill a lane each. Throw a
   stack on a turning belt and it goes on item by item. The place button on a belt takes what lies on that block; walking along it takes nothing.
 - The `prospecting drill` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0475, 0478): it stands over a 2 x 2 (its cell, and the next ones

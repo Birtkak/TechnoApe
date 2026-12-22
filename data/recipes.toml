@@ -1806,7 +1806,7 @@ grid = ["GIG", "SIS", "GIG"]
 key = { G = "bronze cog", I = "iron plate", S = "wooden shaft" }
 out = ["step gear", 1]
 
-# The conveyor, a leather belt on two rollers, its motor wound of copper wire ([draft]); the prospecting drill, a rig of logs over a steel rod, and the bit a hole wears out (ADR 0475).
+# The conveyor, a leather belt on two rollers, its motor wound of copper wire (ADR 0557); the prospecting drill, a rig of logs over a steel rod, and the bit a hole wears out (ADR 0475).
 # The sorter ([draft]): a conveyor under an iron gate with a flap.
 [[recipe]]
 name = "sorter"

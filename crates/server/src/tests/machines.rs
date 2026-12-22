@@ -1927,7 +1927,7 @@ fn wired(s: &mut Server, b: Block, edits: &[(Block, u16)]) {
     s.restore_charges(&[(b, 9.0e6)]);
 }
 
-/// [draft] A line of belts with a flywheel at one of them: all run at 2 m/s and draw 10 W each; without it they stand, and no shaft turns them.
+/// ADR 0557: a line of belts with a flywheel at one of them: all run at 2 m/s and draw 10 W each; without it they stand, and no shaft turns them.
 #[test]
 fn one_wired_belt_runs_the_whole_line() {
     let (mut s, _l) = server_with(0);
