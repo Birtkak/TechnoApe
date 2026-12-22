@@ -82,7 +82,7 @@ fn a_gantry_says_what_it_lacks_and_waits() {
     s.gantry(key(b));
     assert!(s.space.kept.sats.is_empty() && rows(&s, c).contains("Close the gantry"), "{}", rows(&s, c));
     fill(&mut s, b, &[("supply pod", 1)]);
-    assert!(rows(&s, c).contains("probe on Luna first"), "{}", rows(&s, c));
+    assert!(rows(&s, c).contains("first, or a landing pad there"), "{}", rows(&s, c));
 }
 
 /// A power satellite over a rectenna's side gives it its share, two rectennas
@@ -237,4 +237,69 @@ fn a_station_is_built_visited_and_grows_crystals() {
     put(&mut s, c, "mission control");
     assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
     drop(l);
+}
+
+/// A cargo route: a pod for a body with a landing pad comes down in the pad's chest with its rocket, to fly again; from Luna it goes home to
+/// the pad there; a full pad holds the next one on the ground.
+#[test]
+fn rockets_fly_a_route_between_landing_pads() {
+    let (mut s, l, b) = pad(&[]);
+    let i = s.moon(0) as u16;
+    s.want_body(i as usize);
+    for _ in 0..200 {
+        s.tick();
+        if s.world.loaded(i as usize) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let site = s.landing_site(i as usize);
+    let there = s.free_ground(i as usize, site).expect("ground on Luna");
+    let lift = |b: Block, x: i32| Block { pos: b.pos + glam::IVec3::new(x, 0, 4), ..b };
+    let (far, back, home) = (lift(there, 0), lift(there, 4), Block { pos: b.pos + glam::IVec3::X * 4, ..b });
+    put(&mut s, far, "landing pad");
+    put(&mut s, back, "launch gantry");
+    let load = [("supply pod", 1), ("carrier rocket", 1), ("propellant canister", 16), ("propellant canister", 8), ("steel plate", 30), ("steel plate", 7)];
+    let fly = |s: &mut Server| {
+        // (closed by hand: it goes with what it has)
+        s.space.hand.extend([key(b), key(back)]);
+        secs(s, 13);
+        let t = s.world.time;
+        let n = s.space.kept.flights.len();
+        s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+        secs(s, 2);
+        n
+    };
+    let holds = |s: &Server, b: Block| s.chests.get(&key(b)).map_or(Vec::new(), |v| v.iter().flatten().map(|x| (ITEMS.name(x.item).to_string(), x.n)).collect::<Vec<_>>());
+    fill(&mut s, b, &load);
+    assert_eq!(fly(&mut s), 1);
+    let got = holds(&s, far);
+    assert!(got.contains(&("supply pod".into(), 1)) && got.contains(&("carrier rocket".into(), 1)) && got.iter().filter(|x| x.0 == "steel plate").map(|x| x.1).sum::<u16>() == 37, "{got:?}");
+    // fed by belts it waits for a full load, or its five minutes; its route's stop is said with the reason
+    fill(&mut s, far, &[]);
+    fill(&mut s, b, &load);
+    s.space.hand.clear();
+    secs(&mut s, 13);
+    assert!(s.space.kept.flights.is_empty(), "it waits to be full");
+    for _ in 0..300 {
+        s.gantry(key(b));
+    }
+    assert_eq!(s.space.kept.flights.len(), 1, "it left with what it had");
+    s.space.kept.flights.clear();
+    drain(&l[0]);
+    for _ in 0..900 {
+        s.gantry(key(b));
+    }
+    let said: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
+    assert!(said.iter().filter(|t| t.contains("has stopped. It needs: A payload")).count() == 1, "{said:?}");
+    // seven stacks free is no room for the next
+    fill(&mut s, far, &[("steel plate", 1); 11]);
+    fill(&mut s, b, &load);
+    assert_eq!(fly(&mut s), 0, "it waits");
+    // and home from Luna, once there is a pad
+    fill(&mut s, back, &load);
+    assert_eq!(fly(&mut s), 0, "no pad at home");
+    put(&mut s, home, "landing pad");
+    assert_eq!(fly(&mut s), 1);
+    assert!(holds(&s, home).contains(&("carrier rocket".into(), 1)), "{:?}", holds(&s, home));
 }

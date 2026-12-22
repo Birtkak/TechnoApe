@@ -7609,3 +7609,19 @@ metal = 0.3
 colour = [0.16, 0.08, 0.30]
 colour2 = [0.80, 0.68, 0.32]
 pattern = "frame"
+
+# The landing pad ([draft], `server::space`): a chest a supply pod's rocket comes down in whole, from the other body: a cargo route's end.
+[[block]]
+id = 2716
+name = "landing pad"
+model = "landing pad"
+tip = ["A supply pod's rocket lands here whole, to fly again", "Chutes and belts empty it: with a gantry beside it, a cargo route"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.90, 0.91, 0.92]
+pattern = "plain"

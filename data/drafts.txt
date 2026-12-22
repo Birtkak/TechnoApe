@@ -1583,3 +1583,5 @@ data/models/space-grown crystal.png
 data/textures/docking hatch.png
 data/textures/crystal solar panel_top.png
 data/textures/crystal solar panel_side.png
+data/models/landing pad.toml
+data/models/landing pad.png
