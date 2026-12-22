@@ -1916,6 +1916,17 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
 
+### Every machine is in the steam machines' look [0547, 2026-12-22]
+The developer asked for every other machine family to get the steam gear's treatment (0543). 69 models were rebuilt, a family at a
+time: the shaft workshop, power, pumps and tanks, furnaces and heat, chemistry and electronics, mining and oil, instruments and the
+windmill. What holds for a new machine's model:
+- Calm riveted steel on feet, darker lids and plinths, bronze for what bears or measures, copper for pipes and windings only (no
+  hoops), round things as true many-sided drums. Green enamel is for machine tools and precision gear, white for what is clean or in the wind.
+- A front has a dial, lamps and a plate; the back a cable's gland. Fire and lit lamps are in `glow fire`, dark while it stands.
+- What moves is what would, and nothing that turns cuts what stands still. A shaft lies on its cell's middle line along its axle.
+- A model may stand out of its block, and a formed multiblock's heart may dress the whole (the cooling tower's stack and fan).
+Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades. No recipe, power or shape changed.
+
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
 drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:
