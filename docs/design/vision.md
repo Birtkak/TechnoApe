@@ -31,8 +31,8 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
    machines and processes that matter. Depth over recipe count.
 3. **Exploration pays.** Biomes, depth and other bodies hold different materials, so going farther and deeper
    opens new routes.
-4. **One clean look.** Every block, item and model sits on one pixel grid of 16 px per 1 m block, with
-   16x16 pixel textures, so nothing is ever the wrong size. Far terrain is honestly coarser.
+4. **One clean look.** Every block, item and model sits on one pixel grid of 32 px per 1 m block, with
+   32x32 pixel textures (16 px until 2026-12-22), so nothing is ever the wrong size. Far terrain is honestly coarser.
    Real-time shadows, a sun that circles the planet, dark nights and caves, rich 3D sound.
 5. **Runs perfectly on the dev PC.** The frame budget of ADR 0004 holds in every run, and no system may stall
    the frame thread; weaker PCs use lower presets.

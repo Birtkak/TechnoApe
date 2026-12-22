@@ -92,7 +92,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0081 | Glass, and models of painted boxes | [rendering-and-lighting.md](rendering-and-lighting.md) - Glass [0081] | amended by 0323 |
 | 0082 | Clutter and pick-ups: computed from the seed, only what was taken is kept | [mining-and-digging.md](mining-and-digging.md) - Clutter and pick-ups | amended by 0144, 0322 |
 | 0083 | Peaceful animals in the world | [plants-and-creatures.md](plants-and-creatures.md) - Peaceful animals in the world | amended by 0134 |
-| 0084 | Every block painted: calm, readable textures from a script | [studio-and-art.md](studio-and-art.md) - Painted block textures (the generator) | in force |
+| 0084 | Every block painted: calm, readable textures from a script | [studio-and-art.md](studio-and-art.md) - Painted block textures (the generator) | amended by 0551 |
 | 0085 | Lamps side by side glow as one surface | [rendering-and-lighting.md](rendering-and-lighting.md) - Block light | in force |
 | 0086 | Beds under water: sand, clay, gravel, stone and dirt by what the bake knows | [sky-weather-and-water.md](sky-weather-and-water.md) - Beds under water (`Body::bed`, engine `world.rs`) | in force |
 | 0087 | Mining: read the rock, clear the rubble | [mining-and-digging.md](mining-and-digging.md) - The developer's calls | in force |
@@ -558,4 +558,5 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0548 | Graphics' Reuse sun shadows (on): a pixel of plain land keeps its sun share from last frame, one block of 8 x 8 pixels in 8 traced anew a frame, and round players and new chunks every frame | [rendering-and-lighting.md](rendering-and-lighting.md) - Sun shadows kept between frames | in force |
 | 0549 | Crops grow in every season and wait out frost: ripe in one game day in their best seasons, two in the rest; air outside their span (`air`, was `lives`) stops them and kills nothing | [plants-and-creatures.md](plants-and-creatures.md) - Crops grow in every season and wait out frost | in force |
 | 0550 | Breaking and placing: takes made by `tools/block-sounds.py` from blows and debris, the developer's pick by ear for each of nine materials | [effects-and-sound.md](effects-and-sound.md) - Recordings in the game | in force |
-| 0551 | Decoration blocks and armour redrawn in the makeover's look: a wooden door's top has its own model, a part named `glow` is always lit, worn metal armour is separate plates | [items-and-crafting.md](items-and-crafting.md) - Decoration blocks and armour are in the makeover's look | in force |
+| 0551 | Every block painted at 32 px a metre (235 files), as the leaves and bark were; the painted layers 2048 -> 4096 | [studio-and-art.md](studio-and-art.md) - Every block at 32 px a metre | in force |
+| 0552 | Decoration blocks and armour redrawn in the makeover's look: a wooden door's top has its own model, a part named `glow` is always lit, worn metal armour is separate plates | [items-and-crafting.md](items-and-crafting.md) - Decoration blocks and armour are in the makeover's look | in force |

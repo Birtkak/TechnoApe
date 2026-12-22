@@ -1,7 +1,7 @@
 //! Hand-painted block textures (ADR 0045, docs/design/studio.md "Textures"): `data/textures/<block>.png` is a
 //! block's every face, `<block>_top.png`, `_side.png` (the four sides) and `_bottom.png` override one. The rule:
 //! 8-bit RGBA, 16 px high, 16, 32, 48 or 64 px wide (1 to 4 variants side by side), or 32 px high and 32 to 128
-//! wide for a fine painting (32 px a metre: flora, ADR 0090), every pixel opaque, or for a
+//! wide for a fine painting (32 px a metre, ADR 0090; nearly every block), every pixel opaque, or for a
 //! cutout block (`see = "cutout"`, ADR 0069) every pixel wholly there or wholly empty (alpha 255 or 0). A file
 //! that breaks it is refused by name and its block keeps its pattern. A season's paint is the same name with
 //! `@spring`, `@autumn` or `@winter` before `.png` (docs/design/seasonal-looks.md); the file without one is

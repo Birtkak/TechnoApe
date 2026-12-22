@@ -1930,7 +1930,7 @@ The developer liked them all but the gearbox and the step gear, open cages of co
 gearbox a closed casing of six bevel gears, cut away along the six edges where the teeth truly mesh; the step gear a wide drum
 at its slow end, its gears in sight, and a narrow one at its fast end, with an arrow and x2 on it.
 
-### Decoration blocks and armour are in the makeover's look [0551, 2026-12-22]
+### Decoration blocks and armour are in the makeover's look [0552, 2026-12-22]
 The developer asked to "improve all decoration blocks and armor"; read as their look, no recipe, warmth, protection, shape or
 place for an item changed. 74 decoration models and the 12 armour items were drawn anew with the machines' rules (0547). What holds:
 - Wood is calm planks with a lit edge, iron is wrought, stone is laid in courses with pale joints, cloth is deep red, blue and
