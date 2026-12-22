@@ -1986,7 +1986,8 @@ telescope, electric tools and the pails. What holds:
 - Metal is mottled and flecked (verdigris, rust), hafts are grained and wrapped; only the ground edge is clean and bright.
 - A loose head is the tool's own head, with the eye open for the haft.
 - The electric tools have the machines' riveted casing, brass bands and leather grips.
-- A worn tool's angled points shorten along their own length; what lies on the haft's line never shortens.
+- A worn tool's angled points shorten along their own length; what lies on the haft's line never
+  shortens, nor does a hoe or an electric tool.
 - A pail's water is several boxes on one middle, so they lean as one surface.
 
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]

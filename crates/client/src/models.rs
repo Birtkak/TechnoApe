@@ -1413,9 +1413,10 @@ fn sloshed(m: &Model, tilt: [f32; 2]) -> Vec<(usize, Mat4)> {
 /// A box turned about z (a pick's angled point) shortens along its own length toward its own inner end; one on the haft's
 /// line (x 16) never does.
 /// shortcut: across x only, as every tool's head is drawn; a blade along y keeps its length.
-fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
+/// A hoe's blade runs along y, and an electric tool's ends are its battery and its bar: neither shortens.
+fn worn(name: &str, m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
     let boxes: Vec<&engine::models::Bx> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
-    if wear <= 0.0 || boxes.is_empty() {
+    if wear <= 0.0 || boxes.is_empty() || barrelled(name) || name.ends_with(" hoe") {
         return Vec::new();
     }
     let lo = boxes.iter().map(|b| b.at[0]).fold(f32::MAX, f32::min);
@@ -2721,7 +2722,7 @@ impl Models {
                     // the tool in hand worn back as it is used (first person)
                     if held == Some((m, k)) {
                         let n = p.len() - l.boxes.len();
-                        for (b, w) in worn(&l.model, self.held_wear).into_iter().filter(|(b, _)| *b < l.boxes.len()) {
+                        for (b, w) in worn(&l.name, &l.model, self.held_wear).into_iter().filter(|(b, _)| *b < l.boxes.len()) {
                             p[n + b] *= w;
                         }
                     }
@@ -3466,7 +3467,7 @@ mod tests {
                 let text = std::fs::read_to_string(dir.join(format!("{n}.toml"))).unwrap_or_else(|e| panic!("{n}: {e}"));
                 let m = Model::parse(&n, &text.replace("\r\n", "\n"), &pal).unwrap();
                 let water = m.parts.iter().find(|p| p.name == "water").unwrap_or_else(|| panic!("{n}: no water"));
-                high.push(water.boxes[0].size[1]);
+                high.push(water.boxes[0].at[1] + water.boxes[0].size[1] as f32);
             }
         }
         assert!(high.len() >= 8 && high.chunks(4).all(|c| c.windows(2).all(|h| h[0] < h[1])), "more water, higher: {high:?}");
@@ -3481,11 +3482,11 @@ mod tests {
             let l = load(n);
             assert_eq!((l.held(), l.lying(true, false), picture_view(&l), tool_turn(n)), (empty.held(), empty.lying(true, false), picture_view(&empty), tool_turn("bucket")), "{n}");
             assert_eq!(l.lying(true, false).1, Mat4::IDENTITY, "{n} stands");
-            // (the mouth is 6 px deep and its rim 14 px up; the eye looks down on the hand at about 23 degrees)
+            // (the mouth is 18 px deep and its rim 20.6 px up; the eye looks down on the hand at about 23 degrees)
             let w = &l.model.parts.iter().find(|p| p.name == WATER).unwrap().boxes[0];
-            let under = 14.0 - (w.at[1] + w.size[1] as f32);
+            let under = 20.6 - (w.at[1] + w.size[1] as f32);
             for down in [23.0 + VESSEL_TIP, picture_view(&l).1] {
-                assert!(under < 6.0 * down.to_radians().tan(), "{n}: its water is {under} px under the rim, seen from {down} degrees");
+                assert!(under < 18.0 * down.to_radians().tan(), "{n}: its water is {under} px under the rim, seen from {down} degrees");
             }
         }
     }
@@ -3578,7 +3579,8 @@ mod tests {
     }
 
     /// A pick worn: nothing changes new; worn, both ends of its head shorten toward where they join it, each end still one
-    /// piece (the steel one's angled points in their own line too), and the haft, its grip and the eye stay, a hoe's too.
+    /// piece (the steel one's angled points in their own line too), and the haft, its grip and
+    /// the eye stay; a hoe and the electric tools keep their shape.
     #[test]
     fn a_worn_pick_loses_its_points_and_keeps_its_handle() {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
@@ -3586,11 +3588,11 @@ mod tests {
             let text = std::fs::read_to_string(format!("{}/../../data/models/{name}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
             Model::parse(&format!("{name}.toml"), &text, &pal).unwrap()
         };
-        for name in ["flint pick", "steel pick", "steel hoe"] {
+        for name in ["flint pick", "steel pick", "steel axe", "iron hammer"] {
             let m = read(name);
-            assert!(worn(&m, 0.0).is_empty());
+            assert!(worn(name, &m, 0.0).is_empty());
             let boxes: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
-            let w = worn(&m, 1.0);
+            let w = worn(name, &m, 1.0);
             // (box, its inner and its outer end along x in its own pixels, before and after)
             let mut sides = [0, 0];
             for (k, t) in &w {
@@ -3604,12 +3606,15 @@ mod tests {
                     assert!(if right { x0.abs() < 1e-4 } else { (x1 - sx).abs() < 1e-4 }, "{name} {k}: an angled point keeps its join");
                 }
             }
-            assert!(sides[1] > 0 && (sides[0] > 0) == name.ends_with("pick"), "{name}: {sides:?}");
+            assert!(sides[0] > 0 && sides[1] > 0, "{name}: {sides:?}");
+        }
+        for name in ["steel hoe", "chainsaw", "angle grinder", "electric drill"] {
+            assert!(worn(name, &read(name), 1.0).is_empty(), "{name}");
         }
         // the flint's points still touch the flint they are on
         let (m, near) = (read("flint pick"), |a: f32, b: f32| (a - b).abs() < 1e-3);
         let boxes: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
-        let spans: Vec<(f32, f32)> = worn(&m, 1.0).iter().map(|(k, t)| (boxes[*k].at[0] + t.transform_point3(Vec3::ZERO).x, boxes[*k].at[0] + t.transform_point3(Vec3::new(boxes[*k].size[0] as f32, 0.0, 0.0)).x)).collect();
+        let spans: Vec<(f32, f32)> = worn("flint pick", &m, 1.0).iter().map(|(k, t)| (boxes[*k].at[0] + t.transform_point3(Vec3::ZERO).x, boxes[*k].at[0] + t.transform_point3(Vec3::new(boxes[*k].size[0] as f32, 0.0, 0.0)).x)).collect();
         assert_eq!(spans.len(), 4, "{spans:?}");
         for right in [false, true] {
             let e: Vec<_> = spans.iter().filter(|s| (s.0 > 16.0) == right).collect();
@@ -3622,7 +3627,7 @@ mod tests {
             let m = Model::parse(&format!("{name}.toml"), &text, &pal).unwrap();
             let bs: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
             let mid = (bs.iter().map(|b| b.at[0]).fold(f32::MAX, f32::min) + bs.iter().map(|b| b.at[0] + b.size[0] as f32).fold(f32::MIN, f32::max)) / 2.0;
-            assert!(worn(&m, 1.0).iter().all(|(k, _)| !(bs[*k].at[0] < mid && bs[*k].at[0] + bs[*k].size[0] as f32 > mid)), "{name}");
+            assert!(worn("copper shovel", &m, 1.0).iter().all(|(k, _)| !(bs[*k].at[0] < mid && bs[*k].at[0] + bs[*k].size[0] as f32 > mid)), "{name}");
         }
     }
 
