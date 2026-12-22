@@ -197,8 +197,9 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     // Deep in a body, columns are thinner than the box: past 256 cells it is met point by point in metres, so no place
     // stalls (bugs/2026-12-03_17-28-50: 1.1 m from Terra's centre, 56,402,685 cells in one `blocked`). shortcut: walls
     // under 0.2 m between points are missed.
+    // (`max(1)`: a hair from the centre the box spans every column and no layer)
     let mut over: Vec<Block> = Vec::new();
-    let (is, js) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len()) > 256 {
+    let (is, js) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len().max(1)) > 256 {
         let u = (pos - b.centre).normalize_or(DVec3::Y);
         let a = u.any_orthonormal_vector();
         let c = u.cross(a);
@@ -1530,6 +1531,21 @@ mod tests {
         let b = &w.bodies[0];
         let n = cells(&w, b.centre + DVec3::X * 0.5).take(4096).count();
         assert!(n < 4096, "a box at the centre asks {n}+ cells");
+    }
+
+    /// A hair from the centre, nearer than its square can be told from 0, the box spans every column and no layer: found
+    /// at once all the same (a forged `Move` there held the server for good). On a thread, so a failure ends.
+    #[test]
+    fn a_box_a_hair_from_the_centre_is_answered_at_once() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let w = World::with_grid(1536, 3328, 1337, None, None, 0.05, 0);
+            let c = w.bodies[0].centre;
+            assert_eq!(w.block_at(c).pos.z, -1_000_000_000, "the centre's layer has room for its neighbours' numbers");
+            let _ = tx.send([0.0, 1e-200, 1e-160, 1e-9].map(|x| cells(&w, c + DVec3::X * x).count()));
+        });
+        let n = rx.recv_timeout(std::time::Duration::from_secs(60)).expect("still walking its cells");
+        assert!(n.iter().all(|&n| n < 4096), "{n:?} cells");
     }
 
     /// The same box keeps its size: 60 m from the centre, where a column is centimetres wide, its cells still reach

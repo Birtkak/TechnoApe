@@ -151,7 +151,7 @@ impl Server {
             return;
         }
         let c = &self.clients[i];
-        if c.vitals.dead.is_some() {
+        if c.vitals.dead.is_some() || c.spectator {
             return;
         }
         let st = c.slots.get(c.hand as usize).copied().flatten();

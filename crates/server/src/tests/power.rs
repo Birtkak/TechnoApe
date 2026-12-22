@@ -1602,6 +1602,27 @@ fn a_pick_on_a_line_takes_that_span_down() {
     assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Spans(v) if v.len() == 1)), "the clients told");
 }
 
+/// A coil given back to a full ape is laid down: put in a slot that is not for it (the back, an unopened row), every later
+/// move of its slots was refused.
+#[test]
+fn a_coil_back_to_a_full_ape_is_laid_down() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "wooden power pole"), (20, 0, 0, "wooden power pole")]);
+    coils_in_hand(&mut s, 1);
+    s.string(0, b[0], b[1]);
+    assert_eq!(s.span_list().len(), 1);
+    let pick = items::Stack::new(ITEMS.named("flint pick").unwrap(), 1);
+    for k in items::usable(&s.clients[0].slots) {
+        s.clients[0].slots[k] = Some(pick);
+    }
+    let was = s.clients[0].slots.clone();
+    s.string(0, b[0], b[1]);
+    assert!(s.span_list().is_empty(), "the line came down");
+    assert_eq!(s.clients[0].slots, was, "nothing in a slot not for it");
+    assert!(items::ape_fits(&s.clients[0].slots));
+    assert_eq!(coils_lying(&s), 1, "its coil on the ground");
+}
+
 /// [draft] A pole or line is not placed through a player (review, 2026-12-18: held in it for good).
 #[test]
 fn a_pole_or_a_line_is_refused_through_a_player() {
