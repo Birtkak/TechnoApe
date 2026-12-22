@@ -1,0 +1,19 @@
+# A draft samarium (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a pale silver bar).
+colours = ["iron"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 12.0]
+size = [16, 3, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 3.0, 13.0]
+size = [14, 2, 6]
+uv = [48, 0]

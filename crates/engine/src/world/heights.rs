@@ -483,6 +483,11 @@ impl Body {
     pub fn ceiling(&self) -> &Ceiling {
         self.tiles.ceil.get_or_init(|| Ceiling::new(self))
     }
+    /// The blocks each ore body holds as generated (`ore::count`), counted on the first call: on the global pool, so a body's loader makes
+    /// it and the tick that puts the body in does not wait there behind a bake.
+    pub fn ore_blocks(&self) -> &[i64] {
+        self.tiles.ores.get_or_init(|| crate::ore::count(self).into_iter().map(|h| h.blocks as i64).collect())
+    }
     /// `tile` if it is built already, else None: the frame thread's lookups, which never build one (principle 8).
     pub fn tile_if_built(&self, face: u8, level: u8, x: i32, y: i32) -> Option<Arc<HeightTile>> {
         self.tiles.map.lock().unwrap().get(&(face, level, x, y)).map(|e| e.0.clone())

@@ -1,0 +1,138 @@
+# A draft cargo catcher (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (an open cage of copper coils on a white base); made by tools/paint_luna.py.
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 8, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.4, 5.6, 0.4]
+size = [31, 2, 31]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [1.0, 8.0, 1.0]
+size = [4, 20, 4]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [27.0, 8.0, 1.0]
+size = [4, 20, 4]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [1.0, 8.0, 27.0]
+size = [4, 20, 4]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [27.0, 8.0, 27.0]
+size = [4, 20, 4]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [2.0, 11.0, 1.6]
+size = [28, 3, 2]
+uv = [16, 38]
+
+[[part.boxes]]
+at = [2.0, 11.0, 28.4]
+size = [28, 3, 2]
+uv = [16, 38]
+
+[[part.boxes]]
+at = [1.6, 11.2, 2.0]
+size = [2, 3, 28]
+uv = [76, 38]
+
+[[part.boxes]]
+at = [28.4, 11.2, 2.0]
+size = [2, 3, 28]
+uv = [76, 38]
+
+[[part.boxes]]
+at = [2.0, 17.0, 1.6]
+size = [28, 3, 2]
+uv = [16, 38]
+
+[[part.boxes]]
+at = [2.0, 17.0, 28.4]
+size = [28, 3, 2]
+uv = [16, 38]
+
+[[part.boxes]]
+at = [1.6, 17.2, 2.0]
+size = [2, 3, 28]
+uv = [76, 38]
+
+[[part.boxes]]
+at = [28.4, 17.2, 2.0]
+size = [2, 3, 28]
+uv = [76, 38]
+
+[[part.boxes]]
+at = [2.0, 23.0, 1.6]
+size = [28, 3, 2]
+uv = [16, 38]
+
+[[part.boxes]]
+at = [2.0, 23.0, 28.4]
+size = [28, 3, 2]
+uv = [16, 38]
+
+[[part.boxes]]
+at = [1.6, 23.2, 2.0]
+size = [2, 3, 28]
+uv = [76, 38]
+
+[[part.boxes]]
+at = [28.4, 23.2, 2.0]
+size = [2, 3, 28]
+uv = [76, 38]
+
+[[part.boxes]]
+at = [0.0, 27.0, 0.0]
+size = [32, 3, 4]
+uv = [136, 38]
+
+[[part.boxes]]
+at = [0.0, 27.0, 28.0]
+size = [32, 3, 4]
+uv = [136, 38]
+
+[[part.boxes]]
+at = [0.0, 27.1, 4.0]
+size = [4, 3, 24]
+uv = [0, 69]
+
+[[part.boxes]]
+at = [28.0, 27.1, 4.0]
+size = [4, 3, 24]
+uv = [0, 69]
+
+[[part.boxes]]
+at = [9.0, 8.0, 9.0]
+size = [14, 2, 14]
+uv = [56, 69]
+
+[[part.boxes]]
+at = [23.0, 1.6, 0.4]
+size = [4, 4, 1]
+uv = [112, 69]
+
+[[part.boxes]]
+at = [23.5, 2.1, -0.2]
+size = [3, 3, 1]
+uv = [122, 69]
+
+[[part.boxes]]
+at = [4.0, 1.2, -0.6]
+size = [7, 7, 1]
+uv = [130, 69]

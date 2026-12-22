@@ -1227,6 +1227,37 @@ noise = { strength = 0.8, scale = 5.0, speed = 0.4 }
 name = "rocket exhaust"
 rows = ["rocket flame", "rocket smoke"]
 
+# a mass driver's pack off its rail, straight away till it is a speck (its speed the client's `SHOT_V`)
+[[effect]]
+name = "cargo shot"
+count = 1
+start = "point"
+speed = [0.0, 0.0]
+gravity = 0.0
+ground = "none"
+life = [5.0, 5.0]
+size = [0.9, 0.9]
+shrink = 0.1
+look = "model"
+model = "supply pod"
+face = "flight"
+
+# and one coming down into the cargo catcher, from 6 m over it
+[[effect]]
+name = "cargo caught"
+count = 1
+start = "point"
+speed = [0.0, 0.0]
+gravity = 1.0
+ground = "none"
+life = [1.0, 1.0]
+size = [0.7, 0.7]
+shrink = 0.1
+look = "model"
+model = "supply pod"
+face = "tumble"
+spin = 0.5
+
 # a rocket engine's fire ([draft], the spaceship): a white and orange jet straight down out of the bell, and the smoke it leaves behind.
 # Played twenty times a second under each engine that burns (crates/client/src/rigid.rs `exhaust`).
 [[effect]]
@@ -1277,6 +1308,23 @@ size_curve = [[0.0, 0.8], [0.3, 1.0], [1.0, 0.2]]
 look = "square"
 gradient = [[0.0, "fire light"], [0.25, "fire lit"], [0.6, "fire"], [1.0, "fire shade"]]
 glow = 3.0
+spin = 3.0
+
+# (a fusion engine's: blue, and no smoke)
+[[effect]]
+name = "fusion flame"
+count = 20
+start = "point"
+speed = [0.0, 2.0]
+gravity = 0.0
+drag = 0.4
+wind = 0.0
+life = [0.15, 0.7]
+size = [0.9, 1.7]
+size_curve = [[0.0, 0.8], [0.3, 1.0], [1.0, 0.2]]
+look = "square"
+gradient = [[0.0, "blue lamp light"], [0.35, "ice light"], [0.7, "ice"], [1.0, "blue lamp"]]
+glow = 4.0
 spin = 3.0
 
 [[effect]]

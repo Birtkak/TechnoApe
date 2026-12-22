@@ -18,7 +18,7 @@ pub struct Part {
     pub thrust: f64,
     #[serde(default)]
     pub exhaust: f64,
-    /// An engine's kind: whose `[[trip]]` its crossings take.
+    /// An engine's kind: whose `[[trip]]` its crossings take; of what holds `fuel`, the kind that burns it (none said: `CHEMICAL`).
     #[serde(default)]
     pub engine: String,
     #[serde(default)]
@@ -33,11 +33,27 @@ pub struct Part {
     pub air: bool,
 }
 
+/// The kind of engine a plain fuel tank feeds.
+pub const CHEMICAL: &str = "chemical";
+fn chemical() -> String {
+    CHEMICAL.into()
+}
+
+impl Part {
+    /// The kind of engine its fuel is for; None: it holds none.
+    pub fn feeds(&self) -> Option<&str> {
+        (self.fuel > 0.0).then_some(if self.engine.is_empty() { CHEMICAL } else { &self.engine })
+    }
+}
+
 /// What fills a tank: an item, the kg of propellant in it and what is left of it.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fuel {
     pub item: String,
+    /// The kind of engine it is for.
+    #[serde(default = "chemical")]
+    pub engine: String,
     pub kg: f64,
     #[serde(default)]
     pub leaves: Option<(String, u32)>,
@@ -71,11 +87,11 @@ impl Ships {
         if let Some(t) = s.trip.iter().find(|t| t.minutes.values().any(|v| !(v.is_finite() && *v >= 0.5)) || t.minutes.keys().any(|n| crate::bodies::BODIES.iter().all(|r| r.name != *n))) {
             return Err(format!("the trips of '{}': known bodies, half a minute or more each", t.engine));
         }
-        if let Some(p) = s.part.iter().find(|p| (p.thrust > 0.0) != s.trip.iter().any(|t| t.engine == p.engine)) {
+        if let Some(p) = s.part.iter().find(|p| p.engine.is_empty() && p.thrust > 0.0 || !p.engine.is_empty() && (p.thrust + p.fuel <= 0.0 || s.trip.iter().all(|t| t.engine != p.engine))) {
             return Err(format!("ship part '{}': an engine is of a kind with trips", p.block));
         }
-        if s.fuel.iter().any(|f| !(f.kg.is_finite() && f.kg > 0.0)) {
-            return Err("a fuel holds over 0 kg".into());
+        if s.fuel.iter().any(|f| !(f.kg.is_finite() && f.kg > 0.0) || s.part.iter().all(|p| p.feeds() != Some(&f.engine))) {
+            return Err("a fuel holds over 0 kg, and a part holds it".into());
         }
         Ok(s)
     }

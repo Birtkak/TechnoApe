@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_002C;
+pub const PROTOCOL: u32 = 0x7A_002D;
 
 impl ToServer {
     /// This build's first message.
@@ -859,6 +859,7 @@ pub const HELP: &[&str] = &[
     "  /spawn <creature>    a row of data/creatures.toml ahead",
     "    [:speed] [live]    (live: a real animal)",
     "  /goto <where>        terra (home: the spawn), luna, mars,",
+    "                       venus (a hard suit on first),",
     "                       jupiter (a new world's: its cloud",
     "                       tops), or sun; in creative x,y,z:",
     "                       Terra's ground over that direction",
@@ -1351,10 +1352,10 @@ mod tests {
         assert_eq!(c("/PlayMode c"), (10, vec!["creative".to_string()]));
         assert_eq!(c("/goto luna "), (11, vec![]));
         let s = |v: &[&str]| v.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        assert_eq!(c("/goto "), (6, s(&["terra", "home", "spawn", "luna", "mars", "jupiter", "callisto", "sun"])));
+        assert_eq!(c("/goto "), (6, s(&["terra", "home", "spawn", "luna", "mars", "jupiter", "callisto", "venus", "mercury", "sun"])));
         assert_eq!(c("/goto j"), (6, s(&["jupiter"])));
         assert_eq!(c("/goto c"), (6, s(&["callisto"])));
-        assert_eq!(c("/goto m"), (6, s(&["mars"])));
+        assert_eq!(c("/goto m"), (6, s(&["mars", "mercury"])));
         assert_eq!(c("/goto L"), (6, s(&["luna"])));
         assert_eq!(c("/goto t"), (6, s(&["terra"])));
         assert_eq!(c("hello"), (5, vec![]));

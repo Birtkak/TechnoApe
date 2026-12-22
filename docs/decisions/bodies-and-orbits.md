@@ -142,6 +142,25 @@ two, bit for bit. Mars's row moved from `data/drafts/bodies-mars.toml` (deleted)
 - **Costs** (play build, seed 1, 4 km planet; `docs/perf-debt.md`): Mars's bake 3.1 s once; the world with its map
   kept 1.7 s against 1.5 s with two bodies; standing on Mars RAM 1.8-2.1 GB, VRAM 1.08 GB; on Terra VRAM 1.34 GB.
 
+### Venus, a hot planet with live air [0567, 2026-12-22]
+The developer's call: Venus as a world to stand on, her air real; Jupiter's stays faked. Generation 34 adds her as the last row
+of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.
+- **Her row:** Terra's size x 1.05, Venus's real sun (at 0.72 of Terra's distance), a sidereal day of -243 (a negative day turns
+  the other way; 0 is refused), 92 bar at the datum, 96.5 % CO2 and 3.5 % N2, no sea.
+- **Her map** (`bake::venus`, version 401): a planet whose stages hold `climate` without `plates` is hot (`Planet.hot`). Kinds
+  volcanic plain, tessera, shield flow, corona, pancake dome, lava channel, metal frost peak, bright crater; rock provinces found by name.
+- **Her air is Terra's grid with her numbers** (`air::Params::hot`: rest temperature, molar mass, greenhouse, a closed overcast), not a
+  model of its own. `Server.airs` holds one `Weather` for each body with live air besides the home; it runs only while her ground
+  is loaded. Shortcut: it is not saved, she starts from her baked climate.
+- **She kills:** air over 45 C scalds by its heat flux, dense air far harder (`vitals::scald`, `Harm::Scald`). A suit states what
+  pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, no cooler) gives way in seconds, the hard suit (120 bar) lasts
+  its battery, about 20 minutes. Claude's choice, the developer may change it.
+- **Her sky** (`frame.rs` `murky`): under an air over 10 bar the client draws an orange overcast with no sun in it and the land gone
+  in the haze within a kilometre or so. Not scattering of her own, and from orbit her cloud deck is not drawn yet.
+- **The near gas** compares with its surroundings by share of their density, not by fixed grams: in air 50 times denser than Terra's
+  every ripple passed the old limits, and the store filled at once. Past `FINE_CELLS` (2,000) the limits widen by the square of how
+  full it is, so the faint top of a lava plume goes back to the open air instead of filling the store.
+
 ### A gas giant, and far bodies as points of light [0174, 2026-11-20]
 A new universe (world generation 6) has four bodies: Terra, Luna, Mars and the gas giant, working name **Jupiter**
 (the name is the developer's to change), round the sun; worlds made before keep theirs, bit for bit. The developer's
@@ -490,6 +509,26 @@ Alternatives rejected: water made in the reactor's own right (then the ice has n
 Shortcuts: the air a reactor takes is not booked against Mars's whole air; her blue sunset is not drawn; perchlorate's common salt is
 not given back. Open: every number, once played; whether the storm suit should also shield from radiation.
 
+### Mercury is a body in the world [0568, 2026-12-22]
+
+The developer, 2026-12-22: "lets also do mercury", and later "I also want robots like factorio with materials u find on
+mercury". Everything below is Claude's choice in the night session, open to taste.
+
+- **A row** (`data/bodies.toml`, since generation 35; 34 is Venus's): radius 0.383 of Terra's (2368 columns on the 4 km
+  Terra), 0.387 AU, so 6.7 times her sunlight (9,090 W/m2) under a sun 2.6 times as wide. No air. Worlds made before
+  keep their bodies.
+- **It turns three times in two years** (row key `turns`, whole or half, in place of `day`): the real 3:2 lock. Noon to
+  noon is two of its years, about 160 Terra days (80 real hours), so the line between day and night creeps some metres a
+  minute and a base can live in the dawn. The year is rounded to an even count in the sky's repeat, so the lock never slips.
+  Its orbit is round (the real one is a fifth out of round; the rails have no ellipses).
+- **Its core is 0.81 of its radius** (the real one 0.83): the mantle's grid then reaches it in whole steps, so the metal
+  sea is a few hundred metres down, nearer than on any other world.
+- **Its temperatures are not set anywhere**: the dust's day (0252) under that sun and that slow a turn gives 346 C at
+  noon and -184 C before dawn (the real 430 C is at its nearest to the sun, which a round orbit does not have). Under the
+  ground it is the mean of the two: 41 C at the equator, 16 at 45 degrees, -16 at 65. A base at middle latitudes is mild.
+- **`/goto mercury` lands at dawn**, the sun 3 degrees up: under a high sun a suited player dies in a minute.
+- Trip times proposed for data/ships.toml (the approved table's rule, Mars 20/8/3): chemical 20 min, fusion 8, antimatter 3.
+
 ## The sky's clock
 
 - **World time** is `tick / 20 Hz` seconds since the world was made; the sky is kinematic, circular orbits on rails,
@@ -658,7 +697,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   an empty sky. Block ids 2700 to 2716. `<save>.space` is version 2 (the station after the rest; 1 still reads).
 - Not done: satellites are not recorded in replays.
 
-### Spaceships built of blocks, and how long a trip takes [draft, 2026-12-22]
+### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]
 
 The developer's calls: a ship is flown by hand or by itself; nobody works out a transfer window or a delta-v, or waits hours or a Mars year;
 nothing goes faster than light before the third star system; and these trip times, on the world's clock, from lift-off to landing:

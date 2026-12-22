@@ -1,6 +1,7 @@
 //! Server: Luna's industry ([draft]). The regolith harvester strips loose dust from a square round itself, a block at a time by its power
 //! share, into the holder or chute behind it. The reactors (thorium, fusion) are dynamos with no shaft: each gives its watts while fuel is
 //! in it, slowed by its casing's heat (`cooling`), and burns its fuel only for the share it is asked for.
+//! The mass driver throws cargo off a body with no air to a cargo catcher on another, for nothing but electricity.
 //! Nothing of it is saved: a harvester looks over its square again after a load.
 use super::*;
 use engine::ship;
@@ -33,14 +34,27 @@ pub(super) struct Strip {
 pub(crate) const ROOM_C: f32 = 20.0;
 pub(super) const FILL_KG: f64 = 0.28;
 pub(super) const BREATH_KG: f64 = 0.5 / 1200.0;
-/// Breath is drawn once in this many seconds, all of them at once: a tank counts whole grams, and a second's breath is less than half of one.
-pub(super) const BREATH_S: u64 = 60;
+/// Seconds between the breaths' draws: a tank counts whole grams, and an ape's 12 s are 5 of them.
+pub(super) const BREATH_S: u64 = 12;
 /// The most cells a room may have, and how far from its unit on any axis it may go: more or further, and it is the open.
 pub(super) const ROOM_MAX: usize = 4096;
 const ROOM_REACH: i32 = 20;
 
 const SIDE: u32 = (2 * REACH + 1) as u32;
 const CELLS: u32 = SIDE * SIDE * DEEP as u32;
+
+/// Seconds of full power a shot of the mass driver takes, and the cells before its muzzle that must be open (taste defaults: a stack every
+/// ten seconds at 100 kW, a megajoule each).
+const SHOT_S: f32 = 10.0;
+const MUZZLE: i32 = 8;
+
+/// Whether `m` is a mass driver, any turn, or a cargo catcher.
+pub(super) fn is_driver(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.upright() == BLOCKS.id("mass driver"))
+}
+pub(super) fn is_catcher(m: u16) -> bool {
+    m == BLOCKS.id("cargo catcher")
+}
 
 /// Whether `m` is a regolith harvester, any turn.
 pub(super) fn is_harvester(m: u16) -> bool {
@@ -49,7 +63,7 @@ pub(super) fn is_harvester(m: u16) -> bool {
 
 /// The dusts a harvester's buckets lift: loose, no rock among them.
 fn dust(m: u16) -> bool {
-    ["regolith", "mare regolith", "fresh regolith", "mars regolith"].iter().any(|n| BLOCKS.id(n) == m)
+    ["regolith", "mare regolith", "fresh regolith", "mars regolith", "mercury regolith", "hollow dust"].iter().any(|n| BLOCKS.id(n) == m)
 }
 
 /// Whether `m` is a habitat air unit.
@@ -232,37 +246,97 @@ impl Server {
         if units.is_empty() && self.rooms.is_empty() {
             return;
         }
-        let breath = self.tick.is_multiple_of(BREATH_S * TICK_HZ as u64);
         let was = std::mem::take(&mut self.rooms);
         let kept: HashSet<Block> = was.values().flatten().copied().collect();
-        let mut on = false;
+        let breaths = self.tick.is_multiple_of(BREATH_S * TICK_HZ as u64);
         for b in units {
             // (a ship's runs off its own fuel cell)
             if self.elec.share(key(b)) <= 0.5 && !ship::is_air(self.world.block(b)) {
                 continue;
             }
-            on = true;
             // (a room another unit already keeps is not paid for twice, nor one looked for with no oxygen to fill it)
             let kept_by = |c: Block| self.rooms.values().any(|r| r.contains(&c));
             let mut open = engine::pipes::FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter(|c| !BLOCKS.get(self.world.block(*c)).is_some_and(|d| d.solid)).peekable();
             if open.peek().is_some() && open.all(kept_by) || self.chests.get(&key(b)).is_none_or(|s| !has_oxygen(s)) {
                 continue;
             }
-            let cells = self.rooms_of(b);
+            // (a cell another unit holds already is paid for: a second unit is a spare)
+            let mut cells = self.rooms_of(b);
+            cells.retain(|c| !self.rooms.values().any(|r| r.contains(c)));
             // (after a load the rooms are as they were left: full)
-            let fresh = if self.rooms_seen { cells.iter().filter(|c| !kept.contains(c)).count() } else { 0 };
+            let fresh = if self.rooms_full.contains(&key(b)) { 0 } else { cells.iter().filter(|c| !kept.contains(c)).count() };
             let eyes = |c: &Client| self.world.block_at(c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE);
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && cells.contains(&eyes(c))).count();
-            let kg = fresh as f64 * FILL_KG + if breath { inside as f64 * BREATH_KG * BREATH_S as f64 } else { 0.0 };
+            let kg = fresh as f64 * FILL_KG + if breaths { inside as f64 * BREATH_KG * BREATH_S as f64 } else { 0.0 };
             let Some(moved) = self.chests.get_mut(&key(b)).and_then(|s| draw_oxygen(s, kg)) else { continue };
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
+                *self.matter_out.entry("breathed").or_default() -= d as f64 * engine::recipes::mass(item);
             }
+            self.rooms_full.remove(&key(b));
             if !cells.is_empty() {
                 self.rooms.insert(key(b), cells);
             }
         }
-        self.rooms_seen |= on;
         self.world.rooms = self.rooms.values().flatten().copied().collect();
+    }
+
+    /// The end of the rail of the mass driver at `b` its cargo leaves by, the cell furthest from its interface.
+    fn muzzle(&self, b: Block) -> Block {
+        engine::multiblocks::cells_of(&self.world, b).into_iter().max_by_key(|c| (c.pos - b.pos).abs().element_sum()).unwrap_or(b)
+    }
+
+    /// Whether the mass driver at `b` could shoot: no air to speak of round it, nothing solid before its muzzle (the end of its rail away from
+    /// its interface).
+    fn clear(&self, b: Block) -> bool {
+        let far = self.muzzle(b);
+        let along = (far.pos - b.pos).signum();
+        let n = self.world.bodies[b.body as usize].n;
+        let open = |k: i32| {
+            let c = Block { pos: far.pos + along * k, ..far };
+            // (over the face's edge the rail points at the sky)
+            !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) || !BLOCKS.solid(self.world.block(c))
+        };
+        along != IVec3::ZERO && self.vacuum(b).is_some_and(|p| p < engine::cooling::FAB_PA) && (1..=MUZZLE).all(open)
+    }
+
+    /// Whether the mass driver at `b` draws: cargo in it, a clear way and its shot not charged yet.
+    pub(super) fn shot_charges(&self, b: Block) -> bool {
+        self.shots.get(&key(b)).copied().unwrap_or(0.0) < SHOT_S && self.chests.get(&key(b)).is_some_and(|c| c.iter().any(Option::is_some)) && self.clear(b)
+    }
+
+    /// The mass drivers' tick ([draft]): each charges by its power share, and charged throws the first stack in it to the cargo catchers with
+    /// power on other bodies, the first with room first; what none has room for stays, looked at again each second.
+    /// shortcut: the cargo is there at once, not days on its way, so nothing in flight is to be saved; the pack seen leaving is the client's own (`Event::Shot`).
+    pub(super) fn drivers(&mut self) {
+        let dt = self.dt as f32;
+        let on: Vec<(PileKey, bool)> = self.elec.machines.iter().filter(|m| is_driver(*m.1) || is_catcher(*m.1)).map(|m| (*m.0, is_driver(*m.1))).filter(|k| self.world.loaded(k.0.0 as usize)).collect();
+        self.shots.retain(|k, _| on.contains(&(*k, true)));
+        for &(k, _) in on.iter().filter(|k| k.1) {
+            let share = self.elec.share(k);
+            let shot = self.shots.entry(k).or_default();
+            *shot = (*shot + dt * share).min(SHOT_S);
+            if *shot < SHOT_S || !self.tick.is_multiple_of(TICK_HZ as u64) || !self.clear(unkey(k)) {
+                continue;
+            }
+            let Some((i, all)) = self.chests.get(&k).and_then(|c| c.iter().enumerate().find_map(|(i, s)| Some((i, (*s)?)))) else { continue };
+            let mut left = all.n;
+            for &(to, _) in on.iter().filter(|c| !c.1 && c.0.0 != k.0) {
+                if left > 0 && self.elec.share(to) > 0.5 {
+                    let was = std::mem::replace(&mut left, 0);
+                    left = self.fill(unkey(to), Stack { n: was, ..all });
+                    if left < was {
+                        self.events.push(Event::Shot { at: unkey(to), dir: [0.0; 3] });
+                    }
+                }
+            }
+            if left < all.n {
+                self.chests.get_mut(&k).unwrap()[i] = (left > 0).then_some(Stack { n: left, ..all });
+                self.shots.insert(k, 0.0);
+                let (b, at) = (unkey(k), self.muzzle(unkey(k)));
+                let dir = (self.world.block_centre(at) - self.world.block_centre(b)).normalize_or_zero();
+                self.events.push(Event::Shot { at, dir: dir.as_vec3().to_array() });
+            }
+        }
     }
 }

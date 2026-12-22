@@ -615,3 +615,32 @@ watts = 150.0
 block = "drone dock"
 kind = "use"
 watts = 200.0
+
+# The sun engine ([draft]): a dish of 4 m2 that turns to the sun, a quarter of its light made current by the heat across a sulfide ceramic.
+# It is made to run hot, so nothing is lost near the sun, where silicon cooks (`power::heat_share`): 9 kW at Mercury, 1.4 kW at home.
+[[machine]]
+block = "sun engine"
+kind = "panel"
+area = 4.0
+efficiency = 0.25
+tracks = true
+heatproof = true
+
+# The mass driver ([draft], taste defaults): 100 kW while it charges a shot, ten seconds each; its rail carries its power as a bus bar. The
+# catcher: 2 kW always, under half of it it catches nothing.
+[[machine]]
+block = "mass driver"
+kind = "use"
+watts = 100000.0
+
+[[machine]]
+block = "driver rail"
+kind = "wire"
+copper = 1000000.0
+carries = 10000000.0
+refined = true
+
+[[machine]]
+block = "cargo catcher"
+kind = "use"
+watts = 2000.0

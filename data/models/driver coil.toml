@@ -1,0 +1,63 @@
+# A draft driver coil (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (copper coils round a steel core, a cold blue band between them); made by tools/paint_luna.py.
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 3.0, 3.0]
+size = [26, 26, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.5, 1.0, 1.0]
+size = [5, 30, 30]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [13.5, 1.0, 1.0]
+size = [5, 30, 30]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [22.5, 1.0, 1.0]
+size = [5, 30, 30]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [1.4, 1.4, 4.5]
+size = [29, 29, 5]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [1.4, 1.4, 22.5]
+size = [29, 29, 5]
+uv = [174, 0]
+
+[[part.boxes]]
+at = [0.6, 14.5, 0.6]
+size = [31, 3, 31]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [4, 4, 4]
+uv = [124, 60]
+
+[[part.boxes]]
+at = [0.0, 0.0, 28.0]
+size = [4, 4, 4]
+uv = [124, 60]
+
+[[part.boxes]]
+at = [28.0, 0.0, 0.0]
+size = [4, 4, 4]
+uv = [124, 60]
+
+[[part.boxes]]
+at = [28.0, 0.0, 28.0]
+size = [4, 4, 4]
+uv = [124, 60]

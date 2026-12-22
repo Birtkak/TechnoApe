@@ -328,7 +328,6 @@ fn life_support_keeps_the_cabin_in_flight() {
     let mut slots = vec![None; items::CHEST_SLOTS];
     slots[0] = Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1));
     s.chests.insert(key(unit), slots);
-    s.rooms_seen = true;
     run(&mut s, 2.0);
     // 3 x 3 x 2 cells less the cockpit, the chest and the unit
     assert_eq!(s.rooms.get(&key(unit)).map(|r| r.len()), Some(15));
@@ -382,6 +381,93 @@ fn life_support_keeps_the_cabin_in_flight() {
     run(&mut s, 2.0);
     let (at, room) = s.rooms.iter().next().map(|(k, r)| (*k, r.len())).expect("the landed cabin is a room");
     assert_eq!((room, s.chests[&at][0].unwrap().payload), (15, filled * 2 + 50), "filled twice: at first, and after the hole");
+}
+
+/// A fusion engine takes fusion cells and nothing else, flies no ship with a kerosene tank, and crosses to Jupiter and lands there.
+#[test]
+fn a_fusion_ship_reaches_jupiter() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let (_, air) = on_land(&s);
+    let b = |o: IVec3| Block { pos: air.pos + IVec3::new(0, 0, 12) + o, ..air };
+    let id = |n: &str| BLOCKS.id(n);
+    let mut placed = Vec::new();
+    for (x, y) in (-4i32..=4).flat_map(|x| (-4i32..=4).map(move |y| (x, y))) {
+        s.world.set_block(b(IVec3::new(x, y, -1)), id("launch pad"));
+        for z in 0..7 {
+            let m = match (z, x.abs().max(y.abs())) {
+                (0..3, 0..=1) => if (x, y, z) == (0, 0, 0) { "fusion ship engine interface" } else { "engine frame" },
+                (3 | 6, 0..=2) | (4..6, 2) => "ship hull",
+                _ => continue,
+            };
+            placed.push((b(IVec3::new(x, y, z)), id(m)));
+        }
+    }
+    for (at, m) in &placed {
+        s.world.set_block(*at, *m);
+    }
+    s.boilers(&mut placed);
+    let (helm, tank) = (b(IVec3::new(1, 0, 4)), b(IVec3::new(-1, 0, 4)));
+    s.world.set_block(helm, id("cockpit"));
+    s.world.set_block(tank, id("fuel tank"));
+    // cells poured in on any side of it; canisters are not for it
+    let hold = |s: &mut Server, n: &str, k: u16| (s.clients[0].slots[0], s.clients[0].hand) = (Some(Stack::new(ITEMS.named(n).unwrap(), k)), 0);
+    s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(2, 0, 1)));
+    let side = b(IVec3::new(1, 0, 1));
+    hold(&mut s, "propellant canister", 4);
+    s.fill_tank(0, side);
+    assert_eq!(s.tanks.values().sum::<f64>(), 0.0);
+    run(&mut s, 0.6);
+    for _ in 0..3 {
+        hold(&mut s, "fusion cell", 9);
+        s.fill_tank(0, side);
+        assert_eq!(s.clients[0].slots[0].map(|t| (ITEMS.name(t.item), t.n)), Some(("empty fusion cell", 9)));
+        run(&mut s, 0.6);
+    }
+    assert_eq!(s.tanks.values().sum::<f64>(), 270.0);
+    s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(0, 0, 4)));
+    chat(&l);
+    l.send(ToServer::Use(helm));
+    s.tick();
+    assert!(s.ships.is_empty() && chat(&l).iter().any(|t| t.contains("two kinds")));
+    s.world.set_block(tank, AIR);
+    run(&mut s, 0.6);
+    l.send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    let jupiter = s.world.rows.iter().position(|r| r.name == "Jupiter").unwrap();
+    s.clients[0].creative = true;
+    l.send(ToServer::Bound(Some(jupiter as u16)));
+    let over = |s: &Server| (s.world.nearest(s.clients[0].phys.pos), s.world.altitude(s.clients[0].phys.pos));
+    let mut t = 0.0;
+    while (s.ships[0].cross.is_some() || t < 60.0) && t < 1200.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    assert!((820.0..980.0).contains(&t) && over(&s).0 == jupiter, "15 minutes: {t} s, {:?}", chat(&l));
+    // there it circles over the clouds for ten minutes, its engines off
+    let fuel = s.ships[0].flight.fuel;
+    for k in 0..60 {
+        // (as when nobody is at the helm)
+        s.ships[0].landing = k > 30;
+        run(&mut s, 10.0);
+        let (b, h) = over(&s);
+        assert!(b == jupiter && (2000.0..5000.0).contains(&h), "{k}0 s: {h} m over {b}");
+    }
+    assert_eq!(s.ships[0].flight.fuel, fuel);
+    // and on to its moon, on what is left
+    let callisto = s.world.rows.iter().position(|r| r.name == "Callisto").unwrap();
+    l.send(ToServer::Bound(Some(callisto as u16)));
+    t = 0.0;
+    while !s.ships.is_empty() && t < 1200.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    assert!(s.ships.is_empty() && over(&s).0 == callisto, "{t} s, {:?}: {:?}", over(&s), chat(&l));
+    println!("{fuel:.0} kg over Jupiter, {:.0} on Callisto", s.tanks.values().sum::<f64>());
 }
 
 /// A ship with a block over it stays where it is, and its pilot is told why; the block gone, it rises.

@@ -333,3 +333,19 @@ depth = [12.0, 40.0]
 provinces = ["volcanic rise"]
 host = "basalt"
 appended = true
+
+# Oldhamite: calcium sulfide with the rock's samarium and grains of cobalt-bearing metal (bake/mercury.rs `HOLLOWS`): just under
+# the hollows, where the sun has not yet boiled the sulfides away. The hollows show it from orbit: bright pits in dark ground.
+[[kind]]
+name = "oldhamite pocket"
+block = "oldhamite"
+gives = "samarium"
+shape = "lump"
+count = 16
+blocks = 400
+depth = [6.0, 14.0]
+provinces = ["hollow field"]
+host = "enstatite"
+halo = ["hollow dust"]
+halo_m = 1.0
+appended = true

@@ -1,5 +1,6 @@
 //! Server: bodies loaded on approach (step 6b). A body past the home's moon (Mars) is a stub until a player is in
-//! its frame, a /goto is bound for it, or a client asks for its map: then its ground is built on a thread of its
+//! its frame, a /goto is bound for it, a client asks for its map, or the save has a block on it that runs by itself (`runs`:
+//! a factory there works on with nobody near, [draft]): then its ground is built on a thread of its
 //! own (never the tick, never the global pool) and put in at the start of the tick it is done, a tick the
 //! recording keeps (`Ev::Body`) so a replay puts it in at the same one. The server never lets one go again.
 use super::*;
@@ -19,9 +20,25 @@ pub(crate) struct Loads {
     pub(crate) gotos: Vec<(u32, String)>,
     /// Map downloads asked for a body not in yet: (player id, hash).
     pub(crate) maps: Vec<(u32, u64)>,
+    /// Bodies the save has something running on (`note_bases`): loaded from the start.
+    bases: BTreeSet<usize>,
+}
+
+/// Whether block `m` does something by itself as time goes: a machine of the wires or the shafts, a furnace, a crop, a sapling.
+/// A launch gantry too, and the pad its rockets land on. A wire alone does not, nor a chest or a wall. The one rule for it: a new machine that is
+/// none of these gets its line here.
+fn runs(m: u16) -> bool {
+    use engine::power::{Kind, MACHINES};
+    MACHINES.of(m).is_some_and(|p| !matches!(p.kind, Kind::Wire { .. })) || engine::shaft::SHAFTS.of(m).is_some() || engine::recipes::RECIPES.furnace(m).is_some() || engine::farm::crop_of(m).is_some() || crate::leaves::sapling_of(m).is_some() || crate::space::flies(m)
 }
 
 impl Server {
+    /// A save's edits: the bodies to load at once, for what runs on them. (What is built in play is built on a loaded body, and the server
+    /// never lets one go.)
+    pub(super) fn note_bases(&mut self, edits: &[(Block, u16)]) {
+        self.loads.bases = edits.iter().filter(|e| runs(e.1)).map(|e| e.0.body as usize).collect();
+    }
+
     /// The tick's first step for lazy bodies: finished ones go in (logged), wanted ones start, waiters go on.
     pub(super) fn bodies_in(&mut self) {
         if self.world.lazy.iter().all(|l| l.as_ref().is_none_or(|l| l.loaded)) && self.loads.gotos.is_empty() && self.loads.maps.is_empty() {
@@ -79,13 +96,13 @@ impl Server {
                 }
             }
         }
-        // wanted: a player in its frame, a drone dock on it, a /goto or a map bound for it
+        // wanted: a player in its frame, something that runs on it, a /goto or a map bound for it
         let world = &self.world;
         let want: Vec<usize> = (0..world.bodies.len())
             .filter(|&i| !world.loaded(i))
             .filter(|&i| {
                 self.clients.iter().any(|c| world.frame_at(c.phys.pos) == i)
-                    || self.has_dock(i)
+                    || self.loads.bases.contains(&i)
                     || self.loads.gotos.iter().any(|(_, to)| engine::bodies::find(to) == Some(i))
                     || self.loads.maps.iter().any(|&(_, h)| world.map_hash(i) == Some(h))
             })
@@ -119,7 +136,7 @@ impl Server {
     /// Body i's ground goes in: the world's, the ore ledger's opening, the recording's.
     pub(super) fn put_body(&mut self, i: usize, b: engine::world::Body) {
         let at = self.world.ore_base(i);
-        self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
+        self.ore_open.splice(at..at, b.ore_blocks().iter().copied());
         self.world.put(i, b);
         // one teleported under its ground while it was not in stands on it now (held ones above go on as they were)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == i) {
@@ -166,7 +183,7 @@ impl Server {
                 match load() {
                     Ok(b) => {
                         let at = self.world.ore_base(i);
-                        self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
+                        self.ore_open.splice(at..at, b.ore_blocks().iter().copied());
                         self.world.put(i, b);
                     }
                     Err(e) => panic!("{e}"),

@@ -203,6 +203,19 @@ H = { placed = "large ship engine interface", formed = "large ship engine" }
 C = { placed = "engine frame", formed = "large ship engine frame" }
 
 [[multiblock]]
+name = "fusion ship engine"
+heart = "H"
+layers = ["CCC CHC CCC", "CCC CCC CCC", "CCC CCC CCC"]
+guide = [
+    "Build it under a hull, its top joined to it. It needs no fuel tank: use fusion cells on any side of it, 27 fill it.",
+    "It flies alone: a ship with it carries no kerosene engines or fuel tanks.",
+]
+
+[multiblock.key]
+H = { placed = "fusion ship engine interface", formed = "fusion ship engine" }
+C = { placed = "engine frame", formed = "fusion ship engine frame" }
+
+[[multiblock]]
 name = "large fuel tank"
 heart = "H"
 layers = ["CCC CHC CCC", "CCC CCC CCC", "CCC CCC CCC"]
@@ -214,3 +227,19 @@ guide = [
 [multiblock.key]
 H = { placed = "large fuel tank interface", formed = "large fuel tank" }
 C = { placed = "tank plate", formed = "large fuel tank wall" }
+
+# The mass driver ([draft]): nine blocks in a line, its interface behind eight driver coils.
+[[multiblock]]
+name = "mass driver"
+heart = "H"
+layers = ["HCCCCCCCC"]
+guide = [
+    "It works only where there is no air, as on Luna, with eight blocks of open space before the far end of its rail.",
+    "Wire a cargo catcher (2000 W) at home. Whatever you put in the driver's interface, by hand or by chute, lands in the catcher's chest.",
+    "It draws 100 kW by wire at any coil and throws a stack every ten seconds, with no fuel. Short of power it only takes longer.",
+    "With several catchers the first with room takes the cargo. Lead it out by chutes, or the driver waits.",
+]
+
+[multiblock.key]
+H = { placed = "mass driver interface", formed = "mass driver" }
+C = { placed = "driver coil", formed = "driver rail" }

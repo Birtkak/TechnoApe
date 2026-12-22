@@ -40,7 +40,7 @@ name = "gravel"
 conduct = 0.6
 capacity = 1.4e6
 rubble = true
-blocks = ["gravel", "copper gravel", "tin gravel", "gold gravel", "lava bomb", "scoria"]
+blocks = ["gravel", "copper gravel", "tin gravel", "gold gravel", "lava bomb", "scoria", "venus grit", "tessera scree", "metal frost"]
 
 # Lunar regolith: some 0.01 W/(m K) below the top centimetres (Langseth et al. 1976, Apollo 15 and 17 heat flow);
 # 1800 kg/m3 x 760 J/(kg K) (Hemingway et al. 1973).
@@ -48,7 +48,8 @@ blocks = ["gravel", "copper gravel", "tin gravel", "gold gravel", "lava bomb", "
 name = "lunar regolith"
 conduct = 0.01
 capacity = 1.37e6
-blocks = ["regolith", "mare regolith", "fresh regolith", "dark lag"]
+blocks = ["regolith", "mare regolith", "fresh regolith", "dark lag",
+    "mercury regolith", "hollow dust", "red glass beads"]
 
 # Martian soil: InSight's HP3, 0.039 W/(m K), 1211 kg/m3 x 630 J/(kg K) (Grott et al. 2021).
 [[class]]

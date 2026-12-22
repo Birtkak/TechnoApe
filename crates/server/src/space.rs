@@ -126,6 +126,11 @@ enum Ready {
     Lacks(Option<&'static Payload>, Vec<String>),
 }
 
+/// Whether block `m` sends or takes rockets by itself: a gantry or a landing pad (`lazy.rs` `runs`).
+pub(super) fn flies(m: u16) -> bool {
+    named(m, "launch gantry") || named(m, "landing pad")
+}
+
 fn named(m: u16, n: &str) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name == n)
 }

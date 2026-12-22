@@ -29,6 +29,11 @@ pub struct Planet {
     /// An icy body's crust (step 6c, `bake::icy`: Luna's stages on ice, its own kinds) in place of a planet's: the
     /// sun's height over its equator that its ice stage reads (`luna::sun_high`), so its map's file names it too.
     pub icy: Option<f64>,
+    /// A crust under thick air (its list holds `climate`): `bake::venus`, in place of `bake::mars`.
+    pub hot: bool,
+    /// An airless planet's crust (`bake::mercury`: impacts, lava, cliffs, hollows): the sun's height over its equator
+    /// that its ice stage reads. A planet without `[body.gases]` whose stages list no `erosion`, which air and water did.
+    pub airless: Option<f64>,
 }
 
 impl Bake {
@@ -126,6 +131,7 @@ struct Raw {
     ground: Option<[String; 3]>,
     air: bool,
     day: Option<f64>,
+    turns: Option<f64>,
     colour: Option<[f32; 3]>,
     orbit: Option<f64>,
     orbit_min: Option<f64>,
@@ -276,9 +282,12 @@ pub struct Row {
     /// The first world generation it is in (`world::GENERATION`; 0: every world): a world of an older one is
     /// made, saved and sent without it (`of`).
     pub since: u8,
-    /// Its sidereal day in the home's days (a body that circles the sun and is not home; None: it does not turn,
+    /// Its sidereal day in the home's days (a body that circles the sun and is not home; under 0: it turns the other way; None: it does not turn,
     /// 0163-n-bodies): the giant's bands turn with it and its field's spin is it.
     pub day: Option<f64>,
+    /// How often it turns in one of its years, in place of `day`: a planet the sun's tide has locked into step (Mercury's
+    /// 1.5: three turns in two years, so one noon to the next is two years). A whole or half number.
+    pub turns: Option<f64>,
     /// The colour its point of light shines in when its disc is under a pixel (`sky::point_light`).
     pub colour: [f32; 3],
     /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
@@ -408,8 +417,13 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             (false, ..) => return Err(format!("body '{}': a rocky body has its ground and generator", r.name)),
         }
         match r.day {
-            Some(d) if !(d > 0.0 && d.is_finite()) => return Err(format!("body '{}': day {d} is its day in the home's days, over 0", r.name)),
+            Some(d) if !(d != 0.0 && d.is_finite()) => return Err(format!("body '{}': day {d} is its day in the home's days, not 0 (under 0: it turns the other way)", r.name)),
             Some(_) if r.home || parent.is_some() => return Err(format!("body '{}': only a body that circles the sun and is not home has a day of its own", r.name)),
+            _ => {}
+        }
+        match r.turns {
+            Some(k) if !(k > 0.0 && k <= 100.0 && (2.0 * k).fract() == 0.0) => return Err(format!("body '{}': turns {k} is its turns in one of its years, whole or half", r.name)),
+            Some(_) if r.home || parent.is_some() || r.day.is_some() => return Err(format!("body '{}': turns is for a body that circles the sun, is not home and has no day", r.name)),
             _ => {}
         }
         if let Some(c) = r.colour.filter(|c| !c.iter().all(|v| (0.0..=1.0).contains(v))) {
@@ -428,11 +442,11 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         // a planet's crust (`bake::mars`) reads its surface's age; no other bake does
         let planet = r.stages.as_ref().is_some_and(|s| s[0] == Stage::Crust) && parent.is_none() && !icy;
         let planet = match (planet, r.age.unwrap_or(1.0)) {
-            (true, a) if a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None }),
+            (true, a) if a > 0.0 && a <= 1.0 => Some(Planet { name: r.name.clone(), age: a, icy: None, airless: (r.gases.is_none() && !r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Erosion))).then_some(0.0), hot: r.stages.as_ref().is_some_and(|s| s.contains(&Stage::Climate)) }),
             (true, a) => return Err(format!("body '{}': age {a} is the share of the craters its surface has collected, over 0 and at most 1", r.name)),
             (false, _) if r.age.is_some() => return Err(format!("body '{}': age is read only by a planet's crust (stages starting with 'crust' on a body that circles the sun)", r.name)),
             // kept by its row's name and hash as a planet's map is (`mars::file`), baked on ice
-            _ if icy => Some(Planet { name: r.name.clone(), age: 1.0, icy: Some(0.0) }),
+            _ if icy => Some(Planet { name: r.name.clone(), age: 1.0, icy: Some(0.0), airless: None, hot: false }),
             _ => None,
         };
         // the sun at its highest over its equator (`luna::sun_high`): a moon of a body that is not the home sees the
@@ -442,15 +456,20 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
                 let far = rows[0].sun.unwrap_or(1.0) / (rows[t].sun.unwrap_or(1.0) / rows[t].size.unwrap_or(1.0));
                 crate::sky::INCLINATION + (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
             }
+            // an airless planet turns with its pole square to its orbit: the sun's disc alone, as wide as its distance makes it
+            None if planet.as_ref().is_some_and(|p| p.airless.is_some()) => {
+                let far = rows[0].sun.unwrap_or(1.0) / (r.sun.unwrap_or(1.0) / r.size.unwrap_or(1.0));
+                (crate::bake::luna::sun_high(None, None) - crate::sky::INCLINATION) * far
+            }
             None => crate::bake::luna::sun_high(r.size, orbit),
         };
-        let planet = planet.map(|p| Planet { icy: p.icy.map(|_| high), ..p });
+        let planet = planet.map(|p| Planet { icy: p.icy.map(|_| high), airless: p.airless.map(|_| high), ..p });
         let gases = match &r.gases {
             Some(g) => Some(g.gases().map_err(|e| format!("body '{}': {e}", r.name))?),
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls });
+        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls });
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));
@@ -609,14 +628,28 @@ mix = { xe = 1.0 }
 ").contains("'xe'"));
     }
 
+    /// Venus: her own bake under thick air, 92 bar of CO2, turning the other way; no row at 0 days.
+    #[test]
+    fn venus_is_hot_and_turns_the_other_way() {
+        let v = &BODIES[find("venus").unwrap()];
+        assert_eq!((v.parent, v.home, v.since, v.air), (None, false, crate::world::VENUS, true));
+        let b = v.bake.as_ref().unwrap();
+        assert!(b.2.as_ref().unwrap().hot && b.version() == crate::bake::venus::VERSION, "{b:?}");
+        let g = v.gases.unwrap();
+        assert!(g.pa == 9.2e6 && (g.molar - 0.0435).abs() < 2e-4 && g.mix[3] > 0.96, "{g:?}");
+        assert!(v.day.unwrap() < -200.0);
+        let row = include_str!("../../../data/bodies.toml");
+        assert!(parse(&row.replace("day = -243.0", "day = 0.0")).unwrap_err().contains("not 0"));
+    }
+
     #[test]
     fn the_data_file_has_terra_luna_and_mars() {
         let names: Vec<&str> = BODIES.iter().map(|r| r.name.as_str()).collect();
-        assert_eq!(names, ["Terra", "Luna", "Mars", "Jupiter", "Callisto"]);
+        assert_eq!(names, ["Terra", "Luna", "Mars", "Jupiter", "Callisto", "Venus", "Mercury"]);
         // a world of generation 4 or before has the first two, from 5 Mars too, from 6 the giant, from 7 its icy moon
         // (ADR 0160's rule: old worlds as they were)
-        assert_eq!([0, 4, 5, 6, 7].map(|g| of(g).len()), [2, 2, 3, 4, 5]);
-        assert_eq!(BODIES.iter().map(|r| r.since).collect::<Vec<_>>(), [0, 0, 5, 6, 7]);
+        assert_eq!([0, 4, 5, 6, 7, 33, crate::world::VENUS, crate::world::MERCURY].map(|g| of(g).len()), [2, 2, 3, 4, 5, 5, 6, 7]);
+        assert_eq!(BODIES.iter().map(|r| r.since).collect::<Vec<_>>(), [0, 0, 5, 6, 7, 34, 35]);
         assert!(known_bodies(2, 4).is_ok() && known_bodies(3, 5).is_ok() && known_bodies(4, 6).is_ok() && known_bodies(5, 7).is_ok());
         assert!(known_bodies(3, 6).unwrap_err().contains("the server has 3 bodies, this game 4"));
         let e = known_bodies(2, 5).unwrap_err();
@@ -628,7 +661,7 @@ mix = { xe = 1.0 }
         assert_eq!(two[1].ground[0], BLOCKS.id("regolith"));
         assert_eq!(two.iter().map(|r| (r.parent, r.home, r.bake.as_ref().map(|b| b.0.clone()))).collect::<Vec<_>>(), [(None, true, Some(Stage::TERRA.to_vec())), (Some(0), false, Some(Stage::LUNA.to_vec()))]);
         assert_eq!((moon(two), sizes(two, 1536, 512), moon_columns(6144)), (Some(1), vec![1536, 512], 1664));
-        assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536]);
+        assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536, 5888, 2368]);
         assert_eq!((two[0].n, two[1].n), (6144, 1664), "6144 / 3.7 is 1660.5: 52 chunks");
         assert_eq!((find("home"), find("TERRA"), find("luna"), find("sun")), (Some(0), Some(0), Some(1), None));
         assert_eq!((find("planet"), find("moon")), (None, None), "the bodies go by their names (bugs/2026-11-11_13-10-42)");
@@ -706,7 +739,7 @@ mix = { xe = 1.0 }
         let planet = |extra: &str| parse(&format!("{good}{}", row("D", &format!("parent = \"sun\"\nsun = 300.0\nsize = 2.0\n{extra}"))));
         for (s, says) in [
             ("stages = [\"crust\", \"erosion\"]\n", "'erosion' needs 'impacts' before it"),
-            ("stages = [\"crust\", \"impacts\", \"climate\"]\n", "not built yet on a crust without plates"),
+            ("stages = [\"crust\", \"impacts\", \"climate\"]\n", "'climate' needs 'volcanism' before it"),
             ("stages = [\"crust\", \"impacts\", \"erosion\", \"life\"]\n", "not built yet on a crust without plates"),
             ("stages = [\"plates\", \"impacts\", \"erosion\", \"climate\", \"life\"]\n", "not built yet on plates"),
             ("stages = [\"crust\", \"impacts\"]\nage = 0.0\n", "age 0"),
@@ -719,7 +752,7 @@ mix = { xe = 1.0 }
         }
         assert!(stages("[\"crust\", \"impacts\", \"age\"]").is_err(), "no stage 'age'");
         let ok = planet("stages = [\"crust\", \"impacts\", \"volcanism\", \"erosion\", \"ice\"]\nage = 0.5\n").unwrap();
-        assert_eq!(ok[2].bake.as_ref().unwrap().2, Some(Planet { name: "D".into(), age: 0.5, icy: None }));
+        assert_eq!(ok[2].bake.as_ref().unwrap().2, Some(Planet { name: "D".into(), age: 0.5, icy: None, airless: None, hot: false }));
         assert_eq!(planet("stages = [\"crust\", \"impacts\"]\n").unwrap()[2].bake.as_ref().unwrap().2.as_ref().map(|p| p.age), Some(1.0), "an age of 1 when not given");
         // a moon's crust is Luna's kind: no age, no planet
         assert_eq!(stages("[\"crust\", \"impacts\"]").unwrap()[1].bake.as_ref().unwrap().2, None);
@@ -735,7 +768,7 @@ mix = { xe = 1.0 }
         assert_eq!(m.n / crate::world::CS, 104, "13 x 8 chunks, as Luna's 52 are 13 x 4");
         let b = m.bake.as_ref().unwrap();
         assert_eq!(b.0, [Stage::Crust, Stage::Impacts, Stage::Volcanism, Stage::Erosion, Stage::Ice]);
-        assert_eq!(b.2, Some(Planet { name: "Mars".into(), age: 1.0, icy: None }));
+        assert_eq!(b.2, Some(Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, hot: false }));
         assert_eq!(b.version(), crate::bake::mars::VERSION);
         assert_eq!((m.makeup.kind, m.makeup.iron, m.makeup.heat, m.makeup.density), (Kind::Rocky, 0.5, 1.0, [2900.0, 3500.0, 6700.0]));
         assert_eq!(m.sun, Some(1.5 * 23500.0 * 1.85), "1.5 AU in its radii");
@@ -771,10 +804,10 @@ mix = { xe = 1.0 }
         assert!(known_bodies(5, 7).is_ok() && known_bodies(4, 7).is_err());
         assert_eq!(find("callisto"), Some(4));
         assert_eq!(moon(&BODIES), Some(1), "the home's moon is still Luna");
-        assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536]);
+        assert_eq!(sizes(&BODIES, 6144, 1664), [6144, 1664, 3328, 67584, 1536, 5888, 2368]);
         let b = c.bake.as_ref().unwrap();
         assert_eq!(b.0, [Stage::Crust, Stage::Impacts, Stage::Ice]);
-        assert_eq!(b.2, Some(Planet { name: "Callisto".into(), age: 1.0, icy: Some(b.1) }));
+        assert_eq!(b.2, Some(Planet { name: "Callisto".into(), age: 1.0, icy: Some(b.1), airless: None, hot: false }));
         assert_eq!(b.version(), crate::bake::icy::VERSION);
         assert!(b.file(1, 1536).to_str().unwrap().contains("-callisto-"), "named by its row: {:?}", b.file(1, 1536));
         // the sun at its highest over its equator: the orbit's tilt and the sun's disc, five times smaller than from
