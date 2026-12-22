@@ -622,7 +622,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A
   rocket fed by belts leaves when it is full, or after five minutes with what it has; closed by hand it goes at once. A full pad holds the
   next rocket on the ground until there is room. A route with no launch for 15 minutes says in
-  the chat what it is missing. Pods only go between a planet and its moon.
+  the chat what it is missing.
+- **Other planets:** the **Next destination** button in mission control's window sets where its gantry's pods and probes fly: the moon to begin with, then each
+  planet a carrier rocket reaches (Mars: 20 min and 48 canisters). The window shows the trip, the propellant and every route's last launch. Send a probe
+  first, or build a landing pad there. Give each destination a gantry of its own.
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
 - Trains by wire ([draft]): an `electric rail` (200 W) pulls a cart to 14 m/s and passes its current to the rail beside it; one every 20 blocks keeps a
   line moving. A `station rail` holds an ore cart while things go in or out, and sends it the way its arrows point 5 s after the last; a rider pushes

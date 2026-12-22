@@ -131,6 +131,26 @@ struct Raw {
 #[serde(deny_unknown_fields)]
 struct File {
     payload: Vec<Raw>,
+    #[serde(default)]
+    planet: Vec<Far>,
+}
+
+/// A planet the carrier rocket flies to from another one (a `[[planet]]` row): the trip's seconds and the canisters a launch burns. One without a row is
+/// out of its reach; between two of them the longer trip counts.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Far {
+    pub name: String,
+    pub trip: f64,
+    pub fuel: u16,
+}
+
+/// The trip's seconds and the canisters from the planet named `a`, or a moon of it, to `b`'s, `home` the planet the rows count from; None out of reach or the same one.
+pub fn far(home: &str, a: &str, b: &str) -> Option<(f64, u16)> {
+    if a == b {
+        return None;
+    }
+    [a, b].into_iter().filter(|n| *n != home).try_fold((0.0, 0), |(t, f), n| FARS.iter().find(|x| x.name == n).map(|x| (x.trip.max(t), x.fuel.max(f))))
 }
 
 /// A row of `data/satellites.toml`.
@@ -163,7 +183,7 @@ pub fn burns(fuel: u16, charges: u32) -> (u16, u16) {
     (fuel - n * BOOST, n)
 }
 
-fn parse(text: &str, items: &Items) -> Result<Vec<Payload>, String> {
+fn parse(text: &str, items: &Items) -> Result<(Vec<Payload>, Vec<Far>), String> {
     let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
     for n in [ROCKET, FUEL, BOOSTER] {
         items.named(n).ok_or(format!("no item '{n}'"))?;
@@ -186,10 +206,17 @@ fn parse(text: &str, items: &Items) -> Result<Vec<Payload>, String> {
         }
         rows.push(Payload { item, name: r.item, kind: r.kind, fuel: r.fuel, way: r.orbit, height: r.height, days: r.days, swath: r.swath, watts: r.watts, trip: r.trip, does: r.does });
     }
-    Ok(rows)
+    for (k, p) in f.planet.iter().enumerate() {
+        if p.trip.is_nan() || p.trip <= 0.0 || p.fuel == 0 || f.planet[..k].iter().any(|o| o.name == p.name) {
+            return Err(format!("planet '{}': a trip and fuel over 0, once", p.name));
+        }
+    }
+    Ok((rows, f.planet))
 }
 
-pub static PAYLOADS: LazyLock<Vec<Payload>> = LazyLock::new(|| parse(include_str!("../../../data/satellites.toml"), &ITEMS).unwrap_or_else(|e| panic!("data/satellites.toml: {e}")));
+static ROWS: LazyLock<(Vec<Payload>, Vec<Far>)> = LazyLock::new(|| parse(include_str!("../../../data/satellites.toml"), &ITEMS).unwrap_or_else(|e| panic!("data/satellites.toml: {e}")));
+pub static PAYLOADS: LazyLock<&'static [Payload]> = LazyLock::new(|| &ROWS.0);
+static FARS: LazyLock<&'static [Far]> = LazyLock::new(|| &ROWS.1);
 
 /// The payload item `item` is, if it is one.
 pub fn payload(item: u16) -> Option<&'static Payload> {
@@ -238,6 +265,16 @@ mod tests {
         let z: Vec<f64> = (0..200).map(|k| o.at(&w, k as f64 * o.period / 200.0).z / o.r).collect();
         assert!(z.iter().any(|z| *z > 0.99) && z.iter().any(|z| *z < -0.99));
         println!("polar {:.0} s round, still {:.0} m out", o.period, s.r);
+    }
+
+    #[test]
+    fn a_planet_is_as_far_as_its_row_and_one_without_is_out_of_reach() {
+        let m = far("Terra", "Terra", "Mars").expect("Mars is in reach");
+        assert_eq!((far("Terra", "Mars", "Terra"), far("Terra", "Mars", "Mars"), far("Terra", "Terra", "Jupiter"), far("Terra", "Mars", "Jupiter")), (Some(m), None, None, None));
+        assert!(m.0 > of(Does::Supply).trip && m.1 > of(Does::Supply).fuel, "farther than the moon");
+        for bad in ["trip = 0.0\nfuel = 1", "trip = 1.0\nfuel = 0"] {
+            assert!(parse(&format!("payload = []\n[[planet]]\nname = \"Mars\"\n{bad}\n"), &ITEMS).unwrap_err().contains("Mars"));
+        }
     }
 
     #[test]
