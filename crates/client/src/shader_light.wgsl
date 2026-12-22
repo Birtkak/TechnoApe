@@ -216,7 +216,9 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     let t = normalize(select(across, cross(sd, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(sd.y) > 0.9)), dot(across, across) < 1e-6));
     let bt = cross(sd, t);
     // (0.7 of the radius: about the middles of the disc's quarters by area)
-    let r = ar * 0.7 * 0.70710678 * sun_soft;
+    // fine: the diagonals on the middles of the disc's outer and inner halves by area, eight points
+    let fine = (g.opt.x & 16384u) != 0u;
+    let r = ar * select(0.7, 0.866, fine) * 0.70710678 * sun_soft;
     var v = 0.0;
     var k = 0.0;
     var tint = vec3f(0.0);
@@ -226,6 +228,16 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
         v += s;
         k += 1.0;
         tint += ray_tint * s;
+    }
+    // (a loop of its own: one loop to 4 or 8 cost 0.4 ms of orbit's p99 with fine off)
+    if (fine && k == 4.0) {
+        let ri = r * 0.577;
+        for (var i = 0u; i < 4u; i++) {
+            let s = ray(p, n, normalize(sd + (t + bt * select(1.0, -1.0, i >= 2u)) * select(ri, -ri, (i & 1u) == 1u)), body, 1e5);
+            v += s;
+            k += 1.0;
+            tint += ray_tint * s;
+        }
     }
     ray_tint = select(vec3f(1.0), tint / v, v > 0.0);
     return v / k;

@@ -30,6 +30,7 @@ mod hud;
 mod inventory;
 /// The game's font as cells, for the Studio's interface (its `font.rs`).
 pub use hud::font_cells;
+mod maker;
 mod menu;
 pub mod models;
 mod piles;
@@ -52,6 +53,9 @@ mod telescope;
 mod tips;
 mod textedit;
 mod update;
+mod fsr;
+#[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
+mod dlss;
 mod upscale;
 mod view;
 mod water;
@@ -153,7 +157,7 @@ impl ApplicationHandler for App {
         self.start = Instant::now();
         self.last_frame = Instant::now();
         hud::set_contrast(self.settings.on(S::Contrast));
-        if play && self.settings.on(S::Vsync) {
+        if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
             self.apply_present();
         }
         if self.home() == Menu::Title {
@@ -164,6 +168,16 @@ impl ApplicationHandler for App {
         // Windows' modal move and size loop sends events but no about_to_wait: a held title bar is no freeze
         if let Some(b) = &self.beat {
             b.beat();
+        }
+        // any key or click ends the splash, and does nothing else; one made while the game still started (Windows hands
+        // it over at the first frames) ends nothing. An update's loading screen stands before the splash, its Quit live
+        if self.splash.is_some() && self.loading.is_none() && matches!(ev, WindowEvent::KeyboardInput { event: KeyEvent { state: ElementState::Pressed, .. }, .. } | WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
+            if self.splash.flatten().is_some_and(|t| t.elapsed().as_secs_f32() > 0.3) {
+                self.splash = None;
+                self.menu_since = Instant::now();
+                eprintln!("[technoape] splash skipped");
+            }
+            return;
         }
         match ev {
             WindowEvent::CloseRequested => {
@@ -464,6 +478,9 @@ pub fn main() {
         if update::folder().is_some_and(|(d, _)| update::newer(&d).is_some()) {
             args.0.insert("update".into(), "1".into());
         }
+        // the splash NVIDIA's licence asks for, before the title (not when the title comes back from a world; after an
+        // update that failed too)
+        args.0.insert("splash".into(), "1".into());
     }
     let threads: usize = args.get("threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8).saturating_sub(2).max(1));
     // workers below normal priority can never preempt the frame thread (speed-lever spike, ADR 0012)
@@ -962,6 +979,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let note = args.0.get("note").cloned();
     let wind_arg = args.get("wind", 0.0f32);
     let (watchdog, freeze) = (args.get("watchdog", 5.0f64), args.get("freeze", 0.0));
+    let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
     let mut app = App {
         time0,
         args,
@@ -1218,6 +1236,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),
         gpu_last: 0.0,
+        gpu_all: 0.0,
+        dynamic: Default::default(),
         ts_frames: [0; TS_RING],
         gpu_end: None,
         seg_prev: [0.0; CPU_STAGES.len()],
@@ -1259,6 +1279,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sel: None,
         rebind: None,
         revert: None,
+        splash,
         zoomed: false,
         looking: false,
         glass: crate::play::GLASS,

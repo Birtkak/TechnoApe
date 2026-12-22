@@ -102,6 +102,7 @@ impl App {
                         }
                     }
                     self.gpu_last = old;
+                    self.gpu_all = ms(v[0], v[7]);
                     ts_use = Some(i);
                 }
             } else {
@@ -335,6 +336,7 @@ impl App {
         let gbsplit = ts.split;
         let Lists { glass_args, sea_args, sea_dist, .. } = lists;
         let Scene { cf, air, in_lava, cl, clouds_on, clouds_seen, aurora_on, ring, vfog, .. } = *s;
+        let fov_y = (self.fov() as f32).to_radians();
         let (gpu, gi) = (self.gpu.as_ref().unwrap(), self.gi.as_mut().unwrap());
         // `gbsplit=1`: the screen's stage cut into its parts too (slot 19 + k, gpu.rs SC_STAGES)
         let sc = |enc: &mut wgpu::CommandEncoder, k: usize| {
@@ -417,7 +419,7 @@ impl App {
             })],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                 view: &gpu.depth,
-                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
+                depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Load, store: if gbsplit || crate::upscale::fsr3() || crate::upscale::dlss() { wgpu::StoreOp::Store } else { wgpu::StoreOp::Discard } }),
                 stencil_ops: None,
             }),
             timestamp_writes: None,
@@ -506,7 +508,7 @@ impl App {
         }
         if let Some(up) = &gpu.up {
             drop(rp);
-            let k = if up.grown.is_some() { gi.rebuild(enc) } else { 0 };
+            let k = if up.grown.is_some() { gi.rebuild(enc, fov_y) } else { 0 };
             rp = up.record(enc, s.fview, k);
             rp.set_bind_group(0, &gpu.bind, &[]);
         }

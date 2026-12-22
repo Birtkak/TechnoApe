@@ -572,12 +572,15 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     var refl = sky_colour(r);
     // (only where the mirror shows, and not from out of the air: there a sea is a few pixels a wave)
     if (i.body == 0u && fres > 0.1 && g.stars[0].w > 0.5) { refl = clouds_in(r, refl); }
-    if (mode == 0u && (g.opt.x & 2u) == 0u && dist < WATER_MIRROR && fres > 0.08) {
+    // (low: a third as far, and what is within 48 m)
+    let low = (g.opt.x & 32768u) != 0u;
+    let mirror = select(WATER_MIRROR, WATER_MIRROR / 3.0, low);
+    if (mode == 0u && (g.opt.x & 2u) == 0u && dist < mirror && fres > 0.08) {
         // only where it shows: looking down the water mirrors 2 to 8 %, and there the sky's colour does (the
         // ray was half the pass's cost on a lake); faded in from there and into the sky's over the last fifth
         // of its reach, so no line shows where the tracing starts or ends
-        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, l.day, l.sun, WATER_REACH, refl);
-        refl = mix(traced, refl, max(smoothstep(0.8 * WATER_MIRROR, WATER_MIRROR, dist), 1.0 - smoothstep(0.08, 0.16, fres)));
+        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, l.day, l.sun, select(WATER_REACH, 48.0, low), refl);
+        refl = mix(traced, refl, max(smoothstep(0.8 * mirror, mirror, dist), 1.0 - smoothstep(0.08, 0.16, fres)));
     }
     refl += luna_in(i.rel, r, i.body);
     // the way through the water to what is under it: traced, or guessed as 3 m deep
