@@ -169,6 +169,12 @@ impl ApplicationHandler for App {
         if let Some(b) = &self.beat {
             b.beat();
         }
+        // any key or click ends the splash, and does nothing else
+        if self.splash.is_some() && matches!(ev, WindowEvent::KeyboardInput { event: KeyEvent { state: ElementState::Pressed, .. }, .. } | WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
+            self.splash = None;
+            eprintln!("[technoape] splash skipped");
+            return;
+        }
         match ev {
             WindowEvent::CloseRequested => {
                 self.finish();
@@ -467,6 +473,9 @@ pub fn main() {
         // the friends' build: a newer one on the Tower is taken under the title's bar before play (`update`)
         if update::folder().is_some_and(|(d, _)| update::newer(&d).is_some()) {
             args.0.insert("update".into(), "1".into());
+        } else {
+            // the splash NVIDIA's licence asks for, before the title (not when the title comes back from a world)
+            args.0.insert("splash".into(), "1".into());
         }
     }
     let threads: usize = args.get("threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8).saturating_sub(2).max(1));
@@ -945,6 +954,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let note = args.0.get("note").cloned();
     let wind_arg = args.get("wind", 0.0f32);
     let (watchdog, freeze) = (args.get("watchdog", 5.0f64), args.get("freeze", 0.0));
+    let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
     let mut app = App {
         time0,
         args,
@@ -1244,6 +1254,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sel: None,
         rebind: None,
         revert: None,
+        splash,
         zoomed: false,
         looking: false,
         glass: crate::play::GLASS,

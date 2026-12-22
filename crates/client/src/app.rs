@@ -497,6 +497,8 @@ pub(crate) struct App {
     pub(crate) sel: Option<usize>,
     pub(crate) rebind: Option<(Act, usize)>,
     pub(crate) revert: Option<(Settings, Instant)>,
+    /// The start-up splash (`hud::splash`, `splash=1`): Some(None) until its first frame, then when it began.
+    pub(crate) splash: Option<Option<Instant>>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
     /// Telescope (bugs/2026-11-30_19-20-07): looking through it (place held in hand), its zoom (`play::glass_step`).

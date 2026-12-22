@@ -154,3 +154,14 @@ fn the_credits_name_dlss_with_nvidias_notice_only_in_a_build_with_it() {
     assert!(!without.contains("NVIDIA"));
     assert!(without.contains("Advanced Micro Devices") && without.contains("FSR3-LICENSE.txt"));
 }
+
+#[test]
+fn the_splash_names_dlss_only_in_a_build_with_it_and_fits_a_small_screen() {
+    assert!(hud::splash_lines(true).contains(&"NVIDIA DLSS"));
+    assert!(!hud::splash_lines(false).iter().any(|l| l.contains("NVIDIA")));
+    // its widest line, the 1.5 size, on the narrowest UI (1024)
+    let widest = hud::splash_lines(true).iter().skip(1).map(|l| l.len()).max().unwrap() as f32 * hud::ADV * hud::PX * 1.5;
+    assert!(widest < 1024.0 - 32.0, "{widest}");
+    // a world left for the title does not show it again
+    assert!(!crate::menu::TITLE_ARGS.iter().any(|a| a.starts_with("splash")));
+}

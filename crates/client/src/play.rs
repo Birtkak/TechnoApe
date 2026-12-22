@@ -3744,7 +3744,15 @@ impl App {
             let ease = if moving { ((now - self.menu_since).as_secs_f32() / 0.14, (now - self.lit.1).as_secs_f32() / 0.1) } else { (1.0, 1.0) };
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
             let items = if picker { &[] } else { items };
-            hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+            let began = self.splash.as_mut().map(|s| *s.get_or_insert(now));
+            if began.is_some_and(|b| (now - b).as_secs_f32() >= hud::SPLASH_SECONDS) {
+                self.splash = None;
+            }
+            if self.splash.is_some() {
+                hud::splash(&mut paint, crate::upscale::DLSS_BUILT);
+            } else {
+                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+            }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
                 hud::screen(&mut paint, &hud::screen_sections(r));
             }

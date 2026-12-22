@@ -957,6 +957,39 @@ pub fn loading(p: &mut Paint, what: &str, stage: &str, f: f32) -> [f32; 4] {
     q
 }
 
+/// The start-up splash's lines under the logo: the technology the game is built with. NVIDIA's licence wants DLSS named on
+/// a game's splash screen; its logo needs NVIDIA's written approval first, so words only, and only in a build with DLSS.
+pub fn splash_lines(dlss: bool) -> Vec<&'static str> {
+    let mut l = vec!["POWERED BY"];
+    if dlss {
+        l.push("NVIDIA DLSS");
+    }
+    l.extend(["AMD FidelityFX Super Resolution 3", "Pillars of Simulation Engine"]);
+    l
+}
+
+/// How long the splash stands before the title, unless a key or click ends it.
+pub const SPLASH_SECONDS: f32 = 2.5;
+
+/// The start-up splash (a double-clicked game only, lib.rs): the logo, `splash_lines` centred under it, and NVIDIA's
+/// trademark notice at the foot in a DLSS build.
+pub fn splash(p: &mut Paint, dlss: bool) {
+    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 1.0], 0);
+    let y = p.h * 0.32;
+    logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y, 12.0);
+    let mut at = y + 190.0;
+    for (k, l) in splash_lines(dlss).into_iter().enumerate() {
+        let (px, colour) = if k == 0 { (PX, CYAN) } else { (PX * 1.5, [0.92, 0.95, 1.0, 1.0]) };
+        p.text_px((p.w - l.len() as f32 * ADV * px) / 2.0, at, l, colour, px);
+        at += if k == 0 { 40.0 } else { 44.0 };
+    }
+    if dlss {
+        for (k, l) in ["NVIDIA and the NVIDIA logo are trademarks and/or registered trademarks of", "NVIDIA Corporation in the U.S. and other countries."].into_iter().enumerate() {
+            p.text_px((p.w - l.len() as f32 * ADV * PX * 0.75) / 2.0, p.h - 70.0 + k as f32 * 20.0, l, [0.6, 0.68, 0.78, 1.0], PX * 0.75);
+        }
+    }
+}
+
 /// `pics` are the rows' pictures.
 pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], tones: &[u8], pics: &[Pic], hint: &str, hover: Option<usize>, marks: Option<Marks>, first: usize, ease: (f32, f32)) {
     // the world a little darker under any menu but the title's, whose backdrop is the picture
