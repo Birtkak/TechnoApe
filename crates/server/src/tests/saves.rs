@@ -546,3 +546,29 @@ fn a_save_holding_an_item_that_became_a_block_loads_it_as_the_block() {
     let back = Save::from_bytes(&save.to_bytes()).expect("the save loads");
     assert_eq!(back.players[0].slots[0].map(|s| (s.item, s.n)), Some((BLOCKS.id("copper pipe"), 5)));
 }
+
+/// A file beside the save that cannot be read is kept under another name: the next autosave wrote over the only copy, and
+/// every cut piece of the world lost its shape for good.
+#[test]
+fn an_unreadable_file_beside_a_save_is_kept() {
+    let (mut s, _links) = server_with(1);
+    let dir = std::env::temp_dir().join(format!("technoape-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("w.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let exts = ["atmos", "charts", "cuts", "survey", "herds"];
+    for ext in exts {
+        std::fs::write(path.with_extension(ext), [0xff; 7]).unwrap();
+    }
+    let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    back.read_herds(&path);
+    back.autosave = Some((path.clone(), u64::MAX));
+    back.save_now();
+    for ext in exts {
+        assert_eq!(std::fs::read(path.with_extension(format!("{ext}.bad1"))).ok(), Some(vec![0xff; 7]), "{ext}");
+        assert_ne!(std::fs::read(path.with_extension(ext)).unwrap(), [0xff; 7], "{ext} is written anew");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

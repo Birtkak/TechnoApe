@@ -528,3 +528,25 @@ fn a_blow_moves_a_share_of_what_is_over_the_rest_and_the_ledgers_close() {
     assert!((over(&gas, a) - before / 2).abs() <= 1 && (over(&gas, b) - before / 2).abs() <= 1, "{} {} of {before}", over(&gas, a), over(&gas, b));
     assert!(gas.probe(b.0, b.1).unwrap().t > rest.t, "its heat went with it");
 }
+
+/// A fan with a fire's thin hot air behind it draws the air it lacks from its front at the front's own heat. (Reckoned at
+/// the fire's, one blow took more heat than the front cell held: under 0 K, and the next step's `clamp` stopped the server.)
+#[test]
+fn a_blow_from_thin_hot_air_leaves_the_front_its_heat() {
+    let g = pit();
+    let mut gas = Gas::default();
+    let (a, b) = ((col(3, 3), 6), (col(4, 3), 6));
+    let (i, j) = (gas.activate(&g, a).unwrap() as usize, gas.activate(&g, b).unwrap() as usize);
+    let rest = amb(&g, a.0, a.1).unwrap();
+    // the rest's pressure at 2,000 K, booked as made
+    let m = rest.m.map(|u| (u as f64 * rest.t / 2000.0) as i64);
+    let e = (heat_cap(&m) * 2000.0 * 1000.0) as i64;
+    for s in 0..NS {
+        gas.made[s] += m[s] - gas.cells[i].m[s];
+    }
+    gas.made_e += e - gas.cells[i].e;
+    (gas.cells[i].m, gas.cells[i].e) = (m, e);
+    assert!(gas.closes() && gas.blow(&g, a, b, 0.5) && gas.closes());
+    let t = temp(&gas.cells[j].m, gas.cells[j].e);
+    assert!(t >= rest.t - 1.0, "the front at {t} K");
+}

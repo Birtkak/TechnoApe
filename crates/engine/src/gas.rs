@@ -383,9 +383,11 @@ impl Gas {
         let Some(a) = self.amb_at(g, from) else { return false };
         let Some(j) = self.activate(g, to).filter(|&j| j != i) else { return false };
         let (i, j, f) = (i as usize, j as usize, share.clamp(0.0, 1.0));
-        let t = temp(&self.cells[i].m, self.cells[i].e);
+        let [ti, tj] = [i, j].map(|k| temp(&self.cells[k].m, self.cells[k].e));
         for s in 0..NS {
             let d = part(self.cells[i].m[s] - a.m[s], f).clamp(-self.cells[j].m[s], self.cells[i].m[s]);
+            // (what comes back from j where i is short comes at j's heat)
+            let t = if d < 0 { tj } else { ti };
             let e = (d as f64 / MU_PER_KG as f64 * SPECIES[s].cp * t * 1000.0).round() as i64;
             (self.cells[i].m[s], self.cells[j].m[s]) = (self.cells[i].m[s] - d, self.cells[j].m[s] + d);
             (self.cells[i].e, self.cells[j].e) = (self.cells[i].e - e, self.cells[j].e + e);

@@ -717,21 +717,33 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                             .iter()
                             .zip(kept)
                             .enumerate()
-                            .map(|(i, (&(n, h), k))| match h {
+                            .map(|(i, (&(n, h), k))| Ok(match h {
                                 Some(h) if engine::world::lazy_row(rows, i) => {
                                     // (a remote server's map not kept here comes now, is kept under its name and let go)
                                     if k.is_none() && !local {
-                                        engine::net::fetch_map(&mut link, seed, n, h).unwrap_or_else(|e| panic!("{e}"));
+                                        engine::net::fetch_map(&mut link, seed, n, h)?;
                                     }
                                     (n, engine::world::Source::Later(h))
                                 }
-                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
-                            })
-                            .collect();
+                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok)).transpose()?)),
+                            }))
+                            .collect::<Result<_, String>>();
+                        let list = match list {
+                            Ok(l) => l,
+                            // (the server gone, or stopped, as its map came)
+                            Err(e) if to_title(&run, &args) => return Err(title_with_note(&args, &e)),
+                            Err(e) => panic!("{e}"),
+                        };
                         World::of_sources(rows, list, seed, 0.0, gen)
                     }
                 };
                 (id, world, seed)
+            }
+            // a server restarting takes the connection and drops it, or is silent while it loads: the game closed on every
+            // player who tried again then
+            Err(e) if to_title(&run, &args) => {
+                eprintln!("[technoape] no welcome from the server: {e}");
+                return Err(title_with_note(&args, "The server did not let you in: it may be starting. Try again in a minute."));
             }
             other => panic!("no welcome from the server: {other:?}"),
         };

@@ -212,45 +212,36 @@ impl Server {
         }
     }
 
-    /// The herds kept beside save `save` (`<save>.herds`, ADR 0083): none means no herd was met; an unreadable file is
-    /// refused on stderr and herds start from the seed. Players' charts (`<save>.charts`) are read the same way.
+    /// The herds kept beside save `save` (`<save>.herds`, ADR 0083): none means no herd was met; players' charts
+    /// (`<save>.charts`) and the rest are read the same way. One that cannot be read is told on stderr and kept under
+    /// another name (`read_beside`), and its part of the world starts anew.
     pub fn read_herds(&mut self, save: &Path) {
-        if let Ok(b) = std::fs::read(save.with_extension("atmos")) {
-            match postcard::from_bytes(&b) {
-                Ok(a) => (self.atmos, self.atmos_loaded) = (a, Some(b)),
-                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("atmos").display()),
-            }
-        }
-        if let Ok(b) = std::fs::read(save.with_extension("charts")) {
-            match postcard::from_bytes(&b) {
-                Ok(c) => self.charts = c,
-                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("charts").display()),
-            }
-        }
+        read_beside(save, "atmos", |b| {
+            self.atmos = postcard::from_bytes(b).map_err(|e| e.to_string())?;
+            self.atmos_loaded = Some(b.to_vec());
+            Ok(())
+        });
+        read_beside(save, "charts", |b| Ok(self.charts = postcard::from_bytes(b).map_err(|e| e.to_string())?));
         // the BlockCutter's pieces and designs (`<save>.cuts`, ADR 0420): the cells already name them
-        if let Ok(b) = std::fs::read(save.with_extension("cuts")) {
-            match postcard::from_bytes::<CutsFile>(&b) {
-                Ok((table, designs)) => {
-                    for (id, c) in table {
-                        self.world.cuts.put(id, c);
-                    }
-                    self.designs = designs;
-                }
-                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("cuts").display()),
+        read_beside(save, "cuts", |b| {
+            let (table, designs) = postcard::from_bytes::<CutsFile>(b).map_err(|e| e.to_string())?;
+            for (id, c) in table {
+                self.world.cuts.put(id, c);
             }
-        }
+            self.designs = designs;
+            Ok(())
+        });
         // the prospecting drills and what they found (`<save>.survey`, ADR 0475)
-        if let Ok(b) = std::fs::read(save.with_extension("survey")) {
-            match postcard::from_bytes::<crate::drills::SurveyFile>(&b) {
-                Ok((drills, findings)) => (self.drills, self.findings) = (drills.into_iter().collect(), findings),
-                Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("survey").display()),
-            }
-        }
-        let Ok(b) = std::fs::read(save.with_extension("herds")) else { return };
-        match self.herds.load(&b) {
-            Ok(()) => self.herds_loaded = Some(b),
-            Err(e) => eprintln!("[technoape-server] {}: {e}", save.with_extension("herds").display()),
-        }
+        read_beside(save, "survey", |b| {
+            let (drills, findings) = postcard::from_bytes::<crate::drills::SurveyFile>(b).map_err(|e| e.to_string())?;
+            (self.drills, self.findings) = (drills.into_iter().collect(), findings);
+            Ok(())
+        });
+        read_beside(save, "herds", |b| {
+            self.herds.load(b).map_err(|e| e.to_string())?;
+            self.herds_loaded = Some(b.to_vec());
+            Ok(())
+        });
     }
 
     /// Writes the pieces' table and the designs (`<save>.cuts`, ADR 0420) beside the save at `path`, before the save.
@@ -905,3 +896,19 @@ pub(super) type Beside = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
 
 /// What `<save>.cuts` holds (ADR 0420): the pieces' table, and each player's designs by name.
 type CutsFile = (Vec<(u16, engine::cut::Cut)>, BTreeMap<String, Vec<(String, engine::cut::Shape)>>);
+
+/// Hands the file `ext` beside save `save` to `take`; none there is nothing to read. One that cannot be read moves to the
+/// first free `<ext>.bad<n>` beside it, or the next autosave would write over the only copy.
+fn read_beside(save: &Path, ext: &str, take: impl FnOnce(&[u8]) -> Result<(), String>) {
+    let file = save.with_extension(ext);
+    let read = match std::fs::read(&file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
+        Err(e) => Err(e.to_string()),
+        Ok(b) => take(&b),
+    };
+    if let Err(e) = read {
+        let bad = (1..).map(|n| save.with_extension(format!("{ext}.bad{n}"))).find(|p| !p.exists()).unwrap();
+        let kept = std::fs::rename(&file, &bad).map_or_else(|e| format!("and could not be kept: {e}"), |()| format!("kept as {}", bad.display()));
+        eprintln!("[technoape-server] {}: {e}; {kept}", file.display());
+    }
+}
