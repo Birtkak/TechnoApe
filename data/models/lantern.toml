@@ -1,5 +1,5 @@
-# A draft lantern (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron lantern: four posts round its lit panes, a stepped cap and a ring).
+# lantern (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# lit panes between iron bars under a stepped roof, a bail to carry it by
 colours = ["hematite"]
 
 [[part]]
@@ -13,66 +13,94 @@ size = [11, 1, 11]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.0, 1.0, 11.0]
-size = [10, 1, 10]
+at = [11.5, 1.0, 11.5]
+size = [9, 1, 9]
 uv = [44, 0]
+
+[[part.boxes]]
+at = [11.0, 1.03, 11.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [11.0, 1.03, 20.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [20.0, 1.03, 11.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [20.0, 1.03, 20.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [10.0, 11.0, 10.0]
+size = [12, 1, 12]
+uv = [0, 12]
+
+[[part.boxes]]
+at = [11.5, 12.0, 11.5]
+size = [9, 1, 9]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [13.0, 13.0, 13.0]
+size = [6, 1, 6]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [14.5, 14.0, 14.5]
+size = [3, 1, 3]
+uv = [24, 25]
+
+[[part.boxes]]
+at = [11.4, 6.0, 12.0]
+size = [1, 1, 8]
+uv = [48, 12]
+
+[[part.boxes]]
+at = [19.6, 6.0, 12.0]
+size = [1, 1, 8]
+uv = [48, 12]
+
+[[part.boxes]]
+at = [12.0, 6.02, 11.4]
+size = [8, 1, 1]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [12.0, 6.02, 19.6]
+size = [8, 1, 1]
+uv = [0, 32]
+
+[[part.boxes]]
+at = [12.4, 14.0, 15.5]
+size = [1, 4, 1]
+uv = [36, 25]
+
+[[part.boxes]]
+at = [18.6, 14.0, 15.5]
+size = [1, 4, 1]
+uv = [36, 25]
+
+[[part.boxes]]
+at = [13.0, 17.6, 15.53]
+size = [6, 1, 1]
+uv = [18, 32]
+
+[[part]]
+name = "glow"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 1.5, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
 at = [12.0, 2.0, 12.0]
 size = [8, 9, 8]
-uv = [84, 0]
-
-[[part.boxes]]
-at = [11.0, 2.0, 11.0]
-size = [1, 9, 1]
-uv = [116, 0]
-
-[[part.boxes]]
-at = [20.0, 2.0, 11.0]
-size = [1, 9, 1]
-uv = [120, 0]
-
-[[part.boxes]]
-at = [11.0, 2.0, 20.0]
-size = [1, 9, 1]
-uv = [124, 0]
-
-[[part.boxes]]
-at = [20.0, 2.0, 20.0]
-size = [1, 9, 1]
-uv = [0, 17]
-
-[[part.boxes]]
-at = [10.5, 11.0, 10.5]
-size = [11, 1, 11]
-uv = [4, 17]
-
-[[part.boxes]]
-at = [12.0, 12.0, 12.0]
-size = [8, 1, 8]
-uv = [48, 17]
-
-[[part.boxes]]
-at = [13.5, 13.0, 13.5]
-size = [5, 1, 5]
-uv = [80, 17]
-
-[[part.boxes]]
-at = [15.0, 14.0, 15.0]
-size = [2, 1, 2]
-uv = [100, 17]
-
-[[part.boxes]]
-at = [13.0, 15.0, 15.5]
-size = [1, 3, 1]
-uv = [108, 17]
-
-[[part.boxes]]
-at = [18.0, 15.0, 15.5]
-size = [1, 3, 1]
-uv = [112, 17]
-
-[[part.boxes]]
-at = [13.5, 18.0, 15.5]
-size = [5, 1, 1]
-uv = [116, 17]
+uv = [0, 34]

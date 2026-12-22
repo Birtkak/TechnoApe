@@ -1,6 +1,6 @@
-# A draft lamp post (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron post nearly two blocks tall on a stone foot, collared, a lit lantern on it).
-colours = ["log"]
+# lamp post (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a fluted iron post on a stepped foot, a ladder bar, a lantern on top
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,81 +8,247 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [11.0, 0.0, 11.0]
-size = [10, 2, 10]
+at = [10.5, 0.0, 10.5]
+size = [11, 2, 11]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [12.5, 2.0, 12.5]
-size = [7, 2, 7]
-uv = [40, 0]
+at = [14.0, 2.0, 11.0]
+size = [4, 4, 10]
+uv = [0, 13]
 
 [[part.boxes]]
-at = [14.5, 4.0, 14.5]
-size = [3, 42, 3]
-uv = [68, 0]
+at = [14.0, 2.015, 11.0]
+size = [4, 4, 10]
+turn = [0.0, 45.0, 0.0]
+uv = [28, 13]
 
 [[part.boxes]]
-at = [14.0, 12.0, 14.0]
-size = [4, 1, 4]
-uv = [80, 0]
+at = [14.0, 2.03, 11.0]
+size = [4, 4, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [56, 13]
 
 [[part.boxes]]
-at = [14.0, 40.0, 14.0]
-size = [4, 1, 4]
-uv = [96, 0]
+at = [14.0, 2.045, 11.0]
+size = [4, 4, 10]
+turn = [0.0, 135.0, 0.0]
+uv = [84, 13]
+
+[[part.boxes]]
+at = [14.5, 6.0, 12.5]
+size = [3, 2, 7]
+uv = [44, 0]
+
+[[part.boxes]]
+at = [14.5, 6.015, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [14.5, 6.03, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [14.5, 6.045, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [15.0, 7.0, 13.5]
+size = [2, 38, 5]
+uv = [0, 27]
+
+[[part.boxes]]
+at = [15.0, 7.015, 13.5]
+size = [2, 38, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [14, 27]
+
+[[part.boxes]]
+at = [15.0, 7.03, 13.5]
+size = [2, 38, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [28, 27]
+
+[[part.boxes]]
+at = [15.0, 7.045, 13.5]
+size = [2, 38, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [42, 27]
+
+[[part.boxes]]
+at = [14.5, 13.0, 12.5]
+size = [3, 2, 7]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.5, 13.015, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.5, 13.03, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.5, 13.045, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.5, 39.0, 12.5]
+size = [3, 2, 7]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.5, 39.015, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.5, 39.03, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.5, 39.045, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [9.0, 37.0, 15.5]
+size = [14, 1, 1]
+uv = [0, 79]
+
+[[part.boxes]]
+at = [8.0, 36.5, 15.0]
+size = [2, 2, 2]
+uv = [0, 81]
+
+[[part.boxes]]
+at = [22.0, 36.5, 15.0]
+size = [2, 2, 2]
+uv = [0, 81]
+
+[[part.boxes]]
+at = [14.5, 44.0, 12.5]
+size = [3, 2, 7]
+uv = [20, 70]
+
+[[part.boxes]]
+at = [14.5, 44.015, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [20, 70]
+
+[[part.boxes]]
+at = [14.5, 44.03, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [20, 70]
+
+[[part.boxes]]
+at = [14.5, 44.045, 12.5]
+size = [3, 2, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [20, 70]
 
 [[part.boxes]]
 at = [10.5, 46.0, 10.5]
 size = [11, 1, 11]
-uv = [0, 45]
+uv = [0, 85]
 
 [[part.boxes]]
-at = [11.0, 47.0, 11.0]
-size = [10, 1, 10]
-uv = [44, 45]
+at = [11.5, 47.0, 11.5]
+size = [9, 1, 9]
+uv = [44, 85]
+
+[[part.boxes]]
+at = [11.0, 47.03, 11.0]
+size = [1, 10, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [11.0, 47.03, 20.0]
+size = [1, 10, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [20.0, 47.03, 11.0]
+size = [1, 10, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [20.0, 47.03, 20.0]
+size = [1, 10, 1]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [10.0, 57.0, 10.0]
+size = [12, 1, 12]
+uv = [0, 97]
+
+[[part.boxes]]
+at = [11.5, 58.0, 11.5]
+size = [9, 1, 9]
+uv = [80, 85]
+
+[[part.boxes]]
+at = [13.0, 59.0, 13.0]
+size = [6, 1, 6]
+uv = [40, 70]
+
+[[part.boxes]]
+at = [14.5, 60.0, 14.5]
+size = [3, 1, 3]
+uv = [8, 81]
+
+[[part.boxes]]
+at = [11.4, 52.0, 12.0]
+size = [1, 1, 8]
+uv = [64, 70]
+
+[[part.boxes]]
+at = [19.6, 52.0, 12.0]
+size = [1, 1, 8]
+uv = [64, 70]
+
+[[part.boxes]]
+at = [12.0, 52.02, 11.4]
+size = [8, 1, 1]
+uv = [30, 79]
+
+[[part.boxes]]
+at = [12.0, 52.02, 19.6]
+size = [8, 1, 1]
+uv = [30, 79]
+
+[[part.boxes]]
+at = [15.5, 61.0, 15.5]
+size = [1, 2, 1]
+uv = [20, 81]
+
+[[part]]
+name = "glow"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 13.0, 4.0]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
 at = [12.0, 48.0, 12.0]
 size = [8, 9, 8]
-uv = [84, 45]
-
-[[part.boxes]]
-at = [11.0, 48.0, 11.0]
-size = [1, 9, 1]
-uv = [116, 45]
-
-[[part.boxes]]
-at = [20.0, 48.0, 11.0]
-size = [1, 9, 1]
-uv = [120, 45]
-
-[[part.boxes]]
-at = [11.0, 48.0, 20.0]
-size = [1, 9, 1]
-uv = [124, 45]
-
-[[part.boxes]]
-at = [20.0, 48.0, 20.0]
-size = [1, 9, 1]
-uv = [0, 62]
-
-[[part.boxes]]
-at = [10.5, 57.0, 10.5]
-size = [11, 1, 11]
-uv = [4, 62]
-
-[[part.boxes]]
-at = [12.0, 58.0, 12.0]
-size = [8, 1, 8]
-uv = [48, 62]
-
-[[part.boxes]]
-at = [13.5, 59.0, 13.5]
-size = [5, 1, 5]
-uv = [80, 62]
-
-[[part.boxes]]
-at = [15.0, 60.0, 15.0]
-size = [2, 1, 2]
-uv = [100, 62]
+uv = [0, 110]

@@ -292,7 +292,7 @@ impl Loaded {
     /// A painted item (clutter, flint tool): painted boxes in one rigid part, held, laid and pictured by its bounds
     /// (ADR 0114); a multi-part figure (creature, furnace) is placed by its cell, as a voxel model (ADR 0116).
     pub fn painted_item(&self) -> bool {
-        !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER).count() == 1
+        !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER && p.name != GLOW).count() == 1
     }
 
     /// A model meshed: its parts' voxels, then its painted boxes from `paint` (its `.png`; none, no boxes drawn).
@@ -371,7 +371,7 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
         let metal = ["copper ", "iron ", "steel "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
-        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], [140, 148, 160]][m]);
+        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL][m]);
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
@@ -448,21 +448,27 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
         };
         b.at = b.at.map(|v| v + off);
     }
-    // and what still meets another face of its part in one plane by chance (a jetpack's band and a mandrill's shirt), a
-    // hair further on that axis, a few rounds at most
-    for _ in 0..4 {
+    // and what still meets another face in one plane by chance, of its part or of another as the look stands (a jetpack's
+    // band and a mandrill's shirt, a neck guard and a shoulder), a hair further on that axis, a few rounds at most
+    let rest = model.pose(None, 0.0);
+    let span = |pi: usize, b: &engine::models::Bx| {
+        let m = rest[pi] * b.frame();
+        let px = m.x_axis.length();
+        let (a, z) = (m.transform_point3(Vec3::ZERO) / px, m.transform_point3(Vec3::from(b.size.map(|v| v as f32))) / px);
+        (a.min(z), a.max(z))
+    };
+    let own: Vec<(Vec3, Vec3)> = model.parts.iter().enumerate().flat_map(|(pi, p)| p.boxes.iter().map(move |b| (pi, b))).filter(|(_, b)| b.turn == [0.0; 3]).map(|(pi, b)| span(pi, b)).collect();
+    for _ in 0..8 {
         let mut moved = false;
         for j in 0..add.len() {
             let (pi, bj) = (add[j].0, add[j].1.clone());
             if bj.turn != [0.0; 3] {
                 continue;
             }
-            let span = |b: &engine::models::Bx| (b.at, std::array::from_fn::<f32, 3, _>(|i| b.at[i] + b.size[i] as f32));
-            let (lo, hi) = span(&bj);
-            let others = model.parts[pi].boxes.iter().chain(add[..j].iter().filter(|a| a.0 == pi).map(|a| &a.1)).filter(|b| b.turn == [0.0; 3]);
+            let (lo, hi) = span(pi, &bj);
+            let others = own.iter().copied().chain(add[..j].iter().filter(|a| a.1.turn == [0.0; 3]).map(|a| span(a.0, &a.1)));
             let mut nudge = [0.0f32; 3];
-            for o in others {
-                let (ol, oh) = span(o);
+            for (ol, oh) in others {
                 for ax in 0..3 {
                     let (u, v) = ((ax + 1) % 3, (ax + 2) % 3);
                     let over = (hi[u].min(oh[u]) - lo[u].max(ol[u])).min(hi[v].min(oh[v]) - lo[v].max(ol[v]));
@@ -537,19 +543,24 @@ fn fx_side(x: u32, sz: u32, sx: u32) -> u32 {
 const STRAP: usize = 6;
 /// Worn copper's colour.
 const COPPER: [u8; 3] = [180, 108, 72];
+/// Worn steel's: lighter and bluer than iron's, and trimmed in brass.
+const STEEL: [u8; 3] = [150, 160, 176];
 const BRASS: usize = 7;
 const TRIM: usize = 8;
 const CORD: usize = 9;
 
 /// The parts that make a worn piece more than a skin (the developer, 2026-12-17: the painted skins "look cheap"): for wear
 /// `k` (head, chest, legs, feet) of `stuff` (0 fibre, 1 leather, 2 metal in `cloth`), boxes on the look's parts in their own
-/// frame: armour's collar, belt and buckle, breast ridge, shoulder plates, thigh and knee plates, brim, crest and toe caps;
+/// frame: armour's collar, belt and buckle, breast plates and lames, shoulder and forearm plates, thigh plates and knee cops,
+/// brim, cheek and neck guards, comb and lamed toes, steel's edges in brass and its helmet plumed (2026-12-22);
 /// clothes' collars, belts, cuffs, brims, soles and laces. Sized for the ape's parts.
 fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], add: &mut Vec<(usize, engine::models::Bx, [u8; 3], usize)>) {
     use engine::models::Bx;
     // copper's set the lighter, iron's and steel's with more plates (the developer, 2026-12-17: both weights "look fine")
     let heavy = stuff == 2 && cloth != COPPER;
     let (strap, brass, cord) = ([70, 44, 28], [200, 150, 58], [168, 140, 92]);
+    // the plates' edges: steel's in brass
+    let (edge, rim) = if cloth == STEEL { (brass, BRASS) } else { (cloth, TRIM) };
     // a part's box (its first, its lowest, or round all its unturned ones) as its least and most corner: every trim is sized
     // from it, so a gorilla's belt goes round a gorilla
     #[derive(Clone, Copy)]
@@ -582,6 +593,11 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
         let size = size.map(|v| v.round().max(1.0) as u32);
         o.push((a.pi, Bx { at, size, turn: [0.0; 3], uv: [0, 0] }, c, s));
     }
+    // a plate turned about its middle, which is at `at`
+    fn plate(o: &mut Out, a: A, at: [f32; 3], size: [f32; 3], turn: [f32; 3], c: [u8; 3], s: usize) {
+        let size = size.map(|v| v.round().max(1.0));
+        o.push((a.pi, Bx { at: std::array::from_fn(|i| at[i] - size[i] / 2.0), size: size.map(|v| v as u32), turn, uv: [0, 0] }, c, s));
+    }
     // a band round `a` from height y, t high, m out from its box on every side (the shells are 1 out)
     fn wrap(o: &mut Out, a: A, y: f32, t: f32, m: f32, c: [u8; 3], s: usize) {
         let (w, d) = ((a.len(0) + 2.0 * m).round(), (a.len(2) + 2.0 * m).round());
@@ -594,10 +610,23 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
             let (Some(h), Some(all)) = (part("head", 0), part("head", 2)) else { return };
             let brim = h.lo[1] + (h.len(1) * 0.66).round() - 0.5;
             if stuff == 2 {
-                wrap(o, h, brim, 1.0, 1.5, cloth, TRIM);
-                put(o, h, [h.mid(0) - 1.0, all.hi[1] + 0.7, h.mid(2) - (h.len(2) + 1.0) / 2.0], [2.0, 1.0, h.len(2) + 1.0], cloth, TRIM);
+                wrap(o, h, brim, 1.0, 1.5, edge, rim);
+                // the comb, two high; steel's under a plume
+                put(o, h, [h.mid(0) - 1.0, all.hi[1] + 0.7, h.mid(2) - (h.len(2) + 1.0) / 2.0], [2.0, 1.0, h.len(2) + 1.0], edge, rim);
+                let (l, up, red) = ((h.len(2) - 2.0).round(), if cloth == STEEL { 3.0 } else { 1.0 }, [148, 40, 36]);
+                let (c, s) = if cloth == STEEL { (red, CORD) } else { (cloth, TRIM) };
+                put(o, h, [h.mid(0) - 0.5, all.hi[1] + 1.6, h.mid(2) - l / 2.0 - 0.6], [1.0, up, l], c, s);
+                // the guards: cheeks ahead of the ears, the neck behind, a boss at each temple
+                let (foot, d) = (h.lo[1] + 1.0, (h.len(2) * 0.33).round());
+                for (x, out) in [(h.lo[0] - 1.32, h.lo[0] - 2.2), (h.hi[0] + 0.32, h.hi[0] + 1.2)] {
+                    put(o, h, [x, foot, h.hi[2] - d + 0.4], [1.0, brim - foot + 0.4, d], cloth, 2);
+                    put(o, h, [out, brim - 0.8, h.mid(2) - 1.5], [1.0, 3.0, 3.0], brass, BRASS);
+                }
+                put(o, h, [h.lo[0] - 0.5, foot, h.lo[2] - 1.35], [h.len(0) + 1.0, brim - foot + 0.4, 1.0], cloth, 2);
+                put(o, h, [h.lo[0] - 1.0, foot - 1.2, h.lo[2] - 2.1], [h.len(0) + 2.0, 2.0, 1.0], edge, rim);
                 if heavy {
                     wrap(o, h, brim + 1.1, 1.0, 1.65, cloth, TRIM);
+                    put(o, h, [h.mid(0) - 1.0, brim - 2.4, h.hi[2] + 0.75], [2.0, 3.0, 1.0], edge, rim);
                 }
             } else {
                 let w = (h.len(0) * 0.8).round();
@@ -625,25 +654,47 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
             let flat = all.hi[2] <= b.hi[2] + 0.5;
             if stuff == 2 {
                 let w = (b.len(0) * 0.75).round();
-                put(o, b, [cx - w / 2.0, all.hi[1] - 0.4, cz - (b.len(2) + 1.0) / 2.0], [w, 2.0, b.len(2) + 1.0], cloth, TRIM);
+                put(o, b, [cx - w / 2.0, all.hi[1] - 0.4, cz - (b.len(2) + 1.0) / 2.0], [w, 2.0, b.len(2) + 1.0], edge, rim);
                 belt(o);
                 if flat {
-                    put(o, b, [cx - 0.5, b.lo[1] + b.len(1) * 0.2, b.hi[2] + 0.9], [1.0, b.len(1) * 0.7, 1.0], cloth, TRIM);
+                    // two breast plates, each turned back to its side, a keel between; lames down to the belt
+                    let (w, tall) = ((b.len(0) * 0.5).round(), (b.len(1) * 0.5).round());
+                    let y = b.hi[1] - tall / 2.0 - 0.5;
+                    for s in [-1.0, 1.0] {
+                        plate(o, b, [cx + s * w * 0.48, y, b.hi[2] + 1.2], [w, tall, 1.0], [0.0, 9.0 * s, 0.0], cloth, 2);
+                    }
+                    put(o, b, [cx - 0.5, y - tall / 2.0, b.hi[2] + 1.45], [1.0, tall, 1.0], edge, rim);
+                    let (from, to) = (b.lo[1] + 1.2, y - tall / 2.0);
+                    for i in 0..((to - from) / 2.0).round().max(1.0) as u32 {
+                        put(o, b, [b.lo[0] + 0.5, from + 2.0 * i as f32, b.hi[2] + 0.6 + 0.16 * (i % 3) as f32], [b.len(0) - 1.0, 2.0, 1.0], cloth, TRIM);
+                    }
                 }
-                if heavy && flat {
-                    put(o, b, [b.lo[0], b.lo[1] + 1.6, b.hi[2] + 0.8], [b.len(0), b.len(1) * 0.35, 1.0], cloth, 2);
+                if heavy {
+                    // a lame under the belt, over the hips
+                    let mut low = hips;
+                    low.lo[2] += 0.25;
+                    low.hi[2] += 0.25;
+                    wrap(o, low, b.lo[1] - 2.3, 2.0, 1.75, cloth, TRIM);
+                }
+                for fore in ["fore_l", "fore_r"] {
+                    let Some(f) = part(fore, 0) else { continue };
+                    // a forearm plate, its cuff at the elbow
+                    let tall = (f.len(1) * 0.6).round();
+                    wrap(o, f, f.lo[1] - 0.5, tall, 1.0, cloth, 2);
+                    wrap(o, f, f.lo[1] - 0.5 + tall - 0.6, 1.0, 1.5, edge, rim);
                 }
                 for arm in ["arm_l", "arm_r"] {
                     let Some(a) = part(arm, 2) else { continue };
                     let grow = if heavy { 5.0 } else { 4.0 };
                     let (w, d) = ((a.len(0) + grow).round(), (a.len(2) + grow).round());
                     let at = |w: f32, y: f32, d: f32| [a.mid(0) - w / 2.0, y, a.mid(2) - d / 2.0];
-                    put(o, a, at(w, a.hi[1] - 1.4, d), [w, 3.0, d], cloth, TRIM);
+                    put(o, a, at(w, a.hi[1] - 1.4, d), [w, 3.0, d], edge, rim);
+                    put(o, a, at(w - 2.0, a.hi[1] + 1.1, d - 2.0), [w - 2.0, 1.0, d - 2.0], cloth, TRIM);
                     put(o, a, at(w - 1.0, a.hi[1] - 3.4, d - 1.0), [w - 1.0, 2.0, d - 1.0], cloth, 2);
                     if heavy {
                         put(o, a, at(w - 2.0, a.hi[1] - 5.2, d - 2.0), [w - 2.0, 2.0, d - 2.0], cloth, 2);
                     }
-                    put(o, a, [a.mid(0) - 0.5, a.hi[1] - 0.4, a.mid(2) + d / 2.0], [1.0; 3], brass, BRASS);
+                    put(o, a, [a.mid(0) - 1.0, a.hi[1] - 1.8, a.mid(2) + d / 2.0 - 0.3], [2.0, 2.0, 1.0], brass, BRASS);
                 }
             } else if stuff == 1 {
                 let w = (b.len(0) * 0.65).round();
@@ -675,7 +726,9 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
                         put(o, l, [l.hi[0] + 0.63 - e, l.lo[1] - 1.2, l.lo[2]], [1.0, 5.0, l.len(2)], cloth, TRIM);
                     }
                     put(o, s, [s.lo[0], s.hi[1] - 3.8, s.hi[2] + 1.1], [s.len(0), 3.0, 1.0], cloth, TRIM);
-                    put(o, s, [s.mid(0) - 0.5, s.hi[1] - 2.8, s.hi[2] + 2.1], [1.0; 3], brass, BRASS);
+                    // the knee: a square on its corner over the plate, a boss on it
+                    plate(o, s, [s.mid(0), s.hi[1] - 1.8, s.hi[2] + 2.2], [4.0, 4.0, 1.0], [0.0, 0.0, 45.0], edge, rim);
+                    put(o, s, [s.mid(0) - 1.0, s.hi[1] - 2.8, s.hi[2] + 2.0], [2.0, 2.0, 1.0], brass, BRASS);
                 } else {
                     if stuff == 1 {
                         put(o, s, [s.lo[0] + 0.5, s.hi[1] - 2.6, s.hi[2] + 1.1], [s.len(0) - 1.0, 3.0, 1.0], strap, STRAP);
@@ -691,8 +744,10 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
                 let top = s.lo[1] + (s.len(1) * 0.45).round() - 0.6;
                 if stuff == 2 {
                     let w = (f.len(0) + 3.0).round();
-                    put(o, f, [f.mid(0) - w / 2.0, f.lo[1] - 1.3, f.hi[2] - 1.4], [w, 3.0, 3.0], cloth, TRIM);
-                    wrap(o, s, top, 1.0, 1.5, cloth, TRIM);
+                    put(o, f, [f.mid(0) - w / 2.0, f.lo[1] - 1.3, f.hi[2] - 1.4], [w, 2.0, 3.0], edge, rim);
+                    put(o, f, [f.mid(0) - w / 2.0 + 0.15, f.lo[1] - 1.2, f.hi[2] - 3.7], [w, 4.0, 3.0], cloth, TRIM);
+                    wrap(o, f, f.lo[1] - 1.6, 1.0, 1.7, strap, STRAP);
+                    wrap(o, s, top, 1.0, 1.5, edge, rim);
                 } else {
                     wrap(o, f, f.lo[1] - 1.6, 1.0, 1.6, strap, STRAP);
                     if stuff == 1 {
@@ -710,7 +765,7 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
 
 /// A worn pixel's colour (2026-12-17): `stuff`'s material in `base` through a ramp from a cool shadow to a warm light (metal
 /// lighter), lit by its face (0 top, 1 bottom, 2 a side, 3 the front or back), lighter up each side; metal with a
-/// shine down a quarter of its width and a lit upper edge, leather mottled with a stitched edge, fibre woven with soft folds.
+/// shine down a quarter of its width, a lit upper edge and riveted corners, leather mottled with a stitched edge, fibre woven with soft folds.
 #[allow(clippy::too_many_arguments)]
 fn worn_px(stuff: usize, base: [u8; 3], face: usize, fx: u32, fw: u32, fy: u32, fh: u32, n: u32) -> [u8; 3] {
     let metal = matches!(stuff, 2 | BRASS | TRIM);
@@ -719,8 +774,10 @@ fn worn_px(stuff: usize, base: [u8; 3], face: usize, fx: u32, fw: u32, fy: u32, 
     let mut v = [0.84, 0.3, 0.5, 0.6][face] + if side { 0.16 * (0.5 - fy as f32 / fh.max(2) as f32) } else { 0.0 };
     let edge_x = fx == 0 || fx + 1 >= fw;
     if metal {
-        v += nf * 0.012 + if stuff == TRIM { 0.03 } else { 0.0 };
-        if side && fw >= 4 && fx == fw / 4 {
+        v += nf * 0.006 + if stuff == TRIM { 0.03 } else { 0.0 };
+        if stuff != BRASS && side && fw >= 6 && fh >= 4 && (fx == 1 || fx + 2 == fw) && (fy == 1 || fy + 2 == fh) {
+            v += 0.24; // a rivet in each corner of a plate
+        } else if side && fw >= 4 && fx == fw / 4 {
             v += 0.17;
         } else if side && fw >= 8 && fx == fw / 4 + 1 {
             v += 0.08;
@@ -1383,6 +1440,8 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
 
 /// A part drawn only while its machine's fire burns (state `lit` or `working`), by its own light (`BURNS` in its look word, vs_model).
 pub const FIRE: &str = "glow fire";
+/// A part always drawn by its own light: a lantern's panes, a sconce's flame (2026-12-22).
+const GLOW: &str = "glow";
 const BURNS: u32 = 1 << 1;
 
 /// A pressure gauge's hand: at rest on nothing, turned clockwise as seen from the front (-z) by `needle_turn`.
@@ -2679,6 +2738,7 @@ impl Models {
                 }
                 let first = self.pieces.len() as u32;
                 let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
+                let lit = fire || l.model.parts.get(owner(pi)).is_some_and(|p| p.name == GLOW);
                 let (side, alone) = (l.links.get(pi).copied().unwrap_or(0), alone(&l.name));
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
                     if !shows(side, joined.get(&(m, k)).copied().unwrap_or(alone)) || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
@@ -2688,10 +2748,10 @@ impl Models {
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let mine = [held, held_off].contains(&Some((m, k)));
                     let hand = if mine { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
-                    // (bit 0: the first person's view model, drawn in front of the world; bit 1 a fire, `BURNS`; bits 8-15 its red flash, 16-23 its cracks; vs_model)
+                    // (bit 0: the first person's view model, drawn in front of the world; bit 1 a fire or a light, `BURNS`; bits 8-15 its red flash, 16-23 its cracks; vs_model)
                     // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
                     let tint = bores.get(&(m, k)).filter(|_| l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER)).map_or(0, |s| s.tint);
-                    let look = mine as u32 | fire as u32 * BURNS | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
+                    let look = mine as u32 | lit as u32 * BURNS | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
                     self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
@@ -3115,6 +3175,27 @@ mod tests {
             l.life.events.iter().find(|(n, _)| *n == clip).map_or(0, |e| e.1.len())
         };
         assert_eq!((puffs("turning"), puffs("working")), (0, 2));
+    }
+
+    /// A lamp's panes and flame shine by their own light in every state, the rest of it by the world's.
+    #[test]
+    fn a_lamps_panes_always_glow() {
+        let w = World::new(768, 256, 1);
+        let b = &w.bodies[0];
+        let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
+        let cams = vec![(b.centre + b.spawn * (b.height(b.spawn) + 2.0), DMat3::IDENTITY); w.bodies.len()];
+        for name in ["lantern", "hanging lantern", "lamp post", "wall sconce", "fireplace"] {
+            let l = shipped(name);
+            // (one rigid item still: in hand, in a pile and in its picture as it was)
+            assert!(l.painted_item(), "{name}");
+            let n = l.model.parts.len() + l.boxes.len();
+            let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+            m.list = vec![(l, (0..n as u32).map(|k| (k, 1)).collect())];
+            m.show(Some((name.into(), None)), cell);
+            m.frame(&w, &cams, 0, (cams[0].0, DVec3::X, b.spawn), 0.0, None, &[], &mut crate::fx::Fx::new(true, 4096, 1.0, 1), &mut crate::audio::Audio::new());
+            let lit = m.pieces.iter().filter(|p| p._p[1] & BURNS != 0).count();
+            assert!(lit > 0 && lit < m.pieces.len(), "{name}: {lit} of {} glow", m.pieces.len());
+        }
     }
 
     /// A boiler's coals are drawn, by their own light, only while its fire burns, and its gauge's hand stands at its steam's pressure.

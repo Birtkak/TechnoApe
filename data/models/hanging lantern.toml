@@ -1,5 +1,5 @@
-# A draft hanging lantern (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron lantern hung from the block above on a chain).
+# hanging lantern (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# lit panes between iron bars under a stepped roof, on a chain
 colours = ["hematite"]
 
 [[part]]
@@ -8,71 +8,104 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.5, 12.0, 10.5]
+at = [10.5, 11.0, 10.5]
 size = [11, 1, 11]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.0, 13.0, 11.0]
-size = [10, 1, 10]
+at = [11.5, 12.0, 11.5]
+size = [9, 1, 9]
 uv = [44, 0]
 
 [[part.boxes]]
-at = [12.0, 14.0, 12.0]
-size = [8, 9, 8]
+at = [11.0, 12.03, 11.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [11.0, 12.03, 20.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [20.0, 12.03, 11.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [20.0, 12.03, 20.0]
+size = [1, 10, 1]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [10.0, 22.0, 10.0]
+size = [12, 1, 12]
+uv = [0, 12]
+
+[[part.boxes]]
+at = [11.5, 23.0, 11.5]
+size = [9, 1, 9]
 uv = [84, 0]
 
 [[part.boxes]]
-at = [11.0, 14.0, 11.0]
-size = [1, 9, 1]
-uv = [116, 0]
+at = [13.0, 24.0, 13.0]
+size = [6, 1, 6]
+uv = [0, 25]
 
 [[part.boxes]]
-at = [20.0, 14.0, 11.0]
-size = [1, 9, 1]
-uv = [120, 0]
+at = [14.5, 25.0, 14.5]
+size = [3, 1, 3]
+uv = [24, 25]
 
 [[part.boxes]]
-at = [11.0, 14.0, 20.0]
-size = [1, 9, 1]
-uv = [124, 0]
+at = [11.4, 17.0, 12.0]
+size = [1, 1, 8]
+uv = [48, 12]
 
 [[part.boxes]]
-at = [20.0, 14.0, 20.0]
-size = [1, 9, 1]
-uv = [0, 17]
+at = [19.6, 17.0, 12.0]
+size = [1, 1, 8]
+uv = [48, 12]
 
 [[part.boxes]]
-at = [10.5, 23.0, 10.5]
-size = [11, 1, 11]
-uv = [4, 17]
+at = [12.0, 17.02, 11.4]
+size = [8, 1, 1]
+uv = [0, 32]
 
 [[part.boxes]]
-at = [12.0, 24.0, 12.0]
-size = [8, 1, 8]
-uv = [48, 17]
+at = [12.0, 17.02, 19.6]
+size = [8, 1, 1]
+uv = [0, 32]
 
 [[part.boxes]]
-at = [13.5, 25.0, 13.5]
-size = [5, 1, 5]
-uv = [80, 17]
-
-[[part.boxes]]
-at = [15.0, 26.0, 15.0]
-size = [2, 1, 2]
-uv = [100, 17]
-
-[[part.boxes]]
-at = [15.0, 27.0, 15.5]
+at = [15.0, 25.8, 15.5]
 size = [2, 2, 1]
-uv = [108, 17]
+uv = [0, 51]
 
 [[part.boxes]]
-at = [15.5, 28.8, 15.0]
+at = [15.5, 27.5, 15.0]
 size = [1, 2, 2]
-uv = [114, 17]
+uv = [36, 25]
 
 [[part.boxes]]
-at = [15.0, 30.6, 15.5]
-size = [2, 1, 1]
-uv = [120, 17]
+at = [15.0, 29.2, 15.5]
+size = [2, 2, 1]
+uv = [0, 51]
+
+[[part.boxes]]
+at = [15.5, 30.9, 15.0]
+size = [1, 2, 2]
+uv = [36, 25]
+
+[[part]]
+name = "glow"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 13.0, 12.0]
+size = [8, 9, 8]
+uv = [0, 34]

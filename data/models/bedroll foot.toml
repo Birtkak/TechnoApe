@@ -1,6 +1,6 @@
-# A draft bedroll foot (Claude's, listed in data/drafts.txt): a block's model, ADR 2026-12-09 bug reports. Painted
-# boxes at 32 px a metre (a fibre bedroll's foot half: a thin woven mat, two ties).
-colours = ["log"]
+# bedroll foot (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# its foot half: a woven mat, a red blanket with two pale bands
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -9,15 +9,20 @@ voxels = "."
 
 [[part.boxes]]
 at = [2.0, 0.0, 0.0]
-size = [28, 4, 32]
+size = [28, 2, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [1.5, 0.02, 6.0]
-size = [29, 4, 2]
-uv = [0, 36]
+at = [3.0, 1.6, 1.03]
+size = [26, 2, 31]
+uv = [0, 34]
 
 [[part.boxes]]
-at = [1.5, 0.02, 22.0]
-size = [29, 4, 2]
-uv = [62, 36]
+at = [2.6, 1.7, 5.0]
+size = [27, 2, 2]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [2.6, 1.72, 9.0]
+size = [27, 2, 1]
+uv = [58, 67]

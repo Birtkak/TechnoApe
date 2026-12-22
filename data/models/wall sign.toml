@@ -1,6 +1,6 @@
-# A draft wall sign (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a board of two birch planks against the wall it was placed facing (the game draws its text)).
-colours = ["log"]
+# wall sign (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# pale boards in a walnut frame, two iron clips to the wall
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,16 +8,56 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [2.0, 9.0, 30.0]
-size = [28, 14, 2]
+at = [2.5, 9.5, 30.0]
+size = [27, 13, 2]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [4.0, 22.5, 30.5]
-size = [1, 2, 1]
-uv = [60, 0]
+at = [1.0, 8.0, 29.5]
+size = [30, 2, 3]
+uv = [0, 15]
 
 [[part.boxes]]
-at = [27.0, 22.5, 30.5]
-size = [1, 2, 1]
-uv = [64, 0]
+at = [1.0, 22.0, 29.5]
+size = [30, 2, 3]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [1.02, 10.0, 29.52]
+size = [2, 12, 3]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [28.98, 10.0, 29.52]
+size = [2, 12, 3]
+uv = [58, 0]
+
+[[part.boxes]]
+at = [1.5, 8.5, 29.1]
+size = [1, 1, 1]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [1.5, 22.5, 29.1]
+size = [1, 1, 1]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [29.5, 8.5, 29.1]
+size = [1, 1, 1]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [29.5, 22.5, 29.1]
+size = [1, 1, 1]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [6.0, 23.4, 30.5]
+size = [2, 2, 1]
+uv = [66, 15]
+
+[[part.boxes]]
+at = [24.0, 23.4, 30.5]
+size = [2, 2, 1]
+uv = [66, 15]
