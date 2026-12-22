@@ -1206,7 +1206,7 @@ glow = 3.0
 
 [[effect]]
 name = "rocket smoke"
-rate = 40
+rate = 28
 start = "box"
 box = [0.8, 0.8, 0.8]
 speed = [0.2, 1.5]
