@@ -67,11 +67,6 @@ impl Server {
         }
     }
 
-    /// Whether body `i` has a dock on it.
-    pub(super) fn has_dock(&self, i: usize) -> bool {
-        self.drones.docks.keys().any(|k| k.0 as usize == i)
-    }
-
     /// Where the drone of dock `k` is and looks.
     fn craft_at(&self, k: PileKey) -> (DVec3, DVec3, f32) {
         let dock = unkey(k);

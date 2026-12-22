@@ -875,6 +875,26 @@ the sky, the renderer or world generation)
   highland lake beds (237 of 282 mouths), the caps are thin bands in the projection, smooth shield cones, no fretted
   terrain along the scarp.
 
+## Mercury's baked map
+
+### An airless planet's crust [0569, 2026-12-22]
+
+`bake/mercury.rs`, maps of version 501 (10.5 MB, 1.6 s on one cloud machine): the crust of a planet with no `[body.gases]`
+whose stages list no `erosion` (`bodies::Planet::airless`). 4 m cells; its rock provinces are its kinds' (`mercury::province`),
+as Luna's are. Claude's choices, each a landform the real planet has, relief exaggerated as elsewhere [0105]:
+
+- One giant basin (Caloris) 0.63 of the radius wide with broken mountains round it, its lava redder than the plains; four
+  lesser basins; opposite the giant, jumbled hills where its shock met itself.
+- Lava plains over the north, about 13 % of the ground with the basins'; older craters under them are gone.
+- 14 cliffs up to 32 m high and 0.5 to 1.5 km long, bowed, steep on one side, through whatever craters stood there: the planet
+  shrank as its core froze.
+- Bright rays round craters 28 m wide or more of the last 1.5 % of its time.
+- Hollows: flat bright pits 2.5 to 5 m deep in the floors of the youngest craters that dug up graphite. They are where its own
+  ore lies, and can be seen from orbit.
+- Eight red vents round the giant basin; water ice on polar crater floors the sun never reaches (its pole stands straight, so
+  only the sun's own disc lights them).
+- Pictures: `technoape-server bakemap=data/bodies.toml body=Mercury seed=1`.
+
 ## The huge planet's coarser bake
 
 ### 12 m cells and 24 fine erosion steps from 8 km up [0292, 2026-11-29]

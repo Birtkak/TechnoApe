@@ -163,9 +163,20 @@ pub struct Suit {
     /// Its filters keep out a dust storm (`duststorm`).
     #[serde(default)]
     pub sealed: bool,
+    /// The pressure outside its joints hold, Pa: over it the air (or the water) crushes the one in it. A soft suit's if left out.
+    #[serde(default = "soft_joints")]
+    pub holds: f64,
+    /// Cooler draw, W per kelvin over `vitals::SUIT_COOL`, holding the body while charged (0: it has none).
+    #[serde(default)]
+    pub cooler: f64,
     /// It runs on helium-3 instead of a battery (`Drive`), and flies.
     #[serde(default)]
     pub drive: Option<Drive>,
+}
+
+/// What a soft suit's joints hold, Pa: 20 bar.
+fn soft_joints() -> f64 {
+    2.0e6
 }
 
 /// A suit's helium-3 drive ([draft], the lunar armour): what `battery_j` is made of, and the flight it gives (`flown`).
@@ -308,7 +319,7 @@ pub fn drives(slots: &[Slot]) -> Option<Drive> {
 }
 
 /// The input of a player `p` who is not in creative, its flight (`Input::fly`) held to what the worn suit's drive gives: none without one or
-/// high over its ceiling, no climb at the ceiling. The server and the client's own steps both go through it.
+/// high over its ceiling, none along the ground (a jump takes off), no climb at the ceiling. The server and the client's own steps both go through it.
 pub fn flown(world: &crate::world::World, p: &crate::phys::Player, slots: &[Slot], inp: crate::phys::Input) -> crate::phys::Input {
     if inp.fly <= 0.0 {
         return inp;
@@ -316,7 +327,7 @@ pub fn flown(world: &crate::world::World, p: &crate::phys::Player, slots: &[Slot
     let Some(d) = drives(slots) else { return crate::phys::Input { fly: 0.0, ..inp } };
     let over = world.altitude(p.pos) - d.ceiling;
     // (some room over it: a flight along the ceiling does not flicker off)
-    let fly = if over > 20.0 { 0.0 } else { inp.fly.min(d.speed as f32) };
+    let fly = if over > 20.0 || p.on_ground && !inp.jump { 0.0 } else { inp.fly.min(d.speed as f32) };
     crate::phys::Input { fly, jump: inp.jump && over < 0.0, ..inp }
 }
 
@@ -736,9 +747,9 @@ impl Items {
             }
             // a suit is worn on the chest, its numbers over 0
             if let Some(s) = &r.suit {
-                let ok = [s.air_s, s.air_kg, s.battery_j, s.heater].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm);
+                let ok = [s.air_s, s.air_kg, s.battery_j, s.heater, s.holds].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm) && s.cooler >= 0.0 && s.cooler.is_finite();
                 if !ok || wear != Some(1) {
-                    return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j and heater over 0, warm -50 to 50 C", r.name));
+                    return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j, heater and holds over 0, its cooler 0 or more, warm -50 to 50 C", r.name));
                 }
                 // (its speed is one a wall or the ground stops without harm: `vitals::SAFE_FALL`)
                 if s.drive.is_some_and(|d| d.helium == 0 || !(d.speed > 0.0 && crate::vitals::impact_damage(d.speed) == 0) || !(d.watts > 0.0) || !(d.ceiling > 0.0)) {

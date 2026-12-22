@@ -263,7 +263,7 @@ impl Server {
     }
 
     /// The air at `p`: the body's mix at its datum thinned to the height over it (`balloon::air`), the weather's temperature there and its
-    /// wind (Terra's grid); elsewhere 15 C at the datum, 6.5 K a km cooler, and still.
+    /// wind (on a body with live air); elsewhere 15 C at the datum, 6.5 K a km cooler, and still.
     pub(super) fn air_at(&self, p: DVec3) -> Option<engine::balloon::Air> {
         let bi = self.world.block_at(p).body as usize;
         let b = &self.world.bodies[bi];
@@ -276,7 +276,7 @@ impl Server {
             None if b.air => return None,
             None => none,
         };
-        let (t0, t, wind) = match self.weather.as_ref().filter(|_| bi == 0) {
+        let (t0, t, wind) = match self.skies().of(bi) {
             Some(w) => {
                 let (h0, h, wind) = (w.here(d, 0.0), w.here(d, over), w.wind_at(d, over));
                 let east = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);

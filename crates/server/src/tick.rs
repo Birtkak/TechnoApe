@@ -11,11 +11,12 @@ const NEAR_FORESEEN: f64 = 4.0;
 /// Cells a tick's felt-ray march may look at: whole rays, so a `RAYS` set ends within `AIR_EVERY` ticks (`RAY_CELLS`).
 pub(crate) const FELT_PROBES: u64 = engine::world::RAY_CELLS * engine::world::RAYS.div_ceil(engine::net::AIR_EVERY as usize) as u64;
 
-/// Live air temperature at a player's place for felt temperature, on Terra with weather (else None).
-pub(crate) fn felt_live(world: &World, weather: Option<&engine::weather::Weather>, pos: DVec3) -> Option<f64> {
-    let b = &world.bodies[0];
+/// Live air temperature at a player's place for felt temperature, on a body with live air (else None).
+pub(crate) fn felt_live(world: &World, skies: skies::Skies, pos: DVec3) -> Option<f64> {
+    let k = world.frame_at(pos);
+    let b = world.bodies.get(k)?;
     let rel = pos - b.centre;
-    weather.filter(|_| world.frame_at(pos) == 0 && rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
+    skies.of(k).filter(|_| rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
 }
 
 impl Server {
@@ -59,6 +60,7 @@ impl Server {
             landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
+        self.skies_tick();
         lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
@@ -244,6 +246,7 @@ impl Server {
                 strung: None,
                 rides: false,
                 aired: false,
+                helm_used: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -351,6 +354,7 @@ impl Server {
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);
+                            self.board_again(i);
                         } else if self.world.bodies[0].lava_top().is_some() {
                             // (a new one on a molten planet begins where the dead wake)
                             let p = self.wake_point(&mut changed);
@@ -544,6 +548,8 @@ impl Server {
                     Recv::Msg(ToServer::Drone(o)) => self.drone_order(i, o),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
+                    Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
+                    Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
@@ -711,6 +717,8 @@ impl Server {
         self.fly_ejecta(&mut changed);
         // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
         self.balloons(&mut changed);
+        // nor the spaceships ([draft])
+        self.ships(&mut changed);
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])
@@ -718,8 +726,8 @@ impl Server {
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
-        let (flying, balloons, mills) = (&self.flying, &self.balloons, &self.mills);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id)).collect();
+        let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -811,6 +819,7 @@ impl Server {
         self.power(&mut changed);
         self.cooling();
         self.habitats();
+        self.drivers();
         self.tell_cables();
         self.tell_screens();
         lap.mark("power");
@@ -819,6 +828,7 @@ impl Server {
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         self.note_space(&changed);
+        self.note_ships(&changed);
         self.note_drones(&changed);
         self.drones();
         lap.mark("note_machines");
@@ -1298,7 +1308,7 @@ impl Server {
                 self.world.march(eye, &mut c.rays, FELT_PROBES);
                 let t1 = std::time::Instant::now();
                 if c.rays.done >= engine::world::RAYS {
-                    c.felt = Some(self.world.felt_of(eye, felt_live(&self.world, self.weather.as_ref(), c.phys.pos), &c.rays).temp);
+                    c.felt = Some(self.world.felt_of(eye, felt_live(&self.world, skies::Skies { home: self.weather.as_ref(), others: &self.airs }, c.phys.pos), &c.rays).temp);
                     c.rays = Default::default();
                 }
                 (t_march, t_felt_of) = (t_march + (t1 - t0).as_secs_f32() * 1000.0, t_felt_of + t1.elapsed().as_secs_f32() * 1000.0);
@@ -1348,17 +1358,19 @@ impl Server {
                     engine::journal::JOURNAL.been(&mut c.journal, p);
                 }
             }
-            if let Some(w) = self.weather.as_ref().filter(|_| self.tick.is_multiple_of(engine::net::AIR_EVERY)) {
-                let b = &self.world.bodies[0];
+            if self.weather.is_some() && self.tick.is_multiple_of(engine::net::AIR_EVERY) {
                 // (a camera drone's pilot sees the weather where the drone is)
                 let p = c.drone.map_or(c.phys.pos, |d| d.pos);
-                let rel = p - b.centre;
-                if self.world.frame_at(p) == 0 && rel.length() > 0.0 {
+                let at = self.world.frame_at(p);
+                let rel = self.world.bodies.get(at).map_or(DVec3::ZERO, |b| p - b.centre);
+                let live = skies::Skies { home: self.weather.as_ref(), others: &self.airs }.of(at).filter(|_| rel.length() > 0.0);
+                if let Some(w) = live {
+                    let b = &self.world.bodies[at];
                     let d = rel.normalize();
                     let h = w.here(d, b.over_sea(p).unwrap_or(0.0));
-                    c.link.send(ToClient::Air(Some(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
+                    c.link.send(ToClient::Air(Some(self.force.filter(|_| at == 0).map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
                 } else {
-                    // another body has no air grid (water.rs `air_of`): no wind there, not the planet's last
+                    // a body without live air: no wind there, not the planet's last
                     c.link.send(ToClient::Air(None));
                 }
             }
@@ -1550,7 +1562,7 @@ impl Server {
     /// players step first, so they'd slide off): each moves by the body's motion at its feet, `near` (client, body,
     /// feet, look before its step), unless ground blocks it. shortcut: one body's motion moves a player a tick, the
     /// first in the list; its speed is not the body's.
-    fn carry(&mut self, rigid: &engine::rigid::Bodies, near: &[(usize, u32, DVec3, DVec3)]) {
+    pub(super) fn carry(&mut self, rigid: &engine::rigid::Bodies, near: &[(usize, u32, DVec3, DVec3)]) {
         let mut moved = Vec::new();
         for &(i, id, feet, look) in near {
             let Some(b) = rigid.get(id).filter(|_| !moved.contains(&i)) else { continue };
@@ -1625,14 +1637,14 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     true
 }
 
-/// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt while off the ground
+/// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt
 /// (`items::flown`).
 fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
     if c.creative || inp.fly <= 0.0 {
         return inp;
     }
     let inp = items::flown(world, &c.phys, &c.slots, inp);
-    if inp.fly > 0.0 && c.seat.is_none() && c.vitals.dead.is_none() && !c.phys.on_ground {
+    if inp.fly > 0.0 && c.seat.is_none() && c.vitals.dead.is_none() {
         c.inv_dirty |= items::burn(&mut c.slots, phys::DT);
     }
     inp
@@ -1718,11 +1730,18 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
             let depth = (top - (eye - world.bodies[at.body as usize].centre).length()).max(0.0);
             pa += engine::fluids::FLUIDS.now().get(kind).density as f64 * engine::liquid::Ground::g(&g, col.body()) * depth;
         }
+        // (the near gas's own heat where it holds a cell, else the air's at rest: under a liquid neither scalds)
+        let probe = gas.probe(col, at.pos.z);
+        let t = probe.as_ref().map_or_else(|| engine::liquid::Ground::air(&g, col, z).0, |p| p.t - 273.15);
+        let molar: f64 = (0..4).map(|k| mix[k] * engine::gas::SPECIES[k].molar).sum();
+        let dry = world.fluid_surface(eye).is_none();
+        c.air.hot = if dry { vitals::scald(t, pa * molar / (8.314 * (t + 273.15).max(1.0))) } else { None };
         c.air.seen = (pa, mix, smoke);
     }
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;
     let mut harms = vitals::harms(pa, mix, smoke, under.is_none());
+    harms.extend(c.air.hot.map(|l| (vitals::Harm::Scald, l)));
     // in a room a habitat air unit keeps ([draft]) the air is Terra's; sand or water over the eyes still chokes
     let room = !world.rooms.is_empty() && world.rooms.contains(&world.block_at(eye));
     let under = under.filter(|u| !(room && matches!(u, vitals::Choke::Space)));
@@ -1751,7 +1770,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         c.inv_dirty |= pct(p) != pct(st.payload);
         c.slots[k] = Some(items::Stack { payload: p, ..st });
         if breathes {
-            (under, harms) = (None, Vec::new());
+            under = None;
+            vitals::suit_keeps(&s, p, pa, &mut harms);
         }
         felt = f;
     }

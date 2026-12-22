@@ -72,12 +72,12 @@ fn needs_loop(m: u16) -> bool {
 }
 
 /// The share of a machine's power its casing sheds as heat: a reactor's of what it gives, none of a machine out in the open that sheds its
-/// own ([draft]: the regolith harvester, its motors in foil), else `cooling::WASTE`.
+/// own ([draft]: the regolith harvester, its motors in foil; the mass driver, all superconductor; a habitat air unit warms its room), else `cooling::WASTE`.
 fn waste_of(m: u16) -> f64 {
     match named(m) {
         "thorium reactor" => co::THORIUM_WASTE,
         "fusion reactor" => co::FUSION_WASTE,
-        "regolith harvester" => 0.0,
+        "regolith harvester" | "habitat air unit" | "mass driver" => 0.0,
         _ => co::WASTE,
     }
 }
@@ -132,7 +132,7 @@ impl Server {
     /// What the machine at `b` gives its heat to, C: the air as the pipes' cooling reads it; with no air ([draft], Luna) the ground and sky it
     /// faces, over 100 C at noon and far under freezing by night, or under a roof the steady `cooling::SHADE_C` at the most.
     fn air_c(&self, b: Block) -> f64 {
-        let t = self.world.block_temp(b, super::tick::felt_live(&self.world, self.weather.as_ref(), self.world.block_centre(b)));
+        let t = self.world.block_temp(b, super::tick::felt_live(&self.world, self.skies(), self.world.block_centre(b)));
         if t > co::SHADE_C && self.air_pa(b) < co::FAB_PA && self.roofed(b) { co::SHADE_C } else { t }
     }
 

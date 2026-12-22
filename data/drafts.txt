@@ -1606,3 +1606,56 @@ data/models/drone dock.toml
 data/models/drone dock.png
 data/models/drone console.toml
 data/models/drone console.png
+data/textures/venus slab.png
+data/textures/venus grit.png
+data/textures/tessera rock.png
+data/textures/tessera scree.png
+data/textures/ropy lava.png
+data/textures/metal frost.png
+data/models/bismuth ingot.toml
+data/models/bismuth ingot.png
+data/models/hard suit.toml
+data/models/hard suit.png
+data/models/solar furnace.toml
+data/models/solar furnace.png
+data/models/sun engine.toml
+data/models/sun engine.png
+data/models/samarium.toml
+data/models/samarium.png
+data/models/cobalt.toml
+data/models/cobalt.png
+data/models/samarium-cobalt magnet.toml
+data/models/samarium-cobalt magnet.png
+data/models/sulfide ceramic.toml
+data/models/sulfide ceramic.png
+data/models/mirror suit.toml
+data/models/mirror suit.png
+data/textures/mercury regolith.png
+data/textures/hollow dust.png
+data/textures/boninite.png
+data/textures/enstatite.png
+data/textures/graphite rock.png
+data/textures/oldhamite.png
+data/textures/red glass beads.png
+data/textures/boninite rubble.png
+data/textures/enstatite rubble.png
+data/textures/graphite rock rubble.png
+data/textures/oldhamite rubble.png
+data/models/driver coil.toml
+data/models/driver coil.png
+data/models/mass driver interface.toml
+data/models/mass driver interface.png
+data/models/mass driver.toml
+data/models/mass driver.png
+data/models/cargo catcher.toml
+data/models/cargo catcher.png
+data/models/cockpit.toml
+data/models/cockpit.png
+data/models/ship engine.toml
+data/models/ship engine.png
+data/models/fuel tank.toml
+data/models/fuel tank.png
+data/textures/ship hull.png
+data/models/ship window.toml
+data/models/ship window.png
+data/textures/launch pad.png

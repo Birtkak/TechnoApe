@@ -657,7 +657,10 @@ impl Server {
                 i => {
                     let p = w.pose(i, w.time);
                     let s = (p.rot.inverse() * (w.sky.sun(w.time) - p.centre)).normalize();
-                    let d = (s + s.any_orthonormal_vector()).normalize();
+                    // (where noon melts lead, Mercury: early morning, the sun 3 degrees up on the side coming into it)
+                    let up: f64 = if !w.bodies[i].air && engine::power::sun_at(w, i, w.time).1 > HOT_SUN { 3f64.to_radians() } else { std::f64::consts::FRAC_PI_4 };
+                    let side = if up < 0.5 { s.cross(DVec3::Z).normalize_or(s.any_orthonormal_vector()) } else { s.any_orthonormal_vector() };
+                    let d = (s * up.sin() + side * up.cos()).normalize();
                     Some((w.bodies[i].stand_point(d), s))
                 }
             },

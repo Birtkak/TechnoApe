@@ -290,7 +290,7 @@ fn the_felt_rays_are_spread_over_the_ticks_and_give_the_whole_set() {
     }
     let c = &s.clients[0];
     let eye = c.phys.pos + phys::up(&s.world, c.phys.pos) * engine::world::FELT_AT;
-    assert_eq!(c.felt, Some(s.world.felt(eye, tick::felt_live(&s.world, s.weather.as_ref(), c.phys.pos)).temp), "the set marched at once");
+    assert_eq!(c.felt, Some(s.world.felt(eye, tick::felt_live(&s.world, s.skies(), c.phys.pos)).temp), "the set marched at once");
     // one set every AIR_EVERY ticks, not one after another without end
     let mut sets = 0;
     for _ in 0..2 * engine::net::AIR_EVERY {

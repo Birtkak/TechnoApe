@@ -629,7 +629,7 @@ impl Work {
 
 /// The 8 m cells (index on a grid of m/4) near the poles that no sun reaches, the sun at most `high` over the
 /// equator (`sun_high`), and their distance from the pole.
-fn polar_shadow(land: &Land, high: f64) -> Vec<(usize, f64)> {
+pub(super) fn polar_shadow(land: &Land, high: f64) -> Vec<(usize, f64)> {
     let Some(sky) = Polar::new(land) else { return Vec::new() };
     (0..sky.cells())
         .into_par_iter()

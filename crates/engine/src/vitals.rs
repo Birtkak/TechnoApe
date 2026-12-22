@@ -87,8 +87,10 @@ pub enum Harm {
     Narcosis,
     /// A fire's smoke (`gas::SMOKE`, its soot and the carbon monoxide it stands for) over `SMOKE_HARD` kg/m3.
     Smoke,
+    /// Air so hot and heavy that it burns the skin (`scald`).
+    Scald,
 }
-pub const HARMS: usize = 7;
+pub const HARMS: usize = 8;
 
 impl Harm {
     /// The death it gives, for the death screen and the chat.
@@ -101,6 +103,7 @@ impl Harm {
             Harm::Co2 => format!("{name} choked on carbon dioxide"),
             Harm::Narcosis => format!("{name} drifted off in a nitrogen stupor"),
             Harm::Smoke => format!("{name} choked on smoke"),
+            Harm::Scald => format!("{name} was cooked by the air"),
         }
     }
 }
@@ -117,6 +120,25 @@ pub const CRUSH_DEADLY: f64 = 2e6;
 /// (about a tenth of its smoke by mass in a room short of air) at some 1,600 ppm and 6,400 ppm.
 pub const SMOKE_HARD: f64 = 2e-3;
 pub const SMOKE_DEADLY: f64 = 8e-3;
+
+/// The heat still air lays on bare skin, W/m2, over which it burns within minutes, and within seconds (second-degree
+/// burns: some 2.5 kW/m2 for minutes, 8 for 10 s; Stoll and Chianta 1969).
+pub const SCALD_HARD: f64 = 2500.0;
+pub const SCALD_DEADLY: f64 = 8000.0;
+
+/// How air at `t` C and `rho` kg/m3 burns the skin: free convection's 10 W/m2/K in Terra's air, growing with the root of its
+/// density (Grashof's number to the quarter), over skin at 45 C. Air by a fire hardly does; Venus's, 460 C and 65 kg/m3, lays on 30 kW/m2.
+pub fn scald(t: f64, rho: f64) -> Option<Level> {
+    let q = 10.0 * (rho.max(0.0) / 1.2).sqrt() * (t - 45.0);
+    if q > SCALD_DEADLY { Some(Level::Deadly) } else if q > SCALD_HARD { Some(Level::Hard) } else { None }
+}
+
+/// The harms a worn suit keeps off its wearer once it is breathed from (`suit_step`): all of them, but a pressure over what
+/// its joints hold and, without a cooler running, air that scalds.
+pub fn suit_keeps(s: &crate::items::Suit, payload: u64, pa: f64, harms: &mut Vec<(Harm, Level)>) {
+    let cooled = s.cooler > 0.0 && crate::items::suit_left(s, payload).1 > 0.0;
+    harms.retain(|h| h.0 == Harm::Crush && pa > s.holds || h.0 == Harm::Scald && !cooled);
+}
 
 /// How gas `gas` (`gas::SPECIES` order) at partial pressure `pp` Pa stands; None: no effect. Oxygen under 16 kPa
 /// starves (under 10 faints and dies), over 50 kPa poisons over days, over 160 in minutes; carbon dioxide over 0.5 kPa
@@ -167,6 +189,8 @@ pub fn harms(pa: f64, mix: [f64; 4], smoke: f64, breathing: bool) -> Vec<(Harm, 
 pub struct AirClock {
     pub clocks: [u32; HARMS],
     pub seen: (f64, [f64; 4], f64),
+    /// How its heat burns the skin (`scald`), read with it.
+    pub hot: Option<Level>,
     pub age: u32,
 }
 
@@ -231,16 +255,19 @@ impl Core {
     }
 }
 
-/// The power suit `s`'s heater draws at felt temperature `felt` C, W: its `heater` W a kelvin under its `warm`, none
-/// over it (the hook a radiation or a power system reads).
+/// What a suit's cooler holds its wearer under, C.
+pub const SUIT_COOL: f64 = 28.0;
+
+/// The power suit `s`'s heater draws at felt temperature `felt` C, W: its `heater` W a kelvin under its `warm`, and its
+/// `cooler` one over `SUIT_COOL` (the hook a radiation or a power system reads).
 pub fn suit_power_draw(s: &crate::items::Suit, felt: f64) -> f64 {
-    s.heater * (s.warm - felt).max(0.0)
+    s.heater * (s.warm - felt).max(0.0) + s.cooler * (felt - SUIT_COOL).max(0.0)
 }
 
 /// One step of `dt` s of a worn suit `s` of payload `payload` (`items::suit_left`): with the head where it cannot
 /// breathe (`choking`) the ape breathes from the tank while it has air, `clog` times as fast (1, or a dust storm's in its filters,
 /// `duststorm::Row::clogs`; a sealed suit's always 1); the heater draws the battery at the felt
-/// temperature and, while it has charge, holds the body at `warm` or over (it does not cool). Returns the new payload, whether it breathed from
+/// temperature and, while it has charge, holds the body at `warm` or over (with a cooler, at `cool` or under). Returns the new payload, whether it breathed from
 /// the tank, and the felt temperature the core takes (`Vitals::expose`): the cold bites again once the battery is flat.
 pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Option<f64>, clog: f64, dt: f64) -> (u64, bool, Option<f64>) {
     let (mut air, mut charge) = crate::items::suit_left(s, payload);
@@ -253,9 +280,9 @@ pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Opti
             return f;
         }
         charge -= suit_power_draw(s, f) * dt;
-        // it heats, it does not cool: over its warm the heat comes through (shortcut: no cooling, a sublimator's
-        // water as a real suit's, when Luna's day or lava needs it)
-        f.max(s.warm)
+        // without a cooler the heat comes through over its warm
+        let f = f.max(s.warm);
+        if s.cooler > 0.0 { f.min(SUIT_COOL.max(s.warm)) } else { f }
     });
     (crate::items::suit_payload(s, air, charge), breathes, felt)
 }
@@ -1097,5 +1124,25 @@ mod tests {
         slots[crate::items::WEAR_AT + 1] = Some(crate::items::Stack { item: id, n: 1, payload: p });
         assert!((crate::items::charge(&mut slots, 1e9) - s.battery_j).abs() < 1.0);
         assert_eq!(crate::items::charge(&mut slots, 1.0), 0.0);
+    }
+
+    /// The mirror suit ([draft]) holds the body at `SUIT_COOL` through Mercury's noon for a quarter of an hour, and warm through her
+    /// night for longer; flat, the heat comes through.
+    #[test]
+    fn the_mirror_suit_cools_while_its_battery_lasts() {
+        let s = crate::items::ITEMS.get(crate::items::ITEMS.named("mirror suit").unwrap()).unwrap().suit.unwrap();
+        let lasts = |felt: f64| {
+            let (mut p, mut t) = (0, 0.0);
+            while crate::items::suit_left(&s, p).1 > 0.0 && t < 1e5 {
+                let (q, _, f) = suit_step(&s, p, false, Some(felt), 1.0, 1.0);
+                assert!((s.warm..=SUIT_COOL).contains(&f.unwrap()), "{f:?}");
+                (p, t) = (q, t + 1.0);
+            }
+            (t / 60.0, p)
+        };
+        let ((noon, flat), (night, _)) = (lasts(346.0), lasts(-184.0));
+        assert!((12.0..18.0).contains(&noon) && night > 2.0 * noon, "noon {noon} min, night {night} min");
+        assert_eq!(suit_step(&s, flat, false, Some(346.0), 1.0, 1.0).2, Some(346.0));
+        assert_eq!(suit_power_draw(&s, 23.0), 0.0);
     }
 }

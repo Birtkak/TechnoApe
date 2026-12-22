@@ -1520,12 +1520,12 @@ mod tests {
     #[test]
     fn the_caves_file_loads_and_a_broken_one_is_refused_and_says_why() {
         let k = &CAVES.kinds;
-        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255])]);
+        assert_eq!(k.iter().map(|k| (k.name.as_str(), k.shape, k.generations)).collect::<Vec<_>>(), [("lava tube", Shape::Tube, [1, 1]), ("fissure", Shape::Fissure, [1, 255]), ("lava tube", Shape::Tube, [2, 255]), ("karst", Shape::Karst, [3, 255]), ("lunar lava tube", Shape::Tube, [4, 255]), ("sea cave", Shape::Sea, [19, 255]), ("karst cave", Shape::Hill, [20, 255]), ("lava cave", Shape::Hill, [20, 255]), ("rock shelter", Shape::Hill, [20, 255]), ("joint cave", Shape::Joint, [32, 255]), ("martian lava tube", Shape::Tube, [5, 255]), ("mercurian lava tube", Shape::Tube, [35, 255])]);
         // Luna's (0166-luna-ore-and-caves): her mare basalt, her body's; every other kind the home's
         let luna = crate::bodies::moon(&crate::bodies::BODIES).unwrap();
         assert_eq!((k[4].hosts.clone(), k[4].provinces.clone(), k[4].body), (vec![crate::blocks::BLOCKS.id("mare basalt")], vec![crate::bake::rock::LUNA_MARE], luna));
         assert_eq!((k[10].body, k[10].provinces.clone()), (crate::bodies::find("mars").unwrap(), vec![crate::bake::rock::MARS_LAVA]));
-        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || k.body == 0));
+        assert!(k.iter().enumerate().all(|(i, k)| i == 4 || i == 10 || k.name == "mercurian lava tube" || k.body == 0));
         let skylit = include_str!("../../../data/caves.toml").replace("shape = \"sea\"", "shape = \"sea\"
 skylight = 50.0");
         assert!(Kinds::parse(&skylit).err().unwrap().contains("a sea cave has no skylight"));

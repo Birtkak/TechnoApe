@@ -43,9 +43,17 @@ const HOLD: u16 = 20;
 const T_REST: f64 = 0.5;
 const P_REST: f64 = 1e-3;
 const V_REST: f64 = 0.05;
+/// A species is at rest within this share of the rest's too, where that is more than `Species::tol`: what Terra's
+/// nitrogen's kilograms are of it. Venus's air is 54 times as dense, and by the kilograms alone a cell of it 0.001 K off
+/// its rest counted as off it.
+const TOL_SHARE: f64 = 1e-3;
+/// The cells the rest's tolerances above are for: a store of k times as many takes for at rest what is k^2 times as
+/// far off it. A fire, a room or a leak stays under it and is as fine as ever; over a lava lake, the faint warm air high in the
+/// plume is given back to the open air and the store settles at a few thousand cells, not at its cap.
+const FINE_CELLS: usize = 2_000;
 /// The most cells the store holds: past it no new cell is made, and the cells at its edge trade with the air at rest
 /// through their faces (the ledger still closes). 20,000 cells are about 10 ms a step (0.5 us a cell-step), a fifth of
-/// the server's tick: a crater's lake beside a player reaches it. shortcut: a cap, not a budget by distance from
+/// the server's tick; the slack over `FINE_CELLS` keeps a lava lake near half of it. shortcut: a cap, not a budget by distance from
 /// players or a coarser cell far up a plume.
 pub const MAX_CELLS: usize = 20_000;
 
@@ -240,6 +248,9 @@ pub struct Gas {
     /// Cells the store holds at most (tests: a full store of a few hundred; 0: `MAX_CELLS`).
     #[cfg(test)]
     pub(crate) most: usize,
+    /// (tests: `FINE_CELLS`, 0 the real one)
+    #[cfg(test)]
+    pub(crate) fine: usize,
 }
 
 /// The value at a face from the cell behind the donor, the donor and the cell the flow goes to, at a Courant number
@@ -504,6 +515,10 @@ impl Gas {
         Some(a)
     }
 
+    /// The body its cells are on (the first one's; None: it is empty).
+    pub fn body(&self) -> Option<u16> {
+        self.cells.first().map(|c| c.p.0.body())
+    }
     /// The key of the air at rest (`step_keyed`), given before anything makes cells in a tick (a source's heat), so a
     /// new key is seen by them too.
     pub fn key(&mut self, key: Option<(u16, u64)>) {
@@ -998,20 +1013,31 @@ impl Gas {
         self.lent_e += lent_e;
     }
 
-    /// Cell i is off the air at rest: a species, its temperature, its pressure, or a face moving.
-    fn off(&self, i: usize, a: &Amb) -> bool {
+    /// How much wider than the tolerances of the rest a store this full takes it (`FINE_CELLS`), 1 or more.
+    fn slack(&self) -> f64 {
+        #[cfg(test)]
+        if self.fine > 0 {
+            return (self.cells.len() as f64 / self.fine as f64).max(1.0).powi(2);
+        }
+        (self.cells.len() as f64 / FINE_CELLS as f64).max(1.0).powi(2)
+    }
+
+    /// Cell i is off the air at rest by more than `k` tolerances: a species, its temperature, its pressure, or a face moving.
+    fn off(&self, i: usize, a: &Amb, k: f64) -> bool {
         let c = &self.cells[i];
-        if (0..NS).any(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64).abs() > SPECIES[s].tol) {
+        // (a species' tolerance in kilograms is Terra's; in denser air a share of the rest's own, `TOL_SHARE`)
+        if (0..NS).any(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64).abs() > SPECIES[s].tol.max(a.m[s] as f64 / MU_PER_KG as f64 * TOL_SHARE) * k) {
             return true;
         }
         let t = temp(&c.m, c.e);
-        (t - a.t).abs() > T_REST || (moles(&c.m) * R * t / a.p - 1.0).abs() > P_REST || c.v.iter().zip(c.nb).any(|(v, o)| o != SOLID && v.abs() > V_REST)
+        (t - a.t).abs() > T_REST * k || (moles(&c.m) * R * t / a.p - 1.0).abs() > P_REST * k || c.v.iter().zip(c.nb).any(|(v, o)| o != SOLID && v.abs() > V_REST * k)
     }
 
     /// Dissolves cells at rest among cells at rest; grows cells into the air at rest beside cells off it.
     fn rest(&mut self, g: &dyn Ground, ca: &[Amb], within: &dyn Fn(Pos) -> bool) {
         let n = self.cells.len();
-        let off: Vec<bool> = (0..n).map(|i| self.off(i, &ca[i])).collect();
+        let k = self.slack();
+        let off: Vec<bool> = (0..n).map(|i| self.off(i, &ca[i], k)).collect();
         let (mut gone, mut grow) = (Vec::new(), Vec::new());
         for i in 0..n {
             let c = &mut self.cells[i];
@@ -1041,7 +1067,8 @@ impl Gas {
     #[cfg(test)]
     fn rest_ref(&mut self, g: &dyn Ground) {
         let n = self.cells.len();
-        let off: Vec<bool> = (0..n).map(|i| self.off(i, &self.amb[&self.cells[i].p].0)).collect();
+        let k = self.slack();
+        let off: Vec<bool> = (0..n).map(|i| self.off(i, &self.amb[&self.cells[i].p].0, k)).collect();
         let (mut gone, mut grow) = (Vec::new(), Vec::new());
         for i in 0..n {
             let c = &mut self.cells[i];
@@ -1062,9 +1089,11 @@ impl Gas {
     }
 }
 
-/// The pressure of cell c over its air at rest a, stiffened to `C_ART`, Pa.
+/// The pressure of cell c over its air at rest a, stiffened to `C_ART`, Pa. By the denser of the two: by the cell's own
+/// mass alone a cell near vacuum pulled with next to nothing, and a room of 1 bar opened to Venus's 92 ran empty and
+/// cold instead of filling (`a_breached_room_on_venus_fills`).
 fn over(c: &Cell, a: &Amb) -> f64 {
-    mass(&c.m) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
+    mass(&c.m).max(a.rho) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
 }
 
 /// Each species' share of a cell's units, and its heat a unit.

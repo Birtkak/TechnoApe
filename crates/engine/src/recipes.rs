@@ -105,6 +105,9 @@ struct FurnaceRow {
     /// Its fire is its power share (`FurnaceDef::powered`).
     #[serde(default)]
     powered: bool,
+    /// How many suns its mirrors gather (`FurnaceDef::suns`); left out, none: it is heated by wire.
+    #[serde(default)]
+    suns: f64,
     /// Makes the grid recipe chosen in it (`FurnaceDef::assembles`).
     #[serde(default)]
     assembles: bool,
@@ -193,6 +196,9 @@ pub struct FurnaceDef {
     /// Heated by wire, not fired (the electric furnace, [draft]): no fuel, no spark, no air; its heat heads for its top by the share
     /// of its power its network gives it (`Furnace::step`'s `drive`), to the air's at none.
     pub powered: bool,
+    /// Heated by sunlight in place of wire (the solar furnace, [draft]): how many times over its mirrors gather it; 0 none. A `powered`
+    /// one whose `drive` is what the sun reaches there (`sun_heat`).
+    pub suns: f64,
     /// The assembler ([draft]): it works no melt or cast but the grid recipe chosen in it (`Furnace::choice`, `Recipes::assembly`).
     pub assembles: bool,
     /// Seconds of work a driven one does a second at its full rate: 1, the industrial assembler's 4.
@@ -206,6 +212,17 @@ pub struct FurnaceDef {
 pub const AIR: [&str; 4] = ["N2", "O2", "Ar", "CO2"];
 /// The share of the air a gas must be for a machine to work it out of the air.
 pub const BREATHES: f64 = 0.5;
+/// The share of the light on its mirrors a solar furnace's pot takes in; what mirrors and their dust lose is gone.
+const MIRRORED: f64 = 0.9;
+
+impl FurnaceDef {
+    /// The share of its top a solar furnace reaches in sunlight of `flux` W/m2 (its `drive`): its pot heats until it glows away all it is
+    /// given (Stefan-Boltzmann), so its kelvin go by the fourth root of the light. The mirrors turn to the sun: its height does not matter.
+    pub fn sun_share(&self, flux: f64) -> f32 {
+        let c = (self.suns * flux.max(0.0) * MIRRORED / crate::world::SIGMA).powf(0.25) - 273.15;
+        ((c as f32 - crate::furnace::AIR_C) / (self.top - crate::furnace::AIR_C)).clamp(0.0, 1.0)
+    }
+}
 
 impl Work {
     /// Whether it can be worked in air of mix `mix` (`AIR`'s order; None: no air): every gas it takes is at least `BREATHES` of it.
@@ -678,6 +695,9 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !r.driven && !r.powered && !(r.hrr > 0.0 && r.hrr <= 10e6) {
             return Err(format!("{who}: a fire's hrr, W, over 0 and at most 10 MW"));
         }
+        if !(0.0..=10_000.0).contains(&r.suns) || r.suns > 0.0 && !r.powered {
+            return Err(format!("{who}: suns 0 to 10,000, of a powered one only"));
+        }
         let speed = r.speed.unwrap_or(1.0);
         if !(speed > 0.0 && speed <= 64.0) || r.speed.is_some() && !r.driven {
             return Err(format!("{who}: a speed over 0 to 64, of a driven one only"));
@@ -693,7 +713,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, assembles: r.assembles, speed, blast });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, suns: r.suns, assembles: r.assembles, speed, blast });
     }
     Ok((works, fuels, furnaces))
 }
@@ -1555,5 +1575,26 @@ seconds=8
                 }
             }
         }
+    }
+
+    /// Mercury's works ([draft]): her metals are won only in a solar furnace there. At home its mirrors make under 1000 C, enough for copper
+    /// and not for iron, and no other fire gets to 1650 C; the magnet needs no Mercury.
+    #[test]
+    fn only_mercurys_sun_makes_samarium() {
+        let id = |n: &str| ITEMS.named(n).unwrap();
+        let f = RECIPES.furnace(id("solar furnace")).unwrap();
+        let reaches = |flux: f64| crate::furnace::AIR_C + (f.top - crate::furnace::AIR_C) * f.sun_share(flux);
+        let (home, near) = (reaches(crate::world::S0), reaches(crate::world::S0 / 0.387f64.powi(2)));
+        eprintln!("the solar furnace: {home:.0} C at home, {near:.0} C at Mercury");
+        assert!((940.0..1000.0).contains(&home) && (1700.0..=1720.0).contains(&near) && reaches(0.0) == crate::furnace::AIR_C);
+        let ore = RECIPES.works.iter().find(|w| w.name == "samarium and cobalt from oldhamite").unwrap();
+        assert!(ore.heat < near && ore.machine.is_none());
+        let hot: Vec<u16> = RECIPES.furnaces.iter().filter(|o| !RECIPES.machine(o.block)).filter(|o| {
+            let coke = RECIPES.fuels.iter().map(|u| u.heat).fold(0.0, f32::max) + o.blast.map_or(0.0, |b| b.1);
+            (if o.powered { o.top } else { o.top.min(coke) }) >= ore.heat
+        }).map(|o| o.block).collect();
+        assert_eq!(hot, [f.block], "no other furnace");
+        let magnet = RECIPES.works.iter().find(|w| w.out.0 == id("samarium-cobalt magnet")).unwrap();
+        assert!(magnet.heat <= RECIPES.furnace(id("bloomery")).unwrap().top);
     }
 }

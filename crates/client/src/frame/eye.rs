@@ -5,6 +5,7 @@ impl App {
     /// The player moved by the mouse and the keys, or a run's own path: where the eye is, before the camera behind it.
     pub(super) fn eye(&mut self, tick: Tick, keep: bool, path: Path) -> Pose {
         let Tick { dt, t, .. } = tick;
+        self.posed_at = Instant::now();
         let Path { q, warm, speed, alt } = path;
         // (a camera drone flown takes the mouse and the keys, [draft]: `drone`)
         let flown = self.drone.is_some();
@@ -36,7 +37,7 @@ impl App {
             // flight is creative's, a spectator's always (ADR 0202) and a suit's drive's while its helium-3 lasts, which the ground under the
             // feet ends; the server holds to that too
             self.flying = self.spectator || self.flying && (self.creative || !self.me.on_ground && engine::items::drives(&self.inv).is_some());
-            if !self.spectator && phys::free(&self.world, &self.me, self.flying) {
+            if !self.spectator && self.seat.is_none() && phys::free(&self.world, &self.me, self.flying) {
                 // out here the mouse pitches the body itself, the head's tilt folded into it, and Q/E roll it
                 self.tilt += std::mem::take(&mut self.pitch) - my * sens;
                 let q = |a: Act| (!flown && self.settings.held(&self.keys, a)) as i32 as f64;
@@ -89,7 +90,7 @@ impl App {
                 // shortcut: the steps not answered yet are not taken off the server's word again, a tenth of a second at the very last
                 if !self.creative && !self.spectator && inp.fly > 0.0 {
                     let held = engine::items::flown(&self.world, &self.me, &self.inv, inp);
-                    if held.fly > 0.0 && self.seat.is_none() && !self.me.on_ground {
+                    if held.fly > 0.0 && self.seat.is_none() {
                         engine::items::burn(&mut self.inv, phys::DT);
                     }
                     (inp.fly, inp.jump) = (held.fly, held.jump);
@@ -217,6 +218,20 @@ impl App {
             let (up, fwd) = (tilt * up, tilt * fwd);
             let up = DQuat::from_axis_angle(fwd, self.roll) * up;
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
+            // aboard a ship under way ([draft]) the view goes with it as it is drawn, a tick behind and eased: the cabin stands still round it
+            let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((self.rigid.get(&a.0)?, self.world.rigid.get(a.0)?)));
+            let (pos, up, look) = match deck {
+                Some((s, b)) => {
+                    let (at, rot) = s.pose(self.posed_at);
+                    let turn = rot * b.rot.inverse();
+                    match self.helm {
+                        // (the pilot: right where the seat is drawn, high enough to look over the console and the sill)
+                        Some(h) => (at + rot * (DVec3::from_array(h.seat) + DVec3::Z * 0.35 - b.shape.as_ref().map_or(DVec3::ZERO, |s| s.com)), up, look),
+                        None => (at + turn * (pos - b.pos), turn * up, turn * look),
+                    }
+                }
+                None => (pos, up, look),
+            };
             let own = self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up });
             self.drone_fly(dt).unwrap_or(own)
         } else if let Some(v) = &self.view {

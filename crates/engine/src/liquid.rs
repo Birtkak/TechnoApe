@@ -4616,11 +4616,13 @@ pub mod test_ground {
         pub gaps_asked: std::cell::Cell<usize>,
         /// The sunlight on every cell's top (`Ground::sun`), W/m2.
         pub sun: f64,
+        /// `Ground::gases`: None the home's.
+        pub gases: Option<crate::bodies::Gases>,
     }
 
     impl Box3 {
         pub fn new(nx: i32, ny: i32, nz: i32) -> Box3 {
-            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), lapse: 0.0, humid: None, grown: Vec::new(), ice: Vec::new(), asked: Default::default(), gaps_asked: Default::default(), sun: 0.0 }
+            Box3 { nx, ny, nz, solid: vec![false; (nx * ny * nz) as usize], sea: None, epoch: 0, g: EARTH_G, real: false, heat: AMBIENT, air: (AMBIENT as f64, phases::ATM), lapse: 0.0, humid: None, grown: Vec::new(), ice: Vec::new(), asked: Default::default(), gaps_asked: Default::default(), sun: 0.0, gases: None }
         }
         /// Generation fills every column to `level` units over the terrain as it is now.
         pub fn with_sea(&mut self, level: i64) {
@@ -4646,6 +4648,9 @@ pub mod test_ground {
     }
 
     impl Ground for Box3 {
+        fn gases(&self, body: u16) -> Option<crate::bodies::Gases> {
+            self.gases.or_else(|| crate::bodies::BODIES.get(body as usize).and_then(|r| r.gases))
+        }
         fn g(&self, _body: u16) -> f64 {
             self.g
         }

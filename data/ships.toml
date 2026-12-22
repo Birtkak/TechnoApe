@@ -1,0 +1,42 @@
+# What the blocks of a spaceship do aboard ([draft]; schema and checks in crates/engine/src/ship.rs, flown by crates/server/src/ships.rs).
+# `block`: a block of blocks.toml, whichever way it is turned. `kg`: what it weighs aboard (left out: its cell of what it is made of, a
+# fifth of that for a block with a model). `helm`: the seat the ship is flown from. `thrust` N and `exhaust` m/s: an engine's, of kind `engine`; it burns
+# thrust / exhaust kg a second. `fuel`: the kg of propellant a tank holds. `air`: it keeps the air aboard fit to breathe.
+# The engines are real kerosene and oxygen ones: 1 m the Merlin 1D (845 kN, 282 s at sea level, 470 kg).
+
+# How long the autopilot's trips take, minutes from lift-off to landing, for each kind of engine to each body it reaches (the developer,
+# 2026-12-22). A body left out is out of its reach; between two bodies that are not home the farther one's time counts. Still to come:
+# fusion Luna 2, Mars 8, Jupiter 15, Neptune 30; antimatter Luna 1, Mars 3, Jupiter 6, Neptune 12.
+[[trip]]
+engine = "chemical"
+minutes = { Luna = 5, Mars = 20 }
+
+[[part]]
+block = "cockpit"
+helm = true
+kg = 400
+
+[[part]]
+block = "ship engine"
+engine = "chemical"
+thrust = 845e3
+exhaust = 2770
+kg = 470
+
+# A cubic metre of oxygen and kerosene at 2.56 to 1 is 1030 kg; its shell of duralumin some 60.
+[[part]]
+block = "fuel tank"
+fuel = 1000
+kg = 60
+
+# What fills a tank from the hand: the item, the kg of propellant in it, and what it leaves.
+[[fuel]]
+item = "rocket propellant"
+kg = 900.75
+leaves = ["empty tank", 2]
+
+# (a canister's 3 kg stand for the 250 kg of kerosene and oxygen behind it: amounts for play, so eight fill two tanks)
+[[fuel]]
+item = "propellant canister"
+kg = 250
+leaves = ["empty canister", 1]

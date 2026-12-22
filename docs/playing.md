@@ -231,6 +231,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   that cannot be loaded sends you back to the spawn and /goto says so.
   `run=approach` (`run=leave`) films the way in from 3,000 km to 2 m over its day side (and out), `body=` another.
   `drop_home=1`: Terra and Luna stream by their size on screen too, as Mars does (off by default for now).
+- Venus (generation 34, a new world only): `/goto venus` lands on her day side. Her air is 92 bar of CO2 at 460 C: bare you die in
+  2 seconds, in a space suit in 4. Her sky is orange and shuts the view in haze past a kilometre. The `hard suit` (6 titanium plates round a space suit, glass over it, an electric motor under)
+  holds 120 bar and cools you about 20 minutes, until its battery is flat. `metal frost` on her highest peaks washes to lead
+  concentrate or roasts at 700 C to `bismuth ingot`, 2 of which and a copper ingot bake to 4 superconducting tape. `/give hard suit`.
+  Check: `cargo test -p server venus -- --nocapture`; `cargo test -p engine venus_air_cost -- --ignored --nocapture` prices her gas.
 - Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` stands you on its cloud tops on
   the day side, 2.5 times Terra's pull. Gas has no blocks: nothing digs or places there, and the cloud tops hold
   you as a floor (the dive under them is not built). Fly up and round it as anywhere; its pull reaches 7.5 Mm.
@@ -306,7 +311,17 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `lunar armour` (chest slot; `["PSP", "SUS", "PFP"]`: titanium plate, superconducting tape, space suit, fusion cell): a space suit with 30
   minutes of air that flies: jump twice in the air to take off, again or touch the ground to stop, Space up, the Down key down; 10 m/s, 400 m over
   sea level, ten minutes on 64 helium-3 (the HE3 bar; also its heater's power). Right click with helium-3 fills it. `/give lunar_armour`.
+  `mass driver`: its interface (titanium plate, `driver coil`, Compute Box, chest) and eight `driver coil`s in a straight line behind it, 100 kW at any
+  coil, where there is no air and eight blocks before the far end are open: it throws what is put in its interface, a stack every ten seconds, into
+  a wired `cargo catcher` (2 kW) on another world. `/give mass_driver_interface`, `/give driver_coil 8`, `/give cargo_catcher`.
   Check: `cargo test -p server tests::luna`.
+- Mercury ([draft], block ids 2900 up; worlds of generation 35 on; `/goto mercury` lands at dawn). Noon is 346 C and night -184 C; dig in, or find a lava
+  tube. The `mirror suit` (`["AAA", "ASA", "PBP"]`: aluminium plate, space suit, copper pipe, battery pack) cools for about 15 minutes at noon.
+  Under the bright hollows lies `oldhamite`, 6 to 14 m down. The `solar furnace` (`["AAA", "ACA", "STS"]`: aluminium plate, crucible, steel plate, solar tracker)
+  needs open sky and nothing else: 970 C at home, 1720 C on Mercury, where 2 oldhamite rubble give 2 samarium and 4 cobalt, or 16 hollow dust (the
+  regolith harvester strips it) 1 and 2; a rubble and 4 hollow dust give 2 `sulfide ceramic`. 1 samarium and 2 cobalt at 1150 C in any fire give
+  2 `samarium-cobalt magnet`. The `sun engine` (`["ACA", "CMC", "STS"]`: aluminium plate, sulfide ceramic, magnet, steel plate, electric motor) makes 9 kW there.
+  Quick look: `/give mirror_suit`, `/give solar_furnace`, `/give oldhamite_rubble 16`. Check: `cargo test -p server tests::mercury`, `cargo test -p engine mercury`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
@@ -569,6 +584,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   ball bearings from a steel ingot; `["GBG"]` (gravel, bitumen) lays 3 `asphalt`, walked on 1.3 times as fast. `/give oil_derrick`,
   `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket` or `/give steel bucket of oil`. Check: `cargo test -p server tests::oil`,
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
+- Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
+  needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
+  are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
+  and the ship says its weight, propellant and thrust. Jump climbs, the down key sinks and lands, forward, back and the sides fly it
+  the way you look; let go and it hovers. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Mars 20); the number again
+  takes the helm back, the number of the body you are over lands it. The place button on the cockpit gets you up: walk about in
+  flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
+  ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
+  `cargo test -p engine ship::`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times

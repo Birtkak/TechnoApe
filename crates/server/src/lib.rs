@@ -55,9 +55,11 @@ mod wind;
 mod lifts;
 mod luna;
 mod balloons;
+mod ships;
 mod chutes;
 mod gas;
 mod atmos;
+mod skies;
 mod fire;
 mod tiles;
 mod water;
@@ -193,6 +195,9 @@ const GHOST_TICKS: u64 = 100;
 
 /// How far /goto sun stands from the sun's centre, in sun radii: it fills about 23 degrees.
 const SUN_VIEW: f64 = 5.0;
+/// Sunlight over this, W/m2, on a body without air: /goto lands in its early morning, not under a high sun (Mercury's 9,100;
+/// Luna's 1,361).
+const HOT_SUN: f64 = 4000.0;
 
 /// The longest chat line the server takes, in characters.
 const CHAT_MAX: usize = 256;
@@ -242,7 +247,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
+    Saved { name: c.player.name.clone(), pos: c.seat.map(|s| s.1).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
 /// `saved` in `world`: a spectator (not saved, ADR 0202) is kept where leaving the mode puts it (`landing`).
@@ -438,6 +443,8 @@ struct Client {
     rides: bool,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
+    /// The tick it last used a cockpit on the ground ([draft], `ships`): walking a hull is work, so twice a second at most.
+    helm_used: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
@@ -552,6 +559,8 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
+    /// The live air of the other bodies players are on (`skies`), by body.
+    pub airs: Vec<(usize, engine::weather::Weather)>,
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,
@@ -664,12 +673,16 @@ pub struct Server {
     drills: BTreeMap<PileKey, drills::Drill>,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
-    /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge), and whether any
-    /// look was made since the start.
+    /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge);
+    /// and the units running as a save was loaded, whose first room is not charged again.
     rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,
-    rooms_seen: bool,
+    rooms_full: std::collections::HashSet<PileKey>,
     /// The drone docks and their camera drones ([draft], `drones`): found as the crops are.
     drones: drones::Drones,
+    /// What the sun last reached in each working solar furnace and the tick it was looked at ([draft], `furnaces::sun_drive`; not saved).
+    suns: HashMap<PileKey, (u64, f32)>,
+    /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.
+    shots: BTreeMap<PileKey, f32>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,
@@ -694,6 +707,10 @@ pub struct Server {
     lifts: Vec<lifts::Lift>,
     /// The balloons flying ([draft], `balloons`).
     balloons: Vec<balloons::Balloon>,
+    /// The ships in flight ([draft], `ships`), the propellant in each tank that stands, kg, and the cockpits of ships that have flown.
+    ships: Vec<ships::Ship>,
+    tanks: BTreeMap<PileKey, f64>,
+    flown: BTreeSet<PileKey>,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first
     /// filled a tick's share at a time ([draft], `engine::gravimeter`).
     grav: engine::gravimeter::Cache,
