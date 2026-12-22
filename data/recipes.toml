@@ -4302,3 +4302,39 @@ out = [["yellowcake", 1], ["plutonium", 1]]
 heat = 100
 seconds = 60
 machine = "chemical reactor"
+
+# Digging by the shape ([draft]).
+[[recipe]]
+name = "quarry"
+grid = ["WMW", "GCG", "BBB"]
+key = { W = "welded plate", M = "electric motor", G = "cut gear", C = "mining drill", B = "steel drill bit" }
+out = ["quarry", 1]
+
+[[recipe]]
+name = "diamond drill bit"
+grid = ["DDD", " B "]
+key = { D = "industrial diamond", B = "steel drill bit" }
+out = ["diamond drill bit", 1]
+
+[[recipe]]
+name = "tunnel borer"
+grid = ["DDD", "MCM", "WUW"]
+key = { D = "diamond drill bit", M = "electric motor", C = "mining drill", W = "welded plate", U = "depleted uranium" }
+out = ["tunnel borer", 1]
+
+[[melt]]
+name = "press diamonds"
+in = ["graphite", 16]
+with = ["nickel ingot", 1]
+out = ["industrial diamond", 4]
+heat = 1
+seconds = 20
+machine = "hydraulic press"
+
+[[melt]]
+name = "crush a diamond"
+in = ["diamond", 1]
+out = ["industrial diamond", 16]
+heat = 1
+seconds = 20
+machine = "crusher"

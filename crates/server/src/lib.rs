@@ -46,6 +46,7 @@ mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
+mod diggers;
 mod drills;
 mod instruments;
 mod oil;
@@ -652,6 +653,8 @@ pub struct Server {
     drills: BTreeMap<PileKey, drills::Drill>,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
+    /// The quarries' and tunnel borers' place in their shapes ([draft], `diggers`; not saved).
+    diggers: HashMap<PileKey, diggers::Dig>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,

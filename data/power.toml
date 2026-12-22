@@ -626,3 +626,14 @@ block = "reactor wall"
 kind = "wire"
 copper = 4000.0
 carries = 3000000.0
+
+# The quarry and the tunnel borer ([draft]): while there is rock in their shape and room for it.
+[[machine]]
+block = "quarry"
+kind = "use"
+watts = 40000.0
+
+[[machine]]
+block = "tunnel borer"
+kind = "use"
+watts = 30000.0

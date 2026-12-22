@@ -661,6 +661,7 @@ impl Server {
         self.drills(&mut changed);
         self.mining(&mut changed);
         self.harvesting(&mut changed);
+        self.digging(&mut changed);
         self.instruments(&mut changed);
         lap.mark("drills");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's

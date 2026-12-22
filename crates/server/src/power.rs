@@ -521,10 +521,10 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
-                    // a regolith harvester while it has dust to strip and room for it ([draft]: `luna`)
-                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) => {
+                    // a regolith harvester while it has dust to strip and room for it, a quarry or a borer while it has rock ([draft]: `luna`, `diggers`)
+                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) || crate::diggers::is_digger(m) => {
                         self.elec.shares.remove(&key(b));
-                        if self.strip_next(b) {
+                        if if crate::luna::is_harvester(m) { self.strip_next(b) } else { self.dig_next(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

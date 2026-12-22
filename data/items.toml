@@ -69,7 +69,7 @@ machines = [
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
-    "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator",
+    "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator", "quarry", "tunnel borer",
     "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
@@ -2185,3 +2185,16 @@ name = "plutonium"
 mass = 1.0
 look = "mare basalt"
 tip = ["Warm to the touch, for years", "A radioisotope generator's heart"]
+
+# Diamond by the press ([draft]): graphite under nickel, as the makers do it, or a deep diamond crushed.
+[[item]]
+name = "industrial diamond"
+mass = 0.4
+look = "diamond"
+tip = ["Small, grey and harder than anything", "For the teeth of a drill"]
+
+[[item]]
+name = "diamond drill bit"
+stack = 16
+look = "steel"
+tip = ["Cuts what blunts steel", "gold: For the tunnel borer"]

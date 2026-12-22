@@ -1503,7 +1503,7 @@ text = "Put diesel, naphtha or kerosene in it and wire it up. It starts by itsel
 known_by = ["have:diesel generator"]
 group = "power"
 at = [5, 6]
-points_at = ["steam-plant"]
+points_at = ["steam-plant", "quarry"]
 
 [[entry]]
 name = "steam-plant"
@@ -1535,7 +1535,7 @@ text = "Crush pitchblende and leach it with sulfuric acid in a chemical reactor:
 known_by = ["have:yellowcake", "have:uranium rod"]
 group = "power"
 at = [0, 6]
-points_at = ["uranium-reactor"]
+points_at = ["uranium-reactor", "tunnel-borer"]
 
 [[entry]]
 name = "uranium-reactor"
@@ -1557,3 +1557,23 @@ text = "Part spent fuel rods with acid: some of it burns again, and a little is 
 known_by = ["have:plutonium", "have:radioisotope generator"]
 group = "power"
 at = [2, 6]
+
+[[entry]]
+name = "quarry"
+age = "electric"
+title = "Quarry"
+question = "Why follow a vein when you can take the hill?"
+text = "A quarry digs a pit ahead of it, 9 by 9 and 48 deep, six blocks of stone a second. Set it on a vein your prospecting drill found, give it 40 kW and a belt behind it: a chest fills in minutes. A sorter picks the ore out of the rock."
+known_by = ["have:quarry"]
+group = "machines"
+at = [6, 5]
+
+[[entry]]
+name = "tunnel-borer"
+age = "compute"
+title = "Tunnel borer"
+question = "What cuts the rock that blunts your steel?"
+text = "Press graphite with a nickel ingot in a hydraulic press for industrial diamonds, and set three in a drill bit. Three such bits and a slab of depleted uranium make a tunnel borer: 3 by 3, 64 blocks ahead, through any rock there is. Lay a belt or a rail in behind it."
+known_by = ["have:industrial diamond", "have:diamond drill bit", "have:tunnel borer"]
+group = "machines"
+at = [1, 7]

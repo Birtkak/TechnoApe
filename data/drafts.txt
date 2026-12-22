@@ -1610,3 +1610,11 @@ data/models/uranium reactor interface.toml
 data/models/uranium reactor interface.png
 data/models/uranium reactor.toml
 data/models/uranium reactor.png
+data/models/industrial diamond.toml
+data/models/industrial diamond.png
+data/models/diamond drill bit.toml
+data/models/diamond drill bit.png
+data/models/quarry.toml
+data/models/quarry.png
+data/models/tunnel borer.toml
+data/models/tunnel borer.png

@@ -15,6 +15,7 @@ mod radiation;
 mod machines;
 mod instruments;
 mod bigpower;
+mod diggers;
 mod oil;
 mod cooling;
 mod luna;
