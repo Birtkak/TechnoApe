@@ -461,7 +461,8 @@ impl Server {
     pub fn shown(&self, b: Block) -> Option<Vec<Slot>> {
         // (a sign's text is kept and told the same way: `signs`)
         let n = if self.sign(b).is_some() { engine::signs::SLOTS } else { self.shows(b) };
-        (n > 0).then(|| self.chests.get(&key(b)).map_or(vec![None; n], |s| s[..n].to_vec()))
+        // (a silo's thousands show as one: [draft])
+        (n > 0).then(|| self.chests.get(&key(b)).map_or(vec![None; n], |s| s[..n].iter().map(|s| s.map(|s| Stack { n: s.n.min(ITEMS.stack(s.item)), ..s })).collect()))
     }
 
     /// The lines of the sign in cell `b` (ADR 0419, family 4); None where no sign stands.
@@ -555,6 +556,14 @@ impl Server {
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH && !self.grav_wait.contains(&(c.player.id, at)) {
                 // answered in `gravimeters`, once its columns are in
                 self.grav_wait.push_back((c.player.id, at));
+            }
+            return;
+        }
+        // a silo, an automatic switch ([draft]: `goods`)
+        if crate::goods::is_silo(self.world.block(at)) || crate::goods::auto(self.world.block(at)).is_some() {
+            let c = &self.clients[i];
+            if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
+                if crate::goods::is_silo(self.world.block(at)) { self.use_silo(i, at) } else { self.use_auto(i, at) }
             }
             return;
         }

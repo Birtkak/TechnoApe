@@ -662,6 +662,7 @@ impl Server {
         self.mining(&mut changed);
         self.harvesting(&mut changed);
         self.digging(&mut changed);
+        self.auto_switches(&mut changed);
         self.instruments(&mut changed);
         lap.mark("drills");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
@@ -1100,7 +1101,9 @@ impl Server {
         self.chests();
         // the chutes pass items down between chests and furnaces
         self.chutes();
+        self.elevators();
         self.conveyors();
+        self.show_silos();
         lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick.is_multiple_of(TICK_HZ as u64) {

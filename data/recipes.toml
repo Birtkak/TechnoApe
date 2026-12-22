@@ -4338,3 +4338,22 @@ out = ["industrial diamond", 16]
 heat = 1
 seconds = 20
 machine = "crusher"
+
+# Goods by the thousand, and a switch that decides ([draft]).
+[[recipe]]
+name = "bucket elevator"
+grid = ["PGP", "BCB", "PGP"]
+key = { P = "steel plate", G = "cut gear", B = "iron plate", C = "conveyor" }
+out = ["bucket elevator", 4]
+
+[[recipe]]
+name = "silo"
+grid = ["WPW", "PCP", "WPW"]
+key = { W = "welded plate", P = "steel plate", C = "chest" }
+out = ["silo", 1]
+
+[[recipe]]
+name = "automatic switch"
+grid = [" C ", "PSP"]
+key = { C = "circuit", P = "plastic", S = "switch" }
+out = ["automatic switch", 1]

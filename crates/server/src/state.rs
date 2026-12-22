@@ -182,6 +182,8 @@ impl Server {
             mining: Default::default(),
             strips: Default::default(),
             diggers: Default::default(),
+            silos: Default::default(),
+            autos: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,

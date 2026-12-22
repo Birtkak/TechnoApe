@@ -2942,3 +2942,11 @@ The developer asked for the gaps between the Electric and the Space age to be fi
 - A working reactor doses who stands in the open line to its front (`engine::radiation::reactor`); it needs a cooling loop, and past its
   heat it slows and stops. It never explodes.
 No save, protocol or map version changes: the blocks and items are new.
+
+### Digging by the shape, goods by the thousand, a switch that decides [draft, 2026-12-22]
+Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
+- The quarry and the tunnel borer go over the cells of a fixed shape in order (`server::diggers`), skip what they cannot dig, and stop while the
+  holder behind them is full. Their place in it is not saved: they look it over again.
+- The bucket elevator's cells hold goods as chests do, so belts and chutes need no rule of their own for it (`server::goods`).
+- A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
+- The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.

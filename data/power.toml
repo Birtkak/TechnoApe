@@ -637,3 +637,16 @@ watts = 40000.0
 block = "tunnel borer"
 kind = "use"
 watts = 30000.0
+
+# The bucket elevator ([draft]): its lowest cell draws for the whole shaft, while there is something to lift.
+[[machine]]
+block = "bucket elevator"
+kind = "use"
+watts = 1000.0
+
+# The automatic switch, closed: as the knife switch.
+[[machine]]
+block = "automatic switch"
+kind = "wire"
+copper = 50.0
+carries = 100000.0

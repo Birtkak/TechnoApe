@@ -91,7 +91,7 @@ struct Net {
 pub(super) struct Power {
     /// Every machine, by its cell, with its row (`Machine::block`); each store's charge, J; each panel's power at its last look, W.
     pub(super) machines: BTreeMap<PileKey, u16>,
-    stored: BTreeMap<PileKey, f64>,
+    pub(super) stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
     /// takes it for the whole step rather than march every panel's ray at every sub-step).
@@ -534,10 +534,10 @@ impl Server {
                     }
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
                     // always (its share is whether it reads); an air filter [draft: `cooling`]; an oil derrick while it
-                    // bores or pumps [draft: `oil`].
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::oil::is_derrick(m) => {
+                    // bores or pumps [draft: `oil`]; a bucket elevator while it has something to lift [draft: `goods`].
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::oil::is_derrick(m) || crate::goods::is_elevator(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
+                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

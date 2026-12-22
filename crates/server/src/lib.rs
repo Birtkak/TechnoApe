@@ -41,6 +41,7 @@ mod cutter;
 mod farm;
 mod roles;
 mod furnaces;
+mod goods;
 mod power;
 mod shafts;
 mod boilers;
@@ -655,6 +656,9 @@ pub struct Server {
     strips: HashMap<PileKey, luna::Strip>,
     /// The quarries' and tunnel borers' place in their shapes ([draft], `diggers`; not saved).
     diggers: HashMap<PileKey, diggers::Dig>,
+    /// What each silo holds, as it was last told, and the automatic switches ([draft], `goods`).
+    silos: HashMap<PileKey, u16>,
+    autos: std::collections::BTreeSet<PileKey>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,

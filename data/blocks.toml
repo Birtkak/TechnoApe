@@ -7801,3 +7801,67 @@ colour = [0.36, 0.39, 0.41]
 colour2 = [0.72, 0.58, 0.14]
 pattern = "plain"
 metal = 0.4
+
+# Goods by the thousand, and a switch that decides ([draft]; crates/server/src/goods.rs). The bucket elevator: each cell holds goods as a chest does.
+[[block]]
+id = 3036
+name = "bucket elevator"
+model = "bucket elevator"
+window = "chest"
+tip = ["Stack them: they lift what a belt brings to the top", "A belt from its top cell takes it on, or put a chest over it", "1 kW for the whole shaft, at its lowest cell"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.36, 0.39]
+colour2 = [0.72, 0.58, 0.14]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3037
+name = "silo"
+model = "silo"
+shows = [[0.5, 1.0, 0.5, 0.45]]
+tip = ["8192 of one thing", "Belts, chutes and elevators fill and empty it", "Use a stack on it to put it in, anything else to take one"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.56, 0.6, 0.6]
+colour2 = [0.34, 0.36, 0.39]
+pattern = "frame"
+metal = 0.4
+
+# The automatic switch: a wire while closed (data/power.toml); open it is no machine, so its network parts there. It hangs with its back to what it watches.
+[[block]]
+id = 3040
+name = "automatic switch"
+model = "automatic switch"
+shows = [[0.5, 0.36, 0.74, 0.3]]
+tip = ["On a chest, a silo or a machine: cuts the power when that is full", "On a battery: joins your backup generator when it runs low", "Use a thing on it to count that alone, a stack for each you put in"]
+turns = [3041, 3042, 3043]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.25, 0.26, 0.28]
+colour2 = [0.3, 0.7, 0.4]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 3044
+name = "automatic switch off"
+model = "automatic switch off"
+shows = [[0.5, 0.36, 0.74, 0.3]]
+turns = [3045, 3046, 3047]
+drops = "automatic switch"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.25, 0.26, 0.28]
+colour2 = [0.75, 0.25, 0.2]
+pattern = "frame"
+metal = 0.3

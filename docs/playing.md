@@ -579,6 +579,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
   (it takes up to nine other stacks in the gantry along).
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
+- Digging, lifting and storing ([draft]; `docs/plans/electric-to-space.md`): the `quarry` (9 x 9, 48 deep, 40 kW) and the `tunnel borer` (3 x 3, 64 long, 30 kW) dig
+  ahead of themselves into the chest or belt behind. `bucket elevator`s stacked lift what a belt brings to the top (wire at the lowest). A `silo` holds 8192 of one
+  thing: use a stack on it to put it in, anything else to take one. An `automatic switch` hangs on a chest, silo, machine or battery and cuts or joins the wire through
+  it; use it to hear what it waits for, with a thing in hand to count that alone. Check: `cargo test -p server goods`, `cargo test -p server diggers`.
 
 ## Watching the bot play the Steam Age
 

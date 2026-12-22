@@ -1577,3 +1577,21 @@ text = "Press graphite with a nickel ingot in a hydraulic press for industrial d
 known_by = ["have:industrial diamond", "have:diamond drill bit", "have:tunnel borer"]
 group = "machines"
 at = [1, 7]
+
+[[entry]]
+name = "lifting-goods"
+age = "electric"
+title = "Lifting goods"
+question = "Belts run level and chutes only fall. What goes up?"
+text = "Stack bucket elevators and run a belt into the lowest: they carry it all to the top, where another belt takes it on. An elevator, a belt and a chute make a bridge over any other line. A silo holds 8192 of one thing."
+known_by = ["have:bucket elevator", "have:silo"]
+group = "machines"
+
+[[entry]]
+name = "automatic-switch"
+age = "electric"
+title = "A factory that stops itself"
+question = "Who turns the machines off when the chest is full?"
+text = "Hang an automatic switch on a chest and lead the machine's cable through it: it cuts the power when the chest is full and gives it back at half. Use a thing on it to count that alone, one for each stack. Hung on a battery, it joins a backup generator only when the charge runs low."
+known_by = ["have:automatic switch"]
+group = "power"

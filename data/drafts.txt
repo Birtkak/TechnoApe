@@ -1618,3 +1618,11 @@ data/models/quarry.toml
 data/models/quarry.png
 data/models/tunnel borer.toml
 data/models/tunnel borer.png
+data/models/bucket elevator.toml
+data/models/bucket elevator.png
+data/models/silo.toml
+data/models/silo.png
+data/models/automatic switch.toml
+data/models/automatic switch.png
+data/models/automatic switch off.toml
+data/models/automatic switch off.png

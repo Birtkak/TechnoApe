@@ -311,6 +311,47 @@ def borer(k):
             k.box((16 + ring * math.cos(a) - 0.5, 16 + ring * math.sin(a) - 0.5, -7 - 0.01 * q), (1, 1, 1), "indigo rich", 7)
 
 
+def elevator(k):
+    for x in (0.2, 28.8):
+        for z in (0.2, 28.8):
+            k.box((x, 0, z), (3, 32, 3), IRON, 3, 0.05)
+    for y in (0.05, 28.95):
+        for a, s in (((3, y, 0.5), (26, 3, 2)), ((3, y, 29.5), (26, 3, 2)), ((0.5, y, 3), (2, 3, 26)), ((29.5, y, 3), (2, 3, 26))):
+            k.box(a, s, "acid rich", 3, 0.03)
+    # the chain, buckets up one side and down the other
+    for x in (14.1, 16.9):
+        k.box((x, 0, 9.2), (1, 32, 1), DARK, 4)
+        k.box((x, 0, 21.8), (1, 32, 1), DARK, 4)
+    for q in range(4):
+        k.box((9, 1.4 + q * 8, 4.2), (14, 5, 5), STEEL, 4, 0.05, top=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, DARK, 1))
+        k.box((9, 3.3 + q * 8, 22.8), (14, 5, 5), STEEL, 3, 0.05, foot=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, DARK, 1))
+
+
+def silo(k):
+    for x in (3.5, 25.5):
+        for z in (3.5, 25.5):
+            k.box((x, 0, z), (3, 7, 3), IRON, 3, 0.04)
+    k.drum((16, 4.6, 16), (25, 30), "y", STEEL, 4, 6, 0.012, side=lambda f: [f.rect(0, y, f.w, 1, STEEL, 2) for y in (6, 13, 20)])
+    k.drum((16, 1.6, 16), (3, 16), "y", IRON, 2, 4)
+    k.drum((16, 29.4, 16), (2, 23), "y", IRON, 3, 4)
+    for q in range(4):  # a slit of glass on each side, grain-dark behind it
+        a = math.radians(90 * q)
+        k.box((16 + 15 * math.cos(a) - 1.5, 9, 16 - 15 * math.sin(a) - 1.5), (3, 17, 3), "indigo rich", 3, turn=[0.0, 90.0 * q, 0.0] if q else None, side=lambda f: [f.rect(0, y, 1, 1, "glint rich", 6) for y in range(1, f.h, 4)])
+
+
+def auto(on):
+    def draw(k):
+        k.box((4, 4, 30.4), (24, 24, 1), DARK, 1)
+        k.box((5, 5, 27.3), (22, 22, 4), "alumina rich", 2, front=lambda f: (f.frame(DARK, 3, 1, False), f.rect(4, 11, 14, 8, DARK, 2)))
+        k.box((7.5, 20.6, 26.1), (4, 4, 2), *(("glaze green rich", 7) if on else ("glaze green rich", 1)))
+        k.box((20.5, 20.6, 26.1), (4, 4, 2), *(("red petal rich", 1) if on else ("red petal rich", 5)))
+        k.box((14, 19.6 if on else 21.4, 25.6), (4, 4, 3), "bronze rich", 4)
+        for x in (7, 23):
+            k.box((x, 1.2, 28.3), (2, 4, 2), COPPER, 2)
+            k.box((x, 26.4, 28.3), (2, 4, 2), COPPER, 2)
+    return draw
+
+
 def bit(k):
     k.item = 0.45
     k.drum((4, 5, 16), (12, 5), "x", STEEL, 4, 3)
@@ -389,6 +430,10 @@ MODELS = {
     "diamond drill bit": ("a steel shank, its crown set with diamond", bit),
     "quarry": ("a yellow excavator on tracks, a bucket wheel on its boom", quarry),
     "tunnel borer": ("a round shield with a toothed cutter head wider than itself, a panel at its back", borer),
+    "bucket elevator": ("a frame with a chain of steel buckets, up one side and down the other", elevator),
+    "silo": ("a banded steel drum on four feet, a slit of glass on each side", silo),
+    "automatic switch": ("a pale box with a lamp of each colour and a dark tray for what it counts, its green lit", auto(True)),
+    "automatic switch off": ("the same with its red lit", auto(False)),
     "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),
     "steam plant interface": ("a riveted front: a firebox door, the boiler drum's end, a feed pipe and pump, a dial", steam(False)),
     "steam plant": ("the same with its fire in", steam(True)),

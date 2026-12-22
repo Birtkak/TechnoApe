@@ -30,7 +30,23 @@ moving goods, a factory that runs itself, gear and the journal's guidance. Block
 - **The reactor needs a cooling loop** as the arc furnace does, and radiates from its front (16 mSv/s at 1 m; a metre of rock cuts it to a hundredth).
   It never explodes: too hot, it slows and stops. Its casing is lead and steel, so it is also the shield.
 
+## Step 2: digging, lifting, storing, deciding (built)
+
+| Block | What it does |
+|---|---|
+| quarry, 40 kW | a pit ahead of it, 9 x 9 and 48 deep, six blocks of stone a second (a mining drill: one in 2.5 s) |
+| tunnel borer, 30 kW | a tunnel ahead of it, 3 x 3 and 64 long, four blocks a second, the deep rock (grade 4) too |
+| bucket elevator, 1 kW a shaft | stacked, lifts ten things a second to its top; a belt runs into any cell and out of the top one |
+| silo | 8192 of one thing, shown on its lid |
+| automatic switch | a wire that opens when the chest, silo or machine at its back is full and closes at half; on a battery, closes at 20 % and opens at 90 % |
+
+- **Industrial diamonds** come from graphite and a nickel ingot in the hydraulic press, or a deep diamond crushed. Three make a diamond drill bit.
+- **The automatic switch has no window.** Each thing put in it counts for one stack of that thing, so three copper plates in it mean "three stacks of copper plate".
+
 ## Choices to look at
+
+- The quarry keeps the plain rock it digs. A sorter picks the ore out; throwing the rock away by itself was left out, as it makes mass vanish.
+- The tunnel borer opens the deep rock that no hand tool takes yet.
 
 - The numbers are real machines' quarters and thirds, but a rod an hour is far faster than life: uranium should be a supply line, not a chore done once.
 - A reactor that melts down was left out: losing a base while asleep is no fun on a shared server.
