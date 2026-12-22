@@ -1250,7 +1250,7 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
     assert_eq!(catalysts(Cat::Hand), [bench, id("assembler"), id("industrial assembler")]);
     assert_eq!(catalysts(Cat::Bench), [bench, id("assembler"), id("industrial assembler")]);
-    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electric, blast]);
+    assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electric, blast, id("solar furnace")]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
     assert_eq!(catalysts(fire("bloomery")), [bloomery, electric, blast]);
     assert_eq!(catalysts(fire("electric furnace")), [electric, blast]);

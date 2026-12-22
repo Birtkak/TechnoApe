@@ -175,7 +175,7 @@ pub(crate) fn world_bakes(then: &[String]) -> Option<(u8, Vec<(engine::bodies::B
 fn a_new_world_bakes_the_bodies_of_its_generation() {
     let args = |more: &[&str]| ["seed=3", "planet=6144"].iter().chain(more).map(|s| s.to_string()).collect::<Vec<_>>();
     let ks = |a: &[&str]| world_bakes(&args(a)).unwrap().1.iter().map(|b| b.2).collect::<Vec<_>>();
-    assert_eq!(ks(&[]), [6144, 1664, 3328, 1536, 2368], "Terra, Luna, Mars, the giant's icy moon and Mercury");
+    assert_eq!(ks(&[]), [6144, 1664, 3328, 1536, 5888, 2368], "Terra, Luna, Mars, the giant's icy moon, Venus and Mercury");
     assert_eq!(ks(&[&format!("gen={}", engine::world::OLDEST)]), [6144, 1664, 3328, 1536], "the oldest generation played has them all");
     assert!(world_bakes(&["seed=3".to_string()]).is_none());
 }
