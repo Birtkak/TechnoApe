@@ -1,0 +1,75 @@
+# spent fuel rod (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# the same burnt dark in rusted spacers
+colours = []
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.5, 11.0]
+size = [24, 5, 3]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [4.015, 0.5, 11.0]
+size = [24, 5, 3]
+turn = [60.0, 0.0, 0.0]
+uv = [150, 0]
+
+[[part.boxes]]
+at = [4.03, 0.5, 11.0]
+size = [24, 5, 3]
+turn = [120.0, 0.0, 0.0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [4.1, 0.5, 18.0]
+size = [24, 5, 3]
+uv = [54, 25]
+
+[[part.boxes]]
+at = [4.115, 0.5, 18.0]
+size = [24, 5, 3]
+turn = [60.0, 0.0, 0.0]
+uv = [108, 25]
+
+[[part.boxes]]
+at = [4.13, 0.5, 18.0]
+size = [24, 5, 3]
+turn = [120.0, 0.0, 0.0]
+uv = [162, 25]
+
+[[part.boxes]]
+at = [4.2, 6.5, 14.5]
+size = [24, 5, 3]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [4.215, 6.5, 14.5]
+size = [24, 5, 3]
+turn = [60.0, 0.0, 0.0]
+uv = [54, 33]
+
+[[part.boxes]]
+at = [4.23, 6.5, 14.5]
+size = [24, 5, 3]
+turn = [120.0, 0.0, 0.0]
+uv = [108, 33]
+
+[[part.boxes]]
+at = [3.0, 0.2, 9.4]
+size = [3, 12, 13]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.4, 0.2, 9.4]
+size = [3, 12, 13]
+uv = [32, 0]
+
+[[part.boxes]]
+at = [26.0, 0.2, 9.4]
+size = [3, 12, 13]
+uv = [64, 0]

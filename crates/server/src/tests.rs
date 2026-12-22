@@ -14,6 +14,7 @@ mod lightning;
 mod radiation;
 mod machines;
 mod instruments;
+mod bigpower;
 mod oil;
 mod cooling;
 mod wind;

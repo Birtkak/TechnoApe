@@ -69,6 +69,7 @@ machines = [
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
+    "diesel generator", "steam plant interface", "reactor interface", "battery rack", "grid transformer", "radioisotope generator",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
 ]
@@ -1984,3 +1985,54 @@ mass = 20
 stack = 8
 look = "steel"
 tip = ["Takes a hard landing, once"]
+
+# The reactor's fuel ([draft], docs/plans/electric-to-space.md): pitchblende crushed and leached to yellowcake, spun apart, sintered into pellets, and
+# sealed in a rod. A spent rod gives some of it back, and plutonium.
+[[item]]
+name = "crushed pitchblende"
+mass = 30.0
+look = "pitchblende"
+tip = ["Crushed uranium ore", "Leach it with sulfuric acid in a chemical reactor"]
+
+[[item]]
+name = "yellowcake"
+mass = 10.0
+look = "gold gravel"
+tip = ["Uranium out of its ore", "A centrifuge spins out the part that splits"]
+
+[[item]]
+name = "enriched uranium"
+mass = 8.0
+look = "pitchblende"
+tip = ["The part of uranium that splits, one in eight", "Sinter it into pellets at 1450 C"]
+
+[[item]]
+name = "depleted uranium"
+mass = 8.0
+look = "lead"
+tip = ["What enriching leaves: twice as dense as lead", "Shields a radioisotope generator, heads a tunnel borer"]
+
+[[item]]
+name = "fuel pellet"
+mass = 2.0
+look = "coal"
+tip = ["Four fill a fuel rod"]
+
+[[item]]
+name = "fuel rod"
+stack = 16
+look = "steel"
+tip = ["A reactor's fuel: an hour at full power, 1.5 MWh"]
+
+[[item]]
+name = "spent fuel rod"
+mass = 8.0
+look = "iron"
+stack = 16
+tip = ["Burnt out, still hot", "A chemical reactor and acid part it into yellowcake and plutonium"]
+
+[[item]]
+name = "plutonium"
+mass = 1.0
+look = "mare basalt"
+tip = ["Warm to the touch, for years", "A radioisotope generator's heart"]

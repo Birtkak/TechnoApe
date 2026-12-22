@@ -1,0 +1,121 @@
+# diesel generator (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 4, 30]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [2.5, 3.5, 7.0]
+size = [27, 17, 18]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [4.0, 20.1, 9.2]
+size = [5, 4, 13]
+uv = [72, 41]
+
+[[part.boxes]]
+at = [10.2, 20.1, 9.2]
+size = [5, 4, 13]
+uv = [108, 41]
+
+[[part.boxes]]
+at = [16.4, 20.1, 9.2]
+size = [5, 4, 13]
+uv = [144, 41]
+
+[[part.boxes]]
+at = [22.6, 20.1, 9.2]
+size = [5, 4, 13]
+uv = [180, 41]
+
+[[part.boxes]]
+at = [1.6, 4.3, 3.4]
+size = [28, 11, 3]
+uv = [0, 61]
+
+[[part.boxes]]
+at = [1.7, 4.2, 25.6]
+size = [28, 11, 3]
+uv = [62, 61]
+
+[[part.boxes]]
+at = [0.4, 4.1, 5.8]
+size = [3, 21, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [28.2, 6.0, 13.0]
+size = [3, 14, 6]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [28.215, 6.0, 13.0]
+size = [3, 14, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [18, 41]
+
+[[part.boxes]]
+at = [28.23, 6.0, 13.0]
+size = [3, 14, 6]
+turn = [90.0, 0.0, 0.0]
+uv = [36, 41]
+
+[[part.boxes]]
+at = [28.245, 6.0, 13.0]
+size = [3, 14, 6]
+turn = [135.0, 0.0, 0.0]
+uv = [54, 41]
+
+[[part.boxes]]
+at = [6.1, 22.5, 14.4]
+size = [3, 9, 3]
+uv = [162, 61]
+
+[[part.boxes]]
+at = [5.6, 30.9, 14.0]
+size = [4, 1, 4]
+uv = [210, 61]
+
+[[part.boxes]]
+at = [18.0, 24.6, 11.0]
+size = [10, 5, 9]
+uv = [124, 61]
+
+[[part.boxes]]
+at = [21.6, 29.3, 14.0]
+size = [3, 2, 3]
+uv = [226, 61]
+
+[[part.boxes]]
+at = [19.0, 5.2, 1.6]
+size = [9, 9, 2]
+uv = [174, 61]
+
+[[part.boxes]]
+at = [20.0, 7.5, 0.4]
+size = [5, 5, 2]
+uv = [196, 61]
+
+[[part.boxes]]
+at = [21.0, 8.5, 0.0]
+size = [3, 3, 1]
+uv = [238, 61]
+
+[[part.boxes]]
+at = [25.6, 10.5, 0.9]
+size = [2, 2, 1]
+uv = [246, 61]
+
+[[part.boxes]]
+at = [25.6, 7.1, 0.9]
+size = [2, 2, 1]
+uv = [0, 75]

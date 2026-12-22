@@ -1097,6 +1097,7 @@ group = "fire"
 at = [4, 6]
 
 # The Compute age ([draft]): the parts of the first rocket (docs/plans/rocket-parts.md).
+points_at = ["diesel-generator"]
 
 [[entry]]
 name = "batch-shaping"
@@ -1368,3 +1369,67 @@ text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liqu
 known_by = ["have:air liquefier"]
 group = "space"
 at = [2, 2]
+
+[[entry]]
+name = "diesel-generator"
+age = "electric"
+title = "Diesel generator"
+question = "Forty kilowatts, wherever you set it down."
+text = "Put diesel, naphtha or kerosene in it and wire it up. It starts by itself when its network asks for power, and sips fuel when little is asked. It keeps a workshop going far from any boiler."
+known_by = ["have:diesel generator"]
+group = "power"
+at = [5, 6]
+points_at = ["steam-plant"]
+
+[[entry]]
+name = "steam-plant"
+age = "electric"
+title = "Steam plant"
+question = "What do you build when one boiler is not enough?"
+text = "A power station: 35 plant casings around a steam plant interface, 4 deep, 3 wide, 3 high. A quarter of a megawatt from coal, charcoal or anything that burns, so give it a belt from a mining drill. An aluminium smelter wants 100 kW by itself, and it does not care about sunset."
+known_by = ["have:plant casing", "have:steam plant interface"]
+group = "power"
+at = [6, 6]
+points_at = ["heavy-wiring"]
+
+[[entry]]
+name = "heavy-wiring"
+age = "electric"
+title = "Heavy wiring"
+question = "A cable that glows is too thin."
+text = "A bus bar carries 72 kW. A busway, aluminium bars in a steel duct, carries 300 kW and rain cannot reach it. Over a distance, step it up: a grid transformer on each end and steel power poles between carry 2 MW. A battery rack holds 17 kWh for the minute everything starts at once."
+known_by = ["have:busway", "have:grid transformer", "have:battery rack"]
+group = "power"
+at = [7, 6]
+
+[[entry]]
+name = "uranium"
+age = "compute"
+title = "Uranium"
+question = "Why does this black rock make the counter click?"
+text = "Crush pitchblende and leach it with sulfuric acid in a chemical reactor: yellowcake. A centrifuge spins out the eighth part that splits, and an electric furnace at 1450 C sinters it to pellets. Four pellets and steel make a fuel rod."
+known_by = ["have:yellowcake", "have:fuel rod"]
+group = "power"
+at = [0, 6]
+points_at = ["reactor"]
+
+[[entry]]
+name = "reactor"
+age = "compute"
+title = "Reactor"
+question = "A megawatt and a half from one rod an hour."
+text = "99 reactor casings around a reactor interface, 5 by 5 by 4. Give it a cooling loop or it slows down and stops, and stay away from its front while it runs: feed it by belt, with rock between. It burns no air, so it also runs where there is none."
+known_by = ["have:reactor casing", "have:reactor interface"]
+group = "power"
+at = [1, 6]
+points_at = ["radioisotope-generator"]
+
+[[entry]]
+name = "radioisotope-generator"
+age = "compute"
+title = "Radioisotope generator"
+question = "What stays warm through a night of two weeks?"
+text = "Part spent fuel rods with acid: some of it burns again, and a little is plutonium. Two pieces of it, shielded in depleted uranium, give 500 W for as long as you will ever need. A lander on Luna's night side will thank you."
+known_by = ["have:plutonium", "have:radioisotope generator"]
+group = "power"
+at = [2, 6]

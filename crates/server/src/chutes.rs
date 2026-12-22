@@ -455,7 +455,7 @@ impl Server {
                 let old = self.furnace_slots(to);
                 let choice = self.furnaces.get(&key(to)).and_then(|f| f.choice.clone());
                 let fits = |new: Vec<Slot>| furnace::fits(&new, &old, &RECIPES, def, &choice).then_some(new);
-                if !def.driven && !def.powered && RECIPES.fuel(one.item).is_some() {
+                if def.fuel(&RECIPES, one.item).is_some() {
                     let mut new = old.clone();
                     return merge(&mut new, &[furnace::FUEL]).then_some(new).and_then(fits);
                 }

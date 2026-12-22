@@ -67,9 +67,12 @@ pub(super) fn is_fab(m: u16) -> bool {
 
 /// Whether the machine `m` needs a cooling loop: the arc furnace, whose walls and roof are water-cooled panels as a real one's. The
 /// aluminium smelter is air-cooled: water is kept from molten aluminium.
-fn needs_loop(m: u16) -> bool {
-    named(m) == "arc furnace"
+pub(super) fn needs_loop(m: u16) -> bool {
+    matches!(named(m), "arc furnace" | "reactor")
 }
+
+/// The share of a reactor's watts its casing takes as heat ([draft], taste: a loop of five pipe faces and one tower carries it at full power).
+const REACTOR_WARMS: f64 = 0.1;
 
 fn is_body(m: u16) -> bool {
     named(m) == "chip fab body"
@@ -199,7 +202,7 @@ impl Server {
     pub(super) fn gauge(&self, at: Block) -> Option<co::Gauge> {
         let b = self.fab_of(at).unwrap_or(at);
         let m = self.world.block(b);
-        if !matches!(MACHINES.of(m).map(|r| r.kind), Some(power::Kind::Use { .. })) {
+        if !matches!(MACHINES.of(m).map(|r| r.kind), Some(power::Kind::Use { .. })) && !needs_loop(m) {
             return None;
         }
         let heat = self.cool.heat.get(&key(b)).copied().unwrap_or_else(|| self.air_c(b));
@@ -367,6 +370,7 @@ impl Server {
             let m = self.world.block(b);
             let watts = match MACHINES.of(m).map(|r| r.kind) {
                 Some(power::Kind::Use { watts, .. }) => watts,
+                Some(power::Kind::Dynamo { watts }) if needs_loop(m) => watts * REACTOR_WARMS / co::WASTE,
                 // (a multiblock's heart parted keeps its casing's heat, cooling, for when it forms again)
                 _ if engine::multiblocks::heart(m).is_some() && self.cool.heat.contains_key(&k) => 0.0,
                 _ => {

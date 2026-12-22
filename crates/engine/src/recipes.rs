@@ -78,6 +78,10 @@ struct FuelRow {
     item: String,
     energy: f64,
     heat: f32,
+    /// The furnace blocks it burns in alone (`Fuel::only`); left out, any fire.
+    only: Option<Vec<String>>,
+    /// What is left of one burnt (`Fuel::leaves`).
+    leaves: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -108,6 +112,11 @@ struct FurnaceRow {
     speed: Option<f32>,
     /// The block that blows it and the heat that adds to its fire, C (`FurnaceDef::blast`).
     blast: Option<(String, f32)>,
+    /// Its fire makes electricity (`FurnaceDef::generates`).
+    #[serde(default)]
+    generates: bool,
+    /// The only fuels it burns (`FurnaceDef::burns`); left out, any but another furnace's own (`Fuel::only`).
+    burns: Option<Vec<String>>,
 }
 
 #[derive(Deserialize)]
@@ -164,6 +173,10 @@ pub struct Fuel {
     pub item: u16,
     pub energy: f64,
     pub heat: f32,
+    /// The furnace blocks it burns in alone (a reactor's fuel rod, [draft]); empty: any fire.
+    pub only: Vec<u16>,
+    /// The item one burnt leaves in the out slot (a spent fuel rod, [draft]). Such a fuel burns no air.
+    pub leaves: Option<u16>,
 }
 
 /// A furnace block: its fire's heat is held to `top`; heat rises `rise` and falls `fall` C a second.
@@ -194,6 +207,23 @@ pub struct FurnaceDef {
     /// Blown (the blast furnace, ADR 0399): the part of a shaft's line (the bellows) that blows it from any of its four
     /// sides, and how much hotter its fuel then burns at that part's full rate, C (`Furnace::step`'s `drive`).
     pub blast: Option<(u16, f32)>,
+    /// A generator ([draft]: the diesel generator, the steam plant, the reactor): it works nothing, starts itself, and burns its fuel at the
+    /// share of its power its network asks of it (`Furnace::step`'s `drive`; data/power.toml gives its watts).
+    pub generates: bool,
+    /// The only fuels it burns; empty: any that is no other furnace's own.
+    pub burns: Vec<u16>,
+}
+
+impl FurnaceDef {
+    /// What `item` burns as in it, if it does.
+    pub fn fuel<'a>(&self, r: &'a Recipes, item: u16) -> Option<&'a Fuel> {
+        r.fuel(item).filter(|x| !self.driven && !self.powered && if x.only.is_empty() { self.burns.is_empty() || self.burns.contains(&item) } else { x.only.contains(&self.block) })
+    }
+
+    /// Whether its fire breathes: a reactor's own fuel needs no air.
+    pub fn breathes(&self, r: &Recipes) -> bool {
+        !r.fuels.iter().any(|x| x.leaves.is_some() && x.only.contains(&self.block))
+    }
 }
 
 impl Work {
@@ -520,7 +550,7 @@ impl Recipes {
 
     /// Whether the furnace block `block` is a machine: a work names it, and it runs only those (the electrolyser); or an assembler.
     pub fn machine(&self, block: u16) -> bool {
-        self.works.iter().any(|w| w.machine == Some(block)) || self.furnaces.iter().any(|f| f.assembles && f.block == block)
+        self.works.iter().any(|w| w.machine == Some(block)) || self.furnaces.iter().any(|f| (f.assembles || f.generates) && f.block == block)
     }
 
     /// The furnace block `m` is, if it is one. (A turned twin, the portable boiler's, is the block it drops.)
@@ -634,7 +664,12 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.energy > 0.0 && r.energy.is_finite()) {
             return Err(format!("{who}: energy is J, over 0"));
         }
-        fuels.push(Fuel { item: it, energy: r.energy, heat: heat(&who, r.heat)? });
+        let only = r.only.iter().flatten().map(|n| f.furnace.iter().any(|o| &o.block == n).then(|| crate::blocks::BLOCKS.placeable().find(|d| &d.name == n).map(|d| d.id)).flatten().ok_or(format!("{who}: only '{n}' is no furnace"))).collect::<Result<Vec<u16>, String>>()?;
+        let leaves = r.leaves.as_ref().map(|n| item(&who, n)).transpose()?;
+        if leaves == Some(it) {
+            return Err(format!("{who}: it leaves itself"));
+        }
+        fuels.push(Fuel { item: it, energy: r.energy, heat: heat(&who, r.heat)?, only, leaves });
     }
     let mut furnaces: Vec<FurnaceDef> = Vec::new();
     for r in &f.furnace {
@@ -652,6 +687,10 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !r.driven && !r.powered && !(r.hrr > 0.0 && r.hrr <= 10e6) {
             return Err(format!("{who}: a fire's hrr, W, over 0 and at most 10 MW"));
         }
+        let burns = r.burns.iter().flatten().map(|n| item(&who, n).and_then(|i| fuels.iter().any(|x| x.item == i).then_some(i).ok_or(format!("{who}: burns '{n}', no fuel")))).collect::<Result<Vec<u16>, String>>()?;
+        if r.generates && (r.driven || r.powered || r.assembles || r.open || r.crucible.is_some() || r.blast.is_some()) {
+            return Err(format!("{who}: a generator is a closed fire and nothing else"));
+        }
         let speed = r.speed.unwrap_or(1.0);
         if !(speed > 0.0 && speed <= 64.0) || r.speed.is_some() && !r.driven {
             return Err(format!("{who}: a speed over 0 to 64, of a driven one only"));
@@ -667,7 +706,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, assembles: r.assembles, speed, blast });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, assembles: r.assembles, speed, blast, generates: r.generates, burns });
     }
     Ok((works, fuels, furnaces))
 }

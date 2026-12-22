@@ -471,10 +471,19 @@ impl Server {
                         // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
                         // (a steam turbine, a dynamo with no shaft, by the share of its fire's full steam its boiler boiled: [draft])
                         // (on a wall two boilers share, both: [draft])
-                        let boilers: Vec<Block> = if engine::shaft::SHAFTS.of(m).is_none() { self.engines_at(b).collect() } else { Vec::new() };
+                        // (a generator that burns its own fuel, by its fire's heat and its casing's; a steady one always: [draft])
+                        let fired = RECIPES.furnace(m).filter(|d| d.generates).map(|d| self.furnaces.get(&key(b)).map_or(0.0, |f| f.gives(d)) * self.drawn_share(b, m));
+                        if fired.is_some() {
+                            // (its working light, and what warms a reactor's casing: `cooling`)
+                            self.cool.drawn.insert(key(b), fired.unwrap_or(0.0) * self.elec.asked(key(b)));
+                        }
+                        let own = if row.steady { Some(1.0) } else { fired };
+                        let boilers: Vec<Block> = if own.is_none() && engine::shaft::SHAFTS.of(m).is_none() { self.engines_at(b).collect() } else { Vec::new() };
                         self.elec.turbines.extend(boilers.iter().map(|h| (key(b), key(*h))));
                         // (each boiler's turbines share its steam alike: the review; one on two boilers turns on its part of each, at most its full rate)
-                        let d = if boilers.is_empty() {
+                        let d = if let Some(d) = own {
+                            d
+                        } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {
                             boilers.iter().map(|&h| self.steam_boiled(key(h)).unwrap_or(0.0) / self.turbines_on(h) as f64).sum::<f64>().min(1.0)

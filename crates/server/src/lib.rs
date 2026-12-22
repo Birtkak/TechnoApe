@@ -383,6 +383,8 @@ struct Client {
     /// Radiation (`radiation`; not saved): dose; shares of cosmic rays and storm reaching the eye through blocks
     /// (`shade`) and air and field (`sky`), worked out each second; rate, mSv/s, every tick; last told (tenths).
     dose: engine::radiation::Dose,
+    /// What the reactors at work near it add to its dose, mSv a second, at its last look ([draft]).
+    glow: f64,
     shade: [f64; 2],
     sky: [f64; 2],
     rad_rate: f64,

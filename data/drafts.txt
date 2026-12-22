@@ -1486,3 +1486,40 @@ data/models/rocket works.png
 data/textures/works casing.png
 data/textures/rocket works wall.png
 data/textures/induction wall.png
+data/models/diesel generator.toml
+data/models/diesel generator.png
+data/models/steam plant interface.toml
+data/models/steam plant interface.png
+data/models/steam plant.toml
+data/models/steam plant.png
+data/models/reactor interface.toml
+data/models/reactor interface.png
+data/models/reactor.toml
+data/models/reactor.png
+data/models/battery rack.toml
+data/models/battery rack.png
+data/models/grid transformer.toml
+data/models/grid transformer.png
+data/models/radioisotope generator.toml
+data/models/radioisotope generator.png
+data/textures/plant casing.png
+data/textures/steam plant wall.png
+data/textures/reactor casing.png
+data/textures/reactor wall.png
+data/textures/busway.png
+data/models/crushed pitchblende.toml
+data/models/crushed pitchblende.png
+data/models/yellowcake.toml
+data/models/yellowcake.png
+data/models/enriched uranium.toml
+data/models/enriched uranium.png
+data/models/depleted uranium.toml
+data/models/depleted uranium.png
+data/models/fuel pellet.toml
+data/models/fuel pellet.png
+data/models/fuel rod.toml
+data/models/fuel rod.png
+data/models/spent fuel rod.toml
+data/models/spent fuel rod.png
+data/models/plutonium.toml
+data/models/plutonium.png

@@ -164,7 +164,8 @@ fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
     match (d.crucible.is_some(), f.crucible(d)) {
         _ if (d.driven || d.powered) && f.mixes(d, &RECIPES, None) => Pot::DrivenTwo,
         _ if d.driven || d.powered => Pot::Driven,
-        _ if engine::boiler::formed(d.block) && !held && f.slots[IN].or(f.slots[OUT]).is_none() => Pot::Steel,
+        // (a generator takes fuel alone; what a fuel leaves shows its slot: [draft])
+        _ if (engine::boiler::formed(d.block) || d.generates) && !held && f.slots[IN].or(f.slots[OUT]).is_none() => Pot::Steel,
         (true, true) => Pot::Full,
         (false, _) if f.slots[MOULD].is_none() && f.mixes(d, &RECIPES, None) => Pot::Two,
         _ if held => Pot::Full,
@@ -1108,9 +1109,10 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
     // machine, assembler, aluminium smelter and refinery column, and the rocket parts' hydraulic press, extruder, machining centre, autoclave,
-    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, which run only their own works)
+    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, which run only their own works,
+    // and the three generators, which run none)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 30 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 33 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     // (and in batches in the induction furnace, a machine)
     let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
     let mut s = Shown::default();
@@ -2263,7 +2265,7 @@ impl App {
             };
             let input = ins.clone().find(|&k| f.slots[k].is_some_and(|t| t.item == st.item)).or_else(|| ins.clone().find(|&k| f.slots[k].is_none() && agrees(k)));
             // (a shaft's machine has no fuel slot: its fuel is only an input it may take)
-            let k = if RECIPES.fuel(st.item).is_some() && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
+            let k = if self.furnace_def().is_some_and(|d| d.fuel(&RECIPES, st.item).is_some()) && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
                 FUEL
             } else if RECIPES.crucible(st.item) && self.furnace_def().is_some_and(|d| d.crucible.is_some()) {
                 return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));
@@ -3240,6 +3242,9 @@ impl App {
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
             None if f.slots[MOULD].is_none() && f.slots[IN].or(f.slots[IN2]).is_some_and(|s| RECIPES.works.iter().any(|w| w.mould.is_some() && w.input.0 == s.item)) => "Put in a mould".into(),
+            None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
+            None if def.generates && f.slots[FUEL].is_some() => "Starts when its network needs power".into(),
+            None if def.generates => "Put in fuel".into(),
             None => "Nothing to work".into(),
         };
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge

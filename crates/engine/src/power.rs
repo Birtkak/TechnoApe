@@ -171,6 +171,8 @@ pub struct Machine {
     pub bare: bool,
     /// A pole's reach, m ([draft]): how far a line may be strung from it (`spannable`).
     pub reach: Option<f64>,
+    /// A dynamo that gives its watts always, turned by nothing ([draft], the radioisotope generator).
+    pub steady: bool,
 }
 
 impl Machine {
@@ -215,6 +217,8 @@ struct Row {
     #[serde(default)]
     steps: bool,
     reach: Option<f64>,
+    #[serde(default)]
+    steady: bool,
 }
 
 #[derive(Deserialize)]
@@ -290,8 +294,11 @@ impl Machines {
             if (r.high || r.steps) && !matches!(kind, Kind::Wire { .. }) || r.high != r.reach.is_some() {
                 return Err(format!("{who}: high and steps go on a wire, and a reach with high"));
             }
+            if r.steady && !matches!(kind, Kind::Dynamo { .. }) {
+                return Err(format!("{who}: steady goes on a dynamo"));
+            }
             let reach = r.reach.map(|x| pos(Some(x), "reach")).transpose()?;
-            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare, reach };
+            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare, reach, steady: r.steady };
             let mine: Vec<u16> = m.blocks().collect();
             if rows.iter().any(|o| o.blocks().any(|b| mine.contains(&b))) || (1..mine.len()).any(|i| mine[..i].contains(&mine[i])) {
                 return Err(format!("{who}: a block that is a machine twice"));

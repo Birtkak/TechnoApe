@@ -2913,3 +2913,14 @@ machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs 
 - Propellant is a canister of kerosene and liquid oxygen, carried as an item.
 - The journal has a fourth age, `compute`.
 No save, protocol or map version changes: items are saved by name and the block numbers are new.
+
+### Big power: generators that burn what is asked, and the reactor [draft, 2026-12-22]
+The developer asked for the gaps between the Electric and the Space age to be filled; the list and the choices are in
+`docs/plans/electric-to-space.md` (blocks 3000-3099). What holds:
+- `[[furnace]] generates`: a furnace whose fire makes its `[[machine]]` dynamo's watts. It lights itself when its network asks, burns at
+  the share asked (at least a tenth), and gives by its heat. `burns` names its only fuels.
+- `[[fuel]] only` keeps a fuel to the furnaces named, `leaves` is the item left of one. A fuel that leaves something burns no oxygen.
+- `[[machine]] steady`: a dynamo turned by nothing, always at its watts.
+- A working reactor doses who stands in the open line to its front (`engine::radiation::reactor`); it needs a cooling loop, and past its
+  heat it slows and stops. It never explodes.
+No save, protocol or map version changes: the blocks and items are new.

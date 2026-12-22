@@ -1,0 +1,145 @@
+# fuel pellet (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# four black pellets
+colours = []
+item = 0.35
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.5, 0.0, 8.5]
+size = [8, 6, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.5, 0.015, 8.5]
+size = [8, 6, 5]
+turn = [0.0, 60.0, 0.0]
+uv = [26, 0]
+
+[[part.boxes]]
+at = [6.5, 0.03, 8.5]
+size = [8, 6, 5]
+turn = [0.0, 120.0, 0.0]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [8.0, 5.9, 9.5]
+size = [5, 1, 3]
+uv = [78, 11]
+
+[[part.boxes]]
+at = [8.0, 5.915, 9.5]
+size = [5, 1, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [94, 11]
+
+[[part.boxes]]
+at = [8.0, 5.93, 9.5]
+size = [5, 1, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [110, 11]
+
+[[part.boxes]]
+at = [16.7, 0.0, 9.8]
+size = [8, 6, 5]
+uv = [78, 0]
+
+[[part.boxes]]
+at = [16.7, 0.015, 9.8]
+size = [8, 6, 5]
+turn = [0.0, 60.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [16.7, 0.03, 9.8]
+size = [8, 6, 5]
+turn = [0.0, 120.0, 0.0]
+uv = [130, 0]
+
+[[part.boxes]]
+at = [18.2, 5.9, 10.8]
+size = [5, 1, 3]
+uv = [126, 11]
+
+[[part.boxes]]
+at = [18.2, 5.915, 10.8]
+size = [5, 1, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [142, 11]
+
+[[part.boxes]]
+at = [18.2, 5.93, 10.8]
+size = [5, 1, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [158, 11]
+
+[[part.boxes]]
+at = [8.4, 0.0, 18.1]
+size = [8, 6, 5]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [8.4, 0.015, 18.1]
+size = [8, 6, 5]
+turn = [0.0, 60.0, 0.0]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [8.4, 0.03, 18.1]
+size = [8, 6, 5]
+turn = [0.0, 120.0, 0.0]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [9.9, 5.9, 19.1]
+size = [5, 1, 3]
+uv = [174, 11]
+
+[[part.boxes]]
+at = [9.9, 5.915, 19.1]
+size = [5, 1, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [190, 11]
+
+[[part.boxes]]
+at = [9.9, 5.93, 19.1]
+size = [5, 1, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [206, 11]
+
+[[part.boxes]]
+at = [17.4, 0.0, 18.7]
+size = [8, 6, 5]
+uv = [0, 11]
+
+[[part.boxes]]
+at = [17.4, 0.015, 18.7]
+size = [8, 6, 5]
+turn = [0.0, 60.0, 0.0]
+uv = [26, 11]
+
+[[part.boxes]]
+at = [17.4, 0.03, 18.7]
+size = [8, 6, 5]
+turn = [0.0, 120.0, 0.0]
+uv = [52, 11]
+
+[[part.boxes]]
+at = [18.9, 5.9, 19.7]
+size = [5, 1, 3]
+uv = [222, 11]
+
+[[part.boxes]]
+at = [18.9, 5.915, 19.7]
+size = [5, 1, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [238, 11]
+
+[[part.boxes]]
+at = [18.9, 5.93, 19.7]
+size = [5, 1, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [0, 22]

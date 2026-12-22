@@ -7257,3 +7257,192 @@ colour = [0.6, 0.64, 0.63]
 colour2 = [0.13, 0.36, 0.66]
 pattern = "plain"
 metal = 0.4
+
+# Big power ([draft], docs/plans/electric-to-space.md; ids 3000 to 3099): generators that burn their own fuel at the share their network asks
+# (data/recipes.toml `generates`), and what carries and keeps so much.
+[[block]]
+id = 3000
+name = "diesel generator"
+window = "crucible"
+model = "diesel generator"
+tip = ["Burns diesel, naphtha or kerosene into 40 kW", "Starts by itself when its network asks for power"]
+turns = [3001, 3002, 3003]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.55, 0.16]
+colour2 = [0.2, 0.21, 0.23]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3004
+name = "steam plant interface"
+model = "steam plant interface"
+tip = ["The front of a steam plant: 35 plant casings behind it", "250 kW from anything that burns"]
+turns = [3005, 3006, 3007]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.41]
+colour2 = [0.72, 0.3, 0.16]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3008
+name = "steam plant"
+window = "crucible"
+model = "steam plant"
+drops = "steam plant interface"
+alike = "steam plant"
+turns = [3009, 3010, 3011]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.41]
+colour2 = [0.72, 0.3, 0.16]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3012
+name = "plant casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.41]
+colour2 = [0.24, 0.25, 0.27]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3013
+name = "steam plant wall"
+drops = "plant casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.33, 0.35, 0.38]
+colour2 = [0.55, 0.3, 0.2]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3014
+name = "reactor interface"
+model = "reactor interface"
+tip = ["The front of a reactor: 99 reactor casings behind it", "1.5 MW from one fuel rod an hour", "red: At work its front radiates: keep rock or casings between"]
+turns = [3015, 3016, 3017]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.8, 0.81, 0.8]
+colour2 = [0.86, 0.68, 0.12]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3018
+name = "reactor"
+window = "crucible"
+model = "reactor"
+drops = "reactor interface"
+alike = "reactor"
+turns = [3019, 3020, 3021]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.8, 0.81, 0.8]
+colour2 = [0.86, 0.68, 0.12]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3022
+name = "reactor casing"
+density = 9000
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.65]
+colour2 = [0.36, 0.38, 0.42]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3023
+name = "reactor wall"
+drops = "reactor casing"
+density = 9000
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.65]
+colour2 = [0.86, 0.68, 0.12]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3024
+name = "battery rack"
+model = "battery rack"
+tip = ["Stores a network's spare power: 17 kWh", "Gives up to 24 kW back"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.3, 0.34, 0.38]
+colour2 = [0.2, 0.62, 0.42]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3025
+name = "busway"
+tip = ["Aluminium bars in a steel duct: carries 300 kW", "Rain cannot reach it"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.7, 0.72, 0.74]
+colour2 = [0.4, 0.42, 0.45]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3026
+name = "grid transformer"
+model = "grid transformer"
+tip = ["Steps 240 V up to 11 kV and back: 2 MW", "Set steel power poles on one side, busways on the other"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.42, 0.38]
+colour2 = [0.7, 0.62, 0.5]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3027
+name = "radioisotope generator"
+model = "radioisotope generator"
+tip = ["500 W always: no fuel, no sun, no air", "Plutonium's own heat keeps a lander alive through the night"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.22, 0.23, 0.25]
+colour2 = [0.8, 0.42, 0.14]
+pattern = "frame"
+metal = 0.4
