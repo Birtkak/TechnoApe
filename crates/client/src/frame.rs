@@ -933,8 +933,8 @@ impl App {
             for (v, x) in s.cpu_st.iter_mut().zip(fs) {
                 v.push((x * 1000.0) as f32);
             }
-            // Frames over the 120 fps budget name where time went (ADR 0004); GPU stages are read back a frame late.
-            if dt * 1000.0 > 8.3 && s.spikes.len() < 50 {
+            // Frames over the budget name where time went (ADR 0004); GPU stages are read back a frame late.
+            if dt as f32 * 1000.0 > crate::bench::FRAME_MS && s.spikes.len() < 50 {
                 let stages: Vec<String> = CPU_STAGES.iter().zip(fs).map(|(n, x)| format!("\"{n}\":{:.2}", x * 1000.0)).collect();
                 s.spikes.push((
                     self.streamer.frame - 1,

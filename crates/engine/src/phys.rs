@@ -767,9 +767,10 @@ pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
 }
 
 /// Whether the place button uses block m though it has no window, seat or door ([draft]): the gravimeter reads, the packed balloon
-/// is filled and boarded (crates/server/src/balloons.rs), a windmill bearing sets its sails turning or stops them (crates/server/src/wind.rs).
+/// is filled and boarded (crates/server/src/balloons.rs), a windmill bearing sets its sails turning or stops them (crates/server/src/wind.rs),
+/// a conveyor gives what lies on it.
 pub fn used_bare(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon" || d.name.starts_with("windmill bearing"))
+    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon" || d.name.starts_with("windmill bearing") || d.shows.is_empty() && crate::belt::runs(m).is_some())
 }
 
 /// Whether block m is a lift, dark or powered ([draft]; crates/server/src/lifts.rs): its rider is held on it as on a seat, standing.

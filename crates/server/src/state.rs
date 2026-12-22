@@ -168,6 +168,9 @@ impl Server {
             elec: Default::default(),
             shafts: Default::default(),
             chutes: BTreeSet::new(),
+            loaders: Vec::new(),
+            split: BTreeSet::new(),
+            belts_told: false,
             boilers: Default::default(),
             pipes: Default::default(),
             drills: Default::default(),
@@ -360,6 +363,7 @@ impl Server {
         }
         s.tick0 = save.tick;
         // the pipes' water (ADR 0418), after `removed`, which books any whose pipe is gone
+        s.world.belts = engine::belt::Belts::of(save.belts.clone());
         s.restore_pipes(&save.pipes, &save.steam, &save.pipe_heat, &save.pipe_kinds);
         // the stored lakes that fall are held and fed again (ADR 0236 stage 1; not saved)
         s.world.restore_falls();
@@ -456,7 +460,9 @@ impl Server {
         // the furnaces (ADR 0141): one whose stacks no longer fit lays them where it stands, as a pile's
         // (one of fewer slots, from a recording's save that skipped the save's load, padded as that load does: the review of ADR 0492)
         for (b, f) in &save.held.furnaces {
-            let f = f.clone().whole();
+            let mut f = f.clone().whole();
+            // (a cast chosen before ADR 0323 means nothing now, and would keep an empty fire from being let go)
+            f.choice = f.choice.filter(|_| engine::recipes::RECIPES.furnace(s.world.block(*b)).is_some_and(|d| d.assembles));
             if items::stacks_fit(&f.slots) && f.slots.len() == engine::furnace::SLOTS {
                 s.furnaces.insert(key(*b), f);
             } else {
@@ -590,6 +596,12 @@ impl Server {
             spans: self.span_list(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
+            belts: {
+                // (in one order, so equal worlds are equal saves)
+                let mut v = self.world.belts.lanes(|_| true);
+                v.sort_unstable_by_key(|b| key(b.0));
+                v
+            },
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }

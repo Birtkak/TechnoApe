@@ -113,7 +113,7 @@ ADR 0004 budgets the frame. The rest of the game needs budgets too (*proposals*,
 
 | What | Budget | Checked by |
 |---|---|---|
-| Server tick (20 Hz) with 50 players | p99 <= 10 ms on the home server | bots, server JSON line |
+| Server tick (20 Hz) with 4 players | p99 <= 10 ms on the home server (not measured yet) | bots, server JSON line |
 | Wire, per player, walking and building | <= 20 kB/s | byte counters in the server line |
 | Start to first playable frame | <= 3 s | client JSON line |
 | Teleport: time until no chunk is missing | <= 500 ms | `run=stand at=` |

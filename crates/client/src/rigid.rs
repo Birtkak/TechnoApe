@@ -183,6 +183,40 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
     (models, cubes)
 }
 
+/// How wide an item on a conveyor is drawn, m, a block's cube a little less.
+const BELTED_M: f32 = 0.3;
+
+/// What lies on the conveyors near `me` ([draft], `engine::belt`): an item as its model lying along the belt, a block as a small cube.
+pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bool) -> Option<f32>) -> (Vec<crate::piles::Lying>, Vec<FxGpu>) {
+    let (mut models, mut cubes) = (Vec::new(), Vec::new());
+    for (&b, lanes) in &world.belts.cells {
+        let at = world.block_centre(b);
+        let Some(d) = engine::belt::runs(world.block(b)).filter(|_| at.distance(me) <= crate::piles::PILE_DRAWN) else { continue };
+        let centre = world.bodies[b.body as usize].centre;
+        let t = engine::rigid::cell_turn(world, b).0;
+        let (up, fwd) = (t * DVec3::Z, t * d.as_dvec3());
+        let left = up.cross(fwd);
+        let top = at + up * 0.5 - centre;
+        for (lane, i) in lanes.iter().enumerate().flat_map(|(l, v)| v.iter().map(move |i| (l, i))) {
+            let (s, off) = engine::belt::spot(lane, i);
+            let p = top + fwd * (s as f64 - 0.5) + left * off as f64;
+            let item = i.stack.item;
+            let name = crate::models::stack_name(i.stack);
+            let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());
+            if let Some(half) = footprint(&name, is_item, tool) {
+                let fit = (BELTED_M * 0.5 / half).min(LARGER);
+                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p: p.as_vec3(), axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit });
+                continue;
+            }
+            let size = BELTED_M * 0.75;
+            let (axis, angle) = DQuat::from_mat3(&glam::DMat3::from_cols(fwd, left, up)).to_axis_angle();
+            let info = fx::block_bits(engine::items::ITEMS.look(item)) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+            cubes.push(FxGpu { p: (p + up * (size as f64 * 0.5)).as_vec3().to_array(), size, info, angle: angle as f32, a: fx::pack_dir(axis.as_vec3()), b: item as u32 * 0x9e37, body: fx::slot_word(b.body) });
+        }
+    }
+    (models, cubes)
+}
+
 impl App {
     /// This frame's bodies among the particles.
     pub(crate) fn lay_rigid(&mut self) {

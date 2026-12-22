@@ -9,6 +9,13 @@
   The longer game this was first written for (ADR 0009: LV to an exotic tier, a megaproject an age, about
   100 hours to orbit) no longer holds. `ore-budget.md`'s amounts were made for it and are stale.
 
+## The pace and the scale (the developer, 2026-12-22)
+About 20 hours in, the player is between the first rocket flight and Luna; the other ages have no set hours. The
+first of each machine is made by hand; after that the factory scales. *Proposals*, in this order: machines that craft
+the grid's recipes (assemblers); belts as runs of items (`networks.md`), not loose bodies; rocket parts that cost
+far more than first machines; then a simple rocket. Each launch uses fuel and parts, and each new body holds
+something home does not.
+
 ## The spine
 You are an ape with bare hands on a small, finite planet. The **Steam Age** takes you from flint and fire
 (copper after about half an hour) to shafts, cogs and machines that work while you are away, and ends at the

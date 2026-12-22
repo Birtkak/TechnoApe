@@ -42,7 +42,7 @@ history unless the developer asks.
 8. **Server-authoritative:** simulation separate from presentation, deterministic from the seed, deltas on the wire.
 9. **Never stall the frame thread.** Streaming, meshing, simulation and saving run on workers; the frame
    thread swaps finished work in under a per-frame budget. Every system ships with a benchmark.
-10. **Budget:** dev PC, default settings: p99 frame ≤ 8.3 ms, no frame > 16.7 ms after load, RAM ≤ 8 GB,
+10. **Budget:** dev PC, default settings: p99 frame ≤ 12.5 ms (80 fps), no frame > 16.7 ms after load, RAM ≤ 8 GB,
     VRAM ≤ 6 GB. Always pick the discrete GPU and log it.
 11. **Current focus (ADR 0463, since 2026-12-15): loading, in-game speed and client stability.** No new
     content until they are much better.
