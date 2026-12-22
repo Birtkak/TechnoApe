@@ -1962,8 +1962,10 @@ at its slow end, its gears in sight, and a narrow one at its fast end, with an a
 ### Decoration blocks and armour are in the makeover's look [0552, 2026-12-22]
 The developer asked to "improve all decoration blocks and armor"; read as their look, no recipe, warmth, protection, shape or
 place for an item changed. 74 decoration models and the 12 armour items were drawn anew with the machines' rules (0547). What holds:
-- Wood is calm planks with a lit edge, iron is wrought, stone is laid in courses with pale joints, cloth is deep red, blue and
-  linen. Round things (barrel, stool, side table, pots, candle dish) are many-sided drums.
+- The surfaces are worn and noisy, not calm: the first redraw's plain planks were "cleaner but i miss the darker more noisy
+  patterns on some things like fence, barrel, chest" (the developer, 2026-12-22). Wood has streaks of grain, stains and a ragged dark
+  foot, walnut is near black, stone and leather are mottled, bricks are small with dark joints, iron is dark with patches and flecks
+  of rust. Cloth, brass, glass and lamps stay clean. Cloth is deep red, blue and linen. Round things (barrel, stool, side table, pots, candle dish) are many-sided drums.
 - A wooden door's top half has a model of its own, with panes; it no longer repeats the bottom's knob.
 - A part named `glow` is always drawn by its own light (a lantern's panes, a sconce's flame, a hearth's embers); `glow fire`
   stays the one that is dark while its machine stands.
