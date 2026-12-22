@@ -171,7 +171,7 @@ near = "open"
 season = ["spring", "summer"]
 
 # The berry bush and the wild wheat, models like the reeds (the developer, 2026-12-07). The bush gives its berries, so
-# it stands rarer than the painted one that gave nothing did; the wheat gives fibre: no grain, flour or bread yet.
+# it stands rarer than the painted one that gave nothing did; the wheat gives its grain (2026-12-22; fibre before).
 [[clutter]]
 name = "berry bush"
 kind = "plant"
@@ -183,7 +183,7 @@ season = ["spring", "summer", "autumn"]
 [[clutter]]
 name = "wild wheat"
 kind = "plant"
-gives = ["plant fibre", 1]
+gives = ["wheat grain", 1]
 on = ["meadow grass", "savanna grass", "scrub grass"]
 near = "open"
 season = ["summer", "autumn"]
@@ -210,6 +210,40 @@ gives = ["carrot", 3]
 least = 1
 wild = true
 on = ["grass", "meadow grass", "cold grass", "tundra grass", "dirt"]
+near = "open"
+season = ["spring", "summer", "autumn"]
+regrow = "year"
+
+# More wild crops (2026-12-22): corn in the dry warm lands, turnips in the cold ones, pumpkins in the rain forests.
+[[clutter]]
+name = "wild corn"
+kind = "pickup"
+gives = ["corn", 3]
+least = 1
+wild = true
+on = ["savanna grass", "scrub grass", "dirt"]
+near = "open"
+season = ["spring", "summer", "autumn"]
+regrow = "year"
+
+[[clutter]]
+name = "wild turnip"
+kind = "pickup"
+gives = ["turnip", 3]
+least = 1
+wild = true
+on = ["tundra grass", "cold grass", "dirt"]
+near = "open"
+season = ["spring", "summer", "autumn", "winter"]
+regrow = "year"
+
+[[clutter]]
+name = "wild pumpkin"
+kind = "pickup"
+gives = ["pumpkin", 3]
+least = 1
+wild = true
+on = ["jungle grass", "grass", "dirt"]
 near = "open"
 season = ["spring", "summer", "autumn"]
 regrow = "year"

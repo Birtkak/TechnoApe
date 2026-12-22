@@ -1,0 +1,44 @@
+# A draft turnip sprout (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a turnip plant, stage 1 of 4).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.9, 1.2, 13.93]
+size = [3, 0, 4]
+turn = [2.21, 1.65, 53.21]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [18.29, 2.35, 13.82]
+size = [3, 0, 4]
+turn = [-0.09, 2.76, -1.82]
+uv = [14, 0]
+
+[[part.boxes]]
+at = [13.69, 1.18, 12.83]
+size = [3, 0, 4]
+turn = [131.34, 30.57, 114.11]
+uv = [28, 0]
+
+[[part.boxes]]
+at = [12.31, 2.27, 10.83]
+size = [3, 0, 4]
+turn = [-175.39, 55.21, -174.39]
+uv = [42, 0]
+
+[[part.boxes]]
+at = [14.05, 1.29, 15.18]
+size = [3, 0, 4]
+turn = [-114.12, -28.45, 102.04]
+uv = [0, 4]
+
+[[part.boxes]]
+at = [13.23, 2.69, 17.29]
+size = [3, 0, 4]
+turn = [-168.97, -68.52, 168.16]
+uv = [14, 4]

@@ -344,7 +344,7 @@ which is accepted; nothing is stored for clutter, so saves carry over.
 ### The berry bush and the wild wheat are models [0387, 2026-12-07]
 The developer: "put the berry bush and wheat back" as 3D models like the cattails. Both are plant rows again with a
 voxel model each (0379's way; `tools/paint_bush_wheat.py`, drafts), and both give, so 0376's rule stands: the bush 2
-berries, the wheat 1 plant fibre (taste default: there is no grain, flour or bread yet). The wheat stands as thick as it
+berries, the wheat 1 plant fibre (grain since "Wheat, corn, turnip and pumpkin"). The wheat stands as thick as it
 did; the bush is rarer, 0.4 to 0.5 in 100 columns, as it is food now. Each biome's whole cover is unchanged.
 
 ### Every plant drawn can be cut [0385, 2026-12-07]
@@ -368,6 +368,29 @@ winter shows none). Their weight in the biomes' `clutter` lists is up fourfold (
 0.007: about 100 and 70 a km2 of the ground each one likes, still "rare"), and `report=1`'s `near_the_spawn` now
 counts them (`wild_within`, 400 columns, with each one's nearest), so a seed's crops can be found without roaming the
 world. No save change: clutter is not stored.
+
+### Wheat, corn, turnip and pumpkin [0557, 2026-12-22]
+The developer: "Add more crops"; the choice was left to Claude. New content while 0463 holds, on that word. Four rows, no
+code for a crop: each has four stage blocks (1734 to 1749), a model for each, and is its own seed, as the potato and the carrot.
+
+| Crop | Best seasons | Air, C | Feeds | Wild in |
+|---|---|---|---|---|
+| wheat grain | spring, summer | -5 to 32 | bread only | the wild wheat (a plant; it gave a fibre before) |
+| corn | spring, summer | 10 to 40 | 3 | dry scrub, savanna, dry forest, steppe |
+| turnip | autumn, winter | -8 to 24 | 3 | tundra, forest tundra, cold forest |
+| pumpkin | summer, autumn | 8 to 35 | 4 | grassland (0.007), rain forest, temperate rain forest |
+
+So every season is some crop's best, and the warm and the dry lands have crops of their own. Three grains bake into a
+`bread` (feeds 9) at 180 C in 20 s, in any fire or oven (a `melt`).
+shortcut: the grain is baked whole; a millstone's flour comes between when there is one.
+Wild corn, turnip and pumpkin lie as the wild potato does (`wild = true`, weight 0.01), so nothing else of a world is
+rolled anew; a wild crop takes its column, so about 1 in 10,000 loses the thing that lay there. The pumpkin grows in
+open grassland too, as both its forests leave few open columns.
+Looks (the developer, the same day: better stages, models and textures for the crops, better flowers): leaves are painted
+cards that rise and arch over from the heart in place of crossed triangles, so every stage of a crop reads apart; the
+potato is earthed up and flowers, the root crops show their shoulder when ripe. The flowers are four kinds, one a clump
+(`flowers.toml`, `.1` to `.3`: daisies, poppies, buttercups, lupins): a plant row with a model now takes alternates, as
+the pick-ups do. Open: the models are drafts (`data/drafts.txt`).
 
 ### Crops grow in every season and wait out frost [0549, 2026-12-22]
 The developer's call of 2026-11-30 (`reactive-world.md`, "Three clocks"), built now with the numbers left to Claude
@@ -726,6 +749,7 @@ Shortcuts: a tree grown by a face's edge is cut flat there; it grows in any seas
 
 ## No longer holds
 
+- 0387's wild wheat that gave 1 plant fibre: it gives wheat grain ("Wheat, corn, turnip and pumpkin").
 - 0285's crops that grew only in their seasons, in a day and a half, and died outside their air: replaced by "Crops
   grow in every season and wait out frost".
 - 0229's wound as 2 voxels of two blood reds, set 1 voxel a side and half sunk: replaced by 0348's flat gash.

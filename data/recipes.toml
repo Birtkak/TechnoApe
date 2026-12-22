@@ -659,6 +659,14 @@ out = ["cooked meat", 1]
 heat = 150
 seconds = 15
 
+# Bread of the farm's wheat (data/items.toml "bread").
+[[melt]]
+name = "bread"
+in = ["wheat grain", 3]
+out = ["bread", 1]
+heat = 180
+seconds = 20
+
 [[melt]]
 name = "cooked fish"
 in = ["raw fish", 1]
