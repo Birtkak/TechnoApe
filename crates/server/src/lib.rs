@@ -41,11 +41,13 @@ mod cutter;
 mod farm;
 mod roles;
 mod furnaces;
+mod goods;
 mod power;
 mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
+mod diggers;
 mod drills;
 mod drones;
 mod instruments;
@@ -54,9 +56,11 @@ mod cooling;
 mod wind;
 mod lifts;
 mod luna;
+mod elevator;
 mod balloons;
 mod ships;
 mod chutes;
+mod robots;
 mod gas;
 mod atmos;
 mod skies;
@@ -247,7 +251,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map(|s| s.1).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
+    Saved { name: c.player.name.clone(), pos: c.aboard.or(c.seat.map(|s| s.1)).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
 /// `saved` in `world`: a spectator (not saved, ADR 0202) is kept where leaving the mode puts it (`landing`).
@@ -394,6 +398,8 @@ struct Client {
     /// Radiation (`radiation`; not saved): dose; shares of cosmic rays and storm reaching the eye through blocks
     /// (`shade`) and air and field (`sky`), worked out each second; rate, mSv/s, every tick; last told (tenths).
     dose: engine::radiation::Dose,
+    /// What the reactors at work near it add to its dose, mSv a second, at its last look ([draft]).
+    glow: f64,
     shade: [f64; 2],
     sky: [f64; 2],
     rad_rate: f64,
@@ -441,6 +447,8 @@ struct Client {
     strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
+    /// In a space elevator's cabin ([draft], `elevator`), shut and heated: where it got in, and is saved. Not saved itself.
+    aboard: Option<DVec3>,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
@@ -664,6 +672,8 @@ pub struct Server {
     loaders: Vec<chutes::Loader>,
     split: BTreeSet<PileKey>,
     belts_told: bool,
+    /// The flying robots, their stations and plans (`robots::Robots`, [draft]).
+    bots: robots::Robots,
     /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
     boilers: boilers::Boilers,
     /// The copper pipes, the pressure tanks and their water (`pipes::Pipes`, ADR 0418).
@@ -671,8 +681,17 @@ pub struct Server {
     /// The prospecting drills with a bit or a hole done, and the findings on everyone's map (`drills`, ADR 0475): kept beside the save as
     /// `<save>.survey`.
     drills: BTreeMap<PileKey, drills::Drill>,
+    /// The space elevators, the pod pads, the pods under way and the cabins on their tethers ([draft], `elevator`).
+    lifters: elevator::Elevators,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
+    /// The carts that stand in a station rail, by id ([draft], `carts`).
+    stops: HashMap<u32, carts::Stop>,
+    /// The quarries' and tunnel borers' place in their shapes ([draft], `diggers`; not saved).
+    diggers: HashMap<PileKey, diggers::Dig>,
+    /// What each silo holds, as it was last told, and the automatic switches ([draft], `goods`).
+    silos: HashMap<PileKey, u16>,
+    autos: std::collections::BTreeSet<PileKey>,
     /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge);
     /// and the units running as a save was loaded, whose first room is not charged again.
     rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,

@@ -1,0 +1,133 @@
+# radioisotope generator (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a dark finned can with a warm cap
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 5.0]
+size = [22, 2, 22]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [10.0, 1.8, 13.5]
+size = [12, 25, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 1.815, 13.5]
+size = [12, 25, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [34, 0]
+
+[[part.boxes]]
+at = [10.0, 1.83, 13.5]
+size = [12, 25, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [10.0, 1.845, 13.5]
+size = [12, 25, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [102, 0]
+
+[[part.boxes]]
+at = [21.0, 3.4, 15.5]
+size = [8, 21, 1]
+uv = [224, 0]
+
+[[part.boxes]]
+at = [18.364, 3.413, 9.136]
+size = [8, 21, 1]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [12.0, 3.426, 6.5]
+size = [8, 21, 1]
+turn = [0.0, 90.0, 0.0]
+uv = [18, 30]
+
+[[part.boxes]]
+at = [5.636, 3.439, 9.136]
+size = [8, 21, 1]
+turn = [0.0, 135.0, 0.0]
+uv = [36, 30]
+
+[[part.boxes]]
+at = [3.0, 3.452, 15.5]
+size = [8, 21, 1]
+turn = [0.0, 180.0, 0.0]
+uv = [54, 30]
+
+[[part.boxes]]
+at = [5.636, 3.465, 21.864]
+size = [8, 21, 1]
+turn = [0.0, 225.0, 0.0]
+uv = [72, 30]
+
+[[part.boxes]]
+at = [12.0, 3.478, 24.5]
+size = [8, 21, 1]
+turn = [0.0, 270.0, 0.0]
+uv = [90, 30]
+
+[[part.boxes]]
+at = [18.364, 3.491, 21.864]
+size = [8, 21, 1]
+turn = [0.0, 315.0, 0.0]
+uv = [108, 30]
+
+[[part.boxes]]
+at = [8.5, 26.4, 13.0]
+size = [15, 2, 6]
+uv = [150, 30]
+
+[[part.boxes]]
+at = [8.5, 26.415, 13.0]
+size = [15, 2, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [192, 30]
+
+[[part.boxes]]
+at = [8.5, 26.43, 13.0]
+size = [15, 2, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [8.5, 26.445, 13.0]
+size = [15, 2, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [42, 52]
+
+[[part.boxes]]
+at = [13.0, 28.0, 14.5]
+size = [6, 2, 3]
+uv = [96, 52]
+
+[[part.boxes]]
+at = [13.0, 28.015, 14.5]
+size = [6, 2, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [114, 52]
+
+[[part.boxes]]
+at = [13.0, 28.03, 14.5]
+size = [6, 2, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [132, 52]
+
+[[part.boxes]]
+at = [12.5, 6.0, 4.4]
+size = [7, 7, 5]
+uv = [126, 30]
+
+[[part.boxes]]
+at = [13.7, 7.2, 4.0]
+size = [5, 5, 1]
+uv = [84, 52]

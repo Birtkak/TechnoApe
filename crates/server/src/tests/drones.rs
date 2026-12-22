@@ -89,6 +89,41 @@ fn a_drone_on_luna_is_flown_from_terra() {
     assert!(s.clients[0].drone.unwrap().pos.distance(home) < 1e-9);
 }
 
+/// A relay satellite over the drone's body lets it out three times as far; down again, the drone may come nearer but not go on.
+#[test]
+fn a_relay_satellite_lets_a_drone_fly_farther() {
+    let (mut s, l, console, docks) = base(1);
+    s.use_console(0, console);
+    let base = s.world.block_centre(docks[0]);
+    let up = phys::up(&s.world, base);
+    let out = |s: &mut Server, m: f64| {
+        // (as if flown there: only the last metre is asked for)
+        let c = s.clients[0].drone.as_mut().unwrap();
+        c.pos = base + up * (m - 1.0);
+        for _ in 0..8 {
+            s.tick();
+        }
+        fly(&l, docks[0], base + up * m);
+        s.tick();
+        (s.clients[0].drone.unwrap().pos.distance(base) - m).abs() < 0.01
+    };
+    assert!(out(&mut s, drone::RANGE) && !out(&mut s, drone::RANGE + 2.5));
+    let t = s.world.time;
+    let orbit = engine::orbit::Orbit::polar(&s.world, 1, base, 900.0, t);
+    s.space.kept.sats.push(engine::orbit::Sat { id: 1, kind: engine::orbit::Does::Relay, orbit, up: t, until: t + 1000.0 });
+    assert!(out(&mut s, drone::RANGE + 2.5) && out(&mut s, drone::RELAYED) && !out(&mut s, drone::RELAYED + 2.5));
+    s.space.kept.sats.clear();
+    for (m, held) in [(902.0, false), (899.0, true)] {
+        s.clients[0].drone.as_mut().unwrap().pos = base + up * 900.0;
+        for _ in 0..8 {
+            s.tick();
+        }
+        fly(&l, docks[0], base + up * m);
+        s.tick();
+        assert_eq!((s.clients[0].drone.unwrap().pos.distance(base) - m).abs() < 0.01, held, "{m}");
+    }
+}
+
 /// The wheel goes round the docks; a dock dug up, a battery run out, a pilot hurt or walked off gives the player their own eyes back, and
 /// an empty drone charges at its dock.
 #[test]

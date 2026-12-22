@@ -1,0 +1,101 @@
+# A draft cargo pod (Claude's, listed in data/drafts.txt). Painted
+# boxes at 32 px a metre (a blunt pod with a dark heat shield under it).
+colours = ["iron"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 0.0, 11.8]
+size = [20, 3, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.06, 11.8]
+size = [20, 3, 8]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.12, 11.8]
+size = [20, 3, 8]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.18, 11.8]
+size = [20, 3, 8]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.0, 3.3, 12.7]
+size = [16, 7, 7]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [8.0, 3.36, 12.7]
+size = [16, 7, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [8.0, 3.42, 12.7]
+size = [16, 7, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [8.0, 3.48, 12.7]
+size = [16, 7, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [10.0, 10.6, 13.5]
+size = [12, 5, 5]
+uv = [102, 0]
+
+[[part.boxes]]
+at = [10.0, 10.66, 13.5]
+size = [12, 5, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [102, 0]
+
+[[part.boxes]]
+at = [10.0, 10.72, 13.5]
+size = [12, 5, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [102, 0]
+
+[[part.boxes]]
+at = [10.0, 10.78, 13.5]
+size = [12, 5, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [102, 0]
+
+[[part.boxes]]
+at = [13.0, 15.9, 14.8]
+size = [6, 2, 2]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [13.0, 15.96, 14.8]
+size = [6, 2, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [13.0, 16.02, 14.8]
+size = [6, 2, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [13.0, 16.08, 14.8]
+size = [6, 2, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [136, 0]

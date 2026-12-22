@@ -73,6 +73,10 @@ impl Server {
             } else {
                 self.chutes.remove(&key(b));
             }
+            // (and the automatic switches: `goods`)
+            if crate::goods::auto(m).is_some() {
+                self.autos.insert(key(b));
+            }
         }
     }
 
@@ -86,6 +90,16 @@ impl Server {
         } else {
             None
         }
+    }
+
+    /// The first slots of the holder at b that say what a request chest asks for (`robots::asks`): nothing goes in or out there but by hand.
+    fn asks(&self, b: Block) -> usize {
+        engine::robots::asks(self.world.block(b))
+    }
+
+    /// Whether the holder at `to` takes one of `s`.
+    pub(super) fn takes_one(&self, to: Block, s: Stack) -> bool {
+        self.holds(to).is_some_and(|z| self.put_into(z, to, Stack { n: 1, ..s }).is_some())
     }
 
     /// The holder under the run of chutes from `b` down, or `b` itself where no chute is.
@@ -126,13 +140,18 @@ impl Server {
         if engine::shaft::SHAFTS.of(self.world.block(from)).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. })) {
             return None;
         }
+        // (nor a space elevator's hold, [draft]: what is in it goes up)
+        if engine::tether::is_elevator(self.world.block(from)) {
+            return None;
+        }
+        let pad = engine::tether::is_pad(self.world.block(from));
         // (a furnace's out slots only, each of them)
         let (slots, ks): (&[Slot], Vec<usize>) = match self.holds(from)? {
-            Holds::Chest => (self.chests.get(&key(from))?, (0..items::CHEST_SLOTS).collect()),
+            Holds::Chest => (self.chests.get(&key(from))?, (self.asks(from)..items::CHEST_SLOTS).collect()),
             Holds::Furnace => (&self.furnaces.get(&key(from))?.slots, furnace::OUTS.to_vec()),
         };
         let takes = |s: &Stack| may.is_none_or(|m| s.payload == 0 && m.iter().any(|p| p.0 == s.item && p.1 > 0)) && to.is_none_or(|t| self.holds(t).is_some_and(|z| self.put_into(z, t, Stack { n: 1, ..*s }).is_some()));
-        let k = ks.into_iter().find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
+        let k = ks.into_iter().filter(|&k| !(pad && Server::pad_keeps(slots, k))).find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
         let slot = match self.holds(from)? {
             Holds::Chest => &mut self.chests.get_mut(&key(from))?[k],
             Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[k],
@@ -388,7 +407,7 @@ impl Server {
     }
 
     /// One item from the holder at `from` into the holder at `to`, the first that fits; whether one went.
-    fn pass(&mut self, from: Block, to: Block) -> bool {
+    pub(super) fn pass(&mut self, from: Block, to: Block) -> bool {
         // (any cell of a steel boiler is the boiler)
         let [from, to] = [from, to].map(|b| engine::multiblocks::of(&self.world, b).unwrap_or(b));
         let (Some(a), Some(z)) = (self.holds(from), self.holds(to)) else { return false };
@@ -398,7 +417,7 @@ impl Server {
             Holds::Furnace => self.furnace_slots(from),
         };
         let takes: Vec<usize> = match a {
-            Holds::Chest => (0..src.len()).collect(),
+            Holds::Chest => (self.asks(from)..src.len()).collect(),
             Holds::Furnace => furnace::OUTS.to_vec(),
         };
         for i in takes {
@@ -422,6 +441,21 @@ impl Server {
             return true;
         }
         false
+    }
+
+    /// Whether a holder stands at `b`.
+    pub(super) fn holds_goods(&self, b: Block) -> bool {
+        self.holds(b).is_some()
+    }
+
+    /// Whether `pass` would move something from the holder at `from` into the one at `to`.
+    pub(super) fn passes(&self, from: Block, to: Block) -> bool {
+        let (Some(a), Some(z)) = (self.holds(from), self.holds(to)) else { return false };
+        let gives = |s: Option<&Slot>| s.copied().flatten().is_some_and(|s| self.put_into(z, to, Stack { n: 1, ..s }).is_some());
+        match a {
+            Holds::Chest => self.chests.get(&key(from)).is_some_and(|v| v.iter().any(|s| gives(Some(s)))),
+            Holds::Furnace => self.furnaces.get(&key(from)).is_some_and(|f| furnace::OUTS.iter().any(|&k| gives(f.slots.get(k)))),
+        }
     }
 
     /// Whether `to` has no holder and no packed belt, or one with room for one of `item` (a mining drill stops when it has none, ADR 0488).
@@ -452,7 +486,14 @@ impl Server {
         match z {
             Holds::Chest => {
                 let mut slots = self.chests.get(&key(to)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS]);
-                let all: Vec<usize> = (0..slots.len()).collect();
+                // (a silo: one kind, in its first slot; nothing that carries something of its own, as a tool its wear)
+                if crate::goods::is_silo(self.world.block(to)) {
+                    let had = slots[0].map_or(0, |s| s.n);
+                    let fits = one.payload == 0 && ITEMS.stack(one.item) > 1 && slots[0].is_none_or(|s| s.item == one.item) && had < crate::goods::SILO;
+                    slots[0] = Some(Stack { n: had + 1, ..one });
+                    return fits.then_some(slots);
+                }
+                let all: Vec<usize> = (self.asks(to)..slots.len()).collect();
                 merge(&mut slots, &all).then_some(slots)
             }
             Holds::Furnace => {
@@ -460,7 +501,7 @@ impl Server {
                 let old = self.furnace_slots(to);
                 let choice = self.furnaces.get(&key(to)).and_then(|f| f.choice.clone());
                 let fits = |new: Vec<Slot>| furnace::fits(&new, &old, &RECIPES, def, &choice).then_some(new);
-                if !def.driven && !def.powered && RECIPES.fuel(one.item).is_some() {
+                if def.fuel(&RECIPES, one.item).is_some() {
                     let mut new = old.clone();
                     return merge(&mut new, &[furnace::FUEL]).then_some(new).and_then(fits);
                 }

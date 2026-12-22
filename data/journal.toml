@@ -783,7 +783,7 @@ name = "aluminium"
 age = "electric"
 title = "Aluminium"
 question = "Red bauxite holds a light metal no fire can free."
-text = "Crush bauxite, then leach it in the ore washer for alumina. The pot splits it in a bath of molten cryolite: crush purple fluorite from its veins deep under any land, and in a chemical reactor 2 of it with 2 sulfuric acid and 1 alumina make 2 cryolite. Build an aluminium smelter of bus casings round its interface and give it 100 kW by wire; 8 alumina, 8 coke and 1 cryolite give 32 aluminium ingots at 960 C. Beat them into plates."
+text = "Crush bauxite, then leach it in the ore washer for alumina. The pot splits it in a bath of molten cryolite: crush purple fluorite from its veins deep under any land, and in a chemical reactor 2 of it with 2 sulfuric acid and 1 alumina make 2 cryolite. Build an aluminium smelter of bus casings round its interface and give it 100 kW by wire (three diesel generators, or one steam plant); 8 alumina, 8 coke and 1 cryolite give 32 aluminium ingots at 960 C. Beat them into plates."
 known_by = ["have:aluminium ingot", "have:alumina", "have:crushed bauxite", "have:aluminium plate", "have:cryolite", "have:crushed fluorite"]
 points_at = ["crystal-puller"]
 group = "metal"
@@ -843,7 +843,7 @@ name = "assembler"
 age = "electric"
 title = "Assembler"
 question = "Your hands make one conveyor at a time. Must they?"
-text = "Wire an assembler (2 kW). In its window click an item in the list, then + on its recipe. Chutes and belts bring its parts and take what it makes. Recipes that keep a tool stay handwork."
+text = "Wire an assembler (2 kW). In its window click an item in the list, then + on its recipe. Chutes and belts bring its parts and take what it makes, bucket elevators lift it and silos keep it. Recipes that keep a tool stay handwork."
 known_by = ["have:assembler"]
 group = "machines"
 main = true
@@ -1100,6 +1100,7 @@ group = "fire"
 at = [4, 6]
 
 # The Compute age ([draft]): the parts of the first rocket (docs/plans/rocket-parts.md).
+points_at = ["diesel-generator"]
 
 [[entry]]
 name = "batch-shaping"
@@ -1200,7 +1201,7 @@ name = "composites"
 age = "compute"
 title = "Composites and heat tiles"
 question = "Coming down is hotter than going up."
-text = "Char plastic to carbon fibre in a chemical reactor. In an autoclave (6000 W) set it in plastic for panels, or fire it with alumina for heat tiles."
+text = "Char plastic to carbon fibre in a chemical reactor. In an autoclave (6000 W) set it in plastic for panels, or fire it with alumina for heat tiles. The panels make armour too."
 known_by = ["have:autoclave", "have:carbon fibre", "have:composite panel", "have:heat tile"]
 points_at = ["ship-shell"]
 group = "machines"
@@ -1238,10 +1239,10 @@ title = "Tanks, hull and legs"
 question = "What holds the air in and the fuel?"
 text = "An arc welder joins duralumin into tank sections and hull panels. The rocket works builds heat shield panels and landing struts."
 known_by = ["have:tank section", "have:hull panel", "have:heat shield panel", "have:landing strut"]
-points_at = ["first-flight"]
 group = "space"
 main = true
 at = [3, 0]
+points_at = ["first-launch"]
 
 [[entry]]
 name = "engine-core"
@@ -1250,10 +1251,10 @@ title = "The rocket engine"
 question = "Thousands of degrees, a hand from the fuel tank."
 text = "In the rocket works build a combustion chamber of refined copper and a nozzle of graphite and steel. Join them with four turbopumps into an engine core."
 known_by = ["have:combustion chamber", "have:engine nozzle", "have:engine core"]
-points_at = ["first-flight"]
 group = "space"
 main = true
 at = [4, 1]
+points_at = ["first-launch"]
 
 [[entry]]
 name = "cockpit-parts"
@@ -1262,10 +1263,10 @@ title = "What the cockpit needs"
 question = "Which way is up, and what do you breathe?"
 text = "Four gyroscopes, two harnesses, two memories and a Compute Box make a guidance unit. Two air filters, a pump, valves, a tank and a radiator make a life support unit."
 known_by = ["have:gyroscope", "have:wiring harness", "have:guidance unit", "have:life support unit"]
-points_at = ["space-suit"]
 group = "space"
 main = true
 at = [3, 4]
+points_at = ["first-launch"]
 
 [[entry]]
 name = "kerosene"
@@ -1286,14 +1287,53 @@ title = "Propellant"
 question = "Fuel alone does not burn up there."
 text = "Press canisters of duralumin. A cryocooler (9000 W) fills them with liquid oxygen from the air, then tops them with kerosene. A launch takes many: build a line."
 known_by = ["have:cryocooler", "have:empty canister", "have:liquid oxygen canister", "have:propellant canister"]
-points_at = ["first-flight"]
 group = "space"
 main = true
 at = [3, 5]
+points_at = ["first-launch"]
+
+[[entry]]
+name = "first-launch"
+age = "compute"
+question = "What goes up before you do?"
+group = "space"
+main = true
+at = [5, 1]
+ends = "Compute Age"
+begins = "Space Age"
+icon = "carrier rocket"
+known_by = ["have:carrier rocket"]
+noticed_by = ["have:launch gantry", "have:mission control"]
+title = "The first rocket"
+text = "Four hull panels round a tank section, an engine core under it and a guidance unit on top make a carrier rocket. Build a launch gantry under open sky and mission control near it. Load the rocket, propellant canisters and a satellite and close it: it counts down and flies by itself. Mission control says what is still missing."
+
+[[entry]]
+name = "satellites"
+age = "space"
+title = "Satellites"
+question = "What can see the whole planet at once?"
+text = "A survey satellite marks ore on the map, a mapping satellite uncovers it, a weather satellite warns of meteorites and solar storms, and a power satellite beams 15 kW to a rectenna on its side of the planet, day and night. Each works until its tanks are empty."
+known_by = ["have:survey satellite", "have:mapping satellite", "have:weather satellite", "have:power satellite", "have:relay satellite"]
+group = "space"
+at = [0, 2]
+main = true
+points_at = ["space-station"]
+
+[[entry]]
+name = "space-station"
+age = "space"
+title = "Space station"
+question = "Can you live where nothing holds you up?"
+text = "Launch a station module: it stands still in the sky over the gantry, and each one after it makes the station longer. A crew capsule takes you up when you stand beside the gantry; the yellow hatch in the floor takes you home. There is air inside. Lab capsules bring back crystals that only grow up there, for solar panels with twice the power."
+known_by = ["have:station module", "have:space-grown crystal"]
+group = "space"
+at = [1, 2]
+main = true
+points_at = ["first-flight"]
 
 [[entry]]
 name = "space-suit"
-age = "compute"
+age = "space"
 title = "Space suit"
 question = "Where there is no air, what do you breathe?"
 text = "Wear the space suit in the Chest slot to breathe in vacuum. Right-click with an oxygen tank to refill it."
@@ -1301,22 +1341,35 @@ known_by = ["have:space suit"]
 points_at = ["first-flight"]
 group = "space"
 main = true
-at = [5, 4]
+at = [2, 3]
 
 [[entry]]
 name = "first-flight"
-age = "compute"
+age = "space"
 title = "Above the air"
 question = "The sky goes black before it ends. What is up there?"
-text = "Fly until the air is gone, in a ship of your own: an engine, tanks, a cockpit and legs. Wear the suit before you leave: above the air nobody breathes, and an open door empties the cabin. Fill the suit first, and load more propellant than the way up takes, for the way down."
 known_by = ["at:space"]
-icon = "engine core"
-bring = [["space suit", 1], ["oxygen tank", 1]]
-ends = "Compute Age"
-begins = "Space Age"
 group = "space"
 main = true
-at = [6, 3]
+at = [2, 2]
+points_at = ["luna-probe"]
+icon = "crew capsule"
+bring = [["crew capsule", 1], ["space suit", 1], ["oxygen tank", 1]]
+text = "Go where the air ends. The easy way: launch a crew capsule, stand beside the gantry and ride it up to the station. The proud way: fly there in a ship of your own. Wear the suit, filled from an oxygen tank: outside the station nobody breathes."
+
+[[entry]]
+name = "luna-probe"
+age = "space"
+title = "Luna probe"
+question = "Who lands on Luna first?"
+text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow. A landing pad on Luna gives the rocket and the pod back: with a gantry there and a pad at home, cargo goes round by itself."
+known_by = ["have:luna probe", "have:supply pod", "have:landing pad"]
+group = "space"
+main = true
+
+# A fusion engine's parts ([draft]; docs/plans/rocket-parts.md).
+at = [3, 2]
+points_at = ["luna-landing"]
 
 [[entry]]
 name = "luna-landing"
@@ -1327,10 +1380,10 @@ text = "Five minutes by a chemical ship. Set down on the dark plains, the mare: 
 known_by = ["at:Luna"]
 icon = "mare regolith"
 bring = [["space suit", 1], ["oxygen tank", 2], ["regolith harvester", 1], ["helium extractor", 1]]
-points_at = ["silicon", "reduced-ilmenite", "rare-earth-magnet", "helium-3"]
 group = "space"
 main = true
-at = [0, 2]
+at = [4, 2]
+points_at = ["silicon", "reduced-ilmenite", "rare-earth-magnet", "helium-3", "habitat"]
 
 [[entry]]
 name = "silicon"
@@ -1342,7 +1395,7 @@ known_by = ["have:silicon"]
 points_at = ["solar-panel"]
 group = "space"
 main = true
-at = [1, 1]
+at = [5, 2]
 
 [[entry]]
 name = "solar-panel"
@@ -1353,7 +1406,7 @@ text = "Build a solar panel from glass, silicon and copper. Face it toward sunli
 known_by = ["have:solar panel", "have:solar tracker"]
 group = "power"
 main = true
-at = [2, 1]
+at = [6, 2]
 
 [[entry]]
 name = "rocket-propellant"
@@ -1363,8 +1416,8 @@ question = "The same gases that make water, burnt at once."
 text = "Strap hydrogen and oxygen tanks together to make rocket propellant."
 known_by = ["have:rocket propellant"]
 group = "space"
-at = [1, 2]
 points_at = ["liquid-oxygen"]
+at = [0, 5]
 
 [[entry]]
 name = "reduced-ilmenite"
@@ -1376,7 +1429,7 @@ known_by = ["have:reduced ilmenite"]
 points_at = ["titanium"]
 group = "space"
 main = true
-at = [1, 3]
+at = [5, 3]
 
 [[entry]]
 name = "rare-earth-magnet"
@@ -1388,7 +1441,7 @@ known_by = ["have:rare earth oxide", "have:thorium oxide", "have:rare earth magn
 points_at = ["thorium-reactor", "superconductors"]
 group = "metal"
 main = true
-at = [0, 4]
+at = [5, 5]
 
 [[entry]]
 name = "helium-3"
@@ -1400,7 +1453,7 @@ known_by = ["have:helium-3"]
 points_at = ["regolith-harvester"]
 group = "space"
 main = true
-at = [1, 4]
+at = [5, 4]
 
 [[entry]]
 name = "liquid-oxygen"
@@ -1410,7 +1463,7 @@ question = "What will a rocket burn its fuel with?"
 text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liquefier's second tank. Keep it cold and keep it: it boils off in the warm. A cryocooler puts it in canisters for a rocket."
 known_by = ["have:air liquefier"]
 group = "space"
-at = [2, 2]
+at = [1, 5]
 
 [[entry]]
 name = "regolith-harvester"
@@ -1422,7 +1475,7 @@ known_by = ["have:regolith harvester"]
 points_at = ["helium-extractor"]
 group = "machines"
 main = true
-at = [2, 4]
+at = [6, 4]
 
 [[entry]]
 name = "helium-extractor"
@@ -1434,7 +1487,7 @@ known_by = ["have:helium extractor", "have:sintered regolith"]
 points_at = ["fusion-reactor"]
 group = "machines"
 main = true
-at = [3, 4]
+at = [7, 4]
 
 [[entry]]
 name = "thorium-reactor"
@@ -1444,7 +1497,7 @@ question = "Luna's night is four hours long. What keeps the lamps lit?"
 text = "Make fuel rods in a chemical reactor from 4 thorium oxide, a pitchblende rubble and 2 steel plates. Build 26 shielded casings round a thorium reactor interface: up to 100 kW, day and night, no air needed. It burns only what is asked, and it needs cooling at full power."
 known_by = ["have:thorium reactor interface", "have:shielded casing", "have:thorium fuel rod", "have:spent fuel rod"]
 group = "power"
-at = [0, 5]
+at = [6, 6]
 
 [[entry]]
 name = "titanium"
@@ -1453,10 +1506,10 @@ title = "Titanium"
 question = "The iron is out of the ilmenite. What is the white powder?"
 text = "Put 4 reduced ilmenite and an empty tank in an electrolyser at 950 C: 16 titanium, 16 iron and a tank of oxygen. Titanium makes fusion casings, fusion cells and light plating."
 known_by = ["have:titanium ingot", "have:titanium plate", "have:titanium plating"]
-points_at = ["magnetic-nozzle", "fusion-reactor"]
 group = "metal"
 main = true
-at = [2, 3]
+at = [6, 3]
+points_at = ["magnetic-nozzle", "fusion-reactor", "lunar-armour"]
 
 [[entry]]
 name = "superconductors"
@@ -1468,7 +1521,7 @@ known_by = ["have:superconducting tape", "have:superconducting cable"]
 points_at = ["fusion-reactor"]
 group = "power"
 main = true
-at = [1, 5]
+at = [6, 5]
 
 [[entry]]
 name = "fusion-reactor"
@@ -1481,42 +1534,7 @@ known_by = ["have:fusion reactor interface"]
 points_at = ["fusion-drive"]
 group = "power"
 main = true
-at = [4, 4]
-
-[[entry]]
-name = "first-launch"
-age = "space"
-title = "The first launch"
-question = "What goes up before you do?"
-text = "Build a launch gantry under open sky and mission control near it. Put a carrier rocket, propellant canisters and a satellite in the gantry and close it: it counts down and flies by itself. Mission control says what is still missing."
-known_by = ["have:launch gantry"]
-points_at = ["satellites", "luna-probe", "space-station"]
-group = "space"
-main = true
-at = [0, 6]
-
-[[entry]]
-name = "satellites"
-age = "space"
-title = "Satellites"
-question = "What can see the whole planet at once?"
-text = "A survey satellite marks ore on the map, a mapping satellite uncovers it, a weather satellite warns of meteorites and solar storms, and a power satellite beams 15 kW to a rectenna on its side of the planet, day and night. Each works until its tanks are empty."
-known_by = ["have:survey satellite", "have:mapping satellite", "have:weather satellite", "have:power satellite", "have:relay satellite"]
-group = "space"
-at = [1, 6]
-
-[[entry]]
-name = "luna-probe"
-age = "space"
-title = "Luna probe"
-question = "Who lands on Luna first?"
-text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow. A landing pad on Luna gives the rocket and the pod back: with a gantry there and a pad at home, cargo goes round by itself."
-known_by = ["have:luna probe", "have:supply pod", "have:landing pad"]
-group = "space"
-main = true
-at = [0, 7]
-
-# A fusion engine's parts ([draft]; docs/plans/rocket-parts.md).
+at = [8, 4]
 
 [[entry]]
 name = "magnetic-nozzle"
@@ -1527,39 +1545,33 @@ text = "Wind superconducting tape round titanium for field coils. The rocket wor
 known_by = ["have:field coil", "have:magnetic nozzle", "have:radiator panel"]
 points_at = ["fusion-engine"]
 group = "space"
-at = [4, 3]
-
-[[entry]]
-name = "fusion-engine"
-age = "space"
-title = "A full fusion engine"
-question = "Luna in minutes. What is a little further?"
-text = "In the rocket works join four fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core. It burns fusion cells."
-known_by = ["have:plasma injector", "have:fusion engine core"]
-group = "space"
-at = [5, 3]
-
-[[entry]]
-name = "space-station"
-age = "space"
-title = "Space station"
-question = "Can you live where nothing holds you up?"
-text = "Launch a station module: it stands still in the sky over the gantry, and each one after it makes the station longer. A crew capsule takes you up when you stand beside the gantry; the yellow hatch in the floor takes you home. There is air inside. Lab capsules bring back crystals that only grow up there, for solar panels with twice the power."
-known_by = ["have:station module", "have:space-grown crystal"]
-group = "space"
-at = [1, 7]
+at = [8, 3]
+main = true
 
 [[entry]]
 name = "fusion-drive"
 age = "space"
-title = "The fusion engine"
-question = "The same flame, with one end open?"
-text = "In the rocket works build 64 fusion casings, 32 rare earth magnets and 64 superconducting tape into a fusion drive core. A fusion ship burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and the giant planets come within reach."
 known_by = ["have:fusion drive core"]
-points_at = ["mars-landing", "fusion-engine"]
 group = "space"
 main = true
-at = [5, 4]
+at = [9, 4]
+title = "Fusion drive core"
+points_at = ["fusion-engine"]
+question = "Can the reactor's flame be held in a ring small enough to fly?"
+text = "In the rocket works build 64 fusion casings, 32 rare earth magnets and 64 superconducting tape into a fusion drive core. An engine takes two."
+
+[[entry]]
+name = "fusion-engine"
+age = "space"
+group = "space"
+at = [9, 3]
+main = true
+title = "The fusion engine"
+question = "The same flame, with one end open?"
+known_by = ["have:fusion engine core"]
+noticed_by = ["have:plasma injector"]
+points_at = ["mars-landing"]
+text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and the giant planets come within reach."
 
 [[entry]]
 name = "mars-landing"
@@ -1572,9 +1584,11 @@ icon = "red dust"
 bring = [["space suit", 1], ["oxygen tank", 4]]
 group = "space"
 main = true
-at = [6, 4]
 
 # Mars: the world after Luna.
+at = [10, 3]
+points_at = ["mars"]
+
 [[entry]]
 name = "mars"
 age = "space"
@@ -1584,7 +1598,8 @@ text = "White and rose salt lies on Mars's dry lake beds. Heat a block to 500 C 
 known_by = ["have:perchlorate salt"]
 points_at = ["sabatier-reactor", "dust-storms", "solid-boosters"]
 group = "space"
-at = [3, 6]
+at = [11, 3]
+main = true
 
 [[entry]]
 name = "sabatier-reactor"
@@ -1595,7 +1610,8 @@ text = "Build 17 bus casings and a roof of 9 air intakes round a sabatier reacto
 known_by = ["have:sabatier reactor interface", "have:air intake"]
 points_at = ["methalox"]
 group = "machines"
-at = [4, 6]
+at = [12, 3]
+main = true
 
 [[entry]]
 name = "methalox"
@@ -1605,7 +1621,7 @@ question = "Hydrogen leaks out of every tank. What stays put?"
 text = "Strap a methane tank to an oxygen tank for methalox propellant. One run of the sabatier reactor gives one of each. A chemical reactor puts the pair into 16 empty canisters instead: propellant a rocket takes, with no oil and no coal, and both tanks back."
 known_by = ["have:methane tank", "have:methalox propellant"]
 group = "space"
-at = [5, 6]
+at = [13, 3]
 
 [[entry]]
 name = "dust-storms"
@@ -1615,7 +1631,7 @@ question = "The horizon has turned brown, and it is coming closer."
 text = "Every few days a dust storm covers all of Mars for hours. You are told 90 seconds ahead. Solar panels give next to nothing, and out in the open a space suit's filters clog: its air goes three times as fast. Get under a roof, keep power in batteries, or wear a storm suit."
 known_by = ["have:storm suit"]
 group = "space"
-at = [4, 7]
+at = [12, 4]
 
 [[entry]]
 name = "solid-boosters"
@@ -1625,7 +1641,7 @@ question = "Salt, metal and rubber. Why would anyone stand back from that?"
 text = "Bind 4 perchlorate salt and 4 aluminium ingots with a rubber for 4 solid booster charges. Put them in a launch gantry: each stands in for 2 propellant canisters, up to half the fuel."
 known_by = ["have:solid booster charge"]
 group = "space"
-at = [3, 7]
+at = [12, 2]
 
 [[entry]]
 name = "habitat"
@@ -1635,7 +1651,7 @@ question = "Twenty minutes of air in a suit is not a home."
 text = "Wall in a room, wire a habitat air unit (1,000 W) inside it or in its wall and put an oxygen tank in it. The sealed room is warm, breathable and good for crops. An open door lets all the air out: two doors with a cell between them make an airlock."
 known_by = ["have:habitat air unit"]
 group = "space"
-at = [3, 1]
+at = [5, 0]
 
 [[entry]]
 name = "lunar-armour"
@@ -1645,7 +1661,7 @@ question = "Could a suit carry you, too?"
 text = "Titanium plates, superconducting tape and a fusion cell round a space suit make lunar armour. Jump twice to fly, up to 10 m/s and 400 m high, for ten minutes. Right-click with helium-3 to fill it again, with an oxygen tank for its air."
 known_by = ["have:lunar armour"]
 group = "space"
-at = [4, 1]
+at = [7, 1]
 
 [[entry]]
 name = "camera-drone"
@@ -1745,3 +1761,171 @@ text = "Eight driver coils in a line behind a mass driver interface throw cargo 
 known_by = ["have:mass driver interface", "have:driver coil", "have:cargo catcher"]
 group = "space"
 at = [5, 1]
+
+[[entry]]
+name = "diesel-generator"
+age = "electric"
+title = "Diesel generator"
+question = "Forty kilowatts, wherever you set it down."
+text = "Put diesel, naphtha or kerosene in it and wire it up. It starts by itself when its network asks for power, and sips fuel when little is asked. It keeps a workshop going far from any boiler."
+known_by = ["have:diesel generator"]
+group = "power"
+at = [5, 6]
+points_at = ["steam-plant", "quarry"]
+
+[[entry]]
+name = "steam-plant"
+age = "electric"
+title = "Steam plant"
+question = "What do you build when one boiler is not enough?"
+text = "A power station: 35 plant casings around a steam plant interface, 4 deep, 3 wide, 3 high. A quarter of a megawatt from coal, charcoal or anything that burns, so give it a belt from a mining drill. An aluminium smelter wants 100 kW by itself, and it does not care about sunset."
+known_by = ["have:plant casing", "have:steam plant interface"]
+group = "power"
+at = [6, 6]
+points_at = ["heavy-wiring"]
+
+[[entry]]
+name = "heavy-wiring"
+age = "electric"
+title = "Heavy wiring"
+question = "A cable that glows is too thin."
+text = "A bus bar carries 72 kW. A busway, aluminium bars in a steel duct, carries 300 kW and rain cannot reach it. Over a distance, step it up: a grid transformer on each end and steel power poles between carry 2 MW. A battery rack holds 17 kWh for the minute everything starts at once."
+known_by = ["have:busway", "have:grid transformer", "have:battery rack"]
+group = "power"
+at = [7, 6]
+
+[[entry]]
+name = "uranium"
+age = "compute"
+title = "Uranium"
+question = "Why does this black rock make the counter click?"
+text = "Crush pitchblende and leach it with sulfuric acid in a chemical reactor: yellowcake. A centrifuge spins out the eighth part that splits, and an electric furnace at 1450 C sinters it to pellets. Four pellets and steel make a uranium rod."
+known_by = ["have:yellowcake", "have:uranium rod"]
+group = "power"
+at = [0, 6]
+points_at = ["uranium-reactor", "tunnel-borer"]
+
+[[entry]]
+name = "uranium-reactor"
+age = "compute"
+title = "Uranium reactor"
+question = "A megawatt and a half from one rod an hour."
+text = "99 reactor casings around a uranium reactor interface, 5 by 5 by 4. Give it a cooling loop or it slows down and stops, and stay away from its front while it runs: feed it by belt, with rock between. It burns no air, so it also runs where there is none."
+known_by = ["have:reactor casing", "have:uranium reactor interface"]
+group = "power"
+at = [1, 6]
+points_at = ["radioisotope-generator"]
+
+[[entry]]
+name = "radioisotope-generator"
+age = "compute"
+title = "Radioisotope generator"
+question = "What stays warm through a night of two weeks?"
+text = "Part spent uranium rods with acid: some of it burns again, and a little is plutonium. Two pieces of it, shielded in depleted uranium, give 500 W for as long as you will ever need. A lander on Luna's night side will thank you."
+known_by = ["have:plutonium", "have:radioisotope generator"]
+group = "power"
+at = [2, 6]
+
+[[entry]]
+name = "quarry"
+age = "electric"
+title = "Quarry"
+question = "Why follow a vein when you can take the hill?"
+text = "A quarry digs a pit ahead of it, 9 by 9 and 48 deep, six blocks of stone a second. Set it on a vein your prospecting drill found, give it 40 kW and a belt behind it: a chest fills in minutes. A sorter picks the ore out of the rock."
+known_by = ["have:quarry"]
+group = "machines"
+at = [6, 5]
+
+[[entry]]
+name = "tunnel-borer"
+age = "compute"
+title = "Tunnel borer"
+question = "How do you walk to an ore a hill away?"
+text = "Press graphite with a nickel ingot in a hydraulic press for industrial diamonds, and set three in a drill bit. Three such bits and a slab of depleted uranium make a tunnel borer: 3 by 3, 64 blocks ahead, four a second. Lay a belt or a rail in behind it. The same bit goes into a hand drill."
+known_by = ["have:industrial diamond", "have:diamond drill bit", "have:tunnel borer"]
+group = "machines"
+at = [1, 7]
+
+[[entry]]
+name = "lifting-goods"
+age = "electric"
+points_at = ["automatic-switch"]
+title = "Lifting goods"
+question = "Belts run level and chutes only fall. What goes up?"
+text = "Stack bucket elevators and run a belt into the lowest: they carry it all to the top, where another belt takes it on. An elevator, a belt and a chute make a bridge over any other line. A silo holds 8192 of one thing."
+known_by = ["have:bucket elevator", "have:silo"]
+group = "machines"
+
+[[entry]]
+name = "automatic-switch"
+age = "electric"
+title = "A factory that stops itself"
+question = "Who turns the machines off when the chest is full?"
+text = "Hang an automatic switch on a chest and lead the machine's cable through it: it cuts the power when the chest is full and gives it back at half. Use a thing on it to count that alone, one for each stack. Hung on a battery, it joins a backup generator only when the charge runs low."
+known_by = ["have:automatic switch"]
+group = "power"
+
+[[entry]]
+name = "diamond-drill"
+age = "compute"
+title = "Diamond drill"
+question = "Why wait for the rock?"
+text = "Swap an electric drill's bit for one set with diamond and it mines four times as fast as a steel pick. A heavy battery pack of nickel-iron cells keeps it going ten times as long: four nickel-iron batteries, once."
+known_by = ["have:diamond drill", "have:heavy battery pack"]
+group = "gear"
+
+[[entry]]
+name = "composite-armour"
+age = "compute"
+title = "Composite armour"
+question = "What is lighter than steel and stops more?"
+text = "Composite panels over leather: a full set takes 69 % off bites and falling rock, where steel takes 55, and it does not let the cold through."
+known_by = ["have:composite helmet", "have:composite chestplate", "have:composite leggings", "have:composite boots"]
+group = "gear"
+
+[[entry]]
+name = "ore-trains"
+age = "electric"
+title = "Trains that run themselves"
+question = "Who drives the ore home?"
+text = "Lay an electric rail every 20 blocks and wire it. A station rail holds an ore cart while things go in or out, then sends it on the way its arrow points. One under a mine's belt and one over a chute at home, each pointing at the other, and a cart runs between them for ever."
+known_by = ["have:electric rail", "have:station rail"]
+group = "machines"
+
+[[entry]]
+name = "cargo-robots"
+age = "space"
+title = "Cargo robots"
+question = "Must every part ride a belt?"
+text = "Wire a robot station (10 kW) and put cargo robots in it. Within 32 m they take items from supply chests to request chests. Put one of a thing in a request chest's top row: it asks for a full stack."
+known_by = ["have:robot station", "have:cargo robot"]
+points_at = ["builder-robots"]
+group = "machines"
+
+[[entry]]
+name = "builder-robots"
+age = "space"
+title = "Builder robots"
+question = "You built it once. Must you build it twice?"
+text = "Use a building plan on two corners of what you built, then on open ground. Builder robots set the blocks out of supply chests, and put back what a fire or an impact takes. A clearing plan marks what must go."
+known_by = ["have:builder robot", "have:building plan"]
+group = "machines"
+
+[[entry]]
+name = "space-elevator"
+age = "space"
+title = "Space elevator"
+question = "Every launch burns a rocket. Could you climb instead?"
+text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator: 146 anchor footings, 7 by 7 by 3, round a space elevator interface, a desk and a cabin among them. Then feed it tether spools, stage by stage."
+known_by = ["have:space elevator interface", "have:anchor footing", "have:tether spool", "have:tether deployer", "have:climber car"]
+points_at = ["pod-pads"]
+group = "space"
+
+[[entry]]
+name = "pod-pads"
+age = "space"
+title = "Pods and pads"
+question = "The ribbon hangs. What goes up, and where does it come down?"
+text = "Put one of each thing you want in a pod pad, anywhere. Fill the anchor's hold with those things and cargo pods, and wire it: it sends what the pads ask for. From its second stage it slings pods to pads on other worlds, with no fuel."
+known_by = ["have:pod pad", "have:cargo pod"]
+group = "space"

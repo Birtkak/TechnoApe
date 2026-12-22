@@ -98,6 +98,32 @@ pub fn shade(world: &World, eye: DVec3, up: DVec3) -> [f64; 2] {
     out
 }
 
+/// A working reactor's gamma rays at 1 m from its open front, mSv a second, and the mass that cuts them to 1/e, g/cm2 (taste defaults, [draft]:
+/// two metres off for four minutes makes one sick; a metre of rock between lets a hundredth through).
+pub const REACTOR_MSV: f64 = 16.0;
+pub const REACTOR_GCM2: f64 = 55.0;
+/// How far a reactor's rays are looked at, m.
+pub const REACTOR_REACH: f64 = 24.0;
+
+/// The dose rate, mSv a second, at `eye` from a reactor whose front is block `b` ([draft]): less by the square of the way and by what stands on it.
+pub fn reactor(world: &World, eye: DVec3, b: crate::world::Block) -> f64 {
+    let way = world.block_centre(b) - eye;
+    let d = way.length();
+    if d > REACTOR_REACH {
+        return 0.0;
+    }
+    let (dir, mut s, mut gcm2) = (way / d.max(1e-6), STEP * 0.5, 0.0);
+    while s < d {
+        let c = world.block_at(eye + dir * s);
+        if c == b {
+            break;
+        }
+        gcm2 += BLOCKS.get(world.block(c)).map_or(0.0, density) * STEP * 100.0;
+        s += STEP;
+    }
+    REACTOR_MSV / d.max(1.0).powi(2) * (-gcm2 / REACTOR_GCM2).exp()
+}
+
 /// The sky's own shares for each source over a body: its air's column `air_gcm2` (the pressure over g), and its
 /// field (`World::field`, Terra's 1) turning away `field_gcr` of the cosmic rays and all of a storm.
 pub fn sky(air_gcm2: f64, field: f64) -> [f64; 2] {

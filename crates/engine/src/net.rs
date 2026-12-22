@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_002D;
+pub const PROTOCOL: u32 = 0x7A_002E;
 
 impl ToServer {
     /// This build's first message.
@@ -126,6 +126,7 @@ pub enum ToServer {
     Close,
     /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
     /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
+    /// None on mission control ([draft], the satellites): its gantry's next destination. Answered by its `Screen`.
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
@@ -393,6 +394,11 @@ pub enum ToClient {
     Drones(Vec<crate::drone::Seen>),
     /// The instruments of the ship this player flies ([draft], `ship::Helm`), four times a second; none when it lets go of the helm.
     Helm(Option<crate::ship::Helm>),
+    /// The robots in the air ([draft], `robots`), to everyone: each as it starts a flight, and those that landed; and the cells laid out for
+    /// them that changed: the block to go there, `AIR` where what stands there is to go, None for no longer. All of both to a joining client.
+    Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
+    /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed. Last variant.
+    Tethers(Vec<crate::tether::Hung>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -602,6 +608,10 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
             let thing = |t: &crate::belt::Told| crate::items::ITEMS.known(t.2.item);
             all.iter().flatten().all(|(b, c)| ok(b) && c.iter().flatten().all(thing)) && changed.iter().all(|(b, l, c)| ok(b) && *l < 2 && !matches!(c, crate::belt::Change::Put(t) if !thing(t)))
         }
+        ToClient::Robots { seen, plans, .. } => {
+            seen.iter().all(|r| ok(&r.from) && ok(&r.to) && r.from.body == r.to.body && r.secs.is_finite() && r.went.is_finite() && (r.holds == 0 || crate::items::ITEMS.known(r.holds)))
+                && plans.iter().all(|(b, m)| ok(b) && m.is_none_or(|m| m == 0 || crate::blocks::BLOCKS.get(m).is_some()))
+        }
         ToClient::Turning(v) => v.iter().all(|(b, l)| ok(b) && *l <= crate::shaft::LEVELS),
         ToClient::Carts { seen, .. } => seen.iter().all(|c| ok(&c.at) && (0.0..=1.0).contains(&c.s) && c.v.abs() <= crate::rail::FASTEST),
         ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),
@@ -620,6 +630,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
+        ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
@@ -888,6 +899,7 @@ pub const HELP: &[&str] = &[
     "                       chamber to bursting: it erupts",
     "  /ignite [r]          sets alight what burns within r m",
     "                       of you (1 to 16; 3 if left out)",
+    "  /robots [cancel]    the flying robots and their work (or drop all planned work)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
     "  /journal             the journal's entries, by name",
@@ -1341,7 +1353,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

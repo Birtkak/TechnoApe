@@ -171,6 +171,8 @@ pub struct Machine {
     pub bare: bool,
     /// A pole's reach, m ([draft]): how far a line may be strung from it (`spannable`).
     pub reach: Option<f64>,
+    /// A dynamo that gives its watts always, turned by nothing ([draft], the radioisotope generator).
+    pub steady: bool,
     /// A panel that loses nothing by its own heat (the sun engine, [draft]); silicon does (`heat_share`).
     pub heatproof: bool,
 }
@@ -199,6 +201,7 @@ impl Machine {
 
 pub struct Machines {
     pub rows: Vec<Machine>,
+    by: crate::blocks::Rows,
 }
 
 #[derive(Deserialize)]
@@ -230,6 +233,8 @@ struct Row {
     reach: Option<f64>,
     #[serde(default)]
     heatproof: bool,
+    #[serde(default)]
+    steady: bool,
 }
 
 #[derive(Deserialize)]
@@ -305,25 +310,29 @@ impl Machines {
             if (r.high || r.steps) && !matches!(kind, Kind::Wire { .. }) || r.high != r.reach.is_some() {
                 return Err(format!("{who}: high and steps go on a wire, and a reach with high"));
             }
+            if r.steady && !matches!(kind, Kind::Dynamo { .. }) {
+                return Err(format!("{who}: steady goes on a dynamo"));
+            }
             let reach = r.reach.map(|x| pos(Some(x), "reach")).transpose()?;
             if r.heatproof && !matches!(kind, Kind::Panel { .. }) {
                 return Err(format!("{who}: heatproof goes on a panel"));
             }
-            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare, reach, heatproof: r.heatproof };
+            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare, reach, steady: r.steady, heatproof: r.heatproof };
             let mine: Vec<u16> = m.blocks().collect();
             if rows.iter().any(|o| o.blocks().any(|b| mine.contains(&b))) || (1..mine.len()).any(|i| mine[..i].contains(&mine[i])) {
                 return Err(format!("{who}: a block that is a machine twice"));
             }
             rows.push(m);
         }
-        Ok(Machines { rows })
+        let by = crate::blocks::Rows::new(rows.iter().enumerate().flat_map(|(k, m)| m.blocks().map(move |b| (b, k))));
+        Ok(Machines { rows, by })
     }
 
     /// The machine block `id` is (its own or one of its lit blocks).
     pub fn of(&self, id: u16) -> Option<&Machine> {
         // (a turned twin is its row's machine, as in `shaft::Parts::of`: the electric motor turned)
         let id = BLOCKS.get(id).map_or(id, |d| d.upright());
-        self.rows.iter().find(|m| m.blocks().any(|b| b == id))
+        self.by.get(id).map(|k| &self.rows[k])
     }
 }
 
@@ -798,6 +807,23 @@ mod tests {
         let long = Reading { users: [t.clone(), t].concat(), ..Reading::default() };
         assert!(!long.fits());
         assert!(!Reading { made: f32::NAN, ..Reading::default() }.fits());
+    }
+
+    /// The tables' rows by block are what a walk over their rows finds, for every block: the machines', the shafts' and the furnaces'; and a machine's
+    /// works are the ones that name it, in order.
+    #[test]
+    fn a_blocks_row_is_the_first_that_names_it() {
+        use crate::{recipes::RECIPES, shaft::SHAFTS};
+        for d in BLOCKS.placeable() {
+            let up = d.upright();
+            assert_eq!(MACHINES.of(d.id), MACHINES.rows.iter().find(|m| m.blocks().any(|b| b == up)), "{}", d.name);
+            assert_eq!(SHAFTS.of(d.id).map(|p| p.block), SHAFTS.rows.iter().find(|p| p.block == up).map(|p| p.block), "{}", d.name);
+            assert_eq!(RECIPES.furnace(d.id).map(|f| f.block), RECIPES.furnaces.iter().find(|f| f.block == up).map(|f| f.block), "{}", d.name);
+            for m in [None, Some(d.id)] {
+                assert!(RECIPES.works_of(m).map(|w| &w.name).eq(RECIPES.works.iter().filter(|w| w.machine == m).map(|w| &w.name)), "{}", d.name);
+            }
+            assert_eq!(BLOCKS.id(&d.name), d.id);
+        }
     }
 
     /// The shipped rows: two panels (one tracking), the flywheel, the lamp and its lit block, the cable.

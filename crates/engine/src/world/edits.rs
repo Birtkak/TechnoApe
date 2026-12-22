@@ -130,6 +130,11 @@ impl World {
     pub fn ground(&self) -> Solid<'_> {
         Solid { gases: &self.gases, ..Solid::at(&self.bodies, &self.edits, self.time) }
     }
+    /// `ground`, each column's gaps kept once asked, those of `kept` among them: for a caller that asks about many cells of few
+    /// columns while nothing is edited. It takes them back out of `Solid::kept` for its next ask.
+    pub fn ground_kept(&self, kept: Gaps) -> Solid<'_> {
+        Solid { kept: Some(std::cell::RefCell::new(kept)), ..self.ground() }
+    }
     /// Fills the water's aquifer cache for every stored column before the first tick (the first `seep` otherwise
     /// asks the map for a big strike's thousands of columns on the tick: 2.9 s). A load may
     /// wait; the tick may not.
@@ -187,6 +192,11 @@ impl World {
         let c = self.block_centre(b);
         self.water_surface(c - crate::phys::up(self, c) * 0.25)?;
         Some(crate::shaft::stream(w.q as f64, w.fall as f64))
+    }
+    /// Whether the middle of a cell beside b is under water, as `water_surface` has it; the columns' generated water kept in `made`.
+    pub fn water_beside(&self, b: Block, made: &mut FxMap<Col, crate::liquid::MadeWater>) -> bool {
+        let g = self.ground();
+        crate::fire::beside(self, b).any(|c| self.water.surface_kept(&g, World::col(c), c.pos.z as f64 + 0.5, made).is_some())
     }
     /// The radius of the water surface over world point p, if p is under water.
     pub fn water_surface(&self, p: DVec3) -> Option<f64> {

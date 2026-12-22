@@ -371,10 +371,10 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let wear: [u16; 5] = std::array::from_fn(|k| if k < 4 && wear[k] == 0 && whole(&wear[1]) { wear[1] } else { wear[k] });
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
-        // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
-        let metal = ["copper ", "iron ", "steel ", "lunar "].iter().position(|s| d.name.starts_with(s));
+        // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480; carbon composite's near black, [draft])
+        let metal = ["copper ", "iron ", "steel ", "lunar ", "composite "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
-        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR][m]);
+        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR, COMPOSITE][m]);
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
@@ -548,6 +548,8 @@ const STRAP: usize = 6;
 const COPPER: [u8; 3] = [180, 108, 72];
 /// Worn steel's: lighter and bluer than iron's, and trimmed in brass.
 const STEEL: [u8; 3] = [150, 160, 176];
+/// Carbon composite's: near black.
+const COMPOSITE: [u8; 3] = [54, 61, 65];
 /// The lunar armour's: pale titanium, trimmed in gold, a gold visor before the face.
 const LUNAR: [u8; 3] = [206, 210, 218];
 const BRASS: usize = 7;
@@ -1612,6 +1614,8 @@ pub struct Models {
     pub lines: Vec<(usize, DVec3, DVec3)>,
     /// A stand run's lines (`strung=1`): drawn with the server's, which knows nothing of the stand's poles.
     pub stand_spans: Vec<(Block, Block)>,
+    /// The space elevators' tethers and what climbs them ([draft]).
+    pub tethers: crate::tethers::Tethers,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The camera drones in sight ([draft]): the body, its middle and the way it faces.
@@ -1730,6 +1734,7 @@ impl Models {
             bores: Default::default(),
             figures: Vec::new(),
             ropes: Vec::new(),
+            tethers: Default::default(),
             lines: Vec::new(),
             stand_spans: Vec::new(),
             carts: Vec::new(),
@@ -2459,6 +2464,12 @@ impl Models {
             let x = z.any_orthonormal_vector();
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), z.cross(x).extend(0.0), (to - from).extend(0.0), (from - cam).extend(1.0));
             inst[line].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, -0.5, 0.0)), body as u32, 1.0));
+        }
+        // the space elevators ([draft]): the ribbon in pieces, the climbers and the cabin on it
+        for (name, body, at, x, y, z) in self.tethers.shown(world, cams, std::time::Instant::now()) {
+            let (Some(m), Some(&(cam, turn))) = (by_name(name), cams.get(body)) else { continue };
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (at - cam).extend(1.0));
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
         }
         // the carts, standing on their track, along z
         for &(body, ore, at, z, turns) in &self.carts {
