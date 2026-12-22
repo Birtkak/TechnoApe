@@ -777,7 +777,7 @@ From the developer's words: the game idles with high GPU use; look for what spik
   same view and settings, and 6.67 ms on the Dec 17 release build at that view, so no recent code raised it.
   `docs/perf-debt.md` has the row; the map's own globe shader and the world's open costs stay there.
 
-### Sun shadows kept between frames [draft, 2026-12-21]
+### Sun shadows kept between frames [0548, 2026-12-21]
 Graphics' **Reuse sun shadows** (`keep_shadows`, default on; `sun_keep=n` on any run: 0 off, 1 all traced, 8 the setting's).
 The developer's go-ahead, 2026-12-21; the look is theirs to judge.
 - A pixel of plain land takes its sun share and tint from last frame's picture (`sk_buf`, 8 bytes a pixel, two halves),
