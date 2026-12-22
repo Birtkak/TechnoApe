@@ -2199,7 +2199,7 @@ The developer's calls of 2026-12-10 on 0440.
   clock and drops no heat, so a restored heat waits for the networks to be built and stepped: a half-hot cable saved
   melts after as many heated steps as it would have without the save. A saved heat of a cable on a body that is not
   loaded at the first step after the load is lost, as a body that unloads cools its cables (0440).
-- Two sounds in `data/sounds.toml`, made from layers as the others: `cable.sizzle`, a short quiet electric crackle over a
+- Two sounds in `data/sounds.toml`, made from layers (`cable.sizzle` a recording since 2026-12-22): `cable.sizzle`, a short quiet electric crackle over a
   100 Hz buzz, with each smoke event at the cell; `cable.melt`, a sharp snap with a short fizz, as it melts. Taste
   defaults, not heard by their maker; waiting on play.
 Alternatives rejected: the melted cable left lying as a cheap fuse (0440's).
