@@ -302,8 +302,8 @@ pub trait Ground {
     fn coarse(&self, _c: Col) -> u32 {
         SEA
     }
-    /// `coarse` of column c where generation has water in it now: the baked map's part, which never changes, so
-    /// `Liquids` keeps it for good (`coarse_at`); `coarse` is `SEA` where the generated column is dry.
+    /// `coarse` of column c where generation has water in it now: the baked map's part, which only a scar or a melt
+    /// changes, so `Liquids` keeps it till then (`coarse_at`, `forget_generated`); `coarse` is `SEA` where the generated column is dry.
     fn coarse_wet(&self, c: Col) -> u32 {
         self.coarse(c)
     }
@@ -584,7 +584,7 @@ fn river_of(cache: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, g: &impl Gro
 /// the coarse land's store there (`Ground::coarse`), so `reach_extra` holds what the stored water owes each store.
 fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut (FxMap<Col, u32>, FxMap<Col, u32>), gen_at: &mut GenAt, g: &impl Ground, c: Col) -> u32 {
     if g.cycle() {
-        // (the answer kept for the second; under it, the map's part kept for good)
+        // (the answer kept for the second; under it, the map's part kept till the ground changes)
         let (now, kept) = coarse;
         *now.entry(c).or_insert_with(|| {
             let (lo, hi) = gen_of(gen_at, g, c);
@@ -951,7 +951,7 @@ pub struct Liquids {
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
     /// `Ground::coarse` of the same columns, kept for the second (the water cycle's); then `Ground::coarse_wet`, kept
-    /// for good (it is the baked map's), pruned with `gen_at`.
+    /// till its body's ground changes (`forget_generated`), pruned with `gen_at`.
     coarse_at: (FxMap<Col, u32>, FxMap<Col, u32>),
     /// Columns stored since and not in `coarse_at` yet: asked `WARM` a step, so a flood's new columns are not all asked
     /// by the landing's `own` in one tick (46,000 at once took 106 ms).
@@ -1208,6 +1208,8 @@ impl Liquids {
     /// is asked again.
     pub fn forget_generated(&mut self, body: u16) {
         self.gen_at.map.retain(|c, _| c.body() != body);
+        self.coarse_at.0.retain(|c, _| c.body() != body);
+        self.coarse_at.1.retain(|c, _| c.body() != body);
         self.edges.clear(); self.edge_dirty.clear();
     }
     pub fn stored(&self) -> usize {
@@ -2205,7 +2207,7 @@ impl Liquids {
         }
         let layered = ids.len() > gaps.len();
         self.cols.insert(c, ids.clone());
-        if !self.coarse_at.1.contains_key(&c) {
+        if g.cycle() && !self.coarse_at.1.contains_key(&c) {
             self.unkeyed.push(c);
         }
         self.edge_changed(c);
