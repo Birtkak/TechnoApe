@@ -1976,6 +1976,19 @@ place for an item changed. 74 decoration models and the 12 armour items were dra
 64 decoration blocks of 16 kinds in view cost no more than before (`models` pass p50 0.97 and 0.99 ms old, 0.88 and 0.88 new; `table` within
 the runs' spread), so there is no debt row; armour worn by many players at once was not measured.
 
+### Every hand tool is redrawn, each metal with a shape of its own [0558, 2026-12-22]
+The developer asked to "get started on making tools look better", with the decoration blocks' look (0552) as the vision. Read as the
+look only: no recipe, reach, speed or wear changed. 64 models: the 29 hafted tools, the loose heads, saw, wrench, fire tools,
+telescope, electric tools and the pails. What holds:
+- A tool's metal is told by its shape, not only its colour. Flint is knapped and lashed with cord; copper and bronze are plain
+  castings on oak; iron is forged on walnut, with a poll on the axe, a peen on the hammer and an adze on the pick; steel has brass
+  fittings and a double-bitted axe.
+- Metal is mottled and flecked (verdigris, rust), hafts are grained and wrapped; only the ground edge is clean and bright.
+- A loose head is the tool's own head, with the eye open for the haft.
+- The electric tools have the machines' riveted casing, brass bands and leather grips.
+- A worn tool's angled points shorten along their own length; what lies on the haft's line never shortens.
+- A pail's water is several boxes on one middle, so they lean as one surface.
+
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
 drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:
