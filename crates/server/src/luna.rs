@@ -33,6 +33,8 @@ pub(super) struct Strip {
 pub(crate) const ROOM_C: f32 = 20.0;
 const FILL_KG: f64 = 0.28;
 const BREATH_KG: f64 = 0.5 / 1200.0;
+/// Seconds between the breaths' draws: a tank counts whole grams, and an ape's 12 s are 5 of them.
+const BREATH_S: u64 = 12;
 /// The most cells a room may have, and how far from its unit on any axis it may go: more or further, and it is the open.
 const ROOM_MAX: usize = 4096;
 const ROOM_REACH: i32 = 20;
@@ -238,27 +240,29 @@ impl Server {
         }
         let was = std::mem::take(&mut self.rooms);
         let kept: HashSet<Block> = was.values().flatten().copied().collect();
-        let mut on = false;
+        let breaths = self.tick.is_multiple_of(BREATH_S * TICK_HZ as u64);
         for b in units {
             if self.elec.share(key(b)) <= 0.5 {
                 continue;
             }
-            on = true;
-            let cells = self.rooms_of(b);
+            // (a cell another unit holds already is paid for: a second unit is a spare)
+            let mut cells = self.rooms_of(b);
+            cells.retain(|c| !self.rooms.values().any(|r| r.contains(c)));
             // (after a load the rooms are as they were left: full)
-            let fresh = if self.rooms_seen { cells.iter().filter(|c| !kept.contains(c)).count() } else { 0 };
+            let fresh = if self.rooms_full.contains(&key(b)) { 0 } else { cells.iter().filter(|c| !kept.contains(c)).count() };
             let eyes = |c: &Client| self.world.block_at(c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE);
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && cells.contains(&eyes(c))).count();
-            let kg = fresh as f64 * FILL_KG + inside as f64 * BREATH_KG;
+            let kg = fresh as f64 * FILL_KG + if breaths { inside as f64 * BREATH_KG * BREATH_S as f64 } else { 0.0 };
             let Some(moved) = self.chests.get_mut(&key(b)).and_then(|s| draw_oxygen(s, kg)) else { continue };
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
+                *self.matter_out.entry("breathed").or_default() -= d as f64 * engine::recipes::mass(item);
             }
+            self.rooms_full.remove(&key(b));
             if !cells.is_empty() {
                 self.rooms.insert(key(b), cells);
             }
         }
-        self.rooms_seen |= on;
         self.world.rooms = self.rooms.values().flatten().copied().collect();
     }
 

@@ -78,7 +78,7 @@ impl App {
                 // shortcut: the steps not answered yet are not taken off the server's word again, a tenth of a second at the very last
                 if !self.creative && !self.spectator && inp.fly > 0.0 {
                     let held = engine::items::flown(&self.world, &self.me, &self.inv, inp);
-                    if held.fly > 0.0 && self.seat.is_none() && !self.me.on_ground {
+                    if held.fly > 0.0 && self.seat.is_none() {
                         engine::items::burn(&mut self.inv, phys::DT);
                     }
                     (inp.fly, inp.jump) = (held.fly, held.jump);

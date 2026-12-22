@@ -653,7 +653,7 @@ pub struct Server {
     /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge), and whether any
     /// look was made since the start.
     rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,
-    rooms_seen: bool,
+    rooms_full: std::collections::HashSet<PileKey>,
     /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.
     shots: BTreeMap<PileKey, f32>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again

@@ -72,12 +72,12 @@ fn needs_loop(m: u16) -> bool {
 }
 
 /// The share of a machine's power its casing sheds as heat: a reactor's of what it gives, none of a machine out in the open that sheds its
-/// own ([draft]: the regolith harvester, its motors in foil), else `cooling::WASTE`.
+/// own ([draft]: the regolith harvester, its motors in foil; the mass driver, all superconductor; a habitat air unit warms its room), else `cooling::WASTE`.
 fn waste_of(m: u16) -> f64 {
     match named(m) {
         "thorium reactor" => co::THORIUM_WASTE,
         "fusion reactor" => co::FUSION_WASTE,
-        "regolith harvester" => 0.0,
+        "regolith harvester" | "habitat air unit" | "mass driver" => 0.0,
         _ => co::WASTE,
     }
 }

@@ -1587,14 +1587,14 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     true
 }
 
-/// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt while off the ground
+/// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt
 /// (`items::flown`).
 fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
     if c.creative || inp.fly <= 0.0 {
         return inp;
     }
     let inp = items::flown(world, &c.phys, &c.slots, inp);
-    if inp.fly > 0.0 && c.seat.is_none() && c.vitals.dead.is_none() && !c.phys.on_ground {
+    if inp.fly > 0.0 && c.seat.is_none() && c.vitals.dead.is_none() {
         c.inv_dirty |= items::burn(&mut c.slots, phys::DT);
     }
     inp

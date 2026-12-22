@@ -171,7 +171,6 @@ fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
     let mut tank = vec![None; items::CHEST_SLOTS];
     tank[0] = stack("oxygen tank", 1);
     s.chests.insert(key(unit), tank);
-    s.rooms_seen = true;
     let up = phys::up(&s.world, s.world.block_centre(feet));
     s.clients[0].phys.pos = s.world.block_centre(feet) - up * 0.49;
     l[0].send(ToServer::Input(Input::default()));
@@ -184,6 +183,8 @@ fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
     wait(&mut s, 40.0);
     assert!(s.clients[0].vitals.health >= hurt, "breathing: {} from {hurt}", s.clients[0].vitals.health);
     assert!(s.clients[0].felt.is_some_and(|t| (t - 20.0).abs() < 0.1), "{:?}", s.clients[0].felt);
+    let breathed = left(&s) - one;
+    assert!((15..=20).contains(&breathed), "an ape's 25 g a minute: {breathed} g in 40 s");
     let well = s.clients[0].vitals.health;
     s.world.set_block(hole, AIR);
     wait(&mut s, 12.0);
@@ -217,6 +218,11 @@ fn lunar_armour_flies_on_helium_and_is_filled_from_the_hand() {
         items::suit_left(&suit, s.clients[0].slots[k].unwrap().payload).1 / suit.battery_j
     };
     assert!((left(&s) - (1.0 - 5.0 / 600.0)).abs() < 0.002, "{}", left(&s));
+    // held along the ground it does not slide free of its helium
+    let mut low = s.clients[0].phys;
+    (low.on_ground, low.vel) = (true, DVec3::ZERO);
+    let slide = items::flown(&s.world, &low, &s.clients[0].slots, Input { fly: 10.0, mv: [1.0, 0.0], ..Default::default() });
+    assert_eq!(slide.fly, 0.0);
     // dry: it rises on what speed it has, then falls
     let (k, suit) = items::suit_worn(&s.clients[0].slots).unwrap();
     s.clients[0].slots[k].as_mut().unwrap().payload = items::suit_payload(&suit, suit.air_s, 0.0);

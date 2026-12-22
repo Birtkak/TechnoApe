@@ -305,7 +305,7 @@ pub fn drives(slots: &[Slot]) -> Option<Drive> {
 }
 
 /// The input of a player `p` who is not in creative, its flight (`Input::fly`) held to what the worn suit's drive gives: none without one or
-/// high over its ceiling, no climb at the ceiling. The server and the client's own steps both go through it.
+/// high over its ceiling, none along the ground (a jump takes off), no climb at the ceiling. The server and the client's own steps both go through it.
 pub fn flown(world: &crate::world::World, p: &crate::phys::Player, slots: &[Slot], inp: crate::phys::Input) -> crate::phys::Input {
     if inp.fly <= 0.0 {
         return inp;
@@ -313,7 +313,7 @@ pub fn flown(world: &crate::world::World, p: &crate::phys::Player, slots: &[Slot
     let Some(d) = drives(slots) else { return crate::phys::Input { fly: 0.0, ..inp } };
     let over = world.altitude(p.pos) - d.ceiling;
     // (some room over it: a flight along the ceiling does not flicker off)
-    let fly = if over > 20.0 { 0.0 } else { inp.fly.min(d.speed as f32) };
+    let fly = if over > 20.0 || p.on_ground && !inp.jump { 0.0 } else { inp.fly.min(d.speed as f32) };
     crate::phys::Input { fly, jump: inp.jump && over < 0.0, ..inp }
 }
 
