@@ -961,6 +961,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         models.set_pot(b, true);
     }
     // belted=item,... (a stand run's, with turning=1): every placed belt runs, those things by turns along its two lanes ([draft])
+    let stand_eye = world.bodies[0].centre + up * (world.bodies[0].top(up) + args.get("eye", 1.7));
     let belted: Vec<engine::items::Stack> = args.s("belted", "").split(',').filter_map(|n| engine::items::ITEMS.named(&n.replace('_', " "))).map(|i| engine::items::Stack::new(i, 1)).collect();
     for b in stand_turning {
         models.set_machine(b, true, true);
@@ -1002,7 +1003,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         tick_log,
         world,
         link,
-        me: phys::Player::at(spawn, DVec3::X),
+        // (a stand of belts is where they are: what lies on them is drawn by how near the player is)
+        me: phys::Player::at(if belted.is_empty() { spawn } else { stand_eye }, DVec3::X),
         prev: spawn,
         steps: Default::default(),
         next_step: 1,
