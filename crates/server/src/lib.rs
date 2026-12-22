@@ -66,6 +66,7 @@ mod leaves;
 mod replay;
 mod devtools;
 mod skyfall;
+mod space;
 mod lightning;
 pub use replay::*;
 
@@ -678,6 +679,8 @@ pub struct Server {
     carts: Vec<engine::rail::Cart>,
     cart_next: u32,
     carts_sent: Vec<engine::rail::Cart>,
+    /// The gantries, rockets, satellites and flights ([draft], `space`): kept beside the save as `<save>.space`.
+    space: space::Space,
     /// The lifts under way ([draft], `lifts`).
     lifts: Vec<lifts::Lift>,
     /// The balloons flying ([draft], `balloons`).

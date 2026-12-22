@@ -114,14 +114,22 @@ for a server that sends no `Looks`).
   server holds it to its speed, 400 m of its dock and the blocks in its way, and puts it back otherwise. It is the pilot's second
   centre (`Client::near`, as the dev telescope's), in survival too, and counts as a player for the water, gas, snow and fire
   round it (`Client::stands`). The pilot's body stays at the console and can be hurt there, which ends the flight.
-- **A base with a dock runs with nobody on it:** the machines of every loaded body run, but the bodies past Luna load only when somebody goes
-  there; one with a drone dock is loaded from the server's start (`lazy.rs`, `has_dock`).
 - Not saved: where a drone hangs and its battery (after a load each waits full over its dock). No save, map or generation
   version changed; new wire messages at the ends of their lists.
 - Taste defaults, the developer's to change: 400 m, 9 and 26 m/s, 15 minutes, 150 and 200 W, look only (no digging, no carrying),
   no delay in the signal over planets, one pilot a drone.
 - **Tests that hold it:** `drones::a_drone_on_luna_is_flown_from_terra`, `drones::the_picture_ends_when_it_must`,
   `drones::a_console_says_why_it_shows_nothing`, `drone::tests`.
+
+### A body with something running on it is loaded from the server's start [draft, 2026-12-22]
+- Machines run on every loaded body, near a player or not, but a body past Luna was a stub after a start until somebody went there: a
+  factory on Mars stood still from each restart to the next visit. Now a save's edits are read once at the load
+  (`Server::note_bases`, `lazy.rs` `runs`), and a body with a machine of the wires or shafts, a furnace, a crop or a sapling on
+  it comes in at once, on its own thread as before. Wires, chests and walls alone do not bring it in.
+- The whole body, not the ground round the machines: Mars at her own size (3328 columns) took 87 MB, half a second on a thread, and no
+  tick time to speak of (`travel::what_mars_costs_loaded`; docs/perf-debt.md).
+- Water, gas, snow and herds far from every player still wait, as on Terra. While the server is down nothing runs.
+- **Test that holds it:** `travel::a_factory_on_mars_runs_from_the_servers_start`.
 
 ## Input steps and reconciliation
 

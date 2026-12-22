@@ -556,6 +556,19 @@ kind = "wire"
 copper = 600.0
 carries = 300000.0
 
+# Mission control ([draft], the satellites): its screens and radio.
+[[machine]]
+block = "mission control"
+kind = "use"
+watts = 200.0
+
+# The rectenna ([draft]): a dynamo with no shaft, turned by nothing: a power satellite's beam gives it its watts by the share of a satellite it
+# gets (`server::space`). As the boiler's turbine, and under what a thick cable carries.
+[[machine]]
+block = "rectenna"
+kind = "dynamo"
+watts = 15000.0
+
 # The camera drone ([draft], `server::drones`): the console's radio and screen, always on, whose share says whether it works; the dock's
 # radio and the charger of its drone (taste defaults).
 [[machine]]

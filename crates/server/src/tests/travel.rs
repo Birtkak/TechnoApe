@@ -480,3 +480,113 @@ fn spawn_live_onto_lava_says_so() {
         assert!(said.iter().any(|t| t.contains("lava")) && !said.iter().any(|t| t.contains("(water)")), "generation {gen}: {said:?}");
     }
 }
+
+/// Ticks `s` till body `i` is in.
+fn till_in(s: &mut Server, i: usize) {
+    let t0 = std::time::Instant::now();
+    while !s.world.loaded(i) {
+        assert!(t0.elapsed().as_secs() < 300, "{} never came in", s.world.bodies[i].name);
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// `put` on body `i`, `k` cells along from one spot over its ground.
+fn line_on(s: &mut Server, i: usize, put: &[(i32, &str)]) -> Vec<Block> {
+    let b = &s.world.bodies[i];
+    let d = DVec3::new(0.3, 0.2, 0.93).normalize();
+    let at = s.world.block_at(b.centre + d * (b.top(d) + 3.5));
+    let cells: Vec<Block> = put.iter().map(|p| Block { pos: at.pos + glam::IVec3::new(p.0, 0, 0), ..at }).collect();
+    for (c, p) in cells.iter().zip(put) {
+        s.world.set_block(*c, BLOCKS.id(p.1));
+    }
+    cells
+}
+
+/// A base on Mars runs on after the server starts again, with nobody in the game: Mars comes in by itself and its flywheel feeds the
+/// drone console beside it. One with only a wall and a cable on it stays out.
+#[test]
+fn a_factory_on_mars_runs_from_the_servers_start() {
+    let again = |put: &[(i32, &str)]| {
+        let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, channel().1);
+        s.load_all();
+        let cells = line_on(&mut s, 2, put);
+        (Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1), cells)
+    };
+    let (mut s, cells) = again(&[(0, "electric flywheel"), (1, "drone console")]);
+    s.restore_charges(&[(cells[0], 9.0e6)]);
+    assert!(!s.world.loaded(2), "a stub at the start");
+    till_in(&mut s, 2);
+    wait(&mut s, 3.0);
+    assert!(s.elec.share(key(cells[1])) > 0.9, "it runs");
+    assert!(!s.world.loaded(4), "Callisto, with nothing on it, stays out");
+    let (mut s, _) = again(&[(0, "copper cable"), (1, "chest")]);
+    for _ in 0..40 {
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    assert!(!s.world.loaded(2), "nothing runs there");
+}
+
+/// What one more body in costs a server with nobody on it: Mars at her own size on a small Terra, her map read from the disk (run twice:
+/// the first bakes it). Memory, and the tick before, after, and with a hundred machines running there, then as many on Terra.
+#[test]
+#[ignore]
+fn what_mars_costs_loaded() {
+    let gen = engine::world::GENERATION;
+    let rows = engine::bodies::of(gen);
+    let sizes = engine::bodies::sizes(rows, 256, 64);
+    let full = engine::bodies::sizes(rows, 6144, 1664);
+    println!("full sizes {:?}", rows.iter().zip(&full).map(|(r, n)| (r.name.clone(), *n)).collect::<Vec<_>>());
+    let n = full[2];
+    // (the hash as a save would say it, the map let go again with the process that baked it)
+    let note = std::env::temp_dir().join(format!("technoape-mars-{n}-{gen}"));
+    let Ok(hash) = std::fs::read_to_string(&note) else {
+        let m = rows[2].bake.as_ref().unwrap().get_at(3, n, gen);
+        std::fs::write(&note, m.hash.to_string()).unwrap();
+        println!("baked; run again to measure");
+        return;
+    };
+    let small = Server::baked_warp(256, 64, 3, 0.0, gen, channel().1).snapshot().bodies;
+    let mut bodies: Vec<(i32, Option<u64>)> = small.iter().zip(&sizes).map(|(b, _)| *b).collect();
+    bodies[2] = (n, Some(hash.parse().unwrap()));
+    let mut s = Server::on_map(&bodies, 3, gen, channel().1);
+    // (as the running server: a tick never waits for the air's job)
+    s.air_ready = true;
+    let rss = || {
+        let t = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
+        let kb = |k: &str| t.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)?.parse::<f64>().ok()).unwrap_or(0.0) / 1024.0;
+        (kb("VmRSS:"), kb("VmHWM:"))
+    };
+    let ticks = |s: &mut Server, what: &str| {
+        let mut ms: Vec<f64> = (0..600)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                s.tick();
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .collect();
+        let mean = ms.iter().sum::<f64>() / ms.len() as f64;
+        let slow: Vec<(usize, u32)> = ms.iter().enumerate().filter(|m| *m.1 > 5.0).map(|m| (m.0, *m.1 as u32)).collect();
+        println!("  ticks over 5 ms: {slow:?}");
+        ms.sort_by(f64::total_cmp);
+        println!("{what}: tick mean {mean:.3} ms, p50 {:.3}, p99 {:.3}, max {:.3}; memory {:.0} MB (peak {:.0})", ms[300], ms[594], ms[599], rss().0, rss().1);
+    };
+    s.tick();
+    ticks(&mut s, "Mars out");
+    s.want_body(2);
+    let t = std::time::Instant::now();
+    till_in(&mut s, 2);
+    println!("in after {:.1} s", t.elapsed().as_secs_f64());
+    ticks(&mut s, "Mars in");
+    ticks(&mut s, "Mars in, still");
+    let put: Vec<(i32, &str)> = (0..100).map(|k| (k, if k % 10 == 0 { "electric flywheel" } else { "electric heater" })).collect();
+    for (body, what) in [(2, "100 machines on Mars"), (0, "100 more on Terra")] {
+        let cells = line_on(&mut s, body, &put);
+        let edits: Vec<(Block, u16)> = cells.iter().map(|c| (*c, s.world.block(*c))).collect();
+        s.note_power(&edits);
+        let wheels: Vec<(Block, f64)> = cells.iter().step_by(10).map(|c| (*c, 9.0e6)).collect();
+        s.restore_charges(&wheels);
+        ticks(&mut s, what);
+    }
+}

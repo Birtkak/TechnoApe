@@ -4033,6 +4033,132 @@ heat = 1
 seconds = 8
 machine = "cryocooler"
 
+# Unmanned flight ([draft], the satellites): the gantry and mission control are built once; every launch takes a carrier rocket, its
+# propellant canisters and a payload (data/satellites.toml). At a workbench.
+[[recipe]]
+name = "launch gantry"
+grid = ["S S", "SMS", "PPP"]
+key = { S = "steel", M = "electric motor", P = "steel plate" }
+out = ["launch gantry", 1]
+
+[[recipe]]
+name = "mission control"
+grid = ["AXA", "WCW"]
+key = { A = "aluminium plate", X = "screen", W = "copper wire", C = "compute box" }
+out = ["mission control", 1]
+
+[[recipe]]
+name = "rectenna"
+grid = ["WWW", "WDW", "AAA"]
+key = { W = "copper wire", D = "chip", A = "aluminium plate" }
+out = ["rectenna", 1]
+
+[[recipe]]
+name = "carrier rocket"
+grid = [" G ", "HTH", "HEH"]
+key = { G = "guidance unit", H = "hull panel", T = "tank section", E = "engine core" }
+out = ["carrier rocket", 1]
+
+[[recipe]]
+name = "satellite bus"
+grid = ["SBS", "WYW", " A "]
+key = { S = "solar panel", B = "circuit board", W = "wiring harness", Y = "gyroscope", A = "aluminium case" }
+out = ["satellite bus", 1]
+
+[[recipe]]
+name = "survey satellite"
+grid = ["B", "G"]
+key = { B = "satellite bus", G = "gravimeter" }
+out = ["survey satellite", 1]
+
+[[recipe]]
+name = "mapping satellite"
+grid = ["B", "T"]
+key = { B = "satellite bus", T = "telescope" }
+out = ["mapping satellite", 1]
+
+[[recipe]]
+name = "weather satellite"
+grid = ["W", "B"]
+key = { W = "weather station", B = "satellite bus" }
+out = ["weather satellite", 1]
+
+[[recipe]]
+name = "power satellite"
+grid = ["SSS", "SBS", "WWW"]
+key = { S = "solar panel", B = "satellite bus", W = "copper wire" }
+out = ["power satellite", 1]
+
+[[recipe]]
+name = "relay satellite"
+grid = ["A A", "CBC", "A A"]
+key = { A = "aluminium plate", C = "chip", B = "satellite bus" }
+out = ["relay satellite", 1]
+
+[[recipe]]
+name = "luna probe"
+grid = ["LBL", " D ", "L L"]
+key = { L = "landing strut", B = "satellite bus", D = "prospecting drill" }
+out = ["luna probe", 1]
+
+[[recipe]]
+name = "supply pod"
+grid = ["HCH", "H H", "L L"]
+key = { H = "hull panel", C = "circuit board", L = "landing strut" }
+out = ["supply pod", 1]
+
+# Beyond Luna: the parts of a fusion engine, of Luna's titanium and rare earths (its fusion drive core is with the fusion reactor).
+
+[[melt]]
+name = "press titanium plate"
+in = ["titanium ingot", 8]
+out = ["titanium plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[recipe]]
+name = "field coil"
+grid = ["SSS", "STS", "SSS"]
+key = { S = "superconducting tape", T = "titanium plate" }
+out = ["field coil", 1]
+
+[[melt]]
+name = "drill plasma injector"
+in = ["titanium ingot", 4]
+with = ["injector plate", 1]
+out = ["plasma injector", 1]
+heat = 1
+seconds = 20
+machine = "machining centre"
+
+[[melt]]
+name = "build magnetic nozzle"
+in = ["field coil", 16]
+with = [["titanium plate", 64], ["graphite", 32]]
+out = ["magnetic nozzle", 1]
+heat = 1
+seconds = 90
+machine = "rocket works"
+
+[[melt]]
+name = "build fusion engine core"
+in = ["fusion drive core", 4]
+with = [["magnetic nozzle", 1], ["plasma injector", 8]]
+out = ["fusion engine core", 1]
+heat = 1
+seconds = 120
+machine = "rocket works"
+
+[[melt]]
+name = "radiator panels"
+in = ["composite panel", 2]
+with = [["titanium plate", 4], ["copper pipe", 4]]
+out = ["radiator panel", 2]
+heat = 180
+seconds = 30
+machine = "autoclave"
+
 # The camera drone ([draft]): the dock with its drone, an aluminium hull round a chip, a glass lens and a tank of gas for its jets, over a
 # battery; the console, a Compute Box and a screen on a steel desk.
 [[recipe]]

@@ -14,6 +14,14 @@ use std::time::Instant;
 
 /// Bodies farther than this are not drawn, m.
 const DRAWN: f64 = 256.0;
+/// A rocket's ([draft]), seen all the way up.
+const ROCKET_DRAWN: f64 = 2500.0;
+
+/// How far off body `s` is drawn, m.
+fn drawn(s: &Seen) -> f64 {
+    let nose = engine::blocks::BLOCKS.id("rocket nose");
+    if s.body.cells.contains(&nose) { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
+}
 /// A block of a body drawn turned by the body (shader_sky_fx.wgsl `vs_fx`, `fx_colour`).
 pub(crate) const BODY_BIT: u32 = 1 << 14;
 
@@ -97,7 +105,7 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
     // (a loose stack is drawn as its stack, `loose`)
     for s in seen.values().filter(|s| s.body.loose.is_none()) {
         let (pos, rot) = s.pose(now);
-        if pos.distance(me) > DRAWN + s.body.dims.max_element() as f64 {
+        if pos.distance(me) > drawn(s) {
             continue;
         }
         let bi = world.nearest(pos);
@@ -127,7 +135,7 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
     let mut out = Vec::new();
     for s in seen.values().filter(|s| s.body.loose.is_none()) {
         let (pos, rot) = s.pose(now);
-        if pos.distance(me) > DRAWN + s.body.dims.max_element() as f64 {
+        if pos.distance(me) > drawn(s) {
             continue;
         }
         let bi = world.nearest(pos);

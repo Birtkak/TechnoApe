@@ -39,6 +39,7 @@ mod harm;
 mod dying;
 mod crucible;
 mod meteorites;
+mod space;
 mod drones;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {

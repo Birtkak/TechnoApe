@@ -379,6 +379,9 @@ pub enum ToClient {
     /// What lies on the conveyors near this player (`engine::belt`), which it steps as the server does: `all` of it every two seconds; between,
     /// what changed, in order, each with its cell and lane.
     Belts { all: Option<crate::belt::Lanes>, changed: Vec<(Block, u8, crate::belt::Change)> },
+    /// Every satellite up ([draft], `orbit::Sat`): on join and whenever one goes up or comes down; the client works out where each is by the
+    /// clock.
+    Satellites(Vec<crate::orbit::Sat>),
     /// The camera drone this player flies ([draft], `drone`): taken over, put somewhere, its battery, or let go.
     Drone(crate::drone::Told),
     /// The camera drones within `SEE` of this player or of the one it flies, that one left out: sent as they change.
