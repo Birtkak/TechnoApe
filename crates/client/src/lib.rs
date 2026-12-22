@@ -926,6 +926,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     }
     for b in stand_working {
         models.set_state(b, Some("working"));
+        // (heat=c: each at that heat, what a boiler's gauge shows)
+        models.set_heat(b, args.get("heat", 0.0));
     }
     models.stand_spans = stand_poles.windows(2).map(|w| (w[0], w[1])).collect();
     models.lines = frame::pole_lines(&world, &models.stand_spans);
