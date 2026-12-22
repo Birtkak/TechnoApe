@@ -145,8 +145,9 @@ ores of its own; the seas return, the land stays dead.
 - **A shelter** (`World::sheltered`: `SAFE_M`, 8 blocks, under the ground with a roof over it) has the rock's temperature and the
   air from before.
 - **A lava sea's fresh crust** cracks under who stands a second on one block of it and breaks, 3 by 3, at two and a half; keep walking.
-- **Who dies with no bed** wakes in a small shelter dug 13 deep under the nearest ground over the lava, with a stair up, the ground
-  over it cooled; the same one the next time (was: on a cooled disc in the open, 0404).
+- **Who dies with no bed, or is new there,** wakes until the seas are back in a small shelter dug 13 deep under the nearest high ground,
+  clear of lava and caves, with a stair up, the ground over it cooled; the same one the next time, its way opened again
+  (was: on a cooled disc in the open, 0404).
 - Shortcuts: a roof is any block over the head in its column, a stair beside it lets nothing in; the lava goes and the sea comes in one
   step; a planet melted before this and younger than 20 days takes the new clock from its hour, so it may glow again.
 - Rejected: real lava flowing over the land (0404's reason: the liquids cannot hold a planet of it); clocks per region

@@ -2029,7 +2029,7 @@ impl App {
         // (by the clock, not the frame: 90 a second at any rate)
         let due = (self.world.time * 90.0) as u32;
         let n = due.wrapping_sub(self.front_n).min(4);
-        self.front_n = due.wrapping_sub(n);
+        self.front_n = due;
         let i = self.world.frame_at(self.cam.0);
         let Some(b) = self.world.bodies.get(i) else { return };
         for m in b.melts().iter().filter(|m| m.end > m.reach) {
@@ -2041,10 +2041,9 @@ impl App {
             }
             // the front's nearest point to the eye, and a stretch of it either way
             let mid = glam::DQuat::from_axis_angle(side, run / b.radius) * m.dir;
-            for _ in 0..n {
-                self.front_n = self.front_n.wrapping_add(1);
+            for k in 0..n {
                 // (golden steps fill the stretch evenly)
-                let a = (self.front_n as f64 * 0.618_034).fract() * 2.0 - 1.0;
+                let a = (due.wrapping_sub(k) as f64 * 0.618_034).fract() * 2.0 - 1.0;
                 let round = a * SEEN_M / 2.0 / (b.radius * (run / b.radius).sin().abs().max(0.05));
                 let d = glam::DQuat::from_axis_angle(m.dir, round) * mid;
                 let ground = b.height(d);

@@ -160,25 +160,51 @@ fn a_death_on_molten_ground_wakes_somewhere_safe() {
     let p = s.clients[0].phys.pos;
     assert!(!glows_under(&s, p), "on cold ground");
     assert!(p.distance(s.spawn()) < 200.0, "near the spawn: {:.0} m", p.distance(s.spawn()));
-    // the whole planet molten: a shelter
+    // the whole planet molten: a shelter, dug before the front is there
     s.lay_melt_sheet(0, engine::world::Melt::whole(up, r, 60.0, s.world.time));
-    s.world.time += FRONT_S + 1.0;
-    s.run_melts();
     die(&mut s);
-    assert!(s.clients[0].vitals.dead.is_none(), "woke at once");
+    assert!(drain(&c).iter().all(|m| engine::net::fits(&s.world, m)), "its edits are the grid's");
     let p = s.clients[0].phys.pos;
     let bed = s.world.block_at(p + (p - s.world.bodies[0].centre).normalize() * 0.5);
+    let (room, (dx, dy), len) = s.shelter.unwrap().1.expect("a place for it");
+    assert_eq!(bed, room);
+    let blocked = |s: &Server| (1..=len).flat_map(|k| (0..2).map(move |h| (k, h))).filter(|&(k, h)| s.world.block(Block { pos: room.pos + glam::IVec3::new((2 + k) * dx, (2 + k) * dy, k + h), ..room }) != engine::blocks::AIR).count();
+    assert_eq!(blocked(&s), 0, "a way up");
+    // the front runs over it
+    s.world.time += FRONT_S + 1.0;
+    s.run_melts();
+    for _ in 0..20 {
+        s.tick();
+    }
+    die(&mut s);
+    assert!(s.clients[0].vitals.dead.is_none(), "woke at once");
+    assert!(s.clients[0].phys.pos.distance(p) < 1.0, "the same one the next time");
+    assert_eq!(blocked(&s), 0, "the way up open again");
     assert!(s.world.sheltered(bed), "deep, under a roof");
     assert!(s.world.rest_temp(bed, None) < 45.0, "cool: {} C", s.world.rest_temp(bed, None));
-    let top = (0..60).map(|k| Block { pos: bed.pos + glam::IVec3::new(2 + k, 0, k), ..bed }).find(|c| !s.world.sheltered(*c)).expect("a way up");
-    assert!((3..60).contains(&(top.pos.z - bed.pos.z)));
-    s.tick0 += 60 * TICK_HZ as u64;
+    assert!(!s.world.sheltered(Block { pos: room.pos + glam::IVec3::new((2 + len) * dx, (2 + len) * dy, len), ..room }), "out at the top");
     for _ in 0..30 * TICK_HZ as u32 {
         s.tick();
     }
     assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].vitals.health >= 18, "it can wait there: {}", s.clients[0].vitals.health);
+    // and one who is new there begins in it
+    let (late, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    late.send(ToServer::hello("b".into()));
+    s.tick();
+    assert!(s.clients[1].phys.pos.distance(p) < 3.0, "a new one's shelter");
+    // late in the cooling the air is good again but lava still stands under its crust: the shelter still
+    let born = s.world.bodies[0].melts().iter().find(|m| m.is_whole(r)).unwrap().born;
+    s.world.time = born + COOL_S * 0.9;
+    s.run_melts();
+    assert_eq!(s.world.bodies[0].blaze(), 0.0);
     die(&mut s);
-    assert!(s.clients[0].phys.pos.distance(p) < 1.0, "the same one the next time");
+    assert!(s.clients[0].phys.pos.distance(p) < 1.0, "the shelter until the sea is back");
+    s.world.time = born + COOL_S;
+    s.run_melts();
+    die(&mut s);
+    assert!(s.clients[0].phys.pos.distance(s.spawn()) < 3.0, "the spawn again");
 }
 
 /// A blazing planet's air starves and chokes, over minutes, and is good again when it has cooled.

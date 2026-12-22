@@ -349,6 +349,11 @@ impl Server {
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);
+                        } else if self.world.bodies[0].lava_top().is_some() {
+                            // (a new one on a molten planet begins where the dead wake)
+                            let p = self.wake_point(&mut changed);
+                            self.clients[i].phys = phys::Player::at(p, DVec3::X);
+                            self.clients[i].player.pos = p.to_array();
                         }
                         let feet = self.clients[i].phys.pos;
                         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), before, (0, 0));

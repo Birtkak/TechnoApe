@@ -45,7 +45,7 @@ impl Server {
     fn burn_ring(&mut self, body: usize, up: DVec3, from: f64, to: f64) {
         let b = self.world.bodies[body].clone();
         let far = |d: DVec3| d.dot(up).clamp(-1.0, 1.0).acos() * b.radius;
-        let units = self.world.water.boil_off(|c| c.body() as usize == body && (from..to).contains(&far(b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5))), |c, z| z >= b.first_air(b.col_height(c.face(), c.i(), c.j())) - SAFE_M);
+        let units = self.world.water.drain(engine::fluids::WATER, |c| c.body() as usize == body && (from..to).contains(&far(b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5))), |c, z| z >= b.first_air(b.col_height(c.face(), c.i(), c.j())) - SAFE_M);
         self.book_steam(units);
         if body == 0 {
             self.herds.remove_where(|a| far((a.p.pos - b.centre).normalize()) < to);
@@ -105,6 +105,12 @@ impl Server {
             let m = was.at(self.world.time, self.world.bodies[b].radius);
             if m != was {
                 self.lay_melt_sheet(b, m);
+                let r = self.world.bodies[b].radius;
+                if m.is_whole(r) && m.done(r) {
+                    // its lava goes as the sea comes back: what of it was stirred, and so stored, too
+                    let (at, lava) = (self.world.bodies[b].clone(), engine::fluids::FLUIDS.now().kind("lava").expect("data/fluids.toml has lava"));
+                    self.world.water.drain(lava, |c| c.body() as usize == b && at.water_at(c.face(), c.i(), c.j()).is_some(), |_, _| false);
+                }
                 if m.reach > was.reach {
                     self.burn_ring(b, m.dir, was.reach, m.reach);
                 }
@@ -112,55 +118,89 @@ impl Server {
         }
     }
 
-    /// Where one with no sleeping place wakes: the spawn, or while the planet blazes from a melt (`world::Melt`) a shelter
-    /// `SHELTER` deep under the nearest ground over the lava, dug the first time with a stair up, the ground over it cooled
-    /// at once: one who dies on a molten planet plays on at once, out of its heat and foul air.
+    /// Where one with no sleeping place wakes: the spawn, or until a melted planet (`world::Melt`) has its seas back a
+    /// shelter `SHELTER` deep under the nearest high ground, dug the first time with a stair up, the ground over it cooled
+    /// at once: one who dies on a molten planet plays on at once, out of its heat, its foul air and its lava.
     pub(super) fn wake_point(&mut self, changed: &mut Vec<(Block, u16)>) -> DVec3 {
         let b = self.world.bodies[0].clone();
-        if b.blaze() <= 0.0 {
+        let Some(m) = b.melts().into_iter().find(|m| m.is_whole(b.radius) && !m.done(b.radius)) else {
             // (a lone crater's glowing floor over the spawn cools at once)
             if b.melt_stage(b.spawn).is_some_and(|s| s < COLD) {
                 self.spare(b.spawn);
             }
             return self.spawn();
-        }
-        let side = b.spawn.any_orthonormal_vector();
-        let sea = b.lava_top().unwrap_or(0.0);
-        // (rings 40 m apart round the spawn, out to 2 km)
-        let high = |d: &DVec3| b.layer_of(b.height(*d)) > sea + 4.0;
-        let radius = b.radius;
-        let up = (0..50)
-            .flat_map(|r| (0..(r * 6).max(1)).map(move |k| (r as f64 * 40.0 / radius, k as f64 / (r * 6).max(1) as f64 * std::f64::consts::TAU)))
-            .map(|(a, t)| (b.spawn * a.cos() + (side * t.cos() + b.spawn.cross(side) * t.sin()) * a.sin()).normalize())
-            .find(high);
-        let Some(up) = up else {
+        };
+        // (searched once a melt: some thousand heights where the high ground is far)
+        let site = match self.shelter {
+            Some((born, site)) if born == m.born => site,
+            _ => self.shelter_site(),
+        };
+        self.shelter = Some((m.born, site));
+        // shortcut: a planet with no high ground within some 6 km of the spawn has no shelter: only its ground is cooled
+        let Some((room, (dx, dy), len)) = site else {
             self.spare(b.spawn);
             return self.spawn();
         };
-        let g = self.world.air_over_ground(0, up);
-        let first = |c: Block| b.first_air(b.col_height(c.face, c.pos.x, c.pos.y));
-        let g = Block { pos: g.pos.with_z(first(g)), ..g };
-        let at = |x: i32, y: i32, z: i32| Block { pos: g.pos + IVec3::new(x, y, z - SHELTER), ..g };
-        if self.world.block(at(0, 0, 0)) != engine::blocks::AIR {
-            self.spare(up);
-            let mut open: Vec<Block> = (-2..=2).flat_map(|x| (-2..=2).flat_map(move |y| (0..3).map(move |z| (x, y, z)))).map(|(x, y, z)| at(x, y, z)).collect();
-            // the stair out, three high, up to the open air
-            for k in 1..60 {
-                let foot = at(2 + k, 0, k);
-                open.extend((0..3).map(|z| Block { pos: foot.pos + IVec3::Z * z, ..foot }));
-                if foot.pos.z >= first(foot) {
-                    break;
-                }
-            }
-            for c in open {
-                let was = self.world.block(c);
-                if was != engine::blocks::AIR {
-                    self.world.set_block(c, engine::blocks::AIR);
-                    changed.push((c, engine::blocks::AIR));
-                }
+        let at = |x: i32, y: i32, z: i32| Block { pos: room.pos + IVec3::new(x, y, z), ..room };
+        self.spare((self.world.block_centre(room) - b.centre).normalize());
+        // the room and its stair, three high; again at each waking (the front of a melt fills what it runs over with
+        // basalt, `burn_builds`), but for what players built there
+        let basalt = BLOCKS.id("basalt");
+        let cells = (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y, 0))).chain((1..=len).map(|k| ((2 + k) * dx, (2 + k) * dy, k)));
+        for c in cells.flat_map(|(x, y, z)| (0..3).map(move |h| (x, y, z + h))).map(|(x, y, z)| at(x, y, z)) {
+            let was = self.world.block(c);
+            if was != engine::blocks::AIR && self.world.edit(c).is_none_or(|m| m == basalt) {
+                self.world.set_block(c, engine::blocks::AIR);
+                changed.push((c, engine::blocks::AIR));
             }
         }
-        b.centre + (self.world.block_centre(at(0, 0, 0)) - b.centre).normalize() * (b.layer_r(at(0, 0, 0).pos.z as f64) + 0.01)
+        // (where the room's middle is built on, beside it)
+        let free = |c: &Block| (0..2).all(|z| !BLOCKS.solid(self.world.block(Block { pos: c.pos + IVec3::Z * z, ..*c }))) && BLOCKS.solid(self.world.block(Block { pos: c.pos - IVec3::Z, ..*c }));
+        let c = std::iter::once((0, 0)).chain((-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y)))).map(|(x, y)| at(x, y, 0)).find(free).unwrap_or(room);
+        b.centre + (self.world.block_centre(c) - b.centre).normalize() * (b.layer_r(c.pos.z as f64) + 0.01)
+    }
+
+    /// The nearest place to the spawn for `wake_point`'s shelter: its room's middle, the way its stair runs and how many
+    /// steps to the open. All of it on one face, under ground over the lava, clear of caves.
+    fn shelter_site(&self) -> Option<(Block, (i32, i32), i32)> {
+        let b = &self.world.bodies[0];
+        let sea = b.lava_top().map_or(i32::MIN, |s| s.ceil() as i32);
+        let side = b.spawn.any_orthonormal_vector();
+        // (rings round the spawn 40 m apart, wider further out)
+        let rings = std::iter::successors(Some(0.0f64), |r| Some(r + (r * 0.08).max(40.0))).take_while(|r| *r < (b.radius * 3.0).min(6000.0));
+        let ground = |face: u8, i: i32, j: i32| ((0..b.n).contains(&i) && (0..b.n).contains(&j)).then(|| b.first_air(b.col_height(face, i, j))).filter(|g| *g > sea + 1);
+        rings
+            .flat_map(|r| {
+                let n = (r / 7.0).clamp(1.0, 48.0) as usize;
+                (0..n).map(move |k| (r / b.radius, k as f64 / n as f64 * std::f64::consts::TAU))
+            })
+            .map(|(a, t)| (b.spawn * a.cos() + (side * t.cos() + b.spawn.cross(side) * t.sin()) * a.sin()).normalize())
+            .find_map(|d| {
+                let (f, i, j) = b.locate(d);
+                let (f, i, j) = (f as u8, i as i32, j as i32);
+                let z = ground(f, i, j)? - SHELTER;
+                // three cells from z up and the floor under them, in rock
+                let sound = |x: i32, y: i32, z: i32| !b.col_caves(f, x, y).iter().any(|&(lo, hi)| lo < z + 3 && hi > z - 1);
+                if z < 2 || !(-3..=3).all(|x| (-3..=3).all(|y| ground(f, i + x, j + y).is_some_and(|g| g >= z + SAFE_M) && sound(i + x, j + y, z))) {
+                    return None;
+                }
+                [(1, 0), (-1, 0), (0, 1), (0, -1)].into_iter().find_map(|(dx, dy)| {
+                    for k in 1..=40 {
+                        let (x, y) = (i + (2 + k) * dx, j + (2 + k) * dy);
+                        // (and the columns beside it, lest lava stand at the cut)
+                        let g = ground(f, x, y)?;
+                        ground(f, x + dy, y + dx)?;
+                        ground(f, x - dy, y - dx)?;
+                        if !sound(x, y, z + k) {
+                            return None;
+                        }
+                        if z + k >= g {
+                            return Some((Block { body: 0, face: f, pos: IVec3::new(i, j, z) }, (dx, dy), k));
+                        }
+                    }
+                    None
+                })
+            })
     }
 
     /// Cools the ground `SPARED_M` round unit direction `up` of the home at once.
@@ -183,7 +223,7 @@ impl Server {
             }
             let held = c.crust.filter(|k| k.0 == under).map_or(0, |k| k.1) + 1;
             let broken: Vec<Block> = if held < BREAKS { Vec::new() } else {
-                (-1..=1).flat_map(|x| (-1..=1).map(move |y| Block { pos: under.pos + IVec3::new(x, y, 0), ..under })).filter(|c| thin(*c)).collect()
+                (-1..=1).flat_map(|x| (-1..=1).map(move |y| Block { pos: under.pos + IVec3::new(x, y, 0), ..under })).filter(|c| (0..b.n).contains(&c.pos.x) && (0..b.n).contains(&c.pos.y) && thin(*c)).collect()
             };
             let c = &mut self.clients[i];
             c.crust = (held < BREAKS).then_some((under, held));

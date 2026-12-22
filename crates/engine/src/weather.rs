@@ -603,6 +603,8 @@ impl Weather {
             .enumerate()
             .map(|(c, mut cell)| {
                 cell[6] = dust_byte(self.tau(c));
+                // (no snow lies on a molten world; what the grid holds shows again as it goes cold)
+                cell[4] = (cell[4] as f32 * (1.0 - 8.0 * self.ash).max(0.0)) as u8;
                 cell
             })
             .collect()
@@ -688,6 +690,30 @@ mod tests {
         assert!(wet.lofted > 0, "the steam was laid");
         let more = fallen(&wet) - fallen(&dry);
         assert!(more > wet.lofted / 10, "{more} of {} units lofted came out as cloud or rain", wet.lofted);
+    }
+
+    /// A molten world's air (`BLAZE_K`, falling over 20 days) holds the sea it boiled; it comes down as it cools: more rain in
+    /// the second half of the cooling than the planet has in the same days unburnt, and no snow lies while it blazes.
+    #[test]
+    fn a_molten_worlds_rains_come_as_it_cools() {
+        let c = climate();
+        let run = |hot: bool| {
+            let mut w = Weather::new(&c, None, crate::sky::YEAR).unwrap();
+            let mut rain = [0f64; 6];
+            for tick in 0..36_000u64 {
+                let blaze = if hot { (1.0 - tick as f32 / 30_600.0).max(0.0) } else { 0.0 };
+                (w.ash, w.greenhouse) = (blaze, BLAZE_K * blaze);
+                w.tick(tick, tick as f64);
+                if tick % 200 == 0 {
+                    rain[(tick / 6000) as usize] += w.view().rain.iter().map(|&r| r as f64).sum::<f64>() / w.view().rain.len() as f64 / 30.0;
+                }
+                assert!(blaze < 0.2 || tick % 6000 != 0 || w.cells(None).iter().all(|c| c[4] == 0), "snow on a molten world");
+            }
+            rain
+        };
+        let (hot, same) = (run(true), run(false));
+        eprintln!("{hot:.3?} against {same:.3?} mm/h");
+        assert!(hot[2..].iter().sum::<f64>() > 1.5 * same[2..].iter().sum::<f64>(), "{hot:?} {same:?}");
     }
 
     /// (ADR 0346, review) a plume lofted in sub-half-unit parts keeps its mass: whole units carry on to the next.

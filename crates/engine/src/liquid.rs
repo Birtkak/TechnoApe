@@ -2387,15 +2387,15 @@ impl Liquids {
         }
     }
 
-    /// The water stored in every column `gone` says boiled away: how many units, the caller's to book as steam. Under a
-    /// roof (a cave, a cistern) only where `shallow` says so of the column and the water's floor.
-    pub fn boil_off(&mut self, gone: impl Fn(Col) -> bool, shallow: impl Fn(Col, i32) -> bool) -> i64 {
+    /// The fluid `kind` stored in every column `gone` says taken out: how many units, the caller's to book (water boiled
+    /// away: as steam). Under a roof (a cave, a cistern) only where `shallow` says so of the column and the fluid's floor.
+    pub fn drain(&mut self, kind: u8, gone: impl Fn(Col) -> bool, shallow: impl Fn(Col, i32) -> bool) -> i64 {
         let mut ids: Vec<u32> = self.cols.iter().filter(|(c, _)| gone(**c)).flat_map(|(_, v)| v.iter().copied()).collect();
         ids.sort_unstable();
         let mut took = 0;
         for a in ids {
             let n = &self.nodes[a as usize];
-            if n.kind == crate::fluids::WATER && n.water > 0 && (n.ceil == OPEN || shallow(n.col, n.floor)) {
+            if n.kind == kind && n.water > 0 && (n.ceil == OPEN || shallow(n.col, n.floor)) {
                 took += std::mem::take(&mut self.nodes[a as usize].water);
                 self.wake(a);
             }
