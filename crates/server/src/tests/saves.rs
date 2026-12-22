@@ -546,3 +546,60 @@ fn a_save_holding_an_item_that_became_a_block_loads_it_as_the_block() {
     let back = Save::from_bytes(&save.to_bytes()).expect("the save loads");
     assert_eq!(back.players[0].slots[0].map(|s| (s.item, s.n)), Some((BLOCKS.id("copper pipe"), 5)));
 }
+
+/// An operators' file that cannot be read is kept under another name: the next `op` wrote over it.
+#[test]
+fn an_unreadable_operators_file_is_kept() {
+    let dir = std::env::temp_dir().join(format!("technoape-ops-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("w.sav");
+    std::fs::write(path.with_extension("ops"), b"ape\n\xff\n").unwrap();
+    let (mut s, _links) = server_with(0);
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.read_ops();
+    s.console("op bob");
+    assert_eq!(std::fs::read(path.with_extension("ops.bad1")).ok(), Some(b"ape\n\xff\n".to_vec()));
+    assert_eq!(std::fs::read_to_string(path.with_extension("ops")).unwrap(), "bob\n");
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// A file beside the save that another program holds, so it can be neither read nor set aside: the server stops, for its
+/// next autosave would write over the only copy.
+#[cfg(windows)]
+#[test]
+#[should_panic(expected = "could not be set aside")]
+fn a_held_file_beside_a_save_stops_the_server() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = std::env::temp_dir().join(format!("technoape-held-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("w.sav");
+    let _held = std::fs::OpenOptions::new().write(true).create(true).truncate(true).share_mode(0).open(path.with_extension("cuts")).unwrap();
+    server_with(0).0.read_herds(&path);
+}
+
+/// A file beside the save that cannot be read is kept under another name: the next autosave wrote over the only copy, and
+/// every cut piece of the world lost its shape for good.
+#[test]
+fn an_unreadable_file_beside_a_save_is_kept() {
+    let (mut s, _links) = server_with(1);
+    let dir = std::env::temp_dir().join(format!("technoape-beside-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("w.sav");
+    s.autosave = Some((path.clone(), u64::MAX));
+    s.save_now();
+    let exts = ["atmos", "charts", "cuts", "survey", "herds"];
+    for ext in exts {
+        std::fs::write(path.with_extension(ext), [0xff; 7]).unwrap();
+    }
+    let mut back = Server::from_save(Save::read(&path).unwrap(), channel().1);
+    back.read_herds(&path);
+    back.autosave = Some((path.clone(), u64::MAX));
+    back.save_now();
+    for ext in exts {
+        assert_eq!(std::fs::read(path.with_extension(format!("{ext}.bad1"))).ok(), Some(vec![0xff; 7]), "{ext}");
+        assert_ne!(std::fs::read(path.with_extension(ext)).unwrap(), [0xff; 7], "{ext} is written anew");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

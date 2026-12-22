@@ -160,11 +160,38 @@ impl App {
             return;
         }
         // the render scale (ADR 0272), anti-aliasing and sharpness (ADR 0277): the scene's targets made again on a change
-        let pct = crate::upscale::percent(&self.args, &self.settings);
+        let mut pct = crate::upscale::percent(&self.args, &self.settings);
+        // (`dynamic=ms` holds the card to that on any run)
+        let want = match self.args.0.get("dynamic") {
+            Some(ms) => ms.parse().ok(),
+            None => self.cap_hz().filter(|_| self.settings.on(S::DynamicRes)).map(|hz| 1000.0 / hz),
+        };
+        if let Some(want) = want {
+            if self.dynamic.pct == 0 && self.gpu.is_some() {
+                // turned on, at the load or in the menu: the upscale's pipelines made now, not at the first step in play
+                crate::gpu::SCALE.store(50, Ordering::Relaxed);
+                crate::upscale::POST.store(crate::upscale::post(&self.args, &self.settings), Ordering::Relaxed);
+                self.scene_targets();
+            }
+            // (in the background or behind the map the card's time says nothing of the world's: the scale waits)
+            pct = if self.focused && !map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0) {
+                self.dynamic.step(pct, self.gpu_all, want, self.last_frame.elapsed().as_secs_f64())
+            } else if self.dynamic.pct > 0 {
+                self.dynamic.pct.min(pct)
+            } else {
+                pct
+            };
+        } else {
+            self.dynamic = Default::default();
+        }
         let post = crate::upscale::post(&self.args, &self.settings);
         if self.gpu.is_some() && crate::upscale::differs((pct, post), (crate::gpu::SCALE.load(Ordering::Relaxed), crate::upscale::POST.load(Ordering::Relaxed))) {
             crate::gpu::SCALE.store(pct, Ordering::Relaxed);
             crate::upscale::POST.store(post, Ordering::Relaxed);
+            self.scene_targets();
+        }
+        // NVIDIA's library has started (dlss.rs): DLSS takes over from our rebuilt picture
+        if crate::upscale::dlss() && self.gi.as_ref().is_some_and(|g| !g.has_dlss()) && self.gpu.as_ref().is_some_and(|g| g.dlss.ready()) {
             self.scene_targets();
         }
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
@@ -748,7 +775,7 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
         if let (Some(i), Some((qs, resolve, ring))) = (ts_use, &gpu.ts) {
-            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame
+            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame (under DLSS those before its own commands do)
             let n = if gbsplit { 19 + crate::gpu::SC_STAGES.len() - 1 } else { 8 };
             enc.resolve_query_set(qs, (i * TS_N) as u32..(i * TS_N + n) as u32, resolve, (i * 256) as u64);
             enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (n * 8) as u64);
@@ -804,7 +831,8 @@ impl App {
         }
         lap!("encode");
         let tsub = Instant::now();
-        gpu.queue.submit([enc.finish()]);
+        let before = self.gi.as_mut().map(|g| std::mem::take(&mut g.before)).unwrap_or_default();
+        gpu.queue.submit(before.into_iter().chain([enc.finish()]));
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
         if let (Some(i), Some(f)) = (film_slot, &self.film) {

@@ -49,7 +49,7 @@ fn the_interface_scale_leaves_at_least_the_least_ui_and_keeps_the_font_whole() {
     assert_eq!([auto(1920, 1080), auto(2560, 1440), auto(3840, 2160), auto(3440, 1440), auto(1440, 2560), auto(1280, 720)], [1.0, 1.5, 2.0, 1.5, 1.0, 1.0]);
     // a chosen scale too large for the window is held to what fits; one under it stays
     assert_eq!((ui_scale(2.0, 1280, 720), ui_scale(2.0, 1920, 1080), ui_scale(0.75, 1280, 720)), (1.0, 1.5, 0.75));
-    // the pause menu's five rows and the title's three without a scroll on the least UI
+    // the title's five rows without a scroll on the least UI, and all of the pause menu's six but Quit game
     assert!(crate::menu::menu_fit(UI_MIN.1 as f32) >= 5, "{} rows fit 600", crate::menu::menu_fit(UI_MIN.1 as f32));
     // a window under the least UI draws it smaller by as much
     assert_eq!(ui_scale(0.0, 512, 300), 0.5);
@@ -63,7 +63,8 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         // the longest the row says
         let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
         crate::menu::tower_row(Some(&t), "abcdef12+changes").0
-    }, "Settings".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
+    }, "Settings".into(), "Credits".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
+    pages.push(("Credits", crate::menu::credits(true).into_iter().map(|r| (r.0.to_string(), None)).collect()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
@@ -133,6 +134,9 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         let mut p = Paint::new(lw, lh);
         assert!(on(hud::loading(&mut p, "Baking the planet", "rivers", 0.5), lw, lh), "{at}: the loading screen's Quit");
         check(&p, "the loading screen");
+        let mut p = Paint::new(lw, lh);
+        hud::splash(&mut p, true);
+        check(&p, "the splash");
         // the journal and a guide: their windows inside, as large as fits
         let b = crate::book::layout(lw, lh);
         assert!([b.panel, b.map, b.page, b.hint].iter().all(|&x| on(x, lw, lh)) && b.field[2] >= 128.0 && b.field[3] >= 128.0 && b.cols >= 20, "{at}: the journal");
@@ -143,4 +147,24 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     assert!(bad.is_empty(), "{} off:
 {}", bad.len(), bad.join("
 "));
+}
+
+#[test]
+fn the_credits_name_dlss_with_nvidias_notice_only_in_a_build_with_it() {
+    let text = |dlss| crate::menu::credits(dlss).iter().map(|r| r.0).collect::<Vec<_>>().join("\n");
+    let (with, without) = (text(true), text(false));
+    assert!(with.contains("NVIDIA DLSS") && with.contains("registered trademarks of NVIDIA Corporation") && with.contains("NVIDIA-DLSS-LICENSE.txt"));
+    assert!(!without.contains("NVIDIA"));
+    assert!(without.contains("Advanced Micro Devices") && without.contains("FSR3-LICENSE.txt"));
+}
+
+#[test]
+fn the_splash_names_dlss_only_in_a_build_with_it_and_fits_a_small_screen() {
+    assert!(hud::splash_lines(true).contains(&"NVIDIA DLSS"));
+    assert!(!hud::splash_lines(false).iter().any(|l| l.contains("NVIDIA")));
+    // its widest line, the 1.5 size, on the narrowest UI (1024)
+    let widest = hud::splash_lines(true).iter().skip(1).map(|l| l.len()).max().unwrap() as f32 * hud::ADV * hud::PX * 1.5;
+    assert!(widest < 1024.0 - 32.0, "{widest}");
+    // a world left for the title does not show it again
+    assert!(!crate::menu::TITLE_ARGS.iter().any(|a| a.starts_with("splash")));
 }

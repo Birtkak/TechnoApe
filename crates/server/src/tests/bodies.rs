@@ -243,6 +243,34 @@ fn coal_broken_out_of_a_body_gives_lumps() {
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
+/// Coal broken out of a body with room for one of its two lumps is refused and gives nothing: it kept the lump and the
+/// block, to be broken again for another.
+#[test]
+fn coal_from_a_body_with_no_room_for_all_of_it_gives_nothing() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let coal = BLOCKS.id("coal");
+    let (id, ground, up) = beside_a_body(&mut s, l, coal);
+    let (_, _, hit, _) = s.world.rigid.aim(ground + up * 6.0, -up, 8.0).expect("the body");
+    let lump = ITEMS.named("coal lump").unwrap();
+    // every slot full of lumps but one short of a single lump
+    let full = ITEMS.stack(lump);
+    let at: Vec<usize> = items::usable(&s.clients[0].slots).collect();
+    for &k in &at {
+        s.clients[0].slots[k] = Some(items::Stack::new(lump, full));
+    }
+    s.clients[0].slots[at[0]] = Some(items::Stack::new(lump, full - 1));
+    let had = items::count(&s.clients[0].slots, lump);
+    *s.item_made.entry(lump).or_default() += had as i64;
+    for seq in [1, 2] {
+        l.send(ToServer::Body { seq, id, at: hit.to_array(), material: AIR });
+        s.tick();
+        wait(&mut s, engine::edit::block_time(BLOCKS.get(coal).unwrap(), None));
+    }
+    assert_eq!((s.world.rigid.get(id).unwrap().cell(hit), items::count(&s.clients[0].slots, lump)), (coal, had));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+}
+
 /// Lane C: a tool wears a use on a body's block as on the ground's (ADR 0047): a flint shovel that breaks a
 /// dirt cell has one use less; its last use leaves the stick and the ledger books the shovel worn away.
 #[test]

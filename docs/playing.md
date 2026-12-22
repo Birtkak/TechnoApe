@@ -117,13 +117,21 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `furnace` prints the open one's slots, heat, fire and work as one JSON line.
 - (Tune it by numbers with `technoape-studio tune=-`, then `hand`, `set snap 3`, `save`; ADR 0171.) The hand's swing: `data/hand.toml` holds its numbers (length, curve, reach, aim, chop, the bare arm's pose; ADR 0172) and a running game reads it again within a second of a change.
 - Graphics, Best for this PC (under Preset): shows the preset this PC's graphics memory and threads call for (High at 8 GB and 12 threads; the weaker of the two decides) and sets it when clicked.
-- Graphics' first row, Render scale (50, 59, 67, 77, 85 or 100 %, default 100): the scene is drawn at that share of
+- Graphics' first row, Render scale (50 Performance, 59 Balanced, 67 Quality, 77, 85 or 100 % Native, default 100): the scene is drawn at that share of
   the window's size and upscaled to it by an edge-aware upscale and a sharpen (FSR 1's EASU and RCAS); the HUD, the
   menus and the block outline stay at full size (rendering-and-lighting.md "Render scale and upscaling", ADR 0272).
-  Any run's `render_scale=77` sets it over the settings. Under it, Upscaling (sharpened, the default, or rebuilt, which gathers
-  detail over several frames so 50 % looks far closer to full, a little softer in motion; `upscale=rebuilt`), Sharpness (0 to 100 %, default 85; the upscale's
-  sharpen, so it acts below 100 % only; `sharpness=`) and Anti-aliasing (off, FXAA; default off; FXAA smooths the
-  scene's edges before the upscale, at 100 % alone; `aa=fxaa|off`; ADR 0277). Block textures' row is followed by Texel relief (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at
+  Any run's `render_scale=77` sets it over the settings. Under it, Sharpness (0 to 100 %, default 85; the upscale's
+  sharpen, so it acts below 100 % and with TAA; `sharpness=`) and Anti-aliasing (off, FXAA, TAA; default off; FXAA smooths the
+  scene's edges before the upscale, at 100 % alone; TAA gathers the picture over frames; `aa=fxaa|taa|off`; ADR 0277).
+  Dynamic resolution (off) steps the scale down while the graphics card misses the frame cap (`dynamic=ms` holds any run to that). Upscaling (FSR 1, rebuilt,
+  FSR 3 or DLSS; `upscale=fsr1|rebuilt|fsr3|dlss`) is how the smaller picture fills the window. DLSS shows on RTX cards only, with
+  `nvngx_dlss.dll` beside the exe; with TAA at 100 % it runs at full size; it takes no scale under 50 %. `tools/playtest.sh` and `tools/deploy.sh` build it in
+  where `~/Tools` holds `dlss-sdk` (github.com/NVIDIA/DLSS at v310.9.1), `vulkan-sdk` (LunarG's, installed with `copy_only=1`) and
+  `llvm` (`bin/libclang.dll` and `lib/clang`), and leave it out elsewhere (`tools/dlss.sh`). On Display, Wait for the display is off,
+  on, fast or adaptive, and Low latency lets one frame wait for the screen, not two. Credits, on the title and the pause menu, names
+  who made the game and NVIDIA DLSS (a DLSS build only) and AMD FSR 3 with their notices; Esc or Back goes back. Started without
+  arguments, the game shows a splash (logo, Powered by, those names) for 2.5 s before the title; any key or click ends it;
+  `splash=1` shows it in any title run. Block textures' row is followed by Texel relief (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at
   all, so no sun or lamp shadows, no bounce light (the flat fill), sky-only reflections and simple water whatever
   their own rows say (ADR 0273). Under it, Volumetric fog (off, low, high; default off, so the fixed views and the speed baseline stay as they are): a mist lying on the ground
   under you, thickest round dawn and dusk, and a thin haze, lit by the sun through its traced shadow (shafts) and

@@ -415,7 +415,9 @@ fn terrain_vertex(vi: u32, ii: u32, mode: u32) -> VOut {
     o.clip = g.view_proj * vec4f(rel, 1.0);
     o.rel = rel;
     // the shade's floor: a crown's shaded side stays green (the target's), never near black
-    o.ao = (1.0 - 0.2 * f32(occl)) * max(shade, 0.7) * sun_face;
+    // (the Ambient occlusion setting: none, as it is, or twice)
+    let shut = select(select(0.2, 0.4, (g.opt.x & 8192u) != 0u), 0.0, (g.opt.x & 4096u) != 0u);
+    o.ao = max(1.0 - shut * f32(occl), 0.2) * max(shade, 0.7) * sun_face;
     // the texture and the cell from the quad's own corner: in the grown lip, fract() would wrap to the far edge
     // (a dirt line along every grass top edge) and floor() name the neighbour
     o.local = paint;
