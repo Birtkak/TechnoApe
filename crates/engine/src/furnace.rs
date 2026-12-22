@@ -124,8 +124,9 @@ impl Furnace {
         // smelted in it
         let machine = r.machine(f.block).then_some(f.block);
         // an assembler makes the recipe chosen in it and no other, nothing before one is
-        let works = if f.assembles { self.choice.as_ref().and_then(|c| r.assembly.get(c)).map_or(&[][..], |v| v) } else { &r.works };
-        works.iter().filter(move |w| !generates && w.heat <= top && w.crucible == crucible && (assembles || w.machine == machine))
+        let chosen = self.choice.as_ref().filter(|_| assembles).and_then(|c| r.assembly.get(c));
+        let own = (!assembles && !generates).then(|| r.works_of(machine));
+        chosen.into_iter().flatten().chain(own.into_iter().flatten()).filter(move |w| !generates && w.heat <= top && w.crucible == crucible)
     }
 
     /// Whether a work it can run mixes two inputs (glass: sand and limestone); `of`: these two among its inputs.

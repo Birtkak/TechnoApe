@@ -843,6 +843,8 @@ pub fn unpack(v: i64) -> (u8, i64) {
 
 /// A column's water as the wire and saves carry it: (floor, ceil, water) per gap, and a gap of several layers once a
 /// layer, bottom-up (liquids.md step 4: a gap of one fluid is the one entry it always was). Empty: back to generated.
+/// A column's generated water (`Liquids::surface_kept`): its lake's or sea's, and the caves', each from and to.
+pub type MadeWater = ((i64, i64), Vec<(i64, i64)>);
 pub type ColWater = (Col, Vec<(i32, i32, i64)>);
 
 /// A column's layers, (floor, ceil, (kind, units)) bottom-up, as intervals of fluid to pour (`Liquids::build`):
@@ -3262,6 +3264,19 @@ impl Liquids {
                 }
             }
         };
+        let s = top as f64 / U as f64;
+        (layer < s).then_some(s)
+    }
+
+    /// `surface_at`, an unstored column's generated water asked of the world once and kept in `made` (a caller's that looks at many
+    /// cells of few columns within one moment, nothing edited between).
+    pub fn surface_kept(&self, g: &impl Ground, c: Col, layer: f64, made: &mut FxMap<Col, MadeWater>) -> Option<f64> {
+        if self.cols.contains_key(&c) {
+            return self.surface_at(g, c, layer);
+        }
+        let ((lo, hi), other) = made.entry(c).or_insert_with(|| (g.generated(c), g.generated_other(c).into_iter().filter(|w| w.3 == crate::fluids::WATER).map(|w| (w.0, w.1)).collect()));
+        let u = layer * U as f64;
+        let top = if lo < hi && u >= *lo as f64 { *hi } else { other.iter().find(|w| (w.0 as f64..w.1 as f64).contains(&u))?.1 };
         let s = top as f64 / U as f64;
         (layer < s).then_some(s)
     }

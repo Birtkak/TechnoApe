@@ -96,3 +96,58 @@ fn a_radioisotope_generator_needs_nothing() {
     wait(&mut s, 3.0);
     assert_eq!(s.world.block(at(1)), BLOCKS.id("electric lamp lit"));
 }
+
+/// What a large factory's networks cost the server ([draft], docs/perf-debt.md): `n` machines in rows of 20 cable cells with a machine on both sides of
+/// each, a rung of cable between the rows: one network of lathes at work, lamps, generators that burn, flywheels, and heaters. `FACTORY=lamps` runs one of
+/// them, `ROWS=25` one size; `LAPS=1` gives each part's mean. Numbers, no bound.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_a_factorys_network() {
+    use super::power::machines_at;
+    use engine::furnace::{Furnace, IN};
+    let kinds: [(&str, &[&str]); 3] = [("factory", &["lathe", "lathe", "crusher", "electric lamp", "lathe", "diesel generator", "lathe", "electric flywheel"]), ("lamps", &["electric lamp", "electric lamp", "electric lamp", "electric flywheel"]), ("heaters", &["electric heater", "electric heater", "electric heater", "electric flywheel"])];
+    let only = |name: &str, v: &str| std::env::var(name).is_ok_and(|o| o != v);
+    for (what, these) in kinds.into_iter().filter(|k| !only("FACTORY", k.0)) {
+        for rows in [3, 25, 100].into_iter().filter(|r| !only("ROWS", &r.to_string())) {
+            let (mut s, l) = server_with(1);
+            let mut put: Vec<(i32, i32, i32, &str)> = Vec::new();
+            for r in 0..rows {
+                let (y, z) = (3 * (r % 25) - 36, 4 * (r / 25) + 12);
+                for x in 0..20 {
+                    put.push((x, y, z, "bus bar"));
+                    put.push((x, y + 1, z, these[(x as usize + r as usize) % these.len()]));
+                    put.push((x, y - 1, z, these[(x as usize + r as usize + 3) % these.len()]));
+                }
+                // the rung to the next row and the next floor, at the rows' end
+                (-1..2).for_each(|k| put.push((-1, y + k, z, "bus bar")));
+                if r % 25 == 0 && r > 0 {
+                    (1..4).for_each(|k| put.push((-1, y, z - k, "bus bar")));
+                }
+            }
+            let b = machines_at(&mut s, &l[0], &put);
+            for (&c, p) in b.iter().zip(&put) {
+                let mut f = Furnace::default();
+                match p.3 {
+                    "lathe" => f.slots[IN] = Some(Stack::new(ITEMS.named("steel ingot").unwrap(), 64)),
+                    "crusher" => f.slots[IN] = Some(Stack::new(ITEMS.named("chalcopyrite rubble").unwrap(), 64)),
+                    "diesel generator" => f.slots[FUEL] = Some(Stack::new(ITEMS.named("diesel").unwrap(), 1)),
+                    _ => continue,
+                }
+                s.furnaces.insert(key(c), f);
+            }
+            wait(&mut s, 3.0);
+            // (each part's mean over the ticks, on stderr at the end)
+            s.laps = std::env::var_os("LAPS").map(|_| Laps::default());
+            let (mut step, mut idle) = (Vec::new(), Vec::new());
+            for _ in 0..8 * TICK_HZ as u32 {
+                let t = std::time::Instant::now();
+                s.tick();
+                let ms = t.elapsed().as_secs_f64() * 1000.0;
+                if s.elec.t == s.world.time { step.push(ms) } else { idle.push(ms) }
+            }
+            step.sort_by(f64::total_cmp);
+            idle.sort_by(f64::total_cmp);
+            eprintln!("{what} {} machines, {} cells, {} at work: the step's tick {:.2} ms (most {:.2}), any other {:.2} (most {:.2}); gas cells {}", 40 * rows, b.len(), s.elec.working().count(), step[step.len() / 2], step[step.len() - 1], idle[idle.len() / 2], idle[idle.len() - 1], s.gas.len());
+        }
+    }
+}

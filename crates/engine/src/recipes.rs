@@ -278,6 +278,9 @@ pub struct Recipes {
     pub works: Vec<Work>,
     pub fuels: Vec<Fuel>,
     pub furnaces: Vec<FurnaceDef>,
+    by_block: crate::blocks::Rows,
+    /// The works of each machine (None: a fire's) by their place in `works`, in its order: a machine looks for its work every tick.
+    by_machine: std::collections::HashMap<Option<u16>, Vec<usize>>,
     /// What an assembler makes, by its grid recipe's name (`assembly`).
     pub assembly: std::collections::HashMap<String, Vec<Work>>,
     /// What one of every item weighs, kg (lane C's matter): `mass`.
@@ -557,7 +560,10 @@ impl Recipes {
             let id = items.named(n).ok_or(format!("chem: no item '{n}'"))?;
             chem.insert(id, elements(formula).map_err(|e| format!("chem '{n}': {e}"))?);
         }
-        Ok(Recipes { rows, works, fuels, furnaces, assembly, masses, chem })
+        let by_block = crate::blocks::Rows::new(furnaces.iter().enumerate().map(|(k, f)| (f.block, k)));
+        let mut by_machine: std::collections::HashMap<Option<u16>, Vec<usize>> = Default::default();
+        works.iter().enumerate().for_each(|(k, w)| by_machine.entry(w.machine).or_default().push(k));
+        Ok(Recipes { rows, works, fuels, furnaces, by_block, by_machine, assembly, masses, chem })
     }
 
     /// The furnace work that makes `item`, if one does (the viewer's).
@@ -567,13 +573,18 @@ impl Recipes {
 
     /// Whether the furnace block `block` is a machine: a work names it, and it runs only those (the electrolyser); or an assembler.
     pub fn machine(&self, block: u16) -> bool {
-        self.works.iter().any(|w| w.machine == Some(block)) || self.furnaces.iter().any(|f| (f.assembles || f.generates) && f.block == block)
+        self.by_machine.contains_key(&Some(block)) || self.by_block.get(block).is_some_and(|k| self.furnaces[k].assembles || self.furnaces[k].generates)
+    }
+
+    /// The works of `machine` (None: a fire's), in their order.
+    pub fn works_of(&self, machine: Option<u16>) -> impl Iterator<Item = &Work> {
+        self.by_machine.get(&machine).into_iter().flatten().map(|&k| &self.works[k])
     }
 
     /// The furnace block `m` is, if it is one. (A turned twin, the portable boiler's, is the block it drops.)
     pub fn furnace(&self, m: u16) -> Option<&FurnaceDef> {
         let base = crate::blocks::BLOCKS.get(m).map_or(m, |d| d.upright());
-        self.furnaces.iter().find(|f| f.block == base)
+        self.by_block.get(base).map(|k| &self.furnaces[k])
     }
 
     pub fn fuel(&self, item: u16) -> Option<&Fuel> {

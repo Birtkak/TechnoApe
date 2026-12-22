@@ -188,6 +188,7 @@ impl Machine {
 
 pub struct Machines {
     pub rows: Vec<Machine>,
+    by: crate::blocks::Rows,
 }
 
 #[derive(Deserialize)]
@@ -305,14 +306,15 @@ impl Machines {
             }
             rows.push(m);
         }
-        Ok(Machines { rows })
+        let by = crate::blocks::Rows::new(rows.iter().enumerate().flat_map(|(k, m)| m.blocks().map(move |b| (b, k))));
+        Ok(Machines { rows, by })
     }
 
     /// The machine block `id` is (its own or one of its lit blocks).
     pub fn of(&self, id: u16) -> Option<&Machine> {
         // (a turned twin is its row's machine, as in `shaft::Parts::of`: the electric motor turned)
         let id = BLOCKS.get(id).map_or(id, |d| d.upright());
-        self.rows.iter().find(|m| m.blocks().any(|b| b == id))
+        self.by.get(id).map(|k| &self.rows[k])
     }
 }
 
@@ -787,6 +789,23 @@ mod tests {
         let long = Reading { users: [t.clone(), t].concat(), ..Reading::default() };
         assert!(!long.fits());
         assert!(!Reading { made: f32::NAN, ..Reading::default() }.fits());
+    }
+
+    /// The tables' rows by block are what a walk over their rows finds, for every block: the machines', the shafts' and the furnaces'; and a machine's
+    /// works are the ones that name it, in order.
+    #[test]
+    fn a_blocks_row_is_the_first_that_names_it() {
+        use crate::{recipes::RECIPES, shaft::SHAFTS};
+        for d in BLOCKS.placeable() {
+            let up = d.upright();
+            assert_eq!(MACHINES.of(d.id), MACHINES.rows.iter().find(|m| m.blocks().any(|b| b == up)), "{}", d.name);
+            assert_eq!(SHAFTS.of(d.id).map(|p| p.block), SHAFTS.rows.iter().find(|p| p.block == up).map(|p| p.block), "{}", d.name);
+            assert_eq!(RECIPES.furnace(d.id).map(|f| f.block), RECIPES.furnaces.iter().find(|f| f.block == up).map(|f| f.block), "{}", d.name);
+            for m in [None, Some(d.id)] {
+                assert!(RECIPES.works_of(m).map(|w| &w.name).eq(RECIPES.works.iter().filter(|w| w.machine == m).map(|w| &w.name)), "{}", d.name);
+            }
+            assert_eq!(BLOCKS.id(&d.name), d.id);
+        }
     }
 
     /// The shipped rows: two panels (one tracking), the flywheel, the lamp and its lit block, the cable.

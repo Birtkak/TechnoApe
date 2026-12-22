@@ -507,6 +507,32 @@ pub struct Registry {
     pub hash: u64,
     /// The `cut::ROW` row's id, which every piece's id reads as (ADR 0420); 0 where there is none (a test's rows).
     cut: u16,
+    /// Each name's id (`id`: the server asks for some by name for every machine a tick).
+    names: std::collections::HashMap<String, u16>,
+}
+
+/// Which row of a table a block is, by its id: each table's rows are few and its lookups many, some for every machine a tick.
+#[derive(Clone, Debug, Default)]
+pub struct Rows(Vec<u16>);
+
+impl Rows {
+    /// Of (block, row): a block named twice is its first row's.
+    pub fn new(of: impl Iterator<Item = (u16, usize)>) -> Rows {
+        let mut v = Vec::new();
+        for (id, row) in of {
+            if v.len() <= id as usize {
+                v.resize(id as usize + 1, u16::MAX);
+            }
+            if v[id as usize] == u16::MAX {
+                v[id as usize] = row as u16;
+            }
+        }
+        Rows(v)
+    }
+
+    pub fn get(&self, id: u16) -> Option<usize> {
+        self.0.get(id as usize).filter(|r| **r != u16::MAX).map(|r| *r as usize)
+    }
 }
 
 impl Registry {
@@ -729,7 +755,8 @@ impl Registry {
             _ => return Err("block 0 must be a non-solid 'air'".into()),
         }
         let cut = defs.iter().flatten().find(|d| d.name == crate::cut::ROW).map_or(0, |d| d.id);
-        Ok(Registry { defs, hash: text_hash(crate::world::FNV0, text), cut })
+        let names = defs.iter().flatten().map(|d| (d.name.clone(), d.id)).collect();
+        Ok(Registry { defs, hash: text_hash(crate::world::FNV0, text), cut, names })
     }
 
     /// Block `id`'s row; a piece's (`cut::is`) is the `cut::ROW` row's (ADR 0420).
@@ -740,7 +767,7 @@ impl Registry {
 
     /// The id of a block the code itself names (generation); a missing one is a broken data file.
     pub fn id(&self, name: &str) -> u16 {
-        self.defs.iter().flatten().find(|d| d.name == name).unwrap_or_else(|| panic!("data/blocks.toml has no block '{name}'")).id
+        *self.names.get(name).unwrap_or_else(|| panic!("data/blocks.toml has no block '{name}'"))
     }
 
     pub fn solid(&self, id: u16) -> bool {

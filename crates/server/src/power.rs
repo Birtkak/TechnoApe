@@ -301,11 +301,12 @@ impl Server {
     }
 
     /// What bare cell b leaks to ground now ([draft]): `power::SHORT_W` touching water on any face, `power::LEAK_W` in rain open
-    /// to the sky, else 0. `rained`: whether it rains, by weather column, kept for the step (one look a column).
+    /// to the sky, else 0. `rained`: whether it rains, by weather column, and `made`: the columns' generated
+    /// water, kept for the step (one look a column).
     /// shortcut: a wet block (mud, a soaked log) does not count, only water standing beside it; until blocks keep wetness.
-    fn leak_of(&self, b: Block, rained: &mut HashMap<(u16, usize), bool>) -> f64 {
+    fn leak_of(&self, b: Block, rained: &mut HashMap<(u16, usize), bool>, made: &mut engine::world::FxMap<engine::liquid::Col, engine::liquid::MadeWater>) -> f64 {
         let w = &self.world;
-        if engine::fire::beside(w, b).any(|c| w.water_surface(w.block_centre(c)).is_some()) {
+        if w.water_beside(b, made) {
             power::SHORT_W
         } else if self.raining(b, rained) && engine::fire::open_sky(w, b) {
             power::LEAK_W
@@ -400,14 +401,14 @@ impl Server {
         // a lift's car is lit by its base's network, the one its ride draws on ([draft]): each network's share, then the cars
         let (mut net_shares, mut cars) = (Vec::new(), Vec::new());
         self.lifts.iter_mut().for_each(|l| l.power = 0.0);
-        let mut rained = HashMap::new();
+        let (mut rained, mut made_water) = (HashMap::new(), Default::default());
         for (ni, net) in nets.iter_mut().enumerate() {
             // ([draft], Electric step 2) its wet bare cells, each kept a node of its graph while wet and `DRY_S` after: one newly wet
             // in a run makes this network's graph again now, so its leak is drawn at this step
             let mut wet = Vec::new();
             let mut again = false;
             for &i in &net.bare {
-                let w = self.leak_of(net.cells[i], &mut rained);
+                let w = self.leak_of(net.cells[i], &mut rained, &mut made_water);
                 if w > 0.0 {
                     self.elec.taps.insert(key(net.cells[i]), self.world.time);
                     again |= matches!(net.graph.at[i], At::Run(_));
@@ -755,10 +756,11 @@ impl Server {
             self.elec.forget(key(b));
             self.recheck_spans(b);
         }
+        let mut kept = engine::world::Gaps::default();
         for (b, does, watts) in deeds {
             let share = self.elec.share(key(b)) as f64;
             if share > 0.0 {
-                self.deed(b, does, watts * share * dt);
+                self.deed(b, does, watts * share * dt, &mut kept);
             }
         }
         // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again next tick)
@@ -769,9 +771,10 @@ impl Server {
     /// open cells beside it, shared alike (the near gas, ADR 0254: a shut room keeps it, the open air stirs it back to rest). A
     /// vent fan pushes the air behind it (against its turn) out of its front: half a cubic metre a second at its full draw,
     /// with what that air holds over the air at rest (smoke, CO2, heat).
+    /// `kept`: the columns' gaps asked by the deeds before it in this step.
     /// shortcut: the fan's flow is a share of the cell behind it moved, not a face's speed in the gas's own step.
-    pub(super) fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
-        let g = self.world.ground();
+    pub(super) fn deed(&mut self, b: Block, does: power::Does, joules: f64, kept: &mut engine::world::Gaps) {
+        let g = self.world.ground_kept(std::mem::take(kept));
         let col = |c: Block| (World::col(c), c.pos.z);
         match does {
             power::Does::Heat => {
@@ -801,6 +804,7 @@ impl Server {
                 *rest = rest.min(1.0);
             }
         }
+        *kept = g.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
     }
 
     /// Whether the charging bench at `b` holds a battery pack short of full ([draft]): it draws only then.
