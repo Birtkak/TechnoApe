@@ -427,6 +427,14 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
 - The client needs a GPU with hardware ray queries on Vulkan (ADR 0022); no build setting widens that [0130].
 - No sign-in: whoever reaches the box on the tailnet or the LAN reads the log and downloads the build [0130].
 - The dedicated server prints a JSON stats line every 5 s [CLAUDE.md, 0130].
+- The world is copied every hour to the box's large disks (2026-12-22, the developer's call): `deploy/backup.sh` by
+  cron, the newest 24 and one a day for 30 days, about 2 MB each, in `/mnt/disk2/technoape-backups`. A copy counts
+  only if the save's header did not change while it was made; a failed run sends an Unraid notification. It does not
+  cover losing the whole box. `tools/deploy.sh backup` installs it.
+- The page shows performance (2026-12-22, the developer's ask): ticks a second and CPU over the last minute, memory,
+  slow ticks over the last hour. The page's wrapper works them out from the stats line, the `slow tick` lines and
+  Linux's `/proc`, so the server's code and the client stay as they are; `tools/deploy.sh page` puts a new page live
+  under the build already there. Open: a tick's average time, which only the server can say.
 
 ## Roles: operators on a dedicated server [0262, 2026-11-27]
 - The developer's call (2026-11-27): the server console types `op <name>` / `deop <name>`, saved with the world;
