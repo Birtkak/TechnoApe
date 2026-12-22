@@ -67,8 +67,8 @@ impl Server {
     }
 
     /// Every `farm::EVERY_S`: each crop in the world looked at once, in the order of their cells (`farm::grow`):
-    /// a stage on in its season by its cell's roll, dead in air it does not live in. A cell that holds no crop any
-    /// more (dug, dead) drops out of the list; `note_crops` puts every crop an edit makes on it.
+    /// a stage on by its cell's roll, slower out of its best seasons, none in air it does not grow in. A cell that holds no crop any
+    /// more (dug) drops out of the list; `note_crops` puts every crop an edit makes on it.
     pub(super) fn grow(&mut self, changed: &mut Vec<(Block, u16)>) {
         let now = self.tick0.wrapping_add(self.tick);
         // a look for each look's ticks the clock passed this tick (it moved `warp`): a time warp's crops grow by the
