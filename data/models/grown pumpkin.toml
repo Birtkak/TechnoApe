@@ -1,0 +1,99 @@
+# A draft grown pumpkin (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a pumpkin plant, stage 3 of 4, in flower, a green fruit).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [21.16, 4.5, 8.91]
+size = [9, 0, 9]
+turn = [3.11, 15.0, -11.59]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [25.16, 0.1, 12.91]
+size = [1, 4, 1]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [14.09, 9.5, 1.84]
+size = [9, 0, 9]
+turn = [11.59, 75.0, -3.11]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [18.09, 0.1, 5.84]
+size = [1, 9, 1]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [4.43, 4.5, 4.43]
+size = [9, 0, 9]
+turn = [8.49, 45.0, 8.49]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [8.43, 0.1, 8.43]
+size = [1, 4, 1]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [1.84, 9.5, 14.09]
+size = [9, 0, 9]
+turn = [-3.11, 15.0, 11.59]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [5.84, 0.1, 18.09]
+size = [1, 9, 1]
+uv = [36, 10]
+
+[[part.boxes]]
+at = [8.91, 4.5, 21.16]
+size = [9, 0, 9]
+turn = [-11.59, 75.0, 3.11]
+uv = [40, 10]
+
+[[part.boxes]]
+at = [12.91, 0.1, 25.16]
+size = [1, 4, 1]
+uv = [76, 10]
+
+[[part.boxes]]
+at = [18.57, 9.5, 18.57]
+size = [9, 0, 9]
+turn = [-8.49, 45.0, -8.49]
+uv = [80, 10]
+
+[[part.boxes]]
+at = [22.57, 0.1, 22.57]
+size = [1, 9, 1]
+uv = [116, 10]
+
+[[part.boxes]]
+at = [17.5, 9.0, 19.7]
+size = [3, 3, 3]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [11.5, 9.0, 9.3]
+size = [3, 3, 3]
+uv = [12, 20]
+
+[[part.boxes]]
+at = [12.0, 0.0, 12.0]
+size = [8, 6, 8]
+uv = [24, 20]
+
+[[part.boxes]]
+at = [13.0, 6.0, 13.0]
+size = [6, 1, 6]
+uv = [56, 20]
+
+[[part.boxes]]
+at = [15.0, 7.0, 15.0]
+size = [2, 3, 2]
+uv = [80, 20]

@@ -782,29 +782,10 @@ impl Still {
         for r in CLUTTER.iter() {
             let mut alts = Vec::new();
             let mut looks = Vec::new();
-            if r.kind == Kind::Plant {
-                // a plant with a model of its own (the reeds: bugs/2026-12-06_14-06-25, "still ugly and flat
-                // looking" -- two crossed painted planes are flat from every side) is drawn as its boxes, still
-                // swayed and tinted as a plant
-                let toml = dir.join(format!("{}.toml", r.name));
-                if toml.exists() {
-                    let png = dir.join(format!("{}.png", r.name));
-                    let read = || -> Result<(Model, crate::models::Painting), String> {
-                        let text = std::fs::read_to_string(&toml).map_err(|e| e.to_string())?;
-                        let m = Model::parse(&r.name, &text, palette)?;
-                        let p = crate::models::painting(&std::fs::read(&png).map_err(|e| format!("{}.png: {e}", r.name))?, palette).map_err(|e| format!("{}.png: {e}", r.name))?;
-                        m.check_painting(&p)?;
-                        Ok((m, p))
-                    };
-                    match read().and_then(|(m, p)| s.push(&r.name, &p, m.rest_faces(), PLANT)) {
-                        Ok(f) => alts.push(f),
-                        Err(e) => bad.push(format!("data/models/{}: {e}", r.name)),
-                    }
-                    s.rows.push(alts);
-                    s.looks.push(looks);
-                    s.back.push(None);
-                    continue;
-                }
+            // a plant with a model of its own (the reeds: bugs/2026-12-06_14-06-25, "still ugly and flat looking" -- two
+            // crossed painted planes are flat from every side) is drawn as its boxes below, still swayed and tinted as a plant
+            let modelled = dir.join(format!("{}.toml", r.name)).exists();
+            if r.kind == Kind::Plant && !modelled {
                 // a plant: its painting, alternates <name>.1.png to .4, and a painting per look
                 let one = |base: &str, s: &mut Still| -> Option<Result<(u32, u32), String>> {
                     let png = plants.join(format!("{base}.png"));
@@ -863,7 +844,7 @@ impl Still {
                     m.check_painting(&p)?;
                     Ok((m, p))
                 };
-                match read().and_then(|(m, p)| s.push(&base, &p, m.rest_faces(), 0)) {
+                match read().and_then(|(m, p)| s.push(&base, &p, m.rest_faces(), if r.kind == Kind::Plant { PLANT } else { 0 })) {
                     Ok(f) => alts.push(f),
                     Err(e) => bad.push(format!("data/models/{base}: {e}")),
                 }
@@ -1521,6 +1502,9 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let reeds = CLUTTER.iter().position(|r| r.name == "reeds").unwrap();
         assert!(s.rows[reeds].len() == 1 && s.back[reeds].is_none() && s.rows[reeds][0].1 > 6, "reeds.toml's boxes: {:?}", s.rows[reeds]);
         assert!(CLUTTER[reeds].wades, "reeds stand in shallow water");
+        // the flowers are of kinds (2026-12-22): daisies, poppies, buttercups, lupins, all swayed as plants
+        let flowers = &s.rows[CLUTTER.iter().position(|r| r.name == "flowers").unwrap()];
+        assert!(flowers.len() == 4 && flowers.iter().all(|f| s.faces[f.0 as usize][13] & PLANT != 0), "{flowers:?}");
     }
 
     /// Bug 2026-11-13_14-24-52 (ADR 0099): twigs, stones and grass too small to read from standing height. A
@@ -1754,7 +1738,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let rows = &*CLUTTER;
         let biomes = &crate::biomes::ROWS.biomes;
         let row = |n: &str| rows.iter().position(|r| r.name == n).unwrap();
-        for (crop, suits) in [("wild potato", &["temperate forest", "grassland"][..]), ("wild carrot", &["tundra", "cold forest", "grassland"][..])] {
+        for (crop, suits) in [("wild potato", &["temperate forest", "grassland"][..]), ("wild carrot", &["tundra", "cold forest", "grassland"][..]), ("wild corn", &["dry scrub", "savanna", "dry forest", "steppe"][..]), ("wild turnip", &["tundra", "cold forest", "forest tundra"][..]), ("wild pumpkin", &["rain forest", "temperate rain forest"][..])] {
             let k = row(crop);
             let lists: Vec<&str> = biomes.iter().filter(|b| b.clutter.iter().any(|c| c.0 == k)).map(|b| b.name.as_str()).collect();
             assert_eq!(lists, suits, "{crop}: only where its climate suits");

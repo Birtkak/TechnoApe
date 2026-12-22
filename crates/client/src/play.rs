@@ -867,7 +867,7 @@ fn food_and_seeds_are_not_put_down() {
     assert!(puts_down(st("loose stone")) && puts_down(st("stick")) && puts_down(st("flint")));
     assert!(!puts_down(st("granite")) && !puts_down(st("flint axe")));
     // bugs/2026-11-29_15-24-53: "u shouldnt lay down things like potatoes on the ground"
-    for n in ["potato", "carrot", "berries", "raw meat", "cooked meat"] {
+    for n in ["potato", "carrot", "wheat grain", "bread", "berries", "raw meat", "cooked meat"] {
         assert!(!puts_down(st(n)), "{n}");
     }
 }

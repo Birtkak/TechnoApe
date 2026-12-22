@@ -1942,7 +1942,7 @@ tool = "shovel"
 loose = true
 sound = "dirt"
 colour = [0.36, 0.25, 0.15]
-tip = ["Tilled soil", "yellow: Use a potato or a carrot on it to plant it"]
+tip = ["Tilled soil", "yellow: Use a potato, a carrot, wheat grain or another crop on it to plant it"]
 
 # A potato's plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
@@ -6815,3 +6815,195 @@ colour = [0.42, 0.44, 0.47]
 colour2 = [0.55, 0.90, 0.45]
 pattern = "frame"
 metal = 0.3
+
+# A wheat plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1734
+name = "wheat sprout"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "wheat sprout"
+colour = [0.62, 0.55, 0.20]
+
+# A wheat plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1735
+name = "young wheat"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "young wheat"
+colour = [0.62, 0.55, 0.20]
+
+# A wheat plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1736
+name = "grown wheat"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "grown wheat"
+colour = [0.62, 0.55, 0.20]
+
+# A wheat plant on farmland, ripe (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1737
+name = "ripe wheat"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "ripe wheat"
+colour = [0.62, 0.55, 0.20]
+
+# A corn plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1738
+name = "corn sprout"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "corn sprout"
+colour = [0.30, 0.52, 0.20]
+
+# A corn plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1739
+name = "young corn"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "young corn"
+colour = [0.30, 0.52, 0.20]
+
+# A corn plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1740
+name = "grown corn"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "grown corn"
+colour = [0.30, 0.52, 0.20]
+
+# A corn plant on farmland, ripe (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1741
+name = "ripe corn"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "ripe corn"
+colour = [0.30, 0.52, 0.20]
+
+# A turnip plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1742
+name = "turnip sprout"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "turnip sprout"
+colour = [0.20, 0.50, 0.12]
+
+# A turnip plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1743
+name = "young turnip"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "young turnip"
+colour = [0.20, 0.50, 0.12]
+
+# A turnip plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1744
+name = "grown turnip"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "grown turnip"
+colour = [0.20, 0.50, 0.12]
+
+# A turnip plant on farmland, ripe (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1745
+name = "ripe turnip"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "ripe turnip"
+colour = [0.20, 0.50, 0.12]
+
+# A pumpkin plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1746
+name = "pumpkin sprout"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "pumpkin sprout"
+colour = [0.30, 0.52, 0.20]
+
+# A pumpkin plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1747
+name = "young pumpkin"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "young pumpkin"
+colour = [0.30, 0.52, 0.20]
+
+# A pumpkin plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1748
+name = "grown pumpkin"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "grown pumpkin"
+colour = [0.30, 0.52, 0.20]
+
+# A pumpkin plant on farmland, ripe (items.toml `crop`): grows a stage at a time, broken by hand at once.
+[[block]]
+id = 1749
+name = "ripe pumpkin"
+solid = false
+loose = true
+hangs = true
+soft = true
+sound = "grass"
+model = "ripe pumpkin"
+colour = [0.30, 0.52, 0.20]

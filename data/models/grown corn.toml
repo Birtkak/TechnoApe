@@ -1,0 +1,108 @@
+# A draft grown corn (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a corn plant, stage 3 of 4, in tassel).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 12.0]
+size = [2, 32, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.43, 3.84, 9.75]
+size = [19, 10, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [-7.31, 7.84, 9.56]
+size = [18, 10, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [5.09, 11.84, 20.7]
+size = [17, 9, 0]
+turn = [0.0, 295.0, 0.0]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [4.41, 15.84, 5.37]
+size = [16, 9, 0]
+turn = [0.0, 72.5, 0.0]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [-4.0, 19.84, 16.75]
+size = [15, 8, 0]
+turn = [0.0, 210.0, 0.0]
+uv = [32, 34]
+
+[[part.boxes]]
+at = [9.85, 23.84, 14.41]
+size = [13, 7, 0]
+turn = [0.0, 347.5, 0.0]
+uv = [62, 34]
+
+[[part.boxes]]
+at = [6.5, 31.0, 13.0]
+size = [7, 7, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [88, 34]
+
+[[part.boxes]]
+at = [6.5, 31.0, 13.0]
+size = [7, 7, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [102, 34]
+
+[[part.boxes]]
+at = [20.0, 0.0, 19.0]
+size = [2, 27, 2]
+uv = [116, 34]
+
+[[part.boxes]]
+at = [20.43, 3.24, 16.75]
+size = [19, 10, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [0, 63]
+
+[[part.boxes]]
+at = [3.69, 7.29, 16.56]
+size = [18, 10, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [38, 63]
+
+[[part.boxes]]
+at = [16.38, 11.34, 27.25]
+size = [16, 9, 0]
+turn = [0.0, 295.0, 0.0]
+uv = [74, 63]
+
+[[part.boxes]]
+at = [15.76, 15.39, 12.85]
+size = [15, 8, 0]
+turn = [0.0, 72.5, 0.0]
+uv = [0, 73]
+
+[[part.boxes]]
+at = [7.94, 19.44, 23.5]
+size = [14, 8, 0]
+turn = [0.0, 210.0, 0.0]
+uv = [30, 73]
+
+[[part.boxes]]
+at = [17.5, 26.0, 20.0]
+size = [7, 7, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [58, 73]
+
+[[part.boxes]]
+at = [17.5, 26.0, 20.0]
+size = [7, 7, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [72, 73]

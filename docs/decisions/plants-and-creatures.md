@@ -369,6 +369,23 @@ winter shows none). Their weight in the biomes' `clutter` lists is up fourfold (
 counts them (`wild_within`, 400 columns, with each one's nearest), so a seed's crops can be found without roaming the
 world. No save change: clutter is not stored.
 
+### Wheat, corn, turnip and pumpkin [draft, 2026-12-22]
+The developer: "Add more crops"; the choice was left to Claude. New content while 0463 holds, on that word. Four rows, no
+code: each has four stage blocks (1734 to 1749), a model for each, and is its own seed, as the potato and the carrot.
+
+| Crop | Best seasons | Air, C | Feeds | Wild in |
+|---|---|---|---|---|
+| wheat grain | spring, summer | -5 to 32 | bread only | the wild wheat (a plant; it gave a fibre before) |
+| corn | spring, summer | 10 to 40 | 3 | dry scrub, savanna, dry forest, steppe |
+| turnip | autumn, winter | -8 to 24 | 3 | tundra, forest tundra, cold forest |
+| pumpkin | summer, autumn | 8 to 35 | 4 | rain forest, temperate rain forest |
+
+So every season is some crop's best, and the warm and the dry lands have crops of their own. Three grains bake into a
+`bread` (feeds 9) at 180 C in 20 s, in any fire or oven (a `melt`).
+shortcut: the grain is baked whole; a millstone's flour comes between when there is one.
+Wild corn, turnip and pumpkin lie as the wild potato does (`wild = true`, weight 0.01), so nothing else of a world moves.
+Open: the models are drafts (`data/drafts.txt`).
+
 ### Crops grow in every season and wait out frost [0549, 2026-12-22]
 The developer's call of 2026-11-30 (`reactive-world.md`, "Three clocks"), built now with the numbers left to Claude
 (2026-12-22): a crop is ripe in one game day on average in its best seasons (`farm::STAGE_S`, a third of `sky::DAY` a
