@@ -91,9 +91,9 @@ footer{margin-top:26px;color:#4d5d70;font:12px var(--mono);text-align:center}
   <div class=card title="Ticks a second over the last minute; 20 is full speed"><div class=k>Tick rate</div><div class=v id=tps>&ndash;</div></div>
   <div class=card title="Over the last minute; 100%% is one processor core"><div class=k>CPU</div><div class=v id=cpu>&ndash;</div></div>
   <div class=card><div class=k>Memory</div><div class=v id=mem>&ndash;</div></div>
-  <div class=card title="Ticks over 20 ms in the last hour"><div class=k>Over 20 ms, 1 h</div><div class=v id=slow>&ndash;</div></div>
-  <div class=card title="Ticks over 50 ms in the last hour: these make the server fall behind"><div class=k>Over 50 ms, 1 h</div><div class=v id=late>&ndash;</div></div>
-  <div class=card><div class=k>Worst tick, 1 h</div><div class=v id=worst>&ndash;</div></div>
+  <div class=card title="Ticks over 20 ms in the last hour"><div class=k>20+ ms / h</div><div class=v id=slow>&ndash;</div></div>
+  <div class=card title="Ticks over 50 ms in the last hour: these make the server fall behind"><div class=k>50+ ms / h</div><div class=v id=late>&ndash;</div></div>
+  <div class=card title="The longest tick in the last hour"><div class=k>Worst / h</div><div class=v id=worst>&ndash;</div></div>
 </section>
 <div class=two>
   <section class=panel>
@@ -133,7 +133,7 @@ async function tick() {
     const show = (id, v, text) => $(id).textContent = v == null ? '\u2013' : text
     show('tps', p.tps, p.tps + ' / s'); show('cpu', p.cpu, p.cpu + '%%'); show('mem', p.mem_mb, p.mem_mb + ' MB')
     $('slow').textContent = p.slow; $('late').textContent = p.late
-    show('worst', p.worst_ms, p.worst_ms + ' ms'); $('worst').title = p.worst_part ? 'longest part: ' + p.worst_part : ''
+    show('worst', p.worst_ms, Math.round(p.worst_ms) + ' ms'); $('worst').title = p.worst_part ? 'longest part: ' + p.worst_part : ''
     $('uptime').textContent = span(s.uptime)
     if (st && s.age < 15) {
       badge('on', 'online')
