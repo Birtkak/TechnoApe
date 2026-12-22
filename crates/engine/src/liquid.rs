@@ -302,9 +302,9 @@ pub trait Ground {
     fn coarse(&self, _c: Col) -> u32 {
         SEA
     }
-    /// `coarse` with column c's generated water (`generated`) given, as `Liquids` keeps it (`gen_of`): the same answer
-    /// without asking generation again.
-    fn coarse_of(&self, c: Col, _gen: (i64, i64)) -> u32 {
+    /// `coarse` of column c where generation has water in it now: the baked map's part, which only a scar or a melt
+    /// changes, so `Liquids` keeps it till then (`coarse_at`, `forget_generated`); `coarse` is `SEA` where the generated column is dry.
+    fn coarse_wet(&self, c: Col) -> u32 {
         self.coarse(c)
     }
     /// The account the open water of column `c` books against: a reach of a river or a lake, or `SEA`.
@@ -582,10 +582,14 @@ fn river_of(cache: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, g: &impl Gro
 
 /// The account water given to the open water at column `c` goes to: its reach's (`Ground::reach`), or in the water cycle
 /// the coarse land's store there (`Ground::coarse`), so `reach_extra` holds what the stored water owes each store.
-fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut FxMap<Col, u32>, gen_at: &mut GenAt, g: &impl Ground, c: Col) -> u32 {
+fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut (FxMap<Col, u32>, FxMap<Col, u32>), gen_at: &mut GenAt, g: &impl Ground, c: Col) -> u32 {
     if g.cycle() {
-        // (cleared each second; generation's part of it is kept, `gen_at`)
-        *coarse.entry(c).or_insert_with(|| g.coarse_of(c, gen_of(gen_at, g, c)))
+        // (the answer kept for the second; under it, the map's part kept till the ground changes)
+        let (now, kept) = coarse;
+        *now.entry(c).or_insert_with(|| {
+            let (lo, hi) = gen_of(gen_at, g, c);
+            if lo >= hi { SEA } else { *kept.entry(c).or_insert_with(|| g.coarse_wet(c)) }
+        })
     } else {
         river_of(rivers, g, c).0
     }
@@ -596,6 +600,8 @@ fn acct_at(rivers: &mut FxMap<Col, (u32, Option<(f64, f64, f64)>)>, coarse: &mut
 fn inlet_share(held: i64) -> i64 {
     if held == 0 { 0 } else { held.signum() * (held.abs() / INLET_HOLD).max(1) }
 }
+/// New columns' store keys asked a step (`Liquids::unkeyed`): 60 steps a second ask 12,000, more than a flood stores (one stored 46,000 in 8 s).
+const WARM: usize = 200;
 /// Steps the water cycle's inlets hold what the coarse land ran in (`pour_inlets`): ten seconds at 60 a second, the air's
 /// step, so a landing's runoff is poured before the next lands.
 const INLET_HOLD: i64 = 600;
@@ -944,8 +950,12 @@ pub struct Liquids {
     edge_dirty: Vec<Col>,
     /// `Ground::reach` and `Ground::river` of the same columns, kept the same way (`open_ends` asks every step).
     river_at: FxMap<Col, (u32, Option<(f64, f64, f64)>)>,
-    /// `Ground::coarse` of the same columns, kept the same way (the water cycle's).
-    coarse_at: FxMap<Col, u32>,
+    /// `Ground::coarse` of the same columns, kept for the second (the water cycle's); then `Ground::coarse_wet`, kept
+    /// till its body's ground changes (`forget_generated`), pruned with `gen_at`.
+    coarse_at: (FxMap<Col, u32>, FxMap<Col, u32>),
+    /// Columns stored since and not in `coarse_at` yet: asked `WARM` a step, so a flood's new columns are not all asked
+    /// by the landing's `own` in one tick (46,000 at once took 106 ms).
+    unkeyed: Vec<Col>,
     /// Water cycle (ADR 0236 stage 3): what the coarse land ran into each owned store (`rain_held`, by key) is poured
     /// at its highest stored column (`own`). Not saved; the next landing's `own` sets it.
     pub inlets: std::collections::BTreeMap<u32, Col>,
@@ -1198,6 +1208,8 @@ impl Liquids {
     /// is asked again.
     pub fn forget_generated(&mut self, body: u16) {
         self.gen_at.map.retain(|c, _| c.body() != body);
+        self.coarse_at.0.retain(|c, _| c.body() != body);
+        self.coarse_at.1.retain(|c, _| c.body() != body);
         self.edges.clear(); self.edge_dirty.clear();
     }
     pub fn stored(&self) -> usize {
@@ -2195,6 +2207,9 @@ impl Liquids {
         }
         let layered = ids.len() > gaps.len();
         self.cols.insert(c, ids.clone());
+        if g.cycle() && !self.coarse_at.1.contains_key(&c) {
+            self.unkeyed.push(c);
+        }
         self.edge_changed(c);
         self.tiles.entry(c.tile()).or_default().push(c);
         if layered {
@@ -3295,6 +3310,14 @@ impl Liquids {
 
         if g.cycle() {
             self.pour_inlets(g);
+            // (the newest first; only what `own` asks of: open water in it, as stored; others are left to it)
+            for _ in 0..WARM {
+                let Some(c) = self.unkeyed.pop() else { break };
+                if self.column_open(c).is_some_and(|a| self.nodes[a as usize].water > 0) {
+                    self.gen_at.map.entry(c).or_insert_with(|| (g.still(c), 0, (0, 0)));
+                    self.coarse_at.1.entry(c).or_insert_with(|| g.coarse_wet(c));
+                }
+            }
         }
         self.awake.sort_unstable();
         self.awake.dedup();
@@ -3934,7 +3957,11 @@ impl Liquids {
             let cols = &self.cols;
             self.gen_at.map.retain(|c, _| cols.contains_key(c));
         }
-        self.coarse_at.clear();
+        self.coarse_at.0.clear();
+        if self.coarse_at.1.len() > 2 * self.cols.len() + 4096 {
+            let cols = &self.cols;
+            self.coarse_at.1.retain(|c, _| cols.contains_key(c));
+        }
         self.river_at.clear();
         // (dropped, so the map holds only what is looked at)
         self.edges.clear(); self.edge_dirty.clear();

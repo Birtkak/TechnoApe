@@ -440,7 +440,8 @@ impl Textures {
     fn fluff(&mut self, ui: &mut Ui, app: &mut App) {
         let Some(d) = self.def(app) else { return };
         // (the numbers moved so far: a slider's last frame no longer moves it, so the write takes these)
-        let mut f = self.fluff_now.as_ref().filter(|(b, _)| *b == self.block).map(|(_, f)| *f).unwrap_or(d.fluff.unwrap_or(engine::blocks::Fluff { size: 0.0, ..Default::default() }));
+        let row = d.fluff.unwrap_or(engine::blocks::Fluff { size: 0.0, ..Default::default() });
+        let mut f = self.fluff_now.as_ref().filter(|(b, _)| *b == self.block).map_or(row, |(_, f)| *f);
         let mut done = false;
         for (v, name, range, help) in [
             (&mut f.size, "size", 0.0..=3.0, "A card's width in faces; 0 none"),
@@ -459,10 +460,8 @@ impl Textures {
         look::weak(ui, "Let go of a slider and it is written to data/blocks.toml; a running game and this view show it within about a second.");
         // (the renderer draws the numbers now; it is told only when they change)
         app.view.fluff(d.id, f);
-        self.fluff_now = Some((self.block.clone(), f));
-        if done {
-            self.fluff_now = None;
-        }
+        // (none once it is the row's again: a row changed outside then shows, and is not written over)
+        self.fluff_now = (!done && f != row).then(|| (self.block.clone(), f));
         if done && Some(f) != d.fluff {
             let path = super::BLOCKS;
             let block = self.block.clone();
@@ -750,7 +749,7 @@ impl Textures {
     fn start_picture(&mut self, app: &mut App, path: &str) {
         match std::fs::read(path).map_err(|e| e.to_string()).and_then(|b| tools::decode_picture(&b)) {
             Ok((w, h, px)) => {
-                let face = tools::from_picture(w, h, &px, &app.pal);
+                let face = tools::from_picture(w, h, &px, self.side(app), &app.pal);
                 self.put_variant(app, "Start from a picture", face);
             }
             Err(e) => app.refuse(format!("Can't start from {path}: {e}")),
@@ -1096,8 +1095,8 @@ impl Textures {
         let path = tools::line_points(st.last, to);
         let (amount, radius, density) = (self.amount, self.radius, self.density);
         let mut sel = self.sel;
+        let key = self.file(self.face);
         let rng = &mut self.rng;
-        let key = art::file_name(&self.block, self.face);
         let Some(d) = app.docs.get_mut(&key) else { return };
         match st.tool {
             Tool::Pencil => tools::line_wrap(&mut d.img, v, st.last, to, c, mirror),
@@ -1189,8 +1188,9 @@ impl Textures {
         };
         let fit = |w: f32, h: f32| ((r.width() - GAP) / w).min((r.height() - GAP) / h).floor().clamp(1.0, 6.0);
         if self.preview == 3 {
-            let pend = |f: usize| self.pending.as_ref().filter(|p| p.0 == art::file_name(&self.block, f)).map(|p| (&p.1, true));
-            let faces = [1, 2, 3].map(|f| pend(f).or_else(|| Self::face_img(app, &self.block, f).filter(|(_, own)| *own)).or_else(|| pend(0)).or_else(|| Self::face_img(app, &self.block, f)));
+            let pend = |f: usize| self.pending.as_ref().filter(|p| p.0 == self.file(f)).map(|p| (&p.1, true));
+            let own = |f: usize| app.docs.get(&self.file(f)).map(|d| (&d.img, true));
+            let faces = [1, 2, 3].map(|f| pend(f).or_else(|| own(f)).or_else(|| pend(0)).or_else(|| own(0)).or_else(|| Self::face_img(app, &self.block, f)));
             if faces.iter().all(Option::is_none) {
                 return note(&p, "nothing painted yet");
             }
@@ -1714,10 +1714,11 @@ impl Page for Textures {
         } else if !app.pal.colours.is_empty() {
             self.paint(ui, app, cell);
         }
-        let on = cell.filter(|c| (self.tiled && (-16..32).contains(&c.0) && (-16..32).contains(&c.1)) || ((0..16).contains(&c.0) && (0..16).contains(&c.1)));
+        let n = side as i32;
+        let on = cell.filter(|c| (self.tiled && (-n..2 * n).contains(&c.0) && (-n..2 * n).contains(&c.1)) || ((0..n).contains(&c.0) && (0..n).contains(&c.1)));
         app.pointer = match (on, self.shown(app)) {
             (Some((x, y)), Some((img, _))) => {
-                let (ux, uy) = (x.rem_euclid(16) as usize, y.rem_euclid(16) as usize);
+                let (ux, uy) = (x.rem_euclid(n) as usize, y.rem_euclid(n) as usize);
                 let v = self.v(app);
                 format!("{ux}, {uy}   {}", if img.empty_at(v, ux, uy) { "empty".into() } else { Self::colour_name(app, img.get(v, ux, uy)) })
             }

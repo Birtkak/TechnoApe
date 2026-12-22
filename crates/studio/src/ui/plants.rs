@@ -164,6 +164,32 @@ pub struct Plants {
     refused: Vec<String>,
 }
 
+/// The plants as the files have them now (`disk`) into those open: what is not edited here follows, one undo step a
+/// painting; what is keeps its edit. Without it a save of one painting wrote the row back as it was at the start.
+fn follow(plants: &mut BTreeMap<String, Plant>, disk: BTreeMap<String, Plant>) {
+    for (name, new) in disk {
+        let Some(p) = plants.get_mut(&name) else {
+            plants.insert(name, new);
+            continue;
+        };
+        if p.saved_row.as_ref() == Some(&p.row) {
+            p.row = new.row;
+        }
+        p.saved_row = new.saved_row;
+        for (stem, img) in new.paints {
+            let Some(d) = p.paints.get_mut(&stem) else {
+                p.paints.insert(stem, img);
+                continue;
+            };
+            if d.saved.as_ref() == Some(&d.img) && d.img != img.img {
+                d.hist.push(std::mem::replace(&mut d.img, img.img), "Changed on disk");
+                d.rev += 1;
+            }
+            d.saved = img.saved;
+        }
+    }
+}
+
 /// A painting's small picture for the files column: fitted into 16 x 16 on the column's dark, on its bottom edge.
 fn thumb(img: &Img) -> Img {
     let k = (img.w.max(img.h) as f32 / 16.0).max(1.0);
@@ -223,17 +249,19 @@ impl Plants {
     fn doc_mut(&mut self) -> Option<&mut PDoc> {
         self.plants.get_mut(self.open.as_ref()?)?.paints.get_mut(&self.file)
     }
-    /// One edit of the open painting; `merge` keeps a stroke's pixels one undo step.
-    fn edit(&mut self, name: &str, merge: bool, f: impl FnOnce(&mut Img)) {
-        let Some(d) = self.doc_mut() else { return };
+    /// One edit of the open painting; `merge` keeps a stroke's pixels one undo step. Whether it changed it.
+    fn edit(&mut self, name: &str, merge: bool, f: impl FnOnce(&mut Img)) -> bool {
+        let Some(d) = self.doc_mut() else { return false };
         let before = d.img.clone();
         f(&mut d.img);
-        if d.img != before {
-            if !merge {
-                d.hist.push(before, name);
-            }
-            d.rev += 1;
+        if d.img == before {
+            return false;
         }
+        if !merge {
+            d.hist.push(before, name);
+        }
+        d.rev += 1;
+        true
     }
     fn set_planes(&mut self, n: u8) {
         let Some(p) = self.open.as_ref().and_then(|o| self.plants.get_mut(o)) else { return };
@@ -309,9 +337,11 @@ impl Plants {
         if let Some((x, y, left)) = hit {
             let c = if self.erase { EMPTY } else if left { self.first } else { self.second };
             let merge = self.stroking;
-            self.edit(if self.erase { "Erase" } else { "Paint" }, merge, |img| img.px[y * img.w + x] = c);
+            // (merged only once its first change made it a step, as the Models page's)
+            self.stroking |= self.edit(if self.erase { "Erase" } else { "Paint" }, merge, |img| img.px[y * img.w + x] = c);
+        } else {
+            self.stroking = false;
         }
-        self.stroking = hit.is_some();
     }
 
     /// A stand of 3 x 3 of the plant on its ground, each cell's planes as the game lays them (`plant_faces`):
@@ -516,6 +546,11 @@ impl Page for Plants {
             d.rev += 1;
         }
     }
+    fn refresh(&mut self, app: &App) {
+        let now = Plants::new(app);
+        self.refused = now.refused;
+        follow(&mut self.plants, now.plants);
+    }
     fn unsaved(&self) -> Vec<String> {
         self.plants.iter().filter(|(_, p)| p.dirty()).map(|(n, _)| format!("{n} (plant)")).collect()
     }
@@ -535,6 +570,25 @@ mod tests {
 
     fn pal() -> Palette {
         Palette::parse(include_str!("../../../../data/palette.toml")).unwrap()
+    }
+
+    #[test]
+    fn a_row_changed_outside_is_followed_and_unsaved_work_is_kept() {
+        let img = |c: u8| Img { w: 1, h: 1, px: vec![[c; 3]] };
+        let doc = |c: u8| PDoc { img: img(c), hist: History::default(), saved: Some(img(c)), rev: 0 };
+        let plant = |row: &str, c: u8| Plant { row: row.into(), saved_row: Some(row.into()), paints: BTreeMap::from([("fern".into(), doc(c)), ("fern.1".into(), doc(c))]) };
+        let mut open = BTreeMap::from([("fern".to_string(), plant("old", 1))]);
+        open.get_mut("fern").unwrap().paints.get_mut("fern").unwrap().img = img(9);
+        follow(&mut open, BTreeMap::from([("fern".into(), plant("new", 2)), ("reed".into(), plant("reed", 3))]));
+        let p = &open["fern"];
+        assert_eq!((p.row.as_str(), p.saved_row.as_deref()), ("new", Some("new")), "a save would write the old row back");
+        assert_eq!((&p.paints["fern"].img, &p.paints["fern"].saved), (&img(9), &Some(img(2))), "the strokes stay, unsaved");
+        assert_eq!((&p.paints["fern.1"].img, p.paints["fern.1"].hist.undo.len()), (&img(2), 1), "the other painting follows");
+        assert!(open.contains_key("reed"));
+        // a row edited here keeps its edit
+        open.get_mut("fern").unwrap().row = "mine".into();
+        follow(&mut open, BTreeMap::from([("fern".into(), plant("newer", 2))]));
+        assert_eq!((open["fern"].row.as_str(), open["fern"].saved_row.as_deref()), ("mine", Some("newer")));
     }
 
     /// A plant from nothing: its row and paintings are written where the game reads them, and read back by the
