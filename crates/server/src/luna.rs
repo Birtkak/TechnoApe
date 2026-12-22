@@ -78,9 +78,10 @@ fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>> {
     Some(moved)
 }
 
-/// Whether `m` is a reactor: a dynamo that burns fuel (its block has works, data/recipes.toml).
+/// Whether `m` is a reactor: a dynamo that burns fuel (its block has works, data/recipes.toml; not one that `generates`, which
+/// burns a fuel in its fire).
 pub(super) fn is_reactor(m: u16) -> bool {
-    matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Dynamo { .. })) && RECIPES.furnace(m).is_some()
+    matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Dynamo { .. })) && RECIPES.furnace(m).is_some_and(|d| !d.generates)
 }
 
 impl Server {

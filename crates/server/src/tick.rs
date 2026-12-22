@@ -223,6 +223,7 @@ impl Server {
                 shade: [0.0; 2],
                 sky: [0.0; 2],
                 rad_rate: 0.0,
+                glow: 0.0,
                 crust: None,
                 sent_rad: None,
                 burn: 0,
@@ -664,6 +665,8 @@ impl Server {
         self.drills(&mut changed);
         self.mining(&mut changed);
         self.harvesting(&mut changed);
+        self.digging(&mut changed);
+        self.auto_switches(&mut changed);
         self.instruments(&mut changed);
         lap.mark("drills");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
@@ -1105,7 +1108,9 @@ impl Server {
         self.chests();
         // the chutes pass items down between chests and furnaces
         self.chutes();
+        self.elevators();
         self.conveyors();
+        self.show_silos();
         lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick.is_multiple_of(TICK_HZ as u64) {
@@ -1247,6 +1252,8 @@ impl Server {
         }
         let hour = engine::sky::DAY / 24.0;
         let (mut t_rad, mut t_march, mut t_felt_of) = (0f32, 0f32, 0f32);
+        // (the reactors at work, [draft]: a fire that needs no air)
+        let reactors: Vec<Block> = self.furnaces.iter().filter(|(k, f)| f.burning() && engine::recipes::RECIPES.furnace(self.world.block(unkey(**k))).is_some_and(|d| !d.breathes(&engine::recipes::RECIPES))).map(|(k, _)| unkey(*k)).collect();
         for (i, c) in self.clients.iter_mut().enumerate() {
             // radiation (`radiation`): the shares through the blocks over the eye and through the body's air and field
             // once a second, the players spread over it; the rate every tick (a storm bites at once)
@@ -1270,12 +1277,14 @@ impl Server {
                     // the air's column over the eye, g/cm2: its pressure at rest over the pull (a room's own air is no shield)
                     let air = engine::liquid::Ground::air(&g, col, at.pos.z as f64 + 0.5).1 / engine::liquid::Ground::g(&g, col.body()).max(1e-3) / 10.0;
                     c.shade = radiation::shade(&self.world, eye, up);
+                    c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
                 }
                 c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
                 if c.aired {
                     c.rad_rate = 0.0;
                 }
+                c.rad_rate += c.glow;
                 let storm = told.filter(|_| c.sky[1] > 0.01);
                 if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
                     c.link.send(ToClient::Chat(line.clone()));

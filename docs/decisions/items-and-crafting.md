@@ -2946,3 +2946,27 @@ machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs 
 - A belt brings a machine that mixes no more of one input than four makes' worth, as it does an assembler (`Furnace::wants_brought`): a chest of
   mostly iron no longer fills the belt so the coke behind it cannot come. Machines of one input, and works that take a bucket, are not bounded.
 No save, protocol or map version changes: items are saved by name and the block numbers are new.
+
+### Big power: generators that burn what is asked, and the reactor [draft, 2026-12-22]
+The developer asked for the gaps between the Electric and the Space age to be filled; the list and the choices are in
+`docs/plans/electric-to-space.md` (blocks 3000-3099). What holds:
+- `[[furnace]] generates`: a furnace whose fire makes its `[[machine]]` dynamo's watts. It lights itself when its network asks, burns at
+  the share asked (at least a tenth), and gives by its heat. `burns` names its only fuels.
+- `[[fuel]] only` keeps a fuel to the furnaces named, `leaves` is the item left of one. A fuel that leaves something burns no oxygen.
+- `[[machine]] steady`: a dynamo turned by nothing, always at its watts.
+- A working reactor doses who stands in the open line to its front (`engine::radiation::reactor`); it needs a cooling loop, and past its
+  heat it slows and stops. It never explodes.
+No save, protocol or map version changes: the blocks and items are new.
+
+### Digging by the shape, goods by the thousand, a switch that decides [draft, 2026-12-22]
+Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
+- The quarry and the tunnel borer go over the cells of a fixed shape in order (`server::diggers`), skip what they cannot dig, and stop while the
+  holder behind them is full. Their place in it is not saved: they look it over again.
+- The bucket elevator's cells hold goods as chests do, so belts and chutes need no rule of their own for it (`server::goods`).
+- A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
+- The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.
+
+### Rails by wire [draft, 2026-12-22]
+Step 4 of `docs/plans/electric-to-space.md` (blocks 3048-3055). The electric and the station rail are driven rails (`engine::rail::driven`), told apart
+from the shaft's by `wired`; the server tells `rail::step` how fast each pulls a cart, or that it holds it (`server::carts`). A station's wait is not
+saved: a load starts its 5 s again. No save, protocol or map version changes.

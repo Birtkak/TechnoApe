@@ -186,3 +186,34 @@ guide = [
 H = { placed = "sabatier reactor interface", formed = "sabatier reactor" }
 C = { placed = "bus casing", formed = "sabatier reactor wall" }
 I = { placed = "air intake", formed = "sabatier reactor roof" }
+
+# The steam plant ([draft]): a power station of 35 plant casings behind its interface, 4 deep, 3 wide, 3 high.
+[[multiblock]]
+name = "steam plant"
+heart = "H"
+layers = ["CCCC HCCC CCCC", "CCCC CCCC CCCC", "CCCC CCCC CCCC"]
+guide = [
+    "Put anything that burns in its interface, by hand or by belt: coal is best. It starts by itself when its network asks for power.",
+    "It gives 250 kW when hot, which takes a minute, and burns only as much fuel as its network asks for: about a coal lump a minute at full power.",
+    "Take the power off any wall by busway: a bus bar carries 72 kW, a busway 300 kW.",
+]
+
+[multiblock.key]
+H = { placed = "steam plant interface", formed = "steam plant" }
+C = { placed = "plant casing", formed = "steam plant wall" }
+
+# The reactor ([draft]): 99 reactor casings of lead and steel, 5 by 5 by 4, its front the one place its rays come out.
+[[multiblock]]
+name = "uranium reactor"
+heart = "H"
+layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
+guide = [
+    "Put uranium rods in its interface. One lasts an hour at the full 1.5 MW and leaves a spent rod, which a chemical reactor parts with acid.",
+    "It needs a cooling loop: water pipes over five of its walls or more, to a cooling tower. Too hot, it slows down and stops.",
+    "At work its front radiates. Feed it by belt, and keep rock or reactor casings between it and you.",
+    "Take its power out by several busways, or set a grid transformer on a wall and string steel power poles.",
+]
+
+[multiblock.key]
+H = { placed = "uranium reactor interface", formed = "uranium reactor" }
+C = { placed = "reactor casing", formed = "reactor wall" }

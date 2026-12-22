@@ -1,0 +1,55 @@
+# enriched uranium (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a dark button, green on top
+colours = []
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 13.0]
+size = [14, 6, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 0.015, 13.0]
+size = [14, 6, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [9.0, 0.03, 13.0]
+size = [14, 6, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [9.0, 0.045, 13.0]
+size = [14, 6, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [11.0, 5.8, 14.0]
+size = [10, 1, 4]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [11.0, 5.815, 14.0]
+size = [10, 1, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [11.0, 5.83, 14.0]
+size = [10, 1, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [11.0, 5.845, 14.0]
+size = [10, 1, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 12]

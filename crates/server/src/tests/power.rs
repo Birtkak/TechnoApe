@@ -1407,11 +1407,11 @@ fn a_weak_bench_fills_by_what_it_is_given_and_its_window_by_the_kilojoule() {
     s.chests.insert(key(bench), { let mut v = vec![None; engine::items::CHEST_SLOTS]; v[0] = Some(empty); v });
     let got = |s: &Server| engine::items::charge_left(s.chests[&key(bench)][0].unwrap()).unwrap();
     for _ in 0..100 {
-        s.deed(bench, engine::power::Does::Charge, 0.3);
+        s.deed(bench, engine::power::Does::Charge, 0.3, &mut Default::default());
     }
     assert!((29.0..=30.0).contains(&got(&s)), "{} J from 30 J given in steps of 0.3", got(&s));
     for _ in 0..10 {
-        s.deed(bench, engine::power::Does::Charge, 0.7);
+        s.deed(bench, engine::power::Does::Charge, 0.7, &mut Default::default());
     }
     assert!((35.0..=37.0).contains(&got(&s)), "{} J from 37 J given", got(&s));
     // the window: a joule more is not sent, a kilojoule more is

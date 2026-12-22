@@ -67,8 +67,8 @@ pub(super) fn is_fab(m: u16) -> bool {
 
 /// Whether the machine `m` needs a cooling loop: the arc furnace, whose walls and roof are water-cooled panels as a real one's. The
 /// aluminium smelter is air-cooled: water is kept from molten aluminium.
-fn needs_loop(m: u16) -> bool {
-    named(m) == "arc furnace"
+pub(super) fn needs_loop(m: u16) -> bool {
+    matches!(named(m), "arc furnace" | "uranium reactor")
 }
 
 /// The share of a machine's power its casing sheds as heat: a reactor's of what it gives, none of a machine out in the open that sheds its
@@ -76,6 +76,8 @@ fn needs_loop(m: u16) -> bool {
 fn waste_of(m: u16) -> f64 {
     match named(m) {
         "thorium reactor" => co::THORIUM_WASTE,
+        // (taste: a loop of five pipe faces and one tower carries it at full power)
+        "uranium reactor" => 0.1,
         "fusion reactor" => co::FUSION_WASTE,
         "regolith harvester" => 0.0,
         _ => co::WASTE,
@@ -223,7 +225,7 @@ impl Server {
     pub(super) fn gauge(&self, at: Block) -> Option<co::Gauge> {
         let b = self.fab_of(at).unwrap_or(at);
         let m = self.world.block(b);
-        if !matches!(MACHINES.of(m).map(|r| r.kind), Some(power::Kind::Use { .. })) && !crate::luna::is_reactor(m) {
+        if !matches!(MACHINES.of(m).map(|r| r.kind), Some(power::Kind::Use { .. })) && !crate::luna::is_reactor(m) && !needs_loop(m) {
             return None;
         }
         let heat = self.cool.heat.get(&key(b)).copied().unwrap_or_else(|| self.air_c(b));
@@ -391,7 +393,7 @@ impl Server {
             let m = self.world.block(b);
             let watts = match MACHINES.of(m).map(|r| r.kind) {
                 Some(power::Kind::Use { watts, .. }) => watts,
-                Some(power::Kind::Dynamo { watts }) if crate::luna::is_reactor(m) => watts,
+                Some(power::Kind::Dynamo { watts }) if crate::luna::is_reactor(m) || needs_loop(m) => watts,
                 // (a multiblock's heart parted keeps its casing's heat, cooling, for when it forms again)
                 _ if engine::multiblocks::heart(m).is_some() && self.cool.heat.contains_key(&k) => 0.0,
                 _ => {
