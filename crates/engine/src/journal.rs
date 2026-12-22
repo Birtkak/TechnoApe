@@ -613,7 +613,7 @@ mod tests {
     fn the_main_path_never_asks_for_a_thing_from_a_world_ahead() {
         let mut been = std::collections::BTreeSet::from([0]);
         for e in JOURNAL.entries.iter().filter(|e| e.main) {
-            let ahead = |i: u16| crate::costs::COSTS.worlds(i).map(|w| w.iter().filter(|b| !been.contains(*b)).map(|&b| BODIES[b].name.as_str()).collect::<Vec<_>>());
+            let ahead = |i: u16| crate::costs::COSTS.worlds(i).map(|w| w.into_iter().filter(|b| !been.contains(b)).map(|b| BODIES[b].name.as_str()).collect::<Vec<_>>());
             let get: Vec<u16> = e.known_by.iter().filter_map(|t| if let Trigger::Have(i) = *t { Some(i) } else { None }).collect();
             assert!(get.is_empty() || get.iter().any(|&i| ahead(i).is_none_or(|w| w.is_empty())), "{}: everything it asks for needs {:?}", e.name, ahead(get[0]));
             for &(i, _) in &e.bring {

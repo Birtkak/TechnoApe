@@ -169,8 +169,24 @@ impl Costs {
 
     /// The bodies (rows of data/bodies.toml) beyond home that must be landed on before the item can be made or found;
     /// None: nothing makes it.
-    pub fn worlds(&self, item: u16) -> Option<&BTreeSet<usize>> {
-        self.worlds.get(&item)
+    pub fn worlds(&self, item: u16) -> Option<BTreeSet<usize>> {
+        match pieces(item) {
+            Some(p) => p.into_iter().map(|x| self.worlds.get(&x.0)).try_fold(BTreeSet::new(), |v, w| Some(&v | w?)),
+            None => self.worlds.get(&item).cloned(),
+        }
+    }
+
+    /// The machines the cheapest way to the item goes through, its parts' too (a multiblock's formed block).
+    pub fn machines(&self, item: u16) -> BTreeSet<u16> {
+        let (mut on, mut seen, mut v) = (vec![item], HashSet::new(), BTreeSet::new());
+        while let Some(i) = on.pop() {
+            if let Some(&k) = self.best.get(&i).filter(|_| seen.insert(i)) {
+                let w = &self.ways[&i][k];
+                v.extend(w.machine);
+                on.extend(w.takes.iter().map(|t| t.0));
+            }
+        }
+        v
     }
 
     /// What `n` of the item come down to: raw things by the item, and the machine seconds, by the cheapest way. A
@@ -209,7 +225,7 @@ mod tests {
     }
 
     fn worlds(n: &str) -> Vec<&'static str> {
-        COSTS.worlds(id(n)).unwrap_or_else(|| panic!("'{n}' cannot be made")).iter().map(|&b| crate::bodies::BODIES[b].name.as_str()).collect()
+        COSTS.worlds(id(n)).unwrap_or_else(|| panic!("'{n}' cannot be made")).into_iter().map(|b| crate::bodies::BODIES[b].name.as_str()).collect()
     }
 
     #[test]
@@ -225,6 +241,7 @@ mod tests {
         assert_eq!(worlds("ilmenite rubble"), ["Luna"], "an ore of hers");
         assert_eq!(worlds("titanium ingot"), ["Luna"], "smelted from one");
         assert_eq!(worlds("fusion casing"), ["Luna"], "made of that");
+        assert_eq!(worlds("fusion reactor"), ["Luna"], "a multiblock by its pieces");
     }
 
     /// Nothing is made out of nothing round a loop of recipes: everything costs something.

@@ -1851,8 +1851,10 @@ tip = ["64 helium-3 under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ 
 # planets). It burns fusion cells.
 [[item]]
 name = "fusion drive core"
+mass = 500
+stack = 4
 look = "iron"
-tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine"]
+tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine", "yellow: Made in the rocket works"]
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 
