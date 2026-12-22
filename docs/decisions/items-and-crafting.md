@@ -1916,7 +1916,7 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
 
-### Every machine is in the steam machines' look [draft, 2026-12-22]
+### Every machine is in the steam machines' look [0547, 2026-12-22]
 The developer asked for every other machine family to get the steam gear's treatment (0543). 69 models were rebuilt, a family at a
 time: the shaft workshop, power, pumps and tanks, furnaces and heat, chemistry and electronics, mining and oil, instruments and the
 windmill. What holds for a new machine's model:
