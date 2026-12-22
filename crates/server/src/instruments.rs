@@ -282,6 +282,7 @@ impl Server {
             || self.piles.values().any(|p| p.slots.iter().any(c))
             || self.furnaces.values().any(|f| f.slots.iter().any(c))
             || self.world.rigid.list.iter().any(|r| r.loose.as_ref().is_some_and(|l| cold(l.stack).is_some()))
+            || self.world.belts.stacks().any(|s| cold(s).is_some())
     }
 
     /// `dt` s of the clock up to `t` for each boiling cold-liquid bucket: by the air where its stack is; in a fridge
@@ -345,6 +346,12 @@ impl Server {
             let (leak, body) = (open(air(self, pos)), self.world.block_at(pos).body);
             if let Some(l) = self.world.rigid.list[i].loose.as_mut() {
                 back.extend(boil(&mut l.stack, t, dt, leak).map(|(g, n)| (body, g, n)));
+            }
+        }
+        for b in self.world.belts.cells.iter().filter(|c| c.1.iter().flatten().any(|i| cold(i.stack).is_some())).map(|c| *c.0).collect::<Vec<_>>() {
+            let leak = open(air(self, self.world.block_centre(b)));
+            for i in self.world.belts.cells.get_mut(&b).unwrap().iter_mut().flatten() {
+                back.extend(boil(&mut i.stack, t, dt, leak).map(|(g, n)| (b.body, g, n)));
             }
         }
         for (body, s, units) in back {

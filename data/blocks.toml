@@ -1942,7 +1942,7 @@ tool = "shovel"
 loose = true
 sound = "dirt"
 colour = [0.36, 0.25, 0.15]
-tip = ["Tilled soil", "yellow: Use a potato, a carrot, wheat grain or another crop on it to plant it"]
+tip = ["Tilled soil", "yellow: Use a potato or a carrot on it to plant it"]
 
 # A potato's plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
@@ -7007,3 +7007,18 @@ soft = true
 sound = "grass"
 model = "ripe pumpkin"
 colour = [0.30, 0.52, 0.20]
+
+# The assembler ([draft]): makes the grid recipe chosen in its window from what chutes and belts bring it (data/recipes.toml `assembles`).
+[[block]]
+id = 1760
+name = "assembler"
+model = "assembler"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.42, 0.40]
+colour2 = [0.80, 0.80, 0.78]
+pattern = "frame"
+metal = 0.4

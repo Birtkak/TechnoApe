@@ -1379,7 +1379,7 @@ than the 4 hours `progression.md` gave the age; the steam gear and the minecarts
   through it; a ring that does not agree stands. One gear, two to one, put in a row for more. The clutch is a door's pair: open, it is
   no part. The flywheel weighs far more than its size (taste default). `ToClient::Turning` tells a pace in doublings, not on or off,
   and each pace has one clock, so a line turns in step.
-- **Conveyor, built**: a part of the shaft line joined on its four sides, its speed the line's pace. The stacks on it are the loose bodies of ADR 0341, carried by friction:
+- **Conveyor, built** (what it carries and how: replaced by 0556): a part of the shaft line joined on its four sides, its speed the line's pace. The stacks on it are the loose bodies of ADR 0341, carried by friction:
   the solver's ground has a speed there, and a pull to the belt's middle. A player rides by the same `World::turning` on both sides. It takes
   from a holder behind and gives to one ahead, 8 at a time, so a belt holds a body about every 2 m and not one an item (taste default).
 - **Steam digger, built**: a 3 x 3 hole, 64 deep, into a chest beside it, rock as its rubble; it digs nothing that holds things. What it has bored is read off
@@ -1915,6 +1915,35 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 `working`); a part named `needle` is a gauge's hand, at rest on nothing, turned three quarters round at 20 bar by the steam's pressure from
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
+
+### Belts carry items on two lanes, not loose stacks [0556, 2026-12-22]
+The developer's call: the factory part feels like Factorio's, so belts must carry far more and cost less than bodies do. Replaces the
+conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that pass it (0485, 0488).
+- An item on a belt is a place along it (`belt::Belts`), one each 0.25 m on two lanes: 8 a second on a line at its usual pace, 16 at 2 m/s
+  (taste default). A block keeps its own lanes, so digging or turning one touches nothing else.
+- A belt run into another's side: a corner where nothing else feeds that one, else the near lane only (Factorio's rule), so two feeders
+  bring an assembler two parts and neither starves the other. Head to head stops both.
+- What reaches the last belt goes into the holder there or waits on it. Nothing falls off an open end any more; no heaps.
+- The sorter holds an item at its middle and decides there: what it picks goes aside or waits. With nothing set it is a splitter, by
+  turns, all one way while the other is full (a split is what one line for many machines needs; a block of its own would do no more).
+- A belt that ends at an assembler brings only what its recipe still wants, up to four makes' worth of each part there and on the way
+  (`Furnace::wants_brought`), so one chest of all the parts feeds it. Past a sorter the line does not know its end, and a mixed one can jam.
+- Loose stacks lying on a turning belt go onto its lanes, but not a death's. Walking by picks nothing off a belt; the place button does.
+- Clients step the same code and are told only what is put on, taken off or let past, and all within 80 m every two seconds.
+  Saves keep the items by cell (a tail of its own; older saves load, their stacks still loose).
+Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
+stacks (more items a body, still bodies). Open: faster belts, belts up a slope, underground belts.
+
+### The assembler makes grid recipes by itself [0555, 2026-12-22]
+The developer's call: the middle of the game scales as Factorio does, assemblers first. One block, 2 kW by wire (taste default), makes
+the one grid recipe chosen in its window, half a second a filled cell at full power (taste default: a conveyor's six cells 3 s).
+- It is a row of `[[furnace]]` with `assembles = true`: slots, chutes, belts, power, saves and window are the driven machines'. Its works
+  (`Recipes::assembly`) are made from the grid recipes at load, one for each way of a cell's alternatives (a make takes one wood throughout).
+- Every recipe but the 16 that keep a tool: those stay handwork, or the trip hammer's and the sawmill's. A partly used item is refused.
+- The choice is `Furnace::choice` (unread since 0323), sent by `ToServer::Choose`; it stays while the machine is empty. Another choice hands
+  the player what no longer belongs. A furnace has twelve slots now (three more inputs, last): older saves are padded; the wire's version is raised.
+Alternatives rejected: a recipe guessed from what lies in it (a belt's first item would decide); a separate list of assembler recipes
+(two to keep in step). Open: faster assemblers, and an assembler that keeps a tool.
 
 ### Every machine is in the steam machines' look [0547, 2026-12-22]
 The developer asked for every other machine family to get the steam gear's treatment (0543). 69 models were rebuilt, a family at a
@@ -2740,6 +2769,8 @@ water bucket for a full one, not only oil's.
 Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
 
 ## No longer holds
+- 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that
+  pass it: single items on two lanes, a sorter with nothing set splits (0556).
 - 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and
   vacuum are saved, multiplayer-saves-and-data.md).
 - 0514's aluminium split from alumina and coke alone, 1 alumina for 4 ingots: in a cryolite bath, a batch of 8 ([draft] Cryolite).

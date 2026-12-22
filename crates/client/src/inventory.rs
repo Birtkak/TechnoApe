@@ -176,11 +176,11 @@ fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
 /// The inputs and outputs the window of the furnace `f` (its row `d`) shows ([draft]): as many as a work it can run
 /// takes and gives, and any slot that holds something, so nothing is ever out of reach.
 fn more(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> (u8, u8) {
-    use engine::furnace::{IN3, OUT2, OUT3};
+    use engine::furnace::{INS, OUT2, OUT3};
     let (i, o) = f.needs(d, &RECIPES);
     let held = |k: usize| f.slots.get(k).copied().flatten().is_some();
     let o = if held(OUT3) { 3 } else if held(OUT2) { o.max(2) } else { o };
-    ((if held(IN3) { 3 } else { i }) as u8, o as u8)
+    (INS.iter().rposition(|&k| held(k)).map_or(i, |p| i.max(p + 1)) as u8, o as u8)
 }
 
 /// Which window is open: creative's grid, survival's own inventory, or a block's window (the developer,
@@ -325,7 +325,7 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
             (CRAFT_W, HEAD + l.craft[3])
         }
         Screen::Furnace(b, pot, (ins, outs)) => {
-            use engine::furnace::{CRUCIBLE, FUEL, IN, IN2, IN3, MOULD, OUT, OUT2, OUT3};
+            use engine::furnace::{CRUCIBLE, FUEL, IN, IN2, IN3, IN4, IN5, IN6, MOULD, OUT, OUT2, OUT3};
             l.craft = [x, y0, CRAFT_W, 3.0 * step - GAP];
             l.out = [x + CRAFT_W - SIZE, y0, SIZE, SIZE];
             // the two inputs side by side, the arrow to the out slot; the fuel under them; the crucible under the out
@@ -336,6 +336,10 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
                 // first, where a machine shows no crucible or mould. shortcut: a crucible's fire with several outputs would
                 // lay them over those; none has any)
                 (IN3, [x + 2.0 * step, y0], ins >= 3),
+                // (an assembler's fourth to sixth under the first three)
+                (IN4, [x, y0 + step], ins >= 4),
+                (IN5, [x + step, y0 + step], ins >= 5),
+                (IN6, [x + 2.0 * step, y0 + step], ins >= 6),
                 (OUT2, [l.out[0], y0 + step], outs >= 2),
                 (OUT3, [l.out[0], y0 + 2.0 * step], outs >= 3)] {
                 if shown {
@@ -862,8 +866,8 @@ fn the_screens_put_every_slot_apart_and_inside_the_panel() {
                 assert!(l.craft[1] + l.craft[3] <= l.rows[1] - HEAD, "{at}: the block's part over the pack's rows");
             }
             let cells = match screen {
-                // (a crucible's fire: all but the third input and the second and third out, which no work of it needs)
-                Screen::Furnace(..) => engine::furnace::SLOTS - 3,
+                // (a crucible's fire: all but the third to sixth input and the second and third out, which no work of it needs)
+                Screen::Furnace(..) => engine::furnace::SLOTS - 6,
                 Screen::Chest(_) => items::CHEST_SLOTS,
                 Screen::Cutter(_) => 1,
                 Screen::Bench => 9,
@@ -993,8 +997,8 @@ pub(crate) fn cat_of(c: Card) -> Cat {
 /// A category's catalysts (JEI's): the stations that do its recipes, the coolest first.
 pub(crate) fn catalysts(cat: Cat) -> Vec<u16> {
     match cat {
-        // the hand's 2 x 2 recipes are laid at a workbench too
-        Cat::Hand | Cat::Bench => ITEMS.named("workbench").into_iter().collect(),
+        // the hand's 2 x 2 recipes are laid at a workbench too, and an assembler makes either
+        Cat::Hand | Cat::Bench => ITEMS.named("workbench").into_iter().chain(RECIPES.furnaces.iter().filter(|f| f.assembles).map(|f| f.block)).collect(),
         // a fire's by it and every hotter one
         Cat::Fire(k) => fires().into_iter().skip(k).map(|i| RECIPES.furnaces[i].block).collect(),
         // the crucible, then the fires that take it
@@ -1103,9 +1107,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let fs = fires();
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
-    // machine, aluminium smelter and refinery column, which run only their own works)
+    // machine, assembler, aluminium smelter and refinery column, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 19 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 20 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
@@ -1160,7 +1164,8 @@ fn a_machines_works_are_named_for_the_machine_and_no_fire() {
     s.show(id("charcoal"), false);
     assert_eq!(s.cats(), [Cat::Fire(fires().iter().position(|&f| RECIPES.furnaces[f].block == id("campfire")).unwrap())]);
     // every machine is a category named for it, with the machine as its one catalyst
-    for m in machines() {
+    // (the assembler's are the grid's own recipes, under the grid's tabs)
+    for m in machines().into_iter().filter(|&m| !RECIPES.furnaces[m].assembles) {
         let (cat, block) = (Cat::Machine(m), RECIPES.furnaces[m].block);
         assert!(cat_name(cat).starts_with(&cap(ITEMS.name(block))), "{cat:?}: {}", cat_name(cat));
         assert_eq!(catalysts(cat), [block]);
@@ -1238,8 +1243,8 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
     let (bloomery, blast, electric) = (id("bloomery"), id("blast furnace"), id("electric furnace"));
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
-    assert_eq!(catalysts(Cat::Hand), [bench]);
-    assert_eq!(catalysts(Cat::Bench), [bench]);
+    assert_eq!(catalysts(Cat::Hand), [bench, id("assembler")]);
+    assert_eq!(catalysts(Cat::Bench), [bench, id("assembler")]);
     assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electric, blast]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
     assert_eq!(catalysts(fire("bloomery")), [bloomery, electric, blast]);
@@ -1323,7 +1328,7 @@ pub(crate) fn recipes_of(item: u16) -> Vec<Card> {
 /// the mould.
 pub(crate) fn uses_of(item: u16) -> Vec<Card> {
     let crafts = RECIPES.rows.iter().enumerate().filter(|r| r.1.cells.iter().flatten().any(|c| c.contains(&item))).map(|r| Card::Craft(r.0));
-    let takes = |w: &engine::recipes::Work| w.input.0 == item || w.with.is_some_and(|x| x.0 == item) || w.third.is_some_and(|x| x.0 == item) || w.mould == Some(item);
+    let takes = |w: &engine::recipes::Work| w.input.0 == item || w.with.is_some_and(|x| x.0 == item) || w.more.iter().any(|x| x.0 == item) || w.mould == Some(item);
     let mut v: Vec<Card> = crafts.chain(RECIPES.works.iter().enumerate().filter(|w| takes(w.1)).map(|w| Card::Work(w.0))).collect();
     // a station's uses are all its categories make (JEI's catalyst)
     let cats: Vec<Cat> = [Cat::Hand, Cat::Bench].into_iter().chain((0..fires().len()).map(Cat::Fire)).chain([Cat::Crucible]).chain(machines().into_iter().map(Cat::Machine)).filter(|c| catalysts(*c).contains(&item)).collect();
@@ -1454,7 +1459,7 @@ impl Shown {
 /// The viewer's cells for a furnace's work, left to right: its input, an alloy's second input beside it, a third
 /// input, the mould last (an empty cell where it has none); three at most.
 fn work_cells(w: &engine::recipes::Work) -> Vec<Option<(u16, u16)>> {
-    std::iter::once(Some(w.input)).chain(w.with.map(Some)).chain(w.third.map(Some)).chain([w.mould.map(|m| (m, 1))]).take(3).collect()
+    std::iter::once(Some(w.input)).chain(w.with.map(Some)).chain(w.more.iter().copied().map(Some)).chain([w.mould.map(|m| (m, 1))]).take(3).collect()
 }
 
 #[test]
@@ -1474,8 +1479,8 @@ fn the_viewer_shows_every_output_and_input_of_a_work() {
     let acid = RECIPES.works.iter().position(|w| w.name == "sulfuric acid").unwrap();
     assert!(recipes_of(id("lead ingot")).contains(&Card::Work(acid)), "found by its second output");
     let mut three = RECIPES.works[acid].clone();
-    three.third = Some((id("stick"), 3));
-    assert_eq!(work_cells(&three), [Some(three.input), three.with, three.third]);
+    three.more = vec![(id("stick"), 3)];
+    assert_eq!(work_cells(&three), [Some(three.input), three.with, Some(three.more[0])]);
 }
 
 impl App {
@@ -1819,6 +1824,10 @@ impl App {
     /// closes onto the grid, as JEI's does. Only where a crafting grid is open, a grid recipe that fits it.
     pub(crate) fn fill_card(&mut self, c: Card) {
         let Card::Craft(k) = c else { return };
+        if let (Some((at, _)), Some(true)) = (&self.furnace, self.fills(c)) {
+            self.link.send(ToServer::Choose { at: *at, cast: Some(RECIPES.rows[k].name.clone()) });
+            return self.recipe_view.close();
+        }
         if !matches!(self.screen(), Screen::Inventory | Screen::Bench) {
             return;
         }
@@ -1832,9 +1841,12 @@ impl App {
     }
 
     /// Whether a row's Fill is drawn for card `c` (a grid recipe on a crafting screen), and whether it can fill
-    /// (not a bench recipe at the 2 x 2).
+    /// (not a bench recipe at the 2 x 2). At an assembler it chooses the recipe, if it is one the assembler knows.
     fn fills(&self, c: Card) -> Option<bool> {
         let Card::Craft(k) = c else { return None };
+        if self.furnace_def().is_some_and(|d| d.assembles) {
+            return Some(RECIPES.assembly.contains_key(&RECIPES.rows[k].name));
+        }
         matches!(self.screen(), Screen::Inventory | Screen::Bench).then(|| !RECIPES.rows[k].bench() || self.bench.is_some())
     }
 
@@ -2232,15 +2244,15 @@ impl App {
         // a furnace open: from the ape's own slots into it, a fuel to its fuel, a mould to its mould, else into the
         // first input that holds it or is empty
         if let (Holder::Ape, Some((b, f))) = (h, self.furnace.as_ref()) {
-            use engine::furnace::{CRUCIBLE, FUEL, IN, IN2, IN3, MOULD};
+            use engine::furnace::{CRUCIBLE, FUEL, IN, INS, MOULD};
             let fits = |k: usize| f.slots[k].is_none_or(|t| t.item == st.item);
             // (only the slots the window shows: ADR 0324)
             let full = matches!(self.screen(), Screen::Furnace(_, Pot::Full, _));
             let two = full || matches!(self.screen(), Screen::Furnace(_, Pot::Two | Pot::DrivenTwo, _));
-            let three = matches!(self.screen(), Screen::Furnace(_, _, (3, _)));
+            let shown = if let Screen::Furnace(_, _, (n, _)) = self.screen() { n as usize } else { 1 };
             // the input slot that holds it, else the first empty one where it goes with what the others hold ([draft]:
             // another ore beside the first would stop both)
-            let ins = [(IN, true), (IN2, two), (IN3, three)].into_iter().filter(|s| s.1).map(|s| s.0);
+            let ins = INS.into_iter().enumerate().filter(move |&(p, _)| p == 0 || p == 1 && two || p >= 2 && p < shown).map(|p| p.1);
             let agrees = |k: usize| {
                 let mut g = f.clone();
                 g.slots[k] = Some(st);
@@ -2259,7 +2271,7 @@ impl App {
             };
             // only what it can work there now (ADR 0325: the server refuses the rest)
             let works = self.furnace_def().is_some_and(|d| match k {
-                IN | IN2 | IN3 => f.takes(d, &RECIPES, st),
+                k if INS.contains(&k) => f.takes(d, &RECIPES, st),
                 MOULD => f.casts(d, &RECIPES, st.item),
                 _ => true,
             });
@@ -2515,6 +2527,10 @@ impl App {
         }
         let mut hover = None;
         let (preview, lifted_stack) = (self.drag_preview(), self.lifted.and_then(|(fh, fi, _)| self.slot_at(fh, fi)));
+        // what an assembler still needs of its recipe, faint in its empty inputs
+        let mut needs = self.furnace.as_ref().zip(self.furnace_def()).filter(|(_, d)| d.assembles).map_or(Vec::new(), |((_, f), d)| f.lacks(d, &RECIPES)).into_iter().filter(|n| {
+            !self.furnace.as_ref().is_some_and(|(_, f)| engine::furnace::INS.iter().any(|&k| f.slots[k].is_some_and(|s| s.item == n.0)))
+        });
         for &(h, i, b) in &l.spots {
             // (not lit under the recipe window)
             let lit = inside(b, pointer) && !(self.recipe_view.open && inside(l.win, pointer));
@@ -2548,6 +2564,16 @@ impl App {
             // a drag's spread shown as it goes, before the release
             if let (Some(&(_, k)), Some(held)) = (preview.iter().find(|v| v.0 == (h, i)), lifted_stack) {
                 st = Some(Stack { n: st.map_or(0, |s| s.n) + k, ..held });
+            }
+            if let (Holder::Furnace(_), None, true) = (h, self.slot_at(h, i), engine::furnace::INS.contains(&(i as usize))) {
+                if let Some((item, n)) = needs.next() {
+                    let s = Stack::new(item, n);
+                    self.icon(p, s, b[0] + 6.0, b[1] + 6.0, 40.0, season, true);
+                    p.rect(b[0] + 1.0, b[1] + 1.0, b[2] - 2.0, b[3] - 2.0, [0.035, 0.055, 0.085, 0.55], 0);
+                    if lit {
+                        hover = Some((h, s, b));
+                    }
+                }
             }
             if let Some(s) = st.filter(|s| s.n > 0) {
                 let pop = if lit { 3.0 } else { 0.0 };
@@ -2885,7 +2911,13 @@ impl App {
                 p.rect(f[0] + 5.0, f[1] + f[3] / 2.0 - 1.0, f[2] - 10.0, 2.0, ink, 0);
                 p.rect(f[0] + f[2] / 2.0 - 1.0, f[1] + 5.0, 2.0, f[3] - 10.0, ink, 0);
                 if inside(f, pointer) {
-                    tip_of = Some((if live { "Fill the grid from the pack" } else { "Needs a workbench" }.into(), f));
+                    let assembler = self.furnace.is_some();
+                    tip_of = Some((match (assembler, live) {
+                        (true, true) => "Make this in the assembler",
+                        (true, false) => "It keeps a tool: only by hand",
+                        (false, true) => "Fill the grid from the pack",
+                        (false, false) => "Needs a workbench",
+                    }.into(), f));
                 }
             }
         }
@@ -3113,7 +3145,7 @@ impl App {
         // the slots a crucible opens (ADR 0324): the arrow starts after the second input when it shows
         let j = spot(engine::furnace::IN3).or(spot(IN2)).unwrap_or(i);
         if spot(IN).is_some() {
-            head(p, i[0], i[1], in_head(spot(IN2).is_some(), spot(engine::furnace::IN3).is_some(), spot(MOULD).is_some()));
+            head(p, i[0], i[1], if def.assembles { "In" } else { in_head(spot(IN2).is_some(), spot(engine::furnace::IN3).is_some(), spot(MOULD).is_some()) });
         }
         if let Some(m) = spot(MOULD) {
             head(p, m[0], m[1], "Mould");
@@ -3139,10 +3171,23 @@ impl App {
                     (true, false) => "Needs power by wire",
                     _ => "Needs a turning shaft",
                 }.to_string(), [1.0, 0.55, 0.45, 1.0]),
+                (None, _) if def.assembles && f.choice.is_none() => ("No recipe chosen".to_string(), [1.0, 0.7, 0.35, 1.0]),
+                (None, _) if def.assembles && !f.lacks(def, &RECIPES).is_empty() => ("Waits for its parts".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 // (what went in is something it works, so only the Out slot holds it up)
                 (None, _) if f.slots[IN].or(f.slots[IN2]).is_some() => ("Out is full".to_string(), [1.0, 0.55, 0.45, 1.0]),
                 (None, _) => ("Nothing to work".to_string(), dim),
             };
+            if def.assembles {
+                // (under the second row of inputs; how its recipe is chosen, or which it makes)
+                let y = i[1] + 2.0 * SIZE + GAP + 8.0;
+                p.text_px(i[0], y, &doing, c, small);
+                let cols = (l.craft[2] / (hud::ADV * small)) as usize;
+                let line = f.choice.as_ref().map_or("Click an item in the list, then + on its recipe".to_string(), |n| format!("Makes {n}"));
+                for (k, t) in wrap(&line, cols).iter().take(3).enumerate() {
+                    p.text_px(i[0], y + 22.0 + k as f32 * TEXT_LH, t, dim, small);
+                }
+                return;
+            }
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
             let shaft = match (by_wire(def), turns) {
                 (true, _) => "Runs by wire",
@@ -3836,4 +3881,26 @@ fn an_item_shows_every_recipe_and_every_use() {
 /// drawn at the picture's top would float over a fireplace's logs or a chandelier's candles.
 pub(crate) fn flame_in_slot(d: &engine::blocks::Def) -> bool {
     d.flame && !d.decor
+}
+
+/// [draft] An assembler's window shows a slot for each kind its recipe takes, apart from each other and from Out, and every grid
+/// recipe's uses name it.
+#[test]
+fn an_assemblers_window_shows_a_slot_for_each_input_of_its_recipe() {
+    use engine::furnace::{Furnace, INS, OUT};
+    let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    let block = ITEMS.named("assembler").unwrap();
+    let d = RECIPES.furnace(block).unwrap();
+    for (choice, n) in [(None, 1), (Some("chute"), 1), (Some("conveyor"), 4), (Some("crystal puller"), 6)] {
+        let f = Furnace { choice: choice.map(str::to_string), ..Furnace::default() };
+        let l = layout(1280.0, 720.0, Screen::Furnace(b, pot(d, &f), more(d, &f)), (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+        let mine: Vec<(u16, [f32; 4])> = l.spots.iter().filter(|s| matches!(s.0, Holder::Furnace(_))).map(|s| (s.1, s.2)).collect();
+        assert_eq!(mine.iter().filter(|s| INS.contains(&(s.0 as usize))).count(), n, "{choice:?}");
+        assert!(mine.iter().any(|s| s.0 as usize == OUT) && mine.len() == n + 1, "{choice:?}: {mine:?}");
+        for (k, a) in mine.iter().enumerate() {
+            assert!(mine[..k].iter().all(|o| (a.1[0] - o.1[0]).abs() >= SIZE || (a.1[1] - o.1[1]).abs() >= SIZE), "{choice:?}: {mine:?}");
+        }
+    }
+    let uses = uses_of(block);
+    assert!(all_cards().filter(|c| matches!(c, Card::Craft(_))).all(|c| uses.contains(&c)));
 }

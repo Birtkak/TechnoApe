@@ -23,6 +23,14 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
 - **Never alone.** Multiplayer from day one on the home server. AI apes are for play-testing only, not part
   of the finished game (ADR 0303).
 
+## How the game grows (the developer, 2026-12-22)
+- **Early, as GregTech:** each new machine is a first build of its own, made by hand.
+- **Then as Factorio and Dyson Sphere Program:** the factory expands and production scales.
+- **About 20 hours in** the player is between the first rocket flight and the landing on Luna.
+- **Mid and late game:** land on a new body, place a newly unlocked machine, build spaceships.
+- **Ships are built, not picked:** the hull is ordinary blocks in any shape and size; engines, life support, hatches
+  and the like are models of several sizes that plug into it.
+
 ## Pillars
 1. **The planet is real.** One continuous sphere (cube-sphere grid, ADR 0003) with radial gravity: every
    block can be dug and placed, terrain comes from a deterministic generator, and the grid's seams are part of
@@ -44,7 +52,8 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
   (ADR 0303).
 - Engine: our own, the Pillars of Simulation Engine (`crates/engine`), Rust + wgpu; gameplay in Rust, content as data files (ADR 0002).
 - Grid: equi-angular cube-sphere (ADR 0003).
-- Budget: p99 <= 8.3 ms, no frame > 16.7 ms, RAM <= 8 GB, VRAM <= 6 GB on the dev PC (ADR 0004).
+- Budget: p99 <= 12.5 ms (80 fps; the developer, 2026-12-22), no frame > 16.7 ms, RAM <= 8 GB, VRAM <= 6 GB on the dev PC
+  (ADR 0004). Tuned for 4 players.
 - Platforms: Windows client, Linux server in Docker on the home server over Tailscale, automatic updates
   (ADR 0005).
 - A day is 25 minutes and a year 36 days, 15 hours of play (the developer, 2026-11-30, `reactive-world.md`;

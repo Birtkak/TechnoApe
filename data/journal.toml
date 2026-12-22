@@ -618,7 +618,7 @@ name = "chute-conveyor"
 age = "steam"
 title = "Chutes and conveyors"
 question = "Let the work carry itself from machine to machine."
-text = "Use chutes to move items between containers. Drive a conveyor with a shaft to move items and carry you."
+text = "Use chutes to move items between containers. Drive a conveyor with a shaft to move items and carry you. Take what lies on a belt with the place button."
 known_by = ["have:chute", "have:conveyor"]
 group = "machines"
 at = [5, 10]
@@ -834,6 +834,17 @@ points_at = ["crystal-puller"]
 group = "machines"
 main = true
 at = [6, 2]
+
+[[entry]]
+name = "assembler"
+age = "electric"
+title = "Assembler"
+question = "Your hands make one conveyor at a time. Must they?"
+text = "Wire an assembler (2 kW). In its window click an item in the list, then + on its recipe. Chutes and belts bring its parts and take what it makes. Recipes that keep a tool stay handwork."
+known_by = ["have:assembler"]
+group = "machines"
+main = true
+at = [6, 3]
 
 [[entry]]
 name = "crystal-puller"

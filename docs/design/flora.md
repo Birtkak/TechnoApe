@@ -25,7 +25,7 @@
 ## The cost comes first
 Measured on 2026-11-13 (forest fly-through, three quick runs each): drawing today's leaf shells through the
 discarding pipeline (ADR 0088) moves GPU p50 from 2.9 to 3.8 ms and p99 from 6.3 to 7.4 ms; the budget is
-8.3 ms (ADR 0004). Fluffy crowns and dense meadows add more discarded pixels on top. So:
+12.5 ms (ADR 0004, raised 2026-12-22). Fluffy crowns and dense meadows add more discarded pixels on top. So:
 - every part starts with a measured spike, and none is merged that takes fly's p99 over the budget at the
   default settings;
 - the Vegetation and Leaves settings are the valve: the defaults must hold the budget on the dev PC;

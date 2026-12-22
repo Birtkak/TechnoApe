@@ -67,7 +67,7 @@ machines = [
     "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
-    "milling machine", "steel shaft", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
+    "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
 ]
 

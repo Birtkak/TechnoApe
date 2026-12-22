@@ -563,6 +563,11 @@ impl Server {
             self.use_balloon(i, at, changed);
             return;
         }
+        // a conveyor ([draft]): what lies on it, into the slots
+        if self.shows(at) == 0 && engine::belt::runs(self.world.block(at)).is_some() {
+            self.take_belt(i, at);
+            return;
+        }
         // a windmill bearing ([draft]): its sails set turning, or stopped
         if crate::wind::is_bearing(self.world.block(at)) {
             self.use_bearing(i, at, changed);
@@ -1178,7 +1183,7 @@ impl Server {
         // a furnace keeps its slots' rules too: fuel, mould, nothing put into what comes out
         let fits = |h: Holder, s: &Option<Vec<Slot>>| match h {
             Holder::Ape => s.as_ref().is_none_or(|s| items::ape_fits(s)),
-            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::recipes::RECIPES.furnace(self.world.block(fb)).is_some_and(|d| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES, d))),
+            Holder::Furnace(fb) => s.as_ref().is_none_or(|s| engine::recipes::RECIPES.furnace(self.world.block(fb)).is_some_and(|d| engine::furnace::fits(s, &self.furnace_slots(fb), &engine::recipes::RECIPES, d, self.furnaces.get(&key(fb)).map_or(&None, |f| &f.choice)))),
             _ => true,
         };
         if !fits(from.0, &a) || !fits(to.0, &b) {

@@ -408,6 +408,13 @@ impl App {
                         self.models.set_machine(b, self.world.fires.contains(&b), pace > 0);
                     }
                 }
+                // what lies on the conveyors ([draft]), put as the server has it; `lay_piles` moves it on
+                Recv::Msg(ToClient::Belts { all, changed }) => {
+                    if let Some(all) = all {
+                        self.world.belts = engine::belt::Belts::of(all);
+                    }
+                    changed.into_iter().for_each(|(b, lane, c)| self.world.belts.told(b, lane as usize, c));
+                }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
                 // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
