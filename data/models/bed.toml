@@ -1,6 +1,6 @@
-# A draft bed (Claude's, listed in data/drafts.txt): a block's model, ADR 0287. Painted
-# boxes at 32 px a metre (a low plank bed, a woven fibre mattress, a headboard).
-colours = ["log"]
+# bed (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# turned posts, a boarded head, a patchwork quilt and a linen pillow
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,46 +8,116 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [1.0, 0.0, -15.0]
-size = [3, 6, 3]
+at = [0.0, 5.0, -16.0]
+size = [2, 5, 64]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [28.0, 0.0, -15.0]
-size = [3, 6, 3]
-uv = [12, 0]
+at = [30.0, 5.0, -16.0]
+size = [2, 5, 64]
+uv = [0, 0]
 
 [[part.boxes]]
-at = [1.0, 0.0, 44.0]
-size = [3, 6, 3]
-uv = [24, 0]
+at = [2.0, 6.0, -15.5]
+size = [28, 2, 63]
+uv = [0, 69]
 
 [[part.boxes]]
-at = [28.0, 0.0, 44.0]
-size = [3, 6, 3]
-uv = [36, 0]
+at = [1.5, 8.0, -14.0]
+size = [29, 5, 59]
+uv = [0, 134]
 
 [[part.boxes]]
-at = [0.0, 6.0, -16.0]
-size = [32, 4, 64]
-uv = [48, 0]
+at = [0.6, 9.0, -13.97]
+size = [31, 5, 46]
+uv = [0, 198]
 
 [[part.boxes]]
-at = [1.0, 10.4, -14.0]
-size = [30, 4, 59]
-uv = [0, 68]
+at = [0.4, 9.4, 32.0]
+size = [31, 5, 2]
+uv = [0, 249]
 
 [[part.boxes]]
-at = [5.0, 14.4, 35.0]
-size = [22, 4, 9]
-uv = [178, 68]
+at = [5.0, 13.0, 36.0]
+size = [22, 3, 8]
+uv = [0, 256]
 
 [[part.boxes]]
-at = [0.0, 10.0, -16.0]
-size = [32, 6, 2]
-uv = [0, 131]
+at = [6.0, 15.6, 37.0]
+size = [20, 1, 6]
+uv = [66, 249]
 
 [[part.boxes]]
-at = [0.0, 10.0, 45.0]
-size = [32, 14, 3]
-uv = [68, 131]
+at = [0.03, 0.0, 44.94]
+size = [3, 24, 3]
+uv = [0, 267]
+
+[[part.boxes]]
+at = [0.5, 24.0, 45.5]
+size = [2, 1, 2]
+uv = [0, 294]
+
+[[part.boxes]]
+at = [-0.02, 24.8, 45.0]
+size = [3, 3, 3]
+uv = [118, 249]
+
+[[part.boxes]]
+at = [29.03, 0.0, 44.94]
+size = [3, 24, 3]
+uv = [0, 267]
+
+[[part.boxes]]
+at = [29.5, 24.0, 45.5]
+size = [2, 1, 2]
+uv = [0, 294]
+
+[[part.boxes]]
+at = [28.98, 24.8, 45.0]
+size = [3, 3, 3]
+uv = [118, 249]
+
+[[part.boxes]]
+at = [3.0, 10.0, 45.6]
+size = [26, 11, 1]
+uv = [0, 297]
+
+[[part.boxes]]
+at = [2.0, 20.6, 45.2]
+size = [28, 3, 2]
+uv = [130, 249]
+
+[[part.boxes]]
+at = [8.0, 23.4, 45.4]
+size = [16, 1, 2]
+uv = [8, 294]
+
+[[part.boxes]]
+at = [0.03, 0.0, -16.06]
+size = [3, 15, 3]
+uv = [0, 309]
+
+[[part.boxes]]
+at = [-0.02, 14.8, -16.0]
+size = [3, 3, 3]
+uv = [0, 327]
+
+[[part.boxes]]
+at = [29.03, 0.0, -16.06]
+size = [3, 15, 3]
+uv = [0, 309]
+
+[[part.boxes]]
+at = [28.98, 14.8, -16.0]
+size = [3, 3, 3]
+uv = [0, 327]
+
+[[part.boxes]]
+at = [3.0, 6.03, -15.6]
+size = [26, 7, 1]
+uv = [60, 256]
+
+[[part.boxes]]
+at = [2.0, 12.4, -15.7]
+size = [28, 2, 2]
+uv = [12, 327]

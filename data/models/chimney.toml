@@ -1,6 +1,6 @@
-# A draft chimney (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a red brick stack, a corbelled course near its top, sooted round its flue).
-colours = ["stone"]
+# chimney (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# red brick with stone at the corners and a stone band
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -9,15 +9,90 @@ voxels = "."
 
 [[part.boxes]]
 at = [4.0, 0.0, 4.0]
-size = [24, 26, 24]
+size = [24, 32, 24]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [3.0, 26.0, 3.0]
-size = [26, 2, 26]
-uv = [0, 50]
+at = [3.4, 0.03, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
 
 [[part.boxes]]
-at = [4.0, 28.0, 4.0]
-size = [24, 4, 24]
-uv = [0, 78]
+at = [3.4, 8.0, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.4, 16.0, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.4, 24.0, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.4, 0.03, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.4, 8.0, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.4, 16.0, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.4, 24.0, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 0.03, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 8.0, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 16.0, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 24.0, 3.4]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 0.03, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 8.0, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 16.0, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [24.6, 24.0, 24.6]
+size = [4, 4, 4]
+uv = [0, 56]
+
+[[part.boxes]]
+at = [3.0, 28.0, 3.0]
+size = [26, 2, 26]
+uv = [0, 64]

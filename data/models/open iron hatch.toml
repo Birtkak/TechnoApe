@@ -1,5 +1,5 @@
-# A draft open iron hatch (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (an iron hatch, steel ribs and a ring, open: hanging down its hinge side, rungs to climb).
+# open iron hatch (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a treadplate hatch in a dark frame, a ring in a bronze cup, hung down with its rungs
 colours = ["hematite"]
 
 [[part]]
@@ -8,46 +8,121 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 0.0, 28.0]
-size = [32, 32, 4]
+at = [0.0, 0.0, 28.5]
+size = [32, 32, 3]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [5.0, 0.5, 27.5]
-size = [2, 31, 5]
-uv = [72, 0]
+at = [0.03, -0.06, 28.0]
+size = [32, 2, 4]
+uv = [0, 35]
 
 [[part.boxes]]
-at = [4.5, 27.8, 27.0]
-size = [3, 4, 6]
-uv = [86, 0]
+at = [0.03, 29.94, 28.0]
+size = [32, 2, 4]
+uv = [0, 35]
 
 [[part.boxes]]
-at = [25.0, 0.5, 27.5]
-size = [2, 31, 5]
-uv = [104, 0]
+at = [-0.03, 2.0, 28.09]
+size = [2, 28, 4]
+uv = [70, 0]
 
 [[part.boxes]]
-at = [24.5, 27.8, 27.0]
-size = [3, 4, 6]
-uv = [0, 36]
+at = [29.97, 2.0, 28.09]
+size = [2, 28, 4]
+uv = [70, 0]
 
 [[part.boxes]]
-at = [7.0, 4.0, 26.0]
+at = [3.0, 27.03, 27.3]
+size = [3, 5, 5]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [26.0, 27.03, 27.3]
+size = [3, 5, 5]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [12.0, 5.0, 27.4]
+size = [8, 6, 1]
+uv = [16, 41]
+
+[[part.boxes]]
+at = [13.0, 6.0, 27.0]
+size = [6, 1, 1]
+uv = [0, 51]
+
+[[part.boxes]]
+at = [13.0, 9.0, 27.0]
+size = [6, 1, 1]
+uv = [0, 51]
+
+[[part.boxes]]
+at = [13.0, 7.0, 26.98]
+size = [1, 2, 1]
+uv = [72, 35]
+
+[[part.boxes]]
+at = [18.0, 7.0, 26.98]
+size = [1, 2, 1]
+uv = [72, 35]
+
+[[part.boxes]]
+at = [7.0, 4.0, 25.6]
 size = [18, 2, 2]
-uv = [18, 36]
+uv = [76, 35]
 
 [[part.boxes]]
-at = [7.0, 11.5, 26.0]
-size = [18, 2, 2]
-uv = [58, 36]
+at = [7.5, 4.5, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]
 
 [[part.boxes]]
-at = [7.0, 19.0, 26.0]
-size = [18, 2, 2]
-uv = [0, 46]
+at = [23.5, 4.5, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]
 
 [[part.boxes]]
-at = [7.0, 26.5, 26.0]
+at = [7.0, 11.5, 25.6]
 size = [18, 2, 2]
-uv = [40, 46]
+uv = [76, 35]
+
+[[part.boxes]]
+at = [7.5, 12.0, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]
+
+[[part.boxes]]
+at = [23.5, 12.0, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]
+
+[[part.boxes]]
+at = [7.0, 19.0, 25.6]
+size = [18, 2, 2]
+uv = [76, 35]
+
+[[part.boxes]]
+at = [7.5, 19.5, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]
+
+[[part.boxes]]
+at = [23.5, 19.5, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]
+
+[[part.boxes]]
+at = [7.0, 26.5, 25.6]
+size = [18, 2, 2]
+uv = [76, 35]
+
+[[part.boxes]]
+at = [7.5, 27.0, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]
+
+[[part.boxes]]
+at = [23.5, 27.0, 27.0]
+size = [1, 1, 2]
+uv = [116, 35]

@@ -1,6 +1,6 @@
-# A draft wooden trapdoor (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plank trapdoor, iron bands and a ring).
-colours = ["log"]
+# wooden trapdoor (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# boards in a mortised frame under two iron straps
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,76 +8,91 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [0.0, 28.0, 0.0]
-size = [32, 4, 32]
+at = [1.0, 28.5, 1.0]
+size = [30, 3, 30]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [5.0, 27.5, 0.5]
-size = [2, 5, 31]
-uv = [0, 36]
+at = [0.0, 28.0, 0.0]
+size = [32, 4, 3]
+uv = [0, 33]
 
 [[part.boxes]]
-at = [4.5, 27.0, 27.8]
-size = [3, 6, 4]
-uv = [66, 36]
+at = [0.0, 28.0, 29.0]
+size = [32, 4, 3]
+uv = [0, 33]
 
 [[part.boxes]]
-at = [5.5, 32.25, 3.0]
+at = [0.0, 28.02, 3.0]
+size = [3, 4, 26]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [29.0, 28.02, 3.0]
+size = [3, 4, 26]
+uv = [0, 40]
+
+[[part.boxes]]
+at = [6.0, 30.94, 1.03]
+size = [2, 1, 29]
+uv = [58, 40]
+
+[[part.boxes]]
+at = [5.5, 27.6, 28.03]
+size = [3, 5, 4]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [6.5, 31.5, 4.0]
 size = [1, 1, 1]
-uv = [80, 36]
+uv = [0, 79]
 
 [[part.boxes]]
-at = [5.5, 32.25, 10.0]
+at = [6.5, 31.5, 13.0]
 size = [1, 1, 1]
-uv = [84, 36]
+uv = [0, 79]
 
 [[part.boxes]]
-at = [5.5, 32.25, 17.0]
+at = [6.5, 31.5, 22.0]
 size = [1, 1, 1]
-uv = [88, 36]
+uv = [0, 79]
 
 [[part.boxes]]
-at = [5.5, 32.25, 24.0]
+at = [24.0, 30.94, 1.03]
+size = [2, 1, 29]
+uv = [58, 40]
+
+[[part.boxes]]
+at = [23.5, 27.6, 28.03]
+size = [3, 5, 4]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [24.5, 31.5, 4.0]
 size = [1, 1, 1]
-uv = [92, 36]
+uv = [0, 79]
 
 [[part.boxes]]
-at = [25.0, 27.5, 0.5]
-size = [2, 5, 31]
-uv = [0, 72]
-
-[[part.boxes]]
-at = [24.5, 27.0, 27.8]
-size = [3, 6, 4]
-uv = [66, 72]
-
-[[part.boxes]]
-at = [25.5, 32.25, 3.0]
+at = [24.5, 31.5, 13.0]
 size = [1, 1, 1]
-uv = [80, 72]
+uv = [0, 79]
 
 [[part.boxes]]
-at = [25.5, 32.25, 10.0]
+at = [24.5, 31.5, 22.0]
 size = [1, 1, 1]
-uv = [84, 72]
+uv = [0, 79]
 
 [[part.boxes]]
-at = [25.5, 32.25, 17.0]
-size = [1, 1, 1]
-uv = [88, 72]
+at = [13.0, 31.2, 3.4]
+size = [6, 1, 4]
+uv = [70, 33]
 
 [[part.boxes]]
-at = [25.5, 32.25, 24.0]
-size = [1, 1, 1]
-uv = [92, 72]
+at = [14.0, 32.0, 4.0]
+size = [4, 1, 1]
+uv = [4, 79]
 
 [[part.boxes]]
-at = [13.0, 32.0, 3.0]
-size = [6, 1, 2]
-uv = [96, 72]
-
-[[part.boxes]]
-at = [14.0, 32.5, 5.0]
-size = [4, 1, 4]
-uv = [112, 72]
+at = [14.0, 32.0, 6.0]
+size = [4, 1, 1]
+uv = [14, 79]

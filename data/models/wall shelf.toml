@@ -1,6 +1,6 @@
-# A draft wall shelf (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a plank shelf with a lip, on two braced brackets against the wall it was placed facing).
-colours = ["log"]
+# wall shelf (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a walnut board on two iron brackets
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -13,48 +13,73 @@ size = [32, 2, 12]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [0.5, 16.0, 20.5]
-size = [31, 1, 1]
+at = [0.0, 13.0, 21.0]
+size = [32, 1, 11]
 uv = [0, 14]
 
 [[part.boxes]]
-at = [3.7, 4.0, 29.5]
-size = [2, 10, 2]
-uv = [64, 14]
-
-[[part.boxes]]
-at = [4.0, 12.2, 21.0]
-size = [2, 2, 9]
-uv = [72, 14]
-
-[[part.boxes]]
-at = [4.0, 8.5, 22.0]
-size = [2, 2, 9]
-turn = [45.0, 0.0, 0.0]
-uv = [94, 14]
-
-[[part.boxes]]
-at = [4.5, 11.0, 29.0]
-size = [1, 1, 1]
-uv = [116, 14]
-
-[[part.boxes]]
-at = [25.7, 4.0, 29.5]
-size = [2, 10, 2]
-uv = [120, 14]
-
-[[part.boxes]]
-at = [26.0, 12.2, 21.0]
-size = [2, 2, 9]
+at = [0.0, 9.0, 31.0]
+size = [32, 4, 1]
 uv = [0, 26]
 
 [[part.boxes]]
-at = [26.0, 8.5, 22.0]
-size = [2, 2, 9]
-turn = [45.0, 0.0, 0.0]
-uv = [22, 26]
+at = [4.0, 4.03, 29.94]
+size = [2, 9, 2]
+uv = [88, 0]
 
 [[part.boxes]]
-at = [26.5, 11.0, 29.0]
+at = [4.03, 11.2, 21.6]
+size = [2, 2, 9]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [4.5, 8.1, 22.1]
+size = [1, 1, 9]
+turn = [40.0, 0.0, 0.0]
+uv = [86, 14]
+
+[[part.boxes]]
+at = [4.5, 10.2, 21.6]
+size = [1, 1, 2]
+uv = [66, 26]
+
+[[part.boxes]]
+at = [4.5, 3.4, 29.4]
+size = [1, 2, 1]
+uv = [72, 26]
+
+[[part.boxes]]
+at = [4.5, 7.0, 29.6]
 size = [1, 1, 1]
-uv = [44, 26]
+uv = [0, 31]
+
+[[part.boxes]]
+at = [26.0, 4.03, 29.94]
+size = [2, 9, 2]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [26.03, 11.2, 21.6]
+size = [2, 2, 9]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [26.5, 8.1, 22.1]
+size = [1, 1, 9]
+turn = [40.0, 0.0, 0.0]
+uv = [86, 14]
+
+[[part.boxes]]
+at = [26.5, 10.2, 21.6]
+size = [1, 1, 2]
+uv = [66, 26]
+
+[[part.boxes]]
+at = [26.5, 3.4, 29.4]
+size = [1, 2, 1]
+uv = [72, 26]
+
+[[part.boxes]]
+at = [26.5, 7.0, 29.6]
+size = [1, 1, 1]
+uv = [0, 31]
