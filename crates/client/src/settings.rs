@@ -92,7 +92,7 @@ settings! {
     // the weather (ADR 0076): the clouds' steps a ray (and their shadow), the rain's and snow's particles
     Clouds "clouds" "Clouds" Kind::Choice(&["off", "low", "high", "volumetric"]), 1.0;
     Rain "rain" "Rain and snow" Kind::Choice(&["off", "light", "full"]), 2.0;
-    Textures "textures" "Block textures" Kind::Choice(&["flat colours", "16 px"]), 1.0;
+    Textures "textures" "Block textures" Kind::Choice(&["flat colours", "painted"]), 1.0;
     // each texel tilted by its painting's brightness, so the light catches it (the look pass, 2026-11-29); off by
     // default while the developer judges it (+0.7 ms walking at 1440p); shader bit 128
     Relief "texel_relief" "Texel relief" Kind::Choice(OFF_ON), 0.0;
@@ -421,7 +421,7 @@ pub fn help(row: Row) -> &'static str {
         S::Particles => "How many particles effects make: smoke, sparks, dust and chips of stone.",
         S::Clouds => "How the clouds are drawn: none, thin or thicker layers, or full clouds you see the depth of.",
         S::Rain => "How much rain and snow is drawn falling around you. The weather itself stays the same.",
-        S::Textures => "Blocks with their painted 16 pixel textures, or as plain flat colours.",
+        S::Textures => "Blocks with their painted textures, or as plain flat colours.",
         S::Relief => "Tilts each texel of a block by its brightness, so low light catches it and faces look carved.",
         S::Leaves => "Fast leaves are solid. Fancy leaves can be seen through and let light pass, but slow the game when flying over forest.",
         S::Vegetation => "How much grass and how many plants grow on the ground, and how far away they are drawn.",

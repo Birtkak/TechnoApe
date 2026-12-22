@@ -158,7 +158,7 @@ feet stay put would be a change to `engine::creatures::walk`.
   keeps its pattern and is named on stderr. Faces that fall back to one `<block>.png` share its layers
   (`gpu::place`) [0045].
 - The client's `textures` thread polls names, sizes and times once a second, loads on a change and sends the set; the frame
-  thread copies at most 2 MB of layers and the looks buffer (`Gpu::take_textures`). `textures=dir` reads another folder.
+  thread copies at most 4 MB of layers and the looks buffer (`Gpu::take_textures`). `textures=dir` reads another folder.
   Decoding with the `png` crate, never on the frame thread [0045].
 - `Look` carries per face a layer, the variant count and a painted bit (`tex`, `tex2`), and the block's one colour
   (`mean`). A painted face of the block itself wins; else the `side`/grass redirect runs. The variant is picked by the

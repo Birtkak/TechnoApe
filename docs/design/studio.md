@@ -31,10 +31,10 @@ Studio saves is the file the game loads.
 Today a block's face is a recipe in the shader (ADR 0039: a colour and a pattern). A painted texture replaces
 it the way a recording replaces a code-made sound (ADR 0032):
 
-- `data/textures/<block>.png`, 16 x 16, is the block's every face. `<block>_top.png`, `_side.png` and
+- `data/textures/<block>.png`, 32 x 32 (or 16 x 16), is the block's every face. `<block>_top.png`, `_side.png` and
   `_bottom.png` override single faces. A block with no file keeps its pattern, so nothing has to be painted
   before the rest works.
-- **Variants:** a file 32, 48 or 64 px wide holds 2 to 4 variants side by side; each block in the world picks
+- **Variants:** a file 2 to 4 times as wide as high holds 2 to 4 variants side by side; each block in the world picks
   one by its position's hash, so a field of grass does not repeat.
 - The exact rule: 8-bit RGBA, 32 px high and 32, 64, 96 or 128 px wide (what the blocks are painted at), or 16 px high and 16, 32, 48 or 64 px wide, every pixel opaque. A face's file wins
   over `<block>.png`; `_side` is the four sides. A file that breaks the rule is refused by name and the
@@ -43,12 +43,12 @@ it the way a recording replaces a code-made sound (ADR 0032):
   takes the mean of its texture when it loads it (top face for the top, else the side), so `blocks.toml` is
   not rewritten and `colour` stays the look of the unpainted block.
 - In the game the textures are layers in one small storage buffer, read once per fragment (ADR 0045: a
-  texture array cost a 256 MB memory block on `fly`, the buffer is 2 MB). A painted face is drawn exactly as
+  texture array cost a 256 MB memory block on `fly`, the buffer is 4 MB). A painted face is drawn exactly as
   painted, with none of the patterns' grain.
 - Open, found by the review: on two of the four sides a painting shows mirrored, as the patterns always
   have. It must be righted before anything that is not symmetric is painted.
 
-The texture page: a 16 x 16 canvas with pencil, fill, picker, line, mirror and undo; the block shown
+The texture page: a 32 x 32 (or 16 x 16) canvas with pencil, fill, picker, line, mirror and undo; the block shown
 tiled 3 x 3 flat and as a lit cube beside its neighbours; the faces and variants as tabs; "start from
 pattern" copies the block's current shader pattern into the canvas so the first stroke is not on an empty
 square. An opaque block's texture has no empty pixels. A cutout block's may (ADR 0069): the inspector's

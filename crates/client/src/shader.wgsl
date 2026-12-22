@@ -562,7 +562,9 @@ fn fs_far(i: VOut) -> GOut {
 // own. One place a pixel skipped texels and doubled others, so a far cactus's ribs broke into patterns that swam over
 // it as one walked (bug 2026-12-12_09-06-15)
 fn texels_under(i: VOut, dx: vec3f, dy: vec3f) -> vec3f {
-    let k = smoothstep(0.35, 0.75, TEXELS * max(length(dx), length(dy)));
+    // (a fine painting's texels are half as wide, ADR 0090)
+    let texels = select(TEXELS, 2.0 * TEXELS, ((face_paint(quad_id(i.mat), i.dir) >> 14u) & 1u) == 1u);
+    let k = smoothstep(0.35, 0.75, texels * max(length(dx), length(dy)));
     if (k == 0.0) { return ground_tint(i, terrain_texel(i).rgb); }
     // (where they are all the same, one: a coarse level's leaves have one colour, and far grass the meadow's)
     let info = looks[quad_id(i.mat)].info;

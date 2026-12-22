@@ -272,7 +272,10 @@ impl Recipe {
         for k in 0..out.variants() {
             if k == v || every {
                 let one = self.draw(reg, b, face, pal, self.seed + if every { k as i32 * 101 } else { 0 });
-                crate::tools::paste(&mut out, k, &crate::tools::copy(&one, 0, crate::tools::Sel { x: 0, y: 0, w: S, h: S }), 0, 0);
+                // a fine painting takes each of the pattern's texels two pixels wide
+                let (h, n) = (out.h, out.h / S);
+                let px = (0..h * h).map(|i| one.get(0, i % h / n, i / h / n)).collect();
+                crate::tools::paste(&mut out, k, &crate::tools::Clip { w: h, h, px }, 0, 0);
             }
         }
         out
@@ -283,6 +286,20 @@ impl Recipe {
 mod tests {
     use super::*;
     use engine::palette::Colour;
+
+    /// A fine painting (32 px) takes the whole pattern, each of its texels two pixels wide, not a quarter of the face.
+    #[test]
+    fn a_fine_painting_is_filled_whole() {
+        let (reg, pal) = (reg(), pal());
+        let b = reg.get(1).unwrap();
+        let r = Recipe::of(b, &pal);
+        let out = r.fill(&Img::sized(2, 2 * S, [1, 2, 3]), 1, false, &reg, b, 0, &pal);
+        let one = r.draw(&reg, b, 0, &pal, r.seed);
+        for (x, y) in (0..2 * S).flat_map(|y| (0..2 * S).map(move |x| (x, y))) {
+            assert_eq!(out.get(1, x, y), one.get(0, x / 2, y / 2), "({x}, {y})");
+            assert_eq!(out.get(0, x, y), [1, 2, 3], "the other variant is left alone");
+        }
+    }
 
     #[test]
     fn the_hash_is_the_shaders() {

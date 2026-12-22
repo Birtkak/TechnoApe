@@ -111,11 +111,11 @@ fn textures_paint_undo_save() {
     let (w, _, px) = png(&dir.join("data/textures/dirt.png"));
     let at = |x: u32, y: u32| px[((y * w + x) * 4) as usize..][..4].to_vec();
     // the pencil's row and the right button's row are one colour each, and not the same one
-    assert!((2..14).all(|x| at(x, 1) == at(2, 1)), "the pencil row is not painted: {line}");
-    assert!((2..14).all(|x| at(x, 4) == at(2, 4)), "the right row is not painted (or the redo lost it): {line}");
-    assert_ne!(at(2, 1), at(2, 4), "both rows have the first colour");
+    assert!((4..28).all(|x| at(x, 2) == at(4, 2)), "the pencil row is not painted: {line}");
+    assert!((4..28).all(|x| at(x, 8) == at(4, 8)), "the right row is not painted (or the redo lost it): {line}");
+    assert_ne!(at(4, 2), at(4, 8), "both rows have the first colour");
     // the fill was undone: the pattern's noise is back there
-    assert!((0..16).any(|x| at(x, 11) != at(0, 11)), "the fill is still there after two undos: {line}");
+    assert!((0..32).any(|x| at(x, 23) != at(0, 23)), "the fill is still there after two undos: {line}");
     let check = Command::new(env!("CARGO_BIN_EXE_technoape-studio")).current_dir(&dir).arg("check=1").output().unwrap();
     assert!(check.status.success(), "{}", String::from_utf8_lossy(&check.stdout));
 }
@@ -645,7 +645,7 @@ fn a_block_made_cutout_takes_the_eraser_and_undo_takes_the_kind_back() {
     assert!(clay(&blocks()), "the row says cutout");
     let (w, _, px) = png(&dir.join("data/textures/clay.png"));
     let at = |x: u32, y: u32| px[((y * w + x) * 4 + 3) as usize];
-    assert_eq!((at(8, 8), at(0, 0)), (0, 255), "the erased pixel is empty, the rest there");
+    assert_eq!((at(16, 16), at(0, 0)), (0, 255), "the erased pixel is empty, the rest there");
     // to opaque: the hole filled with the mean in one step; undo brings the hole and the kind back
     let line = studio(&dir, &["open=clay", "input=click @kind:opaque"]);
     assert!(!clay(&blocks()) && line.contains("\"Kind: opaque\""), "{line}");
