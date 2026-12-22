@@ -131,11 +131,13 @@ watts = 3000.0
 block = "electric motor"
 kind = "use"
 watts = 1000.0
+
 # (and stood up, ADR 0488)
 [[machine]]
 block = "electric motor upright"
 kind = "use"
 watts = 1000.0
+
 # The electric pump ([draft] electric pump): four times the shaft pump's water (its 150 W at full rate, data/shafts.toml) through a
 # motor of about 85 %: 700 W, drawn while it has water and somewhere to put it.
 [[machine]]
@@ -396,6 +398,7 @@ block = "column tray"
 kind = "wire"
 copper = 600.0
 carries = 300000.0
+
 # The transformer ([draft], ADR 0512's topic): steps 240 V up to a pole line's 11 kV (engine::power::HIGH_VOLTS) and back down. `steps`:
 # it joins both the low cables and machines and the high poles by touch. 100 kW (a pole transformer's 100 kVA); its windings lose about
 # 1 % at that, as a metre of 4 mm2 copper at 240 V.
@@ -594,3 +597,21 @@ block = "crystal solar panel"
 kind = "panel"
 area = 1.0
 efficiency = 0.45
+
+# The habitat air unit ([draft]): a fan and a heater, 1 kW, always while it is wired (taste default); under half its power its room is lost.
+[[machine]]
+block = "habitat air unit"
+kind = "use"
+watts = 1000.0
+
+# The camera drone ([draft], `server::drones`): the console's radio and screen, always on, whose share says whether it works; the dock's
+# radio and the charger of its drone (taste defaults).
+[[machine]]
+block = "drone console"
+kind = "use"
+watts = 150.0
+
+[[machine]]
+block = "drone dock"
+kind = "use"
+watts = 200.0

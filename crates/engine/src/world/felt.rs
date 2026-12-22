@@ -203,6 +203,9 @@ impl World {
             let t = self.fluid_temp(cell, k, live);
             return Felt { air: t, mrt: t, temp: t };
         }
+        if let Some(t) = self.room_air(cell) {
+            return Felt { air: t, mrt: t, temp: t };
+        }
         // (the air over lava the near gas warmed, ADR 0257, by `air_in`)
         let air = self.air_in(cell, g.z, live);
         operative(air, b.air, r.mrt(air))
@@ -347,9 +350,17 @@ impl World {
         }
     }
 
+    /// The heat of the air a habitat air unit holds in cell b, C, on a body with none of its own ([draft]): the only warm air there is there.
+    fn room_air(&self, b: Block) -> Option<f64> {
+        (!self.bodies[b.body as usize].air).then(|| self.warm_air.get(&b)).flatten().map(|t| *t as f64)
+    }
+
     /// The air in cell b at layer z, C (`felt`'s air without the radiant heat).
     fn air_in(&self, b: Block, z: f64, live: Option<f64>) -> f64 {
         let body = &self.bodies[b.body as usize];
+        if let Some(t) = self.room_air(b) {
+            return t;
+        }
         if !body.air {
             let first = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y));
             // under the dust with something over it (a lava tube, a roofed base) the rock's own steady heat, not the
@@ -513,6 +524,9 @@ impl World {
 
     /// The place's own temperature at cell b, C: in the ground the rock's (`ground_heat`), over it the air's.
     pub fn rest_temp(&self, b: Block, live: Option<f64>) -> f64 {
+        if let Some(t) = self.room_air(b) {
+            return t;
+        }
         if self.in_ground(b) { self.ground_heat(b) } else { self.air_in(b, b.pos.z as f64 + 0.5, live) }
     }
 

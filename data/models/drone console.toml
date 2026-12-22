@@ -1,0 +1,83 @@
+# drone console (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a steel desk with two sticks and a row of keys under a wide screen that shows a far moon, facing -z
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 9.0]
+size = [26, 11, 17]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.011, 11.011, 6.011]
+size = [28, 2, 21]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [5.022, 12.622, 7.022]
+size = [22, 1, 8]
+turn = [-6.0, 0.0, 0.0]
+uv = [0, 51]
+
+[[part.boxes]]
+at = [4.033, 13.033, 17.033]
+size = [24, 17, 6]
+uv = [60, 51]
+
+[[part.boxes]]
+at = [3.244, 12.944, 16.244]
+size = [2, 18, 3]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [26.855, 12.955, 16.255]
+size = [2, 18, 3]
+uv = [10, 74]
+
+[[part.boxes]]
+at = [3.466, 29.466, 16.066]
+size = [25, 2, 4]
+uv = [20, 74]
+
+[[part.boxes]]
+at = [7.077, 13.477, 8.577]
+size = [1, 4, 1]
+uv = [78, 74]
+
+[[part.boxes]]
+at = [6.588, 17.088, 8.088]
+size = [2, 2, 2]
+uv = [82, 74]
+
+[[part.boxes]]
+at = [24.0, 13.4, 8.5]
+size = [1, 4, 1]
+uv = [90, 74]
+
+[[part.boxes]]
+at = [23.511, 17.011, 8.011]
+size = [2, 2, 2]
+uv = [94, 74]
+
+[[part.boxes]]
+at = [9.022, 14.022, 22.822]
+size = [14, 12, 3]
+uv = [0, 95]
+
+[[part.boxes]]
+at = [4.533, 1.033, 25.833]
+size = [8, 8, 2]
+uv = [34, 95]
+
+[[point]]
+name = "face"
+part = "body"
+at = [4.00, 5.40, 3.80]
+
+[[state]]
+name = "placed"
+light = { point = "face", colour = "blue lamp", strength = 0.35 }
