@@ -309,7 +309,7 @@ The developer: the grass walk sounds hollow. Measured: the eight takes, cut from
 down, takes the box out, rolls off the hiss over 9 kHz and puts a soft puff at 70 to 240 Hz under each: now 26 to 38 % low, 0 to 3 %
 box (one take 16 %), clicks at most 14 times the mean, all eight equally loud. Open, the developer's ear.
 
-### Breaking and placing: takes made from blows and debris [draft, 2026-12-22]
+### Breaking and placing: takes made from blows and debris [0550, 2026-12-22]
 The developer's call, by ear from three styles beside the old sounds: soft for stone, dirt, grass, gravel and plants, real for
 dust and glass, hollow for wood, hum for metal (short, round, few high tones). `tools/block-sounds.py` makes them: a blow rings a
 body's modes, the debris is many small blows scattered after it. `python -I tools/block-sounds.py data/sounds picked` writes the picks
