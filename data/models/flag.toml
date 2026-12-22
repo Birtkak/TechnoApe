@@ -1,6 +1,6 @@
-# A draft flag (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a pole nearly two blocks tall with a gilt ball, a hemmed linen flag, a red band across it).
-colours = ["sand"]
+# flag (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# red cloth with a gold hem and cog on a white pole, a gilt ball
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,24 +8,74 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [14.5, 0.5, 14.5]
-size = [3, 60, 3]
+at = [12.5, 0.0, 12.5]
+size = [7, 1, 7]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [13.5, 0.0, 13.5]
+at = [13.5, 1.0, 13.5]
 size = [5, 2, 5]
-uv = [12, 0]
+uv = [28, 0]
 
 [[part.boxes]]
-at = [14.0, 60.0, 14.0]
-size = [4, 3, 4]
-uv = [32, 0]
+at = [15.0, 3.0, 14.5]
+size = [2, 57, 3]
+uv = [0, 8]
 
 [[part.boxes]]
-at = [17.5, 57.0, 15.5]
-size = [1, 1, 1]
+at = [15.0, 3.015, 14.5]
+size = [2, 57, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [10, 8]
+
+[[part.boxes]]
+at = [15.0, 3.03, 14.5]
+size = [2, 57, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [20, 8]
+
+[[part.boxes]]
+at = [15.03, 59.9, 13.5]
+size = [2, 3, 5]
 uv = [48, 0]
+
+[[part.boxes]]
+at = [15.0, 59.915, 13.5]
+size = [2, 3, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [62, 0]
+
+[[part.boxes]]
+at = [15.0, 59.93, 13.5]
+size = [2, 3, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [15.0, 59.945, 13.5]
+size = [2, 3, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 68]
+
+[[part.boxes]]
+at = [15.5, 62.8, 15.5]
+size = [1, 1, 1]
+uv = [0, 76]
+
+[[part.boxes]]
+at = [14.4, 45.0, 14.4]
+size = [3, 1, 3]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [14.4, 56.4, 14.4]
+size = [3, 1, 3]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [17.4, 30.0, 15.5]
+size = [1, 28, 1]
+uv = [0, 82]
 
 [[part]]
 name = "cloth 0"
@@ -38,7 +88,7 @@ voxels = "."
 [[part.boxes]]
 at = [17.5, 44.0, 15.5]
 size = [8, 14, 1]
-uv = [52, 0]
+uv = [0, 111]
 
 [[part]]
 name = "cloth 1"
@@ -51,7 +101,7 @@ voxels = "."
 [[part.boxes]]
 at = [25.5, 44.0, 15.5]
 size = [8, 14, 1]
-uv = [70, 0]
+uv = [18, 111]
 
 [[part]]
 name = "cloth 2"
@@ -64,9 +114,8 @@ voxels = "."
 [[part.boxes]]
 at = [33.5, 44.0, 15.5]
 size = [8, 14, 1]
-uv = [88, 0]
+uv = [36, 111]
 
-# cloth: it swings at the wind's pace (ADR 0419, family 4)
 [[clip]]
 name = "sway"
 length = 3.0

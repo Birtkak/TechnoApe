@@ -1,6 +1,6 @@
-# A draft bed foot (Claude's, listed in data/drafts.txt): a block's model, ADR 0287. Painted
-# boxes at 32 px a metre (a bed's foot half: a low plank frame, a woven mattress, a footboard).
-colours = ["log"]
+# bed foot (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# its foot half: turned posts, boards, a patchwork quilt
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,26 +8,56 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [1.0, 0.0, 1.0]
-size = [3, 6, 3]
+at = [0.0, 5.0, 0.0]
+size = [2, 5, 32]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [28.0, 0.0, 1.0]
-size = [3, 6, 3]
-uv = [12, 0]
+at = [30.0, 5.0, 0.0]
+size = [2, 5, 32]
+uv = [0, 0]
 
 [[part.boxes]]
-at = [0.0, 6.0, 0.0]
-size = [32, 4, 32]
-uv = [0, 9]
+at = [2.0, 6.0, 0.5]
+size = [28, 2, 31]
+uv = [68, 0]
 
 [[part.boxes]]
-at = [1.0, 10.4, 2.0]
-size = [30, 4, 30]
-uv = [0, 45]
+at = [1.5, 8.0, 2.03]
+size = [29, 5, 30]
+uv = [0, 37]
 
 [[part.boxes]]
-at = [0.0, 10.0, 0.0]
-size = [32, 6, 2]
-uv = [0, 79]
+at = [0.6, 9.0, 1.97]
+size = [31, 5, 30]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [0.03, 0.0, -0.06]
+size = [3, 15, 3]
+uv = [0, 107]
+
+[[part.boxes]]
+at = [-0.02, 14.8, 0.0]
+size = [3, 3, 3]
+uv = [0, 125]
+
+[[part.boxes]]
+at = [29.03, 0.0, -0.06]
+size = [3, 15, 3]
+uv = [0, 107]
+
+[[part.boxes]]
+at = [28.98, 14.8, 0.0]
+size = [3, 3, 3]
+uv = [0, 125]
+
+[[part.boxes]]
+at = [3.0, 6.03, 0.4]
+size = [26, 7, 1]
+uv = [0, 131]
+
+[[part.boxes]]
+at = [2.0, 12.4, 0.3]
+size = [28, 2, 2]
+uv = [12, 125]

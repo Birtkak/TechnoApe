@@ -1,6 +1,6 @@
-# A draft wind chimes (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (five copper tubes hung under a walnut disc from the block above).
-colours = ["copper"]
+# wind chimes (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# four copper tubes round a wooden striker and its sail
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,19 +8,61 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.5, 30.0, 15.5]
+at = [15.5, 30.6, 15.5]
 size = [1, 2, 1]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [13.0, 29.0, 13.0]
-size = [6, 1, 6]
-uv = [4, 0]
+at = [14.0, 27.8, 10.0]
+size = [4, 2, 12]
+uv = [0, 3]
 
 [[part.boxes]]
-at = [11.0, 28.0, 11.0]
-size = [10, 1, 10]
-uv = [28, 0]
+at = [14.0, 27.815, 10.0]
+size = [4, 2, 12]
+turn = [0.0, 36.0, 0.0]
+uv = [32, 3]
+
+[[part.boxes]]
+at = [14.0, 27.83, 10.0]
+size = [4, 2, 12]
+turn = [0.0, 72.0, 0.0]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [14.0, 27.845, 10.0]
+size = [4, 2, 12]
+turn = [0.0, 108.0, 0.0]
+uv = [32, 17]
+
+[[part.boxes]]
+at = [14.0, 27.86, 10.0]
+size = [4, 2, 12]
+turn = [0.0, 144.0, 0.0]
+uv = [0, 31]
+
+[[part.boxes]]
+at = [14.5, 29.5, 12.5]
+size = [3, 1, 7]
+uv = [0, 45]
+
+[[part.boxes]]
+at = [14.5, 29.515, 12.5]
+size = [3, 1, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [20, 45]
+
+[[part.boxes]]
+at = [14.5, 29.53, 12.5]
+size = [3, 1, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [40, 45]
+
+[[part.boxes]]
+at = [14.5, 29.545, 12.5]
+size = [3, 1, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 53]
 
 [[part]]
 name = "tube 0"
@@ -31,9 +73,14 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [12.0, 18.0, 12.0]
-size = [1, 10, 1]
-uv = [68, 0]
+at = [12.0, 26.0, 12.0]
+size = [1, 2, 1]
+uv = [4, 0]
+
+[[part.boxes]]
+at = [11.5, 18.0, 11.5]
+size = [2, 9, 2]
+uv = [32, 31]
 
 [[part]]
 name = "tube 1"
@@ -44,9 +91,14 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [19.0, 15.0, 12.0]
-size = [1, 13, 1]
-uv = [72, 0]
+at = [19.0, 26.0, 12.0]
+size = [1, 2, 1]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [18.5, 15.0, 11.5]
+size = [2, 12, 2]
+uv = [40, 31]
 
 [[part]]
 name = "tube 2"
@@ -57,9 +109,14 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [12.0, 13.0, 19.0]
-size = [1, 15, 1]
-uv = [76, 0]
+at = [12.0, 26.0, 19.0]
+size = [1, 2, 1]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [11.5, 13.0, 18.5]
+size = [2, 14, 2]
+uv = [0, 61]
 
 [[part]]
 name = "tube 3"
@@ -70,9 +127,14 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [19.0, 16.0, 19.0]
-size = [1, 12, 1]
-uv = [80, 0]
+at = [19.0, 26.0, 19.0]
+size = [1, 2, 1]
+uv = [16, 0]
+
+[[part.boxes]]
+at = [18.5, 16.0, 18.5]
+size = [2, 11, 2]
+uv = [48, 31]
 
 [[part]]
 name = "tube 4"
@@ -83,9 +145,42 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.5, 11.0, 15.5]
-size = [1, 17, 1]
-uv = [84, 0]
+at = [15.5, 26.0, 15.5]
+size = [1, 2, 1]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [15.53, 15.0, 15.44]
+size = [1, 12, 1]
+uv = [56, 31]
+
+[[part.boxes]]
+at = [15.0, 18.0, 13.5]
+size = [2, 2, 5]
+uv = [20, 53]
+
+[[part.boxes]]
+at = [15.0, 18.015, 13.5]
+size = [2, 2, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [34, 53]
+
+[[part.boxes]]
+at = [15.0, 18.03, 13.5]
+size = [2, 2, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [48, 53]
+
+[[part.boxes]]
+at = [15.0, 18.045, 13.5]
+size = [2, 2, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 77]
+
+[[part.boxes]]
+at = [14.0, 10.0, 15.5]
+size = [4, 5, 1]
+uv = [14, 77]
 
 [[clip]]
 name = "sway"

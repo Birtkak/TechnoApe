@@ -1,5 +1,5 @@
-# A draft hazard plate (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a bolted plate of yellow and black stripes, chipped, on the wall it was placed facing).
+# hazard plate (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# black and yellow in a bolted steel frame
 colours = ["hematite"]
 
 [[part]]
@@ -13,21 +13,41 @@ size = [24, 16, 1]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [5.0, 9.0, 30.4]
-size = [1, 1, 1]
+at = [3.0, 7.0, 30.4]
+size = [26, 2, 2]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [3.0, 23.0, 30.4]
+size = [26, 2, 2]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [3.02, 9.0, 30.42]
+size = [2, 14, 2]
 uv = [50, 0]
 
 [[part.boxes]]
-at = [26.0, 9.0, 30.4]
-size = [1, 1, 1]
-uv = [54, 0]
+at = [27.02, 9.0, 30.42]
+size = [2, 14, 2]
+uv = [50, 0]
 
 [[part.boxes]]
-at = [5.0, 22.0, 30.4]
+at = [3.5, 7.5, 29.9]
 size = [1, 1, 1]
-uv = [58, 0]
+uv = [56, 17]
 
 [[part.boxes]]
-at = [26.0, 22.0, 30.4]
+at = [3.5, 23.5, 29.9]
 size = [1, 1, 1]
-uv = [62, 0]
+uv = [56, 17]
+
+[[part.boxes]]
+at = [27.5, 7.5, 29.9]
+size = [1, 1, 1]
+uv = [56, 17]
+
+[[part.boxes]]
+at = [27.5, 23.5, 29.9]
+size = [1, 1, 1]
+uv = [56, 17]

@@ -1930,6 +1930,21 @@ The developer liked them all but the gearbox and the step gear, open cages of co
 gearbox a closed casing of six bevel gears, cut away along the six edges where the teeth truly mesh; the step gear a wide drum
 at its slow end, its gears in sight, and a narrow one at its fast end, with an arrow and x2 on it.
 
+### Decoration blocks and armour are in the makeover's look [0552, 2026-12-22]
+The developer asked to "improve all decoration blocks and armor"; read as their look, no recipe, warmth, protection, shape or
+place for an item changed. 74 decoration models and the 12 armour items were drawn anew with the machines' rules (0547). What holds:
+- Wood is calm planks with a lit edge, iron is wrought, stone is laid in courses with pale joints, cloth is deep red, blue and
+  linen. Round things (barrel, stool, side table, pots, candle dish) are many-sided drums.
+- A wooden door's top half has a model of its own, with panes; it no longer repeats the bottom's knob.
+- A part named `glow` is always drawn by its own light (a lantern's panes, a sconce's flame, a hearth's embers); `glow fire`
+  stays the one that is dark while its machine stands.
+- Worn metal armour is plates, not a skin: cheek and neck guards, a comb, two breast plates over lames, forearm plates, knee
+  cops, lamed toes, all sized from the look's own parts. Copper is the lighter set, iron has a nasal and a lame at the hips,
+  steel is told from iron by brass edges and a red plume.
+- No two plates of a dressed look share a plane as it stands, across its parts too, not only within one.
+64 decoration blocks of 16 kinds in view cost no more than before (`models` pass p50 0.97 and 0.99 ms old, 0.88 and 0.88 new; `table` within
+the runs' spread), so there is no debt row; armour worn by many players at once was not measured.
+
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
 drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:

@@ -1,6 +1,6 @@
-# A draft fireplace (Claude's, listed in data/drafts.txt): a block's model, ADR 0419. Painted
-# boxes at 32 px a metre (a fieldstone hearth under a walnut mantel shelf, logs burning on iron firedogs, a hearthstone before it).
-colours = ["stone"]
+# fireplace (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# dressed stone with an arch over the fire, a walnut mantel, logs on iron dogs
+colours = ["hematite"]
 
 [[part]]
 name = "body"
@@ -8,81 +8,185 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [2.0, 0.0, 8.0]
-size = [6, 22, 18]
+at = [1.0, 0.0, 8.0]
+size = [7, 22, 18]
 uv = [0, 0]
 
 [[part.boxes]]
 at = [24.0, 0.0, 8.0]
-size = [6, 22, 18]
-uv = [48, 0]
+size = [7, 22, 18]
+uv = [0, 0]
 
 [[part.boxes]]
-at = [8.0, 0.0, 22.0]
-size = [16, 22, 4]
+at = [8.0, 0.0, 21.0]
+size = [16, 22, 5]
 uv = [0, 40]
 
 [[part.boxes]]
-at = [0.0, 22.0, 6.0]
-size = [32, 5, 20]
-uv = [0, 66]
+at = [8.03, 15.94, 8.4]
+size = [16, 6, 13]
+uv = [42, 40]
 
 [[part.boxes]]
-at = [-1.0, 27.0, 5.0]
+at = [6.359, 11.813, 7.4]
+size = [4, 5, 2]
+turn = [0.0, 0.0, 44.0]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [9.879, 14.099, 7.4]
+size = [4, 5, 2]
+turn = [0.0, 0.0, 22.0]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [14.0, 14.9, 7.4]
+size = [4, 5, 2]
+uv = [12, 67]
+
+[[part.boxes]]
+at = [18.121, 14.099, 7.4]
+size = [4, 5, 2]
+turn = [0.0, 0.0, -22.0]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [21.641, 11.813, 7.4]
+size = [4, 5, 2]
+turn = [0.0, 0.0, -44.0]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [0.5, 22.0, 7.0]
+size = [31, 2, 20]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [-1.0, 24.0, 5.0]
 size = [34, 2, 22]
-uv = [0, 91]
+uv = [0, 96]
 
 [[part.boxes]]
-at = [6.0, 29.0, 12.0]
-size = [20, 3, 14]
-uv = [0, 115]
+at = [3.0, 18.03, 5.6]
+size = [3, 4, 3]
+uv = [24, 67]
 
 [[part.boxes]]
-at = [1.0, 0.0, 2.0]
-size = [30, 1, 6]
-uv = [0, 132]
+at = [26.0, 18.03, 5.6]
+size = [3, 4, 3]
+uv = [24, 67]
+
+[[part.boxes]]
+at = [4.0, 26.0, 12.0]
+size = [24, 5, 15]
+uv = [100, 40]
+
+[[part.boxes]]
+at = [3.0, 31.0, 11.0]
+size = [26, 1, 16]
+uv = [102, 74]
+
+[[part.boxes]]
+at = [0.0, 0.03, 1.4]
+size = [32, 1, 7]
+uv = [0, 120]
 
 [[part.boxes]]
 at = [8.0, 0.0, 8.0]
-size = [16, 1, 14]
-uv = [0, 139]
+size = [16, 1, 13]
+uv = [0, 128]
 
 [[part.boxes]]
-at = [10.0, 1.0, 8.0]
-size = [1, 4, 1]
-uv = [60, 139]
+at = [10.0, 1.0, 8.6]
+size = [1, 5, 1]
+uv = [36, 67]
 
 [[part.boxes]]
-at = [10.0, 1.0, 9.0]
-size = [1, 1, 11]
-uv = [64, 139]
+at = [10.0, 2.0, 9.6]
+size = [1, 1, 10]
+uv = [58, 128]
 
 [[part.boxes]]
-at = [21.0, 1.0, 8.0]
-size = [1, 4, 1]
-uv = [88, 139]
+at = [9.5, 5.6, 8.1]
+size = [2, 2, 2]
+uv = [40, 67]
 
 [[part.boxes]]
-at = [21.0, 1.0, 9.0]
-size = [1, 1, 11]
-uv = [92, 139]
+at = [21.0, 1.0, 8.6]
+size = [1, 5, 1]
+uv = [36, 67]
 
 [[part.boxes]]
-at = [11.0, 1.0, 10.0]
-size = [10, 1, 11]
-uv = [0, 154]
+at = [21.0, 2.0, 9.6]
+size = [1, 1, 10]
+uv = [58, 128]
 
 [[part.boxes]]
-at = [10.0, 2.0, 12.0]
+at = [20.5, 5.6, 8.1]
+size = [2, 2, 2]
+uv = [40, 67]
+
+[[part.boxes]]
+at = [9.0, 3.0, 14.6]
+size = [14, 3, 3]
+uv = [48, 67]
+
+[[part.boxes]]
+at = [9.6, 3.0, 10.8]
+size = [13, 3, 3]
+uv = [82, 67]
+
+[[part.boxes]]
+at = [10.0, 5.3, 11.9]
 size = [12, 3, 3]
-uv = [42, 154]
+turn = [0.0, 24.0, 0.0]
+uv = [114, 67]
+
+[[part]]
+name = "glow"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 0.25, 3.5]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [10.5, 2.0, 16.0]
-size = [11, 3, 3]
-uv = [72, 154]
+at = [10.4, 0.6, 10.0]
+size = [11, 1, 10]
+uv = [80, 128]
 
-# its flames (ADR 0050): the torch's small fire at each, while it stands placed
+[[part.boxes]]
+at = [12.5, 5.4, 11.5]
+size = [1, 1, 1]
+uv = [0, 142]
+
+[[part.boxes]]
+at = [12.5, 6.4, 11.5]
+size = [1, 2, 1]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 144]
+
+[[part.boxes]]
+at = [12.5, 8.4, 11.5]
+size = [1, 1, 1]
+uv = [4, 142]
+
+[[part.boxes]]
+at = [18.5, 5.4, 12.1]
+size = [1, 1, 1]
+uv = [0, 142]
+
+[[part.boxes]]
+at = [18.5, 6.4, 12.1]
+size = [1, 2, 1]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 144]
+
+[[part.boxes]]
+at = [18.5, 8.4, 12.1]
+size = [1, 1, 1]
+uv = [4, 142]
+
 [[point]]
 name = "flame 0"
 part = "body"
