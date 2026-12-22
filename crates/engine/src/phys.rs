@@ -316,12 +316,23 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
 
 /// `in_ground`, each cell's answer kept in `seen` for the next ask in the same world: a slide asks nearly the same cells
 /// nine times.
-fn in_ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool)>>) -> bool {
+fn in_ground_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)>>) -> bool {
     // a gas body's cloud tops hold the box as a floor (step 6a): shortcut: the dive under them is its own run.
     // Its cells are all air, so only its sphere blocks; a world without gas pays nothing here.
     if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
         return true;
     }
+    STEP_SEEN.with_borrow_mut(|k| match k.on {
+        true => ground_seen(world, pos, Some(&mut k.cells), Some(&mut k.cols)),
+        false => match seen {
+            Some(s) => ground_seen(world, pos, Some(s), None),
+            None => ground_seen(world, pos, None, None),
+        },
+    })
+}
+
+/// `in_ground_seen`'s cells, each answer kept in `seen` (and each column's height in `cols`).
+fn ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool)>>, mut cols: Option<&mut Vec<((u16, u8, i32, i32), f64)>>) -> bool {
     // `cells` walks the layers of one column after another: one terrain lookup per column, not per cell
     let mut col: Option<((u16, u8, i32, i32), f64)> = None;
     cells(world, pos).any(|b| {
@@ -329,19 +340,32 @@ fn in_ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, b
             return solid;
         }
         let mut keep = |solid| {
-            if let Some(s) = &mut seen {
+            if let Some(s) = seen.as_deref_mut() {
                 s.push((b, solid));
             }
             solid
         };
         if let Some(m) = world.edit(b) {
             // (a cut piece's answer is the place's, not the cell's: never kept)
-            return if crate::cut::is(m) { cut_hits(world, pos, b, m) } else { keep(BLOCKS.solid(m)) };
+            if crate::cut::is(m) {
+                return cut_hits(world, pos, b, m);
+            }
+            return keep(BLOCKS.solid(m));
         }
         let key = (b.body, b.face, b.pos.x, b.pos.y);
         let h = match col {
             Some((k, h)) if k == key => h,
-            _ => world.column_height(b),
+            _ => match cols.as_deref_mut() {
+                Some(cs) => match cs.iter().find(|c| c.0 == key) {
+                    Some(c) => c.1,
+                    None => {
+                        let h = world.column_height(b);
+                        cs.push((key, h));
+                        h
+                    }
+                },
+                None => world.column_height(b),
+            },
         };
         col = Some((key, h));
         keep(world.generated_solid_under(b, h))
@@ -807,6 +831,30 @@ pub fn crouches(inp: &Input, sub: f64) -> bool {
 /// One step of `dt` seconds for one player. True when it sprinted (ADR 0118): the body went further forward than
 /// walking would; a sprint into a wall or water is none.
 pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
+    // (the ground's cells and columns met in one step, kept for its slides: the world does not change in it)
+    // (cleared, not dropped: the next step's lists cost no allocation)
+    STEP_SEEN.with_borrow_mut(|k| {
+        k.on = true;
+        k.cells.clear();
+        k.cols.clear();
+    });
+    let r = step_in(world, p, inp, dt);
+    STEP_SEEN.with_borrow_mut(|k| k.on = false);
+    r
+}
+
+/// The ground `in_ground_seen` met in the step under way on this thread (`step`): each cell solid or not, each column's
+/// height.
+struct Seen {
+    on: bool,
+    cells: Vec<(Block, bool)>,
+    cols: Vec<((u16, u8, i32, i32), f64)>,
+}
+thread_local! {
+    static STEP_SEEN: std::cell::RefCell<Seen> = const { std::cell::RefCell::new(Seen { on: false, cells: Vec::new(), cols: Vec::new() }) };
+}
+
+fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // A body whose ground is not in yet (step 6b) is held near where it is: no standing, bumping, falling or flying
     // through. A pause, not a brake: speed kept for when the ground comes.
     if held_by_a_body(world, p.pos, p.vel.length() * dt) {
