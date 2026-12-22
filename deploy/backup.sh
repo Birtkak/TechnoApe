@@ -29,10 +29,10 @@ trap 'rm -f "$tmp"' EXIT
 ok=
 for _ in 1 2 3 4 5; do
   before=$(sha256sum server.sav) || fail "cannot read server.sav"
-  if tar -czf "$tmp" --exclude='*.tmp' server.* 2>/dev/null && [[ "$(sha256sum server.sav)" == "$before" ]]; then ok=1; break; fi
+  if why=$(tar -czf "$tmp" --exclude='*.tmp' server.* 2>&1) && [[ "$(sha256sum server.sav)" == "$before" ]]; then ok=1; break; fi
   sleep "${RETRY_S:-7}"
 done
-[[ -n $ok ]] || fail "the world kept changing under five tries"
+[[ -n $ok ]] || fail "no whole copy in five tries: ${why:-the world kept changing}"
 gzip -t "$tmp" && sync "$tmp" || fail "the copy is damaged"
 
 now="$OUT/hourly/world-$(date +%Y-%m-%d_%H%M).tgz"
