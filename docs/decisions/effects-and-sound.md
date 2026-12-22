@@ -317,6 +317,16 @@ body's modes, the debris is many small blows scattered after it. `python -I tool
 its level, near the old sound's by A-weighted loudness (wood, and placing dirt and grass, louder: the old were almost only bass).
 Each row's layers stay as its fallback without the files.
 
+### Seventeen rows made in code are recordings [0560, 2026-12-22]
+The developer's call, by ear beside the old sounds: BigSoundBank recordings (CC0) for `bird`, `step.dirt`, `land`, the iron door,
+hatch, sliding door, shutter, window and curtain, `steam.chuff`, `steam.whistle`, `gear.whir`, `wheel.churn` and `cable.sizzle`.
+`tools/cut-samples.py` cuts them and makes each as loud as the row's old sound (one-shots by the loudest 100 ms, loops by their
+mean); peaks are rounded by at most 6 dB, so the curtain is 6 dB quieter. The iron door's closing keeps only the end of its
+groan, so the clang falls as it shuts. The boiler's whistle is a pressure cooker's hiss, not a tone: the developer chose it
+knowing that. A row's layers or bases stay as its fallback. The site bars bots from its audio: the developer downloads by hand.
+The step on dirt is one take, varied only in pitch and loudness; two of the landing's four takes are lowered copies.
+Open: whether one step on dirt tires the ear; `close.hatch`, `close.slide` and `close.cloth` are still made in code beside a recorded opening.
+
 ### The eleven waiting rows played from what the client knows [0447, 2026-12-11]
 All in `crates/client/src/ambience.rs` (pure functions, a test each), wired in `frame/hear.rs`'s sound block and
 `play.rs` `heard`; no wire, no server. Once a second `ambience::near` looks at 97 columns round the eye (rings

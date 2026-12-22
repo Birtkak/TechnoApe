@@ -17,4 +17,8 @@ mkdir "$t/bin"; printf '#!/bin/bash\necho x >> "$SAVES/server.sav"\nexec "%s" "$
 n=$(ls "$OUT/hourly" | wc -l)
 if PATH="$t/bin:$PATH" bash "$here/backup.sh" 2> "$t/err"; then echo "a torn copy passed"; exit 1; fi
 grep -q "kept changing" "$t/err"; [[ $(ls "$OUT/hourly" | wc -l) == "$n" && ! -e "$OUT/.new.tgz" ]]
+# tar itself fails: its own words are in the message
+printf '#!/bin/bash\necho "No space left on device" >&2; exit 2\n' > "$t/bin/tar"
+if PATH="$t/bin:$PATH" bash "$here/backup.sh" 2> "$t/err"; then echo "a failed tar passed"; exit 1; fi
+grep -q "No space left" "$t/err"
 echo ok

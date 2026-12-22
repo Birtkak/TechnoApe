@@ -1918,30 +1918,79 @@ fn fired(s: &mut Server, b: Block) {
     s.note_shafts(&[(b, BLOCKS.id("portable boiler"))]);
 }
 
-/// ADR 0402: conveyors turned by a boiler, straight or geared up, carry a chest's logs round a corner into a chest at their end, none lost; a chest there
-/// that fills up stops them on the belt.
+/// An electric flywheel, full, at `b`: what runs every belt that touches it, and those they touch.
+fn wired(s: &mut Server, b: Block, edits: &[(Block, u16)]) {
+    let wheel = (b, BLOCKS.id("electric flywheel"));
+    s.world.set_block(b, wheel.1);
+    s.note_power(edits);
+    s.note_power(&[wheel]);
+    s.restore_charges(&[(b, 9.0e6)]);
+}
+
+/// ADR 0559: a line of belts with a flywheel at one of them: all run at 2 m/s and draw 10 W each; without it they stand, and no shaft turns them.
+#[test]
+fn one_wired_belt_runs_the_whole_line() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
+    let edits: Vec<(Block, u16)> = (0..12).map(|i| (at(i, 0), BLOCKS.id(if i == 6 { "sorter" } else { "conveyor" }))).chain([(at(11, 1), BLOCKS.id("conveyor 1"))]).collect();
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_shafts(&edits);
+    s.note_power(&edits);
+    fired(&mut s, at(12, 0));
+    wait(&mut s, 5.0);
+    assert!(edits.iter().all(|e| !s.world.turning.contains_key(&e.0)), "{:?}", s.world.turning);
+    wired(&mut s, at(-1, 0), &[]);
+    wait(&mut s, 3.0);
+    assert!(edits.iter().all(|e| s.world.turning.get(&e.0) == Some(&(engine::shaft::LEVEL1 + 1))), "{:?}", s.world.turning);
+    let (a, t) = (s.power_ledger().used, s.world.time);
+    wait(&mut s, 10.0);
+    let w = (s.power_ledger().used - a) / (s.world.time - t);
+    assert!((w / 130.0 - 1.0).abs() < 0.15, "{w} W");
+    s.world.set_block(at(-1, 0), AIR);
+    s.note_power(&[(at(-1, 0), AIR)]);
+    wait(&mut s, 3.0);
+    assert!(edits.iter().all(|e| !s.world.turning.contains_key(&e.0)));
+}
+
+/// What a big factory's wired belts cost the server: 3,000 in lines of 30, all one network, empty. Numbers, no bound.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_three_thousand_wired_belts() {
+    for n in [0, 3000] {
+        let (mut s, _l) = server_with(1);
+        let (_, air) = on_land(&s);
+        let edits: Vec<(Block, u16)> = (0..n).map(|k| (Block { pos: air.pos + glam::IVec3::new(k % 30 - 15, k / 30 - 50, 20), ..air }, BLOCKS.id("conveyor"))).collect();
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        wired(&mut s, Block { pos: air.pos + glam::IVec3::new(-16, -50, 20), ..air }, &edits);
+        wait(&mut s, 3.0);
+        let mut ms: Vec<f64> = (0..200).map(|_| {
+            let t = std::time::Instant::now();
+            s.tick();
+            t.elapsed().as_secs_f64() * 1000.0
+        }).collect();
+        ms.sort_by(f64::total_cmp);
+        eprintln!("{n} belts ({} running): a tick p50 {:.2} ms, p90 {:.2}, max {:.2}", s.world.turning.len(), ms[100], ms[180], ms[199]);
+    }
+}
+
+/// ADR 0402: conveyors carry a chest's logs round a corner into a chest at their end, none lost; a chest there that fills up stops them on the belt.
 #[test]
 fn conveyors_carry_from_chest_to_chest() {
-    for (full, geared) in [(false, false), (true, false), (false, true), (true, true)] {
+    for full in [false, true] {
         let (mut s, _l) = server_with(0);
         let (_, air) = on_land(&s);
         let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
-        let mut boiler = at(4, 1);
-        if geared {
-            let gears = [(at(4, 1), BLOCKS.id("step gear 2")), (at(5, 1), BLOCKS.id("step gear 2"))];
-            for (b, m) in gears {
-        s.world.set_block(b, m);
-    }
-            s.note_shafts(&gears);
-            boiler = at(6, 1);
-        }
         // (turn 0 runs along +i, turn 1 along +j)
         let edits = [(at(0, 0), "chest"), (at(1, 0), "conveyor"), (at(2, 0), "conveyor"), (at(3, 0), "conveyor 1"), (at(3, 1), "conveyor 1"), (at(3, 2), "conveyor 1"), (at(3, 3), "chest")].map(|(b, n)| (b, BLOCKS.id(n)));
         for (b, m) in edits {
             s.world.set_block(b, m);
         }
-        s.note_shafts(&edits);
-        fired(&mut s, boiler);
+        wired(&mut s, at(4, 1), &edits);
         let log = ITEMS.named("log").unwrap();
         let mut from = vec![None; items::CHEST_SLOTS];
         from[3] = Some(Stack::new(log, 30));
@@ -1957,7 +2006,6 @@ fn conveyors_carry_from_chest_to_chest() {
             s.chests.insert(key(at(3, 3)), vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS]);
         }
         wait(&mut s, 40.0);
-        assert!(!geared || engine::shaft::pace(s.world.turning[&at(3, 1)]) > 2.0, "{:?}", s.world.turning);
         let lying = s.world.belts.stacks().filter(|l| l.item == log).count() as u32;
         let (left, there) = (count(&s.chests[&key(at(0, 0))], "log"), count(&s.chests[&key(at(3, 3))], "log"));
         assert_eq!(left + there + lying, 30, "{left} {there} {lying}");
@@ -2104,15 +2152,13 @@ fn an_ore_cart_carries_from_a_conveyor_to_a_chute() {
     for &(b, m) in &edits {
         s.world.set_block(b, m);
     }
-    s.note_shafts(&edits);
     s.note_chutes(&edits);
     for b in &line {
         s.world.set_block(*b, BLOCKS.id("rail"));
         let mut changed = vec![(*b, BLOCKS.id("rail"))];
         s.rails(&mut changed);
     }
-    fired(&mut s, at(1, -2, 2));
-    s.world.turning.clear();
+    wired(&mut s, at(1, -2, 2), &edits);
     let mut from = vec![None; items::CHEST_SLOTS];
     from[0] = Some(Stack::new(log, 24));
     s.chests.insert(key(at(0, -3, 2)), from);
@@ -2524,13 +2570,12 @@ fn a_sorter_sends_its_chosen_item_aside_and_the_rest_straight_on() {
     let (_, air) = on_land(&s);
     let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
     let sorter = at(2, 0);
-    // (turn 0 runs along +i; its side, the tray's, is +j; the boiler turns the line through the conveyor beside it)
+    // (turn 0 runs along +i; its side, the tray's, is +j; the flywheel runs the line)
     let edits = [(at(0, 0), "chest"), (at(1, 0), "conveyor"), (sorter, "sorter"), (at(3, 0), "conveyor"), (at(4, 0), "chest"), (at(2, 1), "chest"), (at(3, -1), "conveyor 1")].map(|(b, n)| (b, BLOCKS.id(n)));
     for (b, m) in edits {
         s.world.set_block(b, m);
     }
-    s.note_shafts(&edits);
-    fired(&mut s, at(4, -1));
+    wired(&mut s, at(4, -1), &edits);
     let (log, planks) = (ITEMS.named("log").unwrap(), ITEMS.named("planks").unwrap());
     let c = &mut s.clients[0];
     c.phys.pos = s.world.block_centre(at(2, -1));
@@ -2563,18 +2608,13 @@ fn one_belt_of_mixed_parts_never_jams_an_assembler() {
     s.clients[0].phys.pos = s.world.block_centre(Block { pos: b[5].pos + glam::IVec3::Y * 2, ..b[5] });
     l[0].send(ToServer::Choose { at: b[5], cast: Some("conveyor".into()) });
     let mut chest = vec![None; items::CHEST_SLOTS];
-    for (k, (n, c)) in [("planks", 64), ("planks", 64), ("leather", 6), ("copper ingot", 12), ("wooden shaft", 6)].into_iter().enumerate() {
+    for (k, (n, c)) in [("iron plate", 64), ("iron plate", 64), ("leather", 6), ("copper wire", 12), ("wooden shaft", 6)].into_iter().enumerate() {
         chest[k] = Some(Stack::new(ITEMS.named(n).unwrap(), c));
     }
     s.chests.insert(key(b[1]), chest);
     s.tick();
     for _ in 0..40 * TICK_HZ as usize {
         s.tick();
-        // (the line turned by hand, as no shaft is here: the tick itself stands it)
-        for k in [2, 3, 4, 6] {
-            s.world.turning.insert(b[k], engine::shaft::LEVEL1);
-        }
-        s.conveyors();
     }
     let got = s.chests.get(&key(b[7])).cloned().unwrap_or_default();
     assert_eq!(count(&got, "conveyor"), 24, "{got:?}; {:?}; {:?}", s.furnaces.get(&key(b[5])), s.world.belts);
@@ -3365,7 +3405,7 @@ fn an_assembler_fed_by_chutes_makes_the_chosen_recipe() {
     assert_eq!(s.furnaces[&key(at)].choice.as_deref(), Some("conveyor"));
     // two makes' worth, with something no recipe wants among it
     let mut chest = vec![None; items::CHEST_SLOTS];
-    for (k, (n, c)) in [("dirt", 3), ("planks", 4), ("leather", 2), ("copper ingot", 4), ("wooden shaft", 2)].into_iter().enumerate() {
+    for (k, (n, c)) in [("dirt", 3), ("iron plate", 4), ("leather", 2), ("copper wire", 4), ("wooden shaft", 2)].into_iter().enumerate() {
         chest[k] = Some(Stack::new(id(n), c));
     }
     s.chests.insert(key(b[5]), chest);

@@ -65,7 +65,7 @@
 - **So the ear does not tire** (bug report 2026-11-11_12-56-13, "audio fatigue relief, this goes for all
   sounds"): a row never plays the same take twice running; each take of a one-shot differs in its noise,
   its layers' pitch, length and weight; each play is up to 15 % louder or softer and varies in pitch by
-  the row's `pitch`. A footstep is a heel and, a moment later, a toe, in eight takes.
+  the row's `pitch`. A footstep is a heel and, a moment later, a toe, in eight takes (on dirt one recorded take).
 - **Landing:** a step; from two blocks up the row `land` thumps under it, louder and lower the further
   the fall (`audio::thump`, by the metres fallen, so it holds under any gravity). Dust at the feet
   waits for the effects system.
