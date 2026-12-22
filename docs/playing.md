@@ -301,6 +301,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   empty tank in the electrolyser. `superconducting tape`: 2 rare earth oxide and a copper ingot at 900 C; with rubber or plastic it is
   `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell
   and 64 helium-3 in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
+  `habitat air unit` (`["AFA", "GHG", "APA"]`: aluminium plate, air filter, pressure gauge, electric heater, copper pipe; 1 kW), inside a walled
+  room or in its wall, with an oxygen tank in it: no suit needed, crops grow; an open door loses the air, two doors make an airlock.
+  `lunar armour` (chest slot; `["PSP", "SUS", "PFP"]`: titanium plate, superconducting tape, space suit, fusion cell): a space suit with 30
+  minutes of air that flies: jump twice in the air to take off, again or touch the ground to stop, Space up, the Down key down; 10 m/s, 400 m over
+  sea level, ten minutes on 64 helium-3 (the HE3 bar; also its heater's power). Right click with helium-3 fills it. `/give lunar_armour`.
   Check: `cargo test -p server tests::luna`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
@@ -584,6 +589,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
   the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
+- **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
+  propellant alone. A gantry and a pad on Terra and on Luna, belts from pad to gantry, and goods go round by themselves. A
+  rocket fed by belts leaves when it is full, or after five minutes with what it has; closed by hand it goes at once. A full pad holds the
+  next rocket on the ground until there is room. A route with no launch for 15 minutes says in
+  the chat what it is missing. Pods only go between a planet and its moon.
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
 
 ## Watching the bot play the Steam Age

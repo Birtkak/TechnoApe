@@ -105,7 +105,7 @@ for a server that sends no `Looks`).
 - Not near it: water tiles (`WATER_RANGE` stays the player's; the far coarse copy covers the look) and rigid
   bodies (sent to all).
 
-### A camera drone on another planet is flown as the one view [draft, 2026-12-22]
+### A camera drone on another planet is flown as the one view [0566, 2026-12-22]
 - The developer asked for a way to see what goes on on another planet, as a camera drone the player can move about. A drone
   dock keeps one drone on its body; a drone console with power gives its user a free one (`server::drones`, `engine::drone`).
 - **The whole view is the drone's**, not a picture on a screen in the room: a second view would cost a second frame. The land round the
@@ -124,9 +124,10 @@ for a server that sends no `Looks`).
 ### A body with something running on it is loaded from the server's start [draft, 2026-12-22]
 - Machines run on every loaded body, near a player or not, but a body past Luna was a stub after a start until somebody went there: a
   factory on Mars stood still from each restart to the next visit. Now a save's edits are read once at the load
-  (`Server::note_bases`, `lazy.rs` `runs`), and a body with a machine of the wires or shafts, a furnace, a crop or a sapling on
-  it comes in at once, on its own thread as before. Wires, chests and walls alone do not bring it in.
-- The whole body, not the ground round the machines: Mars at her own size (3328 columns) took 87 MB, half a second on a thread, and no
+  (`Server::note_bases`, `lazy.rs` `runs`), and a body with a machine of the wires or shafts, a furnace, a crop, a sapling, a launch
+  gantry or a landing pad on it comes in at once, on its own thread as before. Wires, chests and walls alone do not bring it in. This is the one
+  rule: a drone dock (0566) falls under it as a machine of the wires.
+- The whole body, not the ground round the machines: Mars at her own size (3328 columns) took 100 MB, 0.7 s on a thread, and no
   tick time to speak of (`travel::what_mars_costs_loaded`; docs/perf-debt.md).
 - Water, gas, snow and herds far from every player still wait, as on Terra. While the server is down nothing runs.
 - **Test that holds it:** `travel::a_factory_on_mars_runs_from_the_servers_start`.

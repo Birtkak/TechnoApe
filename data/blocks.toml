@@ -57,7 +57,6 @@ id = 0
 name = "air"
 solid = false
 
-
 [[block]]
 id = 1
 name = "grass"
@@ -75,7 +74,6 @@ colour = [0.52, 0.54, 0.22]
 [block.winter]
 colour = [0.46, 0.42, 0.26]
 
-
 [[block]]
 id = 2
 name = "dirt"
@@ -84,7 +82,6 @@ tool = "shovel"
 loose = true
 sound = "dirt"
 colour = [0.47, 0.33, 0.20]
-
 
 [[block]]
 id = 3
@@ -98,7 +95,6 @@ stack = 16
 colour = [0.50, 0.50, 0.52]
 pattern = "stone"
 
-
 [[block]]
 id = 4
 name = "copper"
@@ -108,7 +104,6 @@ grade = 2
 sound = "metal"
 colour = [0.85, 0.52, 0.32]
 metal = 0.6
-
 
 [[block]]
 id = 5
@@ -120,7 +115,6 @@ sound = "glass"
 colour = [1.0, 0.86, 0.62]
 light = [1.0, 0.72, 0.42]
 joins = true
-
 
 [[block]]
 id = 6
@@ -147,7 +141,6 @@ colour = [0.86, 0.86, 0.84]
 
 # The biomes' ground and still plants (ADR 0042, 0043; data/biomes.toml): accepted 2026-11-11, looks open to taste
 
-
 [[block]]
 id = 8
 name = "sand"
@@ -158,7 +151,6 @@ falls = true
 sound = "dust"
 colour = [0.88, 0.74, 0.47]
 contrast = 0.6
-
 
 [[block]]
 id = 9
@@ -171,7 +163,6 @@ colour = [0.93, 0.95, 0.97]
 # fresh snow at 125 kg/m3 (fresh snow is 50-300; the snow store's `snow::DENSITY`, its block U / 8 units)
 melts = ["water", 0.125]
 
-
 [[block]]
 id = 10
 name = "ice"
@@ -181,7 +172,6 @@ loose = true
 sound = "glass"
 colour = [0.68, 0.82, 0.94]
 contrast = 0.4
-
 
 [[block]]
 id = 11
@@ -195,7 +185,6 @@ sound = "gravel"
 colour = [0.55, 0.53, 0.50]
 pattern = "pebbles"
 
-
 [[block]]
 id = 12
 name = "clay"
@@ -205,7 +194,6 @@ loose = true
 sound = "dirt"
 colour = [0.62, 0.50, 0.42]
 
-
 [[block]]
 id = 13
 name = "mud"
@@ -214,7 +202,6 @@ tool = "shovel"
 loose = true
 sound = "dirt"
 colour = [0.33, 0.26, 0.20]
-
 
 [[block]]
 id = 14
@@ -230,7 +217,6 @@ colour = [0.40, 0.28, 0.17]
 pattern = "rings"
 wood = true
 
-
 [[block]]
 id = 15
 name = "spruce leaves"
@@ -245,7 +231,6 @@ soft = true
 sound = "plant"
 colour = [0.12, 0.30, 0.18]
 pattern = "leaves"
-
 
 [[block]]
 id = 16
@@ -269,7 +254,6 @@ colour2 = [0.60, 0.20, 0.08]
 [block.winter]
 colour = [0.38, 0.28, 0.18]
 
-
 [[block]]
 id = 17
 name = "jungle leaves"
@@ -284,7 +268,6 @@ soft = true
 sound = "plant"
 colour = [0.10, 0.36, 0.10]
 pattern = "leaves"
-
 
 [[block]]
 id = 18
@@ -301,7 +284,6 @@ sound = "plant"
 colour = [0.40, 0.48, 0.18]
 pattern = "leaves"
 
-
 [[block]]
 id = 19
 name = "cactus"
@@ -310,7 +292,6 @@ tool = "axe"
 loose = true
 sound = "grass"
 colour = [0.25, 0.50, 0.22]
-
 
 [[block]]
 id = 20
@@ -349,7 +330,6 @@ pattern = "pebbles"
 
 # grass tinted per biome: the far planet shows the biome's colour with no change to the renderer
 
-
 [[block]]
 id = 23
 name = "tundra grass"
@@ -366,7 +346,6 @@ colour = [0.44, 0.58, 0.32]
 colour = [0.54, 0.54, 0.29]
 [block.winter]
 colour = [0.48, 0.46, 0.30]
-
 
 [[block]]
 id = 24
@@ -385,7 +364,6 @@ colour = [0.42, 0.50, 0.27]
 [block.winter]
 colour = [0.42, 0.44, 0.29]
 
-
 [[block]]
 id = 25
 name = "meadow grass"
@@ -402,7 +380,6 @@ colour = [0.41, 0.61, 0.22]
 colour = [0.51, 0.56, 0.21]
 [block.winter]
 colour = [0.47, 0.47, 0.26]
-
 
 [[block]]
 id = 26
@@ -421,7 +398,6 @@ colour = [0.56, 0.54, 0.23]
 [block.winter]
 colour = [0.50, 0.46, 0.27]
 
-
 [[block]]
 id = 27
 name = "savanna grass"
@@ -433,7 +409,6 @@ colour = [0.74, 0.62, 0.28]
 pattern = "grass"
 side = "dirt"
 
-
 [[block]]
 id = 28
 name = "jungle grass"
@@ -444,7 +419,6 @@ sound = "grass"
 colour = [0.15, 0.45, 0.12]
 pattern = "grass"
 side = "dirt"
-
 
 [[block]]
 id = 29
@@ -466,7 +440,6 @@ colour = [0.41, 0.41, 0.24]
 # The rocks (W4, ADR 0063): each is the rock of a province's layer (data/rocks.toml). Their looks are
 # drafts until the developer has seen the look sheet; the palette has a ramp per rock.
 
-
 [[block]]
 id = 30
 name = "granite"
@@ -483,7 +456,6 @@ colour3 = [0.88, 0.84, 0.82]
 size = 2
 amount = 0.45
 
-
 [[block]]
 id = 31
 name = "gneiss"
@@ -497,7 +469,6 @@ pattern = "stone"
 colour2 = [0.30, 0.29, 0.30]
 colour3 = [0.74, 0.72, 0.70]
 contrast = 1.4
-
 
 [[block]]
 id = 32
@@ -515,7 +486,6 @@ colour2 = [0.62, 0.48, 0.32]
 colour3 = [0.90, 0.80, 0.62]
 contrast = 0.6
 
-
 [[block]]
 id = 33
 name = "shale"
@@ -531,7 +501,6 @@ pattern = "plain"
 colour2 = [0.22, 0.22, 0.25]
 colour3 = [0.46, 0.46, 0.49]
 contrast = 0.8
-
 
 [[block]]
 id = 34
@@ -550,7 +519,6 @@ colour2 = [0.62, 0.60, 0.53]
 colour3 = [0.92, 0.91, 0.85]
 contrast = 0.7
 
-
 [[block]]
 id = 35
 name = "slate"
@@ -565,7 +533,6 @@ colour2 = [0.17, 0.19, 0.23]
 colour3 = [0.42, 0.45, 0.50]
 size = 8
 amount = 0.25
-
 
 [[block]]
 id = 36
@@ -582,7 +549,6 @@ colour2 = [0.62, 0.62, 0.64]
 colour3 = [0.97, 0.97, 0.96]
 contrast = 0.7
 
-
 [[block]]
 id = 37
 name = "quartzite"
@@ -597,7 +563,6 @@ colour2 = [0.66, 0.60, 0.56]
 colour3 = [0.95, 0.93, 0.91]
 size = 1
 amount = 0.3
-
 
 [[block]]
 id = 38
@@ -615,7 +580,6 @@ size = 1
 amount = 0.5
 metal = 0.15
 
-
 [[block]]
 id = 39
 name = "tuff"
@@ -628,7 +592,6 @@ colour = [0.70, 0.62, 0.52]
 pattern = "pebbles"
 colour2 = [0.52, 0.45, 0.37]
 colour3 = [0.82, 0.76, 0.68]
-
 
 [[block]]
 id = 40
@@ -645,7 +608,6 @@ colour3 = [0.62, 0.61, 0.60]
 size = 2
 amount = 0.35
 
-
 [[block]]
 id = 41
 name = "basalt"
@@ -659,7 +621,6 @@ colour = [0.20, 0.20, 0.21]
 pattern = "plain"
 colour2 = [0.12, 0.12, 0.13]
 colour3 = [0.32, 0.32, 0.33]
-
 
 [[block]]
 id = 42
@@ -734,7 +695,6 @@ amount = 0.4
 
 # The ores and the signs over them (W4, ADR 0063; data/minerals.toml places them). Looks are drafts too.
 
-
 [[block]]
 id = 43
 name = "copper gravel"
@@ -746,7 +706,6 @@ colour = [0.55, 0.53, 0.50]
 pattern = "pebbles"
 colour2 = [0.78, 0.45, 0.25]
 colour3 = [0.70, 0.68, 0.64]
-
 
 [[block]]
 id = 44
@@ -765,7 +724,6 @@ colour3 = [0.45, 0.80, 0.60]
 size = 2
 amount = 0.5
 
-
 [[block]]
 id = 45
 name = "chalcopyrite"
@@ -782,7 +740,6 @@ colour2 = [0.25, 0.24, 0.22]
 colour3 = [0.85, 0.72, 0.30]
 size = 1
 amount = 0.45
-
 
 [[block]]
 id = 46
@@ -801,7 +758,6 @@ colour3 = [0.75, 0.73, 0.70]
 size = 2
 amount = 0.4
 
-
 [[block]]
 id = 47
 name = "tin gravel"
@@ -813,7 +769,6 @@ colour = [0.55, 0.53, 0.50]
 pattern = "pebbles"
 colour2 = [0.25, 0.19, 0.15]
 colour3 = [0.70, 0.68, 0.64]
-
 
 [[block]]
 id = 48
@@ -827,7 +782,6 @@ colour = [0.48, 0.20, 0.09]
 pattern = "pebbles"
 colour2 = [0.29, 0.12, 0.05]
 colour3 = [0.66, 0.34, 0.16]
-
 
 [[block]]
 id = 49
@@ -845,7 +799,6 @@ colour2 = [0.22, 0.12, 0.11]
 colour3 = [0.55, 0.50, 0.50]
 size = 8
 amount = 0.3
-
 
 [[block]]
 id = 50
@@ -865,7 +818,6 @@ colour3 = [0.25, 0.25, 0.27]
 size = 1
 amount = 0.3
 
-
 [[block]]
 id = 51
 name = "bauxite"
@@ -878,7 +830,6 @@ colour = [0.68, 0.38, 0.24]
 pattern = "pebbles"
 colour2 = [0.50, 0.26, 0.16]
 colour3 = [0.80, 0.55, 0.40]
-
 
 [[block]]
 id = 52
@@ -897,7 +848,6 @@ colour3 = [0.85, 0.86, 0.88]
 size = 2
 amount = 0.45
 
-
 [[block]]
 id = 53
 name = "gold quartz"
@@ -915,7 +865,6 @@ colour3 = [0.95, 0.78, 0.25]
 size = 1
 amount = 0.25
 
-
 [[block]]
 id = 54
 name = "gold gravel"
@@ -927,7 +876,6 @@ colour = [0.55, 0.53, 0.50]
 pattern = "pebbles"
 colour2 = [0.92, 0.75, 0.25]
 colour3 = [0.70, 0.68, 0.64]
-
 
 [[block]]
 id = 55
@@ -945,7 +893,6 @@ colour2 = [0.08, 0.08, 0.07]
 colour3 = [0.40, 0.42, 0.28]
 size = 2
 amount = 0.35
-
 
 # Fluorite (fluorspar, CaF2; [draft], the developer 2026-12-18): purple and green banded crystal of hydrothermal veins in
 # limestone. Its fluorine makes the aluminium smelter's cryolite bath (data/recipes.toml).
@@ -965,7 +912,6 @@ colour2 = [0.30, 0.18, 0.44]
 colour3 = [0.66, 0.84, 0.62]
 size = 2
 amount = 0.45
-
 
 [[block]]
 id = 56
@@ -1073,7 +1019,6 @@ tip = ["A lump of coal bound on a stick", "yellow: Burns a little brighter than 
 # Luna's ground (W6, ADR 0070; crates/engine/src/bake/luna.rs). Ids from 200 so Terra's rocks can take the
 # ones after 29. Looks are taste defaults: pale highlands, dark maria, bright fresh ejecta.
 
-
 [[block]]
 id = 200
 name = "anorthosite"
@@ -1085,7 +1030,6 @@ stack = 16
 colour = [0.74, 0.74, 0.72]
 pattern = "stone"
 
-
 [[block]]
 id = 201
 name = "mare regolith"
@@ -1094,7 +1038,6 @@ tool = "shovel"
 loose = true
 sound = "dust"
 colour = [0.36, 0.36, 0.36]
-
 
 [[block]]
 id = 202
@@ -1107,7 +1050,6 @@ stack = 16
 colour = [0.24, 0.24, 0.25]
 pattern = "stone"
 
-
 [[block]]
 id = 203
 name = "fresh regolith"
@@ -1116,7 +1058,6 @@ tool = "shovel"
 loose = true
 sound = "dust"
 colour = [0.95, 0.95, 0.93]
-
 
 [[block]]
 id = 204
@@ -1132,7 +1073,6 @@ sound = "metal"
 colour = [0.55, 0.52, 0.48]
 metal = 0.6
 pattern = "speckle"
-
 
 [[block]]
 id = 205
@@ -1160,7 +1100,6 @@ sound = "glass"
 colour = [0.80, 0.92, 0.95]
 contrast = 0.3
 
-
 [[block]]
 id = 121
 name = "green glass"
@@ -1171,7 +1110,6 @@ loose = true
 sound = "glass"
 colour = [0.36, 0.78, 0.42]
 contrast = 0.3
-
 
 [[block]]
 id = 122
@@ -1202,7 +1140,6 @@ colour3 = [0.78, 0.55, 0.28]
 size = 3
 amount = 0.5
 
-
 [[block]]
 id = 101
 name = "copper-stained rock"
@@ -1218,7 +1155,6 @@ colour3 = [0.22, 0.42, 0.66]
 size = 3
 amount = 0.55
 
-
 [[block]]
 id = 102
 name = "quartz-veined rock"
@@ -1231,7 +1167,6 @@ colour = [0.48, 0.47, 0.46]
 pattern = "stone"
 colour2 = [0.95, 0.94, 0.90]
 contrast = 1.6
-
 
 [[block]]
 id = 103
@@ -1248,7 +1183,6 @@ colour3 = [0.92, 0.93, 0.86]
 size = 1
 amount = 0.4
 
-
 [[block]]
 id = 104
 name = "bleached rock"
@@ -1260,7 +1194,6 @@ stack = 16
 colour = [0.84, 0.80, 0.70]
 pattern = "plain"
 contrast = 0.7
-
 
 [[block]]
 id = 105
@@ -1296,7 +1229,6 @@ pattern = "plain"
 contrast = 1.6
 colour2 = [0.20, 0.18, 0.16]
 
-
 [[block]]
 id = 207
 name = "birch leaves"
@@ -1316,7 +1248,6 @@ colour = [0.86, 0.72, 0.18]
 [block.winter]
 colour = [0.38, 0.28, 0.18]
 
-
 [[block]]
 id = 208
 name = "oak log"
@@ -1331,7 +1262,6 @@ sound = "wood"
 colour = [0.32, 0.26, 0.20]
 pattern = "plain"
 contrast = 1.6
-
 
 [[block]]
 id = 209
@@ -1352,7 +1282,6 @@ colour = [0.62, 0.36, 0.12]
 [block.winter]
 colour = [0.38, 0.28, 0.18]
 
-
 [[block]]
 id = 210
 name = "pine log"
@@ -1367,7 +1296,6 @@ sound = "wood"
 colour = [0.46, 0.26, 0.16]
 pattern = "plain"
 contrast = 1.6
-
 
 [[block]]
 id = 211
@@ -1384,7 +1312,6 @@ sound = "plant"
 colour = [0.10, 0.28, 0.20]
 pattern = "leaves"
 
-
 [[block]]
 id = 212
 name = "willow log"
@@ -1399,7 +1326,6 @@ sound = "wood"
 colour = [0.40, 0.29, 0.19]
 pattern = "plain"
 contrast = 1.6
-
 
 [[block]]
 id = 213
@@ -1420,7 +1346,6 @@ colour = [0.74, 0.70, 0.26]
 [block.winter]
 colour = [0.38, 0.28, 0.18]
 
-
 [[block]]
 id = 214
 name = "palm log"
@@ -1435,7 +1360,6 @@ sound = "wood"
 colour = [0.62, 0.50, 0.32]
 pattern = "plain"
 contrast = 1.6
-
 
 [[block]]
 id = 215
@@ -1452,7 +1376,6 @@ sound = "plant"
 colour = [0.40, 0.60, 0.16]
 pattern = "leaves"
 
-
 [[block]]
 id = 216
 name = "bamboo"
@@ -1465,7 +1388,6 @@ loose = true
 sound = "wood"
 colour = [0.46, 0.62, 0.22]
 pattern = "rings"
-
 
 [[block]]
 id = 217
@@ -1703,7 +1625,6 @@ colour = [0.62, 0.46, 0.28]
 colour2 = [0.40, 0.28, 0.16]
 pattern = "planks"
 
-
 [[block]]
 id = 242
 name = "chair"
@@ -1719,7 +1640,6 @@ colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
 
-
 [[block]]
 id = 243
 name = "table"
@@ -1733,7 +1653,6 @@ sound = "wood"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
-
 
 [[block]]
 id = 244
@@ -1753,7 +1672,6 @@ sound = "wood"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
-
 
 [[block]]
 id = 245
@@ -1796,7 +1714,6 @@ sound = "wood"
 colour = [0.55, 0.40, 0.24]
 colour2 = [0.36, 0.25, 0.14]
 pattern = "planks"
-
 
 [[block]]
 id = 247
@@ -1909,7 +1826,6 @@ sound = "metal"
 colour = [0.74, 0.74, 0.76]
 metal = 0.6
 
-
 [[block]]
 id = 253
 name = "bronze"
@@ -1919,7 +1835,6 @@ grade = 2
 sound = "metal"
 colour = [0.72, 0.52, 0.28]
 metal = 0.6
-
 
 [[block]]
 id = 254
@@ -2338,7 +2253,6 @@ colour2 = [0.62, 0.65, 0.70]
 pattern = "frame"
 metal = 0.3
 
-
 [[block]]
 id = 341
 name = "solar tracker"
@@ -2377,7 +2291,6 @@ tool = "pick"
 loose = true
 sound = "glass"
 colour = [0.78, 0.78, 0.74]
-
 
 [[block]]
 id = 344
@@ -2659,6 +2572,7 @@ sound = "wood"
 colour = [0.40, 0.28, 0.17]
 pattern = "rings"
 wood = true
+
 [[block]]
 id = 353
 name = "log side 1"
@@ -2675,6 +2589,7 @@ sound = "wood"
 colour = [0.40, 0.28, 0.17]
 pattern = "rings"
 wood = true
+
 [[block]]
 id = 354
 name = "birch log side"
@@ -2693,6 +2608,7 @@ colour2 = [0.20, 0.18, 0.16]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 355
 name = "birch log side 1"
@@ -2711,6 +2627,7 @@ colour2 = [0.20, 0.18, 0.16]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 356
 name = "oak log side"
@@ -2728,6 +2645,7 @@ colour = [0.32, 0.26, 0.20]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 357
 name = "oak log side 1"
@@ -2745,6 +2663,7 @@ colour = [0.32, 0.26, 0.20]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 358
 name = "pine log side"
@@ -2762,6 +2681,7 @@ colour = [0.46, 0.26, 0.16]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 359
 name = "pine log side 1"
@@ -2779,6 +2699,7 @@ colour = [0.46, 0.26, 0.16]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 360
 name = "willow log side"
@@ -2796,6 +2717,7 @@ colour = [0.40, 0.29, 0.19]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 361
 name = "willow log side 1"
@@ -2813,6 +2735,7 @@ colour = [0.40, 0.29, 0.19]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 362
 name = "palm log side"
@@ -2830,6 +2753,7 @@ colour = [0.62, 0.50, 0.32]
 contrast = 1.6
 pattern = "plain"
 wood = true
+
 [[block]]
 id = 363
 name = "palm log side 1"
@@ -6669,6 +6593,7 @@ colour2 = [0.10, 0.10, 0.11]
 colour3 = [0.32, 0.32, 0.33]
 size = 1
 amount = 0.25
+
 # The transformer and the power poles ([draft], data/power.toml `steps`, `high`, `reach`): the transformer steps a network's 240 V up to the
 # line's 11 kV and back down; a pole carries the line on porcelain insulators to the poles strung to it by hand with a line coil, joined by
 # touch only to a transformer or another pole. Their models stand taller than their cell (a pole's wire hangs 4.4 m over its cell).
@@ -7702,6 +7627,38 @@ metal = 0.3
 colour = [0.16, 0.08, 0.30]
 colour2 = [0.80, 0.68, 0.32]
 pattern = "frame"
+
+# The landing pad ([draft], `server::space`): a chest a supply pod's rocket comes down in whole, from the other body: a cargo route's end.
+[[block]]
+id = 2716
+name = "landing pad"
+model = "landing pad"
+tip = ["A supply pod's rocket lands here whole, to fly again", "Chutes and belts empty it: with a gantry beside it, a cargo route"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.90, 0.91, 0.92]
+pattern = "plain"
+
+# The habitat air unit ([draft]): powered and with an oxygen tank in it, it keeps the sealed room it stands in warm and breathable on a body
+# with no air (crates/server/src/luna.rs). A closed door is a wall, so two doors make an airlock.
+[[block]]
+id = 2530
+name = "habitat air unit"
+model = "habitat air unit"
+window = "chest"
+tip = ["Keeps a sealed room warm and breathable: 4096 m3 at most", "yellow: Put oxygen tanks in it: each cubic metre takes 0.28 kg", "1000 W by wire"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.82, 0.86]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
 
 # The camera drone ([draft], ids 3200 to 3299; crates/engine/src/drone.rs, crates/server/src/drones.rs): flown over a base on another
 # planet from a console at home, its picture the pilot's whole view. The dock keeps one drone; with power (data/power.toml) it

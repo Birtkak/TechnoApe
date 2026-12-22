@@ -591,12 +591,9 @@ impl Server {
         self.debt -= steps as f64 * phys::DT;
         STEP_LAPS.set((0.0, 0.0));
         for c in &mut self.clients {
-            // flight is creative's (ADR 0023); a dead player's input moves nothing (ADR 0040)
-            let (creative, dead) = (c.creative, c.vitals.dead.is_some());
-            let walk = move |inp: Input| {
-                let inp = if creative { inp } else { Input { fly: 0.0, ..inp } };
-                if dead { vitals::still(inp) } else { inp }
-            };
+            // a dead player's input moves nothing (ADR 0040)
+            let dead = c.vitals.dead.is_some();
+            let walk = move |inp: Input| if dead { vitals::still(inp) } else { inp };
             if let (Some(inp), true) = (c.input, c.spectator) {
                 // a spectator flies through everything and takes nothing (ADR 0202)
                 for _ in 0..steps {
@@ -609,6 +606,8 @@ impl Server {
                     let inp = if c.vitals.dead.is_some() { vitals::still(inp) } else { inp };
                     // a sprint takes hunger over the floor, at the hunger of this step (ADR 0118)
                     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
+                    // (flight is creative's, ADR 0023, or a suit's drive's)
+                    let inp = drive(c, &self.world, inp);
                     let inp = jet(c, &self.world, inp);
                     let before = c.phys;
                     let t0 = std::time::Instant::now();
@@ -811,6 +810,7 @@ impl Server {
         self.note_power(&changed);
         self.power(&mut changed);
         self.cooling();
+        self.habitats();
         self.tell_cables();
         self.tell_screens();
         lap.mark("power");
@@ -1477,7 +1477,7 @@ impl Server {
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
                 let wet = world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some();
                 let state = bit(p.on_ground, Mover::GROUND)
-                    | bit(c.creative && c.last.fly > 0.0, Mover::FLYING)
+                    | bit(c.last.fly > 0.0, Mover::FLYING)
                     | bit(wet, Mover::SWIMMING)
                     | bit(c.last.sprint, Mover::SPRINT)
                     | bit(c.hold.shape().is_some(), Mover::DIGGING)
@@ -1610,7 +1610,7 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
         c.hooks.pop_front();
     }
     let inp = Input { hook: c.hook.filter(|_| items::steam_worn(&c.slots).is_some_and(|s| s.1 > 0.0)), ..inp };
-    let inp = if c.creative { inp } else { Input { fly: 0.0, ..inp } };
+    let inp = drive(c, world, inp);
     let inp = if dead { vitals::still(inp) } else { inp };
     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
     let inp = jet(c, world, inp);
@@ -1623,6 +1623,19 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
+}
+
+/// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt while off the ground
+/// (`items::flown`).
+fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
+    if c.creative || inp.fly <= 0.0 {
+        return inp;
+    }
+    let inp = items::flown(world, &c.phys, &c.slots, inp);
+    if inp.fly > 0.0 && c.seat.is_none() && c.vitals.dead.is_none() && !c.phys.on_ground {
+        c.inv_dirty |= items::burn(&mut c.slots, phys::DT);
+    }
+    inp
 }
 
 /// The step's input with the jetpack `c` wears (ADR 0402), the step's steam taken out of it when it or the grapple gun's hook will
@@ -1710,6 +1723,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;
     let mut harms = vitals::harms(pa, mix, smoke, under.is_none());
+    // in a room a habitat air unit keeps ([draft]) the air is Terra's; sand or water over the eyes still chokes
+    let room = !world.rooms.is_empty() && world.rooms.contains(&world.block_at(eye));
+    let under = under.filter(|u| !(room && matches!(u, vitals::Choke::Space)));
+    if room {
+        harms.clear();
+    }
     // a suit worn (Luna's suit): where the head cannot breathe or the air harms, it is breathed from the suit's tank,
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.

@@ -57,6 +57,7 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: dev laser", "/give dev laser 1"),
     ("Give: dev heat gun", "/give dev heat gun 1"),
     ("Give: space suit", "/give space suit 1"),
+    ("Give: lunar armour", "/give lunar armour 1"),
     ("Give: oxygen tank", "/give oxygen tank 1"),
     ("Give: portable boiler", "/give portable boiler 1"),
     ("Give: steel boiler interface", "/give steel boiler interface 1"),
@@ -1498,7 +1499,9 @@ impl App {
                 }
             }
             "fly" if self.creative => self.flying = !self.flying,
-            "fly" => self.note("flying is creative's: /playmode creative".into()),
+            "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
+            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("the lunar armour is out of helium-3: use some from your hand".into()),
+            "fly" => self.note("flying is creative's (/playmode creative) or lunar armour's".into()),
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
@@ -2827,7 +2830,9 @@ impl App {
         let st = self.inv.get(self.slot).copied().flatten();
         // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
         let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank())
+        // (helium-3 while the suit's drive takes some, `items::refuel`)
+        let fuel = || engine::items::refuel(&mut self.inv.clone(), self.slot).is_some();
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -3434,7 +3439,7 @@ impl App {
             // a suit worn: its tank and battery, from its stack's payload (the inventory the server sends)
             if let Some((k, s)) = engine::items::suit_worn(&self.inv) {
                 let (air, charge) = engine::items::suit_left(&s, self.inv[k].unwrap().payload);
-                hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32);
+                hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32, s.drive.is_some());
             }
             if let Some((_, left)) = engine::items::steam_worn(&self.inv) {
                 hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
@@ -3551,6 +3556,28 @@ impl App {
                 // two players in different frames are far apart anyway
                 if self.world.frame_at(feet) == on && head.distance(eye) < 64.0 && clip.w > 0.01 {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
+                }
+            }
+            // the satellites and the space station crossing the sky ([draft]): points of light, a name by the one looked at
+            let station = engine::blocks::BLOCKS.id("docking hatch");
+            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
+            let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
+            for (at, name, px) in up_there.chain(builds) {
+                let to = at - eye;
+                let (far, dir) = (to.length(), to.normalize());
+                let clip = vp * dir.as_vec3().extend(1.0);
+                // (hidden by the planet, a hill or a roof)
+                if self.world.frame_at(eye) != on || on == engine::world::INERTIAL || far < 200.0 || clip.w < 0.01 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
+                    continue;
+                }
+                let b = &self.world.bodies[on];
+                if engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.995)]) || !engine::power::sees(&self.world, self.world.block_at(eye), dir) {
+                    continue;
+                }
+                let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
+                paint.rect(x - px / 2.0, y - px / 2.0, px, px, [1.0, 0.97, 0.88, 0.9], 0);
+                if dir.dot(fwd) > 0.999 {
+                    paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
                 }
             }
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
@@ -3699,7 +3726,8 @@ impl App {
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.flying && self.drone.is_none() && !title {
-            let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed);
+            let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
+            let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }

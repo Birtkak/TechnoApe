@@ -1594,6 +1594,12 @@ data/models/space-grown crystal.png
 data/textures/docking hatch.png
 data/textures/crystal solar panel_top.png
 data/textures/crystal solar panel_side.png
+data/models/landing pad.toml
+data/models/landing pad.png
+data/models/habitat air unit.toml
+data/models/habitat air unit.png
+data/models/lunar armour.toml
+data/models/lunar armour.png
 data/models/camera drone.toml
 data/models/camera drone.png
 data/models/drone dock.toml

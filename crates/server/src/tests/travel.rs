@@ -520,6 +520,8 @@ fn a_factory_on_mars_runs_from_the_servers_start() {
     wait(&mut s, 3.0);
     assert!(s.elec.share(key(cells[1])) > 0.9, "it runs");
     assert!(!s.world.loaded(4), "Callisto, with nothing on it, stays out");
+    let (mut s, _) = again(&[(0, "launch gantry")]);
+    till_in(&mut s, 2);
     let (mut s, _) = again(&[(0, "copper cable"), (1, "chest")]);
     for _ in 0..40 {
         s.tick();

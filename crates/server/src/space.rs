@@ -18,6 +18,9 @@ const COUNT_S: u32 = 10;
 const CLIMB: f64 = 8.0;
 const LEAN_AT: f64 = 6.0;
 const SEEN_S: f64 = 24.0;
+/// A route's rocket leaves full, or with what it has after this long, s; a route with no launch for `STOPPED_S` is said to have stopped.
+const WAIT_S: u32 = 300;
+const STOPPED_S: u32 = 900;
 /// The most stacks a supply pod takes.
 const POD: usize = 9;
 /// A satellite must stand this high over a rectenna's horizon, as a sine (some 10 degrees).
@@ -96,6 +99,12 @@ pub(super) struct Space {
     pub(super) kept: Kept,
     gantries: BTreeSet<PileKey>,
     rectennas: BTreeSet<PileKey>,
+    pads: BTreeSet<PileKey>,
+    /// The gantries a player had open since their last launch (closing one is the go, full or not), the seconds a route's rocket has
+    /// waited for a full load, and the seconds since each route's last launch with whether it was said to have stopped.
+    pub(super) hand: BTreeSet<PileKey>,
+    waited: BTreeMap<PileKey, u32>,
+    routes: BTreeMap<PileKey, (u32, bool)>,
     /// The rocket standing on each gantry, by its rigid body, and the seconds left to its lift-off.
     standing: BTreeMap<PileKey, u32>,
     count: BTreeMap<PileKey, u32>,
@@ -115,6 +124,11 @@ enum Ready {
     Go(&'static Payload),
     /// What it lacks, a line each, and the payload when one is in.
     Lacks(Option<&'static Payload>, Vec<String>),
+}
+
+/// Whether block `m` sends or takes rockets by itself: a gantry or a landing pad (`lazy.rs` `runs`).
+pub(super) fn flies(m: u16) -> bool {
+    named(m, "launch gantry") || named(m, "landing pad")
 }
 
 fn named(m: u16, n: &str) -> bool {
@@ -151,7 +165,7 @@ impl Server {
     pub(super) fn note_space(&mut self, changed: &[(Block, u16)]) {
         for &(b, m) in changed {
             let k = key(b);
-            for (set, name) in [(&mut self.space.gantries, "launch gantry"), (&mut self.space.rectennas, "rectenna")] {
+            for (set, name) in [(&mut self.space.gantries, "launch gantry"), (&mut self.space.rectennas, "rectenna"), (&mut self.space.pads, "landing pad")] {
                 if named(m, name) {
                     set.insert(k);
                 } else {
@@ -215,8 +229,17 @@ impl Server {
         match load {
             None => lacks.push("A payload: a satellite, a probe or a supply pod".to_string()),
             Some(p) => {
-                if p.kind == Does::Supply && self.space.kept.probe.is_none() {
-                    lacks.push("A luna probe on Luna first: pods land by its beacon".into());
+                let to = self.moon(b.body as usize) as u16;
+                let name = &self.world.bodies[to as usize].name;
+                if p.kind == Does::Probe && to == 0 {
+                    lacks.push(format!("Another planet to launch from: nobody needs a probe on {name}"));
+                }
+                if p.kind == Does::Supply && self.pad_on(to).is_none() {
+                    if self.space.pads.iter().any(|k| unkey(*k).body == to) {
+                        lacks.push(format!("Room on the landing pad on {name}: it is full"));
+                    } else if self.space.kept.probe.is_none_or(|p| p.body != to) {
+                        lacks.push(if to == 0 { format!("A landing pad on {name}") } else { format!("A luna probe on {name} first, or a landing pad there") });
+                    }
                 }
                 if p.kind == Does::Supply && self.cargo(slots, p).is_empty() {
                     lacks.push("Something to send: put it in the gantry too".into());
@@ -227,8 +250,9 @@ impl Server {
                     Does::Crew if self.boarder(b).is_none() => lacks.push("Someone beside the gantry to ride along".into()),
                     _ => {}
                 }
-                if has(orbit::FUEL) < p.fuel as u32 {
-                    lacks.push(format!("{}: {} of {}", orbit::FUEL, has(orbit::FUEL), p.fuel));
+                let (fuel, _) = orbit::burns(p.fuel, has(orbit::BOOSTER));
+                if has(orbit::FUEL) < fuel as u32 {
+                    lacks.push(format!("{}: {} of {fuel}", orbit::FUEL, has(orbit::FUEL)));
                 }
             }
         }
@@ -244,12 +268,22 @@ impl Server {
         }
     }
 
+    /// The landing pad on body `i` a rocket goes to: the one with the most free slots, those on their way there counted; None with no room
+    /// for a rocket, its pod and what it carries.
+    fn pad_on(&self, i: u16) -> Option<Block> {
+        let coming = self.space.kept.flights.iter().filter(|f| f.to == i && f.kind == Does::Supply).count() * (POD + 2);
+        let free = |k: &PileKey| self.chests.get(k).map_or(items::CHEST_SLOTS, |v| v.iter().filter(|s| s.is_none()).count());
+        let all: Vec<&PileKey> = self.space.pads.iter().filter(|k| unkey(**k).body == i).collect();
+        let room: usize = all.iter().map(|k| free(k) / (POD + 2) * (POD + 2)).sum();
+        (room > coming).then(|| all.into_iter().max_by_key(|k| free(k)).map(|k| unkey(*k))).flatten()
+    }
+
     /// The slots of a gantry a supply pod takes: all that is not for a launch, `POD` stacks at most.
     fn cargo(&self, slots: &[Slot], p: &Payload) -> Vec<usize> {
         if p.kind != Does::Supply {
             return Vec::new();
         }
-        let ours = [ITEMS.named(orbit::ROCKET), ITEMS.named(orbit::FUEL)];
+        let ours = [ITEMS.named(orbit::ROCKET), ITEMS.named(orbit::FUEL), ITEMS.named(orbit::BOOSTER)];
         (0..slots.len()).filter(|&k| slots[k].is_some_and(|s| !ours.contains(&Some(s.item)) && orbit::payload(s.item).is_none())).take(POD).collect()
     }
 
@@ -281,7 +315,12 @@ impl Server {
         }
         // nobody at its window: closing it is the go
         let open = self.clients.iter().any(|c| c.chest == Some(b));
-        let Some(Ready::Go(p)) = ready.filter(|_| !open && stands) else {
+        if open {
+            self.space.hand.insert(k);
+        }
+        self.route_stopped(b, there);
+        let ready = ready.filter(|_| !open && stands).filter(|r| !self.waits_for_load(b, r));
+        let Some(Ready::Go(p)) = ready else {
             if self.space.count.remove(&k).is_some() && there {
                 self.near(b, "Countdown stopped: the gantry was opened or something is missing");
             }
@@ -299,7 +338,44 @@ impl Server {
             return;
         }
         self.space.count.remove(&k);
+        self.space.hand.remove(&k);
+        self.space.waited.remove(&k);
+        if p.kind == Does::Supply && self.pad_on(self.moon(b.body as usize) as u16).is_some() {
+            self.space.routes.insert(k, (0, false));
+        }
         self.launch(b, p);
+    }
+
+    /// Whether the rocket at `b`, ready to go to a landing pad, still waits for a full load: belts bring it a few at a time. Not one a player
+    /// closed the gantry on.
+    fn waits_for_load(&mut self, b: Block, r: &Ready) -> bool {
+        let k = key(b);
+        let Ready::Go(p) = r else { return false };
+        if p.kind != Does::Supply || self.space.hand.contains(&k) || self.pad_on(self.moon(b.body as usize) as u16).is_none() {
+            return false;
+        }
+        let slots = &self.chests[&k];
+        let full = self.cargo(slots, p).iter().filter(|i| slots[**i].is_some_and(|s| s.n >= ITEMS.stack(s.item))).count() >= POD;
+        let n = self.space.waited.entry(k).or_insert(0);
+        *n += 1;
+        !full && *n <= WAIT_S
+    }
+
+    /// A second more without a launch on the route from `b`: after `STOPPED_S` everyone is told why, once.
+    fn route_stopped(&mut self, b: Block, there: bool) {
+        let k = key(b);
+        if !there {
+            self.space.routes.remove(&k);
+        }
+        let Some(r) = self.space.routes.get_mut(&k) else { return };
+        r.0 += 1;
+        if r.0 < STOPPED_S || std::mem::replace(&mut r.1, true) {
+            return;
+        }
+        if let Ready::Lacks(_, why) = self.ready(b) {
+            let from = &self.world.bodies[b.body as usize].name;
+            self.say(format!("The cargo route from {from} has stopped. It needs: {}", why.join("; ")));
+        }
     }
 
     /// A line to every player within sight of `b`.
@@ -328,8 +404,11 @@ impl Server {
         let k = key(b);
         let Some(mut slots) = self.chests.remove(&k) else { return };
         let cargo: Vec<Stack> = self.cargo(&slots, p).into_iter().filter_map(|i| slots[i].take()).collect();
-        for (item, n) in [(ITEMS.named(orbit::ROCKET), 1), (ITEMS.named(orbit::FUEL), p.fuel), (Some(p.item), 1)] {
-            let Some(item) = item else { continue };
+        let booster = ITEMS.named(orbit::BOOSTER);
+        let held = slots.iter().flatten().filter(|s| Some(s.item) == booster && s.payload == 0).map(|s| s.n as u32).sum();
+        let (fuel, charges) = orbit::burns(p.fuel, held);
+        for (item, n) in [(ITEMS.named(orbit::ROCKET), 1), (ITEMS.named(orbit::FUEL), fuel), (booster, charges), (Some(p.item), 1)] {
+            let Some(item) = item.filter(|_| n > 0) else { continue };
             let mut left = n;
             for s in slots.iter_mut() {
                 let Some(st) = s.as_mut().filter(|st| st.item == item && st.payload == 0 && left > 0) else { continue };
@@ -389,7 +468,12 @@ impl Server {
                 format!("Lift-off: the {} reaches {} in {}", p.name, self.world.bodies[to as usize].name, span(p.trip))
             }
         };
-        self.say(line);
+        // (a cargo route's launches are heard by those near alone)
+        if p.kind == Does::Supply && self.pad_on(self.moon(i) as u16).is_some() {
+            self.near(b, &line);
+        } else {
+            self.say(line);
+        }
     }
 
     /// `n` of `item` come into the world (or left it, under 0) by rocket: the ledgers'.
@@ -399,7 +483,7 @@ impl Server {
     }
 
     /// The body flights from `i` go to: its first moon, or from a moon the body it circles.
-    fn moon(&self, i: usize) -> usize {
+    pub(super) fn moon(&self, i: usize) -> usize {
         self.world.bodies.iter().position(|b| b.parent == i).unwrap_or_else(|| if self.world.bodies[i].parent < self.world.bodies.len() { self.world.bodies[i].parent } else { 0 })
     }
 
@@ -443,6 +527,23 @@ impl Server {
                 self.say(line);
                 continue;
             }
+            // a pod bound for a landing pad comes down on it whole: the rocket and the pod are there to fly again
+            if let Some(pad) = self.pad_on(f.to).filter(|_| f.kind == Does::Supply) {
+                let home = [Some(orbit::of(Does::Supply).item), ITEMS.named(orbit::ROCKET)].into_iter().flatten().map(|i| Stack::new(i, 1));
+                let n = f.cargo.len();
+                let mut rest = Vec::new();
+                for s in f.cargo.into_iter().chain(home) {
+                    self.book(s.item, s.n as i64);
+                    let left = self.fill(pad, s);
+                    if left > 0 {
+                        rest.push(Stack { n: left, ..s });
+                    }
+                }
+                self.lay(over(pad, 1), rest, (0, 0));
+                // (a route would fill the chat: only those near hear of it)
+                self.near(pad, &format!("A rocket landed on the pad with {n} stacks"));
+                continue;
+            }
             // home from a probe or the station's lab: into its gantry, or down beside where it stood
             if f.to == f.gantry.body {
                 let n = f.cargo.iter().map(|s| s.n as u32).sum::<u32>();
@@ -461,6 +562,7 @@ impl Server {
             }
             let beacon = self.space.kept.probe.filter(|p| p.body == f.to && named(self.world.block(*p), "luna probe lander"));
             let name = self.world.bodies[i].name.clone();
+            // (a pad taken away while a pod was on its way, and no beacon: beside the gantry's own side of that body is as good as any)
             let near = beacon.map_or_else(|| self.landing_site(i), |b| self.world.block_centre(b));
             let Some(at) = self.free_ground(i, near) else {
                 self.say(format!("No level ground to land on near the probe on {name}: the {} was lost", orbit::of(f.kind).name));
@@ -489,7 +591,7 @@ impl Server {
     }
 
     /// Where a first probe comes down on body `i`: the levellest of some places on the side that faces what it circles.
-    fn landing_site(&self, i: usize) -> DVec3 {
+    pub(super) fn landing_site(&self, i: usize) -> DVec3 {
         let b = &self.world.bodies[i];
         let rough = |d: DVec3| {
             let (e, f) = (d.any_orthonormal_vector(), d.cross(d.any_orthonormal_vector()));
@@ -644,7 +746,10 @@ impl Server {
                     rows.push((p.does.clone(), 0));
                     rows.push(match self.space.count.get(&key(g)) {
                         Some(n) => (format!("Lift-off in {n} s"), 1),
-                        None => ("Close the gantry to launch".into(), 2),
+                        None => match self.space.waited.get(&key(g)) {
+                            Some(n) if !self.space.hand.contains(&key(g)) => (format!("Leaves when full, or in {}", span(WAIT_S.saturating_sub(*n) as f64)), 1),
+                            _ => ("Close the gantry to launch".into(), 2),
+                        },
                     });
                 }
                 Ready::Lacks(p, lacks) => {
@@ -683,6 +788,11 @@ impl Server {
         sheets.push(Sheet { title: 1, rows });
         let mut rows: Vec<(String, u8)> = kept.flights.iter().map(|f| (format!("{} to {}, lands in {}", if f.to == f.gantry.body && f.kind == Does::Probe { "capsule" } else { &orbit::of(f.kind).name }, self.world.bodies[f.to as usize].name, span(f.lands - now)), 1)).collect();
         rows.truncate(8);
+        let pads = |i: usize| self.space.pads.iter().filter(|k| unkey(**k).body as usize == i).count();
+        for (i, x) in self.world.bodies.iter().enumerate().filter(|x| pads(x.0) > 0) {
+            let room = if self.pad_on(i as u16).is_some() { ("room for a rocket", 1) } else { ("full, or rockets on their way fill it", 2) };
+            rows.push((format!("Landing pads on {}: {}, {}", x.name, pads(i), room.0), room.1));
+        }
         match kept.probe {
             Some(p) => rows.push((format!("Beacon stands on {}", self.world.bodies[p.body as usize].name), 1)),
             None => rows.push(("No beacon on Luna: send a luna probe".into(), 2)),

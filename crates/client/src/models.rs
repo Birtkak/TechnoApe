@@ -366,12 +366,15 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let mut add: Vec<(usize, engine::models::Bx, [u8; 3], usize)> = Vec::new();
     // (which of them are trims, not shells: their planes kept apart by a step of their own)
     let mut trimmed: Vec<std::ops::Range<usize>> = Vec::new();
+    // a suit with a drive (the lunar armour) is one piece from helmet to boots: it dresses every part no other armour covers
+    let whole = |w: &u16| engine::items::ITEMS.get(*w).is_some_and(|d| d.suit.is_some_and(|s| s.drive.is_some()));
+    let wear: [u16; 5] = std::array::from_fn(|k| if k < 4 && wear[k] == 0 && whole(&wear[1]) { wear[1] } else { wear[k] });
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
         // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
-        let metal = ["copper ", "iron ", "steel "].iter().position(|s| d.name.starts_with(s));
+        let metal = ["copper ", "iron ", "steel ", "lunar "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
-        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL][m]);
+        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR][m]);
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
@@ -545,6 +548,8 @@ const STRAP: usize = 6;
 const COPPER: [u8; 3] = [180, 108, 72];
 /// Worn steel's: lighter and bluer than iron's, and trimmed in brass.
 const STEEL: [u8; 3] = [150, 160, 176];
+/// The lunar armour's: pale titanium, trimmed in gold, a gold visor before the face.
+const LUNAR: [u8; 3] = [206, 210, 218];
 const BRASS: usize = 7;
 const TRIM: usize = 8;
 const CORD: usize = 9;
@@ -559,8 +564,8 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
     // copper's set the lighter, iron's and steel's with more plates (the developer, 2026-12-17: both weights "look fine")
     let heavy = stuff == 2 && cloth != COPPER;
     let (strap, brass, cord) = ([70, 44, 28], [200, 150, 58], [168, 140, 92]);
-    // the plates' edges: steel's in brass
-    let (edge, rim) = if cloth == STEEL { (brass, BRASS) } else { (cloth, TRIM) };
+    // the plates' edges: steel's and the lunar armour's in brass
+    let (edge, rim) = if cloth == STEEL || cloth == LUNAR { (brass, BRASS) } else { (cloth, TRIM) };
     // a part's box (its first, its lowest, or round all its unturned ones) as its least and most corner: every trim is sized
     // from it, so a gorilla's belt goes round a gorilla
     #[derive(Clone, Copy)]
@@ -624,7 +629,11 @@ fn trims(model: &engine::models::Model, k: usize, stuff: usize, cloth: [u8; 3], 
                 }
                 put(o, h, [h.lo[0] - 0.5, foot, h.lo[2] - 1.35], [h.len(0) + 1.0, brim - foot + 0.4, 1.0], cloth, 2);
                 put(o, h, [h.lo[0] - 1.0, foot - 1.2, h.lo[2] - 2.1], [h.len(0) + 2.0, 2.0, 1.0], edge, rim);
-                if heavy {
+                if cloth == LUNAR {
+                    // the visor, from the brim to the chin
+                    wrap(o, h, brim + 1.1, 1.0, 1.65, cloth, TRIM);
+                    put(o, h, [h.lo[0] + 0.5, foot, h.hi[2] + 0.9], [h.len(0) - 1.0, brim - foot, 1.0], brass, BRASS);
+                } else if heavy {
                     wrap(o, h, brim + 1.1, 1.0, 1.65, cloth, TRIM);
                     put(o, h, [h.mid(0) - 1.0, brim - 2.4, h.hi[2] + 0.75], [2.0, 3.0, 1.0], edge, rim);
                 }

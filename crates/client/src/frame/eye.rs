@@ -33,8 +33,9 @@ impl App {
             let my = if self.settings.on(S::InvertY) { -my } else { my };
             // the look is the player's own and turns in the steps, so no frame change makes it mean another way
             self.turn -= mx * sens;
-            // flight is creative's, and a spectator's always (ADR 0202); the server holds to that too
-            self.flying = self.spectator || self.flying && self.creative;
+            // flight is creative's, a spectator's always (ADR 0202) and a suit's drive's while its helium-3 lasts, which the ground under the
+            // feet ends; the server holds to that too
+            self.flying = self.spectator || self.flying && (self.creative || !self.me.on_ground && engine::items::drives(&self.inv).is_some());
             if !self.spectator && phys::free(&self.world, &self.me, self.flying) {
                 // out here the mouse pitches the body itself, the head's tilt folded into it, and Q/E roll it
                 self.tilt += std::mem::take(&mut self.pitch) - my * sens;
@@ -83,6 +84,15 @@ impl App {
                 if self.dead.is_some() {
                     // the server steps a dead player so (ADR 0040): the prediction keeps with it
                     inp = engine::vitals::still(inp);
+                }
+                // a suit's flight held and its helium-3 burnt as the server does (`tick::drive`).
+                // shortcut: the steps not answered yet are not taken off the server's word again, a tenth of a second at the very last
+                if !self.creative && !self.spectator && inp.fly > 0.0 {
+                    let held = engine::items::flown(&self.world, &self.me, &self.inv, inp);
+                    if held.fly > 0.0 && self.seat.is_none() && !self.me.on_ground {
+                        engine::items::burn(&mut self.inv, phys::DT);
+                    }
+                    (inp.fly, inp.jump) = (held.fly, held.jump);
                 }
                 // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);

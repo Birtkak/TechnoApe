@@ -1,0 +1,126 @@
+# A draft habitat air unit (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (a white cabinet with a fan behind its front, an oxygen bottle on its side); made by tools/paint_luna.py.
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 3.0]
+size = [26, 29, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [1.0, 0.2, 1.2]
+size = [30, 3, 30]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [2.0, 28.6, 2.0]
+size = [28, 3, 28]
+uv = [0, 55]
+
+[[part.boxes]]
+at = [6.0, 5.0, 2.2]
+size = [20, 9, 1]
+uv = [112, 55]
+
+[[part.boxes]]
+at = [10.0, 18.0, 1.8]
+size = [12, 5, 1]
+uv = [154, 55]
+
+[[part.boxes]]
+at = [10.0, 18.0, 1.86]
+size = [12, 5, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [154, 55]
+
+[[part.boxes]]
+at = [10.0, 18.0, 1.92]
+size = [12, 5, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [154, 55]
+
+[[part.boxes]]
+at = [10.0, 18.0, 1.98]
+size = [12, 5, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [154, 55]
+
+[[part.boxes]]
+at = [27.0, 8.0, 8.0]
+size = [4, 14, 6]
+uv = [180, 55]
+
+[[part.boxes]]
+at = [28.0, 22.2, 10.0]
+size = [2, 3, 2]
+uv = [200, 55]
+
+[[part.boxes]]
+at = [1.0, 8.0, 16.0]
+size = [3, 12, 8]
+uv = [208, 55]
+
+[[part.boxes]]
+at = [24.0, 23.0, 2.4]
+size = [4, 4, 1]
+uv = [230, 55]
+
+[[part.boxes]]
+at = [24.5, 23.5, 1.8]
+size = [3, 3, 1]
+uv = [240, 55]
+
+[[part.boxes]]
+at = [3.6, 20.0, 2.0]
+size = [7, 7, 1]
+uv = [0, 86]
+
+[[part]]
+name = "fan"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 5.125, 0.45]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 15.4, 1.2]
+size = [2, 10, 1]
+uv = [16, 86]
+
+[[part.boxes]]
+at = [15.0, 15.4, 1.2]
+size = [2, 10, 1]
+turn = [0.0, 0.0, 60.0]
+uv = [16, 86]
+
+[[part.boxes]]
+at = [15.0, 15.4, 1.2]
+size = [2, 10, 1]
+turn = [0.0, 0.0, 120.0]
+uv = [16, 86]
+
+[[part.boxes]]
+at = [14.5, 19.0, 0.8]
+size = [3, 3, 1]
+uv = [22, 86]
+
+# working: it turns while it has work and power by wire (the server's `ToClient::Turning`)
+[[clip]]
+name = "turn"
+length = 1.0
+loop = true
+key = [
+  { part = "fan", t = 0.0, turn = [0, 0, 0] },
+  { part = "fan", t = 1.0, turn = [0, 0, 360] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "dynamo.hum"

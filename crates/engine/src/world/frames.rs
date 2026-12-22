@@ -148,6 +148,7 @@ impl World {
             fires: Default::default(),
             gases: Vec::new(),
             warm_air: Default::default(),
+            rooms: Default::default(),
             dev_hot: Default::default(),
             told_heat: Default::default(),
             told_pipes: Default::default(),

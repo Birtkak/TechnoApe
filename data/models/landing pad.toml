@@ -1,0 +1,95 @@
+# landing pad (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a broad dark steel plate with a white ring and four red lamps
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 14, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 14.0, 0.0]
+size = [32, 3, 32]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [3.0, 16.4, 3.0]
+size = [26, 2, 26]
+uv = [0, 46]
+
+[[part.boxes]]
+at = [7.0, 17.0, 7.0]
+size = [18, 2, 18]
+uv = [104, 46]
+
+[[part.boxes]]
+at = [9.0, 17.4, 9.0]
+size = [14, 2, 14]
+uv = [176, 46]
+
+[[part.boxes]]
+at = [14.0, 18.0, 10.5]
+size = [4, 2, 11]
+uv = [0, 74]
+
+[[part.boxes]]
+at = [12.0, 4.0, -0.4]
+size = [8, 8, 1]
+uv = [30, 74]
+
+[[part.boxes]]
+at = [12.0, 4.0, 31.4]
+size = [8, 8, 1]
+uv = [30, 74]
+
+[[part.boxes]]
+at = [0.6, 16.8, 0.6]
+size = [3, 4, 3]
+uv = [48, 74]
+
+[[part.boxes]]
+at = [0.6, 16.8, 28.4]
+size = [3, 4, 3]
+uv = [48, 74]
+
+[[part.boxes]]
+at = [28.4, 16.8, 0.6]
+size = [3, 4, 3]
+uv = [48, 74]
+
+[[part.boxes]]
+at = [28.4, 16.8, 28.4]
+size = [3, 4, 3]
+uv = [48, 74]
+
+[[part]]
+name = "glow fire"
+parent = "body"
+at = [0, 0, 0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.1, 20.6, 1.1]
+size = [2, 1, 2]
+uv = [60, 74]
+
+[[part.boxes]]
+at = [1.1, 20.6, 28.9]
+size = [2, 1, 2]
+uv = [60, 74]
+
+[[part.boxes]]
+at = [28.9, 20.6, 1.1]
+size = [2, 1, 2]
+uv = [60, 74]
+
+[[part.boxes]]
+at = [28.9, 20.6, 28.9]
+size = [2, 1, 2]
+uv = [60, 74]
