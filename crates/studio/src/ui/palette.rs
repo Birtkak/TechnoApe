@@ -67,13 +67,14 @@ pub struct PalettePage {
 }
 
 /// Why an undo or redo from palette `now` back to `back` is refused: the file on disk is not what the page last
-/// wrote (it would be lost), or a colour that goes is in use (`uses`: the files that use an rgb).
-fn refusal(disk: &str, wrote: Option<&str>, now: &Palette, back: &Palette, uses: impl Fn([u8; 3]) -> Vec<String>) -> Option<String> {
+/// wrote (it would be lost), or a colour that goes is in use (`uses`: the files that use
+/// it). One only renamed takes no pixel with it: the files that name it count (`named`).
+fn refusal(disk: &str, wrote: Option<&str>, now: &Palette, back: &Palette, uses: impl Fn(&Colour) -> Vec<String>, named: impl Fn(&str) -> Vec<String>) -> Option<String> {
     if wrote.is_some_and(|w| w != disk) {
         return Some(format!("Not undone: {PAL} changed on disk since this page wrote it, and undoing would lose that change. Reload the Studio first."));
     }
     now.colours.iter().filter(|c| !back.colours.iter().any(|b| b.name == c.name)).find_map(|c| {
-        let used = uses(c.rgb);
+        let used = if back.find(c.rgb).is_some() { named(&c.name) } else { uses(c) };
         (!used.is_empty()).then(|| format!("Not undone: it would remove {}, which {} still use. Repaint them first.", c.name, used.join(", ")))
     })
 }
@@ -87,19 +88,37 @@ fn remove_colour(pal: &mut Palette, name: &str, used: &[String]) -> Result<Colou
     Ok(pal.colours.remove(i))
 }
 
-/// The model files in `dir` whose `colours` name `name` (a model holds its colours by name).
-fn models_using(dir: &std::path::Path, name: &str) -> Vec<String> {
-    let want = [format!("\"{name}\""), format!("'{name}'")];
+/// Whether a data file's text names colour `name` as a colour: under `colours` (models, maps), `colour` (a model's
+/// light) or `gradient` (effects).
+fn names_colour(text: &str, name: &str) -> bool {
+    fn holds(v: &toml::Value, name: &str, on: bool) -> bool {
+        match v {
+            toml::Value::String(s) => on && s == name,
+            toml::Value::Array(a) => a.iter().any(|v| holds(v, name, on)),
+            toml::Value::Table(t) => t.iter().any(|(k, v)| holds(v, name, on || matches!(k.as_str(), "colours" | "colour" | "gradient"))),
+            _ => false,
+        }
+    }
+    // (most files do not have the word at all, and are not read as TOML)
+    text.contains(name) && text.parse::<toml::Table>().is_ok_and(|t| holds(&toml::Value::Table(t), name, false))
+}
+
+/// The files in `dir` that name colour `name`, as `shown`/<file>.
+fn files_naming(dir: &std::path::Path, shown: &str, name: &str) -> Vec<String> {
     let mut v: Vec<String> = std::fs::read_dir(dir).into_iter().flatten().flatten().filter_map(|e| {
         let n = e.file_name().into_string().ok().filter(|n| n.ends_with(".toml"))?;
-        let text = std::fs::read_to_string(e.path()).ok()?;
-        // the `colours = [...]` list, to its closing bracket
-        let at = text.lines().position(|l| l.trim_start().strip_prefix("colours").is_some_and(|r| r.trim_start().starts_with('=')))?;
-        let list: String = text.lines().skip(at).collect::<Vec<_>>().join("\n");
-        let list = &list[..list.find(']').unwrap_or(list.len())];
-        want.iter().any(|w| list.contains(w.as_str())).then(|| format!("{}/{n}", super::models::MODELS))
+        names_colour(&std::fs::read_to_string(e.path()).ok()?, name).then(|| format!("{shown}/{n}"))
     }).collect();
     v.sort();
+    v
+}
+
+/// The saved models, maps and effects that name a colour: they lose it when it is removed or renamed.
+// shortcut: as saved on disk; an unsaved file's new colour is not seen (its save then refuses, nothing lost)
+fn naming(name: &str) -> Vec<String> {
+    let mut v: Vec<String> = [super::models::MODELS, "data/maps"].iter().flat_map(|d| files_naming(std::path::Path::new(d), d, name)).collect();
+    let fx = super::effects::EFFECTS;
+    v.extend(std::fs::read_to_string(fx).is_ok_and(|t| names_colour(&t, name)).then(|| fx.to_string()));
     v
 }
 
@@ -161,7 +180,7 @@ impl PalettePage {
         }
         let (text, draft) = now.clone();
         let why = match Palette::parse(&text) {
-            Ok(pal) => match refusal(&disk, self.wrote.as_deref(), &app.pal, &pal, |rgb| Self::uses(app, rgb)) {
+            Ok(pal) => match refusal(&disk, self.wrote.as_deref(), &app.pal, &pal, |c| Self::uses(app, c), naming) {
                 None => crate::import::put_file(PAL, Some(text.as_bytes())).map(|_| pal).map_err(|e| format!("Palette not written to {e}")),
                 Some(why) => Err(why),
             },
@@ -197,19 +216,15 @@ impl PalettePage {
     fn uses_shown(&mut self, app: &App) -> Vec<String> {
         let c = &app.pal.colours[self.sel];
         if self.seen.as_ref().is_none_or(|(t, n, _)| n != &c.name || app.now - t >= 1.0) {
-            self.seen = Some((app.now, c.name.clone(), Self::uses(app, c.rgb)));
+            self.seen = Some((app.now, c.name.clone(), Self::uses(app, c)));
         }
         self.seen.as_ref().unwrap().2.clone()
     }
 
-    /// The texture files and saved model files that use a colour.
-    fn uses(app: &App, rgb: [u8; 3]) -> Vec<String> {
-        let mut v: Vec<String> = app.docs.iter().filter(|(_, d)| d.img.uses(rgb) || d.saved.as_ref().is_some_and(|s| s.uses(rgb))).map(|(n, _)| n.clone()).collect();
-        // shortcut: models as saved on disk; an unsaved model's new colour is not seen (its save then refuses, nothing lost)
-        if let Some(c) = app.pal.colours.iter().find(|c| c.rgb == rgb) {
-            v.extend(models_using(std::path::Path::new(super::models::MODELS), &c.name));
-        }
-        v
+    /// The files that use a colour: the textures by its rgb, the rest by its name.
+    fn uses(app: &App, c: &Colour) -> Vec<String> {
+        let rgb = c.rgb;
+        app.docs.iter().filter(|(_, d)| d.img.uses(rgb) || d.saved.as_ref().is_some_and(|s| s.uses(rgb))).map(|(n, _)| n.clone()).chain(naming(&c.name)).collect()
     }
 
     /// Repaints every texture, in memory and on disk, by (old, new) colour pairs at once.
@@ -301,7 +316,7 @@ impl PalettePage {
 
     fn remove(&mut self, app: &mut App, step: &str) {
         let Some(c) = app.pal.colours.get(self.sel).cloned() else { return };
-        let used = Self::uses(app, c.rgb);
+        let used = Self::uses(app, &c);
         match remove_colour(&mut app.pal, &c.name, &used) {
             Ok(_) => {
                 self.select(app, self.sel);
@@ -519,7 +534,9 @@ impl PalettePage {
                 look::label(ui, "name");
                 let r = look::tip(ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(f32::INFINITY)), "The colour's name: lower case, unique; Enter keeps it", "");
                 if r.lost_focus() && self.name != app.pal.colours[self.sel].name {
-                    match app.pal.check(&self.name, app.pal.colours[self.sel].rgb, Some(self.sel)) {
+                    let used = naming(&app.pal.colours[self.sel].name);
+                    let ok = app.pal.check(&self.name, app.pal.colours[self.sel].rgb, Some(self.sel));
+                    match ok.and_then(|_| used.is_empty().then_some(()).ok_or(format!("Not renamed: {} file(s) name this colour ({}) and would lose it.", used.len(), used.join(", ")))) {
                         Ok(()) => {
                             app.pal.colours[self.sel].name = self.name.clone();
                             self.save(app, false, "Rename");
@@ -589,7 +606,7 @@ impl PalettePage {
                     self.add(app);
                 }
                 let r = ui.add_enabled(uses.is_empty(), egui::Button::new("Remove"));
-                if look::tip(r, "Remove the colour; greyed while a texture or a model uses it", "").clicked() {
+                if look::tip(r, "Remove the colour; greyed while a file uses it", "").clicked() {
                     self.remove(app, "Remove");
                 }
             });
@@ -839,14 +856,18 @@ mod tests {
     fn an_undo_over_a_change_on_disk_or_of_a_colour_in_use_is_refused() {
         let now = Palette::parse("[[colour]]\nname = \"a\"\nrgb = \"#102030\"\n\n[[colour]]\nname = \"new 1\"\nrgb = \"#405060\"\n").unwrap();
         let back = Palette::parse("[[colour]]\nname = \"a\"\nrgb = \"#102030\"\n").unwrap();
-        let nobody = |_: [u8; 3]| Vec::new();
-        assert_eq!(refusal("x", Some("x"), &now, &back, nobody), None);
-        let why = refusal("x, and another program's change", Some("x"), &now, &back, nobody).expect("a change on disk would be lost");
+        let (nobody, unnamed) = (|_: &Colour| Vec::new(), |_: &str| Vec::new());
+        assert_eq!(refusal("x", Some("x"), &now, &back, nobody, unnamed), None);
+        let why = refusal("x, and another program's change", Some("x"), &now, &back, nobody, unnamed).expect("a change on disk would be lost");
         assert!(why.contains("changed on disk"), "{why}");
-        let why = refusal("x", Some("x"), &now, &back, |rgb| if rgb == [0x40, 0x50, 0x60] { vec!["dirt.png".into()] } else { vec![] }).expect("new 1 is in use");
+        let why = refusal("x", Some("x"), &now, &back, |c| if c.rgb == [0x40, 0x50, 0x60] { vec!["dirt.png".into()] } else { vec![] }, unnamed).expect("new 1 is in use");
         assert!(why.contains("new 1") && why.contains("dirt.png"), "{why}");
         // the other way (a colour comes back) takes nothing away
-        assert_eq!(refusal("x", Some("x"), &back, &now, |_| vec!["dirt.png".into()]), None);
+        assert_eq!(refusal("x", Some("x"), &back, &now, |_| vec!["dirt.png".into()], unnamed), None);
+        // a rename undone: the textures keep their pixels, a model that took the new name would lose it
+        let renamed = Palette::parse("[[colour]]\nname = \"b\"\nrgb = \"#102030\"\n").unwrap();
+        assert_eq!(refusal("x", Some("x"), &renamed, &back, |_| vec!["dirt.png".into()], unnamed), None);
+        assert!(refusal("x", Some("x"), &renamed, &back, nobody, |n| vec![format!("{n}.toml")]).is_some_and(|w| w.contains("b.toml")));
     }
 
     #[test]
@@ -865,11 +886,16 @@ mod tests {
         std::fs::write(dir.join("post.toml"), "# a post of stone\ncolours = [\"stone\", \"stone dark\"]\n[[part]]\nname = \"a\"\n").unwrap();
         std::fs::write(dir.join("other.txt"), "colours = [\"stone\"]").unwrap();
         std::fs::write(dir.join("tuft.toml"), "colours_note = [\"moss\"]\ncolours = ['moss']\n").unwrap();
-        assert_eq!(models_using(&dir, "moss"), ["data/models/tuft.toml"], "single quotes, and only the key colours");
-        assert_eq!(models_using(&dir, "stone dark"), ["data/models/post.toml"]);
-        assert_eq!(models_using(&dir, "stone"), ["data/models/post.toml"]);
-        assert!(models_using(&dir, "a").is_empty(), "a part's name is no colour");
-        assert!(models_using(&dir, "dark").is_empty(), "whole names only");
+        assert_eq!(files_naming(&dir, "data/models", "moss"), ["data/models/tuft.toml"], "single quotes, and only the key colours");
+        assert_eq!(files_naming(&dir, "data/models", "stone dark"), ["data/models/post.toml"]);
+        assert_eq!(files_naming(&dir, "data/models", "stone"), ["data/models/post.toml"]);
+        assert!(files_naming(&dir, "data/models", "a").is_empty(), "a part's name is no colour");
+        assert!(files_naming(&dir, "data/models", "dark").is_empty(), "whole names only");
+        // a model's light, a map's node and an effect's gradient name colours too
+        assert!(names_colour("[[state]]\nname = \"lit\"\n[[state.light]]\ncolour = \"moss\"\n", "moss"));
+        assert!(names_colour("[[node]]\nid = \"c\"\nkind = \"colours\"\ncolours = [\"rust\", \"moss\"]\n", "moss"));
+        assert!(names_colour("[[effect]]\nname = \"moss\"\ngradient = [[0, \"rust\"], [1, \"moss\"]]\n", "moss"));
+        assert!(!names_colour("[[effect]]\nname = \"moss\"\ngradient = [[0, \"rust\"]]\ncolour = [1.0, 0.5, 0.2]\n", "moss"), "a row's name is no colour");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

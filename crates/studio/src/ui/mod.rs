@@ -420,7 +420,7 @@ impl Studio {
             reg_problems,
             pointer: String::new(),
             toasts: vec![],
-            watch: Watch::new(&[PAL, DRAFTS, BLOCKS, sounds::SOUNDS, effects::EFFECTS, fauna::FILE], &[TEX, TEX_HD, "data/structures", models::MODELS, "data/maps"]),
+            watch: Watch::new(&[PAL, DRAFTS, BLOCKS, sounds::SOUNDS, effects::EFFECTS, fauna::FILE, plants::FILE], &[TEX, TEX_HD, "data/structures", models::MODELS, "data/maps", plants::DIR]),
             asks: vec![],
             now: 0.0,
             view: viewport::Viewport::new(),

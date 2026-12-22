@@ -108,9 +108,10 @@ fn rebuilds(post: u32, scaled: bool) -> bool {
     post >> 9 & 1 == 1 || post >> 8 & 0b1101 != 0 && scaled
 }
 
-/// Whether FSR 3 rebuilds it (fsr.rs), not rebuild.wgsl.
+/// Whether FSR 3 rebuilds it (fsr.rs), not rebuild.wgsl: chosen, and the picture is not too small for it (a window
+/// dragged to a sliver).
 pub(crate) fn fsr3() -> bool {
-    POST.load(Ordering::Relaxed) >> 10 & 1 == 1
+    POST.load(Ordering::Relaxed) >> 10 & 1 == 1 && ffx::fits([sw(), sh()])
 }
 
 /// Whether DLSS does (dlss.rs); the word may be older than what the card said.

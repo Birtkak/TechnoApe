@@ -154,7 +154,7 @@ feet stay put would be a change to `engine::creatures::walk`.
   painting [0044, 0045, 0084].
 - **Storage** (option 2 of 0045): the layers in a storage buffer, one `u32` a texel, read once per fragment, no filter,
   no mips (a texture array took a new 256 MB memory block and failed `fly` on VRAM). 4096 layers (4 MB, the most a look's
-  12 bits name; 2048 until every block was painted at 32 px [draft]); a block past them
+  12 bits name; 2048 until every block was painted at 32 px [0551]); a block past them
   keeps its pattern and is named on stderr. Faces that fall back to one `<block>.png` share its layers
   (`gpu::place`) [0045].
 - The client's `textures` thread polls names, sizes and times once a second, loads on a change and sends the set; the frame
@@ -397,7 +397,7 @@ Effects page still picks a map for a row's noise. The pages are in git history b
 
 ## Painted block textures (the generator)
 
-### Every block at 32 px a metre [draft, 2026-12-22]
+### Every block at 32 px a metre [0551, 2026-12-22]
 The developer asked for all block textures to be improved. 235 files in `data/textures` are 32 px high now, as the leaves and bark were, in place
 of their 16 px namesakes (not in `hd/`: `check=1` reads the top folder). Still calm: shapes, not noise.
 - Every shape is lit from the top left: rock in facets with thin cracks, granite and its kin in interlocking crystals, beds

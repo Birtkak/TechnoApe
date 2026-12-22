@@ -268,14 +268,12 @@ impl Recipe {
     }
     /// The file with the recipe filled in: variant `v`, or all from their own seeds (one variant gets four).
     pub fn fill(&self, img: &Img, v: usize, every: bool, reg: &Registry, b: &Def, face: usize, pal: &Palette) -> Img {
-        let mut out = if every && img.variants() == 1 { Img::filled(4, [0; 3]) } else { img.clone() };
+        let mut out = if every && img.variants() == 1 { Img::sized(4, img.h, [0; 3]) } else { img.clone() };
         for k in 0..out.variants() {
             if k == v || every {
                 let one = self.draw(reg, b, face, pal, self.seed + if every { k as i32 * 101 } else { 0 });
-                // a fine painting takes each of the pattern's texels two pixels wide
-                let (h, n) = (out.h, out.h / S);
-                let px = (0..h * h).map(|i| one.get(0, i % h / n, i / h / n)).collect();
-                crate::tools::paste(&mut out, k, &crate::tools::Clip { w: h, h, px }, 0, 0);
+                let one = one.at_side(out.h);
+                crate::tools::paste(&mut out, k, &crate::tools::copy(&one, 0, crate::tools::Sel { x: 0, y: 0, w: one.h, h: one.h }), 0, 0);
             }
         }
         out
@@ -405,6 +403,12 @@ mod tests {
         assert!(v(0).iter().all(|c| *c != [60, 60, 230]));
         assert_eq!(s.fill(&Img::filled(1, [60, 60, 230]), 0, true, &r, b, 1, &p).variants(), 4, "one variant: every makes four");
         assert_eq!(s.fill(&Img::filled(1, [60, 60, 230]), 0, false, &r, b, 1, &p).variants(), 1);
+        // a fine file (32 px a side) is filled whole, each pattern pixel two of its pixels wide
+        for every in [false, true] {
+            let fine = s.fill(&Img::sized(1, 2 * S, [60, 60, 230]), 0, every, &r, b, 1, &p);
+            assert_eq!((fine.h, fine.variants()), (2 * S, if every { 4 } else { 1 }));
+            assert!((0..4 * S * S).all(|n| fine.get(0, n % (2 * S), n / (2 * S)) == s.draw(&r, b, 1, &p, 0).get(0, n % (2 * S) / 2, n / (2 * S) / 2)), "every: {every}");
+        }
     }
 
     #[test]

@@ -64,7 +64,7 @@ impl MDoc {
         let (m, life) = parse_life(path, text, pal, &|_| true, &|_| true)?;
         let read = path.strip_suffix(".toml").and_then(|p| std::fs::read(format!("{p}.png")).ok()).map(|b| engine::models::painting(&b, pal));
         let paint_refused = read.as_ref().and_then(|r| r.as_ref().err().cloned());
-        let paint_saved = read.and_then(|r| r.ok()).map(|p| Img { w: p.w as usize, h: p.h as usize, px: p.px.iter().map(|c| if c[3] == 0 { art::EMPTY } else { [c[0], c[1], c[2]] }).collect() });
+        let paint_saved = read.and_then(|r| r.ok()).map(img_of);
         let paint = paint_saved.clone().unwrap_or(NO_PAINT);
         let mut d = MDoc { m, life, hist: History::default(), saved: None, rev: 0, old: text.to_string(), paint, paint_saved, paint_refused };
         d.saved = Some(d.text());
@@ -91,21 +91,33 @@ impl MDoc {
 
 const NO_PAINT: Img = Img { w: 0, h: 0, px: vec![] };
 
-/// The unsaved models (`dirty`) as files for the recovery set (`recover.rs`): `<name>.toml` and the text a save writes.
+fn img_of(p: engine::models::Painting) -> Img {
+    Img { w: p.w as usize, h: p.h as usize, px: p.px.iter().map(|c| if c[3] == 0 { art::EMPTY } else { [c[0], c[1], c[2]] }).collect() }
+}
+
+/// The unsaved models (`dirty`) as files for the recovery set (`recover.rs`): `<name>.toml` and the text a save
+/// writes, and `<name>.png` when its painting is unsaved.
 fn kept(docs: &BTreeMap<String, MDoc>, dirty: impl Fn(&str, &MDoc) -> bool) -> Vec<(String, Vec<u8>)> {
-    docs.iter().filter(|(n, d)| dirty(n, d)).map(|(n, d)| (format!("{n}.toml"), d.text().into_bytes())).collect()
+    let files = |(n, d): (&String, &MDoc)| std::iter::once((format!("{n}.toml"), d.text().into_bytes())).chain(d.paint_dirty().then(|| (format!("{n}.png"), art::encode(&d.paint))));
+    docs.iter().filter(|(n, d)| dirty(n, d)).flat_map(files).collect()
 }
 
 /// Of what a crash left, what is not the file as saved (that much is offered back).
 fn left(docs: &BTreeMap<String, MDoc>, files: Vec<(String, Vec<u8>)>) -> Vec<(String, Vec<u8>)> {
-    files.into_iter().filter(|(f, b)| docs.get(f.trim_end_matches(".toml")).and_then(|d| d.saved.as_deref()) != Some(String::from_utf8_lossy(b).as_ref())).collect()
+    let saved = |f: &str| match f.strip_suffix(".png") {
+        Some(n) => docs.get(n).and_then(|d| d.paint_saved.as_ref()).map(art::encode),
+        None => docs.get(f.trim_end_matches(".toml")).and_then(|d| d.saved.as_ref()).map(|t| t.clone().into_bytes()),
+    };
+    files.into_iter().filter(|(f, b)| saved(f).as_ref() != Some(b)).collect()
 }
 
-/// What a crash left put back as unsaved models, one undo step each ("Recovered"); a file the game's reader
-/// refuses is given back (file, bytes, why) to be set aside.
+/// What a crash left put back as unsaved models, one undo step each ("Recovered": the model and its painting); a file
+/// the game's reader refuses is given back (file, bytes, why) to be set aside.
 fn restore(docs: &mut BTreeMap<String, MDoc>, files: Vec<(String, Vec<u8>)>, pal: &engine::palette::Palette) -> Vec<(String, Vec<u8>, String)> {
     let mut errors = vec![];
-    for (f, b) in files {
+    let (paints, models): (Vec<_>, Vec<_>) = files.into_iter().partition(|(f, _)| f.ends_with(".png"));
+    let mut stepped = std::collections::BTreeSet::new();
+    for (f, b) in models {
         let name = f.trim_end_matches(".toml").to_string();
         let new = String::from_utf8(b.clone()).map_err(|e| e.to_string()).and_then(|t| MDoc::load(&format!("{MODELS}/{f}"), &t, pal));
         match (new, docs.get_mut(&name)) {
@@ -114,9 +126,30 @@ fn restore(docs: &mut BTreeMap<String, MDoc>, files: Vec<(String, Vec<u8>)>, pal
                 let before = (std::mem::replace(&mut d.m, new.m), std::mem::replace(&mut d.life, new.life), d.paint.clone());
                 d.hist.push(before, "Recovered");
                 d.rev += 1;
+                stepped.insert(name);
             }
             (Ok(new), None) => {
-                docs.insert(name, MDoc { saved: None, ..new });
+                docs.insert(name.clone(), MDoc { saved: None, ..new });
+                stepped.insert(name);
+            }
+        }
+    }
+    for (f, b) in paints {
+        let name = f.trim_end_matches(".png");
+        // (made for that model, not for the one as saved)
+        if errors.iter().any(|e| e.0.strip_suffix(".toml") == Some(name)) {
+            errors.push((f, b, "its model was refused".into()));
+            continue;
+        }
+        match (engine::models::painting(&b, pal), docs.get_mut(name)) {
+            (Err(e), _) => errors.push((f, b, e)),
+            (Ok(_), None) => errors.push((f, b, "its model is gone".into())),
+            (Ok(p), Some(d)) => {
+                if !stepped.contains(name) {
+                    d.hist.push((d.m.clone(), d.life.clone(), d.paint.clone()), "Recovered");
+                }
+                d.paint = img_of(p);
+                d.rev += 1;
             }
         }
     }
@@ -299,14 +332,15 @@ impl Models {
     }
 
     /// One named edit of the open model: a history step when `f` changed it.
-    fn edit(&mut self, app: &mut App, name: &str, f: impl FnOnce(&mut Model, &engine::palette::Palette) -> bool) {
-        self.edit_life(app, name, |m, _, pal| f(m, pal));
+    fn edit(&mut self, app: &mut App, name: &str, f: impl FnOnce(&mut Model, &engine::palette::Palette) -> bool) -> bool {
+        self.edit_life(app, name, |m, _, pal| f(m, pal))
     }
-    /// An edit of the model and its life; the life is then kept true to the model (`voxel::fit_life`).
-    fn edit_life(&mut self, app: &mut App, name: &str, f: impl FnOnce(&mut Model, &mut Life, &engine::palette::Palette) -> bool) {
+    /// An edit of the model and its life; the life is then kept true to the model (`voxel::fit_life`). Whether it
+    /// changed them.
+    fn edit_life(&mut self, app: &mut App, name: &str, f: impl FnOnce(&mut Model, &mut Life, &engine::palette::Palette) -> bool) -> bool {
         let pal = app.pal.clone();
         let merge = self.merging.as_deref() == Some(name);
-        let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) else { return };
+        let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) else { return false };
         let before = (d.m.clone(), d.life.clone(), d.paint.clone());
         if f(&mut d.m, &mut d.life, &pal) {
             voxel::fit_life(&d.m, &mut d.life);
@@ -315,19 +349,24 @@ impl Models {
                     d.hist.push(before, name);
                 }
                 d.rev += 1;
+                return true;
             }
         } else {
             (d.m, d.life, _) = before;
         }
+        false
     }
     fn edit_life_merged(&mut self, app: &mut App, name: &str, f: impl FnOnce(&mut Model, &mut Life, &engine::palette::Palette) -> bool) {
-        self.edit_life(app, name, f);
-        self.merging = Some(name.into());
+        // (only once a change made its step: a drag whose first frame moved nothing would fold into the step before it)
+        if self.edit_life(app, name, f) {
+            self.merging = Some(name.into());
+        }
     }
     /// A drag's edits are one step: this one, until the pointer is let go.
     fn edit_merged(&mut self, app: &mut App, name: &str, f: impl FnOnce(&mut Model, &engine::palette::Palette) -> bool) {
-        self.edit(app, name, f);
-        self.merging = Some(name.into());
+        if self.edit(app, name, f) {
+            self.merging = Some(name.into());
+        }
     }
 
     /// One edit of the open model's painting; `merge` keeps a stroke one undo step.
@@ -351,10 +390,12 @@ impl Models {
         let Some(d) = self.doc() else { return };
         let (mut m, mut paint) = (d.m.clone(), d.paint.clone());
         match f(&mut m, &mut paint) {
-            Ok(()) => self.edit(app, name, |mm, _| {
-                *mm = m;
-                true
-            }),
+            Ok(()) => {
+                self.edit(app, name, |mm, _| {
+                    *mm = m;
+                    true
+                });
+            }
             Err(e) => return app.refuse(format!("{name}: not done. {e}")),
         }
         if let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) {
@@ -716,6 +757,8 @@ impl Models {
             self.drag = what.map(|what| Drag { what });
         }
         app.view.left_turns = false;
+        // an undo during the drag may have taken the point away
+        self.drag = self.drag.filter(|d| !matches!(d.what, Grab::Point(k) if k >= m.points.len()));
         if let (Some(dr), Some((o, d))) = (self.drag, ray) {
             // in the plane through it facing the eye, to half voxels
             let at = match dr.what {
@@ -1020,7 +1063,7 @@ impl Models {
             }
         }
         if self.moving_event {
-            if let (Some(q), Some(k)) = (resp.interact_pointer_pos(), self.event) {
+            if let (Some(q), Some(k)) = (resp.interact_pointer_pos(), self.event.filter(|k| *k < evs.len())) {
                 let t = ((q.x - track.min.x) / track.width() * clip.length).clamp(0.0, clip.length);
                 let name = clip.name.clone();
                 self.edit_life_merged(app, "Move an event", |_, life, _| {
@@ -1743,6 +1786,30 @@ mod tests {
         assert_eq!(again["furnace"].text(), edited, "the edit is back");
         assert!(again["furnace"].dirty() && again["furnace"].hist.undo.len() == 1, "as unsaved work, one undo step");
         assert!(again["post"].saved.is_none(), "a new model stays new");
+        // painted only: its painting is kept and comes back, one step, though its toml is as saved
+        let mut painted = open();
+        let d = painted.get_mut("furnace").unwrap();
+        d.paint = Img { w: 8, h: 4, px: vec![pal().colours[0].rgb; 32] };
+        let files = left(&open(), kept(&painted, |_, d| d.dirty()));
+        assert_eq!(files.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["furnace.png"], "the painting offered back");
+        let mut back = open();
+        assert!(restore(&mut back, files, &pal()).is_empty(), "no errors");
+        assert_eq!(back["furnace"].paint, painted["furnace"].paint, "the strokes are back");
+        assert!(back["furnace"].dirty() && back["furnace"].hist.undo.len() == 1);
+        // with an edit of the model too: both in one step; a painting that is none is given back
+        painted.get_mut("furnace").unwrap().m.parts[0].pivot = [3.0, 0.0, 4.0];
+        let mut back = open();
+        assert!(restore(&mut back, left(&open(), kept(&painted, |_, d| d.dirty())), &pal()).is_empty(), "no errors");
+        assert_eq!((back["furnace"].text(), &back["furnace"].paint), (painted["furnace"].text(), &painted["furnace"].paint));
+        assert_eq!(back["furnace"].hist.undo.len(), 1);
+        assert_eq!(restore(&mut back, vec![("furnace.png".into(), b"no picture".to_vec())], &pal())[0].0, "furnace.png");
+        // a model refused takes its painting with it: that was made for it, not for the model as saved
+        let mut files = left(&open(), kept(&painted, |_, d| d.dirty()));
+        files.iter_mut().find(|f| f.0 == "furnace.toml").unwrap().1 = b"no model".to_vec();
+        let mut back = open();
+        let set_aside = restore(&mut back, files, &pal());
+        assert_eq!(set_aside.iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["furnace.toml", "furnace.png"]);
+        assert!(!back["furnace"].dirty(), "the model as saved is left alone");
         // what is the file as saved is not offered
         assert!(left(&open(), vec![("furnace.toml".into(), open()["furnace"].text().into_bytes())]).is_empty(), "the file as saved is not offered");
         assert_eq!(kept(&again, |n, d| shown(&next, None, n, d).1).len(), 2, "what came back is unsaved");
