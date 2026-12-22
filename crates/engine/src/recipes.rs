@@ -70,6 +70,10 @@ struct WorkRow {
     /// draw it, not drawn yet.
     #[serde(default)]
     energy: f64,
+    /// What a make takes from the air where its machine stands, kmol by gas; under 0, what it gives back. It is worked
+    /// only in air at least half of the gas it takes (`Work::breathes`).
+    #[serde(default)]
+    air: BTreeMap<String, f64>,
 }
 
 #[derive(Deserialize)]
@@ -156,6 +160,8 @@ pub struct Work {
     pub machine: Option<u16>,
     /// J a make takes (`WorkRow::energy`).
     pub energy: f64,
+    /// Kmol of each gas a make takes from the air, under 0 given back (`WorkRow::air`).
+    pub air: Vec<(String, f64)>,
     /// A grid recipe made by an assembler (`Recipes::assembly`).
     pub assembled: bool,
 }
@@ -202,6 +208,10 @@ pub struct FurnaceDef {
     pub blast: Option<(u16, f32)>,
 }
 
+/// The gases of a body's air, by formula, in the order of `bodies::Gases::mix`.
+pub const AIR: [&str; 4] = ["N2", "O2", "Ar", "CO2"];
+/// The share of the air a gas must be for a machine to work it out of the air.
+pub const BREATHES: f64 = 0.5;
 /// The share of the light on its mirrors a solar furnace's pot takes in; what mirrors and their dust lose is gone.
 const MIRRORED: f64 = 0.9;
 
@@ -215,6 +225,11 @@ impl FurnaceDef {
 }
 
 impl Work {
+    /// Whether it can be worked in air of mix `mix` (`AIR`'s order; None: no air): every gas it takes is at least `BREATHES` of it.
+    pub fn breathes(&self, mix: Option<[f64; 4]>) -> bool {
+        self.air.iter().filter(|a| a.1 > 0.0).all(|(g, _)| mix.is_some_and(|m| AIR.iter().zip(m).any(|(n, x)| n == g && x >= BREATHES)))
+    }
+
     /// Its inputs: `input`, `with`, `more`.
     pub fn inputs(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
         std::iter::once(self.input).chain(self.with).chain(self.more.iter().copied())
@@ -260,7 +275,7 @@ pub struct Recipes {
 
 /// Tanks a melt may hand back holding what it made, not their empty one (Luna's water and air): water split leaves
 /// hydrogen, the reduction leaves water, molten dust leaves oxygen. Input, then what it leaves.
-pub const TANK_LEAVES: [(&str, &str); 3] = [("water tank", "hydrogen tank"), ("hydrogen tank", "water tank"), ("empty tank", "oxygen tank")];
+pub const TANK_LEAVES: [(&str, &str); 4] = [("water tank", "hydrogen tank"), ("water tank", "methane tank"), ("hydrogen tank", "water tank"), ("empty tank", "oxygen tank")];
 
 /// The elements of `formula`, kmol each: terms `N F` joined by ` + `, F a formula of element symbols each with an
 /// optional count (FeTiO3, H2O), or a lowercase word that counts as itself (a container).
@@ -396,7 +411,8 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
         }
     }
     let kg = |(i, n): (u16, u16)| m.get(&i).map(|x| x * n as f64);
-    for w in works {
+    // (what a machine draws out of the air weighs too: the test of the elements holds those works)
+    for w in works.iter().filter(|w| w.air.is_empty()) {
         let (takes, gives) = (w.inputs().map(kg).sum::<Option<f64>>(), w.outputs().map(kg).sum::<Option<f64>>());
         if let Some((takes, gives)) = takes.zip(gives).filter(|(t, g)| *g > t * (1.0 + 1e-9)) {
             return Err(format!("work '{}': makes {gives} kg of {takes} kg", w.name));
@@ -640,7 +656,16 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.energy >= 0.0 && r.energy.is_finite()) {
             return bad("energy is J, 0 or more");
         }
-        works.push(Work { name: r.name.clone(), input, with, more, mould, out, also, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible, machine, energy: r.energy, assembled: false });
+        // (a gas it takes is one of a body's air's; `elements` reads every one for the elements' and the mass's tests)
+        for (g, x) in &r.air {
+            if !x.is_finite() || *x == 0.0 || *x > 0.0 && !AIR.contains(&g.as_str()) || elements(&format!("1 {g}")).is_err() {
+                return bad("air names gases by formula, kmol of each, one of the air's where it takes it");
+            }
+        }
+        if !r.air.is_empty() && (cast || machine.is_none() || !r.air.values().any(|x| *x > 0.0)) {
+            return bad("air only on a machine's melt that takes some");
+        }
+        works.push(Work { name: r.name.clone(), input, with, more, mould, out, also, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible, machine, energy: r.energy, air: r.air.clone().into_iter().collect(), assembled: false });
     }
     let mut fuels: Vec<Fuel> = Vec::new();
     for r in &f.fuel {
@@ -721,7 +746,7 @@ fn assembly(items: &Items, rows: &[Recipe]) -> std::collections::HashMap<String,
         let secs = CELL_S * r.cells.iter().flatten().count() as f32;
         let works: Vec<Work> = ways.into_iter().filter_map(|w| {
             let mut ins = w.into_iter();
-            Some(Work { name: r.name.clone(), input: ins.next()?, with: ins.next(), more: ins.collect(), mould: None, out: r.out, also: Vec::new(), heat: 0.0, secs, leaves: None, crucible: false, machine: None, energy: 0.0, assembled: true })
+            Some(Work { name: r.name.clone(), input: ins.next()?, with: ins.next(), more: ins.collect(), mould: None, out: r.out, also: Vec::new(), heat: 0.0, secs, leaves: None, crucible: false, machine: None, energy: 0.0, air: Vec::new(), assembled: true })
         }).collect();
         if !works.is_empty() {
             all.insert(r.name.clone(), works);
@@ -1195,6 +1220,7 @@ seconds=8
             "Fe" => 55.845,
             "Ti" => 47.867,
             "Si" => 28.085,
+            "C" => 12.011,
             _ => panic!("no weight for {e}"),
         }
     }
@@ -1261,7 +1287,15 @@ seconds=8
             let ins: Vec<(u16, u16)> = w.inputs().collect();
             let outs: Vec<(u16, u16)> = w.outputs().chain(w.leaves.map(|l| (l, 1))).collect();
             if ins.iter().chain(&outs).all(|p| known(&p.0)) {
-                assert!(same(&sum(&ins), &sum(&outs)), "work '{}': {:?} in, {:?} out", w.name, sum(&ins), sum(&outs));
+                // (and what it takes from the air, less what it gives back)
+                let mut had = sum(&ins);
+                for (g, kmol) in &w.air {
+                    for (e, m) in elements(&format!("1 {g}")).unwrap() {
+                        *had.entry(e).or_default() += m * kmol;
+                    }
+                }
+                had.retain(|_, m| *m != 0.0);
+                assert!(same(&had, &sum(&outs)), "work '{}': {had:?} in, {:?} out", w.name, sum(&outs));
                 n += 1;
             }
         }
@@ -1274,6 +1308,24 @@ seconds=8
         }
         // the ice melted, the water split, the ilmenite reduced, the dust electrolysed, the propellant strapped
         assert!(n >= 5, "{n} works of known matter");
+    }
+
+    /// Mars's reactor: its works draw carbon dioxide, so they run in her air (thin as it is) and in neither Terra's nor none;
+    /// a work of no air runs anywhere. Air is only a machine's, and only a gas a body's air can hold.
+    #[test]
+    fn the_reactor_breathes_carbon_dioxide_alone() {
+        let mix = |n: &str| crate::bodies::BODIES.iter().find(|r| r.name == n).unwrap().gases.map(|g| g.mix);
+        let works: Vec<&Work> = RECIPES.works.iter().filter(|w| !w.air.is_empty()).collect();
+        assert!(works.len() >= 2);
+        for w in works {
+            assert_eq!(["Mars", "Terra", "Luna"].map(|b| w.breathes(mix(b))), [true, false, false], "{}", w.name);
+        }
+        assert!(RECIPES.works.iter().find(|w| w.name == "water electrolysis").unwrap().breathes(None));
+        let melt = |rest: &str| format!("[[melt]]\nname = 'x'\nin = ['empty tank', 1]\nout = ['silicon', 1]\nheat = 100\nseconds = 1\n{rest}");
+        assert!(Recipes::parse(&melt("air = { CO2 = 1.0 }\n"), &ITEMS).err().is_some_and(|e| e.contains("air")), "no machine");
+        let f = "machine = 'sabatier reactor'\n[[furnace]]\nblock = 'sabatier reactor'\ntop = 1000\nrise = 1\nfall = 1\npowered = true\n";
+        assert!(Recipes::parse(&melt(&format!("air = {{ CO2 = 1.0 }}\n{f}")), &ITEMS).is_ok());
+        assert!(Recipes::parse(&melt(&format!("air = {{ CH4 = 1.0 }}\n{f}")), &ITEMS).is_err(), "no air holds methane");
     }
 
     /// The tanks' and the products' rows weigh what they hold (their `chem` at the atomic weights) and their tank's.

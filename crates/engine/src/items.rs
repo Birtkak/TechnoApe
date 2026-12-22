@@ -160,6 +160,9 @@ pub struct Suit {
     /// Heater draw, W per kelvin below `warm` (C), holding the body while charged (`vitals::suit_power_draw`).
     pub heater: f64,
     pub warm: f64,
+    /// Its filters keep out a dust storm (`duststorm`).
+    #[serde(default)]
+    pub sealed: bool,
     /// Cooler draw, W per kelvin over `cool` (C), the same way (the mirror suit, [draft]); 0 none: the heat comes through.
     #[serde(default)]
     pub cooler: f64,

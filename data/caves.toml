@@ -200,6 +200,25 @@ height = [3.0, 4.5]
 length = [80.0, 260.0]
 generations = [32, 255]
 
+# Mars's lava tubes: as Luna's by the round tube rule, wider and longer under a third of Terra's pull, in her young lava. A roof of
+# rock against the dust storms and the sky's radiation, and a way in where it fell.
+[[kind]]
+name = "martian lava tube"
+shape = "tube"
+hosts = ["basalt"]
+provinces = ["volcanic rise"]
+depth = [7.0, 44.0]
+spacing = 104
+chance = 0.9
+width = [6.0, 13.0]
+height = [4.0, 9.0]
+length = [300.0, 1600.0]
+generations = [5, 255]
+skylight = 160.0
+trench = 0.2
+branch = 0.3
+slope = 0.002
+
 # Mercury's lava tubes: in its lava plains, wider than Luna's are found to be but fewer: under the rock it is neither day nor
 # night, so a tube is the first base.
 [[kind]]

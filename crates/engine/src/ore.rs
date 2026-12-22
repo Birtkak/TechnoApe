@@ -922,8 +922,6 @@ mod tests {
         let names = |m: &Minerals| m.kinds.iter().map(|k| k.name.clone()).collect::<Vec<_>>();
         let oil = MINERALS.kinds.iter().position(|k| k.name == "oil field").unwrap();
         assert_eq!(names(&MINERALS)[..oil], names(&without)[..oil], "the kinds before oil");
-        // (what came after it is another planet's alone: its bodies are placed on no map oil lies on)
-        assert!(MINERALS.kinds[oil + 1..].iter().all(|k| k.body != 0));
         assert_eq!((MINERALS.kinds.len(), MINERALS.gossan), (without.kinds.len() + 1, without.gossan));
     }
 

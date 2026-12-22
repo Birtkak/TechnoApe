@@ -146,6 +146,9 @@ impl Server {
             } else if def.suns > 0.0 {
                 self.sun_drive(b, def)
             } else if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
+            // a machine that works the air (Mars's reactor) stands idle where the air is not the gas it takes
+            let mix = self.world.gases.get(b.body as usize).copied().flatten().or(self.world.rows[b.body as usize].gases).map(|a| a.mix);
+            let drive = if self.furnaces[&k].wants(def, &RECIPES).is_some_and(|w| !w.breathes(mix)) { 0.0 } else { drive };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);

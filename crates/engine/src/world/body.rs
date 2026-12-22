@@ -197,9 +197,9 @@ impl Body {
     pub fn flat(&self) -> bool {
         self.map().is_some_and(|m| m.flat)
     }
-    /// Whether `rock_at` answers a province here: a map with a rock layer, Luna's (0165-bake-stages) or Mercury's. Without one no ore body or cave by rock is made.
+    /// Whether `rock_at` answers a province here: a map with a rock layer, Luna's (0165-bake-stages), Mars's or Mercury's. Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || m.version == crate::bake::mercury::VERSION)
+        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || m.version == crate::bake::mercury::VERSION)
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock`): a mineral or cave kind is made
     /// only on the body its provinces are of.

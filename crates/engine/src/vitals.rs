@@ -239,14 +239,15 @@ pub fn suit_power_draw(s: &crate::items::Suit, felt: f64) -> f64 {
 }
 
 /// One step of `dt` s of a worn suit `s` of payload `payload` (`items::suit_left`): with the head where it cannot
-/// breathe (`choking`) the ape breathes from the tank while it has air; the heater draws the battery at the felt
+/// breathe (`choking`) the ape breathes from the tank while it has air, `clog` times as fast (1, or a dust storm's in its filters,
+/// `duststorm::Row::clogs`; a sealed suit's always 1); the heater draws the battery at the felt
 /// temperature and, while it has charge, holds the body at `warm` or over (with a cooler, at `cool` or under). Returns the new payload, whether it breathed from
 /// the tank, and the felt temperature the core takes (`Vitals::expose`): the cold bites again once the battery is flat.
-pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Option<f64>, dt: f64) -> (u64, bool, Option<f64>) {
+pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Option<f64>, clog: f64, dt: f64) -> (u64, bool, Option<f64>) {
     let (mut air, mut charge) = crate::items::suit_left(s, payload);
     let breathes = choking && air > 0.0;
     if breathes {
-        air -= dt;
+        air -= dt * if s.sealed { 1.0 } else { clog };
     }
     let felt = felt.map(|f| {
         if charge <= 0.0 {
@@ -1023,6 +1024,19 @@ mod tests {
         (id, crate::items::ITEMS.get(id).unwrap().suit.expect("a suit"))
     }
 
+    /// Out in a dust storm at its height a suit's air goes `clogs` times as fast; the storm suit's does not.
+    #[test]
+    fn a_dust_storm_clogs_a_suit_but_not_the_storm_suit() {
+        let of = |n: &str| crate::items::ITEMS.get(crate::items::ITEMS.named(n).unwrap()).unwrap().suit.unwrap();
+        let k = crate::duststorm::STORMS[0].clogs;
+        for (n, want) in [("space suit", 10.0 * k), ("storm suit", 10.0)] {
+            let s = of(n);
+            let used = s.air_s - crate::items::suit_left(&s, suit_step(&s, 0, true, None, k, 10.0).0).0;
+            assert!((used - want).abs() < 0.01, "{n}: {used} s of {want}");
+        }
+        assert!(of("storm suit").air_s > of("space suit").air_s);
+    }
+
     /// Luna's suit: out of air the ape breathes from the tank, which drains in its `air_s` (20 minutes) and not while
     /// there is air; an oxygen tank in hand fills it again (`items::refill`), the tank keeping what it gave.
     #[test]
@@ -1031,19 +1045,19 @@ mod tests {
         assert_eq!(s.air_s, 1200.0, "the taste default: 20 minutes");
         let mut p = 0;
         for _ in 0..(600.0 / phys::DT) as u32 {
-            let (q, breathes, _) = suit_step(&s, p, true, None, phys::DT);
+            let (q, breathes, _) = suit_step(&s, p, true, None, 1.0, phys::DT);
             assert!(breathes);
             p = q;
         }
         let half = crate::items::suit_left(&s, p).0;
         assert!((half - 600.0).abs() < 0.5, "half the tank after 10 minutes: {half} s");
-        let (q, breathes, _) = suit_step(&s, p, false, None, phys::DT);
+        let (q, breathes, _) = suit_step(&s, p, false, None, 1.0, phys::DT);
         assert!(!breathes && q == p, "in air the tank keeps");
         for _ in 0..(700.0 / phys::DT) as u32 {
-            p = suit_step(&s, p, true, None, phys::DT).0;
+            p = suit_step(&s, p, true, None, 1.0, phys::DT).0;
         }
         assert_eq!(crate::items::suit_left(&s, p).0, 0.0);
-        assert!(!suit_step(&s, p, true, None, phys::DT).1, "empty: the breath is held again (`Choke::Space`)");
+        assert!(!suit_step(&s, p, true, None, 1.0, phys::DT).1, "empty: the breath is held again (`Choke::Space`)");
         // filled from an oxygen tank in hand
         let tank = crate::items::ITEMS.named("oxygen tank").unwrap();
         let mut slots = crate::items::ape();
@@ -1064,7 +1078,7 @@ mod tests {
         let last = |felt: f64| {
             let (mut p, mut t) = (0u64, 0.0f64);
             while crate::items::suit_left(&s, p).1 > 0.0 && t < 1e5 {
-                let (q, _, f) = suit_step(&s, p, false, Some(felt), 1.0);
+                let (q, _, f) = suit_step(&s, p, false, Some(felt), 1.0, 1.0);
                 assert_eq!(f, Some(s.warm), "charged, it holds the body at warm");
                 (p, t) = (q, t + 1.0);
             }
@@ -1076,8 +1090,8 @@ mod tests {
         assert!(dusk > 4.0 * night, "milder cold, longer: {dusk} s");
         assert_eq!(suit_power_draw(&s, 30.0), 0.0);
         // it heats, it does not cool: over its warm the heat comes through, charged or not
-        assert_eq!(suit_step(&s, 0, false, Some(60.0), 1.0).2, Some(60.0), "no free shield from the heat");
-        assert_eq!(suit_step(&s, p, false, Some(-180.0), 1.0).2, Some(-180.0), "flat: the cold bites");
+        assert_eq!(suit_step(&s, 0, false, Some(60.0), 1.0, 1.0).2, Some(60.0), "no free shield from the heat");
+        assert_eq!(suit_step(&s, p, false, Some(-180.0), 1.0, 1.0).2, Some(-180.0), "flat: the cold bites");
         // the charge hook (the sun's panels): back to full, and no more
         let id = crate::items::ITEMS.named("space suit").unwrap();
         let mut slots = crate::items::ape();
@@ -1094,7 +1108,7 @@ mod tests {
         let lasts = |felt: f64| {
             let (mut p, mut t) = (0, 0.0);
             while crate::items::suit_left(&s, p).1 > 0.0 && t < 1e5 {
-                let (q, _, f) = suit_step(&s, p, false, Some(felt), 1.0);
+                let (q, _, f) = suit_step(&s, p, false, Some(felt), 1.0, 1.0);
                 assert!((s.warm..=s.cool).contains(&f.unwrap()), "{f:?}");
                 (p, t) = (q, t + 1.0);
             }
@@ -1102,7 +1116,7 @@ mod tests {
         };
         let ((noon, flat), (night, _)) = (lasts(346.0), lasts(-184.0));
         assert!((12.0..18.0).contains(&noon) && night > 2.0 * noon, "noon {noon} min, night {night} min");
-        assert_eq!(suit_step(&s, flat, false, Some(346.0), 1.0).2, Some(346.0));
+        assert_eq!(suit_step(&s, flat, false, Some(346.0), 1.0, 1.0).2, Some(346.0));
         assert_eq!(suit_power_draw(&s, 23.0), 0.0);
     }
 }

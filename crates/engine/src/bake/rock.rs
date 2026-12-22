@@ -22,6 +22,13 @@ pub const LUNA_HIGHLAND: u8 = 6;
 pub const LUNA_MARE: u8 = 7;
 /// Luna's thorium province round the largest mare (KREEP rock over the anorthosite).
 pub const LUNA_KREEP: u8 = 8;
+/// Mars's, from her map's kinds (`super::mars::province`): the southern crust, the northern plains, the lava plains and
+/// shields, the dried lakes and the canyon, the caps.
+pub const MARS_CRUST: u8 = 9;
+pub const MARS_PLAINS: u8 = 10;
+pub const MARS_LAVA: u8 = 11;
+pub const MARS_LAKES: u8 = 12;
+pub const MARS_CAPS: u8 = 13;
 /// Mercury's, the last five rows, read from its map's kinds (`super::mercury::province`): the old crust; the lava
 /// plains; ground dark with graphite; the bright hollows; and the ground opposite its giant basin.
 pub const MERCURY_CRUST: u8 = NAMES.len() as u8 - 5;
@@ -30,8 +37,18 @@ pub const MERCURY_DARK: u8 = MERCURY_CRUST + 2;
 pub const MERCURY_HOLLOWS: u8 = MERCURY_CRUST + 3;
 pub const MERCURY_JUMBLED: u8 = MERCURY_CRUST + 4;
 /// The rows of `data/rocks.toml`, in id order: Terra's (`SHIELD` .. `OCEAN`, what `provinces` lays), then Luna's
-/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then other planets'.
-pub const NAMES: [&str; 14] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "mercury crust", "mercury plains", "graphite terrain", "hollow field", "jumbled terrain"];
+/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's and Mercury's.
+pub const NAMES: [&str; 19] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "mercury crust", "mercury plains", "graphite terrain", "hollow field", "jumbled terrain"];
+
+/// The planet, by its bodies.toml name, whose own a province is. None: the home's (to OCEAN) or her moon's. The next
+/// planet with rock of its own adds its range here.
+pub fn planet_of(province: u8) -> Option<&'static str> {
+    match province {
+        MARS_CRUST..=MARS_CAPS => Some("Mars"),
+        MERCURY_CRUST..=MERCURY_JUMBLED => Some("Mercury"),
+        _ => None,
+    }
+}
 
 /// Each cell's province: belts as wide as the uplift that boundary raised (`Params`), so folded rock lies under ranges;
 /// old sutures are old belts; shields and basins share the rest by broad noise.

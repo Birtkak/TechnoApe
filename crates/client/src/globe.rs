@@ -345,8 +345,10 @@ pub const RAIN_FROM: f32 = 0.05;
 pub const DRY: [f32; 3] = [150.0, 130.0, 95.0];
 pub const CLOUD: [f32; 3] = [205.0, 205.0, 210.0];
 /// The rock provinces (`bake::rock::NAMES`, in id order).
-pub const ROCK: [[f32; 3]; 14] =
-    [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0], [150.0, 135.0, 115.0], [190.0, 165.0, 130.0], [55.0, 55.0, 65.0], [150.0, 200.0, 235.0], [170.0, 95.0, 75.0]];
+pub const ROCK: [[f32; 3]; 19] =
+    [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0],
+     [175.0, 95.0, 65.0], [215.0, 140.0, 90.0], [85.0, 60.0, 60.0], [235.0, 215.0, 180.0], [225.0, 235.0, 245.0],
+     [150.0, 135.0, 115.0], [190.0, 165.0, 130.0], [55.0, 55.0, 65.0], [150.0, 200.0, 235.0], [170.0, 95.0, 75.0]];
 /// Melted ground on an airless body's heat map, past `DUST_HEAT`'s end, by its stage (`engine::world::Melt::stage`; the blocks'
 /// `radiates`): a cold one is the dust's again.
 pub const MELT_HEAT: [(&str, [f32; 3]); 2] = [("magma 1100 C", [255.0, 240.0, 180.0]), ("crust 500 C", [245.0, 130.0, 30.0])];
@@ -420,11 +422,14 @@ impl Fields {
     }
 }
 
-/// Cell c's rock province: Luna's and Mercury's from their kinds (their maps keep no rock field, `Map::rock`), else the map's; None on
+/// Cell c's rock province: Luna's, Mars's and Mercury's from their kinds (their maps keep no rock field, `Map::rock`), else the map's; None on
 /// a body without provinces.
 pub fn rock_at(map: &Map, c: usize) -> Option<u8> {
     if engine::bake::luna::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::luna::province(k));
+    }
+    if engine::bake::mars::is(map.version) {
+        return map.biome.get(c).map(|&k| engine::bake::mars::province(k));
     }
     if map.version == engine::bake::mercury::VERSION {
         return map.biome.get(c).map(|&k| engine::bake::mercury::province(k));

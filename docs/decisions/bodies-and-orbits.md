@@ -643,10 +643,14 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
 - **Payloads** are rows of `data/satellites.toml`: survey (ore on everyone's map), mapping (uncovers the map), weather (where meteorites
   land, the next solar storm), relay (radio between planets: nothing asks for it yet, `Server::relayed` says whether one is up), power (15 kW a satellite to a rectenna on its side of the planet), a luna probe (surveys its landing ground,
   sends samples home, stays as a beacon), a supply pod (nine stacks to the beacon). Satellites run out of fuel, so launches go on.
+- **The space station** (`server::station`) is one rigid build, held by the solver's leave at the height where an orbit takes as long as a turn of
+  the planet, so it does not move in the world's own frame and can be walked in, dug and built on with what rigid bodies had already. Modules
+  come as payloads and are joined to its end. Inside its first hull there is air, whatever is dug open. Its use on the ground: crystals that grow
+  only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
 - **What counts is settled at lift-off** (`server::space`): a satellite is an orbit by the clock (`engine::orbit::Orbit`), a flight an arrival
   time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
-- **Formats:** PROTOCOL 0x7A_0029 (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
-  an empty sky. Block ids 2700 to 2713.
+- **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
+  an empty sky. Block ids 2700 to 2715. `<save>.space` is version 2 (the station after the rest; 1 still reads).
 - Not done: satellites are not recorded in replays; the rocket has no sound or smoke trail of its own.
 
 ## No longer holds
