@@ -431,10 +431,11 @@ From the audit of 2026-11-19 (a sleeping laptop stayed online for ever; one clie
   cron, the newest 24 and one a day for 30 days, about 2 MB each, in `/mnt/disk2/technoape-backups`. A copy counts
   only if the save's header did not change while it was made; a failed run sends an Unraid notification. It does not
   cover losing the whole box. `tools/deploy.sh backup` installs it.
-- The page shows performance (2026-12-22, the developer's ask): ticks a second and CPU over the last minute, memory,
+- The page shows performance (2026-12-22, the developer's ask): ticks a second, a tick's average time (`tick_ms` on
+  the stats line, over the 5 s since the last) and CPU over the last minute, memory,
   slow ticks over the last hour. The page's wrapper works them out from the stats line, the `slow tick` lines and
-  Linux's `/proc`, so the server's code and the client stay as they are; `tools/deploy.sh page` puts a new page live
-  under the build already there. Open: a tick's average time, which only the server can say.
+  Linux's `/proc`; the wire and the client stay as they are. `tools/deploy.sh page` puts a new page live
+  under the build already there.
 
 ## Roles: operators on a dedicated server [0262, 2026-11-27]
 - The developer's call (2026-11-27): the server console types `op <name>` / `deop <name>`, saved with the world;

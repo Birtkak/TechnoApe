@@ -2694,8 +2694,8 @@ powered = true
 # Silicon (the arc furnace, the crystal puller, the chip fab): quartz crushed out of quartzite and quartz veins (gold
 # quartz gives its gold to the crusher, and its quartz: [draft], several outputs); in the arc 25 quartz (751 kg of SiO2, 12.5 kmol) on coke give one silicon
 # (SiO2 + 2 C -> Si + 2 CO), about 11 kWh a kg of silicon today: 1.4e10 J booked. The puller draws four 80 kg boules
-# out of its melt; the sawmill cuts a boule into 64 wafers, half of it lost to the saw and the ends; a wafer with a
-# gold nugget's bond wire gives 16 chips.
+# out of its melt; the sawmill cuts a boule into 16 wafers, most of it lost to the saw and the ends; a wafer with a
+# gold nugget's bond wire gives 4 good chips.
 [[melt]]
 name = "crush quartzite"
 in = ["quartzite rubble", 3]
@@ -2786,7 +2786,7 @@ machine = "crystal puller"
 [[melt]]
 name = "saw silicon wafers"
 in = ["silicon boule", 1]
-out = ["silicon wafer", 64]
+out = ["silicon wafer", 16]
 heat = 1
 seconds = 20
 machine = "sawmill"
@@ -2795,18 +2795,18 @@ machine = "sawmill"
 name = "make chips"
 in = ["silicon wafer", 1]
 with = [["gold nugget", 1], ["plastic", 1]]
-out = ["chip", 16]
+out = ["chip", 4]
 heat = 1
 seconds = 30
 machine = "chip fab"
 
-# ([draft], oil) each chip set in a plastic package, its legs out of the plastic: a plastic a wafer's sixteen.
+# ([draft], oil) each chip set in a plastic package, its legs out of the plastic: a plastic a wafer's four.
 # (ADR 0488) the same chips bonded with aluminium wire, as most chips of the 1970s were wired inside
 [[melt]]
 name = "make chips with aluminium"
 in = ["silicon wafer", 1]
 with = [["aluminium wire", 1], ["plastic", 1]]
-out = ["chip", 16]
+out = ["chip", 4]
 heat = 1
 seconds = 30
 machine = "chip fab"
@@ -2821,7 +2821,7 @@ out = ["circuit board", 2]
 
 [[recipe]]
 name = "memory"
-grid = ["CCC", "SBS"]
+grid = ["CCC", "CBC", "SSS"]
 key = { C = "chip", S = "solder", B = "circuit board" }
 out = ["memory", 1]
 
@@ -2833,7 +2833,7 @@ out = ["aluminium case", 1]
 
 [[recipe]]
 name = "compute box"
-grid = ["CMC", "WBW", " A "]
+grid = ["MMM", "BCB", "WAW"]
 key = { C = "chip", M = "memory", W = "copper wire", B = "circuit board", A = "aluminium case" }
 out = ["compute box", 1]
 
@@ -3196,3 +3196,876 @@ name = "charging bench"
 grid = ["WMW", "PPP", "P P"]
 key = { W = "copper cable", M = "electric motor", P = "steel plate" }
 out = ["charging bench", 1]
+
+# Luna's industry ([draft]): what is mined and made there, and what it unlocks at home. Play amounts (ADR 0490).
+# At a workbench. The harvester: a motor and gears turning a bucket wheel, a conveyor out of its back.
+[[recipe]]
+name = "regolith harvester"
+grid = ["PMP", "GCG", "P P"]
+key = { P = "steel plate", M = "electric motor", G = "cut gear", C = "conveyor" }
+out = ["regolith harvester", 1]
+
+# The helium extractor: an electric furnace in a tight lagged case.
+[[recipe]]
+name = "helium extractor"
+grid = ["PLP", "GEG", "PWP"]
+key = { P = "steel plate", L = "lagged pipe", G = "blown glass", E = "electric furnace", W = "copper wire" }
+out = ["helium extractor", 1]
+
+[[furnace]]
+block = "helium extractor"
+top = 1200
+rise = 60
+fall = 20
+powered = true
+
+# Eight blocks at a time, eight times the bloomery's yield a second. Its 700 C is reached at 58 % of its power.
+[[melt]]
+name = "extract helium-3"
+in = ["mare regolith", 8]
+out = ["helium-3", 8]
+heat = 700
+seconds = 8
+machine = "helium extractor"
+
+# Dust sintered hard at 1050 C, under its melting (mare basalt's about 1250 C): four blocks of loose dust
+# press into two of stone.
+[[melt]]
+name = "sinter regolith"
+in = ["regolith", 4]
+out = ["sintered regolith", 2]
+heat = 1050
+seconds = 4
+machine = "helium extractor"
+
+# Titanium: the metal split from its oxide in a molten salt by current (the FFC Cambridge process), the iron beside it. The oxide's
+# oxygen fills a tank (4 x 6.25 kmol of TiO2 give 25 kmol O2: one tank's). Play amounts of metal (the elements hold twelve hundred kg).
+[[melt]]
+name = "titanium from reduced ilmenite"
+in = ["empty tank", 1]
+leaves = "oxygen tank"
+with = ["reduced ilmenite", 4]
+out = [["titanium ingot", 16], ["iron ingot", 16]]
+heat = 950
+seconds = 60
+machine = "electrolyser"
+
+[[melt]]
+name = "beat titanium plate"
+in = ["titanium ingot", 1]
+out = ["titanium plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
+
+[[recipe]]
+name = "titanium plating"
+grid = ["TT", "TT"]
+key = { T = "titanium plate" }
+out = ["titanium plating", 4]
+
+# Superconducting tape (a rare-earth barium copper oxide film on a metal strip): the oxide baked onto copper. shortcut: no barium, and the
+# cable's cold is its jacket's, no liquid nitrogen is asked for.
+[[melt]]
+name = "superconducting tape"
+in = ["rare earth oxide", 2]
+with = ["copper ingot", 1]
+out = ["superconducting tape", 4]
+heat = 900
+seconds = 20
+
+[[recipe]]
+name = "superconducting cable"
+grid = ["TTT", "UUU"]
+key = { T = "superconducting tape", U = ["rubber", "plastic"] }
+out = ["superconducting cable", 4]
+
+# The thorium reactor. Thorium does not split by itself: a little uranium from home starts it (thorium-232 takes a neutron and becomes
+# uranium-233). A rod is burnt over ten minutes at full power, slower in proportion when less is asked.
+[[melt]]
+name = "thorium fuel rod"
+in = ["thorium oxide", 4]
+with = [["pitchblende rubble", 1], ["steel plate", 2]]
+out = ["thorium fuel rod", 8]
+heat = 900
+seconds = 30
+machine = "chemical reactor"
+
+[[recipe]]
+name = "shielded casing"
+grid = ["LSL", "SBS", "LSL"]
+key = { L = "lead plate", S = "steel plate", B = "bus bar" }
+out = ["shielded casing", 4]
+
+[[recipe]]
+name = "thorium reactor interface"
+grid = ["SUS", "CTC", "SPS"]
+key = { S = "shielded casing", U = "pressure gauge", C = "circuit board", T = "welded pressure tank", P = "chip" }
+out = ["thorium reactor interface", 1]
+
+[[furnace]]
+block = "thorium reactor"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "burn a thorium fuel rod"
+in = ["thorium fuel rod", 1]
+out = ["spent fuel rod", 1]
+heat = 1
+seconds = 600
+machine = "thorium reactor"
+
+[[melt]]
+name = "spin spent fuel rods"
+in = ["spent fuel rod", 8]
+out = [["thorium oxide", 1], ["steel plate", 1]]
+heat = 1
+seconds = 60
+machine = "centrifuge"
+
+# The fusion reactor: helium-3 burnt with itself, which gives charged protons and helium and hardly a neutron, so its power is taken as
+# current straight from the plasma. shortcut: a real one is far hotter to light than deuterium's, and no start-up power is asked for.
+[[recipe]]
+name = "empty fusion cell"
+grid = [" T ", "T T", " T "]
+key = { T = "titanium plate" }
+out = ["empty fusion cell", 4]
+
+[[melt]]
+name = "fill a fusion cell"
+in = ["empty fusion cell", 1]
+with = ["helium-3", 64]
+out = ["fusion cell", 1]
+heat = 1
+seconds = 10
+machine = "chemical reactor"
+
+[[recipe]]
+name = "fusion casing"
+grid = ["TST", "SBS", "TST"]
+key = { T = "titanium plate", S = "superconducting tape", B = "bus bar" }
+out = ["fusion casing", 4]
+
+[[recipe]]
+name = "fusion reactor interface"
+grid = ["FUF", "CMC", "FTF"]
+key = { F = "fusion casing", U = "pressure gauge", C = "circuit board", M = "rare earth magnet", T = "welded pressure tank" }
+out = ["fusion reactor interface", 1]
+
+[[furnace]]
+block = "fusion reactor"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "burn a fusion cell"
+in = ["fusion cell", 1]
+out = ["empty fusion cell", 1]
+heat = 1
+seconds = 600
+machine = "fusion reactor"
+
+# The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end.
+[[recipe]]
+name = "fusion drive core"
+grid = ["FMF", "SCS", "FMF"]
+key = { F = "fusion casing", M = "rare earth magnet", S = "superconducting tape", C = "compute box" }
+out = ["fusion drive core", 1]
+
+# --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
+
+# The machines. Each is a build of its own; what they make is made by the batch, so one of them does what a row of the first machines did.
+
+[[recipe]]
+name = "hydraulic press"
+grid = ["WTW", "PMP", "WWW"]
+key = { W = "welded plate", T = "true shaft", P = "electric pump", M = "electric motor" }
+out = ["hydraulic press", 1]
+
+[[recipe]]
+name = "extruder"
+grid = ["WMW", "GHG", "WWW"]
+key = { W = "welded plate", M = "electric motor", G = "cut gear", H = "electric heater" }
+out = ["extruder", 1]
+
+[[recipe]]
+name = "ball mill"
+grid = ["WMW", "BCB", "WWW"]
+key = { W = "welded plate", M = "electric motor", B = "ball bearing", C = "crusher" }
+out = ["ball mill", 1]
+
+[[recipe]]
+name = "flotation cell"
+grid = ["SFS", "PWP", "SSS"]
+key = { S = "steel plate", F = "vent fan", P = "copper pipe", W = "ore washer" }
+out = ["flotation cell", 1]
+
+[[recipe]]
+name = "machining centre"
+grid = ["ACA", "LMB", "WWW"]
+key = { A = "aluminium plate", C = "compute box", L = "lathe", M = "electric motor", B = "milling machine", W = "welded plate" }
+out = ["machining centre", 1]
+
+[[recipe]]
+name = "industrial assembler"
+grid = ["WCW", "GAG", "WMW"]
+key = { W = "welded plate", C = "compute box", G = "cut gear", A = "assembler", M = "electric motor" }
+out = ["industrial assembler", 1]
+
+[[recipe]]
+name = "autoclave"
+grid = ["WUW", "HTH", "WWW"]
+key = { W = "welded plate", U = "pressure gauge", H = "electric heater", T = "welded pressure tank" }
+out = ["autoclave", 1]
+
+[[recipe]]
+name = "cryocooler"
+grid = ["AMA", "LFL", "APA"]
+key = { A = "aluminium plate", M = "electric motor", L = "lagged pipe", F = "fridge", P = "electric pump" }
+out = ["cryocooler", 1]
+
+[[recipe]]
+name = "induction furnace interface"
+grid = ["SUS", "TBT", "SSS"]
+key = { S = "steel plate", U = "pressure gauge", T = "thick cable", B = "bus bar" }
+out = ["induction furnace interface", 1]
+
+[[recipe]]
+name = "works casing"
+grid = ["DWD", "WBW", "DWD"]
+key = { D = "duralumin plate", W = "welded plate", B = "bus bar" }
+out = ["works casing", 4]
+
+[[recipe]]
+name = "rocket works interface"
+grid = ["DCD", "AMA", "WHW"]
+key = { D = "duralumin plate", C = "compute box", A = "actuator", M = "industrial assembler", W = "welded plate", H = "wiring harness" }
+out = ["rocket works interface", 1]
+
+[[furnace]]
+block = "hydraulic press"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "extruder"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "machining centre"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "cryocooler"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "ball mill"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "flotation cell"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "rocket works"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[furnace]]
+block = "industrial assembler"
+top = 20
+rise = 1
+fall = 1
+driven = true
+assembles = true
+speed = 4
+
+# To 1700 C and 1500 C by wire: steel wants nine tenths of the 60 kW, heat tiles as much of the autoclave's 6.
+
+[[furnace]]
+block = "induction furnace"
+top = 1700
+rise = 60
+fall = 15
+powered = true
+
+[[furnace]]
+block = "autoclave"
+top = 1500
+rise = 60
+fall = 20
+powered = true
+
+# Metal by the batch. A single input never starts one of two works here: each work of a machine has a set of inputs that no other's part-filled slots make up.
+
+[[melt]]
+name = "press copper plate"
+in = ["copper ingot", 8]
+out = ["copper plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press bronze plate"
+in = ["bronze ingot", 8]
+out = ["bronze plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press iron plate"
+in = ["iron ingot", 8]
+out = ["iron plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press steel plate"
+in = ["steel ingot", 8]
+out = ["steel plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press lead plate"
+in = ["lead ingot", 8]
+out = ["lead plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press aluminium plate"
+in = ["aluminium ingot", 8]
+out = ["aluminium plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press duralumin plate"
+in = ["duralumin billet", 8]
+out = ["duralumin plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press seals"
+in = ["rubber", 1]
+with = ["graphite", 1]
+out = ["seal", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "press canisters"
+in = ["duralumin plate", 4]
+out = ["empty canister", 2]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[melt]]
+name = "extrude copper wire"
+in = ["copper ingot", 8]
+out = ["copper wire", 16]
+heat = 1
+seconds = 4
+machine = "extruder"
+
+[[melt]]
+name = "extrude aluminium wire"
+in = ["aluminium ingot", 8]
+out = ["aluminium wire", 16]
+heat = 1
+seconds = 4
+machine = "extruder"
+
+[[melt]]
+name = "extrude duralumin tube"
+in = ["duralumin billet", 8]
+out = ["duralumin tube", 16]
+heat = 1
+seconds = 4
+machine = "extruder"
+
+[[melt]]
+name = "mill chalcopyrite"
+in = ["chalcopyrite rubble", 12]
+out = ["crushed chalcopyrite", 16]
+heat = 1
+seconds = 10
+machine = "ball mill"
+
+[[melt]]
+name = "mill malachite"
+in = ["malachite rubble", 12]
+out = ["crushed malachite", 16]
+heat = 1
+seconds = 10
+machine = "ball mill"
+
+[[melt]]
+name = "mill cassiterite"
+in = ["cassiterite rubble", 12]
+out = ["crushed cassiterite", 16]
+heat = 1
+seconds = 10
+machine = "ball mill"
+
+[[melt]]
+name = "mill hematite"
+in = ["hematite rubble", 12]
+out = ["crushed hematite", 16]
+heat = 1
+seconds = 10
+machine = "ball mill"
+
+[[melt]]
+name = "mill galena"
+in = ["galena rubble", 12]
+out = ["crushed galena", 16]
+heat = 1
+seconds = 10
+machine = "ball mill"
+
+[[melt]]
+name = "mill bauxite"
+in = ["bauxite", 12]
+out = ["crushed bauxite", 16]
+heat = 1
+seconds = 10
+machine = "ball mill"
+
+[[melt]]
+name = "mill quartzite"
+in = ["quartzite rubble", 12]
+out = ["quartz", 16]
+heat = 1
+seconds = 10
+machine = "ball mill"
+
+[[melt]]
+name = "float crushed chalcopyrite"
+in = ["crushed chalcopyrite", 16]
+out = ["copper concentrate", 32]
+heat = 1
+seconds = 16
+machine = "flotation cell"
+
+[[melt]]
+name = "float crushed malachite"
+in = ["crushed malachite", 16]
+out = ["copper concentrate", 32]
+heat = 1
+seconds = 16
+machine = "flotation cell"
+
+[[melt]]
+name = "float crushed cassiterite"
+in = ["crushed cassiterite", 16]
+out = ["tin concentrate", 32]
+heat = 1
+seconds = 16
+machine = "flotation cell"
+
+[[melt]]
+name = "float crushed hematite"
+in = ["crushed hematite", 16]
+out = ["iron concentrate", 32]
+heat = 1
+seconds = 16
+machine = "flotation cell"
+
+[[melt]]
+name = "float crushed galena"
+in = ["crushed galena", 16]
+out = ["lead concentrate", 32]
+heat = 1
+seconds = 16
+machine = "flotation cell"
+
+[[melt]]
+name = "float alumina"
+in = ["crushed bauxite", 24]
+out = ["alumina", 36]
+heat = 1
+seconds = 16
+machine = "flotation cell"
+
+[[melt]]
+name = "melt copper concentrate"
+in = ["copper concentrate", 32]
+out = ["copper ingot", 32]
+heat = 1085
+seconds = 30
+machine = "induction furnace"
+
+[[melt]]
+name = "melt tin concentrate"
+in = ["tin concentrate", 32]
+out = ["tin ingot", 32]
+heat = 232
+seconds = 30
+machine = "induction furnace"
+
+[[melt]]
+name = "melt iron concentrate"
+in = ["iron concentrate", 32]
+out = ["iron ingot", 32]
+heat = 1400
+seconds = 30
+machine = "induction furnace"
+
+[[melt]]
+name = "melt lead concentrate"
+in = ["lead concentrate", 32]
+out = ["lead ingot", 32]
+heat = 327
+seconds = 30
+machine = "induction furnace"
+
+[[melt]]
+name = "steel by the batch"
+in = ["iron ingot", 32]
+with = ["coke", 8]
+out = ["steel ingot", 32]
+heat = 1540
+seconds = 40
+machine = "induction furnace"
+
+[[melt]]
+name = "bronze by the batch"
+in = ["copper ingot", 24]
+with = ["tin ingot", 8]
+out = ["bronze ingot", 32]
+heat = 1085
+seconds = 30
+machine = "induction furnace"
+
+# Duralumin: 6 % copper (AA 2219, the alloy real propellant tanks are welded of).
+
+[[melt]]
+name = "duralumin"
+in = ["aluminium ingot", 30]
+with = ["refined copper", 2]
+out = ["duralumin billet", 32]
+heat = 660
+seconds = 30
+machine = "induction furnace"
+
+# Graphite: coke bound with pitch, bitumen or a little coal, and baked at 2200 C, so the arc furnace takes nine tenths of its power for it.
+
+[[melt]]
+name = "graphite"
+in = ["coke", 16]
+with = ["bitumen", 2]
+out = ["graphite", 6]
+heat = 2200
+seconds = 40
+machine = "arc furnace"
+
+[[melt]]
+name = "graphite from coal"
+in = ["coke", 16]
+with = ["coal lump", 4]
+out = ["graphite", 6]
+heat = 2200
+seconds = 60
+machine = "arc furnace"
+
+# Carbon fibre is charred plastic; set in plastic it is a panel, and fired with alumina a tile.
+
+[[melt]]
+name = "carbon fibre"
+in = ["plastic", 16]
+out = ["carbon fibre", 16]
+heat = 950
+seconds = 20
+machine = "chemical reactor"
+
+[[melt]]
+name = "composite panel"
+in = ["carbon fibre", 16]
+with = ["plastic", 4]
+out = ["composite panel", 4]
+heat = 180
+seconds = 30
+machine = "autoclave"
+
+[[melt]]
+name = "heat tile"
+in = ["alumina", 2]
+with = ["carbon fibre", 8]
+out = ["heat tile", 16]
+heat = 1350
+seconds = 40
+machine = "autoclave"
+
+# Machined by a Compute Box.
+
+[[melt]]
+name = "mill turbine blades"
+in = ["steel ingot", 4]
+with = ["graphite", 1]
+out = ["turbine blade", 8]
+heat = 1
+seconds = 8
+machine = "machining centre"
+
+[[melt]]
+name = "mill impeller"
+in = ["duralumin billet", 2]
+out = ["impeller", 1]
+heat = 1
+seconds = 6
+machine = "machining centre"
+
+[[melt]]
+name = "drill injector plate"
+in = ["refined copper", 4]
+out = ["injector plate", 1]
+heat = 1
+seconds = 20
+machine = "machining centre"
+
+[[melt]]
+name = "cut gears by the batch"
+in = ["steel plate", 8]
+out = ["cut gear", 16]
+heat = 1
+seconds = 8
+machine = "machining centre"
+
+[[melt]]
+name = "ball bearings by the batch"
+in = ["steel ingot", 8]
+with = ["lubricant", 8]
+out = ["ball bearing", 48]
+heat = 1
+seconds = 10
+machine = "machining centre"
+
+# Welded.
+
+[[melt]]
+name = "weld tank section"
+in = ["duralumin plate", 12]
+with = [["duralumin tube", 8], ["seal", 4]]
+out = ["tank section", 1]
+heat = 1
+seconds = 20
+machine = "arc welder"
+
+[[melt]]
+name = "weld hull panels"
+in = ["duralumin plate", 4]
+with = [["duralumin tube", 2], ["composite panel", 1]]
+out = ["hull panel", 2]
+heat = 1
+seconds = 10
+machine = "arc welder"
+
+# Parts for the grid, by hand or by an assembler.
+
+[[recipe]]
+name = "turbine wheel"
+grid = ["BBB", "BTB", "BBB"]
+key = { B = "turbine blade", T = "true shaft" }
+out = ["turbine wheel", 1]
+
+[[recipe]]
+name = "propellant valve"
+grid = ["SGS", "TLT", "SBS"]
+key = { S = "steel plate", G = "cut gear", T = "duralumin tube", L = "seal", B = "ball bearing" }
+out = ["propellant valve", 1]
+
+[[recipe]]
+name = "turbopump"
+grid = ["IVI", "WTW", "LBL"]
+key = { I = "impeller", V = "propellant valve", W = "turbine wheel", T = "true shaft", L = "seal", B = "ball bearing" }
+out = ["turbopump", 1]
+
+[[recipe]]
+name = "gyroscope"
+grid = ["BCB", "GTG", "BWB"]
+key = { B = "ball bearing", C = "chip", G = "cut gear", T = "true shaft", W = "copper wire" }
+out = ["gyroscope", 1]
+
+[[recipe]]
+name = "actuator"
+grid = ["TLT", "GMG", "TBT"]
+key = { T = "duralumin tube", L = "seal", G = "cut gear", M = "electric motor", B = "ball bearing" }
+out = ["actuator", 1]
+
+[[recipe]]
+name = "wiring harness"
+grid = ["CCC", "PBP", "CCC"]
+key = { C = "copper cable", P = "plastic", B = "circuit board" }
+out = ["wiring harness", 2]
+
+[[recipe]]
+name = "guidance unit"
+grid = ["GHG", "MCM", "GHG"]
+key = { G = "gyroscope", H = "wiring harness", M = "memory", C = "compute box" }
+out = ["guidance unit", 1]
+
+[[recipe]]
+name = "life support unit"
+grid = ["FTF", "VPV", "HRH"]
+key = { T = "empty tank", F = "air filter", V = "propellant valve", P = "electric pump", H = "wiring harness", R = "radiator" }
+out = ["life support unit", 1]
+
+# The rocket works: what is too big for a bench. An engine core is one work here, and hundreds of parts behind it.
+
+[[melt]]
+name = "build combustion chamber"
+in = ["injector plate", 2]
+with = [["refined copper", 32], ["steel plate", 48]]
+out = ["combustion chamber", 1]
+heat = 1
+seconds = 60
+machine = "rocket works"
+
+[[melt]]
+name = "build engine nozzle"
+in = ["graphite", 32]
+with = [["steel plate", 48], ["duralumin tube", 32]]
+out = ["engine nozzle", 1]
+heat = 1
+seconds = 60
+machine = "rocket works"
+
+[[melt]]
+name = "build engine core"
+in = ["combustion chamber", 1]
+with = [["engine nozzle", 1], ["turbopump", 4]]
+out = ["engine core", 1]
+heat = 1
+seconds = 90
+machine = "rocket works"
+
+[[melt]]
+name = "build heat shield panel"
+in = ["heat tile", 16]
+with = [["composite panel", 4], ["duralumin plate", 8]]
+out = ["heat shield panel", 1]
+heat = 1
+seconds = 30
+machine = "rocket works"
+
+[[melt]]
+name = "build landing strut"
+in = ["actuator", 1]
+with = [["welded plate", 4], ["duralumin tube", 12]]
+out = ["landing strut", 1]
+heat = 1
+seconds = 30
+machine = "rocket works"
+
+# The propellant: kerosene of the refinery's light cuts, or of coal and water where there is no oil (Bergius, 1913), and oxygen from the air.
+# shortcut: a canister of liquid oxygen weighs as its empty one, as a full bucket does: the air it took is not counted.
+
+[[melt]]
+name = "kerosene"
+in = ["naphtha", 1]
+with = ["diesel", 1]
+out = ["kerosene", 2]
+heat = 300
+seconds = 15
+machine = "refinery column"
+
+[[melt]]
+name = "kerosene from coal"
+in = ["water bucket", 1]
+with = ["coal lump", 8]
+out = ["kerosene", 2]
+heat = 450
+seconds = 40
+leaves = "bucket"
+machine = "chemical reactor"
+
+[[melt]]
+name = "liquid oxygen"
+in = ["empty canister", 8]
+out = ["liquid oxygen canister", 8]
+heat = 1
+seconds = 16
+machine = "cryocooler"
+
+[[melt]]
+name = "fill propellant canisters"
+in = ["liquid oxygen canister", 8]
+with = ["kerosene", 8]
+out = ["propellant canister", 8]
+heat = 1
+seconds = 8
+machine = "cryocooler"
+
+# The spaceship's blocks ([draft]) out of the rocket parts: the parts carry the cost, the blocks are put together by hand.
+[[recipe]]
+name = "launch pad"
+grid = ["SSS", "SPS", "SSS"]
+key = { S = "stone", P = "steel plate" }
+out = ["launch pad", 8]
+
+[[recipe]]
+name = "ship hull"
+grid = ["PP", "PP"]
+key = { P = "hull panel" }
+out = ["ship hull", 8]
+
+[[recipe]]
+name = "ship window"
+grid = ["PGP", "GGG", "PGP"]
+key = { P = "hull panel", G = "glass" }
+out = ["ship window", 8]
+
+[[recipe]]
+name = "fuel tank"
+grid = ["V", "S", "W"]
+key = { V = "propellant valve", S = "tank section", W = "wiring harness" }
+out = ["fuel tank", 1]
+
+[[recipe]]
+name = "rocket engine"
+grid = ["VWV", "TET", "TWT"]
+key = { V = "propellant valve", W = "wiring harness", T = "duralumin tube", E = "engine core" }
+out = ["rocket engine", 1]
+
+[[recipe]]
+name = "cockpit"
+grid = ["PGP", "WLW", "PCP"]
+key = { P = "hull panel", G = "guidance unit", W = "wiring harness", L = "life support unit", C = "chair" }
+out = ["cockpit", 1]

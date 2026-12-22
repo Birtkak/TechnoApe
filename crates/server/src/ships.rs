@@ -170,7 +170,7 @@ impl Server {
         let creative = self.clients[i].creative;
         let fuel = if creative { craft.tank } else { steps.iter().filter_map(|o| self.tanks.get(&key(cell(*o)))).sum::<f64>() };
         if fuel <= 0.0 {
-            return Err("the tanks are empty: use rocket propellant on a fuel tank to fill it".into());
+            return Err("the tanks are empty: use propellant canisters on a fuel tank to fill it".into());
         }
         let g = self.world.gravity(self.world.block_centre(at)).length();
         let lift = craft.thrust / ((craft.dry + fuel) * g);
@@ -369,7 +369,7 @@ impl Server {
                 self.tanks.insert(key(at), now);
                 format!("Fuel tank: {:.0} of {holds:.0} kg", now)
             }
-            _ => format!("Fuel tank: {has:.0} of {holds:.0} kg{}", if has < holds - 1.0 { ". Use rocket propellant on it to fill it" } else { ", full" }),
+            _ => format!("Fuel tank: {has:.0} of {holds:.0} kg{}", if has < holds - 1.0 { ". Use propellant canisters on it to fill it" } else { ", full" }),
         };
         self.clients[i].link.send(ToClient::Chat(line));
     }

@@ -1,5 +1,5 @@
 //! The dedicated server: `technoape-server listen=0.0.0.0:7777 planet=6144 seed=1337` (moon= overrides Luna's size, `bodies::columns`).
-//! Prints one JSON line every 5 s: tick, players, edits. With `record=1` it records the session to
+//! Prints one JSON line every 5 s: tick, players, edits, a tick's average time. With `record=1` it records the session to
 //! `out/rec/server-<unix s>.rec` (`record=file` elsewhere; by default not at all). It saves every 30 s to `saves/server.sav` (`save=file`,
 //! `save=0` not at all) and carries on from that save when it exists. A line `stop` on its stdin saves and ends it.
 //! `water_cap=60000` caps the awake water nodes a step and `sim=256` sleeps water that far (m) from every player (ADR 0468; 0: none).
@@ -118,6 +118,7 @@ fn main() {
     let mut next = Instant::now();
     let mut report = Instant::now();
     let mut reports = 0u64;
+    let (mut busy, mut timed) = (Duration::ZERO, 0u32); // the ticks' time since the last report, and how many
     server.air_ready = true;
     // the tick's heartbeat (the freeze watchdog, ADR 0467): `watchdog=` seconds late (10 by default, 0 off) writes bugs/<UTC time>-freeze/.
     // Only a report: saving needs the tick's own thread, so a stuck tick is never ended for a save
@@ -136,7 +137,10 @@ fn main() {
         for line in console.try_iter() {
             eprintln!("[technoape-server] {}", server.console(&line));
         }
+        let t = Instant::now();
         server.tick();
+        busy += t.elapsed();
+        timed += 1;
         engine::prof::frame_mark(); // a dedicated server's frame in Tracy is its tick (ADR 0469)
         if report.elapsed() >= Duration::from_secs(5) {
             report = Instant::now();
@@ -147,7 +151,7 @@ fn main() {
             }
             let w = &server.world.water;
             println!(
-                "{{\"tick\":{},\"players\":{},\"edits\":{},\"water\":{{\"stored\":{},\"awake\":{},\"skipped\":{},\"bytes\":{}}},\"air\":{}}}",
+                "{{\"tick\":{},\"players\":{},\"edits\":{},\"water\":{{\"stored\":{},\"awake\":{},\"skipped\":{},\"bytes\":{}}},\"air\":{},\"tick_ms\":{:.3}}}",
                 server.tick,
                 server.players(),
                 server.world.edit_count,
@@ -156,8 +160,10 @@ fn main() {
                 server.water_skipped,
                 server.water_bytes,
                 // the live air (W3): its clock and the last job's time on its worker
-                server.weather.as_ref().map_or("null".into(), |w| format!("{{\"t\":{:.0},\"job_ms\":{:.3}}}", w.view().t, w.view().ms))
+                server.weather.as_ref().map_or("null".into(), |w| format!("{{\"t\":{:.0},\"job_ms\":{:.3}}}", w.view().t, w.view().ms)),
+                busy.as_secs_f64() * 1000.0 / timed as f64
             );
+            (busy, timed) = (Duration::ZERO, 0);
         }
         let (d, n) = server::pace(next, step, Instant::now());
         next = n;

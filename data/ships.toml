@@ -34,3 +34,9 @@ kg = 60
 item = "rocket propellant"
 kg = 900.75
 leaves = ["empty tank", 2]
+
+# (a canister's 3 kg stand for the 250 kg of kerosene and oxygen behind it: amounts for play, so eight fill two tanks)
+[[fuel]]
+item = "propellant canister"
+kg = 250
+leaves = ["empty canister", 1]

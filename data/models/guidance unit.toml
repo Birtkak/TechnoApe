@@ -1,0 +1,95 @@
+# guidance unit (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a white case of instruments: a gyroscope under glass, a dial, a harness plug
+colours = ["hematite"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 2.0, 6.0]
+size = [24, 14, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 0.0, 5.0]
+size = [26, 3, 22]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [5.0, 16.0, 7.0]
+size = [22, 2, 18]
+uv = [0, 59]
+
+[[part.boxes]]
+at = [6.5, 18.0, 13.5]
+size = [9, 4, 5]
+uv = [46, 79]
+
+[[part.boxes]]
+at = [6.5, 18.015, 13.5]
+size = [9, 4, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [46, 79]
+
+[[part.boxes]]
+at = [6.5, 18.03, 13.5]
+size = [9, 4, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [46, 79]
+
+[[part.boxes]]
+at = [6.5, 18.045, 13.5]
+size = [9, 4, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [46, 79]
+
+[[part.boxes]]
+at = [10.0, 16.4, 15.0]
+size = [2, 8, 2]
+uv = [38, 79]
+
+[[part.boxes]]
+at = [10.0, 16.415, 15.0]
+size = [2, 8, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [38, 79]
+
+[[part.boxes]]
+at = [10.0, 16.43, 15.0]
+size = [2, 8, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [38, 79]
+
+[[part.boxes]]
+at = [10.0, 16.445, 15.0]
+size = [2, 8, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [38, 79]
+
+[[part.boxes]]
+at = [18.0, 18.0, 10.0]
+size = [7, 2, 12]
+uv = [0, 79]
+
+[[part.boxes]]
+at = [7.0, 6.0, 5.3]
+size = [7, 7, 1]
+uv = [74, 79]
+
+[[part.boxes]]
+at = [17.0, 8.0, 5.3]
+size = [8, 2, 1]
+uv = [108, 79]
+
+[[part.boxes]]
+at = [17.0, 5.0, 5.4]
+size = [8, 2, 1]
+uv = [90, 79]
+
+[[part.boxes]]
+at = [28.0, 6.0, 11.0]
+size = [2, 6, 10]
+uv = [80, 59]
