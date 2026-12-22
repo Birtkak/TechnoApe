@@ -593,3 +593,12 @@ ordinary and `play` builds have no hooks at all.
   microsecond a zone, and the GUI's memory grows with the capture.
 - The inventory's mouse (ADR 0529, Minecraft's with Mouse Tweaks): a click lifts a stack and puts it, on another item it swaps and that one is held; right click half, put one; a left drag spreads, a right drag gives one a slot and one more each time over it; shift-click sends a stack across, shift held with the button down every slot passed; the wheel over a slot sends one across (down) or brings one back (up; into a crafting cell from the pack); two quick clicks gather; Q over a slot drops one of it (Sprint held: the stack); a hotbar key over a slot swaps. Off-screen: `point_slot:k`, `press`, `rpress`, `release`, `sclick`, `wheel:1` / `wheel:-1`.
 - Prospecting from afar (ADR 0528): a strike also names up to three ores past its reach, within 50 times it, each with its compass way ("A faint ring from further off: iron to the north-east"); the bot's `prospect` line gains `"far":[["iron","NE"]]`. The gravimeter's line says what its reading means and where to set it down next.
+
+## The space elevator ([draft])
+- Build the anchor within 10 degrees of the equator (on Luna: of the middle of her near side): 7 x 7 x 3 `anchor footing`, with a `space
+  elevator interface`, an `elevator desk` and an `elevator cabin` among them; the journal's entry has the shape. A right click on the desk says what
+  it still takes, its charge, or how far off the equator it stands and which way to go.
+- Feed `tether spool`s (8 steel ingots in the wire drawer) and the stage's parts by belt through any wall. Wire goes to any wall too.
+- `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
+  the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
+- Right click on the cabin door: up to the balance height, two minutes there, and down again.

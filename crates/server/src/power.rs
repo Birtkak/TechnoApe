@@ -520,6 +520,17 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
+                    // a space elevator by its stage, while its flywheels are short of full ([draft]: `elevator`)
+                    Kind::Use { watts, .. } if engine::tether::is_elevator(m) => {
+                        self.elec.shares.remove(&key(b));
+                        if let Some(d) = self.elevator_draw(b) {
+                            want += watts * d * real;
+                            uses[node(i)] += watts * d * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * d * real));
+                            meter.push((key(b), watts * d * real, 1));
+                        }
+                    }
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
                     // always (its share is whether it reads); an air filter [draft: `cooling`]; an oil derrick while it
                     // bores or pumps [draft: `oil`].
@@ -1010,6 +1021,10 @@ impl Server {
     /// What the screen at `at` shows ([draft]): its network's reading at the last step, with its own history; or why nothing: dark
     /// (no power), no Compute Box touching it, or no step yet.
     pub(super) fn screen_reading(&self, at: Block) -> Result<power::Reading, String> {
+        // the space elevator's desk ([draft]): a line of text
+        if let Some(line) = self.elevator_panel(at) {
+            return Err(line);
+        }
         // a weather station's, a well's or an air liquefier's own panel ([draft])
         if let Some(p) = self.panel(at) {
             return p.map(|p| power::Reading { panels: vec![p], own: true, ..Default::default() });

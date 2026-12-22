@@ -181,6 +181,7 @@ impl Server {
             mills_found: false,
             mining: Default::default(),
             strips: Default::default(),
+            lifters: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
@@ -285,11 +286,13 @@ impl Server {
         s.restore_works(&save.edits, &save.works);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
+        s.restore_elevators(&save.edits, &save.elevators);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
         s.boilers(&mut formed);
         s.note_crops(&formed);
         s.note_shafts(&formed);
+        s.note_elevators(&formed);
         s.note_pipes(&formed);
         // the stores' charge (ADR 0438), into the stores the edits made
         s.restore_charges(&save.charge);
@@ -595,6 +598,7 @@ impl Server {
             works: self.works_file(),
             balloons: self.balloons_file(),
             spans: self.span_list(),
+            elevators: self.elevators_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -732,6 +736,11 @@ impl Server {
         let works = self.works_file();
         if works != crate::save::Works::default() {
             h = fnv(h, &postcard::to_allocvec(&works).unwrap());
+        }
+        // the space elevators and their pods ([draft]), alike
+        let lifters = self.elevators_file();
+        if lifters != crate::elevator::Saves::default() {
+            h = fnv(h, &postcard::to_allocvec(&lifters).unwrap());
         }
         // the same for the volcanoes' chambers (a world without a live one keeps the hashes it had)
         if !w.chambers.is_empty() {

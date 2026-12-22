@@ -70,6 +70,7 @@ machines = [
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
+    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad",
 ]
 
 [[item]]
@@ -1851,3 +1852,30 @@ tip = ["64 helium-3 under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ 
 name = "fusion drive core"
 look = "iron"
 tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine"]
+
+# The space elevator ([draft], data/elevator.toml).
+[[item]]
+name = "tether spool"
+mass = 8.0
+density = 7850
+stack = 16
+look = "iron"
+tip = ["Ribbon of cold-drawn steel, twice as strong as it must be", "gold: The space elevator takes hundreds, then thousands"]
+
+[[item]]
+name = "tether deployer"
+stack = 1
+look = "iron"
+tip = ["A rocket that carries the first ribbon up", "yellow: Put it in the space elevator's anchor"]
+
+[[item]]
+name = "climber car"
+stack = 8
+look = "iron"
+tip = ["Climbs the ribbon between its wheels", "yellow: Every stage of the space elevator takes more of them"]
+
+[[item]]
+name = "cargo pod"
+stack = 16
+look = "iron"
+tip = ["One is used for each load the space elevator sends", "yellow: Keep some in the anchor's hold"]

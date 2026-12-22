@@ -1,0 +1,83 @@
+# A draft space elevator (Claude's, listed in data/drafts.txt). Painted
+# boxes at 32 px a metre (its casing with the ribbon run up the middle of its front, hazard bands and lamps).
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 2.0, -1.0]
+size = [28, 28, 1]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [2.0, 2.0, -2.0]
+size = [28, 4, 1]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [2.0, 26.0, -2.0]
+size = [28, 4, 1]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [13.0, 6.0, -2.5]
+size = [6, 20, 1]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [11.0, 13.0, -4.0]
+size = [10, 7, 2]
+uv = [14, 64]
+
+[[part.boxes]]
+at = [12.5, 15.0, -4.6]
+size = [7, 3, 1]
+uv = [38, 64]
+
+[[part.boxes]]
+at = [5.0, 9.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]
+
+[[part.boxes]]
+at = [24.0, 9.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]
+
+[[part.boxes]]
+at = [5.0, 13.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]
+
+[[part.boxes]]
+at = [24.0, 13.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]
+
+[[part.boxes]]
+at = [5.0, 17.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]
+
+[[part.boxes]]
+at = [24.0, 17.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]
+
+[[part.boxes]]
+at = [5.0, 21.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]
+
+[[part.boxes]]
+at = [24.0, 21.0, -1.6]
+size = [3, 2, 1]
+uv = [54, 64]

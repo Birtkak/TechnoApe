@@ -1435,3 +1435,22 @@ data/models/fusion cell.toml
 data/models/fusion cell.png
 data/models/fusion drive core.toml
 data/models/fusion drive core.png
+data/textures/anchor footing.png
+data/textures/anchor wall.png
+data/textures/elevator desk.png
+data/textures/elevator control desk.png
+data/textures/elevator cabin.png
+data/textures/elevator cabin door.png
+data/textures/pod pad.png
+data/models/space elevator interface.toml
+data/models/space elevator interface.png
+data/models/space elevator.toml
+data/models/space elevator.png
+data/models/tether spool.toml
+data/models/tether spool.png
+data/models/tether deployer.toml
+data/models/tether deployer.png
+data/models/climber car.toml
+data/models/climber car.png
+data/models/cargo pod.toml
+data/models/cargo pod.png

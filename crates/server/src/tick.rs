@@ -242,6 +242,7 @@ impl Server {
                 sent_seat: None,
                 strung: None,
                 rides: false,
+                aboard: None,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -812,6 +813,7 @@ impl Server {
         self.note_instruments(&changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
+        self.note_elevators(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
@@ -1095,6 +1097,7 @@ impl Server {
         // the chutes pass items down between chests and furnaces
         self.chutes();
         self.conveyors();
+        self.elevators();
         lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick.is_multiple_of(TICK_HZ as u64) {
@@ -1671,6 +1674,10 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.
     let (mut under, mut felt) = (under, c.felt);
+    // (a space elevator's cabin, [draft]: shut, aired and heated)
+    if c.aboard.is_some() {
+        (under, felt, harms) = (None, None, Vec::new());
+    }
     if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none()) {
         let st = c.slots[k].unwrap();
         let (p, breathes, f) = vitals::suit_step(&s, st.payload, under.is_some() || !harms.is_empty(), c.felt, phys::DT);

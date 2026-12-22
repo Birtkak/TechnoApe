@@ -47,6 +47,8 @@ impl Server {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
         // and every loose stack (ADR 0341) and what lies on the belts
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks());
+        // (and what the space elevators' pods bring)
+        let loose = loose.chain(self.lifters.pods.iter().flat_map(|p| p.2.iter().copied()));
         // (a sign's text is kept as stacks and is no thing: `signs`)
         for st in slots.flatten().flatten().copied().chain(loose).filter(|st| !engine::signs::is_text(st)) {
             *h.entry(st.item).or_default() += st.n as i64;

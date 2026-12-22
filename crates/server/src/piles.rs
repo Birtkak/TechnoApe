@@ -542,6 +542,10 @@ impl Server {
         if self.use_pole(i, at) {
             return;
         }
+        // (a space elevator's desk and door are more than its walls, [draft])
+        if self.use_elevator(i, at) {
+            return;
+        }
         // (any cell of a steel boiler opens the boiler's window)
         let at = engine::multiblocks::of(&self.world, at).unwrap_or(at);
         if let Some(car) = phys::lift_car(&self.world, at) {

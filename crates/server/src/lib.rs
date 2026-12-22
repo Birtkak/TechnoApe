@@ -53,6 +53,7 @@ mod cooling;
 mod wind;
 mod lifts;
 mod luna;
+mod elevator;
 mod balloons;
 mod chutes;
 mod gas;
@@ -239,7 +240,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
+    Saved { name: c.player.name.clone(), pos: c.aboard.unwrap_or(c.seat.map_or(c.phys.pos, |s| s.1)).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
 /// `saved` in `world`: a spectator (not saved, ADR 0202) is kept where leaving the mode puts it (`landing`).
@@ -431,6 +432,8 @@ struct Client {
     strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
+    /// In a space elevator's cabin ([draft], `elevator`), shut and heated: where it got in, and is saved. Not saved itself.
+    aboard: Option<DVec3>,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
@@ -647,6 +650,8 @@ pub struct Server {
     /// The prospecting drills with a bit or a hole done, and the findings on everyone's map (`drills`, ADR 0475): kept beside the save as
     /// `<save>.survey`.
     drills: BTreeMap<PileKey, drills::Drill>,
+    /// The space elevators, the pod pads, the pods under way and the cabins on their tethers ([draft], `elevator`).
+    lifters: elevator::Elevators,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again

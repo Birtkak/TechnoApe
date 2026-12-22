@@ -77,7 +77,7 @@ fn waste_of(m: u16) -> f64 {
     match named(m) {
         "thorium reactor" => co::THORIUM_WASTE,
         "fusion reactor" => co::FUSION_WASTE,
-        "regolith harvester" => 0.0,
+        "regolith harvester" | "space elevator" => 0.0,
         _ => co::WASTE,
     }
 }

@@ -80,6 +80,7 @@ pub mod telescope;
 pub mod snow;
 pub mod stream;
 pub mod structures;
+pub mod tether;
 pub mod textures;
 pub mod thermal;
 pub mod vitals;

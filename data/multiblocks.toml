@@ -138,3 +138,29 @@ guide = [
 [multiblock.key]
 H = { placed = "fusion reactor interface", formed = "fusion reactor" }
 C = { placed = "fusion casing", formed = "fusion wall" }
+
+# The space elevator's anchor ([draft]): 7 by 7 by 3, its interface in the middle of the front's bottom row. Any footing may be a desk (its panel)
+# or a cabin (the ride up) instead.
+[[multiblock]]
+name = "space elevator"
+heart = "H"
+layers = [
+    "FFFFFFF FFFFFFF FFFFFFF HFFFFFF FFFFFFF FFFFFFF FFFFFFF",
+    "FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF",
+    "FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF FFFFFFF",
+]
+guide = [
+    "Put an elevator desk and an elevator cabin in place of two footings: the desk says what the next stage takes.",
+    "Bring it that by belt through any wall, or {act} its interface and put it in by hand. The first stage takes over a hundred tether spools, a tether deployer and a climber car.",
+    "Once the first ribbon hangs, ride the cabin to orbit, or send cargo: place a pod pad anywhere and put one of each thing you want in it.",
+    "Then put those things and cargo pods in the anchor, and bring it power. It lifts what the pads ask for.",
+    "Each stage lifts more, faster. From the second on, its far end slings pods to pads on other worlds.",
+]
+
+[multiblock.key]
+H = { placed = "space elevator interface", formed = "space elevator" }
+F = [
+    { placed = "anchor footing", formed = "anchor wall" },
+    { placed = "elevator desk", formed = "elevator control desk" },
+    { placed = "elevator cabin", formed = "elevator cabin door" },
+]

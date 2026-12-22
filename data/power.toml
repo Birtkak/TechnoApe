@@ -488,3 +488,31 @@ kind = "wire"
 copper = 1000000.0
 carries = 10000000.0
 refined = true
+
+# The space elevator ([draft]): its last stage's 6 MW; an earlier stage draws its own share (data/elevator.toml), and only while its flywheels are
+# short of full. Its walls are bus bars wound with tape, so its power comes in at any of them.
+[[machine]]
+block = "space elevator"
+kind = "use"
+watts = 6000000.0
+
+[[machine]]
+block = "anchor wall"
+kind = "wire"
+copper = 1000000.0
+carries = 10000000.0
+refined = true
+
+[[machine]]
+block = "elevator control desk"
+kind = "wire"
+copper = 1000000.0
+carries = 10000000.0
+refined = true
+
+[[machine]]
+block = "elevator cabin door"
+kind = "wire"
+copper = 1000000.0
+carries = 10000000.0
+refined = true

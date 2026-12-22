@@ -1260,3 +1260,24 @@ text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. 
 known_by = ["have:fusion reactor interface", "have:fusion casing", "have:fusion cell", "have:empty fusion cell", "have:fusion drive core"]
 group = "power"
 at = [4, 4]
+
+[[entry]]
+name = "space-elevator"
+age = "space"
+title = "Space elevator"
+question = "Every launch burns a rocket. Could you climb instead?"
+text = "Terra is small and turns fast, so a steel ribbon let down from orbit would hold its own weight. Build the anchor on the equator: 146 anchor footings, 7 by 7 by 3, round a space elevator interface, a desk and a cabin among them. Then feed it tether spools, stage by stage."
+known_by = ["have:space elevator interface", "have:anchor footing", "have:tether spool", "have:tether deployer", "have:climber car"]
+points_at = ["pod-pads"]
+group = "space"
+at = [5, 4]
+
+[[entry]]
+name = "pod-pads"
+age = "space"
+title = "Pods and pads"
+question = "The ribbon hangs. What goes up, and where does it come down?"
+text = "Put one of each thing you want in a pod pad, anywhere. Fill the anchor's hold with those things and cargo pods, and wire it: it sends what the pads ask for. From its second stage it slings pods to pads on other worlds, with no fuel."
+known_by = ["have:pod pad", "have:cargo pod"]
+group = "space"
+at = [6, 4]
