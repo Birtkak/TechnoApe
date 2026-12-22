@@ -116,7 +116,9 @@ for a server that sends no `Looks`).
   round it (`Client::stands`). The pilot's body stays at the console and can be hurt there, which ends the flight.
 - Not saved: where a drone hangs and its battery (after a load each waits full over its dock). No save, map or generation
   version changed; new wire messages at the ends of their lists.
-- Taste defaults, the developer's to change: 400 m, 9 and 26 m/s, 15 minutes, 150 and 200 W, look only (no digging, no carrying),
+- **A relay satellite** over the drone's body ([draft, 2026-12-22]; `Server::relayed`) takes the 400 m to 1200. When it comes down a drone
+  farther out flies on but only nearer (`drones::a_relay_satellite_lets_a_drone_fly_farther`).
+- Taste defaults, the developer's to change: 400 m, 1200 m by relay, 9 and 26 m/s, 15 minutes, 150 and 200 W, look only (no digging, no carrying),
   no delay in the signal over planets, one pilot a drone.
 - **Tests that hold it:** `drones::a_drone_on_luna_is_flown_from_terra`, `drones::the_picture_ends_when_it_must`,
   `drones::a_console_says_why_it_shows_nothing`, `drone::tests`.

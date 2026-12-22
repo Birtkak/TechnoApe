@@ -42,6 +42,11 @@ impl Near {
     }
 }
 
+/// Whether a relay satellite works over `body` (the server's `relayed`, from the satellites it told).
+fn relayed(app: &App, body: u16) -> bool {
+    app.globe.sats.iter().any(|s| s.kind == engine::orbit::Does::Relay && s.orbit.body == body)
+}
+
 fn key(b: Block) -> (u16, u8, i32, i32, i32) {
     (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
 }
@@ -120,9 +125,10 @@ impl App {
         let dock = self.drone.as_ref()?.feed.dock;
         // (its body's ground not in yet, it waits: nothing is solid there)
         let ready = self.world.loaded(dock.body as usize);
+        let reach = d::reach(relayed(self, dock.body));
         let v = self.drone.as_mut()?;
         if ready {
-            d::step(&self.world, dock, &mut v.flight, stick, dt.min(0.1));
+            d::step(&self.world, dock, &mut v.flight, stick, reach, dt.min(0.1));
             if v.told.elapsed().as_secs_f64() >= TELL_S {
                 v.told = Instant::now();
                 let f = &v.flight;
@@ -184,7 +190,8 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
     }
     paint.rect(lw / 2.0 - 1.0, lh / 2.0 - 1.0, 2.0, 2.0, ink, 0);
     let far = v.flight.pos.distance(app.world.block_centre(v.feed.dock));
-    let signal = d::signal(far) as f32;
+    let relay = relayed(app, v.feed.dock.body);
+    let signal = d::signal(far, d::reach(relay)) as f32;
     let place = &app.world.bodies[v.feed.dock.body as usize];
     let high = {
         let b = app.world.block_at(v.flight.pos);
@@ -197,7 +204,7 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
         (format!("LIVE  {}  ({} of {})", v.feed.name, v.feed.nth.0, v.feed.nth.1), false),
         (format!("{:.0} m from its dock, {:.0} m over the ground", far, high.max(0.0)), signal < 0.2),
         (format!("Battery {:.0}%, {}:{:02}", v.battery * 100.0, left / 60, left % 60), v.battery < 0.15),
-        (format!("Signal {:.0}%", signal * 100.0), signal < 0.2),
+        (format!("Signal {:.0}%{}", signal * 100.0, if relay { " by relay satellite" } else { "" }), signal < 0.2),
     ] {
         paint.text_px(x, y, &s, if bad { red } else { ink }, hud::SMALL);
         y += 20.0;

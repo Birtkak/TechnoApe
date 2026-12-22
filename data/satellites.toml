@@ -50,7 +50,7 @@ kind = "relay"
 fuel = 12
 orbit = "still"
 days = 16.0
-does = "Carries pictures and radio between this planet and the others"
+does = "Carries pictures and radio: camera drones on this planet fly out to 1200 m"
 
 [[payload]]
 item = "luna probe"
