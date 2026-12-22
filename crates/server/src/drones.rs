@@ -164,7 +164,10 @@ impl Server {
                     return;
                 }
                 let far = to.distance(f.pos);
-                let held = far <= f.allow && to.distance(self.world.block_centre(f.dock)) <= drone::RANGE + 1.0 && drone::clear(&self.world, f.pos, to);
+                let base = self.world.block_centre(f.dock);
+                // (past its reach once its relay satellite is down it may still come nearer)
+                let reach = (drone::reach(self.relayed(f.dock.body)) + 1.0).max(f.pos.distance(base) + 1e-6);
+                let held = far <= f.allow && to.distance(base) <= reach && drone::clear(&self.world, f.pos, to);
                 if held {
                     let look = phys::tangent(look, phys::up(&self.world, to), DVec3::X);
                     if let Some(d) = self.drones.docks.get_mut(&k) {

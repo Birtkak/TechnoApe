@@ -17,6 +17,8 @@ pub const SPEED: f64 = 9.0;
 pub const FAST: f64 = 26.0;
 /// How far from its dock the dock's radio holds it, m.
 pub const RANGE: f64 = 400.0;
+/// The same with a relay satellite over its body (`orbit::Does::Relay`; taste default).
+pub const RELAYED: f64 = 1200.0;
 /// Seconds a full battery flies it, and how many times as fast a dock with power fills it while nobody flies it.
 pub const BATTERY_S: f64 = 900.0;
 pub const CHARGE: f64 = 4.0;
@@ -116,8 +118,14 @@ pub fn clear(w: &World, from: DVec3, to: DVec3) -> bool {
     !solid(w, to) && (solid(w, from) || (1..n).all(|k| !solid(w, from.lerp(to, k as f64 / n as f64))))
 }
 
-/// Flies the drone of `dock` for `dt` seconds: eased to the speed asked for, sliding along what it meets, and no farther than `RANGE`.
-pub fn step(w: &World, dock: Block, f: &mut Flight, s: Stick, dt: f64) {
+/// How far a drone may be from its dock, with a relay satellite over its body or not.
+pub fn reach(relayed: bool) -> f64 {
+    if relayed { RELAYED } else { RANGE }
+}
+
+/// Flies the drone of `dock` for `dt` seconds: eased to the speed asked for, sliding along what it meets, and no farther than `reach`;
+/// one already past it (its relay satellite came down) flies on, but no farther out.
+pub fn step(w: &World, dock: Block, f: &mut Flight, s: Stick, reach: f64, dt: f64) {
     let up = phys::up(w, f.pos);
     f.fwd = phys::tangent(f.fwd, up, f.fwd);
     let way = f.fwd * s.ahead + f.fwd.cross(up) * s.right + up * s.up;
@@ -146,8 +154,9 @@ pub fn step(w: &World, dock: Block, f: &mut Flight, s: Stick, dt: f64) {
     // the radio's reach: held on it, sliding along
     let base = w.block_centre(dock);
     let out = f.pos - base;
-    if out.length() > RANGE {
-        let on = base + out.normalize() * RANGE;
+    let reach = reach.max(from.distance(base));
+    if out.length() > reach {
+        let on = base + out.normalize() * reach;
         f.pos = if open(w, on) { on } else { from };
     }
     if dt > 0.0 {
@@ -156,9 +165,9 @@ pub fn step(w: &World, dock: Block, f: &mut Flight, s: Stick, dt: f64) {
     f.fwd = phys::tangent(f.fwd, phys::up(w, f.pos), f.fwd);
 }
 
-/// The radio's strength this far from the dock, 1 to 0 at `RANGE`: full over the first half.
-pub fn signal(d: f64) -> f64 {
-    (2.0 - 2.0 * d / RANGE).clamp(0.0, 1.0)
+/// The radio's strength this far from the dock, 1 to 0 at its `reach`: full over the first half.
+pub fn signal(d: f64, reach: f64) -> f64 {
+    (2.0 - 2.0 * d / reach).clamp(0.0, 1.0)
 }
 
 #[cfg(test)]
@@ -178,7 +187,7 @@ mod tests {
 
     fn fly(w: &World, dock: Block, f: &mut Flight, s: Stick, secs: f64) {
         for _ in 0..(secs * 60.0) as usize {
-            step(w, dock, f, s, 1.0 / 60.0);
+            step(w, dock, f, s, RANGE, 1.0 / 60.0);
         }
     }
 
@@ -197,7 +206,18 @@ mod tests {
         assert!(f.fwd.dot(phys::up(&w, f.pos)).abs() < 1e-9, "it stays level over the round ground");
         fly(&w, dock, &mut f, Stick { up: 1.0, fast: true, ..Default::default() }, 40.0);
         assert!((f.pos.distance(w.block_centre(dock)) - RANGE).abs() < 0.5, "{}", f.pos.distance(w.block_centre(dock)));
-        assert_eq!((signal(0.0), signal(RANGE)), (1.0, 0.0));
+        assert_eq!((signal(0.0, RANGE), signal(RANGE, RANGE)), (1.0, 0.0));
+        // one left past its reach by its relay satellite coming down is not thrown back, and gets no farther out
+        let up = phys::up(&w, f.pos);
+        f.pos += up * 300.0;
+        let far = f.pos.distance(w.block_centre(dock));
+        step(&w, dock, &mut f, Stick { up: 1.0, ..Default::default() }, RANGE, 0.05);
+        assert!((f.pos.distance(w.block_centre(dock)) - far).abs() < 0.01);
+        f.vel = DVec3::ZERO;
+        for _ in 0..20 {
+            step(&w, dock, &mut f, Stick { up: -1.0, ..Default::default() }, RANGE, 0.05);
+        }
+        assert!(f.pos.distance(w.block_centre(dock)) < far - 3.0, "back in under its own power");
     }
 
     #[test]

@@ -66,7 +66,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The camera drone ([draft], Electric Age): a `drone dock` at a base on any planet or moon keeps one drone; right click on a `drone
   console` with power (150 W by wire) and you fly it, its camera your whole view, from any other planet too: the walk keys fly, jump
   and crouch climb and sink, sprint is fast (9 and 26 m/s), the mouse looks, left click is its lamp, the wheel takes the next
-  drone, H sends it over its dock, right click or Esc leaves it. It keeps within 400 m of its dock, stops at blocks, and flies 15 minutes on a
+  drone, H sends it over its dock, right click or Esc leaves it. It keeps within 400 m of its dock (1200 m with a
+  relay satellite over that planet), stops at blocks, and flies 15 minutes on a
   charge; left, it hangs where it was, and a dock with 200 W charges it, wherever it hangs, in under four. Your body stays at the console: harm, a step
   away or the power gone brings you back. It looks and flies only, it touches nothing. Others see it. Off-screen: `/give drone dock`,
   `/give drone console`, `/goto luna`.
