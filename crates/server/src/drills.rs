@@ -115,8 +115,7 @@ impl Server {
 
     /// Where the mining drill at `b` puts what it digs: the cell behind it, or its own when that is over its face's edge (the review).
     pub(super) fn mine_out(&self, b: Block) -> Block {
-        let (n, back) = (self.world.bodies[b.body as usize].n, b.pos - mine_way(self.world.block(b)).unwrap_or_default());
-        if (0..n).contains(&back.x) && (0..n).contains(&back.y) { Block { pos: back, ..b } } else { b }
+        self.behind(b)
     }
 
     /// Whether the drill at `b` has rock to bore: what makes it a load on its shaft.
@@ -229,7 +228,7 @@ impl Server {
         }
     }
 
-    fn tell_finding(&self, f: Finding) {
+    pub(super) fn tell_finding(&self, f: Finding) {
         for c in &self.clients {
             c.link.send(ToClient::Findings(vec![f.clone()]));
         }
@@ -238,7 +237,7 @@ impl Server {
 
 /// What a mining drill's dig of block `m` gives, as a pick's would: what it yields (coal's lumps), else its rubble, else the block itself as
 /// it drops. shortcut: no flint from gravel (`edit::held`), no crop's seeds, no cut piece's shape; add them when a drill should find them.
-fn mined(m: u16) -> (u16, u16) {
+pub(super) fn mined(m: u16) -> (u16, u16) {
     engine::edit::yields(m).unwrap_or_else(|| (BLOCKS.get(m).and_then(|d| d.rubble.or(d.drops)).unwrap_or(m), 1))
 }
 

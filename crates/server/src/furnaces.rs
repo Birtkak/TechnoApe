@@ -126,7 +126,10 @@ impl Server {
             if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {
                 super::fire::breathe_out(&self.world, &mut self.gas, b, def.hrr);
             }
-            let drive = if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
+            let burns = self.reactor_burns(b, self.world.block(b));
+            let drive = if let Some(r) = burns {
+                r as f32
+            } else if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);

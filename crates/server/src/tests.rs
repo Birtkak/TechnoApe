@@ -16,6 +16,7 @@ mod machines;
 mod instruments;
 mod oil;
 mod cooling;
+mod luna;
 mod wind;
 mod leaves;
 mod building;
@@ -38,6 +39,7 @@ mod harm;
 mod dying;
 mod crucible;
 mod meteorites;
+mod space;
 mod robots;
 
 fn server_with(n: usize) -> (Server, Vec<Link<ToServer, ToClient>>) {

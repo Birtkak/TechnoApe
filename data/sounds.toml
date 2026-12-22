@@ -926,6 +926,7 @@ name = "deer.call"
 bus = "world"
 reach = 40
 gain = 0.6
+variants = 5
 from = [{ base = "base.chirp", gain = 0.5 }, { base = "base.hum", gain = 0.4 }]
 chain = [
   { lowpass = 1600, q = 0.7 },
@@ -975,6 +976,7 @@ name = "hare.squeak"
 bus = "world"
 reach = 16
 gain = 0.35
+variants = 5
 from = [{ base = "base.chirp", gain = 0.8 }]
 
 # --- the land's own voices (ADR 0268): a bird in the trees now and then by day, crickets on warm nights ---

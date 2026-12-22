@@ -377,6 +377,9 @@ pub enum ToClient {
     /// What lies on the conveyors near this player (`engine::belt`), which it steps as the server does: `all` of it every two seconds; between,
     /// what changed, in order, each with its cell and lane.
     Belts { all: Option<crate::belt::Lanes>, changed: Vec<(Block, u8, crate::belt::Change)> },
+    /// Every satellite up ([draft], `orbit::Sat`): on join and whenever one goes up or comes down; the client works out where each is by the
+    /// clock.
+    Satellites(Vec<crate::orbit::Sat>),
     /// The robots in the air ([draft], `robots`), to everyone: each as it starts a flight, and those that landed; and the cells laid out for
     /// them that changed: the block to go there, `AIR` where what stands there is to go, None for no longer. All of both to a joining client.
     Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
@@ -1332,7 +1335,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

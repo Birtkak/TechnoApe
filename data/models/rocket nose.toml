@@ -1,0 +1,73 @@
+# rocket nose (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a white fairing that narrows to a red tip
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 6.0]
+size = [28, 10, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.1, 2.0]
+size = [20, 10, 28]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [4.0, 0.2, 4.0]
+size = [24, 10, 24]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [5.0, 10.0, 8.0]
+size = [22, 7, 16]
+uv = [96, 38]
+
+[[part.boxes]]
+at = [8.0, 10.1, 5.0]
+size = [16, 7, 22]
+uv = [172, 38]
+
+[[part.boxes]]
+at = [6.5, 10.2, 6.5]
+size = [18, 7, 18]
+uv = [0, 72]
+
+[[part.boxes]]
+at = [8.1, 17.0, 10.0]
+size = [16, 6, 12]
+uv = [72, 72]
+
+[[part.boxes]]
+at = [10.0, 17.1, 8.0]
+size = [12, 6, 16]
+uv = [128, 72]
+
+[[part.boxes]]
+at = [9.1, 17.2, 9.1]
+size = [13, 6, 13]
+uv = [184, 72]
+
+[[part.boxes]]
+at = [11.0, 23.0, 13.0]
+size = [10, 5, 6]
+uv = [0, 97]
+
+[[part.boxes]]
+at = [13.0, 23.1, 11.0]
+size = [6, 5, 10]
+uv = [32, 97]
+
+[[part.boxes]]
+at = [11.7, 23.2, 11.7]
+size = [8, 5, 8]
+uv = [64, 97]
+
+[[part.boxes]]
+at = [14.5, 28.0, 14.5]
+size = [3, 4, 3]
+uv = [96, 97]

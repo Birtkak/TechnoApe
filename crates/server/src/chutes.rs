@@ -31,7 +31,7 @@ pub(super) struct Loader {
     at: Block,
     from: [Block; 2],
     to: Option<Block>,
-    /// Where that is an assembler, how many of each part it may still bring until the next look (`Furnace::wants_brought`).
+    /// Where that is an assembler or a machine that mixes, how many of each part it may still bring until the next look (`Furnace::wants_brought`).
     may: Option<Vec<(u16, u16)>>,
     /// Found nothing to bring: waits for the next look.
     idle: bool,
@@ -172,9 +172,9 @@ impl Server {
         None
     }
 
-    /// How many of each part the belt from `at` may still bring the assembler at `to` from the holders `from`; None where that is none.
+    /// How many of each part the belt from `at` may still bring the assembler or the machine that mixes at `to` from the holders `from`; None where that is none.
     fn may_bring(&self, belts: &Belts, at: Block, d: glam::IVec3, from: [Block; 2], to: Block) -> Option<Vec<(u16, u16)>> {
-        let def = RECIPES.furnace(self.world.block(to)).filter(|f| f.assembles)?;
+        let def = RECIPES.furnace(self.world.block(to)).filter(|f| f.assembles || (f.driven || f.powered) && RECIPES.machine(f.block))?;
         let (mut coming, mut b, mut d) = (Vec::new(), at, d);
         for _ in 0..LONG {
             coming.extend(belts.cells.get(&b).into_iter().flatten().flatten().map(|i| i.stack));
@@ -186,7 +186,12 @@ impl Server {
             Holds::Chest => self.chests.get(&key(*c)).map(|s| s.iter().flatten().copied().collect::<Vec<_>>()),
             Holds::Furnace => self.furnaces.get(&key(*c)).map(|f| furnace::OUTS.iter().filter_map(|&k| f.slots.get(k).copied().flatten()).collect()),
         }).flatten().collect();
-        Some(self.furnaces.get(&key(to)).map_or(Vec::new(), |f| f.wants_brought(def, &RECIPES, &coming, &stock)))
+        match self.furnaces.get(&key(to)) {
+            Some(f) => f.wants_brought(def, &RECIPES, &coming, &stock),
+            // (an assembler with no recipe chosen wants nothing; a machine nothing was ever in is empty)
+            None if def.assembles => Some(Vec::new()),
+            None => furnace::Furnace::default().wants_brought(def, &RECIPES, &coming, &stock),
+        }
     }
 
     /// The holder at `b` or in the cell over it, or under their chutes.

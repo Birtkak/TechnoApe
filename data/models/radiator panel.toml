@@ -1,0 +1,39 @@
+# radiator panel (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a black fin with copper pipes in a pale frame
+colours = ["hematite"]
+item = 0.55
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 4.0]
+size = [26, 1, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.4, 0.7, 5.4]
+size = [23, 2, 21]
+uv = [0, 48]
+
+[[part.boxes]]
+at = [3.6, 1.6, 8.0]
+size = [25, 2, 2]
+uv = [0, 71]
+
+[[part.boxes]]
+at = [3.6, 1.6, 14.5]
+size = [25, 2, 2]
+uv = [0, 71]
+
+[[part.boxes]]
+at = [3.6, 1.6, 21.0]
+size = [25, 2, 2]
+uv = [0, 71]
+
+[[part.boxes]]
+at = [1.6, 0.4, 6.0]
+size = [3, 3, 20]
+uv = [0, 25]
