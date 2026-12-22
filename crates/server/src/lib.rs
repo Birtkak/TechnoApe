@@ -66,6 +66,7 @@ mod replay;
 mod devtools;
 mod skyfall;
 mod space;
+mod station;
 mod lightning;
 pub use replay::*;
 
@@ -432,6 +433,8 @@ struct Client {
     strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
+    /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
+    aired: bool,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.

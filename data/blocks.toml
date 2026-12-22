@@ -7674,3 +7674,31 @@ colour2 = [0.20, 0.20, 0.22]
 colour3 = [0.80, 0.38, 0.20]
 pattern = "weave"
 metal = 0.3
+
+# The space station's docking hatch ([draft], `server::station`): in the floor of its first module; stood on, a capsule takes you home.
+[[block]]
+id = 2714
+name = "docking hatch"
+tip = ["In a space station's floor: stand on it to go home"]
+hardness = 6.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.88, 0.70, 0.18]
+colour2 = [0.16, 0.16, 0.18]
+pattern = "frame"
+
+# The crystal solar panel ([draft]): cells of a crystal grown in orbit (data/power.toml).
+[[block]]
+id = 2715
+name = "crystal solar panel"
+tip = ["More than twice a solar panel's power", "Its cells are cut from a crystal grown in orbit"]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "glass"
+metal = 0.3
+colour = [0.16, 0.08, 0.30]
+colour2 = [0.80, 0.68, 0.32]
+pattern = "frame"

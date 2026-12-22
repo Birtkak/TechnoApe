@@ -1583,3 +1583,14 @@ data/models/methalox propellant.toml
 data/models/storm suit.toml
 data/models/sabatier reactor.toml
 data/models/sabatier reactor interface.toml
+data/models/station module.toml
+data/models/station module.png
+data/models/crew capsule.toml
+data/models/crew capsule.png
+data/models/lab capsule.toml
+data/models/lab capsule.png
+data/models/space-grown crystal.toml
+data/models/space-grown crystal.png
+data/textures/docking hatch.png
+data/textures/crystal solar panel_top.png
+data/textures/crystal solar panel_side.png

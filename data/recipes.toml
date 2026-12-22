@@ -4103,6 +4103,31 @@ grid = ["LBL", " D ", "L L"]
 key = { L = "landing strut", B = "satellite bus", D = "prospecting drill" }
 out = ["luna probe", 1]
 
+# The space station ([draft]): its modules, a crew's way up, its lab's capsules, and what their crystals are for.
+[[recipe]]
+name = "station module"
+grid = ["HWH", "SLS", "HWH"]
+key = { H = "hull panel", W = "wiring harness", S = "solar panel", L = "life support unit" }
+out = ["station module", 1]
+
+[[recipe]]
+name = "crew capsule"
+grid = ["HGH", "HLH", "TTT"]
+key = { H = "hull panel", G = "glass", L = "life support unit", T = "heat shield panel" }
+out = ["crew capsule", 1]
+
+[[recipe]]
+name = "lab capsule"
+grid = ["HCH", "SSS", "TTT"]
+key = { H = "hull panel", C = "circuit board", S = "silicon", T = "heat shield panel" }
+out = ["lab capsule", 1]
+
+[[recipe]]
+name = "crystal solar panel"
+grid = ["GGG", "XXX", "AAA"]
+key = { G = "glass", X = "space-grown crystal", A = "aluminium plate" }
+out = ["crystal solar panel", 1]
+
 [[recipe]]
 name = "supply pod"
 grid = ["HCH", "H H", "L L"]
