@@ -549,3 +549,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0539 | The crowns' leaf cards are drawn to 64 m, the faces past it taking on their shade | [plants-and-creatures.md](plants-and-creatures.md) | in force |
 | 0540 | No tides: the sea stands still; real gravity's four choices (Luna's pull, water by its body's pull, no pull by hand, Kepler's periods) kept | [bodies-and-orbits.md](bodies-and-orbits.md) - No tides, and real gravity stays | in force |
 | 0541 | The felt rays place a point every 4 m, not twice a cell; a table of generated blocks was measured and not kept | [player-and-feel.md](player-and-feel.md) - The felt rays place a point every 4 m | in force |
+| 0542 | A column's width from the warp's slope (the old measure over the table's lines); the last Newton step unchecked | [grid-and-planets.md](grid-and-planets.md) - A column's width by the warp's slope | in force |

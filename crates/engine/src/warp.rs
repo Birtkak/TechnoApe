@@ -131,6 +131,10 @@ fn newton(ta: f64, tb: f64, w: f64, mut a: f64, mut b: f64) -> (f64, f64) {
         let det = j00 * j11 - j01 * j10;
         a -= (j11 * ra - j01 * rb) / det;
         b -= (j00 * rb - j10 * ra) / det;
+        // (a step from this near lands within 1e-14: another only to see that costs a sixth of `locate`)
+        if ra.abs().max(rb.abs()) < 1e-9 {
+            break;
+        }
     }
     (a, b)
 }
@@ -313,6 +317,34 @@ mod tests {
             for (a, b) in [(a, b), (-a, b), (a, -b), (b, a)] {
                 let (want, got) = (super::at(a, b).0, super::value(a, b));
                 assert_eq!((got[0].to_bits(), got[1].to_bits()), (want[0].to_bits(), want[1].to_bits()), "at {a} {b}");
+            }
+        }
+    }
+
+    /// `unwarp`'s last step is not checked: its answers are still the points `warp` moves there, all over the face.
+    #[test]
+    fn the_unchecked_last_step_lands() {
+        for k in 0..200_000u32 {
+            let f = |s: u32| (k.wrapping_mul(s) >> 8) as f64 / (1u32 << 23) as f64 - 1.0;
+            let (ta, tb) = (f(2_654_435_761), f(1_597_334_677));
+            let (a, b) = super::unwarp(ta, tb, 1.0);
+            let (x, y) = super::warp(a, b, 1.0);
+            assert!((x - ta).abs().max((y - tb).abs()) < 1e-10, "({ta}, {tb}): off by {:e}", (x - ta).abs().max((y - tb).abs()));
+        }
+    }
+
+    /// A column's width by the slope is the one measured half a column each way, over the table's lines too, so a box's never jumps.
+    #[test]
+    fn a_columns_width_is_the_measured_one() {
+        for warp in [0.0, 1.0] {
+            let mut b = conformal();
+            b.warp = warp;
+            for k in 0..20_000u32 {
+                let f = |s: u32| (k.wrapping_mul(s) >> 8) as f64 / (1u32 << 24) as f64 * (b.n as f64 - 2.0) + 1.0;
+                let (i, j) = (f(2_654_435_761), f(1_597_334_677));
+                let wide = |di: f64, dj: f64| (b.dir(2, i + di, j + dj) - b.dir(2, i - di, j - dj)).length();
+                let (got, want) = (b.col_wide(i, j), (wide(0.5, 0.0), wide(0.0, 0.5)));
+                assert!((got.0 / want.0 - 1.0).abs().max((got.1 / want.1 - 1.0).abs()) < 1e-5, "warp {warp} ({i}, {j}): {got:?} for {want:?}");
             }
         }
     }
