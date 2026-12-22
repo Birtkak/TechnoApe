@@ -126,7 +126,7 @@ for longer: Luna's pull might lift one into a lasting orbit, which this drops). 
 (it flies its 10 minutes again). Also: the crater's chat counted its thrown blocks as 0 (a later
 tick's empty list overwrote them).
 
-### A melted planet has lava seas, foul air and cools from its peaks down in 20 days [draft, 2026-12-22]
+### A melted planet has lava seas, foul air and cools from its peaks down in 20 days [0544, 2026-12-22]
 The developer's picks from seven questions ("rework molten worlds, more realistic"): still only a planet killer makes
 one; lava seas in the low land and crusted high ground between them; gradual cooling, some 20 days; dark ash lit red from below, scorching
 air that cannot be breathed, then rain; open ground kills within minutes, deep shelters are safe, fresh crust breaks; no
@@ -139,7 +139,7 @@ ores of its own; the seas return, the land stays dead.
   whose heights turn (`turns_between`). A lone crater keeps 0404's 15 and 90 minutes.
 - **At the last step** the lava is gone and the old sea is back; lakes, rivers, plants and animals are not.
 - **`Body::blaze`, 1 falling to 0 at 85 % of the time, drives the rest:** 60 K on the air's heat and ash of optical depth 1.4 over
-  the whole sky (`weather::BLAZE_K`, `ASH_TAU`; the rain is the weather's own as the hot air cools), a red glow on sky and clouds
+  the whole sky (`weather::BLAZE_K`, `ASH_TAU`; the rain is the weather's own as the hot air cools: none at first, then some 14 times the usual), a red glow on sky and clouds
   from below, and foul air (`Atmos::fouled`: a sixth of the oxygen burnt to CO2, a sixth bound in the melt), which starves
   and chokes in some 3 minutes without a suit. None of it is kept: it follows from the record.
 - **A shelter** (`World::sheltered`: `SAFE_M`, 8 blocks, under the ground with a roof over it) has the rock's temperature and the
@@ -575,7 +575,7 @@ Water in an open fire's cell puts it out, its embers cold (`Furnace::douse`), so
   that could touch takes its own since 0449.
 
 - A melted planet's clock of 15 and 90 minutes all over at once, its cooled disc to wake on [0404], its lava at the old
-  sea's level, drawn near the eye only [0437]: it cools by height over 20 days since draft-molten (above).
+  sea's level, drawn near the eye only [0437]: it cools by height over 20 days since 0544 (above).
 - 0404's melted world with "no sea": its sea is lava to the old level since 0437 (lakes and rivers stay dry).
 - Planets that break into pieces [0362, 0370, 0372] and the colour of a piece [0371]: a strike that large melts the
   surface since 0404. (0371's round billows for a meteor's head and trail hold.)

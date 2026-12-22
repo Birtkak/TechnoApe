@@ -1232,6 +1232,15 @@ pitch = 0.04
 from = [{ base = "base.click" }]
 chain = [{ pitch = -4 }]
 
+# a small engine's exhaust beat, one a stroke
+[[sound]]
+name = "steam.chuff"
+bus = "world"
+reach = 20
+gain = 0.2
+from = [{ base = "base.whoosh" }, { base = "base.hiss", gain = 0.5 }]
+chain = [{ pitch = -5 }, { lowpass = 1800 }]
+
 # the steel boiler (ADR 0402): its safety valve blowing off, the whistle of one with no valve whose pressure is up, and its burst
 [[sound]]
 name = "steam.valve"

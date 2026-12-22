@@ -308,6 +308,8 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
         let t = vec3f(f32((tint >> 5u) & 7u) / 7.0, f32((tint >> 2u) & 7u) / 7.0, f32(tint & 3u) / 3.0);
         c = vec4f(t * max(c.r, max(c.g, c.b)), c.a);
     }
+    // a machine's fire while it burns (bit 1, models.rs `FIRE`): its painting by its own light, day or night (`fx_out`)
+    o.info = ((m._b >> 1u) & 1u) * (32u << 24u);
     o.b = pack4x8unorm(vec4f(mix(c.rgb, vec3f(0.9, 0.06, 0.04), f32((m._b >> 8u) & 255u) / 255.0 * 0.6), c.a));
     // in hand (models.rs): the body it passes through, plus one (ADR 0119); the top bit, the first person's view model
     o.a = m._a | (m._b & 1u) << 31u;

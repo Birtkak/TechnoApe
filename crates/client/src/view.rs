@@ -11,6 +11,7 @@
 //! `bare 1` leaves the land, the sea and the sky out of the picture (a plain grey instead; the light stays the
 //! place's and the time's), `bare 0` draws them again.
 //! `state name` puts the shown model in that state (its clip, effects at points, sound, light; ADR 0050); `state -` none.
+//! `heat c` gives it that heat, C: what a boiler's gauge shows.
 //! A frame is a line `frame id w h fov` then w * h * 4 bytes of RGBA. Stdin closing ends the run.
 use super::*;
 use std::io::{BufRead, Write};
@@ -178,6 +179,8 @@ impl App {
                 }
                 // `state name`: the shown model in that state (its clip, effects at points, sound, light); `state -` none
                 Some("state") => self.models.show_state(f.get(1).filter(|n| **n != "-").copied()),
+                // `heat c`: the shown model at that heat, C: what its pressure gauge shows
+                Some("heat") => self.models.show_heat(f.get(1).and_then(|s| s.parse().ok()).unwrap_or(0.0)),
                 // `fluff id size push droop long dense light`: a cutout block's fluff drawn so for now (the Studio's
                 // sliders as they are dragged, ADR 0135); the saved row, reloaded, puts its own back
                 Some("fluff") => {
