@@ -573,6 +573,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   seconds. Open it again to stop the count.
 - Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
   (it takes up to nine other stacks in the gantry along).
+- The space station: launch a **station module** and the station stands over the gantry's side of the planet; each one after it makes it
+  longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
+  the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
+- A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
 
 ## Watching the bot play the Steam Age
