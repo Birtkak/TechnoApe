@@ -1864,3 +1864,262 @@ source = "tools/block-sounds.py"
 licence = "own"
 author = ""
 title = ""
+
+# BigSoundBank's recordings (CC0), the developer's picks by ear, downloaded by the developer and cut by
+# tools/cut-samples.py, 2026-12-22.
+
+[[credit]]
+name = "bird.wav"
+source = "https://bigsoundbank.com/robin-4-s1670.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Robin 4"
+id = "1670"
+
+[[credit]]
+name = "bird.1.wav"
+source = "https://bigsoundbank.com/robin-4-s1670.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Robin 4"
+id = "1670"
+
+[[credit]]
+name = "bird.2.wav"
+source = "https://bigsoundbank.com/common-nightingale-2-s3087.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Common nightingale 2"
+id = "3087"
+
+[[credit]]
+name = "step.dirt.wav"
+source = "https://bigsoundbank.com/jumping-on-dirt-road-1-s1837.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Jumping on dirt road 1"
+id = "1837"
+
+[[credit]]
+name = "land.wav"
+source = "https://bigsoundbank.com/jumping-on-grass-1-s1839.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Jumping on grass 1"
+id = "1839"
+
+[[credit]]
+name = "land.1.wav"
+source = "https://bigsoundbank.com/jumping-on-dirt-road-1-s1837.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Jumping on dirt road 1"
+id = "1837"
+
+[[credit]]
+name = "land.2.wav"
+source = "https://bigsoundbank.com/jumping-on-concrete-2-s1836.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Jumping on concrete 2"
+id = "1836"
+
+[[credit]]
+name = "open.iron.wav"
+source = "https://bigsoundbank.com/grinding-metal-gate-1-s0303.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Grinding metal gate 1"
+id = "0303"
+
+[[credit]]
+name = "close.iron.wav"
+source = "https://bigsoundbank.com/grinding-metal-barrier-closure-2-s2359.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Grinding metal barrier closure 2"
+id = "2359"
+
+[[credit]]
+name = "open.hatch.wav"
+source = "https://bigsoundbank.com/creaking-barn-door-s0539.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Creaking barn door"
+id = "0539"
+
+[[credit]]
+name = "open.hatch.1.wav"
+source = "https://bigsoundbank.com/creaking-barn-door-s0539.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Creaking barn door"
+id = "0539"
+
+[[credit]]
+name = "open.hatch.2.wav"
+source = "https://bigsoundbank.com/creaking-barn-door-s0539.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Creaking barn door"
+id = "0539"
+
+[[credit]]
+name = "open.hatch.3.wav"
+source = "https://bigsoundbank.com/creaking-barn-door-s0539.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Creaking barn door"
+id = "0539"
+
+[[credit]]
+name = "open.slide.wav"
+source = "https://bigsoundbank.com/wooden-drawer-opening-s1499.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Wooden drawer opening"
+id = "1499"
+
+[[credit]]
+name = "open.shutter.wav"
+source = "https://bigsoundbank.com/cupboard-s0046.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Cupboard"
+id = "0046"
+
+[[credit]]
+name = "open.shutter.1.wav"
+source = "https://bigsoundbank.com/cupboard-s0046.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Cupboard"
+id = "0046"
+
+[[credit]]
+name = "close.shutter.wav"
+source = "https://bigsoundbank.com/cupboard-s0046.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Cupboard"
+id = "0046"
+
+[[credit]]
+name = "close.shutter.1.wav"
+source = "https://bigsoundbank.com/cupboard-s0046.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Cupboard"
+id = "0046"
+
+[[credit]]
+name = "open.window.wav"
+source = "https://bigsoundbank.com/window-s0039.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Window"
+id = "0039"
+
+[[credit]]
+name = "close.window.wav"
+source = "https://bigsoundbank.com/window-s0039.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Window"
+id = "0039"
+
+[[credit]]
+name = "open.cloth.wav"
+source = "https://bigsoundbank.com/flag-2-s1788.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Flag 2"
+id = "1788"
+
+[[credit]]
+name = "steam.chuff.wav"
+source = "https://bigsoundbank.com/steam-engine-foley-1-s3310.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Steam engine foley 1"
+id = "3310"
+
+[[credit]]
+name = "steam.chuff.1.wav"
+source = "https://bigsoundbank.com/steam-engine-foley-1-s3310.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Steam engine foley 1"
+id = "3310"
+
+[[credit]]
+name = "steam.chuff.2.wav"
+source = "https://bigsoundbank.com/steam-engine-foley-1-s3310.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Steam engine foley 1"
+id = "3310"
+
+[[credit]]
+name = "steam.chuff.3.wav"
+source = "https://bigsoundbank.com/steam-engine-foley-1-s3310.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Steam engine foley 1"
+id = "3310"
+
+[[credit]]
+name = "steam.whistle.wav"
+source = "https://bigsoundbank.com/pressure-cooker-s0805.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Pressure cooker"
+id = "0805"
+
+[[credit]]
+name = "gear.whir.wav"
+source = "https://bigsoundbank.com/sewing-machine-slow-speed-s1115.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Sewing machine slow speed"
+id = "1115"
+
+[[credit]]
+name = "wheel.churn.wav"
+source = "https://bigsoundbank.com/mill-wheel-bladed-s2768.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Mill wheel bladed"
+id = "2768"
+
+[[credit]]
+name = "cable.sizzle.wav"
+source = "https://bigsoundbank.com/electric-shock-s0134.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Electric shock"
+id = "0134"
+
+[[credit]]
+name = "cable.sizzle.1.wav"
+source = "https://bigsoundbank.com/electric-shock-s0134.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Electric shock"
+id = "0134"
+
+[[credit]]
+name = "cable.sizzle.2.wav"
+source = "https://bigsoundbank.com/electric-shock-s0134.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Electric shock"
+id = "0134"
+
+[[credit]]
+name = "cable.sizzle.3.wav"
+source = "https://bigsoundbank.com/electric-shock-s0134.html"
+licence = "CC0"
+author = "BigSoundBank"
+title = "Electric shock"
+id = "0134"
