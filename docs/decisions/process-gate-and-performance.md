@@ -31,8 +31,9 @@ The developer's calls. The frame budget rises from p99 8.3 ms to **12.5 ms (80 f
 VRAM stay. The server is **tuned for 4 players**: p99 <= 10 ms a tick on the home server. The 50 bot soak stays as a
 check for crashes and determinism, and its tick time is no longer a target to optimise for.
 Replaces: 0004's 8.3 ms, 0025 S's 50 players as the tick's budget.
-Open: the code still judges by the old numbers (`budget_ok` in `bench.rs`, the spike list in `frame.rs`, F3's "Worst
-1%" in `play.rs`, `run=sim`'s 50 bots and its baseline); the 4 player tick on the home server is not measured.
+The code judges by it: `bench::FRAME_MS` (`budget_ok`, the spike list, F3's "Worst 1%"), and `run=sim` drives 4 bots.
+Open: `run=sim`'s row of `tests/perf/baseline.json` is from 50 bots until the next `accept-perf`; the 4 player tick on the home
+server is not measured.
 
 ## Reference machine and budget
 
@@ -53,7 +54,7 @@ Open: the code still judges by the old numbers (`budget_ok` in `bench.rs`, the s
     and reported if the cap was hit);
   - frames that a debug capture (screenshot, filmstrip readback) stalled are excluded and counted;
   - RAM is the process working set, VRAM from the driver;
-  - every frame over 8.3 ms is listed with its own phase times (main thread per system, render CPU, GPU), so a spike
+  - every frame over 12.5 ms is listed with its own phase times (main thread per system, render CPU, GPU), so a spike
     names its cause;
   - a run that shared the machine with another heavy process does not count: the run checks and repeats.
 - Every headless run's JSON line carries `frame_p99_ms`, `frame_max_ms`, `ram_mb`, `vram_mb`, the `spikes` list and

@@ -6818,7 +6818,7 @@ metal = 0.3
 
 # The assembler ([draft]): makes the grid recipe chosen in its window from what chutes and belts bring it (data/recipes.toml `assembles`).
 [[block]]
-id = 1733
+id = 1760
 name = "assembler"
 model = "assembler"
 window = "crucible"

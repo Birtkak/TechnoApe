@@ -1950,7 +1950,7 @@ fn conveyors_carry_from_chest_to_chest() {
             // (full once the first stacks are on their way)
             for _ in 0..400 {
                 wait(&mut s, 0.1);
-                if s.world.rigid.list.iter().any(|b| b.loose.is_some()) {
+                if !s.world.belts.is_empty() {
                     break;
                 }
             }
@@ -1958,14 +1958,19 @@ fn conveyors_carry_from_chest_to_chest() {
         }
         wait(&mut s, 40.0);
         assert!(!geared || engine::shaft::pace(s.world.turning[&at(3, 1)]) > 2.0, "{:?}", s.world.turning);
-        let lying: u32 = s.world.rigid.list.iter().filter_map(|b| b.loose.as_ref()).filter(|l| l.stack.item == log).map(|l| l.stack.n as u32).sum();
+        let lying = s.world.belts.stacks().filter(|l| l.item == log).count() as u32;
         let (left, there) = (count(&s.chests[&key(at(0, 0))], "log"), count(&s.chests[&key(at(3, 3))], "log"));
         assert_eq!(left + there + lying, 30, "{left} {there} {lying}");
         if full {
             assert!(lying > 0 && there == 0);
-            for b in s.world.rigid.list.iter().filter(|b| b.loose.is_some()) {
-                assert!(s.world.block_at(b.pos).pos.z >= air.pos.z + 6, "none pushed off");
-            }
+            // a save keeps them where they lie; a belt dug, its own fall beside it
+            let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+            assert_eq!(back.world.belts.stacks().count() as u32, lying);
+            let held = s.held_now()[&log];
+            s.world.set_block(at(3, 2), BLOCKS.id("air"));
+            wait(&mut s, 1.0);
+            assert!(s.world.rigid.list.iter().any(|b| b.loose.is_some_and(|l| l.stack.item == log)), "{held} {:?}", s.world.belts);
+            assert_eq!(s.held_now()[&log], held);
         } else {
             assert_eq!(there, 30, "{left} {lying}");
         }
@@ -2546,30 +2551,66 @@ fn a_sorter_sends_its_chosen_item_aside_and_the_rest_straight_on() {
     assert_eq!(back.shown(sorter).unwrap()[0], Some(Stack::new(planks, 1)), "the filter is saved");
 }
 
-/// The sorter, the developer's call (ADR 0488): it sorts as a stack crosses its middle, so one that passed it between two looks (on the next
-/// belt now, faster than a belt's 2 m/s: thrown on) still goes aside.
+/// [draft] One chest of all the parts over one belt keeps an assembler going: no part fills the line while another is wanted, though the first alone
+/// would fill it four times over; and what stood in the way of it, an ape's own stack of another wood, is left.
 #[test]
-fn a_sorter_sorts_a_stack_that_crossed_its_middle_between_two_looks() {
+fn one_belt_of_mixed_parts_never_jams_an_assembler() {
+    let (mut s, l) = server_with(1);
+    let b = super::power::machines_at(&mut s, &l[0], &[(4, 0, 1, "electric flywheel"), (0, 0, 0, "chest"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "conveyor"), (4, 0, 0, "assembler"), (5, 0, 0, "conveyor"), (6, 0, 0, "chest")]);
+    for k in [2, 3, 4, 6] {
+        assert!(engine::belt::runs(s.world.block(b[k])).is_some());
+    }
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: b[5].pos + glam::IVec3::Y * 2, ..b[5] });
+    l[0].send(ToServer::Choose { at: b[5], cast: Some("conveyor".into()) });
+    let mut chest = vec![None; items::CHEST_SLOTS];
+    for (k, (n, c)) in [("planks", 64), ("planks", 64), ("leather", 6), ("copper ingot", 12), ("wooden shaft", 6)].into_iter().enumerate() {
+        chest[k] = Some(Stack::new(ITEMS.named(n).unwrap(), c));
+    }
+    s.chests.insert(key(b[1]), chest);
+    s.tick();
+    for _ in 0..40 * TICK_HZ as usize {
+        s.tick();
+        // (the line turned by hand, as no shaft is here: the tick itself stands it)
+        for k in [2, 3, 4, 6] {
+            s.world.turning.insert(b[k], engine::shaft::LEVEL1);
+        }
+        s.conveyors();
+    }
+    let got = s.chests.get(&key(b[7])).cloned().unwrap_or_default();
+    assert_eq!(count(&got, "conveyor"), 24, "{got:?}; {:?}; {:?}", s.furnaces.get(&key(b[5])), s.world.belts);
+}
+
+/// [draft] A sorter with no filter splits: one aside, one straight on; where one way is full all of it goes the other. What it lets by waits on neither.
+#[test]
+fn a_sorter_without_a_filter_splits_evenly() {
     let (mut s, _l) = server_with(1);
     s.clients.clear();
     let (_, air) = on_land(&s);
     let at = |i: i32, j: i32| Block { pos: air.pos + glam::IVec3::new(i, j, 6), ..air };
-    let sorter = at(2, 0);
-    for (b, n) in [(sorter, "sorter"), (at(3, 0), "conveyor"), (at(2, 1), "chest")] {
+    for (b, n) in [(at(0, 0), "chest"), (at(1, 0), "conveyor"), (at(2, 0), "sorter"), (at(3, 0), "conveyor"), (at(4, 0), "chest"), (at(2, 1), "conveyor 1"), (at(2, 2), "chest")] {
         s.world.set_block(b, BLOCKS.id(n));
+        if n != "chest" {
+            s.world.turning.insert(b, engine::shaft::LEVEL1);
+        }
     }
-    for b in [sorter, at(3, 0)] {
-        s.world.turning.insert(b, engine::shaft::LEVEL1);
-    }
-    let planks = ITEMS.named("planks").unwrap();
-    s.chests.insert(key(sorter), vec![Some(Stack::new(planks, 1))]);
-    let (mid, next) = (s.world.block_centre(sorter), s.world.block_centre(at(3, 0)));
-    let up = phys::up(&s.world, mid);
-    let v = (next - mid) * 2.5;
-    s.world.rigid.spawn_loose(crate::piles::loose_of(Stack::new(planks, 1), (0, 0), 0), mid + (next - mid) * 0.6 + up * 0.6, glam::DQuat::IDENTITY, v, DVec3::ZERO);
-    s.tick = 1000;
-    s.conveyors();
-    assert_eq!(s.chests.get(&key(at(2, 1))).map(|c| count(c, "planks")), Some(1), "aside");
+    let log = ITEMS.named("log").unwrap();
+    let mut from = vec![None; items::CHEST_SLOTS];
+    from[0] = Some(Stack::new(log, 40));
+    s.chests.insert(key(at(0, 0)), from.clone());
+    let run = |s: &mut Server, secs: f64| (0..(secs * TICK_HZ) as usize).for_each(|_| {
+        s.tick += 1;
+        s.conveyors();
+    });
+    let got = |s: &Server, b: Block| s.chests.get(&key(b)).map_or(0, |c| count(c, "log"));
+    // eight a second at this pace, and four metres to go
+    run(&mut s, 10.0);
+    assert_eq!((got(&s, at(4, 0)), got(&s, at(2, 2))), (20, 20));
+    s.chests.insert(key(at(2, 2)), vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS]);
+    s.chests.insert(key(at(0, 0)), from);
+    run(&mut s, 25.0);
+    let waits = s.world.belts.stacks().count() as u32;
+    assert!((6..=8).contains(&waits), "{waits} on the full side");
+    assert_eq!(got(&s, at(4, 0)), 60 - waits);
 }
 
 /// The lift ([draft]): used without power it says so; powered, it carries the ape sitting on its floor up its shaft at 2 m/s to the
@@ -2727,9 +2768,13 @@ fn a_sorter_filter_of_a_bucket_picks_by_its_fluid() {
         s.chests.insert(key(sorter), vec![Some(filter)]);
         s.chests.insert(key(at(2, 1)), vec![None; items::CHEST_SLOTS]);
         s.world.rigid.list.clear();
-        s.world.rigid.spawn_loose(crate::piles::loose_of(thrown, (0, 0), 0), mid + (next - mid) * 0.6 + up * 0.6, glam::DQuat::IDENTITY, (next - mid) * 2.5, DVec3::ZERO);
+        s.world.rigid.spawn_loose(crate::piles::loose_of(thrown, (0, 0), 0), mid - (next - mid) * 0.2 + up * 0.6, glam::DQuat::IDENTITY, DVec3::ZERO, DVec3::ZERO);
+        s.world.belts = Default::default();
         s.tick = (s.tick / 1000 + 1) * 1000;
-        s.conveyors();
+        (0..10).for_each(|_| {
+            s.conveyors();
+            s.tick += 1;
+        });
         s.chests.get(&key(at(2, 1))).is_some_and(|c| c.iter().flatten().any(|st| st.item == steel))
     };
     assert!(aside(&mut s, empty, empty), "an empty one by an empty one's");
@@ -3308,6 +3353,7 @@ fn an_assembler_fed_by_chutes_makes_the_chosen_recipe() {
     s.note_chutes(&edits);
     let (at, id) = (b[3], |n: &str| ITEMS.named(n).unwrap());
     let choose = |s: &mut Server, at: Block, n: &str| {
+        s.clients[0].phys.pos = s.world.block_centre(Block { pos: at.pos + glam::IVec3::Y * 2, ..at });
         l[0].send(ToServer::Choose { at, cast: Some(n.into()) });
         s.tick();
     };
@@ -3332,7 +3378,9 @@ fn an_assembler_fed_by_chutes_makes_the_chosen_recipe() {
     let f = s.furnaces.get_mut(&key(at)).unwrap();
     (f.slots[IN], f.slots[engine::furnace::IN2]) = (Some(Stack::new(id("planks"), 5)), Some(Stack::new(id("leather"), 3)));
     let had = count(&s.clients[0].slots, "leather");
+    drain(&l[0]);
     choose(&mut s, at, "chute");
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Inventory { .. })), "told what it was given");
     let f = &s.furnaces[&key(at)];
     assert_eq!((count(&f.slots, "planks"), count(&f.slots, "leather"), count(&s.clients[0].slots, "leather")), (5, 0, had + 3), "{f:?}");
 }

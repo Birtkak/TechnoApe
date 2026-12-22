@@ -2313,7 +2313,7 @@ impl App {
                 "Performance",
                 vec![
                     ("Frame", format!("{:.0} fps, {avg:.2} ms average", 1000.0 / avg.max(0.01)), 0),
-                    ("Worst 1%", format!("{p99:.2} ms of 8.3"), tone(p99 as f64, 8.3)),
+                    ("Worst 1%", format!("{p99:.2} ms of {:.1}", crate::bench::FRAME_MS), tone(p99 as f64, crate::bench::FRAME_MS as f64)),
                     ("GPU", format!("{:.2} ms", self.gpu_last), 0),
                     ("Memory", format!("RAM {:.0} MB, VRAM {:.0} MB", self.mem.0, self.mem.1), tone(self.mem.0 as f64, 8000.0).max(tone(self.mem.1 as f64, 6000.0))),
                 ],

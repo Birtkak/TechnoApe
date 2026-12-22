@@ -667,7 +667,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 let (c, s) = net::local();
                 accept_tx.send(s).unwrap();
                 if run == "sim" {
-                    sim::start(accept_tx.clone(), args.get("bots", 50), seed as u64);
+                    sim::start(accept_tx.clone(), args.get("bots", 4), seed as u64);
                 }
                 c
             }
@@ -960,8 +960,16 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     for b in stand_pots {
         models.set_pot(b, true);
     }
+    // belted=item,... (a stand run's, with turning=1): every placed belt runs, those things by turns along its two lanes ([draft])
+    let belted: Vec<engine::items::Stack> = args.s("belted", "").split(',').filter_map(|n| engine::items::ITEMS.named(&n.replace('_', " "))).map(|i| engine::items::Stack::new(i, 1)).collect();
     for b in stand_turning {
         models.set_machine(b, true, true);
+        if !belted.is_empty() && engine::belt::runs(world.block(b)).is_some() {
+            world.turning.insert(b, engine::shaft::LEVEL1);
+            for k in 0..8 {
+                world.belts.put(b, k % 2, engine::belt::Item::new(belted[(k % 2 + k / 4) % belted.len()], (k / 2) as f32 * engine::belt::GAP, 0));
+            }
+        }
     }
     for b in stand_working {
         models.set_state(b, Some("working"));

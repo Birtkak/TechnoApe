@@ -289,7 +289,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
   the wheel in a running river (water in the lower half of its cell) and shafts in line along its axle to a crusher,
-  which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1` draws
+  which takes a shaft on any of its four sides, its own shaft lining up with it (ADR 0391; stand run `turning=1`, with `belted=log,iron_ingot` things on its belts, draws
   every placed shaft part at work): the line turns (each part drawn turning), faster in a brisker stream,
   slower with more crushers on it, not at all in still water. The crusher's window has In and Out: chalcopyrite,
   malachite, cassiterite or hematite rubble crushes three at a time into four crushed ore (18 s at full rate, ADR 0415; the window says whether
@@ -426,7 +426,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   while. Parts are seen turning at their own pace, a doubling a step. Check: `cargo test -p engine shaft`, `cargo test -p server clutch`.
 - The `conveyor` (2 planks, leather, 2 copper ingots and a wooden shaft make 4; ADR 0402): it runs the way you look when you place it, while a shaft turns it or any
   belt joined to it: about a metre a second, twice that on a line twice as fast, 2 at most. It carries what lies on it and who stands on it. The chest or machine
-  behind its start (at its level or one up) gives it up to 8 of an item every 2 seconds; the chest, machine or chute at its end takes what comes.
+  behind its start (at its level or one up) puts items on it one by one, on two lanes ([draft]): 8 a second, 16 at full speed; the chest, machine or chute at its end
+  takes what comes, and while it is full the line stands packed. A belt run into another's side fills the lane on its side, so two feeders fill a lane each. Throw a
+  stack on a turning belt and it goes on item by item. The place button on a belt takes what lies on that block; walking along it takes nothing.
 - The `prospecting drill` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0475, 0478): it stands over a 2 x 2 (its cell, and the next ones
   forward and left of it), on bare rock under all four, on a shaft (one portable boiler). Use a `steel drill bit` (3 steel ingots, `["I I", " I "]`) on it to fit one;
   it bores 64 m down in about 3 minutes and takes nothing: the rock turns to `cracked stone`, ore and caves are left. The place button on it opens its page: how far
@@ -434,7 +436,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   On the map (M) a saved hole is a blotch in its ores' colours, the same for everyone; the pointer over it reads it, the ore buttons under the tabs keep the map to one
   ore, a click on a blotch offers `Mined out`. A hole wears the bit out: take the drill up and move it. `/give prospecting drill 1`, `/give steel drill bit 4`
   (F10's give rows). Check: `cargo test -p engine survey`, `cargo test -p server prospecting`, `cargo test -p client the_map_keeps`.
-- Checks for the conveyor: `cargo test -p engine belt`, `cargo test -p server conveyors`.
+- Checks for the conveyor: `cargo test -p engine belt::`, `cargo test -p server conveyors`.
 - The `rail` (6 iron ingots round a stick, `["I I", "ISI", "I I"]`, make 16; ADR 0402): lies along your look and turns to meet the rails beside it, round a bend or up a
   block. The `driven rail` (`["IGI", "ISI", "IGI"]`: 6 iron ingots, 2 bronze cogs and a wooden shaft make 4) on a shaft pulls a cart on while the shaft turns, 8 m/s off
   one boiler, and stops it when the shaft stands. The `minecart` (5 iron plates): the place button on a rail puts it there, on the cart rides it; forward pushes off
@@ -480,7 +482,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Check: `cargo test -p server electric_`, `cargo test -p engine electric`.
 - The `sorter` ([draft]; `["IFI", " C "]`: 2 iron plates, a steel plate, a conveyor): a conveyor piece. The place button with an item in hand
   sets what it picks (one shown on its gate; with the hand empty it gives it back); that item goes off its left side, into a chest or chute
-  there or onto a belt, the rest straight on. `/give sorter`. Check: `cargo test -p server sorter`.
+  there or onto a belt, and waits while that is full or gone, the rest straight on. With nothing set it splits: one aside, one on, all one way
+  while the other is full, so a line of them feeds a row of assemblers. `/give sorter`. Check: `cargo test -p server sorter`.
 - The `steam turbine` ([draft]; `["SBS", "BGB", "SBS"]`: 4 steel plates, 4 bronze plates, a generator): put in the steel boiler's casing as a
   generator is; formed, it gives up to 15 kW by wire from the boiler's steam (thick cable carries it), and what it gives the shaft loses.
   `/give steam_turbine`. Check: `cargo test -p server steam_turbine`.

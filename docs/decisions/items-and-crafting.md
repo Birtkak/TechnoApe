@@ -1916,6 +1916,24 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
 
+### Belts carry items on two lanes, not loose stacks [draft, 2026-12-22]
+The developer's call: the factory part feels like Factorio's, so belts must carry far more and cost less than bodies do. Replaces the
+conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that pass it (0485, 0488).
+- An item on a belt is a place along it (`belt::Belts`), one each 0.25 m on two lanes: 8 a second on a line at its usual pace, 16 at 2 m/s
+  (taste default). A block keeps its own lanes, so digging or turning one touches nothing else.
+- A belt run into another's side: a corner where nothing else feeds that one, else the near lane only (Factorio's rule), so two feeders
+  bring an assembler two parts and neither starves the other. Head to head stops both.
+- What reaches the last belt goes into the holder there or waits on it. Nothing falls off an open end any more; no heaps.
+- The sorter holds an item at its middle and decides there: what it picks goes aside or waits. With nothing set it is a splitter, by
+  turns, all one way while the other is full (a split is what one line for many machines needs; a block of its own would do no more).
+- A belt that ends at an assembler brings only what its recipe still wants, up to four makes' worth of each part there and on the way
+  (`Furnace::wants_brought`), so one chest of all the parts feeds it. Past a sorter the line does not know its end, and a mixed one can jam.
+- Loose stacks lying on a turning belt go onto its lanes, but not a death's. Walking by picks nothing off a belt; the place button does.
+- Clients step the same code and are told only what is put on, taken off or let past, and all within 80 m every two seconds.
+  Saves keep the items by cell (a tail of its own; older saves load, their stacks still loose).
+Alternatives rejected: one list a run (`networks.md`: cheaper for a full line, but every edit splits or joins lists); a shaft of bigger
+stacks (more items a body, still bodies). Open: faster belts, belts up a slope, underground belts.
+
 ### The assembler makes grid recipes by itself [draft, 2026-12-22]
 The developer's call: the middle of the game scales as Factorio does, assemblers first. One block, 2 kW by wire (taste default), makes
 the one grid recipe chosen in its window, half a second a filled cell at full power (taste default: a conveyor's six cells 3 s).

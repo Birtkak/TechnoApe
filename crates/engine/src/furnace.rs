@@ -85,6 +85,9 @@ fn is_input(s: Stack, item: u16, whole: bool) -> bool {
     }
 }
 
+/// How many makes' worth of each part a belt keeps at an assembler and on its way there, at most a stack ([draft]).
+const AHEAD: u16 = 4;
+
 /// Whether `s` may be the input `item` of the work `w`. An assembler's is the whole item, none partly used, as in the crafting
 /// grid (`recipes::make`).
 fn feeds(w: &Work, s: Stack, item: u16) -> bool {
@@ -179,6 +182,19 @@ impl Furnace {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
         let w = self.runnable(f, r).find(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).or(self.runnable(f, r).next());
         w.map_or(Vec::new(), |w| w.inputs().filter(|p| !held.iter().any(|&h| feeds(w, h, p.0) && h.n >= p.1)).collect())
+    }
+
+    /// What a belt may still bring an assembler: of each part of its recipe up to `AHEAD` makes' worth, less what it holds and what is on its
+    /// way (`coming`), so no part fills the line while another is wanted. Of a recipe that takes one of several items, the one most of which
+    /// is there or in `stock`.
+    pub fn wants_brought(&self, f: &FurnaceDef, r: &Recipes, coming: &[Stack], stock: &[Stack]) -> Vec<(u16, u16)> {
+        let part = |s: &Stack| self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, *s, p.0)));
+        let has: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).chain(coming.iter().copied()).filter(part).collect();
+        let of = |v: &[Stack], i: u16| v.iter().filter(|s| s.item == i && s.payload == 0).map(|s| s.n as u32).sum::<u32>();
+        let fit = self.runnable(f, r).filter(|w| has.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0))));
+        // (the first of the best)
+        let best = fit.min_by_key(|w| w.inputs().filter(|p| of(&has, p.0) + of(stock, p.0) < p.1 as u32).count());
+        best.map_or(Vec::new(), |w| w.inputs().map(|(i, n)| (i, ((n * AHEAD).min(ITEMS.stack(i)) as u32).saturating_sub(of(&has, i)) as u16)).filter(|p| p.1 > 0).collect())
     }
 
     /// Takes `n` of `item` from the input slot that holds it (`wants` found it there).

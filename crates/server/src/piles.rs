@@ -563,6 +563,11 @@ impl Server {
             self.use_balloon(i, at, changed);
             return;
         }
+        // a conveyor ([draft]): what lies on it, into the slots
+        if self.shows(at) == 0 && engine::belt::runs(self.world.block(at)).is_some() {
+            self.take_belt(i, at);
+            return;
+        }
         // a windmill bearing ([draft]): its sails set turning, or stopped
         if crate::wind::is_bearing(self.world.block(at)) {
             self.use_bearing(i, at, changed);

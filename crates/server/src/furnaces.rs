@@ -33,6 +33,7 @@ impl Server {
             }
             let left = items::give(&mut self.clients[i].slots, s);
             f.slots[k] = (left > 0).then_some(Stack { n: left, ..s });
+            self.clients[i].inv_dirty |= left < s.n;
         }
     }
 
