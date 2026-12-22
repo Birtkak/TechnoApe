@@ -44,7 +44,8 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
   (ADR 0303).
 - Engine: our own, the Pillars of Simulation Engine (`crates/engine`), Rust + wgpu; gameplay in Rust, content as data files (ADR 0002).
 - Grid: equi-angular cube-sphere (ADR 0003).
-- Budget: p99 <= 8.3 ms, no frame > 16.7 ms, RAM <= 8 GB, VRAM <= 6 GB on the dev PC (ADR 0004).
+- Budget: p99 <= 12.5 ms (80 fps; the developer, 2026-12-22), no frame > 16.7 ms, RAM <= 8 GB, VRAM <= 6 GB on the dev PC
+  (ADR 0004). Tuned for 4 players.
 - Platforms: Windows client, Linux server in Docker on the home server over Tailscale, automatic updates
   (ADR 0005).
 - A day is 25 minutes and a year 36 days, 15 hours of play (the developer, 2026-11-30, `reactive-world.md`;

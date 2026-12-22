@@ -26,11 +26,19 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
 - **A frame cap at the display's refresh rate in `run=play`** (on screen only) closes "the frame loop holds a core" [0025;
   built with ADR 0028's settings pages].
 
+### An 80 fps budget, tuned for 4 players [draft, 2026-12-22]
+The developer's calls. The frame budget rises from p99 8.3 ms to **12.5 ms (80 fps)**; no frame over 16.7 ms, RAM and
+VRAM stay. The server is **tuned for 4 players**: p99 <= 10 ms a tick on the home server. The 50 bot soak stays as a
+check for crashes and determinism, and its tick time is no longer a target to optimise for.
+Replaces: 0004's 8.3 ms, 0025 S's 50 players as the tick's budget.
+Open: the code still judges by the old numbers (`budget_ok` in `bench.rs`, the spike list in `frame.rs`, F3's "Worst
+1%" in `play.rs`, `run=sim`'s 50 bots and its baseline); the 4 player tick on the home server is not measured.
+
 ## Reference machine and budget
 
 - **Reference machine = the dev box:** Ryzen 5 5600X (6c/12t), RTX 3070 8 GB, 32 GB RAM, Windows 11 [0004].
 - **Budget at default settings, vsync off, after load, in every standard run** [0004]:
-  - p99 frame time <= 8.3 ms (120 fps class), no single frame > 16.7 ms;
+  - p99 frame time <= 12.5 ms (80 fps), no single frame > 16.7 ms [draft, 2026-12-22];
   - process RAM <= 8 GB (working set), VRAM <= 6 GB;
   - the server's tick in `run=sim` (`stand` with 50 players at work and water running): p99 <= 25 ms, no tick over
     50 ms, and the run still holds the frame budget [0004, added by 0025 S].
