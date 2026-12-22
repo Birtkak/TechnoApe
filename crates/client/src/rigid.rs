@@ -232,25 +232,36 @@ impl App {
         let models = &self.models;
         let cubes = cubes(&self.world, &self.rigid, self.me.pos, now, &|n| models.lying_scale(n));
         self.fx.lay(cubes);
-        // a hot lava bomb glows and trails smoke (data/effects.toml `lava bomb`) until it cools or is gone
-        let hot = engine::blocks::BLOCKS.id("lava bomb");
+        // a hot lava bomb glows and trails smoke (data/effects.toml `lava bomb`) until it cools or is gone, and a climbing rocket has its
+        // flame and trail (`rocket exhaust`, [draft]) from its lit engine, a cell under its middle at its foot
+        let (hot, lit) = (engine::blocks::BLOCKS.id("lava bomb"), engine::blocks::BLOCKS.id("rocket engine lit"));
+        let trails = |s: &Seen| if s.body.cells.contains(&hot) { Some("lava bomb") } else if s.body.cells.contains(&lit) { Some("rocket exhaust") } else { None };
         let (rigid, fx) = (&self.rigid, &mut self.fx);
         self.bomb_fx.retain(|id, h| {
-            let keep = rigid.get(id).is_some_and(|s| s.body.cells.contains(&hot));
+            let keep = rigid.get(id).is_some_and(|s| trails(s).is_some());
             if !keep {
                 fx.stop(*h);
             }
             keep
         });
-        for s in self.rigid.values().filter(|s| s.body.cells.contains(&hot)) {
-            let (pos, _) = s.pose(now);
+        for s in self.rigid.values() {
+            let Some(name) = trails(s) else { continue };
+            let (pos, rot) = s.pose(now);
+            let rocket = name == "rocket exhaust";
+            let pos = if rocket { pos - rot * DVec3::Z * (s.body.dims.z as f64 / 2.0 + 0.8) } else { pos };
             let bi = self.world.nearest(pos);
             let at = fx::At::point(bi as u16, pos - self.world.bodies[bi].centre, DVec3::ZERO, 0.0);
             match self.bomb_fx.get(&s.body.id) {
                 Some(&h) => self.fx.moved(h, &at),
                 None => {
-                    if let Some(h) = self.fx.start("lava bomb", &at) {
+                    if let Some(h) = self.fx.start(name, &at) {
                         self.bomb_fx.insert(s.body.id, h);
+                        if rocket {
+                            // its lift-off, quieter the further off
+                            let far = pos.distance(self.me.pos);
+                            self.audio.play("eruption", None, (1.4 - far / 600.0).clamp(0.0, 1.2) as f32, 0.8, false);
+                            self.audio.play("thunder", None, (1.2 - far / 800.0).clamp(0.0, 1.0) as f32, 0.6, false);
+                        }
                     }
                 }
             }

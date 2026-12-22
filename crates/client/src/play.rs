@@ -3547,6 +3547,28 @@ impl App {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
                 }
             }
+            // the satellites and the space station crossing the sky ([draft]): points of light, a name by the one looked at
+            let station = engine::blocks::BLOCKS.id("docking hatch");
+            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
+            let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
+            for (at, name, px) in up_there.chain(builds) {
+                let to = at - eye;
+                let (far, dir) = (to.length(), to.normalize());
+                let clip = vp * dir.as_vec3().extend(1.0);
+                // (hidden by the planet, a hill or a roof)
+                if self.world.frame_at(eye) != on || on == engine::world::INERTIAL || far < 200.0 || clip.w < 0.01 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
+                    continue;
+                }
+                let b = &self.world.bodies[on];
+                if engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.995)]) || !engine::power::sees(&self.world, self.world.block_at(eye), dir) {
+                    continue;
+                }
+                let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
+                paint.rect(x - px / 2.0, y - px / 2.0, px, px, [1.0, 0.97, 0.88, 0.9], 0);
+                if dir.dot(fwd) > 0.999 {
+                    paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
+                }
+            }
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,

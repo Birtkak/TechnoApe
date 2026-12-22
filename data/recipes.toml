@@ -4133,6 +4133,12 @@ key = { G = "glass", X = "space-grown crystal", A = "aluminium plate" }
 out = ["crystal solar panel", 1]
 
 [[recipe]]
+name = "landing pad"
+grid = ["LWL", "SCS", "PPP"]
+key = { L = "landing strut", W = "wiring harness", S = "steel", C = "circuit board", P = "steel plate" }
+out = ["landing pad", 1]
+
+[[recipe]]
 name = "supply pod"
 grid = ["HCH", "H H", "L L"]
 key = { H = "hull panel", C = "circuit board", L = "landing strut" }
