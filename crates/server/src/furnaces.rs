@@ -10,19 +10,30 @@ impl Server {
         self.exists(at) && RECIPES.furnace(self.world.block(at)).is_some() && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
     }
 
-    /// Client i chooses the cast of the furnace at `at` (`ToServer::Choose`): alive, reaching it, and a cast
-    /// that furnace reaches (or none).
-    pub(super) fn choose(&mut self, i: usize, at: Block, cast: Option<String>) {
+    /// Client i chooses what the assembler at `at` makes (`ToServer::Choose`): alive, reaching it, and a recipe it knows (or none).
+    /// What lies in it that the new recipe does not take, and what it made, goes to the player as far as there is room.
+    pub(super) fn choose(&mut self, i: usize, at: Block, recipe: Option<String>) {
         let c = &self.clients[i];
         if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
             return;
         }
-        // (with a crucible in, its top: ADR 0324)
-        let top = RECIPES.furnace(self.world.block(at)).map_or(0.0, |d| self.furnaces.get(&key(at)).map_or(d.top, |f| f.top(d)));
-        if cast.as_ref().is_some_and(|n| !RECIPES.casts(top).any(|w| &w.name == n)) {
+        let Some(def) = RECIPES.furnace(self.world.block(at)).filter(|d| d.assembles) else { return };
+        if recipe.as_ref().is_some_and(|n| !RECIPES.assembly.contains_key(n)) {
             return;
         }
-        self.furnaces.entry(key(at)).or_default().choice = cast;
+        let f = self.furnaces.entry(key(at)).or_default();
+        if f.choice == recipe {
+            return;
+        }
+        (f.choice, f.work, f.doing) = (recipe, 0.0, None);
+        for k in 0..f.slots.len() {
+            let Some(s) = f.slots[k] else { continue };
+            if engine::furnace::INS.contains(&k) && f.takes(def, &RECIPES, s) {
+                continue;
+            }
+            let left = items::give(&mut self.clients[i].slots, s);
+            f.slots[k] = (left > 0).then_some(Stack { n: left, ..s });
+        }
     }
 
     /// Client i strikes the fire tool in hand on the furnace at `at` (`ToServer::Strike`, ADR 0283): alive, reaching

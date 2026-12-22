@@ -3296,3 +3296,43 @@ fn a_lift_going_on_after_a_load_carries_the_rider_in_it() {
     let top = s.world.block_centre(at(0, 0, 4)) + up * 0.5;
     assert!(s.clients[0].seat.is_none() && (s.clients[0].phys.pos - top).length() < 0.3, "its rider stands on it: {:?}", s.clients[0].phys.pos - top);
 }
+
+/// [draft] An assembler fed by a chute out of a chest makes the recipe chosen in it, by wire, and a chute under it takes what it
+/// made: a factory's step with no hand on it. A choice from afar, of no recipe, or at another machine changes nothing; another
+/// choice gives back what the new recipe does not take.
+#[test]
+fn an_assembler_fed_by_chutes_makes_the_chosen_recipe() {
+    let (mut s, l) = server_with(1);
+    let b = super::power::machines_at(&mut s, &l[0], &[(1, 0, 2, "electric flywheel"), (0, 0, 0, "chest"), (0, 0, 1, "chute"), (0, 0, 2, "assembler"), (0, 0, 3, "chute"), (0, 0, 4, "chest"), (1, 0, 0, "lathe")]);
+    let edits: Vec<(Block, u16)> = b.iter().map(|&c| (c, s.world.block(c))).collect();
+    s.note_chutes(&edits);
+    let (at, id) = (b[3], |n: &str| ITEMS.named(n).unwrap());
+    let choose = |s: &mut Server, at: Block, n: &str| {
+        l[0].send(ToServer::Choose { at, cast: Some(n.into()) });
+        s.tick();
+    };
+    choose(&mut s, at, "no such recipe");
+    choose(&mut s, at, "planks");
+    choose(&mut s, b[6], "conveyor");
+    assert!(s.furnaces.values().all(|f| f.choice.is_none()), "no recipe, one that keeps a saw, no assembler");
+    choose(&mut s, at, "conveyor");
+    assert_eq!(s.furnaces[&key(at)].choice.as_deref(), Some("conveyor"));
+    // two makes' worth, with something no recipe wants among it
+    let mut chest = vec![None; items::CHEST_SLOTS];
+    for (k, (n, c)) in [("dirt", 3), ("planks", 4), ("leather", 2), ("copper ingot", 4), ("wooden shaft", 2)].into_iter().enumerate() {
+        chest[k] = Some(Stack::new(id(n), c));
+    }
+    s.chests.insert(key(b[5]), chest);
+    wait(&mut s, 30.0);
+    let got = s.chests.get(&key(b[1])).cloned().unwrap_or_default();
+    assert_eq!(count(&got, "conveyor"), 8, "{got:?}; the assembler {:?}", s.furnaces.get(&key(at)));
+    assert_eq!(count(&s.chests[&key(b[5])], "dirt"), 3, "the dirt stays");
+    assert!(s.furnaces.contains_key(&key(at)), "its choice is kept while it is empty");
+    // another choice: the leather comes back, the planks stay
+    let f = s.furnaces.get_mut(&key(at)).unwrap();
+    (f.slots[IN], f.slots[engine::furnace::IN2]) = (Some(Stack::new(id("planks"), 5)), Some(Stack::new(id("leather"), 3)));
+    let had = count(&s.clients[0].slots, "leather");
+    choose(&mut s, at, "chute");
+    let f = &s.furnaces[&key(at)];
+    assert_eq!((count(&f.slots, "planks"), count(&f.slots, "leather"), count(&s.clients[0].slots, "leather")), (5, 0, had + 3), "{f:?}");
+}

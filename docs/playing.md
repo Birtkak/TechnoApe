@@ -498,6 +498,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   riveted one 25. A true shaft between two ball bearings makes 2 `steel shaft`, a shaft of a tenth of the oak axle's friction. The crystal
   puller now takes a true shaft, 2 ball bearings and a cut gear. `/give arc_welder`, `/give lathe`, `/give milling_machine`.
   Check: `cargo test -p engine welded`, `cargo test -p engine machine_shop`, `cargo test -p engine steel_shaft`.
+- The `assembler` ([draft]; `["SMS", "GWG", "SSS"]`: 5 steel plates, an electric motor, 2 bronze cogs, a workbench) makes any grid recipe
+  by itself, by wire (2 kW, half a second for each cell the recipe fills): place it, open it, click an item in the list and press + on its
+  recipe. Its empty slots show faintly what it waits for. Chutes and belts put parts in and take what it made; it takes only its recipe's
+  items. Choosing another recipe hands you what no longer belongs. A recipe that keeps a tool (planks with a saw, plates with a hammer) stays
+  handwork. `/give assembler`. Check: `cargo test -p engine assembler`, `cargo test -p server assembler`.
 - Battery tools ([draft], after the machine shop): a `battery pack` (`["PWP", "PBP"]`: steel plates, copper wire, a lead-acid
   battery) holds 300 kJ; carry it anywhere in the hotbar, the rows or the offhand and the tool in hand draws on the first with charge left.
   The `electric drill` (`["DGM", " RP"]`: steel drill bit, cut gear, electric motor, ball bearing, steel plate) mines stone, ore and the rubble rock leaves, the

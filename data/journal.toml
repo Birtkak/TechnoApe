@@ -836,6 +836,17 @@ main = true
 at = [6, 2]
 
 [[entry]]
+name = "assembler"
+age = "electric"
+title = "Assembler"
+question = "Your hands make one conveyor at a time. Must they?"
+text = "Wire an assembler (2 kW). In its window click an item in the list, then + on its recipe. Chutes and belts bring its parts and take what it makes. Recipes that keep a tool stay handwork."
+known_by = ["have:assembler"]
+group = "machines"
+main = true
+at = [6, 3]
+
+[[entry]]
 name = "crystal-puller"
 age = "electric"
 title = "Crystal puller and wafers"

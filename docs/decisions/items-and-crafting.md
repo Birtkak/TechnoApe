@@ -1916,6 +1916,17 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
 
+### The assembler makes grid recipes by itself [draft, 2026-12-22]
+The developer's call: the middle of the game scales as Factorio does, assemblers first. One block, 2 kW by wire (taste default), makes
+the one grid recipe chosen in its window, half a second a filled cell at full power (taste default: a conveyor's six cells 3 s).
+- It is a row of `[[furnace]]` with `assembles = true`: slots, chutes, belts, power, saves and window are the driven machines'. Its works
+  (`Recipes::assembly`) are made from the grid recipes at load, one for each way of a cell's alternatives (a make takes one wood throughout).
+- Every recipe but the 16 that keep a tool: those stay handwork, or the trip hammer's and the sawmill's. A partly used item is refused.
+- The choice is `Furnace::choice` (unread since 0323), sent by `ToServer::Choose`; it stays while the machine is empty. Another choice hands
+  the player what no longer belongs. A furnace has twelve slots now (three more inputs, last): older saves are padded; the wire's version is raised.
+Alternatives rejected: a recipe guessed from what lies in it (a belt's first item would decide); a separate list of assembler recipes
+(two to keep in step). Open: faster assemblers, and an assembler that keeps a tool.
+
 ### Every machine is in the steam machines' look [0547, 2026-12-22]
 The developer asked for every other machine family to get the steam gear's treatment (0543). 69 models were rebuilt, a family at a
 time: the shaft workshop, power, pumps and tanks, furnaces and heat, chemistry and electronics, mining and oil, instruments and the

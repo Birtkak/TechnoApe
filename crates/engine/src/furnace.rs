@@ -20,9 +20,13 @@ pub const CRUCIBLE: usize = 5;
 pub const IN3: usize = 6;
 pub const OUT2: usize = 7;
 pub const OUT3: usize = 8;
-pub const SLOTS: usize = 9;
+/// An assembler's fourth to sixth inputs ([draft]: a grid recipe takes up to six kinds), last for the same reason.
+pub const IN4: usize = 9;
+pub const IN5: usize = 10;
+pub const IN6: usize = 11;
+pub const SLOTS: usize = 12;
 /// The input slots, and the out slots: a work's `inputs()` go in any of the first, its `outputs()` each in its own of the second.
-pub const INS: [usize; 3] = [IN, IN2, IN3];
+pub const INS: [usize; 6] = [IN, IN2, IN3, IN4, IN5, IN6];
 pub const OUTS: [usize; 3] = [OUT, OUT2, OUT3];
 /// The air's heat (C), what a furnace with no fire falls back to. shortcut: one number, not the weather's air
 /// where it stands; a cold planet's furnace would cool to its own air.
@@ -45,8 +49,8 @@ pub struct Furnace {
     /// Seconds the current work has had at its heat, and that work's name (a change of it starts again).
     pub work: f32,
     pub doing: Option<String>,
-    /// The cast once chosen in the window. Unread since ADR 0323 (the mould in its slot is the shape); kept so
-    /// saves and the wire keep their layout.
+    /// The grid recipe an assembler makes (`ToServer::Choose`, [draft]); read in no other furnace (it was the cast
+    /// chosen, until ADR 0323).
     pub choice: Option<String>,
 }
 
@@ -81,6 +85,12 @@ fn is_input(s: Stack, item: u16, whole: bool) -> bool {
     }
 }
 
+/// Whether `s` may be the input `item` of the work `w`. An assembler's is the whole item, none partly used, as in the crafting
+/// grid (`recipes::make`).
+fn feeds(w: &Work, s: Stack, item: u16) -> bool {
+    if w.assembled { s.item == item && s.payload == 0 } else { is_input(s, item, !empties(w)) }
+}
+
 fn room(out: Slot, s: (u16, u16)) -> bool {
     out.map_or(s.1 <= ITEMS.stack(s.0), |o| o.item == s.0 && o.payload == 0 && o.n + s.1 <= ITEMS.stack(s.0))
 }
@@ -106,11 +116,13 @@ impl Furnace {
     /// The works `f` can run as it is now (ADR 0324): at most its top, a crucible's only with one in it and then
     /// no other.
     fn runnable<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
-        let (top, crucible) = (self.top(f), self.crucible(f));
+        let (top, crucible, assembles) = (self.top(f), self.crucible(f), f.assembles);
         // a machine runs its own works and they run nowhere else: water is split in the electrolyser, ore is not
         // smelted in it
         let machine = r.machine(f.block).then_some(f.block);
-        r.works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && w.machine == machine)
+        // an assembler makes the recipe chosen in it and no other, nothing before one is
+        let works = if f.assembles { self.choice.as_ref().and_then(|c| r.assembly.get(c)).map_or(&[][..], |v| v) } else { &r.works };
+        works.iter().filter(move |w| w.heat <= top && w.crucible == crucible && (assembles || w.machine == machine))
     }
 
     /// Whether a work it can run mixes two inputs (glass: sand and limestone); `of`: these two among its inputs.
@@ -126,7 +138,7 @@ impl Furnace {
 
     /// Whether `item` may go in an input slot of `f` as it is now (ADR 0325): a work it can run takes it.
     pub fn takes(&self, f: &FurnaceDef, r: &Recipes, s: Stack) -> bool {
-        self.runnable(f, r).any(|w| w.inputs().any(|p| is_input(s, p.0, !empties(w))))
+        self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, s, p.0)))
     }
 
     /// Whether what lies in its input slots is all inputs of one work `f` can run, no item in two slots ([draft]): what a
@@ -134,7 +146,7 @@ impl Furnace {
     pub fn agrees(&self, f: &FurnaceDef, r: &Recipes) -> bool {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
         (1..held.len()).all(|i| !held[..i].iter().any(|h| h.item == held[i].item))
-            && self.runnable(f, r).any(|w| held.iter().all(|&h| w.inputs().any(|p| is_input(h, p.0, !empties(w)))))
+            && self.runnable(f, r).any(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0))))
     }
 
     /// The input slot that holds `item`, if one does.
@@ -155,10 +167,18 @@ impl Furnace {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots[k]).collect();
         self.runnable(f, r).find(|w| {
             held.len() == w.inputs().count()
-                && w.inputs().all(|(item, n)| held.iter().any(|s| is_input(*s, item, !empties(w)) && s.n >= n))
+                && w.inputs().all(|(item, n)| held.iter().any(|s| feeds(w, *s, item) && s.n >= n))
                 && w.mould.is_none_or(|m| self.slots[MOULD].is_some_and(|s| s.item == m))
                 && w.outputs().zip(OUTS).all(|(o, k)| room(self.slots[k], o))
         })
+    }
+
+    /// What an assembler still needs for one make of its recipe: each input it holds too few of, and how many a make takes. (Of a
+    /// recipe that takes one of several items, the first it could still make with what it holds.)
+    pub fn lacks(&self, f: &FurnaceDef, r: &Recipes) -> Vec<(u16, u16)> {
+        let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
+        let w = self.runnable(f, r).find(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).or(self.runnable(f, r).next());
+        w.map_or(Vec::new(), |w| w.inputs().filter(|p| !held.iter().any(|&h| feeds(w, h, p.0) && h.n >= p.1)).collect())
     }
 
     /// Takes `n` of `item` from the input slot that holds it (`wants` found it there).
@@ -213,9 +233,9 @@ impl Furnace {
         (self.burn, self.flame, self.heat) = (0.0, 0.0, AIR_C);
     }
 
-    /// Nothing in it, cold and no fire: no different from a fresh one.
+    /// Nothing in it, nothing chosen, cold and no fire: no different from a fresh one.
     pub fn idle(&self) -> bool {
-        self.slots.iter().all(Option::is_none) && !self.burning() && self.heat <= AIR_C
+        self.choice.is_none() && self.slots.iter().all(Option::is_none) && !self.burning() && self.heat <= AIR_C
     }
 
     /// One step of `dt` seconds: a fuel item is lit when the fire is out and there is work (none is burned with
@@ -308,12 +328,13 @@ impl Furnace {
 /// nothing (nothing in a driven machine), the mould slot a mould or nothing, the crucible slot one of the crucible `f` takes
 /// (`FurnaceDef::crucible`; none takes nothing there) or nothing; nothing put into what comes out (only taken from it).
 /// What is put in an input slot a work of `f` can run with the new slots takes, and a mould put in casts there
-/// (ADR 0325: no tin in a campfire without a crucible, no dirt in a bloomery); what already lay there stays.
-pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, f: &FurnaceDef) -> bool {
+/// (ADR 0325: no tin in a campfire without a crucible, no dirt in a bloomery); what already lay there stays. `choice`: its
+/// `Furnace::choice`, for what an assembler takes.
+pub fn fits(new: &[Slot], old: &[Slot], r: &Recipes, f: &FurnaceDef, choice: &Option<String>) -> bool {
     if new.len() != SLOTS || old.len() != SLOTS {
         return false;
     }
-    let now = Furnace { slots: new.to_vec(), ..Furnace::default() };
+    let now = Furnace { slots: new.to_vec(), choice: choice.clone(), ..Furnace::default() };
     // (more of an item, or another item, than lay there: put in)
     let put = |k: usize| new[k].filter(|s| old[k].is_none_or(|o| o.item != s.item || o.n < s.n));
     new[FUEL].is_none_or(|s| !f.driven && !f.powered && r.fuel(s.item).is_some())
@@ -610,8 +631,8 @@ mod tests {
         // no fuel goes in it; the rubble does; ore goes in no other furnace's crush
         let mut put = rubble().slots;
         put[FUEL] = Some(Stack::new(id("charcoal"), 1));
-        assert!(!fits(&put, &rubble().slots, &RECIPES, def));
-        assert!(fits(&rubble().slots, &vec![None; SLOTS], &RECIPES, def));
+        assert!(!fits(&put, &rubble().slots, &RECIPES, def, &None));
+        assert!(fits(&rubble().slots, &vec![None; SLOTS], &RECIPES, def, &None));
         assert!(!Furnace::default().takes(bloomery(), &RECIPES, Stack::new(id("chalcopyrite rubble"), 1)) || RECIPES.works.iter().filter(|w| w.input.0 == id("chalcopyrite rubble")).all(|w| w.machine != Some(bloomery().block)));
         // a crushed sack in the crucible is an ingot, as the rubble was
         let mut c = Furnace::default();
@@ -905,7 +926,7 @@ mod tests {
             old[CRUCIBLE] = pot.filter(|_| crucible);
             let mut new = old.clone();
             new[k] = Some(Stack::new(id(n), 1));
-            fits(&new, &old, &RECIPES, def)
+            fits(&new, &old, &RECIPES, def, &None)
         };
         let (fire, bloom) = (crucible(), bloomery());
         for (def, pot_in, k, n, ok) in [
@@ -934,10 +955,10 @@ mod tests {
         (old[IN], old[CRUCIBLE]) = (Some(Stack::new(id("tin pebble"), 4)), pot);
         let mut new = old.clone();
         new[CRUCIBLE] = None;
-        assert!(fits(&new, &old, &RECIPES, fire), "the crucible taken out");
+        assert!(fits(&new, &old, &RECIPES, fire, &None), "the crucible taken out");
         let mut fewer = new.clone();
         fewer[IN] = Some(Stack::new(id("tin pebble"), 2));
-        assert!(fits(&fewer, &new, &RECIPES, fire), "some of what lies there taken");
+        assert!(fits(&fewer, &new, &RECIPES, fire, &None), "some of what lies there taken");
     }
 
     /// ADR 0324: a raw crucible fires into the crucible in a campfire, as a raw mould does.
@@ -969,27 +990,27 @@ mod tests {
         let old = f.slots.clone();
         let mut s = old.clone();
         s[FUEL] = Some(Stack::new(ingot, 1));
-        assert!(!fits(&s, &old, &RECIPES, crucible()));
+        assert!(!fits(&s, &old, &RECIPES, crucible(), &None));
         let mut s = old.clone();
         s[MOULD] = Some(Stack::new(id("stick"), 1));
-        assert!(!fits(&s, &old, &RECIPES, crucible()));
+        assert!(!fits(&s, &old, &RECIPES, crucible(), &None));
         let mut s = old.clone();
         s[OUT] = Some(Stack::new(ingot, 1));
-        assert!(!fits(&s, &old, &RECIPES, crucible()));
+        assert!(!fits(&s, &old, &RECIPES, crucible(), &None));
         s[OUT] = None;
-        assert!(fits(&s, &old, &RECIPES, crucible()));
+        assert!(fits(&s, &old, &RECIPES, crucible(), &None));
         s[OUT] = None;
         s[CRUCIBLE] = Some(Stack::new(id("stick"), 1));
-        assert!(!fits(&s, &old, &RECIPES, crucible()), "only a crucible in the crucible slot");
+        assert!(!fits(&s, &old, &RECIPES, crucible(), &None), "only a crucible in the crucible slot");
         s[CRUCIBLE] = Some(Stack::new(id("crucible"), 2));
-        assert!(!fits(&s, &old, &RECIPES, crucible()), "one crucible");
+        assert!(!fits(&s, &old, &RECIPES, crucible(), &None), "one crucible");
         s[CRUCIBLE] = Some(Stack::new(id("crucible"), 1));
-        assert!(!fits(&s, &old, &RECIPES, bloomery()), "a furnace that takes no crucible (the bloomery) refuses one");
+        assert!(!fits(&s, &old, &RECIPES, bloomery(), &None), "a furnace that takes no crucible (the bloomery) refuses one");
         s[FUEL] = Some(Stack::new(id("stick"), 4));
         s[IN] = Some(Stack::new(id("flint"), 4));
-        assert!(!fits(&s, &old, &RECIPES, crucible()), "nothing works flint (ADR 0325)");
+        assert!(!fits(&s, &old, &RECIPES, crucible(), &None), "nothing works flint (ADR 0325)");
         s[IN] = Some(Stack::new(id("copper gravel"), 4));
-        assert!(fits(&s, &old, &RECIPES, crucible()));
+        assert!(fits(&s, &old, &RECIPES, crucible(), &None));
     }
 
     /// Electric heat ([draft]): the electric furnace has no fire. Its heat heads for its top by the share of its power it gets
@@ -1026,6 +1047,61 @@ mod tests {
         assert!(ingot.slots[OUT].is_none() && moved.is_empty(), "no steel without coke: {ingot:?}");
         let mut fuelled = iron().slots;
         fuelled[FUEL] = Some(Stack::new(id("charcoal"), 1));
-        assert!(!fits(&fuelled, &iron().slots, &RECIPES, def), "no fuel goes in");
+        assert!(!fits(&fuelled, &iron().slots, &RECIPES, def, &None), "no fuel goes in");
+    }
+
+    /// [draft] An assembler makes the grid recipe chosen in it, by wire: nothing before one is chosen, then only that recipe's
+    /// items go in, a make takes what the grid's cells would and half a second a cell at full power, and the ledger holds.
+    #[test]
+    fn an_assembler_makes_the_recipe_chosen_in_it() {
+        let def = RECIPES.furnace(crate::blocks::BLOCKS.id("assembler")).expect("the assembler is a furnace");
+        assert!(def.driven && def.assembles && RECIPES.machine(def.block));
+        let r = RECIPES.named("conveyor").unwrap();
+        let mut need = std::collections::BTreeMap::<u16, u16>::new();
+        r.cells.iter().flatten().for_each(|c| *need.entry(c[0]).or_default() += 1);
+        let mut f = Furnace::default();
+        let one = |i: u16| Stack::new(i, 1);
+        assert!(need.keys().all(|&i| !f.takes(def, &RECIPES, one(i))) && f.wants(def, &RECIPES).is_none(), "nothing chosen");
+        f.choice = Some("conveyor".into());
+        assert!(!f.idle(), "a choice is kept with nothing in it");
+        assert!(need.keys().all(|&i| f.takes(def, &RECIPES, one(i))) && !f.takes(def, &RECIPES, one(id("dirt"))));
+        assert_eq!(f.lacks(def, &RECIPES).into_iter().collect::<std::collections::BTreeMap<_, _>>(), need);
+        for (&k, (&i, &n)) in INS.iter().zip(&need) {
+            f.slots[k] = Some(Stack::new(i, 2 * n));
+        }
+        assert!(f.lacks(def, &RECIPES).is_empty());
+        let secs = 0.5 * r.cells.iter().flatten().count() as f32;
+        let mut led = std::collections::BTreeMap::<u16, i64>::new();
+        let mut run = |f: &mut Furnace, secs: f32, drive: f32| (0..(secs * 20.0).round() as u32).for_each(|_| f.step(def, &RECIPES, 0.05, drive).into_iter().for_each(|(i, d)| *led.entry(i).or_default() += d));
+        run(&mut f, 60.0, 0.0);
+        assert!(f.slots[OUT].is_none(), "no power");
+        run(&mut f, secs, 0.5);
+        assert!(f.slots[OUT].is_none(), "half power, half way");
+        run(&mut f, secs, 0.5);
+        assert_eq!(f.slots[OUT], Some(Stack::new(r.out.0, r.out.1)), "{f:?}");
+        run(&mut f, secs * 3.0, 1.0);
+        assert!(f.slots[OUT] == Some(Stack::new(r.out.0, 2 * r.out.1)) && INS.iter().all(|&k| f.slots[k].is_none()), "two makes' worth, two made: {f:?}");
+        let mut want: std::collections::BTreeMap<u16, i64> = need.iter().map(|(&i, &n)| (i, -2 * n as i64)).collect();
+        want.insert(r.out.0, 2 * r.out.1 as i64);
+        assert_eq!(led, want);
+    }
+
+    /// Every grid recipe but one that keeps a tool is an assembler's, each way of its alternatives a work of its own; a partly used
+    /// item is refused, as in the grid.
+    #[test]
+    fn an_assembler_knows_every_recipe_without_a_tool() {
+        for r in &RECIPES.rows {
+            let ws = RECIPES.assembly.get(&r.name);
+            assert_eq!(ws.is_some(), !r.kept.contains(&true), "{}", r.name);
+            for w in ws.into_iter().flatten() {
+                let n: usize = w.inputs().map(|p| p.1 as usize).sum();
+                assert!(n == r.cells.iter().flatten().count() && w.out == r.out && w.inputs().count() <= INS.len(), "{w:?}");
+            }
+        }
+        assert!(RECIPES.assembly["workbench"].len() > 1, "a workbench of any wood");
+        let def = RECIPES.furnace(crate::blocks::BLOCKS.id("assembler")).unwrap();
+        let f = Furnace { choice: Some("rocket propellant".into()), ..Default::default() };
+        let tank = Stack::new(id("oxygen tank"), 1);
+        assert!(f.takes(def, &RECIPES, tank) && !f.takes(def, &RECIPES, Stack { payload: 5, ..tank }), "a tank drawn from is no whole tank");
     }
 }

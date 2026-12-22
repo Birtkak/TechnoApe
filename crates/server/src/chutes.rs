@@ -313,7 +313,8 @@ impl Server {
             Holds::Furnace => {
                 let def = RECIPES.furnace(self.world.block(to))?;
                 let old = self.furnace_slots(to);
-                let fits = |new: Vec<Slot>| furnace::fits(&new, &old, &RECIPES, def).then_some(new);
+                let choice = self.furnaces.get(&key(to)).and_then(|f| f.choice.clone());
+                let fits = |new: Vec<Slot>| furnace::fits(&new, &old, &RECIPES, def, &choice).then_some(new);
                 if !def.driven && !def.powered && RECIPES.fuel(one.item).is_some() {
                     let mut new = old.clone();
                     return merge(&mut new, &[furnace::FUEL]).then_some(new).and_then(fits);
@@ -325,7 +326,7 @@ impl Server {
                 furnace::INS.into_iter().filter(|&k| old[k].is_none()).find_map(|k| {
                     let mut new = old.clone();
                     new[k] = Some(one);
-                    let now = furnace::Furnace { slots: new, ..Default::default() };
+                    let now = furnace::Furnace { slots: new, choice: choice.clone(), ..Default::default() };
                     now.agrees(def, &RECIPES).then_some(now.slots).and_then(fits)
                 })
             }

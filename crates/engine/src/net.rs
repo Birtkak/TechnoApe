@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0027;
+pub const PROTOCOL: u32 = 0x7A_0028;
 
 impl ToServer {
     /// This build's first message.
@@ -124,8 +124,8 @@ pub enum ToServer {
     Use(Block),
     /// Inventory closed: grid cells return to the slots (overflow at the feet); a `Use` window closes.
     Close,
-    /// The cast the furnace at `at` works its ingots into (a `cast` row's name), or none (ADR 0141):
-    /// alive, within `items::BENCH_REACH`, a furnace there and a cast it reaches. Answered by its `Furnace`.
+    /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
+    /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,

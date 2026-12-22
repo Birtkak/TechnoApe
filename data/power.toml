@@ -344,6 +344,12 @@ block = "milling machine"
 kind = "use"
 watts = 3000.0
 
+# The assembler ([draft], taste default): 2 kW, under a lathe's.
+[[machine]]
+block = "assembler"
+kind = "use"
+watts = 2000.0
+
 # The aluminium smelter ([draft], step 7, ADR 0506): 100 kW (taste default; a real pot draws 150 to 300 kA at 4 V, half a megawatt and
 # more, and a pot line hundreds of pots). More than a bus bar carries and more than six steam turbines give: the first demand that needs
 # big power. Power is the limit: it is never lowered to fit one source.
