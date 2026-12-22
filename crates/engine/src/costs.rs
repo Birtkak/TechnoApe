@@ -59,6 +59,7 @@ fn foreign() -> HashMap<u16, BTreeSet<usize>> {
             22..=32 => body("Mars"),
             33..=36 => body("Callisto"),
             53..=60 => body("Venus"),
+            k if crate::bake::mercury::KINDS.contains(&b.name.as_str()) => body("Mercury"),
             _ => 0,
         };
         for g in b.ground.iter().copied().chain(b.patches.iter().map(|p| p.0)) {

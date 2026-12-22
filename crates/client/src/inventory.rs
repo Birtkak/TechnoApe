@@ -3164,12 +3164,15 @@ impl App {
         let want = f.wants(def, &RECIPES);
         // a shaft's machine (the crusher, the sawmill) or one heated by wire: no fuel, its shaft turning or its power on or not
         if def.driven || def.powered {
-            let turns = self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b));
+            // (a solar furnace works while it is hot enough for what is in it)
+            let sun = def.suns > 0.0;
+            let turns = if sun { want.map_or(f.heat > 100.0, |w| f.heat >= w.heat) } else { self.furnace.as_ref().is_some_and(|(b, _)| self.world.turning.contains_key(b)) };
             let (ax, ay, aw) = (j[0] + SIZE + 12.0, i[1] + SIZE / 2.0, l.out[0] - 22.0 - (j[0] + SIZE + 12.0));
             p.rect(ax, ay - 2.0, aw, 4.0, [1.0, 1.0, 1.0, 0.1], 0);
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
+                (Some(w), false) if sun => (format!("{:.0} C of the {:.0} it needs", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
                     (true, true) => "Needs a turning shaft or power by wire",
@@ -3195,6 +3198,7 @@ impl App {
             }
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
             let shaft = match (by_wire(def), turns) {
+                _ if sun => "Runs on sunlight: hotter nearer the sun",
                 (true, _) => "Runs by wire",
                 (_, true) => "The shaft turns",
                 _ => "The shaft stands",

@@ -128,6 +128,39 @@ impl View {
     }
 }
 
+/// The one picture of an airless planet's map (`bake::mercury`), `<prefix>-kinds.png`: its kinds in their colours, shaded
+/// by its relief, the giant basin (at `mid`) in the middle; its path.
+pub fn mercury(map: &Map, mid: DVec3, prefix: &str) -> Vec<String> {
+    use super::mercury::{FIRST, KINDS};
+    let kind: [[u8; 3]; 9] = [[142, 132, 122], [176, 162, 142], [200, 168, 132], [70, 68, 74], [170, 215, 255], [225, 222, 215], [205, 90, 55], [120, 100, 92], [120, 160, 255]];
+    let (w, h, legend) = (2400usize, 1200usize, 130usize);
+    let (g, v) = (Grid::bare(map.m as usize, 1.0), View { w, h, lon0: mid.y.atan2(mid.x) });
+    let e = 1.0 / map.m as f64 * FRAC_PI_2;
+    let mut img = Img { w, h: h + legend, px: vec![[24, 22, 26]; w * (h + legend)] };
+    img.px[..w * h].par_iter_mut().enumerate().for_each(|(k, px)| {
+        let height = |d: DVec3| {
+            let (f, x, y) = g.locate_xy(d.normalize());
+            map.height(f, x, y, 0)
+        };
+        let d = v.dir((k % w) as f64 + 0.5, (k / w) as f64 + 0.5);
+        let ea = DVec3::Z.cross(d).normalize_or(DVec3::X);
+        let no = d.cross(ea);
+        let (dx, dy) = (height(d + ea * e) - height(d - ea * e), height(d + no * e) - height(d - no * e));
+        let light = (0.6 + 1.3 * (dx - dy) / (2.0 * e * map.radius()) as f32).clamp(0.0, 1.2);
+        let (f, x, y) = g.locate_xy(d);
+        *px = kind[(map.biome(f, x, y) - FIRST) as usize].map(|c| (c as f32 * (0.2 + 0.9 * light)).min(255.0) as u8);
+    });
+    img.text(12, h + 10, &format!("SEED {} N {} KINDS OF GROUND", map.seed, map.n), 3, [235, 235, 235]);
+    for (i, name) in KINDS.iter().enumerate() {
+        let (x, y) = (12 + (i % 5) * 470, h + 40 + (i / 5) * 40);
+        img.rect(x, y, 28, 28, kind[i]);
+        img.text(x + 38, y + 6, name, 3, [235, 235, 235]);
+    }
+    let p = format!("{prefix}-kinds.png");
+    img.save(&p).unwrap_or_else(|e| panic!("{p}: {e}"));
+    vec![p]
+}
+
 /// The three pictures of a planet's crust's map, `<prefix>-height.png`, `-kinds.png` and `-features.png`; the paths.
 pub fn mars(map: &Map, s: &Stats, prefix: &str) -> Vec<String> {
     let (w, h, legend) = (2400usize, 1200usize, 150usize);

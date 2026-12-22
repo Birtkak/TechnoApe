@@ -451,7 +451,7 @@ impl App {
                 vec![("clear".into(), globe::DRY), ("cloud".into(), globe::CLOUD)],
             ),
             Mode::Rock => {
-                // the provinces the map holds: Terra's six, Luna's three, Mars's five, none (a grey) on the rest
+                // the provinces the map holds: Terra's six, Luna's three, Mars's and Mercury's five each, none (a grey) on the rest
                 let map = w.bodies[b].map().or(g.maps[b].as_ref());
                 ids = match map {
                     Some(m) if engine::bake::luna::is(m.version) => 6..9,
@@ -460,6 +460,7 @@ impl App {
                         let k = engine::bake::venus::province(engine::bake::venus::PLAIN) as usize;
                         k..k + 3
                     }
+                    Some(m) if m.version == engine::bake::mercury::VERSION => engine::bake::rock::MERCURY_CRUST as usize..engine::bake::rock::NAMES.len(),
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };

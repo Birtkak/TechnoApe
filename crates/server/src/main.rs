@@ -192,6 +192,15 @@ fn bakemap(path: &str, body: &str, seed: i32, n: Option<i32>, out: Option<&Strin
         println!("{}, \"file\": {:?}}}", &line[..line.len() - 1], bake.file(seed, n).display().to_string());
         return;
     }
+    if let Some(high) = planet.airless {
+        let (map, stats) = engine::bake::mercury::run(&bake.0, seed, n, planet.age, high);
+        let prefix = out.cloned().unwrap_or_else(|| format!("out/{}-seed-{seed}", body.to_lowercase()));
+        let pictures = engine::bake::pictures::mercury(&map, stats.basins[0].0, &prefix);
+        let line = stats.json(&map);
+        engine::bake::mars::keep(&bake.0, seed, n, planet, map);
+        println!("{}, \"file\": {:?}, \"pictures\": {pictures:?}}}", &line[..line.len() - 1], bake.file(seed, n).display().to_string());
+        return;
+    }
     let (map, stats) = engine::bake::mars::run(&bake.0, seed, n, planet.age);
     let prefix = out.cloned().unwrap_or_else(|| format!("out/{}-seed-{seed}", body.to_lowercase()));
     let pictures = engine::bake::mars::pictures(&map, &stats, &prefix);

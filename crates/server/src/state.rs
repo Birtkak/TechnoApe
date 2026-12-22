@@ -186,6 +186,7 @@ impl Server {
             strips: Default::default(),
             rooms: Default::default(),
             rooms_seen: false,
+            suns: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,

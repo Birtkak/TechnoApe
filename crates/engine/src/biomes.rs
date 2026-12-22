@@ -684,8 +684,8 @@ pub fn parse(text: &str) -> Result<Rows, String> {
     }
     // Terra's biomes, then Luna's kinds of ground (`bake::luna`, ADR 0070), then Mars's (`bake::mars`), then the
     // giant's icy moon's (`bake::icy`), the later ones, the ground an impact melted (`life::MOLTEN`), and
-    // Venus's (`bake::venus`)
-    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).chain(life::MORE.iter().map(|b| b.0)).chain(crate::bake::luna::MORE).chain(["molten plain"]).chain(crate::bake::venus::KINDS).collect();
+    // Venus's (`bake::venus`) and Mercury's (`bake::mercury`)
+    let names: Vec<&str> = life::BIOMES.iter().map(|b| b.0).chain(crate::bake::luna::KINDS).chain(crate::bake::mars::KINDS).chain(crate::bake::icy::KINDS).chain(life::MORE.iter().map(|b| b.0)).chain(crate::bake::luna::MORE).chain(["molten plain"]).chain(crate::bake::venus::KINDS).chain(crate::bake::mercury::KINDS).collect();
     if f.biome.len() != names.len() {
         return Err(format!("{} biomes, the bakes make {}", f.biome.len(), names.len()));
     }
@@ -772,7 +772,7 @@ mod tests {
     fn the_data_file_has_every_biome_of_the_bake() {
         let r = &*ROWS;
         use crate::bake::mars;
-        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len() + life::MORE.len() + crate::bake::luna::MORE.len() + 1 + crate::bake::venus::KINDS.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's, then Terra's later ones, then Luna's");
+        assert_eq!(r.biomes.len(), 15 + crate::bake::luna::KINDS.len() + mars::KINDS.len() + crate::bake::icy::KINDS.len() + life::MORE.len() + crate::bake::luna::MORE.len() + 1 + crate::bake::venus::KINDS.len() + crate::bake::mercury::KINDS.len(), "Terra's 15, then Luna's kinds, then Mars's, then the icy moon's, then Terra's later ones, then Luna's");
         assert_eq!((life::MOLTEN as usize, r.biomes[life::MOLTEN as usize].name.as_str()), (crate::bake::venus::PLAIN as usize - 1, "molten plain"));
         // Venus's kinds after it: bare rock, nothing of Terra's life
         for (k, name) in crate::bake::venus::KINDS.iter().enumerate() {
@@ -780,6 +780,7 @@ mod tests {
             assert_eq!(&row.name, name);
             assert!(row.plants.is_empty() && row.clutter.is_empty() && row.snow_over.is_none(), "{name}: nothing of Terra's life");
         }
+        assert_eq!(r.biomes[crate::bake::mercury::FIRST as usize].name, crate::bake::mercury::KINDS[0]);
         // Luna's later kinds (ADR 0330) after Terra's later biomes: nothing of Terra's life
         assert_eq!(crate::bake::luna::DARK_MANTLE as usize, life::ALL_BIOMES);
         for (k, name) in crate::bake::luna::MORE.iter().enumerate() {

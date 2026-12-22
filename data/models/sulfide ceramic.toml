@@ -1,0 +1,34 @@
+# A draft sulfide ceramic (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a speckled ochre tile with copper feet).
+colours = ["iron"]
+item = 0.45
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 2.0, 8.0]
+size = [16, 3, 16]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 0.0, 9.0]
+size = [3, 2, 3]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [9.0, 0.0, 20.0]
+size = [3, 2, 3]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [20.0, 0.0, 9.0]
+size = [3, 2, 3]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [20.0, 0.0, 20.0]
+size = [3, 2, 3]
+uv = [64, 0]

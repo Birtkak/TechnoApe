@@ -38,13 +38,14 @@ fn ground(n: i32, gen: u8) -> Vec<(String, usize, u64)> {
 }
 
 #[test]
-fn venus_leaves_the_other_worlds_ground_alone() {
+fn a_new_planet_leaves_the_other_worlds_ground_alone() {
     let n = std::env::var("SAME_N").map_or(256, |v| v.parse().unwrap());
-    let before = ground(n, 33);
+    let mut before = ground(n, 33);
     before.iter().for_each(|b| println!("{} {} chunks {:016x}", b.0, b.1, b.2));
-    if engine::world::GENERATION > 33 {
-        let after = ground(n, 34);
-        assert_eq!(after[..before.len()], before[..], "a body before Venus changed");
-        assert_eq!(after.len(), before.len() + 1);
+    for (gen, new) in [(engine::world::VENUS, "Venus"), (engine::world::MERCURY, "Mercury")] {
+        let after = ground(n, gen);
+        assert_eq!(after[..before.len()], before[..], "a body before {new} changed");
+        assert_eq!(after[before.len()..].iter().map(|b| b.0.as_str()).collect::<Vec<_>>(), [new]);
+        before = after;
     }
 }

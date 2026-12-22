@@ -171,14 +171,27 @@ pub struct Machine {
     pub bare: bool,
     /// A pole's reach, m ([draft]): how far a line may be strung from it (`spannable`).
     pub reach: Option<f64>,
+    /// A panel that loses nothing by its own heat (the sun engine, [draft]); silicon does (`heat_share`).
+    pub heatproof: bool,
+}
+
+/// What a silicon panel still gives of its rated power, 0 to 1, with `sun` W/m2 on its face ([draft]): it takes in some 0.8 of the light and
+/// glows it away from both sides, and loses 0.45 % a degree. Rated at the 60 C one in Terra's orbit runs at, so nothing changes there or
+/// farther out; near the sun it cooks (some 240 C and a fifth left at Mercury).
+pub fn heat_share(sun: f64) -> f64 {
+    let t = (sun.max(0.0) * 0.8 / (2.0 * 0.9 * crate::world::SIGMA)).powf(0.25) - 273.15;
+    (1.0 - 0.0045 * (t - 60.0).max(0.0)).clamp(0.0, 1.0)
 }
 
 impl Machine {
     /// A panel's power, W, under sunlight of `flux` W/m2 at `cos` from its face (`sunlight`), `seen` or in shadow:
-    /// the flux times its area and efficiency, times the cosine unless it tracks; 0 in shadow or for any other kind.
+    /// the flux times its area and efficiency, times the cosine unless it tracks, less what its heat costs (`heat_share`); 0 in shadow or for any other kind.
     pub fn watts(&self, flux: f64, cos: f64, seen: bool) -> f64 {
         match self.kind {
-            Kind::Panel { area, efficiency, tracks } if seen => flux * area * efficiency * if tracks { 1.0 } else { cos.max(0.0) },
+            Kind::Panel { area, efficiency, tracks } if seen => {
+                let on = flux * if tracks { 1.0 } else { cos.max(0.0) };
+                on * area * efficiency * if self.heatproof { 1.0 } else { heat_share(on) }
+            }
             _ => 0.0,
         }
     }
@@ -215,6 +228,8 @@ struct Row {
     #[serde(default)]
     steps: bool,
     reach: Option<f64>,
+    #[serde(default)]
+    heatproof: bool,
 }
 
 #[derive(Deserialize)]
@@ -291,7 +306,10 @@ impl Machines {
                 return Err(format!("{who}: high and steps go on a wire, and a reach with high"));
             }
             let reach = r.reach.map(|x| pos(Some(x), "reach")).transpose()?;
-            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare, reach };
+            if r.heatproof && !matches!(kind, Kind::Panel { .. }) {
+                return Err(format!("{who}: heatproof goes on a panel"));
+            }
+            let m = Machine { block: block(&who, &r.block)?, kind, trips, does, bare: r.bare, reach, heatproof: r.heatproof };
             let mine: Vec<u16> = m.blocks().collect();
             if rows.iter().any(|o| o.blocks().any(|b| mine.contains(&b))) || (1..mine.len()).any(|i| mine[..i].contains(&mine[i])) {
                 return Err(format!("{who}: a block that is a machine twice"));
@@ -1410,5 +1428,18 @@ mod tests {
         let net = t.elapsed().as_secs_f64() * 1e6;
         eprintln!("200 panels: {look:.0} us to look at the sun ({:.1} us each, {lit} lit), {net:.0} us for their {nets} network(s)", look / 200.0);
         assert!(lit > 0 && nets == 1 && look < 200_000.0, "{look} us");
+    }
+
+    /// Silicon gives all it is rated for in Terra's sun and cooks near the sun, so at Mercury (6.7 times the light) a panel is hardly
+    /// better than at home; the sun engine takes all of it.
+    #[test]
+    fn silicon_cooks_near_the_sun_and_the_sun_engine_does_not() {
+        let of = |n: &str| MACHINES.of(BLOCKS.id(n)).unwrap();
+        let (home, near) = (crate::world::S0, crate::world::S0 / 0.387f64.powi(2));
+        let gain = |n: &str| of(n).watts(near, 1.0, true) / of(n).watts(home, 1.0, true);
+        assert!(heat_share(home) == 1.0 && heat_share(0.0) == 1.0 && (0.1..0.3).contains(&heat_share(near)), "{}", heat_share(near));
+        assert!((0.7..1.6).contains(&gain("solar tracker")), "{}", gain("solar tracker"));
+        assert!((gain("sun engine") - 6.68).abs() < 0.05, "{}", gain("sun engine"));
+        assert!((8000.0..10_000.0).contains(&of("sun engine").watts(near, 0.1, true)), "it turns to the sun");
     }
 }

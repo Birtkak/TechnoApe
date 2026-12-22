@@ -33,9 +33,16 @@ pub const MARS_CAPS: u8 = 13;
 pub const VENUS_PLAINS: u8 = 14;
 pub const VENUS_TESSERA: u8 = 15;
 pub const VENUS_SHIELDS: u8 = 16;
+/// Mercury's, the last five rows, read from its map's kinds (`super::mercury::province`): the old crust; the lava
+/// plains; ground dark with graphite; the bright hollows; and the ground opposite its giant basin.
+pub const MERCURY_CRUST: u8 = NAMES.len() as u8 - 5;
+pub const MERCURY_PLAIN: u8 = MERCURY_CRUST + 1;
+pub const MERCURY_DARK: u8 = MERCURY_CRUST + 2;
+pub const MERCURY_HOLLOWS: u8 = MERCURY_CRUST + 3;
+pub const MERCURY_JUMBLED: u8 = MERCURY_CRUST + 4;
 /// The rows of `data/rocks.toml`, in id order: Terra's (`SHIELD` .. `OCEAN`, what `provinces` lays), then Luna's
-/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's, then Venus's (`super::venus::province`).
-pub const NAMES: [&str; 17] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "lava plains", "tessera highland", "shield volcano"];
+/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's, then Venus's (`super::venus::province`), then Mercury's.
+pub const NAMES: [&str; 22] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "lava plains", "tessera highland", "shield volcano", "mercury crust", "mercury plains", "graphite terrain", "hollow field", "jumbled terrain"];
 
 /// The planet, by its bodies.toml name, whose own a province is. None: the home's (to OCEAN) or her moon's. The next
 /// planet with rock of its own adds its range here.
@@ -43,6 +50,7 @@ pub fn planet_of(province: u8) -> Option<&'static str> {
     match province {
         MARS_CRUST..=MARS_CAPS => Some("Mars"),
         VENUS_PLAINS..=VENUS_SHIELDS => Some("Venus"),
+        MERCURY_CRUST..=MERCURY_JUMBLED => Some("Mercury"),
         _ => None,
     }
 }

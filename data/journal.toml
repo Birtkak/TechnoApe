@@ -1686,3 +1686,52 @@ question = "Why are the tops of Venus's mountains white?"
 text = "Lead and bismuth boil out of her hot lowlands and settle on the heights, where it is a little cooler. Wash metal frost for lead, or roast it at 700 C for bismuth, which bakes onto copper as superconducting tape."
 known_by = ["have:metal frost", "have:bismuth ingot"]
 group = "space"
+
+[[entry]]
+name = "mirror-suit"
+age = "space"
+title = "Mirror suit"
+question = "Mercury is seven times as bright as home. What do you wear?"
+text = "Put a space suit in aluminium plate with copper pipe and a battery pack. It cools you for about 15 minutes at Mercury's noon (346 C) and warms you for almost an hour at night (-184 C). Land at dawn, and dig in or find a lava tube before the sun is high."
+known_by = ["have:mirror suit"]
+points_at = ["solar-furnace"]
+group = "space"
+
+[[entry]]
+name = "solar-furnace"
+age = "space"
+title = "Solar furnace"
+question = "No air, so no fire. But look at that sun."
+text = "Eight mirrors round a crucible: it needs the open sky and nothing else. At home and on Luna it reaches 970 C. On Mercury it reaches 1720 C, hot enough for works no fire can do. In shade and at night it goes cold."
+known_by = ["have:solar furnace"]
+points_at = ["oldhamite"]
+group = "machines"
+
+[[entry]]
+name = "oldhamite"
+age = "space"
+title = "Oldhamite"
+question = "Bright pits with no rim. Something is missing from the ground."
+text = "The pale hollows of Mercury lie over oldhamite, 6 to 14 m down. Smelt 2 rubble in a solar furnace on Mercury at 1650 C: 2 samarium and 4 cobalt. A regolith harvester on the hollows works too: 16 hollow dust give 1 samarium and 2 cobalt, and the dust hardly ends."
+known_by = ["have:oldhamite", "have:oldhamite rubble", "have:samarium", "have:cobalt", "have:hollow dust"]
+points_at = ["samarium-cobalt-magnet"]
+group = "metal"
+
+[[entry]]
+name = "samarium-cobalt-magnet"
+age = "space"
+title = "Samarium-cobalt magnet"
+question = "A small motor that is strong enough to fly?"
+text = "Sinter 1 samarium and 2 cobalt at 1150 C, in any fire that reaches it, for 2 magnets. Robots are built round them."
+known_by = ["have:samarium-cobalt magnet"]
+points_at = ["sun-engine"]
+group = "metal"
+
+[[entry]]
+name = "sun-engine"
+age = "space"
+title = "Sun engine"
+question = "Your solar panels cook here. What likes the heat?"
+text = "Silicon loses four fifths of its power in Mercury's heat. Bake oldhamite rubble with 4 hollow dust into sulfide ceramic, and build a sun engine with it: 9 kW on Mercury, 1.4 kW at home. The night is long: store some, or build on both sides of the planet."
+known_by = ["have:sun engine", "have:sulfide ceramic"]
+group = "power"

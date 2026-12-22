@@ -509,6 +509,26 @@ Alternatives rejected: water made in the reactor's own right (then the ice has n
 Shortcuts: the air a reactor takes is not booked against Mars's whole air; her blue sunset is not drawn; perchlorate's common salt is
 not given back. Open: every number, once played; whether the storm suit should also shield from radiation.
 
+### Mercury is a body in the world [0568, 2026-12-22]
+
+The developer, 2026-12-22: "lets also do mercury", and later "I also want robots like factorio with materials u find on
+mercury". Everything below is Claude's choice in the night session, open to taste.
+
+- **A row** (`data/bodies.toml`, since generation 35; 34 is Venus's): radius 0.383 of Terra's (2368 columns on the 4 km
+  Terra), 0.387 AU, so 6.7 times her sunlight (9,090 W/m2) under a sun 2.6 times as wide. No air. Worlds made before
+  keep their bodies.
+- **It turns three times in two years** (row key `turns`, whole or half, in place of `day`): the real 3:2 lock. Noon to
+  noon is two of its years, about 160 Terra days (80 real hours), so the line between day and night creeps some metres a
+  minute and a base can live in the dawn. The year is rounded to an even count in the sky's repeat, so the lock never slips.
+  Its orbit is round (the real one is a fifth out of round; the rails have no ellipses).
+- **Its core is 0.81 of its radius** (the real one 0.83): the mantle's grid then reaches it in whole steps, so the metal
+  sea is a few hundred metres down, nearer than on any other world.
+- **Its temperatures are not set anywhere**: the dust's day (0252) under that sun and that slow a turn gives 346 C at
+  noon and -184 C before dawn (the real 430 C is at its nearest to the sun, which a round orbit does not have). Under the
+  ground it is the mean of the two: 41 C at the equator, 16 at 45 degrees, -16 at 65. A base at middle latitudes is mild.
+- **`/goto mercury` lands at dawn**, the sun 3 degrees up: under a high sun a suited player dies in a minute.
+- Trip times proposed for data/ships.toml (the approved table's rule, Mars 20/8/3): chemical 20 min, fusion 8, antimatter 3.
+
 ## The sky's clock
 
 - **World time** is `tick / 20 Hz` seconds since the world was made; the sky is kinematic, circular orbits on rails,

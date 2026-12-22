@@ -7779,3 +7779,148 @@ colour2 = [0.60, 0.61, 0.68]
 colour3 = [0.95, 0.94, 0.90]
 pattern = "speckle"
 metal = 0.5
+
+# Mercury (ids 2900 to 2999; data/biomes.toml's Mercury kinds). Its ground: grey-brown dust, a little warmer than Luna's, dark with
+# graphite and metal grains.
+[[block]]
+id = 2900
+name = "mercury regolith"
+hardness = 0.75
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.42, 0.38, 0.34]
+pattern = "speckle"
+colour2 = [0.30, 0.27, 0.25]
+colour3 = [0.56, 0.51, 0.46]
+size = 1
+amount = 0.35
+
+# The bright dust of a hollow or a young ray: rock the sun has not darkened, bluish white (the real hollows').
+[[block]]
+id = 2901
+name = "hollow dust"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.78, 0.80, 0.84]
+pattern = "speckle"
+colour2 = [0.62, 0.66, 0.74]
+colour3 = [0.90, 0.91, 0.93]
+size = 1
+amount = 0.3
+
+# Boninite: lava rich in magnesium and poor in iron, the nearest rock on Terra to what covers Mercury.
+[[block]]
+id = 2902
+name = "boninite"
+hardness = 8.5
+tool = "pick"
+grade = 1
+rubble = 2910
+stack = 16
+sound = "stone"
+colour = [0.33, 0.31, 0.29]
+pattern = "speckle"
+colour2 = [0.45, 0.44, 0.38]
+colour3 = [0.22, 0.21, 0.20]
+size = 1
+amount = 0.35
+
+# Enstatite: magnesium silicate with next to no iron in it, pale; the rock the sulfides sit in.
+[[block]]
+id = 2903
+name = "enstatite"
+hardness = 9.0
+tool = "pick"
+grade = 1
+rubble = 2911
+stack = 16
+sound = "stone"
+colour = [0.62, 0.60, 0.54]
+pattern = "speckle"
+colour2 = [0.74, 0.73, 0.68]
+colour3 = [0.46, 0.44, 0.40]
+size = 2
+amount = 0.4
+
+# Graphite rock: what is left of the planet's first crust, a scum of graphite on its magma ocean, broken into the lava.
+[[block]]
+id = 2904
+name = "graphite rock"
+hardness = 4.0
+tool = "pick"
+grade = 1
+rubble = 2912
+stack = 16
+sound = "stone"
+colour = [0.13, 0.13, 0.14]
+pattern = "speckle"
+colour2 = [0.24, 0.24, 0.27]
+colour3 = [0.07, 0.07, 0.08]
+size = 2
+amount = 0.4
+metal = 0.15
+
+# Oldhamite: calcium sulfide, amber, with grains of cobalt-bearing metal. Water and air turn it to lime and stink, so it lasts only
+# where neither has ever been. In it sits the rock's samarium, which without oxygen takes calcium's place.
+[[block]]
+id = 2905
+name = "oldhamite"
+density = 3000
+hardness = 10.0
+tool = "pick"
+grade = 2
+rubble = 2913
+stack = 16
+sound = "stone"
+colour = [0.62, 0.42, 0.20]
+pattern = "speckle"
+colour2 = [0.88, 0.66, 0.30]
+colour3 = [0.55, 0.56, 0.60]
+size = 2
+amount = 0.45
+metal = 0.1
+
+# Red glass beads: lava blown to spray by its own gas at a vent, frozen before it fell.
+[[block]]
+id = 2906
+name = "red glass beads"
+hardness = 0.7
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.50, 0.27, 0.18]
+pattern = "speckle"
+colour2 = [0.68, 0.38, 0.22]
+colour3 = [0.32, 0.17, 0.13]
+size = 1
+amount = 0.4
+
+# Mercury's machines ([draft]). The solar furnace: eight mirrors round a pot, heated by the sun alone (crates/server/src/furnaces.rs).
+[[block]]
+id = 2920
+name = "solar furnace"
+window = "crucible"
+model = "solar furnace"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.37, 0.4]
+colour2 = [0.7, 0.76, 0.82]
+pattern = "plain"
+
+# The sun engine ([draft]): a dish with a sulfide ceramic at its focus that makes current of the heat (data/power.toml).
+[[block]]
+id = 2921
+name = "sun engine"
+model = "sun engine"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.37, 0.4]
+colour2 = [0.7, 0.45, 0.2]
+pattern = "plain"

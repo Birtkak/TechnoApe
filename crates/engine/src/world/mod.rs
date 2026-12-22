@@ -36,7 +36,7 @@ pub use generate::*;
 mod volcano;
 pub use volcano::{Chamber, Crater, Stage, BARE, BOMBS};
 mod felt;
-pub use felt::{operative, ray_dir, Dust, Felt, Rays, FELT_AT, FRAME_PROBES, RAYS, RAY_CELLS, RAY_REACH, S0};
+pub use felt::{operative, ray_dir, Dust, Felt, Rays, FELT_AT, FRAME_PROBES, RAYS, RAY_CELLS, RAY_REACH, S0, SIGMA};
 mod ground;
 
 pub const BLOCK: f64 = 1.0;
@@ -128,7 +128,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = VENUS;
+pub const GENERATION: u8 = MERCURY;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -170,6 +170,8 @@ pub const DEEP_TABLE: u8 = 32;
 pub const NESTED_WATER: u8 = 33;
 /// Venus, the sixth body, under a real air of 92 bar (`bodies::Row::since`, `bake::venus`); the others as at 33.
 pub const VENUS: u8 = 34;
+/// The generation Mercury came in (`data/bodies.toml`): the ground of every other body as generation 34 left it.
+pub const MERCURY: u8 = 35;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {

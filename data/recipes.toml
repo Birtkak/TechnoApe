@@ -1222,7 +1222,7 @@ out = ["wooden shaft", 2]
 [[recipe]]
 name = "crusher"
 grid = ["PCP", "P P", "SSS"]
-key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "stone"] }
+key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
 out = ["crusher", 1]
 
 [[recipe]]
@@ -1270,7 +1270,7 @@ out = ["bellows", 1]
 [[recipe]]
 name = "blast furnace"
 grid = ["ISI", "SBS", "SSS"]
-key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "stone"], B = "bloomery" }
+key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"], B = "bloomery" }
 out = ["blast furnace", 1]
 
 # Holes filled and shared parts (ADR 0402). The packs, each made round the one before; iron's hoe and the steel tools as iron's.
@@ -1426,7 +1426,7 @@ out = ["copper boots", 1]
 [[recipe]]
 name = "portable boiler"
 grid = [" B ", "BKB", "SSS"]
-key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "stone"] }
+key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
 out = ["portable boiler", 1]
 
 # Its fire: the water gets up steam in about 20 s and stays at 180 C (10 bar). A grate burning about 17 kg of wood an
@@ -4354,3 +4354,85 @@ with = ["copper ingot", 1]
 out = ["superconducting tape", 4]
 heat = 850
 seconds = 20
+
+# Mercury's industry ([draft]). What is made before going: the solar furnace and the mirror suit, of aluminium.
+# The solar furnace: aluminium mirrors on a solar tracker's mount, round a crucible. Its 110 suns heat it to some 970 C at home and
+# on Luna, 1720 C on Mercury (`FurnaceDef::sun_share`), with no fuel, wire or air. It works what any fire of its heat works.
+[[recipe]]
+name = "solar furnace"
+grid = ["AAA", "ACA", "STS"]
+key = { A = "aluminium plate", C = "crucible", S = "steel plate", T = "solar tracker" }
+out = ["solar furnace", 1]
+
+[[furnace]]
+block = "solar furnace"
+top = 1720
+rise = 60
+fall = 25
+powered = true
+suns = 110
+
+[[recipe]]
+name = "mirror suit"
+grid = ["AAA", "ASA", "PBP"]
+key = { A = "aluminium plate", S = "space suit", P = "copper pipe", B = "battery pack" }
+out = ["mirror suit", 1]
+
+# Oldhamite is calcium sulfide with the rare earths of its rock gathered in it, metal grains beside it. Over 1650 C in a vacuum the
+# samarium boils off and is caught cold, the metal runs out below. No fire at home without a machine of its own gets so hot; a solar
+# furnace does, on Mercury alone. shortcut: no lanthanum to drive it out, and the slag is not given back.
+[[melt]]
+name = "samarium and cobalt from oldhamite"
+in = ["oldhamite rubble", 2]
+out = [["samarium", 2], ["cobalt", 4]]
+heat = 1650
+seconds = 20
+
+# The poorer way that never runs out: the dust the hollows leave, stripped by a regolith harvester.
+[[melt]]
+name = "samarium and cobalt from hollow dust"
+in = ["hollow dust", 16]
+out = [["samarium", 1], ["cobalt", 2]]
+heat = 1650
+seconds = 20
+
+# The ceramic: rare-earth sulfide pressed and sintered, the best material known for making current of heat over 1000 C.
+[[melt]]
+name = "sulfide ceramic"
+in = ["oldhamite rubble", 1]
+with = ["hollow dust", 4]
+out = ["sulfide ceramic", 2]
+heat = 1650
+seconds = 20
+
+# The magnet (SmCo5, about a third samarium), sintered at 1150 C in any fire that reaches it: metal shipped home is made there too.
+[[melt]]
+name = "samarium-cobalt magnet"
+in = ["samarium", 1]
+with = ["cobalt", 2]
+out = ["samarium-cobalt magnet", 2]
+heat = 1150
+seconds = 20
+
+[[recipe]]
+name = "sun engine"
+grid = ["ACA", "CMC", "STS"]
+key = { A = "aluminium plate", C = "sulfide ceramic", M = "samarium-cobalt magnet", S = "steel plate", T = "electric motor" }
+out = ["sun engine", 1]
+
+# Mercury's dark ground is a tenth graphite: crushed, it gives it up, for rocket nozzles and seals.
+[[melt]]
+name = "graphite from graphite rock"
+in = ["graphite rock rubble", 4]
+out = ["graphite", 3]
+heat = 1
+seconds = 16
+machine = "ball mill"
+
+# Her dust sintered into blocks, as Luna's is, in the solar furnace.
+[[melt]]
+name = "sinter mercury regolith"
+in = ["mercury regolith", 4]
+out = ["sintered regolith", 2]
+heat = 1050
+seconds = 8

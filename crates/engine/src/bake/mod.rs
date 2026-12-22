@@ -14,6 +14,7 @@ pub mod life;
 pub mod luna;
 pub mod mars;
 pub mod venus;
+pub mod mercury;
 pub mod pictures;
 pub mod rivers;
 pub mod rock;
@@ -225,7 +226,7 @@ impl Map {
     pub fn from_bytes(b: &[u8]) -> Result<Map, String> {
         let version = postcard::take_from_bytes::<u32>(b).map_err(|e| format!("not a map: {e}"))?.0;
         let mut m: Map = match version {
-            icy::VERSION | venus::VERSION => postcard::from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?,
+            icy::VERSION | mercury::VERSION | venus::VERSION => postcard::from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?,
             VERSION | 23 | 22 | 21 | 20 | 19 | 18 => {
                 let (m, rest) = postcard::take_from_bytes::<Map>(b).map_err(|e| format!("not a map: {e}"))?;
                 let (volcanoes, rest) = postcard::take_from_bytes(rest).map_err(|e| format!("not a map's volcanoes: {e}"))?;
@@ -248,7 +249,7 @@ impl Map {
             (c.forces, c.hot) = (m.version < 100 || venus::is(m.version), venus::is(m.version));
             c.check()?;
         }
-        let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || m.version == icy::VERSION || venus::is(m.version);
+        let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || [icy::VERSION, mercury::VERSION].contains(&m.version) || venus::is(m.version);
         // a river drains into a neighbouring cell (bytes from a server: a far one would build a huge index)
         let mm = m.m as i32;
         let next_to = |r: &Reach| {
@@ -271,10 +272,11 @@ impl Map {
             || !m.spawn.iter().all(|c| c.is_finite()) || (m.spawn.iter().map(|c| c * c).sum::<f64>().sqrt() - 1.0).abs() > 1e-3;
         // Luna's maps (`luna::VERSION`) hold no rock provinces (her rock is her kinds', `Map::rock`); Terra's are
         // Terra's; a planet's crust (`mars::VERSION`) and an icy body's (`icy::VERSION`) have none yet.
-        let rocks = if ![luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, icy::VERSION, venus::VERSION].contains(&m.version) { m.rock.len() == cells && m.rock.iter().all(|&r| r <= rock::OCEAN) } else { m.rock.is_empty() };
+        let rocks = if ![luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, icy::VERSION, venus::VERSION, mercury::VERSION].contains(&m.version) { m.rock.len() == cells && m.rock.iter().all(|&r| r <= rock::OCEAN) } else { m.rock.is_empty() };
         let kinds = match m.version {
             mars::VERSION => m.biome.iter().all(|k| (mars::HIGHLAND..=mars::FROST).contains(k)),
             venus::VERSION => m.biome.iter().all(|k| (venus::PLAIN..=venus::CRATER).contains(k)) && m.climate.is_some(),
+            mercury::VERSION => m.biome.iter().all(|&k| k >= mercury::FIRST && ((k - mercury::FIRST) as usize) < mercury::KINDS.len()),
             icy::VERSION => m.biome.iter().all(|k| (icy::PLAIN..=icy::FROST).contains(k)) && m.tubes.is_empty(),
             _ => true,
         };
@@ -402,10 +404,10 @@ impl Map {
     }
     /// Whether it is an airless crust's map, Luna's, a planet's (Mars's, Venus's) or an icy body's: no sea on it.
     pub fn crust(&self) -> bool {
-        [luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, icy::VERSION, venus::VERSION].contains(&self.version)
+        [luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, icy::VERSION, venus::VERSION, mercury::VERSION].contains(&self.version)
     }
     /// The rock province of the cell that holds face point (x, y), in cells; None on a map from before the rock.
-    /// Mars's from her kinds (`mars::province`), Luna's from hers (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
+    /// Mars's from her kinds (`mars::province`), Mercury's from its, Luna's from hers (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
     pub fn rock(&self, face: usize, x: f64, y: f64) -> Option<u8> {
         if luna::is(self.version) {
             return Some(luna::province(self.biome(face, x, y)));
@@ -415,6 +417,9 @@ impl Map {
         }
         if venus::is(self.version) {
             return Some(venus::province(self.biome(face, x, y)));
+        }
+        if self.version == mercury::VERSION {
+            return Some(mercury::province(self.biome(face, x, y)));
         }
         if self.rock.is_empty() {
             return None;
@@ -815,7 +820,7 @@ fn find_in(seed: i32, n: i32, hash: Option<u64>, versions: &[u32]) -> Option<Arc
 
 /// Keeps a map in memory and on disk (a failed write only costs the next start a bake).
 pub fn keep(map: Map) -> Arc<Map> {
-    if mars::is(map.version) || map.version == icy::VERSION || venus::is(map.version) {
+    if mars::is(map.version) || [icy::VERSION, mercury::VERSION].contains(&map.version) || venus::is(map.version) {
         return mars::keep_any(map);
     }
     write(&file_v(map.seed, map.n, map.version), &map);
