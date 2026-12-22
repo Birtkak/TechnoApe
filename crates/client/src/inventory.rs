@@ -1112,7 +1112,7 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, which run only their own works,
     // and the three generators, which run none)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 33 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 36 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     // (and in batches in the induction furnace, a machine)
     let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
     let mut s = Shown::default();
@@ -1124,7 +1124,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(s.cats(), [Cat::Crucible, induction]);
     // iron at 1400: the bloomery's, and from taenite at 1460 the first fire past it, the electric furnace; charcoal at 400: a campfire's
     s.show(id("iron ingot"), false);
-    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace"), induction]);
+    // (and beside titanium in the electrolyser, ADR 0561)
+    let electrolyser = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("electrolyser")).unwrap());
+    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace"), electrolyser, induction]);
     s.show(id("charcoal"), false);
     assert_eq!(s.cats(), [fire("campfire")]);
     // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order

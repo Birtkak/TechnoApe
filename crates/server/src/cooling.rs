@@ -71,8 +71,18 @@ pub(super) fn needs_loop(m: u16) -> bool {
     matches!(named(m), "arc furnace" | "uranium reactor")
 }
 
-/// The share of a reactor's watts its casing takes as heat ([draft], taste: a loop of five pipe faces and one tower carries it at full power).
-const REACTOR_WARMS: f64 = 0.1;
+/// The share of a machine's power its casing sheds as heat: a reactor's of what it gives, none of a machine out in the open that sheds its
+/// own ([draft]: the regolith harvester, its motors in foil), else `cooling::WASTE`.
+fn waste_of(m: u16) -> f64 {
+    match named(m) {
+        "thorium reactor" => co::THORIUM_WASTE,
+        // (taste: a loop of five pipe faces and one tower carries it at full power)
+        "uranium reactor" => 0.1,
+        "fusion reactor" => co::FUSION_WASTE,
+        "regolith harvester" => 0.0,
+        _ => co::WASTE,
+    }
+}
 
 fn is_body(m: u16) -> bool {
     named(m) == "chip fab body"
@@ -89,6 +99,7 @@ fn needs(m: u16) -> Option<f64> {
         "vacuum pump" => Some(co::TUBE_PA),
         "crystal puller" => Some(co::PULLER_PA),
         "chip fab" => Some(co::FAB_PA),
+        "helium extractor" => Some(co::RETORT_PA),
         _ => None,
     }
 }
@@ -120,9 +131,19 @@ impl Server {
         self.world.gases.get(b.body as usize).copied().flatten().or_else(row).map_or(0.0, |g| g.pa)
     }
 
-    /// The air's heat at `b`, C, as the pipes' cooling reads it.
+    /// What the machine at `b` gives its heat to, C: the air as the pipes' cooling reads it; with no air ([draft], Luna) the ground and sky it
+    /// faces, over 100 C at noon and far under freezing by night, or under a roof the steady `cooling::SHADE_C` at the most.
     fn air_c(&self, b: Block) -> f64 {
-        self.world.block_temp(b, super::tick::felt_live(&self.world, self.weather.as_ref(), self.world.block_centre(b)))
+        let t = self.world.block_temp(b, super::tick::felt_live(&self.world, self.weather.as_ref(), self.world.block_centre(b)));
+        if t > co::SHADE_C && self.air_pa(b) < co::FAB_PA && self.roofed(b) { co::SHADE_C } else { t }
+    }
+
+    /// Whether something solid that is no machine (nor a multiblock's wall) stands over `b` within `cooling::ROOF_M`.
+    fn roofed(&self, b: Block) -> bool {
+        (1..=co::ROOF_M).any(|k| {
+            let m = self.world.block(Block { pos: b.pos + IVec3::Z * k, ..b });
+            MACHINES.of(m).is_none() && BLOCKS.get(m).is_some_and(|d| d.solid)
+        })
     }
 
     /// The chip fab whose cell or body `c` is.
@@ -147,7 +168,8 @@ impl Server {
         if engine::multiblocks::heart(self.world.block(b)).is_some_and(|h| h.2) { engine::multiblocks::cells_of(&self.world, b) } else { vec![b] }
     }
 
-    /// The vacuum the machine at `b` has, Pa: a pump its own, a machine the best of the pumps on its faces; None with no pump.
+    /// The vacuum the machine at `b` has, Pa: a pump its own, a machine the best of the pumps on its faces, or its body's own where there is
+    /// no air to speak of ([draft]: Luna's vacuum is free); None with neither.
     pub(super) fn vacuum(&self, b: Block) -> Option<f64> {
         if !self.world.loaded(b.body as usize) {
             return None;
@@ -158,7 +180,8 @@ impl Server {
         }
         let cells = self.machine_cells(b);
         let pumps = cells.iter().flat_map(|c| pipes::FACES.map(|d| Block { pos: c.pos + d, ..*c })).filter(|n| is_pump(self.world.block(*n)));
-        pumps.map(|p| self.cool.pa.get(&key(p)).copied().unwrap_or_else(|| self.air_pa(p))).min_by(f64::total_cmp)
+        let pumped = pumps.map(|p| self.cool.pa.get(&key(p)).copied().unwrap_or_else(|| self.air_pa(p)));
+        pumped.chain(Some(self.air_pa(b)).filter(|p| *p < co::FAB_PA)).min_by(f64::total_cmp)
     }
 
     /// The machines drawing power at the last step (a pump pumping down works nothing yet, but runs).
@@ -202,7 +225,7 @@ impl Server {
     pub(super) fn gauge(&self, at: Block) -> Option<co::Gauge> {
         let b = self.fab_of(at).unwrap_or(at);
         let m = self.world.block(b);
-        if !matches!(MACHINES.of(m).map(|r| r.kind), Some(power::Kind::Use { .. })) && !needs_loop(m) {
+        if !matches!(MACHINES.of(m).map(|r| r.kind), Some(power::Kind::Use { .. })) && !crate::luna::is_reactor(m) && !needs_loop(m) {
             return None;
         }
         let heat = self.cool.heat.get(&key(b)).copied().unwrap_or_else(|| self.air_c(b));
@@ -370,7 +393,7 @@ impl Server {
             let m = self.world.block(b);
             let watts = match MACHINES.of(m).map(|r| r.kind) {
                 Some(power::Kind::Use { watts, .. }) => watts,
-                Some(power::Kind::Dynamo { watts }) if needs_loop(m) => watts * REACTOR_WARMS / co::WASTE,
+                Some(power::Kind::Dynamo { watts }) if crate::luna::is_reactor(m) || needs_loop(m) => watts,
                 // (a multiblock's heart parted keeps its casing's heat, cooling, for when it forms again)
                 _ if engine::multiblocks::heart(m).is_some() && self.cool.heat.contains_key(&k) => 0.0,
                 _ => {
@@ -380,7 +403,7 @@ impl Server {
             };
             let air = self.air_c(b);
             let t = self.cool.heat.get(&k).copied().unwrap_or(air);
-            let waste = co::WASTE * watts * self.cool.drawn.get(&k).copied().unwrap_or(0.0);
+            let waste = waste_of(m) * watts * self.cool.drawn.get(&k).copied().unwrap_or(0.0);
             // (a multiblock's casing is all its cells, ADR 0506: each cell a casing's capacity and air, the water on any outer face; one
             // that needs its loop has one cell's capacity and `LOOP_AIR` of its air, the water still on any face)
             let cells = self.casing_cells(b);

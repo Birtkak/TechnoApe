@@ -1,0 +1,49 @@
+# relay satellite (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# the bus with a white dish to either side, for two planets
+colours = ["hematite"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 6.0, 11.0]
+size = [10, 10, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 15.1, 10.0]
+size = [12, 1, 12]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [2.0, 10.5, 12.0]
+size = [9, 1, 8]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [21.0, 10.5, 12.0]
+size = [9, 1, 8]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [15.0, 16.0, 15.0]
+size = [2, 4, 2]
+uv = [122, 0]
+
+[[part.boxes]]
+at = [9.0, 19.0, 11.0]
+size = [14, 2, 10]
+uv = [130, 0]
+
+[[part.boxes]]
+at = [15.0, 2.0, 15.0]
+size = [2, 4, 2]
+uv = [122, 0]
+
+[[part.boxes]]
+at = [9.0, 1.0, 11.0]
+size = [14, 2, 10]
+uv = [130, 0]

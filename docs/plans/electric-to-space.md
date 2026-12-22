@@ -18,14 +18,14 @@ moving goods, a factory that runs itself, gear and the journal's guidance. Block
 |---|---|---|
 | diesel generator | 40 kW | diesel, naphtha or kerosene (160 kW of heat) |
 | steam plant, 4 x 3 x 3, 35 plant casings | 250 kW | anything that burns (1 MW) |
-| reactor, 5 x 5 x 4, 99 reactor casings | 1.5 MW | fuel rods, one an hour (5 MW) |
+| uranium reactor, 5 x 5 x 4, 99 reactor casings | 1.5 MW | uranium rods, one an hour (5 MW) |
 | radioisotope generator | 500 W, always | plutonium |
 | battery rack | 17 kWh, 24 kW | six lead-acid batteries |
 | busway | carries 300 kW | aluminium |
 | grid transformer | carries 2 MW, steps to 11 kV | |
 
 - **A generator burns what its network asks for**, starts itself, and ticks over at a tenth. No throttle to set.
-- **Uranium:** pitchblende rubble, crusher, chemical reactor with acid (yellowcake), centrifuge (one enriched to seven depleted), electric
+- **Uranium** (the thorium and fusion reactors are Luna's, 100 kW and 2 MW; this is the big one Terra can build): pitchblende rubble, crusher, chemical reactor with acid (yellowcake), centrifuge (one enriched to seven depleted), electric
   furnace at 1450 C (pellets), four pellets a rod. A spent rod gives some yellowcake and one plutonium back.
 - **The reactor needs a cooling loop** as the arc furnace does, and radiates from its front (16 mSv/s at 1 m; a metre of rock cuts it to a hundredth).
   It never explodes: too hot, it slows and stops. Its casing is lead and steel, so it is also the shield.

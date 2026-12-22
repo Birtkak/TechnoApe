@@ -126,7 +126,10 @@ impl Server {
             if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {
                 super::fire::breathe_out(&self.world, &mut self.gas, b, def.hrr * if def.generates { self.elec.asked(k).max(0.1) } else { 1.0 });
             }
-            let drive = if def.generates {
+            let burns = self.reactor_burns(b, self.world.block(b));
+            let drive = if let Some(r) = burns {
+                r as f32
+            } else if def.generates {
                 // (a hot casing slows it, as any machine: `cooling`)
                 self.elec.asked(k) as f32
             } else if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };

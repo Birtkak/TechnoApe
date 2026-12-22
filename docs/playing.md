@@ -285,6 +285,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - First-hour hints: one line under the compass for 7 s the first time a flint is in your slots, the core temperature's sign turns cold or hot, the sun is down where you stand (joining at night too), you die, or you open the inventory (lines in `data/hints.toml`; each once per player and install, kept in `settings.txt` as `hints_seen`, a bit a trigger: delete the line to see them again); Settings > Accessibility > First-hour hints turns them off. Off-screen: `run=play settings=out/x.txt acts="3:inventory"` shows the inventory's.
 - A server of another version (other blocks or items) no longer closes the game: a played `connect=` run on screen goes back to the title, which says why under its name; a failed join or world step says so there too. `note=text` starts the title with such a line (off-screen: `run=play title=1 save=0 planet=768 "note=..." capture_ms=3000 sheet=out/x.png`). Scripted and off-screen runs still stop with the reason (bugs/2026-11-30_18-48-24-crash).
 - Luna's water, air and suit ([number at merge, 2026-12-02]): her polar shadow's ice (under 1 m of dust) digs as `ice`; ice dug out or carried into her sun sublimates (a block in a few game hours, at the energy balance), in shade or under a roof it keeps. In a furnace: ice and an `empty tank` (eight iron ingots, workbench) melt into a `water tank` at any fire; the `electrolyser` (iron, glass, copper) splits a water tank and an empty one into a `hydrogen tank` and an `oxygen tank`, and melts 2 regolith with an empty tank into an oxygen tank and silicon (1400 C, charcoal); the bloomery reduces 8 ilmenite rubble with a hydrogen tank into reduced ilmenite and a water tank. A hydrogen and an oxygen tank make `rocket propellant` (no rocket yet). The `space suit` (chest slot; leather, glass, iron, copper) keeps the vacuum off and is breathed from out of air (20 minutes), its heater holding you warm on its battery (one Luna hour of her -180 C night); the O2 and BAT bars show right of the core's sign; right click with an oxygen tank in hand fills it. Check: `cargo test -p engine suit` and `polar_ice`; `/give space_suit`, `/give oxygen_tank`.
+- Luna's industry ([draft], data/blocks.toml ids 2500 up; `/goto luna`). The `regolith harvester` (`["PMP", "GCG", "P P"]`: steel plate, electric
+  motor, cut gear, conveyor; 8 kW), placed facing away from you, strips the dust within 12 m and 4 deep into the chest or chute behind it;
+  dust under anything stays. The `helium extractor` (`["PLP", "GEG", "PWP"]`; 15 kW) bakes 8 mare regolith into 8 helium-3, or 4 regolith into 2
+  `sintered regolith`; it wants a vacuum: Luna's own, or a vacuum pump against it at home. In the open at Luna's noon machines overheat: roof them.
+  `thorium fuel rod`: 4 thorium oxide, a pitchblende rubble and 2 steel plates in a chemical reactor. The `thorium reactor` is its interface in the
+  middle of the front's bottom row of 26 `shielded casing`: up to 100 kW, water on its walls to keep it there. Titanium: 4 reduced ilmenite and an
+  empty tank in the electrolyser. `superconducting tape`: 2 rare earth oxide and a copper ingot at 900 C; with rubber or plastic it is
+  `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell
+  and 64 helium-3 in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
+  Check: `cargo test -p server tests::luna`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
@@ -559,6 +569,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   The reactor burns `uranium rod`s, wants a cooling loop and radiates from its front. `busway` carries 300 kW, a `grid transformer` with steel power poles 2 MW, a
   `battery rack` holds 17 kWh, a `radioisotope generator` gives 500 W for ever. `/give diesel_generator`, `/give steam_plant_interface`, `/give plant_casing 35`,
   `/give uranium_reactor_interface`, `/give reactor_casing 99`, `/give uranium_rod`. Check: `cargo test -p server bigpower`.
+
+## Satellites and flights to Luna
+
+- Build a **launch gantry** under open sky, and **mission control** (200 W by wire) within 96 m of it. Use mission control to see what a launch still
+  lacks, what is in orbit and what is on its way.
+- Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
+  seconds. Open it again to stop the count.
+- Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
+  (it takes up to nine other stacks in the gantry along).
+- To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
 
 ## Watching the bot play the Steam Age
 

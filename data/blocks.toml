@@ -7023,6 +7023,185 @@ colour2 = [0.80, 0.80, 0.78]
 pattern = "frame"
 metal = 0.4
 
+# Luna's industry ([draft], ids 2500 to 2599). The regolith harvester: a wheel of buckets that strips loose dust, a block at a time, from a
+# square round itself into the holder or chute behind it (crates/server/src/luna.rs). Placed, it faces the look, its wheel away.
+[[block]]
+id = 2500
+name = "regolith harvester"
+model = "regolith harvester"
+turns = [2501, 2502, 2503]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.6, 0.55]
+colour2 = [0.8, 0.5, 0.28]
+pattern = "plain"
+
+# The helium extractor ([draft]): a retort that bakes the solar wind's helium out of mare dust, in a vacuum (free on an airless body, a
+# vacuum pump on a face at home), and sinters plain dust into building blocks.
+[[block]]
+id = 2504
+name = "helium extractor"
+window = "crucible"
+model = "helium extractor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.68]
+colour2 = [0.75, 0.85, 0.95]
+pattern = "plain"
+
+# The thorium reactor ([draft]; a multiblock, data/multiblocks.toml): lead and steel round a thorium core.
+[[block]]
+id = 2505
+name = "shielded casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2506
+name = "shielded wall"
+drops = "shielded casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2507
+name = "thorium reactor interface"
+model = "thorium reactor interface"
+turns = [2508, 2509, 2510]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.45, 0.8, 0.45]
+pattern = "plain"
+
+[[block]]
+id = 2511
+name = "thorium reactor"
+window = "crucible"
+drops = "thorium reactor interface"
+alike = "thorium reactor"
+model = "thorium reactor"
+turns = [2512, 2513, 2514]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.45, 0.8, 0.45]
+pattern = "plain"
+
+# The fusion reactor ([draft]; a multiblock): titanium casings wound with superconducting tape round a helium-3 plasma.
+[[block]]
+id = 2515
+name = "fusion casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 2516
+name = "fusion wall"
+drops = "fusion casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 2517
+name = "fusion reactor interface"
+model = "fusion reactor interface"
+turns = [2518, 2519, 2520]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2521
+name = "fusion reactor"
+window = "crucible"
+drops = "fusion reactor interface"
+alike = "fusion reactor"
+model = "fusion reactor"
+turns = [2522, 2523, 2524]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+# Superconducting cable ([draft]): rare-earth tape in a cold jacket; a fusion reactor's whole power in one line.
+[[block]]
+id = 2525
+name = "superconducting cable"
+model = "superconducting cable"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.2, 0.26, 0.34]
+colour2 = [0.55, 0.8, 0.95]
+pattern = "frame"
+metal = 0.3
+
+# Sintered regolith ([draft]): Luna's dust baked hard, the building block made where the base stands.
+[[block]]
+id = 2526
+name = "sintered regolith"
+hardness = 6.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.66, 0.66, 0.64]
+colour2 = [0.48, 0.48, 0.47]
+pattern = "bricks"
+
+# Titanium plating ([draft]): Luna's metal as a building block.
+[[block]]
+id = 2527
+name = "titanium plating"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.74, 0.78]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.5
+
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 # Machines by wire, one block each. Their works are in data/recipes.toml, their draw in data/power.toml.
 
@@ -7257,6 +7436,151 @@ colour = [0.6, 0.64, 0.63]
 colour2 = [0.13, 0.36, 0.66]
 pattern = "plain"
 metal = 0.4
+
+# Cast titanium ([draft]): what molten titanium freezes into (data/fluids.toml), a block of the metal.
+[[block]]
+id = 2440
+name = "titanium"
+hardness = 12.0
+tool = "pick"
+grade = 2
+sound = "metal"
+colour = [0.62, 0.62, 0.64]
+metal = 0.7
+
+# Unmanned flight ([draft], the satellites; ids 2700 to 2799; `server::space`, data/satellites.toml). The launch gantry is a chest a hand or a
+# belt loads with a carrier rocket, its propellant and a payload; the rocket stands on it and goes when nobody has its window open.
+[[block]]
+id = 2700
+name = "launch gantry"
+model = "launch gantry"
+tip = ["Load a carrier rocket, propellant canisters and a payload, then close it", "It needs open sky over it", "Mission control says what is missing"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# Mission control: what the nearest gantry lacks, what is in orbit and what is on its way. Dark without power (data/power.toml).
+[[block]]
+id = 2710
+name = "mission control"
+model = "mission control"
+tip = ["Shows what a launch still needs, and what is in orbit", "Needs power by wire"]
+window = "screen"
+turns = [2711, 2712, 2713]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# The rectenna: takes a power satellite's beam as electricity, day and night (data/power.toml).
+[[block]]
+id = 2702
+name = "rectenna"
+model = "rectenna"
+tip = ["Turns a power satellite's beam into electricity, day and night", "One satellite feeds one rectenna in full"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.85, 0.52, 0.32]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# The rocket that stands on a gantry and climbs from it: a rigid body for show, never placed by a player.
+[[block]]
+id = 2703
+name = "rocket engine"
+model = "rocket engine"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2704
+name = "rocket engine lit"
+model = "rocket engine lit"
+drops = "rocket engine"
+light = [1.0, 0.80, 0.45]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2705
+name = "rocket stage"
+model = "rocket stage"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2706
+name = "rocket nose"
+model = "rocket nose"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# What stands on Luna after a flight: the probe, whose beacon supply pods land by, and a pod, a chest of what was sent.
+[[block]]
+id = 2707
+name = "luna probe lander"
+model = "luna probe lander"
+tip = ["Its beacon guides supply pods down"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.95, 0.78, 0.25]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2708
+name = "landed pod"
+model = "landed pod"
+tip = ["A supply pod from home: open it"]
+window = "chest"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
 
 # Big power ([draft], docs/plans/electric-to-space.md; ids 3000 to 3099): generators that burn their own fuel at the share their network asks
 # (data/recipes.toml `generates`), and what carries and keeps so much.

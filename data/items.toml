@@ -26,7 +26,7 @@ hidden = [
     "corn sprout", "young corn", "grown corn", "ripe corn",
     "turnip sprout", "young turnip", "grown turnip", "ripe turnip",
     "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin",
-    "cut block", "balloon envelope", "balloon basket",
+    "cut block", "balloon envelope", "balloon basket", "rocket engine", "rocket stage", "rocket nose",
 ]
 
 [tabs]
@@ -49,7 +49,7 @@ building = [
     "glass pane", "wooden window", "wooden shutter", "iron bars", "wooden door", "iron door", "sliding door",
     "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
-    "hazard plate", "lightning rod",
+    "hazard plate", "lightning rod", "sintered regolith", "titanium plating",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -70,6 +70,8 @@ machines = [
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
     "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator",
+    "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod",
+    "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
 ]
@@ -949,7 +951,7 @@ name = "thorium oxide"
 mass = 0.1
 density = 10000
 look = "kreep"
-tip = ["Thorium from Luna's KREEP, as its oxide", "gold: Feeds the Reactor later"]
+tip = ["Thorium from Luna's KREEP, as its oxide", "gold: Fuel rods for the thorium reactor"]
 
 # A rare-earth magnet (neodymium iron, sintered): the strong magnet of a small, strong motor.
 [[item]]
@@ -967,7 +969,7 @@ name = "helium-3"
 mass = 0.000016
 density = 0.13
 look = "ice"
-tip = ["Helium-3 baked out of Luna's mare dust", "gold: Fuel for fusion later"]
+tip = ["Helium-3 baked out of Luna's mare dust", "gold: 64 fill a fusion cell"]
 
 # Luna's water, air and suit ([number at merge, 2026-12-02]). Gases are kept in tanks: an empty tank is eight iron
 # ingots; a tank holds what a block of ice gives (50 kmol of water) or what that water splits into. Each one's mass
@@ -1798,6 +1800,62 @@ look = "mud"
 feeds = 9
 tip = ["Baked food: restores 9 hunger"]
 
+# Luna's industry ([draft]): titanium from her ilmenite, tape from her rare earths, reactor fuel from her thorium and helium-3.
+[[item]]
+name = "titanium ingot"
+mass = 1.0
+density = 4500
+look = "iron"
+tip = ["Strong as steel at a little over half its weight", "yellow: From reduced ilmenite in the electrolyser"]
+
+[[item]]
+name = "titanium plate"
+mass = 1.0
+density = 4500
+look = "iron"
+tip = ["An ingot beaten flat by a trip hammer"]
+
+[[item]]
+name = "superconducting tape"
+mass = 0.75
+density = 7000
+look = "copper"
+tip = ["Rare earth oxide laid on copper: no resistance when cold", "yellow: For superconducting cable and fusion casings"]
+
+[[item]]
+name = "thorium fuel rod"
+mass = 0.3
+density = 9000
+look = "kreep"
+tip = ["Thorium in steel, with a pinch of uranium to start it", "gold: Fuel for the thorium reactor: 60 MJ of electricity"]
+
+[[item]]
+name = "spent fuel rod"
+mass = 0.3
+density = 9000
+look = "coal"
+tip = ["Burnt out, but not used up", "yellow: A centrifuge wins some of its thorium back"]
+
+[[item]]
+name = "empty fusion cell"
+density = 4500
+look = "iron"
+tip = ["A titanium flask for helium-3"]
+
+[[item]]
+name = "fusion cell"
+mass = 1.001
+density = 4500
+look = "ice"
+tip = ["64 helium-3 under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ of electricity"]
+
+# What a ship's fusion engine is built round ([draft]; the developer, 2026-12-22: Luna's helium-3 feeds the engine that opens the outer
+# planets). It burns fusion cells.
+[[item]]
+name = "fusion drive core"
+look = "iron"
+tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine"]
+
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 
 [[item]]
@@ -1985,6 +2043,97 @@ mass = 20
 stack = 8
 look = "steel"
 tip = ["Takes a hard landing, once"]
+
+# Unmanned flight ([draft], the satellites; data/satellites.toml says what each does up there).
+[[item]]
+name = "carrier rocket"
+stack = 1
+look = "white steel"
+tip = ["Carries a satellite, a probe or a supply pod", "Load it in a launch gantry, used up by its flight"]
+
+[[item]]
+name = "satellite bus"
+stack = 16
+look = "white steel"
+tip = ["The body every satellite is built on: power, radio and steering"]
+
+[[item]]
+name = "survey satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Finds ore from orbit and marks it on everyone's map"]
+
+[[item]]
+name = "mapping satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Uncovers everyone's map as it flies over"]
+
+[[item]]
+name = "weather satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Warns of meteorites and solar storms"]
+
+[[item]]
+name = "power satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Beams 15 kW day and night to a rectenna"]
+
+[[item]]
+name = "relay satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Carries pictures and radio between planets"]
+
+[[item]]
+name = "luna probe"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Lands on Luna, finds ore there and sends samples home"]
+
+[[item]]
+name = "supply pod"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Takes 9 stacks to the probe on Luna"]
+
+# A fusion engine's parts ([draft]; docs/plans/rocket-parts.md)
+
+[[item]]
+name = "field coil"
+stack = 16
+look = "copper"
+tip = ["Superconducting tape wound on titanium", "yellow: Holds a flame no metal can touch"]
+
+[[item]]
+name = "plasma injector"
+mass = 6
+stack = 16
+look = "iron"
+tip = ["Feeds helium-3 into a fusion flame", "yellow: Drilled in a machining centre"]
+
+[[item]]
+name = "magnetic nozzle"
+mass = 190
+stack = 4
+look = "iron"
+tip = ["Sixteen field coils that throw plasma backwards", "yellow: Made in the rocket works"]
+
+[[item]]
+name = "fusion engine core"
+mass = 230
+stack = 1
+look = "iron"
+tip = ["Four fusion drive cores with their nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+
+[[item]]
+name = "radiator panel"
+mass = 3
+stack = 16
+look = "coal"
+tip = ["Sheds a ship's heat as light: in space nothing else carries it away"]
 
 # The reactor's fuel ([draft], docs/plans/electric-to-space.md): pitchblende crushed and leached to yellowcake, spun apart, sintered into pellets, and
 # sealed in a rod. A spent rod gives some of it back, and plutonium.
