@@ -323,7 +323,14 @@ fn in_ground_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)
         return true;
     }
     STEP_SEEN.with_borrow_mut(|k| match k.on {
-        true => ground_seen(world, pos, Some(&mut k.cells), Some(&mut k.cols)),
+        true => {
+            // (a fast flight's hundreds of substeps would grow the lists each look walks: a walk's step meets some 20 cells)
+            if k.cells.len() > SEEN_MOST {
+                k.cells.clear();
+                k.cols.clear();
+            }
+            ground_seen(world, pos, Some(&mut k.cells), Some(&mut k.cols))
+        }
         false => match seen {
             Some(s) => ground_seen(world, pos, Some(s), None),
             None => ground_seen(world, pos, None, None),
@@ -845,6 +852,8 @@ pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 
 /// The ground `in_ground_seen` met in the step under way on this thread (`step`): each cell solid or not, each column's
 /// height.
+/// The most cells `Seen` keeps before it starts again.
+const SEEN_MOST: usize = 64;
 struct Seen {
     on: bool,
     cells: Vec<(Block, bool)>,
