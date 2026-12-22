@@ -79,6 +79,8 @@ settings! {
     Fog "volumetric_fog" "Volumetric fog" Kind::Choice(&["off", "low", "high"]), 0.0;
     Detail "detail" "Detail distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;
     Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft", "fine"]), 1.0;
+    // on: a surface's sun shadow is kept and traced anew every 8th frame (sunkeep.rs)
+    KeepShadows "keep_shadows" "Reuse sun shadows" Kind::Choice(OFF_ON), 1.0;
     // half: a ray for every four pixels; full: four rays there, so a pixel's worth
     Bounce "bounce" "Bounce light" Kind::Choice(&["off", "half", "full"]), 1.0;
     // how dark a corner between blocks is in the light from around (the mesher's corner occlusion)
@@ -328,7 +330,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
         1 => vec![
             Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
             Row::Group("Picture"), Set(S::RenderScale), Set(S::DynamicRes), Set(S::Upscaling), Set(S::Sharpness), Set(S::Aa),
-            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Ao), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
+            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::KeepShadows), Set(S::Bounce), Set(S::Ao), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
@@ -411,6 +413,7 @@ pub fn help(row: Row) -> &'static str {
         S::Fog => "Mist lying on the ground and a thin haze, lit by the sun so its shafts show. Thickest around dawn and dusk.",
         S::Detail => "How far the world is shown in full detail before it gives way to simpler land. Further looks better but asks more of everything.",
         S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Fine blurs them in twice as many steps. Needs Ray tracing.",
+        S::KeepShadows => "Each spot's sun shadow is kept for a few frames instead of traced in every one. Faster; a shadow may change a moment late. Needs Ray tracing.",
         S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Full traces four times the light of half: less grain in dim places. Needs Ray tracing.",
         S::Ao => "Darkens the corners where blocks meet, as less light reaches into them. It adds to what Bounce light already does.",
         S::Reflections => "Shiny blocks and water show the world in them. Low shows only what is near; off, they reflect only the sky. Needs Ray tracing.",

@@ -457,6 +457,8 @@ pub(crate) struct App {
     /// ADR 0025: frame of each timestamp slot, last frame's GPU end (ticks) and CPU stretches.
     pub(crate) ts_frames: [u64; TS_RING],
     pub(crate) gpu_end: Option<(u64, u64)>,
+    /// The sun's shadows kept between frames.
+    pub(crate) sun_keep: crate::sunkeep::SunKeep,
     pub(crate) seg_prev: [f64; CPU_STAGES.len()],
     /// Streamer's job time and count when loading finished; later jobs are remeshes and new chunks (ADR 0025, E).
     pub(crate) jobs_at_load: (f64, u64),

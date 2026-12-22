@@ -120,6 +120,7 @@ impl App {
         if map_only {
             // the light's history would otherwise carry the world from before the map into its first frame after
             self.gi.as_mut().unwrap().drop_history();
+            self.sun_keep.drop_history();
             for k in [2usize, 3, 4, 5, 6].into_iter().chain(8..=25) {
                 ts.at(enc, k);
             }

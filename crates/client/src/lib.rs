@@ -46,6 +46,7 @@ mod rt;
 mod settings;
 mod settings_ui;
 pub mod sprite;
+mod sunkeep;
 mod sim;
 mod sys;
 mod reconnect;
@@ -1240,6 +1241,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         dynamic: Default::default(),
         ts_frames: [0; TS_RING],
         gpu_end: None,
+        sun_keep: Default::default(),
         seg_prev: [0.0; CPU_STAGES.len()],
         jobs_at_load: (0.0, 0),
         mem: (sys::ram_mb(), sys::vram_mb()),

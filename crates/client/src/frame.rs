@@ -495,6 +495,7 @@ impl App {
             gas: [-1.0, 0.0, 0.0, 0.0],
             gas2: [0.0; 4],
             // by slot, each body's own layers (`Sea::place`, ADR 0359)
+            kept: bytemuck::Zeroable::zeroed(),
             waves: std::array::from_fn(|s| {
                 let bi = of_slot[s] as usize;
                 let (m, layer) = (self.sea.m(bi), self.sea.layer(bi));
@@ -757,6 +758,37 @@ impl App {
         let rt = self.rt.as_mut().unwrap();
         rt.record(&gpu.device, &gpu.queue, &mut enc, &lists.insts, &proxy_tris, &proxies);
         let rt_pending = rt.pending;
+        // The sun's shadows kept between frames (sunkeep.rs; `sun_keep=n` one place in n traced a frame, 0 off): anew
+        // where a player stands or a near chunk was just built, the players first, then the nearest chunks
+        {
+            let from = |b: usize, v: DVec3| (cams[b].1 * (v - cams[b].0)).as_vec3();
+            let ball = |v: Vec3, r: f32| [v.x, v.y, v.z, r];
+            let near = |l: &mut Vec<[f32; 4]>| l.sort_by(|a, b| Vec3::from_slice(a).length().total_cmp(&Vec3::from_slice(b).length()));
+            let mut balls: Vec<[f32; 4]> = proxies.iter().map(|q| {
+                let b = q.body as usize;
+                let at = self.world.bodies[b].centre + DVec3::new(q.x[3] as f64, q.x[7] as f64, q.x[11] as f64);
+                ball(from(b, at), 3.0)
+            }).collect();
+            near(&mut balls);
+            balls.truncate(crate::gpu::SK_BALLS / 2);
+            let mut fresh: Vec<[f32; 4]> = rt.fresh.iter().map(|&(s, face, base)| {
+                let bi = of_slot[s as usize] as usize;
+                let b = &self.world.bodies[bi];
+                let at = b.dir(face as usize, base[0] as f64 + 16.0, base[1] as f64 + 16.0) * b.layer_r((base[2] + b.mantle) as f64 + 16.0) + b.centre;
+                ball(from(bi, at), 32.0)
+            }).collect();
+            near(&mut fresh);
+            balls.extend(fresh);
+            // (none kept in a shot: what loading traced is never filmed, and a view is the same from run to run)
+            let every = if gpu.device.features().contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST) && self.settings.on(S::RayTracing) && self.shot.is_none() { self.args.get("sun_keep", if self.settings.on(S::KeepShadows) { crate::sunkeep::EVERY } else { 0 }) } else { 0 };
+            let kept = self.sun_keep.next(every, vp, p.pos, cf, sun_at.normalize(), [crate::gpu::sw(), crate::gpu::sh()], &balls);
+            gpu.queue.write_buffer(&gpu.globals, std::mem::offset_of!(Globals, kept) as u64, bytemuck::bytes_of(&kept));
+            // the half this frame writes holds no answer of an older one where nothing is kept (sky, models, water)
+            if every > 0 {
+                let half = u64::from(kept.size[2]) * u64::from(kept.size[3]) * 8;
+                enc.clear_buffer(&gpu.sk_buf, u64::from(kept.size[1]) * 8, Some(half));
+            }
+        }
         // a larger TLAS, a new wind map for the plants, or a map's or wind seas' buffer that grew: bound before this frame's passes (ADR 0111)
         let swayed = self.gpu.as_mut().unwrap().take_sway();
         let grown = std::mem::take(&mut self.gpu.as_mut().unwrap().grown);
