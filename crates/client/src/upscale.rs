@@ -79,7 +79,9 @@ impl Dynamic {
 pub(crate) static NO_FSR3: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// DLSS cannot run (dlss.rs): a build without it, another card, or it failed. Its setting is then FSR 3.
-pub(crate) static NO_DLSS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(!cfg!(feature = "dlss"));
+/// Whether this build has DLSS in it (`--features dlss`): the credits name it only then.
+pub(crate) const DLSS_BUILT: bool = cfg!(feature = "dlss");
+pub(crate) static NO_DLSS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(!DLSS_BUILT);
 
 /// What the Upscaling setting `up` comes to on this card.
 fn can(up: usize, no_dlss: bool, no_fsr3: bool) -> usize {

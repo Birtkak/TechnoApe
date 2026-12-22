@@ -29,6 +29,7 @@ if [[ "$what" != server ]]; then
   rm -rf out/deploy && mkdir -p "$stage"
   cp target/friends/play/technoape.exe "$stage/TechnoApe.exe"
   dlss_beside "$stage"
+  cp crates/ffx/LICENSE.MIT "$stage/FSR3-LICENSE.txt"
   cp -r data "$stage/data"
   echo "$version" > "$stage/version.txt"
   cp "$stage/version.txt" out/deploy/version.txt

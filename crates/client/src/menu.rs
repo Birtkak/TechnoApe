@@ -428,6 +428,33 @@ pub(crate) enum Menu {
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
     Lost,
+    /// Who made the game and what it is built with (`credits`), from the title and the pause menu; Back.
+    Credits,
+}
+
+/// The credits page's rows, each with its tone (2 a heading, 3 a line), Back after them. NVIDIA's licence wants DLSS
+/// named in a game's credits with its notice (guide 9.5); its marks (logos) need NVIDIA's approval first, so words only.
+pub(crate) fn credits(dlss: bool) -> Vec<(&'static str, u8)> {
+    let mut rows = vec![("TechnoApe", 2), ("A game by the TechnoApe developer", 3), ("Upscaling", 2)];
+    if dlss {
+        rows.extend([
+            ("NVIDIA DLSS, by NVIDIA's DLSS SDK", 3),
+            // (lines short enough for a 1024 wide screen)
+            ("NVIDIA and the NVIDIA logo are trademarks and/or", 3),
+            ("registered trademarks of NVIDIA Corporation in the", 3),
+            ("U.S. and other countries.", 3),
+            ("(c) 2018-2020 NVIDIA Corporation.", 3),
+            ("All rights reserved.", 3),
+            ("Its licence and notices: NVIDIA-DLSS-LICENSE.txt", 3),
+        ]);
+    }
+    rows.extend([
+        ("AMD FidelityFX Super Resolution 3, MIT licence", 3),
+        ("(c) 2024 Advanced Micro Devices, Inc.", 3),
+        ("(c) 2026 the wgpu-ffx developers", 3),
+        ("Its licence: FSR3-LICENSE.txt", 3),
+    ]);
+    rows
 }
 
 /// The sleep panel's Sleep: what `/sleep <hours>` sends, for the slider's hours.
@@ -557,7 +584,7 @@ impl App {
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
         if self.menu == Some(Menu::Title) {
-            return vec![0, self.tower.row().1, 0, 0];
+            return vec![0, self.tower.row().1, 0, 0, 0];
         }
         if self.menu == Some(Menu::NewWorld) {
             // a colour per kind of value: the name white, a typed seed yellow, the size by how large, the mode
@@ -577,6 +604,9 @@ impl App {
         if self.menu == Some(Menu::Drill) {
             return self.drill_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Credits) {
+            return credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.1).collect();
+        }
         Vec::new()
     }
 
@@ -593,7 +623,8 @@ impl App {
         let s = &self.settings;
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
-            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Quit game".into()],
+            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Credits".into(), "Quit game".into()],
+            Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
                 names.chain(["New universe".into(), "Back".into()]).collect()
@@ -637,7 +668,7 @@ impl App {
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Globe) => self.globe_items(),
-            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Main menu".into(), "Quit game".into()],
+            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
@@ -936,7 +967,10 @@ impl App {
             }
             // the settings open straight on their first page (2026-12-18)
             (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
-            (Some(Menu::Title), 3) | (Some(Menu::Pause), 4) => self.finish(),
+            (Some(Menu::Title), 3) | (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Credits)),
+            (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
+            (Some(Menu::Credits), _) => {}
+            (Some(Menu::Title), 4) | (Some(Menu::Pause), 5) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1063,7 +1097,7 @@ impl App {
             }
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
-            (Some(Menu::Pause), 3) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 4) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();

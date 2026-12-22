@@ -428,7 +428,10 @@ repository; its licence and notices go with it (`dlss_beside`). Before a commerc
 (developer.nvidia.com/sw-notification). DLSS and NVIDIA's marks must be named on the splash screen and in the credits, and
 NVIDIA approves each use of its marks, asked two weeks ahead. NVIDIA GPUs only.
 Alternatives rejected: a build that always needs the SDKs; ray reconstruction and its 48 MB DLL (not asked for).
-Open: the splash screen's and the credits' marks (the game has neither page yet).
+Credits (2026-12-22, the developer's call: a credits page before DLSS goes to friends): the title's and the pause menu's
+Credits name DLSS with NVIDIA's trademark and copyright notice (guide 9.5) in words, only in a build with DLSS, and FSR 3
+under its MIT licence (`FSR3-LICENSE.txt` beside the exe). Open: NVIDIA's logos there and a splash screen, which need
+NVIDIA's written approval first.
 
 ## Ray tracing off [0273, 2026-11-28]
 Graphics' **Ray tracing** (on, off; default on; the developer's call, 2026-11-28: off means no rays at all, not shadow

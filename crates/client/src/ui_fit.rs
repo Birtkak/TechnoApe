@@ -63,7 +63,8 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         // the longest the row says
         let t = crate::menu::Tower { online: true, players: Some(12), version: Some("5e3c4214".into()) };
         crate::menu::tower_row(Some(&t), "abcdef12+changes").0
-    }, "Settings".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
+    }, "Settings".into(), "Credits".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
+    pages.push(("Credits", crate::menu::credits(true).into_iter().map(|r| (r.0.to_string(), None)).collect()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
     pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
@@ -143,4 +144,13 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     assert!(bad.is_empty(), "{} off:
 {}", bad.len(), bad.join("
 "));
+}
+
+#[test]
+fn the_credits_name_dlss_with_nvidias_notice_only_in_a_build_with_it() {
+    let text = |dlss| crate::menu::credits(dlss).iter().map(|r| r.0).collect::<Vec<_>>().join("\n");
+    let (with, without) = (text(true), text(false));
+    assert!(with.contains("NVIDIA DLSS") && with.contains("registered trademarks of NVIDIA Corporation") && with.contains("NVIDIA-DLSS-LICENSE.txt"));
+    assert!(!without.contains("NVIDIA"));
+    assert!(without.contains("Advanced Micro Devices") && without.contains("FSR3-LICENSE.txt"));
 }

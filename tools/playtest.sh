@@ -15,6 +15,7 @@ cargo build --profile play "${DLSS[@]}"
 mkdir -p "$to"
 cp target/play/technoape.exe "$to/TechnoApe.exe" || { echo "$to/TechnoApe.exe is in use: close the game first" >&2; exit 1; }
 dlss_beside "$to"
+cp crates/ffx/LICENSE.MIT "$to/FSR3-LICENSE.txt"
 # the symbols beside it: a crash's backtrace (bugs/<UTC>-crash/) names its functions with them (the play profile
 # keeps no line tables)
 cp target/play/technoape.pdb "$to/technoape.pdb" || true
