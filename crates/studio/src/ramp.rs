@@ -93,16 +93,20 @@ pub fn make(spec: &RampSpec) -> Vec<[u8; 3]> {
     out
 }
 
-/// Nudges colours (never a ramp's middle; keep a base by putting it first in `taken`) until all differ.
+/// Nudges colours (never a ramp's middle; keep a base by putting it first in `taken`) until all differ: each to the
+/// nearest free one.
 pub fn distinct(cs: &mut [[u8; 3]], taken: &[[u8; 3]]) {
-    for i in 0..cs.len() {
-        let mut k = 0u8;
-        while taken.contains(&cs[i]) || cs[..i].contains(&cs[i]) {
-            // one step of blue, away from the edge it would hit, then green
-            let c = &mut cs[i];
-            k = k.wrapping_add(1);
-            let ch = if k.is_multiple_of(2) { 1 } else { 2 };
-            c[ch] = if c[ch] < 128 { c[ch] + 1 } else { c[ch] - 1 };
+    let mut used: std::collections::HashSet<[u8; 3]> = taken.iter().copied().collect();
+    for c in cs {
+        if !used.insert(*c) {
+            // the shells round it, a step further each: one of the 16 million is free
+            let near = (1..=255i16).flat_map(|r| {
+                let side = move || -r..=r;
+                side().flat_map(move |x| side().flat_map(move |y| side().map(move |z| [x, y, z]))).filter(move |d| d.iter().any(|v| v.abs() == r))
+            });
+            let at = |d: [i16; 3]| Some([u8::try_from(c[0] as i16 + d[0]).ok()?, u8::try_from(c[1] as i16 + d[1]).ok()?, u8::try_from(c[2] as i16 + d[2]).ok()?]);
+            *c = near.filter_map(at).find(|n| !used.contains(n)).unwrap_or(*c);
+            used.insert(*c);
         }
     }
 }
@@ -311,6 +315,19 @@ mod tests {
         d.sort();
         d.dedup();
         assert_eq!(d.len(), 4, "still four colours");
+    }
+
+    /// Many equal colours all find a place, each near where it was: the whole palette without its saturation hung here.
+    #[test]
+    fn many_equal_colours_are_all_told_apart() {
+        let mut cs = [[127u8; 3]; 60];
+        distinct(&mut cs, &[]);
+        assert!(cs.iter().flatten().all(|v| v.abs_diff(127) <= 2), "near where they were: {cs:?}");
+        let all: std::collections::BTreeSet<_> = cs.into_iter().collect();
+        assert_eq!(all.len(), 60);
+        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let grey: std::collections::BTreeSet<_> = mood(&pal, 0.0, -1.0, 0.0).into_iter().collect();
+        assert_eq!(grey.len(), pal.colours.len(), "every colour of the palette still its own");
     }
 
     #[test]

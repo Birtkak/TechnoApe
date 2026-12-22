@@ -259,14 +259,14 @@ pub fn decode_picture(bytes: &[u8]) -> Result<(usize, usize, Vec<[u8; 4]>), Stri
 
 /// Start from a picture: its middle square cut to 16 x 16 (each pixel the mean of its box, transparent parts
 /// left out) and snapped to the palette, as a rough to paint over.
-pub fn from_picture(w: usize, h: usize, px: &[[u8; 4]], pal: &Palette) -> Img {
+pub fn from_picture(w: usize, h: usize, px: &[[u8; 4]], n: usize, pal: &Palette) -> Img {
     let side = w.min(h).max(1);
     let (ox, oy) = ((w - side.min(w)) / 2, (h - side.min(h)) / 2);
-    let mut img = Img::filled(1, [0; 3]);
-    for ty in 0..S {
-        for tx in 0..S {
-            let (x0, x1) = (ox + tx * side / S, (ox + (tx + 1) * side / S).max(ox + tx * side / S + 1));
-            let (y0, y1) = (oy + ty * side / S, (oy + (ty + 1) * side / S).max(oy + ty * side / S + 1));
+    let mut img = Img::sized(1, n, [0; 3]);
+    for ty in 0..n {
+        for tx in 0..n {
+            let (x0, x1) = (ox + tx * side / n, (ox + (tx + 1) * side / n).max(ox + tx * side / n + 1));
+            let (y0, y1) = (oy + ty * side / n, (oy + (ty + 1) * side / n).max(oy + ty * side / n + 1));
             let mut sum = [0.0f32; 4];
             for y in y0..y1.min(h) {
                 for x in x0..x1.min(w) {
@@ -466,8 +466,10 @@ mod tests {
         // 40 x 32: the middle 32 x 32, left half red, right half near the mid green
         let (w, h) = (40, 32);
         let px: Vec<[u8; 4]> = (0..w * h).map(|i| if i % w < 4 + 16 { [210, 20, 20, 255] } else { [70, 110, 40, 255] }).collect();
-        let img = from_picture(w, h, &px, &p);
+        let img = from_picture(w, h, &px, S, &p);
         assert_eq!((img.get(0, 0, 0), img.get(0, 7, 9), img.get(0, 8, 0), img.get(0, 15, 15)), (R, R, M, M));
+        let fine = from_picture(w, h, &px, 2 * S, &p);
+        assert_eq!((fine.h, fine.get(0, 15, 31), fine.get(0, 16, 31)), (2 * S, R, M), "as fine as the file it goes in");
         let mut out = Vec::new();
         let mut e = png::Encoder::new(&mut out, 2, 1);
         e.set_color(png::ColorType::Rgb);

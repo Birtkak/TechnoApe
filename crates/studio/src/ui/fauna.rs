@@ -135,6 +135,7 @@ impl Fauna {
     }
 
     fn read_disk(&mut self, app: &App) {
+        self.written = None; // its model may have changed
         self.models = std::fs::read_dir(MODELS)
             .into_iter()
             .flatten()

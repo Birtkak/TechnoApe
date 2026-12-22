@@ -960,6 +960,12 @@ impl FrameKind {
     }
 }
 
+/// Whether a picture drawn at `render` can be upscaled: its half-size luminance pyramid has six levels, each bound by
+/// its own number, so the longer side is 64 at least; and each half side is a pixel at least.
+pub fn fits(render: [u32; 2]) -> bool {
+    render[0].min(render[1]) >= 2 && render[0].max(render[1]) >= 64
+}
+
 #[test]
 fn fsr_smoke() {
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
@@ -992,6 +998,21 @@ fn fsr_smoke() {
 
 #[test]
 fn fsr_dispatch_smoke() {
+    dispatch_at([640, 360], [1280, 720]);
+}
+
+/// The smallest pictures `fits` lets through do go through.
+#[test]
+fn the_smallest_that_fits_dispatches() {
+    for render in [[64, 2], [2, 64]] {
+        assert!(fits(render));
+        dispatch_at(render, render.map(|v| v * 2));
+    }
+    assert!(!fits([63, 40]) && !fits([640, 1]));
+}
+
+#[cfg(test)]
+fn dispatch_at(render_size: [u32; 2], upscale_size: [u32; 2]) {
     // Setup device and queue
     let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
         backends: wgpu::Backends::from_env().unwrap_or(wgpu::Backends::PRIMARY),
@@ -1012,10 +1033,6 @@ fn fsr_dispatch_smoke() {
         label: None,
     }))
     .expect("Failed to create device");
-
-    // Setup resolution parameters
-    let render_size = [640u32, 360u32];
-    let upscale_size = [1280u32, 720u32];
 
     // Create FSR context and view
     let fsr_context = FsrContext::new(FsrContextInfo {
