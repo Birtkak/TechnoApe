@@ -63,6 +63,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   told "a meteorite fell 1.2 km south-west of you". Its crater holds meteoric iron (an iron pick; the bloomery: 2 iron ingots a
   block), one in three a lump of taenite too (the blast furnace: 2 nickel ingots and an iron ingot); nickel makes the
   nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
+- The camera drone ([draft], Electric Age): a `drone dock` at a base on any planet or moon keeps one drone; right click on a `drone
+  console` with power (150 W by wire) and you fly it, its camera your whole view, from any other planet too: the walk keys fly, jump
+  and crouch climb and sink, sprint is fast (9 and 26 m/s), the mouse looks, left click is its lamp, the wheel takes the next
+  drone, H sends it over its dock, right click or Esc leaves it. It keeps within 400 m of its dock, stops at blocks, and flies 15 minutes on a
+  charge; left, it hangs where it was, and a dock with 200 W charges it, wherever it hangs, in under four. Your body stays at the console: harm, a step
+  away or the power gone brings you back. It looks and flies only, it touches nothing. Others see it. Off-screen: `/give drone dock`,
+  `/give drone console`, `/goto luna`.
 - A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
   passing): `python -I tools/scene_shot.py --scene pipes --out out/scene-pipes.png`, `--scene clear` for a 3 x 3
   window patch, `--scene clearline` for a clear line between copper caps, `--gif out/scene-pipes.gif` for the game's clip, `--model "copper pipe"` for one model, `--close` or

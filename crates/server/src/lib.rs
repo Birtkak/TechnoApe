@@ -47,6 +47,7 @@ mod boilers;
 mod pipes;
 mod carts;
 mod drills;
+mod drones;
 mod instruments;
 mod oil;
 mod cooling;
@@ -320,6 +321,8 @@ struct Client {
     entered: DVec3,
     /// The dev telescope's watch point (`ToServer::Watch`): counted only in creative or spectator (`Client::near`).
     watch: Option<DVec3>,
+    /// The camera drone it flies ([draft], `drones`): a watch point too, in any mode. Not saved.
+    drone: Option<drones::Flown>,
     /// The cable cell it looks at (`ToServer::Look`, ADR 0443), and the reading it was last sent of it (`ToClient::Cable`).
     look: Option<Block>,
     /// The pole line it looks at ([draft], `ToServer::LookSpan`): its look is then the first pole, read as that span.
@@ -439,9 +442,15 @@ struct Client {
 }
 
 impl Client {
-    /// Its watch point when it counts: the dev telescope's, in creative or spectator only (`ToServer::Watch`).
+    /// Its watch point when it counts: the camera drone it flies, or the dev telescope's, in creative or spectator only
+    /// (`ToServer::Watch`).
     fn watching(&self) -> Option<DVec3> {
-        self.watch.filter(|_| self.creative || self.spectator)
+        self.drone.map(|d| d.pos).or(self.watch.filter(|_| self.creative || self.spectator))
+    }
+
+    /// Where the world round it runs (the water, the near gas, the snow): its feet, and the camera drone it flies.
+    fn stands(&self) -> impl Iterator<Item = DVec3> {
+        std::iter::once(self.phys.pos).chain(self.drone.map(|d| d.pos))
     }
 
     /// Whether `p` is within `r` of the player, or of its watch point (bugs/2026-11-29_15-30-09).
@@ -646,6 +655,8 @@ pub struct Server {
     /// The prospecting drills with a bit or a hole done, and the findings on everyone's map (`drills`, ADR 0475): kept beside the save as
     /// `<save>.survey`.
     drills: BTreeMap<PileKey, drills::Drill>,
+    /// The drone docks and their camera drones ([draft], `drones`): found as the crops are.
+    drones: drones::Drones,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,

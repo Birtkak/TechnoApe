@@ -1193,3 +1193,12 @@ text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liqu
 known_by = ["have:air liquefier"]
 group = "space"
 at = [2, 2]
+
+[[entry]]
+name = "camera-drone"
+age = "electric"
+title = "Camera drone"
+question = "You left a base running on another world. What is it doing now?"
+text = "Place a drone dock at the far base, and a drone console with power at home. Right click the console and you fly the drone there, live: the walk keys move it, jump and crouch climb and sink, sprint is fast, left click is its lamp, the wheel takes the next drone, right click leaves. Your body stays at the console, so shut the door first. A dock with power charges its drone. The drone reaches 400 m from its dock."
+known_by = ["have:drone dock", "have:drone console"]
+group = "space"

@@ -1,0 +1,103 @@
+# camera drone (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a white hull with a lens and two lamps ahead, an orange gas tank each side, four jets, skids and a whip aerial, facing +z
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 11.0, 8.0]
+size = [12, 7, 15]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.411, 18.011, 10.011]
+size = [9, 2, 10]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [12.522, 9.622, 9.522]
+size = [7, 2, 11]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [12.433, 11.433, 23.033]
+size = [7, 6, 2]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [5.544, 11.544, 10.044]
+size = [5, 5, 11]
+uv = [18, 22]
+
+[[part.boxes]]
+at = [21.555, 11.555, 10.055]
+size = [5, 5, 11]
+uv = [50, 22]
+
+[[part.boxes]]
+at = [6.566, 12.566, 8.666]
+size = [3, 3, 2]
+uv = [82, 22]
+
+[[part.boxes]]
+at = [22.577, 12.577, 8.677]
+size = [3, 3, 2]
+uv = [92, 22]
+
+[[part.boxes]]
+at = [6.088, 16.288, 19.588]
+size = [4, 2, 4]
+uv = [102, 22]
+
+[[part.boxes]]
+at = [22.0, 16.2, 19.5]
+size = [4, 2, 4]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [6.011, 16.211, 8.011]
+size = [4, 2, 4]
+uv = [16, 38]
+
+[[part.boxes]]
+at = [22.022, 16.222, 8.022]
+size = [4, 2, 4]
+uv = [32, 38]
+
+[[part.boxes]]
+at = [9.633, 7.433, 7.033]
+size = [1, 2, 17]
+uv = [48, 38]
+
+[[part.boxes]]
+at = [21.444, 7.444, 7.044]
+size = [1, 2, 17]
+uv = [84, 38]
+
+[[part.boxes]]
+at = [19.655, 20.055, 11.055]
+size = [1, 6, 1]
+uv = [120, 38]
+
+[[part.boxes]]
+at = [19.166, 25.666, 10.566]
+size = [2, 1, 2]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [11.077, 15.677, 22.677]
+size = [2, 2, 1]
+uv = [8, 57]
+
+[[part.boxes]]
+at = [19.088, 15.688, 22.688]
+size = [2, 2, 1]
+uv = [14, 57]
+
+[[point]]
+name = "lens"
+part = "body"
+at = [4.00, 3.60, 6.40]

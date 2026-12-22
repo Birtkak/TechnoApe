@@ -261,6 +261,7 @@ impl App {
         self.models.figures = figures;
         self.models.ropes = self.ropes(&eye);
         self.models.carts = self.carts_shown();
+        self.models.drones = self.drones_shown();
         let lain = lying(&mut self.corpses, &self.world, &mut self.fx, &self.models.corpse_mids, now);
         self.models.corpses = lain;
         // the tool in hand's wear, its head worn back (2026-11-28)
@@ -305,7 +306,7 @@ impl App {
         } else {
             // Where the camera is drawn (eased between physics steps), not the last raw place, else the shadow trails a
             // step behind in fast flight (review of ADR 0119); the dead cast none (ADR 0231).
-            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none()).then(|| {
+            let me = (self.run == "play" && self.home() != Menu::Title && self.dead.is_none() && self.watched_id().is_none() && self.drone.is_none()).then(|| {
                 let feet = eye.pos - eye.up * self.eye_h();
                 (self.globe.id, feet, crate::watch::facing(&self.turned, self.globe.id, self.world.frame_at(feet), eye.fwd))
             });

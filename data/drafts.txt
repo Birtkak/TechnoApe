@@ -1399,3 +1399,9 @@ data/models/flowers.1.toml
 data/models/flowers.1.png
 data/models/flowers.3.toml
 data/models/flowers.3.png
+data/models/camera drone.toml
+data/models/camera drone.png
+data/models/drone dock.toml
+data/models/drone dock.png
+data/models/drone console.toml
+data/models/drone console.png

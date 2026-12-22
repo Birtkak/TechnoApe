@@ -105,6 +105,24 @@ for a server that sends no `Looks`).
 - Not near it: water tiles (`WATER_RANGE` stays the player's; the far coarse copy covers the look) and rigid
   bodies (sent to all).
 
+### A camera drone on another planet is flown as the one view [draft, 2026-12-22]
+- The developer asked for a way to see what goes on on another planet, as a camera drone the player can move about. A drone
+  dock keeps one drone on its body; a drone console with power gives its user a free one (`server::drones`, `engine::drone`).
+- **The whole view is the drone's**, not a picture on a screen in the room: a second view would cost a second frame. The land round the
+  drone streams in as after a `/goto`, and the console's again on leaving.
+- The pilot's client flies it with `engine::drone::step` and tells its place 20 times a second (`ToServer::Drone`); the
+  server holds it to its speed, 400 m of its dock and the blocks in its way, and puts it back otherwise. It is the pilot's second
+  centre (`Client::near`, as the dev telescope's), in survival too, and counts as a player for the water, gas, snow and fire
+  round it (`Client::stands`). The pilot's body stays at the console and can be hurt there, which ends the flight.
+- **A base with a dock runs with nobody on it:** the machines of every loaded body run, but the bodies past Luna load only when somebody goes
+  there; one with a drone dock is loaded from the server's start (`lazy.rs`, `has_dock`).
+- Not saved: where a drone hangs and its battery (after a load each waits full over its dock). No save, map or generation
+  version changed; new wire messages at the ends of their lists.
+- Taste defaults, the developer's to change: 400 m, 9 and 26 m/s, 15 minutes, 150 and 200 W, look only (no digging, no carrying),
+  no delay in the signal over planets, one pilot a drone.
+- **Tests that hold it:** `drones::a_drone_on_luna_is_flown_from_terra`, `drones::the_picture_ends_when_it_must`,
+  `drones::a_console_says_why_it_shows_nothing`, `drone::tests`.
+
 ## Input steps and reconciliation
 
 - Numbered steps, each taken once, in order (the Quake/Overwatch model) [0019].

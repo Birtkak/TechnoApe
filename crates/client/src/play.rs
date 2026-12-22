@@ -1116,7 +1116,7 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 impl App {
     /// Whether the view is from outside the player (F5, ADR 0208): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
-        self.run == "play" && self.person != 0 && !self.spectator
+        self.run == "play" && self.person != 0 && !self.spectator && self.drone.is_none()
     }
 
     /// The camera for the eye `eye`: the eye itself, or in third person behind or ahead of the head. Aiming,
@@ -1209,6 +1209,10 @@ impl App {
     /// hammer, b bucket, q cycles box/cylinder/cone; up/down a cylinder's or cone's height; C and c zoom; 1-9 hotbar
     /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
+        // a camera drone flown ([draft]) takes the buttons and the wheel
+        if self.drone_act(a) {
+            return;
+        }
         match a {
             // a star telescope looked through ([draft], `telescope`): the place button or Esc leaves it, the dig button
             // held maps Luna's ground where it looks
@@ -3269,24 +3273,26 @@ impl App {
 ")));
         }
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
-        self.aim = if self.spectator { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
+        // (nor does a camera drone's pilot, whose hands are on the console)
+        let idle = self.spectator || self.drone.is_some();
+        self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
-        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !self.spectator && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         if self.aim_body.is_some() {
             self.aim = None;
         }
         // a pole line nearer than the aimed block takes the aim ([draft]): highlighted, read, taken down with a coil or a pick
         let line = self.world.lines.ray(p.pos, p.fwd, AIM_REACH).filter(|(_, t)| self.aim.is_none_or(|(hit, _)| *t < (self.world.block_centre(hit) - p.pos).length() - 0.5));
-        self.aim_line = line.filter(|_| !self.spectator && self.aim_body.is_none()).map(|l| l.0);
+        self.aim_line = line.filter(|_| !idle && self.aim_body.is_none()).map(|l| l.0);
         if self.aim_line.is_some() {
             self.aim = None;
         }
-        self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
-        self.aim_cart = self.cart_aimed(p.pos, p.fwd);
+        self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
+        self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = self.thing_aimed(p.pos, p.fwd);
+        let thing = if self.drone.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3384,7 +3390,7 @@ impl App {
             gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
-        let season = crate::gpu::season_here(&self.world, self.me.pos);
+        let season = crate::gpu::season_here(&self.world, self.view_at());
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
         // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
@@ -3402,7 +3408,7 @@ impl App {
         }
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
-        let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+        let mut rects = if title || self.drone.is_some() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s, x, y, size, season);
@@ -3516,7 +3522,7 @@ impl App {
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does
-                let blk = wd.block_at(self.me.pos);
+                let blk = wd.block_at(self.view_at());
                 let col = (blk.body as usize, blk.face, blk.pos.x, blk.pos.y);
                 if col != self.ground_label.0 {
                     let name = if b.gas { None } else { nav::ground_name(b, blk.face, blk.pos.x, blk.pos.y) };
@@ -3549,6 +3555,8 @@ impl App {
             }
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
+            // a camera drone's: its name, battery and signal ([draft])
+            crate::drone::draw(self, &mut paint, lw, lh);
             // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
             // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
             // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
@@ -3690,7 +3698,7 @@ impl App {
             let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
-        if self.flying && !title {
+        if self.flying && self.drone.is_none() && !title {
             let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed);
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);

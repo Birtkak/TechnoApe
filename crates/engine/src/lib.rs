@@ -34,6 +34,7 @@ pub mod crack;
 pub mod ore;
 pub mod survey;
 pub mod creatures;
+pub mod drone;
 pub mod edit;
 pub mod fire;
 pub mod events;

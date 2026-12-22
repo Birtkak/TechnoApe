@@ -558,6 +558,11 @@ impl Server {
             }
             return;
         }
+        // a drone console ([draft]): its user flies a camera drone
+        if BLOCKS.get(self.world.block(at)).is_some_and(|d| d.window.as_deref() == Some("drone")) {
+            self.use_console(i, at);
+            return;
+        }
         // the packed balloon ([draft]): filled from the hydrogen tank in hand and boarded
         if name == Some("balloon") {
             self.use_balloon(i, at, changed);

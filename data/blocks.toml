@@ -7022,3 +7022,37 @@ colour = [0.36, 0.42, 0.40]
 colour2 = [0.80, 0.80, 0.78]
 pattern = "frame"
 metal = 0.4
+
+# The camera drone ([draft], ids 3200 to 3299; crates/engine/src/drone.rs, crates/server/src/drones.rs): flown over a base on another
+# planet from a console at home, its picture the pilot's whole view. The dock keeps one drone; with power (data/power.toml) it
+# fills its battery. A body with a dock on it is loaded and runs from the server's start, with nobody there.
+[[block]]
+id = 3200
+name = "drone dock"
+model = "drone dock"
+tip = ["Keeps a camera drone, flown from a drone console anywhere", "Give it power by wire to charge the drone"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.24, 0.25, 0.28]
+colour2 = [0.87, 0.69, 0.16]
+pattern = "frame"
+metal = 0.3
+
+# The console: used with power by wire it takes over a free drone, on any planet, until the pilot leaves it.
+[[block]]
+id = 3201
+name = "drone console"
+model = "drone console"
+window = "drone"
+turns = [3202, 3203, 3204]
+tip = ["Right click to fly a camera drone, on this planet or another", "Needs power by wire, and a drone dock at the far base"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.41]
+colour2 = [0.08, 0.09, 0.14]
+pattern = "frame"
+metal = 0.3

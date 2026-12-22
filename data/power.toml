@@ -440,3 +440,15 @@ block = "sorter"
 kind = "use"
 watts = 10.0
 does = "carry"
+
+# The camera drone ([draft], `server::drones`): the console's radio and screen, always on, whose share says whether it works; the dock's
+# radio and the charger of its drone (taste defaults).
+[[machine]]
+block = "drone console"
+kind = "use"
+watts = 150.0
+
+[[machine]]
+block = "drone dock"
+kind = "use"
+watts = 200.0

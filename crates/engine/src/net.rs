@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0028;
+pub const PROTOCOL: u32 = 0x7A_0031;
 
 impl ToServer {
     /// This build's first message.
@@ -171,6 +171,8 @@ pub enum ToServer {
     /// The place button on the pole line between these two poles ([draft]): with the line coil or a pick in hand, alive and within
     /// `SPAN_REACH` of the line, that one span comes down and its coil goes into the slots.
     UseSpan(Block, Block),
+    /// What the pilot of a camera drone does with it ([draft], `drone`): opened by `Use` on a drone console, answered by `Drone`.
+    Drone(crate::drone::Order),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -377,6 +379,10 @@ pub enum ToClient {
     /// What lies on the conveyors near this player (`engine::belt`), which it steps as the server does: `all` of it every two seconds; between,
     /// what changed, in order, each with its cell and lane.
     Belts { all: Option<crate::belt::Lanes>, changed: Vec<(Block, u8, crate::belt::Change)> },
+    /// The camera drone this player flies ([draft], `drone`): taken over, put somewhere, its battery, or let go.
+    Drone(crate::drone::Told),
+    /// The camera drones within `SEE` of this player or of the one it flies, that one left out: sent as they change.
+    Drones(Vec<crate::drone::Seen>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
