@@ -589,13 +589,33 @@ pub struct Melt {
     pub end: f64,
     /// The world's time it melted at, s.
     pub born: f64,
-    /// How far it has cooled: 0 a magma sea, 1 a crust with glowing cracks, 2 cold basalt (`Melt::stage_at`).
+    /// How far it has cooled (`Melt::stage_at`). A crater's floor all at once: `MAGMA`, `CRUSTED`, `COLD`. A whole
+    /// planet's in `STEPS` steps, each place by its height (`Melt::stage_on`); at the last its seas are back.
     pub stage: u8,
 }
 
-/// Seconds after the strike a melt's surface is crusted over, and cold: half a day and three days. A taste default.
+/// What melted ground is at a place: a magma sea, a crust with glowing cracks, cold basalt.
+pub const MAGMA: u8 = 0;
+pub const CRUSTED: u8 = 1;
+pub const COLD: u8 = 2;
+
+/// What lies this many blocks under a melting planet's ground or deeper lives through it (the melt is 4 m deep), and an
+/// ape under a roof there is out of its heat and foul air (`World::sheltered`).
+pub const SAFE_M: i32 = 8;
+
+/// Seconds after the strike a crater's floor is crusted over, and cold: half a day and three days. A taste default.
 pub const CRUSTS_S: f64 = 900.0;
 pub const COLD_S: f64 = 5400.0;
+
+/// Seconds a melted planet takes to cool, 20 days (the developer's call), and the steps it does it in.
+pub const COOL_S: f64 = 36_000.0;
+pub const STEPS: u8 = 40;
+/// Its lava seas stand this many layers over the old sea's level: they fill the low land.
+pub const LAVA_RISE: f64 = 8.0;
+/// Metres over the lava seas from which the ground cools soonest.
+const PEAK_M: f64 = 150.0;
+/// Steps a place cools sooner or later than its height says: the crust spreads in patches.
+const WANDER: f64 = 1.6;
 
 /// Seconds a world-melting strike's front takes to the far side of the body. A taste default: time to run for a cellar.
 pub const FRONT_S: f64 = 40.0;
@@ -609,6 +629,49 @@ impl Melt {
     pub fn whole(dir: DVec3, radius: f64, reach: f64, born: f64) -> Melt {
         Melt { dir, reach, end: radius * 4.0, born, stage: 0 }
     }
+    /// Whether it is a whole planet's (of `radius` m), not a crater's floor.
+    pub fn is_whole(&self, radius: f64) -> bool {
+        self.end > radius * std::f64::consts::PI
+    }
+    /// Whether it has cooled as far as it does.
+    pub fn done(&self, radius: f64) -> bool {
+        self.stage >= if self.is_whole(radius) { STEPS } else { COLD }
+    }
+    /// The steps at which ground `rise` m over a melted planet's lava seas crusts over and goes cold: the peaks crusted
+    /// from the start, the seas (`rise` 0 and under) last.
+    fn turns(rise: f64) -> [f64; 2] {
+        let n = STEPS as f64;
+        if rise <= 0.0 {
+            return [0.45 * n, 0.75 * n];
+        }
+        let u = (rise / PEAK_M).min(1.0);
+        [(0.40 - 1.1 * u) * n, (0.70 - 0.5 * u) * n]
+    }
+    /// What it is (`MAGMA`, `CRUSTED`, `COLD`) on ground `rise` m over the lava seas of a body `radius` m in radius, at a
+    /// place whose patch is `wander` (-1 to 1).
+    pub fn stage_on(&self, radius: f64, rise: f64, wander: f64) -> u8 {
+        if !self.is_whole(radius) {
+            return self.stage.min(COLD);
+        }
+        let at = self.stage as f64 + wander * WANDER;
+        Self::turns(rise).iter().filter(|t| at >= **t).count() as u8
+    }
+    /// Whether any ground from `lo` to `hi` m over the lava seas may turn as it cools from step `was` to its own.
+    pub fn turns_between(&self, was: u8, lo: f64, hi: f64) -> bool {
+        let (from, to) = (was as f64 - WANDER, self.stage as f64 + WANDER);
+        let on = |a: f64, b: f64| a.min(b) <= to && a.max(b) > from;
+        let (a, b) = (Self::turns(lo.max(1e-3)), Self::turns(hi));
+        (lo <= 0.0 && Self::turns(0.0).iter().any(|&t| on(t, t))) || (hi > 0.0 && (on(a[0], b[0]) || on(a[1], b[1])))
+    }
+    /// 1 while a whole planet's surface is molten, falling to 0 as its seas go cold: its heat, its ash and its glow.
+    pub fn blaze(&self, radius: f64) -> f64 {
+        if !self.is_whole(radius) || self.done(radius) {
+            return 0.0;
+        }
+        // (it comes with the front)
+        let round = (self.reach / (radius * std::f64::consts::PI)).min(1.0);
+        round * (1.0 - self.stage as f64 / (0.85 * STEPS as f64)).clamp(0.0, 1.0)
+    }
     /// How far its front has run by world time `t`, m: `end` once it is round the body.
     pub fn front(&self, t: f64, radius: f64) -> f64 {
         let far = radius * std::f64::consts::PI;
@@ -617,7 +680,7 @@ impl Melt {
     }
     /// It at world time `t`: its front a step a second, its surface cooled to its stage.
     pub fn at(&self, t: f64, radius: f64) -> Melt {
-        Melt { reach: self.front(self.born + (t - self.born).floor(), radius), stage: self.stage_at(t), ..*self }
+        Melt { reach: self.front(self.born + (t - self.born).floor(), radius), stage: self.stage_at(t, radius), ..*self }
     }
     /// Whether the clock was set back to before it: it is over then, run round and cold, rather than held half way until
     /// its hour comes again. (A minute's grace: a client's clock may be a little behind the server's.)
@@ -629,8 +692,11 @@ impl Melt {
         d.dot(self.dir).clamp(-1.0, 1.0).acos() * radius < self.reach
     }
     /// The stage it has cooled to at world time `t`; never hotter than it was (`/time` set back).
-    pub fn stage_at(&self, t: f64) -> u8 {
-        let age = if self.undone(t) { COLD_S } else { t - self.born };
+    pub fn stage_at(&self, t: f64, radius: f64) -> u8 {
+        let age = if self.undone(t) { COOL_S } else { t - self.born };
+        if self.is_whole(radius) {
+            return self.stage.max((age.max(0.0) / COOL_S * STEPS as f64).min(STEPS as f64) as u8);
+        }
         self.stage.max((age >= CRUSTS_S) as u8 + (age >= COLD_S) as u8)
     }
 }
