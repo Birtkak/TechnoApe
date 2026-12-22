@@ -324,7 +324,8 @@ hatch, sliding door, shutter, window and curtain, `steam.chuff`, `steam.whistle`
 mean); peaks are rounded by at most 6 dB, so the curtain is 6 dB quieter. The iron door's closing keeps only the end of its
 groan, so the clang falls as it shuts. The boiler's whistle is a pressure cooker's hiss, not a tone: the developer chose it
 knowing that. A row's layers or bases stay as its fallback. The site bars bots from its audio: the developer downloads by hand.
-Open: `close.hatch`, `close.slide` and `close.cloth` are still made in code beside a recorded opening.
+The step on dirt is one take, varied only in pitch and loudness; two of the landing's four takes are lowered copies.
+Open: whether one step on dirt tires the ear; `close.hatch`, `close.slide` and `close.cloth` are still made in code beside a recorded opening.
 
 ### The eleven waiting rows played from what the client knows [0447, 2026-12-11]
 All in `crates/client/src/ambience.rs` (pure functions, a test each), wired in `frame/hear.rs`'s sound block and

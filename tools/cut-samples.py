@@ -21,14 +21,16 @@ RATE = 48000
 SRC, NOW, OUT = sys.argv[1:4]
 ROWS = {r["name"]: r for r in tomllib.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "../data/sounds.toml"), "rb"))["sound"]}
 
-# <out name>: (row it is measured against, low cut in Hz, [(source ID, from s, to s, fade in s, fade out s), ...]).
+# <out name>: (row it is measured against, low cut in Hz, [(source ID, from s, to s, fade in s, fade out s[, speed]), ...]):
+# a speed under 1 plays it slower and lower, as a tape does.
 # A name with `@` is one of several versions to choose from.
 TAKES = {
     "bird": ("bird", 500, [("1670", 0.15, 1.48, 0.01, 0.08), ("1670", 1.52, 3.05, 0.01, 0.1), ("3087", 0.09, 3.2, 0.01, 0.15)]),
     "step.dirt@road": ("step.dirt", 40, [("1837", 0.525, 0.88, 0.003, 0.1)]),
     "step.dirt@grass": ("step.dirt", 90, [("0854", t - 0.22, t + 0.26, 0.09, 0.16) for t in (0.36, 5.13, 6.9, 10.59, 12.4, 14.34, 17.81, 23.16)]),
     "step.dirt@mud": ("step.dirt", 60, [("0495", t - 0.2, t + 0.25, 0.08, 0.14) for t in (1.38, 2.08, 2.72, 3.36, 4.72, 6.62, 7.24, 7.97)]),
-    "land": ("land", 35, [("1839", 0.84, 1.12, 0.01, 0.08), ("1837", 0.525, 0.88, 0.003, 0.1), ("1836", 0.405, 0.68, 0.003, 0.08)]),
+    # (a landing on dirt plays with `step.dirt`, the same jump: lowered here, or the clip would be stacked on itself)
+    "land": ("land", 35, [("1839", 0.84, 1.12, 0.01, 0.08), ("1837", 0.525, 0.88, 0.003, 0.1, 0.84), ("1836", 0.405, 0.68, 0.003, 0.08), ("1839", 0.84, 1.12, 0.01, 0.08, 0.86)]),
     "open.iron": ("open.iron", 60, [("0303", 0.0, 1.2, 0.03, 0.25)]),
     # (the gate's groan runs a second before it shuts: only its end is kept, so the clang falls as the door closes)
     "close.iron": ("close.iron", 50, [("2359", 0.85, 2.9, 0.04, 0.5)]),
@@ -95,10 +97,12 @@ def write(name, y, want, measure, gain):
 
 for name, (row, cut, parts) in TAKES.items():
     want, gain, made = now(row, loudest), ROWS[row]["gain"], []
-    for k, (src, a, b, fin, fout) in enumerate(parts):
+    for k, (src, a, b, fin, fout, *speed) in enumerate(parts):
         y = load(os.path.join(SRC, src + ".wav"), cut)[s(a):s(b)].copy()
         y[:s(fin)] *= np.sin(np.linspace(0, np.pi / 2, s(fin))) ** 2
         y[-s(fout):] *= np.cos(np.linspace(0, np.pi / 2, s(fout))) ** 2
+        if speed:
+            y = np.interp(np.arange(0, len(y) - 1, speed[0]), np.arange(len(y)), y)
         made.append(held(y, want / gain, loudest))
     # all takes as loud as the quietest: takes that jump in loudness are heard as a fault
     level = min(map(loudest, made))
