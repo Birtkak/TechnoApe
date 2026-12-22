@@ -487,4 +487,34 @@ mod tests {
             assert!((430.0..480.0).contains(&t), "face {face}: {t} C at {h} m");
         }
     }
+
+    /// What Venus's live air costs beside Terra's of the same world, a job of the grid each second on its worker
+    /// (cargo test -p engine --profile play --lib venus_weather_cost -- --ignored --nocapture; PLANET= another size).
+    #[test]
+    #[ignore]
+    fn venus_weather_cost() {
+        let n: i32 = std::env::var("PLANET").map_or(1536, |v| v.parse().unwrap());
+        let rows = crate::bodies::of(crate::world::GENERATION);
+        let row = rows.iter().find(|r| r.name == "Venus").unwrap();
+        let terra = Map::bake_with(1, n, &crate::bake::land::Params::default());
+        let venus = run(&VENUS, 1, ((n as f64 / row.size.unwrap() / 32.0).round() * 32.0) as i32, 0.02).0;
+        for (name, map) in [("Terra", &terra), ("Venus", &venus)] {
+            let c = map.climate.as_ref().unwrap();
+            let year = crate::world::year_of(n, crate::world::REAL);
+            let mut w = if name == "Terra" { crate::weather::Weather::new(c, None, year) } else { crate::weather::Weather::elsewhere(c, year, crate::sky::DAY * -243.0, 0.0) }.unwrap();
+            let (mut ms, mut seen) = (Vec::new(), -1.0);
+            for tick in 0..60_000u64 {
+                w.tick(tick, tick as f64);
+                if w.view().t != seen {
+                    seen = w.view().t;
+                    ms.push(w.view().ms);
+                }
+            }
+            ms.sort_by(f32::total_cmp);
+            let v = w.view();
+            let wind: Vec<f32> = v.wind.iter().map(|w| w[0].hypot(w[1])).collect();
+            let (lo, hi) = v.theta.iter().fold((f32::MAX, f32::MIN), |(a, b), &t| (a.min(t), b.max(t)));
+            println!("{name}: {} columns, {} jobs, a job {:.3} ms (p50 {:.3}, worst {:.3}); wind mean {:.2} worst {:.2} m/s, aloft {:.1}; {lo:.1} to {hi:.1} C", wind.len(), ms.len(), ms.iter().sum::<f32>() / ms.len() as f32, ms[ms.len() / 2], ms[ms.len() - 1], wind.iter().sum::<f32>() / wind.len() as f32, wind.iter().fold(0f32, |a, &b| a.max(b)), v.aloft.iter().map(|l| l[crate::bake::air::LAYERS - 1][0].hypot(l[crate::bake::air::LAYERS - 1][1])).sum::<f32>() / wind.len() as f32);
+        }
+    }
 }

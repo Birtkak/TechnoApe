@@ -500,8 +500,8 @@ impl App {
         if self.world.bodies.is_empty() {
             return;
         }
-        // the live air is the home's, where the player stands on it
-        let live = self.air.filter(|_| self.world.frame_at(p.pos) == 0).map(|a| a.temp as f64);
+        // (the server sends the live air of the body the player is on, None where it has none)
+        let live = self.air.map(|a| a.temp as f64);
         let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let body = felt_point(&self.world, p.pos, self.eye_h());
         let s = &mut self.sensed;
@@ -567,7 +567,7 @@ impl App {
     /// off the measured frames.
     pub(crate) fn sensed_at_end(&self) -> (Option<engine::world::Felt>, Option<Looked>) {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
-        let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
+        let live = self.air.map(|a| a.temp as f64);
         let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
         (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th, self.gpu.as_ref().map_or(1, |g| g.still.rows[th.row].len()))).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }

@@ -155,6 +155,8 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
 - **She kills:** air over 45 C scalds by its heat flux, dense air far harder (`vitals::scald`, `Harm::Scald`). A suit states what
   pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, no cooler) gives way in seconds, the hard suit (120 bar) lasts
   its battery, about 20 minutes. Claude's choice, the developer may change it.
+- **Her sky** (`frame.rs` `murky`): under an air over 10 bar the client draws an orange overcast with no sun in it and the land gone
+  in the haze within a kilometre or so. Not scattering of her own, and from orbit her cloud deck is not drawn yet.
 - **The near gas** compares with its surroundings by share of their density, not by fixed grams: in air 50 times denser than Terra's
   every ripple passed the old limits, and the store filled at once.
 
