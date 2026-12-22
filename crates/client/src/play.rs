@@ -1327,7 +1327,7 @@ impl App {
             }
             // creative's bare hands (bugs/2026-11-25_20-01-46): a block goes or comes at the press, and again every
             // CREATIVE_REPEAT_S while held, with no held ghost; the hammer keeps its drag
-            "L" | "R" if self.creative && !self.hammer => {
+            "L" | "R" if self.creative && !self.hammer && !(a == "R" && self.lays_belts()) => {
                 let dig = a == "L";
                 self.creative_hit(dig);
                 self.repeat = Some((dig, self.start.elapsed().as_secs_f64() + CREATIVE_REPEAT_S));
@@ -1336,6 +1336,9 @@ impl App {
                 let dig = a == "L";
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
                     self.held = Some((dig, at, at));
+                    self.belt_left = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.n as u32);
+                    // (a belt put on another's front runs on as it does)
+                    self.belt_way = self.aim.and_then(|(hit, _)| Some((hit, engine::belt::runs(self.world.block(hit))?))).filter(|(hit, d)| hit.pos + *d == at.pos).map(|h| h.1);
                 } else if dig {
                     // a swing at the air (bugs/2026-11-29_15-07-10): every left click is seen
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Dig);
@@ -1359,8 +1362,13 @@ impl App {
                 }
                 // a survival dig goes once held for its time (`dig_step`), not on letting go (ADR 0034)
                 if let Some((dig, at, end)) = self.held.take().filter(|h| h.0 == (a == "l") && !(h.0 && !self.creative)) {
-                    if let Some(s) = self.shape(dig, at, end) {
-                        self.apply(&s, dig);
+                    if !dig && self.lays_belts() {
+                        // (let go on a chest or machine beside the last belt: it runs into that)
+                        let into = self.aim.filter(|(hit, _)| (hit.body, hit.face) == (at.body, at.face) && BLOCKS.get(self.world.block(*hit)).is_some_and(|d| d.window.is_some())).map(|(hit, _)| hit.pos - at.pos);
+                        let into = into.filter(|d| d.z == 0 && d.x.abs() + d.y.abs() == 1 && self.belt_way.is_none_or(|w| *d != -w));
+                        self.lay_belt(at, into.or(self.belt_way));
+                    } else if let Some(s) = self.shape(dig, at, end) {
+                        self.apply(&s, dig, None);
                     }
                 }
             }
@@ -2620,7 +2628,7 @@ impl App {
     /// Creative's one block at the aim now: dug, or the slot's block placed against it.
     pub(crate) fn creative_hit(&mut self, dig: bool) {
         if let Some(s) = self.aim.and_then(|(hit, before)| self.shape(dig, hit, self.anchor(hit, before, dig))) {
-            self.apply(&s, dig);
+            self.apply(&s, dig, None);
             self.swung(self.start.elapsed().as_secs_f64(), if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
         }
     }
@@ -2707,6 +2715,11 @@ impl App {
     }
 
     pub(crate) fn anchor(&self, hit: Block, before: Block, dig: bool) -> Block {
+        // (a belt aimed at from above goes on the line's front, not on top of it, [draft])
+        let front = engine::belt::runs(self.world.block(hit)).map(|d| Block { pos: hit.pos + d, ..hit }).filter(|f| !dig && self.lays_belts() && before.pos == hit.pos + glam::IVec3::Z && Shape::one(*f).fits(&self.world) && self.world.block(*f) == AIR);
+        if let Some(f) = front {
+            return f;
+        }
         if dig { hit } else { beside_line(&self.world, hit, before, self.me.fwd) }
     }
 
@@ -2717,6 +2730,42 @@ impl App {
             return Some(Shape::one(end));
         }
         self.tool.shape(&self.world, at, end, false)
+    }
+
+    /// Whether the hand holds conveyors, laid as a line while the place button is held ([draft]).
+    pub(crate) fn lays_belts(&self) -> bool {
+        !self.hammer && self.slot_block(self.slot).is_some_and(|m| engine::belt::runs(m).is_some() && BLOCKS.get(m).is_some_and(|d| d.shows.is_empty()))
+    }
+
+    /// Lays one belt in `b` running `way`, or by the look with none.
+    fn lay_belt(&mut self, b: Block, way: Option<glam::IVec3>) {
+        let base = self.slot_block(self.slot).map(edit::turned_of);
+        let m = way.and_then(|w| BLOCKS.placeable().find(|d| Some(edit::turned_of(d.id)) == base && engine::belt::runs(d.id) == Some(w))).map(|d| d.id);
+        self.apply(&Shape::one(b), false, m);
+    }
+
+    /// The place button held with conveyors, the aim over cell `to`: the line laid after it, its last cell kept back until its way on is known.
+    fn lay_line(&mut self, mut p: Block, to: Block) -> Block {
+        // (a hand swept far in one frame goes on in the next)
+        for _ in 0..8 {
+            let Some(d) = engine::belt::lay(p.pos, self.belt_way, to.pos).filter(|_| (p.body, p.face) == (to.body, to.face)) else { break };
+            let next = Block { pos: p.pos + d, ..p };
+            // (it runs into what stands there, a chest or another belt, and ends; nor past the last belt in hand)
+            let more = self.creative || self.belt_left > 1;
+            if !Shape::one(next).fits(&self.world) || self.world.block(next) != AIR || !more {
+                self.belt_way = Some(d);
+                break;
+            }
+            // (a cell the player stands in, or a pole line crosses, waits: no gap in the line)
+            let Some(m) = self.slot_block(self.slot) else { break };
+            if edit::changes(&self.world, &Shape::one(p), m, |c| phys::holds(&self.world, &self.me, c)).is_empty() {
+                break;
+            }
+            self.lay_belt(p, Some(d));
+            self.belt_left = self.belt_left.saturating_sub(1);
+            (p, self.belt_way) = (next, Some(d));
+        }
+        p
     }
 
     /// The block in hotbar slot `k` (ADR 0074): what its stack holds, when that is a block one can place.
@@ -2893,8 +2942,8 @@ impl App {
     }
 
     /// Digs or places a shape: predicted here at once (ADR 0015), sent to the server. A survival place this
-    /// player cannot pay for is not sent, so it never flickers in and out.
-    pub(crate) fn apply(&mut self, s: &Shape, dig: bool) {
+    /// player cannot pay for is not sent, so it never flickers in and out. `turned`: the turn it goes down in, else by the look.
+    pub(crate) fn apply(&mut self, s: &Shape, dig: bool, turned: Option<u16>) {
         let m = if dig {
             AIR
         } else {
@@ -2921,7 +2970,7 @@ impl App {
         // is told which (a bed's head comes in its answer).
         let item = m;
         let side = self.aim.filter(|(hit, before)| before.pos == s.min && hit.face == before.face && hit != before).map(|(hit, before)| before.pos - hit.pos);
-        let m = if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
+        let m = if let Some(t) = turned { t } else if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
         let me = &self.me;
         let olds = edit::changes(&self.world, s, m, |c| phys::holds(&self.world, me, c));
         let (seq, cells) = self.pred.edit(&mut self.world, s, m, !self.creative, |w, c| phys::holds(w, me, c));
@@ -3008,7 +3057,7 @@ impl App {
         // a block with no dig time (a torch, ADR 0117) goes at the click in survival too, as itself
         if let Some((true, at, end)) = self.held.filter(|_| !self.creative && self.aim.is_some()) {
             if let Some(s) = self.shape(true, at, end).filter(|s| s.fits(&self.world) && edit::dig_time(&self.world, s) == 0.0 && s.cells().any(|c| self.world.block(c) != AIR)) {
-                self.apply(&s, true);
+                self.apply(&s, true, None);
                 self.swung(now, engine::hand::Swing::Dig);
                 (self.held, self.dig_again) = (None, false);
                 return;
@@ -3040,7 +3089,7 @@ impl App {
         }
         if self.hold.held(&s, now) >= edit::dig_time_with(&self.world, &s, self.hand_tool()) {
             self.hold.done();
-            self.apply(&s, true);
+            self.apply(&s, true, None);
             (self.held, self.dig_again) = (None, true);
         }
     }
@@ -3247,6 +3296,11 @@ impl App {
         // the ghost: red what a held dig of a shape takes, the plain outline what a held place fills; when nothing is held, white
         // around the aimed block, or with the hammer where its shape would go
         let ghost = match (self.held, self.aim) {
+            (Some((false, at, _)), Some((_, before))) if self.lays_belts() => {
+                let at = self.lay_line(at, before);
+                self.held = Some((false, at, at));
+                Some((Shape::one(at), false, true))
+            }
             (Some((dig, at, _)), Some((hit, before))) => {
                 let end = self.anchor(hit, before, dig);
                 self.held = Some((dig, at, end));

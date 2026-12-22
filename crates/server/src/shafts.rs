@@ -22,7 +22,7 @@ pub(super) struct Shafts {
     streams: HashMap<PileKey, (f64, f64)>,
     /// Each load's share of its full rate after the last step.
     drives: HashMap<PileKey, f32>,
-    /// The engines whose line had work on it at the last step (a load at work, a belt or a rail): what an electric motor draws for.
+    /// The engines whose line had work on it at the last step (a load at work or a rail): what an electric motor draws for.
     busy: std::collections::HashSet<PileKey>,
     /// The work each engine put into its line at the last step, W (its line's, shared alike among its engines): what a geothermal well
     /// draws heat for ([draft]).
@@ -187,7 +187,7 @@ impl Server {
                         let (v, depth) = self.shafts.streams[&k];
                         Now::Wheel { v, depth }
                     }
-                    Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Belt | Kind::Rail | Kind::Step { .. } => Now::Shaft,
+                    Kind::Shaft | Kind::Upright | Kind::Gearbox | Kind::Rail | Kind::Step { .. } => Now::Shaft,
                     // (a boiler has steam up while its water boils: a portable one's bucket, a steel one's inlets, ADR 0430)
                     // (a steel boiler's the share of its steam it got, ADR 0430; a portable boiler's all or none)
                     // (an electric motor's its power's share, [draft])
@@ -211,7 +211,7 @@ impl Server {
                 parts.push((p, now, r));
                 keys.push(k);
             }
-            if parts.iter().any(|(p, now, _)| matches!(now, Now::Load { share } if *share > 0.0) || matches!(p.kind, Kind::Belt | Kind::Rail)) {
+            if parts.iter().any(|(p, now, _)| matches!(now, Now::Load { share } if *share > 0.0) || p.kind == Kind::Rail) {
                 self.shafts.busy.extend(net.iter().filter(|(b, _)| SHAFTS.of(self.world.block(*b)).is_some_and(|p| matches!(p.kind, Kind::Engine { .. }))).map(|(b, _)| key(*b)));
             }
             // (the first part's ratio is 1)
@@ -241,7 +241,9 @@ impl Server {
         // (an electric machine at work is told as one, at its clip's own pace: one drawing, a pump pumping down too, [draft])
         changed.extend(self.world.turning.keys().filter(|b| !self.shafts.speed.contains_key(&key(**b)) && self.elec.share(key(**b)) == 0.0 && !self.cool.drawn.get(&key(**b)).is_some_and(|d| *d > 0.0)).map(|b| (*b, 0)));
         let drawing: BTreeSet<PileKey> = self.elec.working().chain(self.drawing()).collect();
-        changed.extend(drawing.into_iter().map(unkey).filter(|b| !self.world.turning.contains_key(b) && !self.shafts.speed.contains_key(&key(*b))).map(|b| (b, shaft::LEVEL1)));
+        // (a belt at the pace its power's share gives it, [draft])
+        let paced = drawing.into_iter().filter(|k| !self.shafts.speed.contains_key(k)).map(|k| (unkey(k), if engine::belt::runs(self.world.block(unkey(k))).is_some() { engine::belt::level(self.elec.share(k), self.world.turning.get(&unkey(k)).copied().unwrap_or(0)) } else { shaft::LEVEL1 }));
+        changed.extend(paced.filter(|(b, l)| self.world.turning.get(b).copied().unwrap_or(0) != *l));
         if !changed.is_empty() {
             changed.sort_unstable_by_key(|c| key(c.0));
             for &(b, l) in &changed {

@@ -620,7 +620,8 @@ impl Server {
             }
             // (each machine at the share it works at: the network's, slowed by its heat, its vacuum and its air, [draft]: `cooling`)
             let worked: Vec<(PileKey, f32)> = works.into_iter().map(|k| (k, share as f32 * self.work_share(unkey(k)) as f32)).collect();
-            let drawn: Vec<(PileKey, f64)> = worked.iter().map(|&(k, _)| (k, share * self.drawn_share(unkey(k), self.world.block(unkey(k))))).collect();
+            // (not a belt: its 10 W warm nothing, and there are thousands)
+            let drawn: Vec<(PileKey, f64)> = worked.iter().filter(|w| engine::belt::runs(self.world.block(unkey(w.0))).is_none()).map(|&(k, _)| (k, share * self.drawn_share(unkey(k), self.world.block(unkey(k))))).collect();
             self.cool.drawn.extend(drawn);
             self.elec.shares.extend(worked);
             // a short fizzes while current flows into it, at most `FIZZ` a network a second
@@ -759,6 +760,8 @@ impl Server {
                 let (from, to) = (Block { pos: b.pos - d, ..b }, Block { pos: b.pos + d, ..b });
                 self.gas.blow(&g, col(from), col(to), (0.5 * joules / watts).min(1.0));
             }
+            // (its belt turns: `Server::shafts` tells it at its share)
+            power::Does::Carry => {}
             power::Does::Charge => {
                 // (whole joules into the packs; the part of one left over waits for the next step, the review)
                 let rest = self.elec.charge_rest.entry(key(b)).or_insert(0.0);
