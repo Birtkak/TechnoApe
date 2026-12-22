@@ -565,6 +565,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `/give rocket_works_interface`, `/give works_casing 74`, `/give engine_core`, `/give propellant_canister 16`. The journal's Compute
   age walks through it. Check: `cargo test -p server rocket_parts`, `cargo test -p engine recipes::`.
 
+## Satellites and flights to Luna
+
+- Build a **launch gantry** under open sky, and **mission control** (200 W by wire) within 96 m of it. Use mission control to see what a launch still
+  lacks, what is in orbit and what is on its way.
+- Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
+  seconds. Open it again to stop the count.
+- Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
+  (it takes up to nine other stacks in the gantry along).
+- To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
+
 ## Watching the bot play the Steam Age
 
 `crates/bot/examples/playthrough.rs` plays from bare hands by the survival rules and prints each milestone's game time. From the repository's folder, once the

@@ -1435,3 +1435,36 @@ text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. 
 known_by = ["have:fusion reactor interface", "have:fusion casing", "have:fusion cell", "have:empty fusion cell", "have:fusion drive core"]
 group = "power"
 at = [4, 4]
+
+[[entry]]
+name = "first-launch"
+age = "space"
+title = "The first launch"
+question = "What goes up before you do?"
+text = "Build a launch gantry under open sky and mission control near it. Put a carrier rocket, propellant canisters and a satellite in the gantry and close it: it counts down and flies by itself. Mission control says what is still missing."
+known_by = ["have:launch gantry"]
+points_at = ["satellites", "luna-probe"]
+group = "space"
+main = true
+at = [0, 6]
+
+[[entry]]
+name = "satellites"
+age = "space"
+title = "Satellites"
+question = "What can see the whole planet at once?"
+text = "A survey satellite marks ore on the map, a mapping satellite uncovers it, a weather satellite warns of meteorites and solar storms, and a power satellite beams 15 kW to a rectenna on its side of the planet, day and night. Each works until its tanks are empty."
+known_by = ["have:survey satellite", "have:mapping satellite", "have:weather satellite", "have:power satellite", "have:relay satellite"]
+group = "space"
+at = [1, 6]
+
+[[entry]]
+name = "luna-probe"
+age = "space"
+title = "Luna probe"
+question = "Who lands on Luna first?"
+text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow."
+known_by = ["have:luna probe", "have:supply pod"]
+group = "space"
+main = true
+at = [0, 7]
