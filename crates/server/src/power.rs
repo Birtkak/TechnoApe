@@ -91,7 +91,7 @@ struct Net {
 pub(super) struct Power {
     /// Every machine, by its cell, with its row (`Machine::block`); each store's charge, J; each panel's power at its last look, W.
     pub(super) machines: BTreeMap<PileKey, u16>,
-    stored: BTreeMap<PileKey, f64>,
+    pub(super) stored: BTreeMap<PileKey, f64>,
     sun: HashMap<PileKey, f64>,
     /// Each panel's shade at its last look while the sun was over its horizon: whether it saw the sun (a warped step
     /// takes it for the whole step rather than march every panel's ray at every sub-step).

@@ -651,7 +651,7 @@ nothing goes faster than light before the third star system; and these trip time
   It is what stands on `launch pad` blocks, joined to a cockpit; a ship that has flown needs no pad. At most 4,096 blocks, under 64 m long.
 - The computer holds the height with nothing pressed, brakes before the ground, lands the ship when nobody is at the helm, and refuses a trip the
   propellant does not reach, saying how much is missing.
-- Mine, open to change: 270 kg hull blocks, 1,000 kg tanks, 250 kg canisters, 3 km as the height a crossing starts and ends.
+- Mine, open to change: 150 kg hull blocks, 1,000 kg tanks, 250 kg canisters, 3 km as the height a crossing starts and ends.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, larger parts, hatches and life support.
 
 ## No longer holds

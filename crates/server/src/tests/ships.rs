@@ -169,3 +169,70 @@ fn the_autopilot_flies_to_luna_and_lands() {
     assert_eq!(blocks(&s), n);
     assert!(s.clients.iter().all(|c| c.vitals.dead.is_none()));
 }
+
+/// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
+/// its charge; a dead pilot's helm is let go and the ship lands; a tank dug up takes its propellant with it.
+#[test]
+fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(256, 32, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let join = |s: &mut Server, name: &str| {
+        let (c, sv) = local();
+        tx.send(sv).unwrap();
+        c.send(ToServer::hello(name.into()));
+        run(s, 0.2);
+        c
+    };
+    let (ann, bob) = (join(&mut s, "ann"), join(&mut s, "bob"));
+    let helm = built(&mut s);
+    let b = |x: i32, y: i32, z: i32| Block { pos: helm.pos + IVec3::new(x, y, z), ..helm };
+    s.world.set_block(b(0, 1, 0), BLOCKS.id("lead-acid battery"));
+    s.elec.stored.insert(key(b(0, 1, 0)), 1000.0);
+    // a beam out of both sides: under 64 steps from the cockpit each way, over 64 m in all
+    let beam: Vec<Block> = (-42..=40).filter(|x| !(-4..=2).contains(x)).chain([-4, 2]).map(|x| b(x, 0, 0)).collect();
+    for c in &beam {
+        s.world.set_block(*c, BLOCKS.id("ship hull"));
+        s.world.set_block(Block { pos: IVec3::new(c.pos.x, c.pos.y, helm.pos.z - 3), ..*c }, BLOCKS.id("launch pad"));
+    }
+    chat(&ann);
+    ann.send(ToServer::Use(helm));
+    s.tick();
+    let said = chat(&ann);
+    assert!(s.ships.is_empty() && said.iter().any(|t| t.contains("at most 64 m")), "{said:?}");
+    for c in &beam {
+        s.world.set_block(*c, AIR);
+    }
+    ann.send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&ann));
+    ann.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 6.0);
+    drop(bob);
+    run(&mut s, 5.0);
+    assert!(s.absent.contains_key("bob") && s.ships[0].riders.contains_key("bob"));
+    let bob = join(&mut s, "bob");
+    let i = s.clients.iter().position(|c| c.player.name == "bob").unwrap();
+    let ship = s.world.rigid.get(s.ships[0].body).unwrap();
+    assert!(ship.aboard(ship.to_local(s.clients[i].phys.pos)), "back aboard: {:?}", ship.to_local(s.clients[i].phys.pos));
+    let a = s.clients.iter().position(|c| c.player.name == "ann").unwrap();
+    s.clients[a].vitals.dead = Some("a test".into());
+    drain(&ann);
+    s.tick();
+    assert!(drain(&ann).iter().any(|m| matches!(m, ToClient::Helm(None))), "told the helm is let go");
+    assert!(s.ships[0].pilot.is_none());
+    let mut t = 0;
+    while !s.ships.is_empty() && t < 180 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    assert!(s.ships.is_empty(), "nobody at the helm, it lands");
+    assert_eq!(s.elec.stored.values().copied().collect::<Vec<_>>(), [1000.0]);
+    let tank = *s.tanks.keys().next().unwrap();
+    let at = Block { body: tank.0, face: tank.1, pos: IVec3::new(tank.2, tank.3, tank.4) };
+    s.note_ships(&[(at, AIR)]);
+    assert!(s.tanks.contains_key(&tank), "it still stands");
+    s.world.set_block(at, AIR);
+    s.note_ships(&[(at, AIR)]);
+    assert!(!s.tanks.contains_key(&tank));
+    drop(bob);
+}

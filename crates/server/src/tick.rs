@@ -350,6 +350,7 @@ impl Server {
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);
+                            self.board_again(i);
                         } else if self.world.bodies[0].lava_top().is_some() {
                             // (a new one on a molten planet begins where the dead wake)
                             let p = self.wake_point(&mut changed);
@@ -821,6 +822,7 @@ impl Server {
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         self.note_space(&changed);
+        self.note_ships(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
