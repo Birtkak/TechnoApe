@@ -14,7 +14,8 @@ impl World {
     pub fn block_of(&self, (bi, face, g): (usize, usize, DVec3)) -> Block {
         let n = self.bodies[bi].n;
         let col = |c: f64| (c.floor() as i32).clamp(0, n - 1);
-        Block { body: bi as u16, face: face as u8, pos: IVec3::new(col(g.x), col(g.y), g.z.floor() as i32) }
+        // (a layer far out in space stops short of i32's end, so its neighbours' numbers still fit)
+        Block { body: bi as u16, face: face as u8, pos: IVec3::new(col(g.x), col(g.y), g.z.floor().clamp(-1e9, 1e9) as i32) }
     }
     /// Where world point p lies in the grid of the nearest body: (body, face, (column i, column j, layer)) with
     /// fractions, so column 3.5 is the middle of column 3. The columns are not clamped to the face.
@@ -77,8 +78,13 @@ impl World {
         let depth = height - r;
         if depth < 0.0 || body.gas {
             // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
-            if body.baked.is_none() || -depth > PLANT_TOP {
+            if body.baked.is_none() {
                 return AIR;
+            }
+            if -depth > PLANT_TOP {
+                // (only a sheet of ice or crust on the sea is that far over its floor)
+                let sheet = body.lava_top().or(body.sea).is_some_and(|s| s.floor() as i32 == b.pos.z);
+                return if sheet { body.ice_sheet(b.face as usize, b.pos.x, b.pos.y).map_or(AIR, |p| p.1) } else { AIR };
             }
             return body.col_plants(b.face, b.pos.x, b.pos.y).iter().find(|p| p.0 == b.pos.z).map_or(AIR, |p| p.1);
         }

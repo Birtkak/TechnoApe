@@ -287,3 +287,19 @@ fn leaving_spectator_for_creative_stays_where_the_camera_is() {
     s.tick();
     assert!((s.clients[0].phys.pos - ground(&s, pole)).length() < 0.5, "on the open ground");
 }
+
+/// A spectator's wrench turns no pipe clear: it acts on nothing (ADR 0202).
+#[test]
+fn a_spectator_cannot_wrench_a_pipe() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (pole, t) = spectator(&mut s, l);
+    let pipe = s.world.block_at(pole + t * 2.0 + phys::up(&s.world, pole) * 1.5);
+    let copper = BLOCKS.id("copper pipe");
+    s.world.set_block(pipe, copper);
+    let hand = s.clients[0].hand as usize;
+    s.clients[0].slots[hand] = Some(items::Stack::new(ITEMS.named("copper wrench").unwrap(), 1));
+    l.send(ToServer::Wrench(pipe));
+    s.tick();
+    assert_eq!(s.world.block(pipe), copper);
+}

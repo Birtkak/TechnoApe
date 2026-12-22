@@ -37,7 +37,8 @@ pub(crate) fn depth_view(device: &wgpu::Device) -> wgpu::TextureView {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format: wgpu::TextureFormat::Depth32Float,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            // (read by FSR 3)
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
             view_formats: &[],
         })
         .create_view(&Default::default())
@@ -1300,6 +1301,11 @@ pub(crate) struct Gpu {
     pub(crate) air: AirTable,
     /// The pipelines' cache (`PipeCache`), for those made after the start.
     pub(crate) pipes: Option<wgpu::PipelineCache>,
+    /// FSR 3's pipelines, made when it is first chosen and kept over a change of size.
+    pub(crate) fsr: crate::fsr::Kept,
+    pub(crate) dlss: crate::dlss::Kept,
+    /// The device for what a change of the render size makes again.
+    pub(crate) maker: crate::maker::Maker,
     /// The wind sea (ADR 0255): a texel a cell, a layer a face (`WAVES_TEX` a side), filled by frame.rs `Sea`.
     pub(crate) waves_tex: wgpu::Texture,
     pub(crate) waves_view: wgpu::TextureView,
@@ -1317,6 +1323,8 @@ pub(crate) struct Gpu {
     pub(crate) queue: wgpu::Queue,
     pub(crate) surface: wgpu::Surface<'static>,
     pub(crate) config: wgpu::SurfaceConfiguration,
+    /// The surface can show the newest frame without tearing (`present_mode`'s fast).
+    pub(crate) mailbox: bool,
     pub(crate) pipeline: wgpu::RenderPipeline,
     /// The opaque land's depth, then its light where that depth is (`Equal`): each pixel lit once.
     pub(crate) land_depth_pipeline: wgpu::RenderPipeline,
@@ -1935,6 +1943,18 @@ fn watch_textures(dir: std::path::PathBuf) -> std::sync::mpsc::Receiver<engine::
     })
 }
 
+/// The Wait for the display setting's present mode (0 off, 1 on, 2 fast, 3 adaptive). wgpu's Auto modes fall back by
+/// themselves; fast has none, so it waits where the surface has no `mailbox`.
+pub(crate) fn present_mode(vsync: usize, mailbox: bool) -> wgpu::PresentMode {
+    use wgpu::PresentMode::*;
+    match vsync {
+        0 => AutoNoVsync,
+        2 if mailbox => Mailbox,
+        3 => AutoVsync,
+        _ => Fifo,
+    }
+}
+
 /// The terrain shader with `REFL_SHARE` set to `mode` (shader.wgsl: a metal's reflection ray a pixel, a pair or a
 /// quad); without subgroups every pixel traces its own and the quad swaps are taken out.
 fn refl_share(src: &str, mode: u32, subgroups: bool) -> String {
@@ -1948,7 +1968,7 @@ impl Gpu {
         let mut idesc = wgpu::InstanceDescriptor::new_without_display_handle();
         idesc.backends = wgpu::Backends::VULKAN;
         idesc.flags = wgpu::InstanceFlags::empty();
-        let instance = wgpu::Instance::new(idesc);
+        let instance = crate::dlss::instance(idesc);
         let surface = instance.create_surface(window.clone()).unwrap();
         let adapter = pollster::block_on(instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
@@ -1972,16 +1992,23 @@ impl Gpu {
         let want = wgpu::Features::INDIRECT_FIRST_INSTANCE | wgpu::Features::TIMESTAMP_QUERY | wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS;
         // the quad ops that share a metal's reflection ray (`refl_share`)
         let want = want | wgpu::Features::PIPELINE_CACHE | wgpu::Features::SUBGROUP | wgpu::Features::SHADER_EARLY_DEPTH_TEST;
-        let feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
+        let mut feats = (af & want) | wgpu::Features::EXPERIMENTAL_RAY_QUERY | wgpu::Features::RG11B10UFLOAT_RENDERABLE;
         let mut limits = wgpu::Limits::default().using_minimum_supported_acceleration_structure_values();
         let al = adapter.limits();
+        // FSR 3's; without them its setting is the rebuilt upscale (upscale.rs `post`)
+        let fsr = af.contains(ffx::FEATURES) && al.max_storage_textures_per_shader_stage >= ffx::STORAGE_TEXTURES;
+        crate::upscale::NO_FSR3.store(!fsr, std::sync::atomic::Ordering::Relaxed);
+        if fsr {
+            feats |= ffx::FEATURES;
+            limits.max_storage_textures_per_shader_stage = ffx::STORAGE_TEXTURES;
+        }
         limits.max_storage_buffer_binding_size = al.max_storage_buffer_binding_size;
         limits.max_buffer_size = al.max_buffer_size;
         // the models' two buffers (ADR 0047) take the main bind group past the default 8 storage buffers a stage
         limits.max_storage_buffers_per_shader_stage = al.max_storage_buffers_per_shader_stage;
         // the wind seas' layer blocks (ADR 0359): more than wgpu's 256 layers where the GPU has them
         limits.max_texture_array_layers = al.max_texture_array_layers;
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
+        let desc = wgpu::DeviceDescriptor {
             label: None,
             required_features: feats,
             required_limits: limits,
@@ -1990,8 +2017,8 @@ impl Gpu {
             experimental_features: unsafe { wgpu::ExperimentalFeatures::enabled() },
             memory_hints: wgpu::MemoryHints::Performance,
             trace: wgpu::Trace::Off,
-        }))
-        .expect("device");
+        };
+        let (device, queue) = crate::dlss::device(&adapter, &desc).unwrap_or_else(|| pollster::block_on(adapter.request_device(&desc)).expect("device"));
         // wgpu's own words on an error or a lost device, on stderr (else only the surface's failures show)
         device.on_uncaptured_error(std::sync::Arc::new(|e: wgpu::Error| eprintln!("[technoape] wgpu error: {e}")));
         device.set_device_lost_callback(|why, msg| {
@@ -2023,6 +2050,7 @@ impl Gpu {
             color_space: wgpu::SurfaceColorSpace::Auto,
         };
         surface.configure(&device, &config);
+        let mailbox = caps.present_modes.contains(&wgpu::PresentMode::Mailbox);
         let buf = |label, size: u64, usage| {
             device.create_buffer(&wgpu::BufferDescriptor { label: Some(label), size, usage, mapped_at_creation: false })
         };
@@ -2498,12 +2526,13 @@ impl Gpu {
         });
         // play keeps one for the bug report's screenshot (F9)
         let capture = (a.get("capture_ms", 0) > 0 || a.0.contains_key("shot") || ["play", "view"].contains(&a.s("run", "stand").as_str())).then(|| capture_buf(&device));
+        let maker = crate::maker::Maker::new(&device);
         // the pipelines all at once: one by one a first start (no cache, or a shader changed) compiled for 142 s, 51 of
         // them the water's
         let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline], mut gi, tl_pipeline) = std::thread::scope(|s| {
             let gi = s.spawn(|| {
                 gi::Gi::new(
-                    &device,
+                    &maker,
                     &shader,
                     [
                         globals.as_entire_binding(),
@@ -2539,12 +2568,17 @@ impl Gpu {
         });
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
-        let up = crate::upscale::Upscale::new(&device, format, pc);
-        gi.set_rebuild(&device, up.as_ref(), pc);
+        let up = crate::upscale::Upscale::new(&maker, format, pc);
+        let fsr = Default::default();
+        let dlss = crate::dlss::Kept::new(&adapter);
+        gi.set_rebuild(&maker, &queue, &depth, up.as_ref(), &fsr, &dlss, pc);
         if let Some(p) = &pipes {
             p.save();
         }
         let gpu = Gpu {
+            fsr,
+            dlss,
+            maker,
             pipes: pipes.map(|p| p.cache),
             waves_tex,
             sea_blocks,
@@ -2563,6 +2597,7 @@ impl Gpu {
             queue,
             surface,
             config,
+            mailbox,
             pipeline,
             land_depth_pipeline,
             land_lit_pipeline,

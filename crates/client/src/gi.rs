@@ -196,6 +196,12 @@ pub struct Gi {
     last: Option<(Mat4, DVec3, usize, [f32; 2])>,
     /// The picture rebuilt over frames (`upscale::Stage::Rebuild`): its pipeline and, by the frame's parity, its groups.
     rebuild: Option<Rebuild>,
+    /// FSR 3 or DLSS in its place, and what it is told of the last frame: this one's jitter, whether nothing of it holds.
+    fsr: Option<crate::fsr::Fsr>,
+    dlss: Option<crate::dlss::Dlss>,
+    /// The frame's commands before DLSS and DLSS's own, submitted ahead of the rest (dlss.rs).
+    pub(crate) before: Vec<wgpu::CommandBuffer>,
+    turn: ([f32; 2], bool),
     /// The moving bodies' feet and look last frame (`mover_rows`).
     movers: BTreeMap<(bool, u32), (DVec3, DVec3)>,
     frame: u64,
@@ -248,7 +254,7 @@ impl Gi {
     /// `shared` is the terrain's resources for the trace's group 0: globals, quads, chunks, looks, TLAS, lamps, lamp cells.
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        device: &wgpu::Device,
+        device: &crate::maker::Maker,
         shader: &wgpu::ShaderModule,
         shared: [wgpu::BindingResource; 18],
         sky: (&wgpu::TextureView, &wgpu::Sampler, &wgpu::TextureView),
@@ -674,7 +680,7 @@ impl Gi {
             alpha: wgpu::BlendComponent { src_factor: wgpu::BlendFactor::Zero, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add },
         };
         let fog_up = over("fog-up", &fulayout, ["vs_composite", "fs_fog_up"], wgpu::ColorTargetState { format: screen, blend: Some(fog_blend), write_mask: wgpu::ColorWrites::ALL }, false);
-        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, clouds_left, cloud_left, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, last: None, rebuild: None, movers: BTreeMap::new(), frame: 0, size: (w, h) }
+        Gi { direct, albedo, gbuf, trace, temporal, atrous, composite_cs, comp_w, composite, comp_r, clouds, clouds_half, clouds_up, clouds_hide, cloud_half, cloud_up, clouds_part, clouds_join, clouds_left, cloud_left, cloud_part, cloud_join, clouds_mirror, mirror: air.mirror.clone(), mirrored: None, cloud_now: None, cloud_was: None, trace0, fog, fog1, gas_light, gas_light1, gas_shade, gas_dim, dim, dim1, gas_behind, gas, gas1, veil, fog_u, fog_up, fog_up1, trace1, passes, comp, ubufs, prev: None, last: None, rebuild: None, fsr: None, dlss: None, before: Vec::new(), turn: ([0.0; 2], true), movers: BTreeMap::new(), frame: 0, size: (w, h) }
     }
 
     /// The terrain pass's targets this frame, in `TARGETS` order.
@@ -718,6 +724,7 @@ impl Gi {
             Some((v, c, f, j)) if f == cf && (cam - c).length() < 20.0 => (v, (cam - c).as_vec3().extend(0.0).to_array(), j),
             _ => (vp, [0.0, 0.0, 0.0, 1.0], jit),
         };
+        self.turn = (jit, was_move[3] != 0.0);
         let cap = if still { HISTORY_STILL } else { HISTORY };
         let mover_rows = mover_rows(movers, &self.movers, cam);
         self.movers = movers.iter().map(|m| (m.key, (m.feet, m.fwd))).collect();
@@ -785,8 +792,13 @@ impl Gi {
     }
 
     /// The pass that rebuilds the picture over frames, for the targets `up` made (after `new`; none without them).
-    pub fn set_rebuild(&mut self, device: &wgpu::Device, up: Option<&crate::upscale::Upscale>, cache: Option<&wgpu::PipelineCache>) {
-        self.rebuild = up.and_then(|u| u.grown.as_ref().map(|g| (u, g))).map(|(up, grown)| {
+    pub fn set_rebuild(&mut self, device: &crate::maker::Maker, queue: &wgpu::Queue, depth: &wgpu::TextureView, up: Option<&crate::upscale::Upscale>, fsr: &crate::fsr::Kept, dlss: &crate::dlss::Kept, cache: Option<&wgpu::PipelineCache>) {
+        let made = up.and_then(|u| u.grown.as_ref().map(|g| (u, g)));
+        self.fsr = made.filter(|_| crate::upscale::fsr3()).map(|(up, grown)| crate::fsr::Fsr::new(device, queue, fsr, up, &grown[0], depth, &self.ubufs[0], &self.gbuf, cache));
+        self.dlss = made.filter(|_| crate::upscale::dlss()).and_then(|(up, grown)| {
+            crate::dlss::Dlss::new(device, queue, dlss, [&up.scene, depth, &grown[0]], crate::fsr::Motion::new(device, &self.ubufs[0], &self.gbuf, cache))
+        });
+        self.rebuild = made.filter(|_| self.fsr.is_none() && self.dlss.is_none()).map(|(up, grown)| {
             let head = include_str!("post.wgsl").split_once("// ---- end of the movers").unwrap().0;
             let module = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("rebuild"), source: wgpu::ShaderSource::Wgsl(format!("{head}{}", include_str!("rebuild.wgsl")).into()) });
             let pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -818,9 +830,17 @@ impl Gi {
 
     /// The scene into the window-sized picture (`Upscale::grown`), after everything drawn in the scene and after `record`;
     /// which of the two it is in, for `Upscale::record`.
-    pub fn rebuild(&self, enc: &mut wgpu::CommandEncoder) -> usize {
+    pub fn rebuild(&mut self, enc: &mut wgpu::CommandEncoder, fov: f32) -> usize {
         // record() has counted this frame already
         let p = ((self.frame + 1) % 2) as usize;
+        if let Some(f) = &mut self.fsr {
+            f.record(enc, p, self.turn.0, fov, self.turn.1);
+            return 0;
+        }
+        if let Some(d) = &mut self.dlss {
+            d.record(enc, p, self.turn.0, self.turn.1, &mut self.before);
+            return 0;
+        }
         if let Some(r) = &self.rebuild {
             let ops = wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store };
             let mut rp = enc.begin_render_pass(&wgpu::RenderPassDescriptor { label: Some("rebuild"), color_attachments: &[Some(wgpu::RenderPassColorAttachment { view: &r.to[p], depth_slice: None, resolve_target: None, ops })], ..Default::default() });
@@ -830,6 +850,11 @@ impl Gi {
             rp.draw(0..3, 0..1);
         }
         p
+    }
+
+    /// Whether DLSS draws the picture (not ours while NVIDIA's library starts).
+    pub fn has_dlss(&self) -> bool {
+        self.dlss.is_some()
     }
 
     /// The composite of direct and bounce light, before the screen's pass (after `record`); `composite` copies it on.

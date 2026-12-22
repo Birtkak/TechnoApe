@@ -23,10 +23,13 @@ fi
 if [[ "$what" != server ]]; then
   # the friends' build: any CPU with AVX2 (2013 on) and no Visual C++ runtime to install, not this PC's own CPU
   export PATH="$HOME/Tools/rust/cargo/bin:$PATH" CARGO_HOME="$HOME/Tools/rust/cargo" RUSTUP_HOME="$HOME/Tools/rust/rustup"
-  RUSTFLAGS="-C target-cpu=x86-64-v3 -C target-feature=+crt-static" cargo build --profile play -p client --target-dir target/friends
+  source tools/dlss.sh
+  RUSTFLAGS="-C target-cpu=x86-64-v3 -C target-feature=+crt-static" cargo build --profile play -p client "${DLSS[@]}" --target-dir target/friends
   stage=out/deploy/TechnoApe
   rm -rf out/deploy && mkdir -p "$stage"
   cp target/friends/play/technoape.exe "$stage/TechnoApe.exe"
+  dlss_beside "$stage"
+  cp crates/ffx/LICENSE.MIT "$stage/FSR3-LICENSE.txt"
   cp -r data "$stage/data"
   echo "$version" > "$stage/version.txt"
   cp "$stage/version.txt" out/deploy/version.txt

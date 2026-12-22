@@ -482,7 +482,8 @@ mod tests {
                 _ => "1920x1080 (native)".into(),
             };
             let h = help_lines(r, &s, &now, cols);
-            assert!(h.len() <= lines, "{r:?}: {} lines, {lines} fit", h.len());
+            // (DLSS is one more line where it runs)
+            assert!(h.len() + (r == Row::Set(S::Upscaling)) as usize <= lines, "{r:?}: {} lines, {lines} fit", h.len());
             assert!(h.iter().all(|(l, _)| l.chars().count() <= cols), "{r:?}: a line wider than {cols}");
             assert!(h.iter().any(|x| x.1 == 1 && !x.0.is_empty()), "{r:?}: no words on what it does");
             if let Row::Set(x) = r {
@@ -520,7 +521,7 @@ mod tests {
         let b = layout(1280.0, 720.0).row(2);
         let v = value_box(b);
         assert!(backward(Row::Set(S::Display), b, v[0] + 4.0) && !backward(Row::Set(S::Display), b, v[0] + v[2] - 4.0));
-        assert!(!backward(Row::Set(S::Vsync), b, v[0] + 4.0), "a switch flips either way");
+        assert!(!backward(Row::Set(S::ShowFps), b, v[0] + 4.0), "a switch flips either way");
         assert!(backward(Row::Key(settings::Act::Jump), b, v[0] + v[2] - 4.0) && !backward(Row::Key(settings::Act::Jump), b, v[0] + 4.0));
         // every page's rows have a name, and the longest labels fit beside the value column at 720p
         for p in 0..PAGES.len() {

@@ -1905,6 +1905,17 @@ hatches look, how u can share textures ... with this id like to see our boiler l
 - **Painted boxes are drawn in merged quads** (`Bx::merged`): neighbours of one colour on a face are one quad, as a calm painting allows. All models
   together had grown past their share of the GPU's buffer (1 478 320 of 2 097 152); the safety valve's 23 900 pixels are now 874 quads.
 
+### The steam machines are real engines in one look [0543, 2026-12-22]
+The developer asked for the steam machinery reworked as a showcase, in the techy look. Every steam model is one family: calm riveted
+steel, hatches in ADR 0477's one frame, pipe copper for what carries steam, bronze for what bears or measures, round things as true
+many-sided drums. What moves is what would: the portable boiler is an upright engine whose piston, rod, eccentric, governor and flywheel
+follow the true slider-crank; it puffs up its chimney twice a turn, only under its own steam. The formed steel boiler gets angle irons
+and a tall plain stack (the copper hoops round it went the same day: the developer liked all but them); its casings stay the blocks placed (0450).
+Two rules for any machine's model: a part named `glow fire` is drawn, by its own light, only while its fire burns (state `lit` or
+`working`); a part named `needle` is a gauge's hand, at rest on nothing, turned three quarters round at 20 bar by the steam's pressure from
+the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
+water's heat. No recipe, power or shape changed.
+
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
 drum of a model over its 27 cells. Now every formed piece looks like the block that was placed there:

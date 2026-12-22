@@ -380,8 +380,8 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
             let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
             let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.2);
             let mut put = |x: f32, y: f32, z: f32, size: [u32; 3], stuff: usize| {
-                // steel, brass, dark iron
-                let cloth = [[138, 146, 156], [222, 178, 88], [62, 60, 64]][stuff - 3];
+                // (the steam tank's and jetpack's own: riveted steel, copper hoops, bronze bells)
+                let cloth = [[104, 116, 130], [190, 112, 76], [150, 104, 44]][stuff - 3];
                 add.push((pi, engine::models::Bx { at: [x, b.at[1] + y, z], size, turn: [0.0; 3], uv: [0, 0] }, cloth, stuff));
             };
             let jet = d.steam.is_some_and(|s| s.jet);
@@ -885,11 +885,45 @@ pub fn pack(q: &Quad, rgb: [u8; 3]) -> [u32; 4] {
     ]
 }
 
+/// A model as the GPU has it from quad `at` on: the first quad and count of each of `l.quads`, and the words there. The painted boxes of a part
+/// move together, so they are one piece: the first box has all their quads, the others none. A quad of another box has in its last word
+/// where, from the piece's first quad, that box's frame stands (3 rows of f32, from its pixels to the first box's), as `vs_model` reads it.
+/// A tool's and a pipe's own boxes move apart (`worn`, `bore`, `sloshed`) and stay pieces of their own.
+fn lay(l: &Loaded, at: u32) -> (Vec<(u32, u32)>, Vec<[u32; 4]>) {
+    let n = l.model.parts.len();
+    let apart = engine::items::ITEMS.named(&l.name).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+    let (mut parts, mut words) = (Vec::with_capacity(l.quads.len()), Vec::new());
+    let mut k = 0;
+    while k < l.quads.len() {
+        let q0 = words.len();
+        words.extend_from_slice(&l.quads[k]);
+        let part = k.checked_sub(n).map(|b| l.boxes[b].0);
+        let one = part.filter(|&p| !apart && ![WATER, "steam"].contains(&l.model.parts[p].name.as_str()));
+        let run = one.map_or(1, |p| l.boxes[k - n..].iter().take_while(|b| b.0 == p).count());
+        let mut frames = Vec::new();
+        for j in k + 1..k + run {
+            frames.push((words.len(), l.quads[j].len(), l.boxes[k - n].1.as_dmat4().inverse() * l.boxes[j - n].1.as_dmat4()));
+            words.extend_from_slice(&l.quads[j]);
+        }
+        parts.push((at + q0 as u32, (words.len() - q0) as u32));
+        parts.extend((1..run).map(|_| (at + q0 as u32, 0)));
+        for (first, count, f) in frames {
+            let to = (words.len() - q0) as u32;
+            words[first..first + count].iter_mut().for_each(|q| q[3] = to);
+            let f = f.as_mat4().transpose();
+            words.extend([f.x_axis, f.y_axis, f.z_axis].map(|r| r.to_array().map(f32::to_bits)));
+        }
+        k += run;
+    }
+    (parts, words)
+}
+
 /// Copies the quads of `list`'s models to their places in the GPU's buffer.
 fn write_quads(list: &[(Loaded, Vec<(u32, u32)>)], queue: &wgpu::Queue, buf: &wgpu::Buffer) {
-    for (l, parts) in list {
-        for (q, at) in l.quads.iter().zip(parts).filter(|(q, _)| !q.is_empty()) {
-            queue.write_buffer(buf, at.0 as u64 * 16, bytemuck::cast_slice(q));
+    for (l, parts) in list.iter().filter(|(_, p)| !p.is_empty()) {
+        let (_, words) = lay(l, parts[0].0);
+        if !words.is_empty() {
+            queue.write_buffer(buf, parts[0].0 as u64 * 16, bytemuck::cast_slice(&words));
         }
     }
 }
@@ -1347,6 +1381,18 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
         .collect()
 }
 
+/// A part drawn only while its machine's fire burns (state `lit` or `working`), by its own light (`BURNS` in its look word, vs_model).
+pub const FIRE: &str = "glow fire";
+const BURNS: u32 = 1 << 1;
+
+/// A pressure gauge's hand: at rest on nothing, turned clockwise as seen from the front (-z) by `needle_turn`.
+pub const NEEDLE: &str = "needle";
+
+/// How far a gauge's hand has turned at `bar`: three quarters round at its dial's end, 20 bar, where riveted casing bursts; it stops there.
+fn needle_turn(bar: f32) -> f32 {
+    1.5 * std::f32::consts::PI * (bar / engine::boiler::bar(engine::boiler::BURST)).clamp(0.0, 1.0)
+}
+
 /// Figure pose with head pitched (`pitch`, radians, up positive) and right arm swung forward (`swing`, 0 rest, 1 peak)
 /// (ADR 0212). `look` turns an animal's neck or head about up (ADR 0269, `watch::part`), radians to its right.
 fn tweak(m: &Model, poses: &mut [Mat4], pitch: f32, swing: f32, look: f32, crouch: f32) {
@@ -1514,6 +1560,10 @@ pub struct Models {
     lamps: Vec<(u16, DVec3, [f32; 3])>,
     /// Furnaces' heat as the server tells it, C (`set_heat`).
     heat: std::collections::HashMap<Block, f32>,
+    /// What the gauges of the near boilers show, bar: it eases to their heat's pressure.
+    gauges: std::collections::HashMap<Block, f32>,
+    /// The Studio's view: the shown model's heat, C (`show_heat`).
+    spec_heat: f32,
     /// Furnaces with a crucible in them (`set_pot`, ADR 0325): the crucible's model drawn in the fire.
     pots: std::collections::HashSet<Block>,
     cells: Vec<Block>,
@@ -1622,6 +1672,8 @@ impl Models {
             reach,
             lamps: Vec::new(),
             heat: std::collections::HashMap::new(),
+            gauges: Default::default(),
+            spec_heat: 0.0,
             pots: Default::default(),
             cells: Vec::new(),
             cracks: Default::default(),
@@ -1710,6 +1762,11 @@ impl Models {
     /// The Studio's view: the shown model's state (None: its clip or `idle`).
     pub fn show_state(&mut self, state: Option<&str>) {
         self.spec_state = state.map(str::to_string);
+    }
+
+    /// The Studio's view: the shown model's heat, C (0: cold), which its pressure gauge shows.
+    pub fn show_heat(&mut self, c: f32) {
+        self.spec_heat = c;
     }
 
     /// This frame's lights of the models in a state: (body, place in the world, light).
@@ -1841,17 +1898,12 @@ impl Models {
         let mut quads: Vec<[u32; 4]> = Vec::new();
         self.list.clear();
         for l in set {
-            let n: usize = l.quads.iter().map(Vec::len).sum();
-            if quads.len() + n > MAX_MQUADS {
+            let (parts, words) = lay(&l, quads.len() as u32);
+            if quads.len() + words.len() > MAX_MQUADS {
                 eprintln!("[technoape] models: {} not drawn, more than {MAX_MQUADS} quads in all", l.name);
                 continue;
             }
-            let parts = l.quads.iter().map(|q| {
-                let at = (quads.len() as u32, q.len() as u32);
-                quads.extend_from_slice(q);
-                at
-            });
-            let parts = parts.collect();
+            quads.extend(words);
             self.list.push((l, parts));
         }
         if !quads.is_empty() {
@@ -1869,14 +1921,11 @@ impl Models {
 
     /// Puts a model's quads after all the others'; false when there is no room for them.
     fn put(&mut self, l: Loaded) -> bool {
-        if self.used + l.quads.iter().map(Vec::len).sum::<usize>() > MAX_MQUADS {
+        let (parts, words) = lay(&l, self.used as u32);
+        if self.used + words.len() > MAX_MQUADS {
             return false;
         }
-        let mut parts = Vec::new();
-        for q in &l.quads {
-            parts.push((self.used as u32, q.len() as u32));
-            self.used += q.len();
-        }
+        self.used += words.len();
         self.list.push((l, parts));
         true
     }
@@ -2110,12 +2159,13 @@ impl Models {
             if let Some(li) = &s.light {
                 // a furnace's light by its heat (ADR 0276): glowing metal's colour, dim and red while it warms,
                 // twice as strong white-hot; the state's own colour where none is told
+                // (none by a boiler's, its water's: its fire is as bright cold)
                 let rgb = match self.heat.get(&b) {
-                    Some(&c) => {
+                    Some(&c) if !l.model.parts.iter().any(|p| p.name == NEEDLE) => {
                         let (g, k) = (crate::inventory::glow_colour(c), li.strength * glow_strength(c));
                         [g[0] * k, g[1] * k, g[2] * k]
                     }
-                    None => li.rgb.map(|v| v * li.strength),
+                    _ => li.rgb.map(|v| v * li.strength),
                 };
                 self.lamps.push((b.body, point(Some(&li.point)), rgb));
             }
@@ -2142,11 +2192,15 @@ impl Models {
         let mut inst: Vec<Vec<(Option<usize>, f64, Mat4, u32, f32)>> = vec![Vec::new(); self.list.len()];
         let by_name = |n: &str| self.list.iter().position(|(l, _)| l.name == n);
         let idle = |m: usize| self.list[m].0.model.clips.iter().position(|c| c.name == "idle");
+        // (by model and place in its instances: whether its fire burns, and what its gauge shows, bar; none listed, neither)
+        let mut alight: std::collections::HashMap<(usize, usize), (bool, f32)> = Default::default();
+        let burns = |st: Option<&String>| st.is_some_and(|s| s == "lit" || s == "working");
         if let Some((name, clip, _)) = &self.spec {
             if let Some(m) = by_name(name) {
                 let c = clip.as_deref().and_then(|c| self.list[m].0.model.clips.iter().position(|k| k.name == c)).or_else(|| idle(m)).or((!self.list[m].0.model.clips.is_empty()).then_some(0));
                 for (k, b) in self.cells.iter().enumerate() {
                     let (c, t) = posed.get(b).copied().unwrap_or((c, t + k as f64 * 0.37));
+                    alight.insert((m, inst[m].len()), (burns(self.spec_state.as_ref()), engine::boiler::bar(self.spec_heat)));
                     inst[m].push((c, t, frame_of(view_axes(world, *b), cams, *b) * self.spec_place, b.body as u32, self.spec_scale.unwrap_or(self.list[m].0.scale)));
                 }
             }
@@ -2158,6 +2212,7 @@ impl Models {
         let mut cracked: std::collections::HashMap<(usize, usize), u32> = Default::default();
         // (by model and place in its instances: what a clear pipe's window shows)
         let mut bores: std::collections::HashMap<(usize, usize), Seen> = Default::default();
+        self.gauges.retain(|b, _| world.models.contains_key(b));
         self.bores.retain(|b, _| world.models.get(b).is_some_and(|id| engine::pipes::is_clear(*id)));
         for (b, id) in world.models.iter().filter(|(b, _)| self.hidden != Some(**b)) {
             let crack = self.cracks.get(b).map(|k| (k * 255.0) as u32 & 255).filter(|k| *k > 0);
@@ -2195,6 +2250,13 @@ impl Models {
                         s.moved = (s.moved + s.speed * 32.0 * dt as f32).rem_euclid(BORE[2]);
                         bores.insert((m, inst[m].len()), *s);
                     }
+                }
+                let (fire, hot) = (burns(self.states.get(b)), self.heat.get(b));
+                if fire || hot.is_some() || self.gauges.contains_key(b) {
+                    let bar = hot.map_or(0.0, |c| engine::boiler::bar(*c));
+                    let g = self.gauges.entry(*b).or_insert(bar);
+                    *g += (bar - *g) * (dt as f32 * 1.5).min(1.0);
+                    alight.insert((m, inst[m].len()), (fire, *g));
                 }
                 crack.map(|k| cracked.insert((m, inst[m].len()), k));
                 inst[m].push((c, t, x, b.body as u32, 1.0));
@@ -2570,6 +2632,7 @@ impl Models {
             // each one's scale about its cell's floor centre (a creature's in its cells only, never in hand or as a particle)
             let sc = about_floor;
             // (then each painted box's: its part's, then the box's own frame)
+            let needle = l.model.parts.iter().position(|p| p.name == NEEDLE);
             let poses: Vec<Vec<Mat4>> = list
                 .iter()
                 .enumerate()
@@ -2581,7 +2644,13 @@ impl Models {
                     if let Some(w) = tweaks.get(&(m, k)) {
                         tweak(&l.model, &mut p, w.1, w.2, w.3, w.4);
                     }
-                    p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
+                    if let (Some((_, bar)), Some(i)) = (alight.get(&(m, k)), needle) {
+                        let c = Vec3::from(l.model.parts[i].pivot);
+                        p[i] = p[i] * Mat4::from_translation(c) * Mat4::from_rotation_z(needle_turn(*bar)) * Mat4::from_translation(-c);
+                    }
+                    // (a box drawn with another's piece, `lay`, needs none)
+                    let n = p.len();
+                    p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
                     // the tool in hand worn back as it is used (first person)
                     if held == Some((m, k)) {
                         let n = p.len() - l.boxes.len();
@@ -2609,19 +2678,20 @@ impl Models {
                     continue;
                 }
                 let first = self.pieces.len() as u32;
+                let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
                 let (side, alone) = (l.links.get(pi).copied().unwrap_or(0), alone(&l.name));
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
-                    if !shows(side, joined.get(&(m, k)).copied().unwrap_or(alone)) {
+                    if !shows(side, joined.get(&(m, k)).copied().unwrap_or(alone)) || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
                         continue;
                     }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
                     // (a figure too: its own shadow's boxes would shade it, ADR 0208)
                     let mine = [held, held_off].contains(&Some((m, k)));
                     let hand = if mine { self.hand } else { tweaks.get(&(m, k)).map_or(0, |w| w.0) };
-                    // (bit 0: the first person's view model, drawn in front of the world; bits 8-15 its red flash, 16-23 its cracks; vs_model)
+                    // (bit 0: the first person's view model, drawn in front of the world; bit 1 a fire, `BURNS`; bits 8-15 its red flash, 16-23 its cracks; vs_model)
                     // (a clear pipe's water part tinted by its liquid, bits 24-31, `tint_of`)
                     let tint = bores.get(&(m, k)).filter(|_| l.model.parts.get(owner(pi)).is_some_and(|p| p.name == WATER)).map_or(0, |s| s.tint);
-                    let look = mine as u32 | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
+                    let look = mine as u32 | fire as u32 * BURNS | flashes.get(&(m, k)).copied().unwrap_or(0) << 8 | cracked.get(&(m, k)).copied().unwrap_or(0) << 16 | tint << 24;
                     self.pieces.push(Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body as u16), _p: [hand, look] });
                 }
                 if let Some((_, _, x)) = bare.filter(|_| pi < rest.len() && arm(owner(pi))) {
@@ -2664,7 +2734,7 @@ fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<cra
     let (yaw, pitch) = picture_view(l);
     // shortcut: only a link part's painted boxes are cleared, not its voxels; clear those too when a link part has any
     let mut bare = l.model.clone();
-    for i in (0..bare.parts.len()).filter(|&i| !shows(link_of(&l.model, i), alone(&l.name))) {
+    for i in (0..bare.parts.len()).filter(|&i| l.model.parts[i].name == FIRE || !shows(link_of(&l.model, i), alone(&l.name))) {
         bare.parts[i].boxes.clear();
     }
     let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0)).flatten();
@@ -3031,6 +3101,54 @@ mod tests {
         let (model, life) = parse_life("furnace.toml", &text, &p, &|_| true, &|_| true).unwrap();
         assert_eq!(life.states.iter().find(|s| s.name == "working").unwrap().effects.is_empty(), !effects);
         Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }
+    }
+
+    /// The interface is one rigid item, so in hand and in its picture it is centred with its front to the eye (ADR 0455); and only a
+    /// portable boiler's own steam puffs, not another machine turning it cold.
+    #[test]
+    fn a_boiler_is_held_by_its_front_and_puffs_only_its_own_steam() {
+        assert!(shipped("steel boiler interface").painted_item());
+        let l = shipped("portable boiler");
+        let puffs = |st: &str| {
+            let clip = l.life.states.iter().find(|s| s.name == st).unwrap().clip.clone().unwrap();
+            assert!(l.model.clips.iter().any(|c| c.name == clip), "{st} turns");
+            l.life.events.iter().find(|(n, _)| *n == clip).map_or(0, |e| e.1.len())
+        };
+        assert_eq!((puffs("turning"), puffs("working")), (0, 2));
+    }
+
+    /// A boiler's coals are drawn, by their own light, only while its fire burns, and its gauge's hand stands at its steam's pressure.
+    #[test]
+    fn a_boilers_fire_and_gauge_are_the_machines_own() {
+        let w = World::new(768, 256, 1);
+        let b = &w.bodies[0];
+        let cell = w.block_at(b.spawn * (b.height(b.spawn) + 0.1));
+        let cams = vec![(b.centre + b.spawn * (b.height(b.spawn) + 2.0), DMat3::IDENTITY); w.bodies.len()];
+        for name in ["portable boiler", "steel boiler"] {
+            let l = shipped(name);
+            // (a boiler's painted boxes as pieces of a quad each, told apart by their place in the list)
+            let n = l.model.parts.len() + l.boxes.len();
+            let hand = l.model.parts.len() + l.boxes.iter().position(|(p, _)| l.model.parts[*p].name == NEEDLE).expect("a gauge");
+            let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
+            m.list = vec![(l, (0..n as u32).map(|k| (k, 1)).collect())];
+            m.show(Some((name.into(), None)), cell);
+            let mut look = |state: Option<&str>, c: f32| {
+                m.show_state(state);
+                m.show_heat(c);
+                m.frame(&w, &cams, 0, (cams[0].0, DVec3::X, b.spawn), 0.0, None, &[], &mut crate::fx::Fx::new(true, 4096, 1.0, 1), &mut crate::audio::Audio::new());
+                let x = m.pieces.iter().find(|p| p.q0 == hand as u32).unwrap().x;
+                (m.pieces.iter().filter(|p| p._p[1] & BURNS != 0).count(), Vec3::new(x[0][1], x[1][1], x[2][1]).normalize())
+            };
+            let (cold, still) = look(None, 0.0);
+            assert_eq!((cold, look(Some("turning"), 0.0).0), (0, 0), "{name}: no fire, no coals");
+            // (out in a guide's picture of it too)
+            assert!(crate::guide::model_quads(&shipped(name)).len() < shipped(name).quads.iter().map(Vec::len).sum(), "{name}: cold in a guide");
+            assert!(look(Some("lit"), 0.0).0 > 0 && look(Some("working"), 0.0).0 > 0, "{name}: its coals glow");
+            for (c, turn) in [(100.0, 13.4), (engine::boiler::VALVE, 174.2), (engine::boiler::BURST, 270.0), (400.0, 270.0)] {
+                let a = look(None, c).1.angle_between(still).to_degrees();
+                assert!((a - if turn > 180.0 { 360.0 - turn } else { turn as f32 }).abs() < 1.0, "{name} at {c} C: {a}");
+            }
+        }
     }
 
     /// Furnace working for a second, then `change` to the models, then 30 s more: the particles alive at the end.
@@ -3830,6 +3948,47 @@ want {want:?}");
         assert!(swung.dot(up.as_vec3()) > hold.dot(up.as_vec3()) + 0.02, "a place lifts the block: {swung} against {hold}");
     }
 
+    /// A part's painted boxes laid as one piece draw every corner where each box's own piece did, in its colour, and a machine takes a
+    /// piece a part.
+    #[test]
+    fn a_parts_boxes_in_one_piece_are_where_they_were() {
+        for name in ["portable boiler", "steam turbine", "steel boiler", "clear pipe", "steam drill", FIGURE] {
+            let l = shipped(name);
+            let (parts, words) = lay(&l, 1000);
+            let n = l.model.parts.len();
+            let corners = |q: &[u32; 4], f: Mat4| {
+                let at = Vec3::new((q[0] & 63) as f32, (q[0] >> 6 & 63) as f32, (q[0] >> 12 & 63) as f32);
+                let a = (q[0] >> 18 & 7) as usize / 2;
+                let mut ext = Vec3::ONE;
+                (ext[(a + 1) % 3], ext[(a + 2) % 3]) = ((q[1] & 63) as f32, (q[1] >> 6 & 63) as f32);
+                [f.transform_point3(at), f.transform_point3(at + ext)]
+            };
+            let frame = |k: usize| if k < n { Mat4::IDENTITY } else { l.boxes[k - n].1 };
+            let owner = |k: usize| if k < n { k } else { l.boxes[k - n].0 };
+            let want: Vec<_> = (0..l.quads.len()).flat_map(|k| l.quads[k].iter().map(move |q| (k, q))).map(|(k, q)| (owner(k), q[2], corners(q, frame(k)))).collect();
+            let mut got = Vec::new();
+            for (k, &(q0, count)) in parts.iter().enumerate() {
+                let piece = &words[q0 as usize - 1000..];
+                for q in &piece[..count as usize] {
+                    let row = |i: usize| Vec4::from(piece[q[3] as usize + i].map(f32::from_bits));
+                    let own = if q[3] == 0 { Mat4::IDENTITY } else { Mat4::from_cols(row(0), row(1), row(2), Vec4::W).transpose() };
+                    got.push((owner(k), q[2], corners(q, frame(k) * own)));
+                }
+            }
+            assert_eq!(got.len(), want.len(), "{name}");
+            for (g, w) in got.iter().zip(&want) {
+                assert!((g.0, g.1) == (w.0, w.1) && g.2.iter().zip(&w.2).all(|(a, b)| a.distance(*b) < 1e-3), "{name}: {g:?} against {w:?}");
+            }
+            let pieces = parts.iter().filter(|p| p.1 > 0).count();
+            println!("{name}: {pieces} pieces of {} boxes", l.boxes.len());
+            if name == "steam drill" {
+                assert_eq!(pieces, l.quads.iter().filter(|q| !q.is_empty()).count(), "a tool's boxes wear apart");
+            } else if name == "portable boiler" {
+                assert!(pieces <= n, "a piece a part");
+            }
+        }
+    }
+
     /// The held cubes' places in the shared quads: always after the models that stay, never over them or each other,
     /// through another block held, a dressed look arriving, the paintings reloading and the models reloading.
     #[test]
@@ -4407,7 +4566,7 @@ want {want:?}");
             let l = shipped(&f.file_stem().unwrap().to_string_lossy());
             // (a boiler's wall is drawn by the boiler, ADR 0402)
             assert!(l.quads.iter().any(|q| !q.is_empty()) || l.name == "boiler wall", "{}: nothing to draw", l.name);
-            total += l.quads.iter().map(Vec::len).sum::<usize>();
+            total += lay(&l, 0).1.len();
         }
         assert!(total * 10 <= MAX_MQUADS * 7, "{total} quads of {MAX_MQUADS}");
     }

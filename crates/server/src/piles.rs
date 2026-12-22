@@ -1031,9 +1031,12 @@ impl Server {
                 // a block that yields items (coal's lumps) gives them, by hand too, as a dig of the ground's
                 if (d.loose || d.yields.is_some() || tool.is_some_and(|t| t.takes(d))) && !crate::cooling::fab_part(old) {
                     let (got, n) = edit::yields(old).unwrap_or((d.drops.unwrap_or(old), 1));
-                    if items::give(&mut c.slots, Stack::new(got, n)) > 0 {
+                    // (all of it or none, into a copy first: a part kept from a refused dig could be had again and again)
+                    let mut slots = c.slots.clone();
+                    if items::give(&mut slots, Stack::new(got, n)) > 0 {
                         return false;
                     }
+                    c.slots = slots;
                     *self.item_made.entry(got).or_default() += n as i64;
                 }
                 // a use worn, as a dig of the ground's (its last leaves what its row says)
@@ -1120,6 +1123,8 @@ impl Server {
         let (mut a, mut b): (Option<Vec<Slot>>, Option<Vec<Slot>>) = (slots_of(self, from.0), None);
         let mut made: Vec<(u16, i64)> = Vec::new();
         let mut thrown = None;
+        // the water of what creative does away with, booked once the move is let through
+        let mut poured = 0;
         match (from.0, to.0) {
             (Holder::Grid, _) if !ITEMS.known(from.1) || n == 0 || n > ITEMS.stack(from.1) => return false,
             // a piece only as an entry of the table names it, never the bare row (ADR 0420)
@@ -1135,7 +1140,7 @@ impl Server {
                 // creative's endless stack; whatever else lay in that slot is gone
                 if let Some(old) = slot.filter(|o| o.item != from.1) {
                     made.push((old.item, -(old.n as i64)));
-                    self.removed += water_in(&old);
+                    poured += water_in(&old);
                     *slot = None;
                 }
                 let before = slot.map_or(0, |o| o.n);
@@ -1152,7 +1157,7 @@ impl Server {
                 if to.0 == Holder::Grid {
                     made.push((st.item, -(n as i64)));
                     // (a full bucket's water goes with it: booked as removed, as creative's scoop is)
-                    self.removed += water_in(&st);
+                    poured += water_in(&st);
                 } else {
                     thrown = Some(Stack { n, ..st });
                 }
@@ -1182,6 +1187,7 @@ impl Server {
         for (k, d) in made {
             *self.item_made.entry(k).or_default() += d;
         }
+        self.removed += poured;
         for (h, s) in [(from.0, a), (to.0, b)] {
             let Some(s) = s else { continue };
             match h {

@@ -29,6 +29,10 @@ pub const MAX_STEPS: usize = 8;
 /// 5 %: a year after the bake's repeats it to 0.1 % in every biome; the live step at 5 s (10 to 20 %) or a bake
 /// without seasons (18 % at 60 to 70 degrees, `prototypes/air`) fail it.
 pub const RAIN_TOLERANCE: f64 = 0.05;
+/// What a planet blazing from a melt (`Body::blaze` 1) lays on its weather: K of warming, and the optical depth of the ash
+/// that hangs over all of it. As it cools the sea its hot air held comes down as rain. Taste defaults.
+pub const BLAZE_K: f32 = 60.0;
+pub const ASH_TAU: f32 = 1.4;
 /// The share of a river's flow at rest that generation carries: its dry-weather base (W5, ADR 0059). The rain
 /// brings the rest: a column hands the reaches draining it (1 - BASE) of its land's runoff, by catchment.
 pub const BASE: f64 = 0.5;
@@ -243,6 +247,8 @@ pub struct Weather {
     /// The warming the planet's CO2 lays on it (`atmos::Atmos::warming`, ADR 0333), K, on top of `heat`; set by the
     /// server each second from its whole air, not saved (the air is).
     pub greenhouse: f32,
+    /// How much of the planet's surface blazes (`Body::blaze`), for its ash (`ASH_TAU`); set as `greenhouse` is.
+    pub ash: f32,
     /// Each column's dust's optical depth (`Air::tau`), as of the last landing (not in the view, as `snow`).
     tau: Vec<f32>,
     /// Each column's surface pressure over the planet's mean (`Air::surface_lows`), Pa, as of the last landing (not in the view, as
@@ -295,7 +301,7 @@ impl Weather {
         let view = View::of(&a, vec![0; a.n], &vec![0; a.n], 0);
         let ledger = view.ledger;
         let (snow, has, humid, tau, low) = (snow_mm(&a), has(&a), humid(&a), tau(&a), a.surface_lows());
-        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, tau, low, lofts: Vec::new(), carry: [0.0; 2], lofted: 0 })
+        Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, ash: 0.0, tau, low, lofts: Vec::new(), carry: [0.0; 2], lofted: 0 })
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3): the coarse land under the air, at the bake's rest
@@ -594,9 +600,11 @@ impl Weather {
                 Some(f) => encode(f.cover, f.rain, f.wind(v.wind[c]), f.snow.map_or(self.snow[c], |s| s * SNOW_TOP), f.temp.unwrap_or(v.theta[c])),
             })
             // (the dust is the grid's under a forced weather too)
-            .zip(&self.tau)
-            .map(|(mut cell, &t)| {
-                cell[6] = dust_byte(t);
+            .enumerate()
+            .map(|(c, mut cell)| {
+                cell[6] = dust_byte(self.tau(c));
+                // (no snow lies on a molten world; what the grid holds shows again as it goes cold)
+                cell[4] = (cell[4] as f32 * (1.0 - 8.0 * self.ash).max(0.0)) as u8;
                 cell
             })
             .collect()
@@ -614,9 +622,9 @@ impl Weather {
         let k = self.grid.locate(DVec3::from_array(d32.map(f64::from)));
         crate::bake::land::upsample_at(&self.grid, d32, k, &self.low)
     }
-    /// Air column `c`'s dust's optical depth (`Air::tau`), as of the last landing: its smog.
+    /// Air column `c`'s dust's optical depth (`Air::tau`), as of the last landing: its smog; a blazing planet's ash at least.
     pub fn tau(&self, c: usize) -> f32 {
-        self.tau.get(c).copied().unwrap_or(0.0)
+        self.tau.get(c).copied().unwrap_or(0.0).max(ASH_TAU * self.ash)
     }
     /// Air column `c`'s lying snow, mm of water, as of the last landing: the snow's formula where no column is live.
     pub fn lying(&self, c: usize) -> f32 {
@@ -682,6 +690,30 @@ mod tests {
         assert!(wet.lofted > 0, "the steam was laid");
         let more = fallen(&wet) - fallen(&dry);
         assert!(more > wet.lofted / 10, "{more} of {} units lofted came out as cloud or rain", wet.lofted);
+    }
+
+    /// A molten world's air (`BLAZE_K`, falling over 20 days) holds the sea it boiled; it comes down as it cools: more rain in
+    /// the second half of the cooling than the planet has in the same days unburnt, and no snow lies while it blazes.
+    #[test]
+    fn a_molten_worlds_rains_come_as_it_cools() {
+        let c = climate();
+        let run = |hot: bool| {
+            let mut w = Weather::new(&c, None, crate::sky::YEAR).unwrap();
+            let mut rain = [0f64; 6];
+            for tick in 0..36_000u64 {
+                let blaze = if hot { (1.0 - tick as f32 / 30_600.0).max(0.0) } else { 0.0 };
+                (w.ash, w.greenhouse) = (blaze, BLAZE_K * blaze);
+                w.tick(tick, tick as f64);
+                if tick % 200 == 0 {
+                    rain[(tick / 6000) as usize] += w.view().rain.iter().map(|&r| r as f64).sum::<f64>() / w.view().rain.len() as f64 / 30.0;
+                }
+                assert!(blaze < 0.2 || tick % 6000 != 0 || w.cells(None).iter().all(|c| c[4] == 0), "snow on a molten world");
+            }
+            rain
+        };
+        let (hot, same) = (run(true), run(false));
+        eprintln!("{hot:.3?} against {same:.3?} mm/h");
+        assert!(hot[2..].iter().sum::<f64>() > 1.5 * same[2..].iter().sum::<f64>(), "{hot:?} {same:?}");
     }
 
     /// (ADR 0346, review) a plume lofted in sub-half-unit parts keeps its mass: whole units carry on to the next.

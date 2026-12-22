@@ -7,6 +7,15 @@
 @group(1) @binding(1) var albedo_t: texture_2d<f32>;
 @group(1) @binding(2) var noisy: texture_storage_2d<rgba16float, write>;
 
+// what a cosine-weighted ray round n sees, from px's random numbers
+fn bounce_ray(o: vec3f, n: vec3f, t: vec3f, bt: vec3f, body: u32, px: vec2u) -> vec3f {
+    let u1 = hash2(px);
+    let ph = 2.0 * PI * hash2(px + vec2u(4513u, 9157u));
+    let r = sqrt(u1);
+    let d = normalize(t * (r * cos(ph)) + bt * (r * sin(ph)) + n * sqrt(1.0 - u1));
+    return seen(o, d, body, px, true, 400.0);
+}
+
 @compute @workgroup_size(8, 8)
 fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     let half = textureDimensions(noisy);
@@ -55,12 +64,14 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     // a cosine-weighted direction around n
     let t = normalize(cross(n, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(n.y) > 0.9)));
     let bt = cross(n, t);
-    let u1 = hash2(px);
-    let ph = 2.0 * PI * hash2(px + vec2u(4513u, 9157u));
-    let r = sqrt(u1);
-    let d = normalize(t * (r * cos(ph)) + bt * (r * sin(ph)) + n * sqrt(1.0 - u1));
     let o = p + n * (0.02 + length(p) * 2e-5);
-    textureStore(noisy, id.xy, vec4f(seen(o, d, body, px, true, 400.0), 1.0));
+    var sum = bounce_ray(o, n, t, bt, body, px);
+    // (full: four rays, their mean; the first stands alone, as a loop of 1 or 4 slows the one)
+    if ((g.opt.x & 131072u) != 0u) {
+        for (var i = 3u; i > 0u; i--) { sum += bounce_ray(o, n, t, bt, body, px + vec2u(i * 2741u, i * 6907u)); }
+        sum *= 0.25;
+    }
+    textureStore(noisy, id.xy, vec4f(sum, 1.0));
 }
 
 
@@ -980,7 +991,10 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         let share = select(0u, REFL_SHARE, refl_quad_ok);
         var r = vec3f(0.0);
         if (share == 0u || (qp.x == 0u && (share == 1u || qp.y == 0u))) {
-            r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, 4000.0);
+            // (low: what is within 48 m of a metal within 96 m, else the sky)
+            let low = (g.opt.x & 32768u) != 0u;
+            if (low && dot(i.rel, i.rel) > 96.0 * 96.0) { r = sky_colour(reflect(-v, n)); }
+            else { r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, select(4000.0, 48.0, low)); }
         }
         if (share != 0u) {
             r = select(r, quadSwapX(r), qp.x == 1u);

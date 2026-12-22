@@ -279,15 +279,24 @@ struct MPiece { x0: vec4f, x1: vec4f, x2: vec4f, q0: u32, body: u32, _a: u32, _b
 
 @vertex
 fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> FxOut {
-    let m = mpieces[ii];
-    let q = mquads[m.q0 + vi / 6u];
+    var m = mpieces[ii];
+    let q = mquads[m.q0 + vi / 4u];
+    // a painted box that is not its part's first: its own frame before the piece's (models.rs `lay`)
+    if (q.w != 0u) {
+        let f0 = bitcast<vec4f>(mquads[m.q0 + q.w]);
+        let f1 = bitcast<vec4f>(mquads[m.q0 + q.w + 1u]);
+        let f2 = bitcast<vec4f>(mquads[m.q0 + q.w + 2u]);
+        m.x0 = m.x0.x * f0 + m.x0.y * f1 + m.x0.z * f2 + vec4f(0.0, 0.0, 0.0, m.x0.w);
+        m.x1 = m.x1.x * f0 + m.x1.y * f1 + m.x1.z * f2 + vec4f(0.0, 0.0, 0.0, m.x1.w);
+        m.x2 = m.x2.x * f0 + m.x2.y * f1 + m.x2.z * f2 + vec4f(0.0, 0.0, 0.0, m.x2.w);
+    }
     let dir = (q.x >> 18u) & 7u;
     let a = dir / 2u;
     var ext = vec3f(1.0);
     ext[(a + 1u) % 3u] = f32(q.y & 63u);
     ext[(a + 2u) % 3u] = f32((q.y >> 6u) & 63u);
     let corner = vec3f(f32(q.x & 63u), f32((q.x >> 6u) & 63u), f32((q.x >> 12u) & 63u));
-    let v = vec4f(corner + cube_corner(dir, vi % 6u) * ext, 1.0);
+    let v = vec4f(corner + cube_corner(dir, select(vi % 4u, 5u, vi % 4u == 3u)) * ext, 1.0);
     let n = vec4f(axis(a) * select(1.0, -1.0, (dir & 1u) == 1u), 0.0);
     var o: FxOut;
     o.rel = vec3f(dot(m.x0, v), dot(m.x1, v), dot(m.x2, v));
@@ -308,6 +317,8 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
         let t = vec3f(f32((tint >> 5u) & 7u) / 7.0, f32((tint >> 2u) & 7u) / 7.0, f32(tint & 3u) / 3.0);
         c = vec4f(t * max(c.r, max(c.g, c.b)), c.a);
     }
+    // a machine's fire while it burns (bit 1, models.rs `FIRE`): its painting by its own light, day or night (`fx_out`)
+    o.info = ((m._b >> 1u) & 1u) * (32u << 24u);
     o.b = pack4x8unorm(vec4f(mix(c.rgb, vec3f(0.9, 0.06, 0.04), f32((m._b >> 8u) & 255u) / 255.0 * 0.6), c.a));
     // in hand (models.rs): the body it passes through, plus one (ADR 0119); the top bit, the first person's view model
     o.a = m._a | (m._b & 1u) << 31u;

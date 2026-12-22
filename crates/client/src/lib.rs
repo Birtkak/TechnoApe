@@ -30,6 +30,7 @@ mod hud;
 mod inventory;
 /// The game's font as cells, for the Studio's interface (its `font.rs`).
 pub use hud::font_cells;
+mod maker;
 mod menu;
 pub mod models;
 mod piles;
@@ -53,6 +54,9 @@ mod telescope;
 mod tips;
 mod textedit;
 mod update;
+mod fsr;
+#[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
+mod dlss;
 mod upscale;
 mod view;
 mod water;
@@ -154,7 +158,7 @@ impl ApplicationHandler for App {
         self.start = Instant::now();
         self.last_frame = Instant::now();
         hud::set_contrast(self.settings.on(S::Contrast));
-        if play && self.settings.on(S::Vsync) {
+        if play && (self.settings.on(S::Vsync) || self.settings.on(S::LowLatency)) {
             self.apply_present();
         }
         if self.home() == Menu::Title {
@@ -165,6 +169,16 @@ impl ApplicationHandler for App {
         // Windows' modal move and size loop sends events but no about_to_wait: a held title bar is no freeze
         if let Some(b) = &self.beat {
             b.beat();
+        }
+        // any key or click ends the splash, and does nothing else; one made while the game still started (Windows hands
+        // it over at the first frames) ends nothing. An update's loading screen stands before the splash, its Quit live
+        if self.splash.is_some() && self.loading.is_none() && matches!(ev, WindowEvent::KeyboardInput { event: KeyEvent { state: ElementState::Pressed, .. }, .. } | WindowEvent::MouseInput { state: ElementState::Pressed, .. }) {
+            if self.splash.flatten().is_some_and(|t| t.elapsed().as_secs_f32() > 0.3) {
+                self.splash = None;
+                self.menu_since = Instant::now();
+                eprintln!("[technoape] splash skipped");
+            }
+            return;
         }
         match ev {
             WindowEvent::CloseRequested => {
@@ -465,6 +479,9 @@ pub fn main() {
         if update::folder().is_some_and(|(d, _)| update::newer(&d).is_some()) {
             args.0.insert("update".into(), "1".into());
         }
+        // the splash NVIDIA's licence asks for, before the title (not when the title comes back from a world; after an
+        // update that failed too)
+        args.0.insert("splash".into(), "1".into());
     }
     let threads: usize = args.get("threads", std::thread::available_parallelism().map(|n| n.get()).unwrap_or(8).saturating_sub(2).max(1));
     // workers below normal priority can never preempt the frame thread (speed-lever spike, ADR 0012)
@@ -671,7 +688,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // a server whose block and item files are not the build's sends them first (ADR 0134)
         let mut first = link.rx.recv_timeout(Duration::from_secs(10));
         if let Ok(ToClient::Defs { blocks, items }) = &first {
-            engine::live::apply(blocks, items).unwrap_or_else(|e| panic!("the server's rows: {e}"));
+            if let Err(e) = engine::live::apply(blocks, items) {
+                if to_title(&run, &args) {
+                    return Err(title_with_note(&args, &format!("The server's blocks and items do not fit this game: {e}")));
+                }
+                panic!("the server's rows: {e}");
+            }
             first = link.rx.recv_timeout(Duration::from_secs(10));
         }
         let (my_id, mut world, seed) = match first {
@@ -683,8 +705,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                     }
                     panic!("{why}");
                 }
-                let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
-                engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
+                if let Err(why) = engine::world::known_generation(gen).and_then(|g| engine::bodies::known_bodies(bodies.len(), g)) {
+                    if to_title(&run, &args) {
+                        return Err(title_with_note(&args, &why));
+                    }
+                    panic!("{why}");
+                }
                 if let Some(why) = other_build(blocks, items) {
                     // a player goes back to the title with the reason; a scripted or measured run fails loudly
                     if to_title(&run, &args) {
@@ -718,21 +744,33 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                             .iter()
                             .zip(kept)
                             .enumerate()
-                            .map(|(i, (&(n, h), k))| match h {
+                            .map(|(i, (&(n, h), k))| Ok(match h {
                                 Some(h) if engine::world::lazy_row(rows, i) => {
                                     // (a remote server's map not kept here comes now, is kept under its name and let go)
                                     if k.is_none() && !local {
-                                        engine::net::fetch_map(&mut link, seed, n, h).unwrap_or_else(|e| panic!("{e}"));
+                                        engine::net::fetch_map(&mut link, seed, n, h)?;
                                     }
                                     (n, engine::world::Source::Later(h))
                                 }
-                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok).unwrap_or_else(|e| panic!("{e}"))))),
-                            })
-                            .collect();
+                                h => (n, engine::world::Source::Now(h.map(|h| k.map_or_else(|| engine::net::fetch_map(&mut link, seed, n, h), Ok)).transpose()?)),
+                            }))
+                            .collect::<Result<_, String>>();
+                        let list = match list {
+                            Ok(l) => l,
+                            // (the server gone, or stopped, as its map came)
+                            Err(e) if to_title(&run, &args) => return Err(title_with_note(&args, &e)),
+                            Err(e) => panic!("{e}"),
+                        };
                         World::of_sources(rows, list, seed, 0.0, gen)
                     }
                 };
                 (id, world, seed)
+            }
+            // a server restarting takes the connection and drops it, or is silent while it loads: the game closed on every
+            // player who tried again then
+            Err(e) if to_title(&run, &args) => {
+                eprintln!("[technoape] no welcome from the server: {e}");
+                return Err(title_with_note(&args, "The server did not let you in: it may be starting. Try again in a minute."));
             }
             other => panic!("no welcome from the server: {other:?}"),
         };
@@ -942,6 +980,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
     let note = args.0.get("note").cloned();
     let wind_arg = args.get("wind", 0.0f32);
     let (watchdog, freeze) = (args.get("watchdog", 5.0f64), args.get("freeze", 0.0));
+    let splash: Option<Option<Instant>> = (args.get("splash", 0) == 1).then_some(None);
     let mut app = App {
         time0,
         args,
@@ -1198,6 +1237,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         lit: (None, Instant::now()),
         ticks: VecDeque::new(),
         gpu_last: 0.0,
+        gpu_all: 0.0,
+        dynamic: Default::default(),
         ts_frames: [0; TS_RING],
         gpu_end: None,
         sun_keep: Default::default(),
@@ -1240,6 +1281,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sel: None,
         rebind: None,
         revert: None,
+        splash,
         zoomed: false,
         looking: false,
         glass: crate::play::GLASS,

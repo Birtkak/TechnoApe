@@ -1,5 +1,5 @@
-# A draft grapple hook (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (four claws round a shank).
+# grapple hook (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a shank and four claws, out and bent back
 colours = ["hematite"]
 
 [[part]]
@@ -9,35 +9,88 @@ voxels = "."
 
 [[part.boxes]]
 at = [15.0, 15.0, 0.0]
-size = [2, 2, 10]
+size = [2, 2, 7]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [10.0, 15.5, 7.0]
-size = [12, 1, 2]
-uv = [24, 0]
+at = [14.5, 14.5, 4.6]
+size = [3, 3, 2]
+uv = [0, 9]
 
 [[part.boxes]]
-at = [15.5, 10.0, 7.1]
-size = [1, 12, 2]
-uv = [52, 0]
+at = [15.0, 15.0, 6.6]
+size = [2, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [10, 9]
 
 [[part.boxes]]
-at = [21.2, 15.7, 3.5]
+at = [14.086, 15.414, 5.9]
+size = [1, 4, 1]
+turn = [-20.0, 0.0, 45.0]
+uv = [18, 9]
+
+[[part.boxes]]
+at = [12.53, 18.47, 3.0]
 size = [1, 1, 4]
-uv = [0, 14]
+turn = [12.0, 0.0, 45.0]
+uv = [22, 9]
 
 [[part.boxes]]
-at = [9.8, 15.7, 3.5]
-size = [1, 1, 4]
-uv = [10, 14]
+at = [12.035, 18.965, 1.7]
+size = [1, 1, 2]
+turn = [28.0, 0.0, 45.0]
+uv = [32, 9]
 
 [[part.boxes]]
-at = [15.7, 21.2, 3.5]
-size = [1, 1, 4]
-uv = [20, 14]
+at = [14.086, 12.586, 5.9]
+size = [1, 4, 1]
+turn = [-20.0, 0.0, 135.0]
+uv = [18, 9]
 
 [[part.boxes]]
-at = [15.7, 9.8, 3.5]
+at = [12.53, 12.53, 3.0]
 size = [1, 1, 4]
-uv = [30, 14]
+turn = [12.0, 0.0, 135.0]
+uv = [22, 9]
+
+[[part.boxes]]
+at = [12.035, 12.035, 1.7]
+size = [1, 1, 2]
+turn = [28.0, 0.0, 135.0]
+uv = [32, 9]
+
+[[part.boxes]]
+at = [16.914, 12.586, 5.9]
+size = [1, 4, 1]
+turn = [-20.0, 0.0, -135.0]
+uv = [18, 9]
+
+[[part.boxes]]
+at = [18.47, 12.53, 3.0]
+size = [1, 1, 4]
+turn = [12.0, 0.0, -135.0]
+uv = [22, 9]
+
+[[part.boxes]]
+at = [18.965, 12.035, 1.7]
+size = [1, 1, 2]
+turn = [28.0, 0.0, -135.0]
+uv = [32, 9]
+
+[[part.boxes]]
+at = [16.914, 15.414, 5.9]
+size = [1, 4, 1]
+turn = [-20.0, 0.0, -45.0]
+uv = [18, 9]
+
+[[part.boxes]]
+at = [18.47, 18.47, 3.0]
+size = [1, 1, 4]
+turn = [12.0, 0.0, -45.0]
+uv = [22, 9]
+
+[[part.boxes]]
+at = [18.965, 18.965, 1.7]
+size = [1, 1, 2]
+turn = [28.0, 0.0, -45.0]
+uv = [32, 9]

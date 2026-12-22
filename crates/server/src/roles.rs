@@ -26,10 +26,15 @@ impl Server {
         self.autosave.as_ref().map(|(p, _)| p.with_extension("ops"))
     }
 
-    /// Reads the operators kept beside the save (none when it is not there).
+    /// Reads the operators kept beside the save (none when it is not there; unreadable, set aside: `read_beside`).
     pub fn read_ops(&mut self) {
-        let text = self.ops_path().and_then(|p| std::fs::read_to_string(p).ok()).unwrap_or_default();
-        self.ops = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+        self.ops.clear();
+        let Some((save, _)) = self.autosave.clone() else { return };
+        state::read_beside(&save, "ops", |b| {
+            let text = std::str::from_utf8(b).map_err(|e| e.to_string())?;
+            self.ops = text.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect();
+            Ok(())
+        });
     }
 
     /// A line typed on the server's console: `op <name>` makes an operator, `deop <name>` takes it back (in
@@ -56,7 +61,7 @@ impl Server {
         self.log_roles();
         if let Some(p) = self.ops_path() {
             let text: String = self.ops.iter().map(|n| format!("{n}\n")).collect();
-            if let Err(e) = std::fs::write(&p, text) {
+            if let Err(e) = crate::save::synced(text.as_bytes(), &p.with_extension("ops.tmp"), &p) {
                 return format!("{answer}, but {} was not written: {e}", p.display());
             }
         }

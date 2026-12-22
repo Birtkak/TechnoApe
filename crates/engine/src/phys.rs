@@ -190,15 +190,16 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     let (bi, face, g) = world.grid_at(pos);
     let b = &world.bodies[bi];
     let ht = HEIGHT / BLOCK;
-    let (hi, hj) = half_widths(b, face, g);
+    let (hi, hj) = half_widths(b, g);
     // a cell [k, k + 1) overlaps the open interval (lo, hi) when k < hi and k + 1 > lo
     let span = |lo: f64, hi: f64| (lo.floor() as i32)..(hi.ceil() as i32);
     let (is, js, ls) = (span(g.x - hi, g.x + hi), span(g.y - hj, g.y + hj), span(g.z, g.z + ht));
     // Deep in a body, columns are thinner than the box: past 256 cells it is met point by point in metres, so no place
     // stalls (bugs/2026-12-03_17-28-50: 1.1 m from Terra's centre, 56,402,685 cells in one `blocked`). shortcut: walls
     // under 0.2 m between points are missed.
+    // (`max(1)`: a hair from the centre the box spans every column and no layer)
     let mut over: Vec<Block> = Vec::new();
-    let (is, js) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len()) > 256 {
+    let (is, js) = if is.len().saturating_mul(js.len()).saturating_mul(ls.len().max(1)) > 256 {
         let u = (pos - b.centre).normalize_or(DVec3::Y);
         let a = u.any_orthonormal_vector();
         let c = u.cross(a);
@@ -256,16 +257,16 @@ pub fn cells(world: &World, pos: DVec3) -> impl Iterator<Item = Block> + '_ {
     .chain(over)
 }
 
-/// The player's box's half width in the columns at grid point `g` of face `face`: on the warped grid (ADR 0131) a
+/// The player's box's half width in the columns at grid point `g` of a face: on the warped grid (ADR 0131) a
 /// column can be a third of a metre.
-fn half_widths(b: &crate::world::Body, face: usize, g: DVec3) -> (f64, f64) {
+fn half_widths(b: &crate::world::Body, g: DVec3) -> (f64, f64) {
     let hw = WIDTH * 0.5 / BLOCK;
     if b.warp == 0.0 {
         return (hw, hw);
     }
-    let r = b.layer_r(g.z);
-    let wide = |di: f64, dj: f64| (b.dir(face, g.x + di, g.y + dj) - b.dir(face, g.x - di, g.y - dj)).length() * r;
-    (WIDTH * 0.5 / wide(0.5, 0.0), WIDTH * 0.5 / wide(0.0, 0.5))
+    let (wi, wj) = b.col_wide(g.x, g.y);
+    let half = WIDTH * 0.5 / b.layer_r(g.z);
+    (half / wi, half / wj)
 }
 
 /// Whether the box at `pos` overlaps piece `m`'s boxes in cell `b` (ADR 0420), as `cells` meets cells. No entry, or met
@@ -276,7 +277,7 @@ fn cut_hits(world: &World, pos: DVec3, b: Block, m: u16) -> bool {
     if bi != b.body as usize || face != b.face as usize {
         return true;
     }
-    let (hi, hj) = half_widths(&world.bodies[bi], face, g);
+    let (hi, hj) = half_widths(&world.bodies[bi], g);
     // the box in the cell's units, along the piece's axes: x the grid's j, y up, z its i
     let p = b.pos.as_dvec3();
     let lo = [g.y - hj - p.y, g.z - p.z, g.x - hi - p.x];
@@ -316,12 +317,30 @@ pub fn in_ground(world: &World, pos: DVec3) -> bool {
 
 /// `in_ground`, each cell's answer kept in `seen` for the next ask in the same world: a slide asks nearly the same cells
 /// nine times.
-fn in_ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool)>>) -> bool {
+fn in_ground_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)>>) -> bool {
     // a gas body's cloud tops hold the box as a floor (step 6a): shortcut: the dive under them is its own run.
     // Its cells are all air, so only its sphere blocks; a world without gas pays nothing here.
     if world.bodies.iter().any(|g| g.gas && (pos - g.centre).length_squared() < g.radius * g.radius) {
         return true;
     }
+    STEP_SEEN.with_borrow_mut(|k| match k.on {
+        true => {
+            // (a fast flight's hundreds of substeps would grow the lists each look walks: a walk's step meets some 20 cells)
+            if k.cells.len() > SEEN_MOST {
+                k.cells.clear();
+                k.cols.clear();
+            }
+            ground_seen(world, pos, Some(&mut k.cells), Some(&mut k.cols))
+        }
+        false => match seen {
+            Some(s) => ground_seen(world, pos, Some(s), None),
+            None => ground_seen(world, pos, None, None),
+        },
+    })
+}
+
+/// `in_ground_seen`'s cells, each answer kept in `seen` (and each column's height in `cols`).
+fn ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool)>>, mut cols: Option<&mut Vec<((u16, u8, i32, i32), f64)>>) -> bool {
     // `cells` walks the layers of one column after another: one terrain lookup per column, not per cell
     let mut col: Option<((u16, u8, i32, i32), f64)> = None;
     cells(world, pos).any(|b| {
@@ -329,19 +348,32 @@ fn in_ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, b
             return solid;
         }
         let mut keep = |solid| {
-            if let Some(s) = &mut seen {
+            if let Some(s) = seen.as_deref_mut() {
                 s.push((b, solid));
             }
             solid
         };
         if let Some(m) = world.edit(b) {
             // (a cut piece's answer is the place's, not the cell's: never kept)
-            return if crate::cut::is(m) { cut_hits(world, pos, b, m) } else { keep(BLOCKS.solid(m)) };
+            if crate::cut::is(m) {
+                return cut_hits(world, pos, b, m);
+            }
+            return keep(BLOCKS.solid(m));
         }
         let key = (b.body, b.face, b.pos.x, b.pos.y);
         let h = match col {
             Some((k, h)) if k == key => h,
-            _ => world.column_height(b),
+            _ => match cols.as_deref_mut() {
+                Some(cs) => match cs.iter().find(|c| c.0 == key) {
+                    Some(c) => c.1,
+                    None => {
+                        let h = world.column_height(b);
+                        cs.push((key, h));
+                        h
+                    }
+                },
+                None => world.column_height(b),
+            },
         };
         col = Some((key, h));
         keep(world.generated_solid_under(b, h))
@@ -807,6 +839,32 @@ pub fn crouches(inp: &Input, sub: f64) -> bool {
 /// One step of `dt` seconds for one player. True when it sprinted (ADR 0118): the body went further forward than
 /// walking would; a sprint into a wall or water is none.
 pub fn step(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
+    // (the ground's cells and columns met in one step, kept for its slides: the world does not change in it)
+    // (cleared, not dropped: the next step's lists cost no allocation)
+    STEP_SEEN.with_borrow_mut(|k| {
+        k.on = true;
+        k.cells.clear();
+        k.cols.clear();
+    });
+    let r = step_in(world, p, inp, dt);
+    STEP_SEEN.with_borrow_mut(|k| k.on = false);
+    r
+}
+
+/// The ground `in_ground_seen` met in the step under way on this thread (`step`): each cell solid or not, each column's
+/// height.
+/// The most cells `Seen` keeps before it starts again.
+const SEEN_MOST: usize = 64;
+struct Seen {
+    on: bool,
+    cells: Vec<(Block, bool)>,
+    cols: Vec<((u16, u8, i32, i32), f64)>,
+}
+thread_local! {
+    static STEP_SEEN: std::cell::RefCell<Seen> = const { std::cell::RefCell::new(Seen { on: false, cells: Vec::new(), cols: Vec::new() }) };
+}
+
+fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // A body whose ground is not in yet (step 6b) is held near where it is: no standing, bumping, falling or flying
     // through. A pause, not a brake: speed kept for when the ground comes.
     if held_by_a_body(world, p.pos, p.vel.length() * dt) {
@@ -1386,7 +1444,7 @@ mod tests {
                     for _ in 0..(5.0 / DT) as usize {
                         step(&w, &mut p, &go, DT);
                         let l = w.grid_at(p.pos + super::up(&w, p.pos) * 0.05).2.z.floor() as i32;
-                        assert!(!p.on_ground || l <= bot + 1, "{name} warp {warp}, pressing {mv:?}: stood on a wall at layer {l} of {top}..{bot}, grid {:?} from {i0} {j0}, half widths {:?}, vel {:?}", w.grid_at(p.pos), half_widths(&w.bodies[bi], face, w.grid_at(p.pos).2), p.vel);
+                        assert!(!p.on_ground || l <= bot + 1, "{name} warp {warp}, pressing {mv:?}: stood on a wall at layer {l} of {top}..{bot}, grid {:?} from {i0} {j0}, half widths {:?}, vel {:?}", w.grid_at(p.pos), half_widths(&w.bodies[bi], w.grid_at(p.pos).2), p.vel);
                     }
                     let l = w.grid_at(p.pos + super::up(&w, p.pos) * 0.05).2.z.floor() as i32;
                     assert_eq!(l, bot + 1, "{name} warp {warp}, pressing {mv:?}: at the bottom");
@@ -1473,6 +1531,21 @@ mod tests {
         let b = &w.bodies[0];
         let n = cells(&w, b.centre + DVec3::X * 0.5).take(4096).count();
         assert!(n < 4096, "a box at the centre asks {n}+ cells");
+    }
+
+    /// A hair from the centre, nearer than its square can be told from 0, the box spans every column and no layer: found
+    /// at once all the same (a forged `Move` there held the server for good). On a thread, so a failure ends.
+    #[test]
+    fn a_box_a_hair_from_the_centre_is_answered_at_once() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let w = World::with_grid(1536, 3328, 1337, None, None, 0.05, 0);
+            let c = w.bodies[0].centre;
+            assert_eq!(w.block_at(c).pos.z, -1_000_000_000, "the centre's layer has room for its neighbours' numbers");
+            let _ = tx.send([0.0, 1e-200, 1e-160, 1e-9].map(|x| cells(&w, c + DVec3::X * x).count()));
+        });
+        let n = rx.recv_timeout(std::time::Duration::from_secs(60)).expect("still walking its cells");
+        assert!(n.iter().all(|&n| n < 4096), "{n:?} cells");
     }
 
     /// The same box keeps its size: 60 m from the centre, where a column is centimetres wide, its cells still reach

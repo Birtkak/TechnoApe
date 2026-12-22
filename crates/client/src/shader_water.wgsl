@@ -210,6 +210,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     var cv = array<f32, 6>(0., 0., 1., 0., 1., 1.);
     let b = g.bodies[(c.info >> 8u) & 255u];
     // the liquid metal sea's quads (kind 6, world/water.rs metal_quads) are laid as a lake's
+    // (with bit 31 set the lava a melt left, world/water.rs lava_quads)
     let metal = kind == 6u;
     let river = kind == 5u || metal;
     // (a column's corners between whole cells, to the bit as its neighbour has them)
@@ -228,7 +229,7 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
     if (river) {
         // its level over the chunk's base in 1/4096 cell (engine world/water.rs `river_quads`, FINE), or a sloped
         // column's at this corner, from the quad after it
-        let sloped = (lo >> 31u) == 1u;
+        let sloped = !metal && (lo >> 31u) == 1u;
         var fine = q.y;
         let corner = u32(cu[k]) + 2u * u32(cv[k]);
         if (sloped) {
@@ -242,7 +243,8 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
             // the wind sea's height (ADR 0255), in layers at its surface; a river's too, which runs into the lake
             layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, apart).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
         }
-        var o = wout(bi, f.up, layer, f.up, select(0u, 2u, metal));
+        var o = wout(bi, f.up, layer, f.up, select(0u, select(2u, 6u, (lo >> 31u) == 1u), metal));
+        if (metal) { o.flow = vec4f(LAVA_LIGHT, 0.0); }
         o.grid = vec3f(gp, layer);
         o.face = c.info & 7u;
         if (sloped) {
@@ -496,7 +498,11 @@ fn luna_in(p: vec3f, d: vec3f, body: u32) -> vec3f {
 fn fs_water(i: WOut) -> @location(0) vec4f {
     // a pixel's footprint on the water in metres, before any branch (derivatives need uniform control flow)
     let foot = max(length(fwidth(i.grid.xy)) * g.jit.z, 1e-4);
-    if ((i.side & 4u) != 0u) { return lava(i, foot); }
+    if ((i.side & 4u) != 0u) {
+        // (the sea past the horizon, as below)
+        if ((i.side & 1u) == 0u && dot(i.normal, i.rel) > 0.0 && dot(i.rel, i.rel) > 1e4) { discard; }
+        return lava(i, foot);
+    }
     if ((i.side & 2u) != 0u) { return metal_sea(i); }
     if ((i.side & 8u) != 0u) { return tinted(i, foot); }
     let mode = (g.opt.x >> 4u) & 3u;
@@ -566,12 +572,15 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     var refl = sky_colour(r);
     // (only where the mirror shows, and not from out of the air: there a sea is a few pixels a wave)
     if (i.body == 0u && fres > 0.1 && g.stars[0].w > 0.5) { refl = clouds_in(r, refl); }
-    if (mode == 0u && (g.opt.x & 2u) == 0u && dist < WATER_MIRROR && fres > 0.08) {
+    // (low: a third as far, and what is within 48 m)
+    let low = (g.opt.x & 32768u) != 0u;
+    let mirror = select(WATER_MIRROR, WATER_MIRROR / 3.0, low);
+    if (mode == 0u && (g.opt.x & 2u) == 0u && dist < mirror && fres > 0.08) {
         // only where it shows: looking down the water mirrors 2 to 8 %, and there the sky's colour does (the
         // ray was half the pass's cost on a lake); faded in from there and into the sky's over the last fifth
         // of its reach, so no line shows where the tracing starts or ends
-        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, l.day, l.sun, WATER_REACH, refl);
-        refl = mix(traced, refl, max(smoothstep(0.8 * WATER_MIRROR, WATER_MIRROR, dist), 1.0 - smoothstep(0.08, 0.16, fres)));
+        let traced = seen_lit(ray_origin(i.rel, n0), r, i.body, l.day, l.sun, select(WATER_REACH, 48.0, low), refl);
+        refl = mix(traced, refl, max(smoothstep(0.8 * mirror, mirror, dist), 1.0 - smoothstep(0.08, 0.16, fres)));
     }
     refl += luna_in(i.rel, r, i.body);
     // the way through the water to what is under it: traced, or guessed as 3 m deep
@@ -647,6 +656,8 @@ fn metal_sea(i: WOut) -> vec4f {
 // plates drift and the swell wanders, a step at a time on the blocks' texels. A fall or a front runs molten down.
 // shortcut: the plate size, drift and crust are lava's own constants here, not columns of its fluids.toml row
 // (that schema is the engine's); move them there when a second glowing fluid wants other numbers.
+// (data/fluids.toml's `light`, for the lava generation lays; the stored lava's comes with its quads)
+const LAVA_LIGHT: vec3f = vec3f(2.2, 0.6, 0.08);
 const LAVA_PLATE: f32 = 1.7; // a plate's width, m
 const LAVA_DRIFT: vec2f = vec2f(0.035, 0.02); // the crust's drift, columns a second
 const LAVA_CRUST: vec3f = vec3f(0.05, 0.043, 0.04); // basalt's colour, a little warm
@@ -680,7 +691,10 @@ fn lava(i: WOut, foot: f32) -> vec4f {
         return water_out(hot * mix(0.7, 1.4, s), 1.0);
     }
     // the swell of heat: slow, larger than a plate
-    let heat = smoothstep(0.25, 0.8, wnoise(p * 0.18 + vec2f(0.013, -0.009) * t));
+    // (far off a pixel spans many swells: slower ones, a hundred and more metres across, show instead)
+    let far = smoothstep(0.04, 0.4, foot);
+    let wide = smoothstep(0.3, 0.7, 0.6 * wnoise(p * 0.004 + vec2f(0.0004, -0.0003) * t) + 0.4 * wnoise(p * 0.013 + 5.0));
+    let heat = mix(smoothstep(0.25, 0.8, wnoise(p * 0.18 + vec2f(0.013, -0.009) * t)), wide, smoothstep(0.4, 3.0, foot));
     let f = plates((p - LAVA_DRIFT * t) / LAVA_PLATE);
     let edge = (f.y - f.x) * LAVA_PLATE; // metres to the plate's border
     let fine = plates((p - LAVA_DRIFT * t) / (LAVA_PLATE * 0.4) + 7.3);
@@ -692,19 +706,29 @@ fn lava(i: WOut, foot: f32) -> vec4f {
     crack = max(crack, (1.0 - smoothstep(q, 0.1, fedge)) * smoothstep(0.3, 0.7, heat) * 0.6);
     // far off the cracks are finer than a pixel: their mean share at that heat (fitted to the pattern sampled on
     // texels, within 0.03), as one glow over the crust; from the same footprint as the water's ripples calm
-    let far = smoothstep(0.04, 0.4, foot);
     crack = mix(crack, 0.13 + 0.3 * heat * heat + 0.1 * smoothstep(0.3, 0.7, heat), far);
     let n = normalize(i.normal);
     let l = light(i.rel, n, i.body);
     // the crust: rough rock in the sun, the sky and the lake's own light, glowing dull red from under, most near
     // its cracks
-    let grain = 0.6 + 0.8 * hash2(bitcast<vec2u>(vec2i(floor((p - LAVA_DRIFT * t) * RIPPLE_PX))));
+    let grain = mix(0.6 + 0.8 * hash2(bitcast<vec2u>(vec2i(floor((p - LAVA_DRIFT * t) * RIPPLE_PX)))), 1.0, far);
     let crust = LAVA_CRUST * grain * (l.l + ambient(l.day) + hot * 0.6) + hot * (0.02 + 0.1 * exp(-edge * 5.0)) * (0.5 + heat);
     // a crack: the row's light, hotter at its core and where the swell runs
     let core = 1.0 - smoothstep(0.0, w * 0.5, edge);
     // (far: the cores' mean lift over the cracks, about 1.18 at every heat)
     let melt = hot * mix(0.55, 1.1, heat) * mix(1.0 + 0.6 * core, 1.18, far);
-    return water_out(mix(crust, melt, crack), 1.0);
+    var col = mix(crust, melt, crack);
+    // the air before it, as the composite lays it on the ground (post.wgsl): a sea of it reaches the horizon
+    let dist = length(i.rel);
+    let flat = mix(col, g.sky.rgb, 1.0 - exp(-dist * g.stars[0].w / 2500.0));
+    let b0 = g.bodies[0];
+    if (i.body == 0u && g.gas2.z > 0.5 && b0.sea >= 0.0) {
+        let a = atmo_look(air_l, air_o, cl_samp, -b0.ctr.xyz, i.rel / dist, dist, normalize(g.sun_pos.xyz), g.sun_col.rgb / max(sun_tint(), vec3f(1e-3)) * (g.gas2.z - 1.0), b0.r0 * exp(b0.sea * b0.lnq));
+        col = mix(col * a.trans + a.light, flat, g.gas2.w);
+    } else {
+        col = flat;
+    }
+    return water_out(col, 1.0);
 }
 
 fn water_out(col: vec3f, a: f32) -> vec4f {

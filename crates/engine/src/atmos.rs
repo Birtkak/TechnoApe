@@ -48,6 +48,19 @@ impl Atmos {
         self.change[CO2] += o2 / SPECIES[O2].molar * SPECIES[CO2].molar;
     }
 
+    /// This air while its planet's surface blazes (`Body::blaze`, 0 to 1): all that burned took up to a sixth of its
+    /// oxygen for CO2 and the molten iron rusting a sixth more, so both starve and choke, in minutes together
+    /// (`vitals::gas_level`), until the blaze is nearly out. Nothing is kept of it: the air clears as the rock cools.
+    /// shortcut: no life brings the oxygen back, the clock does.
+    pub fn fouled(mut self, blaze: f64) -> Atmos {
+        if blaze > 0.0 {
+            let took = (1.5 * blaze).min(1.0) / 6.0 * self.kg()[O2];
+            self.burn(took);
+            self.add(O2, -took);
+        }
+        self
+    }
+
     /// `kg` of gas `s` (`bodies::GASES`' order) let into the air from outside it (a meteorite's shock drives CO2 out of
     /// carbonate rock, ADR 0335); less where taken, never past none.
     pub fn add(&mut self, s: usize, kg: f64) {

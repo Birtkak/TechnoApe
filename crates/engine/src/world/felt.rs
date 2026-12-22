@@ -19,6 +19,8 @@ pub const RAYS: usize = 384;
 /// before rays read 17 C at 60 m from a lake's edge in air at 15 C); a longer reach or a coarser far march when a
 /// glowing sight farther off matters.
 pub const RAY_REACH: f64 = 48.0;
+/// The stretch of a ray taken as straight in the grid, m (`World::ray`).
+const LEG: f64 = 4.0;
 /// The emissivity a burning open fire's cell is seen with (ADR 0251): a wood fire's flame and embers fill little of
 /// its cell and its flame is thin, so a cell of it radiates about a third of a black body at the fire's heat.
 pub const FLAME_EPS: f64 = 0.3;
@@ -168,6 +170,13 @@ fn furnace_flame(f: &crate::recipes::FurnaceDef) -> Option<(f64, f64)> {
     Some((t, flame_eps(t, f.hrr))).filter(|x| f.open && x.1 > 0.0)
 }
 
+/// Whether grid point g lies by a corner of a face `n` columns wide, within a twelfth of it both ways: there the warped grid
+/// bends, a `LEG`'s middle up to 1.6 columns off the straight line between its ends (0.04 past it).
+fn bent(n: i32, g: DVec3) -> bool {
+    let (n, by) = (n as f64, n as f64 / 12.0);
+    g.x.min(n - g.x) < by && g.y.min(n - g.y) < by
+}
+
 impl World {
     /// The temperature felt at world point p (an eye), its rays all marched at once (`felt_of`), for a run's last line,
     /// a bot's report and tests. `live`: the weather's air there (the server's `Air`), None for the baked climate's.
@@ -230,15 +239,32 @@ impl World {
     /// In body `bi`'s grid, the one nearest its start (None asks `nearest` at each step: the reference).
     #[allow(clippy::too_many_arguments)]
     fn ray(&self, g: &Solid<'_>, rows: &crate::fluids::Fluids, p: DVec3, dir: DVec3, probes: &mut u64, mut seen: Option<&mut FxMap<Col, Column>>, bi: Option<usize>) -> Option<(f64, f64)> {
-        let grid_at = |q: DVec3| self.grid_in(bi.unwrap_or_else(|| self.nearest(q)), q);
-        // where the ray is now, in the grid: placed once a step (placing a point is the dear part)
-        let mut here = grid_at(p);
+        let place = |t: f64| self.grid_in(bi.unwrap_or_else(|| self.nearest(p + dir * t)), p + dir * t);
+        // placing a point is the dear part, and over a leg the grid is straight to some hundredths of a column: only the
+        // legs' ends are placed, but over a face's edge, by a cube corner, where the grid bends (`bent`), and within 64 m of
+        // a body's middle (the reference places all)
+        let first = place(0.0);
+        let all = bi.is_none_or(|b| (p - self.bodies[b].centre).length() < 64.0 || bent(self.bodies[b].n, first.2));
+        let mut leg = (0, first, if all { first } else { place(LEG) });
+        let mut grid_at = |t: f64| {
+            if all {
+                return place(t);
+            }
+            let k = (t / LEG) as u32;
+            if k != leg.0 {
+                let from = if k == leg.0 + 1 { leg.2 } else { place(k as f64 * LEG) };
+                leg = (k, from, place((k + 1) as f64 * LEG));
+            }
+            let (_, (b, f, from), (_, to_f, to)) = leg;
+            if f == to_f { (b, f, from.lerp(to, t / LEG - k as f64)) } else { place(t) }
+        };
+        let mut here = first;
         let mut cell = self.block_of(here);
         let (mut t, mut looked, mut steps) = (0.0, 0, 0);
         while t < RAY_REACH && looked < RAY_CELLS && steps < 4 * RAY_CELLS {
             steps += 1;
             let (_, f0, g0) = here;
-            let (_, f1, g1) = grid_at(p + dir * (t + 0.01));
+            let (_, f1, g1) = grid_at(t + 0.01);
             let wall = if f0 == f1 {
                 let d = (g1 - g0) / 0.01;
                 let exit = |g: f64, d: f64| if d > 1e-9 { (g.floor() + 1.0 - g) / d } else if d < -1e-9 { (g - g.floor()) / -d } else { f64::INFINITY };
@@ -247,7 +273,7 @@ impl World {
                 0.0
             };
             t += wall + 1e-3;
-            here = grid_at(p + dir * t);
+            here = grid_at(t);
             let next = self.block_of(here);
             if next == cell {
                 continue;
@@ -339,6 +365,10 @@ impl World {
             let lake = rest != body.heat(b.face, b.pos.x, b.pos.y, top).unwrap_or(crate::liquid::AMBIENT);
             return if lake { sun.max(rest as f64) } else { sun };
         }
+        // deep under a blazing planet the rock's own heat, not the scorched air's
+        if self.sheltered(b) {
+            return self.ground_heat(b);
+        }
         // the near gas's warm air over lava, where the server sent it (ADR 0257)
         if let Some(&t) = self.warm_air.get(&b) {
             return t as f64;
@@ -347,6 +377,18 @@ impl World {
         let mut g = self.ground();
         g.air = Some(Air { sky: &self.sky, t: self.time, temp: Some(&f), humid: None });
         g.air(World::col(b), z).0
+    }
+
+    /// Whether cell b is a deep shelter on a planet still blazing from a melt: `SAFE_M` under the ground, with a roof over it.
+    /// shortcut: any block over it in its column is a roof, a stair beside it lets nothing in; ask the near gas for the
+    /// way out when doors should matter.
+    pub fn sheltered(&self, b: Block) -> bool {
+        let body = &self.bodies[b.body as usize];
+        if body.blaze() <= 0.0 {
+            return false;
+        }
+        let first = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y));
+        b.pos.z + SAFE_M <= first && (b.pos.z + 1..=first).any(|z| BLOCKS.solid(self.block(Block { pos: IVec3::new(b.pos.x, b.pos.y, z), ..b })))
     }
 
     /// The dust's temperature on the top of column b of a body without air, C, its sun turned `turn` radians on
@@ -607,7 +649,7 @@ mod tests {
     }
 
 
-    /// The cells a march keeps for its rays give the reference's sets to the bit: on a live crater's lava shore (rays
+    /// The cells a march keeps for its rays give the reference's sets: on a live crater's lava shore (rays
     /// that meet lava) and on open ground, whole and a frame's budget at a time.
     #[test]
     fn the_kept_cells_give_the_reference_rays() {
@@ -621,12 +663,7 @@ mod tests {
         let open = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
         for p in [shore, open] {
             for budget in [u64::MAX, FRAME_PROBES] {
-                let (mut kept, mut reference) = (Rays::default(), Rays::default());
-                while kept.done < RAYS {
-                    w.march(p, &mut kept, budget);
-                    w.march_ref(p, &mut reference, budget);
-                    assert_eq!(kept, reference);
-                }
+                same_rays(&w, p, budget);
             }
             let mut r = Rays::default();
             w.march(p, &mut r, u64::MAX);
@@ -635,18 +672,52 @@ mod tests {
     }
 
     /// A march's rays read their start's body's grid and give the reference's
-    /// sets (`nearest` asked at every step) to the bit.
+    /// sets (`nearest` asked at every step).
     #[test]
     fn rays_in_one_bodys_grid_give_the_reference_rays() {
         let w = volcano_world();
         let b = &w.bodies[0];
         let p = b.centre + b.spawn * (b.height(b.spawn) + 1.6);
+        same_rays(&w, p, FRAME_PROBES);
+    }
+
+    /// Where `ray` takes its legs as straight, a leg's middle is within 0.04 of a column of where the grid has it, on every
+    /// size of body; by a corner it is not.
+    #[test]
+    fn a_leg_is_straight_but_by_a_corner() {
+        for n in [768, 3328, 6144, 12288] {
+            let w = World::with_grid(n, crate::bodies::moon_columns(n), 1, None, None, 1.0, 0);
+            let b = &w.bodies[0];
+            let half = n as f64 / 2.0;
+            // (0 straight, 1 bent)
+            let mut worst = [0.0f64; 2];
+            for k in 0..100_000u32 {
+                let r = |s: u32| (k.wrapping_mul(s) >> 8) as f64 / (1u32 << 24) as f64;
+                // (denser towards the corner)
+                let (i, j) = (half.powf(r(2_654_435_761)), half.powf(r(1_597_334_677)));
+                let (p, d) = (b.centre + b.dir(0, i, j) * b.radius, ray_dir((k % RAYS as u32) as usize));
+                let [a, m, z] = [0.0, LEG / 2.0, LEG].map(|t| w.grid_in(0, p + d * t));
+                if a.1 == z.1 && a.1 == m.1 {
+                    let at = &mut worst[bent(b.n, a.2) as usize];
+                    *at = at.max((a.2.lerp(z.2, 0.5) - m.2).abs().max_element());
+                }
+            }
+            assert!(worst[0] < 0.04 && worst[1] > 0.5, "n {n}: {worst:?}");
+        }
+    }
+
+    /// A set from p, `budget` cells a call, is the reference's: every ray meets the same but one or two that only graze a
+    /// cell, for a ray's legs are straight in the grid (`LEG`) where the reference places each step.
+    fn same_rays(w: &World, p: DVec3, budget: u64) {
         let (mut kept, mut reference) = (Rays::default(), Rays::default());
         while kept.done < RAYS {
-            w.march(p, &mut kept, FRAME_PROBES);
-            w.march_ref(p, &mut reference, FRAME_PROBES);
-            assert_eq!(kept, reference);
+            w.march(p, &mut kept, budget);
         }
+        while reference.done < RAYS {
+            w.march_ref(p, &mut reference, budget);
+        }
+        eprintln!("legs {kept:?}, reference {reference:?}");
+        assert!((kept.eps - reference.eps).abs() < 2.5 && (kept.mrt(15.0) - reference.mrt(15.0)).abs() < 1.0 && kept.probes.abs_diff(reference.probes) * 100 <= reference.probes, "{kept:?} {reference:?}");
     }
 
     fn near(a: f64, b: f64, tol: f64) -> bool {

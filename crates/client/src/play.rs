@@ -1628,7 +1628,7 @@ impl App {
                 Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Sleep) | Some(Menu::Drill) | Some(Menu::Screen) => None,
                 Some(Menu::Console) => (self.home() == Menu::Title).then_some(Menu::Title),
                 Some(Menu::Pause) | Some(Menu::Confirm) => None,
-                Some(Menu::Page(_)) => Some(self.home()),
+                Some(Menu::Page(_) | Menu::Credits) => Some(self.home()),
                 Some(Menu::Title | Menu::Worlds) => Some(Menu::Title),
                 Some(Menu::Remove(_) | Menu::NewWorld) => Some(Menu::Worlds),
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
@@ -2026,6 +2026,10 @@ impl App {
     /// is near enough to be seen.
     pub(crate) fn fire_front(&mut self) {
         const SEEN_M: f64 = 4000.0;
+        // (by the clock, not the frame: 90 a second at any rate)
+        let due = (self.world.time * 90.0) as u32;
+        let n = due.wrapping_sub(self.front_n).min(4);
+        self.front_n = due;
         let i = self.world.frame_at(self.cam.0);
         let Some(b) = self.world.bodies.get(i) else { return };
         for m in b.melts().iter().filter(|m| m.end > m.reach) {
@@ -2037,10 +2041,9 @@ impl App {
             }
             // the front's nearest point to the eye, and a stretch of it either way
             let mid = glam::DQuat::from_axis_angle(side, run / b.radius) * m.dir;
-            for _ in 0..4 {
-                self.front_n = self.front_n.wrapping_add(1);
+            for k in 0..n {
                 // (golden steps fill the stretch evenly)
-                let a = (self.front_n as f64 * 0.618_034).fract() * 2.0 - 1.0;
+                let a = (due.wrapping_sub(k) as f64 * 0.618_034).fract() * 2.0 - 1.0;
                 let round = a * SEEN_M / 2.0 / (b.radius * (run / b.radius).sin().abs().max(0.05));
                 let d = glam::DQuat::from_axis_angle(m.dir, round) * mid;
                 let ground = b.height(d);
@@ -3708,6 +3711,7 @@ impl App {
                 Menu::Page(_) => unreachable!(),
                 Menu::Confirm => ("Display", "Can you see this? It goes back by itself if you do nothing."),
                 Menu::Lost => ("Connection lost", lost.as_str()),
+                Menu::Credits => ("Credits", "The wheel or the arrow keys scroll. Esc goes back."),
                 Menu::Drill => ("Prospecting drill", drilled.as_str()),
                 Menu::Screen => (screen_title.as_str(), screened.as_str()),
                 Menu::Sleep => ("Sleep", "How long to sleep. Esc stays lying awake; a jump gets up."),
@@ -3728,10 +3732,16 @@ impl App {
             // (the row typed into stays lit: its box changes width under a still pointer as the text grows)
             let hover = match self.edit.as_ref().map(|e| e.0).or(self.sel) {
                 Some(k) => k.checked_sub(self.scroll).filter(|v| *v < boxes.len()),
-                None => under,
+                // (the title's rows are not seen under the splash)
+                None => under.filter(|_| self.splash.is_none()),
             };
             // the page slides in over a tenth of a second, the lit row out as long (ADR 0030)
             let now = Instant::now();
+            let began = self.splash.as_mut().map(|s| *s.get_or_insert(now));
+            if began.is_some_and(|b| (now - b).as_secs_f32() >= hud::SPLASH_SECONDS) {
+                self.splash = None;
+                self.menu_since = now;
+            }
             if self.lit.0 != hover {
                 self.lit = (hover, now);
                 if hover.is_some() {
@@ -3743,7 +3753,11 @@ impl App {
             let ease = if moving { ((now - self.menu_since).as_secs_f32() / 0.14, (now - self.lit.1).as_secs_f32() / 0.1) } else { (1.0, 1.0) };
             let marks = self.edit.as_ref().filter(|_| self.bug.is_none() && self.typing.is_none()).map(|e| self.field.marks(&e.1, caret));
             let items = if picker { &[] } else { items };
-            hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+            if self.splash.is_some() {
+                hud::splash(&mut paint, crate::upscale::DLSS_BUILT);
+            } else {
+                hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
+            }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
                 hud::screen(&mut paint, &hud::screen_sections(r));
             }

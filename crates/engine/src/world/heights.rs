@@ -129,11 +129,10 @@ impl Body {
     pub(crate) fn ice_sheet(&self, face: usize, i: i32, j: i32) -> Option<(i32, u16)> {
         // a melted sea's lava crusts over by the melt's clock (ADR 0437): a sheet of glowing crust, then of cold rock
         if let Some((sea, stage)) = self.lava_sea(face as u8, i, j) {
-            let [_, crust, basalt] = *MOLTEN;
             let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
             let z = sea.floor() as i32;
-            let open = self.height_at(face, ci, cj, self.dir(face, ci, cj), 0) < self.layer_r(z as f64);
-            return (stage > 0 && open).then_some((z, if stage == 1 { crust } else { basalt }));
+            let d = self.dir(face, ci, cj);
+            return (stage > MAGMA && self.height_at(face, ci, cj, d, 0) < self.layer_r(z as f64)).then(|| (z, self.crust(stage, d)));
         }
         let b = self.baked.as_ref()?;
         // maps before the caps (and Luna's) keep their ground to the bit: no sheet on an old map's icy lakes
@@ -153,7 +152,7 @@ impl Body {
         let d = self.dir(face, ci, cj);
         let (x, y) = self.jittered(b, ci, cj, d);
         let (mx, my) = self.map_xy(s, x, y);
-        if b.map.biome(face, mx, my) != crate::bake::life::ICE || self.melt_stage(d).is_some() {
+        if b.map.biome(face, mx, my) != crate::bake::life::ICE || self.melt(d).is_some() {
             return None;
         }
         let (top, _, river) = self.water_at(face as u8, i, j)?;
@@ -402,7 +401,7 @@ impl Body {
     /// The radius of the surface over direction d: the ground, or the sea over it.
     pub fn top(&self, d: DVec3) -> f64 {
         let h = self.height(d);
-        self.sea.map_or(h, |s| h.max(self.layer_r(s)))
+        self.lava_top().or(self.sea).map_or(h, |s| h.max(self.layer_r(s)))
     }
     /// Root chunks per face edge.
     pub fn roots(&self) -> i32 {
@@ -447,6 +446,28 @@ impl Body {
     pub fn col_m(&self, face: usize, i: f64, j: f64) -> f64 {
         let w = |di: f64, dj: f64| (self.dir(face, i + di, j + dj) - self.dir(face, i - di, j - dj)).length() * self.radius;
         0.5 * (w(0.5, 0.0) + w(0.0, 0.5))
+    }
+    /// How far `dir` turns over a column whose middle is grid point (i, j) of any face, along i and along j, radians: the
+    /// length of its slope there, from the warp's own derivatives (`dir`s half a column each way cost the physics five times
+    /// this). Over one of the warp table's lines the slope jumps, and a player's box, grown in a hair's move, would stand in the
+    /// wall it touched: there the two `dir`s, which go over gradually.
+    pub fn col_wide(&self, i: f64, j: f64) -> (f64, f64) {
+        let h = self.n as f64 * 0.5;
+        let (a, b) = ((i - h) / h, (j - h) / h);
+        let (v, d) = crate::warp::at(a, b);
+        let w = self.warp;
+        let (x, y) = (((a + w * v[0]) * std::f64::consts::FRAC_PI_4).tan(), ((b + w * v[1]) * std::f64::consts::FRAC_PI_4).tan());
+        let (xx, yy) = (1.0 + x * x, 1.0 + y * y);
+        // `dir` is (1, x, y) made a unit: its slope's length for tangents that go dx, dy
+        let k = std::f64::consts::FRAC_PI_4 / h / (xx + y * y);
+        let long = |dx: f64, dy: f64| k * (yy * dx * dx - 2.0 * x * y * dx * dy + xx * dy * dy).sqrt();
+        let lines = self.n as f64 / (crate::warp::N - 1) as f64;
+        let over = |u: f64| w != 0.0 && (u - (u / lines).round() * lines).abs() <= 0.5;
+        let across = |di: f64, dj: f64| (self.dir(0, i + di, j + dj) - self.dir(0, i - di, j - dj)).length();
+        (
+            if over(i) { across(0.5, 0.0) } else { long(xx * (1.0 + w * d[0][0]), yy * w * d[0][1]) },
+            if over(j) { across(0.0, 0.5) } else { long(xx * w * d[1][0], yy * (1.0 + w * d[1][1])) },
+        )
     }
     /// `dir` from its two tangents: a tile computes them once per row and column, to the same bits.
     pub(super) fn dir_tan(&self, face: usize, ta: f64, tb: f64) -> DVec3 {

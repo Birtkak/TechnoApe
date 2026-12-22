@@ -395,14 +395,18 @@ const FACES: [([f32; 3], [f32; 3], [f32; 3], [f32; 3]); 6] = [
 /// `Loaded::new` meshed (the quads `vs_model` draws); made once a model (0.18 ms for the crucible's 5,896).
 /// Each quad: corner, edges, normal, colour, and the side it waits for (`Loaded::links`, 0 always drawn).
 pub fn model_quads(m: &crate::models::Loaded) -> &[(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)] {
-    m.rest.get_or_init(|| posed_quads(m, None, 0.0))
+    m.rest.get_or_init(|| posed_quads(m, None, 0.0, false))
 }
 
-/// `model_quads` at `t` seconds into its clip `clip`.
-fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)> {
+/// `model_quads` at `t` seconds into its clip `clip`, its `models::FIRE` with them while it burns.
+fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32, fire: bool) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)> {
     let rest = m.model.pose(clip, t);
     let mut out = Vec::new();
     for (k, qs) in m.quads.iter().enumerate() {
+        let part = if k < rest.len() { k } else { m.boxes[k - rest.len()].0 };
+        if !fire && m.model.parts[part].name == crate::models::FIRE {
+            continue;
+        }
         let f: Mat4 = if k < rest.len() { rest[k] } else { rest[m.boxes[k - rest.len()].0] * m.boxes[k - rest.len()].1 };
         let side = m.links.get(k).copied().unwrap_or(0);
         for q in qs {
@@ -475,7 +479,7 @@ fn draw(c: &mut Canvas, cam: &Cam, g: &Guide, scene: &Scene, clock: f32, looks: 
             // (all of them, two-sided: a model's turned parts and its quads under a pixel, widened, make a cull by
             // the normal change pixels; the review of 2026-11-28)
             let clip = state.and_then(|s| s.clip.as_deref());
-            let moving = clip.map(|c| posed_quads(m, Some(c), clock));
+            let moving = (clip.is_some() || fire).then(|| posed_quads(m, clip, clock, fire));
             for &(o, eu, ev, n, col, side) in moving.as_deref().unwrap_or_else(|| model_quads(m)) {
                 if crate::models::shows(side, joined) {
                     c.quad(cam, base + turn.transform_point3(o), turn.transform_vector3(eu), turn.transform_vector3(ev), turn.transform_vector3(n), &|_, _| Some(tint(col, warm)));

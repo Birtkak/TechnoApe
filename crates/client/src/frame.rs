@@ -160,11 +160,38 @@ impl App {
             return;
         }
         // the render scale (ADR 0272), anti-aliasing and sharpness (ADR 0277): the scene's targets made again on a change
-        let pct = crate::upscale::percent(&self.args, &self.settings);
+        let mut pct = crate::upscale::percent(&self.args, &self.settings);
+        // (`dynamic=ms` holds the card to that on any run)
+        let want = match self.args.0.get("dynamic") {
+            Some(ms) => ms.parse().ok(),
+            None => self.cap_hz().filter(|_| self.settings.on(S::DynamicRes)).map(|hz| 1000.0 / hz),
+        };
+        if let Some(want) = want {
+            if self.dynamic.pct == 0 && self.gpu.is_some() {
+                // turned on, at the load or in the menu: the upscale's pipelines made now, not at the first step in play
+                crate::gpu::SCALE.store(50, Ordering::Relaxed);
+                crate::upscale::POST.store(crate::upscale::post(&self.args, &self.settings), Ordering::Relaxed);
+                self.scene_targets();
+            }
+            // (in the background or behind the map the card's time says nothing of the world's: the scale waits)
+            pct = if self.focused && !map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0) {
+                self.dynamic.step(pct, self.gpu_all, want, self.last_frame.elapsed().as_secs_f64())
+            } else if self.dynamic.pct > 0 {
+                self.dynamic.pct.min(pct)
+            } else {
+                pct
+            };
+        } else {
+            self.dynamic = Default::default();
+        }
         let post = crate::upscale::post(&self.args, &self.settings);
         if self.gpu.is_some() && crate::upscale::differs((pct, post), (crate::gpu::SCALE.load(Ordering::Relaxed), crate::upscale::POST.load(Ordering::Relaxed))) {
             crate::gpu::SCALE.store(pct, Ordering::Relaxed);
             crate::upscale::POST.store(post, Ordering::Relaxed);
+            self.scene_targets();
+        }
+        // NVIDIA's library has started (dlss.rs): DLSS takes over from our rebuilt picture
+        if crate::upscale::dlss() && self.gi.as_ref().is_some_and(|g| !g.has_dlss()) && self.gpu.as_ref().is_some_and(|g| g.dlss.ready()) {
             self.scene_targets();
         }
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
@@ -409,7 +436,11 @@ impl App {
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
         // the dust overhead (ADR 0339): the server's column over the eye, in the air only
         let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
+        // a planet molten from a strike lights its ash from below, day and night, and the ash closes the sky as an overcast does
+        let ember = if title || cf != 0 { 0.0 } else { b0.blaze() as f32 };
+        let grey = grey.max(ember.sqrt() * air);
         let (sky_c, dust_sun, dust_sky) = dusty(sky_c, tau);
+        let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
         // Air: horizon colour (as `sky_colour` in shader.wgsl) for far ground to fade into, a third of the way by 1 km;
@@ -539,7 +570,7 @@ impl App {
             [if scatter { g.bodies[0].r0 * (g.bodies[0]._p[0] * g.bodies[0].lnq).exp() } else { 0.0 }, grey, 0.0, 0.0],
             {
                 let s = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * dust_sun * lit;
-                [s.x, s.y, s.z, 0.0]
+                [s.x, s.y, s.z, 0.5 * ember]
             },
         ];
         let far_points;
@@ -640,7 +671,7 @@ impl App {
             cl[8][1] = 0.0;
         }
         let aurora_on = cl[8][1] > 0.0;
-        let ring = if in_lava { 0.0 } else { ring_post(&self.world, wt) * (1.0 - 0.6 * day * air) };
+        let ring = if in_lava { 0.0 } else { ring_post(&self.world, wt) * (1.0 - 0.6 * day * air) * self.args.get("ring", 1.0) };
         atmo[0][2] = ring;
         // where `clouds` (post.wgsl) draws none at all its passes are not run: no map yet, or the camera under the sea level
         let clouds_seen = clouds_on && cl[7][3] > 0.0 && v3(cl[0]).length() >= cl[0][3];
@@ -770,7 +801,7 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
         if let (Some(i), Some((qs, resolve, ring))) = (ts_use, &gpu.ts) {
-            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame
+            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame (under DLSS those before its own commands do)
             let n = if gbsplit { 19 + crate::gpu::SC_STAGES.len() - 1 } else { 8 };
             enc.resolve_query_set(qs, (i * TS_N) as u32..(i * TS_N + n) as u32, resolve, (i * 256) as u64);
             enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (n * 8) as u64);
@@ -826,7 +857,8 @@ impl App {
         }
         lap!("encode");
         let tsub = Instant::now();
-        gpu.queue.submit([enc.finish()]);
+        let before = self.gi.as_mut().map(|g| std::mem::take(&mut g.before)).unwrap_or_default();
+        gpu.queue.submit(before.into_iter().chain([enc.finish()]));
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
         if let (Some(i), Some(f)) = (film_slot, &self.film) {

@@ -361,3 +361,23 @@ fn a_move_with_a_pitch_that_is_no_number_is_dropped() {
     s.tick();
     assert!(s.clients[0].player.pitch.is_finite());
 }
+
+/// A forged place far past the world, a number all the same, stops nothing: the server ticks on, for a survival player,
+/// a creative one and a spectator.
+#[test]
+fn a_forged_far_place_does_not_stop_the_server() {
+    let (mut s, links) = server_with(3);
+    links[1].send(ToServer::Creative(true));
+    links[2].send(ToServer::Chat("/playmode spectator".into()));
+    s.tick();
+    for far in [1e9, 1e19, 1e160, 1e300, f64::MAX] {
+        for l in &links {
+            l.send(ToServer::Move { pos: [far, -far, far], fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
+            l.send(ToServer::Input(Input { mv: [1.0, 0.0], fwd: [1.0, 0.0, 0.0], ..Default::default() }));
+        }
+        for _ in 0..25 {
+            s.tick();
+        }
+        assert!(s.clients.iter().all(|c| c.phys.pos.is_finite()), "{far}: {:?}", s.clients.iter().map(|c| c.phys.pos).collect::<Vec<_>>());
+    }
+}
