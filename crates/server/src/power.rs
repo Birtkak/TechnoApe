@@ -1209,8 +1209,7 @@ impl Server {
         let Some(coil) = ITEMS.named(power::COIL).filter(|_| n > 0) else { return };
         let mut left = n;
         if let Some(c) = i.map(|i| &mut self.clients[i]) {
-            let len = c.slots.len();
-            left = items::add(&mut c.slots, 0..len, Stack::new(coil, n));
+            left = items::give(&mut c.slots, Stack::new(coil, n));
         }
         *self.item_made.entry(coil).or_default() += n as i64;
         if left > 0 {

@@ -257,11 +257,14 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("world");
     let to = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.sav") } else { format!("{stem}-{n}.sav") })).find(|p| !p.exists()).unwrap();
-    // its animals (ADR 0083), its region files (incremental saves), its waypoints and its drills' findings (ADR 0475) go with it, so the next world of that name starts with none and this one
-    // keeps its own: before the save, and back again when a later one cannot move, so a world is never parted
-    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (from.with_extension("regions"), to.with_extension("regions")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into()), (from.with_extension("survey"), to.with_extension("survey"))];
+    // everything kept beside it goes with it (its animals, regions, charts, cut pieces, operators, waypoints ...), so the next
+    // world of that name starts with none and this one keeps its own: before the save, and back again when a later one
+    // cannot move, so a world is never parted
+    let sides = ["herds", "regions", "survey", "charts", "cuts", "atmos", "ops"].map(|x| (from.with_extension(x), to.with_extension(x)));
+    let named = ["waypoints", "seen"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
+    let sides = sides.into_iter().chain(named);
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
-    for (a, b) in sides.into_iter().filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
+    for (a, b) in sides.filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
         if let Err(e) = std::fs::rename(&a, &b) {
             for (a, b) in &moved {
                 let _ = std::fs::rename(b, a);
@@ -286,11 +289,14 @@ fn a_removed_world_moves_aside_and_never_over_another() {
     std::fs::create_dir_all(&dir).unwrap();
     let save = dir.join("world-1.sav");
     let marks = dir.join("world-1.sav.waypoints");
+    let beside = ["charts", "cuts", "atmos", "ops", "sav.seen"].map(|x| dir.join("world-1").with_extension(x));
     for text in ["first", "second"] {
-        std::fs::write(&save, text).unwrap();
-        std::fs::write(&marks, text).unwrap();
+        for f in [&save, &marks].into_iter().chain(&beside) {
+            std::fs::write(f, text).unwrap();
+        }
         remove_world(save.to_str().unwrap()).unwrap();
         assert!(!save.exists() && !marks.exists(), "the save and its waypoints both go");
+        assert!(beside.iter().all(|f| !f.exists()), "its pieces, charts, air, operators and map go with it");
     }
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1-2.sav.waypoints")).unwrap(), "second");
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1.sav")).unwrap(), "first");
