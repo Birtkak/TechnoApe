@@ -1916,6 +1916,20 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
 
+### Belts run by wire and are laid as a line [0559, 2026-12-22]
+The developer's call: belts are laid as easily as Factorio's, still cost power, and look as though they carry their own electrics, so a line
+is wired at one place. Replaces 0402's belts turned by a shaft line.
+- The conveyor and the sorter are machines of `data/power.toml`, 10 W each (taste default), `does = "carry"`. Machines that touch were one
+  network already, so a line needs one cable, and it passes the power on to the machines it touches. They draw always, empty or full.
+- Pace by the network's share: 2 m/s from nine tenths, 1 m/s from a fifth, else standing (taste default).
+- The place button held with conveyors lays after the aim, in survival and creative alike; a cell is laid once its way on is known, so
+  corners come out right. It turns only for an aim two cells off to a side.
+- The recipe is 2 iron plates, leather, 2 copper wire and a wooden shaft for 4, since a belt has a motor now (taste default).
+- The model: a deep riveted casing to the floor, a motor's and a breaker's case at the sides and one cable end to end.
+An existing world's shaft-driven belts stand until a cable or a dynamo reaches them.
+Alternatives rejected: a motor block a line needs (one more thing to place, what the developer asked to be rid of); belts that draw only
+when loaded (a line's draw would jump about). Open: belts up a slope, underground belts.
+
 ### Belts carry items on two lanes, not loose stacks [0556, 2026-12-22]
 The developer's call: the factory part feels like Factorio's, so belts must carry far more and cost less than bodies do. Replaces the
 conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that pass it (0485, 0488).
@@ -2199,7 +2213,7 @@ The developer's calls of 2026-12-10 on 0440.
   clock and drops no heat, so a restored heat waits for the networks to be built and stepped: a half-hot cable saved
   melts after as many heated steps as it would have without the save. A saved heat of a cable on a body that is not
   loaded at the first step after the load is lost, as a body that unloads cools its cables (0440).
-- Two sounds in `data/sounds.toml`, made from layers as the others: `cable.sizzle`, a short quiet electric crackle over a
+- Two sounds in `data/sounds.toml`, made from layers (`cable.sizzle` a recording since 2026-12-22): `cable.sizzle`, a short quiet electric crackle over a
   100 Hz buzz, with each smoke event at the cell; `cable.melt`, a sharp snap with a short fizz, as it melts. Taste
   defaults, not heard by their maker; waiting on play.
 Alternatives rejected: the melted cable left lying as a cheap fuse (0440's).
@@ -2785,6 +2799,7 @@ water bucket for a full one, not only oil's.
 Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
 
 ## No longer holds
+- 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that
   pass it: single items on two lanes, a sorter with nothing set splits (0556).
 - 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and

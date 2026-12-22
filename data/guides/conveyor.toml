@@ -15,22 +15,20 @@ place = [
 callout = [{ at = [1, 1, 0], text = "chute" }]
 
 [[step]]
-text = "A conveyor moves items along the way you face when placing it."
+text = "A conveyor moves items along the way you face when placing it. Hold the button and sweep to lay a line."
 place = [{ at = [1, 0, 1], to = [1, 0, 4], block = "conveyor" }]
 callout = [{ at = [1, 0, 3], text = "conveyor" }]
 
 [[step]]
-text = "Connect a turning shaft beside the belt. One shaft can power connected belts."
-place = [{ at = [2, 0, 2], block = "wooden shaft 1" }, { at = [3, 0, 2], block = "portable boiler 1" }]
+text = "Each belt has its own motor (10 W). A cable to one belt powers the whole line and the machines it touches."
+place = [{ at = [2, 0, 2], block = "copper cable" }, { at = [3, 0, 2], block = "copper cable" }]
 state = [
-    { at = [2, 0, 2], state = "working" },
-    { at = [3, 0, 2], state = "working" },
     { at = [1, 0, 1], state = "working" },
     { at = [1, 0, 2], state = "working" },
     { at = [1, 0, 3], state = "working" },
     { at = [1, 0, 4], state = "working" },
 ]
-callout = [{ at = [2, 0, 2], text = "a shaft at its side" }]
+callout = [{ at = [2, 0, 2], text = "one cable" }]
 
 [[step]]
 text = "Feed items from a chest at the start; collect them at the end. Belts carry you too."

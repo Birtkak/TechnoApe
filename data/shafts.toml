@@ -3,7 +3,7 @@
 # speed, less the loads' and the friction's, over the network's inertia, is the change in speed.
 # shortcut: no network across a face seam of the grid.
 # `block`: the block it is (data/blocks.toml); a block's turned twins (`turn` 1, `drops` this one) are the same part.
-# `kind`: wheel, shaft, upright, gearbox, belt, step, engine or load. `inertia`: kg m2 about its axle. `friction`: N m it loses turning.
+# `kind`: wheel, shaft, upright, gearbox, rail, step, engine or load. `inertia`: kg m2 about its axle. `friction`: N m it loses turning.
 # wheel (an axle along its turn): `radius` (m) to its paddles' middle, `width` (m) of its paddles, and `dip` (m), how
 #   deep they reach into the stream at most. The stream pushes the paddles in it: force = rho A (v - u)^2 for paddles
 #   of area A (width times the stream's depth, at most `dip`) moving at u in water of speed v (a flat plate's drag,
@@ -11,7 +11,6 @@
 # shaft (an axle along its turn): joins parts along its axle.
 # upright (joined up and down): a shaft that stands.
 # gearbox (joined on its six sides): turns a line round a corner, up or down, and branches it, all at one speed.
-# belt (joined on its four sides): a conveyor, at its line's speed (`shaft::pace`: 1 m/s about 0.55 rad/s, doubling with it, 2 at most).
 # rail (joined on its four sides): a driven rail, which pulls carts (`rail`).
 # step (an axle along its turn): the end its turn points to turns `ratio` times as fast as the other, with so much less torque.
 # engine (an axle along its turn, its shaft through it): a portable boiler's piston. While its water boils it gives `torque` (N m) standing,
@@ -171,13 +170,7 @@ inertia = 2.0
 friction = 5.0
 ratio = 2.0
 
-# The conveyor (ADR 0402): two rollers; a long belt is a load by its friction alone. The prospecting drill (ADR 0475): 300 W, so a portable boiler turns one.
-[[part]]
-block = "conveyor"
-kind = "belt"
-inertia = 1.0
-friction = 5.0
-
+# The prospecting drill (ADR 0475): 300 W, so a portable boiler turns one.
 [[part]]
 block = "prospecting drill"
 kind = "load"
@@ -223,13 +216,6 @@ inertia = 20.0
 friction = 5.0
 torque = 2400.0
 speed = 1.5
-
-# The sorter ([draft]): a conveyor's belt under a gate; a belt as the conveyor is.
-[[part]]
-block = "sorter"
-kind = "belt"
-inertia = 1.0
-friction = 5.0
 
 # The drill head ([draft]): a rotary rig, a load as the prospecting drill, while it has rock to bore under its well; at its full rate a metre
 # in `server::instruments::BORE_S`.
