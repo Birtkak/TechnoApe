@@ -548,6 +548,18 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket` or `/give steel bucket of oil`. Check: `cargo test -p server tests::oil`,
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
 
+## Flying robots
+
+- Wire a **robot station** (10 kW), put **cargo robots** and **builder robots** in it. It covers 32 m; stations within 64 m of each
+  other work as one network.
+- Carrying: robots take from **supply chests** and **storage chests** and fill **request chests**. A request chest's top row says what it
+  wants: one item there asks for a full stack, two for two. Belts, chutes and robots leave that row alone.
+- Building: with a **building plan** in hand, the place button on two corners draws what is built between them (at most 48 blocks a side,
+  4096 blocks); the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
+  robots take the blocks from the chests. A **clearing plan** on two corners marks what is to go, and again unmarks it.
+- Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
+- `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
+
 ## Watching the bot play the Steam Age
 
 `crates/bot/examples/playthrough.rs` plays from bare hands by the survival rules and prints each milestone's game time. From the repository's folder, once the

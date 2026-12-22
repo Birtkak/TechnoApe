@@ -211,6 +211,7 @@ pub(crate) struct App {
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
     pub(crate) jetted: Vec<u32>,
     /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.
+    pub(crate) robots: crate::robots::Robots,
     pub(crate) carts: std::collections::BTreeMap<u32, crate::carts::Seen>,
     pub(crate) aim_cart: Option<u32>,
     /// Carts told of before the rail they are on: tried again each frame.

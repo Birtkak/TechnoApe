@@ -7028,6 +7028,7 @@ metal = 0.4
 [[block]]
 id = 3100
 name = "robot station"
+tip = ["Charges flying robots and sends them out", "yellow: Wire it (10 kW) and put robots in it", "yellow: Covers 32 m; stations within 64 m work as one"]
 model = "robot station"
 window = "chest"
 hardness = 4.0
@@ -7042,6 +7043,7 @@ metal = 0.5
 [[block]]
 id = 3101
 name = "supply chest"
+tip = ["Robots take what you put in here"]
 model = "supply chest"
 window = "chest"
 hardness = 3.0
@@ -7056,6 +7058,7 @@ metal = 0.5
 [[block]]
 id = 3102
 name = "request chest"
+tip = ["Robots bring what its top row asks for", "yellow: Put one item in the top row to ask for a full stack of it"]
 model = "request chest"
 window = "chest"
 hardness = 3.0
@@ -7070,6 +7073,7 @@ metal = 0.5
 [[block]]
 id = 3103
 name = "storage chest"
+tip = ["Robots take from it and leave what is over in it"]
 model = "storage chest"
 window = "chest"
 hardness = 3.0

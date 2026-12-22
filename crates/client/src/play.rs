@@ -1270,6 +1270,8 @@ impl App {
             // a cart looked at (ADR 0402): taken up, or ridden or opened; one in hand put on the rail looked at
             "L" | "R" if self.aim_cart.is_some() => self.use_cart(self.aim_cart.unwrap(), a == "L"),
             "R" if self.cart_goes().is_some() => self.put_cart(self.cart_goes().unwrap()),
+            // a plan for the builder robots in hand: used on any block, a chest too ([draft])
+            "R" if self.plan_target().is_some() => self.use_plan(self.plan_target().unwrap()),
             // A block with a window (a workbench, ADR 0140): place uses it, whatever is in hand, before a pick-up,
             // pour, strike or place against it; a fire tool on a furnace lights it (ADR 0283) before its window opens.
             "R" if self.kindle_target().is_some() => self.strike(),

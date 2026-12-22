@@ -1203,7 +1203,7 @@ text = "Wire a robot station (10 kW) and put cargo robots in it. Within 32 m the
 known_by = ["have:robot station", "have:cargo robot"]
 points_at = ["builder-robots"]
 group = "machines"
-at = [0, 5]
+at = [7, 4]
 
 [[entry]]
 name = "builder-robots"
@@ -1213,4 +1213,4 @@ question = "You built it once. Must you build it twice?"
 text = "Use a building plan on two corners of what you built, then on open ground. Builder robots set the blocks out of supply chests, and put back what a fire or an impact takes. A clearing plan marks what must go."
 known_by = ["have:builder robot", "have:building plan"]
 group = "machines"
-at = [1, 5]
+at = [8, 4]

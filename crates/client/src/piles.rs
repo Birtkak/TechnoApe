@@ -237,11 +237,15 @@ impl App {
         lying.extend(crate::rigid::modelled(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n| models.lying_scale(n)));
         let (wanted, want_cubes) = planned(&self.world, &self.ghost_plan, &|n| models.lying_scale(n));
         lying.extend(wanted);
+        // and the flying robots, and what is laid out for them
+        let (robots, robot_cubes) = self.robots_shown();
+        lying.extend(robots);
         self.models.piles = lying;
         self.fx.lay(still);
         self.fx.lay(cubes);
         self.fx.lay(things);
         self.fx.lay(want_cubes);
+        self.fx.lay(robot_cubes);
         // this player's prints (ADR 0266) are contact shadows too
         let mut shades = shades;
         shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));

@@ -2898,3 +2898,15 @@ a right drag gives a slot one more each time it is gone over again; the wheel ov
 brings one back from there (up; into a crafting cell from the pack; `inventory::wheel_pulls`); the drop key drops from the
 ape's slot under the pointer (Sprint held: the stack). Not done: the output taken onto the cursor (a click still crafts
 into the pack), shift-double-click, a held stack gathering its like while dragged.
+
+## Flying robots [draft, 2026-12-22]
+
+- The developer, 2026-12-22: "robots like factorio with materials u find on mercury". All numbers below are taste defaults.
+- A robot is an item in its station's slots until it is sent out; in the air it is no body: a flight is one word to the clients as it
+  starts, and one comparison a tick on the server. 400 in the air cost 0.013 ms a tick (`robots_cost`, test build, a cloud machine).
+- A station covers 32 m round it (Factorio's square is 25 m to its side), stations within 64 m join; 8 m/s, 8 items a trip, 800 m a charge,
+  10 kW to charge from. Robots fly over what is in the way on an arc, through it if need be, and as fast without air.
+- A request chest asks by samples in its top row: no new window. Work is handed out twice a second, the nearest free robot first.
+- A plan is an item that keeps what was built between two corners. Not planned yet: cut pieces, the upper half of two-block things.
+- What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
+- Saved behind bit 15 of the save's flags: an older save loads with none.
