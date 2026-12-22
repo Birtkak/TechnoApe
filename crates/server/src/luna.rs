@@ -33,6 +33,8 @@ pub(super) struct Strip {
 pub(crate) const ROOM_C: f32 = 20.0;
 pub(super) const FILL_KG: f64 = 0.28;
 pub(super) const BREATH_KG: f64 = 0.5 / 1200.0;
+/// Breath is drawn once in this many seconds, all of them at once: a tank counts whole grams, and a second's breath is less than half of one.
+pub(super) const BREATH_S: u64 = 60;
 /// The most cells a room may have, and how far from its unit on any axis it may go: more or further, and it is the open.
 pub(super) const ROOM_MAX: usize = 4096;
 const ROOM_REACH: i32 = 20;
@@ -77,6 +79,11 @@ pub(super) fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>
         });
     }
     Some(moved)
+}
+
+/// Whether any tank in `slots` holds oxygen.
+pub(super) fn has_oxygen(slots: &[Slot]) -> bool {
+    slots.iter().flatten().any(|t| ITEMS.get(t.item).and_then(|d| d.breathes).is_some_and(|b| b.1 * 1000.0 > t.payload as f64))
 }
 
 /// Whether `m` is a reactor: a dynamo that burns fuel (its block has works, data/recipes.toml).
@@ -187,6 +194,8 @@ impl Server {
     /// shortcut: a room over the edge of a cube face never seals; walk over it as `phys` does if someone builds there.
     fn rooms_of(&self, b: Block) -> HashSet<Block> {
         let wall = |c: Block| BLOCKS.get(self.world.block(c)).is_some_and(|d| d.solid);
+        // (a ship's life support keeps the whole of its ship, landed as in flight)
+        let reach = if ship::is_air(self.world.block(b)) { ship::LONGEST } else { ROOM_REACH };
         let mut rooms = HashSet::new();
         for d in engine::pipes::FACES {
             let from = Block { pos: b.pos + d, ..b };
@@ -196,7 +205,7 @@ impl Server {
             let (mut seen, mut todo) = (HashSet::from([from]), vec![from]);
             let mut open = false;
             while let Some(c) = todo.pop() {
-                if (c.pos - b.pos).abs().max_element() > ROOM_REACH || seen.len() > ROOM_MAX || !Shape::one(c).fits(&self.world) {
+                if (c.pos - b.pos).abs().max_element() > reach || seen.len() > ROOM_MAX || !Shape::one(c).fits(&self.world) {
                     open = true;
                     break;
                 }
@@ -223,6 +232,7 @@ impl Server {
         if units.is_empty() && self.rooms.is_empty() {
             return;
         }
+        let breath = self.tick.is_multiple_of(BREATH_S * TICK_HZ as u64);
         let was = std::mem::take(&mut self.rooms);
         let kept: HashSet<Block> = was.values().flatten().copied().collect();
         let mut on = false;
@@ -232,12 +242,18 @@ impl Server {
                 continue;
             }
             on = true;
+            // (a room another unit already keeps is not paid for twice, nor one looked for with no oxygen to fill it)
+            let kept_by = |c: Block| self.rooms.values().any(|r| r.contains(&c));
+            let mut open = engine::pipes::FACES.iter().map(|d| Block { pos: b.pos + *d, ..b }).filter(|c| !BLOCKS.get(self.world.block(*c)).is_some_and(|d| d.solid)).peekable();
+            if open.peek().is_some() && open.all(kept_by) || self.chests.get(&key(b)).is_none_or(|s| !has_oxygen(s)) {
+                continue;
+            }
             let cells = self.rooms_of(b);
             // (after a load the rooms are as they were left: full)
             let fresh = if self.rooms_seen { cells.iter().filter(|c| !kept.contains(c)).count() } else { 0 };
             let eyes = |c: &Client| self.world.block_at(c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE);
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && cells.contains(&eyes(c))).count();
-            let kg = fresh as f64 * FILL_KG + inside as f64 * BREATH_KG;
+            let kg = fresh as f64 * FILL_KG + if breath { inside as f64 * BREATH_KG * BREATH_S as f64 } else { 0.0 };
             let Some(moved) = self.chests.get_mut(&key(b)).and_then(|s| draw_oxygen(s, kg)) else { continue };
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;

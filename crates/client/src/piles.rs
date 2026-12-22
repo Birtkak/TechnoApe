@@ -25,7 +25,8 @@ pub struct Lying {
     /// A tool (its item row has `tool`): it lies larger (`models::TOOL_LYING`), in the middle of its quarter.
     pub tool: bool,
     pub body: u16,
-    pub p: Vec3,
+    /// From its body's centre (in doubles: a ship's parts between two planets are far from any).
+    pub p: glam::DVec3,
     pub axes: [Vec3; 3],
     pub turn: f32,
     /// Its scale's share kept (at most 1): shrunk so its footprint stays inside its cell however it is turned.
@@ -57,7 +58,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
                 if footprint(&name, s.item >= ITEM_BASE, tool).is_some() {
                     let p = at.p + at.axes[0] * q.y * 2.0 * at.half.x + at.axes[1] * (q.z - 0.5) * 2.0 * at.half.y + at.axes[2] * (q.x - 0.5) * 2.0 * at.half.z;
                     let turn = (d.turn as f32 + k as f32 * 0.08) * std::f32::consts::FRAC_PI_2;
-                    models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p, axes: at.axes, turn, fit: scale });
+                    models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: p.as_dvec3(), axes: at.axes, turn, fit: scale });
                 } else {
                     let info = fx::block_bits(ITEMS.look(s.item)) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
                     let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
@@ -94,7 +95,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
                 let fit = ((at.half.y - off.0.abs()).min(at.half.z - off.1.abs()) / half).min(1.0);
                 feet.push((off, half * fit));
                 let turn = (seed.wrapping_mul(2654435761) >> 8) as f32 / (1 << 24) as f32 * std::f32::consts::TAU + k as f32 * 1.9;
-                models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: floor, axes: at.axes, turn, fit });
+                models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: floor.as_dvec3(), axes: at.axes, turn, fit });
                 continue;
             }
             // the block's own cell look (its painting, as the world draws it) shrunk about the cell's middle, moved
@@ -124,7 +125,7 @@ pub(crate) fn planned(world: &World, plan: &[(Block, u16, engine::multiblocks::H
         if let Some((name, s)) = d.model.as_deref().and_then(|n| Some((n, scale(n)?))) {
             let at = fx::At::floor_of(world, b);
             let p = at.p + at.axes[0] * at.half.x * (1.0 - PLAN_SIZE);
-            models.push(Lying { name: name.to_string().into(), item: false, tool: false, body: b.body, p, axes: at.axes, turn: (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, fit: PLAN_SIZE / s }); // (the model's z is the grid's i)
+            models.push(Lying { name: name.to_string().into(), item: false, tool: false, body: b.body, p: p.as_dvec3(), axes: at.axes, turn: (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, fit: PLAN_SIZE / s }); // (the model's z is the grid's i)
             continue;
         }
         let info = fx::block_bits(m) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
@@ -327,7 +328,7 @@ mod tests {
         let piles = [(b, slots)].into_iter().collect();
         let (long, footprint) = (0.8, |_: &str, _, _| Some(0.8));
         let (m, _, s) = lay(&w, &piles, w.block_centre(b), &footprint);
-        let d = m[0].p - at.p;
+        let d = m[0].p.as_vec3() - at.p;
         let (x, y) = (d.dot(at.axes[1]).abs(), d.dot(at.axes[2]).abs());
         let half = long * m[0].fit;
         assert!(m[0].fit < 1.0 && x + half <= at.half.y + 1e-4 && y + half <= at.half.z + 1e-4, "inside its cell: fit {} at {x} {y}", m[0].fit);
@@ -438,7 +439,7 @@ mod tests {
         let place = |w: &World| {
             let (m, _, shades) = lay(w, &piles, w.block_centre(b), &|_, _, _| Some(0.1));
             assert!(shades.is_empty() || BLOCKS.get(w.block(b)).is_none_or(|d| d.shows.is_empty()));
-            m.iter().map(|l| ((l.p - at.p).dot(at.axes[0]), (l.p - at.p).dot(at.axes[1]), (l.p - at.p).dot(at.axes[2]))).collect::<Vec<_>>()
+            m.iter().map(|l| ((l.p.as_vec3() - at.p).dot(at.axes[0]), (l.p.as_vec3() - at.p).dot(at.axes[1]), (l.p.as_vec3() - at.p).dot(at.axes[2]))).collect::<Vec<_>>()
         };
         let lying = place(&w);
         assert!(lying.iter().all(|p| p.0.abs() < 1e-3), "a pile lies on the floor: {lying:?}");

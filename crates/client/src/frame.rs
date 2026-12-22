@@ -716,6 +716,13 @@ impl App {
         let rows = crate::gpu::eclipse_masks_by_receiver(&g);
         g.eclipse = crate::gpu::eclipse_words(crate::gpu::eclipse_union(&rows));
         gpu.queue.write_buffer(&gpu.ecl_buf, 0, bytemuck::cast_slice(&rows));
+        // (after the eclipses: it is no other body to cast one)
+        if let Some((bi, eye)) = crate::rigid::far_out(&self.world, self.view_at()) {
+            let mut b = g.bodies[crate::gpu::slot(bi as u16).expect("the nearest has one")];
+            b.cam_hi = (cams[bi].0 - self.world.bodies[bi].centre - eye).as_vec3().into();
+            (b.cam_lo, b.rot[1][3], b._p[1]) = ([0.0; 3], -1.0, -2.0);
+            g.bodies[crate::rigid::EYE_SLOT] = b;
+        }
         gpu.queue.write_buffer(&gpu.globals, 0, bytemuck::bytes_of(&g));
         self.slots.sweep(self.streamer.frame);
         lists.upload(gpu);

@@ -272,6 +272,18 @@ fn large_parts_form_fill_and_fly() {
     assert_eq!(formed(&s), [1, 26, 1, 26]);
     let helm = b(IVec3::new(1, 0, 7));
     s.world.set_block(helm, id("cockpit"));
+    // the pad under a corner of the engine gone, it would be cut in two: no lift-off
+    s.world.set_block(b(IVec3::new(1, 1, -1)), AIR);
+    s.clients[0].creative = true;
+    s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(0, 0, 7)));
+    run(&mut s, 0.6);
+    chat(&l[0]);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    let lines = chat(&l[0]);
+    assert!(s.ships.is_empty() && lines.iter().any(|t| t.contains("not all aboard")), "{lines:?}");
+    s.world.set_block(b(IVec3::new(1, 1, -1)), id("launch pad"));
+    run(&mut s, 0.6);
     // a stack poured on one side of the tank
     s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(2, 0, 4)));
     let can = ITEMS.named("propellant canister").unwrap();
@@ -329,6 +341,19 @@ fn life_support_keeps_the_cabin_in_flight() {
     run(&mut s, 3.0);
     let lines = chat(&l[0]);
     assert!(s.clients[0].aired && lines.iter().any(|t| t.contains("15 m3 are fit")), "{lines:?}");
+    // one who is not creative breathes: half a kilogram in 20 minutes
+    s.clients[0].creative = false;
+    let left = |s: &Server| s.ships[0].chests.iter().find_map(|c| c.1.first().copied().flatten().filter(|t| ITEMS.name(t.item) == "oxygen tank")).unwrap().payload;
+    let from = left(&s);
+    assert_eq!(from, filled, "the cabin's air came along");
+    l[0].send(ToServer::Input(Input::default()));
+    for _ in 0..120 {
+        s.ships[0].flight.fuel = 3000.0;
+        run(&mut s, 1.0);
+    }
+    assert_eq!(left(&s) - from, 50);
+    s.clients[0].creative = true;
+    chat(&l[0]);
     // a hole beside the cabin
     let id = s.ships[0].body;
     let body = s.world.rigid.get_mut(id).unwrap();
@@ -341,6 +366,11 @@ fn life_support_keeps_the_cabin_in_flight() {
     s.world.rigid.get_mut(id).unwrap().set_cell(hole, wall);
     run(&mut s, 1.5);
     assert!(s.clients[0].aired);
+    // as a save just loaded has it (its cabin is not in the file), the cabin is not filled anew
+    let from = left(&s);
+    s.ships[0].cabin.clear();
+    run(&mut s, 1.1);
+    assert_eq!((s.ships[0].cabin.len(), left(&s)), (15, from));
     l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
     for _ in 0..80 {
         run(&mut s, 0.5);
@@ -351,7 +381,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     assert!(s.ships.is_empty());
     run(&mut s, 2.0);
     let (at, room) = s.rooms.iter().next().map(|(k, r)| (*k, r.len())).expect("the landed cabin is a room");
-    assert_eq!((room, s.chests[&at][0].unwrap().payload), (15, filled * 2), "filled twice: at first, and after the hole");
+    assert_eq!((room, s.chests[&at][0].unwrap().payload), (15, filled * 2 + 50), "filled twice: at first, and after the hole");
 }
 
 /// A ship with a block over it stays where it is, and its pilot is told why; the block gone, it rises.

@@ -141,7 +141,7 @@ impl Server {
     }
 
     /// Whether the feet at `p` are inside the station's hull, and on its hatch.
-    fn in_station(&self, p: DVec3) -> Option<(bool, bool)> {
+    pub(super) fn in_station(&self, p: DVec3) -> Option<(bool, bool)> {
         let s = self.space.kept.station.as_ref()?;
         let r = self.world.rigid.get(s.id).filter(|r| r.pos.distance(p) < 200.0)?;
         let c = (r.to_local(p + r.rot * DVec3::Z * 0.1)).floor().as_ivec3() - corner(r)?;
