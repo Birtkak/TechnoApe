@@ -440,3 +440,10 @@ block = "sorter"
 kind = "use"
 watts = 10.0
 does = "carry"
+
+# The robot station ([draft], taste default): 10 kW while it fills the 2 MJ it charges robots from (16 kJ a robot, 800 m of flight): about
+# 60 robots kept in the air.
+[[machine]]
+block = "robot station"
+kind = "use"
+watts = 10000.0

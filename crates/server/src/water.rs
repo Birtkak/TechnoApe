@@ -46,7 +46,7 @@ impl Server {
         let mut h: BTreeMap<u16, i64> = BTreeMap::new();
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
         // and every loose stack (ADR 0341) and what lies on the belts
-        let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks());
+        let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks()).chain(self.bots.stacks());
         // (a sign's text is kept as stacks and is no thing: `signs`)
         for st in slots.flatten().flatten().copied().chain(loose).filter(|st| !engine::signs::is_text(st)) {
             *h.entry(st.item).or_default() += st.n as i64;
@@ -57,7 +57,7 @@ impl Server {
     /// The units of `fluid` every full bucket holds (its payload), wherever it lies (ADR 0217).
     pub(super) fn in_buckets(&self, fluid: &str) -> i64 {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values());
-        let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks());
+        let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks()).chain(self.bots.stacks());
         let kind = engine::fluids::FLUIDS.now().kind(fluid);
         slots.flatten().flatten().copied().chain(loose).filter_map(|st| ITEMS.held_fluid(st)).filter(|h| Some(h.0) == kind).map(|h| h.1).sum()
     }

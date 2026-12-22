@@ -54,6 +54,7 @@ mod wind;
 mod lifts;
 mod balloons;
 mod chutes;
+mod robots;
 mod gas;
 mod atmos;
 mod fire;
@@ -639,6 +640,8 @@ pub struct Server {
     loaders: Vec<chutes::Loader>,
     split: BTreeSet<PileKey>,
     belts_told: bool,
+    /// The flying robots, their stations and plans (`robots::Robots`, [draft]).
+    bots: robots::Robots,
     /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
     boilers: boilers::Boilers,
     /// The copper pipes, the pressure tanks and their water (`pipes::Pipes`, ADR 0418).

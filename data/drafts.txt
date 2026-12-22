@@ -1399,3 +1399,21 @@ data/models/flowers.1.toml
 data/models/flowers.1.png
 data/models/flowers.3.toml
 data/models/flowers.3.png
+data/models/robot station.toml
+data/models/robot station.png
+data/models/supply chest.toml
+data/models/supply chest.png
+data/models/request chest.toml
+data/models/request chest.png
+data/models/storage chest.toml
+data/models/storage chest.png
+data/models/cargo robot.toml
+data/models/cargo robot.png
+data/models/builder robot.toml
+data/models/builder robot.png
+data/models/building plan.toml
+data/models/building plan.png
+data/models/drawn plan.toml
+data/models/drawn plan.png
+data/models/clearing plan.toml
+data/models/clearing plan.png

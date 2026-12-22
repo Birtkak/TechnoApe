@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0028;
+pub const PROTOCOL: u32 = 0x7A_0030;
 
 impl ToServer {
     /// This build's first message.
@@ -377,6 +377,9 @@ pub enum ToClient {
     /// What lies on the conveyors near this player (`engine::belt`), which it steps as the server does: `all` of it every two seconds; between,
     /// what changed, in order, each with its cell and lane.
     Belts { all: Option<crate::belt::Lanes>, changed: Vec<(Block, u8, crate::belt::Change)> },
+    /// The robots in the air ([draft], `robots`), to everyone: each as it starts a flight, and those that landed; and the cells laid out for
+    /// them that changed: the block to go there, `AIR` where what stands there is to go, None for no longer. All of both to a joining client.
+    Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -585,6 +588,10 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Belts { all, changed } => {
             let thing = |t: &crate::belt::Told| crate::items::ITEMS.known(t.2.item);
             all.iter().flatten().all(|(b, c)| ok(b) && c.iter().flatten().all(thing)) && changed.iter().all(|(b, l, c)| ok(b) && *l < 2 && !matches!(c, crate::belt::Change::Put(t) if !thing(t)))
+        }
+        ToClient::Robots { seen, plans, .. } => {
+            seen.iter().all(|r| ok(&r.from) && ok(&r.to) && r.from.body == r.to.body && r.secs.is_finite() && r.went.is_finite() && (r.holds == 0 || crate::items::ITEMS.known(r.holds)))
+                && plans.iter().all(|(b, m)| ok(b) && m.is_none_or(|m| m == 0 || crate::blocks::BLOCKS.get(m).is_some()))
         }
         ToClient::Turning(v) => v.iter().all(|(b, l)| ok(b) && *l <= crate::shaft::LEVELS),
         ToClient::Carts { seen, .. } => seen.iter().all(|c| ok(&c.at) && (0.0..=1.0).contains(&c.s) && c.v.abs() <= crate::rail::FASTEST),
@@ -871,6 +878,7 @@ pub const HELP: &[&str] = &[
     "                       chamber to bursting: it erupts",
     "  /ignite [r]          sets alight what burns within r m",
     "                       of you (1 to 16; 3 if left out)",
+    "  /robots [cancel]    the flying robots and their work (or drop all planned work)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
     "  /journal             the journal's entries, by name",

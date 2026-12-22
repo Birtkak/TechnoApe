@@ -1,0 +1,121 @@
+# builder robot (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a small four-rotor flyer, amber, a welding arm under it
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 10.0, 9.0]
+size = [12, 6, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [11.0, 16.0, 10.0]
+size = [10, 2, 12]
+uv = [52, 0]
+
+[[part.boxes]]
+at = [12.0, 12.0, 7.6]
+size = [8, 3, 2]
+uv = [172, 0]
+
+[[part.boxes]]
+at = [14.5, 12.7, 7.0]
+size = [3, 2, 1]
+uv = [192, 0]
+
+[[part.boxes]]
+at = [5.5, 13.0, 5.5]
+size = [2, 4, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [3.0, 17.0, 3.0]
+size = [7, 1, 7]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [5.5, 18.0, 5.5]
+size = [2, 1, 2]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [5.5, 13.0, 24.5]
+size = [2, 4, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [3.0, 17.0, 22.0]
+size = [7, 1, 7]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [5.5, 18.0, 24.5]
+size = [2, 1, 2]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [24.5, 13.0, 5.5]
+size = [2, 4, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [22.0, 17.0, 3.0]
+size = [7, 1, 7]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [24.5, 18.0, 5.5]
+size = [2, 1, 2]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [24.5, 13.0, 24.5]
+size = [2, 4, 2]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [22.0, 17.0, 22.0]
+size = [7, 1, 7]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [24.5, 18.0, 24.5]
+size = [2, 1, 2]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [5.0, 13.4, 15.0]
+size = [22, 1, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [5.0, 13.38, 15.0]
+size = [22, 1, 2]
+turn = [0.0, -45.0, 0.0]
+uv = [208, 0]
+
+[[part.boxes]]
+at = [14.0, 8.0, 14.0]
+size = [4, 2, 4]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [15.0, 3.0, 15.0]
+size = [2, 5, 2]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [14.5, 1.6, 11.7]
+size = [3, 2, 5]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [15.5, 2.1, 10.5]
+size = [1, 1, 2]
+uv = [0, 20]

@@ -171,6 +171,7 @@ impl Server {
             loaders: Vec::new(),
             split: BTreeSet::new(),
             belts_told: false,
+            bots: Default::default(),
             boilers: Default::default(),
             pipes: Default::default(),
             drills: Default::default(),
@@ -284,6 +285,8 @@ impl Server {
         s.restore_works(&save.edits, &save.works);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
+        s.note_robots(&save.edits);
+        s.restore_robots(&save.robots);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
         s.boilers(&mut formed);
@@ -602,6 +605,7 @@ impl Server {
                 v.sort_unstable_by_key(|b| key(b.0));
                 v
             },
+            robots: self.bots.save(self.tick),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }

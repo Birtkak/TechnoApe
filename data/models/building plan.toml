@@ -1,0 +1,24 @@
+# building plan (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a sheet on two brass rods, blank
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 1.0, 6.0]
+size = [18, 1, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.6, 4.6]
+size = [20, 2, 2]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [6.0, 0.6, 25.4]
+size = [20, 2, 2]
+uv = [76, 0]

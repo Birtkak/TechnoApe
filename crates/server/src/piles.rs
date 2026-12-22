@@ -243,6 +243,10 @@ impl Server {
         if !self.exists(at) {
             return;
         }
+        // a plan for the robots in hand ([draft])
+        if self.use_plan(i, at) {
+            return;
+        }
         if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }

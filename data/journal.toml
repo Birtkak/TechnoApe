@@ -1193,3 +1193,24 @@ text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liqu
 known_by = ["have:air liquefier"]
 group = "space"
 at = [2, 2]
+
+[[entry]]
+name = "cargo-robots"
+age = "space"
+title = "Cargo robots"
+question = "Must every part ride a belt?"
+text = "Wire a robot station (10 kW) and put cargo robots in it. Within 32 m they take items from supply chests to request chests. Put one of a thing in a request chest's top row: it asks for a full stack."
+known_by = ["have:robot station", "have:cargo robot"]
+points_at = ["builder-robots"]
+group = "machines"
+at = [0, 5]
+
+[[entry]]
+name = "builder-robots"
+age = "space"
+title = "Builder robots"
+question = "You built it once. Must you build it twice?"
+text = "Use a building plan on two corners of what you built, then on open ground. Builder robots set the blocks out of supply chests, and put back what a fire or an impact takes. A clearing plan marks what must go."
+known_by = ["have:builder robot", "have:building plan"]
+group = "machines"
+at = [1, 5]
