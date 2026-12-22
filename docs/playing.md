@@ -436,9 +436,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   shaft jam the line. The `clutch` (a stick, 2 wooden shafts, leather, 2 iron plates, planks): the place button throws its lever and parts the line,
   or joins it; with a block in hand it places. The `flywheel` (8 iron ingots, a wooden shaft) stores spin: slow to start, and it carries the machines on for a
   while. Parts are seen turning at their own pace, a doubling a step. Check: `cargo test -p engine shaft`, `cargo test -p server clutch`.
-- The `conveyor` (2 planks, leather, 2 copper ingots and a wooden shaft make 4; ADR 0402): it runs the way you look when you place it, while a shaft turns it or any
-  belt joined to it: about a metre a second, twice that on a line twice as fast, 2 at most. It carries what lies on it and who stands on it. The chest or machine
-  behind its start (at its level or one up) puts items on it one by one, on two lanes ([draft]): 8 a second, 16 at full speed; the chest, machine or chute at its end
+- The `conveyor` (2 iron plates, leather, 2 copper wire and a wooden shaft make 4; ADR 0402, ADR 0559): each belt has a motor of its own, 10 W by wire. Belts and machines
+  that touch are one network, so one cable (or a dynamo) at any belt runs the whole line and the machines it touches: 2 metres a second, one on less than nine tenths of
+  the power it wants, none under a fifth. Hold the place button and sweep to lay a line: it follows the aim, turns a corner when you aim two blocks off to a side, and
+  runs the way you lay it; aimed at a belt from above it goes on from that belt's end. One click places one belt along your look. It carries what lies on it and who stands on it. The chest or machine
+  behind its start (at its level or one up) puts items on it one by one, on two lanes (ADR 0556): 16 a second at full power; the chest, machine or chute at its end
   takes what comes, and while it is full the line stands packed. A belt run into another's side fills the lane on its side, so two feeders fill a lane each. Throw a
   stack on a turning belt and it goes on item by item. The place button on a belt takes what lies on that block; walking along it takes nothing.
 - The `prospecting drill` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0475, 0478): it stands over a 2 x 2 (its cell, and the next ones
@@ -489,7 +491,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The Electric age's first machines ([draft]): the `electric furnace` (`["PWP", "WBW", "PPP"]`: 5 steel plates, 3 copper wire, a bloomery)
   takes no fuel; on a network it draws 3000 W while it has work and heats toward 1500 C by the share it gets (a bloomery's works, not steel).
   The `electric motor` (`["IWI", "WSW", "IWI"]`: 4 iron plates, 4 copper wire, a wooden shaft) draws 1000 W while its line has work and turns the shaft along
-  its axle as a boiler does: a crusher, the bellows and a conveyor at full rate; placed on the top or underside of an upright shaft or
+  its axle as a boiler does: a crusher and the bellows at full rate; placed on the top or underside of an upright shaft or
   a gearbox it stands, its axle up, as a wooden shaft does. `/give electric_furnace`, `/give electric_motor`.
   Check: `cargo test -p server electric_`, `cargo test -p engine electric`.
 - The `sorter` ([draft]; `["IFI", " C "]`: 2 iron plates, a steel plate, a conveyor): a conveyor piece. The place button with an item in hand
@@ -557,6 +559,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   ball bearings from a steel ingot; `["GBG"]` (gravel, bitumen) lays 3 `asphalt`, walked on 1.3 times as fast. `/give oil_derrick`,
   `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket` or `/give steel bucket of oil`. Check: `cargo test -p server tests::oil`,
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
+- Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
+  and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
+  `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times
+  the speed. Two are multiblocks: the `induction furnace interface` with 17 `bus casing` (3 x 3 x 2, batches of 32 ingots and
+  duralumin) and the `rocket works interface` with 74 `works casing` (5 x 5 x 3, engines, heat shields and landing struts). `/give hydraulic_press`,
+  `/give rocket_works_interface`, `/give works_casing 74`, `/give engine_core`, `/give propellant_canister 16`. The journal's Compute
+  age walks through it. Check: `cargo test -p server rocket_parts`, `cargo test -p engine recipes::`.
 
 ## Watching the bot play the Steam Age
 

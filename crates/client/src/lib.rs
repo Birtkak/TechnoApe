@@ -848,7 +848,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
             if args.s("pot", "") == "1" && engine::recipes::RECIPES.furnace(id).is_some_and(|f| f.crucible.is_some()) {
                 stand_pots.push(Block { pos: feet.pos + d, ..feet });
             }
-            if args.s("turning", "") == "1" && engine::shaft::SHAFTS.of(id).is_some() {
+            if args.s("turning", "") == "1" && (engine::shaft::SHAFTS.of(id).is_some() || engine::belt::runs(id).is_some()) {
                 stand_turning.push(Block { pos: feet.pos + d, ..feet });
             }
             // (working=1: every placed block with a model plays its `working` state: a cooling tower's plume, [draft])
@@ -1060,6 +1060,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         ghost_body: false,
         sensed: Default::default(),
         held: None,
+        belt_way: None,
+        belt_left: 0,
         aim_thing: None,
         taking: None,
         picking: None,

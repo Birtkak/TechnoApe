@@ -36,8 +36,10 @@ try:
     sys.path.insert(0, here)
     import web
     now = time.time()
-    web.SAMPLES.extend([(now - 60, 1000, 5.0), (now, 2140, 11.0)])
-    assert (web.perf()["tps"], web.perf()["cpu"]) == (19.0, 10.0), web.perf()
+    web.SAMPLES.extend([(now - 60, 1000, 5.0, None), (now - 30, 1570, 8.0, 2.0), (now, 2140, 11.0, 3.0)])
+    assert (web.perf()["tps"], web.perf()["cpu"], web.perf()["avg_ms"]) == (19.0, 10.0, 2.5), web.perf()
+    web.heard('{"tick":2160,"players":0,"air":{"t":1,"job_ms":9.000},"tick_ms":4.000}\n')
+    assert web.SAMPLES[-1][3] == 4.0, web.SAMPLES[-1]
     assert get("/TechnoApe.zip") == b"PK-stand-in"
     assert get("/version.txt") == b"abc1234 <test>"
     try:

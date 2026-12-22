@@ -5,7 +5,7 @@
 # Every entry is readable from the start (draft ADR journal-open): `noticed_by` and `known_by` are still read and
 # checked (`look:block:<block>`, `have:<item>`), but gate nothing and may be left out. `points_at` lists the entries
 # the page leads to. `do:`, `see:` and `need:` stay refused.
-# `age`: the age it belongs to (docs/design/progression.md): steam, electric or space. A tab an age in the book.
+# `age`: the age it belongs to (docs/design/progression.md): steam, electric, compute or space. A tab an age in the book.
 # The file's order is the order the goal walks the main path (ADR 0410): the first main entry that can be done next,
 # so a main entry stands after the entries whose things its own recipe takes. A lead (`points_at`) is an ingredient,
 # a station, a tool or power: what must be had first.
@@ -618,7 +618,7 @@ name = "chute-conveyor"
 age = "steam"
 title = "Chutes and conveyors"
 question = "Let the work carry itself from machine to machine."
-text = "Use chutes to move items between containers. Drive a conveyor with a shaft to move items and carry you. Take what lies on a belt with the place button."
+text = "Use chutes to move items between containers. A conveyor moves items and carries you. Each belt has its own motor, so a cable to any one belt powers the whole line and the machines it touches. Hold the place button to lay a line. Take what lies on a belt with the place button."
 known_by = ["have:chute", "have:conveyor"]
 group = "machines"
 at = [5, 10]
@@ -851,7 +851,7 @@ name = "crystal-puller"
 age = "electric"
 title = "Crystal puller and wafers"
 question = "A chip needs silicon as one flawless crystal."
-text = "Wire a crystal puller (8000 W): 1 silicon gives 4 boules. Saw a boule in a sawmill into 64 wafers."
+text = "Wire a crystal puller (8000 W): 1 silicon gives 4 boules. Saw a boule in a sawmill into 16 wafers."
 known_by = ["have:crystal puller", "have:silicon boule", "have:silicon wafer"]
 points_at = ["chip-fab"]
 group = "machines"
@@ -863,7 +863,7 @@ name = "chip-fab"
 age = "electric"
 title = "Chip fab"
 question = "A thousand tubes on a fingernail of silicon?"
-text = "Wire a chip fab (3000 W). A wafer and a gold nugget for its bond wires make 16 chips."
+text = "Wire a chip fab (3000 W). A wafer and a gold nugget for its bond wires make 4 chips."
 known_by = ["have:chip fab", "have:chip"]
 points_at = ["compute-parts"]
 group = "machines"
@@ -875,7 +875,7 @@ name = "compute-parts"
 age = "electric"
 title = "Board, memory and case"
 question = "The parts of a machine that thinks."
-text = "Lay copper wire on plastic for circuit boards. Solder 3 chips on a board for memory. Beat aluminium plates into a case."
+text = "Lay copper wire on plastic for circuit boards. Solder 5 chips on a board for memory. Beat aluminium plates into a case."
 known_by = ["have:circuit board", "have:memory", "have:aluminium case"]
 points_at = ["compute-box"]
 group = "machines"
@@ -887,7 +887,7 @@ name = "compute-box"
 age = "electric"
 title = "The Compute Box"
 question = "Could a box of chips do the thinking for you?"
-text = "Assemble chips, memory, wire, a board and a case at a workbench. Place it, or build it into what must think for itself. The Electric age is over."
+text = "Assemble 3 memories, a chip, 2 boards, wire and a case at a workbench. Place it, or build it into what must think for itself. The Electric age is over."
 known_by = ["have:compute box"]
 ends = "Electric Age"
 begins = "Compute Age"
@@ -1096,6 +1096,181 @@ known_by = ["have:naphtha", "have:diesel", "have:heavy residue", "have:lubricant
 group = "fire"
 at = [4, 6]
 
+# The Compute age ([draft]): the parts of the first rocket (docs/plans/rocket-parts.md).
+
+[[entry]]
+name = "batch-shaping"
+age = "compute"
+title = "Metal by the batch"
+question = "A hammer makes one plate. What makes eight?"
+text = "Weld a hydraulic press (8000 W) and an extruder (6000 W). The press makes 8 plates in 4 s; the extruder turns 8 ingots into 16 wires or tubes. Both also shape duralumin."
+known_by = ["have:hydraulic press", "have:extruder"]
+points_at = ["induction-furnace", "duralumin"]
+group = "machines"
+main = true
+at = [0, 1]
+
+[[entry]]
+name = "batch-ore"
+age = "compute"
+title = "Ore by the batch"
+question = "A rocket eats more metal than a crusher feeds."
+text = "Wire a ball mill (9000 W): 12 rubble to 16 crushed in 10 s. A flotation cell (5000 W) floats 16 crushed into 32 concentrate, as a centrifuge does, eight times as fast."
+known_by = ["have:ball mill", "have:flotation cell"]
+points_at = ["induction-furnace"]
+group = "machines"
+at = [0, 3]
+
+[[entry]]
+name = "induction-furnace"
+age = "compute"
+title = "Induction furnace"
+question = "Can the wire itself melt the metal?"
+text = "Build its interface into 17 bus casings and give it 60 kW. It melts 32 concentrate at a time, and makes 32 steel from 32 iron and 8 coke, with no bellows."
+known_by = ["have:induction furnace interface"]
+points_at = ["duralumin"]
+group = "metal"
+main = true
+at = [1, 2]
+
+[[entry]]
+name = "duralumin"
+age = "compute"
+title = "Duralumin"
+question = "Light as aluminium, strong as steel?"
+text = "Melt 30 aluminium with 2 refined copper in an induction furnace. Press the billets into plates and extrude them into tubes: tanks and hulls are made of them."
+known_by = ["have:duralumin billet", "have:duralumin plate", "have:duralumin tube"]
+points_at = ["ship-shell", "turbopump"]
+group = "metal"
+main = true
+at = [2, 1]
+
+[[entry]]
+name = "graphite"
+age = "compute"
+title = "Graphite and seals"
+question = "What does not melt in a flame of 3000 C?"
+text = "Bake 16 coke with 2 bitumen or 4 coal lumps in an arc furnace at 2200 C. Press graphite with rubber into seals; a rocket nozzle is lined with it."
+known_by = ["have:graphite", "have:seal"]
+points_at = ["turbopump"]
+group = "metal"
+main = true
+at = [2, 2]
+
+[[entry]]
+name = "machining-centre"
+age = "compute"
+title = "Machining centre"
+question = "Who turns a blade the same a thousand times?"
+text = "Give a lathe and a mill a Compute Box. It cuts turbine blades, impellers and injector plates, and gears and bearings by the batch. 9000 W: a water pipe on a side keeps it at speed."
+known_by = ["have:machining centre", "have:turbine blade", "have:impeller", "have:injector plate"]
+points_at = ["turbopump"]
+group = "machines"
+main = true
+at = [1, 0]
+
+[[entry]]
+name = "industrial-assembler"
+age = "compute"
+title = "Industrial assembler"
+question = "Two arms are good. Four times as fast is better."
+text = "Build a Compute Box into an assembler. It makes any grid recipe four times as fast on 8000 W. At full work it runs hot: lead a water pipe past it."
+known_by = ["have:industrial assembler"]
+group = "machines"
+at = [0, 4]
+
+[[entry]]
+name = "composites"
+age = "compute"
+title = "Composites and heat tiles"
+question = "Coming down is hotter than going up."
+text = "Char plastic to carbon fibre in a chemical reactor. In an autoclave (6000 W) set it in plastic for panels, or fire it with alumina for heat tiles."
+known_by = ["have:autoclave", "have:carbon fibre", "have:composite panel", "have:heat tile"]
+points_at = ["ship-shell"]
+group = "machines"
+main = true
+at = [2, 4]
+
+[[entry]]
+name = "turbopump"
+age = "compute"
+title = "Turbopump"
+question = "How do you empty a tank in a minute?"
+text = "Set 8 blades on a true shaft for a turbine wheel. Two wheels, two impellers and a propellant valve make a turbopump. An engine takes four."
+known_by = ["have:turbine wheel", "have:propellant valve", "have:turbopump"]
+points_at = ["engine-core"]
+group = "machines"
+main = true
+at = [3, 1]
+
+[[entry]]
+name = "rocket-works"
+age = "compute"
+title = "Rocket works"
+question = "An engine does not fit on a bench."
+text = "Build a hall of 74 works casings behind the rocket works interface and give it 60 kW. Feed it parts by the stack, by hand or by belt: three kinds to a batch."
+known_by = ["have:rocket works interface", "have:works casing", "have:actuator"]
+points_at = ["engine-core"]
+group = "space"
+main = true
+at = [3, 3]
+
+[[entry]]
+name = "ship-shell"
+age = "compute"
+title = "Tanks, hull and legs"
+question = "What holds the air in and the fuel?"
+text = "An arc welder joins duralumin into tank sections and hull panels. The rocket works builds heat shield panels and landing struts."
+known_by = ["have:tank section", "have:hull panel", "have:heat shield panel", "have:landing strut"]
+group = "space"
+main = true
+at = [3, 0]
+
+[[entry]]
+name = "engine-core"
+age = "compute"
+title = "The rocket engine"
+question = "Thousands of degrees, a hand from the fuel tank."
+text = "In the rocket works build a combustion chamber of refined copper and a nozzle of graphite and steel. Join them with four turbopumps into an engine core."
+known_by = ["have:combustion chamber", "have:engine nozzle", "have:engine core"]
+group = "space"
+main = true
+at = [4, 1]
+
+[[entry]]
+name = "cockpit-parts"
+age = "compute"
+title = "What the cockpit needs"
+question = "Which way is up, and what do you breathe?"
+text = "Four gyroscopes, two harnesses, two memories and a Compute Box make a guidance unit. Two air filters, a pump, valves, a tank and a radiator make a life support unit."
+known_by = ["have:gyroscope", "have:wiring harness", "have:guidance unit", "have:life support unit"]
+group = "space"
+main = true
+at = [3, 4]
+
+[[entry]]
+name = "kerosene"
+age = "compute"
+title = "Kerosene"
+question = "Which part of the oil flies?"
+text = "Distil naphtha and diesel together at 300 C in the refinery column. With no oil, cook 8 coal lumps with a bucket of water in a chemical reactor at 450 C."
+known_by = ["have:kerosene"]
+points_at = ["propellant-canister"]
+group = "power"
+main = true
+at = [2, 5]
+
+[[entry]]
+name = "propellant-canister"
+age = "compute"
+title = "Propellant"
+question = "Fuel alone does not burn up there."
+text = "Press canisters of duralumin. A cryocooler (9000 W) fills them with liquid oxygen from the air, then tops them with kerosene. A launch takes many: build a line."
+known_by = ["have:cryocooler", "have:empty canister", "have:liquid oxygen canister", "have:propellant canister"]
+group = "space"
+main = true
+at = [3, 5]
+
 [[entry]]
 name = "space-suit"
 age = "space"
@@ -1192,7 +1367,7 @@ name = "liquid-oxygen"
 age = "space"
 title = "Liquid oxygen"
 question = "What will a rocket burn its fuel with?"
-text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liquefier's second tank. Keep it cold and keep it: it boils off in the warm. The rocket that takes it comes later."
+text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liquefier's second tank. Keep it cold and keep it: it boils off in the warm. A cryocooler puts it in canisters for a rocket."
 known_by = ["have:air liquefier"]
 group = "space"
 at = [2, 2]

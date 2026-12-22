@@ -16,7 +16,7 @@
 # An `air` makes noise heavy below, through resonances that wander with its gusts and a whistle over the
 # strongest; a `drops` scatters rings and ticks, which is what rain is. (2026-12-06, ADR 0380.)
 # A block's `sound` in data/blocks.toml names a family: it needs dig.<it>, place.<it> and step.<it>.
-# A footstep is a heel and, a moment later, a toe; eight takes, and no take plays twice running.
+# A footstep is a heel and, a moment later, a toe; eight takes, and no take plays twice running (dirt has one recorded take).
 # A landing is a step; from two blocks up `land` thumps with it, louder and lower the further the fall.
 # In a loop a layer with a `decay` is a note: it starts at its `delay` and rings round the loop's end.
 #
@@ -44,6 +44,9 @@
 
 # Breaking and placing play takes made by tools/block-sounds.py
 # (data/sounds/dig.*.wav, place.*.wav, the developer's picks); their layers here are what plays without the files.
+# So are the bird, the step on dirt, the landing, most doors and windows, the engine's chuff, the boiler's whistle, the gears,
+# the water wheel and the cable's sizzle: recordings cut by tools/cut-samples.py (2026-12-22). `variants` is how many takes a row
+# picks from, recorded ones too: with fewer than its files the rest are never heard, with more some come twice running.
 # --- stone: a crack, a click and a thump ---
 [[sound]]
 name = "dig.stone"
@@ -923,6 +926,7 @@ name = "deer.call"
 bus = "world"
 reach = 40
 gain = 0.6
+variants = 5
 from = [{ base = "base.chirp", gain = 0.5 }, { base = "base.hum", gain = 0.4 }]
 chain = [
   { lowpass = 1600, q = 0.7 },
@@ -972,6 +976,7 @@ name = "hare.squeak"
 bus = "world"
 reach = 16
 gain = 0.35
+variants = 5
 from = [{ base = "base.chirp", gain = 0.8 }]
 
 # --- the land's own voices (ADR 0268): a bird in the trees now and then by day, crickets on warm nights ---
@@ -980,7 +985,7 @@ name = "bird"
 bus = "world"
 reach = 45
 gain = 0.3
-variants = 8
+variants = 3
 pitch = 0.15
 layer = [
   { wave = "sine", freq = [3200, 4200], attack = 0.01, decay = 0.09 },
@@ -1240,6 +1245,7 @@ name = "steam.chuff"
 bus = "world"
 reach = 20
 gain = 0.2
+variants = 4
 from = [{ base = "base.whoosh" }, { base = "base.hiss", gain = 0.5 }]
 chain = [{ pitch = -5 }, { lowpass = 1800 }, { fade = 0.0, out = 0.12 }]
 
@@ -1328,7 +1334,7 @@ chain = [{ pitch = -9 }, { lowpass = 2400 }, { trim = 0.0, end = 0.6 }, { fade =
 name = "open.hatch"
 bus = "world"
 gain = 0.6
-variants = 3
+variants = 4
 pitch = 0.08
 from = [{ base = "base.scrape", gain = 0.6 }, { base = "base.thud", gain = 0.5, delay = 0.3 }]
 chain = [{ pitch = -12 }, { lowpass = 1800 }, { trim = 0.0, end = 0.7 }, { fade = 0.0, out = 0.12 }]
@@ -1448,7 +1454,7 @@ from = [{ base = "base.whoosh", gain = 0.8 }, { base = "base.scrape", gain = 0.1
 name = "open.shutter"
 bus = "world"
 gain = 0.5
-variants = 3
+variants = 2
 pitch = 0.08
 from = [{ base = "base.click", gain = 0.7 }, { base = "base.click", gain = 0.6, delay = 0.18 }, { base = "base.scrape", gain = 0.3 }]
 chain = [{ pitch = -3 }, { lowpass = 3200 }, { trim = 0.0, end = 0.5 }, { fade = 0.0, out = 0.1 }]
@@ -1457,7 +1463,7 @@ chain = [{ pitch = -3 }, { lowpass = 3200 }, { trim = 0.0, end = 0.5 }, { fade =
 name = "close.shutter"
 bus = "world"
 gain = 0.55
-variants = 3
+variants = 2
 pitch = 0.08
 from = [{ base = "base.scrape", gain = 0.3 }, { base = "base.click", gain = 0.8, delay = 0.15 }, { base = "base.click", gain = 0.7, delay = 0.22 }]
 chain = [{ pitch = -3 }, { lowpass = 3200 }, { trim = 0.0, end = 0.5 }, { fade = 0.0, out = 0.1 }]

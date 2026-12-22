@@ -250,7 +250,9 @@ const MINE_SPEED: f32 = 3.0;
 /// The way mining drill `m`'s head faces (its model's +z, turned a half in its file: `edit::TURNS` by its turn, the look it was placed
 /// along); None for any other block.
 pub(super) fn mine_way(m: u16) -> Option<IVec3> {
-    let d = BLOCKS.get(m).filter(|d| d.upright() == BLOCKS.id("mining drill"))?;
+    // (kept: asked of every working machine every tick, thousands of belts among them)
+    static ID: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("mining drill"));
+    let d = BLOCKS.get(m).filter(|d| d.upright() == *ID)?;
     let t = engine::edit::TURNS[d.turn as usize];
     Some(IVec3::new(t[0], t[1], 0))
 }

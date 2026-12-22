@@ -297,7 +297,7 @@ impl Furnace {
             (self.work, self.doing) = (0.0, Some(w.name.clone()));
         }
         if self.heat >= w.heat {
-            self.work += if f.driven { dt * drive.clamp(0.0, 1.0) } else { dt };
+            self.work += if f.driven { dt * drive.clamp(0.0, 1.0) * f.speed } else { dt };
             // a work that only empties a full bucket (a boiler's) takes its fluid as it goes, a block's worth in the
             // work's seconds, so what is taken out early is as empty as it was boiled
             // (one `/give` or creative made holds no counted units: it boils for the work's seconds as any work)
@@ -1119,5 +1119,22 @@ mod tests {
         let f = Furnace { choice: Some("rocket propellant".into()), ..Default::default() };
         let tank = Stack::new(id("oxygen tank"), 1);
         assert!(f.takes(def, &RECIPES, tank) && !f.takes(def, &RECIPES, Stack { payload: 5, ..tank }), "a tank drawn from is no whole tank");
+    }
+
+    /// The industrial assembler ([draft]) makes a recipe four times as fast as the assembler, and at half its power half as fast.
+    #[test]
+    fn an_industrial_assembler_is_four_assemblers() {
+        let made = |name: &str, drive: f32| {
+            let def = RECIPES.furnace(crate::blocks::BLOCKS.id(name)).unwrap();
+            let mut f = Furnace { choice: Some("turbine wheel".into()), ..Default::default() }.whole();
+            f.slots[INS[0]] = Some(Stack::new(ITEMS.named("turbine blade").unwrap(), 64));
+            f.slots[INS[1]] = Some(Stack::new(ITEMS.named("true shaft").unwrap(), 64));
+            for _ in 0..(18.0 * 20.0) as u32 + 2 {
+                f.step(def, &RECIPES, 0.05, drive);
+            }
+            f.slots[OUTS[0]].map_or(0, |s| s.n)
+        };
+        assert_eq!([made("assembler", 1.0), made("industrial assembler", 0.5), made("industrial assembler", 1.0)], [4, 8, 8], "8 wheels are all 64 blades make");
+        assert_eq!(made("industrial assembler", 0.25), 4);
     }
 }

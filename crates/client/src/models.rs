@@ -2158,8 +2158,8 @@ impl Models {
                 None if st.is_empty() => &self.clip_state,
                 None => continue,
             };
-            // (the parts of a shaft's line on one clock, so one placed later turns in step with the rest)
-            let line = world.models.get(&b).is_some_and(|id| engine::shaft::SHAFTS.of(*id).is_some());
+            // (the parts of a shaft's line, and belts, on one clock, so one placed later turns in step with the rest)
+            let line = world.models.get(&b).is_some_and(|id| engine::shaft::SHAFTS.of(*id).is_some() || engine::belt::runs(*id).is_some());
             let (start, prev) = if st.is_empty() || line || st == WIND || st == VANE { (0.0, clock) } else { (clock, -1e-9) };
             let run = self.runs.entry(b).or_insert_with(|| Run { model: l.name.clone(), state: st.to_string(), start, prev, fx: Vec::new() });
             if run.model != l.name || run.state != st {

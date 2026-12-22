@@ -1,24 +1,61 @@
-//! The conveyor (ADR 0402): a belt turned by its shaft line carries who stands on it and the bodies that lie on it the way its turn
+//! The conveyor (ADR 0402): a belt with a motor of its own, run by wire (ADR 0559: a machine of `data/power.toml` that does `carry`), carries who stands on it and the bodies that lie on it the way its turn
 //! points. The server and its clients go by the same `World::turning`, so a player's own steps ride as the server's do.
 //! The items it carries are no bodies but places along it (`Belts`): two lanes, one item every `GAP`. The server and its clients step them
 //! alike; only what is put on, taken off or let past a sorter is told, and every so often all that is near.
 //! shortcut: on the belt's own face of the planet; a rigid body is carried by what touches the top only.
 use crate::blocks::BLOCKS;
 use crate::items::Stack;
-use crate::shaft::{pace, Kind, SHAFTS};
+use crate::power::{Does, MACHINES};
+use crate::shaft::{pace, LEVEL1};
 use crate::world::{Block, FxMap, World};
 use glam::{DVec3, IVec3};
+use std::sync::LazyLock;
 
-/// m/s at most, however fast its line turns: what a stack still stops from before a chest, and rounds a corner at.
+/// m/s at most, at full power: what a stack still stops from before a chest, and rounds a corner at.
 pub const MOST: f64 = 2.0;
 /// How far along the belt a stack stops, 0..1, when a chest, a machine or a rail is at its end: there the server puts it in, or it waits for a cart.
 pub const STOP: f64 = 0.7;
 
 /// The grid step belt `m` runs; None for any other block.
 pub fn runs(m: u16) -> Option<IVec3> {
-    SHAFTS.of(m).filter(|p| p.kind == Kind::Belt)?;
-    let t = crate::edit::TURNS[BLOCKS.get(m)?.turn as usize];
-    Some(IVec3::new(t[0], t[1], 0))
+    // (by block id: asked of every belt every step)
+    static RUNS: LazyLock<Vec<Option<IVec3>>> = LazyLock::new(|| {
+        let mut v = Vec::new();
+        for d in BLOCKS.placeable().filter(|d| MACHINES.of(d.id).is_some_and(|r| r.does == Some(Does::Carry))) {
+            let t = crate::edit::TURNS[d.turn as usize];
+            v.resize(v.len().max(d.id as usize + 1), None);
+            v[d.id as usize] = Some(IVec3::new(t[0], t[1], 0));
+        }
+        v
+    });
+    RUNS.get(m as usize).copied().flatten()
+}
+
+/// The pace (`shaft::pace`) a belt runs at on `share` of its power (ADR 0559): 2 m/s on nearly all of it, half that on less, still under a fifth.
+/// `was`: its pace now, kept until the share is 0.05 past a border, so a wavering supply does not flip a whole line.
+pub fn level(share: f32, was: u8) -> u8 {
+    let border = |s: f32, l: u8| if was >= l { s - 0.05 } else { s };
+    match share {
+        s if s >= border(0.9, LEVEL1 + 1) => LEVEL1 + 1,
+        s if s >= border(0.2, LEVEL1) => LEVEL1,
+        _ => 0,
+    }
+}
+
+/// Laying a line by holding the place button (ADR 0559): from cell `p`, laid along `way` so far (None: just begun), towards the cell aimed at `t`,
+/// the way its next belt goes, or None while the aim is still on `p`. Straight on while the aim is further that way; it turns only for an aim
+/// two cells off to a side, so a hand a cell off the line makes no jog in it.
+pub fn lay(p: IVec3, way: Option<IVec3>, t: IVec3) -> Option<IVec3> {
+    let o = (t - p).with_z(0);
+    let long = if o.x.abs() >= o.y.abs() { IVec3::new(o.x.signum(), 0, 0) } else { IVec3::new(0, o.y.signum(), 0) };
+    let Some(d) = way else { return (o != IVec3::ZERO).then_some(long) };
+    let side = IVec3::new(-d.y, d.x, 0);
+    let (on, off) = (o.dot(d), o.dot(side));
+    if on > 0 {
+        Some(d)
+    } else {
+        (off.abs() >= 2).then(|| side * off.signum())
+    }
 }
 
 /// Whether block `m` holds items (a chest, a furnace, a machine's window).
@@ -285,7 +322,7 @@ mod tests {
     use super::*;
     use crate::items::{Stack, ITEMS};
     use crate::rigid::Loose;
-    use crate::shaft::{LEVEL1, LEVELS};
+    use crate::shaft::LEVELS;
 
     /// A world with `row` of belts by name in the air at (i, j), all turning at the clip's own pace; and its cells.
     fn belts(row: &[(i32, i32, &str)]) -> (World, impl Fn(i32, i32) -> Block) {
@@ -309,6 +346,25 @@ mod tests {
             n += feed.iter().filter(|(at, lane, i)| b.put(*at, *lane, *i)).count();
         }
         n
+    }
+
+    /// Holding the place button: straight on through a hand a cell off, round a corner at two, never back over itself.
+    #[test]
+    fn a_line_is_laid_after_the_aim() {
+        let walk = |mut p: IVec3, mut way: Option<IVec3>, t: IVec3| {
+            while let Some(d) = lay(p, way, t) {
+                (p, way) = (p + d, Some(d));
+            }
+            (p, way)
+        };
+        let v = |x, y| IVec3::new(x, y, 0);
+        assert_eq!(walk(v(0, 0), None, v(0, 0)), (v(0, 0), None));
+        assert_eq!(walk(v(0, 0), None, v(5, 1)), (v(5, 0), Some(IVec3::X)), "a cell off is no turn");
+        assert_eq!(walk(v(5, 0), Some(IVec3::X), v(5, -3)), (v(5, -3), Some(-IVec3::Y)), "a corner");
+        assert_eq!(walk(v(5, 0), Some(IVec3::X), v(1, 0)), (v(5, 0), Some(IVec3::X)), "nor back over itself");
+        assert_eq!((level(1.0, 0), level(0.5, 0), level(0.1, 0)), (LEVEL1 + 1, LEVEL1, 0));
+        assert_eq!((level(0.87, LEVEL1), level(0.87, LEVEL1 + 1), level(0.17, LEVEL1)), (LEVEL1, LEVEL1 + 1, LEVEL1), "kept a little past a border");
+        assert_eq!(pace(level(1.0, 0)), MOST);
     }
 
     /// A line round a corner carries eight a second and loses none; at its end they stand `GAP` apart, and a full line moves nothing on.

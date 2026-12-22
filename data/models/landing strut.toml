@@ -1,0 +1,164 @@
+# landing strut (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a pale telescopic leg with a round steel foot
+colours = ["hematite"]
+item = 0.7
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 0.4, 12.0]
+size = [20, 2, 8]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [6.0, 0.415, 12.0]
+size = [20, 2, 8]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [6.0, 0.43, 12.0]
+size = [20, 2, 8]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [6.0, 0.445, 12.0]
+size = [20, 2, 8]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [12.0, 1.9, 14.0]
+size = [8, 3, 4]
+uv = [36, 30]
+
+[[part.boxes]]
+at = [12.0, 1.915, 14.0]
+size = [8, 3, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [36, 30]
+
+[[part.boxes]]
+at = [12.0, 1.93, 14.0]
+size = [8, 3, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [36, 30]
+
+[[part.boxes]]
+at = [12.0, 1.945, 14.0]
+size = [8, 3, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [36, 30]
+
+[[part.boxes]]
+at = [13.5, 4.0, 14.5]
+size = [5, 16, 3]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [13.5, 4.015, 14.5]
+size = [5, 16, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [13.5, 4.03, 14.5]
+size = [5, 16, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [13.5, 4.045, 14.5]
+size = [5, 16, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [11.5, 17.0, 13.5]
+size = [9, 14, 5]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [11.5, 17.015, 13.5]
+size = [9, 14, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [11.5, 17.03, 13.5]
+size = [9, 14, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [11.5, 17.045, 13.5]
+size = [9, 14, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [24, 0]
+
+[[part.boxes]]
+at = [11.0, 16.4, 14.0]
+size = [10, 2, 4]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [11.0, 16.415, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [11.0, 16.43, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [11.0, 16.445, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [10.0, 29.6, 13.0]
+size = [12, 2, 6]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [10.0, 29.615, 13.0]
+size = [12, 2, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [10.0, 29.63, 13.0]
+size = [12, 2, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [10.0, 29.645, 13.0]
+size = [12, 2, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [9.0, 12.0, 15.0]
+size = [2, 18, 2]
+turn = [0.0, 0.0, -24.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [21.0, 12.0, 15.0]
+size = [2, 18, 2]
+turn = [0.0, 0.0, 24.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [14.6, 20.0, 10.8]
+size = [3, 8, 2]
+uv = [52, 0]
