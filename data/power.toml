@@ -441,6 +441,54 @@ kind = "use"
 watts = 10.0
 does = "carry"
 
+# Luna's industry ([draft], taste defaults). The regolith harvester: 8 kW while it has dust to strip and room for it. The helium
+# extractor: 15 kW, its heat the share of the way to its 1200 C it gets.
+[[machine]]
+block = "regolith harvester"
+kind = "use"
+watts = 8000.0
+
+[[machine]]
+block = "helium extractor"
+kind = "use"
+watts = 15000.0
+
+# The reactors: dynamos that burn fuel, with no shaft (crates/server/src/luna.rs). Each gives its watts while fuel is in it and burns only
+# for the share it is asked for, so one alone on a lamp keeps its rod for days. The thorium reactor: 100 kW, one smelter's or a small
+# base's through Luna's night. The fusion reactor: 2 MW, more than any line but a superconducting one carries.
+[[machine]]
+block = "thorium reactor"
+kind = "dynamo"
+watts = 100000.0
+
+[[machine]]
+block = "shielded wall"
+kind = "wire"
+copper = 600.0
+carries = 300000.0
+
+[[machine]]
+block = "fusion reactor"
+kind = "dynamo"
+watts = 2000000.0
+
+# (tape wound in every wall)
+[[machine]]
+block = "fusion wall"
+kind = "wire"
+copper = 1000000.0
+carries = 10000000.0
+refined = true
+
+# Superconducting cable: no resistance at all; the copper of a square metre stands for it (17 nano-ohm a metre), since a run's loss is
+# reckoned from one. 10 MW.
+[[machine]]
+block = "superconducting cable"
+kind = "wire"
+copper = 1000000.0
+carries = 10000000.0
+refined = true
+
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 # (taste defaults. A machine in open air sheds some 2.4 kW of waste, half its draw, before it slows: past 5 kW a water pipe on a side
 # keeps it at full speed, `engine::cooling`.)

@@ -1399,6 +1399,43 @@ data/models/flowers.1.toml
 data/models/flowers.1.png
 data/models/flowers.3.toml
 data/models/flowers.3.png
+data/textures/shielded casing.png
+data/textures/shielded wall.png
+data/textures/fusion casing.png
+data/textures/fusion wall.png
+data/textures/titanium plating.png
+data/textures/sintered regolith.png
+data/models/regolith harvester.toml
+data/models/regolith harvester.png
+data/models/helium extractor.toml
+data/models/helium extractor.png
+data/models/thorium reactor interface.toml
+data/models/thorium reactor interface.png
+data/models/thorium reactor.toml
+data/models/thorium reactor.png
+data/models/fusion reactor interface.toml
+data/models/fusion reactor interface.png
+data/models/fusion reactor.toml
+data/models/fusion reactor.png
+data/models/superconducting cable.toml
+data/models/superconducting cable.png
+data/models/titanium ingot.toml
+data/models/titanium ingot.png
+data/models/titanium plate.toml
+data/models/titanium plate.png
+data/models/superconducting tape.toml
+data/models/superconducting tape.png
+data/models/thorium fuel rod.toml
+data/models/thorium fuel rod.png
+data/models/spent fuel rod.toml
+data/models/spent fuel rod.png
+data/models/empty fusion cell.toml
+data/models/empty fusion cell.png
+data/models/fusion cell.toml
+data/models/fusion cell.png
+data/models/fusion drive core.toml
+data/models/fusion drive core.png
+
 data/models/graphite.toml
 data/models/graphite.png
 data/models/duralumin billet.toml

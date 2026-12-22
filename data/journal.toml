@@ -1336,6 +1336,7 @@ title = "Reduced ilmenite"
 question = "Dark mineral that holds iron, locked in oxygen."
 text = "Heat ilmenite rubble with hydrogen in a bloomery at 1000 C. It yields reduced ilmenite and a water tank."
 known_by = ["have:reduced ilmenite"]
+points_at = ["titanium"]
 group = "space"
 at = [1, 3]
 
@@ -1346,6 +1347,7 @@ title = "Rare earth magnet"
 question = "Pocket rock on Luna holds metals that pull."
 text = "Smelt merrillite for rare-earth oxide. Combine it with 2 iron ingots at 1100 C to make a solar-tracker magnet."
 known_by = ["have:rare earth oxide", "have:thorium oxide", "have:rare earth magnet"]
+points_at = ["thorium-reactor", "superconductors"]
 group = "metal"
 at = [0, 4]
 
@@ -1354,8 +1356,9 @@ name = "helium-3"
 age = "space"
 title = "Helium-3"
 question = "The solar wind left something in the dust."
-text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3 for future fusion fuel."
+text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3, the fuel of the fusion reactor."
 known_by = ["have:helium-3"]
+points_at = ["regolith-harvester"]
 group = "space"
 at = [1, 4]
 
@@ -1368,3 +1371,67 @@ text = "A rocket carries its oxygen with it, as a liquid at -183 C: the air liqu
 known_by = ["have:air liquefier"]
 group = "space"
 at = [2, 2]
+
+[[entry]]
+name = "regolith-harvester"
+age = "space"
+title = "Regolith harvester"
+question = "Luna is covered in what you came for. Who digs it all?"
+text = "Wire a regolith harvester (8,000 W) and put a chest or a chute behind it: it strips the dust round itself, 12 m each way and 4 deep. Dark mare dust holds helium-3."
+known_by = ["have:regolith harvester"]
+points_at = ["helium-extractor"]
+group = "machines"
+at = [2, 4]
+
+[[entry]]
+name = "helium-extractor"
+age = "space"
+title = "Helium extractor"
+question = "A bloomery bakes one block at a time, and no fire burns on Luna."
+text = "The helium extractor (15,000 W) bakes 8 mare regolith into 8 helium-3 in 8 seconds. It works in a vacuum: free on Luna, a vacuum pump against it at home. Plain regolith it bakes into sintered regolith, to build with."
+known_by = ["have:helium extractor", "have:sintered regolith"]
+points_at = ["fusion-reactor"]
+group = "machines"
+at = [3, 4]
+
+[[entry]]
+name = "thorium-reactor"
+age = "space"
+title = "Thorium reactor"
+question = "Luna's night is four hours long. What keeps the lamps lit?"
+text = "Make fuel rods in a chemical reactor from 4 thorium oxide, a pitchblende rubble and 2 steel plates. Build 26 shielded casings round a thorium reactor interface: up to 100 kW, day and night, no air needed. It burns only what is asked, and it needs cooling at full power."
+known_by = ["have:thorium reactor interface", "have:shielded casing", "have:thorium fuel rod", "have:spent fuel rod"]
+group = "power"
+at = [0, 5]
+
+[[entry]]
+name = "titanium"
+age = "space"
+title = "Titanium"
+question = "The iron is out of the ilmenite. What is the white powder?"
+text = "Put 4 reduced ilmenite and an empty tank in an electrolyser at 950 C: 16 titanium, 16 iron and a tank of oxygen. Titanium makes fusion casings, fusion cells and light plating."
+known_by = ["have:titanium ingot", "have:titanium plate", "have:titanium plating"]
+points_at = ["fusion-reactor"]
+group = "metal"
+at = [2, 3]
+
+[[entry]]
+name = "superconductors"
+age = "space"
+title = "Superconductors"
+question = "A cable that loses nothing would carry anything."
+text = "Bake 2 rare earth oxide onto a copper ingot at 900 C for superconducting tape. Tape and rubber or plastic make superconducting cable: 10 MW in one line, with next to no loss."
+known_by = ["have:superconducting tape", "have:superconducting cable"]
+points_at = ["fusion-reactor"]
+group = "power"
+at = [1, 5]
+
+[[entry]]
+name = "fusion-reactor"
+age = "space"
+title = "Fusion reactor"
+question = "The sun runs on this. Could you build a small one?"
+text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable. The same casings make the core of a ship's fusion engine."
+known_by = ["have:fusion reactor interface", "have:fusion casing", "have:fusion cell", "have:empty fusion cell", "have:fusion drive core"]
+group = "power"
+at = [4, 4]

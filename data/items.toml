@@ -49,7 +49,7 @@ building = [
     "glass pane", "wooden window", "wooden shutter", "iron bars", "wooden door", "iron door", "sliding door",
     "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
-    "hazard plate", "lightning rod",
+    "hazard plate", "lightning rod", "sintered regolith", "titanium plating",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -69,6 +69,7 @@ machines = [
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
+    "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
 ]
@@ -948,7 +949,7 @@ name = "thorium oxide"
 mass = 0.1
 density = 10000
 look = "kreep"
-tip = ["Thorium from Luna's KREEP, as its oxide", "gold: Feeds the Reactor later"]
+tip = ["Thorium from Luna's KREEP, as its oxide", "gold: Fuel rods for the thorium reactor"]
 
 # A rare-earth magnet (neodymium iron, sintered): the strong magnet of a small, strong motor.
 [[item]]
@@ -966,7 +967,7 @@ name = "helium-3"
 mass = 0.000016
 density = 0.13
 look = "ice"
-tip = ["Helium-3 baked out of Luna's mare dust", "gold: Fuel for fusion later"]
+tip = ["Helium-3 baked out of Luna's mare dust", "gold: 64 fill a fusion cell"]
 
 # Luna's water, air and suit ([number at merge, 2026-12-02]). Gases are kept in tanks: an empty tank is eight iron
 # ingots; a tank holds what a block of ice gives (50 kmol of water) or what that water splits into. Each one's mass
@@ -1796,6 +1797,62 @@ mass = 0.4
 look = "mud"
 feeds = 9
 tip = ["Baked food: restores 9 hunger"]
+
+# Luna's industry ([draft]): titanium from her ilmenite, tape from her rare earths, reactor fuel from her thorium and helium-3.
+[[item]]
+name = "titanium ingot"
+mass = 1.0
+density = 4500
+look = "iron"
+tip = ["Strong as steel at a little over half its weight", "yellow: From reduced ilmenite in the electrolyser"]
+
+[[item]]
+name = "titanium plate"
+mass = 1.0
+density = 4500
+look = "iron"
+tip = ["An ingot beaten flat by a trip hammer"]
+
+[[item]]
+name = "superconducting tape"
+mass = 0.75
+density = 7000
+look = "copper"
+tip = ["Rare earth oxide laid on copper: no resistance when cold", "yellow: For superconducting cable and fusion casings"]
+
+[[item]]
+name = "thorium fuel rod"
+mass = 0.3
+density = 9000
+look = "kreep"
+tip = ["Thorium in steel, with a pinch of uranium to start it", "gold: Fuel for the thorium reactor: 60 MJ of electricity"]
+
+[[item]]
+name = "spent fuel rod"
+mass = 0.3
+density = 9000
+look = "coal"
+tip = ["Burnt out, but not used up", "yellow: A centrifuge wins some of its thorium back"]
+
+[[item]]
+name = "empty fusion cell"
+density = 4500
+look = "iron"
+tip = ["A titanium flask for helium-3"]
+
+[[item]]
+name = "fusion cell"
+mass = 1.001
+density = 4500
+look = "ice"
+tip = ["64 helium-3 under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ of electricity"]
+
+# What a ship's fusion engine is built round ([draft]; the developer, 2026-12-22: Luna's helium-3 feeds the engine that opens the outer
+# planets). It burns fusion cells.
+[[item]]
+name = "fusion drive core"
+look = "iron"
+tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine"]
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 

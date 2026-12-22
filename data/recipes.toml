@@ -3197,6 +3197,186 @@ grid = ["WMW", "PPP", "P P"]
 key = { W = "copper cable", M = "electric motor", P = "steel plate" }
 out = ["charging bench", 1]
 
+# Luna's industry ([draft]): what is mined and made there, and what it unlocks at home. Play amounts (ADR 0490).
+# At a workbench. The harvester: a motor and gears turning a bucket wheel, a conveyor out of its back.
+[[recipe]]
+name = "regolith harvester"
+grid = ["PMP", "GCG", "P P"]
+key = { P = "steel plate", M = "electric motor", G = "cut gear", C = "conveyor" }
+out = ["regolith harvester", 1]
+
+# The helium extractor: an electric furnace in a tight lagged case.
+[[recipe]]
+name = "helium extractor"
+grid = ["PLP", "GEG", "PWP"]
+key = { P = "steel plate", L = "lagged pipe", G = "blown glass", E = "electric furnace", W = "copper wire" }
+out = ["helium extractor", 1]
+
+[[furnace]]
+block = "helium extractor"
+top = 1200
+rise = 60
+fall = 20
+powered = true
+
+# Eight blocks at a time, eight times the bloomery's yield a second. Its 700 C is reached at 58 % of its power.
+[[melt]]
+name = "extract helium-3"
+in = ["mare regolith", 8]
+out = ["helium-3", 8]
+heat = 700
+seconds = 8
+machine = "helium extractor"
+
+# Dust sintered hard at 1050 C, under its melting (mare basalt's about 1250 C): four blocks of loose dust
+# press into two of stone.
+[[melt]]
+name = "sinter regolith"
+in = ["regolith", 4]
+out = ["sintered regolith", 2]
+heat = 1050
+seconds = 4
+machine = "helium extractor"
+
+# Titanium: the metal split from its oxide in a molten salt by current (the FFC Cambridge process), the iron beside it. The oxide's
+# oxygen fills a tank (4 x 6.25 kmol of TiO2 give 25 kmol O2: one tank's). Play amounts of metal (the elements hold twelve hundred kg).
+[[melt]]
+name = "titanium from reduced ilmenite"
+in = ["empty tank", 1]
+leaves = "oxygen tank"
+with = ["reduced ilmenite", 4]
+out = [["titanium ingot", 16], ["iron ingot", 16]]
+heat = 950
+seconds = 60
+machine = "electrolyser"
+
+[[melt]]
+name = "beat titanium plate"
+in = ["titanium ingot", 1]
+out = ["titanium plate", 1]
+heat = 1
+seconds = 4
+machine = "trip hammer"
+
+[[recipe]]
+name = "titanium plating"
+grid = ["TT", "TT"]
+key = { T = "titanium plate" }
+out = ["titanium plating", 4]
+
+# Superconducting tape (a rare-earth barium copper oxide film on a metal strip): the oxide baked onto copper. shortcut: no barium, and the
+# cable's cold is its jacket's, no liquid nitrogen is asked for.
+[[melt]]
+name = "superconducting tape"
+in = ["rare earth oxide", 2]
+with = ["copper ingot", 1]
+out = ["superconducting tape", 4]
+heat = 900
+seconds = 20
+
+[[recipe]]
+name = "superconducting cable"
+grid = ["TTT", "UUU"]
+key = { T = "superconducting tape", U = ["rubber", "plastic"] }
+out = ["superconducting cable", 4]
+
+# The thorium reactor. Thorium does not split by itself: a little uranium from home starts it (thorium-232 takes a neutron and becomes
+# uranium-233). A rod is burnt over ten minutes at full power, slower in proportion when less is asked.
+[[melt]]
+name = "thorium fuel rod"
+in = ["thorium oxide", 4]
+with = [["pitchblende rubble", 1], ["steel plate", 2]]
+out = ["thorium fuel rod", 8]
+heat = 900
+seconds = 30
+machine = "chemical reactor"
+
+[[recipe]]
+name = "shielded casing"
+grid = ["LSL", "SBS", "LSL"]
+key = { L = "lead plate", S = "steel plate", B = "bus bar" }
+out = ["shielded casing", 4]
+
+[[recipe]]
+name = "thorium reactor interface"
+grid = ["SUS", "CTC", "SPS"]
+key = { S = "shielded casing", U = "pressure gauge", C = "circuit board", T = "welded pressure tank", P = "chip" }
+out = ["thorium reactor interface", 1]
+
+[[furnace]]
+block = "thorium reactor"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "burn a thorium fuel rod"
+in = ["thorium fuel rod", 1]
+out = ["spent fuel rod", 1]
+heat = 1
+seconds = 600
+machine = "thorium reactor"
+
+[[melt]]
+name = "spin spent fuel rods"
+in = ["spent fuel rod", 8]
+out = [["thorium oxide", 1], ["steel plate", 1]]
+heat = 1
+seconds = 60
+machine = "centrifuge"
+
+# The fusion reactor: helium-3 burnt with itself, which gives charged protons and helium and hardly a neutron, so its power is taken as
+# current straight from the plasma. shortcut: a real one is far hotter to light than deuterium's, and no start-up power is asked for.
+[[recipe]]
+name = "empty fusion cell"
+grid = [" T ", "T T", " T "]
+key = { T = "titanium plate" }
+out = ["empty fusion cell", 4]
+
+[[melt]]
+name = "fill a fusion cell"
+in = ["empty fusion cell", 1]
+with = ["helium-3", 64]
+out = ["fusion cell", 1]
+heat = 1
+seconds = 10
+machine = "chemical reactor"
+
+[[recipe]]
+name = "fusion casing"
+grid = ["TST", "SBS", "TST"]
+key = { T = "titanium plate", S = "superconducting tape", B = "bus bar" }
+out = ["fusion casing", 4]
+
+[[recipe]]
+name = "fusion reactor interface"
+grid = ["FUF", "CMC", "FTF"]
+key = { F = "fusion casing", U = "pressure gauge", C = "circuit board", M = "rare earth magnet", T = "welded pressure tank" }
+out = ["fusion reactor interface", 1]
+
+[[furnace]]
+block = "fusion reactor"
+top = 20
+rise = 1
+fall = 1
+driven = true
+
+[[melt]]
+name = "burn a fusion cell"
+in = ["fusion cell", 1]
+out = ["empty fusion cell", 1]
+heat = 1
+seconds = 600
+machine = "fusion reactor"
+
+# The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end.
+[[recipe]]
+name = "fusion drive core"
+grid = ["FMF", "SCS", "FMF"]
+key = { F = "fusion casing", M = "rare earth magnet", S = "superconducting tape", C = "compute box" }
+out = ["fusion drive core", 1]
+
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 
 # The machines. Each is a build of its own; what they make is made by the batch, so one of them does what a row of the first machines did.
