@@ -295,6 +295,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell
   and 64 helium-3 in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
   Check: `cargo test -p server tests::luna`.
+- Mercury ([draft], block ids 2900 up; worlds of generation 35 on; `/goto mercury` lands at dawn). Noon is 346 C and night -184 C; dig in, or find a lava
+  tube. The `mirror suit` (`["AAA", "ASA", "PBP"]`: aluminium plate, space suit, copper pipe, battery pack) cools for about 15 minutes at noon.
+  Under the bright hollows lies `oldhamite`, 6 to 14 m down. The `solar furnace` (`["AAA", "ACA", "STS"]`: aluminium plate, crucible, steel plate, solar tracker)
+  needs open sky and nothing else: 970 C at home, 1720 C on Mercury, where 2 oldhamite rubble give 2 samarium and 4 cobalt, or 16 hollow dust (the
+  regolith harvester strips it) 1 and 2; a rubble and 4 hollow dust give 2 `sulfide ceramic`. 1 samarium and 2 cobalt at 1150 C in any fire give
+  2 `samarium-cobalt magnet`. The `sun engine` (`["ACA", "CMC", "STS"]`: aluminium plate, sulfide ceramic, magnet, steel plate, electric motor) makes 9 kW there.
+  Quick look: `/give mirror_suit`, `/give solar_furnace`, `/give oldhamite_rubble 16`. Check: `cargo test -p server tests::mercury`, `cargo test -p engine mercury`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`
   (`["P P", "P P"]` makes 2), all at a workbench. A wheel or a shaft runs along the way you look as you place it; put
@@ -564,6 +571,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   duralumin) and the `rocket works interface` with 74 `works casing` (5 x 5 x 3, engines, heat shields and landing struts). `/give hydraulic_press`,
   `/give rocket_works_interface`, `/give works_casing 74`, `/give engine_core`, `/give propellant_canister 16`. The journal's Compute
   age walks through it. Check: `cargo test -p server rocket_parts`, `cargo test -p engine recipes::`.
+
+## Satellites and flights to Luna
+
+- Build a **launch gantry** under open sky, and **mission control** (200 W by wire) within 96 m of it. Use mission control to see what a launch still
+  lacks, what is in orbit and what is on its way.
+- Put a carrier rocket, propellant canisters and one payload in the gantry (by hand, chute or belt) and close it: it launches after ten
+  seconds. Open it again to stop the count.
+- Payloads: survey, mapping, weather, relay and power satellite (the last needs a **rectenna** on the ground), luna probe, and after a probe has landed, supply pod
+  (it takes up to nine other stacks in the gantry along).
+- To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
 
 ## Watching the bot play the Steam Age
 

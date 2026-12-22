@@ -92,6 +92,19 @@ impl Server {
         (c.inv_dirty, c.swing) = (true, c.swing.wrapping_add(1));
     }
 
+    /// What the sun reaches in the solar furnace at `b` (`FurnaceDef::sun_share`; 0 in shadow), looked at again every second.
+    fn sun_drive(&mut self, b: Block, def: &engine::recipes::FurnaceDef) -> f32 {
+        if let Some((at, share)) = self.suns.get(&key(b)) {
+            if self.tick < at + TICK_HZ as u64 {
+                return *share;
+            }
+        }
+        let (flux, cos, seen) = engine::power::sunlight(&self.world, b);
+        let share = if seen && cos > 0.0 { def.sun_share(flux) } else { 0.0 };
+        self.suns.insert(key(b), (self.tick, share));
+        share
+    }
+
     /// Every furnace one tick on, in the order of their cells: one whose block is no furnace any more (dug,
     /// replaced) lays what it held there, nothing lost; the rest step (`Furnace::step`), the ledger moving with
     /// what they use and make, and drop out of the list when idle. A fire lit or gone out is told to everyone;
@@ -108,6 +121,7 @@ impl Server {
             }
             let Some(def) = RECIPES.furnace(self.world.block(b)) else {
                 let f = self.furnaces.remove(&k).unwrap();
+                self.suns.remove(&k);
                 if f.burning() {
                     self.fires_changed.push((b, false));
                 }
@@ -129,6 +143,8 @@ impl Server {
             let burns = self.reactor_burns(b, self.world.block(b));
             let drive = if let Some(r) = burns {
                 r as f32
+            } else if def.suns > 0.0 {
+                self.sun_drive(b, def)
             } else if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
@@ -155,6 +171,7 @@ impl Server {
             let heat = f.heat;
             if f.idle() {
                 self.furnaces.remove(&k);
+                self.suns.remove(&k);
             }
             if pressed.is_some() {
                 self.strained(b, heat);

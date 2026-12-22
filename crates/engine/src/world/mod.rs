@@ -36,7 +36,7 @@ pub use generate::*;
 mod volcano;
 pub use volcano::{Chamber, Crater, Stage, BARE, BOMBS};
 mod felt;
-pub use felt::{operative, ray_dir, Dust, Felt, Rays, FELT_AT, FRAME_PROBES, RAYS, RAY_CELLS, RAY_REACH, S0};
+pub use felt::{operative, ray_dir, Dust, Felt, Rays, FELT_AT, FRAME_PROBES, RAYS, RAY_CELLS, RAY_REACH, S0, SIGMA};
 mod ground;
 
 pub const BLOCK: f64 = 1.0;

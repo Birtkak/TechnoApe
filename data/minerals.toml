@@ -286,7 +286,7 @@ sample = "bitumen"
 # the hollows, where the sun has not yet boiled the sulfides away. The hollows show it from orbit: bright pits in dark ground.
 [[kind]]
 name = "oldhamite pocket"
-block = "oldhamite ore"
+block = "oldhamite"
 gives = "samarium"
 shape = "lump"
 count = 16

@@ -1,0 +1,28 @@
+# rocket stage (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a white tank ring with a dark band
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 6.0]
+size = [28, 32, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.1, 2.0]
+size = [20, 32, 28]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [4.0, 0.2, 4.0]
+size = [24, 32, 24]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [14.0, 0.0, 0.8]
+size = [4, 32, 2]
+uv = [96, 60]

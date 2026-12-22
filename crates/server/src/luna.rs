@@ -36,7 +36,7 @@ pub(super) fn is_harvester(m: u16) -> bool {
 
 /// The dusts a harvester's buckets lift: loose, no rock among them.
 fn dust(m: u16) -> bool {
-    ["regolith", "mare regolith", "fresh regolith", "mars regolith"].iter().any(|n| BLOCKS.id(n) == m)
+    ["regolith", "mare regolith", "fresh regolith", "mars regolith", "mercury regolith", "hollow dust"].iter().any(|n| BLOCKS.id(n) == m)
 }
 
 /// Whether `m` is a reactor: a dynamo that burns fuel (its block has works, data/recipes.toml).

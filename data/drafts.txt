@@ -1523,3 +1523,77 @@ data/models/rocket works.png
 data/textures/works casing.png
 data/textures/rocket works wall.png
 data/textures/induction wall.png
+data/textures/titanium.png
+
+data/models/launch gantry.toml
+data/models/launch gantry.png
+data/models/mission control.toml
+data/models/mission control.png
+data/models/rectenna.toml
+data/models/rectenna.png
+data/models/rocket stage.toml
+data/models/rocket stage.png
+data/models/rocket engine.toml
+data/models/rocket engine.png
+data/models/rocket engine lit.toml
+data/models/rocket engine lit.png
+data/models/rocket nose.toml
+data/models/rocket nose.png
+data/models/luna probe lander.toml
+data/models/luna probe lander.png
+data/models/landed pod.toml
+data/models/landed pod.png
+data/models/satellite bus.toml
+data/models/satellite bus.png
+data/models/survey satellite.toml
+data/models/survey satellite.png
+data/models/mapping satellite.toml
+data/models/mapping satellite.png
+data/models/weather satellite.toml
+data/models/weather satellite.png
+data/models/power satellite.toml
+data/models/power satellite.png
+data/models/luna probe.toml
+data/models/luna probe.png
+data/models/supply pod.toml
+data/models/supply pod.png
+data/models/carrier rocket.toml
+data/models/carrier rocket.png
+data/models/relay satellite.toml
+data/models/relay satellite.png
+
+data/models/field coil.toml
+data/models/field coil.png
+data/models/plasma injector.toml
+data/models/plasma injector.png
+data/models/magnetic nozzle.toml
+data/models/magnetic nozzle.png
+data/models/fusion engine core.toml
+data/models/fusion engine core.png
+data/models/radiator panel.toml
+data/models/radiator panel.png
+data/models/solar furnace.toml
+data/models/solar furnace.png
+data/models/sun engine.toml
+data/models/sun engine.png
+data/models/samarium.toml
+data/models/samarium.png
+data/models/cobalt.toml
+data/models/cobalt.png
+data/models/samarium-cobalt magnet.toml
+data/models/samarium-cobalt magnet.png
+data/models/sulfide ceramic.toml
+data/models/sulfide ceramic.png
+data/models/mirror suit.toml
+data/models/mirror suit.png
+data/textures/mercury regolith.png
+data/textures/hollow dust.png
+data/textures/boninite.png
+data/textures/enstatite.png
+data/textures/graphite rock.png
+data/textures/oldhamite.png
+data/textures/red glass beads.png
+data/textures/boninite rubble.png
+data/textures/enstatite rubble.png
+data/textures/graphite rock rubble.png
+data/textures/oldhamite rubble.png

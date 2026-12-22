@@ -555,3 +555,26 @@ block = "rocket works wall"
 kind = "wire"
 copper = 600.0
 carries = 300000.0
+
+# Mission control ([draft], the satellites): its screens and radio.
+[[machine]]
+block = "mission control"
+kind = "use"
+watts = 200.0
+
+# The rectenna ([draft]): a dynamo with no shaft, turned by nothing: a power satellite's beam gives it its watts by the share of a satellite it
+# gets (`server::space`). As the boiler's turbine, and under what a thick cable carries.
+[[machine]]
+block = "rectenna"
+kind = "dynamo"
+watts = 15000.0
+
+# The sun engine ([draft]): a dish of 4 m2 that turns to the sun, a quarter of its light made current by the heat across a sulfide ceramic.
+# It is made to run hot, so nothing is lost near the sun, where silicon cooks (`power::heat_share`): 9 kW at Mercury, 1.4 kW at home.
+[[machine]]
+block = "sun engine"
+kind = "panel"
+area = 4.0
+efficiency = 0.25
+tracks = true
+heatproof = true

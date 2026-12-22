@@ -1193,6 +1193,20 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### Mercury's industry: sunlight as a furnace, and the magnet robots move by [number at merge, 2026-12-22]
+The developer's calls: Mercury as a world to land on, and robots made with what is found there. The rest was chosen overnight in the
+developer's absence, all `[draft]`:
+- Her resource is `oldhamite`, under the bright hollows (or `hollow dust`, stripped by the regolith harvester, sixteen for one): samarium and
+  cobalt, sintered into the `samarium-cobalt magnet` that robots take, and `sulfide ceramic`.
+- Her first machine is the `solar furnace`: no fuel, wire or air, only open sky. Its heat is what 110 suns balance there
+  (Stefan-Boltzmann), so it makes 970 C at home and on Luna and 1720 C on Mercury, and the works at 1650 C run nowhere else. No rule names Mercury.
+- Silicon panels lose 0.45 % a degree over 60 C: nothing changes at home, on Luna or on Mars; at Mercury a panel gives about what it gives at home. The
+  `sun engine` (4 m2, a quarter made current, needs the ceramic) does not lose: 9 kW there, 1.4 kW at home.
+- Her danger is her day. The `mirror suit` (a space suit in aluminium with a cooler) lasts a quarter of an hour at noon and most of an hour by night, on its
+  battery; the space suit still lets heat through.
+Nothing new is saved or sent. Block ids 2900 to 2999 are Mercury's. Alternatives rejected: a rule that names the body (no fakes); a boiler run by mirrors
+(no water there to spare). Open: every number, once played.
+
 ### Luna's industry: helium-3, thorium and titanium run what comes after her [0561, 2026-12-22]
 The developer's calls: land on a new body, place newly unlocked machines, ship its one resource home for a better ship; helium-3 from Luna
 feeds the fusion engine that opens the outer planets. The rest was chosen overnight in the developer's absence, all `[draft]`:
@@ -2928,4 +2942,6 @@ machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs 
   a box. About 38 raw items instead of 7.
 - Propellant is a canister of kerosene and liquid oxygen, carried as an item.
 - The journal has a fourth age, `compute`.
+- A belt brings a machine that mixes no more of one input than four makes' worth, as it does an assembler (`Furnace::wants_brought`): a chest of
+  mostly iron no longer fills the belt so the coke behind it cannot come. Machines of one input, and works that take a bucket, are not bounded.
 No save, protocol or map version changes: items are saved by name and the block numbers are new.

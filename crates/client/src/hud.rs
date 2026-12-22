@@ -528,7 +528,7 @@ pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
     };
     let top = r.history.iter().map(|h| h.0.max(h.1)).fold(1.0f32, f32::max);
     let bars = |f: fn(&(f32, f32)) -> f32| r.history.iter().map(|h| f(h) / top).collect::<Vec<f32>>();
-    let panels = r.panels.iter().map(panel_section);
+    let panels = r.panels.iter().flat_map(panel_sections);
     if r.own {
         return panels.collect();
     }
@@ -543,6 +543,13 @@ pub fn screen_sections(r: &engine::power::Reading) -> Vec<Section> {
     ];
     v.extend(panels);
     v
+}
+
+/// An instrument's panel as a screen's sections: one, but mission control's, a section a sheet ([draft]).
+fn panel_sections(p: &engine::instruments::Panel) -> Vec<Section> {
+    let engine::instruments::Panel::Space(sheets) = p else { return vec![panel_section(p)] };
+    let title = |s: &engine::instruments::Sheet| engine::instruments::SHEETS.get(s.title as usize).copied().unwrap_or("");
+    sheets.iter().map(|s| Section { title: title(s), rows: s.rows.iter().map(|r| ("", r.0.clone(), r.1)).collect(), graph: None }).collect()
 }
 
 /// An instrument's panel as a screen's section ([draft]): a weather station's air, a geothermal well's rock, an air liquefier's tanks.
@@ -573,6 +580,8 @@ pub fn panel_section(p: &engine::instruments::Panel) -> Section {
                 graph: None,
             }
         }
+        // (more than one section: `panel_sections`)
+        Panel::Space(_) => Section { title: "Mission control", rows: Vec::new(), graph: None },
         Panel::Well(w) => Section {
             title: "Geothermal well",
             rows: vec![

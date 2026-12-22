@@ -662,6 +662,10 @@ pub struct State {
     /// What the server's prospecting drills found (ADR 0475), the one picked by a click, and the only ore shown (None: all).
     pub findings: Vec<Finding>,
     pub finding: Option<Block>,
+    /// The satellites up as the server last told them ([draft], `ToClient::Satellites`); where each is follows from the clock.
+    pub sats: Vec<engine::orbit::Sat>,
+    /// The second the mapping satellites last marked the map.
+    pub passed: f64,
     pub ore: Option<String>,
     pub file: Option<String>,
     /// Each body's meridian (`App::meridian`).
@@ -724,6 +728,8 @@ impl State {
             picked: None,
             clicked: None,
             findings: Vec::new(),
+            sats: Vec::new(),
+            passed: 0.0,
             finding: None,
             ore: None,
             file,

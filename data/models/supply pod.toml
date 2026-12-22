@@ -1,0 +1,59 @@
+# supply pod (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a small white capsule with a hatch
+colours = ["hematite"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 1.0, 9.0]
+size = [20, 14, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 1.1, 6.0]
+size = [14, 14, 20]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [7.4, 1.2, 7.4]
+size = [17, 14, 17]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [9.1, 15.0, 11.0]
+size = [14, 5, 10]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [11.0, 15.1, 9.0]
+size = [10, 5, 14]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [10.0, 15.2, 10.0]
+size = [12, 5, 12]
+uv = [48, 34]
+
+[[part.boxes]]
+at = [12.0, 20.0, 13.0]
+size = [8, 3, 6]
+uv = [96, 34]
+
+[[part.boxes]]
+at = [13.0, 20.1, 12.0]
+size = [6, 3, 8]
+uv = [124, 34]
+
+[[part.boxes]]
+at = [12.6, 20.2, 12.6]
+size = [6, 3, 6]
+uv = [152, 34]
+
+[[part.boxes]]
+at = [12.0, 4.0, 5.0]
+size = [8, 8, 1]
+uv = [176, 34]

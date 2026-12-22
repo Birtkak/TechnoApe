@@ -1,0 +1,78 @@
+# launch gantry (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a dark steel pad with a hazard rim, four clamps and a flame hole
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 20, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 20.0, 0.0]
+size = [32, 3, 32]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [3.0, 22.5, 3.0]
+size = [26, 2, 26]
+uv = [0, 52]
+
+[[part.boxes]]
+at = [9.0, 23.6, 9.0]
+size = [14, 1, 14]
+uv = [104, 52]
+
+[[part.boxes]]
+at = [1.0, 22.0, 1.0]
+size = [5, 10, 5]
+uv = [160, 52]
+
+[[part.boxes]]
+at = [1.0, 22.0, 26.0]
+size = [5, 10, 5]
+uv = [160, 52]
+
+[[part.boxes]]
+at = [26.0, 22.0, 1.0]
+size = [5, 10, 5]
+uv = [160, 52]
+
+[[part.boxes]]
+at = [26.0, 22.0, 26.0]
+size = [5, 10, 5]
+uv = [160, 52]
+
+[[part.boxes]]
+at = [4.6, 28.0, 4.6]
+size = [3, 3, 3]
+uv = [180, 52]
+
+[[part.boxes]]
+at = [4.6, 28.0, 24.4]
+size = [3, 3, 3]
+uv = [180, 52]
+
+[[part.boxes]]
+at = [24.4, 28.0, 4.6]
+size = [3, 3, 3]
+uv = [180, 52]
+
+[[part.boxes]]
+at = [24.4, 28.0, 24.4]
+size = [3, 3, 3]
+uv = [180, 52]
+
+[[part.boxes]]
+at = [12.0, 6.0, -0.4]
+size = [8, 8, 1]
+uv = [192, 52]
+
+[[part.boxes]]
+at = [12.0, 6.0, 31.4]
+size = [8, 8, 1]
+uv = [192, 52]

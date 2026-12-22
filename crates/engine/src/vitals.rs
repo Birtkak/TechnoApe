@@ -231,15 +231,16 @@ impl Core {
     }
 }
 
-/// The power suit `s`'s heater draws at felt temperature `felt` C, W: its `heater` W a kelvin under its `warm`, none
-/// over it (the hook a radiation or a power system reads).
+/// The power suit `s` draws at felt temperature `felt` C, W: its `heater` W a kelvin under its `warm`, its `cooler` W a kelvin over
+/// its `cool`, none between (the hook a radiation or a power system reads).
 pub fn suit_power_draw(s: &crate::items::Suit, felt: f64) -> f64 {
-    s.heater * (s.warm - felt).max(0.0)
+    let over = if s.cooler > 0.0 { (felt - s.cool).max(0.0) } else { 0.0 };
+    s.heater * (s.warm - felt).max(0.0) + s.cooler * over
 }
 
 /// One step of `dt` s of a worn suit `s` of payload `payload` (`items::suit_left`): with the head where it cannot
 /// breathe (`choking`) the ape breathes from the tank while it has air; the heater draws the battery at the felt
-/// temperature and, while it has charge, holds the body at `warm` or over (it does not cool). Returns the new payload, whether it breathed from
+/// temperature and, while it has charge, holds the body at `warm` or over (with a cooler, at `cool` or under). Returns the new payload, whether it breathed from
 /// the tank, and the felt temperature the core takes (`Vitals::expose`): the cold bites again once the battery is flat.
 pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Option<f64>, dt: f64) -> (u64, bool, Option<f64>) {
     let (mut air, mut charge) = crate::items::suit_left(s, payload);
@@ -252,9 +253,9 @@ pub fn suit_step(s: &crate::items::Suit, payload: u64, choking: bool, felt: Opti
             return f;
         }
         charge -= suit_power_draw(s, f) * dt;
-        // it heats, it does not cool: over its warm the heat comes through (shortcut: no cooling, a sublimator's
-        // water as a real suit's, when Luna's day or lava needs it)
-        f.max(s.warm)
+        // a suit with no cooler lets the heat through over its warm. shortcut: a cooler runs on the battery alone, with no
+        // sublimator's water as a real suit's
+        if s.cooler > 0.0 { f.clamp(s.warm, s.cool) } else { f.max(s.warm) }
     });
     (crate::items::suit_payload(s, air, charge), breathes, felt)
 }
@@ -1083,5 +1084,25 @@ mod tests {
         slots[crate::items::WEAR_AT + 1] = Some(crate::items::Stack { item: id, n: 1, payload: p });
         assert!((crate::items::charge(&mut slots, 1e9) - s.battery_j).abs() < 1.0);
         assert_eq!(crate::items::charge(&mut slots, 1.0), 0.0);
+    }
+
+    /// The mirror suit ([draft]) holds the body at its `cool` through Mercury's noon for a quarter of an hour, and warm through her
+    /// night for longer; flat, the heat comes through.
+    #[test]
+    fn the_mirror_suit_cools_while_its_battery_lasts() {
+        let s = crate::items::ITEMS.get(crate::items::ITEMS.named("mirror suit").unwrap()).unwrap().suit.unwrap();
+        let lasts = |felt: f64| {
+            let (mut p, mut t) = (0, 0.0);
+            while crate::items::suit_left(&s, p).1 > 0.0 && t < 1e5 {
+                let (q, _, f) = suit_step(&s, p, false, Some(felt), 1.0);
+                assert!((s.warm..=s.cool).contains(&f.unwrap()), "{f:?}");
+                (p, t) = (q, t + 1.0);
+            }
+            (t / 60.0, p)
+        };
+        let ((noon, flat), (night, _)) = (lasts(346.0), lasts(-184.0));
+        assert!((12.0..18.0).contains(&noon) && night > 2.0 * noon, "noon {noon} min, night {night} min");
+        assert_eq!(suit_step(&s, flat, false, Some(346.0), 1.0).2, Some(346.0));
+        assert_eq!(suit_power_draw(&s, 23.0), 0.0);
     }
 }
