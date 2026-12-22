@@ -231,6 +231,37 @@ fn the_kept_generation_owns_the_same_stores() {
     assert!(seen > 0, "the river's stores are owned");
 }
 
+/// Ground melted over a river's mouth and gone cold has the sea there, not the river (`Body::land_water`): the store
+/// kept (`Liquids::own`) goes with what else generation gave the body.
+#[test]
+fn a_melted_river_mouth_is_no_longer_its_rivers_store() {
+    let (mut w, _, _) = cycle_world();
+    let b = w.bodies[0].clone();
+    let sea = (b.sea.unwrap() * U as f64) as i64;
+    let g = w.ground();
+    let c = b.map().unwrap().lines.segs.iter()
+        .flat_map(|s| (0..=8).map(move |k| s.a.lerp(s.b, k as f64 / 8.0)))
+        .map(|p| {
+            let (_, face, gp) = w.grid_at(b.centre + p.normalize() * b.radius);
+            Col::new(0, face as u8, gp.x.floor() as i32, gp.y.floor() as i32)
+        })
+        .find(|&c| g.coarse(c) != crate::liquid::SEA && g.generated(c).0 < sea)
+        .expect("a river's column with its bed under the sea's level");
+    let key = g.coarse(c);
+    store(&mut w, c, 0);
+    let owned = |w: &mut World| {
+        let World { bodies, edits, water, time, .. } = w;
+        let g = Solid::at(bodies, edits, *time);
+        ((water.own(&g), water.inlets.clone()), (water.own_ref(&g), water.inlets.clone()))
+    };
+    assert!(owned(&mut w).0.0.contains(&key), "the river's store is owned");
+    let dir = b.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
+    w.set_melt(0, Melt { dir, reach: 40.0, end: 40.0, born: 0.0, stage: COLD });
+    assert_eq!(w.ground().coarse(c), crate::liquid::SEA, "the sea's now");
+    let (kept, asked) = owned(&mut w);
+    assert_eq!(kept, asked);
+}
+
 /// `forget_matching` walks a body that failed to match generation without asking generation further (50,000 columns
 /// round a moving river, 10-13 ms a call four times a second on the Luna save): the same water stored and forgotten
 /// as the walk that asks every node (`forget_matching_ref`), a river stored round a column and grown, stepped side by

@@ -698,17 +698,22 @@ impl Sounds {
         }
     }
 
-    fn edit(&mut self, name: &str, f: impl FnOnce(&mut Sound) -> bool) {
+    /// Whether it changed the sound.
+    fn edit(&mut self, name: &str, f: impl FnOnce(&mut Sound) -> bool) -> bool {
         let merge = self.merging.as_deref() == Some(name);
-        let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) else { return };
+        let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) else { return false };
         let before = d.s.clone();
-        if f(&mut d.s) && d.s != before && !merge {
+        let changed = f(&mut d.s) && d.s != before;
+        if changed && !merge {
             d.hist.push(before, name);
         }
+        changed
     }
     fn edit_merged(&mut self, name: &str, f: impl FnOnce(&mut Sound) -> bool) {
-        self.edit(name, f);
-        self.merging = Some(name.into());
+        // (only once a change made its step: a drag whose first frame moved nothing would fold into the step before it)
+        if self.edit(name, f) {
+            self.merging = Some(name.into());
+        }
     }
 
     /// The worker's answers.

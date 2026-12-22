@@ -876,6 +876,21 @@ fn settling_keeps_the_crust_of_what_ends_dry() {
     assert_eq!((crust(&w), w.total_of(lava)), (had, units));
 }
 
+/// Without the water cycle nothing asks for the coarse land's stores, so no column waits to be asked (`unkeyed` grew
+/// with every column built).
+#[test]
+fn no_column_waits_for_a_store_without_the_cycle() {
+    let mut g = Box3::new(6, 6, 6);
+    g.fill(0..6, 0..6, 0..2, true);
+    let mut w = Liquids::default();
+    for _ in 0..5 {
+        w.pour(&g, col(3, 3), 2, U);
+        w.step(&g);
+    }
+    assert!(w.stored() > 0);
+    assert_eq!(w.unkeyed.len(), 0);
+}
+
 /// The awake list holds the nodes that are awake, no more and no less, through digs, builds, pours, sleep and what is
 /// forgotten (`regap` and `remove` no longer walk it for every column).
 #[test]
