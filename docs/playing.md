@@ -231,6 +231,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   that cannot be loaded sends you back to the spawn and /goto says so.
   `run=approach` (`run=leave`) films the way in from 3,000 km to 2 m over its day side (and out), `body=` another.
   `drop_home=1`: Terra and Luna stream by their size on screen too, as Mars does (off by default for now).
+- Venus (generation 34, a new world only): `/goto venus` lands on her day side. Her air is 92 bar of CO2 at 460 C: bare you die in
+  2 seconds, in a space suit in 4. Her sky is orange and shuts the view in haze past a kilometre. The `hard suit` (6 titanium plates round a space suit, glass over it, an electric motor under)
+  holds 120 bar and cools you about 20 minutes, until its battery is flat. `metal frost` on her highest peaks washes to lead
+  concentrate or roasts at 700 C to `bismuth ingot`, 2 of which and a copper ingot bake to 4 superconducting tape. `/give hard suit`.
+  Check: `cargo test -p server venus -- --nocapture`; `cargo test -p engine venus_air_cost -- --ignored --nocapture` prices her gas.
 - Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` stands you on its cloud tops on
   the day side, 2.5 times Terra's pull. Gas has no blocks: nothing digs or places there, and the cloud tops hold
   you as a floor (the dive under them is not built). Fly up and round it as anywhere; its pull reaches 7.5 Mm.

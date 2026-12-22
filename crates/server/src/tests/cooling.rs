@@ -228,7 +228,7 @@ fn a_cooling_tower_boils_warm_water_into_the_sky() {
     let v0 = vapour(&s);
     wait(&mut s, 120.0);
     let (units, t) = (s.pipes.net.units(heart).unwrap(), s.pipes.net.temp(heart).unwrap());
-    let air = s.world.block_temp(heart, crate::tick::felt_live(&s.world, s.weather.as_ref(), s.world.block_centre(heart)));
+    let air = s.world.block_temp(heart, crate::tick::felt_live(&s.world, s.skies(), s.world.block_centre(heart)));
     println!("tower: {units} units at {t} C in air at {air:.1} C, boiled {}", s.cool.boiled);
     assert!(s.cool.boiled > 0 && units == U / 16 - s.cool.boiled && vapour(&s) - v0 == s.cool.boiled);
     assert!((t as f64) < air + 3.0 && (t as f64) >= air.floor() - 1.0, "{t} {air}");

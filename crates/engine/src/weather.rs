@@ -80,7 +80,7 @@ impl View {
         let cover: Vec<f32> = (0..n)
             .map(|c| {
                 let x = ((a.cloud_share(c) - 0.2) / 1.0).clamp(0.0, 1.0);
-                x * x * (3.0 - 2.0 * x)
+                (x * x * (3.0 - 2.0 * x)).max(a.p.overcast)
             })
             .collect();
         let wind: Vec<[f32; 2]> = (0..n).map(|c| a.surface_wind(c).into()).collect();
@@ -302,6 +302,19 @@ impl Weather {
         let ledger = view.ledger;
         let (snow, has, humid, tau, low) = (snow_mm(&a), has(&a), humid(&a), tau(&a), a.surface_lows());
         Ok(Weather { landing: Land::Due, landed: Vec::new(), grid: c.grid(), p: a.p.clone(), job: Mutex::new(Some(Job::Idle(Box::new(Sim { air: a, land: None })))), view, ledger, snow, has, humid, heat: 0.0, greenhouse: 0.0, ash: 0.0, tau, low, lofts: Vec::new(), carry: [0.0; 2], lofted: 0 })
+    }
+
+    /// The live air of a planet that is not the home, from its map's climate at world time `time`: its sun by its own `year`
+    /// and sidereal `day`, seconds (`Body::period`, `Body::day`; under 0: it turns the other way; 0: never).
+    pub fn elsewhere(c: &Climate, year: f64, day: f64, time: f64) -> Result<Weather, String> {
+        let mut w = Weather::new(c, None, year)?;
+        let Some(Job::Idle(sim)) = w.job.get_mut().unwrap().as_mut() else { unreachable!("a new grid is idle") };
+        // (as `Sky::round_sun` turns it: the way to the sun goes round by the year, the ground under it by the day)
+        let turn = |s: f64| if s == 0.0 { 0.0 } else { std::f64::consts::TAU / s };
+        sim.air.turn_round = Some(turn(year) - turn(day));
+        sim.air.t = time;
+        w.view.t = time;
+        Ok(w)
     }
 
     /// The water cycle on `map` (ADR 0236 stage 3): the coarse land under the air, at the bake's rest

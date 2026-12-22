@@ -199,15 +199,15 @@ impl Body {
     }
     /// Whether `rock_at` answers a province here: a map with a rock layer, Luna's (0165-bake-stages) or Mars's. Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version))
+        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version))
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock`): a mineral or cave kind is made
     /// only on the body its provinces are of.
     pub fn rock_body(&self) -> usize {
         match self.map() {
             Some(m) if crate::bake::luna::is(m.version) => crate::bodies::moon(&BODIES).unwrap_or(0),
-            // shortcut: the one row that bakes a planet's crust; a second such row needs its index in the body
-            Some(m) if crate::bake::mars::is(m.version) => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.2.is_some())).unwrap_or(0),
+            // shortcut: the one row whose bake makes such maps; a second needs its index in the body
+            Some(m) if crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version) => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.2.is_some() && b.version() == m.version)).unwrap_or(0),
             _ => 0,
         }
     }
@@ -717,7 +717,7 @@ impl Body {
     /// The radius of ground `h` metres over the sea's datum, held within what the body's layers leave it.
     pub(super) fn held_ground(&self, b: &Baked, h: f64) -> f64 {
         // maps from before ADR 0105's peaks keep the clamp of AMP 140, so their worlds keep their ground to the bit
-        let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) { AMP } else { 140.0 };
+        let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) || crate::bake::venus::is(b.map.version) { AMP } else { 140.0 };
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
     }
     /// What the coast's cliff adds to a column whose smooth ground stands `smooth` m over the sea, at map point (x, y),

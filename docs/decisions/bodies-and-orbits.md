@@ -142,6 +142,25 @@ two, bit for bit. Mars's row moved from `data/drafts/bodies-mars.toml` (deleted)
 - **Costs** (play build, seed 1, 4 km planet; `docs/perf-debt.md`): Mars's bake 3.1 s once; the world with its map
   kept 1.7 s against 1.5 s with two bodies; standing on Mars RAM 1.8-2.1 GB, VRAM 1.08 GB; on Terra VRAM 1.34 GB.
 
+### Venus, a hot planet with live air [0567, 2026-12-22]
+The developer's call: Venus as a world to stand on, her air real; Jupiter's stays faked. Generation 34 adds her as the last row
+of `data/bodies.toml`; worlds made before load without her, unchanged. No save or protocol change.
+- **Her row:** Terra's size x 1.05, Venus's real sun (at 0.72 of Terra's distance), a sidereal day of -243 (a negative day turns
+  the other way; 0 is refused), 92 bar at the datum, 96.5 % CO2 and 3.5 % N2, no sea.
+- **Her map** (`bake::venus`, version 401): a planet whose stages hold `climate` without `plates` is hot (`Planet.hot`). Kinds
+  volcanic plain, tessera, shield flow, corona, pancake dome, lava channel, metal frost peak, bright crater; rock provinces found by name.
+- **Her air is Terra's grid with her numbers** (`air::Params::hot`: rest temperature, molar mass, greenhouse, a closed overcast), not a
+  model of its own. `Server.airs` holds one `Weather` for each body with live air besides the home; it runs only while her ground
+  is loaded. Shortcut: it is not saved, she starts from her baked climate.
+- **She kills:** air over 45 C scalds by its heat flux, dense air far harder (`vitals::scald`, `Harm::Scald`). A suit states what
+  pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, no cooler) gives way in seconds, the hard suit (120 bar) lasts
+  its battery, about 20 minutes. Claude's choice, the developer may change it.
+- **Her sky** (`frame.rs` `murky`): under an air over 10 bar the client draws an orange overcast with no sun in it and the land gone
+  in the haze within a kilometre or so. Not scattering of her own, and from orbit her cloud deck is not drawn yet.
+- **The near gas** compares with its surroundings by share of their density, not by fixed grams: in air 50 times denser than Terra's
+  every ripple passed the old limits, and the store filled at once. Past `FINE_CELLS` (2,000) the limits widen by the square of how
+  full it is, so the faint top of a lava plume goes back to the open air instead of filling the store.
+
 ### A gas giant, and far bodies as points of light [0174, 2026-11-20]
 A new universe (world generation 6) has four bodies: Terra, Luna, Mars and the gas giant, working name **Jupiter**
 (the name is the developer's to change), round the sun; worlds made before keep theirs, bit for bit. The developer's

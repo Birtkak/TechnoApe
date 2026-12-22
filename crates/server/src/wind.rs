@@ -424,22 +424,23 @@ impl Server {
 
     /// The weather's wind at cell `b` (taken as at `REF_M` over the ground), in the world's frame, m/s, and the air's density there,
     /// kg/m3: the grid's layer at its height over the sea, at least a forced weather's (`/weather`; with no grid, a test's, from the
-    /// east); nothing on another body.
+    /// east); nothing on a body without live air.
     pub(super) fn wind_on(&self, b: Block) -> (DVec3, f64) {
-        if b.body != 0 {
+        let live = self.skies().of(b.body as usize);
+        if b.body != 0 && live.is_none() {
             return (DVec3::ZERO, 0.0);
         }
-        let b0 = &self.world.bodies[0];
+        let b0 = &self.world.bodies[b.body as usize];
         let d = b0.dir(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5);
         let sea = b0.sea.map_or(b0.radius, |s| b0.layer_r(s));
         let over = b0.layer_r(b.pos.z as f64) - sea;
-        let (en, rho) = match self.weather.as_ref() {
+        let (en, rho) = match live {
             Some(wx) => {
                 let here = wx.here(d, over);
                 let en = wx.wind_at(d, over);
-                let en = self.force.map_or(en, |f| f.here(engine::weather::Here { wind: en, ..here }, 0.0).wind);
+                let en = self.force.filter(|_| b.body == 0).map_or(en, |f| f.here(engine::weather::Here { wind: en, ..here }, 0.0).wind);
                 // (ρ = p M / (R T): the pressure the weather station reads at that height)
-                let rho = match self.world.gases.first().copied().flatten() {
+                let rho = match self.world.gases.get(b.body as usize).copied().flatten() {
                     Some(g) => {
                         let pa = engine::liquid::phases::pressure(&g, over, here.temp as f64, self.world.gravity(self.world.block_centre(b)).length());
                         pa * g.molar / (8.314 * (here.temp as f64 + 273.15))

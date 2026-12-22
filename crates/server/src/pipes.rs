@@ -359,8 +359,8 @@ impl Server {
     /// reads it (ADR 0445): the weather's, the warmth of hot blocks near, the rock's in the ground; on a body without air its dust's.
     /// shortcut: a pipe in vacuum loses as in air at that temperature; radiation only there, when it matters.
     pub(super) fn cool_pipes(&mut self) {
-        let (world, weather) = (&self.world, self.weather.as_ref());
-        self.pipes.net.cool(|b| world.block_temp(b, super::tick::felt_live(world, weather, world.block_centre(b))).round() as i64);
+        let (world, skies) = (&self.world, crate::skies::Skies { home: self.weather.as_ref(), others: &self.airs });
+        self.pipes.net.cool(|b| world.block_temp(b, super::tick::felt_live(world, skies, world.block_centre(b))).round() as i64);
     }
 
     /// Once a second, after boilers' steam, each pipe or tank holding steam with a safety valve face to face vents what

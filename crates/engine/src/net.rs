@@ -852,6 +852,7 @@ pub const HELP: &[&str] = &[
     "  /spawn <creature>    a row of data/creatures.toml ahead",
     "    [:speed] [live]    (live: a real animal)",
     "  /goto <where>        terra (home: the spawn), luna, mars,",
+    "                       venus (a hard suit on first),",
     "                       jupiter (a new world's: its cloud",
     "                       tops), or sun; in creative x,y,z:",
     "                       Terra's ground over that direction",
@@ -1344,7 +1345,7 @@ mod tests {
         assert_eq!(c("/PlayMode c"), (10, vec!["creative".to_string()]));
         assert_eq!(c("/goto luna "), (11, vec![]));
         let s = |v: &[&str]| v.iter().map(|w| w.to_string()).collect::<Vec<_>>();
-        assert_eq!(c("/goto "), (6, s(&["terra", "home", "spawn", "luna", "mars", "jupiter", "callisto", "sun"])));
+        assert_eq!(c("/goto "), (6, s(&["terra", "home", "spawn", "luna", "mars", "jupiter", "callisto", "venus", "sun"])));
         assert_eq!(c("/goto j"), (6, s(&["jupiter"])));
         assert_eq!(c("/goto c"), (6, s(&["callisto"])));
         assert_eq!(c("/goto m"), (6, s(&["mars"])));

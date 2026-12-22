@@ -138,26 +138,26 @@ pub struct Stats {
     pub seconds: f64,
 }
 
-fn smooth(a: f64, b: f64, x: f64) -> f64 {
+pub(super) fn smooth(a: f64, b: f64, x: f64) -> f64 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
     t * t * (3.0 - 2.0 * t)
 }
-fn angle(a: DVec3, b: DVec3) -> f64 {
+pub(super) fn angle(a: DVec3, b: DVec3) -> f64 {
     a.dot(b).clamp(-1.0, 1.0).acos()
 }
 /// The point `s` radians from `c` toward the tangent direction `u`.
-fn toward(c: DVec3, u: DVec3, s: f64) -> DVec3 {
+pub(super) fn toward(c: DVec3, u: DVec3, s: f64) -> DVec3 {
     let u = (u - c * u.dot(c)).normalize();
     (c * s.cos() + u * s.sin()).normalize()
 }
 /// The local east and north at `c` (+z the pole).
-fn east(c: DVec3) -> DVec3 {
+pub(super) fn east(c: DVec3) -> DVec3 {
     DVec3::Z.cross(c).normalize_or(DVec3::X)
 }
-fn northward(c: DVec3) -> DVec3 {
+pub(super) fn northward(c: DVec3) -> DVec3 {
     c.cross(east(c))
 }
-fn at(n: &FastNoiseLite, p: DVec3) -> f32 {
+pub(super) fn at(n: &FastNoiseLite, p: DVec3) -> f32 {
     n.get_noise_3d(p.x as f32, p.y as f32, p.z as f32)
 }
 
@@ -186,7 +186,7 @@ pub struct Work {
 
 impl Work {
     /// Every cell within `a` radians of `c`, with its angle.
-    fn each(land: &Land, c: DVec3, a: f64, mut f: impl FnMut(usize, f64)) {
+    pub(super) fn each(land: &Land, c: DVec3, a: f64, mut f: impl FnMut(usize, f64)) {
         let r = land.r;
         land.cap(c, 2.0 * (0.5 * a.min(PI)).sin() * r * 1.0001, |cell, dist| f(cell, 2.0 * (dist / (2.0 * r)).min(1.0).asin()));
     }
@@ -222,7 +222,7 @@ pub fn run(stages: &[Stage], seed: i32, n: i32, age: f64) -> (Map, Stats) {
             Volcanism => (volcanism(&mut w), "volcanism").1,
             Erosion => (erosion(&mut w), "erosion").1,
             Ice => (ice(&mut w), "ice").1,
-            Plates | Crust | Climate | Life => unreachable!("checked: one crust, nothing of plates or air on it"),
+            Plates | Crust | Climate | Life => unreachable!("checked: one crust, nothing of plates; one with a climate is `venus`'s"),
         };
         w.stats.stages.push((name, lap.elapsed().as_secs_f64()));
         super::body_lap("mars", name, &mut lap);
@@ -783,9 +783,9 @@ pub fn file(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> PathBuf {
     PathBuf::from(super::DIR).join(format!("seed-{seed}-planet-{n}-{name}-{tag:08x}-v{}.map", version(p)))
 }
 
-/// The map version a named bake makes: a planet's crust's, or an icy body's (`bake::icy`).
+/// The map version a named bake makes: a planet's crust's, one's under thick air (`bake::venus`), or an icy body's (`bake::icy`).
 pub fn version(p: &Planet) -> u32 {
-    if p.icy.is_some() { super::icy::VERSION } else { VERSION }
+    if p.icy.is_some() { super::icy::VERSION } else if p.hot { super::venus::VERSION } else { VERSION }
 }
 
 /// Maps of planets' crusts in memory, by file.
@@ -801,6 +801,7 @@ pub fn get(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> Arc<Map> {
         Some(m) => remember(path, m),
         None => match p.icy {
             Some(high) => keep(stages, seed, n, p, super::icy::run(stages, seed, n, high).0),
+            None if p.hot => keep(stages, seed, n, p, super::venus::run(stages, seed, n, p.age).0),
             None => keep(stages, seed, n, p, run(stages, seed, n, p.age).0),
         },
     }
@@ -828,8 +829,8 @@ pub fn find(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
 }
 
 /// Keeps a planet's (or an icy body's) map that came from a server (`bake::keep`) under its row's name.
-/// shortcut: the first row whose bake makes the map's version (one planet's crust, Mars, and one icy body); a second
-/// of either needs the map to name its row.
+/// shortcut: the first row whose bake makes the map's version (one planet's crust, Mars, one under thick air, Venus, and
+/// one icy body); a second of any needs the map to name its row.
 pub fn keep_any(map: Map) -> Arc<Map> {
     let (s, p) = planets().find(|(_, p)| version(p) == map.version).expect("a planet's map, so a row that bakes one");
     keep(s, map.seed, map.n, p, map)
@@ -927,7 +928,7 @@ mod tests {
     }
 
     fn planet() -> Planet {
-        Planet { name: "Mars".into(), age: 1.0, icy: None }
+        Planet { name: "Mars".into(), age: 1.0, icy: None, hot: false }
     }
 
     /// The bake is the same twice and reads back from its bytes, kept under its own name: read back from that file if

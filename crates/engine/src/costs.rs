@@ -52,12 +52,13 @@ fn foreign() -> HashMap<u16, BTreeSet<usize>> {
     }
     let body = |name: &str| crate::bodies::BODIES.iter().position(|b| b.name == name).unwrap_or(0);
     for (k, b) in crate::biomes::ROWS.biomes.iter().enumerate() {
-        // the bake's ids (bake/luna.rs, mars.rs, icy.rs). shortcut: a later body's kinds count as the home's until they
+        // the bake's ids (bake/luna.rs, mars.rs, icy.rs, venus.rs). shortcut: a later body's kinds count as the home's until they
         // have a line here, so its dust is then taken for something found at home; its ores and rock are not
         let i = match k {
             15..=21 | 47..=51 => body("Luna"),
             22..=32 => body("Mars"),
             33..=36 => body("Callisto"),
+            53..=60 => body("Venus"),
             _ => 0,
         };
         for g in b.ground.iter().copied().chain(b.patches.iter().map(|p| p.0)) {

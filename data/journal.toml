@@ -1655,3 +1655,34 @@ question = "You left a base running on another world. What is it doing now?"
 text = "Place a drone dock at the far base, and a drone console with power at home. Right click the console and you fly the drone there, live: the walk keys move it, jump and crouch climb and sink, sprint is fast, left click is its lamp, the wheel takes the next drone, right click leaves. Your body stays at the console, so shut the door first. A dock with power charges its drone. The drone reaches 400 m from its dock."
 known_by = ["have:drone dock", "have:drone console"]
 group = "space"
+
+[[entry]]
+name = "hard-suit"
+age = "space"
+title = "Hard suit"
+question = "The probes that landed there were crushed and cooked within the hour. What would last?"
+text = "Venus has 92 times the air of home, at 460 C. A space suit holds neither. Put one in a shell of 6 titanium plates with a motor for its heat pump: it holds 120 bar and cools you for 20 minutes."
+known_by = ["have:hard suit"]
+points_at = ["venus-landing"]
+group = "space"
+
+[[entry]]
+name = "venus-landing"
+age = "space"
+title = "Land on Venus"
+question = "The brightest light in the evening sky is all cloud. What is under it?"
+text = "Lava plains under an orange sky, crumpled highlands and flat round volcanoes. The air crushes and cooks: go in a hard suit, watch its battery and be back in the ship within 20 minutes."
+known_by = ["at:Venus"]
+points_at = ["metal-frost"]
+icon = "venus slab"
+bring = [["hard suit", 1]]
+group = "space"
+
+[[entry]]
+name = "metal-frost"
+age = "space"
+title = "Metal frost"
+question = "Why are the tops of Venus's mountains white?"
+text = "Lead and bismuth boil out of her hot lowlands and settle on the heights, where it is a little cooler. Wash metal frost for lead, or roast it at 700 C for bismuth, which bakes onto copper as superconducting tape."
+known_by = ["have:metal frost", "have:bismuth ingot"]
+group = "space"

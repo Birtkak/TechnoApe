@@ -29,15 +29,20 @@ pub const MARS_PLAINS: u8 = 10;
 pub const MARS_LAVA: u8 = 11;
 pub const MARS_LAKES: u8 = 12;
 pub const MARS_CAPS: u8 = 13;
+/// Venus's, from her map's kinds (`super::venus::province`): the lava plains, the highlands, the shields.
+pub const VENUS_PLAINS: u8 = 14;
+pub const VENUS_TESSERA: u8 = 15;
+pub const VENUS_SHIELDS: u8 = 16;
 /// The rows of `data/rocks.toml`, in id order: Terra's (`SHIELD` .. `OCEAN`, what `provinces` lays), then Luna's
-/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's.
-pub const NAMES: [&str; 14] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers"];
+/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's, then Venus's (`super::venus::province`).
+pub const NAMES: [&str; 17] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "lava plains", "tessera highland", "shield volcano"];
 
 /// The planet, by its bodies.toml name, whose own a province is. None: the home's (to OCEAN) or her moon's. The next
 /// planet with rock of its own adds its range here.
 pub fn planet_of(province: u8) -> Option<&'static str> {
     match province {
         MARS_CRUST..=MARS_CAPS => Some("Mars"),
+        VENUS_PLAINS..=VENUS_SHIELDS => Some("Venus"),
         _ => None,
     }
 }

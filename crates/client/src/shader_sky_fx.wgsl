@@ -163,12 +163,14 @@ fn sky_colour(d: vec3f) -> vec3f {
             left *= left_by(i, vec3f(0.0), g.sun_pos.xyz, g.sun_pos.w);
         }
     }
+    // (under dust or cloud that lets next to none of its light straight through, neither the disc nor its halo is seen)
+    left *= 1.0 - smoothstep(0.9, 0.97, g.stars[2].w);
     // the aureole: in the air a bright halo a few sun widths across, under the disc's soft edge too
     c += tint * vec3f(1.0, 0.85, 0.6) * exp(-max(ang - r, 0.0) / (rs * 3.0)) * 0.6 * air * left;
     // out of the air nothing softens it: a glare tight round the disc and a faint wide one, so it reads as a
     // light and not a grey dot (bug 2026-11-10_20-45-58)
     c += vec3f(1.0, 0.95, 0.88) * (exp(-max(ang - r, 0.0) / (rs * 1.5)) * 0.5 + exp(-ang * 25.0) * 0.05) * (1.0 - air) * left;
-    let disc = 1.0 - smoothstep(1.0 - edge, 1.0, ang / r);
+    let disc = (1.0 - smoothstep(1.0 - edge, 1.0, ang / r)) * (1.0 - smoothstep(0.9, 0.97, g.stars[2].w));
     if (disc > 0.0) {
         // limb darkening: the disc dims towards its edge
         let x = min(ang / r, 1.0);

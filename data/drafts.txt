@@ -1606,3 +1606,13 @@ data/models/drone dock.toml
 data/models/drone dock.png
 data/models/drone console.toml
 data/models/drone console.png
+data/textures/venus slab.png
+data/textures/venus grit.png
+data/textures/tessera rock.png
+data/textures/tessera scree.png
+data/textures/ropy lava.png
+data/textures/metal frost.png
+data/models/bismuth ingot.toml
+data/models/bismuth ingot.png
+data/models/hard suit.toml
+data/models/hard suit.png

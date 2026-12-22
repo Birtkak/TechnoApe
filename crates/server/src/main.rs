@@ -185,6 +185,13 @@ fn bakemap(path: &str, body: &str, seed: i32, n: Option<i32>, out: Option<&Strin
         eprintln!("bakemap=: n={n} is not a planet's size (whole chunks of 32 columns a face edge)");
         std::process::exit(2);
     }
+    if planet.hot {
+        let (map, stats) = engine::bake::venus::run(&bake.0, seed, n, planet.age);
+        let line = stats.json(&map);
+        engine::bake::mars::keep(&bake.0, seed, n, planet, map);
+        println!("{}, \"file\": {:?}}}", &line[..line.len() - 1], bake.file(seed, n).display().to_string());
+        return;
+    }
     let (map, stats) = engine::bake::mars::run(&bake.0, seed, n, planet.age);
     let prefix = out.cloned().unwrap_or_else(|| format!("out/{}-seed-{seed}", body.to_lowercase()));
     let pictures = engine::bake::mars::pictures(&map, &stats, &prefix);
