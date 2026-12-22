@@ -644,3 +644,96 @@ refined = true
 block = "cargo catcher"
 kind = "use"
 watts = 2000.0
+
+# Big power ([draft], docs/plans/electric-to-space.md). A dynamo whose block is a furnace that `generates` (data/recipes.toml) gives its watts by its
+# fire's heat and burns its fuel at the share asked of it.
+[[machine]]
+block = "diesel generator"
+kind = "dynamo"
+watts = 40000.0
+
+[[machine]]
+block = "steam plant"
+kind = "dynamo"
+watts = 250000.0
+
+[[machine]]
+block = "uranium reactor"
+kind = "dynamo"
+watts = 1500000.0
+
+# `steady`: always its watts, turned by nothing: plutonium-238 gives half a watt a gram.
+[[machine]]
+block = "radioisotope generator"
+kind = "dynamo"
+watts = 500.0
+steady = true
+
+# Six lead-acid batteries on one bus.
+[[machine]]
+block = "battery rack"
+kind = "store"
+capacity = 6.24e7
+rate = 24000.0
+
+# The busway: 1000 mm2 of aluminium, which carries as 600 mm2 of copper; in a duct, so no rain.
+[[machine]]
+block = "busway"
+kind = "wire"
+copper = 600.0
+carries = 300000.0
+
+# The grid transformer: 2 MW, twenty pole transformers on one core.
+[[machine]]
+block = "grid transformer"
+kind = "wire"
+copper = 80.0
+carries = 2000000.0
+steps = true
+
+[[machine]]
+block = "steam plant wall"
+kind = "wire"
+copper = 1200.0
+carries = 600000.0
+
+[[machine]]
+block = "reactor wall"
+kind = "wire"
+copper = 4000.0
+carries = 3000000.0
+
+# The quarry and the tunnel borer ([draft]): while there is rock in their shape and room for it.
+[[machine]]
+block = "quarry"
+kind = "use"
+watts = 40000.0
+
+[[machine]]
+block = "tunnel borer"
+kind = "use"
+watts = 30000.0
+
+# The bucket elevator ([draft]): its lowest cell draws for the whole shaft, while there is something to lift.
+[[machine]]
+block = "bucket elevator"
+kind = "use"
+watts = 1000.0
+
+# The automatic switch, closed: as the knife switch.
+[[machine]]
+block = "automatic switch"
+kind = "wire"
+copper = 50.0
+carries = 100000.0
+
+# The rails that run by wire ([draft], `carts`): always on, and they pass the current on to each other.
+[[machine]]
+block = "electric rail"
+kind = "use"
+watts = 200.0
+
+[[machine]]
+block = "station rail"
+kind = "use"
+watts = 200.0

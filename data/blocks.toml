@@ -8082,3 +8082,323 @@ tip = ["A light window for a ship's hull"]
 colour = [0.70, 0.80, 0.88]
 colour2 = [0.60, 0.63, 0.67]
 pattern = "plain"
+
+# Big power ([draft], docs/plans/electric-to-space.md; ids 3000 to 3099): generators that burn their own fuel at the share their network asks
+# (data/recipes.toml `generates`), and what carries and keeps so much.
+[[block]]
+id = 3000
+name = "diesel generator"
+window = "crucible"
+model = "diesel generator"
+tip = ["Burns diesel, naphtha or kerosene into 40 kW", "Starts by itself when its network asks for power"]
+turns = [3001, 3002, 3003]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.55, 0.16]
+colour2 = [0.2, 0.21, 0.23]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3004
+name = "steam plant interface"
+model = "steam plant interface"
+tip = ["The front of a steam plant: 35 plant casings behind it", "250 kW from anything that burns"]
+turns = [3005, 3006, 3007]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.41]
+colour2 = [0.72, 0.3, 0.16]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3008
+name = "steam plant"
+window = "crucible"
+model = "steam plant"
+drops = "steam plant interface"
+alike = "steam plant"
+turns = [3009, 3010, 3011]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.41]
+colour2 = [0.72, 0.3, 0.16]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3012
+name = "plant casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.38, 0.41]
+colour2 = [0.24, 0.25, 0.27]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3013
+name = "steam plant wall"
+drops = "plant casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.33, 0.35, 0.38]
+colour2 = [0.55, 0.3, 0.2]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3014
+name = "uranium reactor interface"
+model = "uranium reactor interface"
+tip = ["The front of a reactor: 99 reactor casings behind it", "1.5 MW from one fuel rod an hour", "red: At work its front radiates: keep rock or casings between"]
+turns = [3015, 3016, 3017]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.8, 0.81, 0.8]
+colour2 = [0.86, 0.68, 0.12]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3018
+name = "uranium reactor"
+window = "crucible"
+model = "uranium reactor"
+drops = "uranium reactor interface"
+alike = "uranium reactor"
+turns = [3019, 3020, 3021]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.8, 0.81, 0.8]
+colour2 = [0.86, 0.68, 0.12]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 3022
+name = "reactor casing"
+density = 9000
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.65]
+colour2 = [0.36, 0.38, 0.42]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3023
+name = "reactor wall"
+drops = "reactor casing"
+density = 9000
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.65]
+colour2 = [0.86, 0.68, 0.12]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3024
+name = "battery rack"
+model = "battery rack"
+tip = ["Stores a network's spare power: 17 kWh", "Gives up to 24 kW back"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.3, 0.34, 0.38]
+colour2 = [0.2, 0.62, 0.42]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3025
+name = "busway"
+tip = ["Aluminium bars in a steel duct: carries 300 kW", "Rain cannot reach it"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.7, 0.72, 0.74]
+colour2 = [0.4, 0.42, 0.45]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3026
+name = "grid transformer"
+model = "grid transformer"
+tip = ["Steps 240 V up to 11 kV and back: 2 MW", "Set steel power poles on one side, busways on the other"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.42, 0.38]
+colour2 = [0.7, 0.62, 0.5]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3027
+name = "radioisotope generator"
+model = "radioisotope generator"
+tip = ["500 W always: no fuel, no sun, no air", "Plutonium's own heat keeps a lander alive through the night"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.22, 0.23, 0.25]
+colour2 = [0.8, 0.42, 0.14]
+pattern = "frame"
+metal = 0.4
+
+# Machines that dig a whole shape ([draft]; crates/server/src/diggers.rs), what they dig into the holder, belt or chute behind them. Placed, they face the look.
+[[block]]
+id = 3028
+name = "quarry"
+model = "quarry"
+tip = ["Digs a pit ahead of it: 9 by 9, 48 deep", "Put a chest or a belt behind it: it fills one fast", "40 kW: a diesel generator's all"]
+turns = [3029, 3030, 3031]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.58, 0.14]
+colour2 = [0.24, 0.25, 0.28]
+pattern = "plain"
+metal = 0.3
+
+[[block]]
+id = 3032
+name = "tunnel borer"
+model = "tunnel borer"
+tip = ["Digs a tunnel ahead of it: 3 by 3, 64 long", "Put a chest or a belt behind it, then follow your ore"]
+turns = [3033, 3034, 3035]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.39, 0.41]
+colour2 = [0.72, 0.58, 0.14]
+pattern = "plain"
+metal = 0.4
+
+# Goods by the thousand, and a switch that decides ([draft]; crates/server/src/goods.rs). The bucket elevator: each cell holds goods as a chest does.
+[[block]]
+id = 3036
+name = "bucket elevator"
+model = "bucket elevator"
+window = "chest"
+tip = ["Stack them: they lift what a belt brings to the top", "A belt from its top cell takes it on, or put a chest over it", "1 kW for the whole shaft, at its lowest cell"]
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.36, 0.39]
+colour2 = [0.72, 0.58, 0.14]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 3037
+name = "silo"
+model = "silo"
+shows = [[0.5, 1.0, 0.5, 0.45]]
+tip = ["8192 of one thing", "Belts, chutes and elevators fill and empty it", "Use a stack on it to put it in, anything else to take one"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.56, 0.6, 0.6]
+colour2 = [0.34, 0.36, 0.39]
+pattern = "frame"
+metal = 0.4
+
+# The automatic switch: a wire while closed (data/power.toml); open it is no machine, so its network parts there. It hangs with its back to what it watches.
+[[block]]
+id = 3040
+name = "automatic switch"
+model = "automatic switch"
+shows = [[0.5, 0.36, 0.74, 0.3]]
+tip = ["On a chest, a silo or a machine: cuts the power when that is full", "On a battery: joins your backup generator when it runs low", "Use a thing on it to count that alone, a stack for each you put in"]
+turns = [3041, 3042, 3043]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.25, 0.26, 0.28]
+colour2 = [0.3, 0.7, 0.4]
+pattern = "frame"
+metal = 0.3
+
+[[block]]
+id = 3044
+name = "automatic switch off"
+model = "automatic switch off"
+shows = [[0.5, 0.36, 0.74, 0.3]]
+turns = [3045, 3046, 3047]
+drops = "automatic switch"
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.25, 0.26, 0.28]
+colour2 = [0.75, 0.25, 0.2]
+pattern = "frame"
+metal = 0.3
+
+# The rails that run by wire ([draft]; crates/engine/src/rail.rs, `server::carts`).
+
+[[block]]
+id = 3048
+name = "electric rail"
+model = "electric rail"
+tip = ["Pulls a cart on at up to 14 m/s, 200 W by wire", "One every 20 blocks keeps a line moving", "With no power it brakes the cart"]
+turns = [3049, 3050, 3051]
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.30, 0.31, 0.33]
+colour2 = [0.72, 0.42, 0.22]
+pattern = "planks"
+
+[[block]]
+id = 3052
+name = "station rail"
+model = "station rail"
+tip = ["Holds an ore cart while things go in or out, then sends it on", "It leaves the way the arrow points, 5 s after the last thing", "A rider pushes off with forward. 200 W by wire"]
+turns = [3053, 3054, 3055]
+solid = false
+see = "cutout"
+hangs = true
+loose = true
+hardness = 0.7
+tool = "pick"
+sound = "metal"
+colour = [0.30, 0.31, 0.33]
+colour2 = [0.72, 0.58, 0.14]
+pattern = "planks"

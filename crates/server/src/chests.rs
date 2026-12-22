@@ -17,7 +17,12 @@ impl Server {
             // (a holder's cell shows nothing more: told with the piles)
             self.piles_changed.push(unkey(k));
             // (a sign's text is no thing: gone with the sign)
-            self.lay(unkey(k), slots.into_iter().flatten().filter(|s| !engine::signs::is_text(s)).collect(), (0, 0));
+            // (a silo's thousands by the stack: [draft])
+            let stacks = |s: Stack| {
+                let full = ITEMS.stack(s.item).max(1);
+                (0..s.n.div_ceil(full)).map(move |k| Stack { n: (s.n - k * full).min(full), ..s })
+            };
+            self.lay(unkey(k), slots.into_iter().flatten().filter(|s| !engine::signs::is_text(s)).flat_map(stacks).collect(), (0, 0));
         }
         // a cell that changed kind within a tick (the review of family 4): a sign's text is never a chest's or a
         // holder's things, and their things never a sign's text: the text goes, the things are laid down

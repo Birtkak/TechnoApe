@@ -160,6 +160,8 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
 - **The near gas** compares with its surroundings by share of their density, not by fixed grams: in air 50 times denser than Terra's
   every ripple passed the old limits, and the store filled at once. Past `FINE_CELLS` (2,000) the limits widen by the square of how
   full it is, so the faint top of a lava plume goes back to the open air instead of filling the store.
+- **Smoke and heat let out in the open** past 24 m of every player (what a player is sent ends there) make no gas cells; under a roof,
+  between walls or in a pit (`gas::airy`) they do to `KEEP`, 40 m, as before, so a shut room still fills. Claude's choice, for big factories.
 
 ### A gas giant, and far bodies as points of light [0174, 2026-11-20]
 A new universe (world generation 6) has four bodies: Terra, Luna, Mars and the gas giant, working name **Jupiter**

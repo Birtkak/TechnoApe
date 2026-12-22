@@ -1659,3 +1659,73 @@ data/textures/ship hull.png
 data/models/ship window.toml
 data/models/ship window.png
 data/textures/launch pad.png
+
+data/models/diesel generator.toml
+data/models/diesel generator.png
+data/models/steam plant interface.toml
+data/models/steam plant interface.png
+data/models/steam plant.toml
+data/models/steam plant.png
+data/models/battery rack.toml
+data/models/battery rack.png
+data/models/grid transformer.toml
+data/models/grid transformer.png
+data/models/radioisotope generator.toml
+data/models/radioisotope generator.png
+data/textures/plant casing.png
+data/textures/steam plant wall.png
+data/textures/reactor casing.png
+data/textures/reactor wall.png
+data/textures/busway.png
+data/models/crushed pitchblende.toml
+data/models/crushed pitchblende.png
+data/models/yellowcake.toml
+data/models/yellowcake.png
+data/models/enriched uranium.toml
+data/models/enriched uranium.png
+data/models/depleted uranium.toml
+data/models/depleted uranium.png
+data/models/fuel pellet.toml
+data/models/fuel pellet.png
+data/models/plutonium.toml
+data/models/plutonium.png
+data/models/uranium rod.toml
+data/models/uranium rod.png
+data/models/spent uranium rod.toml
+data/models/spent uranium rod.png
+data/models/uranium reactor interface.toml
+data/models/uranium reactor interface.png
+data/models/uranium reactor.toml
+data/models/uranium reactor.png
+data/models/industrial diamond.toml
+data/models/industrial diamond.png
+data/models/diamond drill bit.toml
+data/models/diamond drill bit.png
+data/models/quarry.toml
+data/models/quarry.png
+data/models/tunnel borer.toml
+data/models/tunnel borer.png
+data/models/bucket elevator.toml
+data/models/bucket elevator.png
+data/models/silo.toml
+data/models/silo.png
+data/models/automatic switch.toml
+data/models/automatic switch.png
+data/models/automatic switch off.toml
+data/models/automatic switch off.png
+data/models/composite helmet.toml
+data/models/composite helmet.png
+data/models/composite chestplate.toml
+data/models/composite chestplate.png
+data/models/composite leggings.toml
+data/models/composite leggings.png
+data/models/composite boots.toml
+data/models/composite boots.png
+data/models/diamond drill.toml
+data/models/diamond drill.png
+data/models/heavy battery pack.toml
+data/models/heavy battery pack.png
+data/models/electric rail.toml
+data/models/electric rail.png
+data/models/station rail.toml
+data/models/station rail.png

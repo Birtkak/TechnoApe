@@ -80,6 +80,7 @@ impl Part {
 
 pub struct Parts {
     pub rows: Vec<Part>,
+    by: crate::blocks::Rows,
 }
 
 #[derive(Deserialize)]
@@ -148,13 +149,14 @@ impl Parts {
             }
             rows.push(Part { block, kind, inertia: pos(Some(r.inertia), "inertia")?, friction: r.friction, up: r.upright == Some(true) });
         }
-        Ok(Parts { rows })
+        let by = crate::blocks::Rows::new(rows.iter().enumerate().map(|(k, p): (usize, &Part)| (p.block, k)));
+        Ok(Parts { rows, by })
     }
 
     /// The part block `id` is: its own row, or the row of the block its turned twin drops.
     pub fn of(&self, id: u16) -> Option<&Part> {
         let base = BLOCKS.get(id).map_or(id, |d| d.upright());
-        self.rows.iter().find(|p| p.block == base)
+        self.by.get(base).map(|k| &self.rows[k])
     }
 }
 

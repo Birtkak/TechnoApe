@@ -1,6 +1,9 @@
 //! The solid world as the water sees it (`liquid::Ground`).
 use super::*;
 
+/// Columns' gaps as asked (`Ground::gaps`).
+pub type Gaps = FxMap<Col, Vec<(i32, i32)>>;
+
 /// The solid world as the water sees it (`liquid::Ground`): terrain from the seed plus the edits.
 pub struct Solid<'a> {
     pub bodies: &'a [Arc<Body>],
@@ -16,7 +19,7 @@ pub struct Solid<'a> {
     pub suns: &'a [Option<(DVec3, f64)>],
     /// Each column's gaps once asked (`Ground::gaps`), where the caller keeps them (`World::cool_fluids_turn`): the
     /// world is borrowed for as long as this lives, so they cannot change. None: made at every ask.
-    pub kept: Option<std::cell::RefCell<FxMap<Col, Vec<(i32, i32)>>>>,
+    pub kept: Option<std::cell::RefCell<Gaps>>,
 }
 
 /// How far down a hollow the open air's reach runs, m: the air there is 1 - exp(-depth / this) the rock's (2 m down

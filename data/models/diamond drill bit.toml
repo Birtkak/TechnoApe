@@ -1,0 +1,89 @@
+# diamond drill bit (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a steel shank, its crown set with diamond
+colours = []
+item = 0.45
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 2.5, 14.5]
+size = [12, 5, 3]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [4.015, 2.5, 14.5]
+size = [12, 5, 3]
+turn = [60.0, 0.0, 0.0]
+uv = [158, 0]
+
+[[part.boxes]]
+at = [4.03, 2.5, 14.5]
+size = [12, 5, 3]
+turn = [120.0, 0.0, 0.0]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [15.9, 0.5, 14.0]
+size = [6, 9, 4]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.915, 0.5, 14.0]
+size = [6, 9, 4]
+turn = [45.0, 0.0, 0.0]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [15.93, 0.5, 14.0]
+size = [6, 9, 4]
+turn = [90.0, 0.0, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [15.945, 0.5, 14.0]
+size = [6, 9, 4]
+turn = [135.0, 0.0, 0.0]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [21.8, 1.5, 14.5]
+size = [3, 7, 3]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [21.815, 1.5, 14.5]
+size = [3, 7, 3]
+turn = [45.0, 0.0, 0.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [21.83, 1.5, 14.5]
+size = [3, 7, 3]
+turn = [90.0, 0.0, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [21.845, 1.5, 14.5]
+size = [3, 7, 3]
+turn = [135.0, 0.0, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [24.7, 3.5, 15.0]
+size = [2, 3, 2]
+uv = [218, 0]
+
+[[part.boxes]]
+at = [24.715, 3.5, 15.0]
+size = [2, 3, 2]
+turn = [60.0, 0.0, 0.0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [24.73, 3.5, 15.0]
+size = [2, 3, 2]
+turn = [120.0, 0.0, 0.0]
+uv = [234, 0]

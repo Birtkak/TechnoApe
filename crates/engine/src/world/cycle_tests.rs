@@ -289,3 +289,38 @@ fn the_cheaper_walk_forgets_the_same_water() {
     assert_eq!(a.water.all(), b.water.all());
     assert_eq!((a.water.counted(), a.water.stored()), (b.water.counted(), b.water.stored()));
 }
+
+/// The wires' look for water beside them, each column's generated water kept (`water_beside`), says what `water_surface` says of each cell: over
+/// the ground, the sea and under it, where nothing is stored and where a block was dug.
+#[test]
+fn water_beside_agrees_with_the_water_surface() {
+    let mut w = World::new(512, 32, 5);
+    let (mut wet, mut dry, mut made) = (0, 0, Default::default());
+    let look = |w: &World, made: &mut _| {
+        let (mut wet, mut dry) = (0, 0);
+        for k in 0..400 {
+            let a = k as f64 * 2.399963;
+            let y = 1.0 - (k as f64 + 0.5) / 200.0;
+            let r = (1.0 - y * y).sqrt();
+            let g = w.air_over_ground(0, DVec3::new(r * a.cos(), y, r * a.sin()));
+            for z in [-3, -1, 0, 1, 2, 6, 12] {
+                let b = Block { pos: g.pos + IVec3::new(0, 0, z), ..g };
+                let is = crate::fire::beside(w, b).any(|c| w.water_surface(w.block_centre(c)).is_some());
+                assert_eq!(w.water_beside(b, made), is, "{b:?}");
+                if is { wet += 1 } else { dry += 1 }
+            }
+        }
+        (wet, dry)
+    };
+    let (a, b) = look(&w, &mut made);
+    (wet, dry) = (wet + a, dry + b);
+    for k in 0..400 {
+        let a = k as f64 * 2.399963;
+        let y = 1.0 - (k as f64 + 0.5) / 200.0;
+        let r = (1.0 - y * y).sqrt();
+        let g = w.air_over_ground(0, DVec3::new(r * a.cos(), y, r * a.sin()));
+        w.set_block(Block { pos: g.pos - IVec3::Z, ..g }, AIR);
+    }
+    look(&w, &mut Default::default());
+    assert!(wet > 50 && dry > 50, "{wet} {dry}");
+}

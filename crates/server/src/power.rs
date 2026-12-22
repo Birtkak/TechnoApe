@@ -301,11 +301,12 @@ impl Server {
     }
 
     /// What bare cell b leaks to ground now ([draft]): `power::SHORT_W` touching water on any face, `power::LEAK_W` in rain open
-    /// to the sky, else 0. `rained`: whether it rains, by weather column, kept for the step (one look a column).
+    /// to the sky, else 0. `rained`: whether it rains, by weather column, and `made`: the columns' generated
+    /// water, kept for the step (one look a column).
     /// shortcut: a wet block (mud, a soaked log) does not count, only water standing beside it; until blocks keep wetness.
-    fn leak_of(&self, b: Block, rained: &mut HashMap<(u16, usize), bool>) -> f64 {
+    fn leak_of(&self, b: Block, rained: &mut HashMap<(u16, usize), bool>, made: &mut engine::world::FxMap<engine::liquid::Col, engine::liquid::MadeWater>) -> f64 {
         let w = &self.world;
-        if engine::fire::beside(w, b).any(|c| w.water_surface(w.block_centre(c)).is_some()) {
+        if w.water_beside(b, made) {
             power::SHORT_W
         } else if self.raining(b, rained) && engine::fire::open_sky(w, b) {
             power::LEAK_W
@@ -400,14 +401,14 @@ impl Server {
         // a lift's car is lit by its base's network, the one its ride draws on ([draft]): each network's share, then the cars
         let (mut net_shares, mut cars) = (Vec::new(), Vec::new());
         self.lifts.iter_mut().for_each(|l| l.power = 0.0);
-        let mut rained = HashMap::new();
+        let (mut rained, mut made_water) = (HashMap::new(), Default::default());
         for (ni, net) in nets.iter_mut().enumerate() {
             // ([draft], Electric step 2) its wet bare cells, each kept a node of its graph while wet and `DRY_S` after: one newly wet
             // in a run makes this network's graph again now, so its leak is drawn at this step
             let mut wet = Vec::new();
             let mut again = false;
             for &i in &net.bare {
-                let w = self.leak_of(net.cells[i], &mut rained);
+                let w = self.leak_of(net.cells[i], &mut rained, &mut made_water);
                 if w > 0.0 {
                     self.elec.taps.insert(key(net.cells[i]), self.world.time);
                     again |= matches!(net.graph.at[i], At::Run(_));
@@ -471,10 +472,19 @@ impl Server {
                         // (one whose load follows its speed, the boiler's generator, takes its torque times its rate: its watts by rate squared, ADR 0434)
                         // (a steam turbine, a dynamo with no shaft, by the share of its fire's full steam its boiler boiled: [draft])
                         // (on a wall two boilers share, both: [draft])
-                        let boilers: Vec<Block> = if engine::shaft::SHAFTS.of(m).is_none() { self.engines_at(b).collect() } else { Vec::new() };
+                        // (a generator that burns its own fuel, by its fire's heat and its casing's; a steady one always: [draft])
+                        let fired = RECIPES.furnace(m).filter(|d| d.generates).map(|d| self.furnaces.get(&key(b)).map_or(0.0, |f| f.gives(d)) * self.drawn_share(b, m));
+                        if fired.is_some() {
+                            // (its working light, and what warms a reactor's casing: `cooling`)
+                            self.cool.drawn.insert(key(b), fired.unwrap_or(0.0) * self.elec.asked(key(b)));
+                        }
+                        let own = if row.steady { Some(1.0) } else { fired };
+                        let boilers: Vec<Block> = if own.is_none() && engine::shaft::SHAFTS.of(m).is_none() { self.engines_at(b).collect() } else { Vec::new() };
                         self.elec.turbines.extend(boilers.iter().map(|h| (key(b), key(*h))));
                         // (each boiler's turbines share its steam alike: the review; one on two boilers turns on its part of each, at most its full rate)
-                        let d = if let Some(r) = self.reactor(b, m) {
+                        let d = if let Some(d) = own {
+                            d
+                        } else if let Some(r) = self.reactor(b, m) {
                             // (a reactor, [draft]: by the fuel in it and its heat; its casing warms by what it is asked for: `luna`)
                             self.cool.drawn.insert(key(b), r * self.elec.asked(key(b)));
                             r
@@ -512,10 +522,11 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
-                    // a regolith harvester while it has dust to strip and room for it, a mass driver while it charges a shot ([draft]: `luna`)
-                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) || crate::luna::is_driver(m) => {
+                    // a regolith harvester while it has dust to strip and room for it, a mass driver while it charges a shot, a quarry or a borer while
+                    // it has rock ([draft]: `luna`, `diggers`)
+                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) || crate::luna::is_driver(m) || crate::diggers::is_digger(m) => {
                         self.elec.shares.remove(&key(b));
-                        if if crate::luna::is_driver(m) { self.shot_charges(b) } else { self.strip_next(b) } {
+                        if if crate::luna::is_driver(m) { self.shot_charges(b) } else if crate::luna::is_harvester(m) { self.strip_next(b) } else { self.dig_next(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -525,11 +536,11 @@ impl Server {
                     }
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
                     // always (its share is whether it reads); an air filter [draft: `cooling`] and a habitat air unit
-                    // and a cargo catcher [draft: `luna`] too, a drone's console and dock; an oil derrick while it
-                    // bores or pumps [draft: `oil`].
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) => {
+                    // and a cargo catcher [draft: `luna`] too, a drone's console and dock, an electric or station rail [draft: `carts`]; an oil derrick while it
+                    // bores or pumps [draft: `oil`]; a bucket elevator while it has something to lift [draft: `goods`].
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) || engine::rail::wired(m) || crate::goods::is_elevator(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
+                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || engine::rail::wired(m) || if crate::goods::is_elevator(m) { self.elevates(b) } else if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -746,10 +757,20 @@ impl Server {
             self.elec.forget(key(b));
             self.recheck_spans(b);
         }
+        let mut kept = engine::world::Gaps::default();
+        let watched = super::gas::Watched::new(&self.clients);
         for (b, does, watts) in deeds {
             let share = self.elec.share(key(b)) as f64;
+            if share > 0.0 && matches!(does, power::Does::Heat) {
+                let g = self.world.ground_kept(std::mem::take(&mut kept));
+                let follows = watched.follows(&self.world, &g, b);
+                kept = g.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
+                if !follows {
+                    continue;
+                }
+            }
             if share > 0.0 {
-                self.deed(b, does, watts * share * dt);
+                self.deed(b, does, watts * share * dt, &mut kept);
             }
         }
         // (a machine gone by no edit this server saw, a cable melted or a breaker tripped: the networks are built again next tick)
@@ -760,9 +781,10 @@ impl Server {
     /// open cells beside it, shared alike (the near gas, ADR 0254: a shut room keeps it, the open air stirs it back to rest). A
     /// vent fan pushes the air behind it (against its turn) out of its front: half a cubic metre a second at its full draw,
     /// with what that air holds over the air at rest (smoke, CO2, heat).
+    /// `kept`: the columns' gaps asked by the deeds before it in this step.
     /// shortcut: the fan's flow is a share of the cell behind it moved, not a face's speed in the gas's own step.
-    pub(super) fn deed(&mut self, b: Block, does: power::Does, joules: f64) {
-        let g = self.world.ground();
+    pub(super) fn deed(&mut self, b: Block, does: power::Does, joules: f64, kept: &mut engine::world::Gaps) {
+        let g = self.world.ground_kept(std::mem::take(kept));
         let col = |c: Block| (World::col(c), c.pos.z);
         match does {
             power::Does::Heat => {
@@ -792,6 +814,7 @@ impl Server {
                 *rest = rest.min(1.0);
             }
         }
+        *kept = g.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
     }
 
     /// Whether the charging bench at `b` holds a battery pack short of full ([draft]): it draws only then.

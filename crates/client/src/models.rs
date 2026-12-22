@@ -371,10 +371,10 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let wear: [u16; 5] = std::array::from_fn(|k| if k < 4 && wear[k] == 0 && whole(&wear[1]) { wear[1] } else { wear[k] });
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
-        // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
-        let metal = ["copper ", "iron ", "steel ", "lunar "].iter().position(|s| d.name.starts_with(s));
+        // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480; carbon composite's near black, [draft])
+        let metal = ["copper ", "iron ", "steel ", "lunar ", "composite "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
-        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR][m]);
+        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, LUNAR, COMPOSITE][m]);
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
@@ -548,6 +548,8 @@ const STRAP: usize = 6;
 const COPPER: [u8; 3] = [180, 108, 72];
 /// Worn steel's: lighter and bluer than iron's, and trimmed in brass.
 const STEEL: [u8; 3] = [150, 160, 176];
+/// Carbon composite's: near black.
+const COMPOSITE: [u8; 3] = [54, 61, 65];
 /// The lunar armour's: pale titanium, trimmed in gold, a gold visor before the face.
 const LUNAR: [u8; 3] = [206, 210, 218];
 const BRASS: usize = 7;

@@ -41,11 +41,13 @@ mod cutter;
 mod farm;
 mod roles;
 mod furnaces;
+mod goods;
 mod power;
 mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
+mod diggers;
 mod drills;
 mod drones;
 mod instruments;
@@ -394,6 +396,8 @@ struct Client {
     /// Radiation (`radiation`; not saved): dose; shares of cosmic rays and storm reaching the eye through blocks
     /// (`shade`) and air and field (`sky`), worked out each second; rate, mSv/s, every tick; last told (tenths).
     dose: engine::radiation::Dose,
+    /// What the reactors at work near it add to its dose, mSv a second, at its last look ([draft]).
+    glow: f64,
     shade: [f64; 2],
     sky: [f64; 2],
     rad_rate: f64,
@@ -673,6 +677,13 @@ pub struct Server {
     drills: BTreeMap<PileKey, drills::Drill>,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
+    /// The carts that stand in a station rail, by id ([draft], `carts`).
+    stops: HashMap<u32, carts::Stop>,
+    /// The quarries' and tunnel borers' place in their shapes ([draft], `diggers`; not saved).
+    diggers: HashMap<PileKey, diggers::Dig>,
+    /// What each silo holds, as it was last told, and the automatic switches ([draft], `goods`).
+    silos: HashMap<PileKey, u16>,
+    autos: std::collections::BTreeSet<PileKey>,
     /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge);
     /// and the units running as a save was loaded, whose first room is not charged again.
     rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,
