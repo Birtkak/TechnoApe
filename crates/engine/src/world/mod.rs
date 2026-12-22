@@ -942,6 +942,9 @@ pub struct World {
     /// The air warmer than at rest near this client, C (ADR 0257: `ToClient::WarmAir`, the near gas over lava): what
     /// the felt temperature and the look-at panel read for the air in those cells.
     pub warm_air: FxMap<Block, f32>,
+    /// The cells of the sealed rooms a habitat air unit keeps breathable ([draft], the server's `luna`; empty on a client, which is told their
+    /// air's heat as `warm_air`).
+    pub rooms: std::collections::HashSet<Block>,
     /// The blocks the dev heat gun has warmed near this client, K over the place's rest (`ToClient::DevHot`): what the
     /// look-at panel adds to their temperature. Empty on the server, whose heat is `Server::dev_heat`.
     pub dev_hot: FxMap<Block, f32>,

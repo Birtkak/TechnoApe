@@ -486,6 +486,29 @@ the client should read the pose's angle instead, then the giant turns here too.
 Replaces: 0173's "it does not spin (its day is its year)" and 0174's "none: it does not turn, as Mars".
 Open: Mars's axial tilt and seasons.
 
+### Mars is the world after Luna: rock, ores, storms and a fuel reactor [0565, 2026-12-22]
+The developer's calls: land on a new body and place newly unlocked machines there; chemical engines reach Luna in 5 minutes and Mars in 20.
+The rest was chosen overnight in the developer's absence, all `[draft]`:
+- **Mars, not a new body**: she has her map, thin air, day and place in the world since generation 5, and is the one planet chemical engines
+  reach. Her five rock provinces are read from the kinds of ground her bake laid, so no map changes; her generated rock does.
+- **The resource only she has**: perchlorate salt on the dry lakes. Any furnace turns it into oxygen; with aluminium and rubber it is a solid
+  booster's charge. Buried glaciers give water, and Terra's hematite and copper occur too. Lava tubes at her full size: some 264 (seed 1).
+- **The first machine that belongs there**: the sabatier reactor (3 x 3 x 3, 30 kW). A work may now take gases from the air (`air` in
+  data/recipes.toml) and runs only where the first of them is half the air, so it idles on Terra by a rule, not by a list of worlds.
+  One run gives a methane tank and an oxygen tank, which is one methalox propellant (a rich burn), so nothing is left over.
+- **What it is for**: a chemical reactor puts the pair into 16 propellant canisters, a rocket's fuel with no oil or coal, and gives both tanks back.
+  In a launch gantry a solid booster charge stands in for 2 canisters, for up to half of the fuel (`orbit::burns`).
+- **The hazard**: dust storms (data/duststorms.toml), from the seed and the clock alone, so nothing is sent or saved. They take 92 % of the
+  sunlight, clog an open suit's filters (air goes three times as fast) and close the view to some 70 m. The storm suit is sealed.
+- **The look**: a tan sky by day, brown in a storm. White machines with a rust band.
+No save, wire, map or generation number is raised. **A world made before gets the new ground**: her map is as it was, but the rock under it,
+the ores and the tubes are made from today's rows, also round what was built or dug there. Accepted because nobody has lived on Mars yet;
+once someone has, a change like this wants a generation. The rock provinces' ids are 9 to 13 (`bake::rock`), the ores `perchlorate crust`,
+`buried glacier`, `lake hematite` and `sulfide copper`. Block ids 2600 to 2699 are Mars's; 2600 to 2611 are used.
+Alternatives rejected: water made in the reactor's own right (then the ice has no use); a storm that wears machines down (upkeep, no choice).
+Shortcuts: the air a reactor takes is not booked against Mars's whole air; her blue sunset is not drawn; perchlorate's common salt is
+not given back. Open: every number, once played; whether the storm suit should also shield from radiation.
+
 ## The sky's clock
 
 - **World time** is `tick / 20 Hz` seconds since the world was made; the sky is kinematic, circular orbits on rails,
@@ -646,11 +669,13 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   the planet, so it does not move in the world's own frame and can be walked in, dug and built on with what rigid bodies had already. Modules
   come as payloads and are joined to its end. Inside its first hull there is air, whatever is dug open. Its use on the ground: crystals that grow
   only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
+- **A cargo route is two gantries and two landing pads.** Nothing is set up: a loaded gantry flies when the pad over there has room for a whole
+  load, full or after five minutes; one that stops says why. The destination is a planet's moon and back; `Flight.to` takes any body. A pad gives the rocket and the pod back, so a route is paid in propellant; without one (the first pods, by the beacon) they are used up.
 - **What counts is settled at lift-off** (`server::space`): a satellite is an orbit by the clock (`engine::orbit::Orbit`), a flight an arrival
   time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
 - **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
-  an empty sky. Block ids 2700 to 2715. `<save>.space` is version 2 (the station after the rest; 1 still reads).
-- Not done: satellites are not recorded in replays; the rocket has no sound or smoke trail of its own.
+  an empty sky. Block ids 2700 to 2716. `<save>.space` is version 2 (the station after the rest; 1 still reads).
+- Not done: satellites are not recorded in replays.
 
 ## No longer holds
 
