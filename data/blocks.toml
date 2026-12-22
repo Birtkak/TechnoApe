@@ -7022,3 +7022,238 @@ colour = [0.36, 0.42, 0.40]
 colour2 = [0.80, 0.80, 0.78]
 pattern = "frame"
 metal = 0.4
+
+# --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
+# Machines by wire, one block each. Their works are in data/recipes.toml, their draw in data/power.toml.
+
+# The hydraulic press: presses plates of every metal eight at a time, seals and canisters.
+[[block]]
+id = 2400
+name = "hydraulic press"
+tip = ["Presses eight plates at a time, as fast as eight trip hammers"]
+window = "crucible"
+model = "hydraulic press"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.23, 0.52, 0.31]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The extruder: wire and tube, metal pushed through a die.
+[[block]]
+id = 2401
+name = "extruder"
+tip = ["Pushes metal through a die: wire and tube by the length"]
+window = "crucible"
+model = "extruder"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.23, 0.52, 0.31]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The machining centre: a lathe and a mill worked by a Compute Box: blades, impellers, injectors, gears and bearings by the batch.
+[[block]]
+id = 2402
+name = "machining centre"
+tip = ["A Compute Box at the wheel of a lathe and a mill"]
+window = "crucible"
+model = "machining centre"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The autoclave: an oven under pressure, heated by wire (`powered`): composite panels and heat tiles.
+[[block]]
+id = 2403
+name = "autoclave"
+tip = ["An oven under pressure, for panels and tiles"]
+window = "crucible"
+model = "autoclave"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The industrial assembler: the assembler four times as fast (data/recipes.toml `speed`).
+[[block]]
+id = 2404
+name = "industrial assembler"
+tip = ["Four times as fast as an assembler", "yellow: At full work it runs hot: a water pipe on a side keeps it at speed"]
+window = "crucible"
+model = "industrial assembler"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The cryocooler: liquid oxygen out of the air, and the canisters of propellant.
+[[block]]
+id = 2405
+name = "cryocooler"
+tip = ["Draws liquid oxygen from the air into canisters, and tops them with kerosene"]
+window = "crucible"
+model = "cryocooler"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The ball mill: crushed ore by the batch, six times a crusher.
+[[block]]
+id = 2406
+name = "ball mill"
+tip = ["Grinds a dozen rubble at a time, six times a crusher"]
+window = "crucible"
+model = "ball mill"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+# The flotation cell: concentrate by the batch, a centrifuge's two for one.
+[[block]]
+id = 2407
+name = "flotation cell"
+tip = ["Floats the metal out of crushed ore: a centrifuge's yield, eight times as fast"]
+window = "crucible"
+model = "flotation cell"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The rocket works' casing, and the walls the two halls form of their casings.
+[[block]]
+id = 2410
+name = "works casing"
+tip = ["A clean steel and duralumin wall", "Builds the rocket works"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2411
+name = "induction wall"
+drops = "bus casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2412
+name = "rocket works wall"
+drops = "works casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4
+
+# The induction furnace: its interface in the middle of the front of 17 bus casings, 3 by 3 by 2, and that formed.
+[[block]]
+id = 2420
+name = "induction furnace interface"
+model = "induction furnace interface"
+turns = [2421, 2422, 2423]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2424
+name = "induction furnace"
+window = "crucible"
+model = "induction furnace"
+drops = "induction furnace interface"
+alike = "induction furnace"
+turns = [2425, 2426, 2427]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+# The rocket works: its interface in the middle of the front of 74 works casings, 5 by 5 by 3, and that formed.
+[[block]]
+id = 2430
+name = "rocket works interface"
+model = "rocket works interface"
+turns = [2431, 2432, 2433]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2434
+name = "rocket works"
+window = "crucible"
+model = "rocket works"
+drops = "rocket works interface"
+alike = "rocket works"
+turns = [2435, 2436, 2437]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4

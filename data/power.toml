@@ -425,3 +425,70 @@ copper = 50.0
 carries = 2500000.0
 high = true
 reach = 48.0
+
+# --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
+# (taste defaults. A machine in open air sheds some 2.4 kW of waste, half its draw, before it slows: past 5 kW a water pipe on a side
+# keeps it at full speed, `engine::cooling`.)
+
+[[machine]]
+block = "hydraulic press"
+kind = "use"
+watts = 8000.0
+
+[[machine]]
+block = "extruder"
+kind = "use"
+watts = 6000.0
+
+[[machine]]
+block = "machining centre"
+kind = "use"
+watts = 9000.0
+
+[[machine]]
+block = "autoclave"
+kind = "use"
+watts = 6000.0
+
+[[machine]]
+block = "industrial assembler"
+kind = "use"
+watts = 8000.0
+
+[[machine]]
+block = "cryocooler"
+kind = "use"
+watts = 9000.0
+
+[[machine]]
+block = "ball mill"
+kind = "use"
+watts = 9000.0
+
+[[machine]]
+block = "flotation cell"
+kind = "use"
+watts = 5000.0
+
+[[machine]]
+block = "induction furnace"
+kind = "use"
+watts = 60000.0
+
+[[machine]]
+block = "rocket works"
+kind = "use"
+watts = 60000.0
+
+# Their walls carry their power, as the smelter's do.
+[[machine]]
+block = "induction wall"
+kind = "wire"
+copper = 600.0
+carries = 300000.0
+
+[[machine]]
+block = "rocket works wall"
+kind = "wire"
+copper = 600.0
+carries = 300000.0

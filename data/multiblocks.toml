@@ -107,3 +107,34 @@ guide = [
 [multiblock.key]
 H = { placed = "refinery column interface", formed = "refinery column" }
 C = { placed = "column section", formed = "column tray" }
+
+# --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
+# The induction furnace: coils round a pot, metal by the batch. Its walls carry its power as the smelter's do.
+[[multiblock]]
+name = "induction furnace"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC"]
+guide = [
+    "It melts by the batch: 32 ingots of concentrate, steel, bronze or duralumin at a time, some twelve electric furnaces' work.",
+    "It draws 60 kW by wire into any of its walls, and wants nine tenths of it to reach steel's 1540 C.",
+    "Steel takes 8 coke for 32 iron ingots here, and no bellows.",
+]
+
+[multiblock.key]
+H = { placed = "induction furnace interface", formed = "induction furnace" }
+C = { placed = "bus casing", formed = "induction wall" }
+
+# The rocket works: the hall where an engine is put together, 5 by 5 by 3.
+[[multiblock]]
+name = "rocket works"
+heart = "H"
+layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
+guide = [
+    "It takes parts by the stack at its interface: by hand, chute or belt. Each batch wants all three of its inputs.",
+    "It builds combustion chambers, engine nozzles, whole engine cores, heat shields and landing struts.",
+    "It draws 60 kW by wire into any of its walls. Short of power it works slower.",
+]
+
+[multiblock.key]
+H = { placed = "rocket works interface", formed = "rocket works" }
+C = { placed = "works casing", formed = "rocket works wall" }
