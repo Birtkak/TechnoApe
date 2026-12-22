@@ -58,7 +58,7 @@ Bold parts are what ship blocks and satellites should ask for.
 
 ## After Luna: the fusion engine
 
-Luna's titanium and rare earths make the next engine: **fusion engine core**, of four fusion drive cores, a magnetic nozzle (16 field
+Luna's titanium and rare earths make the next engine: **fusion engine core**, of two fusion drive cores, a magnetic nozzle (16 field
 coils, 64 titanium plates, 32 graphite) and eight plasma injectors, in the rocket works. About 480 raw items and 970 made parts, against
 383 and 413 for the kerosene engine core. It burns fusion cells. The **radiator panel** is for ships that make heat in space.
 

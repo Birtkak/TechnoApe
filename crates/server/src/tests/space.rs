@@ -232,6 +232,7 @@ fn a_station_is_built_visited_and_grows_crystals() {
     let r = s.world.rigid.get(st.id).unwrap().clone();
     println!("aboard at {:?}", r.to_local(s.clients[0].phys.pos));
     assert!(s.clients[0].phys.pos.distance(r.pos) < 10.0 && s.clients[0].aired, "aboard");
+    assert_eq!(engine::journal::places(&s.world, s.clients[0].phys.pos), Some(engine::journal::Place::Space), "the guide counts the visit as a flight above the air");
     secs(&mut s, 20);
     let at = r.to_local(s.clients[0].phys.pos);
     assert!((at.z - 1.0).abs() < 0.1 && s.clients[0].vitals.dead.is_none() && s.clients[0].aired, "it stands on the floor and breathes: {at}");

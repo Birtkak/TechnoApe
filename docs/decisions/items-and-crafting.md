@@ -2940,10 +2940,12 @@ into the pack), shift-double-click, a held stack gathering its like while dragge
 ### The space age is one path, and a better engine is a bigger job [0564, 2026-12-22]
 The developer asked for a guide from the first rocket to Mercury and one balance pass over what was built side by side. Numbers are
 taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (`engine::costs`).
-- The journal's main path runs on from the rocket parts: electrolyser, suit, above the air (which ends the Compute Age), Luna, helium-3,
-  titanium, superconductors, the fusion reactor, the fusion engine, Mars. Entries may be done by being somewhere (`journal.md`).
+- The journal's main path runs on from the rocket parts: electrolyser, the first carrier rocket (which ends the Compute Age), satellites,
+  the space station, the suit, above the air (a crew capsule or an own ship), the Luna probe, Luna, helium-3, titanium, superconductors,
+  the fusion reactor, the fusion engine, Mars, its salt and its fuel reactor. Entries may be done by being somewhere (`journal.md`).
 - `fusion drive core` is built in the rocket works of 64 fusion casings, 32 rare earth magnets and 64 superconducting tape: 330 raw, over
   the chemical `engine core`'s 230. It was 22 in the grid, a tenth of the worse engine.
+- A `fusion engine core` takes two drive cores, not the four it had while one cost 22: some 850 raw, near four chemical engine cores.
 - A `fusion casing` recipe gives 1, not 4: the fusion reactor costs 356 raw, not 96.
 - The `multimeter` takes a steel ingot in place of the rare earth magnet: an Electric age tool needed Luna's ore.
 
