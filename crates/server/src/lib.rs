@@ -472,6 +472,8 @@ pub struct Server {
     tick0: u64,
     /// The solar storms' phase at the last tick (`radiation::storm`: 0 calm, 1 warned, 2 on): a change is said.
     storm_phase: Option<u8>,
+    /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
+    dust_phase: HashMap<usize, u32>,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,

@@ -160,6 +160,9 @@ pub struct Suit {
     /// Heater draw, W per kelvin below `warm` (C), holding the body while charged (`vitals::suit_power_draw`).
     pub heater: f64,
     pub warm: f64,
+    /// Its filters keep out a dust storm (`duststorm`).
+    #[serde(default)]
+    pub sealed: bool,
 }
 
 /// Steam carried on the back (ADR 0402), in the pack's slot: fly or carry more. The stack's payload counts the physics steps of

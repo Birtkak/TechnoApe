@@ -425,3 +425,22 @@ copper = 50.0
 carries = 2500000.0
 high = true
 reach = 48.0
+
+# The Sabatier reactor (Mars): 30 kW (taste default) for its intakes, its heaters and its cells; its walls and intakes carry power as the
+# arc furnace's do.
+[[machine]]
+block = "sabatier reactor"
+kind = "use"
+watts = 30000.0
+
+[[machine]]
+block = "sabatier reactor wall"
+kind = "wire"
+copper = 600.0
+carries = 300000.0
+
+[[machine]]
+block = "sabatier reactor roof"
+kind = "wire"
+copper = 600.0
+carries = 300000.0

@@ -403,10 +403,13 @@ impl Map {
         [luna::VERSION, luna::BEFORE_RIMS, luna::BEFORE_MORE, mars::VERSION, icy::VERSION].contains(&self.version)
     }
     /// The rock province of the cell that holds face point (x, y), in cells; None on a map from before the rock.
-    /// Luna's from her kinds (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
+    /// Mars's from her kinds (`mars::province`), Luna's from hers (`luna::province`; a world asks it from generation 4, `Body::rock_at`).
     pub fn rock(&self, face: usize, x: f64, y: f64) -> Option<u8> {
         if luna::is(self.version) {
             return Some(luna::province(self.biome(face, x, y)));
+        }
+        if mars::is(self.version) {
+            return Some(mars::province(self.biome(face, x, y)));
         }
         if self.rock.is_empty() {
             return None;

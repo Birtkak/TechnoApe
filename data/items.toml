@@ -68,7 +68,7 @@ machines = [
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
-    "oil derrick", "refinery column interface", "column section",
+    "oil derrick", "refinery column interface", "column section", "sabatier reactor interface", "air intake",
 ]
 
 [[item]]
@@ -1022,6 +1022,30 @@ stack = 1
 look = "glass"
 tip = ["blue: 100 kg of hydrogen and 800 kg of oxygen, for a rocket"]
 
+# Mars's fuel (data/recipes.toml, the Sabatier reactor). 25 kmol of methane, 401.08 kg
+[[item]]
+name = "methane tank"
+stack = 1
+mass = 409.075
+look = "amber glass"
+tip = ["blue: 400 kg of methane, made from Mars's air", "yellow: Burns with oxygen, and keeps where hydrogen leaks away"]
+
+# A methane tank and an oxygen tank strapped together, what one run of the sabatier reactor gives: a rich burn, which keeps the nozzle
+# cool. Denser than hydrogen's, so a smaller ship.
+[[item]]
+name = "methalox propellant"
+stack = 1
+look = "amber glass"
+tip = ["blue: 400 kg of methane and 800 kg of oxygen, for a rocket"]
+
+# A solid booster's charge: perchlorate for its oxygen, aluminium for its heat, rubber to bind them (the Space Shuttle's boosters were 70 %,
+# 16 % and 14 % of them).
+[[item]]
+name = "solid booster charge"
+stack = 4
+look = "perchlorate salt"
+tip = ["Perchlorate and aluminium bound in rubber", "yellow: Burns once and hard: a rocket's booster"]
+
 # The pressure suit: a tank of air for out of air (20 minutes; taste default) and a battery for its heater (one
 # Luna hour of her night, 1200 s at -180 C felt; taste default). `heater`: W a kelvin under `warm`; its insulation
 # is its `warmth`.
@@ -1033,6 +1057,16 @@ wear = "chest"
 warmth = 10.0
 suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0 }
 tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand"]
+
+# The storm suit (Mars): the pressure suit with a screened fan over its filters, a second tank and a second battery.
+[[item]]
+name = "storm suit"
+stack = 1
+look = "amber glass"
+wear = "chest"
+warmth = 14.0
+suit = { air_s = 2400.0, air_kg = 1.0, battery_j = 480000.0, heater = 1.0, warm = 20.0, sealed = true }
+tip = ["blue: Air for 40 minutes, a heater for two Luna night hours", "yellow: Dust storms do not clog it", "Fill it from an oxygen tank in hand"]
 
 # Crushed ore (the first machines, ADR 0374, 0415): a crusher breaks three rubble blocks into
 # four sacks of it, each giving the ingot a whole rubble gave by hand.

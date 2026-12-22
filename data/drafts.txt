@@ -1399,3 +1399,13 @@ data/models/flowers.1.toml
 data/models/flowers.1.png
 data/models/flowers.3.toml
 data/models/flowers.3.png
+data/textures/perchlorate salt.png
+data/textures/sabatier reactor wall.png
+data/textures/sabatier reactor roof.png
+data/textures/air intake.png
+data/models/solid booster charge.toml
+data/models/methane tank.toml
+data/models/methalox propellant.toml
+data/models/storm suit.toml
+data/models/sabatier reactor.toml
+data/models/sabatier reactor interface.toml
