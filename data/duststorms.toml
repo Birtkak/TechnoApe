@@ -1,0 +1,16 @@
+# Dust storms (crates/engine/src/duststorm.rs): the weather of a dry world with thin air. A storm comes over the whole body on a
+# schedule of the seed and the world's clock alone, so the server and every client know it without a word.
+# `body`: the row of data/bodies.toml it is on. One storm in each window of `every_days` of the home's days, at a time in it from the
+# seed; `hours` game hours long, `rise_s` seconds of them the dust takes to come and again to settle; told `warn_s` seconds ahead.
+# `dims`: the share of the sunlight a storm at its height takes from the ground (Opportunity's panels lost 95 % in the
+# storm of 2018 that ended it). `clogs`: how many times as fast a suit's air goes for one out in it, its filters full of dust; a
+# suit `sealed` against it (data/items.toml) breathes as in the calm.
+
+[[storm]]
+body = "Mars"
+every_days = 2.0
+hours = 5.0
+rise_s = 60.0
+warn_s = 90.0
+dims = 0.92
+clogs = 3.0
