@@ -246,9 +246,9 @@ impl Server {
         if units.is_empty() && self.rooms.is_empty() {
             return;
         }
+        let breath = self.tick.is_multiple_of(BREATH_S * TICK_HZ as u64);
         let was = std::mem::take(&mut self.rooms);
         let kept: HashSet<Block> = was.values().flatten().copied().collect();
-        let breaths = self.tick.is_multiple_of(BREATH_S * TICK_HZ as u64);
         for b in units {
             // (a ship's runs off its own fuel cell)
             if self.elec.share(key(b)) <= 0.5 && !ship::is_air(self.world.block(b)) {
@@ -267,7 +267,7 @@ impl Server {
             let fresh = if self.rooms_full.contains(&key(b)) { 0 } else { cells.iter().filter(|c| !kept.contains(c)).count() };
             let eyes = |c: &Client| self.world.block_at(c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE);
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && cells.contains(&eyes(c))).count();
-            let kg = fresh as f64 * FILL_KG + if breaths { inside as f64 * BREATH_KG * BREATH_S as f64 } else { 0.0 };
+            let kg = fresh as f64 * FILL_KG + if breath { inside as f64 * BREATH_KG * BREATH_S as f64 } else { 0.0 };
             let Some(moved) = self.chests.get_mut(&key(b)).and_then(|s| draw_oxygen(s, kg)) else { continue };
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
