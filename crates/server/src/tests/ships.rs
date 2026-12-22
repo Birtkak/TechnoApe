@@ -470,6 +470,70 @@ fn a_fusion_ship_reaches_jupiter() {
     println!("{fuel:.0} kg over Jupiter, {:.0} on Callisto", s.tanks.values().sum::<f64>());
 }
 
+/// The ready-made ship as a survival player flies it (tanks and life support filled by hand, no space suit): to Luna, a minute there, and back,
+/// unharmed; and what the autopilot says of the way back holds.
+#[test]
+fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
+    let (_, air) = on_land(&s);
+    s.clients[0].creative = true;
+    s.clients[0].phys.pos = s.world.block_centre(air);
+    l.send(ToServer::Chat("/structure ship".into()));
+    run(&mut s, 0.5);
+    let edits = s.snapshot().edits;
+    let all = |n: &str| edits.iter().filter(|e| e.1 == BLOCKS.id(n)).map(|e| e.0).collect::<Vec<_>>();
+    let helm = edits.iter().find(|e| engine::ship::is_helm(e.1)).unwrap_or_else(|| panic!("{:?}", chat(&l))).0;
+    for t in all("fuel tank") {
+        s.tanks.insert(key(t), 1000.0);
+    }
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[0] = Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1));
+    s.chests.insert(key(all("ship life support")[0]), slots);
+    let up = phys::up(&s.world, s.world.block_centre(helm));
+    s.clients[0].phys.pos = s.world.block_centre(Block { pos: helm.pos - IVec3::X, ..helm }) - up * 0.49;
+    s.clients[0].creative = false;
+    run(&mut s, 2.0);
+    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    let (mut helm, mut more) = (helm, 0.0);
+    for to in [luna, 0] {
+        l.send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+        chat(&l);
+        l.send(ToServer::Bound(Some(to as u16)));
+        s.tick();
+        let lines = chat(&l);
+        assert!(lines.iter().any(|t| t.contains("Autopilot: to")), "told to take {more}, {lines:?}");
+        more = lines.iter().find_map(|t| t.split("take ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
+        assert!(more > 0.0 || lines.iter().any(|t| t.contains("enough to come back")), "{lines:?}");
+        let mut t = 0.0;
+        while !s.ships.is_empty() && t < 900.0 {
+            run(&mut s, 1.0);
+            t += 1.0;
+            let v = &s.clients[0].vitals;
+            assert!(v.dead.is_none() && v.health == engine::vitals::MAX, "{t} s to {to}: {v:?}, {:?}, {:?}", s.clients[0].felt, chat(&l));
+        }
+        let c = &s.clients[0];
+        assert!(s.ships.is_empty() && s.world.nearest(c.phys.pos) == to, "{t} s, {:?}", chat(&l));
+        run(&mut s, 60.0);
+        let c = &s.clients[0];
+        println!("to {to} in {t} s: take {more} along, {:.0} kg left, {:?} C, core {:?}, health {}", s.tanks.values().sum::<f64>(), c.felt, c.core, c.vitals.health);
+        assert!(c.vitals.dead.is_none() && c.vitals.health == engine::vitals::MAX, "{:?}", chat(&l));
+        // (not on one load: it said what to take along, and with that in the tanks it flies back)
+        let kg = s.tanks.values().sum::<f64>() + more * 250.0;
+        if let Some(t) = s.tanks.keys().next().copied().filter(|_| more > 0.0) {
+            s.tanks.clear();
+            s.tanks.insert(t, kg);
+        }
+        helm = s.snapshot().edits.iter().find(|e| engine::ship::is_helm(e.1)).unwrap().0;
+    }
+}
+
 /// A ship with a block over it stays where it is, and its pilot is told why; the block gone, it rises.
 #[test]
 fn a_ship_held_down_says_so() {

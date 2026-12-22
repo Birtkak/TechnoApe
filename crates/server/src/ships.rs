@@ -258,7 +258,15 @@ impl Server {
         for (&o, &m) in steps.iter().zip(&blocks) {
             let (b, c) = (cell(o), local(o));
             cells[((c.z * dims.y + c.y) * dims.x + c.x) as usize] = m;
-            chests.extend(self.chests.remove(&key(b)).map(|s| (c, s)));
+            let mut has = self.chests.remove(&key(b));
+            // (in creative the tanks are full, and so is the life support)
+            if creative && ship::is_air(m) && !has.as_ref().is_some_and(|s| luna::has_oxygen(s)) {
+                let slots = has.get_or_insert_with(|| vec![None; items::CHEST_SLOTS]);
+                if let Some(free) = slots.iter_mut().find(|s| s.is_none()) {
+                    *free = ITEMS.named("oxygen tank").map(|t| Stack::new(t, 1));
+                }
+            }
+            chests.extend(has.map(|s| (c, s)));
             furnaces.extend(self.furnaces.remove(&key(b)).map(|f| (c, f)));
             charge.extend(self.elec.stored.remove(&key(b)).map(|j| (c, j)));
             self.tanks.remove(&key(b));
@@ -408,8 +416,19 @@ impl Server {
                     format!("Not enough fuel to reach {name}: this load takes the ship {:.0} % of the way. To go there, {what}.", have / need * 100.0)
                 } else {
                     (s.to, s.landing) = (Some(t as u16), false);
-                    let back = have >= 2.0 * need;
-                    format!("Autopilot: to {name}, about {:.0} minutes. It climbs, crosses and lands by itself. {}", (time.unwrap_or(0.0) + 75.0) / 60.0, if back { "There is fuel enough to come back too." } else { "There is not enough fuel aboard to come back: bring some along." })
+                    // (what this trip leaves, a little on the safe side, against what the autopilot will ask for the way back)
+                    let ve = s.craft.thrust / s.craft.flow;
+                    let left = mass * (-need / 1.2 / ve).exp() - s.craft.dry;
+                    let start = if gas { there } else { end(t, 0.0, false) };
+                    let want = s.craft.dry * (((start + end(here, 0.0, true)) * 1.3 / ve).exp() - 1.0);
+                    let cell = self.world.rigid.get(s.body).and_then(|b| b.cells.iter().find_map(|m| SHIPS.of(*m).filter(|p| p.thrust > 0.0)));
+                    let fuel = cell.and_then(|p| SHIPS.fuel.iter().rev().find(|f| f.engine == p.engine));
+                    let back = match fuel {
+                        _ if left >= want => "There is fuel enough to come back too.".to_string(),
+                        Some(f) if want <= s.craft.tank => format!("To come back it needs more fuel than is left then: take {:.0} {}s along.", ((want - left) / f.kg).ceil(), f.item),
+                        _ => "Full tanks would not bring it back from there: it needs more tanks for that, or a lighter hull.".to_string(),
+                    };
+                    format!("Autopilot: to {name}, about {:.0} minutes. It climbs, crosses and lands by itself. {back}", (time.unwrap_or(0.0) + 75.0) / 60.0)
                 }
             }
         };

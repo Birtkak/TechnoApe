@@ -312,7 +312,7 @@ impl App {
                 Some(h) => h.burn > 0,
                 None => (0.05..1500.0).contains(&v.length()),
             };
-            if !burns || pos.distance(self.me.pos) > DRAWN {
+            if !burns || pos.distance(self.view_at()) > DRAWN {
                 continue;
             }
             let (was, (bi, pos, rot)) = (rot, on_body(&self.world, pos, rot));

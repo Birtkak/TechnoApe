@@ -708,6 +708,10 @@ nothing goes faster than light before the third star system; and these trip time
 | Fusion | 2 | 8 | 15 | 30 |
 | Antimatter | 1 | 3 | 6 | 12 |
 
+Open for the developer (Claude's picks): Venus 15 minutes on chemical engines, 6 on fusion, 3 on antimatter; Mercury needs fusion (10; antimatter 4);
+Callisto as Jupiter. The `fusion ship engine` is 3 x 3 x 3, 12 MN, made of a fusion engine core and radiator panels, and holds its fusion cells itself;
+one ship has one kind of engine and fuel. A gas giant has no ground: a ship circles over its clouds, engines off.
+
 - The times are data (`[[trip]]` in `data/ships.toml`), checked against the bodies there are. Only the chemical engine exists yet.
 - **The crossing is not real physics, the one exception for ships:** a smooth path between where both bodies are at each moment, at a speed no
   such engine gives. Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).

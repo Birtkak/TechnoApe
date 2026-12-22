@@ -1323,8 +1323,8 @@ life = [0.15, 0.7]
 size = [0.9, 1.7]
 size_curve = [[0.0, 0.8], [0.3, 1.0], [1.0, 0.2]]
 look = "square"
-gradient = [[0.0, "blue lamp light"], [0.35, "ice light"], [0.7, "ice"], [1.0, "blue lamp"]]
-glow = 4.0
+gradient = [[0.0, "blue lamp light"], [0.12, "cell water"], [0.4, "pipe water"], [1.0, "azurite"]]
+glow = 1.4
 spin = 3.0
 
 [[effect]]
