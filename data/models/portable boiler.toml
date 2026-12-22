@@ -1,6 +1,7 @@
 # portable boiler (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
 # a riveted bronze boiler on its firebox, and beside it an upright engine: cylinder, crosshead, eccentric, governor and flywheel on the shaft
 colours = ["hematite"]
+item = 0.24
 
 [[part]]
 name = "body"
