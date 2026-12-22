@@ -1525,3 +1525,5 @@ data/textures/rocket works wall.png
 data/textures/induction wall.png
 data/models/habitat air unit.toml
 data/models/habitat air unit.png
+data/models/lunar armour.toml
+data/models/lunar armour.png

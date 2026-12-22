@@ -193,3 +193,42 @@ fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
     assert_eq!(s.world.rooms.len(), 27);
     assert!(left(&s) >= one * 2 - 20, "filled anew");
 }
+
+/// The lunar armour flies its player at its own speed whatever is asked, burning helium-3; dry it drops, helium-3 in hand fills it, and a
+/// plain suit never flies.
+#[test]
+fn lunar_armour_flies_on_helium_and_is_filled_from_the_hand() {
+    let (mut s, l) = server_with(1);
+    let (feet, _) = on_land(&s);
+    let up = phys::up(&s.world, feet);
+    let chest = items::WEAR_AT + 1;
+    s.clients[0].phys.pos = feet;
+    s.clients[0].input = Some(Input { jump: true, fly: 300.0, ..Default::default() });
+    let high = |s: &Server| (s.clients[0].phys.pos - feet).dot(up);
+    s.clients[0].slots[chest] = stack("space suit", 1);
+    wait(&mut s, 2.0);
+    assert!(high(&s) < 3.0, "a plain suit: {}", high(&s));
+    s.clients[0].slots[chest] = stack("lunar armour", 1);
+    wait(&mut s, 5.0);
+    let h = high(&s);
+    assert!((45.0..55.0).contains(&h), "5 s at 10 m/s: {h} m");
+    let left = |s: &Server| {
+        let (k, suit) = items::suit_worn(&s.clients[0].slots).unwrap();
+        items::suit_left(&suit, s.clients[0].slots[k].unwrap().payload).1 / suit.battery_j
+    };
+    assert!((left(&s) - (1.0 - 5.0 / 600.0)).abs() < 0.002, "{}", left(&s));
+    // dry: it rises on what speed it has, then falls
+    let (k, suit) = items::suit_worn(&s.clients[0].slots).unwrap();
+    s.clients[0].slots[k].as_mut().unwrap().payload = items::suit_payload(&suit, suit.air_s, 0.0);
+    wait(&mut s, 2.5);
+    assert!(high(&s) < h - 3.0, "{} from {h}", high(&s));
+    // filled from the hand, it flies again
+    s.clients[0].slots[0] = stack("helium-3", 70);
+    s.clients[0].hand = 0;
+    l[0].send(ToServer::Eat);
+    s.tick();
+    assert_eq!(s.clients[0].slots[0].map(|t| t.n), Some(6));
+    let h = high(&s);
+    wait(&mut s, 2.0);
+    assert!(high(&s) > h + 10.0 && s.clients[0].last.fly == 10.0);
+}

@@ -160,6 +160,22 @@ pub struct Suit {
     /// Heater draw, W per kelvin below `warm` (C), holding the body while charged (`vitals::suit_power_draw`).
     pub heater: f64,
     pub warm: f64,
+    /// It runs on helium-3 instead of a battery (`Drive`), and flies.
+    #[serde(default)]
+    pub drive: Option<Drive>,
+}
+
+/// A suit's helium-3 drive ([draft], the lunar armour): what `battery_j` is made of, and the flight it gives (`flown`).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Drive {
+    /// Helium-3 that fills it: each gives its share of `battery_j` (`refuel`).
+    pub helium: u16,
+    /// The fastest it flies, m/s, and what it draws while off the ground, W.
+    pub speed: f64,
+    pub watts: f64,
+    /// It lifts no higher than this over the nearest body's sea level, m: no way round a rocket.
+    pub ceiling: f64,
 }
 
 /// Steam carried on the back (ADR 0402), in the pack's slot: fly or carry more. The stack's payload counts the physics steps of
@@ -253,7 +269,7 @@ pub fn suit_worn(slots: &[Slot]) -> Option<(usize, Suit)> {
 
 /// Charge hook (sun panels, base power): up to `j` J into the worn suit's battery; returns the J taken.
 pub fn charge(slots: &mut [Slot], j: f64) -> f64 {
-    let Some((k, s)) = suit_worn(slots) else { return 0.0 };
+    let Some((k, s)) = suit_worn(slots).filter(|(_, s)| s.drive.is_none()) else { return 0.0 };
     let st = slots[k].as_mut().unwrap();
     let (air, have) = suit_left(&s, st.payload);
     let took = j.max(0.0).min(s.battery_j - have);
@@ -280,6 +296,53 @@ pub fn refill(slots: &mut [Slot], hand: usize) -> Option<(f64, bool)> {
     let dry = left - kg < 1e-3;
     slots[hand] = Some(if dry { Stack::new(empty, 1) } else { Stack { payload: t.payload + (kg * 1000.0).round() as u64, ..t } });
     Some((kg, dry))
+}
+
+/// The drive of the suit worn, while it has helium-3 in it.
+pub fn drives(slots: &[Slot]) -> Option<Drive> {
+    let (k, s) = suit_worn(slots)?;
+    s.drive.filter(|_| suit_left(&s, slots[k].unwrap().payload).1 > 0.0)
+}
+
+/// The input of a player `p` who is not in creative, its flight (`Input::fly`) held to what the worn suit's drive gives: none without one or
+/// high over its ceiling, no climb at the ceiling. The server and the client's own steps both go through it.
+pub fn flown(world: &crate::world::World, p: &crate::phys::Player, slots: &[Slot], inp: crate::phys::Input) -> crate::phys::Input {
+    if inp.fly <= 0.0 {
+        return inp;
+    }
+    let Some(d) = drives(slots) else { return crate::phys::Input { fly: 0.0, ..inp } };
+    let over = world.altitude(p.pos) - d.ceiling;
+    // (some room over it: a flight along the ceiling does not flicker off)
+    let fly = if over > 20.0 { 0.0 } else { inp.fly.min(d.speed as f32) };
+    crate::phys::Input { fly, jump: inp.jump && over < 0.0, ..inp }
+}
+
+/// The worn suit's helium-3 burnt by `dt` s of flight; true when a percent of it went, or the last.
+pub fn burn(slots: &mut [Slot], dt: f64) -> bool {
+    let Some((k, s, d)) = suit_worn(slots).and_then(|(k, s)| Some((k, s, s.drive?))) else { return false };
+    let st = slots[k].as_mut().unwrap();
+    let (air, was) = suit_left(&s, st.payload);
+    let now = (was - d.watts * dt).max(0.0);
+    st.payload = suit_payload(&s, air, now);
+    let pct = |j: f64| (j / s.battery_j * 100.0).ceil() as u32;
+    pct(now) != pct(was)
+}
+
+/// The worn suit's drive filled from the helium-3 in slot `hand`, by whole ones, none wasted: how many it took; None when it takes none.
+pub fn refuel(slots: &mut [Slot], hand: usize) -> Option<u16> {
+    let (k, s) = suit_worn(slots)?;
+    let d = s.drive?;
+    let t = slots.get(hand).copied().flatten().filter(|t| Some(t.item) == ITEMS.named("helium-3"))?;
+    let (air, charge) = suit_left(&s, slots[k].unwrap().payload);
+    let one = s.battery_j / d.helium as f64;
+    // (a hair of rounding in the payload is no helium short)
+    let n = (((s.battery_j - charge) / one + 1e-6) as u16).min(t.n);
+    if n == 0 {
+        return None;
+    }
+    slots[k].as_mut().unwrap().payload = suit_payload(&s, air, charge + n as f64 * one);
+    slots[hand] = (t.n > n).then_some(Stack { n: t.n - n, ..t });
+    Some(n)
 }
 
 #[derive(Deserialize)]
@@ -673,6 +736,10 @@ impl Items {
                 let ok = [s.air_s, s.air_kg, s.battery_j, s.heater].iter().all(|v| *v > 0.0 && v.is_finite()) && (-50.0..=50.0).contains(&s.warm);
                 if !ok || wear != Some(1) {
                     return Err(format!("item '{}': a suit is worn on the chest, its air_s, air_kg, battery_j and heater over 0, warm -50 to 50 C", r.name));
+                }
+                // (its speed is one a wall or the ground stops without harm: `vitals::SAFE_FALL`)
+                if s.drive.is_some_and(|d| d.helium == 0 || !(d.speed > 0.0 && crate::vitals::impact_damage(d.speed) == 0) || !(d.watts > 0.0) || !(d.ceiling > 0.0)) {
+                    return Err(format!("item '{}': a drive takes helium, draws watts, has a ceiling and flies no faster than a hit without harm", r.name));
                 }
             }
             defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, grapple: r.grapple, breathes: None, battery: r.battery });
@@ -1512,6 +1579,43 @@ mod tests {
             }
             assert!(ape_fits(&t) && (armour(&t) - all).abs() < 1e-6, "{set}: {}", armour(&t));
         }
+    }
+
+    /// [draft] The lunar armour: helium-3 flies it for its ten minutes and no faster than its drive, fills it by whole ones, and no charger does.
+    #[test]
+    fn lunar_armour_flies_while_its_helium_lasts() {
+        let it = |n: &str, k: u16| Some(Stack::new(ITEMS.named(n).unwrap(), k));
+        let world = crate::world::World::new(256, 32, 1);
+        let up = |h: f64| crate::phys::Player::at(world.bodies[0].centre + glam::DVec3::Z * (world.bodies[0].radius + h), glam::DVec3::X);
+        let p = up(50.0);
+        let inp = crate::phys::Input { fly: 500.0, jump: true, ..Default::default() };
+        let mut s = ape();
+        assert_eq!(flown(&world, &p, &s, inp).fly, 0.0, "nothing worn");
+        s[WEAR_AT + 1] = it("space suit", 1);
+        assert_eq!(flown(&world, &p, &s, inp).fly, 0.0, "a plain suit flies not");
+        s[WEAR_AT + 1] = it("lunar armour", 1);
+        assert!(ape_fits(&s));
+        let d = drives(&s).unwrap();
+        let f = flown(&world, &p, &s, inp);
+        assert_eq!((f.fly, f.jump), (d.speed as f32, true));
+        let at = |h: f64| flown(&world, &up(h), &s, inp);
+        assert_eq!((at(d.ceiling + 5.0).jump, at(d.ceiling + 5.0).fly), (false, d.speed as f32), "no higher");
+        assert_eq!(at(d.ceiling + 50.0).fly, 0.0);
+        let mut n = 0;
+        while drives(&s).is_some() {
+            burn(&mut s, 1.0);
+            n += 1;
+        }
+        assert!((599..=601).contains(&n), "{n} s");
+        assert_eq!(charge(&mut s, 1e6), 0.0, "no battery");
+        s[0] = it("helium-3", 40);
+        assert_eq!((refuel(&mut s, 0), s[0]), (Some(40), None));
+        s[0] = it("helium-3", 40);
+        assert_eq!((refuel(&mut s, 0), s[0].unwrap().n), (Some(d.helium - 40), 80 - d.helium));
+        assert_eq!(refuel(&mut s, 0), None, "full");
+        s[1] = it("stick", 1);
+        burn(&mut s, 60.0);
+        assert_eq!(refuel(&mut s, 1), None, "a stick is no fuel");
     }
 
     /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.

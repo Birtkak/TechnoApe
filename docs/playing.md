@@ -296,6 +296,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   and 64 helium-3 in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
   `habitat air unit` (`["AFA", "GHG", "APA"]`: aluminium plate, air filter, pressure gauge, electric heater, copper pipe; 1 kW), inside a walled
   room or in its wall, with an oxygen tank in it: no suit needed, crops grow; an open door loses the air, two doors make an airlock.
+  `lunar armour` (chest slot; `["PSP", "SUS", "PFP"]`: titanium plate, superconducting tape, space suit, fusion cell): a space suit with 30
+  minutes of air that flies: jump twice in the air to take off, again or touch the ground to stop, Space up, the Down key down; 10 m/s, 400 m over
+  sea level, ten minutes on 64 helium-3 (the HE3 bar; also its heater's power). Right click with helium-3 fills it. `/give lunar_armour`.
   Check: `cargo test -p server tests::luna`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`

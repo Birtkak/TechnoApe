@@ -1978,14 +1978,14 @@ pub fn breath(p: &mut Paint, value: u8) {
     brackets(p, [x - 3.0, y0 - 3.0, pw + 6.0, VITALS_H + 6.0], 7.0, value <= 4, if value <= 4 { WARN } else { CYAN });
 }
 /// A worn suit's tank and battery (Luna's suit): a pane right of the core's sign, opposite the breath's, its air over its
-/// charge, each a share 0 to 1; the brackets warn under a fifth of either.
-pub fn suit(p: &mut Paint, air: f32, charge: f32) {
+/// charge (its helium-3 when it has a drive, `helium`), each a share 0 to 1; the brackets warn under a fifth of either.
+pub fn suit(p: &mut Paint, air: f32, charge: f32, helium: bool) {
     let (cx, low_y) = (p.w / 2.0, p.h - 52.0 - 22.0 - 10.0 - 8.0 - VITALS_H);
     let (pw, track, bar_h) = (262.0, VITALS_TRACK, 6.0);
     let (x, y0) = (cx + 22.0, low_y - VITALS_H - 8.0);
     glass(p, x, y0, pw, VITALS_H);
     let tx = x + 36.0;
-    for (k, (v, colour, name)) in [(air, BREATH, "O2"), (charge, [1.0, 0.78, 0.30, 1.0], "BAT")].into_iter().enumerate() {
+    for (k, (v, colour, name)) in [(air, BREATH, "O2"), if helium { (charge, [0.55, 0.62, 1.0, 1.0], "HE3") } else { (charge, [1.0, 0.78, 0.30, 1.0], "BAT") }].into_iter().enumerate() {
         let by = y0 + 7.0 + k as f32 * (bar_h + 6.0);
         p.rect(tx, by, track, bar_h, [0.10, 0.14, 0.19, 0.9], 0);
         p.rect(tx, by, track * v.clamp(0.0, 1.0), bar_h, colour, 0);

@@ -4039,3 +4039,10 @@ name = "habitat air unit"
 grid = ["AFA", "GHG", "APA"]
 key = { A = "aluminium plate", F = "air filter", G = "pressure gauge", H = "electric heater", P = "copper pipe" }
 out = ["habitat air unit", 1]
+
+# The lunar armour: superconducting coils hold its helium-3 flame, the fusion cell comes full, so the armour does too.
+[[recipe]]
+name = "lunar armour"
+grid = ["PSP", "SUS", "PFP"]
+key = { P = "titanium plate", S = "superconducting tape", U = "space suit", F = "fusion cell" }
+out = ["lunar armour", 1]
