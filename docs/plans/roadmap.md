@@ -132,21 +132,19 @@ The bug round of the 2026-11-30 reports, in lanes that share no area:
   step for a 12 m fall; to be built as `reactive-world.md` stage 2).
 
 ## Graphics settings and DLSS: still to do (2026-12-22)
-The branch `gfx-settings` (the new graphics settings, DLSS, the credits page, the splash) is done and gated, not merged:
-1. **Merge it:** a fresh review of the credits page and the splash (the DLSS work had its own), answered, then main
-   taken in and merged. Its build to try meanwhile: `build/TechnoApe-dlss.exe`.
-2. **Deploy:** the next friends' deploy after the merge ships DLSS, its DLL and both licence files (`tools/deploy.sh`
+The new graphics settings, DLSS, the credits page and the splash are merged (ADR 0544, 0545). Left:
+1. **Deploy:** the next friends' deploy ships DLSS, its DLL and both licence files (`tools/deploy.sh`
    does it where the three SDKs are in `~/Tools`); it makes the zip about 56 MB bigger.
-3. **NVIDIA:** their logos on the splash and in the credits only after NVIDIA approves each use in writing, asked two
+2. **NVIDIA:** their logos on the splash and in the credits only after NVIDIA approves each use in writing, asked two
    weeks ahead; NVIDIA told before any commercial release (developer.nvidia.com/sw-notification).
-4. **The credits' own line** ("A game by the TechnoApe developer") is a placeholder: the developer's wording.
-5. **A window too big for its screen:** windowed at 2560x1440 on a 1440 screen spills onto a second, 60 Hz screen and
+3. **The credits' own line** ("A game by the TechnoApe developer") is a placeholder: the developer's wording.
+4. **A window too big for its screen:** windowed at 2560x1440 on a 1440 screen spills onto a second, 60 Hz screen and
    VSync holds 60 fps there: shrink a window to fit its screen.
-6. **Exclusive fullscreen with VSync on** paces frames unevenly (5.6 / 11.1 ms at 180 Hz), and with Low latency drops
+5. **Exclusive fullscreen with VSync on** paces frames unevenly (5.6 / 11.1 ms at 180 Hz), and with Low latency drops
    to half the refresh (90 fps).
-7. **DLSS untried:** on AMD and Intel cards (it should not be offered there), flying, glass and smoke; NVIDIA's
+6. **DLSS untried:** on AMD and Intel cards (it should not be offered there), flying, glass and smoke; NVIDIA's
    Performance model at 50 % on RTX 40 and later; the context made on a thread too (`docs/perf-debt.md`, DLSS).
-8. **Leftover downloads** in `~/Tools/downloads` (`llvm`, about 860 MB; `vulkan`) may be deleted; the installed
+7. **Leftover downloads** in `~/Tools/downloads` (`llvm`, about 860 MB; `vulkan`) may be deleted; the installed
    `dlss-sdk`, `vulkan-sdk` and `llvm` stay.
 
 ## Next
