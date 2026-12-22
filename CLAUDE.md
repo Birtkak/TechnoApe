@@ -88,8 +88,9 @@ history unless the developer asks.
 - **After every change:** `bash tools/slot.sh measure bash tools/check.sh fast` (~95 s). The full gate
   `bash tools/check.sh` (~5 min) is for handovers; its JSON verdict is what "done" means.
 - **After every runnable change:** `bash tools/playtest.sh build` refreshes `build/TechnoApe.exe` for the developer.
-- **In a cloud session (Linux, no GPU):** `bash tools/linux-test.sh` runs the engine, server and bot tests; the client,
-  Studio and gate need the PC. Never accept a hash or baseline there.
+- **In a cloud session (Linux, no GPU):** `bash tools/linux-test.sh` runs the engine, server and bot tests
+  (19 min and a first build of 6: in the background, or `-p <crate>`); the client, Studio and gate need the PC.
+  Never accept a hash or baseline there.
 - Wrap builds, tests and shots in `bash tools/slot.sh job …` so sessions share the PC.
 - Bugs: F9 reports, crashes and freezes land in `bugs/`; read those first when asked about bugs.
 

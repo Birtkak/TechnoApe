@@ -76,6 +76,8 @@ stamp=target/.stop-check-ok
 # only the crates changed since the last pass (its commit is the stamp's second line) and their dependents;
 # without a pass to compare against, the whole workspace
 base=$(sed -n 2p $stamp 2>/dev/null)
+# (Linux never stamps: what the branch changed)
+[ "$(uname -s)" = Linux ] && base=$(git merge-base HEAD origin/main 2>/dev/null)
 if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null; then
   args=$({ git diff --name-only "$base" -- crates Cargo.toml Cargo.lock; git ls-files -o --exclude-standard crates; } | pick)
 else

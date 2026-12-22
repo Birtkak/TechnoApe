@@ -42,7 +42,8 @@ every number. Generation numbers: `rock-minerals-and-ore.md`.
 - At most 16 kinds (a kind's seed keeps 4 bits); a kind shorter than 40 balls' length is refused at load. [0159]
 - Cross-platform risk: the walks use the platform's `atan2`, `sin`, `cos` over hundreds of compounding steps, so a
   Linux server and a Windows client could carve different caves; `made_hash` compares them; fixed-point headings or
-  caves sent by the server would close it. [0159, 0063]
+  caves sent by the server would close it. [0159, 0063] Seed 7 at 1536 columns, map and caves both made on Linux, has
+  other caves than on Windows; the walk on one same map was not compared [2026-12-22].
 - Not done: tubes, fissures and karst across face seams; caves at coarse levels; walls between karst and other kinds
   are not held to 3 m (they never share a cell); the crater cut into a skylight heap's top by neighbouring balls;
   skylight rubble as a placed `basalt rubble` block. [0159, 0160, 0161]
