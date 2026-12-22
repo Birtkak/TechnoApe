@@ -206,6 +206,16 @@ more content is added. Until then the work is the bake and the title-to-play loa
 (principle 9, `docs/perf-debt.md`) and client crashes and hangs; no new items, creatures, ages or systems.
 Replaces: for now, 0096's order of features first and speed in batches.
 
+### A factory that scales, and ships built from blocks [draft, 2026-12-22]
+The developer's calls. The start keeps GregTech's first builds; after that the factory expands and scales as in Factorio
+and Dyson Sphere Program. **About 20 hours in, the player is between the first rocket flight and the landing on Luna.** Mid and
+late game is landing on new bodies, placing newly unlocked machines and building spaceships. **A ship's hull is ordinary
+blocks in the player's own shape and size; engines, life support, hatches and the like are models of several sizes, as
+the doors and the chip fab are, plugged into it.**
+Alternatives rejected: ships from ready-made modules alone (no shape of one's own).
+Replaces: 0482's "none to orbit" (its other ages still have no hours).
+Open: how a build becomes a ship, how it is flown, which parts it must have.
+
 ## The planet's air
 
 - **One coarse air grid** around the whole planet carries heat, water, pollution and wind; weather is what the cells

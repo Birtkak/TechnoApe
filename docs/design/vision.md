@@ -23,6 +23,14 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
 - **Never alone.** Multiplayer from day one on the home server. AI apes are for play-testing only, not part
   of the finished game (ADR 0303).
 
+## How the game grows (the developer, 2026-12-22)
+- **Early, as GregTech:** each new machine is a first build of its own, made by hand.
+- **Then as Factorio and Dyson Sphere Program:** the factory expands and production scales.
+- **About 20 hours in** the player is between the first rocket flight and the landing on Luna.
+- **Mid and late game:** land on a new body, place a newly unlocked machine, build spaceships.
+- **Ships are built, not picked:** the hull is ordinary blocks in any shape and size; engines, life support, hatches
+  and the like are models of several sizes that plug into it.
+
 ## Pillars
 1. **The planet is real.** One continuous sphere (cube-sphere grid, ADR 0003) with radial gravity: every
    block can be dug and placed, terrain comes from a deterministic generator, and the grid's seams are part of
