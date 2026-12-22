@@ -975,7 +975,8 @@ pub const SPLASH_SECONDS: f32 = 2.5;
 /// trademark notice at the foot in a DLSS build.
 pub fn splash(p: &mut Paint, dlss: bool) {
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.02, 0.05, 1.0], 0);
-    let y = p.h * 0.32;
+    // (high enough that the lines stay clear of the notice on the lowest UI, 600)
+    let y = p.h * 0.28;
     logo(p, (p.w - 9.0 * 7.0 * 12.0) / 2.0, y, 12.0);
     let mut at = y + 190.0;
     for (k, l) in splash_lines(dlss).into_iter().enumerate() {
