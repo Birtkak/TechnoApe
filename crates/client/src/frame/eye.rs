@@ -5,6 +5,7 @@ impl App {
     /// The player moved by the mouse and the keys, or a run's own path: where the eye is, before the camera behind it.
     pub(super) fn eye(&mut self, tick: Tick, keep: bool, path: Path) -> Pose {
         let Tick { dt, t, .. } = tick;
+        self.posed_at = Instant::now();
         let Path { q, warm, speed, alt } = path;
         let a = &self.args;
         let p = if self.run == "play" {
@@ -200,7 +201,7 @@ impl App {
             let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((self.rigid.get(&a.0)?, self.world.rigid.get(a.0)?)));
             let (pos, up, look) = match deck {
                 Some((s, b)) => {
-                    let (at, rot) = s.pose(Instant::now());
+                    let (at, rot) = s.pose(self.posed_at);
                     let turn = rot * b.rot.inverse();
                     match self.helm {
                         // (the pilot: right where the seat is drawn, high enough to look over the console and the sill)

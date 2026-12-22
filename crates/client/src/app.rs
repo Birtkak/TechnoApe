@@ -214,6 +214,8 @@ pub(crate) struct App {
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
+    /// The one moment all of a frame draws the rigid bodies at, the eye aboard one with them: at a crossing's speed a millisecond is metres.
+    pub(crate) posed_at: Instant,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
     pub(crate) jetted: Vec<u32>,
     /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.

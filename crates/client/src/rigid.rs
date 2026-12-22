@@ -103,6 +103,17 @@ pub(crate) fn take(seen: &mut BTreeMap<u32, Seen>, m: ToClient, now: Instant) {
     }
 }
 
+/// The body a thing at `pos` turned `rot` is drawn on, and both in that body's own frame: out between two bodies (a ship on its way,
+/// [draft]) a place is told in the inertial frame, and the renderer hangs every particle on a body.
+fn on_body(world: &World, pos: DVec3, rot: DQuat) -> (usize, DVec3, DQuat) {
+    let (f, bi) = (world.frame_at(pos), world.nearest(pos));
+    if f == bi {
+        return (bi, pos, rot);
+    }
+    let (r, off) = world.place(f, bi);
+    (bi, r * (pos - world.nominal(f)) + off, r * rot)
+}
+
 /// Every drawn block of the bodies near `me` as a particle cube, but those drawn as their model (`scale`: a model's by its name; `modelled`).
 pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<FxGpu> {
     let mut out = Vec::new();
@@ -112,7 +123,7 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         if pos.distance(me) > drawn(s) {
             continue;
         }
-        let bi = world.nearest(pos);
+        let (bi, pos, rot) = on_body(world, pos, rot);
         let centre = world.bodies[bi].centre;
         let (axis, angle) = rot.to_axis_angle();
         let a = fx::pack_dir(axis.as_vec3());
@@ -142,7 +153,7 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         if pos.distance(me) > drawn(s) {
             continue;
         }
-        let bi = world.nearest(pos);
+        let (bi, pos, rot) = on_body(world, pos, rot);
         let centre = world.bodies[bi].centre;
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
         for (&(c, name, axes, turn), sc) in s.models.iter().zip(s.scales(scale)) {
@@ -172,7 +183,7 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
         if pos.distance(me) > crate::piles::PILE_DRAWN {
             continue;
         }
-        let bi = world.nearest(pos);
+        let (bi, pos, rot) = on_body(world, pos, rot);
         let centre = world.bodies[bi].centre;
         let item = l.stack.item;
         let name = crate::models::stack_name(l.stack);
@@ -232,7 +243,7 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
 impl App {
     /// This frame's bodies among the particles.
     pub(crate) fn lay_rigid(&mut self) {
-        let now = Instant::now();
+        let now = self.posed_at;
         let models = &self.models;
         let cubes = cubes(&self.world, &self.rigid, self.me.pos, now, &|n| models.lying_scale(n));
         self.fx.lay(cubes);
@@ -279,7 +290,8 @@ impl App {
             if !burns || pos.distance(self.me.pos) > DRAWN {
                 continue;
             }
-            let bi = self.world.nearest(pos);
+            let (was, (bi, pos, rot)) = (rot, on_body(&self.world, pos, rot));
+            let v = rot * (was.inverse() * v);
             let (centre, com) = (self.world.bodies[bi].centre, s.body.shape.as_ref().expect("made in Seen::new").com);
             for (c, ..) in s.shell.iter().filter(|c| engine::ship::SHIPS.of(c.1).is_some_and(|p| p.thrust > 0.0) && !s.body.solid(c.0 - IVec3::Z)) {
                 let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, -0.05) - com) - centre;
@@ -294,6 +306,17 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A ship halfway between two bodies is drawn on the nearer one, at the place it is.
+    #[test]
+    fn a_body_between_two_planets_is_drawn_where_it_is() {
+        let w = World::new(6144, 256, 1);
+        let luna = w.pose(1, w.time).centre;
+        let x = w.pose(0, w.time).centre.lerp(luna, 0.7);
+        let (pos, f) = w.locate(x);
+        let (bi, p, _) = on_body(&w, pos, DQuat::IDENTITY);
+        assert!(w.from_inertial(bi, x).distance(p) < 1e-3, "frame {f}, drawn on {bi}");
+    }
 
     #[test]
     fn a_pose_eases_over_a_tick_and_a_hidden_cell_is_not_drawn() {

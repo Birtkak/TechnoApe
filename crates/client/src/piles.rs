@@ -228,13 +228,13 @@ impl App {
         let models = &self.models;
         let (mut lying, still, shades) = lay(&self.world, &self.piles, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
         // and the loose stacks (ADR 0341)
-        let (loose, cubes) = crate::rigid::loose(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n, item, tool| models.lying_half(n, item, tool));
+        let (loose, cubes) = crate::rigid::loose(&self.world, &self.rigid, self.me.pos, self.posed_at, &|n, item, tool| models.lying_half(n, item, tool));
         lying.extend(loose);
         // and what lies on the conveyors
         let (belted, things) = crate::rigid::belted(&self.world, self.me.pos, &|n, item, tool| models.lying_half(n, item, tool));
         lying.extend(belted);
         // and the model blocks of the bodies (a windmill turning)
-        lying.extend(crate::rigid::modelled(&self.world, &self.rigid, self.me.pos, std::time::Instant::now(), &|n| models.lying_scale(n)));
+        lying.extend(crate::rigid::modelled(&self.world, &self.rigid, self.me.pos, self.posed_at, &|n| models.lying_scale(n)));
         let (wanted, want_cubes) = planned(&self.world, &self.ghost_plan, &|n| models.lying_scale(n));
         lying.extend(wanted);
         self.models.piles = lying;
