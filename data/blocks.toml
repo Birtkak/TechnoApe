@@ -7093,7 +7093,7 @@ tip = ["A light wall for ships: 270 kg", "Steel weighs thirty times as much"]
 colour = [0.86, 0.87, 0.88]
 colour2 = [0.66, 0.68, 0.71]
 pattern = "tiles"
-metal = 0.25
+metal = 0.0
 
 [[block]]
 id = 2308
