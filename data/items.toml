@@ -2041,3 +2041,39 @@ mass = 20
 stack = 8
 look = "steel"
 tip = ["Takes a hard landing, once"]
+
+# A fusion engine's parts ([draft]; docs/plans/rocket-parts.md)
+
+[[item]]
+name = "field coil"
+stack = 16
+look = "copper"
+tip = ["Superconducting tape wound on titanium", "yellow: Holds a flame no metal can touch"]
+
+[[item]]
+name = "plasma injector"
+mass = 6
+stack = 16
+look = "iron"
+tip = ["Feeds helium-3 into a fusion flame", "yellow: Drilled in a machining centre"]
+
+[[item]]
+name = "magnetic nozzle"
+mass = 190
+stack = 4
+look = "iron"
+tip = ["Sixteen field coils that throw plasma backwards", "yellow: Made in the rocket works"]
+
+[[item]]
+name = "fusion engine core"
+mass = 230
+stack = 1
+look = "iron"
+tip = ["Four fusion drive cores with their nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+
+[[item]]
+name = "radiator panel"
+mass = 3
+stack = 16
+look = "coal"
+tip = ["Sheds a ship's heat as light: in space nothing else carries it away"]

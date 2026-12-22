@@ -1524,3 +1524,13 @@ data/textures/works casing.png
 data/textures/rocket works wall.png
 data/textures/induction wall.png
 data/textures/titanium.png
+data/models/field coil.toml
+data/models/field coil.png
+data/models/plasma injector.toml
+data/models/plasma injector.png
+data/models/magnetic nozzle.toml
+data/models/magnetic nozzle.png
+data/models/fusion engine core.toml
+data/models/fusion engine core.png
+data/models/radiator panel.toml
+data/models/radiator panel.png
