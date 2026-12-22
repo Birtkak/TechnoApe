@@ -905,7 +905,8 @@ pub struct Liquids {
     matched: Vec<Col>,
     /// Nodes `lay` left awake on a body's shore, for what they would spill: a body none of whose other nodes woke since
     /// lies as it was laid, and `settle` does not walk it from them again (a flood of 30,000 nodes was walked and laid
-    /// every `SETTLE_EVERY` steps for its shore, 12 ms). A node that would run into the shore is woken by the step.
+    /// every `SETTLE_EVERY` steps for its shore, 12 ms). A node that would run into the shore is woken by the step. Woken
+    /// anew (`wake`, or from sleep), a node is no shore.
     shore: FxMap<u32, ()>,
     /// Columns `budget` put to sleep out of every player's reach or past its cap, by tile: woken, nearest first,
     /// when a player comes within reach and the cap has room (ADR 0468). Not saved: a load lays all water asleep.
@@ -2075,6 +2076,7 @@ impl Liquids {
                     for &a in self.cols.get(&c).map_or(&[][..], |v| &v[..]) {
                         self.nodes[a as usize].quiet = 0;
                         self.awake.push(a);
+                        self.shore.remove(&a);
                     }
                 }
             }
@@ -2278,6 +2280,8 @@ impl Liquids {
     fn wake(&mut self, a: u32) {
         self.nodes[a as usize].quiet = 0;
         self.awake.push(a);
+        // (woken for a reason of its own: its body is walked from it again; `lay` marks its shore after this)
+        self.shore.remove(&a);
     }
 
     /// The terrain of column `c` changed: its gaps are found again and its water poured into them. A column
@@ -3571,6 +3575,10 @@ impl Liquids {
             let n = &mut self.nodes[a as usize];
             if n.quiet == u16::MAX {
                 n.quiet = 0;
+                // (a shore that slept and woke is a shore no more)
+                if !self.shore.is_empty() {
+                    self.shore.remove(&a);
+                }
             }
         }
         if !more.is_empty() {
@@ -3632,6 +3640,7 @@ impl Liquids {
         for &a in &next {
             if self.nodes[a as usize].quiet == u16::MAX {
                 self.nodes[a as usize].quiet = 0;
+                self.shore.remove(&a);
             }
         }
         next.sort_unstable();
