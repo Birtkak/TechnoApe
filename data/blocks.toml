@@ -7023,6 +7023,431 @@ colour2 = [0.80, 0.80, 0.78]
 pattern = "frame"
 metal = 0.4
 
+# Luna's industry ([draft], ids 2500 to 2599). The regolith harvester: a wheel of buckets that strips loose dust, a block at a time, from a
+# square round itself into the holder or chute behind it (crates/server/src/luna.rs). Placed, it faces the look, its wheel away.
+[[block]]
+id = 2500
+name = "regolith harvester"
+model = "regolith harvester"
+turns = [2501, 2502, 2503]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.6, 0.55]
+colour2 = [0.8, 0.5, 0.28]
+pattern = "plain"
+
+# The helium extractor ([draft]): a retort that bakes the solar wind's helium out of mare dust, in a vacuum (free on an airless body, a
+# vacuum pump on a face at home), and sinters plain dust into building blocks.
+[[block]]
+id = 2504
+name = "helium extractor"
+window = "crucible"
+model = "helium extractor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.68]
+colour2 = [0.75, 0.85, 0.95]
+pattern = "plain"
+
+# The thorium reactor ([draft]; a multiblock, data/multiblocks.toml): lead and steel round a thorium core.
+[[block]]
+id = 2505
+name = "shielded casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2506
+name = "shielded wall"
+drops = "shielded casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2507
+name = "thorium reactor interface"
+model = "thorium reactor interface"
+turns = [2508, 2509, 2510]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.45, 0.8, 0.45]
+pattern = "plain"
+
+[[block]]
+id = 2511
+name = "thorium reactor"
+window = "crucible"
+drops = "thorium reactor interface"
+alike = "thorium reactor"
+model = "thorium reactor"
+turns = [2512, 2513, 2514]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.45, 0.8, 0.45]
+pattern = "plain"
+
+# The fusion reactor ([draft]; a multiblock): titanium casings wound with superconducting tape round a helium-3 plasma.
+[[block]]
+id = 2515
+name = "fusion casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 2516
+name = "fusion wall"
+drops = "fusion casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 2517
+name = "fusion reactor interface"
+model = "fusion reactor interface"
+turns = [2518, 2519, 2520]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2521
+name = "fusion reactor"
+window = "crucible"
+drops = "fusion reactor interface"
+alike = "fusion reactor"
+model = "fusion reactor"
+turns = [2522, 2523, 2524]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+# Superconducting cable ([draft]): rare-earth tape in a cold jacket; a fusion reactor's whole power in one line.
+[[block]]
+id = 2525
+name = "superconducting cable"
+model = "superconducting cable"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.2, 0.26, 0.34]
+colour2 = [0.55, 0.8, 0.95]
+pattern = "frame"
+metal = 0.3
+
+# Sintered regolith ([draft]): Luna's dust baked hard, the building block made where the base stands.
+[[block]]
+id = 2526
+name = "sintered regolith"
+hardness = 6.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.66, 0.66, 0.64]
+colour2 = [0.48, 0.48, 0.47]
+pattern = "bricks"
+
+# Titanium plating ([draft]): Luna's metal as a building block.
+[[block]]
+id = 2527
+name = "titanium plating"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.74, 0.78]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.5
+
+# --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
+# Machines by wire, one block each. Their works are in data/recipes.toml, their draw in data/power.toml.
+
+# The hydraulic press: presses plates of every metal eight at a time, seals and canisters.
+[[block]]
+id = 2400
+name = "hydraulic press"
+tip = ["Presses eight plates at a time, as fast as eight trip hammers"]
+window = "crucible"
+model = "hydraulic press"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.23, 0.52, 0.31]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The extruder: wire and tube, metal pushed through a die.
+[[block]]
+id = 2401
+name = "extruder"
+tip = ["Pushes metal through a die: wire and tube by the length"]
+window = "crucible"
+model = "extruder"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.23, 0.52, 0.31]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The machining centre: a lathe and a mill worked by a Compute Box: blades, impellers, injectors, gears and bearings by the batch.
+[[block]]
+id = 2402
+name = "machining centre"
+tip = ["A Compute Box at the wheel of a lathe and a mill"]
+window = "crucible"
+model = "machining centre"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The autoclave: an oven under pressure, heated by wire (`powered`): composite panels and heat tiles.
+[[block]]
+id = 2403
+name = "autoclave"
+tip = ["An oven under pressure, for panels and tiles"]
+window = "crucible"
+model = "autoclave"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The industrial assembler: the assembler four times as fast (data/recipes.toml `speed`).
+[[block]]
+id = 2404
+name = "industrial assembler"
+tip = ["Four times as fast as an assembler", "yellow: At full work it runs hot: a water pipe on a side keeps it at speed"]
+window = "crucible"
+model = "industrial assembler"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The cryocooler: liquid oxygen out of the air, and the canisters of propellant.
+[[block]]
+id = 2405
+name = "cryocooler"
+tip = ["Draws liquid oxygen from the air into canisters, and tops them with kerosene"]
+window = "crucible"
+model = "cryocooler"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The ball mill: crushed ore by the batch, six times a crusher.
+[[block]]
+id = 2406
+name = "ball mill"
+tip = ["Grinds a dozen rubble at a time, six times a crusher"]
+window = "crucible"
+model = "ball mill"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+# The flotation cell: concentrate by the batch, a centrifuge's two for one.
+[[block]]
+id = 2407
+name = "flotation cell"
+tip = ["Floats the metal out of crushed ore: a centrifuge's yield, eight times as fast"]
+window = "crucible"
+model = "flotation cell"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.72, 0.69]
+colour2 = [0.8, 0.8, 0.78]
+pattern = "frame"
+metal = 0.4
+
+# The rocket works' casing, and the walls the two halls form of their casings.
+[[block]]
+id = 2410
+name = "works casing"
+tip = ["A clean steel and duralumin wall", "Builds the rocket works"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2411
+name = "induction wall"
+drops = "bus casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2412
+name = "rocket works wall"
+drops = "works casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4
+
+# The induction furnace: its interface in the middle of the front of 17 bus casings, 3 by 3 by 2, and that formed.
+[[block]]
+id = 2420
+name = "induction furnace interface"
+model = "induction furnace interface"
+turns = [2421, 2422, 2423]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2424
+name = "induction furnace"
+window = "crucible"
+model = "induction furnace"
+drops = "induction furnace interface"
+alike = "induction furnace"
+turns = [2425, 2426, 2427]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.27, 0.31, 0.34]
+colour2 = [0.8, 0.45, 0.2]
+pattern = "plain"
+metal = 0.4
+
+# The rocket works: its interface in the middle of the front of 74 works casings, 5 by 5 by 3, and that formed.
+[[block]]
+id = 2430
+name = "rocket works interface"
+model = "rocket works interface"
+turns = [2431, 2432, 2433]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4
+
+[[block]]
+id = 2434
+name = "rocket works"
+window = "crucible"
+model = "rocket works"
+drops = "rocket works interface"
+alike = "rocket works"
+turns = [2435, 2436, 2437]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.6, 0.64, 0.63]
+colour2 = [0.13, 0.36, 0.66]
+pattern = "plain"
+metal = 0.4
+
+# Cast titanium ([draft]): what molten titanium freezes into (data/fluids.toml), a block of the metal.
+[[block]]
+id = 2440
+name = "titanium"
+hardness = 12.0
+tool = "pick"
+grade = 2
+sound = "metal"
+colour = [0.62, 0.62, 0.64]
+metal = 0.7
+
 # The camera drone ([draft], ids 3200 to 3299; crates/engine/src/drone.rs, crates/server/src/drones.rs): flown over a base on another
 # planet from a console at home, its picture the pilot's whole view. The dock keeps one drone; with power (data/power.toml) it
 # fills its battery. A body with a dock on it is loaded and runs from the server's start, with nobody there.

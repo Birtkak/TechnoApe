@@ -1,0 +1,126 @@
+# life support unit (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a white rack with an oxygen bottle, a fan and a water loop
+colours = ["hematite"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 8.0]
+size = [24, 3, 18]
+uv = [0, 31]
+
+[[part.boxes]]
+at = [4.0, 3.0, 16.0]
+size = [24, 22, 9]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 4.0, 9.5]
+size = [8, 18, 4]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [5.0, 4.015, 9.5]
+size = [8, 18, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [5.0, 4.03, 9.5]
+size = [8, 18, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [5.0, 4.045, 9.5]
+size = [8, 18, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [66, 0]
+
+[[part.boxes]]
+at = [7.0, 21.5, 10.5]
+size = [4, 3, 2]
+uv = [102, 52]
+
+[[part.boxes]]
+at = [7.0, 21.515, 10.5]
+size = [4, 3, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [102, 52]
+
+[[part.boxes]]
+at = [7.0, 21.53, 10.5]
+size = [4, 3, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [102, 52]
+
+[[part.boxes]]
+at = [7.0, 21.545, 10.5]
+size = [4, 3, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [102, 52]
+
+[[part.boxes]]
+at = [15.0, 12.0, 14.6]
+size = [12, 12, 2]
+uv = [84, 31]
+
+[[part.boxes]]
+at = [16.0, 16.0, 13.9]
+size = [10, 4, 1]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [16.0, 16.0, 13.915]
+size = [10, 4, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [16.0, 16.0, 13.93]
+size = [10, 4, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [16.0, 16.0, 13.945]
+size = [10, 4, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [15.0, 4.0, 12.0]
+size = [12, 6, 4]
+uv = [70, 52]
+
+[[part.boxes]]
+at = [15.06, 9.8, 11.4]
+size = [12, 2, 2]
+uv = [22, 64]
+
+[[part.boxes]]
+at = [15.015, 9.8, 11.4]
+size = [12, 2, 2]
+turn = [45.0, 0.0, 0.0]
+uv = [22, 64]
+
+[[part.boxes]]
+at = [15.03, 9.8, 11.4]
+size = [12, 2, 2]
+turn = [90.0, 0.0, 0.0]
+uv = [22, 64]
+
+[[part.boxes]]
+at = [15.045, 9.8, 11.4]
+size = [12, 2, 2]
+turn = [135.0, 0.0, 0.0]
+uv = [22, 64]
+
+[[part.boxes]]
+at = [3.4, 25.0, 15.4]
+size = [25, 2, 10]
+uv = [0, 52]

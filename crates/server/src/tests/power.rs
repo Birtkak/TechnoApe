@@ -1652,3 +1652,89 @@ fn a_pole_or_a_line_is_refused_through_a_player() {
     s.edit(0, &engine::edit::Shape::one(cell), BLOCKS.id("wooden power pole"), None, &mut changed);
     assert_eq!(s.world.block(cell), BLOCKS.id("wooden power pole"), "placed with the player off it");
 }
+
+/// The rocket parts ([draft]): the induction furnace and the rocket works form out of their casings, draw through their walls and make a
+/// batch of steel and an engine core; the single machines make theirs on a flywheel at their side.
+#[test]
+fn the_rocket_parts_machines_make_their_batches() {
+    use engine::furnace::{Furnace, INS, OUT};
+    let id = |n: &str| ITEMS.named(n).unwrap_or_else(|| panic!("no {n}"));
+    let run = |name: &str, casing: Option<&str>, ins: &[(&str, u16)], secs: f32| {
+        let (mut s, l) = server_with(1);
+        let b = match casing {
+            Some(casing) => {
+                let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
+                let face = format!("{name} interface");
+                let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(d, _)| (d.x, d.y + 2, d.z, if d == glam::IVec3::ZERO { face.as_str() } else { casing })).collect();
+                let top = p.cells(0).map(|c| c.0.z).max().unwrap() + 1;
+                put.extend((0..9).map(|k| (k % 3, 1 + k / 3, top, "electric flywheel")));
+                let b = machines_at(&mut s, &l[0], &put);
+                let mut changed = vec![(b[0], BLOCKS.id(&face))];
+                s.boilers(&mut changed);
+                s.note_power(&changed);
+                assert_eq!(s.world.block(b[0]), BLOCKS.id(name), "{name}: formed");
+                b
+            }
+            None => machines_at(&mut s, &l[0], &[(0, 0, 0, name), (1, 0, 0, "electric flywheel"), (0, 1, 0, "electric flywheel")]),
+        };
+        let mut f = Furnace::default();
+        for (&k, &(item, n)) in INS.iter().zip(ins) {
+            f.slots[k] = Some(Stack::new(id(item), n));
+        }
+        s.furnaces.insert(key(b[0]), f);
+        wait(&mut s, secs);
+        s.furnaces.get(&key(b[0])).and_then(|f| f.slots[OUT]).map(|o| (ITEMS.name(o.item).to_string(), o.n))
+    };
+    let got = |n: &str, k: u16| Some((n.to_string(), k));
+    assert_eq!(run("induction furnace", Some("bus casing"), &[("iron ingot", 32), ("coke", 8)], 90.0), got("steel ingot", 32));
+    assert_eq!(run("rocket works", Some("works casing"), &[("combustion chamber", 1), ("engine nozzle", 1), ("turbopump", 4)], 100.0), got("engine core", 1));
+    // (a third more than its seconds: in the open air with no water beside it a machine runs a little warm)
+    assert_eq!(run("hydraulic press", None, &[("duralumin billet", 32)], 22.0), got("duralumin plate", 32));
+    assert_eq!(run("autoclave", None, &[("alumina", 2), ("carbon fibre", 8)], 90.0), got("heat tile", 16));
+    assert_eq!(run("cryocooler", None, &[("empty canister", 8)], 24.0), got("liquid oxygen canister", 8));
+    assert_eq!(run("cryocooler", None, &[("liquid oxygen canister", 8), ("kerosene", 8)], 14.0), got("propellant canister", 8));
+}
+
+/// [draft] A batch machine is fed as a factory feeds it: a chest of all it needs, mixed, one belt into its wall and one out of it. No surplus of one
+/// input jams the others out.
+#[test]
+fn one_belt_of_mixed_inputs_feeds_a_batch_machine() {
+    let id = |n: &str| ITEMS.named(n).unwrap_or_else(|| panic!("no {n}"));
+    let run = |name: &str, casing: &str, ins: &[(&str, u16)], out: &str, secs: usize| {
+        let (mut s, l) = server_with(1);
+        let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
+        let face = format!("{name} interface");
+        let cells: Vec<glam::IVec3> = p.cells(0).map(|c| c.0).collect();
+        let (lo, hi) = (cells.iter().copied().reduce(glam::IVec3::min).unwrap(), cells.iter().copied().reduce(glam::IVec3::max).unwrap());
+        // (its foot on the ground: the belts run along it into its left wall and out of its right)
+        let mut put: Vec<(i32, i32, i32, &str)> = cells.iter().map(|d| (d.x, d.y, d.z - lo.z, if *d == glam::IVec3::ZERO { face.as_str() } else { casing })).collect();
+        let (y, w, e) = (hi.y, lo.x, hi.x);
+        let line = put.len();
+        put.extend([(w - 4, y, 0, "chest"), (w - 3, y, 0, "conveyor"), (w - 2, y, 0, "conveyor"), (w - 1, y, 0, "conveyor"), (e + 1, y, 0, "conveyor"), (e + 2, y, 0, "chest")]);
+        put.extend((0..9).map(|k| (k % 3 - 1, y - k / 3, hi.z - lo.z + 1, "electric flywheel")));
+        put.push((w - 2, y + 1, 0, "electric flywheel"));
+        put.push((e + 1, y + 1, 0, "electric flywheel"));
+        let b = machines_at(&mut s, &l[0], &put);
+        let heart = b[cells.iter().position(|d| *d == glam::IVec3::ZERO).unwrap()];
+        let mut changed = vec![(heart, BLOCKS.id(&face))];
+        s.boilers(&mut changed);
+        s.note_power(&changed);
+        assert_eq!(s.world.block(heart), BLOCKS.id(name), "{name}: formed");
+        let mut chest = vec![None; items::CHEST_SLOTS];
+        for (k, &(item, n)) in ins.iter().enumerate() {
+            chest[k] = Some(Stack::new(id(item), n));
+        }
+        s.chests.insert(key(b[line]), chest);
+        for t in 0..secs * TICK_HZ as usize {
+            s.tick();
+            if t % (10 * TICK_HZ as usize) == 0 {
+                println!("{name} {} s: {:?}", t / TICK_HZ as usize, s.furnaces.get(&key(heart)).map(|f| f.slots.iter().flatten().map(|o| (ITEMS.name(o.item), o.n)).collect::<Vec<_>>()));
+            }
+        }
+        let got = s.chests.get(&key(b[line + 5])).cloned().unwrap_or_default();
+        let n: u16 = got.iter().flatten().filter(|o| o.item == id(out)).map(|o| o.n).sum();
+        n
+    };
+    assert_eq!(run("induction furnace", "bus casing", &[("iron ingot", 64), ("iron ingot", 64), ("iron ingot", 64), ("coke", 16)], "steel ingot", 150), 64);
+    assert_eq!(run("rocket works", "works casing", &[("combustion chamber", 8), ("turbopump", 8), ("engine nozzle", 2)], "engine core", 220), 2);
+}

@@ -37,6 +37,16 @@ pub const LEAK: f64 = 1.0 / 600.0;
 pub const TUBE_PA: f64 = 1.0;
 pub const PULLER_PA: f64 = 2000.0;
 pub const FAB_PA: f64 = 1.0;
+/// The helium extractor's ([draft]): the gas a retort gives off is caught only in a rough vacuum.
+pub const RETORT_PA: f64 = 1000.0;
+/// What a thorium reactor's casing must shed of what it gives (its salt loop takes the rest to its turbine; a real one sheds twice its
+/// electricity) and a fusion reactor's (helium-3's charged products give their power as current): play defaults ([draft]).
+pub const THORIUM_WASTE: f64 = 1.0;
+pub const FUSION_WASTE: f64 = 0.1;
+/// Where there is no air ([draft], Luna): what a machine under a roof sheds its heat to, C (her ground's mean a metre down, near -20), and
+/// how high over it the roof may stand, m.
+pub const SHADE_C: f64 = -20.0;
+pub const ROOF_M: i32 = 24;
 
 /// Particles of 0.5 um and more in the open air, per m3 (ISO class 9, the outdoors), and in a room shut from it with no filter (about a
 /// third, settled and kept out); what a filtered room keeps of the open air's (HEPA's 99.97 % over many air changes); the room a filter
