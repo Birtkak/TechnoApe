@@ -4847,3 +4847,39 @@ name = "cargo pod"
 grid = ["APA", "A A", "APA"]
 key = { A = "aluminium plate", P = "plastic" }
 out = ["cargo pod", 4]
+
+[[recipe]]
+name = "engine frame"
+grid = ["TPT", "P P", "TPT"]
+key = { T = "duralumin tube", P = "hull panel" }
+out = ["engine frame", 8]
+
+[[recipe]]
+name = "large ship engine interface"
+grid = ["VEV", "EGE", "VEV"]
+key = { V = "propellant valve", E = "engine core", G = "guidance unit" }
+out = ["large ship engine interface", 1]
+
+[[recipe]]
+name = "tank plate"
+grid = ["SS"]
+key = { S = "tank section" }
+out = ["tank plate", 9]
+
+[[recipe]]
+name = "large fuel tank interface"
+grid = ["VWV", "WSW", "VWV"]
+key = { V = "propellant valve", S = "tank section", W = "wiring harness" }
+out = ["large fuel tank interface", 1]
+
+[[recipe]]
+name = "ship life support"
+grid = ["PFP", "PLP", "PWP"]
+key = { P = "hull panel", F = "air filter", L = "life support unit", W = "wiring harness" }
+out = ["ship life support", 1]
+
+[[recipe]]
+name = "airlock hatch"
+grid = ["PP", "TT", "PP"]
+key = { P = "hull panel", T = "duralumin tube" }
+out = ["airlock hatch", 2]

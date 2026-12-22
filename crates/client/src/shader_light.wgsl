@@ -539,7 +539,9 @@ fn lamp_knee(l: vec3f) -> vec3f {
 // the sunlight on body `body`: through the air as the camera sees the sun on its own body; white on
 // another, which has its own sky (bug 2026-11-11_13-17-26: the moon took the camera's sunset red every night)
 fn sun_on(body: u32) -> vec3f {
-    return select(vec3f(0.65), g.sun_col.rgb, body == u32(g.sun_col.w));
+    // (a ship far out is by the camera, whose light is its: rigid.rs `EYE_SLOT`)
+    let by = g.bodies[body].year < -1.5 && u32(g.sun_col.w) < MAX_BODIES;
+    return select(vec3f(0.65), g.sun_col.rgb, by || body == u32(g.sun_col.w));
 }
 // the sunlight left in a planet's full shadow, bent round it through its air: dim copper, even over the moon
 const COPPER: vec3f = vec3f(0.65, 0.2, 0.06) * 0.35;

@@ -2696,7 +2696,7 @@ impl Models {
             let off = Vec3::new(-(a.x + b.x) * 0.5, -a.y, -(a.z + b.z) * 0.5);
             let (cam, turn) = cams[p.body as usize];
             let (up, x) = (p.axes[0].as_dvec3(), p.axes[1].as_dvec3());
-            let o = world.bodies[p.body as usize].centre + p.p.as_dvec3() - cam;
+            let o = world.bodies[p.body as usize].centre + p.p - cam;
             let cell = (DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), up.extend(0.0), x.cross(up).extend(0.0), o.extend(1.0))).as_mat4();
             inst[m].push((idle(m), t, cell * Mat4::from_rotation_y(p.turn) * Mat4::from_scale(Vec3::splat(s * p.fit)) * Mat4::from_translation(off) * lay, p.body as u32, 1.0));
         }
@@ -3418,7 +3418,7 @@ mod tests {
         m.list = vec![(l, parts)];
         if pile {
             let at = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-            m.piles = vec![crate::piles::Lying { name: "boar".into(), item: true, tool: false, body: 0, p: at.p, axes: at.axes, turn: 0.3, fit: 1.0 }];
+            m.piles = vec![crate::piles::Lying { name: "boar".into(), item: true, tool: false, body: 0, p: at.p.as_dvec3(), axes: at.axes, turn: 0.3, fit: 1.0 }];
         }
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
@@ -3824,7 +3824,7 @@ voxels = \"a\"
         let quads: Vec<[u32; 4]> = l.quads.concat();
         m.list = vec![(l, parts.clone())];
         let floor = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p, axes: floor.axes, turn: 0.7, fit }];
+        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p.as_dvec3(), axes: floor.axes, turn: 0.7, fit }];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
         m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, None, &[], &mut fx, &mut audio);

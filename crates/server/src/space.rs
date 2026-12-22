@@ -855,7 +855,7 @@ impl Server {
         let now = self.world.time;
         let kept = &self.space.kept;
         let station = self.outpost(b.body).map(|s| {
-            let crew = self.clients.iter().filter(|c| c.aired).count();
+            let crew = self.clients.iter().filter(|c| self.in_station(c.phys.pos).is_some_and(|s| s.0)).count();
             (format!("Space station: {} of {} modules, {crew} aboard", s.0.modules, crate::station::MODULES), 1)
         });
         let mut rows: Vec<(String, u8)> = kept

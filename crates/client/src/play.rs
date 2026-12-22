@@ -559,7 +559,7 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator).map(|l| looked(&self.world, l, live)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none()).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
         }
@@ -3316,15 +3316,12 @@ impl App {
         }
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
         // (nor does a camera drone's pilot, whose hands are on the console)
-        let idle = self.spectator || self.drone.is_some();
+        // (nor a ship's pilot, whose hands are on the sticks, [draft])
+        let idle = self.spectator || self.drone.is_some() || self.helm.is_some();
         self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
         self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
-        // (at a ship's helm the hands are on the sticks, [draft])
-        if self.helm.is_some() {
-            (self.aim, self.aim_body) = (None, None);
-        }
         if self.aim_body.is_some() {
             self.aim = None;
         }
@@ -3338,7 +3335,7 @@ impl App {
         self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = if self.drone.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
+        let thing = if self.drone.is_some() || self.helm.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());

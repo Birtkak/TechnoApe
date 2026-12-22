@@ -18,7 +18,7 @@ impl Server {
     /// What lies in it that the new recipe does not take, and what it made, goes to the player as far as there is room.
     pub(super) fn choose(&mut self, i: usize, at: Block, recipe: Option<String>) {
         // (mission control: its gantry's next destination)
-        if crate::space::is_control(self.world.block(at)) {
+        if self.exists(at) && crate::space::is_control(self.world.block(at)) {
             self.next_course(i, at);
             return;
         }

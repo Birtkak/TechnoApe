@@ -721,7 +721,11 @@ nothing goes faster than light before the third star system; and these trip time
 - The computer holds the height with nothing pressed, brakes before the ground, lands the ship when nobody is at the helm, and refuses a trip the
   propellant does not reach, saying how much is missing.
 - Mine, open to change: 150 kg hull blocks, 1,000 kg tanks, 250 kg canisters, 3 km as the height a crossing starts and ends.
-- Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, larger parts, hatches and life support.
+- Larger parts are multiblocks, 3 x 3 x 3, their heart the middle of the bottom, so a ship that lands turned keeps them: an engine of the F-1's
+  numbers (7.77 MN at 2580 m/s) and a tank of 27 t in a lighter shell than 27 small ones. Tanks that touch are filled as one.
+- `ship life support` runs on its own fuel cell, no wire: with an oxygen tank in it, it keeps the closed cabin it stands in fit to breathe, in
+  flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
+- Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
 ## No longer holds
 

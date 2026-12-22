@@ -56,7 +56,7 @@ impl App {
             let axes = [up.as_vec3(), fwd.as_vec3(), up.cross(fwd).as_vec3()];
             let name = engine::items::ITEMS.name(robots::item_of(s.kind)).to_string();
             if models.lying_half(&name, true, false).is_some() {
-                lying.push(Lying { name: name.into(), item: true, tool: false, body: s.from.body, p: (p - centre).as_vec3(), axes, turn: 0.0, fit: 1.0 });
+                lying.push(Lying { name: name.into(), item: true, tool: false, body: s.from.body, p: p - centre, axes, turn: 0.0, fit: 1.0 });
             }
             if s.holds == 0 {
                 continue;
@@ -64,7 +64,7 @@ impl App {
             let under = (p - centre - up * CARRIED_M as f64).as_vec3();
             let (is_item, load) = (s.holds >= engine::items::ITEM_BASE, crate::models::stack_name(engine::items::Stack::new(s.holds, 1)).to_string());
             match models.lying_half(&load, is_item, false) {
-                Some(half) => lying.push(Lying { name: load.into(), item: is_item, tool: false, body: s.from.body, p: under, axes, turn: 0.0, fit: (CARRIED_M * 0.5 / half).min(1.0) }),
+                Some(half) => lying.push(Lying { name: load.into(), item: is_item, tool: false, body: s.from.body, p: under.as_dvec3(), axes, turn: 0.0, fit: (CARRIED_M * 0.5 / half).min(1.0) }),
                 None => {
                     let info = fx::block_bits(engine::items::ITEMS.look(s.holds)) | fx::look_bits(fx::Look::Debris as u32) | crate::rigid::BODY_BIT;
                     cubes.push(FxGpu { p: under.to_array(), size: CARRIED_M * 0.7, info, angle: 0.0, a: fx::pack_dir(axes[0]), b: s.id, body: fx::slot_word(s.from.body) });
