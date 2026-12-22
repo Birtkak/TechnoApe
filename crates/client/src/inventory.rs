@@ -1107,21 +1107,24 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     let fs = fires();
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
-    // machine, assembler, aluminium smelter and refinery column, which run only their own works)
+    // machine, assembler, aluminium smelter and refinery column, and the rocket parts' hydraulic press, extruder, machining centre, autoclave,
+    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, which run only their own works)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 23 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 33 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    // (and in batches in the induction furnace, a machine)
+    let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
     let mut s = Shown::default();
     // the metals melt in a crucible in a fire (ADR 0324): copper at 1085, tin at 232 alike; copper's nine nuggets
     // also make an ingot at the bench (ADR 0326)
     s.show(id("copper ingot"), false);
-    assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible]);
+    assert_eq!(s.cats(), [Cat::Bench, Cat::Crucible, induction]);
     s.show(id("tin ingot"), false);
-    assert_eq!(s.cats(), [Cat::Crucible]);
+    assert_eq!(s.cats(), [Cat::Crucible, induction]);
     // iron at 1400: the bloomery's, and from taenite at 1460 the first fire past it, the electric furnace; charcoal at 400: a campfire's
     s.show(id("iron ingot"), false);
     // (and beside titanium in the electrolyser, ADR 0561)
     let electrolyser = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("electrolyser")).unwrap());
-    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace"), electrolyser]);
+    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace"), electrolyser, induction]);
     s.show(id("charcoal"), false);
     assert_eq!(s.cats(), [fire("campfire")]);
     // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order
@@ -1245,8 +1248,8 @@ fn a_categorys_catalysts_are_its_stations_and_a_stations_uses_are_all_of_it() {
     let (bench, campfire, crucible) = (id("workbench"), id("campfire"), id("crucible"));
     let (bloomery, blast, electric) = (id("bloomery"), id("blast furnace"), id("electric furnace"));
     // the hand's recipes are made at a workbench too; a fire's by every furnace hot enough
-    assert_eq!(catalysts(Cat::Hand), [bench, id("assembler")]);
-    assert_eq!(catalysts(Cat::Bench), [bench, id("assembler")]);
+    assert_eq!(catalysts(Cat::Hand), [bench, id("assembler"), id("industrial assembler")]);
+    assert_eq!(catalysts(Cat::Bench), [bench, id("assembler"), id("industrial assembler")]);
     assert_eq!(catalysts(fire("campfire")), [campfire, bloomery, electric, blast]);
     assert_eq!(catalysts(Cat::Crucible), [crucible, campfire], "the crucible in a campfire (ADR 0324)");
     assert_eq!(catalysts(fire("bloomery")), [bloomery, electric, blast]);

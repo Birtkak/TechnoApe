@@ -1241,7 +1241,7 @@ mod tests {
     fn every_entry_is_a_node_on_its_ages_tab() {
         let l = layout(1280.0, 720.0);
         let mut b = Book::default();
-        assert_eq!(ages(), ["steam", "electric", "space", "recipes"]);
+        assert_eq!(ages(), ["steam", "electric", "compute", "space", "recipes"]);
         assert_eq!(age_head(ages()[1]), "THE ELECTRIC AGE");
         assert_eq!(age_head(ages()[0]), "THE STEAM AGE");
         let mut n = 0;

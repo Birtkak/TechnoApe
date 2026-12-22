@@ -1,0 +1,48 @@
+# rocket works interface (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a pale casing with a lit screen, a dial and a hazard plate
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.0, 4.0, -1.4]
+size = [16, 22, 2]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [4.4, 14.0, -2.0]
+size = [13, 10, 1]
+uv = [36, 64]
+
+[[part.boxes]]
+at = [5.0, 6.0, -2.0]
+size = [12, 6, 1]
+uv = [84, 64]
+
+[[part.boxes]]
+at = [21.0, 16.0, -1.4]
+size = [8, 8, 2]
+uv = [64, 64]
+
+[[part.boxes]]
+at = [21.0, 11.0, -1.2]
+size = [3, 3, 2]
+uv = [30, 88]
+
+[[part.boxes]]
+at = [26.0, 11.0, -1.2]
+size = [3, 3, 2]
+uv = [20, 88]
+
+[[part.boxes]]
+at = [21.0, 5.0, -1.2]
+size = [8, 4, 2]
+uv = [0, 88]
