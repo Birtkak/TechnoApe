@@ -328,7 +328,6 @@ fn life_support_keeps_the_cabin_in_flight() {
     let mut slots = vec![None; items::CHEST_SLOTS];
     slots[0] = Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1));
     s.chests.insert(key(unit), slots);
-    s.rooms_seen = true;
     run(&mut s, 2.0);
     // 3 x 3 x 2 cells less the cockpit, the chest and the unit
     assert_eq!(s.rooms.get(&key(unit)).map(|r| r.len()), Some(15));
