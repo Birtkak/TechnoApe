@@ -631,7 +631,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
 - **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
   an empty sky. Block ids 2700 to 2715. `<save>.space` is version 2 (the station after the rest; 1 still reads).
-- Not done: satellites are not recorded in replays; the rocket has no sound or smoke trail of its own.
+- Not done: satellites are not recorded in replays.
 
 ## No longer holds
 
