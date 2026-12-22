@@ -1,0 +1,216 @@
+//! The camera drone flown ([draft], `engine::drone`): a drone console used, the server hands over a drone and the view is its
+//! camera's, on whatever body it hangs. The walk keys fly it, jump and crouch climb and sink, sprint is fast, the mouse looks; the
+//! dig button is its lamp, the wheel takes the next drone, H sends it over its dock, the place button or Esc leaves it. The one
+//! view is drawn from there, not a second one beside the player's own, so a frame costs what it costs to stand there. The own body
+//! stands still at the console.
+// shortcut: the pilot's own body is not drawn when the drone looks at it (the server tells nobody of themselves); draw it as in
+// third person when that is missed
+// shortcut: the land round the console is let go by the streamer as for a teleport, and loads again on leaving
+use super::*;
+use engine::drone::{self as d, Order, Stick, Told};
+
+/// How often the server is told where the drone is, seconds.
+const TELL_S: f64 = 0.05;
+/// Seconds a drone's move is eased over, between two of the server's messages of it.
+const EASE_S: f64 = 0.12;
+/// The lamp: warm white, the colour of the electric lamp's light.
+const LAMP: [f32; 3] = [1.3, 1.2, 1.0];
+
+/// The drone this player flies.
+pub(crate) struct View {
+    pub(crate) feed: d::Feed,
+    pub(crate) flight: d::Flight,
+    /// Its battery, a share of full; its lamp on.
+    battery: f32,
+    lamp: bool,
+    /// When it was taken over, and the server last told of it.
+    since: Instant,
+    told: Instant,
+}
+
+/// A drone near the view, eased from where it was to where the server last told it is.
+pub(crate) struct Near {
+    from: (DVec3, DVec3),
+    to: (DVec3, DVec3),
+    at: Instant,
+}
+
+impl Near {
+    fn now(&self) -> (DVec3, DVec3) {
+        let k = (self.at.elapsed().as_secs_f64() / EASE_S).min(1.0);
+        (self.from.0.lerp(self.to.0, k), self.from.1.lerp(self.to.1, k).normalize_or(self.to.1))
+    }
+}
+
+fn key(b: Block) -> (u16, u8, i32, i32, i32) {
+    (b.body, b.face, b.pos.x, b.pos.y, b.pos.z)
+}
+
+impl App {
+    /// Where what lies about is drawn round: the drone flown, else the feet.
+    pub(crate) fn view_at(&self) -> DVec3 {
+        self.drone.as_ref().map_or(self.me.pos, |v| v.flight.pos)
+    }
+
+    /// The server's word on the drone this player flies.
+    pub(crate) fn told_drone(&mut self, t: Told) {
+        match t {
+            Told::Link(feed) => {
+                // (another way of seeing far, or a menu, left; a shape or a dig held, let go)
+                (self.scope, self.mount, self.looking, self.zoomed, self.held) = (None, None, false, false, None);
+                if self.menu.is_some() {
+                    self.set_menu(None);
+                }
+                self.link.send(ToServer::Dig(None));
+                let flight = d::Flight { pos: DVec3::from_array(feed.pos), vel: DVec3::ZERO, fwd: DVec3::from_array(feed.fwd.map(f64::from)), pitch: feed.pitch as f64 };
+                let lamp = self.drone.as_ref().is_some_and(|v| v.lamp);
+                self.drone = Some(View { battery: feed.battery, feed, flight, lamp, since: Instant::now(), told: Instant::now() });
+            }
+            Told::At { dock, pos, fwd } => {
+                if let Some(v) = self.drone.as_mut().filter(|v| v.feed.dock == dock) {
+                    (v.flight.pos, v.flight.vel) = (DVec3::from_array(pos), DVec3::ZERO);
+                    v.flight.fwd = DVec3::from_array(fwd.map(f64::from));
+                }
+            }
+            Told::Battery(b) => {
+                if let Some(v) = self.drone.as_mut() {
+                    v.battery = b;
+                }
+            }
+            Told::Off(why) => {
+                self.drone = None;
+                if let Some(why) = why {
+                    self.note(why);
+                }
+            }
+        }
+    }
+
+    /// The drones near the view, as the server tells them: the whole list each time.
+    pub(crate) fn told_drones(&mut self, v: Vec<d::Seen>) {
+        let mut was = std::mem::take(&mut self.drones);
+        for s in v {
+            let to = (DVec3::from_array(s.pos), DVec3::from_array(s.fwd.map(f64::from)));
+            // (one that jumped, sent home, is there at once)
+            let from = was.remove(&key(s.dock)).map(|n| n.now()).filter(|f| f.0.distance(to.0) < 8.0).unwrap_or(to);
+            self.drones.insert(key(s.dock), Near { from, to, at: Instant::now() });
+        }
+    }
+
+    /// The mouse's move for the player's own look: none while it turns a drone's camera.
+    pub(crate) fn drone_look(&mut self, (mx, my): (f64, f64)) -> (f64, f64) {
+        let Some(v) = self.drone.as_mut() else { return (mx, my) };
+        let sens = 0.0025 * self.settings.get(S::Sensitivity);
+        let my = if self.settings.on(S::InvertY) { -my } else { my };
+        let up = phys::up(&self.world, v.flight.pos);
+        v.flight.fwd = glam::DQuat::from_axis_angle(up, -mx * sens) * v.flight.fwd;
+        v.flight.pitch = (v.flight.pitch - my * sens).clamp(-1.55, 1.55);
+        (0.0, 0.0)
+    }
+
+    /// Flies the drone a frame on by the keys, tells the server, and gives its camera's view; None when none is flown.
+    pub(crate) fn drone_fly(&mut self, dt: f64) -> Option<Pose> {
+        let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
+        let still = self.menu.is_some() || self.typing.is_some();
+        let stick = if still {
+            Stick::default()
+        } else {
+            Stick { ahead: k(Act::Forward) - k(Act::Back), right: k(Act::Right) - k(Act::Left), up: k(Act::Jump) - k(Act::Down), fast: self.settings.held(&self.keys, Act::Sprint) }
+        };
+        let dock = self.drone.as_ref()?.feed.dock;
+        // (its body's ground not in yet, it waits: nothing is solid there)
+        let ready = self.world.loaded(dock.body as usize);
+        let v = self.drone.as_mut()?;
+        if ready {
+            d::step(&self.world, dock, &mut v.flight, stick, dt.min(0.1));
+            if v.told.elapsed().as_secs_f64() >= TELL_S {
+                v.told = Instant::now();
+                let f = &v.flight;
+                self.link.send(ToServer::Drone(Order::Fly { dock, pos: f.pos.to_array(), fwd: f.fwd.as_vec3().to_array(), pitch: f.pitch as f32 }));
+            }
+        }
+        let f = &v.flight;
+        let up = phys::up(&self.world, f.pos);
+        let fwd = phys::tangent(f.fwd, up, f.fwd);
+        Some(Pose { pos: f.pos, fwd: glam::DQuat::from_axis_angle(fwd.cross(up), f.pitch) * fwd, up })
+    }
+
+    /// The buttons and the wheel while a drone is flown; false: not its (the menus, the chat).
+    pub(crate) fn drone_act(&mut self, a: &str) -> bool {
+        if self.drone.is_none() || self.menu.is_some() || self.typing.is_some() {
+            return false;
+        }
+        match a {
+            "R" | "esc" => {
+                self.link.send(ToServer::Drone(Order::Leave));
+                self.drone = None;
+            }
+            "L" => {
+                if let Some(v) = self.drone.as_mut() {
+                    v.lamp = !v.lamp;
+                }
+            }
+            "up" | "down" => self.link.send(ToServer::Drone(Order::Next(a == "down"))),
+            "h" => self.link.send(ToServer::Drone(Order::Home)),
+            // (the hands are on the console)
+            "l" | "r" | "b" | "q" | "fly" | "telescope" | "C" | "c" | "zoom" | "unzoom" | "f5" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" => {}
+            _ => return false,
+        }
+        true
+    }
+
+    /// The drone's lamp, ahead of its camera, on the body `cf` the view is on.
+    pub(crate) fn drone_lamp(&self, cf: usize, eye: &Pose) -> Option<(u16, DVec3, [f32; 3])> {
+        let on = self.drone.as_ref().is_some_and(|v| v.lamp) && cf < self.world.bodies.len();
+        on.then(|| (cf as u16, eye.pos + eye.fwd * 0.4, LAMP))
+    }
+
+    /// The drones near the view for `Models::frame`: the body, the middle, the way it faces.
+    pub(crate) fn drones_shown(&self) -> Vec<(usize, DVec3, DVec3)> {
+        self.drones.iter().map(|(k, n)| (k.0 as usize, n.now())).map(|(b, (p, f))| (b, p, f)).collect()
+    }
+}
+
+/// What is written over a drone's picture: which it is, how high and far it hangs, its battery and signal, and the keys.
+pub(crate) fn draw(app: &App, paint: &mut hud::Paint, lw: f32, lh: f32) {
+    let Some(v) = &app.drone else { return };
+    let ink = [0.9, 0.95, 1.0, 0.9];
+    // the picture's corners, as a finder's
+    let (m, arm) = (28.0, 34.0);
+    for (x, y) in [(m, m), (lw - m, m), (m, lh - m), (lw - m, lh - m)] {
+        let (w, h) = (if x > lw / 2.0 { -arm } else { arm }, if y > lh / 2.0 { -arm } else { arm });
+        paint.rect(x.min(x + w), y - 1.0, arm, 2.0, ink, 0);
+        paint.rect(x - 1.0, y.min(y + h), 2.0, arm, ink, 0);
+    }
+    paint.rect(lw / 2.0 - 1.0, lh / 2.0 - 1.0, 2.0, 2.0, ink, 0);
+    let far = v.flight.pos.distance(app.world.block_centre(v.feed.dock));
+    let signal = d::signal(far) as f32;
+    let place = &app.world.bodies[v.feed.dock.body as usize];
+    let high = {
+        let b = app.world.block_at(v.flight.pos);
+        v.flight.pos.distance(place.centre) - place.ground_r(b.face as usize, b.pos.x as f64 + 0.5, b.pos.y as f64 + 0.5)
+    };
+    let red = [1.0, 0.45, 0.35, 1.0];
+    let left = (v.battery as f64 * d::BATTERY_S) as u32;
+    let (x, mut y) = (m + 14.0, lh - m - 86.0);
+    for (s, bad) in [
+        (format!("LIVE  {}  ({} of {})", v.feed.name, v.feed.nth.0, v.feed.nth.1), false),
+        (format!("{:.0} m from its dock, {:.0} m over the ground", far, high.max(0.0)), signal < 0.2),
+        (format!("Battery {:.0}%, {}:{:02}", v.battery * 100.0, left / 60, left % 60), v.battery < 0.15),
+        (format!("Signal {:.0}%", signal * 100.0), signal < 0.2),
+    ] {
+        paint.text_px(x, y, &s, if bad { red } else { ink }, hud::SMALL);
+        y += 20.0;
+    }
+    let mid = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(lw / 2.0 - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
+    if !app.world.loaded(v.feed.dock.body as usize) {
+        mid(paint, lh / 2.0 + 30.0, &format!("Waiting for the picture from {}", place.name), ink);
+    }
+    // the keys, for the first seconds of each picture
+    let age = v.since.elapsed().as_secs_f32();
+    if age < 12.0 {
+        let c = [1.0, 1.0, 1.0, 0.8 * (12.0 - age).min(1.0)];
+        mid(paint, lh - m - 30.0, "Walk keys fly, jump and crouch climb and sink, sprint is fast", c);
+        mid(paint, lh - m - 10.0, "Left click: lamp   Wheel: next drone   H: home   Right click: leave", c);
+    }
+}

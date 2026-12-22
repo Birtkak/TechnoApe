@@ -1,0 +1,155 @@
+# A draft lunar armour (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (titanium plates trimmed in gold, a gold visor, the helium drive on its back); made by tools/paint_luna.py.
+colours = ["iron"]
+item = 0.85
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 22.0, 11.5]
+size = [10, 8, 9]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.0, 30.0, 12.5]
+size = [2, 1, 7]
+uv = [38, 0]
+
+[[part.boxes]]
+at = [10.4, 21.2, 11.0]
+size = [11, 1, 10]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [12.0, 9.5, 12.6]
+size = [8, 11, 6]
+uv = [98, 0]
+
+[[part.boxes]]
+at = [9.6, 14.6, 12.0]
+size = [6, 6, 8]
+uv = [126, 0]
+
+[[part.boxes]]
+at = [16.4, 14.6, 12.0]
+size = [6, 6, 8]
+uv = [126, 0]
+
+[[part.boxes]]
+at = [10.6, 11.4, 12.2]
+size = [11, 3, 7]
+uv = [154, 0]
+
+[[part.boxes]]
+at = [10.2, 9.2, 11.9]
+size = [12, 2, 8]
+uv = [190, 0]
+
+[[part.boxes]]
+at = [4.0, 16.8, 11.8]
+size = [5, 5, 8]
+uv = [230, 0]
+
+[[part.boxes]]
+at = [3.8, 16.0, 11.6]
+size = [5, 1, 8]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [4.6, 7.4, 13.2]
+size = [4, 8, 5]
+uv = [26, 17]
+
+[[part.boxes]]
+at = [22.8, 16.8, 11.8]
+size = [5, 5, 8]
+uv = [230, 0]
+
+[[part.boxes]]
+at = [22.6, 16.0, 11.6]
+size = [5, 1, 8]
+uv = [0, 17]
+
+[[part.boxes]]
+at = [23.400000000000002, 7.4, 13.2]
+size = [4, 8, 5]
+uv = [26, 17]
+
+[[part.boxes]]
+at = [10.0, 4.4, 12.8]
+size = [5, 4, 6]
+uv = [44, 17]
+
+[[part.boxes]]
+at = [9.8, 0.0, 12.4]
+size = [5, 4, 8]
+uv = [66, 17]
+
+[[part.boxes]]
+at = [10.4, 3.6, 12.0]
+size = [4, 1, 7]
+uv = [92, 17]
+
+[[part.boxes]]
+at = [16.6, 4.4, 12.8]
+size = [5, 4, 6]
+uv = [44, 17]
+
+[[part.boxes]]
+at = [16.400000000000002, 0.0, 12.4]
+size = [5, 4, 8]
+uv = [66, 17]
+
+[[part.boxes]]
+at = [17.0, 3.6, 12.0]
+size = [4, 1, 7]
+uv = [92, 17]
+
+[[part.boxes]]
+at = [13.0, 10.5, 8.0]
+size = [6, 9, 2]
+uv = [114, 17]
+
+[[part.boxes]]
+at = [13.0, 10.56, 8.0]
+size = [6, 9, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [114, 17]
+
+[[part.boxes]]
+at = [13.0, 10.62, 8.0]
+size = [6, 9, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [114, 17]
+
+[[part.boxes]]
+at = [13.0, 10.68, 8.0]
+size = [6, 9, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [114, 17]
+
+[[part.boxes]]
+at = [12.5, 13.5, 7.5]
+size = [7, 2, 3]
+uv = [130, 17]
+
+[[part.boxes]]
+at = [12.5, 13.56, 7.5]
+size = [7, 2, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [130, 17]
+
+[[part.boxes]]
+at = [12.5, 13.62, 7.5]
+size = [7, 2, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [130, 17]
+
+[[part.boxes]]
+at = [12.5, 13.68, 7.5]
+size = [7, 2, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [130, 17]
