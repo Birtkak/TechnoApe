@@ -2914,3 +2914,20 @@ a right drag gives a slot one more each time it is gone over again; the wheel ov
 brings one back from there (up; into a crafting cell from the pack; `inventory::wheel_pulls`); the drop key drops from the
 ape's slot under the pointer (Sprint held: the stack). Not done: the output taken onto the cursor (a click still crafts
 into the pack), shift-double-click, a held stack gathering its like while dragged.
+
+### The rocket parts: batch machines, and parts by the hundred [0562, 2026-12-22]
+The developer asked for a chain between the Electric age and the first rocket that a bigger factory pays off in, with cheap first
+machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs and the open choices are in
+`docs/plans/rocket-parts.md`. What holds:
+- A batch machine takes 8 to 32 of a thing at once and draws 5 to 60 kW; it makes nothing a slower machine cannot, except
+  duralumin (the induction furnace), graphite (the arc furnace) and the rocket's own parts.
+- `[[furnace]] speed` (default 1, driven machines only) multiplies the work done a tick. The industrial assembler is 4.
+- An engine core stands on hundreds of made parts, and a first press on under a quarter of its raw cost
+  (`recipes::tests::a_rocket_engine_stands_on_hundreds_of_parts`).
+- The Compute Box is dearer: 16 wafers a boule (64 before), 4 chips a wafer (16), five chips a memory, three memories
+  a box. About 38 raw items instead of 7.
+- Propellant is a canister of kerosene and liquid oxygen, carried as an item.
+- The journal has a fourth age, `compute`.
+- A belt brings a machine that mixes no more of one input than four makes' worth, as it does an assembler (`Furnace::wants_brought`): a chest of
+  mostly iron no longer fills the belt so the coke behind it cannot come. Machines of one input, and works that take a bucket, are not bounded.
+No save, protocol or map version changes: items are saved by name and the block numbers are new.

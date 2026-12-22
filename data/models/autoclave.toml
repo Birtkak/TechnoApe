@@ -1,0 +1,314 @@
+# autoclave (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a pale pressure drum lying on steel cradles, a bolted round door, a dial and a red relief valve
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [4, 2, 4]
+uv = [94, 92]
+
+[[part.boxes]]
+at = [2.0, 0.0, 26.0]
+size = [4, 2, 4]
+uv = [94, 92]
+
+[[part.boxes]]
+at = [26.0, 0.0, 2.0]
+size = [4, 2, 4]
+uv = [94, 92]
+
+[[part.boxes]]
+at = [26.0, 0.0, 26.0]
+size = [4, 2, 4]
+uv = [94, 92]
+
+[[part.boxes]]
+at = [1.0, 2.0, 1.0]
+size = [30, 3, 30]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [3.0, 5.0, 7.0]
+size = [26, 5, 4]
+uv = [0, 92]
+
+[[part.boxes]]
+at = [3.0, 5.0, 21.0]
+size = [26, 5, 4]
+uv = [0, 92]
+
+[[part.boxes]]
+at = [4.0, 14.0, 5.0]
+size = [24, 10, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 14.0, 5.015]
+size = [24, 10, 24]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 14.0, 5.03]
+size = [24, 10, 24]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 14.0, 5.045]
+size = [24, 10, 24]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [3.5, 13.5, 8.0]
+size = [25, 11, 2]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.5, 13.5, 8.015]
+size = [25, 11, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.5, 13.5, 8.03]
+size = [25, 11, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.5, 13.5, 8.045]
+size = [25, 11, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.5, 13.5, 24.0]
+size = [25, 11, 2]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.5, 13.5, 24.015]
+size = [25, 11, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.5, 13.5, 24.03]
+size = [25, 11, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.5, 13.5, 24.045]
+size = [25, 11, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [58, 67]
+
+[[part.boxes]]
+at = [3.0, 13.0, 3.1]
+size = [26, 12, 3]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [3.0, 13.0, 3.115]
+size = [26, 12, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [3.0, 13.0, 3.13]
+size = [26, 12, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [3.0, 13.0, 3.145]
+size = [26, 12, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 67]
+
+[[part.boxes]]
+at = [6.0, 15.0, 1.6]
+size = [20, 8, 2]
+uv = [0, 82]
+
+[[part.boxes]]
+at = [6.0, 15.0, 1.615]
+size = [20, 8, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 82]
+
+[[part.boxes]]
+at = [6.0, 15.0, 1.63]
+size = [20, 8, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 82]
+
+[[part.boxes]]
+at = [6.0, 15.0, 1.645]
+size = [20, 8, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 82]
+
+[[part.boxes]]
+at = [13.0, 18.0, 0.2]
+size = [6, 2, 2]
+uv = [52, 101]
+
+[[part.boxes]]
+at = [13.0, 18.0, 0.215]
+size = [6, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [52, 101]
+
+[[part.boxes]]
+at = [13.0, 18.0, 0.23]
+size = [6, 2, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [52, 101]
+
+[[part.boxes]]
+at = [13.0, 18.0, 0.245]
+size = [6, 2, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [52, 101]
+
+[[part.boxes]]
+at = [8.0, 18.2, 0.8]
+size = [16, 2, 1]
+uv = [68, 101]
+
+[[part.boxes]]
+at = [14.0, 30.5, 13.0]
+size = [4, 5, 2]
+uv = [60, 92]
+
+[[part.boxes]]
+at = [14.0, 30.515, 13.0]
+size = [4, 5, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [60, 92]
+
+[[part.boxes]]
+at = [14.0, 30.53, 13.0]
+size = [4, 5, 2]
+turn = [0.0, 90.0, 0.0]
+uv = [60, 92]
+
+[[part.boxes]]
+at = [14.0, 30.545, 13.0]
+size = [4, 5, 2]
+turn = [0.0, 135.0, 0.0]
+uv = [60, 92]
+
+[[part.boxes]]
+at = [14.06, 35.0, 12.6]
+size = [4, 3, 3]
+uv = [0, 101]
+
+[[part.boxes]]
+at = [14.5, 30.1, 21.5]
+size = [3, 5, 1]
+uv = [86, 92]
+
+[[part.boxes]]
+at = [14.5, 30.115, 21.5]
+size = [3, 5, 1]
+turn = [0.0, 45.0, 0.0]
+uv = [86, 92]
+
+[[part.boxes]]
+at = [14.5, 30.13, 21.5]
+size = [3, 5, 1]
+turn = [0.0, 90.0, 0.0]
+uv = [86, 92]
+
+[[part.boxes]]
+at = [14.5, 30.145, 21.5]
+size = [3, 5, 1]
+turn = [0.0, 135.0, 0.0]
+uv = [86, 92]
+
+[[part.boxes]]
+at = [14.56, 34.5, 22.0]
+size = [3, 1, 8]
+uv = [44, 82]
+
+[[part.boxes]]
+at = [14.5, 34.5, 22.015]
+size = [3, 1, 8]
+turn = [0.0, 0.0, 45.0]
+uv = [44, 82]
+
+[[part.boxes]]
+at = [14.5, 34.5, 22.03]
+size = [3, 1, 8]
+turn = [0.0, 0.0, 90.0]
+uv = [44, 82]
+
+[[part.boxes]]
+at = [14.5, 34.5, 22.045]
+size = [3, 1, 8]
+turn = [0.0, 0.0, 135.0]
+uv = [44, 82]
+
+[[part.boxes]]
+at = [24.0, 4.6, 2.0]
+size = [6, 6, 3]
+uv = [66, 82]
+
+[[part.boxes]]
+at = [24.6, 5.2, 1.6]
+size = [5, 5, 1]
+uv = [14, 101]
+
+[[part.boxes]]
+at = [3.0, 5.4, 2.0]
+size = [5, 3, 2]
+uv = [26, 101]
+
+[[part.boxes]]
+at = [13.0, 8.0, 30.4]
+size = [6, 6, 1]
+uv = [72, 92]
+
+[[part.boxes]]
+at = [14.0, 10.0, 30.0]
+size = [4, 2, 2]
+uv = [40, 101]
+
+[[part.boxes]]
+at = [14.0, 10.0, 30.015]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [40, 101]
+
+[[part.boxes]]
+at = [14.0, 10.0, 30.03]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [40, 101]
+
+[[part.boxes]]
+at = [14.0, 10.0, 30.045]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [40, 101]
+
+[[point]]
+name = "valve"
+part = "body"
+at = [4.0, 9.6, 3.4]
+
+[[state]]
+name = "working"
+effects = [{ effect = "steam", point = "valve" }]
+light = { point = "valve", colour = "lamp", strength = 0.4 }
+sound = "dynamo.hum"
