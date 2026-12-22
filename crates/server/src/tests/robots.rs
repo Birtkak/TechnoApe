@@ -9,13 +9,13 @@ fn n_of(s: &Server, b: Block, item: &str) -> u32 {
     s.chests.get(&key(b)).into_iter().flatten().flatten().filter(|s| s.item == id).map(|s| s.n as u32).sum()
 }
 
-fn put(s: &mut Server, b: Block, slot: usize, item: &str, n: u16) {
+pub(super) fn put(s: &mut Server, b: Block, slot: usize, item: &str, n: u16) {
     let id = ITEMS.named(item).unwrap_or_else(|| BLOCKS.id(item));
     s.chests.entry(key(b)).or_insert_with(|| vec![None; items::CHEST_SLOTS])[slot] = Some(Stack::new(id, n));
 }
 
 /// A charged flywheel against a station, with the chests and blocks of `more` round it: their cells, the station's first.
-fn yard(s: &mut Server, l: &Link<ToServer, ToClient>, more: &[(i32, i32, i32, &str)]) -> Vec<Block> {
+pub(super) fn yard(s: &mut Server, l: &Link<ToServer, ToClient>, more: &[(i32, i32, i32, &str)]) -> Vec<Block> {
     let all: Vec<_> = [(1, 0, 0, "robot station"), (0, 0, 0, "electric flywheel")].into_iter().chain(more.iter().copied()).collect();
     let b = machines_at(s, l, &all);
     let edits: Vec<(Block, u16)> = b.iter().map(|b| (*b, s.world.block(*b))).collect();
@@ -24,7 +24,7 @@ fn yard(s: &mut Server, l: &Link<ToServer, ToClient>, more: &[(i32, i32, i32, &s
 }
 
 /// Runs until `done`, at most `secs`: whether it came to it.
-fn until(s: &mut Server, secs: u32, done: impl Fn(&Server) -> bool) -> bool {
+pub(super) fn until(s: &mut Server, secs: u32, done: impl Fn(&Server) -> bool) -> bool {
     (0..secs * TICK_HZ as u32).any(|_| {
         s.tick();
         done(s)

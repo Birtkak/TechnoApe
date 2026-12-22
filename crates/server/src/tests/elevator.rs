@@ -3,7 +3,7 @@ use super::*;
 use engine::tether::{self, Tether, RULES};
 
 /// The air over body 0's equator (`north` of it by so many degrees), and the cells from there.
-fn high(s: &Server, north: f64) -> Block {
+pub(super) fn high(s: &Server, north: f64) -> Block {
     let b = &s.world.bodies[0];
     let (z, x) = north.to_radians().sin_cos();
     let under = s.world.block_at(b.centre + DVec3::new(x * 0.99, x * 0.14, z).normalize() * (b.radius + 1.0));
@@ -21,7 +21,7 @@ fn lay_down(s: &mut Server, edits: &[(Block, u16)]) {
 }
 
 /// An anchor formed with its heart at `at`: its desk and its cabin door.
-fn anchor(s: &mut Server, at: Block) -> (Block, Block) {
+pub(super) fn anchor(s: &mut Server, at: Block) -> (Block, Block) {
     let p = engine::multiblocks::MULTIBLOCKS.named("space elevator").unwrap();
     let cell = |d: glam::IVec3| Block { pos: at.pos + d, ..at };
     let (desk, cabin) = (cell(glam::IVec3::new(0, 1, 0)), cell(glam::IVec3::new(0, -1, 0)));
@@ -30,7 +30,7 @@ fn anchor(s: &mut Server, at: Block) -> (Block, Block) {
     (desk, cabin)
 }
 
-fn stack(n: &str, k: u16) -> Stack {
+pub(super) fn stack(n: &str, k: u16) -> Stack {
     Stack::new(ITEMS.named(n).unwrap(), k)
 }
 

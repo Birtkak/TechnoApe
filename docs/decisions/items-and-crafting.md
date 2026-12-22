@@ -2966,7 +2966,7 @@ machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs 
   mostly iron no longer fills the belt so the coke behind it cannot come. Machines of one input, and works that take a bucket, are not bounded.
 No save, protocol or map version changes: items are saved by name and the block numbers are new.
 
-### Big power: generators that burn what is asked, and the reactor [draft, 2026-12-22]
+### Big power: generators that burn what is asked, and the reactor [0573, 2026-12-22]
 The developer asked for the gaps between the Electric and the Space age to be filled; the list and the choices are in
 `docs/plans/electric-to-space.md` (blocks 3000-3099). What holds:
 - `[[furnace]] generates`: a furnace whose fire makes its `[[machine]]` dynamo's watts. It lights itself when its network asks, burns at
@@ -2977,7 +2977,7 @@ The developer asked for the gaps between the Electric and the Space age to be fi
   heat it slows and stops. It never explodes.
 No save, protocol or map version changes: the blocks and items are new.
 
-### Digging by the shape, goods by the thousand, a switch that decides [draft, 2026-12-22]
+### Digging by the shape, goods by the thousand, a switch that decides [0574, 2026-12-22]
 Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
 - The quarry and the tunnel borer go over the cells of a fixed shape in order (`server::diggers`), skip what they cannot dig, and stop while the
   holder behind them is full. Their place in it is not saved: they look it over again.
@@ -2985,13 +2985,12 @@ Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
 - A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
 - The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.
 
-### Rails by wire [draft, 2026-12-22]
+### Rails by wire [0575, 2026-12-22]
 Step 4 of `docs/plans/electric-to-space.md` (blocks 3048-3055). The electric and the station rail are driven rails (`engine::rail::driven`), told apart
 from the shaft's by `wired`; the server tells `rail::step` how fast each pulls a cart, or that it holds it (`server::carts`). A station's wait is not
 saved: a load starts its 5 s again. No save, protocol or map version changes.
 
-## Flying robots [draft, 2026-12-22]
-
+### Flying robots [0576, 2026-12-22]
 - The developer, 2026-12-22: "robots like factorio with materials u find on mercury". All numbers below are taste defaults.
 - A robot is an item in its station's slots until it is sent out; in the air it is no body: a flight is one word to the clients as it
   starts, and one comparison a tick on the server. 400 in the air cost 0.013 ms a tick (`robots_cost`, test build, a cloud machine).
@@ -3000,9 +2999,10 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - A request chest asks by samples in its top row: no new window. Work is handed out twice a second, the nearest free robot first.
 - A plan is an item that keeps what was built between two corners. Not planned yet: cut pieces, the upper half of two-block things.
 - What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
-- Saved behind bit 15 of the save's flags: an older save loads with none.
+- A cargo robot's rotors take Mercury's `samarium-cobalt magnet`.
+- Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
 
-### The space elevator: the sink between spaceships and a Dyson swarm [number at merge, 2026-12-22] [draft]
+### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
 is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` its physics, `server::elevator` its rules.
 - **Real physics at the game's own sizes.** Terra is small and turns fast: her balance height is 30.7 km from the centre and
@@ -3016,7 +3016,7 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
 - **Pods are asked for, not aimed.** A `pod pad` keeps one of each thing put in it and is sent more of those. Each trip takes a `cargo pod`:
   a minute on the same body, 8 between a planet and its moons, 30 further.
 - **The cabin** takes a rider to the balance height and back; one who leaves on the way is saved on the ground.
-- A save keeps it behind flag bit 10, a new tail; older saves load.
+- A save keeps it behind flag bit 10, a new tail after the robots'; older saves load.
 - **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
   (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.

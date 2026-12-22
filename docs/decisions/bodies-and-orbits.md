@@ -692,7 +692,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   come as payloads and are joined to its end. Inside its first hull there is air, whatever is dug open. Its use on the ground: crystals that grow
   only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
 - **A cargo route is two gantries and two landing pads.** Nothing is set up: a loaded gantry flies when the pad over there has room for a whole
-  load, full or after five minutes; one that stops says why. The destination is a planet's moon and back until mission control sets the gantry's to another planet ([draft]): `[[planet]]` rows in
+  load, full or after five minutes; one that stops says why. The destination is a planet's moon and back until mission control sets the gantry's to another planet ([0578, 2026-12-22]): `[[planet]]` rows in
   `data/satellites.toml` say how long the trip is and what it burns (Mars 20 min, the developer's figure for chemical engines; twice the canisters). One without a
   row is out of a carrier rocket's reach. A pad gives the rocket and the pod back, so a route is paid in propellant; without one (the first pods, by the beacon) they are used up.
 - **What counts is settled at lift-off** (`server::space`): a satellite is an orbit by the clock (`engine::orbit::Orbit`), a flight an arrival
