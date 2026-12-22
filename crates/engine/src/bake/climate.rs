@@ -6,6 +6,9 @@ use super::air::{Air, Params, State};
 use super::grid::Grid;
 use serde::{Deserialize, Serialize};
 
+/// Steps of a hot planet's wind run into its climate: some three hours, until it blows steadily.
+const HOT_STEPS: usize = 1000;
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Climate {
     /// Air columns per face edge (`LifeParams::air_cell_m` wide), and the bake's radius, metres.
@@ -25,6 +28,9 @@ pub struct Climate {
     /// (15 on, `Map::from_bytes`).
     #[serde(skip)]
     pub forces: bool,
+    /// A hot planet's (`Climate::hot`): its air runs by `Params::hot`. Not in the bytes either.
+    #[serde(skip)]
+    pub hot: bool,
 }
 
 impl Climate {
@@ -41,13 +47,37 @@ impl Climate {
         // the state against the grid it belongs to
         self.air().map(|_| ())
     }
+    /// The climate of a planet under thick air (`bake::venus`), radius `r`, over its map's ground (`h` on `fine`): dry, one
+    /// heat from pole to pole but for a few degrees, `HOT_STEPS` steps of its own wind run in.
+    pub fn hot(r: f64, fine: &Grid, h: &[f32]) -> Climate {
+        let m = super::life::air_cells(fine.m as f64 * 8.0, super::life::LifeParams::default().air_cell_m, 1).0;
+        let g = Grid::new(m, r);
+        let mut sum = vec![(0f64, 0u32); g.n()];
+        for c in 0..fine.n() as u32 {
+            let s = &mut sum[g.locate(fine.d(c)) as usize];
+            *s = (s.0 + h[c as usize] as f64, s.1 + 1);
+        }
+        let ground: Vec<f32> = sum.iter().map(|s| (s.0 / s.1.max(1) as f64) as f32).collect();
+        let n = g.n();
+        let mut a = Air::new(m, r, ground.clone(), vec![0.0; n], Params::hot());
+        for _ in 0..HOT_STEPS {
+            a.step(crate::weather::DT);
+        }
+        a.t = 0.0;
+        let theta = (0..n).map(|c| a.theta[c * super::air::LAYERS]).collect();
+        Climate { m: m as u32, r, ground, water: vec![0.0; n], theta, swing: vec![0.0; n], rain: vec![0.0; n], state: a.state(), forces: true, hot: true }
+    }
+    /// The constants its air runs by.
+    pub fn params(&self) -> Params {
+        if self.hot { Params::hot() } else { Params { momentum: self.forces, ..Params::default() } }
+    }
     /// The air columns' grid.
     pub fn grid(&self) -> Grid {
         Grid::new(self.m as usize, self.r)
     }
     /// The live grid at the state the bake left it in.
     pub fn air(&self) -> Result<Air, String> {
-        let mut a = Air::new(self.m as usize, self.r, self.ground.clone(), self.water.clone(), Params { momentum: self.forces, ..Params::default() });
+        let mut a = Air::new(self.m as usize, self.r, self.ground.clone(), self.water.clone(), self.params());
         a.restore(&self.state)?;
         Ok(a)
     }

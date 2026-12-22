@@ -7201,3 +7201,89 @@ colour = [0.72, 0.74, 0.78]
 colour2 = [0.55, 0.57, 0.62]
 pattern = "frame"
 metal = 0.5
+
+# Venus's ground ([draft], ids 2800 to 2899; crates/engine/src/bake/venus.rs). The slab: thin plates of basalt baked and
+# cracked under the hot air, lying flat, their orange from the light alone (the rock is grey-brown).
+[[block]]
+id = 2800
+name = "venus slab"
+hardness = 7.0
+tool = "pick"
+grade = 1
+rubble = 2805
+stack = 16
+colour = [0.47, 0.34, 0.24]
+colour2 = [0.33, 0.24, 0.18]
+colour3 = [0.60, 0.45, 0.31]
+pattern = "plain"
+
+# The grit between the slabs: basalt broken small, blown together by an air as thick as a slow river.
+[[block]]
+id = 2801
+name = "venus grit"
+hardness = 0.8
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.40, 0.29, 0.20]
+colour2 = [0.28, 0.20, 0.15]
+colour3 = [0.53, 0.39, 0.26]
+pattern = "pebbles"
+amount = 0.4
+
+# Tessera rock: the highlands' old pale crust (a rock like granite; a building stone).
+[[block]]
+id = 2802
+name = "tessera rock"
+hardness = 8.0
+tool = "pick"
+grade = 1
+rubble = 2807
+stack = 16
+colour = [0.62, 0.52, 0.40]
+colour2 = [0.46, 0.38, 0.30]
+colour3 = [0.74, 0.64, 0.50]
+pattern = "stone"
+
+[[block]]
+id = 2803
+name = "tessera scree"
+hardness = 1.2
+tool = "shovel"
+loose = true
+sound = "gravel"
+colour = [0.58, 0.48, 0.37]
+colour2 = [0.42, 0.34, 0.27]
+colour3 = [0.70, 0.60, 0.47]
+pattern = "pebbles"
+size = 3
+amount = 0.5
+
+# Ropy lava: the skin of a young flow, wrinkled as it moved on under it.
+[[block]]
+id = 2804
+name = "ropy lava"
+hardness = 8.5
+tool = "pick"
+grade = 1
+rubble = 2808
+stack = 16
+colour = [0.20, 0.16, 0.14]
+colour2 = [0.12, 0.10, 0.09]
+colour3 = [0.31, 0.25, 0.21]
+pattern = "plain"
+
+# Metal frost: lead and bismuth sulfides that boil out of the hot lowland rock and settle as a bright rime where the
+# mountains are a little cooler (the radar-bright tops of Maxwell Montes): lead and bismuth.
+[[block]]
+id = 2806
+name = "metal frost"
+hardness = 1.0
+tool = "shovel"
+loose = true
+sound = "glass"
+colour = [0.80, 0.80, 0.84]
+colour2 = [0.60, 0.61, 0.68]
+colour3 = [0.95, 0.94, 0.90]
+pattern = "speckle"
+metal = 0.5

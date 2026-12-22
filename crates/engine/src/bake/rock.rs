@@ -23,8 +23,8 @@ pub const LUNA_MARE: u8 = 7;
 /// Luna's thorium province round the largest mare (KREEP rock over the anorthosite).
 pub const LUNA_KREEP: u8 = 8;
 /// The rows of `data/rocks.toml`, in id order: Terra's (`SHIELD` .. `OCEAN`, what `provinces` lays), then Luna's
-/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`).
-pub const NAMES: [&str; 9] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane"];
+/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Venus's (`super::venus::province`).
+pub const NAMES: [&str; 12] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "lava plains", "tessera highland", "shield volcano"];
 
 /// Each cell's province: belts as wide as the uplift that boundary raised (`Params`), so folded rock lies under ranges;
 /// old sutures are old belts; shields and basins share the rest by broad noise.

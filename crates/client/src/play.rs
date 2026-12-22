@@ -80,6 +80,8 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: pump", "/give pump 1"),
     ("Go to Luna (survival: space suit on first)", "/goto luna"),
     ("Go to Mars (survival: space suit on first)", "/goto mars"),
+    ("Give: hard suit", "/give hard suit 1"),
+    ("Go to Venus (survival: hard suit on first)", "/goto venus"),
     ("Go home to the spawn", "/goto home"),
 ];
 

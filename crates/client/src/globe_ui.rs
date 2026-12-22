@@ -439,6 +439,10 @@ impl App {
                 let map = w.bodies[b].map().or(g.maps[b].as_ref());
                 ids = match map {
                     Some(m) if engine::bake::luna::is(m.version) => 6..9,
+                    Some(m) if engine::bake::venus::is(m.version) => {
+                        let k = engine::bake::venus::province(engine::bake::venus::PLAIN) as usize;
+                        k..k + 3
+                    }
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };

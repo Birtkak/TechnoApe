@@ -550,3 +550,102 @@ fn a_blow_from_thin_hot_air_leaves_the_front_its_heat() {
     let t = temp(&gas.cells[j].m, gas.cells[j].e);
     assert!(t >= rest.t - 1.0, "the front at {t} K");
 }
+
+/// Venus's air at its datum: 92 bar of CO2 at 464 C.
+fn venus(g: &mut Box3) {
+    g.gases = Some(crate::bodies::Gases::of_kg(9.2e6, [0.035 * 0.028_014, 0.0, 0.0, 0.965 * 0.044_01]));
+    (g.air, g.g) = ((464.0, 9.2e6), 17.0);
+}
+
+/// What the near air costs a step on Venus next to Terra, by what sets it going: 16 lava cells, a 3 kW source, and an 8 x 8 x 4 room
+/// of Terra's air (1 bar, 20 C) whose wall is opened. A row each half minute: the cells, those off their rest, ms a step.
+/// cargo test -p engine --profile play --lib venus_air_cost -- --ignored --nocapture
+#[test]
+#[ignore]
+fn venus_air_cost() {
+    for what in ["lava", "3 kW", "breach"] {
+        for v in [false, true] {
+            let mut g = Box3::new(64, 64, 48);
+            g.fill(0..64, 0..64, 0..4, true);
+            if v {
+                venus(&mut g);
+            }
+            let mut gas = Gas::default();
+            if what == "breach" {
+                g.fill(27..37, 27..37, 4..9, true);
+                g.fill(28..36, 28..36, 4..8, false);
+                for (x, y, z) in (28..36).flat_map(|x| (28..36).flat_map(move |y| (4..8).map(move |z| (x, y, z)))) {
+                    fill_cell(&mut gas, &g, (col(x, y), z), 1.0e5, 293.0);
+                }
+                // (a door's opening)
+                g.fill(27..28, 31..32, 4..6, false);
+                gas.edited_all(&g, &[(col(27, 31), 4), (col(27, 31), 5)]);
+            }
+            let (mut ms, mut worst) = (0.0f64, 0.0f64);
+            for k in 1..=2400 {
+                match what {
+                    "lava" => (30..34).flat_map(|x| (30..34).map(move |y| (x, y))).for_each(|(x, y)| {
+                        gas.hot_surface(&g, col(x, y), 4, 1100.0);
+                    }),
+                    "3 kW" => assert!(gas.heat(&g, col(32, 32), 4, 3000.0 * DT)),
+                    _ => {}
+                }
+                let t = std::time::Instant::now();
+                gas.step_keyed(&g, Some((0, 0)));
+                let t = t.elapsed().as_secs_f64() * 1e3;
+                (ms, worst) = (ms + t, worst.max(t));
+                if k % 600 == 0 {
+                    let off = (0..gas.len()).filter(|&i| gas.off(i, &gas.amb[&gas.cells[i].p].0)).count();
+                    println!("{what:7} {:5} {:3} s: {:6} cells {:6} off, step {:.2} ms mean {:.2} worst, closes {}", if v { "Venus" } else { "Terra" }, k / 20, gas.len(), off, ms / 600.0, worst, gas.closes());
+                    if let Some(p) = gas.probe(col(32, 32), 5) {
+                        println!("          in the middle {:.0} C, {:.0} kPa, {:.2} kg/m3", p.t - 273.15, p.p / 1e3, p.rho);
+                    }
+                    (ms, worst) = (0.0, 0.0);
+                }
+            }
+        }
+    }
+}
+
+/// Makes the open place p a cell holding Terra's mix at `pa` and `t` K, booked as made.
+fn fill_cell(gas: &mut Gas, g: &Box3, p: Pos, pa: f64, t: f64) {
+    let i = gas.activate(g, p).expect("an open place") as usize;
+    let terra = crate::bodies::BODIES[0].gases.unwrap();
+    let rho = pa * terra.molar / (R * t);
+    let mut m = [0i64; NS];
+    for s in 0..4 {
+        m[s] = (terra.mix[s] * SPECIES[s].molar / terra.molar * rho * MU_PER_KG as f64) as i64;
+    }
+    let e = (heat_cap(&m) * t * 1000.0) as i64;
+    let c = &mut gas.cells[i];
+    for s in 0..NS {
+        gas.made[s] += m[s] - c.m[s];
+    }
+    gas.made_e += e - c.e;
+    (c.m, c.e) = (m, e);
+}
+
+/// A shut 1 bar room opened to Venus's 92 bar fills with it, hot, and the disturbed air comes to rest near it. (With `over`
+/// scaled by the thin cell's own mass it ran empty, to -271 C, and the store grew to its cap; with Terra's absolute
+/// tolerances the dense air never came to rest.)
+#[test]
+fn a_breached_room_on_venus_fills() {
+    let mut g = Box3::new(48, 48, 32);
+    g.fill(0..48, 0..48, 0..4, true);
+    g.fill(20..28, 20..28, 4..8, true);
+    g.fill(21..27, 21..27, 4..7, false);
+    venus(&mut g);
+    let mut gas = Gas::default();
+    for (x, y, z) in (21..27).flat_map(|x| (21..27).flat_map(move |y| (4..7).map(move |z| (x, y, z)))) {
+        fill_cell(&mut gas, &g, (col(x, y), z), 1.0e5, 293.0);
+    }
+    g.fill(20..21, 23..24, 4..6, false);
+    gas.edited_all(&g, &[(col(20, 23), 4), (col(20, 23), 5)]);
+    for _ in 0..1200 {
+        gas.step_keyed(&g, Some((0, 0)));
+    }
+    let p = gas.probe(col(24, 24), 5).unwrap();
+    assert!(gas.closes());
+    assert!(p.p > 8.5e6 && p.t > 650.0, "a minute on the room holds {:.0} kPa at {:.0} C", p.p / 1e3, p.t - 273.15);
+    assert!(gas.len() < 1_000, "a minute on {} cells are still off their rest", gas.len());
+}

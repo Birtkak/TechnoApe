@@ -1435,3 +1435,13 @@ data/models/fusion cell.toml
 data/models/fusion cell.png
 data/models/fusion drive core.toml
 data/models/fusion drive core.png
+data/textures/venus slab.png
+data/textures/venus grit.png
+data/textures/tessera rock.png
+data/textures/tessera scree.png
+data/textures/ropy lava.png
+data/textures/metal frost.png
+data/models/bismuth ingot.toml
+data/models/bismuth ingot.png
+data/models/hard suit.toml
+data/models/hard suit.png

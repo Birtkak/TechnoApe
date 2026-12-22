@@ -124,6 +124,13 @@ pub struct Params {
     /// so every size feels the same push (the developer, 2026-11-27); 0.0335 gives the 8 km planet's sea 4.9 m/s mean
     /// (p95 11), its poles colder than the bands left them. A declared rule of the world, as the heat's pace is.
     pub push_scale: f32,
+    /// The least of the sky its clouds cover, 0 to 1: a planet's own that never clear (`View::cover`).
+    pub overcast: f32,
+    /// The heat the wind's pressure is reckoned from, K (`heat_over`): near the planet's own mean, or a column's thinner
+    /// layers on high ground push air along the slope.
+    pub t0: f32,
+    /// The heat the seas and the deep ground hold a column's balance toward, C (`balance_of`).
+    pub rest: f32,
     /// Warming laid on the whole planet, K at rest (`/heat` dev command; 0 is the sun's own): the ground takes `olr_b`
     /// W/m^2 more a K, as a brighter sun or thicker greenhouse would; the upper air's balance rises with it.
     pub heat: f32,
@@ -186,7 +193,42 @@ impl Default for Params {
             k_mix: 5.0,
             k_side: 50.0,
             push_scale: 0.0335,
+            overcast: 0.0,
+            t0: 288.0,
+            rest: 10.0,
             heat: 0.0,
+        }
+    }
+}
+
+impl Params {
+    /// A planet under 92 bar of carbon dioxide (Venus): dry, some 460 C everywhere. Hardly any sunlight reaches her ground
+    /// (the clouds throw three quarters back) and her air sheds heat so slowly that pole and noon differ by a few
+    /// degrees; it holds 50 times the heat of Terra's by the metre, and it creeps. shortcut: one such air, its numbers
+    /// written here; a second hot planet wants them worked out from its row.
+    pub fn hot() -> Params {
+        Params {
+            // (0.72 AU: 1361 / 0.72^2; the outgoing heat so that the day's mean sun balances near 460 C)
+            s0: 2625.0,
+            alb_sea: 0.77,
+            alb_land: 0.77,
+            alb_snow: 0.77,
+            olr_a: 88.0 - 16.0 * 464.0,
+            olr_b: 16.0,
+            rest: 464.0,
+            // (65 kg/m3 of CO2 at 1100 J/(kg K); by the metre, compressed as Terra's 400 is for her 1200)
+            cap_air: 22_000.0,
+            exchange: 600.0,
+            relax_up: 1.0 / 20_000.0,
+            // (no water at all: nothing evaporates, condenses or falls)
+            sat0: 0.0,
+            soil_m: 0.0,
+            overcast: 1.0,
+            t0: 737.0,
+            g: 17.0,
+            // a day of 243 of Terra's, the other way round: next to no Coriolis
+            spin: -(std::f64::consts::TAU / (243.0 * crate::sky::DAY)) as f32,
+            ..Params::default()
         }
     }
 }
@@ -350,6 +392,8 @@ pub struct Air {
     /// The year its sun goes round in, seconds (`sky::Sky::year`): the bake's is its world's (`life::LifeParams::year`).
     pub year: f64,
     pub hold: Option<f64>,
+    /// How fast the sun goes round a planet that is not the home, rad/s (over 0 east by its own axes; None: the home's sky).
+    pub turn_round: Option<f64>,
     /// Each column's `basis` and each edge's sideways-mixing weight (width over the distance between column middles),
     /// made once: the wind's step asked for them about 20 times a column a step; same numbers, same bits.
     axes: Vec<(DVec3, DVec3)>,
@@ -438,21 +482,18 @@ fn basis(up: DVec3) -> (DVec3, DVec3) {
 
 /// The radius, m, `Params::push_scale` is stated for (the 4 km planet's).
 const PUSH_AT: f64 = 3900.0;
-/// The momentum step's reference temperature, K (`Air::momentum`).
-const MOMENTUM_T0: f32 = 288.0;
 /// The air's density at the ground a barometer reads its pressure by, kg/m3 (sea-level air at 15 C).
 const RHO0: f64 = 1.225;
 
 /// The heat over each layer's middle of a column (its layers' `th` and `thick`), sum of (theta - T0) h: the lid's
 /// pressure less this, times g / T0 (`Air::momentum`).
-fn heat_over(th: &[f32], thick: &[f32]) -> [f32; LAYERS] {
-    const T0: f32 = MOMENTUM_T0;
+fn heat_over(t0: f32, th: &[f32], thick: &[f32]) -> [f32; LAYERS] {
     let mut s = [0f32; LAYERS];
     let mut above = 0f32;
     for k in (0..LAYERS).rev() {
         // the heat over T0's, which the pressure's hydrostatic part (g z, dropped) balances: over any other
         // reference a column's thinner surface layer on high ground would push it along the slope
-        let (t, h) = (th[k] - (T0 - 273.15), thick[k]);
+        let (t, h) = (th[k] - (t0 - 273.15), thick[k]);
         s[k] = above + 0.5 * t * h;
         above += t * h;
     }
@@ -694,6 +735,7 @@ impl Air {
             tilt: crate::sky::TILT,
             year: crate::sky::YEAR,
             hold: None,
+            turn_round: None,
             axes,
             side,
             drag,
@@ -762,12 +804,20 @@ impl Air {
     /// The sun's direction in the body frame now: the sky's (`Sky::sun_dir`, its tilt and seasons), at the
     /// held day of the year while `hold` is set.
     pub fn sun_now(&self) -> DVec3 {
+        if let Some(w) = self.turn_round {
+            // (another planet's sun, on her equator)
+            let a = w * self.t;
+            return DVec3::new(a.cos(), a.sin(), 0.0);
+        }
         let sky = crate::sky::Sky::bare(self.tilt, self.year);
         sky.sun_dir(self.hold.map_or(self.t, |y| y + self.t.rem_euclid(DAY)))
     }
 
     /// The sine of the declination the seasons answer to: the sun's `season_lag` ago, or the held day's.
     pub fn season(&self) -> f32 {
+        if self.turn_round.is_some() {
+            return 0.0;
+        }
         let sky = crate::sky::Sky::bare(self.tilt, self.year);
         sky.sun_dir(self.hold.unwrap_or(self.t - self.p.season_lag)).z as f32
     }
@@ -784,7 +834,7 @@ impl Air {
     /// the surface layer's middle; its area mean taken off, as the lid's. A warm column's is low, a cold one's high.
     pub fn surface_lows(&self) -> Vec<f32> {
         let k = RHO0 * self.push_k();
-        let p: Vec<f64> = (0..self.n).map(|c| -k * heat_over(&self.theta[c * LAYERS..c * LAYERS + LAYERS], &self.thick[c * LAYERS..c * LAYERS + LAYERS])[0] as f64).collect();
+        let p: Vec<f64> = (0..self.n).map(|c| -k * heat_over(self.p.t0, &self.theta[c * LAYERS..c * LAYERS + LAYERS], &self.thick[c * LAYERS..c * LAYERS + LAYERS])[0] as f64).collect();
         let area: f64 = self.area.iter().map(|&a| a as f64).sum();
         let mean = (0..self.n).map(|c| p[c] * self.area[c] as f64).sum::<f64>() / area;
         p.into_iter().map(|x| (x - mean) as f32).collect()
@@ -794,7 +844,7 @@ impl Air {
     pub fn humidity(&self, c: usize) -> f32 {
         let i = c * LAYERS;
         let qs = sat_g(&self.p, self.theta[i] - self.cool[i]) as f64 * self.vol[i] as f64 / G_PER_UNIT;
-        (self.vap[i] as f64 / qs).clamp(0.0, 1.0) as f32
+        if qs > 0.0 { (self.vap[i] as f64 / qs).clamp(0.0, 1.0) as f32 } else { 0.0 }
     }
 
     /// The surface air's temperature at the column's mean ground, C.
@@ -951,7 +1001,7 @@ impl Air {
                 tg.par_iter_mut().zip(theta.par_chunks_mut(LAYERS)).zip(sc.over.par_iter_mut()).enumerate().with_min_len(SPLIT).for_each(|(c, ((tg, th), o))| {
                     let r = c * LAYERS..c * LAYERS + LAYERS;
                     me.sun_column_of(c, sun, sd, dt, tg, th, &me.cloud[r.clone()], me.snow[c], &me.dirt[r], days);
-                    *o = heat_over(th, &me.thick[c * LAYERS..c * LAYERS + LAYERS]);
+                    *o = heat_over(me.p.t0, th, &me.thick[c * LAYERS..c * LAYERS + LAYERS]);
                 });
             }
             (self.tg, self.theta) = (tg, theta);
@@ -1095,7 +1145,7 @@ impl Air {
         }
         if let Some((sun, sd, dt2, days)) = next {
             self.sun_column_of(c, sun, sd, dt2, &mut p.tg[i], th, cl, p.snow[i], di, Some(days));
-            p.over[i] = heat_over(th, &self.thick[c * LAYERS..c * LAYERS + LAYERS]);
+            p.over[i] = heat_over(self.p.t0, th, &self.thick[c * LAYERS..c * LAYERS + LAYERS]);
         }
         sea
     }
@@ -1236,7 +1286,7 @@ impl Air {
             // `heat_over`
             let (mut over, mut above) = ([f(0.0); LAYERS], f(0.0));
             for k in (0..LAYERS).rev() {
-                let t = th[k] - f(MOMENTUM_T0 - 273.15);
+                let t = th[k] - f(self.p.t0 - 273.15);
                 over[k] = above + f(0.5) * t * thick[k];
                 above = above + t * thick[k];
             }
@@ -1395,7 +1445,7 @@ impl Air {
     /// The pressure's push per heat over a layer (`momentum`).
     fn push_k(&self) -> f64 {
         // the share is stated for a body of PUSH_AT m; a larger one's equator-to-pole contrast spreads over more ground
-        (self.p.g / MOMENTUM_T0 * self.p.push_scale) as f64 * self.r / PUSH_AT
+        (self.p.g / self.p.t0 * self.p.push_scale) as f64 * self.r / PUSH_AT
     }
 
     /// Passes 1 and 2: sunlight by the sun's height less cloud and reflection; the ground's balance; the
@@ -1634,7 +1684,7 @@ impl Air {
         // the heat over each layer's middle, sum of (theta - T0) h (the lid's pressure less this, times g / T0)
         let over: Vec<[f32; LAYERS]> = (0..self.n)
             .into_par_iter()
-            .map(|c| heat_over(&self.theta[c * LAYERS..c * LAYERS + LAYERS], &self.thick[c * LAYERS..c * LAYERS + LAYERS]))
+            .map(|c| heat_over(self.p.t0, &self.theta[c * LAYERS..c * LAYERS + LAYERS], &self.thick[c * LAYERS..c * LAYERS + LAYERS]))
             .collect();
         let me = &*self;
         let new: Vec<[f32; LAYERS * 2]> = (0..self.n).into_par_iter().map(|c| me.column_wind(c, &over, gk, dt)).collect();
@@ -2111,7 +2161,7 @@ fn balance_of(p: &Params, s: f32, water: f32, ice: f32) -> f32 {
     let open = water * p.alb_sea + (1.0 - water) * p.alb_land;
     let alb = if ice > 0.0 { ice * p.alb_snow + (1.0 - ice) * open } else { open };
     let eq = (s * (1.0 - alb) * 0.8 - p.olr_a) / p.olr_b;
-    0.6 * eq + 0.4 * 10.0
+    0.6 * eq + 0.4 * p.rest
 }
 
 /// Day's mean sunlight at the air's top at the latitude given by sine and cosine, with declination's sine `sd`, W/m^2.

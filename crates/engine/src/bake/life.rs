@@ -649,7 +649,7 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
         }
     }
     lap("biomes", &mut times);
-    let climate = super::climate::Climate { m: ma as u32, r: g.r, ground, water, theta: m.theta, swing: m.swing, rain: m.rain, state: air.state(), forces: p.air_forces };
+    let climate = super::climate::Climate { m: ma as u32, r: g.r, ground, water, theta: m.theta, swing: m.swing, rain: m.rain, state: air.state(), forces: p.air_forces, hot: false };
     Life { temp, swing, rain, flow, wet, soil, biome, climate, times }
 }
 

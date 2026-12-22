@@ -1260,3 +1260,24 @@ text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. 
 known_by = ["have:fusion reactor interface", "have:fusion casing", "have:fusion cell", "have:empty fusion cell", "have:fusion drive core"]
 group = "power"
 at = [4, 4]
+
+[[entry]]
+name = "hard-suit"
+age = "space"
+title = "Hard suit"
+question = "The probes that landed there were crushed and cooked within the hour. What would last?"
+text = "Venus has 92 times the air of home, at 460 C. A space suit holds neither. Put one in a shell of 6 titanium plates with a motor for its heat pump: it holds 120 bar and cools you for 20 minutes."
+known_by = ["have:hard suit"]
+points_at = ["metal-frost"]
+group = "space"
+at = [3, 0]
+
+[[entry]]
+name = "metal-frost"
+age = "space"
+title = "Metal frost"
+question = "Why are the tops of Venus's mountains white?"
+text = "Lead and bismuth boil out of her hot lowlands and settle on the heights, where it is a little cooler. Wash metal frost for lead, or roast it at 700 C for bismuth, which bakes onto copper as superconducting tape."
+known_by = ["have:metal frost", "have:bismuth ingot"]
+group = "space"
+at = [4, 0]

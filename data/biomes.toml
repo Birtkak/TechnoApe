@@ -590,3 +590,61 @@ name = "molten plain"
 top = "basalt"
 band = "basalt"
 rock = "basalt"
+
+# Venus's kinds of ground (crates/engine/src/bake/venus.rs, PLAIN .. CRATER; never reordered). Flat cracked slabs with
+# grit between them on the plains, as Venera's pictures show; pale broken tesserae; dark young lava; metal frost.
+[[biome]]
+name = "volcanic plain"
+top = "venus slab"
+band = "venus grit"
+rock = "basalt"
+patches = [["venus grit", 0.25]]
+
+[[biome]]
+name = "tessera"
+top = "tessera rock"
+band = "tessera rock"
+rock = "tessera rock"
+patches = [["tessera scree", 0.35]]
+
+[[biome]]
+name = "shield flow"
+top = "ropy lava"
+band = "ropy lava"
+rock = "basalt"
+patches = [["venus grit", 0.08]]
+
+[[biome]]
+name = "corona"
+top = "venus slab"
+band = "basalt"
+rock = "basalt"
+patches = [["ropy lava", 0.3], ["venus grit", 0.15]]
+
+[[biome]]
+name = "pancake dome"
+top = "tessera scree"
+band = "tessera rock"
+rock = "tessera rock"
+patches = [["venus slab", 0.3]]
+
+[[biome]]
+name = "lava channel"
+top = "ropy lava"
+band = "basalt"
+rock = "basalt"
+patches = [["basalt sand", 0.35]]
+
+[[biome]]
+name = "metal frost peak"
+top = "metal frost"
+band = "tessera rock"
+rock = "tessera rock"
+patches = [["tessera rock", 0.15]]
+
+[[biome]]
+name = "bright crater"
+top = "tessera scree"
+band = "venus grit"
+rock = "basalt"
+patches = [["venus slab", 0.2]]

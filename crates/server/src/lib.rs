@@ -57,6 +57,7 @@ mod balloons;
 mod chutes;
 mod gas;
 mod atmos;
+mod skies;
 mod fire;
 mod tiles;
 mod water;
@@ -537,6 +538,8 @@ pub struct Server {
     map_pieces: HashMap<u64, Vec<ToClient>>,
     /// The live air grid (W3), on a planet whose map keeps a climate.
     pub weather: Option<engine::weather::Weather>,
+    /// The live air of the other bodies players are on (`skies`), by body.
+    pub airs: Vec<(usize, engine::weather::Weather)>,
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,

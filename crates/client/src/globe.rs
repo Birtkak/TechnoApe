@@ -96,6 +96,10 @@ const MARS: [[u8; 3]; 11] = [
     [214, 204, 200],
 ];
 
+/// Venus's kinds (`bake::venus`, PLAIN .. CRATER) under her orange light: brown plains, paler highlands, dark fresh flows,
+/// frost-white peaks.
+const VENUS: [[u8; 3]; 8] = [[156, 98, 48], [204, 156, 96], [92, 58, 36], [176, 116, 58], [138, 84, 52], [72, 46, 34], [236, 226, 206], [216, 178, 128]];
+
 /// A body's picture, `size` texels as u32s (`pack`: red lowest byte, height top): ground by biome (Luna's by kind), sea
 /// by depth, lakes and rivers blue; how far relief stands out, a share of the radius (`lift`) up to `cap`
 /// (`relief_max`); sea a level surface. `zero`: where longitude 0 runs.
@@ -178,6 +182,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     let dry: Vec<bool> = cells.iter().enumerate().map(|(k, &c)| melt[k].is_some() || off.get(k).is_some_and(|&o| o < -1.0 && map.h[c] >= 0.0)).collect();
     let lake: std::collections::HashSet<u32> = map.lakes.iter().map(|l| l.0).collect();
     // an airless crust's map (Luna's, Mars's): its kinds' colours and relief below the datum too
+    let venus = engine::bake::venus::is(map.version);
     let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), map.version == engine::bake::icy::VERSION);
     // the ground's height a texel, the sea's level over a sea: its span over the body's radius (the columns, a metre
     // each, 4 n round) is how far the globe's surface stands out (`RELIEF`)
@@ -203,6 +208,8 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
                 MELT[(stage as usize).min(2)]
             } else if icy {
                 ICY[(map.biome[c].saturating_sub(engine::bake::icy::PLAIN) as usize).min(3)].map(f32::from)
+            } else if venus {
+                VENUS[(map.biome[c].saturating_sub(engine::bake::venus::PLAIN) as usize).min(7)].map(f32::from)
             } else if mars {
                 MARS[(map.biome[c].saturating_sub(engine::bake::mars::HIGHLAND) as usize).min(10)].map(f32::from)
             } else if luna {
@@ -339,8 +346,8 @@ pub const RAIN_FROM: f32 = 0.05;
 pub const DRY: [f32; 3] = [150.0, 130.0, 95.0];
 pub const CLOUD: [f32; 3] = [205.0, 205.0, 210.0];
 /// The rock provinces (`bake::rock::NAMES`, in id order).
-pub const ROCK: [[f32; 3]; 9] =
-    [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0]];
+pub const ROCK: [[f32; 3]; 12] =
+    [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0], [150.0, 90.0, 50.0], [215.0, 165.0, 105.0], [95.0, 60.0, 45.0]];
 /// Melted ground on an airless body's heat map, past `DUST_HEAT`'s end, by its stage (`engine::world::Melt::stage`; the blocks'
 /// `radiates`): a cold one is the dust's again.
 pub const MELT_HEAT: [(&str, [f32; 3]); 2] = [("magma 1100 C", [255.0, 240.0, 180.0]), ("crust 500 C", [245.0, 130.0, 30.0])];
@@ -378,7 +385,7 @@ fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields,
     let rgb = match mode {
         Mode::Terrain => unreachable!("the terrain is `image`'s"),
         Mode::Height => return ramp(heights, z),
-        Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(8)]),
+        Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(ROCK.len() - 1)]),
         Mode::Heat if dust.is_some() => return ramp(&DUST_HEAT, dust.unwrap().at(d) as f32),
         Mode::Heat => air.get(d, 0).or_else(|| map.climate.as_ref().zip(map.air.as_ref()).map(|(cl, g)| cl.theta_at(g, d))).map_or(NONE, |t| ramp(&HEAT, t - cool())),
         Mode::Wind => air.get(d, 3).zip(air.get(d, 4)).map_or(NONE, |(e, n)| ramp(&WIND, e.hypot(n))),
@@ -419,6 +426,9 @@ impl Fields {
 pub fn rock_at(map: &Map, c: usize) -> Option<u8> {
     if engine::bake::luna::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::luna::province(k));
+    }
+    if engine::bake::venus::is(map.version) {
+        return map.biome.get(c).map(|&k| engine::bake::venus::province(k));
     }
     map.rock.get(c).copied()
 }
@@ -1538,7 +1548,7 @@ mod tests {
         let w = world_at(0.0);
         let o = order(&w.bodies.iter().map(|b| b.parent).collect::<Vec<_>>());
         let mut bodies: Vec<usize> = o.iter().map(|b| b.0).collect();
-        assert_eq!(o, [(0, 0), (1, 1), (2, 0), (3, 0), (4, 1)], "Terra, Luna under it, Mars, Jupiter, Callisto under it");
+        assert_eq!(o, [(0, 0), (1, 1), (2, 0), (3, 0), (4, 1), (5, 0)], "Terra, Luna under it, Mars, Jupiter, Callisto under it, Venus");
         bodies.sort();
         assert_eq!(bodies, (0..w.bodies.len()).collect::<Vec<_>>(), "each once");
         // a moon of the first planet listed after another planet still goes under its own
@@ -1957,6 +1967,17 @@ mod tests {
         assert!(ice.iter().all(|&v| v > 180), "the cap is white: {ice:?}");
         let all: std::collections::HashSet<[u32; 3]> = (mars::HIGHLAND..=mars::FROST).map(colour).collect();
         assert_eq!(all.len(), mars::KINDS.len(), "every kind its own colour");
+        // (Venus's too, each of them warmer than Luna's grey)
+        use engine::bake::venus;
+        let hers: Vec<[u32; 3]> = (venus::PLAIN..=venus::CRATER)
+            .map(|k| {
+                let map = Map { version: venus::VERSION, n: 64, m, h: vec![0.0; 6 * 64], biome: vec![k; 6 * 64], ..Map::empty() };
+                let v = image(&map, DVec3::Y, (16, 8), 0.025).0[texel(0.0, 0.0, (16, 8))];
+                [v & 255, v >> 8 & 255, v >> 16 & 255]
+            })
+            .collect();
+        assert!(hers.iter().all(|c| c[0] > c[1] && c[1] > c[2]), "{hers:?}");
+        assert_eq!(hers.iter().collect::<std::collections::HashSet<_>>().len(), venus::KINDS.len(), "every kind its own colour");
     }
 
     #[test]
