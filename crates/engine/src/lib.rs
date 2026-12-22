@@ -68,6 +68,7 @@ pub mod pipes;
 pub mod power;
 pub mod links;
 pub mod shaft;
+pub mod ship;
 pub mod radiation;
 pub mod rail;
 pub mod recipes;

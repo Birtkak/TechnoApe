@@ -464,7 +464,7 @@ impl Server {
             let ax = IVec3::new(t[0], t[1], 0);
             let pivot = self.world.block_centre(at);
             let ends = [ax, -ax].map(|o| self.world.block_centre(Block { pos: at.pos + o, ..at }));
-            let taken: Vec<u32> = self.mills.iter().map(|m| m.body).chain(self.balloons.iter().map(|b| b.body)).collect();
+            let taken: Vec<u32> = self.mills.iter().map(|m| m.body).chain(self.balloons.iter().map(|b| b.body)).chain(self.ships.iter().map(|s| s.body)).collect();
             let (rot, flip) = engine::rigid::cell_turn(&self.world, at);
             let axis = axle(rot, flip, ax);
             // (its own bearing only: its axle along the body's own x or y, and its middle in an empty cell on the box's end along it, as

@@ -1399,3 +1399,12 @@ data/models/flowers.1.toml
 data/models/flowers.1.png
 data/models/flowers.3.toml
 data/models/flowers.3.png
+data/models/cockpit.toml
+data/models/cockpit.png
+data/models/rocket engine.toml
+data/models/rocket engine.png
+data/models/fuel tank.toml
+data/models/fuel tank.png
+data/textures/ship hull.png
+data/textures/ship window.png
+data/textures/launch pad.png

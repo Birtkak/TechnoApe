@@ -208,6 +208,10 @@ pub(crate) struct App {
     /// Seated (ADR 0216): feet on the seat and stand-up spot, as predicted; last server `ToClient::Seat`.
     pub(crate) seat: Option<(DVec3, DVec3)>,
     pub(crate) seat_told: Option<(DVec3, DVec3)>,
+    /// The ship this player flies ([draft]): its instruments as last told; and the body it stands or sits in, moving, with when it last
+    /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
+    pub(crate) helm: Option<engine::ship::Helm>,
+    pub(crate) aboard: Option<(u32, Instant)>,
     /// The steps this player's jetpack pushed in (ADR 0402), as predicted, that the server has not answered.
     pub(crate) jetted: Vec<u32>,
     /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.

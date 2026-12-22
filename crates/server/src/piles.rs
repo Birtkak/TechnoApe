@@ -563,6 +563,15 @@ impl Server {
             self.use_balloon(i, at, changed);
             return;
         }
+        // a ship's cockpit ([draft]): the ship lifts off as one body; its tank: filled from the propellant in hand
+        if engine::ship::is_helm(self.world.block(at)) {
+            self.use_helm(i, at, changed);
+            return;
+        }
+        if engine::ship::SHIPS.of(self.world.block(at)).is_some_and(|p| p.fuel > 0.0) {
+            self.fill_tank(i, at);
+            return;
+        }
         // a conveyor ([draft]): what lies on it, into the slots
         if self.shows(at) == 0 && engine::belt::runs(self.world.block(at)).is_some() {
             self.take_belt(i, at);
@@ -998,6 +1007,10 @@ impl Server {
         let c = &self.clients[i];
         let Some(b) = self.world.rigid.get(id).filter(|b| b.shape.is_some() && b.loose.is_none()) else { return false };
         if c.vitals.dead.is_some() || c.spectator || b.to_world(at.as_dvec3() + 0.5).distance(c.phys.pos) > REACH || BLOCKS.get(m).is_none() {
+            return false;
+        }
+        if self.ships.iter().any(|s| s.body == id) {
+            c.link.send(ToClient::Chat("land first: a ship is built and changed on the ground".into()));
             return false;
         }
         let old = b.cell(at);

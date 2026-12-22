@@ -53,6 +53,7 @@ mod cooling;
 mod wind;
 mod lifts;
 mod balloons;
+mod ships;
 mod chutes;
 mod gas;
 mod atmos;
@@ -238,7 +239,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
+    Saved { name: c.player.name.clone(), pos: c.seat.map(|s| s.1).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
 /// `saved` in `world`: a spectator (not saved, ADR 0202) is kept where leaving the mode puts it (`landing`).
@@ -668,6 +669,10 @@ pub struct Server {
     lifts: Vec<lifts::Lift>,
     /// The balloons flying ([draft], `balloons`).
     balloons: Vec<balloons::Balloon>,
+    /// The ships in flight ([draft], `ships`), the propellant in each tank that stands, kg, and the cockpits of ships that have flown.
+    ships: Vec<ships::Ship>,
+    tanks: BTreeMap<PileKey, f64>,
+    flown: BTreeSet<PileKey>,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first
     /// filled a tick's share at a time ([draft], `engine::gravimeter`).
     grav: engine::gravimeter::Cache,

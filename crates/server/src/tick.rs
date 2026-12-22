@@ -540,6 +540,8 @@ impl Server {
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
+                    Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
+                    Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
@@ -707,13 +709,15 @@ impl Server {
         self.fly_ejecta(&mut changed);
         // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
         self.balloons(&mut changed);
+        // nor the spaceships ([draft])
+        self.ships(&mut changed);
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
-        let (flying, balloons, mills) = (&self.flying, &self.balloons, &self.mills);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id)).collect();
+        let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || ships.iter().any(|s| s.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -1506,7 +1510,7 @@ impl Server {
     /// players step first, so they'd slide off): each moves by the body's motion at its feet, `near` (client, body,
     /// feet, look before its step), unless ground blocks it. shortcut: one body's motion moves a player a tick, the
     /// first in the list; its speed is not the body's.
-    fn carry(&mut self, rigid: &engine::rigid::Bodies, near: &[(usize, u32, DVec3, DVec3)]) {
+    pub(super) fn carry(&mut self, rigid: &engine::rigid::Bodies, near: &[(usize, u32, DVec3, DVec3)]) {
         let mut moved = Vec::new();
         for &(i, id, feet, look) in near {
             let Some(b) = rigid.get(id).filter(|_| !moved.contains(&i)) else { continue };

@@ -83,6 +83,10 @@ pub(crate) fn take(seen: &mut BTreeMap<u32, Seen>, m: ToClient, now: Instant) {
     for (id, p, q) in poses {
         if let Some(s) = seen.get_mut(&id) {
             s.was = s.pose(now);
+            // (into another body's frame the place is told in others: no easing over what is no way at all)
+            if s.was.0.distance(DVec3::from_array(p)) > 1000.0 {
+                s.was = (DVec3::from_array(p), DQuat::from_array(q));
+            }
             (s.body.pos, s.body.rot, s.at) = (DVec3::from_array(p), DQuat::from_array(q), now);
         }
     }

@@ -1258,6 +1258,24 @@ impl App {
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
+            // at a ship's helm ([draft]): the place button lets go of it, a number picks where the autopilot flies, 0 or the number again
+            // flies by hand
+            "R" if self.helm.is_some() => {
+                let h = self.helm.unwrap();
+                self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
+            }
+            "L" if self.helm.is_some() => {}
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.helm.is_some() => {
+                let to = a.parse::<u16>().unwrap() - 1;
+                if (to as usize) < self.world.bodies.len() {
+                    self.link.send(ToServer::Bound((self.helm.unwrap().to != Some(to)).then_some(to)));
+                }
+            }
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some())) => {
+                let (id, _, hit, _) = self.aim_body.unwrap();
+                self.link.send(ToServer::Touch { id, at: hit.to_array() });
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+            }
             "L" if self.aim_body.is_some() && !self.creative => self.body_held = true,
             "L" | "R" if self.aim_body.is_some() => {
                 let (id, _, hit, before) = self.aim_body.unwrap();
@@ -3023,6 +3041,18 @@ impl App {
             poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
         self.world.rigid.news(full, poses, gone);
+        // the pilot is where its ship's seat is now ([draft]); the look is its own
+        if let Some(seat) = self.helm.filter(|_| self.seat.is_some()).and_then(|h| Some((h.body, self.world.rigid.get(h.body)?.to_world(DVec3::from_array(h.seat))))) {
+            let (id, to) = seat;
+            self.aboard = Some((id, Instant::now()));
+            (self.me.pos, self.prev, self.smooth) = (to, to, DVec3::ZERO);
+            self.seat = Some((to, DVec3::INFINITY));
+            self.seat_told = self.seat;
+            return;
+        }
+        if let Some(&(id, ..)) = on.iter().find(|o| self.world.rigid.decks.contains(&o.0) && self.world.rigid.get(o.0).is_some_and(|b| phys::carried(&self.world, b, p, o.1, o.2, self.me.fwd).is_some())) {
+            self.aboard = Some((id, Instant::now()));
+        }
         if let Some((to, fwd)) = on.iter().find_map(|&(id, feet, look)| phys::carried(&self.world, self.world.rigid.get(id)?, p, feet, look, self.me.fwd)) {
             self.prev += to - p;
             (self.me.pos, self.me.fwd) = (to, fwd);
@@ -3434,6 +3464,11 @@ impl App {
                 hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
             }
             hud::core(&mut p, self.core.0, self.core.1.map_or(f32::MAX, |s| s.elapsed().as_secs_f32()), self.start.elapsed().as_secs_f32());
+            if let Some(h) = &self.helm {
+                let here = self.world.nearest(self.me.pos);
+                let names: Vec<&str> = self.world.rows.iter().map(|r| r.name.as_str()).collect();
+                hud::helm(&mut p, h, here, &names);
+            }
             hud::radiation(&mut p, self.rad.0, self.rad.1, self.rad.2, self.rad.3.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32());
             rects.extend(p.out);
         }

@@ -28,7 +28,7 @@ impl App {
             self.turn -= mx * sens;
             // flight is creative's, and a spectator's always (ADR 0202); the server holds to that too
             self.flying = self.spectator || self.flying && self.creative;
-            if !self.spectator && phys::free(&self.world, &self.me, self.flying) {
+            if !self.spectator && self.seat.is_none() && phys::free(&self.world, &self.me, self.flying) {
                 // out here the mouse pitches the body itself, the head's tilt folded into it, and Q/E roll it
                 self.tilt += std::mem::take(&mut self.pitch) - my * sens;
                 let q = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
@@ -196,6 +196,18 @@ impl App {
             let (up, fwd) = (tilt * up, tilt * fwd);
             let up = DQuat::from_axis_angle(fwd, self.roll) * up;
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
+            // aboard a ship under way ([draft]) the view goes with it as it is drawn, a tick behind and eased: the cabin stands still round it
+            let deck = self.aboard.filter(|a| a.1.elapsed().as_secs_f64() < 0.3).and_then(|a| Some((self.rigid.get(&a.0)?, self.world.rigid.get(a.0)?)));
+            let (pos, up, fwd, look) = match deck {
+                Some((s, b)) => {
+                    let (at, rot) = s.pose(Instant::now());
+                    let turn = rot * b.rot.inverse();
+                    let q = if self.helm.is_some() { DQuat::IDENTITY } else { turn };
+                    (at + turn * (pos - b.pos), q * up, q * fwd, q * look)
+                }
+                None => (pos, up, fwd, look),
+            };
+            let _ = fwd;
             self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up })
         } else if let Some(v) = &self.view {
             v.pose(&self.world)

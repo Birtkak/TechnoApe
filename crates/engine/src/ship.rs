@@ -1,0 +1,425 @@
+//! Spaceships ([draft]): a hull of a player's own blocks with a cockpit, engines and tanks plugged in (data/ships.toml gives each part's
+//! numbers). Landed it is ordinary blocks; flying it is one rigid body (`rigid`), which the server moves (crates/server/src/ships.rs) by
+//! `Flight::step`: real thrust, propellant burnt at the engines' exhaust speed, the pull of the bodies, the air's drag. The pilot flies by
+//! wire: near the ground the stick asks for a speed and the computer holds it against the pull; out in space forward burns along the look
+//! and nothing held coasts, and the computer brakes in time over a ground it falls to.
+use crate::blocks::{AIR, BLOCKS};
+use crate::rigid::Rigid;
+use glam::{DVec3, IVec3};
+use serde::{Deserialize, Serialize};
+use std::sync::LazyLock;
+
+/// What a block does aboard: every number per block placed. `thrust` N and `exhaust` m/s (an engine's), `fuel` kg (a tank's), `kg` its own mass.
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Part {
+    pub block: String,
+    #[serde(default)]
+    pub thrust: f64,
+    #[serde(default)]
+    pub exhaust: f64,
+    /// An engine's kind: whose `[[trip]]` its crossings take.
+    #[serde(default)]
+    pub engine: String,
+    #[serde(default)]
+    pub fuel: f64,
+    #[serde(default)]
+    pub kg: f64,
+    /// The seat it is flown from.
+    #[serde(default)]
+    pub helm: bool,
+    /// Holds the air for those aboard (life support).
+    #[serde(default)]
+    pub air: bool,
+}
+
+/// What fills a tank: an item, the kg of propellant in it and what is left of it.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Fuel {
+    pub item: String,
+    pub kg: f64,
+    #[serde(default)]
+    pub leaves: Option<(String, u32)>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ships {
+    pub part: Vec<Part>,
+    pub trip: Vec<Trip>,
+    #[serde(default)]
+    pub fuel: Vec<Fuel>,
+}
+
+impl Ships {
+    /// The rows of `text`: every block known and once, every number finite and 0 or more, an engine with an exhaust speed, one helm at least.
+    pub fn parse(text: &str) -> Result<Ships, String> {
+        let s: Ships = toml::from_str(text).map_err(|e| e.to_string())?;
+        for (k, p) in s.part.iter().enumerate() {
+            let who = format!("ship part '{}'", p.block);
+            if BLOCKS.placeable().all(|d| d.name != p.block) || s.part[..k].iter().any(|q| q.block == p.block) {
+                return Err(format!("{who}: a known block, once"));
+            }
+            if [p.thrust, p.exhaust, p.fuel, p.kg].iter().any(|v| !v.is_finite() || *v < 0.0) || (p.thrust > 0.0) != (p.exhaust > 0.0) {
+                return Err(format!("{who}: its numbers are 0 or more, and an engine has both thrust and exhaust"));
+            }
+        }
+        if s.part.iter().all(|p| !p.helm) {
+            return Err("no part is a helm".into());
+        }
+        if let Some(t) = s.trip.iter().find(|t| t.minutes.values().any(|v| !(v.is_finite() && *v >= 0.5)) || t.minutes.keys().any(|n| crate::bodies::BODIES.iter().all(|r| r.name != *n))) {
+            return Err(format!("the trips of '{}': known bodies, half a minute or more each", t.engine));
+        }
+        if let Some(p) = s.part.iter().find(|p| (p.thrust > 0.0) != s.trip.iter().any(|t| t.engine == p.engine)) {
+            return Err(format!("ship part '{}': an engine is of a kind with trips", p.block));
+        }
+        if s.fuel.iter().any(|f| !(f.kg.is_finite() && f.kg > 0.0)) {
+            return Err("a fuel holds over 0 kg".into());
+        }
+        Ok(s)
+    }
+
+    /// Block `m`'s row, whichever way it is turned.
+    pub fn of(&self, m: u16) -> Option<&Part> {
+        BY_ID.get(m as usize).copied().flatten().map(|k| &self.part[k as usize])
+    }
+}
+
+pub static SHIPS: LazyLock<Ships> = LazyLock::new(|| Ships::parse(include_str!("../../../data/ships.toml")).unwrap_or_else(|e| panic!("data/ships.toml: {e}")));
+
+/// Each block's row of `SHIPS`, by its id.
+static BY_ID: LazyLock<Vec<Option<u16>>> = LazyLock::new(|| (0..=u16::MAX).map(|m| BLOCKS.get(m).and_then(|d| SHIPS.part.iter().position(|p| p.block == d.name || BLOCKS.get(d.upright()).is_some_and(|u| u.name == p.block))).map(|k| k as u16)).collect());
+
+/// The pad a ship is built on: what stands over its cells is the ship, and nothing beside it.
+pub const PAD: &str = "launch pad";
+pub static PAD_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id(PAD));
+
+pub fn is_helm(m: u16) -> bool {
+    SHIPS.of(m).is_some_and(|p| p.helm)
+}
+
+/// The most cells of a ship, and the most along one side.
+pub const MOST: usize = 4096;
+pub const LONGEST: i32 = 64;
+/// Within this many metres of a body's datum the computer holds the speed asked for; over it the ship flies free.
+pub const LOW: f64 = 1500.0;
+/// The fastest the computer climbs, sinks and crosses by, m/s.
+pub const FASTEST: f64 = 150.0;
+/// The hardest the engines push those aboard, m/s² (3 g, as a crewed rocket's throttled ascent).
+pub const HARD: f64 = 30.0;
+/// The seconds the computer takes to come to an asked speed.
+const EASE: f64 = 0.7;
+/// A blunt hull's drag coefficient.
+const CD: f64 = 0.8;
+/// The share of its spare thrust the landing computer counts on, so it starts to brake early.
+const SURE: f64 = 0.7;
+
+/// A ship as flown: what its blocks weigh empty, push and hold.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Craft {
+    pub dry: f64,
+    pub thrust: f64,
+    /// The kg a second all engines burn at full thrust.
+    pub flow: f64,
+    pub tank: f64,
+    pub engines: u32,
+    pub air: bool,
+    /// Its broadest side, m², for the air's drag.
+    pub area: f64,
+}
+
+/// What block `m` of a hull weighs, kg: its part's own mass, a block with a model a fifth of its cell (a door, a chest, a machine is mostly
+/// air), else its cell of what it is made of.
+pub fn weighs(m: u16) -> f64 {
+    if let Some(p) = SHIPS.of(m).filter(|p| p.kg > 0.0) {
+        return p.kg;
+    }
+    crate::recipes::density_of(m) * if BLOCKS.get(m).is_some_and(|d| d.model.is_some()) { 0.2 } else { 1.0 }
+}
+
+impl Craft {
+    pub fn of(cells: &[u16], dims: IVec3) -> Craft {
+        let mut c = Craft { area: (dims.x * dims.y).max(dims.x * dims.z).max(dims.y * dims.z) as f64, ..Default::default() };
+        for &m in cells.iter().filter(|m| **m != AIR) {
+            c.dry += weighs(m);
+            if let Some(p) = SHIPS.of(m) {
+                c.tank += p.fuel;
+                c.air |= p.air;
+                if p.thrust > 0.0 {
+                    c.thrust += p.thrust;
+                    c.flow += p.thrust / p.exhaust;
+                    c.engines += 1;
+                }
+            }
+        }
+        c
+    }
+}
+
+/// What the pilot asks: forward and right (-1 to 1), up and down, and the look it is flown along.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stick {
+    pub fwd: f64,
+    pub right: f64,
+    pub rise: f64,
+    pub look: DVec3,
+}
+
+/// Where a ship is, as `Flight::step` needs it: the pull (m/s²), up, the height over the datum and over the ground right under it (m), the
+/// air's density (kg/m³) and wind.
+#[derive(Clone, Copy, Debug)]
+pub struct Around {
+    pub g: DVec3,
+    pub up: DVec3,
+    pub high: f64,
+    pub ground: f64,
+    pub rho: f64,
+    pub wind: DVec3,
+}
+
+/// The change of speed `fuel` kg gives a ship of `c`, m/s (the rocket equation).
+pub fn reach(c: &Craft, fuel: f64) -> f64 {
+    if c.flow > 0.0 && c.dry > 0.0 { c.thrust / c.flow * ((c.dry + fuel) / c.dry).ln() } else { 0.0 }
+}
+
+/// What climbing to `CLEAR` from the ground of a body of pull `g` takes a ship of `c` weighing `mass` under the computer, or (`down`) landing
+/// from there, m/s: the speed it climbs at, its weight held up meanwhile (longer coming down: it feels its way over the last 600 m), and
+/// the drag in air of density `rho`.
+pub fn well(c: &Craft, mass: f64, g: f64, rho: f64, down: bool) -> f64 {
+    FASTEST + (g + 0.4 * rho * CD * c.area * FASTEST * FASTEST / mass) * (CLEAR / FASTEST + if down { 24.0 } else { 8.0 })
+}
+
+/// Over this the autopilot turns from its climb to the crossing, m; it ends the crossing as high over the goal, and lands from there.
+pub const CLEAR: f64 = 3000.0;
+
+/// How long the autopilot's trips take, minutes of the world's clock, everyone's, from lift-off to landing (data/ships.toml `[[trip]]`, the
+/// developer, 2026-12-22): for a kind of engine, to each body it reaches, by name. One it does not name is out of its reach.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trip {
+    pub engine: String,
+    pub minutes: std::collections::BTreeMap<String, f64>,
+}
+
+/// What a trip's minutes hold beside the crossing: the climb to `CLEAR` and the landing from it, s.
+const ENDS_S: f64 = 75.0;
+
+/// The seconds a crossing from the body named `a` to `b` takes on `engine`s, `home` the home's name: the farther one's. None: out of reach.
+pub fn crossing(engine: &str, a: &str, b: &str, home: &str) -> Option<f64> {
+    let row = SHIPS.trip.iter().find(|t| t.engine == engine)?;
+    let far = [a, b].into_iter().filter(|n| *n != home).map(|n| row.minutes.get(n).copied()).try_fold(0.0f64, |m, x| Some(m.max(x?)))?;
+    Some((far * 60.0 - ENDS_S).max(20.0))
+}
+
+/// A crossing on its way: from which body to which, where it began from the first's middle (against the stars), and the seconds gone of all.
+/// No launch windows: it is a path between where both bodies are at each moment, not an orbit (the one thing about a ship that is not real, the developer, 2026-12-22: a
+/// real crossing on these engines takes hours; it stays far under light's speed), so nobody waits; what is burnt is what leaving and landing take.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Crossing {
+    pub from: u16,
+    pub to: u16,
+    pub off: DVec3,
+    pub gone: f64,
+    pub all: f64,
+}
+
+impl Crossing {
+    /// The share of the way done after `s` seconds: slow away and slow in.
+    fn share(&self, s: f64) -> f64 {
+        let k = (s / self.all).clamp(0.0, 1.0);
+        k * k * k * (k * (k * 6.0 - 15.0) + 10.0)
+    }
+
+    /// Where it is after `s` seconds, with the first body's middle at `a` and the goal's at `b`, of radius `radius`: straight up from the
+    /// first, round to the goal's near side, `CLEAR` over it.
+    pub fn at(&self, s: f64, a: DVec3, b: DVec3, radius: f64) -> DVec3 {
+        let k = self.share(s);
+        let p0 = a + self.off;
+        let p1 = p0 + self.off.normalize_or(DVec3::Z) * (p0.distance(b) * 0.35);
+        let p2 = b + (p1 - b).normalize_or(DVec3::Z) * (radius + CLEAR);
+        p0 * ((1.0 - k) * (1.0 - k)) + p1 * (2.0 * k * (1.0 - k)) + p2 * (k * k)
+    }
+
+    /// The share of its burns done after `s` seconds: half in the first fifth, half in the last.
+    pub fn burnt(&self, s: f64) -> f64 {
+        let k = s / self.all;
+        (k / 0.2).clamp(0.0, 1.0) * 0.5 + ((k - 0.8) / 0.2).clamp(0.0, 1.0) * 0.5
+    }
+}
+
+/// What a crossing burns beside its climb and its landing, m/s: getting away from `CLEAR` over a body of pull `g` and radius `r`.
+pub fn away(g: f64, r: f64) -> f64 {
+    (2.0 * g * r * r / (r + CLEAR)).sqrt()
+}
+
+/// A ship's flight: its propellant left, kg, its velocity, m/s, and the share of full thrust it burns now.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Flight {
+    pub fuel: f64,
+    pub v: DVec3,
+    pub burn: f64,
+}
+
+/// The fastest the computer flies `h` m over the ground: slow beside it, 40 m/s and more higher up.
+pub fn cruise(h: f64) -> f64 {
+    (6.0 + h.max(0.0) * 0.25).min(FASTEST)
+}
+
+impl Flight {
+    /// `dt` seconds on: the push the stick or the computer asks, as far as the engines and the propellant give it, the pull and the air.
+    /// `None` flies itself down (nobody at the helm, or the autopilot landing).
+    pub fn step(&mut self, c: &Craft, a: &Around, stick: Option<Stick>, dt: f64) {
+        let mass = c.dry + self.fuel;
+        let most = if self.fuel > 0.0 { c.thrust / mass } else { 0.0 };
+        let (down, pull) = (-self.v.dot(a.up), a.g.length());
+        // (the landing computer: at what the engines have to spare, it would not stop before the ground any more)
+        let spare = (most.min(HARD) - pull).max(0.0) * SURE;
+        let late = down > cruise(a.ground) && down * down > 2.0 * spare * (a.ground - 20.0).max(1.0);
+        let want = if a.high < LOW || late {
+            let s = stick.unwrap_or(Stick { rise: -1.0, ..Default::default() });
+            let level = |d: DVec3| (d - a.up * d.dot(a.up)).normalize_or_zero();
+            let (f, fast) = (level(s.look), cruise(a.ground));
+            let across = (f * s.fwd + f.cross(a.up) * s.right).clamp_length_max(1.0) * fast;
+            // (down slower the nearer the ground: a landing touches at under 2 m/s)
+            let rise = if s.rise < 0.0 { s.rise * (1.0 + a.ground.max(0.0) * 0.25).min(fast) } else { s.rise * fast };
+            let rise = if late { rise.max(-(2.0 * spare * a.ground.max(0.0)).sqrt() * 0.9) } else { rise };
+            (across + a.up * rise - self.v) / EASE - a.g
+        } else {
+            match stick {
+                Some(s) if s.fwd > 0.0 || s.rise != 0.0 || s.right != 0.0 => (s.look * s.fwd + s.look.cross(a.up).normalize_or_zero() * s.right + a.up * s.rise).clamp_length_max(1.0) * HARD,
+                // (back: the engines against the way it goes)
+                Some(s) if s.fwd < 0.0 => (-self.v / EASE).clamp_length_max(HARD),
+                _ => DVec3::ZERO,
+            }
+        };
+        // what holds it up first, the rest with what is left
+        let most = most.min(HARD + pull);
+        let lift = a.up * want.dot(a.up).clamp(-most, most);
+        let push = lift + (want - lift).clamp_length_max((most * most - lift.length_squared()).max(0.0).sqrt());
+        self.burn = if c.thrust > 0.0 { (push.length() * mass / c.thrust).min(1.0) } else { 0.0 };
+        self.fuel = (self.fuel - self.burn * c.flow * dt).max(0.0);
+        let rel = self.v - a.wind;
+        let drag = 0.5 * a.rho * CD * c.area * rel.length() / mass;
+        self.v = (self.v + (push + a.g + a.wind * drag) * dt) / (1.0 + drag * dt);
+    }
+}
+
+/// The cells of `b` with an open side, in its own coordinates, their middles: what of it can meet the land.
+pub fn shell(b: &Rigid) -> Vec<DVec3> {
+    let d = b.dims;
+    let cells = (0..d.z).flat_map(move |z| (0..d.y).flat_map(move |y| (0..d.x).map(move |x| IVec3::new(x, y, z))));
+    cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
+}
+
+/// What the helm's instruments tell its pilot (`net::ToClient::Helm`): the ship's body and the seat in its cells, its propellant and tanks, kg,
+/// height, climb and speed, m and m/s, its full thrust over its weight here (0 to 99), and the throttle, percent.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Helm {
+    pub body: u32,
+    pub seat: [f64; 3],
+    pub fuel: f32,
+    pub tank: f32,
+    pub high: f32,
+    pub climb: f32,
+    pub speed: f32,
+    pub lift: f32,
+    pub burn: u8,
+    /// The body the autopilot flies to (`Some` of its index), and whether it is landing.
+    pub to: Option<u16>,
+    pub landing: bool,
+    /// Seconds to there at this speed.
+    pub eta: f32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn low(h: f64) -> Around {
+        Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO }
+    }
+
+    /// 40 t dry with 20 t aboard, an 845 kN engine.
+    fn craft() -> Craft {
+        Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0 }
+    }
+
+    /// Up held it climbs, let go it hovers, burning what its weight needs; down held it comes down and touches slowly.
+    #[test]
+    fn it_climbs_hovers_and_comes_down_softly() {
+        let (c, mut f, mut h) = (craft(), Flight { fuel: 20e3, ..Default::default() }, 0.5);
+        let mut fly = |f: &mut Flight, rise: f64, s: f64| {
+            for _ in 0..(s * 20.0) as usize {
+                f.step(&c, &low(h), Some(Stick { rise, look: DVec3::X, ..Default::default() }), 0.05);
+                h += f.v.z * 0.05;
+            }
+            h
+        };
+        let up = fly(&mut f, 1.0, 8.0);
+        assert!(up > 25.0, "climbed to {up}");
+        fly(&mut f, 0.0, 3.0);
+        let hung = f.v.length();
+        assert!(hung < 0.2, "hovers at {hung} m/s");
+        let (was, mass) = (f.fuel, c.dry + f.fuel);
+        fly(&mut f, 0.0, 1.0);
+        let burnt = was - f.fuel;
+        assert!((burnt / (mass * 9.8 / 2770.0) - 1.0).abs() < 0.05, "a hover burns its weight over the exhaust's speed: {burnt} kg/s");
+        while fly(&mut f, -1.0, 0.05) > 0.0 {}
+        assert!(f.v.z > -2.5, "touches at {} m/s", f.v.z);
+    }
+
+    /// Falling fast from space with nothing held, the computer brakes before the ground; dry, it cannot.
+    #[test]
+    fn the_landing_computer_brakes_in_time() {
+        let c = craft();
+        let fall = |fuel: f64| {
+            let (mut f, mut h) = (Flight { fuel, v: DVec3::Z * -300.0, burn: 0.0 }, 12_000.0);
+            while h > 30.0 {
+                f.step(&c, &Around { rho: 0.0, ..low(h) }, Some(Stick::default()), 0.05);
+                h += f.v.z * 0.05;
+                if f.v.z >= 0.0 {
+                    break;
+                }
+            }
+            (-f.v.z, h)
+        };
+        let (v, h) = fall(20e3);
+        assert!(v < 25.0, "{v} m/s at {h} m");
+        assert!(fall(0.0).0 > 300.0);
+    }
+
+    /// Out of the computer's reach a burn adds up to what the rocket equation gives, and nothing held keeps the speed.
+    #[test]
+    fn in_space_it_follows_the_rocket_equation_and_coasts() {
+        let (c, mut f) = (craft(), Flight { fuel: 20e3, ..Default::default() });
+        let a = Around { g: DVec3::ZERO, rho: 0.0, ..low(1e5) };
+        while f.fuel > 0.0 {
+            f.step(&c, &a, Some(Stick { fwd: 1.0, look: DVec3::X, ..Default::default() }), 0.05);
+        }
+        let ideal = 2770.0 * (60.0f64 / 40.0).ln();
+        assert!((f.v.x / ideal - 1.0).abs() < 0.03, "{} against {ideal}", f.v.x);
+        let v = f.v;
+        f.step(&c, &a, Some(Stick::default()), 0.05);
+        assert_eq!(f.v, v);
+    }
+
+    /// A crossing leaves straight up from where it began, passes through neither body, slows down at both ends and ends over its goal, wherever
+    /// that has gone meanwhile.
+    #[test]
+    fn a_crossing_leaves_upward_and_ends_over_its_goal() {
+        // (setting out from the far side of the first body: the goal is behind it)
+        let c = Crossing { from: 0, to: 1, off: DVec3::NEG_X * 10_800.0, gone: 0.0, all: 180.0 };
+        let goal = |t: f64| DVec3::new(470e3, t * 36.0, 0.0);
+        let at = |t: f64| c.at(t, DVec3::ZERO, goal(t), 2100.0);
+        assert!(at(0.0).distance(c.off) < 1e-6);
+        let mut t = 0.0;
+        while t < 180.0 {
+            assert!(at(t).length() > 7822.0 && at(t).distance(goal(t)) > 2100.0, "through a body at {t} s");
+            t += 0.05;
+        }
+        assert!((at(180.0).distance(goal(180.0)) - 2100.0 - CLEAR).abs() < 1.0);
+        assert!(at(0.05).distance(at(0.0)) < 1.0 && at(180.0).distance(at(179.95)) < 3.0, "slow at both ends");
+        assert_eq!((c.burnt(0.0), c.burnt(90.0), c.burnt(180.0)), (0.0, 0.5, 1.0));
+    }
+}

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0028;
+pub const PROTOCOL: u32 = 0x7A_0029;
 
 impl ToServer {
     /// This build's first message.
@@ -171,6 +171,11 @@ pub enum ToServer {
     /// The place button on the pole line between these two poles ([draft]): with the line coil or a pick in hand, alive and within
     /// `SPAN_REACH` of the line, that one span comes down and its coil goes into the slots.
     UseSpan(Block, Block),
+    /// The place button on cell `at` of rigid body `id` ([draft], `ship`): a flying ship's cockpit taken or let go, its door swung; alive,
+    /// within `items::BENCH_REACH`.
+    Touch { id: u32, at: [i32; 3] },
+    /// The pilot picks where the autopilot flies ([draft]): a body by its row (the one it is at: land here), or none, flown by hand.
+    Bound(Option<u16>),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -377,6 +382,8 @@ pub enum ToClient {
     /// What lies on the conveyors near this player (`engine::belt`), which it steps as the server does: `all` of it every two seconds; between,
     /// what changed, in order, each with its cell and lane.
     Belts { all: Option<crate::belt::Lanes>, changed: Vec<(Block, u8, crate::belt::Change)> },
+    /// The instruments of the ship this player flies ([draft], `ship::Helm`), four times a second; none when it lets go of the helm.
+    Helm(Option<crate::ship::Helm>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -605,7 +612,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {
