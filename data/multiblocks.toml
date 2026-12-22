@@ -187,7 +187,6 @@ H = { placed = "sabatier reactor interface", formed = "sabatier reactor" }
 C = { placed = "bus casing", formed = "sabatier reactor wall" }
 I = { placed = "air intake", formed = "sabatier reactor roof" }
 
-
 # The mass driver ([draft]): nine blocks in a line, its interface behind eight driver coils.
 [[multiblock]]
 name = "mass driver"
@@ -203,3 +202,31 @@ guide = [
 [multiblock.key]
 H = { placed = "mass driver interface", formed = "mass driver" }
 C = { placed = "driver coil", formed = "driver rail" }
+
+# The large ship engine and tank ([draft], data/ships.toml), their hearts the middle of the bottom: the same from every side, so a ship that
+# lands turned keeps them.
+[[multiblock]]
+name = "large ship engine"
+heart = "H"
+layers = ["CCC CHC CCC", "CCC CCC CCC", "CCC CCC CCC"]
+guide = [
+    "Build it under a hull, its top joined to it: one of these pushes as nine small engines do.",
+    "Keep the ground under it free of what burns, and fly it from the ship's cockpit.",
+]
+
+[multiblock.key]
+H = { placed = "large ship engine interface", formed = "large ship engine" }
+C = { placed = "engine frame", formed = "large ship engine frame" }
+
+[[multiblock]]
+name = "large fuel tank"
+heart = "H"
+layers = ["CCC CHC CCC", "CCC CCC CCC", "CCC CCC CCC"]
+guide = [
+    "Join it to the hull, then use a stack of propellant canisters on any side of it: tanks that touch fill as one.",
+    "Dig one piece out and what it holds is lost.",
+]
+
+[multiblock.key]
+H = { placed = "large fuel tank interface", formed = "large fuel tank" }
+C = { placed = "tank plate", formed = "large fuel tank wall" }
