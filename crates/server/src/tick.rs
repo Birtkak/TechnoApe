@@ -805,6 +805,7 @@ impl Server {
         self.note_power(&changed);
         self.power(&mut changed);
         self.cooling();
+        self.habitats();
         self.tell_cables();
         self.tell_screens();
         lap.mark("power");
@@ -1667,6 +1668,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;
     let mut harms = vitals::harms(pa, mix, smoke, under.is_none());
+    // in a room a habitat air unit keeps ([draft]) the air is Terra's; sand or water over the eyes still chokes
+    let room = !world.rooms.is_empty() && world.rooms.contains(&world.block_at(eye));
+    let under = under.filter(|u| !(room && matches!(u, vitals::Choke::Space)));
+    if room {
+        harms.clear();
+    }
     // a suit worn (Luna's suit): where the head cannot breathe or the air harms, it is breathed from the suit's tank,
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.

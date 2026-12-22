@@ -294,6 +294,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   empty tank in the electrolyser. `superconducting tape`: 2 rare earth oxide and a copper ingot at 900 C; with rubber or plastic it is
   `superconducting cable` (10 MW). The `fusion reactor`: its interface and 74 `fusion casing`, 5 x 5 x 3, up to 2 MW on `fusion cell`s (an empty cell
   and 64 helium-3 in a chemical reactor). Quick look: `/give thorium_reactor_interface`, `/give shielded_casing 26`, `/give thorium_fuel_rod 4`.
+  `habitat air unit` (`["AFA", "GHG", "APA"]`: aluminium plate, air filter, pressure gauge, electric heater, copper pipe; 1 kW), inside a walled
+  room or in its wall, with an oxygen tank in it: no suit needed, crops grow; an open door loses the air, two doors make an airlock.
   Check: `cargo test -p server tests::luna`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`

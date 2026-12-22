@@ -1205,6 +1205,8 @@ feeds the fusion engine that opens the outer planets. The rest was chosen overni
   and warms its casing by a share of what it gives (thorium all of it, fusion a tenth), so a thorium reactor wants water cooling.
 - Where there is no air: vacuum machines need no pump, and a machine sheds its heat to what it faces, over 100 C at Luna's noon, so it stops
   in the open by day; under a roof it works at -20 C. The harvester, made for the open, never heats.
+- A `habitat air unit` keeps a sealed room (4096 cells at most) at 20 C and breathable: 0.28 kg of oxygen a cubic metre when it is sealed,
+  from tanks in it, so an open door costs a room's air and two doors make an airlock by themselves. Crops grow in it.
 Nothing new is saved or sent: no save, wire or map version is raised. Block ids 2500 to 2599 are Luna's.
 Alternatives rejected: a bloomery's helium recipe taken away (worlds use it); a reactor that burns a rod at one fixed rate (wasteful by day,
 and a lamp would cost as much as a smelter). Open: every number, once played.

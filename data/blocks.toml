@@ -7201,3 +7201,19 @@ colour = [0.72, 0.74, 0.78]
 colour2 = [0.55, 0.57, 0.62]
 pattern = "frame"
 metal = 0.5
+
+# The habitat air unit ([draft]): powered and with an oxygen tank in it, it keeps the sealed room it stands in warm and breathable on a body
+# with no air (crates/server/src/luna.rs). A closed door is a wall, so two doors make an airlock.
+[[block]]
+id = 2530
+name = "habitat air unit"
+model = "habitat air unit"
+window = "chest"
+tip = ["Keeps a sealed room warm and breathable: 4096 m3 at most", "yellow: Put oxygen tanks in it: each cubic metre takes 0.28 kg", "1000 W by wire"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.82, 0.86]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"

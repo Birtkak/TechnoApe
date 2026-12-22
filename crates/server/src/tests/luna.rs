@@ -139,3 +139,57 @@ fn an_extractor_works_in_lunas_own_vacuum_and_waits_at_home() {
     };
     assert_eq!((run(true), run(false)), (16, 0));
 }
+
+/// On Luna, in a stone room with a habitat air unit in its wall, an ape with no suit stays whole and feels 20 C; the wall opened, the air is
+/// gone and the vacuum hurts; closed again, the room is filled anew out of the tank.
+#[test]
+fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
+    let (mut s, l) = server_with(1);
+    l[0].send(ToServer::Chat("/goto luna".into()));
+    s.tick();
+    // (the test's Luna is 32 columns a face: its middle, clear of an edge, where no room seals)
+    let land = s.world.block_at(s.clients[0].phys.pos);
+    let mid = s.world.block_centre(Block { pos: glam::IVec3::new(15, 15, land.pos.z), ..land }) - s.world.bodies[land.body as usize].centre;
+    let feet = s.world.air_over_ground(land.body as usize, mid.normalize());
+    let at = |x: i32, y: i32, z: i32| Block { pos: feet.pos + glam::IVec3::new(x, y, z), ..feet };
+    let (stone, mut edits) = (BLOCKS.id("stone"), Vec::new());
+    for z in -1..=3 {
+        for y in -2..=2 {
+            for x in -2i32..=2 {
+                let shell = x.abs() == 2 || (y as i32).abs() == 2 || z == -1 || z == 3;
+                edits.push((at(x, y, z), if shell { stone } else { AIR }));
+            }
+        }
+    }
+    let (unit, wheel, hole) = (at(2, 0, 1), at(3, 0, 1), at(-2, 0, 1));
+    edits.extend([(unit, BLOCKS.id("habitat air unit")), (wheel, BLOCKS.id("electric flywheel"))]);
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    s.restore_charges(&[(wheel, 9.0e6)]);
+    let mut tank = vec![None; items::CHEST_SLOTS];
+    tank[0] = stack("oxygen tank", 1);
+    s.chests.insert(key(unit), tank);
+    s.rooms_seen = true;
+    let up = phys::up(&s.world, s.world.block_centre(feet));
+    s.clients[0].phys.pos = s.world.block_centre(feet) - up * 0.49;
+    l[0].send(ToServer::Input(Input::default()));
+    wait(&mut s, 3.0);
+    let (hurt, room) = (s.clients[0].vitals.health, s.world.rooms.len());
+    let left = |s: &Server| s.chests[&key(unit)][0].unwrap().payload;
+    let one = left(&s);
+    assert_eq!(room, 27, "3 x 3 x 3 cells");
+    assert!((7_560..7_580).contains(&one), "27 m3 at 0.28 kg: {one} g");
+    wait(&mut s, 40.0);
+    assert!(s.clients[0].vitals.health >= hurt, "breathing: {} from {hurt}", s.clients[0].vitals.health);
+    assert!(s.clients[0].felt.is_some_and(|t| (t - 20.0).abs() < 0.1), "{:?}", s.clients[0].felt);
+    let well = s.clients[0].vitals.health;
+    s.world.set_block(hole, AIR);
+    wait(&mut s, 12.0);
+    assert!(s.world.rooms.is_empty() && s.clients[0].vitals.health < well, "open: the vacuum hurts");
+    s.world.set_block(hole, stone);
+    wait(&mut s, 2.0);
+    assert_eq!(s.world.rooms.len(), 27);
+    assert!(left(&s) >= one * 2 - 20, "filled anew");
+}

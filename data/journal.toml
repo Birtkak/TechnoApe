@@ -1260,3 +1260,13 @@ text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. 
 known_by = ["have:fusion reactor interface", "have:fusion casing", "have:fusion cell", "have:empty fusion cell", "have:fusion drive core"]
 group = "power"
 at = [4, 4]
+
+[[entry]]
+name = "habitat"
+age = "space"
+title = "A home on Luna"
+question = "Twenty minutes of air in a suit is not a home."
+text = "Wall in a room, wire a habitat air unit (1,000 W) inside it or in its wall and put an oxygen tank in it. The sealed room is warm, breathable and good for crops. An open door lets all the air out: two doors with a cell between them make an airlock."
+known_by = ["have:habitat air unit"]
+group = "space"
+at = [3, 1]

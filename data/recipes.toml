@@ -3376,3 +3376,10 @@ name = "fusion drive core"
 grid = ["FMF", "SCS", "FMF"]
 key = { F = "fusion casing", M = "rare earth magnet", S = "superconducting tape", C = "compute box" }
 out = ["fusion drive core", 1]
+
+# The habitat air unit ([draft]): an air filter and a heater in an aluminium case.
+[[recipe]]
+name = "habitat air unit"
+grid = ["AFA", "GHG", "APA"]
+key = { A = "aluminium plate", F = "air filter", G = "pressure gauge", H = "electric heater", P = "copper pipe" }
+out = ["habitat air unit", 1]

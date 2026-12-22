@@ -20,7 +20,7 @@ impl Server {
             self.gas_sources = self.lava_near();
             self.gas_fires = self.fires_near();
         }
-        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() {
+        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() && self.world.rooms.is_empty() {
             return;
         }
         let Server { world, weather, gas, gas_sources, gas_fires, gas_due, clients, force, .. } = self;
@@ -80,6 +80,8 @@ impl Server {
                 let t = gas.probe(c, z).map_or(0.0, |p| p.t - 273.15);
                 (b, t as f32, centre((c, z)))
             })
+            // (and the rooms a habitat air unit keeps, [draft])
+            .chain(world.rooms.iter().map(|b| (*b, crate::luna::ROOM_C, world.block_centre(*b))))
             .collect();
         for c in clients.iter() {
             let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();

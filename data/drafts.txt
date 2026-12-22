@@ -1435,3 +1435,5 @@ data/models/fusion cell.toml
 data/models/fusion cell.png
 data/models/fusion drive core.toml
 data/models/fusion drive core.png
+data/models/habitat air unit.toml
+data/models/habitat air unit.png

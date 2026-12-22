@@ -473,3 +473,9 @@ kind = "wire"
 copper = 1000000.0
 carries = 10000000.0
 refined = true
+
+# The habitat air unit ([draft]): a fan and a heater, 1 kW, always while it is wired (taste default); under half its power its room is lost.
+[[machine]]
+block = "habitat air unit"
+kind = "use"
+watts = 1000.0
