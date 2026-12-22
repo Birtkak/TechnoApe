@@ -1,5 +1,5 @@
 //! Simple farming (ADR 0285): a hoe's place button tills dirt or grass with its top open into farmland; a crop's
-//! item (data/items.toml `crop`: a potato, a carrot) planted on it grows a stage at a time, by a roll each look,
+//! item (data/items.toml `crop`: a potato, wheat grain) planted on it grows a stage at a time, by a roll each look,
 //! at half speed out of its best seasons; in air colder or warmer than it grows in it waits. Every stage
 //! is a block of its own, so a save and a replay keep it as they keep any edit. Broken, a ripe crop gives 2 to 4
 //! of its item, an unripe one the one planted, a dead one nothing.
@@ -88,6 +88,17 @@ mod tests {
         assert_eq!((p.seasons, c.seasons), (0b0101, 0b0011), "potato spring and autumn, carrot spring and summer");
         assert!(p.air[0] >= 0.0 && c.air[0] < 0.0 && p.air[1] > c.air[1]);
         assert_eq!((p.stages.len(), c.stages.len()), (4, 4));
+    }
+
+    /// The crops together: each season is the best of one at least, and one grows in any air from -8 to 40 C.
+    #[test]
+    fn every_season_and_climate_has_a_crop() {
+        let all: Vec<&Crop> = ITEMS.defs.iter().filter_map(|d| d.crop.as_ref()).collect();
+        assert_eq!(all.len(), 6);
+        assert_eq!(all.iter().fold(0, |s, c| s | c.seasons), 0b1111, "a season with no crop at its best");
+        for t in -8..=40 {
+            assert!(all.iter().any(|c| c.air[0] <= t as f32 && t as f32 <= c.air[1]), "no crop grows at {t} C");
+        }
     }
 
     /// A crop goes a stage at a time to ripe and no further, in one game day in its season and in two out of it (the

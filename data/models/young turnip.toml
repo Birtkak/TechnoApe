@@ -1,0 +1,68 @@
+# A draft young turnip (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a turnip plant, stage 2 of 4).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.22, 2.44, 13.18]
+size = [6, 0, 5]
+turn = [6.7, 4.77, 54.69]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [19.92, 4.85, 12.57]
+size = [5, 0, 5]
+turn = [-0.08, 8.21, -0.59]
+uv = [22, 0]
+
+[[part.boxes]]
+at = [13.86, 2.14, 11.05]
+size = [6, 0, 5]
+turn = [63.88, 41.32, 72.06]
+uv = [42, 0]
+
+[[part.boxes]]
+at = [15.87, 3.88, 6.74]
+size = [5, 0, 5]
+turn = [-24.97, 68.61, -26.58]
+uv = [64, 0]
+
+[[part.boxes]]
+at = [11.07, 2.1, 11.7]
+size = [6, 0, 5]
+turn = [146.82, 29.15, 126.68]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [8.21, 3.74, 8.56]
+size = [5, 0, 5]
+turn = [-170.31, 42.14, -165.71]
+uv = [106, 0]
+
+[[part.boxes]]
+at = [10.97, 2.32, 14.78]
+size = [6, 0, 5]
+turn = [-153.93, -19.82, 124.72]
+uv = [0, 5]
+
+[[part.boxes]]
+at = [7.76, 4.45, 17.13]
+size = [5, 0, 5]
+turn = [177.25, -32.21, -174.85]
+uv = [22, 5]
+
+[[part.boxes]]
+at = [13.63, 2.53, 15.51]
+size = [6, 0, 5]
+turn = [-69.48, -30.7, 79.18]
+uv = [42, 5]
+
+[[part.boxes]]
+at = [15.37, 5.18, 19.42]
+size = [5, 0, 5]
+turn = [-8.25, -72.27, 8.65]
+uv = [64, 5]

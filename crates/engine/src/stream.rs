@@ -1259,12 +1259,12 @@ impl Streamer {
             }
             edits.iter_mut().filter(|e| held.contains(&(e.0 as usize))).for_each(|e| e.1 = crate::blocks::AIR);
             let body = &bodies[k.body as usize];
-            // the slopes read the padding before its skirts (ADR 0101)
+            // the slopes (ADR 0101) and joining blocks (ADR 0085) read the padding before its skirts
             let mut gen = generate_raw(body, k, &edits);
             let raw = match &mut gen {
                 Gen::Cells(c) => {
-                    // (78 KB a chunk: only while the slopes are on, they alone read it)
-                    let raw = crate::fall::SLOPES_AND_SLIDES.then(|| c.clone());
+                    // (78 KB a chunk: only for those who read it, the slopes and joining blocks, which are always placed)
+                    let raw = (crate::fall::SLOPES_AND_SLIDES || edits.iter().any(|e| crate::blocks::BLOCKS.joins(e.1))).then(|| c.clone());
                     skirt(c);
                     raw
                 }
@@ -1783,6 +1783,40 @@ mod tests {
                     }
                 }
                 assert_eq!(changed, 8, "level {level} corner {corner}: the cell's chunk and the seven around it");
+            }
+        }
+    }
+
+    /// Two lamps side by side over a chunk border join as any two (ADR 0085): the mesher's neighbour there is the padding
+    /// before its skirts, which clear a cell under open air (2026-12-22: a frame line ran through walls of lamps).
+    #[test]
+    fn lamps_join_across_a_chunk_border() {
+        let lamp = crate::blocks::BLOCKS.id("lamp");
+        let mut w = World::with_grid(1536, 64, 1337, None, None, 0.0, 0);
+        let top = w.air_over_ground(0, w.bodies[0].spawn);
+        let key = |b: Block| Key { body: b.body, face: b.face, level: 0, pos: b.pos.div_euclid(IVec3::splat(CS)) };
+        let base = (top.pos + IVec3::new(0, 0, 3 * CS)).div_euclid(IVec3::splat(CS)) * CS;
+        for axis in [IVec3::X, IVec3::Y, IVec3::Z] {
+            let opts = Opts { k: 4.0, greedy: true, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+            let mut s = Streamer::new(&w, 1 << 20, opts);
+            let pair = [base + IVec3::splat(5) - axis * 6, base + IVec3::splat(5) - axis * 5].map(|pos| Block { pos, ..top });
+            for b in pair {
+                w.set_block(b, lamp);
+            }
+            for b in pair {
+                s.slots.make(key(b), 0, || w.bodies[0].bounds(key(b)));
+            }
+            s.dispatch(&w, &mut pair.iter().map(|&b| (0.0, key(b))).collect());
+            let mut sides = Vec::new();
+            while !s.idle() {
+                std::thread::sleep(std::time::Duration::from_millis(1));
+                s.apply(usize::MAX, &mut FrameStats::default(), |_, q| sides.extend(q.iter().filter(|q| crate::mesh::quad_id(q[1]) == lamp).map(|q| q[1] >> 24 & 15)));
+            }
+            // the four faces along each lamp join the other's; its two ends have no lamp beside them
+            let joined = sides.iter().filter(|j| j.count_ones() == 1).count();
+            assert_eq!(joined, 8, "along {axis}: {sides:?}");
+            for b in pair {
+                w.set_block(b, crate::blocks::AIR);
             }
         }
     }

@@ -1,0 +1,48 @@
+# A draft young corn (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a corn plant, stage 2 of 4).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 12.0]
+size = [2, 18, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.55, 2.16, 10.43]
+size = [15, 8, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [-2.51, 6.66, 10.51]
+size = [13, 7, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [38, 0]
+
+[[part.boxes]]
+at = [6.54, 11.16, 18.44]
+size = [12, 7, 0]
+turn = [0.0, 295.0, 0.0]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [20.0, 0.0, 19.0]
+size = [2, 13, 2]
+uv = [24, 20]
+
+[[part.boxes]]
+at = [20.64, 1.56, 17.95]
+size = [12, 7, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [32, 20]
+
+[[part.boxes]]
+at = [11.38, 6.43, 18.09]
+size = [10, 6, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [0, 35]

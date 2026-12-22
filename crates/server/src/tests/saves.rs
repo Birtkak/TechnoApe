@@ -358,7 +358,7 @@ fn a_plant_cut_gives_fibre_is_gone_for_everyone_and_stays_gone_in_the_save() {
                 let (z, _, _) = engine::clutter::ground_under(b, &tile, f, i, j, engine::clutter::WADE)?;
                 let at = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
                 let th = thing_at(w, at, 0.0, veg, false, |_, _| true)?;
-                (CLUTTER[th.row].kind == Kind::Plant && CLUTTER[th.row].item().is_some()).then_some((at, th))
+                (CLUTTER[th.row].kind == Kind::Plant && CLUTTER[th.row].item().is_some_and(|i| Some(i.0) == items::ITEMS.named("plant fibre"))).then_some((at, th))
             })
             .expect("a plant giving fibre near the spawn")
     };
