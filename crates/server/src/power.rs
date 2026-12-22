@@ -478,6 +478,9 @@ impl Server {
                             // (a reactor, [draft]: by the fuel in it and its heat; its casing warms by what it is asked for: `luna`)
                             self.cool.drawn.insert(key(b), r * self.elec.asked(key(b)));
                             r
+                        // (a rectenna by the share of a power satellite's beam it gets, [draft]: `space`)
+                        } else if crate::space::is_rectenna(m) {
+                            self.beam(key(b))
                         } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {
@@ -521,12 +524,12 @@ impl Server {
                         }
                     }
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
-                    // always (its share is whether it reads); an air filter [draft: `cooling`] a habitat air unit and a cargo
+                    // always (its share is whether it reads); an air filter [draft: `cooling`], mission control [draft: `space`], a habitat air unit and a cargo
                     // catcher [draft: `luna`] too; an oil derrick while it
                     // bores or pumps [draft: `oil`].
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) => {
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::cooling::is_filter(m) || crate::space::is_control(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
+                        if crate::instruments::is_station(m) || crate::cooling::is_filter(m) || crate::space::is_control(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

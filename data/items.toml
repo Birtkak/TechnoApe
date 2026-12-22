@@ -26,7 +26,7 @@ hidden = [
     "corn sprout", "young corn", "grown corn", "ripe corn",
     "turnip sprout", "young turnip", "grown turnip", "ripe turnip",
     "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin",
-    "cut block", "balloon envelope", "balloon basket",
+    "cut block", "balloon envelope", "balloon basket", "rocket engine", "rocket stage", "rocket nose",
 ]
 
 [tabs]
@@ -69,6 +69,7 @@ machines = [
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
+    "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
@@ -2042,6 +2043,97 @@ mass = 20
 stack = 8
 look = "steel"
 tip = ["Takes a hard landing, once"]
+
+# Unmanned flight ([draft], the satellites; data/satellites.toml says what each does up there).
+[[item]]
+name = "carrier rocket"
+stack = 1
+look = "white steel"
+tip = ["Carries a satellite, a probe or a supply pod", "Load it in a launch gantry, used up by its flight"]
+
+[[item]]
+name = "satellite bus"
+stack = 16
+look = "white steel"
+tip = ["The body every satellite is built on: power, radio and steering"]
+
+[[item]]
+name = "survey satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Finds ore from orbit and marks it on everyone's map"]
+
+[[item]]
+name = "mapping satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Uncovers everyone's map as it flies over"]
+
+[[item]]
+name = "weather satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Warns of meteorites and solar storms"]
+
+[[item]]
+name = "power satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Beams 15 kW day and night to a rectenna"]
+
+[[item]]
+name = "relay satellite"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Carries pictures and radio between planets"]
+
+[[item]]
+name = "luna probe"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Lands on Luna, finds ore there and sends samples home"]
+
+[[item]]
+name = "supply pod"
+stack = 1
+look = "white steel"
+tip = ["blue: A payload for a launch gantry", "Takes 9 stacks to the probe on Luna"]
+
+# A fusion engine's parts ([draft]; docs/plans/rocket-parts.md)
+
+[[item]]
+name = "field coil"
+stack = 16
+look = "copper"
+tip = ["Superconducting tape wound on titanium", "yellow: Holds a flame no metal can touch"]
+
+[[item]]
+name = "plasma injector"
+mass = 6
+stack = 16
+look = "iron"
+tip = ["Feeds helium-3 into a fusion flame", "yellow: Drilled in a machining centre"]
+
+[[item]]
+name = "magnetic nozzle"
+mass = 190
+stack = 4
+look = "iron"
+tip = ["Sixteen field coils that throw plasma backwards", "yellow: Made in the rocket works"]
+
+[[item]]
+name = "fusion engine core"
+mass = 230
+stack = 1
+look = "iron"
+tip = ["Four fusion drive cores with their nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+
+[[item]]
+name = "radiator panel"
+mass = 3
+stack = 16
+look = "coal"
+tip = ["Sheds a ship's heat as light: in space nothing else carries it away"]
 
 # The lunar armour ([draft]; the developer, 2026-12-22): a space suit in titanium plates that runs on helium-3 and flies. 64 helium-3 fill it:
 # ten minutes in the air, or days of heating. `speed` is a hair under what a hit hurts at; `ceiling` keeps it no way round a rocket.

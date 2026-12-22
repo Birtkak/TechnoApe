@@ -186,15 +186,21 @@ impl Furnace {
 
     /// What a belt may still bring an assembler: of each part of its recipe up to `AHEAD` makes' worth, less what it holds and what is on its
     /// way (`coming`), so no part fills the line while another is wanted. Of a recipe that takes one of several items, the one most of which
-    /// is there or in `stock`.
-    pub fn wants_brought(&self, f: &FurnaceDef, r: &Recipes, coming: &[Stack], stock: &[Stack]) -> Vec<(u16, u16)> {
+    /// is there or in `stock`. A machine of its own works ([draft]) is brought the inputs of the one it is nearest to in the same way; None, no bound, where
+    /// that takes one input, or a bucket (any that holds the fluid does), or where nothing of a work's is there.
+    pub fn wants_brought(&self, f: &FurnaceDef, r: &Recipes, coming: &[Stack], stock: &[Stack]) -> Option<Vec<(u16, u16)>> {
         let part = |s: &Stack| self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, *s, p.0)));
         let has: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).chain(coming.iter().copied()).filter(part).collect();
         let of = |v: &[Stack], i: u16| v.iter().filter(|s| s.item == i && s.payload == 0).map(|s| s.n as u32).sum::<u32>();
         let fit = self.runnable(f, r).filter(|w| has.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0))));
+        // (a machine's works share few items: one with none of its inputs here is not what this belt is for)
+        let fit = fit.filter(|w| f.assembles || w.inputs().any(|p| of(&has, p.0) + of(stock, p.0) > 0));
         // (the first of the best)
         let best = fit.min_by_key(|w| w.inputs().filter(|p| of(&has, p.0) + of(stock, p.0) < p.1 as u32).count());
-        best.map_or(Vec::new(), |w| w.inputs().map(|(i, n)| (i, ((n * AHEAD).min(ITEMS.stack(i)) as u32).saturating_sub(of(&has, i)) as u16)).filter(|p| p.1 > 0).collect())
+        if !f.assembles && best.is_none_or(|w| w.with.is_none() || w.leaves.is_some()) {
+            return None;
+        }
+        Some(best.map_or(Vec::new(), |w| w.inputs().map(|(i, n)| (i, ((n * AHEAD).min(ITEMS.stack(i)) as u32).saturating_sub(of(&has, i)) as u16)).filter(|p| p.1 > 0).collect()))
     }
 
     /// Takes `n` of `item` from the input slot that holds it (`wants` found it there).
