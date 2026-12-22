@@ -189,7 +189,7 @@ fn cl_field_in(p: vec3f, z: f32, c: ClCol, fine: bool, heap: ptr<function, f32>)
 // what lights the clouds: the way to the sun (body frame), its light, the sky's from overhead and from the horizon,
 // the lightning's flash; `Globals::cloud`; the Clouds setting (1 low: cubes twice as wide, 2 high, 3 volumetric: no
 // cubes, the field read where the ray is)
-struct ClEnv { sd: vec3f, sun: vec3f, up: vec3f, side: vec3f, flash: f32, cfg: vec4f, level: f32 };
+struct ClEnv { sd: vec3f, sun: vec3f, up: vec3f, side: vec3f, flash: f32, cfg: vec4f, level: f32, ember: f32 };
 // the light the clouds send along a ray (premultiplied), the share of what is behind them that they let through, how
 // far the first is (-1: none), and the share hidden up to `near`
 struct ClRay { col: vec3f, tr: f32, first: f32, near: f32 };
@@ -242,7 +242,9 @@ fn cl_light(p: vec3f, z: f32, v: f32, c: ClCol, cg: f32, e: ClEnv) -> vec3f {
     let open = mix(1.0, 0.6, smoothstep(0.0, 0.3, v)) * mix(0.6, 1.0, smoothstep(0.0, 0.5, h));
     let sky = mix(e.side, e.up * vec3f(1.05, 0.97, 1.08), 0.5 + 0.4 * h) * open * 0.7 * (0.06 + 0.94 * dayk) + CL_NIGHT;
     let albedo = select(0.6, mix(1.0, 0.32, smoothstep(0.15, 0.75, c.rain)), low);
-    return albedo * (sun + sky + vec3f(0.9, 0.92, 1.0) * e.flash);
+    // (a molten world's glow from under them, day and night)
+    let ember = vec3f(1.0, 0.24, 0.05) * e.ember * (1.0 - 0.75 * h);
+    return albedo * (sun + sky + vec3f(0.9, 0.92, 1.0) * e.flash + ember);
 }
 
 // the clouds along the ray from o along d (body frame) up to `far` metres, at most `most` cubes of them; jit 0 to 1

@@ -141,6 +141,7 @@ impl Server {
             atmos_loaded: None,
             falls: Default::default(),
             meteors: Vec::new(),
+            shelter: None,
             fall_t: None,
             quiet: Vec::new(),
             fall_asker: None,

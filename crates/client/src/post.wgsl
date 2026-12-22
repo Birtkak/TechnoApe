@@ -32,7 +32,8 @@ struct Post {
     // y its brightness (0: none), z the planet's sea radius, w the sky's clock in its hour, s
     aurora: vec4f,
     // the scattered air (ADR 0342, atmo.wgsl): x the planet's sea radius (0: the flat fade of ADR 0030 instead),
-    // y the overcast's share (that flat fade's under cloud), z how much of the debris ring is drawn (`ring`); atmo_sun the sun's light above the air
+    // y the overcast's share (that flat fade's under cloud), z how much of the debris ring is drawn (`ring`); atmo_sun the sun's light above the air,
+    // its w how much a molten world glows up at the clouds (frame.rs `ember`)
     atmo: vec4f,
     atmo_sun: vec4f,
     // the clouds' last half-resolution picture: the view it was drawn by, the camera's move since (w 1: there is none to use)
@@ -212,7 +213,7 @@ fn atrous(@builtin(global_invocation_id) id: vec3u) {
 // what lights the planet's clouds for an eye at o, the sun towards sd (its frame)
 fn cl_env(o: vec3f, sd: vec3f, level: f32) -> ClEnv {
     let sea = u.ctr.w;
-    var e = ClEnv(sd, u.sun_col.rgb * u.sun.w * mix(vec3f(1.0), cl_sun(dot(normalize(o), sd)), atmo_k(o, sea)), u.sky_amb.rgb, u.sky_amb.rgb, u.sky_amb.w, vec4f(u.cloud.xy, sea, u.cloud.w), level);
+    var e = ClEnv(sd, u.sun_col.rgb * u.sun.w * mix(vec3f(1.0), cl_sun(dot(normalize(o), sd)), atmo_k(o, sea)), u.sky_amb.rgb, u.sky_amb.rgb, u.sky_amb.w, vec4f(u.cloud.xy, sea, u.cloud.w), level, u.atmo_sun.w);
     if (u.atmo.x > 0.0) {
         let s = cl_sky(air_l, air_o, air_s, o, sd, u.atmo_sun.rgb, u.atmo.x);
         e.up = mix(s[0], u.sky_amb.rgb, s[2].x);
