@@ -386,12 +386,17 @@ fn flat_in_hand(name: &str, model: bool, painted: bool) -> bool {
     !model && !(painted && crate::models::block_in_hand(name))
 }
 
-pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing) -> Looked {
+/// The panel's lines of clutter thing `th` at `b`; `alts`: how many models its row has, so a poppy shows as a poppy.
+pub(crate) fn thing_looked(b: Block, th: &engine::clutter::Thing, alts: usize) -> Looked {
     let row = &engine::clutter::CLUTTER[th.row];
     let item = row.item().map(|i| i.0);
     // (its name alone: what it gives is the item's tip, the developer, 2026-12-18)
     let note = String::new();
-    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item, model: Some(row.name.clone()) }
+    let model = match th.shape(alts).0 {
+        0 => row.name.clone(),
+        k => format!("{}.{k}", row.name),
+    };
+    Looked { what: edit::Look::Block(b), name: row.name.clone(), note, item, model: Some(model) }
 }
 
 /// A creature's health left (bugs/2026-11-26_14-58-51) from `net::Animal::hurt`, the share of its `max` taken
@@ -539,7 +544,7 @@ impl App {
             s.felt = Some(self.world.felt_of(body, live, &s.done.map(|d| d.1).unwrap_or_default()));
             // a pick-up the click would take is what is looked at, not the block under it (bugs/2026-11-28_22-26-44)
             s.looked = match self.aim_thing.filter(|_| !self.spectator) {
-                Some((b, th)) => Some(thing_looked(b, &th)),
+                Some((b, th)) => Some(thing_looked(b, &th, self.gpu.as_ref().map_or(1, |g| g.still.rows[th.row].len()))),
                 // a pole line ([draft]): its reading, its voltage and its length
                 None if self.aim_line.is_some() => self.aim_line.map(|l| line_looked(&self.world, l)),
                 // a pile on the ground (bugs/2026-11-30_19-15-13: it could not be aimed at)
@@ -562,7 +567,7 @@ impl App {
         let Some((pos, fwd)) = self.sensed.eye.filter(|_| !self.world.bodies.is_empty()) else { return (None, None) };
         let live = self.air.filter(|_| self.world.frame_at(pos) == 0).map(|a| a.temp as f64);
         let thing = self.thing_aimed(pos, fwd).filter(|(_, th)| self.fits(th));
-        (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th)).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
+        (Some(self.world.felt(felt_point(&self.world, pos, self.eye_h()), live)), thing.map(|(b, th)| thing_looked(b, &th, self.gpu.as_ref().map_or(1, |g| g.still.rows[th.row].len()))).or_else(|| edit::look(&self.world, pos, fwd, AIM_REACH).map(|l| looked(&self.world, l, live))))
     }
 }
 
@@ -4329,7 +4334,7 @@ mod panel_tests {
         use engine::clutter::{Thing, CLUTTER};
         let row = CLUTTER.iter().position(|r| r.name == "reeds").expect("the reeds");
         let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
-        let l = thing_looked(b, &Thing { row, h: 0 });
+        let l = thing_looked(b, &Thing { row, h: 0 }, 1);
         let fibre = engine::items::ITEMS.get(l.item.expect("the reeds give plant fibre")).expect("plant fibre");
         // the block the panel drew before is the grass block the fibre's look is...
         assert_eq!(BLOCKS.get(fibre.look).map(|d| d.name.as_str()), Some("grass"));
@@ -4337,5 +4342,9 @@ mod panel_tests {
         assert_eq!((l.name.as_str(), l.model.as_deref()), ("reeds", Some("reeds")));
         // and nothing under its name: what it gives and how is the item's tip, not the aim's (the developer, 2026-12-18)
         assert_eq!(l.note, "");
+        // of a row of several models, the one that stands there
+        let row = CLUTTER.iter().position(|r| r.name == "flowers").expect("the flowers");
+        let l = thing_looked(b, &Thing { row, h: 1 << 16 }, 4);
+        assert_eq!((l.name.as_str(), l.model.as_deref()), ("flowers", Some("flowers.1")));
     }
 }

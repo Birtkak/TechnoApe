@@ -190,7 +190,7 @@ top = "meadow grass"
 band = "dirt"
 rock = "stone"
 plants = [["broadleaf", 0.008], ["oak", 0.007], ["shrub", 0.04]]
-clutter = [["pebbles", 1], ["loose stone", 1.25], ["wild berries", 0.21], ["flint", 1.2], ["wild potato", 0.01], ["wild carrot", 0.007]]
+clutter = [["pebbles", 1], ["loose stone", 1.25], ["wild berries", 0.21], ["flint", 1.2], ["wild potato", 0.01], ["wild carrot", 0.007], ["wild pumpkin", 0.007]]
 undergrowth = [["tall grass", 49.0], ["short grass", 36.0], ["wild wheat", 8], ["flowers", 6], ["berry bush", 0.5]]
 
 [[biome]]

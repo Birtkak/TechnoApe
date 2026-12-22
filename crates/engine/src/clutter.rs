@@ -1738,7 +1738,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let rows = &*CLUTTER;
         let biomes = &crate::biomes::ROWS.biomes;
         let row = |n: &str| rows.iter().position(|r| r.name == n).unwrap();
-        for (crop, suits) in [("wild potato", &["temperate forest", "grassland"][..]), ("wild carrot", &["tundra", "cold forest", "grassland"][..]), ("wild corn", &["dry scrub", "savanna", "dry forest", "steppe"][..]), ("wild turnip", &["tundra", "cold forest", "forest tundra"][..]), ("wild pumpkin", &["rain forest", "temperate rain forest"][..])] {
+        for (crop, suits) in [("wild potato", &["temperate forest", "grassland"][..]), ("wild carrot", &["tundra", "cold forest", "grassland"][..]), ("wild corn", &["dry scrub", "savanna", "dry forest", "steppe"][..]), ("wild turnip", &["tundra", "cold forest", "forest tundra"][..]), ("wild pumpkin", &["grassland", "rain forest", "temperate rain forest"][..])] {
             let k = row(crop);
             let lists: Vec<&str> = biomes.iter().filter(|b| b.clutter.iter().any(|c| c.0 == k)).map(|b| b.name.as_str()).collect();
             assert_eq!(lists, suits, "{crop}: only where its climate suits");
