@@ -4476,3 +4476,40 @@ name = "automatic switch"
 grid = [" C ", "PSP"]
 key = { C = "circuit", P = "plastic", S = "switch" }
 out = ["automatic switch", 1]
+
+# Gear of the Compute age ([draft]).
+[[recipe]]
+name = "diamond drill"
+grid = ["DE", " P"]
+key = { D = "diamond drill bit", E = "electric drill", P = "duralumin plate" }
+out = ["diamond drill", 1]
+
+[[recipe]]
+name = "heavy battery pack"
+grid = ["NCN", "NWN", "PPP"]
+key = { N = "nickel-iron battery", C = "circuit", W = "copper wire", P = "duralumin plate" }
+out = ["heavy battery pack", 1]
+
+[[recipe]]
+name = "composite helmet"
+grid = ["CCC", " L "]
+key = { C = "composite panel", L = "leather cap" }
+out = ["composite helmet", 1]
+
+[[recipe]]
+name = "composite chestplate"
+grid = ["CLC", "CCC"]
+key = { C = "composite panel", L = "leather chestpiece" }
+out = ["composite chestplate", 1]
+
+[[recipe]]
+name = "composite leggings"
+grid = ["CLC", "C C"]
+key = { C = "composite panel", L = "leather pants" }
+out = ["composite leggings", 1]
+
+[[recipe]]
+name = "composite boots"
+grid = ["CLC"]
+key = { C = "composite panel", L = "leather boots" }
+out = ["composite boots", 1]

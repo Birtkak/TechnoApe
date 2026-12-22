@@ -1648,3 +1648,15 @@ data/models/automatic switch.toml
 data/models/automatic switch.png
 data/models/automatic switch off.toml
 data/models/automatic switch off.png
+data/models/composite helmet.toml
+data/models/composite helmet.png
+data/models/composite chestplate.toml
+data/models/composite chestplate.png
+data/models/composite leggings.toml
+data/models/composite leggings.png
+data/models/composite boots.toml
+data/models/composite boots.png
+data/models/diamond drill.toml
+data/models/diamond drill.png
+data/models/heavy battery pack.toml
+data/models/heavy battery pack.png

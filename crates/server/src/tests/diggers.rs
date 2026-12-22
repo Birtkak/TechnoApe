@@ -34,15 +34,15 @@ fn a_quarry_digs_its_square_a_layer_at_a_time() {
     assert!(got(&s) >= 9, "into the chest behind: {}", got(&s));
 }
 
-/// The borer takes its three by three, the deep rock too; with its chest full it stops and draws nothing.
+/// The borer takes its three by three; with its chest full it stops and draws nothing.
 #[test]
-fn a_tunnel_borer_cuts_deep_rock_and_waits_for_room() {
+fn a_tunnel_borer_cuts_three_by_three_and_waits_for_room() {
     let (mut s, l) = server_with(1);
     let mut put = vec![(0, 0, 0, "tunnel borer 2"), (1, 0, 0, "chest")];
     put.extend(WHEELS.map(|w| (w.0 + 1, w.1, w.2, w.3)));
     // (a wire to it)
     put.push((0, 1, 0, "bus bar"));
-    let rock: Vec<_> = (-1..=1).flat_map(|y| (-1..=1).map(move |z| (-2, y, z, "bridgmanite"))).collect();
+    let rock: Vec<_> = (-1..=1).flat_map(|y| (-1..=1).map(move |z| (-2, y, z, "granite"))).collect();
     put.extend(rock.clone());
     put.push((-2, 2, 0, "stone"));
     let b = machines_at(&mut s, &l[0], &put);

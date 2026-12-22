@@ -1653,8 +1653,8 @@ at = [6, 5]
 name = "tunnel-borer"
 age = "compute"
 title = "Tunnel borer"
-question = "What cuts the rock that blunts your steel?"
-text = "Press graphite with a nickel ingot in a hydraulic press for industrial diamonds, and set three in a drill bit. Three such bits and a slab of depleted uranium make a tunnel borer: 3 by 3, 64 blocks ahead, through any rock there is. Lay a belt or a rail in behind it."
+question = "How do you walk to an ore a hill away?"
+text = "Press graphite with a nickel ingot in a hydraulic press for industrial diamonds, and set three in a drill bit. Three such bits and a slab of depleted uranium make a tunnel borer: 3 by 3, 64 blocks ahead, four a second. Lay a belt or a rail in behind it."
 known_by = ["have:industrial diamond", "have:diamond drill bit", "have:tunnel borer"]
 group = "machines"
 at = [1, 7]
@@ -1676,3 +1676,21 @@ question = "Who turns the machines off when the chest is full?"
 text = "Hang an automatic switch on a chest and lead the machine's cable through it: it cuts the power when the chest is full and gives it back at half. Use a thing on it to count that alone, one for each stack. Hung on a battery, it joins a backup generator only when the charge runs low."
 known_by = ["have:automatic switch"]
 group = "power"
+
+[[entry]]
+name = "diamond-drill"
+age = "compute"
+title = "Diamond drill"
+question = "Why wait for the rock?"
+text = "Swap an electric drill's bit for one set with diamond and it mines four times as fast as a steel pick. A heavy battery pack of nickel-iron cells keeps it going ten times as long: four nickel-iron batteries, once."
+known_by = ["have:diamond drill", "have:heavy battery pack"]
+group = "gear"
+
+[[entry]]
+name = "composite-armour"
+age = "compute"
+title = "Composite armour"
+question = "What is lighter than steel and stops more?"
+text = "Composite panels over leather: a full set takes 69 % off bites and falling rock, where steel takes 55, and it does not let the cold through."
+known_by = ["have:composite helmet", "have:composite chestplate", "have:composite leggings", "have:composite boots"]
+group = "gear"

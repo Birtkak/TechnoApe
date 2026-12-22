@@ -22,8 +22,8 @@ struct Shape {
 
 /// 9 by 9, 48 deep from its own level: one part in two of a flat vein under it. Stone at six blocks a second.
 const QUARRY: Shape = Shape { cells: 81 * 48, cell: |i| (1 + i % 9, i / 9 % 9 - 4, -(i / 81)), grade: 3, speed: 45.0 };
-/// 3 by 3, 64 ahead, the machine at the middle of its mouth. Its teeth take the deep rock.
-const BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i / 9, i % 3 - 1, 1 - i / 3 % 3), grade: 4, speed: 30.0 };
+/// 3 by 3, 64 ahead, the machine at the middle of its mouth.
+const BORER: Shape = Shape { cells: 9 * 64, cell: |i| (1 + i / 9, i % 3 - 1, 1 - i / 3 % 3), grade: 3, speed: 30.0 };
 
 /// A digger's work: the next cell of its shape, how many it looked at since it last found rock, the seconds on the block it is at, and the
 /// tick it looks again after finding none.

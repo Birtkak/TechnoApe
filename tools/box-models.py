@@ -446,6 +446,43 @@ MODELS = {
 
 
 
+# Models that are another's shape in other colours: the model they are drawn from, what they are, and which ramp becomes which.
+TINTS = {
+    "composite helmet": ("steel helmet", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich", "red petal rich": "acid rich"}),
+    "composite chestplate": ("steel chestplate", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
+    "composite leggings": ("steel leggings", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
+    "composite boots": ("steel boots", "steel's shape in dark composite, trimmed yellow", {"steel rich": "chip rich", "bronze rich": "acid rich"}),
+    "diamond drill": ("electric drill", "the electric drill in yellow, its bit set with diamond", {"wrought iron rich": "acid rich", "bronze rich": "wrought iron rich", "glint rich": "indigo rich"}),
+    "heavy battery pack": ("battery pack", "the battery pack in green steel", {"bakelite rich": "glaze green rich"}),
+}
+
+
+def tint(name):
+    """The model a row of TINTS names, its painting's colours moved ramp for ramp."""
+    src, what, to = TINTS[name]
+    text = (ROOT / f"data/models/{src}.toml").read_text(encoding="utf-8").splitlines()
+    k = next(i for i, l in enumerate(text) if not l.startswith("#"))
+    head = [f"# {name} (a draft of Claude's, listed in data/drafts.txt; {src}'s, tinted by tools/box-models.py), painted boxes at 32 px a metre:", f"# {what}"]
+    (ROOT / f"data/models/{name}.toml").write_text("\n".join(head + text[k:]) + "\n", encoding="utf-8", newline="\n")
+    im = Image.open(ROOT / f"data/models/{src}.png").convert("RGBA")
+    # (each colour as the nearest step of a ramp that changes, if it is near one)
+    steps = [(c, b, round(i * (len(RAMPS[b]) - 1) / (len(RAMPS[a]) - 1))) for a, b in to.items() for i, c in enumerate(RAMPS[a])]
+
+    def swap(p):
+        d, b, i = min((sum((x - y) ** 2 for x, y in zip(c, p)), b, i) for c, b, i in steps)
+        return (*RAMPS[b][i], p[3]) if p[3] and d < 60 else p
+
+    out = Image.new("RGBA", im.size)
+    out.putdata([swap(p) for p in im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata()])
+    out.save(ROOT / f"data/models/{name}.png")
+    drafts = ROOT / "data/drafts.txt"
+    have = drafts.read_text(encoding="utf-8")
+    for e in ("toml", "png"):
+        if f"data/models/{name}.{e}\n" not in have:
+            have += f"data/models/{name}.{e}\n"
+    drafts.write_text(have, encoding="utf-8", newline="\n")
+
+
 def panel(ramp, i, rust, *marks):
     def draw(f):
         f.metal(ramp, i, rust)
@@ -513,7 +550,10 @@ def texture(name):
 
 
 if __name__ == "__main__":
-    for n in sys.argv[1:] or [*MODELS, *TEXTURES]:
+    for n in sys.argv[1:] or [*MODELS, *TINTS, *TEXTURES]:
+        if n in TINTS:
+            tint(n)
+            continue
         if n in TEXTURES:
             texture(n)
             continue

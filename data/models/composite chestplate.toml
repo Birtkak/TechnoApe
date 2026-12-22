@@ -1,0 +1,230 @@
+# composite chestplate (a draft of Claude's, listed in data/drafts.txt; steel chestplate's, tinted by tools/box-models.py), painted boxes at 32 px a metre:
+# steel's shape in dark composite, trimmed yellow
+colours = ["hematite"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [10.0, 1.0, 13.0]
+size = [12, 20, 5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.6, 9.1, 16.7]
+size = [8, 11, 3]
+turn = [0.0, -13.0, 0.0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [15.4, 9.1, 16.7]
+size = [8, 11, 3]
+turn = [0.0, 13.0, 0.0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [15.5, 9.4, 19.4]
+size = [1, 10, 1]
+uv = [22, 25]
+
+[[part.boxes]]
+at = [9.5, 7.0, 12.6]
+size = [13, 3, 7]
+uv = [26, 25]
+
+[[part.boxes]]
+at = [10.03, 4.6, 12.7]
+size = [12, 3, 7]
+uv = [66, 25]
+
+[[part.boxes]]
+at = [9.5, 2.2, 12.8]
+size = [13, 3, 7]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [9.0, 1.2, 12.3]
+size = [14, 2, 8]
+uv = [40, 39]
+
+[[part.boxes]]
+at = [14.5, 0.8, 19.8]
+size = [3, 3, 1]
+uv = [0, 49]
+
+[[part.boxes]]
+at = [9.2, -3.9, 17.5]
+size = [6, 5, 1]
+turn = [-10.0, 0.0, -5.0]
+uv = [84, 39]
+
+[[part.boxes]]
+at = [10.4, 19.4, 13.03]
+size = [2, 2, 6]
+uv = [98, 39]
+
+[[part.boxes]]
+at = [3.1, 17.9, 11.5]
+size = [7, 3, 8]
+turn = [0.0, 0.0, 24.0]
+uv = [0, 53]
+
+[[part.boxes]]
+at = [2.3, 15.4, 12.0]
+size = [6, 3, 7]
+turn = [0.0, 0.0, 24.0]
+uv = [30, 53]
+
+[[part.boxes]]
+at = [1.5, 12.9, 12.5]
+size = [5, 3, 6]
+turn = [0.0, 0.0, 24.0]
+uv = [104, 25]
+
+[[part.boxes]]
+at = [5.5, 20.6, 14.0]
+size = [3, 2, 3]
+turn = [0.0, 0.0, 24.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [3.0, 8.0, 13.6]
+size = [4, 6, 4]
+uv = [56, 53]
+
+[[part.boxes]]
+at = [16.8, -3.9, 17.5]
+size = [6, 5, 1]
+turn = [-10.0, 0.0, 5.0]
+uv = [84, 39]
+
+[[part.boxes]]
+at = [19.6, 19.4, 13.03]
+size = [2, 2, 6]
+uv = [98, 39]
+
+[[part.boxes]]
+at = [21.9, 17.9, 11.5]
+size = [7, 3, 8]
+turn = [0.0, 0.0, -24.0]
+uv = [0, 53]
+
+[[part.boxes]]
+at = [23.7, 15.4, 12.0]
+size = [6, 3, 7]
+turn = [0.0, 0.0, -24.0]
+uv = [30, 53]
+
+[[part.boxes]]
+at = [25.5, 12.9, 12.5]
+size = [5, 3, 6]
+turn = [0.0, 0.0, -24.0]
+uv = [104, 25]
+
+[[part.boxes]]
+at = [23.5, 20.6, 14.0]
+size = [3, 2, 3]
+turn = [0.0, 0.0, -24.0]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [25.0, 8.0, 13.6]
+size = [4, 6, 4]
+uv = [56, 53]
+
+[[part.boxes]]
+at = [14.0, 20.3, 19.5]
+size = [4, 3, 1]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [17.182, 20.312, 18.182]
+size = [4, 3, 1]
+turn = [0.0, 45.0, 0.0]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [18.5, 20.3, 15.0]
+size = [4, 3, 1]
+turn = [0.0, 90.0, 0.0]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [17.182, 20.312, 11.818]
+size = [4, 3, 1]
+turn = [0.0, 135.0, 0.0]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [14.0, 20.3, 10.5]
+size = [4, 3, 1]
+turn = [0.0, 180.0, 0.0]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [10.818, 20.312, 11.818]
+size = [4, 3, 1]
+turn = [0.0, 225.0, 0.0]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [9.5, 20.3, 15.0]
+size = [4, 3, 1]
+turn = [0.0, 270.0, 0.0]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [10.818, 20.312, 18.182]
+size = [4, 3, 1]
+turn = [0.0, 315.0, 0.0]
+uv = [8, 49]
+
+[[part.boxes]]
+at = [14.03, 22.9, 19.7]
+size = [4, 1, 1]
+uv = [18, 49]
+
+[[part.boxes]]
+at = [17.345, 22.912, 18.302]
+size = [4, 1, 1]
+turn = [0.0, 45.0, 0.0]
+uv = [18, 49]
+
+[[part.boxes]]
+at = [18.7, 22.9, 14.97]
+size = [4, 1, 1]
+turn = [0.0, 90.0, 0.0]
+uv = [18, 49]
+
+[[part.boxes]]
+at = [17.302, 22.912, 11.655]
+size = [4, 1, 1]
+turn = [0.0, 135.0, 0.0]
+uv = [18, 49]
+
+[[part.boxes]]
+at = [13.97, 22.9, 10.3]
+size = [4, 1, 1]
+turn = [0.0, 180.0, 0.0]
+uv = [18, 49]
+
+[[part.boxes]]
+at = [10.655, 22.912, 11.698]
+size = [4, 1, 1]
+turn = [0.0, 225.0, 0.0]
+uv = [18, 49]
+
+[[part.boxes]]
+at = [9.3, 22.9, 15.03]
+size = [4, 1, 1]
+turn = [0.0, 270.0, 0.0]
+uv = [18, 49]
+
+[[part.boxes]]
+at = [10.698, 22.912, 18.345]
+size = [4, 1, 1]
+turn = [0.0, 315.0, 0.0]
+uv = [18, 49]

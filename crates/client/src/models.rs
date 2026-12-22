@@ -368,10 +368,10 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
     let mut trimmed: Vec<std::ops::Range<usize>> = Vec::new();
     for (k, &item) in wear.iter().enumerate().filter(|(_, w)| **w != 0) {
         let Some(d) = engine::items::ITEMS.get(item) else { continue };
-        // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480)
-        let metal = ["copper ", "iron ", "steel "].iter().position(|s| d.name.starts_with(s));
+        // (copper's plates, and iron's and steel's alike in their own grey, ADR 0480; carbon composite's near black, [draft])
+        let metal = ["copper ", "iron ", "steel ", "composite "].iter().position(|s| d.name.starts_with(s));
         let stuff = if metal.is_some() { 2 } else { usize::from(d.name.starts_with("leather")) };
-        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL][m]);
+        let cloth = metal.map_or_else(|| [[196, 172, 112], [122, 80, 46]][stuff], |m| [COPPER, [124, 122, 120], STEEL, COMPOSITE][m]);
         // steam gear on the back (ADR 0402): a drum, or a jetpack's two over their nozzles
         if k == 4 {
             let Some(pi) = model.parts.iter().position(|p| p.name == "body") else { continue };
@@ -545,6 +545,7 @@ const STRAP: usize = 6;
 const COPPER: [u8; 3] = [180, 108, 72];
 /// Worn steel's: lighter and bluer than iron's, and trimmed in brass.
 const STEEL: [u8; 3] = [150, 160, 176];
+const COMPOSITE: [u8; 3] = [54, 61, 65];
 const BRASS: usize = 7;
 const TRIM: usize = 8;
 const CORD: usize = 9;
