@@ -369,14 +369,23 @@ winter shows none). Their weight in the biomes' `clutter` lists is up fourfold (
 counts them (`wild_within`, 400 columns, with each one's nearest), so a seed's crops can be found without roaming the
 world. No save change: clutter is not stored.
 
+### Crops grow in every season and wait out frost [0549, 2026-12-22]
+The developer's call of 2026-11-30 (`reactive-world.md`, "Three clocks"), built now with the numbers left to Claude
+(2026-12-22): a crop is ripe in one game day on average in its best seasons (`farm::STAGE_S`, a third of `sky::DAY` a
+stage) and in two in the rest (`farm::OFF_SEASON` 0.5), as a season is tens of hours of play. Air outside its row's span
+(`air`, was `lives`) stops it, cold or hot, and kills nothing: a cold night costs time, not the field. `dead crop` (309)
+stays for old saves; nothing makes it. The look-at panel says `Grows 0..32 °C, Best spring/autumn`.
+Replaces: 0285's growth, waiting out seasons and death by air. Alternatives rejected: killing only in hard frost (one
+night still takes a field nobody watched).
+Open: lying snow does not stop a carrot between -4 and 0 C (only the air is asked).
+
 ### Simple farming [ADR 0285, 2026-11-28]
 - The developer's ask: "simple farming for now so i can do playthroughs": wild potatoes and carrots, rare, breaking
   one for 1 to 3; a hoe tills dirt or grass into farmland; a crop right clicked on it plants it, as Minecraft's. Each
   crop has its own temperatures and seasons, so they can be alternated. Kept to the fewest steps (the developer,
   2026-11-28: no Vintage Story depth): no watering, fertility, weeds, rot, seed items or crop quality.
 - Items `potato` and `carrot` (food, 3 hunger each; their own seed). `crop` on an item row (data/items.toml): its
-  stage blocks, the seasons it grows a stage in, the air it lives in. Potato: spring and autumn, 0 to 32 C (frost
-  kills it). Carrot: spring and summer, -4 to 28 C (hardy). Real-ish, rounded so they read: potatoes like it cool and
+  stage blocks, the seasons it grows best in, the air it grows in. Potato: spring and autumn, 0 to 32 C. Carrot: spring and summer, -4 to 28 C (hardy). Real-ish, rounded so they read: potatoes like it cool and
   fear frost, carrots stand a light one.
 - Wild ones are clutter pick-ups (`wild potato`, `wild carrot`), so they lie by the formula, seeded, regrow a year
   after taken, and change no terrain. A new row field `least`: a pick-up gives `least` to its count by the thing's own
@@ -395,9 +404,8 @@ world. No save change: clutter is not stored.
 - Growth: every stage is a block (ids 301-308, and `dead crop` 309), not solid, `hangs` and held by the farmland
   under it alone (`fall::held_from`; a wall beside it holds nothing): knocked off with its farmland, dropping as
   broken; one off farmland (creative) does not grow. The server keeps the crops' cells (`Server::crops`, not saved: a load finds them
-  among the edits) and every 10 s looks at each: air out of its range (the look-at panel's `block_temp`, with the
-  day's swing) makes it `dead crop`; in its season (`clutter::season` at the cell) a stage on with chance 10/900, so
-  three stages take about 1.5 days (a day 1800 s); else it waits. The roll is a hash of the seed, the cell and the
+  among the edits) and every 10 s looks at each: its air (the look-at panel's `block_temp`, with the
+  day's swing) and season (`clutter::season` at the cell) give the chance of a stage on (the entry above). The roll is a hash of the seed, the cell and the
   tick: saves and replays agree. Save format and wire unchanged.
 - Broken: ripe 2 to 4 of its item (a roll of the cell and tick), unripe the one planted, dead nothing (a pile, as
   any dug block's).
@@ -718,6 +726,8 @@ Shortcuts: a tree grown by a face's edge is cut flat there; it grows in any seas
 
 ## No longer holds
 
+- 0285's crops that grew only in their seasons, in a day and a half, and died outside their air: replaced by "Crops
+  grow in every season and wait out frost".
 - 0229's wound as 2 voxels of two blood reds, set 1 voxel a side and half sunk: replaced by 0348's flat gash.
 - 0052's "small plants as models" (`voxel::plant`, the Models page's "Plant..."): removed with the voxel plant
   generator; plants are crossed painted planes (0091, removal in 0133).

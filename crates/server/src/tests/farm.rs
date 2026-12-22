@@ -1,5 +1,4 @@
-//! Simple farming (ADR 0285): tilling with a hoe, planting a crop's item on farmland, the crops' growth and
-//! death, what breaking one gives, and a save keeping a crop's stage.
+//! Simple farming (ADR 0285): tilling with a hoe, planting a crop's item on farmland, the crops' growth, what breaking one gives, and a save keeping a crop's stage.
 use super::*;
 use engine::farm;
 
@@ -117,7 +116,7 @@ fn planting_a_potato_on_farmland_uses_it() {
 
 /// Under a time warp a crop grows by the world's time, not the looks' (bugs/2026-11-29_15-23-40: no growth at
 /// 10,000x): at 50x a potato planted in spring is ripe after 20 looks, 10,000 s of its season, where it takes about
-/// 2,700 s.
+/// a day (1,800 s).
 #[test]
 fn a_crop_grows_by_the_worlds_time_under_a_time_warp() {
     let (mut s, links) = server_with(1);
@@ -155,15 +154,15 @@ fn a_crop_grows_by_the_worlds_time_under_a_warp_that_is_no_multiple_of_a_look() 
         }
     };
     step(&mut s, 50);
-    assert_ne!(s.world.block(at), *stages.last().unwrap(), "300 s of spring: not yet ripe (about 2,700 s)");
+    assert_ne!(s.world.block(at), *stages.last().unwrap(), "300 s of spring: not yet ripe (about 1,800 s)");
     step(&mut s, 1650);
     assert_eq!(s.world.block(at), *stages.last().unwrap(), "ripe after 10,000 s of spring");
 }
 
-/// A potato planted grows a stage at a time to ripe in its season (spring) in about a day and a half, waits in
-/// summer, and frost kills it; broken ripe it gives 2 to 4 potatoes, unripe the one planted, dead nothing.
+/// A potato planted grows a stage at a time to ripe, in its season (spring) and out of it (summer), and waits out a
+/// frost; broken ripe it gives 2 to 4 potatoes, unripe the one planted, dead nothing.
 #[test]
-fn a_crop_grows_in_season_waits_out_of_it_dies_in_frost_and_gives_by_its_stage() {
+fn a_crop_grows_in_any_season_waits_out_a_frost_and_gives_by_its_stage() {
     let (mut s, links) = server_with(1);
     let l = &links[0];
     let cell = over_grass(&mut s, l);
@@ -172,10 +171,11 @@ fn a_crop_grows_in_season_waits_out_of_it_dies_in_frost_and_gives_by_its_stage()
     use_on(&mut s, l, "flint hoe", cell);
     use_on(&mut s, l, "potato", cell);
     let at = up(cell);
+    s.world.warm_air.insert(at, -3.0);
+    looks(&mut s, at, 0, 2000);
+    assert_eq!(s.world.block(at), stages[0], "frost: it waits, alive");
     s.world.warm_air.insert(at, 15.0);
-    looks(&mut s, at, 1, 2000);
-    assert_eq!(s.world.block(at), stages[0], "summer: it waits");
-    // in spring, every stage seen on the way to ripe, in about a day and a half (three stages of STAGE_S)
+    // in spring, every stage seen on the way to ripe, in about a day (three stages of STAGE_S)
     let (mut seen, mut took) = (vec![stages[0]], None);
     for k in 1..2000 {
         looks(&mut s, at, 0, 1);
@@ -204,11 +204,12 @@ fn a_crop_grows_in_season_waits_out_of_it_dies_in_frost_and_gives_by_its_stage()
     l.send(ToServer::Edit { seq: 2, shape: Shape::one(at), material: AIR, put: None });
     s.tick();
     assert_eq!(found(&s, potato), before + 1, "unripe: its seed back");
-    // planted again, frost: dead, and broken it gives nothing
+    // planted again in summer, out of its season: ripe all the same
     use_on(&mut s, l, "potato", cell);
-    s.world.warm_air.insert(at, -3.0);
-    looks(&mut s, at, 0, 1);
-    assert_eq!(s.world.block(at), BLOCKS.id(farm::DEAD), "frost kills it");
+    looks(&mut s, at, 1, 2000);
+    assert_eq!(s.world.block(at), stages[3], "summer grows it too");
+    // a dead crop (an old save's), broken, gives nothing
+    s.world.set_block(at, BLOCKS.id(farm::DEAD));
     let before = found(&s, potato);
     l.send(ToServer::Edit { seq: 3, shape: Shape::one(at), material: AIR, put: None });
     s.tick();

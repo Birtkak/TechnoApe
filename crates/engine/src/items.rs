@@ -126,7 +126,7 @@ struct Row {
     /// Density of what it is made of, kg/m3, for floating on a liquid (`recipes::density_of`); else its `look` block's.
     #[serde(default)]
     density: f64,
-    /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows in, the air it lives in.
+    /// A crop's seed (simple farming, ADR 0285): its blocks, the seasons it grows best in, the air it grows in.
     crop: Option<CropRow>,
     /// Clothes (ADR 0298): its `WEAR` part, and degrees C off the cold end of `vitals::COMFORT`.
     wear: Option<String>,
@@ -287,7 +287,7 @@ pub fn refill(slots: &mut [Slot], hand: usize) -> Option<(f64, bool)> {
 struct CropRow {
     stages: Vec<String>,
     seasons: Vec<String>,
-    lives: [f32; 2],
+    air: [f32; 2],
 }
 
 /// What an item planted on farmland grows into (simple farming, ADR 0285; `farm`).
@@ -295,10 +295,10 @@ struct CropRow {
 pub struct Crop {
     /// Its blocks from planted to ripe (the last), each a block that is not solid.
     pub stages: Vec<u16>,
-    /// A bit per season it grows a stage in (`sky::SEASONS`'s order); in the others it waits.
+    /// A bit per season it grows at full speed in (`sky::SEASONS`'s order); in the others slower (`farm::OFF_SEASON`).
     pub seasons: u8,
-    /// The air it lives in, C, coldest and hottest; outside it dies.
-    pub lives: [f32; 2],
+    /// The air it grows in, C, coldest and hottest; outside it waits.
+    pub air: [f32; 2],
 }
 
 fn full() -> u16 {
@@ -642,7 +642,7 @@ impl Items {
                 return Err(format!("item '{}': feeds 0 to {} hunger points", r.name, crate::vitals::MAX));
             }
             // a crop grows through blocks that are not solid, of two stages or more, in a season at least, and
-            // lives in some span of air
+            // grows in some span of air
             let crop = match &r.crop {
                 None => None,
                 Some(c) => {
@@ -651,10 +651,10 @@ impl Items {
                     for n in &c.seasons {
                         seasons |= 1 << crate::sky::SEASONS.iter().position(|s| s == n).ok_or(format!("item '{}': no season '{n}'", r.name))?;
                     }
-                    if stages.len() < 2 || seasons == 0 || c.lives[0] >= c.lives[1] {
-                        return Err(format!("item '{}': a crop grows through two stages or more, in a season at least, and lives from a colder air to a warmer", r.name));
+                    if stages.len() < 2 || seasons == 0 || c.air[0] >= c.air[1] {
+                        return Err(format!("item '{}': a crop grows through two stages or more, in a season at least, and from a colder air to a warmer", r.name));
                     }
-                    Some(Crop { stages, seasons, lives: c.lives })
+                    Some(Crop { stages, seasons, air: c.air })
                 }
             };
             // clothes are worn on one part, stack by one and keep some warmth; nothing else keeps any
