@@ -1,0 +1,13 @@
+# ship machine (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# the speck the cells of a large ship part are drawn as, hidden in the model its heart draws
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 28.0, 15.0]
+size = [2, 2, 2]
+uv = [0, 0]

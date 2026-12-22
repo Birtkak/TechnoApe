@@ -847,13 +847,13 @@ fn every_slotted_body_packs_its_own_slot() {
     assert!((0..300u16).all(|b| crate::fx::slot_word(b) == slot(b).map_or(crate::fx::NO_BODY, |s| s as u32)), "the slot as it is");
     // a wind sea's layers are its block's (`Globals::waves` z, ADR 0359), not the slot's
     assert!(include_str!("shader_water.wgsl").contains("u32(wv.z) + face"));
-    // every packer of a particle's or a piece's body word packs `slot_word`
+    // every packer of a particle's or a piece's body word packs `slot_word` (or, far out, `rigid::EYE_SLOT`)
     for (name, src) in [("fx.rs", include_str!("fx.rs")), ("piles.rs", include_str!("piles.rs")), ("rigid.rs", include_str!("rigid.rs")), ("models.rs", include_str!("models.rs"))] {
         let src = src.replace("\r\n", "\n");
         let lits: Vec<&str> = src.match_indices("FxGpu { p:").chain(src.match_indices("Piece { x:")).map(|(i, _)| &src[i..i + src[i..].find(" }").unwrap()]).collect();
         assert!(!lits.is_empty(), "{name}");
         for l in lits {
-            assert!(l.contains("body: crate::fx::slot_word(") || l.contains("body: fx::slot_word(") || l.contains("body: slot_word("), "{name}: {l}");
+            assert!(l.contains("body: crate::fx::slot_word(") || l.contains("body: fx::slot_word(") || l.contains("body: slot_word(") || l.ends_with("body: eye_or_slot"), "{name}: {l}");
         }
     }
 }
@@ -1133,7 +1133,7 @@ pub(crate) struct BodyGpu {
     pub(crate) theta: f32,
     pub(crate) half_n: f32,
     /// Its sea level as a layer (negative: none), and its looks' season: the year's phase in quarter turns for
-    /// its northern half (`sky::season_at`), negative for a body without seasons.
+    /// its northern half (`sky::season_at`), negative for a body without seasons (-2: `rigid::EYE_SLOT`'s).
     pub(crate) _p: [f32; 2],
     /// The body's frame turned into the camera's (ADR 0022): columns.
     pub(crate) rot: [[f32; 4]; 3],

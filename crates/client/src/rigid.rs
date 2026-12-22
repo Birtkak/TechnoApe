@@ -114,9 +114,22 @@ fn on_body(world: &World, pos: DVec3, rot: DQuat) -> (usize, DVec3, DQuat) {
     (bi, r * (pos - world.nominal(f)) + off, r * rot)
 }
 
+/// The GPU slot of `far_out`: a second telling of the nearest body, its places from the eye.
+pub(crate) const EYE_SLOT: usize = crate::gpu::MAX_BODIES - 1;
+
+/// With the eye far from every body (a ship on its way, [draft]): the nearest body and the eye from its centre. A particle's place is
+/// single floats, a metre and more apart that far out, so the rigid bodies' cubes are told from the eye there, on `EYE_SLOT`.
+/// shortcut: none in a world of 256 bodies or more, where the slot is a body's; a slot of its own when such worlds have ships.
+pub(crate) fn far_out(world: &World, eye: DVec3) -> Option<(usize, DVec3)> {
+    let (bi, at, _) = on_body(world, eye, DQuat::IDENTITY);
+    let at = at - world.bodies[bi].centre;
+    (world.bodies.len() <= EYE_SLOT && at.length() > 30_000.0).then_some((bi, at))
+}
+
 /// Every drawn block of the bodies near `me` as a particle cube, but those drawn as their model (`scale`: a model's by its name; `modelled`).
 pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: Instant, scale: &dyn Fn(&str) -> Option<f32>) -> Vec<FxGpu> {
     let mut out = Vec::new();
+    let far = far_out(world, me);
     // (a loose stack is drawn as its stack, `loose`)
     for s in seen.values().filter(|s| s.body.loose.is_none()) {
         let (pos, rot) = s.pose(now);
@@ -124,7 +137,8 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             continue;
         }
         let (bi, pos, rot) = on_body(world, pos, rot);
-        let centre = world.bodies[bi].centre;
+        let (from, eye_or_slot) = far.filter(|f| f.0 == bi).map_or((DVec3::ZERO, fx::slot_word(bi as u16)), |f| (f.1, EYE_SLOT as u32));
+        let centre = world.bodies[bi].centre + from;
         let (axis, angle) = rot.to_axis_angle();
         let a = fx::pack_dir(axis.as_vec3());
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
@@ -136,7 +150,7 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             let wp = pos + rot * (c.as_dvec3() + 0.5 - com);
             let info = fx::block_bits(m) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
             let seed = (s.body.id.wrapping_mul(0x9e37_79b9)) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20);
-            out.push(FxGpu { p: (wp - centre).as_vec3().to_array(), size: 1.0, info, angle: angle as f32, a, b: seed, body: fx::slot_word(bi as u16) });
+            out.push(FxGpu { p: (wp - centre).as_vec3().to_array(), size: 1.0, info, angle: angle as f32, a, b: seed, body: eye_or_slot });
         }
     }
     out
@@ -159,7 +173,7 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         for (&(c, name, axes, turn), sc) in s.models.iter().zip(s.scales(scale)) {
             let Some(sc) = sc else { continue };
             let axes = axes.map(|a| rot * a);
-            let p = (pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre).as_vec3();
+            let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
             out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc });
         }
     }
@@ -193,7 +207,7 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (if tool { TOOL_LIES_M } else { LIES_M } * 0.5 / half).min(LARGER);
-            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: (floor - centre).as_vec3(), axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit });
+            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit });
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
@@ -228,7 +242,7 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
             let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());
             if let Some(half) = footprint(&name, is_item, tool) {
                 let fit = (BELTED_M * 0.5 / half).min(LARGER);
-                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p: p.as_vec3(), axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit });
+                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit });
                 continue;
             }
             let size = BELTED_M * 0.75;
@@ -304,11 +318,12 @@ impl App {
             let (was, (bi, pos, rot)) = (rot, on_body(&self.world, pos, rot));
             let v = rot * (was.inverse() * v);
             let (centre, com) = (self.world.bodies[bi].centre, s.body.shape.as_ref().expect("made in Seen::new").com);
-            for (c, ..) in s.shell.iter().filter(|c| engine::ship::SHIPS.of(c.1).is_some_and(|p| p.thrust > 0.0) && !s.body.solid(c.0 - IVec3::Z)) {
+            for (c, m, ..) in s.shell.iter().filter(|c| engine::ship::SHIPS.of(c.1).is_some_and(|p| p.thrust > 0.0) && !s.body.solid(c.0 - IVec3::Z)) {
+                let large = engine::ship::SHIPS.of(*m).is_some_and(|p| p.thrust > 2e6);
                 let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, -0.05) - com) - centre;
                 let at = fx::At::point(bi as u16, p, v - rot * DVec3::Z * 22.0, 0.0);
-                self.fx.play_named("exhaust flame", &at);
-                self.fx.play_named("exhaust smoke", &at);
+                self.fx.play_named(if large { "large exhaust flame" } else { "exhaust flame" }, &at);
+                self.fx.play_named(if large { "large exhaust smoke" } else { "exhaust smoke" }, &at);
             }
         }
     }
@@ -326,6 +341,12 @@ mod tests {
         let x = w.pose(0, w.time).centre.lerp(luna, 0.7);
         let (pos, f) = w.locate(x);
         let (bi, p, _) = on_body(&w, pos, DQuat::IDENTITY);
+        // out there its cubes are told from the eye: a step of a centimetre is one
+        let far = |x| far_out(&w, x).expect("far from both");
+        assert_eq!(far(pos), (bi, p - w.bodies[bi].centre));
+        let step = (far(pos + DVec3::X * 0.01).1 - far(pos).1).length();
+        assert!((step - 0.01).abs() < 1e-4, "{step}");
+        assert!(far_out(&w, w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 100.0)).is_none(), "on the ground as ever");
         assert!(w.from_inertial(bi, x).distance(p) < 1e-3, "frame {f}, drawn on {bi}");
     }
 
