@@ -380,8 +380,8 @@ pub fn dress(base: &Loaded, wear: [u16; 5]) -> Option<Loaded> {
             let Some(b) = model.parts[pi].boxes.first().cloned() else { continue };
             let (mid, z) = (b.at[0] + b.size[0] as f32 / 2.0, b.at[2] - 1.2);
             let mut put = |x: f32, y: f32, z: f32, size: [u32; 3], stuff: usize| {
-                // steel, brass, dark iron
-                let cloth = [[138, 146, 156], [222, 178, 88], [62, 60, 64]][stuff - 3];
+                // (the steam tank's and jetpack's own: riveted steel, copper hoops, bronze bells)
+                let cloth = [[104, 116, 130], [190, 112, 76], [150, 104, 44]][stuff - 3];
                 add.push((pi, engine::models::Bx { at: [x, b.at[1] + y, z], size, turn: [0.0; 3], uv: [0, 0] }, cloth, stuff));
             };
             let jet = d.steam.is_some_and(|s| s.jet);
