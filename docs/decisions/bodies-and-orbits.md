@@ -651,11 +651,14 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   come as payloads and are joined to its end. Inside its first hull there is air, whatever is dug open. Its use on the ground: crystals that grow
   only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
 - **A cargo route is two gantries and two landing pads.** Nothing is set up: a loaded gantry flies when the pad over there has room for a whole
-  load, full or after five minutes; one that stops says why. The destination is a planet's moon and back; `Flight.to` takes any body. A pad gives the rocket and the pod back, so a route is paid in propellant; without one (the first pods, by the beacon) they are used up.
+  load, full or after five minutes; one that stops says why. The destination is a planet's moon and back until mission control sets the gantry's to another planet ([draft]): `[[planet]]` rows in
+  `data/satellites.toml` say how long the trip is and what it burns (Mars 20 min, the developer's figure for chemical engines; twice the canisters). One without a
+  row is out of a carrier rocket's reach. A pad gives the rocket and the pod back, so a route is paid in propellant; without one (the first pods, by the beacon) they are used up.
 - **What counts is settled at lift-off** (`server::space`): a satellite is an orbit by the clock (`engine::orbit::Orbit`), a flight an arrival
   time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
 - **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
-  an empty sky. Block ids 2700 to 2716. `<save>.space` is version 2 (the station after the rest; 1 still reads).
+  an empty sky. Block ids 2700 to 2716. `<save>.space` is version 3 (the station, then each planet's
+  probe and the gantries' destinations, after the rest; 1 and 2 still read). The destination button is `ToServer::Choose` with no name.
 - Not done: satellites are not recorded in replays.
 
 ## No longer holds

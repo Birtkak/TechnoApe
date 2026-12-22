@@ -301,7 +301,7 @@ fn rockets_fly_a_route_between_landing_pads() {
         s.gantry(key(b));
     }
     let said: Vec<String> = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect();
-    assert!(said.iter().filter(|t| t.contains("has stopped. It needs: A payload")).count() == 1, "{said:?}");
+    assert!(said.iter().filter(|t| t.contains("to Luna has stopped. It needs: A payload")).count() == 1, "{said:?}");
     // seven stacks free is no room for the next
     fill(&mut s, far, &[("steel plate", 1); 11]);
     fill(&mut s, b, &load);
@@ -312,4 +312,71 @@ fn rockets_fly_a_route_between_landing_pads() {
     put(&mut s, home, "landing pad");
     assert_eq!(fly(&mut s), 1);
     assert!(holds(&s, home).contains(&("carrier rocket".into(), 1)), "{:?}", holds(&s, home));
+}
+
+/// Mission control's button sets where its gantry flies: from Terra to Luna, on to each planet in reach and round again, never to a gas body or home. A probe
+/// for Mars takes the longer trip and the larger load, lands there, and pods follow it; the setting and both probes are in the save.
+#[test]
+fn a_gantry_set_to_mars_flies_there() {
+    let (mut s, l, b) = pad(&[]);
+    let c = Block { pos: b.pos + glam::IVec3::new(4, 0, 0), ..b };
+    put(&mut s, c, "mission control");
+    let f = Block { pos: c.pos + glam::IVec3::X, ..c };
+    put(&mut s, f, "electric flywheel");
+    s.restore_charges(&[(f, 9.0e6)]);
+    secs(&mut s, 2);
+    s.clients[0].phys.pos = s.world.block_centre(c) + phys::up(&s.world, s.world.block_centre(c)) * 1.5;
+    let next = |s: &mut Server| {
+        s.next_course(0, c);
+        s.world.bodies[s.space.kept.bound[&key(b)] as usize].name.clone()
+    };
+    let round: Vec<String> = (0..8).map(|_| next(&mut s)).take_while(|n| n != "Luna").collect();
+    assert!(round.iter().any(|n| n == "Mars") && !round.iter().any(|n| ["Terra", "Jupiter", "Callisto"].contains(&n.as_str())), "{round:?}");
+    while next(&mut s) != "Mars" {}
+    assert!(rows(&s, c).contains("fly to Mars: 20 min, 48 canisters"), "{}", rows(&s, c));
+    drain(&l[0]);
+    s.space.kept.probe = Some(Block { body: 1, ..b });
+    let load = |s: &mut Server, what: &str, n: u16| {
+        let mut v = vec![(what, 1), ("carrier rocket", 1), ("steel plate", 5)];
+        v.extend([("propellant canister", n / 4); 4]);
+        fill(s, b, &v);
+    };
+    load(&mut s, "luna probe", 24);
+    secs(&mut s, 13);
+    assert!(s.space.kept.launched == 0 && rows(&s, c).contains("24 of 48"), "{}", rows(&s, c));
+    load(&mut s, "luna probe", 48);
+    secs(&mut s, 13);
+    let flight = s.space.kept.flights[0].clone();
+    let mars = flight.to;
+    assert_eq!(s.world.bodies[mars as usize].name, "Mars");
+    assert!((flight.lands - s.world.time - 1200.0).abs() < 20.0 && rows(&s, c).contains("Mars probe to Mars"), "{}", rows(&s, c));
+    s.want_body(mars as usize);
+    for _ in 0..4000 {
+        s.tick();
+        if s.world.loaded(mars as usize) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let due = |s: &mut Server| {
+        let t = s.world.time;
+        s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+        secs(s, 1);
+    };
+    due(&mut s);
+    let probe = s.beacon(mars).expect("it stands on Mars");
+    assert!(s.space.kept.probe.is_some_and(|p| p.body == 1) && s.world.block(probe) == BLOCKS.id("luna probe lander"));
+    assert!((s.space.kept.flights[0].lands - s.world.time - 1200.0).abs() < 20.0, "its samples take as long home");
+    assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
+    s.space.kept.flights.clear();
+    load(&mut s, "supply pod", 48);
+    secs(&mut s, 13);
+    due(&mut s);
+    assert!(s.chests.keys().any(|k| unkey(*k).body == mars), "a pod is down on Mars");
+    // a file from before the destinations still reads
+    let mut old = vec![2u8];
+    let file = (Vec::<orbit::Sat>::new(), 3u32, Vec::<(Does, Block, u16, f64, Vec<(String, u16, u64)>)>::new(), Some(probe), Vec::<(u16, u32)>::new(), 7u32);
+    old.extend(postcard::to_allocvec(&(file, None::<crate::station::Station>)).unwrap());
+    let k = Kept::from_bytes(&old).unwrap();
+    assert!((k.next, k.launched, k.probe) == (3, 7, Some(probe)) && k.bound.is_empty());
 }
