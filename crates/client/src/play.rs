@@ -234,11 +234,11 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             if let Some(g) = gauge {
                 note += &gauge_note(&g);
             }
-            // a crop (ADR 0285): how far it has grown, its seasons and the air it lives in
+            // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 note += &if stage + 1 == c.stages.len() { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
                 let seasons: Vec<&str> = engine::sky::SEASONS.iter().enumerate().filter(|(k, _)| c.seasons >> k & 1 == 1).map(|(_, s)| *s).collect();
-                note += &format!("Grows {}, Lives {}..{} °C, ", seasons.join("/"), c.lives[0], c.lives[1]);
+                note += &format!("Grows {}..{} °C, Best {}, ", c.air[0], c.air[1], seasons.join("/"));
             }
             let note = note.trim_end_matches(", ").to_string();
             // (a turned twin, a laid log, by the name of the item it was placed from)
@@ -4253,7 +4253,7 @@ mod looked_tests {
         assert_eq!((s.count, s.wear.is_none()), (Some(37), true));
     }
 
-    /// A crop (ADR 0285) tells how far it has grown, the seasons it grows in and the air it lives in.
+    /// A crop (ADR 0285) tells how far it has grown, the air it grows in and its best seasons.
     #[test]
     fn the_panel_tells_a_crops_stage_seasons_and_air() {
         let mut w = World::new(256, 32, 1);
@@ -4262,10 +4262,10 @@ mod looked_tests {
         let at = Block { pos: top.pos + IVec3::Z * 3, ..top };
         w.set_block(at, BLOCKS.id("young potato"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Stage 2/4, Grows spring/autumn, Lives 0..32 °C");
+        assert_eq!(l.note, "Stage 2/4, Grows 0..32 °C, Best spring/autumn");
         w.set_block(at, BLOCKS.id("ripe carrot"));
         let l = looked(&w, edit::Look::Block(at), Some(21.5));
-        assert_eq!(l.note, "Ripe, Grows spring/summer, Lives -4..28 °C");
+        assert_eq!(l.note, "Ripe, Grows -4..28 °C, Best spring/summer");
     }
 
     /// Snow in eighths (ADR 0189) on the block aimed at is named first, with its depth and what it lies on.

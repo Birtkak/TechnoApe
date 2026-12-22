@@ -61,9 +61,9 @@ def steps():
         ('effects', 'change', 20.0, lambda: put(FX, flames(fx0)), r'effects: \d+ rows'),
         ('effects', 'bad', 22.5, lambda: put(FX, fx0.replace('spin = 2.0', 'spin = nan', 1)), r'effects: .*effects\.toml.*the rows before stay'),
         ('effects', 'restore', 25.0, lambda: put(FX, fx0), r'effects: \d+ rows'),
-        ('sounds', 'change', 27.5, lambda: put(SND, snd0.replace('decay = 0.11 }', 'decay = 0.4 }', 1)), r'sounds made again .*changed: \[dig\.stone\]'),
+        ('sounds', 'change', 27.5, lambda: put(SND, snd0.replace('freq = [110, 45], decay = 0.16 }', 'freq = [110, 45], decay = 0.4 }', 1)), r'sounds made again .*changed: \[land\]'),
         ('sounds', 'bad', 30.0, lambda: put(SND, snd0 + '\n[[sound]]\nname = "zz.check"\nbus = "world"\nfrom = [{ base = "base.nope" }]\n'), r'sounds\.toml refused.*base\.nope'),
-        ('sounds', 'restore', 32.5, lambda: put(SND, snd0), r'sounds made again .*changed: \[dig\.stone\]'),
+        ('sounds', 'restore', 32.5, lambda: put(SND, snd0), r'sounds made again .*changed: \[land\]'),
     ]
 
 
@@ -71,7 +71,7 @@ def main():
     global fx0, model0, snd0
     setup()
     model0, fx0, snd0 = text(FURNACE), text(FX), text(SND)
-    assert 'size = [0.1, 0.2]\nsize_curve = [[0.0, 0.6]' in fx0 and 'spin = 2.0' in fx0 and 'decay = 0.11 }' in snd0 and '"stone dark", "stone", "stone light"' in model0, 'the data files no longer hold the lines this check edits'
+    assert 'size = [0.1, 0.2]\nsize_curve = [[0.0, 0.6]' in fx0 and 'spin = 2.0' in fx0 and 'freq = [110, 45], decay = 0.16 }' in snd0 and '"stone dark", "stone", "stone light"' in model0, 'the data files no longer hold the lines this check edits'
     args = [EXE, 'run=play', 'planet=6144', 'seconds=37', 'settings=out/reload/settings.txt', 'warmup=4', 'fx=1', 'fxplay=fire', 'model=furnace', 'sound=1', 'save=0',
             f'textures={R}/textures', f'models={R}/models', f'effects={FX}', f'sound_dir={R}/snd',
             f'capture_ms={int(CAP * 1000)}', f'sheet={R}/sheet.png', 'capture_w=640']
