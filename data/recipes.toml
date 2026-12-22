@@ -441,10 +441,10 @@ key = { R = "refined copper", U = "rubber" }
 out = ["refined cable", 2]
 
 [[recipe]]
-# ([draft], Electric step 2: a moving coil of copper wire over a magnet, its needle behind glass, in an iron case)
+# ([draft], Electric step 2: a moving coil of copper wire over a magnetised steel bar, its needle behind glass, in an iron case)
 name = "multimeter"
 grid = ["IGI", "WMW", "III"]
-key = { I = "iron plate", G = "glass", W = "copper wire", M = "rare earth magnet" }
+key = { I = "iron plate", G = "glass", W = "copper wire", M = "steel ingot" }
 out = ["multimeter", 1]
 
 [[recipe]]
@@ -3349,7 +3349,7 @@ machine = "chemical reactor"
 name = "fusion casing"
 grid = ["TST", "SBS", "TST"]
 key = { T = "titanium plate", S = "superconducting tape", B = "bus bar" }
-out = ["fusion casing", 4]
+out = ["fusion casing", 1]
 
 [[recipe]]
 name = "fusion reactor interface"
@@ -3372,12 +3372,16 @@ heat = 1
 seconds = 600
 machine = "fusion reactor"
 
-# The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end.
-[[recipe]]
-name = "fusion drive core"
-grid = ["FMF", "SCS", "FMF"]
-key = { F = "fusion casing", M = "rare earth magnet", S = "superconducting tape", C = "compute box" }
+# The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end. Built in the rocket works, as the
+# chemical engine's core is, and half as dear again: the better engine is the bigger job (the space age's balance).
+[[melt]]
+name = "build fusion drive core"
+in = ["fusion casing", 64]
+with = [["rare earth magnet", 32], ["superconducting tape", 64]]
 out = ["fusion drive core", 1]
+heat = 1
+seconds = 120
+machine = "rocket works"
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 

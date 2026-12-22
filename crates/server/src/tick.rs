@@ -1338,6 +1338,12 @@ impl Server {
                     }
                 }
             }
+            // and one that sends an ape somewhere, once it is there (once a second)
+            if self.tick.is_multiple_of(TICK_HZ as u64) && !c.creative && !c.spectator && c.vitals.dead.is_none() {
+                if let Some(p) = engine::journal::places(&self.world, c.phys.pos) {
+                    engine::journal::JOURNAL.been(&mut c.journal, p);
+                }
+            }
             if let Some(w) = self.weather.as_ref().filter(|_| self.tick.is_multiple_of(engine::net::AIR_EVERY)) {
                 let b = &self.world.bodies[0];
                 let rel = c.phys.pos - b.centre;
