@@ -670,7 +670,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // a server whose block and item files are not the build's sends them first (ADR 0134)
         let mut first = link.rx.recv_timeout(Duration::from_secs(10));
         if let Ok(ToClient::Defs { blocks, items }) = &first {
-            engine::live::apply(blocks, items).unwrap_or_else(|e| panic!("the server's rows: {e}"));
+            if let Err(e) = engine::live::apply(blocks, items) {
+                if to_title(&run, &args) {
+                    return Err(title_with_note(&args, &format!("The server's blocks and items do not fit this game: {e}")));
+                }
+                panic!("the server's rows: {e}");
+            }
             first = link.rx.recv_timeout(Duration::from_secs(10));
         }
         let (my_id, mut world, seed) = match first {
@@ -682,8 +687,12 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                     }
                     panic!("{why}");
                 }
-                let gen = engine::world::known_generation(gen).unwrap_or_else(|e| panic!("{e}"));
-                engine::bodies::known_bodies(bodies.len(), gen).unwrap_or_else(|e| panic!("{e}"));
+                if let Err(why) = engine::world::known_generation(gen).and_then(|g| engine::bodies::known_bodies(bodies.len(), g)) {
+                    if to_title(&run, &args) {
+                        return Err(title_with_note(&args, &why));
+                    }
+                    panic!("{why}");
+                }
                 if let Some(why) = other_build(blocks, items) {
                     // a player goes back to the title with the reason; a scripted or measured run fails loudly
                     if to_title(&run, &args) {

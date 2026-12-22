@@ -899,8 +899,9 @@ pub(super) type Beside = (Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>);
 type CutsFile = (Vec<(u16, engine::cut::Cut)>, BTreeMap<String, Vec<(String, engine::cut::Shape)>>);
 
 /// Hands the file `ext` beside save `save` to `take`; none there is nothing to read. One that cannot be read moves to the
-/// first free `<ext>.bad<n>` beside it, or the next autosave would write over the only copy.
-fn read_beside(save: &Path, ext: &str, take: impl FnOnce(&[u8]) -> Result<(), String>) {
+/// first free `<ext>.bad<n>` beside it, or the next autosave would write over the only copy; one that cannot move either
+/// (held by another program) stops the server.
+pub(super) fn read_beside(save: &Path, ext: &str, take: impl FnOnce(&[u8]) -> Result<(), String>) {
     let file = save.with_extension(ext);
     let read = match std::fs::read(&file) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
@@ -909,7 +910,9 @@ fn read_beside(save: &Path, ext: &str, take: impl FnOnce(&[u8]) -> Result<(), St
     };
     if let Err(e) = read {
         let bad = (1..).map(|n| save.with_extension(format!("{ext}.bad{n}"))).find(|p| !p.exists()).unwrap();
-        let kept = std::fs::rename(&file, &bad).map_or_else(|e| format!("and could not be kept: {e}"), |()| format!("kept as {}", bad.display()));
-        eprintln!("[technoape-server] {}: {e}; {kept}", file.display());
+        if let Err(held) = std::fs::rename(&file, &bad) {
+            panic!("{}: {e}; it could not be set aside ({held}). Close what holds it and start again", file.display());
+        }
+        eprintln!("[technoape-server] {}: {e}; kept as {}", file.display(), bad.display());
     }
 }
