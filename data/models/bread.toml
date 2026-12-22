@@ -1,0 +1,19 @@
+# A draft bread (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a round loaf, its crust scored).
+colours = ["mud"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 10.0]
+size = [18, 5, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 5.0, 12.0]
+size = [14, 2, 8]
+uv = [0, 17]
