@@ -160,11 +160,38 @@ impl App {
             return;
         }
         // the render scale (ADR 0272), anti-aliasing and sharpness (ADR 0277): the scene's targets made again on a change
-        let pct = crate::upscale::percent(&self.args, &self.settings);
+        let mut pct = crate::upscale::percent(&self.args, &self.settings);
+        // (`dynamic=ms` holds the card to that on any run)
+        let want = match self.args.0.get("dynamic") {
+            Some(ms) => ms.parse().ok(),
+            None => self.cap_hz().filter(|_| self.settings.on(S::DynamicRes)).map(|hz| 1000.0 / hz),
+        };
+        if let Some(want) = want {
+            if self.dynamic.pct == 0 && self.gpu.is_some() {
+                // turned on, at the load or in the menu: the upscale's pipelines made now, not at the first step in play
+                crate::gpu::SCALE.store(50, Ordering::Relaxed);
+                crate::upscale::POST.store(crate::upscale::post(&self.args, &self.settings), Ordering::Relaxed);
+                self.scene_targets();
+            }
+            // (in the background or behind the map the card's time says nothing of the world's: the scale waits)
+            pct = if self.focused && !map_hides_world(self.menu, self.args.get("hud", 1) == 1, self.args.get("map_world", 0) != 0) {
+                self.dynamic.step(pct, self.gpu_all, want, self.last_frame.elapsed().as_secs_f64())
+            } else if self.dynamic.pct > 0 {
+                self.dynamic.pct.min(pct)
+            } else {
+                pct
+            };
+        } else {
+            self.dynamic = Default::default();
+        }
         let post = crate::upscale::post(&self.args, &self.settings);
         if self.gpu.is_some() && crate::upscale::differs((pct, post), (crate::gpu::SCALE.load(Ordering::Relaxed), crate::upscale::POST.load(Ordering::Relaxed))) {
             crate::gpu::SCALE.store(pct, Ordering::Relaxed);
             crate::upscale::POST.store(post, Ordering::Relaxed);
+            self.scene_targets();
+        }
+        // NVIDIA's library has started (dlss.rs): DLSS takes over from our rebuilt picture
+        if crate::upscale::dlss() && self.gi.as_ref().is_some_and(|g| !g.has_dlss()) && self.gpu.as_ref().is_some_and(|g| g.dlss.ready()) {
             self.scene_targets();
         }
         while let Some(line) = self.clips.as_ref().and_then(|c| c.said.try_recv().ok()) {
@@ -468,6 +495,7 @@ impl App {
             gas: [-1.0, 0.0, 0.0, 0.0],
             gas2: [0.0; 4],
             // by slot, each body's own layers (`Sea::place`, ADR 0359)
+            kept: bytemuck::Zeroable::zeroed(),
             waves: std::array::from_fn(|s| {
                 let bi = of_slot[s] as usize;
                 let (m, layer) = (self.sea.m(bi), self.sea.layer(bi));
@@ -730,6 +758,37 @@ impl App {
         let rt = self.rt.as_mut().unwrap();
         rt.record(&gpu.device, &gpu.queue, &mut enc, &lists.insts, &proxy_tris, &proxies);
         let rt_pending = rt.pending;
+        // The sun's shadows kept between frames (sunkeep.rs; `sun_keep=n` one place in n traced a frame, 0 off): anew
+        // where a player stands or a near chunk was just built, the players first, then the nearest chunks
+        {
+            let from = |b: usize, v: DVec3| (cams[b].1 * (v - cams[b].0)).as_vec3();
+            let ball = |v: Vec3, r: f32| [v.x, v.y, v.z, r];
+            let near = |l: &mut Vec<[f32; 4]>| l.sort_by(|a, b| Vec3::from_slice(a).length().total_cmp(&Vec3::from_slice(b).length()));
+            let mut balls: Vec<[f32; 4]> = proxies.iter().map(|q| {
+                let b = q.body as usize;
+                let at = self.world.bodies[b].centre + DVec3::new(q.x[3] as f64, q.x[7] as f64, q.x[11] as f64);
+                ball(from(b, at), 3.0)
+            }).collect();
+            near(&mut balls);
+            balls.truncate(crate::gpu::SK_BALLS / 2);
+            let mut fresh: Vec<[f32; 4]> = rt.fresh.iter().map(|&(s, face, base)| {
+                let bi = of_slot[s as usize] as usize;
+                let b = &self.world.bodies[bi];
+                let at = b.dir(face as usize, base[0] as f64 + 16.0, base[1] as f64 + 16.0) * b.layer_r((base[2] + b.mantle) as f64 + 16.0) + b.centre;
+                ball(from(bi, at), 32.0)
+            }).collect();
+            near(&mut fresh);
+            balls.extend(fresh);
+            // (none kept in a shot: what loading traced is never filmed, and a view is the same from run to run)
+            let every = if gpu.device.features().contains(wgpu::Features::SHADER_EARLY_DEPTH_TEST) && self.settings.on(S::RayTracing) && self.shot.is_none() { self.args.get("sun_keep", if self.settings.on(S::KeepShadows) { crate::sunkeep::EVERY } else { 0 }) } else { 0 };
+            let kept = self.sun_keep.next(every, vp, p.pos, cf, sun_at.normalize(), [crate::gpu::sw(), crate::gpu::sh()], &balls);
+            gpu.queue.write_buffer(&gpu.globals, std::mem::offset_of!(Globals, kept) as u64, bytemuck::bytes_of(&kept));
+            // the half this frame writes holds no answer of an older one where nothing is kept (sky, models, water)
+            if every > 0 {
+                let half = u64::from(kept.size[2]) * u64::from(kept.size[3]) * 8;
+                enc.clear_buffer(&gpu.sk_buf, u64::from(kept.size[1]) * 8, Some(half));
+            }
+        }
         // a larger TLAS, a new wind map for the plants, or a map's or wind seas' buffer that grew: bound before this frame's passes (ADR 0111)
         let swayed = self.gpu.as_mut().unwrap().take_sway();
         let grown = std::mem::take(&mut self.gpu.as_mut().unwrap().grown);
@@ -748,7 +807,7 @@ impl App {
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
         if let (Some(i), Some((qs, resolve, ring))) = (ts_use, &gpu.ts) {
-            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame
+            // only the slots written: an unwritten one sends wgpu down its slower deferred resolve every frame (under DLSS those before its own commands do)
             let n = if gbsplit { 19 + crate::gpu::SC_STAGES.len() - 1 } else { 8 };
             enc.resolve_query_set(qs, (i * TS_N) as u32..(i * TS_N + n) as u32, resolve, (i * 256) as u64);
             enc.copy_buffer_to_buffer(resolve, (i * 256) as u64, &ring[i].0, 0, (n * 8) as u64);
@@ -804,7 +863,8 @@ impl App {
         }
         lap!("encode");
         let tsub = Instant::now();
-        gpu.queue.submit([enc.finish()]);
+        let before = self.gi.as_mut().map(|g| std::mem::take(&mut g.before)).unwrap_or_default();
+        gpu.queue.submit(before.into_iter().chain([enc.finish()]));
         let sub = tsub.elapsed().as_secs_f64();
         lap!("submit");
         if let (Some(i), Some(f)) = (film_slot, &self.film) {

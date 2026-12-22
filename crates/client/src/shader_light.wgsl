@@ -209,6 +209,91 @@ fn hit_texel(ci: u32, q: vec2u, prim: u32, bc: vec2f, sn: vec3f) -> vec4f {
 // that got out. The pairs lie on the disc's diagonals, in a frame of the sun's path over this place (across it and
 // along it, from the local up), so no edge's way is favoured and nothing flips as the sun goes over.
 fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
+    if (sk_tag == 0u) { return sun_rays(p, n, sd, ar, body); }
+    let kept = sk_find(p, sd);
+    sk_tag = 0u;
+    if (kept != 0u) {
+        sk_word = (kept & 0xfffffffu) | (g.sk.z << 28u);
+        ray_tint = unpack4x8unorm(kept).rgb;
+        return f32((kept >> 24u) & 15u) * 0.125;
+    }
+    // (in eighths: Fine shadows' eight rays, kept as traced; soft's quarters and sharp's whole are eighths too)
+    let v = sun_rays(p, n, sd, ar, body);
+    sk_word = (pack4x8unorm(vec4f(ray_tint, 0.0)) & 0xffffffu) | (u32(round(v * 8.0)) << 24u) | (g.sk.z << 28u);
+    return v;
+}
+
+// ---- the sun's shadows kept between frames ----
+// The sun turns 0.2 degrees a second, so what a light texel saw of it last frame still holds: `sun_seen` takes it from
+// last frame's picture, found where the texel was on that screen and used only if the same texel was there (its tag;
+// farther than some 10 m, whatever was there), and one block of 8 x 8 pixels in `g.sk.x` is traced anew
+// a frame. Whole blocks: the GPU shades 32 pixels together, and one that traces holds up the 31 that do not (2 % of the
+// pixels missed one by one among swaying leaves cost all that was gained).
+// What moves or was just built (a player, an edited chunk: `g.sk_balls`) has its shade traced every frame.
+// sk_buf: two halves, last frame's and this one's, a pixel each: the tag (`sk_hash`); then the tint (24 bits), the sun's
+// share in eighths (4) and the frame's stamp (4). The half a frame writes is cleared first (frame.rs), so what it does
+// not draw (the sky, models, water) holds no answer of an older frame
+@group(0) @binding(32) var<storage, read_write> sk_buf: array<vec2u>;
+// the light texel that asks (0: none, trace), the point to look for on last frame's screen, whether it is its turn;
+// and the answer to keep (`sk_keep`), 0 none
+var<private> sk_tag: u32 = 0u;
+var<private> sk_at: vec3f;
+var<private> sk_turn: bool = false;
+var<private> sk_loose: bool = false;
+var<private> sk_word: u32 = 0u;
+fn sk_find(p: vec3f, sd: vec3f) -> u32 {
+    if (sk_turn || g.sk.x <= 1u) { return 0u; }
+    let c = g.sk_vp * vec4f(sk_at, 1.0);
+    if (c.w <= 0.0) { return 0u; }
+    let q = vec2i(floor(vec2f(c.x / c.w + 1.0, 1.0 - c.y / c.w) * 0.5 * vec2f(g.sk_size.zw)));
+    if (any(q < vec2i(0)) || any(q >= vec2i(g.sk_size.zw))) { return 0u; }
+    let at = g.sk_size.x + u32(q.y) * g.sk_size.z + u32(q.x);
+    var e = sk_buf[at];
+    // (loose: another texel of the same block face will do, never what stood in front of it or behind)
+    var had = (e.y >> 28u) == g.sk.y && (e.x == sk_tag || sk_loose && (e.x >> 24u) == (sk_tag >> 24u));
+    // (a leaf swayed over a face turned from the sun, or the sky, which keep none: the nearest that has one)
+    if (!had && sk_loose) {
+        let last = arrayLength(&sk_buf) - 1u;
+        for (var k = 0u; k < 8u && !had; k++) {
+            let w = array<u32, 4>(1u, 0xffffffffu, g.sk_size.z, 0u - g.sk_size.z)[k & 3u];
+            e = sk_buf[min(at + w * (1u + k / 4u), last)];
+            had = (e.y >> 28u) == g.sk.y && (e.x >> 24u) == (sk_tag >> 24u);
+        }
+    }
+    if (!had) { return 0u; }
+    for (var k = 0u; k < 8u && g.sk_balls[k].w > 0.0; k++) {
+        let v = g.sk_balls[k].xyz - p;
+        let t = max(dot(v, sd), 0.0);
+        let o = v - sd * t;
+        if (dot(o, o) < g.sk_balls[k].w * g.sk_balls[k].w) { return 0u; }
+    }
+    return e.y;
+}
+// a light texel asks: `gs` its middle on the grid, `f` its cube face and way, `at` the point to look for, `block` the
+// pixels it is shaded with; `loose`: a pixel over 1 cm wide, some 10 m off, where a neighbour's will do. (The order moves on after each round, or a block could keep
+// pace with something crossing the screen.)
+fn sk_ask(gs: vec3f, f: u32, at: vec3f, block: u32, loose: bool) {
+    if (g.sk.x == 0u) { return; }
+    sk_tag = sk_hash(gs, f);
+    sk_at = at;
+    sk_loose = loose;
+    let round = g.sk.w / g.sk.x;
+    sk_turn = (block + round * 3u + g.sk.w) % g.sk.x == 0u;
+}
+// a light texel's tag: its block face in the top 8 bits, the texel in the 24 under them
+fn sk_hash(gs: vec3f, f: u32) -> u32 {
+    let t = vec3i(round(gs * 32.0));
+    return (tl_hash(vec4u(vec3u(t >> vec3u(5u)), f)) << 24u) | (tl_hash(vec4u(vec3u(t), f)) & 0xffffffu);
+}
+// this pixel's answer kept for the next frame (only from entry points that test the depth first)
+fn sk_keep(clip: vec4f, tag: u32) {
+    if (g.sk.x == 0u || sk_word == 0u) { return; }
+    let q = vec2u(clip.xy);
+    sk_buf[g.sk_size.y + q.y * g.sk_size.z + q.x] = vec2u(tag, sk_word);
+}
+// ---- end of the kept shadows ----
+
+fn sun_rays(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     if ((g.opt.x & 1u) != 0u || one_ray || sun_soft <= 0.0) { return ray(p, n, sd, body, 1e5); }
     let up = normalize(p - g.bodies[body].ctr.xyz);
     let across = cross(sd, up);
@@ -216,7 +301,9 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     let t = normalize(select(across, cross(sd, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(sd.y) > 0.9)), dot(across, across) < 1e-6));
     let bt = cross(sd, t);
     // (0.7 of the radius: about the middles of the disc's quarters by area)
-    let r = ar * 0.7 * 0.70710678 * sun_soft;
+    // fine: the diagonals on the middles of the disc's outer and inner halves by area, eight points
+    let fine = (g.opt.x & 16384u) != 0u;
+    let r = ar * select(0.7, 0.866, fine) * 0.70710678 * sun_soft;
     var v = 0.0;
     var k = 0.0;
     var tint = vec3f(0.0);
@@ -226,6 +313,16 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
         v += s;
         k += 1.0;
         tint += ray_tint * s;
+    }
+    // (a loop of its own: one loop to 4 or 8 cost 0.4 ms of orbit's p99 with fine off)
+    if (fine && k == 4.0) {
+        let ri = r * 0.577;
+        for (var i = 0u; i < 4u; i++) {
+            let s = ray(p, n, normalize(sd + (t + bt * select(1.0, -1.0, i >= 2u)) * select(ri, -ri, (i & 1u) == 1u)), body, 1e5);
+            v += s;
+            k += 1.0;
+            tint += ray_tint * s;
+        }
     }
     ray_tint = select(vec3f(1.0), tint / v, v > 0.0);
     return v / k;

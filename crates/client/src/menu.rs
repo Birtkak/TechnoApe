@@ -257,11 +257,14 @@ pub(crate) fn remove_world(save: &str) -> std::io::Result<std::path::PathBuf> {
     std::fs::create_dir_all(&dir)?;
     let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("world");
     let to = (1..).map(|n| dir.join(if n == 1 { format!("{stem}.sav") } else { format!("{stem}-{n}.sav") })).find(|p| !p.exists()).unwrap();
-    // its animals (ADR 0083), its region files (incremental saves), its waypoints and its drills' findings (ADR 0475) go with it, so the next world of that name starts with none and this one
-    // keeps its own: before the save, and back again when a later one cannot move, so a world is never parted
-    let sides = [(from.with_extension("herds"), to.with_extension("herds")), (from.with_extension("regions"), to.with_extension("regions")), (format!("{save}.waypoints").into(), format!("{}.waypoints", to.display()).into()), (from.with_extension("survey"), to.with_extension("survey"))];
+    // everything kept beside it goes with it (its animals, regions, charts, cut pieces, operators, waypoints ...), so the next
+    // world of that name starts with none and this one keeps its own: before the save, and back again when a later one
+    // cannot move, so a world is never parted
+    let sides = ["herds", "regions", "survey", "charts", "cuts", "atmos", "ops"].map(|x| (from.with_extension(x), to.with_extension(x)));
+    let named = ["waypoints", "seen"].map(|x| (format!("{save}.{x}").into(), format!("{}.{x}", to.display()).into()));
+    let sides = sides.into_iter().chain(named);
     let mut moved: Vec<(std::path::PathBuf, std::path::PathBuf)> = Vec::new();
-    for (a, b) in sides.into_iter().filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
+    for (a, b) in sides.filter(|s| s.0.exists()).chain([(from.into(), to.clone())]) {
         if let Err(e) = std::fs::rename(&a, &b) {
             for (a, b) in &moved {
                 let _ = std::fs::rename(b, a);
@@ -286,11 +289,14 @@ fn a_removed_world_moves_aside_and_never_over_another() {
     std::fs::create_dir_all(&dir).unwrap();
     let save = dir.join("world-1.sav");
     let marks = dir.join("world-1.sav.waypoints");
+    let beside = ["charts", "cuts", "atmos", "ops", "sav.seen"].map(|x| dir.join("world-1").with_extension(x));
     for text in ["first", "second"] {
-        std::fs::write(&save, text).unwrap();
-        std::fs::write(&marks, text).unwrap();
+        for f in [&save, &marks].into_iter().chain(&beside) {
+            std::fs::write(f, text).unwrap();
+        }
         remove_world(save.to_str().unwrap()).unwrap();
         assert!(!save.exists() && !marks.exists(), "the save and its waypoints both go");
+        assert!(beside.iter().all(|f| !f.exists()), "its pieces, charts, air, operators and map go with it");
     }
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1-2.sav.waypoints")).unwrap(), "second");
     assert_eq!(std::fs::read_to_string(dir.join("removed/world-1.sav")).unwrap(), "first");
@@ -428,6 +434,33 @@ pub(crate) enum Menu {
     Screen,
     /// A remote server's connection lost (reconnect.rs): tried again on its own; the one button goes to the title.
     Lost,
+    /// Who made the game and what it is built with (`credits`), from the title and the pause menu; Back.
+    Credits,
+}
+
+/// The credits page's rows, each with its tone (2 a heading, 3 a line), Back after them. NVIDIA's licence wants DLSS
+/// named in a game's credits with its notice (guide 9.5); its marks (logos) need NVIDIA's approval first, so words only.
+pub(crate) fn credits(dlss: bool) -> Vec<(&'static str, u8)> {
+    let mut rows = vec![("TechnoApe", 2), ("A game by the TechnoApe developer", 3), ("Upscaling", 2)];
+    if dlss {
+        rows.extend([
+            ("NVIDIA DLSS, by NVIDIA's DLSS SDK", 3),
+            // (lines short enough for a 1024 wide screen)
+            ("NVIDIA and the NVIDIA logo are trademarks and/or", 3),
+            ("registered trademarks of NVIDIA Corporation in the", 3),
+            ("U.S. and other countries.", 3),
+            ("(c) 2018-2020 NVIDIA Corporation.", 3),
+            ("All rights reserved.", 3),
+            ("Its licence and notices: NVIDIA-DLSS-LICENSE.txt", 3),
+        ]);
+    }
+    rows.extend([
+        ("AMD FidelityFX Super Resolution 3, MIT licence", 3),
+        ("(c) 2024 Advanced Micro Devices, Inc.", 3),
+        ("(c) 2026 the wgpu-ffx developers", 3),
+        ("Its licence: FSR3-LICENSE.txt", 3),
+    ]);
+    rows
 }
 
 /// The sleep panel's Sleep: what `/sleep <hours>` sends, for the slider's hours.
@@ -557,7 +590,7 @@ impl App {
     /// The open page's rows' tones for `hud::menu`: a key another action shares red, a heading plain.
     pub(crate) fn menu_tones(&self) -> Vec<u8> {
         if self.menu == Some(Menu::Title) {
-            return vec![0, self.tower.row().1, 0, 0];
+            return vec![0, self.tower.row().1, 0, 0, 0];
         }
         if self.menu == Some(Menu::NewWorld) {
             // a colour per kind of value: the name white, a typed seed yellow, the size by how large, the mode
@@ -577,6 +610,9 @@ impl App {
         if self.menu == Some(Menu::Drill) {
             return self.drill_rows().into_iter().map(|r| r.1).collect();
         }
+        if self.menu == Some(Menu::Credits) {
+            return credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.1).collect();
+        }
         Vec::new()
     }
 
@@ -593,7 +629,8 @@ impl App {
         let s = &self.settings;
         match self.menu {
             None | Some(Menu::Inventory) | Some(Menu::Book) | Some(Menu::Guide) | Some(Menu::Console) => Vec::new(),
-            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Quit game".into()],
+            Some(Menu::Title) => vec!["Singleplayer".into(), self.tower.row().0, "Settings".into(), "Credits".into(), "Quit game".into()],
+            Some(Menu::Credits) => credits(crate::upscale::DLSS_BUILT).into_iter().map(|r| r.0.to_string()).chain(["Back".into()]).collect(),
             Some(Menu::Worlds) => {
                 let names = self.worlds.iter().zip(&self.world_notes).map(|(p, n)| format!("{}   {n}", p.trim_start_matches("saves/").trim_end_matches(".sav")));
                 names.chain(["New universe".into(), "Back".into()]).collect()
@@ -637,7 +674,7 @@ impl App {
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => vec!["Back".into()],
             Some(Menu::Globe) => self.globe_items(),
-            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Main menu".into(), "Quit game".into()],
+            Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
                 ["New waypoint here".to_string()].into_iter().chain(nav::list_rows(&rows, way_cols(self.ui_size().0))).chain(["Back".into()]).collect()
@@ -936,7 +973,10 @@ impl App {
             }
             // the settings open straight on their first page (2026-12-18)
             (Some(Menu::Title), 2) | (Some(Menu::Pause), 1) => self.set_menu(Some(Menu::Page(0))),
-            (Some(Menu::Title), 3) | (Some(Menu::Pause), 4) => self.finish(),
+            (Some(Menu::Title), 3) | (Some(Menu::Pause), 3) => self.set_menu(Some(Menu::Credits)),
+            (Some(Menu::Credits), k) if k == credits(crate::upscale::DLSS_BUILT).len() => self.set_menu(Some(self.home())),
+            (Some(Menu::Credits), _) => {}
+            (Some(Menu::Title), 4) | (Some(Menu::Pause), 5) => self.finish(),
             (Some(Menu::Pause), 2) => {
                 self.waypoints_back = Menu::Pause;
                 self.set_menu(Some(Menu::Waypoints));
@@ -1063,7 +1103,7 @@ impl App {
             }
             (Some(Menu::Lost), _) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Dead), 1) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
-            (Some(Menu::Pause), 3) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
+            (Some(Menu::Pause), 4) => self.start_again(TITLE_ARGS[2..].iter().map(|s| s.to_string()).collect()),
             (Some(Menu::Confirm), 0) => {
                 self.revert = None;
                 self.save_settings();
@@ -1151,7 +1191,7 @@ impl App {
     pub(crate) fn apply_settings(&mut self, before: &Settings) {
         self.streamer.set_detail(self.settings.get(S::Detail));
         hud::set_contrast(self.settings.on(S::Contrast));
-        if self.settings.on(S::Vsync) != before.on(S::Vsync) {
+        if [S::Vsync, S::LowLatency].iter().any(|s| self.settings.get(*s) != before.get(*s)) {
             self.apply_present();
         }
         if settings::RISKY.iter().any(|s| self.settings.get(*s) != before.get(*s)) {
@@ -1170,11 +1210,11 @@ impl App {
         }
     }
 
-    /// The surface waits for the display or does not, as the settings say.
+    /// The surface waits for the display, and for how many frames, as the settings say.
     pub(crate) fn apply_present(&mut self) {
-        let vsync = self.settings.on(S::Vsync);
         let Some(gpu) = self.gpu.as_mut() else { return };
-        gpu.config.present_mode = if vsync { wgpu::PresentMode::AutoVsync } else { wgpu::PresentMode::AutoNoVsync };
+        gpu.config.present_mode = crate::gpu::present_mode(self.settings.at(S::Vsync), gpu.mailbox);
+        gpu.config.desired_maximum_frame_latency = if self.settings.on(S::LowLatency) { 1 } else { 2 };
         gpu.surface.configure(&gpu.device, &gpu.config);
     }
 
@@ -1537,14 +1577,17 @@ impl App {
 
     /// Scene targets remade at the new size or scale (ADR 0272): depth, bounce-light and upscale.
     pub(crate) fn scene_targets(&mut self) {
+        let t0 = std::time::Instant::now();
         let gpu = self.gpu.as_mut().unwrap();
         gpu.depth = depth_view(&gpu.device);
-        gpu.up = crate::upscale::Upscale::new(&gpu.device, gpu.config.format, gpu.pipes.as_ref());
+        gpu.sk_buf = crate::gpu::sk_buffer(&gpu.device);
+        gpu.grown = true;
+        gpu.up = crate::upscale::Upscale::new(&gpu.maker, gpu.config.format, gpu.pipes.as_ref());
         let rt = self.rt.as_ref().unwrap();
-        let mut gi = gi::Gi::new(&gpu.device, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl);
-        gi.set_rebuild(&gpu.device, gpu.up.as_ref(), gpu.pipes.as_ref());
+        let mut gi = gi::Gi::new(&gpu.maker, &gpu.shader, gpu.shared(&rt.tlas), (&gpu.sky_view, &gpu.sky_samp, &gpu.cloud_noise), &gpu.air, gpu.config.format, sw(), sh(), gpu.pipes.as_ref(), &gpu.bgl);
+        gi.set_rebuild(&gpu.maker, &gpu.queue, &gpu.depth, gpu.up.as_ref(), &gpu.fsr, &gpu.dlss, gpu.pipes.as_ref());
         self.gi = Some(gi);
-        eprintln!("[technoape] the render size is {}x{}, the scene {}x{}", w(), h(), sw(), sh());
+        eprintln!("[technoape] the render size is {}x{}, the scene {}x{} (made in {:.1} ms)", w(), h(), sw(), sh(), t0.elapsed().as_secs_f64() * 1000.0);
     }
 }
 

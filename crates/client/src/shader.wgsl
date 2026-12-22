@@ -7,6 +7,15 @@
 @group(1) @binding(1) var albedo_t: texture_2d<f32>;
 @group(1) @binding(2) var noisy: texture_storage_2d<rgba16float, write>;
 
+// what a cosine-weighted ray round n sees, from px's random numbers
+fn bounce_ray(o: vec3f, n: vec3f, t: vec3f, bt: vec3f, body: u32, px: vec2u) -> vec3f {
+    let u1 = hash2(px);
+    let ph = 2.0 * PI * hash2(px + vec2u(4513u, 9157u));
+    let r = sqrt(u1);
+    let d = normalize(t * (r * cos(ph)) + bt * (r * sin(ph)) + n * sqrt(1.0 - u1));
+    return seen(o, d, body, px, true, 400.0);
+}
+
 @compute @workgroup_size(8, 8)
 fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     let half = textureDimensions(noisy);
@@ -55,12 +64,14 @@ fn gi_trace(@builtin(global_invocation_id) id: vec3u) {
     // a cosine-weighted direction around n
     let t = normalize(cross(n, select(vec3f(0., 1., 0.), vec3f(1., 0., 0.), abs(n.y) > 0.9)));
     let bt = cross(n, t);
-    let u1 = hash2(px);
-    let ph = 2.0 * PI * hash2(px + vec2u(4513u, 9157u));
-    let r = sqrt(u1);
-    let d = normalize(t * (r * cos(ph)) + bt * (r * sin(ph)) + n * sqrt(1.0 - u1));
     let o = p + n * (0.02 + length(p) * 2e-5);
-    textureStore(noisy, id.xy, vec4f(seen(o, d, body, px, true, 400.0), 1.0));
+    var sum = bounce_ray(o, n, t, bt, body, px);
+    // (full: four rays, their mean; the first stands alone, as a loop of 1 or 4 slows the one)
+    if ((g.opt.x & 131072u) != 0u) {
+        for (var i = 3u; i > 0u; i--) { sum += bounce_ray(o, n, t, bt, body, px + vec2u(i * 2741u, i * 6907u)); }
+        sum *= 0.25;
+    }
+    textureStore(noisy, id.xy, vec4f(sum, 1.0));
 }
 
 
@@ -522,9 +533,23 @@ const REFL_SHARE: u32 = 0u;
 var<private> refl_quad_ok: bool = false;
 
 @fragment
+@early_depth_test(force)
 fn fs(i: VOut) -> GOut {
     refl_quad_ok = true;
     // (a rebuilt picture's pixel is the window's, not the scene's)
+    let dx = dpdx(i.local) * g.jit.z;
+    let dy = dpdy(i.local) * g.jit.z;
+    let o = terrain_lit(i, canopy_mix(i, texels_under(i, dx, dy)), foot(i.rel));
+    sk_keep(i.clip, sk_mine);
+    return o;
+}
+
+// `fs` for the far land, drawn with no depth pass first: its fragments over each other would keep their answers in no
+// fixed order, so it keeps none
+@fragment
+@early_depth_test(force)
+fn fs_far(i: VOut) -> GOut {
+    refl_quad_ok = true;
     let dx = dpdx(i.local) * g.jit.z;
     let dy = dpdy(i.local) * g.jit.z;
     return terrain_lit(i, canopy_mix(i, texels_under(i, dx, dy)), foot(i.rel));
@@ -637,8 +662,11 @@ fn fs_cut_depth(i: VOut) -> GOut {
 
 // their G-buffer after the opaque terrain, where the depth pass left theirs (`Equal`): no discard, early depth
 @fragment
+@early_depth_test(force)
 fn fs_cut_lit(i: VOut) -> GOut {
-    return terrain_lit(i, terrain_texel(i).rgb, foot(i.rel));
+    let o = terrain_lit(i, terrain_texel(i).rgb, foot(i.rel));
+    sk_keep(i.clip, sk_mine);
+    return o;
 }
 
 // the fluff (`vs_fluff`, ADR 0099): the card keeps the face (its corners rounded) and, past its edges, lobes of
@@ -664,8 +692,11 @@ fn fs_fluff_depth(i: VOut) -> GOut {
 }
 
 @fragment
+@early_depth_test(force)
 fn fs_fluff_lit(i: VOut) -> GOut {
-    return terrain_lit(i, terrain_texel(i).rgb, foot(i.rel));
+    let o = terrain_lit(i, terrain_texel(i).rgb, foot(i.rel));
+    sk_keep(i.clip, sk_mine);
+    return o;
 }
 
 // far colour's spike (engine world::FAR_COVER): a far cell under trees is its ground, and its quads carry the
@@ -745,7 +776,7 @@ fn foot(p: vec3f) -> f32 { return max(length(dpdx(p)), length(dpdy(p))); }
 // `fpx` the pixel's footprint (`foot`), or below 0 for a pixel lit where it is: a still's `local` and `dir` are its
 // painting's and its face's index, not the grid's. `ok`: lit at its light texel's middle, so the same as every
 // pixel of that texel (`key`); `emits`: a face that gives light, which takes none
-struct LitPt { key: vec4u, ok: bool, emits: bool, at: vec3f, ln: vec3f, bn: vec3f, n: vec3f, body: u32, k: f32 };
+struct LitPt { key: vec4u, ok: bool, emits: bool, at: vec3f, ln: vec3f, bn: vec3f, n: vec3f, body: u32, k: f32, sg: vec3f, keep: bool, sf: u32 };
 fn lit_point(i: VOut, fpx: f32) -> LitPt {
     let c = chunks[i.ci];
     let body = (c.info >> 8u) & 255u;
@@ -764,6 +795,14 @@ fn lit_point(i: VOut, fpx: f32) -> LitPt {
     o.key = vec4u(0u);
     o.k = 0.0;
     let k = tx_k(TEXELS / f32(1u << ((c.info >> 3u) & 31u)), max(fpx, 0.0));
+    // (the kept shadows' texel: the light's own, or past a block a pixel the grid's cells of about a pixel)
+    o.keep = false;
+    if (fpx >= 0.0 && !sloped && g.sk.x != 0u) {
+        let ks = select(exp2(-max(ceil(log2(max(fpx, 1e-6))), 0.0)), k, k > 0.0);
+        o.sg = tx_snap(grid(c, i.local), i.dir / 2u, ks);
+        o.keep = true;
+        o.sf = ((c.info & 7u) << 3u) | i.dir | (body << 6u);
+    }
     // (k 0: the pixel's own point, nothing to find)
     if (fpx >= 0.0 && !sloped && k > 0.0) {
         let gr = body_grid(b);
@@ -828,7 +867,7 @@ fn tl_request(lp: LitPt) {
         if (was.exchanged) {
             let e = atomicAdd(&tl_h[0], 1u);
             if (e < TL_TEXELS) {
-                tl_ent[e] = TlEnt(lp.key, vec4f(lp.at, bitcast<f32>(lp.body)), vec4f(lp.ln, 0.0), vec4f(lp.bn, 0.0), vec4f(0.0));
+                tl_ent[e] = TlEnt(lp.key, vec4f(lp.at, bitcast<f32>(lp.body)), vec4f(lp.ln, select(0.0, f32(lp.sf + 1u), lp.keep)), vec4f(lp.bn, 0.0), vec4f(0.0));
                 tl_idx[s - 1u] = e + 1u;
             } else {
                 tl_idx[s - 1u] = 0u;
@@ -851,6 +890,7 @@ fn tl_find(key: vec4u, l: ptr<function, Light>) -> bool {
             if (e != 0u && all(tl_ent[e - 1u].key == key)) {
                 let r = tl_ent[e - 1u].r;
                 *l = Light(r.xyz, r.w, tl_ent[e - 1u].bn.w);
+                sk_word = bitcast<u32>(tl_ent[e - 1u].ln.w);
                 return true;
             }
         }
@@ -888,12 +928,17 @@ fn tl_light(@builtin(global_invocation_id) id: vec3u) {
     if (id.x >= min(atomicLoad(&tl_h[0]), TL_TEXELS)) { return; }
     let e = tl_ent[id.x];
     bump_n = e.bn.xyz;
+    // (its middle may be a pixel no one showed last frame: then it is traced)
+    if (e.ln.w > 0.0) { sk_ask(bitcast<vec3f>(e.key.xyz), u32(e.ln.w) - 1u, e.at.xyz, id.x >> 6u, false); }
     let l = light(e.at.xyz, e.ln.xyz, bitcast<u32>(e.at.w));
     tl_ent[id.x].r = vec4f(l.l, l.sun);
     tl_ent[id.x].bn.w = l.day;
+    tl_ent[id.x].ln.w = bitcast<f32>(sk_word);
 }
 // ---- end of the light texels' table ----
 
+// the light texel of this pixel, for `sk_keep`
+var<private> sk_mine: u32 = 0u;
 // a terrain pixel lit (`fpx` as `lit_point`'s)
 fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     let lp = lit_point(i, fpx);
@@ -933,9 +978,15 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         bump_n = lp.bn;
         // (the soft edge of a tree's shadow is some 0.15 m)
         sun_soft = 1.0 - smoothstep(0.1, 0.2, fpx);
+        if (lp.keep) {
+            let q = vec2u(i.clip.xy) >> vec2u(3u);
+            sk_ask(lp.sg, lp.sf, i.rel, q.x + q.y * 5u, fpx > 0.01);
+        }
         l = light(lp.at, lp.ln, body);
+        sk_tag = 0u;
         bump_n = vec3f(0.0);
     }
+    if (lp.keep) { sk_mine = sk_hash(lp.sg, lp.sf); }
     var out = col * l.l;
     // its own shade darkens its sunlit side too, so a plane facing the sun keeps the painting's greens
     if (((look.info >> 25u) & 1u) == 1u) { out *= i.ao; }
@@ -951,7 +1002,10 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         let share = select(0u, REFL_SHARE, refl_quad_ok);
         var r = vec3f(0.0);
         if (share == 0u || (qp.x == 0u && (share == 1u || qp.y == 0u))) {
-            r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, 4000.0);
+            // (low: what is within 48 m of a metal within 96 m, else the sky)
+            let low = (g.opt.x & 32768u) != 0u;
+            if (low && dot(i.rel, i.rel) > 96.0 * 96.0) { r = sky_colour(reflect(-v, n)); }
+            else { r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, select(4000.0, 48.0, low)); }
         }
         if (share != 0u) {
             r = select(r, quadSwapX(r), qp.x == 1u);

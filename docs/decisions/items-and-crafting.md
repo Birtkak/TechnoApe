@@ -1909,12 +1909,26 @@ hatches look, how u can share textures ... with this id like to see our boiler l
 The developer asked for the steam machinery reworked as a showcase, in the techy look. Every steam model is one family: calm riveted
 steel, hatches in ADR 0477's one frame, pipe copper for what carries steam, bronze for what bears or measures, round things as true
 many-sided drums. What moves is what would: the portable boiler is an upright engine whose piston, rod, eccentric, governor and flywheel
-follow the true slider-crank; it puffs up its chimney twice a turn, only under its own steam. The formed steel boiler gets angle irons,
-copper hoops over the seams between its blocks and a tall plain stack; its casings stay the blocks placed (0450).
+follow the true slider-crank; it puffs up its chimney twice a turn, only under its own steam. The formed steel boiler gets angle irons
+and a tall plain stack (the copper hoops round it went the same day: the developer liked all but them); its casings stay the blocks placed (0450).
 Two rules for any machine's model: a part named `glow fire` is drawn, by its own light, only while its fire burns (state `lit` or
 `working`); a part named `needle` is a gauge's hand, at rest on nothing, turned three quarters round at 20 bar by the steam's pressure from
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
+
+### Every machine is in the steam machines' look [0547, 2026-12-22]
+The developer asked for every other machine family to get the steam gear's treatment (0543). 69 models were rebuilt, a family at a
+time: the shaft workshop, power, pumps and tanks, furnaces and heat, chemistry and electronics, mining and oil, instruments and the
+windmill. What holds for a new machine's model:
+- Calm riveted steel on feet, darker lids and plinths, bronze for what bears or measures, copper for pipes and windings only (no
+  hoops), round things as true many-sided drums. Green enamel is for machine tools and precision gear, white for what is clean or in the wind.
+- A front has a dial, lamps and a plate; the back a cable's gland. Fire and lit lamps are in `glow fire`, dark while it stands.
+- What moves is what would, and nothing that turns cuts what stands still. A shaft lies on its cell's middle line along its axle.
+- A model may stand out of its block, and a formed multiblock's heart may dress the whole (the cooling tower's stack and fan).
+Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades. No recipe, power or shape changed.
+The developer liked them all but the gearbox and the step gear, open cages of cogs both, so these were drawn anew the same day: the
+gearbox a closed casing of six bevel gears, cut away along the six edges where the teeth truly mesh; the step gear a wide drum
+at its slow end, its gears in sight, and a narrow one at its fast end, with an arrow and x2 on it.
 
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one

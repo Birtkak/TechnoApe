@@ -53,29 +53,40 @@ settings! {
     Display "display" "Display" Kind::Choice(&["windowed", "windowed fullscreen", "fullscreen"]), 1.0;
     FrameCap "frame_cap" "Frame cap" Kind::Choice(&["refresh rate", "half refresh rate", "30", "60", "120", "144", "240", "none"]), 0.0;
     BackCap "background_cap" "Cap in the background" Kind::Choice(&["30", "same"]), 0.0;
-    Vsync "vsync" "Wait for the display" Kind::Choice(OFF_ON), 0.0;
+    // how a frame reaches the screen (gpu.rs `present_mode`); the file's old off and on read as before
+    Vsync "vsync" "Wait for the display" Kind::Choice(&["off", "on", "fast", "adaptive"]), 0.0;
+    // one frame waiting for the screen at most, not two
+    LowLatency "low_latency" "Low latency" Kind::Choice(OFF_ON), 0.0;
     ShowFps "show_fps" "FPS counter" Kind::Choice(OFF_ON), 0.0; // the frame rate at the top right, F3 or not
     Fov "fov" "Field of view" Kind::Slider { lo: 30.0, hi: 130.0, step: 1.0, max: 130.0, unit: Unit::Deg }, 70.0;
     // the first-person camera's step bob, sway, landing dip and shiver (ADR 0263); 0 holds it still
     HeadBob "head_bob" "Head bob and sway" Kind::Slider { lo: 0.0, hi: 100.0, step: 10.0, max: 100.0, unit: Unit::Pct }, 100.0;
     Brightness "brightness" "Brightness" Kind::Slider { lo: 0.5, hi: 1.5, step: 0.05, max: 1.5, unit: Unit::Times }, 1.0;
     // the scene drawn at this share of the window's size and upscaled to it (ADR 0272): fewer pixels to light
-    RenderScale "render_scale" "Render scale" Kind::Choice(&["50%", "59%", "67%", "77%", "85%", "100%"]), 5.0;
+    RenderScale "render_scale" "Render scale" Kind::Choice(&["50% Performance", "59% Balanced", "67% Quality", "77%", "85%", "100% Native"]), 5.0;
+    // the scale stepped down by itself while the graphics card misses the frame cap (upscale.rs `Dynamic`)
+    DynamicRes "dynamic_resolution" "Dynamic resolution" Kind::Choice(OFF_ON), 0.0;
     // under 100 %: scaled up from this frame alone, or gathered over frames (upscale.rs)
-    Upscaling "upscaling" "Upscaling" Kind::Choice(&["sharpened", "rebuilt"]), 0.0;
+    Upscaling "upscaling" "Upscaling" Kind::Choice(&["FSR 1", "rebuilt", "FSR 3", "DLSS"]), 0.0;
     // off: no rays at all (the developer, 2026-11-28): no sun or lamp shadows, no bounce, sky-only reflections,
     // simple water; the shader's bit 64 (ADR 0273)
     // the picture's edges (ADR 0277): FXAA over the scene; the upscale's sharpen, 0 none (only under 100 % scale)
-    Aa "anti_aliasing" "Anti-aliasing" Kind::Choice(&["off", "FXAA"]), 0.0;
+    Aa "anti_aliasing" "Anti-aliasing" Kind::Choice(&["off", "FXAA", "TAA"]), 0.0;
     Sharpness "sharpness" "Sharpness" Kind::Slider { lo: 0.0, hi: 100.0, step: 5.0, max: 100.0, unit: Unit::Pct }, 85.0;
     RayTracing "ray_tracing" "Ray tracing" Kind::Choice(OFF_ON), 1.0;
     // light through the air (ADR 0275): a march along each half-resolution pixel's ray, lit by the sun's traced
     // shadow (shafts) and the sky; low 8 steps to 160 m, high 20 to 320 m
     Fog "volumetric_fog" "Volumetric fog" Kind::Choice(&["off", "low", "high"]), 0.0;
     Detail "detail" "Detail distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;
-    Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft"]), 1.0;
-    Bounce "bounce" "Bounce light" Kind::Choice(OFF_ON), 1.0;
-    Reflections "reflections" "Reflections" Kind::Choice(OFF_ON), 1.0;
+    Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft", "fine"]), 1.0;
+    // on: a surface's sun shadow is kept and traced anew every 8th frame (sunkeep.rs)
+    KeepShadows "keep_shadows" "Reuse sun shadows" Kind::Choice(OFF_ON), 1.0;
+    // half: a ray for every four pixels; full: four rays there, so a pixel's worth
+    Bounce "bounce" "Bounce light" Kind::Choice(&["off", "half", "full"]), 1.0;
+    // how dark a corner between blocks is in the light from around (the mesher's corner occlusion)
+    Ao "ambient_occlusion" "Ambient occlusion" Kind::Choice(&["off", "low", "high"]), 1.0;
+    // low: what is near, in what is near (shader.wgsl, shader_water.wgsl); the sky beyond
+    Reflections "reflections" "Reflections" Kind::Choice(&["off", "low", "high"]), 2.0;
     Lamps "lamps" "Lamp light" Kind::Choice(&["nearest 16", "nearest 64", "all in range"]), 2.0;
     Particles "particles" "Particles" Kind::Choice(&["few", "normal", "many"]), 1.0;
     // the weather (ADR 0076): the clouds' steps a ray (and their shadow), the rain's and snow's particles
@@ -313,13 +324,13 @@ pub fn page_rows(page: usize) -> Vec<Row> {
         // grouped under headings (bugs/2026-11-29_08-09-26: "the recommended preset should not just be lost in the
         // list"); since the settings screen (2026-12-18) every row shows, no group folds
         0 => vec![
-            Row::Group("Screen"), Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::ShowFps),
+            Row::Group("Screen"), Row::Resolution, Set(S::Monitor), Set(S::Display), Set(S::FrameCap), Set(S::BackCap), Set(S::Vsync), Set(S::LowLatency), Set(S::ShowFps),
             Row::Group("View"), Set(S::Fov), Set(S::HeadBob), Set(S::Brightness),
         ],
         1 => vec![
             Row::Group("Quality preset"), Row::AutoPreset, Row::Preset,
-            Row::Group("Picture"), Set(S::RenderScale), Set(S::Upscaling), Set(S::Sharpness), Set(S::Aa),
-            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::Bounce), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
+            Row::Group("Picture"), Set(S::RenderScale), Set(S::DynamicRes), Set(S::Upscaling), Set(S::Sharpness), Set(S::Aa),
+            Row::Group("Light and shadow"), Set(S::RayTracing), Set(S::Shadows), Set(S::KeepShadows), Set(S::Bounce), Set(S::Ao), Set(S::Reflections), Set(S::Lamps), Set(S::Fog),
             Row::Group("World detail"), Set(S::Detail), Set(S::Textures), Set(S::Relief), Set(S::Leaves), Set(S::Water), Set(S::Vegetation),
             Row::Group("Sky and effects"), Set(S::Air), Set(S::Clouds), Set(S::Rain), Set(S::Stars), Set(S::Particles),
         ],
@@ -333,10 +344,16 @@ pub fn page_rows(page: usize) -> Vec<Row> {
     }
 }
 
+/// The options of a choice this PC has: DLSS only where it runs.
+fn has(s: S, c: &'static [&'static str]) -> &'static [&'static str] {
+    let less = s == S::Upscaling && crate::upscale::NO_DLSS.load(std::sync::atomic::Ordering::Relaxed);
+    &c[..c.len() - less as usize]
+}
+
 /// Setting `s`'s value `v` as words or a number (a slider's with its unit).
 pub fn shown(s: S, v: f64) -> String {
     match DEFS[s as usize].kind {
-        Kind::Choice(c) => c[(v.max(0.0) as usize).min(c.len() - 1)].to_string(),
+        Kind::Choice(c) => has(s, c)[(v.max(0.0) as usize).min(has(s, c).len() - 1)].to_string(),
         Kind::Slider { unit, .. } => match unit {
             Unit::Deg => format!("{v:.0}"),
             Unit::Times => format!("{v:.2}x"),
@@ -356,7 +373,7 @@ pub fn shown(s: S, v: f64) -> String {
 /// slider or a row whose values the PC decides (the monitor, the sound device).
 pub fn options(s: S) -> Vec<String> {
     match DEFS[s as usize].kind {
-        Kind::Choice(c) => c.iter().map(|n| n.to_string()).collect(),
+        Kind::Choice(c) => has(s, c).iter().map(|n| n.to_string()).collect(),
         Kind::Steps { list, .. } => list.iter().map(|v| shown(s, *v)).collect(),
         Kind::Slider { .. } => Vec::new(),
     }
@@ -381,21 +398,25 @@ pub fn help(row: Row) -> &'static str {
         S::Display => "Windowed is a window you can move and size. Windowed fullscreen fills the screen and is quick to switch away from. Fullscreen takes the screen over alone.",
         S::FrameCap => "The most frames drawn a second. A cap keeps the graphics card cooler and quieter; none draws as many as it can.",
         S::BackCap => "The frame cap while another window is in front. 30 saves power while you do something else; same keeps the cap above.",
-        S::Vsync => "Waits for the screen before showing each frame. It stops torn lines across the picture but adds a little delay to the mouse.",
+        S::Vsync => "Off is quickest but can tear the picture. On never tears, with a little delay to the mouse. Fast never tears either: it draws on and shows the newest frame. Adaptive is on, but tears instead of stuttering when a frame is late. Fast is on where the graphics driver has no fast mode.",
+        S::LowLatency => "Lets one finished frame wait for the screen instead of two, so the mouse feels quicker. It can lower the frame rate when the graphics card is the limit.",
         S::ShowFps => "Shows the frame rate at the top right of the screen while you play.",
         S::Fov => "How wide you see, in degrees. Wider shows more around you but makes things look smaller and further away.",
         S::HeadBob => "How much the view bobs with your steps, sways, dips on a landing and shivers in the cold. Turn it down if the motion makes you feel unwell.",
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
-        S::Upscaling => "How the smaller picture fills the window when Render scale is under 100%. Rebuilt gathers detail over several frames, so 50% looks close to full; fast things may leave a faint trail. Sharpened uses each frame alone.",
-        S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture.",
-        S::Sharpness => "How much the picture is sharpened after it is scaled up. It acts only when Render scale is under 100%.",
+        S::DynamicRes => "Lowers the render scale by itself while the graphics card cannot hold the frame cap, and raises it again when there is room, never above the Render scale you set. Each step may show for a moment. Needs a frame cap.",
+        S::Upscaling => "How a picture drawn under 100% fills the window. FSR 1 uses each frame alone and costs the least. The others gather detail over frames, but fast things may trail. FSR 3 is AMD's, DLSS NVIDIA's (RTX cards).",
+        S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so far things stop flickering too; fast ones may leave a faint trail.",
+        S::Sharpness => "How much the picture is sharpened after it is scaled up or gathered over frames. It acts only when Render scale is under 100% or Anti-aliasing is TAA.",
         S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
         S::Fog => "Mist lying on the ground and a thin haze, lit by the sun so its shafts show. Thickest around dawn and dusk.",
         S::Detail => "How far the world is shown in full detail before it gives way to simpler land. Further looks better but asks more of everything.",
-        S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Needs Ray tracing.",
-        S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Needs Ray tracing.",
-        S::Reflections => "Shiny blocks and water show the world in them. Off, they reflect only the sky. Needs Ray tracing.",
+        S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Fine blurs them in twice as many steps. Needs Ray tracing.",
+        S::KeepShadows => "Each spot's sun shadow is kept for a few frames instead of traced in every one. Faster; a shadow may change a moment late. Needs Ray tracing.",
+        S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Full traces four times the light of half: less grain in dim places. Needs Ray tracing.",
+        S::Ao => "Darkens the corners where blocks meet, as less light reaches into them. It adds to what Bounce light already does.",
+        S::Reflections => "Shiny blocks and water show the world in them. Low shows only what is near; off, they reflect only the sky. Needs Ray tracing.",
         S::Lamps => "How many lamps light a place at once: the nearest 16, the nearest 64, or every lamp in range.",
         S::Particles => "How many particles effects make: smoke, sparks, dust and chips of stone.",
         S::Clouds => "How the clouds are drawn: none, thin or thicker layers, or full clouds you see the depth of.",
@@ -439,13 +460,16 @@ pub fn help(row: Row) -> &'static str {
 /// What a graphics setting costs to draw, from what the code does (no numbers: they change with the PC).
 pub fn cost(s: S) -> Option<&'static str> {
     Some(match s {
-        S::RenderScale => "lower is less work for the graphics card.",
+        S::RenderScale | S::DynamicRes => "lower is less work for the graphics card.",
         S::Aa | S::Upscaling => "a little graphics card time.",
-        S::Sharpness | S::Textures | S::Stars => "none to speak of.",
+        S::Sharpness | S::Textures | S::Stars | S::Ao => "none to speak of.",
         S::RayTracing => "the largest graphics card cost of all; off saves the most.",
         S::Fog => "graphics card; high more than low.",
         S::Detail => "processor, graphics card and memory: more land to build and draw.",
-        S::Bounce | S::Reflections | S::Relief => "graphics card.",
+        S::Relief => "graphics card.",
+        S::Shadows => "graphics card; fine the most, sharp the least.",
+        S::Bounce => "graphics card; full several times half.",
+        S::Reflections => "graphics card; high more than low.",
         S::Lamps => "graphics card: more lamps, more work a pixel.",
         S::Particles | S::Rain => "processor and graphics card, more with more.",
         S::Clouds => "graphics card; volumetric the most.",
@@ -460,7 +484,7 @@ pub fn cost(s: S) -> Option<&'static str> {
 pub const PRESETS: [&str; 4] = ["Low", "Medium", "High", "Ultra"];
 /// What a preset sets, and each preset's values (a choice by its index).
 const PRESET_ROWS: [S; 5] = [S::Detail, S::Shadows, S::Bounce, S::Reflections, S::Lamps];
-const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 0.0, 1.0], [4.0, 1.0, 1.0, 1.0, 2.0], [6.0, 1.0, 1.0, 1.0, 2.0]];
+const PRESET_VALUES: [[f64; 5]; 4] = [[3.0, 0.0, 0.0, 0.0, 0.0], [4.0, 1.0, 1.0, 1.0, 1.0], [4.0, 1.0, 1.0, 2.0, 2.0], [6.0, 2.0, 1.0, 2.0, 2.0]];
 
 /// The preset for a PC with `vram_mb` of graphics memory and `threads` hardware threads: High is tuned for
 /// 8 GB and 12 threads (ADR 0004's dev PC, 6 GB of VRAM at High); the weaker of the two decides.
@@ -533,7 +557,8 @@ impl Settings {
     pub fn cycle(&mut self, s: S, back: bool) {
         let n = match DEFS[s as usize].kind {
             Kind::Choice(c) => {
-                let (i, n) = (self.at(s), c.len());
+                let n = has(s, c).len();
+                let i = self.at(s).min(n - 1);
                 let next = if back { i + n - 1 } else { i + 1 };
                 (next % n) as f64
             }
@@ -641,6 +666,18 @@ impl Settings {
             };
             if let Some(i) = DEFS.iter().position(|d| d.key == key) {
                 let id = &DEFS[i];
+                // a value's name in older files
+                let v = match (key, v) {
+                    ("bounce", "on") => "half",
+                    ("reflections", "on") => "high",
+                    ("upscaling", "sharpened") => "FSR 1",
+                    // (the percent alone, before the steps had names)
+                    ("render_scale", "50%") => "50% Performance",
+                    ("render_scale", "59%") => "59% Balanced",
+                    ("render_scale", "67%") => "67% Quality",
+                    ("render_scale", "100%") => "100% Native",
+                    _ => v,
+                };
                 let n = match id.kind {
                     Kind::Choice(c) => c.iter().position(|x| *x == v).map(|p| p as f64),
                     _ => v.parse().ok().filter(|x: &f64| x.is_finite()),
@@ -717,7 +754,8 @@ impl Settings {
 }
 
 /// Shader graphics bits (`g.opt.x`): 1 sharp shadows, 2 no reflections, 4 flat colours, 8 no stars, 16-32 water quality
-/// (0 traced), 64 no rays, 65536 outline colours moving. Bounce light: its setting, never without rays.
+/// (0 traced), 64 no rays, 4096 no corner shade, 8192 twice as much, 16384 fine shadows, 32768 near
+/// reflections only, 131072 four bounce rays, 65536 outline colours moving. Bounce light: its setting, never without rays.
 pub fn bounce_on(s: &Settings) -> bool {
     s.on(S::Bounce) && s.on(S::RayTracing)
 }
@@ -729,6 +767,10 @@ pub fn gfx_bits(s: &Settings) -> u32 {
         | (!rays as u32) << 6
         // the texels' tilt and its strength in halves (shader.wgsl `texel_heights`)
         | if s.on(S::Relief) { 128 | 2 << 8 } else { 0 }
+        | [4096, 0, 8192][s.at(S::Ao)]
+        | ((s.at(S::Shadows) == 2) as u32) << 14
+        | ((s.at(S::Reflections) == 1) as u32) << 15
+        | ((s.at(S::Bounce) == 2) as u32) << 17
         | ((s.at(S::Outline) == 1) as u32) << 16
 }
 
@@ -807,6 +849,17 @@ mod tests {
     }
 
     #[test]
+    fn ambient_occlusion_is_today_s_at_low() {
+        let mut s = Settings::default();
+        let bits = |s: &Settings| gfx_bits(s) & 0x3000;
+        assert_eq!((s.name(S::Ao), bits(&s)), ("low", 0));
+        s.set(S::Ao, 0.0);
+        assert_eq!(bits(&s), 4096);
+        s.set(S::Ao, 2.0);
+        assert_eq!(bits(&s), 8192);
+    }
+
+    #[test]
     fn ray_tracing_off_casts_no_ray_and_asks_for_no_traced_look() {
         let mut s = Settings::default();
         s.set(S::Water, 2.0);
@@ -819,6 +872,38 @@ mod tests {
         s.set(S::Water, 0.0);
         assert_eq!((gfx_bits(&s) >> 4) & 3, 2, "water off stays off");
         assert!(!bounce_on(&s) && { s.set(S::RayTracing, 1.0); bounce_on(&s) });
+    }
+
+    #[test]
+    fn the_levels_ask_for_their_rays_and_an_old_file_s_on_is_today_s() {
+        let s = Settings::parse("version=3\nbounce=on\nreflections=on\nshadows=soft\n");
+        assert_eq!((s.name(S::Bounce), s.name(S::Reflections), s.preset()), ("half", "high", Some(2)));
+        assert_eq!(gfx_bits(&s), 0, "the picture the game is tuned for");
+        let off = Settings::parse("bounce=off\nreflections=off\n");
+        assert_eq!((off.at(S::Bounce), off.at(S::Reflections)), (0, 0));
+        let mut s = Settings::default();
+        s.set(S::Reflections, 1.0);
+        assert_eq!(gfx_bits(&s), 32768);
+        s.set_preset(3);
+        assert_eq!(gfx_bits(&s), 16384);
+        s.set(S::Bounce, 2.0);
+        assert_eq!(gfx_bits(&s), 16384 | 131072);
+        assert_eq!(Settings::parse(&s.text()), s);
+    }
+
+    #[test]
+    fn an_old_file_s_render_scale_and_upscaling_still_read() {
+        for (i, old) in ["50%", "59%", "67%", "77%", "85%", "100%"].iter().enumerate() {
+            assert_eq!(Settings::parse(&format!("render_scale={old}\n")).at(S::RenderScale), i);
+        }
+        assert_eq!((Settings::parse("upscaling=sharpened\n").at(S::Upscaling), Settings::parse("upscaling=rebuilt\n").at(S::Upscaling)), (0, 1));
+    }
+
+    #[test]
+    fn an_old_file_s_vsync_still_reads() {
+        for (old, at) in [("off", 0), ("on", 1)] {
+            assert_eq!(Settings::parse(&format!("version=3\nvsync={old}\n")).at(S::Vsync), at);
+        }
     }
 
     #[test]
@@ -997,12 +1082,13 @@ mod tests {
     /// shows its options, the current one marked, and its default.
     #[test]
     fn every_setting_has_help_its_options_and_its_default() {
+        crate::upscale::NO_DLSS.store(true, std::sync::atomic::Ordering::Relaxed);
         for (i, d) in DEFS.iter().enumerate() {
             let s: S = ALL_S[i];
             assert!(help(Row::Set(s)).len() > 20, "{} has no help", d.key);
             assert!(!help(Row::Set(s)).contains("ADR"), "{}", d.key);
             if let Kind::Choice(c) = d.kind {
-                assert_eq!(options(s).len(), c.len(), "{}", d.key);
+                assert_eq!(options(s).len(), c.len() - (s == S::Upscaling) as usize, "{}", d.key);
             }
         }
         for r in [Row::Resolution, Row::Preset, Row::AutoPreset, Row::Search, Row::KeyDefaults, Row::Key(Act::Jump)] {
@@ -1011,6 +1097,11 @@ mod tests {
         let s = Settings::default();
         assert_eq!((s.value_text(S::Display), shown(S::Fov, DEFS[S::Fov as usize].default), shown(S::UiScale, 0.0)), ("windowed fullscreen".into(), "70".into(), "Auto".into()));
         assert_eq!(options(S::Detail), ["3", "4", "5", "6", "8"]);
+        // DLSS, chosen on another PC, where it does not run: shown and stepped as FSR 3, and kept in the file
+        let mut s = Settings::parse("upscaling=DLSS\n");
+        assert_eq!((s.value_text(S::Upscaling), s.at(S::Upscaling)), ("FSR 3".into(), 3));
+        s.cycle(S::Upscaling, false);
+        assert_eq!(s.at(S::Upscaling), 0);
         assert!(cost(S::RayTracing).is_some() && cost(S::Fov).is_none());
     }
 }

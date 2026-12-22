@@ -14,7 +14,8 @@ impl World {
     pub fn block_of(&self, (bi, face, g): (usize, usize, DVec3)) -> Block {
         let n = self.bodies[bi].n;
         let col = |c: f64| (c.floor() as i32).clamp(0, n - 1);
-        Block { body: bi as u16, face: face as u8, pos: IVec3::new(col(g.x), col(g.y), g.z.floor() as i32) }
+        // (a layer far out in space stops short of i32's end, so its neighbours' numbers still fit)
+        Block { body: bi as u16, face: face as u8, pos: IVec3::new(col(g.x), col(g.y), g.z.floor().clamp(-1e9, 1e9) as i32) }
     }
     /// Where world point p lies in the grid of the nearest body: (body, face, (column i, column j, layer)) with
     /// fractions, so column 3.5 is the middle of column 3. The columns are not clamped to the face.

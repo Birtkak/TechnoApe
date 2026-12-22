@@ -450,9 +450,15 @@ pub(crate) struct App {
     /// Play: the local server's last ticks, when each was seen and how long it took (ms), for F3's graph.
     pub(crate) ticks: VecDeque<(Instant, f32)>,
     pub(crate) gpu_last: f64,
+    /// The same with the rays' structures built before it: all of the card's last frame.
+    pub(crate) gpu_all: f64,
+    /// The Dynamic resolution setting's scale.
+    pub(crate) dynamic: crate::upscale::Dynamic,
     /// ADR 0025: frame of each timestamp slot, last frame's GPU end (ticks) and CPU stretches.
     pub(crate) ts_frames: [u64; TS_RING],
     pub(crate) gpu_end: Option<(u64, u64)>,
+    /// The sun's shadows kept between frames.
+    pub(crate) sun_keep: crate::sunkeep::SunKeep,
     pub(crate) seg_prev: [f64; CPU_STAGES.len()],
     /// Streamer's job time and count when loading finished; later jobs are remeshes and new chunks (ADR 0025, E).
     pub(crate) jobs_at_load: (f64, u64),
@@ -493,6 +499,8 @@ pub(crate) struct App {
     pub(crate) sel: Option<usize>,
     pub(crate) rebind: Option<(Act, usize)>,
     pub(crate) revert: Option<(Settings, Instant)>,
+    /// The start-up splash (`hud::splash`, `splash=1`): Some(None) until its first frame, then when it began.
+    pub(crate) splash: Option<Option<Instant>>,
     /// The zoom is on; the window has the keyboard; when the frame cap lets the next frame start.
     pub(crate) zoomed: bool,
     /// Telescope (bugs/2026-11-30_19-20-07): looking through it (place held in hand), its zoom (`play::glass_step`).

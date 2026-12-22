@@ -10,9 +10,12 @@ path = "src/main.rs"
 [features]
 # the Tracy profiler's zones (ADR 0469): `cargo build --profile play -p client --features tracy`
 tracy = ["engine/tracy", "server/tracy"]
+# NVIDIA's DLSS (src/dlss.rs): needs NVIDIA's and the Vulkan SDK and clang, found by tools/dlss.sh
+dlss = ["dep:dlss_wgpu", "dep:uuid"]
 
 [dependencies]
 engine = { path = "../engine" }
+ffx = { path = "../ffx" }
 server = { path = "../server" }
 bot = { path = "../bot" }
 glam.workspace = true
@@ -25,6 +28,9 @@ bytemuck = { version = "1", features = ["derive"] }
 serde.workspace = true
 toml = "0.8"
 cpal = "0.15"
+# (its major version goes with wgpu's, and its minor one with a tag of NVIDIA's SDK: its README's table)
+dlss_wgpu = { version = "=6.0.1", optional = true }
+uuid = { version = "1", optional = true }
 hound = "3"
 gif = "0.14"
 color_quant = "1"

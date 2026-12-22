@@ -682,3 +682,21 @@ fn a_chest_packed_again_at_a_load_is_not_laid_out_as_well() {
     let out: u32 = lying(&back).iter().flatten().filter(|t| t.item == snow).map(|t| t.n as u32).sum();
     assert_eq!(out, 0, "laid beside the chest too");
 }
+
+/// A creative move that is refused books no water: a full bucket kept is not booked as removed.
+#[test]
+fn a_refused_creative_move_books_no_water() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    l.send(ToServer::Creative(true));
+    s.tick();
+    let full = ITEMS.named("water bucket").unwrap();
+    let head = items::wear_slot(0);
+    // (a bucket where no bucket may be: whatever is put there is refused by the slot's rule)
+    s.clients[0].slots[head] = Some(items::Stack { payload: engine::liquid::U as u64, ..items::Stack::new(full, 1) });
+    let removed = s.removed;
+    l.send(ToServer::Items { seq: 1, from: (Holder::Grid, BLOCKS.id("stone")), to: (Holder::Ape, head as u16), n: 1 });
+    s.tick();
+    assert!(drain(l).contains(&ToClient::Done { seq: 1, ok: false }));
+    assert_eq!(s.removed, removed);
+}

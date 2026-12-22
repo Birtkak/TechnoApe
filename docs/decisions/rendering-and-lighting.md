@@ -362,11 +362,11 @@ Vulkan extensions NGX needs), and each frame takes the colour, depth, motion vec
 Halton sequence), exposure and a reset flag on cuts. It needs NVIDIA's DLSS SDK cloned at build time (`DLSS_SDK`),
 the Vulkan SDK and clang to build, and ships `nvngx_dlss.dll` (about 40 to 56 MB, unconfirmed) with NVIDIA's licence:
 redistribution in the game only, DLSS attribution and NVIDIA's marks in the credits, notice to NVIDIA before a
-commercial release, NVIDIA GPUs only. The game has no motion vectors or jitter yet; both are also what a temporal
-upscale needs, so the recommendation is: build them for our own temporal upscale first, then DLSS behind a setting on
+commercial release, NVIDIA GPUs only. The game had no motion vectors or jitter then (it has both now, below); both are
+also what a temporal upscale needs, so the recommendation was: build them for our own temporal upscale first, then DLSS behind a setting on
 NVIDIA cards if the developer accepts the SDK, its licence and the DLL. Streamline (NVIDIA's other path) hooks the
 Vulkan loader and is not a fit with `dlss_wgpu` there.
-Open: DLSS (the developer's call above).
+Since built: "DLSS" under "Anti-aliasing and sharpness".
 
 ## The picture rebuilt over frames under a render scale [0537, 2026-12-21]
 Graphics' **Upscaling** (sharpened, rebuilt; default sharpened, 0272's EASU; the developer, 2026-12-21: yes to half scale,
@@ -394,6 +394,46 @@ fixed 0.25 stops), so it acts only where the picture is upscaled. A change of ei
 (`upscale::POST`, as the scale). FXAA's cost at 2560 x 1440 is within the run's noise (under 0.2 ms).
 Alternatives rejected: TAA or SMAA (TAA needs motion vectors and jitter, open with DLSS in 0272; SMAA three passes
 and two lookup textures, for little over FXAA on block edges). FXAA also softens the texels' own edges a little.
+
+### TAA, FSR 3, named scales and light levels [0545, 2026-12-21]
+The developer's call: the graphics options players expect, with DLSS wanted and XeSS left out.
+- **Anti-aliasing** gains TAA: the rebuilt upscale's pass at full size (jitter, the history followed by motion, clamped),
+  then RCAS. **Upscaling** is FSR 1 (EASU and RCAS, as before; the file's `sharpened` still reads), rebuilt (ours) or
+  FSR 3. FSR 3 is AMD's, from `wgpu-ffx` (MIT), kept in `crates/ffx` because the published crate is on wgpu 29; it runs
+  on any card. `motion.wgsl` gives it the motion from depth and the bodies' own turn; water, glass, gas and swaying plants
+  have none, so they may trail. naga 30 refuses its two pyramid passes' `Coherent` images, so that mark is blanked.
+- **Render scale**'s steps are named Native, 67 Quality, 59 Balanced, 50 Performance. **Dynamic resolution** (off) steps
+  through them to hold the frame cap, down when frames are late, up with room to spare, never over the setting; a step costs 2 to 4 ms (`maker.rs` keeps the pipelines).
+- **Wait for the display** is off, on, fast (mailbox; on where there is none) or adaptive; **Low latency** queues one
+  frame, not two.
+- **Sun shadows** gain fine (up to 8 rays), **Bounce light** off / half / full (4 rays, 7 ms more at 1440p, so in no preset), **Reflections** off / low / high
+  (low: what is within reach of the eye, a short ray). The files' old `on` reads as today's picture.
+- **Ambient occlusion** (off, low, high) sets only how dark the mesher's corner shade is: the traced bounce light already
+  shades what is shut in, so there is no screen-space pass.
+Alternatives rejected: rows for bloom, motion blur, grain, vignette, chromatic aberration or depth of field: the game
+draws none. HDR, frame generation, XeSS: not asked for.
+
+### DLSS [0546, 2026-12-21]
+The developer's call: NVIDIA's licence accepted, its SDK, the Vulkan SDK and clang installed, its DLL shipped.
+- **Upscaling** gains DLSS (`dlss.rs`, the crate `dlss_wgpu` 6.0.1 with NVIDIA's SDK 310.9.1), fed as FSR 3 is. A cargo
+  feature, off by default, so tests, the gate, the server and any machine without the SDKs build as before (`dlss_off.rs`);
+  `tools/dlss.sh` turns it on for the developer's and the friends' builds where the SDKs are.
+- Listed only on an RTX card with the DLL beside the exe. Elsewhere, and when it fails in play, its setting is FSR 3.
+- One context, NVIDIA's Quality mode, serves every render scale: its model (K) costs 1.7 ms less on an RTX 3070 than the one
+  NVIDIA picks for Performance (M), and a step of Dynamic resolution then makes no context (with TAA, one to or from 100 %).
+- It takes half the Sharpness setting: with all of it the sky came out hatched.
+- NVIDIA's library starts when DLSS is first chosen; it then looks online for newer models by itself (`dlss_wgpu` asks it to).
+**The licence** (NVIDIA RTX SDKs, 2024-03-14): the DLL may go out inside the game only, never by itself, nor in this
+repository; its licence and notices go with it (`dlss_beside`). Before a commercial release NVIDIA must be told
+(developer.nvidia.com/sw-notification). DLSS and NVIDIA's marks must be named on the splash screen and in the credits, and
+NVIDIA approves each use of its marks, asked two weeks ahead. NVIDIA GPUs only.
+Alternatives rejected: a build that always needs the SDKs; ray reconstruction and its 48 MB DLL (not asked for).
+Credits (2026-12-22, the developer's call: a credits page before DLSS goes to friends): the title's and the pause menu's
+Credits name DLSS with NVIDIA's trademark and copyright notice (guide 9.5) in words, only in a build with DLSS, and FSR 3
+under its MIT licence (`FSR3-LICENSE.txt` beside the exe). A splash screen (2026-12-22, the developer's call) stands 2.5 s before the title when the game is started without
+arguments (any key or click ends it; never in a run with arguments, nor when a world goes back to the title): the logo,
+"Powered by" NVIDIA DLSS (a DLSS build only), AMD FidelityFX Super Resolution 3 and the engine, and NVIDIA's trademark
+notice at its foot. Open: NVIDIA's logos on it and in the credits, which need NVIDIA's written approval first.
 
 ## Ray tracing off [0273, 2026-11-28]
 Graphics' **Ray tracing** (on, off; default on; the developer's call, 2026-11-28: off means no rays at all, not shadow
@@ -736,6 +776,25 @@ From the developer's words: the game idles with high GPU use; look for what spik
 - The world at idle is unchanged: 8.3 ms in this base with these settings, 6.97 ms without the save's edits at the
   same view and settings, and 6.67 ms on the Dec 17 release build at that view, so no recent code raised it.
   `docs/perf-debt.md` has the row; the map's own globe shader and the world's open costs stay there.
+
+### Sun shadows kept between frames [0548, 2026-12-21]
+Graphics' **Reuse sun shadows** (`keep_shadows`, default on; `sun_keep=n` on any run: 0 off, 1 all traced, 8 the setting's).
+The developer's go-ahead, 2026-12-21; the look is theirs to judge.
+- A pixel of plain land takes its sun share and tint from last frame's picture (`sk_buf`, 8 bytes a pixel, two halves),
+  found where the point was on that screen, if the same light texel was there; past some 10 m (a pixel over 1 cm) any answer of
+  the same block face there or within two pixels will do. One block of 8 x 8 pixels in 8 is traced anew a frame (`sunkeep.rs`,
+  `sk_find`). The share is kept in eighths, so Fine shadows' steps hold; the half a frame writes is cleared first, so nothing
+  older than the frame before is taken; only land drawn after its depth pass keeps an answer (far land never does).
+- Shots keep none, so a view is the same from run to run.
+- Whole blocks take turns because the GPU shades 32 pixels together: 2 % of misses strewn among swaying leaves cost all
+  that was gained.
+- Traced every frame: round a player (3 m) and a chunk just built (32 m), eight such places at most, players and the
+  nearest first, and a near chunk emptied or dropped; everything when more are new than that, after a jump, a resize, a closed map or a sun that turns fast (a slept night).
+- Slopes, models, plants' cards and water are traced as before. A light rebuilt from one ray in eight, not a filter: a shadow's edge is as
+  sharp as it was, at most two rounds late.
+Alternative not built: the sun's rays in a compute pass of their own, which would also take the ray code out of the
+land's pixel shader (switching rays off saves 7.3 ms, skipping them 2).
+(Only the ground and players cast traced shadows, so nothing else can trail its own.)
 
 ## No longer holds
 
