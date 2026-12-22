@@ -1926,6 +1926,9 @@ windmill. What holds for a new machine's model:
 - What moves is what would, and nothing that turns cuts what stands still. A shaft lies on its cell's middle line along its axle.
 - A model may stand out of its block, and a formed multiblock's heart may dress the whole (the cooling tower's stack and fan).
 Left as they were: the chute, the water wheel and the driven rail (an earlier age's), and the windmill's blades. No recipe, power or shape changed.
+The developer liked them all but the gearbox and the step gear, open cages of cogs both, so these were drawn anew the same day: the
+gearbox a closed casing of six bevel gears, cut away along the six edges where the teeth truly mesh; the step gear a wide drum
+at its slow end, its gears in sight, and a narrow one at its fast end, with an arrow and x2 on it.
 
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one
