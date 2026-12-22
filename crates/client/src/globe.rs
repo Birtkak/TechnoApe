@@ -96,6 +96,10 @@ const MARS: [[u8; 3]; 11] = [
     [214, 204, 200],
 ];
 
+/// Mercury's kinds (`bake::mercury::KINDS`): grey-brown crust, smoother paler plains, a ruddy giant basin, black graphite, bright
+/// hollows and rays, red vents, ice in the polar craters.
+const MERCURY: [[u8; 3]; 9] = [[112, 104, 96], [136, 126, 114], [150, 130, 108], [58, 56, 60], [190, 204, 220], [184, 180, 174], [150, 84, 58], [98, 88, 82], [214, 228, 240]];
+
 /// A body's picture, `size` texels as u32s (`pack`: red lowest byte, height top): ground by biome (Luna's by kind), sea
 /// by depth, lakes and rivers blue; how far relief stands out, a share of the radius (`lift`) up to `cap`
 /// (`relief_max`); sea a level surface. `zero`: where longitude 0 runs.
@@ -203,6 +207,8 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
                 MELT[(stage as usize).min(2)]
             } else if icy {
                 ICY[(map.biome[c].saturating_sub(engine::bake::icy::PLAIN) as usize).min(3)].map(f32::from)
+            } else if map.version == engine::bake::mercury::VERSION {
+                MERCURY[(map.biome[c].saturating_sub(engine::bake::mercury::FIRST) as usize).min(8)].map(f32::from)
             } else if mars {
                 MARS[(map.biome[c].saturating_sub(engine::bake::mars::HIGHLAND) as usize).min(10)].map(f32::from)
             } else if luna {
@@ -339,8 +345,8 @@ pub const RAIN_FROM: f32 = 0.05;
 pub const DRY: [f32; 3] = [150.0, 130.0, 95.0];
 pub const CLOUD: [f32; 3] = [205.0, 205.0, 210.0];
 /// The rock provinces (`bake::rock::NAMES`, in id order).
-pub const ROCK: [[f32; 3]; 9] =
-    [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0]];
+pub const ROCK: [[f32; 3]; 14] =
+    [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0], [150.0, 135.0, 115.0], [190.0, 165.0, 130.0], [55.0, 55.0, 65.0], [150.0, 200.0, 235.0], [170.0, 95.0, 75.0]];
 /// Melted ground on an airless body's heat map, past `DUST_HEAT`'s end, by its stage (`engine::world::Melt::stage`; the blocks'
 /// `radiates`): a cold one is the dust's again.
 pub const MELT_HEAT: [(&str, [f32; 3]); 2] = [("magma 1100 C", [255.0, 240.0, 180.0]), ("crust 500 C", [245.0, 130.0, 30.0])];
@@ -378,7 +384,7 @@ fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields,
     let rgb = match mode {
         Mode::Terrain => unreachable!("the terrain is `image`'s"),
         Mode::Height => return ramp(heights, z),
-        Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(8)]),
+        Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(ROCK.len() - 1)]),
         Mode::Heat if dust.is_some() => return ramp(&DUST_HEAT, dust.unwrap().at(d) as f32),
         Mode::Heat => air.get(d, 0).or_else(|| map.climate.as_ref().zip(map.air.as_ref()).map(|(cl, g)| cl.theta_at(g, d))).map_or(NONE, |t| ramp(&HEAT, t - cool())),
         Mode::Wind => air.get(d, 3).zip(air.get(d, 4)).map_or(NONE, |(e, n)| ramp(&WIND, e.hypot(n))),
@@ -414,11 +420,14 @@ impl Fields {
     }
 }
 
-/// Cell c's rock province: Luna's from her kinds (her map keeps no rock field, `Map::rock`), else the map's; None on
+/// Cell c's rock province: Luna's and Mercury's from their kinds (their maps keep no rock field, `Map::rock`), else the map's; None on
 /// a body without provinces.
 pub fn rock_at(map: &Map, c: usize) -> Option<u8> {
     if engine::bake::luna::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::luna::province(k));
+    }
+    if map.version == engine::bake::mercury::VERSION {
+        return map.biome.get(c).map(|&k| engine::bake::mercury::province(k));
     }
     map.rock.get(c).copied()
 }
@@ -1538,7 +1547,7 @@ mod tests {
         let w = world_at(0.0);
         let o = order(&w.bodies.iter().map(|b| b.parent).collect::<Vec<_>>());
         let mut bodies: Vec<usize> = o.iter().map(|b| b.0).collect();
-        assert_eq!(o, [(0, 0), (1, 1), (2, 0), (3, 0), (4, 1)], "Terra, Luna under it, Mars, Jupiter, Callisto under it");
+        assert_eq!(o, [(0, 0), (1, 1), (2, 0), (3, 0), (4, 1), (5, 0)], "Terra, Luna under it, Mars, Jupiter, Callisto under it, Mercury");
         bodies.sort();
         assert_eq!(bodies, (0..w.bodies.len()).collect::<Vec<_>>(), "each once");
         // a moon of the first planet listed after another planet still goes under its own

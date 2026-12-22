@@ -20,6 +20,7 @@
 # radii. The sun's size follows from the home's first moon: seen from the home's ground under it, it just
 # covers the sun, so every total eclipse is a perfect one (sky.rs `Sky::new`, ADR 0041).
 # `day` (a body that circles the sun, not home): its sidereal day in the home's days; none: it does not turn.
+# `turns` in its place: how often it turns in one of its years (whole or half), a body the sun's tide holds in step.
 # `colour`: its point of light's when its disc is under a pixel (sky.rs `point_light`; grey if left out).
 # What a body is made of (planet-model.md; its interior, crates/engine/src/interior.rs, is derived from these and
 # its radius): `kind` rocky, icy or gas (a gas row has no `ground`, `generator` or `stages`, and its `iron`, `heat`
@@ -178,3 +179,32 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [950.0, 1700.0, 3000.0]
+
+# Mercury, in the worlds of generation 35 on: airless, the sun 2.6 times as wide in its sky as over Terra and 6.7 times
+# as strong. It turns three times in two of its years (`turns`), so from one noon to the next is two years, some 160
+# of Terra's days: each side bakes at 350 C, where lead melts, and then freezes at -185 C, and the line between them creeps on at some
+# metres a minute: a base stays in it by following it, or digs, for under the ground it is the mean of both, always.
+[[body]]
+name = "Mercury"
+parent = "sun"
+since = 35
+# an airless planet's crust (bake/mercury.rs): old cratered ground, one giant basin; lava plains, cliffs where the planet
+# shrank, hollows, red vents; water ice in polar craters no sun reaches
+stages = ["crust", "impacts", "volcanism", "ice"]
+# the real one's radius is 0.383 of the Earth's
+size = 2.61
+# 0.387 AU in its own radii: Terra's 23500 of hers, times 0.387, times 2.61. A round orbit (the real one is a fifth
+# out of round, which these rails do not have)
+sun = 23736.6
+age = 1.0
+turns = 1.5
+generator = "hills"
+ground = ["mercury regolith", "mercury regolith", "boninite"]
+air = false
+colour = [0.62, 0.58, 0.54]
+kind = "rocky"
+# the largest core for its size of any planet: nearly all of it is iron (the real one's is 0.83 of its radius; this
+# much leaves the mantle's grid whole steps down to it, `body::mantle_layers`), its outside still molten: so it has a field
+iron = 0.81
+heat = 0.5
+density = [2900.0, 3200.0, 7100.0]

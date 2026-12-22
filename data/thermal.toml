@@ -48,7 +48,8 @@ blocks = ["gravel", "copper gravel", "tin gravel", "gold gravel", "lava bomb", "
 name = "lunar regolith"
 conduct = 0.01
 capacity = 1.37e6
-blocks = ["regolith", "mare regolith", "fresh regolith", "dark lag"]
+blocks = ["regolith", "mare regolith", "fresh regolith", "dark lag",
+    "mercury regolith", "hollow dust", "red glass beads"]
 
 # Martian soil: InSight's HP3, 0.039 W/(m K), 1211 kg/m3 x 630 J/(kg K) (Grott et al. 2021).
 [[class]]

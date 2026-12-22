@@ -600,7 +600,10 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
         _ => {
             b.orbit = b.radius * row.sun.expect("a body that circles the sun has its distance (bodies::parse)");
             b.period = if real {
-                kepler(b.orbit, sky.sun_mass + own)
+                // (one that turns in step with its year: an even count of years, so its half turns repeat with the sky)
+                let a = b.orbit;
+                let year = std::f64::consts::TAU * (a.powi(3) / (big_g * (sky.sun_mass + own))).sqrt();
+                if row.turns.is_some() { crate::sky::period_in(year, crate::sky::REPEAT / 2.0) } else { kepler(a, sky.sun_mass + own) }
             } else if i == 0 {
                 crate::sky::YEAR
             } else {
@@ -610,11 +613,11 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
         }
     };
     // (one that circles the sun and is not home turns only with a `day`: its pose does not, 0163's ring)
-    let spin = if row.parent.is_none() && !row.home { row.day.map_or(0.0, |d| 1.0 / (d * crate::sky::DAY)) } else { crate::interior::spin(month, if real { f64::INFINITY } else { crate::sky::YEAR }, if i == 0 { b.period } else { bodies[0].period }) };
+    let spin = if row.parent.is_none() && !row.home { row.turns.map_or(row.day.map_or(0.0, |d| 1.0 / (d * crate::sky::DAY)), |k| k / b.period) } else { crate::interior::spin(month, if real { f64::INFINITY } else { crate::sky::YEAR }, if i == 0 { b.period } else { bodies[0].period }) };
     // its pose turns too (F9 "mars does not rotate"); shortcut: the giant's bands take their own angle in the
     // client (frame.rs `far_lights`), so its pose stays still until that angle is read from here
     if row.parent.is_none() && !row.home && !row.gas() {
-        b.day = row.day.map_or(0.0, |d| crate::sky::period_in(d * crate::sky::DAY, repeat));
+        b.day = row.turns.map_or(row.day.map_or(0.0, |d| crate::sky::period_in(d * crate::sky::DAY, repeat)), |k| b.period / k);
     }
     b.year = if i == 0 { b.period } else { bodies[0].period };
     b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first);

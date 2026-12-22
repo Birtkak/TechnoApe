@@ -189,6 +189,9 @@ const GHOST_TICKS: u64 = 100;
 
 /// How far /goto sun stands from the sun's centre, in sun radii: it fills about 23 degrees.
 const SUN_VIEW: f64 = 5.0;
+/// Sunlight over this, W/m2, on a body without air: /goto lands in its early morning, not under a high sun (Mercury's 9,100;
+/// Luna's 1,361).
+const HOT_SUN: f64 = 4000.0;
 
 /// The longest chat line the server takes, in characters.
 const CHAT_MAX: usize = 256;

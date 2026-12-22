@@ -199,3 +199,22 @@ width = [3.5, 6.5]
 height = [3.0, 4.5]
 length = [80.0, 260.0]
 generations = [32, 255]
+
+# Mercury's lava tubes: in its lava plains, wider than Luna's are found to be but fewer: under the rock it is neither day nor
+# night, so a tube is the first base.
+[[kind]]
+name = "mercurian lava tube"
+shape = "tube"
+hosts = ["boninite"]
+provinces = ["mercury plains"]
+depth = [4.5, 22.0]
+spacing = 192
+chance = 0.6
+width = [6.0, 10.0]
+height = [4.0, 6.7]
+length = [300.0, 1200.0]
+generations = [35, 255]
+skylight = 160.0
+trench = 0.15
+branch = 0.3
+slope = 0.001

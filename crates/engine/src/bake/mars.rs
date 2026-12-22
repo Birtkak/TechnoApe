@@ -762,7 +762,7 @@ impl Work {
 /// list, row or bake code is another file. Icy bodies' maps (`bake::icy`) follow the same rule under their own version.
 pub fn file(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> PathBuf {
     // every input the bake reads: an icy body's ice also reads the sun's height (a planet's tag as before)
-    let key = match p.icy {
+    let key = match p.icy.or(p.airless) {
         Some(high) => format!("{stages:?} {:?} {:016x}", p.age, high.to_bits()),
         None => format!("{stages:?} {:?}", p.age),
     };
@@ -771,9 +771,14 @@ pub fn file(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> PathBuf {
     PathBuf::from(super::DIR).join(format!("seed-{seed}-planet-{n}-{name}-{tag:08x}-v{}.map", version(p)))
 }
 
-/// The map version a named bake makes: a planet's crust's, or an icy body's (`bake::icy`).
+/// The map version a named bake makes: a planet's crust's, an icy body's (`bake::icy`) or an airless planet's
+/// (`bake::mercury`).
 pub fn version(p: &Planet) -> u32 {
-    if p.icy.is_some() { super::icy::VERSION } else { VERSION }
+    match p {
+        Planet { icy: Some(_), .. } => super::icy::VERSION,
+        Planet { airless: Some(_), .. } => super::mercury::VERSION,
+        _ => VERSION,
+    }
 }
 
 /// Maps of planets' crusts in memory, by file.
@@ -787,9 +792,10 @@ pub fn get(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> Arc<Map> {
     }
     match std::fs::read(&path).ok().and_then(|b| Map::from_bytes(&b).ok()).filter(|m| m.version == version(p) && m.seed == seed && m.n == n) {
         Some(m) => remember(path, m),
-        None => match p.icy {
-            Some(high) => keep(stages, seed, n, p, super::icy::run(stages, seed, n, high).0),
-            None => keep(stages, seed, n, p, run(stages, seed, n, p.age).0),
+        None => match (p.icy, p.airless) {
+            (Some(high), _) => keep(stages, seed, n, p, super::icy::run(stages, seed, n, high).0),
+            (None, Some(high)) => keep(stages, seed, n, p, super::mercury::run(stages, seed, n, p.age, high).0),
+            (None, None) => keep(stages, seed, n, p, run(stages, seed, n, p.age).0),
         },
     }
 }
@@ -816,8 +822,8 @@ pub fn find(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
 }
 
 /// Keeps a planet's (or an icy body's) map that came from a server (`bake::keep`) under its row's name.
-/// shortcut: the first row whose bake makes the map's version (one planet's crust, Mars, and one icy body); a second
-/// of either needs the map to name its row.
+/// shortcut: the first row whose bake makes the map's version (one planet's crust, Mars, one icy body
+/// and one airless planet, Mercury); a second of any needs the map to name its row.
 pub fn keep_any(map: Map) -> Arc<Map> {
     let (s, p) = planets().find(|(_, p)| version(p) == map.version).expect("a planet's map, so a row that bakes one");
     keep(s, map.seed, map.n, p, map)
@@ -915,7 +921,7 @@ mod tests {
     }
 
     fn planet() -> Planet {
-        Planet { name: "Mars".into(), age: 1.0, icy: None }
+        Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None }
     }
 
     /// The bake is the same twice and reads back from its bytes, kept under its own name: read back from that file if

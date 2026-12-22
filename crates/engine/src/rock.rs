@@ -217,7 +217,10 @@ impl Rocks {
             // a province's id (its place in NAMES) says whose map can hold it (`Map::rock`): Terra's to the ocean
             // floor, the home's moon's after; its `body` must agree, so neither's provinces lie on the other
             let id = provinces.len() as u8;
-            let owner = if id <= crate::bake::rock::OCEAN { 0 } else { crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)") };
+            let luna = crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)");
+            let owner = if id <= crate::bake::rock::OCEAN { 0 } else if id <= crate::bake::rock::LUNA_KREEP { luna } else if body == 0 || body == luna {
+                return Err(format!("province '{}' is another planet's (its place in the list), not {}'s", p.name, crate::bodies::BODIES[body].name));
+            } else { body };
             if body != owner {
                 return Err(format!("province '{}' is {}'s (its place in the list): its body is '{}'", p.name, crate::bodies::BODIES[owner].name, crate::bodies::BODIES[owner].name));
             }
@@ -361,7 +364,8 @@ mod tests {
         let r = &*ROCKS;
         let luna = crate::bodies::find("luna").unwrap();
         for (k, p) in r.provinces.iter().enumerate() {
-            assert_eq!(p.body, if k as u8 <= OCEAN { 0 } else { luna }, "{}", p.name);
+            assert_eq!(p.body, if k as u8 <= OCEAN { 0 } else if k as u8 <= LUNA_KREEP { luna } else { p.body }, "{}", p.name);
+            assert!(k as u8 <= LUNA_KREEP || p.body > luna, "{}: another planet's", p.name);
         }
         let id = |n: &str| BLOCKS.id(n);
         let layers = |p: u8| r.provinces[p as usize].layers.iter().map(|l| l.0).collect::<Vec<_>>();

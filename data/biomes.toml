@@ -590,3 +590,74 @@ name = "molten plain"
 top = "basalt"
 band = "basalt"
 rock = "basalt"
+
+# Mercury's kinds of ground (crates/engine/src/bake/mercury.rs `KINDS`): last, after the molten ground
+# the old crust between the great craters: dark grey-brown dust over magnesium-rich lava rock
+[[biome]]
+name = "intercrater ground"
+top = "mercury regolith"
+band = "mercury regolith"
+rock = "boninite"
+patches = [["boninite", 0.06]]
+
+# lava plains, younger and flatter
+[[biome]]
+name = "smooth plain"
+top = "mercury regolith"
+band = "boninite"
+rock = "boninite"
+
+# the giant basin's lava: a little redder and brighter than the ground round it
+[[biome]]
+name = "giant basin floor"
+top = "mercury regolith"
+band = "boninite"
+rock = "boninite"
+patches = [["red glass beads", 0.08]]
+
+# ground some impact dug out of the first crust, a graphite scum that floated on the planet's magma ocean
+[[biome]]
+name = "dark graphite ground"
+top = "graphite rock"
+band = "graphite rock"
+rock = "boninite"
+patches = [["mercury regolith", 0.3]]
+
+# bright flat-floored pits, where the sun has boiled the sulfides out of the rock
+[[biome]]
+name = "hollows"
+top = "hollow dust"
+band = "enstatite"
+rock = "enstatite"
+patches = [["enstatite", 0.12]]
+
+# a young crater and its rays
+[[biome]]
+name = "rayed ground"
+top = "hollow dust"
+band = "mercury regolith"
+rock = "boninite"
+patches = [["boninite", 0.2]]
+
+# the blanket round a vent that blew its lava to glass
+[[biome]]
+name = "red vent"
+top = "red glass beads"
+band = "scoria"
+rock = "boninite"
+
+# hills and grooves opposite the giant basin, where its shock met itself
+[[biome]]
+name = "jumbled hills"
+top = "mercury regolith"
+band = "breccia"
+rock = "boninite"
+patches = [["breccia", 0.25]]
+
+# the floor of a polar crater no sun has ever reached: water ice, dark tar over some of it
+[[biome]]
+name = "polar cold trap"
+top = "ice"
+band = "ice"
+rock = "boninite"
+patches = [["dark lag", 0.45], ["frost", 0.2]]
