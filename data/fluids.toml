@@ -204,3 +204,14 @@ name = "lubricant"
 density = 880.0
 viscosity = 100
 colour = [0.42, 0.3, 0.08]
+
+# titanium ([draft]): its melting point 1668 C, latent heat 295 kJ/kg, liquid 4110 kg/m3
+[[fluid]]
+name = "molten titanium"
+density = 4110.0
+viscosity = 5
+colour = [1.0, 0.86, 0.62]
+light = [3.4, 2.0, 0.8]
+freeze = { at = 1668.0, into = "titanium" }
+heat = { pour = 1720.0, capacity = 700.0, latent = 295000.0, conduct = 20.0, emissivity = 0.3 }
+reacts = [{ with = "water", gives = ["titanium", "steam"], heat = 0.0 }]
