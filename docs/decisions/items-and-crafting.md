@@ -1909,8 +1909,8 @@ hatches look, how u can share textures ... with this id like to see our boiler l
 The developer asked for the steam machinery reworked as a showcase, in the techy look. Every steam model is one family: calm riveted
 steel, hatches in ADR 0477's one frame, pipe copper for what carries steam, bronze for what bears or measures, round things as true
 many-sided drums. What moves is what would: the portable boiler is an upright engine whose piston, rod, eccentric, governor and flywheel
-follow the true slider-crank; it puffs up its chimney twice a turn, only under its own steam. The formed steel boiler gets angle irons,
-copper hoops over the seams between its blocks and a tall plain stack; its casings stay the blocks placed (0450).
+follow the true slider-crank; it puffs up its chimney twice a turn, only under its own steam. The formed steel boiler gets angle irons
+and a tall plain stack (the copper hoops round it went the same day: the developer liked all but them); its casings stay the blocks placed (0450).
 Two rules for any machine's model: a part named `glow fire` is drawn, by its own light, only while its fire burns (state `lit` or
 `working`); a part named `needle` is a gauge's hand, at rest on nothing, turned three quarters round at 20 bar by the steam's pressure from
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
