@@ -58,6 +58,16 @@ fn a_loaded_gantry_launches_its_satellite() {
     assert!(s.world.rigid.list.is_empty(), "out of sight");
 }
 
+/// Solid booster charges (of Mars's salt) stand in for half of a launch's canisters, two each, and no more of them burn than that.
+#[test]
+fn booster_charges_launch_a_satellite_on_half_the_canisters() {
+    let (mut s, _l, b) = pad(&[("carrier rocket", 1), ("propellant canister", 4), ("solid booster charge", 3), ("survey satellite", 1)]);
+    secs(&mut s, 15);
+    assert_eq!(s.space.kept.launched, 1);
+    let left: Vec<_> = s.chests[&key(b)].iter().flatten().map(|x| (ITEMS.name(x.item), x.n)).collect();
+    assert_eq!(left, [("solid booster charge", 1)]);
+}
+
 /// What a gantry lacks is said in plain words and it does not launch: no rocket, too little propellant, something built over it, its window
 /// open, a supply pod with no probe on Luna.
 #[test]

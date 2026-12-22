@@ -245,8 +245,9 @@ impl Server {
                     Does::Crew if self.boarder(b).is_none() => lacks.push("Someone beside the gantry to ride along".into()),
                     _ => {}
                 }
-                if has(orbit::FUEL) < p.fuel as u32 {
-                    lacks.push(format!("{}: {} of {}", orbit::FUEL, has(orbit::FUEL), p.fuel));
+                let (fuel, _) = orbit::burns(p.fuel, has(orbit::BOOSTER));
+                if has(orbit::FUEL) < fuel as u32 {
+                    lacks.push(format!("{}: {} of {fuel}", orbit::FUEL, has(orbit::FUEL)));
                 }
             }
         }
@@ -277,7 +278,7 @@ impl Server {
         if p.kind != Does::Supply {
             return Vec::new();
         }
-        let ours = [ITEMS.named(orbit::ROCKET), ITEMS.named(orbit::FUEL)];
+        let ours = [ITEMS.named(orbit::ROCKET), ITEMS.named(orbit::FUEL), ITEMS.named(orbit::BOOSTER)];
         (0..slots.len()).filter(|&k| slots[k].is_some_and(|s| !ours.contains(&Some(s.item)) && orbit::payload(s.item).is_none())).take(POD).collect()
     }
 
@@ -398,8 +399,11 @@ impl Server {
         let k = key(b);
         let Some(mut slots) = self.chests.remove(&k) else { return };
         let cargo: Vec<Stack> = self.cargo(&slots, p).into_iter().filter_map(|i| slots[i].take()).collect();
-        for (item, n) in [(ITEMS.named(orbit::ROCKET), 1), (ITEMS.named(orbit::FUEL), p.fuel), (Some(p.item), 1)] {
-            let Some(item) = item else { continue };
+        let booster = ITEMS.named(orbit::BOOSTER);
+        let held = slots.iter().flatten().filter(|s| Some(s.item) == booster && s.payload == 0).map(|s| s.n as u32).sum();
+        let (fuel, charges) = orbit::burns(p.fuel, held);
+        for (item, n) in [(ITEMS.named(orbit::ROCKET), 1), (ITEMS.named(orbit::FUEL), fuel), (booster, charges), (Some(p.item), 1)] {
+            let Some(item) = item.filter(|_| n > 0) else { continue };
             let mut left = n;
             for s in slots.iter_mut() {
                 let Some(st) = s.as_mut().filter(|st| st.item == item && st.payload == 0 && left > 0) else { continue };

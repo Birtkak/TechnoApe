@@ -3158,6 +3158,7 @@ heat = 1300
 item = "diesel"
 energy = 225.0e6
 heat = 1300
+
 # The lightning rod ([draft], `engine::lightning`): three copper ingots drawn into two rods, stacked into a mast.
 [[recipe]]
 name = "lightning rod"
@@ -4283,3 +4284,14 @@ name = "storm suit"
 grid = ["PIP", "PSP", "PBP"]
 key = { P = "plastic", I = "air intake", S = "space suit", B = "battery pack" }
 out = ["storm suit", 1]
+
+# Mars's fuel in the canisters a rocket takes: one run of the reactor fills sixteen, and gives both tanks back for the next.
+[[melt]]
+name = "fill canisters with methalox"
+in = ["methane tank", 1]
+leaves = "empty tank"
+with = [["oxygen tank", 1], ["empty canister", 16]]
+out = [["propellant canister", 16], ["empty tank", 1]]
+heat = 1
+seconds = 16
+machine = "chemical reactor"

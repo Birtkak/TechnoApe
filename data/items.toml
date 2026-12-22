@@ -1049,7 +1049,7 @@ tip = ["blue: 400 kg of methane and 800 kg of oxygen, for a rocket"]
 name = "solid booster charge"
 stack = 4
 look = "perchlorate salt"
-tip = ["Perchlorate and aluminium bound in rubber", "yellow: Burns once and hard: a rocket's booster"]
+tip = ["Perchlorate and aluminium bound in rubber", "yellow: In a launch gantry each saves two propellant canisters, up to half the fuel"]
 
 # The pressure suit: a tank of air for out of air (20 minutes; taste default) and a battery for its heater (one
 # Luna hour of her night, 1200 s at -180 C felt; taste default). `heater`: W a kelvin under `warm`; its insulation
@@ -1967,7 +1967,7 @@ name = "propellant canister"
 mass = 3
 stack = 16
 look = "aluminium"
-tip = ["Kerosene and liquid oxygen, all a rocket engine burns", "yellow: Load it into a rocket by hand, chute or belt"]
+tip = ["Kerosene or methane with liquid oxygen, all a rocket engine burns", "yellow: Load it into a rocket by hand, chute or belt"]
 
 [[item]]
 name = "turbine blade"
