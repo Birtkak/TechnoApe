@@ -140,8 +140,10 @@ impl App {
             }
         }
         let cf = self.world.frame_at(self.cam.0);
+        // (the body a camera drone's pilot stands on stays in too: their steps are predicted on it)
+        let mine = if self.drone.is_some() { self.world.frame_at(self.me.pos) } else { cf };
         for b in 0..self.world.bodies.len() {
-            if self.world.lazy[b].is_some() && self.world.loaded(b) && !self.streamer.on[b] && cf != b && !want.contains(&b) {
+            if self.world.lazy[b].is_some() && self.world.loaded(b) && !self.streamer.on[b] && mine != b && cf != b && !want.contains(&b) {
                 self.world.unload(b);
             }
         }
@@ -427,11 +429,20 @@ impl App {
         let air = (1.0 - over_air.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
         let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
+        // The thin dusty air of a world of dust storms (Mars): `air` for the picture alone, from here on; what the ear, the lungs and
+        // the weather take of it (above) stays the airless body's.
+        let desert = if title || engine::duststorm::row(&self.world, cf).is_none() { None } else {
+            let up = (x - self.world.pose(cf, wt).centre).length() - self.world.bodies[cf].radius;
+            let thin = (1.0 - up.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
+            (thin > air).then(|| (thin, engine::duststorm::thick(&self.world, cf, wt) as f32, engine::duststorm::light(&self.world, cf, wt) as f32))
+        };
+        let air = desert.map_or(air, |d| d.0);
+        let open = if desert.is_some_and(|d| d.1 > 0.0) { self.fall.over_head(&self.world, p.pos, dt as f32) } else { 1.0 };
         // Grey under closed cloud, darker in rain (ADR 0076), by the cover (clouds.wgsl `cl_cover`: scattered heaps
         // stay blue, ADR 0108); between heaps the sky keeps its colours (2026-12-07).
         let grey = {
             let x = ((crate::weather::cl_cover(here.cover) - 0.55) / 0.4).clamp(0.0, 1.0);
-            x * x * (3.0 - 2.0 * x) * air
+            x * x * (3.0 - 2.0 * x) * if desert.is_some() { 0.0 } else { air }
         };
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
         // the dust overhead (ADR 0339): the server's column over the eye, in the air only
@@ -439,7 +450,10 @@ impl App {
         // a planet molten from a strike lights its ash from below, day and night, and the ash closes the sky as an overcast does
         let ember = if title || cf != 0 { 0.0 } else { b0.blaze() as f32 };
         let grey = grey.max(ember.sqrt() * air);
-        let (sky_c, dust_sun, dust_sky) = dusty(sky_c, tau);
+        let (sky_c, dust_sun, dust_sky) = match desert {
+            Some((thin, storm, light)) => dust_sky_of(day * thin, storm, light),
+            None => dusty(sky_c, tau),
+        };
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
@@ -458,7 +472,7 @@ impl App {
         let tune = (
             crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
-            [haze.x, haze.y, haze.z, air / 2500.0],
+            [haze.x, haze.y, haze.z, desert.map_or(air / 2500.0, |(thin, storm, _)| thin * dust_haze(storm, open))],
             [0.5 * air, fog, deep_light, crate::gpu::body_word(cf)],
         );
         // the sunlight through the air: the longer its way through it (the lower the sun), the more blue and
@@ -561,7 +575,7 @@ impl App {
         let px = self.fov().to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
         // Scattered air (ADR 0342): on over planet air unless under water or in lava; the overcast share.
-        let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && b0.air && b0.sea.is_some() && fog == 0.0;
+        let scatter = self.args.0.get("atmo").map_or(self.settings.on(S::Air), |v| v == "1") && desert.is_none() && b0.air && b0.sea.is_some() && fog == 0.0;
         // (the share of the sun's disc an eclipse leaves: the scattered sky darkens with it as `day` darkens the flat)
         let lit = 1.0 - sky_m.eclipse(wt, self.world.to_inertial(p.pos)) as f32;
         let mut atmo = [
@@ -601,8 +615,8 @@ impl App {
         let cap = [16, 64, MAX_LAMPS][self.settings.at(S::Lamps)];
         // And the held block's light while the hand shows (not on title or death screen, nor with a tool up), and
         // others' (roster hands, ADR 0117); none between bodies, in the inertial frame: lamps belong to a body.
-        let held = (hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
-            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten();
+        let held = (self.drone.is_none() && hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
+            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
@@ -1101,7 +1115,7 @@ fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
 impl App {
     /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
-        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && !self.looking && self.helm.is_none()
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && !self.looking && self.helm.is_none()
     }
 }
 
@@ -1332,6 +1346,20 @@ pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
     (sky.lerp(brown, 1.0 - sun) * light, sun, light)
 }
 
+/// The sky of a world of dust storms (Mars) as `dusty` gives one: (the sky's colour, the sun's direct light, the sky's light). By day the
+/// tan the fine dust always in her air gives it, `lit` the day's share; in a storm (`storm` 0 to 1) a dark brown, the sun down to the
+/// share `light` and the sky's own light to half.
+pub(crate) fn dust_sky_of(lit: f32, storm: f32, light: f32) -> (Vec3, f32, f32) {
+    let c = Vec3::new(0.60, 0.42, 0.30).lerp(Vec3::new(0.40, 0.26, 0.17), storm);
+    (c * lit + Vec3::new(0.012, 0.011, 0.018), light, 1.0 - 0.5 * storm)
+}
+
+/// How much of the view that air takes a metre: 6 km in the calm, some 70 m at a storm's height, and out of it (`open`, the sky's
+/// share over the head: under a roof, in a lava tube) the calm's again.
+pub(crate) fn dust_haze(storm: f32, open: f32) -> f32 {
+    1.0 / 6000.0 + storm * open.clamp(0.0, 1.0) / 70.0
+}
+
 /// The load's view is in: every visible chunk drawn and no ray-tracing build pending, after the first walk. What the
 /// load waits for is this, not an idle streamer: the drawn walk also asks for chunks behind the horizon, so `idle`
 /// lags the view by far on a big world (perf-debt, 2026-12-04: a broken save waited out the 60 s cap).
@@ -1348,6 +1376,19 @@ pub(crate) fn surface_gives_up(off_screen: bool, lost: bool, misses: u32) -> boo
 
 #[cfg(test)]
 mod tests {
+    /// Mars's sky is redder than blue by day and darker in a storm, never so red it reads as a molten world's (`sky_colour`: red over
+    /// 2.5 times the blue); a storm closes the view, but not under a roof.
+    #[test]
+    fn marss_sky_is_tan_and_a_storm_darkens_and_closes_it() {
+        use super::{dust_haze, dust_sky_of};
+        let (calm, storm) = (dust_sky_of(1.0, 0.0, 1.0), dust_sky_of(1.0, 1.0, 0.08));
+        assert!(calm.0.x > 1.5 * calm.0.z && storm.0.element_sum() < 0.7 * calm.0.element_sum() && storm.1 < 0.1 && calm.1 == 1.0);
+        for c in [calm.0, storm.0] {
+            assert!(c.x < 2.5 * c.z, "{c}");
+        }
+        assert!(dust_haze(1.0, 1.0) > 50.0 * dust_haze(0.0, 1.0) && dust_haze(1.0, 0.0) == dust_haze(0.0, 1.0));
+    }
+
     #[test]
     fn the_map_leaves_the_world_out_unless_asked_to_draw_it() {
         assert!(super::map_hides_world(Some(Menu::Globe), true, false));

@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_002B;
+pub const PROTOCOL: u32 = 0x7A_002C;
 
 impl ToServer {
     /// This build's first message.
@@ -171,6 +171,8 @@ pub enum ToServer {
     /// The place button on the pole line between these two poles ([draft]): with the line coil or a pick in hand, alive and within
     /// `SPAN_REACH` of the line, that one span comes down and its coil goes into the slots.
     UseSpan(Block, Block),
+    /// What the pilot of a camera drone does with it ([draft], `drone`): opened by `Use` on a drone console, answered by `Drone`.
+    Drone(crate::drone::Order),
     /// The place button on cell `at` of rigid body `id` ([draft], `ship`): a flying ship's cockpit taken or let go, its door swung; alive,
     /// within `items::BENCH_REACH`.
     Touch { id: u32, at: [i32; 3] },
@@ -385,6 +387,10 @@ pub enum ToClient {
     /// Every satellite up ([draft], `orbit::Sat`): on join and whenever one goes up or comes down; the client works out where each is by the
     /// clock.
     Satellites(Vec<crate::orbit::Sat>),
+    /// The camera drone this player flies ([draft], `drone`): taken over, put somewhere, its battery, or let go.
+    Drone(crate::drone::Told),
+    /// The camera drones within `SEE` of this player or of the one it flies, that one left out: sent as they change.
+    Drones(Vec<crate::drone::Seen>),
     /// The instruments of the ship this player flies ([draft], `ship::Helm`), four times a second; none when it lets go of the helm.
     Helm(Option<crate::ship::Helm>),
 }

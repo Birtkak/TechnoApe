@@ -1187,6 +1187,46 @@ face = "flight"
 gradient = [[0.0, "blue lamp light"], [1.0, "blue lamp"]]
 then = "splash"
 
+# a rocket climbing ([draft], `rigid::lay_rigid`): the flame under its engine and the smoke it leaves standing in the air behind it
+[[effect]]
+name = "rocket flame"
+rate = 60
+start = "box"
+box = [0.4, 0.4, 0.4]
+speed = [0.0, 2.0]
+gravity = 0.0
+drag = 3.0
+life = [0.08, 0.2]
+size = [0.7, 1.4]
+size_curve = [[0.0, 1.0], [1.0, 0.4]]
+look = "square"
+face = "puff"
+gradient = [[0.0, "lamp light"], [0.12, "lamp"], [0.45, "copper"], [1.0, "copper dark"]]
+glow = 3.0
+
+[[effect]]
+name = "rocket smoke"
+rate = 20
+start = "box"
+box = [0.8, 0.8, 0.8]
+speed = [0.2, 1.5]
+gravity = 0.0
+rise = 0.1
+spread = 0.3
+drag = 1.0
+life = [4.0, 6.3]
+size = [0.9, 1.6]
+size_curve = [[0.0, 0.6], [0.2, 1.0], [1.0, 4.0]]
+shrink = 0.1
+look = "square"
+face = "puff"
+gradient = [[0.0, "lamp"], [0.03, "stone light"], [0.4, "marble"], [1.0, "stone light"]]
+noise = { strength = 0.8, scale = 5.0, speed = 0.4 }
+
+[[group]]
+name = "rocket exhaust"
+rows = ["rocket flame", "rocket smoke"]
+
 # a rocket engine's fire ([draft], the spaceship): a white and orange jet straight down out of the bell, and the smoke it leaves behind.
 # Played twenty times a second under each engine that burns (crates/client/src/rigid.rs `exhaust`).
 [[effect]]

@@ -138,6 +138,11 @@ are a first pool; what the screen shows and what the age holds besides is decide
 | **Reactor** | fission: radiation, shielding, waste | steady power without sun |
 | **Mass driver** | an electric rail on Luna | ore to the planet for almost nothing |
 
+### Mars, the world after Luna (draft, 2026-12-22)
+Chemical engines reach it in 20 minutes. What it gives: **perchlorate salt** (oxygen from any furnace, solid boosters), and fuel made on
+the spot by the **sabatier reactor**, so a ship need not carry its way home. What it asks: a base out of the **dust storms** (a lava tube
+is ready made), power that is not only solar, water dug from buried ice, nickel from Luna for the reactor.
+
 ### After Luna (open; the older ideas)
 Decided when Luna is lived on (ADR 0301). The ideas so far, from the longer game and the story (`lore.md`):
 

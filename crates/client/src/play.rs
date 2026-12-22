@@ -57,6 +57,7 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: dev laser", "/give dev laser 1"),
     ("Give: dev heat gun", "/give dev heat gun 1"),
     ("Give: space suit", "/give space suit 1"),
+    ("Give: lunar armour", "/give lunar armour 1"),
     ("Give: oxygen tank", "/give oxygen tank 1"),
     ("Give: portable boiler", "/give portable boiler 1"),
     ("Give: steel boiler interface", "/give steel boiler interface 1"),
@@ -1116,7 +1117,7 @@ pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8
 impl App {
     /// Whether the view is from outside the player (F5, ADR 0208): in play, not as a spectator (no body, ADR 0202).
     pub(crate) fn third(&self) -> bool {
-        self.run == "play" && self.person != 0 && !self.spectator
+        self.run == "play" && self.person != 0 && !self.spectator && self.drone.is_none()
     }
 
     /// The camera for the eye `eye`: the eye itself, or in third person behind or ahead of the head. Aiming,
@@ -1211,6 +1212,10 @@ impl App {
     /// hammer, b bucket, q cycles box/cylinder/cone; up/down a cylinder's or cone's height; C and c zoom; 1-9 hotbar
     /// slot; m:dx:dy turns the look.
     pub(crate) fn act(&mut self, a: &str) {
+        // a camera drone flown ([draft]) takes the buttons and the wheel
+        if self.drone_act(a) {
+            return;
+        }
         match a {
             // a star telescope looked through ([draft], `telescope`): the place button or Esc leaves it, the dig button
             // held maps Luna's ground where it looks
@@ -1514,7 +1519,9 @@ impl App {
                 }
             }
             "fly" if self.creative => self.flying = !self.flying,
-            "fly" => self.note("flying is creative's: /playmode creative".into()),
+            "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
+            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("the lunar armour is out of helium-3: use some from your hand".into()),
+            "fly" => self.note("flying is creative's (/playmode creative) or lunar armour's".into()),
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
@@ -2843,7 +2850,9 @@ impl App {
         let st = self.inv.get(self.slot).copied().flatten();
         // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
         let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank())
+        // (helium-3 while the suit's drive takes some, `items::refuel`)
+        let fuel = || engine::items::refuel(&mut self.inv.clone(), self.slot).is_some();
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -3301,10 +3310,12 @@ impl App {
 ")));
         }
         // a spectator aims at nothing: no outline, no look-at panel (it passes through blocks, ADR 0202)
-        self.aim = if self.spectator { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
+        // (nor does a camera drone's pilot, whose hands are on the console)
+        let idle = self.spectator || self.drone.is_some();
+        self.aim = if idle { None } else { edit::aim(&self.world, p.pos, p.fwd, AIM_REACH) };
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
-        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !self.spectator && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
         // (at a ship's helm the hands are on the sticks, [draft])
         if self.helm.is_some() {
             (self.aim, self.aim_body) = (None, None);
@@ -3314,15 +3325,15 @@ impl App {
         }
         // a pole line nearer than the aimed block takes the aim ([draft]): highlighted, read, taken down with a coil or a pick
         let line = self.world.lines.ray(p.pos, p.fwd, AIM_REACH).filter(|(_, t)| self.aim.is_none_or(|(hit, _)| *t < (self.world.block_centre(hit) - p.pos).length() - 0.5));
-        self.aim_line = line.filter(|_| !self.spectator && self.aim_body.is_none()).map(|l| l.0);
+        self.aim_line = line.filter(|_| !idle && self.aim_body.is_none()).map(|l| l.0);
         if self.aim_line.is_some() {
             self.aim = None;
         }
-        self.aim_animal = if self.spectator || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
-        self.aim_cart = self.cart_aimed(p.pos, p.fwd);
+        self.aim_animal = if idle || self.creative && self.hammer { None } else { self.animal_aimed(p.pos, p.fwd) };
+        self.aim_cart = if idle { None } else { self.cart_aimed(p.pos, p.fwd) };
         // only one a click would take (not with the bucket, not when it does not fit, not one being taken): else
         // the click, and the outline, are the block's behind it
-        let thing = self.thing_aimed(p.pos, p.fwd);
+        let thing = if self.drone.is_some() { None } else { self.thing_aimed(p.pos, p.fwd) };
         self.aim_thing = thing.filter(|(b, th)| self.taking.is_none_or(|k| k.0 != *b) && self.fits(th));
         // the place button held on one pick-up picks it up; looking off it lets go
         let (picking, take) = pick_step(self.picking, self.aim_thing.map(|a| a.0), self.hand_picks(), self.start.elapsed().as_secs_f64());
@@ -3420,7 +3431,7 @@ impl App {
             gpu.write_verts(&gpu.gas_buf, bytemuck::cast_slice(&verts));
             (self.gas_n, self.gas_dirty) = (verts.len() as u32, false);
         }
-        let season = crate::gpu::season_here(&self.world, self.me.pos);
+        let season = crate::gpu::season_here(&self.world, self.view_at());
         // the hotbar's nine slots as they lie (ADR 0074), each drawn as the inventory draws it (ADR 0114)
         // (and the offhand's after them, drawn apart at its left, ADR 0321)
         let slots: Vec<Option<hud::Slot>> = (0..engine::items::HOTBAR)
@@ -3438,7 +3449,7 @@ impl App {
         }
         let shown = (2.5 - self.held_name.1.elapsed().as_secs_f32()).clamp(0.0, 0.5) * 2.0;
         let held = self.inv.get(self.slot).copied().flatten().map(|s| (engine::items::ITEMS.name(s.item).to_string(), shown));
-        let mut rects = if title { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
+        let mut rects = if title || self.drone.is_some() { Vec::new() } else { hud::layer(lw, lh, &slots, self.slot, self.creative, height, held.as_ref().map(|h| (h.0.as_str(), h.1)), &mut |p, k, x, y, size| {
                 let k = if k == engine::items::HOTBAR { engine::items::OFFHAND } else { k };
                 if let Some(s) = self.inv.get(k).copied().flatten() {
                     self.look_of(p, s, x, y, size, season);
@@ -3471,7 +3482,7 @@ impl App {
             // a suit worn: its tank and battery, from its stack's payload (the inventory the server sends)
             if let Some((k, s)) = engine::items::suit_worn(&self.inv) {
                 let (air, charge) = engine::items::suit_left(&s, self.inv[k].unwrap().payload);
-                hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32);
+                hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32, s.drive.is_some());
             }
             if let Some((_, left)) = engine::items::steam_worn(&self.inv) {
                 hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
@@ -3559,7 +3570,7 @@ impl App {
                 label_y = hud::compass(&mut paint, heading, &marks, &text) + 10.0;
                 // the ground's name beside it (its biome, else its kind of ground or province), looked up only when
                 // the column under the feet changes, faded in over 0.4 s when the name does
-                let blk = wd.block_at(self.me.pos);
+                let blk = wd.block_at(self.view_at());
                 let col = (blk.body as usize, blk.face, blk.pos.x, blk.pos.y);
                 if col != self.ground_label.0 {
                     let name = if b.gas { None } else { nav::ground_name(b, blk.face, blk.pos.x, blk.pos.y) };
@@ -3590,8 +3601,32 @@ impl App {
                     hud::nametag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), &o.name);
                 }
             }
+            // the satellites and the space station crossing the sky ([draft]): points of light, a name by the one looked at
+            let station = engine::blocks::BLOCKS.id("docking hatch");
+            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
+            let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
+            for (at, name, px) in up_there.chain(builds) {
+                let to = at - eye;
+                let (far, dir) = (to.length(), to.normalize());
+                let clip = vp * dir.as_vec3().extend(1.0);
+                // (hidden by the planet, a hill or a roof)
+                if self.world.frame_at(eye) != on || on == engine::world::INERTIAL || far < 200.0 || clip.w < 0.01 || clip.x.abs() > clip.w || clip.y.abs() > clip.w {
+                    continue;
+                }
+                let b = &self.world.bodies[on];
+                if engine::sky::hidden(eye, at, &[(b.centre, b.radius * 0.995)]) || !engine::power::sees(&self.world, self.world.block_at(eye), dir) {
+                    continue;
+                }
+                let (x, y) = ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh);
+                paint.rect(x - px / 2.0, y - px / 2.0, px, px, [1.0, 0.97, 0.88, 0.9], 0);
+                if dir.dot(fwd) > 0.999 {
+                    paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
+                }
+            }
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
+            // a camera drone's: its name, battery and signal ([draft])
+            crate::drone::draw(self, &mut paint, lw, lh);
             // the signs' text (ADR 0419, family 4): each character a rectangle between its square's projected corners,
             // so a line narrows as its board turns away; none behind a wall, fading out toward 16 m
             // shortcut: flat on the 2D layer, so no keystone on a board seen from above or below, and the hand and
@@ -3733,8 +3768,9 @@ impl App {
             let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
-        if self.flying && !title {
-            let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed);
+        if self.flying && self.drone.is_none() && !title {
+            let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
+            let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }

@@ -51,6 +51,7 @@ mod sim;
 mod sys;
 mod reconnect;
 mod telescope;
+mod drone;
 mod tips;
 mod textedit;
 mod update;
@@ -1303,6 +1304,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         glass: crate::play::GLASS,
         scope: None,
         mount: None,
+        drone: None,
+        drones: Default::default(),
         watch_sent: None,
         dev: Default::default(),
         sprint_latch: false,

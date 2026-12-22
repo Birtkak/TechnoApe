@@ -20,7 +20,7 @@ impl Server {
             self.gas_sources = self.lava_near();
             self.gas_fires = self.fires_near();
         }
-        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() {
+        if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() && self.world.rooms.is_empty() {
             return;
         }
         let Server { world, weather, gas, gas_sources, gas_fires, gas_due, clients, force, .. } = self;
@@ -42,7 +42,7 @@ impl Server {
         // What was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
         // (Luna: it is gone to space). None farther than `KEEP` from every player: the store follows players, and steam
         // off a sea of lava far from anyone made cells over the whole planet each tick (bugs/2026-12-09_19-36-03).
-        let near = |b: Block| clients.iter().any(|c| (world.block_centre(b) - c.phys.pos).length() < KEEP);
+        let near = |b: Block| clients.iter().flat_map(|c| c.stands()).any(|p| (world.block_centre(b) - p).length() < KEEP);
         let mut runs = engine::gas::Runs::default();
         for (b, s, kg, t) in gas_due.drain(..).filter(|d| near(d.0)) {
             let c = engine::world::World::col(b);
@@ -52,7 +52,7 @@ impl Server {
             gas.hot_surface(&g, c, z, t);
         }
         let centre = |(c, z): (engine::liquid::Col, i32)| world.block_centre(Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) });
-        let players: Vec<DVec3> = clients.iter().map(|c| c.phys.pos).collect();
+        let players: Vec<DVec3> = clients.iter().flat_map(|c| c.stands()).collect();
         let kept = |p| {
             let x = centre(p);
             players.iter().any(|q| (x - *q).length() < KEEP)
@@ -80,6 +80,8 @@ impl Server {
                 let t = gas.probe(c, z).map_or(0.0, |p| p.t - 273.15);
                 (b, t as f32, centre((c, z)))
             })
+            // (and the rooms a habitat air unit keeps, [draft])
+            .chain(world.rooms.iter().map(|b| (*b, crate::luna::ROOM_C, world.block_centre(*b))))
             .collect();
         for c in clients.iter() {
             let near: Vec<(Block, f32)> = warm.iter().filter(|w| (w.2 - c.phys.pos).length() < REACH).map(|w| (w.0, w.1)).collect();

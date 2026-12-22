@@ -400,6 +400,8 @@ impl App {
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
+                Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
+                Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {

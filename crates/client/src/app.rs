@@ -522,6 +522,9 @@ pub(crate) struct App {
     pub(crate) scope: Option<crate::play::Scope>,
     /// The star telescope looked through ([draft], `telescope::Mount`).
     pub(crate) mount: Option<crate::telescope::Mount>,
+    /// The camera drone this player flies ([draft], `drone`), and the others near the view by their docks.
+    pub(crate) drone: Option<crate::drone::View>,
+    pub(crate) drones: std::collections::BTreeMap<(u16, u8, i32, i32, i32), crate::drone::Near>,
     pub(crate) watch_sent: Option<DVec3>,
     /// The dev laser's and heat gun's powers and beam (`devtools`).
     pub(crate) dev: crate::devtools::Dev,
