@@ -1942,6 +1942,8 @@ place for an item changed. 74 decoration models and the 12 armour items were dra
   cops, lamed toes, all sized from the look's own parts. Copper is the lighter set, iron has a nasal and a lame at the hips,
   steel is told from iron by brass edges and a red plume.
 - No two plates of a dressed look share a plane as it stands, across its parts too, not only within one.
+64 decoration blocks of 16 kinds in view cost no more than before (`models` pass p50 0.97 and 0.99 ms old, 0.88 and 0.88 new; `table` within
+the runs' spread), so there is no debt row; armour worn by many players at once was not measured.
 
 ### A multiblock's pieces stay the blocks that were placed [0450, 2026-12-12]
 The developer's report (2026-12-11): multiblocks should stay real blocks, as GregTech's do; the formed steel boiler was one

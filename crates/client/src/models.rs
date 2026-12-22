@@ -292,7 +292,7 @@ impl Loaded {
     /// A painted item (clutter, flint tool): painted boxes in one rigid part, held, laid and pictured by its bounds
     /// (ADR 0114); a multi-part figure (creature, furnace) is placed by its cell, as a voxel model (ADR 0116).
     pub fn painted_item(&self) -> bool {
-        !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER).count() == 1
+        !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER && p.name != GLOW).count() == 1
     }
 
     /// A model meshed: its parts' voxels, then its painted boxes from `paint` (its `.png`; none, no boxes drawn).
@@ -3186,6 +3186,8 @@ mod tests {
         let cams = vec![(b.centre + b.spawn * (b.height(b.spawn) + 2.0), DMat3::IDENTITY); w.bodies.len()];
         for name in ["lantern", "hanging lantern", "lamp post", "wall sconce", "fireplace"] {
             let l = shipped(name);
+            // (one rigid item still: in hand, in a pile and in its picture as it was)
+            assert!(l.painted_item(), "{name}");
             let n = l.model.parts.len() + l.boxes.len();
             let mut m = Models::new(&crate::Args([("models".to_string(), "no/such/folder".to_string())].into_iter().collect()));
             m.list = vec![(l, (0..n as u32).map(|k| (k, 1)).collect())];
