@@ -420,7 +420,7 @@ pub fn turned_of(m: u16) -> u16 {
         Some(d) if twin(d) => d.drops.unwrap_or(m),
         Some(d) if crate::rail::ends(m).is_some() => d.drops.unwrap_or(m),
         Some(d) if upright_shaft(m) => d.drops.unwrap_or(m),
-        Some(d) if crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle() || p.kind == crate::shaft::Kind::Belt) => d.upright(),
+        Some(d) if crate::belt::runs(m).is_some() || crate::shaft::SHAFTS.of(m).is_some_and(|p| p.axle()) => d.upright(),
         _ => m,
     }
 }
