@@ -1,0 +1,276 @@
+# ball mill (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a steel drum of balls turning between two bearings, a bronze gear round its end, a hopper and a tray
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [4, 2, 4]
+uv = [38, 114]
+
+[[part.boxes]]
+at = [2.0, 0.0, 26.0]
+size = [4, 2, 4]
+uv = [38, 114]
+
+[[part.boxes]]
+at = [26.0, 0.0, 2.0]
+size = [4, 2, 4]
+uv = [38, 114]
+
+[[part.boxes]]
+at = [26.0, 0.0, 26.0]
+size = [4, 2, 4]
+uv = [38, 114]
+
+[[part.boxes]]
+at = [1.0, 2.0, 1.0]
+size = [30, 3, 30]
+uv = [26, 0]
+
+[[part.boxes]]
+at = [1.6, 5.0, 8.0]
+size = [4, 12, 16]
+uv = [54, 68]
+
+[[part.boxes]]
+at = [26.4, 5.0, 8.0]
+size = [4, 12, 16]
+uv = [54, 68]
+
+[[part.boxes]]
+at = [8.0, 5.0, 2.0]
+size = [16, 3, 28]
+uv = [24, 36]
+
+[[part.boxes]]
+at = [6.0, 5.06, 1.4]
+size = [20, 2, 4]
+uv = [70, 114]
+
+[[part.boxes]]
+at = [1.0, 31.0, 10.0]
+size = [8, 6, 12]
+uv = [94, 68]
+
+[[part.boxes]]
+at = [2.4, 24.0, 12.0]
+size = [4, 8, 8]
+uv = [0, 98]
+
+[[part.boxes]]
+at = [2.0, 36.4, 11.0]
+size = [6, 1, 10]
+uv = [52, 98]
+
+[[part.boxes]]
+at = [26.0, 17.0, 20.0]
+size = [5, 7, 9]
+uv = [24, 98]
+
+[[part.boxes]]
+at = [26.4, 19.6, 16.0]
+size = [4, 2, 4]
+uv = [54, 114]
+
+[[part.boxes]]
+at = [26.4, 19.6, 16.015]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 45.0]
+uv = [54, 114]
+
+[[part.boxes]]
+at = [26.4, 19.6, 16.03]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 90.0]
+uv = [54, 114]
+
+[[part.boxes]]
+at = [26.4, 19.6, 16.045]
+size = [4, 2, 4]
+turn = [0.0, 0.0, 135.0]
+uv = [54, 114]
+
+[[part.boxes]]
+at = [13.0, 6.0, 30.4]
+size = [6, 6, 1]
+uv = [0, 114]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.0]
+size = [4, 2, 2]
+uv = [136, 114]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.015]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [136, 114]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.03]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [136, 114]
+
+[[part.boxes]]
+at = [14.0, 8.0, 30.045]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [136, 114]
+
+[[part.boxes]]
+at = [10.0, 8.0, 0.8]
+size = [11, 6, 1]
+uv = [14, 114]
+
+[[part.boxes]]
+at = [11.0, 9.0, 0.3]
+size = [4, 4, 1]
+uv = [118, 114]
+
+[[part.boxes]]
+at = [17.0, 9.0, 0.3]
+size = [3, 3, 1]
+uv = [128, 114]
+
+[[part]]
+name = "drum"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 4.5, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 7.5, 11.5]
+size = [18, 21, 9]
+uv = [0, 68]
+
+[[part.boxes]]
+at = [7.015, 7.5, 11.5]
+size = [18, 21, 9]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 68]
+
+[[part.boxes]]
+at = [7.03, 7.5, 11.5]
+size = [18, 21, 9]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 68]
+
+[[part.boxes]]
+at = [7.045, 7.5, 11.5]
+size = [18, 21, 9]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 68]
+
+[[part.boxes]]
+at = [10.0, 7.0, 11.0]
+size = [2, 22, 10]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [10.015, 7.0, 11.0]
+size = [2, 22, 10]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [10.03, 7.0, 11.0]
+size = [2, 22, 10]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [10.045, 7.0, 11.0]
+size = [2, 22, 10]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [17.0, 7.0, 11.0]
+size = [2, 22, 10]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [17.015, 7.0, 11.0]
+size = [2, 22, 10]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [17.03, 7.0, 11.0]
+size = [2, 22, 10]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [17.045, 7.0, 11.0]
+size = [2, 22, 10]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [22.6, 5.5, 10.5]
+size = [2, 25, 11]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [22.615, 5.5, 10.5]
+size = [2, 25, 11]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [22.63, 5.5, 10.5]
+size = [2, 25, 11]
+turn = [90.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [22.645, 5.5, 10.5]
+size = [2, 25, 11]
+turn = [135.0, 0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 15.0, 15.0]
+size = [28, 6, 2]
+uv = [84, 98]
+
+[[part.boxes]]
+at = [2.015, 15.0, 15.0]
+size = [28, 6, 2]
+turn = [45.0, 0.0, 0.0]
+uv = [84, 98]
+
+[[part.boxes]]
+at = [2.03, 15.0, 15.0]
+size = [28, 6, 2]
+turn = [90.0, 0.0, 0.0]
+uv = [84, 98]
+
+[[part.boxes]]
+at = [2.045, 15.0, 15.0]
+size = [28, 6, 2]
+turn = [135.0, 0.0, 0.0]
+uv = [84, 98]
+
+[[clip]]
+name = "turn"
+length = 2.4
+loop = true
+key = [
+  { part = "drum", t = 0.0, turn = [0, 0, 0] },
+  { part = "drum", t = 2.4, turn = [360, 0, 0] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "dynamo.hum"

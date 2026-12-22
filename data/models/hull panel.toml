@@ -1,0 +1,34 @@
+# hull panel (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a riveted white panel on pale ribs
+colours = ["hematite"]
+item = 0.55
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 2.0, 4.0]
+size = [24, 2, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 0.0, 6.0]
+size = [2, 3, 20]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [24.0, 0.0, 6.0]
+size = [2, 3, 20]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [8.0, 0.4, 8.0]
+size = [16, 2, 2]
+uv = [44, 26]
+
+[[part.boxes]]
+at = [8.0, 0.4, 22.0]
+size = [16, 2, 2]
+uv = [44, 26]

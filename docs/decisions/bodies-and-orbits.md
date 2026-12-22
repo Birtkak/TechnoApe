@@ -618,7 +618,7 @@ Replaces: 0162's field of liquid share x spin alone.
 ### Unmanned rockets, satellites and the first flights to Luna [draft, 2026-12-22]
 The developer (2026-12-22): content between the first launch and going to the Moon, "satellites for sure and some more"; nobody works out
 windows or delta-v; nobody waits for real hours. Which satellites, and every number, are Claude's picks for the developer to judge.
-- **A launch is a chest filled and closed.** The launch gantry holds a carrier rocket, rocket propellant and a payload; under open sky, with
+- **A launch is a chest filled and closed.** The launch gantry holds a carrier rocket, propellant canisters and a payload; under open sky, with
   nobody at its window, it counts ten seconds and goes. So a belt can feed it. Mission control names what is missing. Nothing is aimed.
 - **Payloads** are rows of `data/satellites.toml`: survey (ore on everyone's map), mapping (uncovers the map), weather (where meteorites
   land, the next solar storm), relay (radio between planets: nothing asks for it yet, `Server::relayed` says whether one is up), power (15 kW a satellite to a rectenna on its side of the planet), a luna probe (surveys its landing ground,

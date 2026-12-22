@@ -1,0 +1,217 @@
+# flotation cell (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# an open white tank of dark froth, paddles turning over it, a copper air pipe round its foot
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [4, 2, 4]
+uv = [32, 148]
+
+[[part.boxes]]
+at = [2.0, 0.0, 26.0]
+size = [4, 2, 4]
+uv = [32, 148]
+
+[[part.boxes]]
+at = [26.0, 0.0, 2.0]
+size = [4, 2, 4]
+uv = [32, 148]
+
+[[part.boxes]]
+at = [26.0, 0.0, 26.0]
+size = [4, 2, 4]
+uv = [32, 148]
+
+[[part.boxes]]
+at = [1.0, 2.0, 1.0]
+size = [30, 3, 30]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [2.0, 5.0, 2.0]
+size = [28, 3, 28]
+uv = [0, 69]
+
+[[part.boxes]]
+at = [2.0, 8.0, 2.0]
+size = [28, 14, 3]
+uv = [84, 125]
+
+[[part.boxes]]
+at = [2.0, 8.0, 27.0]
+size = [28, 14, 3]
+uv = [84, 125]
+
+[[part.boxes]]
+at = [2.0, 8.0, 5.0]
+size = [3, 14, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [27.0, 8.0, 5.0]
+size = [3, 14, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 8.0, 5.0]
+size = [22, 12, 22]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [5.2, 18.8, 5.2]
+size = [21, 2, 21]
+uv = [0, 125]
+
+[[part.boxes]]
+at = [14.0, 22.0, 2.0]
+size = [4, 6, 3]
+uv = [168, 125]
+
+[[part.boxes]]
+at = [14.0, 22.0, 27.0]
+size = [4, 6, 3]
+uv = [168, 125]
+
+[[part.boxes]]
+at = [13.0, 26.0, 1.4]
+size = [6, 5, 5]
+uv = [146, 125]
+
+[[part.boxes]]
+at = [29.5, 9.5, 4.0]
+size = [3, 1, 24]
+uv = [0, 100]
+
+[[part.boxes]]
+at = [29.5, 9.5, 4.015]
+size = [3, 1, 24]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 100]
+
+[[part.boxes]]
+at = [29.5, 9.5, 4.03]
+size = [3, 1, 24]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 100]
+
+[[part.boxes]]
+at = [29.5, 9.5, 4.045]
+size = [3, 1, 24]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 100]
+
+[[part.boxes]]
+at = [7.0, 8.6, 1.2]
+size = [8, 8, 1]
+uv = [0, 148]
+
+[[part.boxes]]
+at = [18.0, 10.0, 1.2]
+size = [5, 3, 1]
+uv = [70, 148]
+
+[[part.boxes]]
+at = [24.0, 17.6, 1.2]
+size = [4, 3, 1]
+uv = [60, 148]
+
+[[part.boxes]]
+at = [13.0, 9.0, 30.4]
+size = [6, 6, 1]
+uv = [18, 148]
+
+[[part.boxes]]
+at = [14.0, 11.0, 30.0]
+size = [4, 2, 2]
+uv = [48, 148]
+
+[[part.boxes]]
+at = [14.0, 11.0, 30.015]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [48, 148]
+
+[[part.boxes]]
+at = [14.0, 11.0, 30.03]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [48, 148]
+
+[[part.boxes]]
+at = [14.0, 11.0, 30.045]
+size = [4, 2, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [48, 148]
+
+[[part]]
+name = "paddles"
+parent = "body"
+at = [0, 0, 0]
+pivot = [4.0, 6.25, 4.0]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 24.5, 4.0]
+size = [3, 1, 24]
+uv = [54, 100]
+
+[[part.boxes]]
+at = [14.5, 24.5, 4.015]
+size = [3, 1, 24]
+turn = [0.0, 0.0, 45.0]
+uv = [54, 100]
+
+[[part.boxes]]
+at = [14.5, 24.5, 4.03]
+size = [3, 1, 24]
+turn = [0.0, 0.0, 90.0]
+uv = [54, 100]
+
+[[part.boxes]]
+at = [14.5, 24.5, 4.045]
+size = [3, 1, 24]
+turn = [0.0, 0.0, 135.0]
+uv = [54, 100]
+
+[[part.boxes]]
+at = [15.2, 19.0, 7.0]
+size = [2, 12, 18]
+uv = [112, 69]
+
+[[part.boxes]]
+at = [15.2, 19.01, 7.0]
+size = [2, 12, 18]
+turn = [0.0, 0.0, 45.0]
+uv = [112, 69]
+
+[[part.boxes]]
+at = [15.2, 19.02, 7.0]
+size = [2, 12, 18]
+turn = [0.0, 0.0, 90.0]
+uv = [112, 69]
+
+[[part.boxes]]
+at = [15.2, 19.03, 7.0]
+size = [2, 12, 18]
+turn = [0.0, 0.0, 135.0]
+uv = [112, 69]
+
+[[clip]]
+name = "turn"
+length = 3.0
+loop = true
+key = [
+  { part = "paddles", t = 0.0, turn = [0, 0, 0] },
+  { part = "paddles", t = 3.0, turn = [0, 0, 360] },
+]
+
+[[state]]
+name = "working"
+clip = "turn"
+sound = "dynamo.hum"

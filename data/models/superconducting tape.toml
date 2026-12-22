@@ -1,0 +1,42 @@
+# A draft superconducting tape (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a reel of copper tape, its loose end cold blue); made by tools/paint_luna.py.
+colours = ["copper"]
+item = 0.45
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 0.0, 12.7]
+size = [16, 5, 7]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.02, 0.02, 12.7]
+size = [16, 5, 7]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.04, 0.04, 12.7]
+size = [16, 5, 7]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.06, 0.06, 12.7]
+size = [16, 5, 7]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.0, 5.1, 13.0]
+size = [6, 1, 6]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [23.0, 1.0, 14.0]
+size = [7, 1, 4]
+uv = [70, 0]

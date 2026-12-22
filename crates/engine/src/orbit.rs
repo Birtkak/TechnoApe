@@ -147,7 +147,7 @@ pub struct Payload {
 
 /// The rocket every payload rides and what it burns.
 pub const ROCKET: &str = "carrier rocket";
-pub const FUEL: &str = "rocket propellant";
+pub const FUEL: &str = "propellant canister";
 
 fn parse(text: &str, items: &Items) -> Result<Vec<Payload>, String> {
     let f: File = toml::from_str(text).map_err(|e| e.to_string())?;

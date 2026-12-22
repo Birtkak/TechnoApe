@@ -1,0 +1,99 @@
+# A draft thorium reactor (Claude's, listed in data/drafts.txt): a block's model, ADR 0374. Painted
+# boxes at 32 px a metre (its casing with a round port, glowing, a gauge, a lamp and a cable gland); made by tools/paint_luna.py.
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 2.0, -1.0]
+size = [28, 28, 1]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [6.5, 13.0, -2.2]
+size = [19, 8, 1]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [6.5, 13.0, -2.14]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [6.5, 13.0, -2.08]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [6.5, 13.0, -2.02]
+size = [19, 8, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [186, 0]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.8]
+size = [14, 6, 1]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.74]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 45.0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.68]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 90.0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [9.0, 14.0, -2.62]
+size = [14, 6, 1]
+turn = [0.0, 0.0, 135.0]
+uv = [226, 0]
+
+[[part.boxes]]
+at = [15.0, 8.0, -3.4]
+size = [2, 18, 1]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [7.0, 16.0, -3.5]
+size = [18, 2, 1]
+uv = [6, 64]
+
+[[part.boxes]]
+at = [3.5, 3.5, -2.1]
+size = [7, 7, 1]
+uv = [44, 64]
+
+[[part.boxes]]
+at = [24.0, 4.0, -1.4]
+size = [4, 4, 1]
+uv = [60, 64]
+
+[[part.boxes]]
+at = [24.5, 4.5, -2.0]
+size = [3, 3, 1]
+uv = [70, 64]
+
+[[part.boxes]]
+at = [17.0, 2.6, -3.1]
+size = [5, 5, 2]
+uv = [78, 64]
+
+[[part.boxes]]
+at = [18.5, 4.1, -4.5]
+size = [2, 2, 2]
+uv = [92, 64]

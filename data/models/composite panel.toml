@@ -1,0 +1,19 @@
+# composite panel (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a black woven sheet on a pale edge
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [4.0, 0.0, 6.0]
+size = [24, 1, 20]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 0.6, 7.0]
+size = [22, 2, 18]
+uv = [0, 21]

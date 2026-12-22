@@ -40,11 +40,11 @@ fn rows(s: &Server, b: Block) -> String {
     }
 }
 
-/// A loaded gantry stands its rocket up, counts down and launches; the rocket, its propellant (two in two slots) and the satellite are gone
+/// A loaded gantry stands its rocket up, counts down and launches; the rocket, its propellant (eight of nine, in two slots) and the satellite are gone
 /// from it, what it did not need stays; the satellite is kept in the save's bytes and its rocket has left the world.
 #[test]
 fn a_loaded_gantry_launches_its_satellite() {
-    let (mut s, _l, b) = pad(&[("carrier rocket", 1), ("rocket propellant", 1), ("rocket propellant", 1), ("rocket propellant", 1), ("survey satellite", 1)]);
+    let (mut s, _l, b) = pad(&[("carrier rocket", 1), ("propellant canister", 5), ("propellant canister", 4), ("survey satellite", 1)]);
     secs(&mut s, 3);
     assert!(s.world.rigid.list.len() == 1 && s.space.kept.sats.is_empty(), "it stands and counts");
     let at = s.world.rigid.list[0].pos;
@@ -52,7 +52,7 @@ fn a_loaded_gantry_launches_its_satellite() {
     assert_eq!((s.space.kept.sats.len(), s.space.kept.launched), (1, 1));
     assert!(s.world.rigid.list[0].pos.distance(at) > 1.0, "it climbs");
     let left: Vec<_> = s.chests[&key(b)].iter().flatten().map(|x| (ITEMS.name(x.item), x.n)).collect();
-    assert_eq!(left, [("rocket propellant", 1)]);
+    assert_eq!(left, [("propellant canister", 1)]);
     assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
     secs(&mut s, 26);
     assert!(s.world.rigid.list.is_empty(), "out of sight");
@@ -62,7 +62,7 @@ fn a_loaded_gantry_launches_its_satellite() {
 /// open, a supply pod with no probe on Luna.
 #[test]
 fn a_gantry_says_what_it_lacks_and_waits() {
-    let (mut s, _l, b) = pad(&[("weather station", 1), ("weather satellite", 1), ("rocket propellant", 1)]);
+    let (mut s, _l, b) = pad(&[("weather station", 1), ("weather satellite", 1), ("propellant canister", 1)]);
     let c = Block { pos: b.pos + glam::IVec3::new(4, 0, 0), ..b };
     put(&mut s, c, "mission control");
     assert!(rows(&s, c).contains("needs power"), "{}", rows(&s, c));
@@ -71,8 +71,8 @@ fn a_gantry_says_what_it_lacks_and_waits() {
     s.restore_charges(&[(f, 9.0e6)]);
     secs(&mut s, 3);
     let r = rows(&s, c);
-    assert!(r.contains("rocket propellant: 1 of 3") && r.contains("A carrier rocket"), "{r}");
-    fill(&mut s, b, &[("weather satellite", 1), ("rocket propellant", 1), ("rocket propellant", 1), ("rocket propellant", 1), ("carrier rocket", 1)]);
+    assert!(r.contains("propellant canister: 1 of 10") && r.contains("A carrier rocket"), "{r}");
+    fill(&mut s, b, &[("weather satellite", 1), ("propellant canister", 10), ("carrier rocket", 1)]);
     let roof = Block { pos: b.pos + glam::IVec3::Z * 20, ..b };
     put(&mut s, roof, "steel");
     assert!(rows(&s, c).contains("Open sky"), "{}", rows(&s, c));
@@ -117,7 +117,7 @@ fn a_power_satellite_feeds_its_rectennas() {
 #[test]
 fn a_probe_lands_and_a_pod_follows_it() {
     let (mut s, _l, b) = pad(&[("luna probe", 1), ("carrier rocket", 1)]);
-    let fuel = |s: &mut Server| s.chests.get_mut(&key(b)).unwrap().iter_mut().filter(|x| x.is_none()).take(6).for_each(|x| *x = Some(Stack::new(ITEMS.named("rocket propellant").unwrap(), 1)));
+    let fuel = |s: &mut Server| s.chests.get_mut(&key(b)).unwrap().iter_mut().filter(|x| x.is_none()).take(3).for_each(|x| *x = Some(Stack::new(ITEMS.named("propellant canister").unwrap(), 8)));
     fuel(&mut s);
     secs(&mut s, 13);
     assert_eq!(s.space.kept.flights.len(), 1);

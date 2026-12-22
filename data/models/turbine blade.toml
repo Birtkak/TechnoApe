@@ -1,0 +1,31 @@
+# turbine blade (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a curved steel blade on its root
+colours = ["hematite"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 0.0, 13.0]
+size = [10, 4, 6]
+uv = [0, 11]
+
+[[part.boxes]]
+at = [12.0, 4.0, 14.4]
+size = [8, 1, 4]
+uv = [32, 11]
+
+[[part.boxes]]
+at = [12.4, 5.0, 14.8]
+size = [7, 9, 2]
+turn = [0.0, 8.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.7, 13.0, 15.1]
+size = [6, 8, 2]
+turn = [0.0, 20.0, 0.0]
+uv = [18, 0]

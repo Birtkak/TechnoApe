@@ -1193,6 +1193,22 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### Luna's industry: helium-3, thorium and titanium run what comes after her [0561, 2026-12-22]
+The developer's calls: land on a new body, place newly unlocked machines, ship its one resource home for a better ship; helium-3 from Luna
+feeds the fusion engine that opens the outer planets. The rest was chosen overnight in the developer's absence, all `[draft]`:
+- On Luna: a `regolith harvester` strips 25 x 25 m of dust 4 deep into what stands behind it (never under anything built); a `helium
+  extractor` bakes it, 8 blocks at a time, or sinters plain dust into building blocks. Fires do not burn there, so all of it runs by wire.
+- Her long night is answered by a `thorium reactor` (3 x 3 x 3, 100 kW): fuel rods of her thorium and a little uranium from home.
+- At home: `superconducting cable` (10 MW) from her rare earths, titanium from her ilmenite, and the `fusion reactor` (5 x 5 x 3, 2 MW) on
+  cells of 64 helium-3. Its casings also make the `fusion drive core`, the ship's fusion engine's heart.
+- A reactor is a `dynamo` row whose block is a driven furnace: it gives power while it has fuel, burns only for the share its network asks,
+  and warms its casing by a share of what it gives (thorium all of it, fusion a tenth), so a thorium reactor wants water cooling.
+- Where there is no air: vacuum machines need no pump, and a machine sheds its heat to what it faces, over 100 C at Luna's noon, so it stops
+  in the open by day; under a roof it works at -20 C. The harvester, made for the open, never heats.
+Nothing new is saved or sent: no save, wire or map version is raised. Block ids 2500 to 2599 are Luna's.
+Alternatives rejected: a bloomery's helium recipe taken away (worlds use it); a reactor that burns a rod at one fixed rate (wasteful by day,
+and a lamp would cost as much as a smelter). Open: every number, once played.
+
 ## The first machines
 
 ### A water wheel, a shaft, a crusher and chutes [0374, 2026-12-05]
@@ -1916,6 +1932,20 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
 
+### Belts run by wire and are laid as a line [0559, 2026-12-22]
+The developer's call: belts are laid as easily as Factorio's, still cost power, and look as though they carry their own electrics, so a line
+is wired at one place. Replaces 0402's belts turned by a shaft line.
+- The conveyor and the sorter are machines of `data/power.toml`, 10 W each (taste default), `does = "carry"`. Machines that touch were one
+  network already, so a line needs one cable, and it passes the power on to the machines it touches. They draw always, empty or full.
+- Pace by the network's share: 2 m/s from nine tenths, 1 m/s from a fifth, else standing (taste default).
+- The place button held with conveyors lays after the aim, in survival and creative alike; a cell is laid once its way on is known, so
+  corners come out right. It turns only for an aim two cells off to a side.
+- The recipe is 2 iron plates, leather, 2 copper wire and a wooden shaft for 4, since a belt has a motor now (taste default).
+- The model: a deep riveted casing to the floor, a motor's and a breaker's case at the sides and one cable end to end.
+An existing world's shaft-driven belts stand until a cable or a dynamo reaches them.
+Alternatives rejected: a motor block a line needs (one more thing to place, what the developer asked to be rid of); belts that draw only
+when loaded (a line's draw would jump about). Open: belts up a slope, underground belts.
+
 ### Belts carry items on two lanes, not loose stacks [0556, 2026-12-22]
 The developer's call: the factory part feels like Factorio's, so belts must carry far more and cost less than bodies do. Replaces the
 conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that pass it (0485, 0488).
@@ -2199,7 +2229,7 @@ The developer's calls of 2026-12-10 on 0440.
   clock and drops no heat, so a restored heat waits for the networks to be built and stepped: a half-hot cable saved
   melts after as many heated steps as it would have without the save. A saved heat of a cable on a body that is not
   loaded at the first step after the load is lost, as a body that unloads cools its cables (0440).
-- Two sounds in `data/sounds.toml`, made from layers as the others: `cable.sizzle`, a short quiet electric crackle over a
+- Two sounds in `data/sounds.toml`, made from layers (`cable.sizzle` a recording since 2026-12-22): `cable.sizzle`, a short quiet electric crackle over a
   100 Hz buzz, with each smoke event at the cell; `cable.melt`, a sharp snap with a short fizz, as it melts. Taste
   defaults, not heard by their maker; waiting on play.
 Alternatives rejected: the melted cable left lying as a cheap fuse (0440's).
@@ -2785,6 +2815,7 @@ water bucket for a full one, not only oil's.
 Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
 
 ## No longer holds
+- 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that
   pass it: single items on two lanes, a sorter with nothing set splits (0556).
 - 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and
@@ -2883,3 +2914,18 @@ a right drag gives a slot one more each time it is gone over again; the wheel ov
 brings one back from there (up; into a crafting cell from the pack; `inventory::wheel_pulls`); the drop key drops from the
 ape's slot under the pointer (Sprint held: the stack). Not done: the output taken onto the cursor (a click still crafts
 into the pack), shift-double-click, a held stack gathering its like while dragged.
+
+### The rocket parts: batch machines, and parts by the hundred [0562, 2026-12-22]
+The developer asked for a chain between the Electric age and the first rocket that a bigger factory pays off in, with cheap first
+machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs and the open choices are in
+`docs/plans/rocket-parts.md`. What holds:
+- A batch machine takes 8 to 32 of a thing at once and draws 5 to 60 kW; it makes nothing a slower machine cannot, except
+  duralumin (the induction furnace), graphite (the arc furnace) and the rocket's own parts.
+- `[[furnace]] speed` (default 1, driven machines only) multiplies the work done a tick. The industrial assembler is 4.
+- An engine core stands on hundreds of made parts, and a first press on under a quarter of its raw cost
+  (`recipes::tests::a_rocket_engine_stands_on_hundreds_of_parts`).
+- The Compute Box is dearer: 16 wafers a boule (64 before), 4 chips a wafer (16), five chips a memory, three memories
+  a box. About 38 raw items instead of 7.
+- Propellant is a canister of kerosene and liquid oxygen, carried as an item.
+- The journal has a fourth age, `compute`.
+No save, protocol or map version changes: items are saved by name and the block numbers are new.

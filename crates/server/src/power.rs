@@ -474,8 +474,12 @@ impl Server {
                         let boilers: Vec<Block> = if engine::shaft::SHAFTS.of(m).is_none() { self.engines_at(b).collect() } else { Vec::new() };
                         self.elec.turbines.extend(boilers.iter().map(|h| (key(b), key(*h))));
                         // (each boiler's turbines share its steam alike: the review; one on two boilers turns on its part of each, at most its full rate)
+                        let d = if let Some(r) = self.reactor(b, m) {
+                            // (a reactor, [draft]: by the fuel in it and its heat; its casing warms by what it is asked for: `luna`)
+                            self.cool.drawn.insert(key(b), r * self.elec.asked(key(b)));
+                            r
                         // (a rectenna by the share of a power satellite's beam it gets, [draft]: `space`)
-                        let d = if crate::space::is_rectenna(m) {
+                        } else if crate::space::is_rectenna(m) {
                             self.beam(key(b))
                         } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
@@ -501,6 +505,17 @@ impl Server {
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
                             let watts = watts * self.drawn_share(b, m);
+                            want += watts * real;
+                            uses[node(i)] += watts * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * real));
+                            meter.push((key(b), watts * real, 1));
+                        }
+                    }
+                    // a regolith harvester while it has dust to strip and room for it ([draft]: `luna`)
+                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) => {
+                        self.elec.shares.remove(&key(b));
+                        if self.strip_next(b) {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -623,7 +638,8 @@ impl Server {
             }
             // (each machine at the share it works at: the network's, slowed by its heat, its vacuum and its air, [draft]: `cooling`)
             let worked: Vec<(PileKey, f32)> = works.into_iter().map(|k| (k, share as f32 * self.work_share(unkey(k)) as f32)).collect();
-            let drawn: Vec<(PileKey, f64)> = worked.iter().map(|&(k, _)| (k, share * self.drawn_share(unkey(k), self.world.block(unkey(k))))).collect();
+            // (not a belt: its 10 W warm nothing, and there are thousands)
+            let drawn: Vec<(PileKey, f64)> = worked.iter().filter(|w| engine::belt::runs(self.world.block(unkey(w.0))).is_none()).map(|&(k, _)| (k, share * self.drawn_share(unkey(k), self.world.block(unkey(k))))).collect();
             self.cool.drawn.extend(drawn);
             self.elec.shares.extend(worked);
             // a short fizzes while current flows into it, at most `FIZZ` a network a second
@@ -762,6 +778,8 @@ impl Server {
                 let (from, to) = (Block { pos: b.pos - d, ..b }, Block { pos: b.pos + d, ..b });
                 self.gas.blow(&g, col(from), col(to), (0.5 * joules / watts).min(1.0));
             }
+            // (its belt turns: `Server::shafts` tells it at its share)
+            power::Does::Carry => {}
             power::Does::Charge => {
                 // (whole joules into the packs; the part of one left over waits for the next step, the review)
                 let rest = self.elec.charge_rest.entry(key(b)).or_insert(0.0);

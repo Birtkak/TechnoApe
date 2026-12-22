@@ -650,7 +650,7 @@ impl Server {
             sheets.push(Sheet { title: 3, rows: self.space_weather() });
         }
         if near.is_some_and(|g| matches!(self.ready(g.1), Ready::Lacks(None, _))) {
-            sheets.push(Sheet { title: 4, rows: orbit::PAYLOADS.iter().map(|p| (format!("{}, {} propellant", p.name, p.fuel), 0)).collect() });
+            sheets.push(Sheet { title: 4, rows: orbit::PAYLOADS.iter().map(|p| (format!("{}: {} propellant canisters", p.name, p.fuel), 0)).collect() });
         }
         Ok(Panel::Space(sheets))
     }

@@ -35,7 +35,7 @@ impl State {
 }
 
 /// The ages an entry may belong to (docs/design/progression.md).
-pub const AGES: [&str; 3] = ["steam", "electric", "space"];
+pub const AGES: [&str; 4] = ["steam", "electric", "compute", "space"];
 
 /// What raises an entry, resolved at load.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
