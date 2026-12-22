@@ -155,7 +155,7 @@ pub enum Does {
     Vent,
     /// Fills the battery packs in its slots (the charging bench, [draft]); it draws only while one is short of full.
     Charge,
-    /// Turns its own belt (the conveyor and the sorter, `belt`, ADR 0557): it runs, and draws, always.
+    /// Turns its own belt (the conveyor and the sorter, `belt`, ADR 0558): it runs, and draws, always.
     Carry,
 }
 

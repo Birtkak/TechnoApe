@@ -2715,7 +2715,7 @@ impl App {
     }
 
     pub(crate) fn anchor(&self, hit: Block, before: Block, dig: bool) -> Block {
-        // (a belt aimed at from above goes on the line's front, not on top of it, ADR 0557)
+        // (a belt aimed at from above goes on the line's front, not on top of it, ADR 0558)
         let front = engine::belt::runs(self.world.block(hit)).map(|d| Block { pos: hit.pos + d, ..hit }).filter(|f| !dig && self.lays_belts() && before.pos == hit.pos + glam::IVec3::Z && Shape::one(*f).fits(&self.world) && self.world.block(*f) == AIR);
         if let Some(f) = front {
             return f;
@@ -2732,7 +2732,7 @@ impl App {
         self.tool.shape(&self.world, at, end, false)
     }
 
-    /// Whether the hand holds conveyors, laid as a line while the place button is held (ADR 0557).
+    /// Whether the hand holds conveyors, laid as a line while the place button is held (ADR 0558).
     pub(crate) fn lays_belts(&self) -> bool {
         !self.hammer && self.slot_block(self.slot).is_some_and(|m| engine::belt::runs(m).is_some() && BLOCKS.get(m).is_some_and(|d| d.shows.is_empty()))
     }

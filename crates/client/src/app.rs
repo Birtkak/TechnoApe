@@ -127,7 +127,7 @@ pub(crate) struct App {
     /// Felt temperature at the eye and look-at target, a few times a second (`play::sense`, draft 2026-11-24).
     pub(crate) sensed: crate::play::Sensed,
     pub(crate) held: Option<(bool, Block, Block)>,
-    /// The way the belt line being laid runs (ADR 0557, `belt::lay`), while `held` is its last cell, not laid yet; None before it has one.
+    /// The way the belt line being laid runs (ADR 0558, `belt::lay`), while `held` is its last cell, not laid yet; None before it has one.
     pub(crate) belt_way: Option<glam::IVec3>,
     /// The belts the hand held at the press, less those laid since: the server's count comes later than a sweep lays.
     pub(crate) belt_left: u32,
