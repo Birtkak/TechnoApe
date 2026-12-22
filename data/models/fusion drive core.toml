@@ -1,0 +1,134 @@
+# A draft fusion drive core (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (four rings of coil round a cold blue tube, on steel feet); made by tools/paint_luna.py.
+colours = ["iron"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [6.0, 7.0, 5.0]
+size = [20, 8, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 5.06]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 5.12]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 5.18]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 10.0]
+size = [20, 8, 3]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 10.06]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 10.12]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 10.18]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 15.0]
+size = [20, 8, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 15.06]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 15.12]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 15.18]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 20.0]
+size = [20, 8, 3]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 20.06]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 45.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 20.12]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 90.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 20.18]
+size = [20, 8, 3]
+turn = [0.0, 0.0, 135.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [9.5, 8.5, 4.0]
+size = [13, 5, 22]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [9.5, 8.5, 4.06]
+size = [13, 5, 22]
+turn = [0.0, 0.0, 45.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [9.5, 8.5, 4.12]
+size = [13, 5, 22]
+turn = [0.0, 0.0, 90.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [9.5, 8.5, 4.18]
+size = [13, 5, 22]
+turn = [0.0, 0.0, 135.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 6.0]
+size = [2, 6, 18]
+uv = [162, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 6.0]
+size = [2, 6, 18]
+uv = [162, 0]

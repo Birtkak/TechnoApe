@@ -474,7 +474,11 @@ impl Server {
                         let boilers: Vec<Block> = if engine::shaft::SHAFTS.of(m).is_none() { self.engines_at(b).collect() } else { Vec::new() };
                         self.elec.turbines.extend(boilers.iter().map(|h| (key(b), key(*h))));
                         // (each boiler's turbines share its steam alike: the review; one on two boilers turns on its part of each, at most its full rate)
-                        let d = if boilers.is_empty() {
+                        let d = if let Some(r) = self.reactor(b, m) {
+                            // (a reactor, [draft]: by the fuel in it and its heat; its casing warms by what it is asked for: `luna`)
+                            self.cool.drawn.insert(key(b), r * self.elec.asked(key(b)));
+                            r
+                        } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {
                             boilers.iter().map(|&h| self.steam_boiled(key(h)).unwrap_or(0.0) / self.turbines_on(h) as f64).sum::<f64>().min(1.0)
@@ -498,6 +502,17 @@ impl Server {
                         if motor(m) && self.shafts.busy(key(b)) || wants && self.shafts.drive(key(b)) < 1.0 {
                             // (a hot casing slows it, and one waiting on its vacuum draws nothing, [draft])
                             let watts = watts * self.drawn_share(b, m);
+                            want += watts * real;
+                            uses[node(i)] += watts * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * real));
+                            meter.push((key(b), watts * real, 1));
+                        }
+                    }
+                    // a regolith harvester while it has dust to strip and room for it ([draft]: `luna`)
+                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) => {
+                        self.elec.shares.remove(&key(b));
+                        if self.strip_next(b) {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

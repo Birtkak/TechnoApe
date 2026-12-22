@@ -115,8 +115,7 @@ impl Server {
 
     /// Where the mining drill at `b` puts what it digs: the cell behind it, or its own when that is over its face's edge (the review).
     pub(super) fn mine_out(&self, b: Block) -> Block {
-        let (n, back) = (self.world.bodies[b.body as usize].n, b.pos - mine_way(self.world.block(b)).unwrap_or_default());
-        if (0..n).contains(&back.x) && (0..n).contains(&back.y) { Block { pos: back, ..b } } else { b }
+        self.behind(b)
     }
 
     /// Whether the drill at `b` has rock to bore: what makes it a load on its shaft.

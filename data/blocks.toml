@@ -7022,3 +7022,182 @@ colour = [0.36, 0.42, 0.40]
 colour2 = [0.80, 0.80, 0.78]
 pattern = "frame"
 metal = 0.4
+
+# Luna's industry ([draft], ids 2500 to 2599). The regolith harvester: a wheel of buckets that strips loose dust, a block at a time, from a
+# square round itself into the holder or chute behind it (crates/server/src/luna.rs). Placed, it faces the look, its wheel away.
+[[block]]
+id = 2500
+name = "regolith harvester"
+model = "regolith harvester"
+turns = [2501, 2502, 2503]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.6, 0.55]
+colour2 = [0.8, 0.5, 0.28]
+pattern = "plain"
+
+# The helium extractor ([draft]): a retort that bakes the solar wind's helium out of mare dust, in a vacuum (free on an airless body, a
+# vacuum pump on a face at home), and sinters plain dust into building blocks.
+[[block]]
+id = 2504
+name = "helium extractor"
+window = "crucible"
+model = "helium extractor"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.64, 0.68]
+colour2 = [0.75, 0.85, 0.95]
+pattern = "plain"
+
+# The thorium reactor ([draft]; a multiblock, data/multiblocks.toml): lead and steel round a thorium core.
+[[block]]
+id = 2505
+name = "shielded casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2506
+name = "shielded wall"
+drops = "shielded casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2507
+name = "thorium reactor interface"
+model = "thorium reactor interface"
+turns = [2508, 2509, 2510]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.45, 0.8, 0.45]
+pattern = "plain"
+
+[[block]]
+id = 2511
+name = "thorium reactor"
+window = "crucible"
+drops = "thorium reactor interface"
+alike = "thorium reactor"
+model = "thorium reactor"
+turns = [2512, 2513, 2514]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.4, 0.42, 0.45]
+colour2 = [0.45, 0.8, 0.45]
+pattern = "plain"
+
+# The fusion reactor ([draft]; a multiblock): titanium casings wound with superconducting tape round a helium-3 plasma.
+[[block]]
+id = 2515
+name = "fusion casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 2516
+name = "fusion wall"
+drops = "fusion casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+metal = 0.5
+
+[[block]]
+id = 2517
+name = "fusion reactor interface"
+model = "fusion reactor interface"
+turns = [2518, 2519, 2520]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2521
+name = "fusion reactor"
+window = "crucible"
+drops = "fusion reactor interface"
+alike = "fusion reactor"
+model = "fusion reactor"
+turns = [2522, 2523, 2524]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+# Superconducting cable ([draft]): rare-earth tape in a cold jacket; a fusion reactor's whole power in one line.
+[[block]]
+id = 2525
+name = "superconducting cable"
+model = "superconducting cable"
+hardness = 0.6
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.2, 0.26, 0.34]
+colour2 = [0.55, 0.8, 0.95]
+pattern = "frame"
+metal = 0.3
+
+# Sintered regolith ([draft]): Luna's dust baked hard, the building block made where the base stands.
+[[block]]
+id = 2526
+name = "sintered regolith"
+hardness = 6.0
+tool = "pick"
+loose = true
+sound = "stone"
+colour = [0.66, 0.66, 0.64]
+colour2 = [0.48, 0.48, 0.47]
+pattern = "bricks"
+
+# Titanium plating ([draft]): Luna's metal as a building block.
+[[block]]
+id = 2527
+name = "titanium plating"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.72, 0.74, 0.78]
+colour2 = [0.55, 0.57, 0.62]
+pattern = "frame"
+metal = 0.5

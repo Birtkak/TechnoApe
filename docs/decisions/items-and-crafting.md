@@ -1193,6 +1193,22 @@ beside it (packed among others, in a wall) draws the air at rest of its place, i
 name check): it is electric in reality, its fuel only a stand-in for the electrical energy booked, so it runs on Luna
 until it is wired.
 
+### Luna's industry: helium-3, thorium and titanium run what comes after her [number at merge, 2026-12-22]
+The developer's calls: land on a new body, place newly unlocked machines, ship its one resource home for a better ship; helium-3 from Luna
+feeds the fusion engine that opens the outer planets. The rest was chosen overnight in the developer's absence, all `[draft]`:
+- On Luna: a `regolith harvester` strips 25 x 25 m of dust 4 deep into what stands behind it (never under anything built); a `helium
+  extractor` bakes it, 8 blocks at a time, or sinters plain dust into building blocks. Fires do not burn there, so all of it runs by wire.
+- Her long night is answered by a `thorium reactor` (3 x 3 x 3, 100 kW): fuel rods of her thorium and a little uranium from home.
+- At home: `superconducting cable` (10 MW) from her rare earths, titanium from her ilmenite, and the `fusion reactor` (5 x 5 x 3, 2 MW) on
+  cells of 64 helium-3. Its casings also make the `fusion drive core`, the ship's fusion engine's heart.
+- A reactor is a `dynamo` row whose block is a driven furnace: it gives power while it has fuel, burns only for the share its network asks,
+  and warms its casing by a share of what it gives (thorium all of it, fusion a tenth), so a thorium reactor wants water cooling.
+- Where there is no air: vacuum machines need no pump, and a machine sheds its heat to what it faces, over 100 C at Luna's noon, so it stops
+  in the open by day; under a roof it works at -20 C. The harvester, made for the open, never heats.
+Nothing new is saved or sent: no save, wire or map version is raised. Block ids 2500 to 2599 are Luna's.
+Alternatives rejected: a bloomery's helium recipe taken away (worlds use it); a reactor that burns a rod at one fixed rate (wasteful by day,
+and a lamp would cost as much as a smelter). Open: every number, once played.
+
 ## The first machines
 
 ### A water wheel, a shaft, a crusher and chutes [0374, 2026-12-05]

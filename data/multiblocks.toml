@@ -107,3 +107,34 @@ guide = [
 [multiblock.key]
 H = { placed = "refinery column interface", formed = "refinery column" }
 C = { placed = "column section", formed = "column tray" }
+
+# The thorium reactor ([draft]): 26 shielded casings behind and over its interface, as the steel boiler's. Its power comes out at any wall.
+[[multiblock]]
+name = "thorium reactor"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC", "CCC CCC CCC"]
+guide = [
+    "Put thorium fuel rods in its interface. It needs no air, no sun and no spark, so it runs through Luna's night.",
+    "It gives up to 100 kW by wire at any of its walls, and burns only for what is asked: a rod lasts ten minutes at full power, hours on a few lamps.",
+    "It heats. Past 60 C it slows and at 120 C it stops: run a pipe of water along its walls to a radiator to keep full power.",
+    "Take the spent rods out, or it stops when they fill its slot. A centrifuge wins thorium back from eight of them.",
+]
+
+[multiblock.key]
+H = { placed = "thorium reactor interface", formed = "thorium reactor" }
+C = { placed = "shielded casing", formed = "shielded wall" }
+
+# The fusion reactor ([draft]): 74 fusion casings, 5 by 5 by 3, its interface in the middle of the front's bottom row.
+[[multiblock]]
+name = "fusion reactor"
+heart = "H"
+layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
+guide = [
+    "Put fusion cells in its interface: each holds 64 helium-3 and burns ten minutes at full power, longer when less is asked.",
+    "It gives up to 2 MW by wire at any of its walls. A bus bar melts at that: lead it off by superconducting cable.",
+    "The empty cells come out at its interface. Fill them again in a chemical reactor.",
+]
+
+[multiblock.key]
+H = { placed = "fusion reactor interface", formed = "fusion reactor" }
+C = { placed = "fusion casing", formed = "fusion wall" }
