@@ -1410,7 +1410,9 @@ fn sloshed(m: &Model, tilt: [f32; 2]) -> Vec<(usize, Mat4)> {
 /// across x (those reaching within 3 px of the farthest from the boxes' middle, and at least 6 px out) shortened
 /// toward where they join the head, to 40 % at worn out, each end's boxes together (a point stays on its flint).
 /// Each as its box's index and the matrix after its frame (box pixels).
-/// shortcut: across x and unturned boxes only, as every tool's head is drawn; a blade along y keeps its length.
+/// A box turned about z (a pick's angled point) shortens along its own length toward its own inner end; one on the haft's
+/// line (x 16) never does.
+/// shortcut: across x only, as every tool's head is drawn; a blade along y keeps its length.
 fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
     let boxes: Vec<&engine::models::Bx> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
     if wear <= 0.0 || boxes.is_empty() {
@@ -1423,16 +1425,22 @@ fn worn(m: &Model, wear: f32) -> Vec<(usize, Mat4)> {
     let far = boxes.iter().map(|b| out(b)).fold(0.0, f32::max);
     let s = 1.0 - 0.6 * wear.clamp(0.0, 1.0);
     // (a box across the middle is no end: a shovel's blade; the review of 0276)
-    let across = |b: &engine::models::Bx| b.at[0] < mid && b.at[0] + b.size[0] as f32 > mid;
-    let ends: Vec<(usize, &&engine::models::Bx)> = boxes.iter().enumerate().filter(|(_, b)| b.turn == [0.0; 3] && b.size[0] > 0 && !across(b) && out(b) >= (far - 3.0).max(6.0)).collect();
+    let across = |b: &engine::models::Bx| [mid, 16.0].iter().any(|x| b.at[0] < *x && b.at[0] + b.size[0] as f32 > *x);
+    let along_x = |b: &engine::models::Bx| b.turn[1] == 0.0 && (b.turn[0] == 0.0 || b.turn[2] == 0.0);
+    let ends: Vec<(usize, &&engine::models::Bx)> = boxes.iter().enumerate().filter(|(_, b)| along_x(b) && b.size[0] > 0 && !across(b) && out(b) >= (far - 3.0).max(6.0)).collect();
     let right = |b: &engine::models::Bx| b.at[0] + b.size[0] as f32 / 2.0 > mid;
     // where each end joins the head: the innermost edge of its boxes
-    let join_r = ends.iter().filter(|(_, b)| right(b)).map(|(_, b)| b.at[0]).fold(f32::MAX, f32::min);
-    let join_l = ends.iter().filter(|(_, b)| !right(b)).map(|(_, b)| b.at[0] + b.size[0] as f32).fold(f32::MIN, f32::max);
+    let join_r = ends.iter().filter(|(_, b)| b.turn[2] == 0.0 && right(b)).map(|(_, b)| b.at[0]).fold(f32::MAX, f32::min);
+    let join_l = ends.iter().filter(|(_, b)| b.turn[2] == 0.0 && !right(b)).map(|(_, b)| b.at[0] + b.size[0] as f32).fold(f32::MIN, f32::max);
     ends.into_iter()
         .map(|(k, b)| {
             // model x' = join + (x - join) s; in the box's own pixels (x = at + lx): lx s + (join - at)(1 - s)
-            let join = if right(b) { join_r } else { join_l };
+            let join = match (b.turn[2] != 0.0, right(b)) {
+                (true, true) => b.at[0],
+                (true, false) => b.at[0] + b.size[0] as f32,
+                (false, true) => join_r,
+                (false, false) => join_l,
+            };
             (k, Mat4::from_translation(Vec3::new((join - b.at[0]) * (1.0 - s), 0.0, 0.0)) * Mat4::from_scale(Vec3::new(s, 1.0, 1.0)))
         })
         .collect()
@@ -3510,7 +3518,7 @@ mod tests {
         let m = Model::parse("water bucket 2", &include_str!("../../../data/models/water bucket 2.toml").replace("\r\n", "\n"), &pal).unwrap();
         let lean = sloshed(&m, [0.3, 0.1]);
         let boxes: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
-        assert_eq!(lean.len(), 1, "the water alone");
+        assert!(!lean.is_empty() && lean.len() == m.parts.iter().filter(|p| p.name == WATER).map(|p| p.boxes.len()).sum(), "the water alone");
         let (b, x) = (boxes[lean[0].0], lean[0].1);
         let [w, h, d] = b.size.map(|v| v as f32);
         let mid = Vec3::new(w, h, d) * 0.5;
@@ -3569,30 +3577,44 @@ mod tests {
         assert!(bore(&m, 0b11, Seen::default()).iter().all(|(_, w)| w.x_axis == glam::Vec4::ZERO), "an empty one shows nothing");
     }
 
-    /// A flint pick worn: nothing changes new; worn, its four tip boxes (the two points and the flint either
-    /// side) shorten toward where they join the head, each end still one piece, and the handle and binding stay.
+    /// A pick worn: nothing changes new; worn, both ends of its head shorten toward where they join it, each end still one
+    /// piece (the steel one's angled points in their own line too), and the haft, its grip and the eye stay, a hoe's too.
     #[test]
     fn a_worn_pick_loses_its_points_and_keeps_its_handle() {
         let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
-        let pick = Model::parse("flint pick.toml", &include_str!("../../../data/models/flint pick.toml").replace("\r\n", "\n"), &pal).unwrap();
-        assert!(worn(&pick, 0.0).is_empty());
-        let w = worn(&pick, 1.0);
-        assert_eq!(w.iter().map(|v| v.0).collect::<Vec<_>>(), [2, 3, 4, 5], "the ends of the head");
-        let boxes: Vec<_> = pick.parts.iter().flat_map(|p| p.boxes.iter()).collect();
-        // each box's span in model pixels after the wear
-        let span = |k: usize, m: &Mat4| {
-            let (b, sz) = (boxes[k], boxes[k].size[0] as f32);
-            (b.at[0] + m.transform_point3(Vec3::ZERO).x, b.at[0] + m.transform_point3(Vec3::new(sz, 0.0, 0.0)).x)
+        let read = |name: &str| {
+            let text = std::fs::read_to_string(format!("{}/../../data/models/{name}.toml", env!("CARGO_MANIFEST_DIR"))).unwrap().replace("\r\n", "\n");
+            Model::parse(&format!("{name}.toml"), &text, &pal).unwrap()
         };
-        let s: Vec<(f32, f32)> = w.iter().map(|(k, m)| span(*k, m)).collect();
-        for (k, (a, b)) in w.iter().map(|v| v.0).zip(&s) {
-            assert!((b - a - 0.4 * boxes[k].size[0] as f32).abs() < 1e-4, "{k}: 40 % long");
+        for name in ["flint pick", "steel pick", "steel hoe"] {
+            let m = read(name);
+            assert!(worn(&m, 0.0).is_empty());
+            let boxes: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+            let w = worn(&m, 1.0);
+            // (box, its inner and its outer end along x in its own pixels, before and after)
+            let mut sides = [0, 0];
+            for (k, t) in &w {
+                let (b, sx) = (boxes[*k], boxes[*k].size[0] as f32);
+                assert!(!(b.at[0] < 16.0 && b.at[0] + sx > 16.0), "{name}: box {k} is on the haft's line");
+                let (x0, x1) = (t.transform_point3(Vec3::ZERO).x, t.transform_point3(Vec3::new(sx, 0.0, 0.0)).x);
+                assert!((x1 - x0 - 0.4 * sx).abs() < 1e-4, "{name} {k}: 40 % long");
+                let right = b.at[0] > 16.0;
+                sides[right as usize] += 1;
+                if b.turn[2] != 0.0 {
+                    assert!(if right { x0.abs() < 1e-4 } else { (x1 - sx).abs() < 1e-4 }, "{name} {k}: an angled point keeps its join");
+                }
+            }
+            assert!(sides[1] > 0 && (sides[0] > 0) == name.ends_with("pick"), "{name}: {sides:?}");
         }
-        // boxes 2 and 4 the left end (flint 7..12, point 5..7), 3 and 5 the right (20..25, 25..27): still touching,
-        // their joins (12, 20) kept, each end 40 % as long
-        let near = |a: f32, b: f32| (a - b).abs() < 1e-4;
-        assert!(near(s[0].1, 12.0) && near(s[2].1, s[0].0) && near(s[2].0, 12.0 - 0.4 * 7.0), "left {s:?}");
-        assert!(near(s[1].0, 20.0) && near(s[3].0, s[1].1) && near(s[3].1, 20.0 + 0.4 * 7.0), "right {s:?}");
+        // the flint's points still touch the flint they are on
+        let (m, near) = (read("flint pick"), |a: f32, b: f32| (a - b).abs() < 1e-3);
+        let boxes: Vec<_> = m.parts.iter().flat_map(|p| p.boxes.iter()).collect();
+        let spans: Vec<(f32, f32)> = worn(&m, 1.0).iter().map(|(k, t)| (boxes[*k].at[0] + t.transform_point3(Vec3::ZERO).x, boxes[*k].at[0] + t.transform_point3(Vec3::new(boxes[*k].size[0] as f32, 0.0, 0.0)).x)).collect();
+        assert_eq!(spans.len(), 4, "{spans:?}");
+        for right in [false, true] {
+            let e: Vec<_> = spans.iter().filter(|s| (s.0 > 16.0) == right).collect();
+            assert!(e.len() == 2 && (near(e[0].0, e[1].1) || near(e[0].1, e[1].0)), "{spans:?}");
+        }
         // a shovel's blade lies across the middle: no end, nothing worn away
         {
             let name = "copper shovel";
