@@ -7437,6 +7437,17 @@ colour2 = [0.13, 0.36, 0.66]
 pattern = "plain"
 metal = 0.4
 
+# Cast titanium ([draft]): what molten titanium freezes into (data/fluids.toml), a block of the metal.
+[[block]]
+id = 2440
+name = "titanium"
+hardness = 12.0
+tool = "pick"
+grade = 2
+sound = "metal"
+colour = [0.62, 0.62, 0.64]
+metal = 0.7
+
 # Unmanned flight ([draft], the satellites; ids 2700 to 2799; `server::space`, data/satellites.toml). The launch gantry is a chest a hand or a
 # belt loads with a carrier rocket, its propellant and a payload; the rocket stands on it and goes when nobody has its window open.
 [[block]]

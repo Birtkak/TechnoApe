@@ -1523,6 +1523,7 @@ data/models/rocket works.png
 data/textures/works casing.png
 data/textures/rocket works wall.png
 data/textures/induction wall.png
+data/textures/titanium.png
 data/models/launch gantry.toml
 data/models/launch gantry.png
 data/models/mission control.toml
