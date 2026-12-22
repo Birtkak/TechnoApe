@@ -43,6 +43,17 @@ moving goods, a factory that runs itself, gear and the journal's guidance. Block
 - **Industrial diamonds** come from graphite and a nickel ingot in the hydraulic press, or a deep diamond crushed. Three make a diamond drill bit.
 - **The automatic switch has no window.** Each thing put in it counts for one stack of that thing, so three copper plates in it mean "three stacks of copper plate".
 
+## Step 3: gear (built)
+
+| Thing | What it does |
+|---|---|
+| diamond drill | mines four times as fast as a steel pick, 10,000 blocks; steel's grade |
+| heavy battery pack | 3 MJ, ten battery packs |
+| composite armour, four pieces | takes 69 % off (steel 55 %), and is warm |
+
+The journal leads there: aluminium says what gives its 100 kW, the assembler names the elevator and the silo,
+uranium leads to the borer, which names the drill, and composites names the armour.
+
 ## Choices to look at
 
 - The quarry keeps the plain rock it digs. A sorter picks the ore out; throwing the rock away by itself was left out, as it makes mass vanish.

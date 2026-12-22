@@ -523,7 +523,7 @@ impl Bot {
                 // radiation's dose and the storms (Luna features 5, 6): nothing a bot reports yet
                 Recv::Msg(ToClient::Radiation { .. } | ToClient::DevHot(_)) => {}
                 // shafts turning (the first machines): nothing a bot sees
-                Recv::Msg(ToClient::Turning(_) | ToClient::Belts { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. }) => {}
+                Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Belts { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. }) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
                 Recv::Msg(ToClient::Prospect(v, way, far)) => {

@@ -3158,6 +3158,7 @@ heat = 1300
 item = "diesel"
 energy = 225.0e6
 heat = 1300
+
 # The lightning rod ([draft], `engine::lightning`): three copper ingots drawn into two rods, stacked into a mast.
 [[recipe]]
 name = "lightning rod"
@@ -4133,6 +4134,12 @@ key = { G = "glass", X = "space-grown crystal", A = "aluminium plate" }
 out = ["crystal solar panel", 1]
 
 [[recipe]]
+name = "landing pad"
+grid = ["LWL", "SCS", "PPP"]
+key = { L = "landing strut", W = "wiring harness", S = "steel", C = "circuit board", P = "steel plate" }
+out = ["landing pad", 1]
+
+[[recipe]]
 name = "supply pod"
 grid = ["HCH", "H H", "L L"]
 key = { H = "hull panel", C = "circuit board", L = "landing strut" }
@@ -4277,6 +4284,45 @@ name = "storm suit"
 grid = ["PIP", "PSP", "PBP"]
 key = { P = "plastic", I = "air intake", S = "space suit", B = "battery pack" }
 out = ["storm suit", 1]
+
+# Mars's fuel in the canisters a rocket takes: one run of the reactor fills sixteen, and gives both tanks back for the next.
+[[melt]]
+name = "fill canisters with methalox"
+in = ["methane tank", 1]
+leaves = "empty tank"
+with = [["oxygen tank", 1], ["empty canister", 16]]
+out = [["propellant canister", 16], ["empty tank", 1]]
+heat = 1
+seconds = 16
+machine = "chemical reactor"
+
+# The habitat air unit ([draft]): an air filter and a heater in an aluminium case.
+[[recipe]]
+name = "habitat air unit"
+grid = ["AFA", "GHG", "APA"]
+key = { A = "aluminium plate", F = "air filter", G = "pressure gauge", H = "electric heater", P = "copper pipe" }
+out = ["habitat air unit", 1]
+
+# The lunar armour: superconducting coils hold its helium-3 flame, the fusion cell comes full, so the armour does too.
+[[recipe]]
+name = "lunar armour"
+grid = ["PSP", "SUS", "PFP"]
+key = { P = "titanium plate", S = "superconducting tape", U = "space suit", F = "fusion cell" }
+out = ["lunar armour", 1]
+
+# The camera drone ([draft]): the dock with its drone, an aluminium hull round a chip, a glass lens and a tank of gas for its jets, over a
+# battery; the console, a Compute Box and a screen on a steel desk.
+[[recipe]]
+name = "drone dock"
+grid = ["AGA", "HTH", "PBP"]
+key = { A = "aluminium plate", G = "glass", H = "chip", T = "pressure tank", P = "steel plate", B = "nickel-iron battery" }
+out = ["drone dock", 1]
+
+[[recipe]]
+name = "drone console"
+grid = ["WSW", "PCP", "P P"]
+key = { W = "copper wire", S = "screen", P = "steel plate", C = "compute box" }
+out = ["drone console", 1]
 
 # Big power ([draft], docs/plans/electric-to-space.md). `generates`: its fire makes electricity, data/power.toml its watts; it starts itself and burns
 # at the share asked of it. `burns`: its only fuels. A fuel's `only`: the furnaces it burns in alone; `leaves`: what is left of one.

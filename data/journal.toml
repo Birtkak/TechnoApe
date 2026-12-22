@@ -783,7 +783,7 @@ name = "aluminium"
 age = "electric"
 title = "Aluminium"
 question = "Red bauxite holds a light metal no fire can free."
-text = "Crush bauxite, then leach it in the ore washer for alumina. The pot splits it in a bath of molten cryolite: crush purple fluorite from its veins deep under any land, and in a chemical reactor 2 of it with 2 sulfuric acid and 1 alumina make 2 cryolite. Build an aluminium smelter of bus casings round its interface and give it 100 kW by wire; 8 alumina, 8 coke and 1 cryolite give 32 aluminium ingots at 960 C. Beat them into plates."
+text = "Crush bauxite, then leach it in the ore washer for alumina. The pot splits it in a bath of molten cryolite: crush purple fluorite from its veins deep under any land, and in a chemical reactor 2 of it with 2 sulfuric acid and 1 alumina make 2 cryolite. Build an aluminium smelter of bus casings round its interface and give it 100 kW by wire (three diesel generators, or one steam plant); 8 alumina, 8 coke and 1 cryolite give 32 aluminium ingots at 960 C. Beat them into plates."
 known_by = ["have:aluminium ingot", "have:alumina", "have:crushed bauxite", "have:aluminium plate", "have:cryolite", "have:crushed fluorite"]
 points_at = ["crystal-puller"]
 group = "metal"
@@ -843,7 +843,7 @@ name = "assembler"
 age = "electric"
 title = "Assembler"
 question = "Your hands make one conveyor at a time. Must they?"
-text = "Wire an assembler (2 kW). In its window click an item in the list, then + on its recipe. Chutes and belts bring its parts and take what it makes. Recipes that keep a tool stay handwork."
+text = "Wire an assembler (2 kW). In its window click an item in the list, then + on its recipe. Chutes and belts bring its parts and take what it makes, bucket elevators lift it and silos keep it. Recipes that keep a tool stay handwork."
 known_by = ["have:assembler"]
 group = "machines"
 main = true
@@ -1201,7 +1201,7 @@ name = "composites"
 age = "compute"
 title = "Composites and heat tiles"
 question = "Coming down is hotter than going up."
-text = "Char plastic to carbon fibre in a chemical reactor. In an autoclave (6000 W) set it in plastic for panels, or fire it with alumina for heat tiles."
+text = "Char plastic to carbon fibre in a chemical reactor. In an autoclave (6000 W) set it in plastic for panels, or fire it with alumina for heat tiles. The panels make armour too."
 known_by = ["have:autoclave", "have:carbon fibre", "have:composite panel", "have:heat tile"]
 points_at = ["ship-shell"]
 group = "machines"
@@ -1511,8 +1511,8 @@ name = "luna-probe"
 age = "space"
 title = "Luna probe"
 question = "Who lands on Luna first?"
-text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow."
-known_by = ["have:luna probe", "have:supply pod"]
+text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow. A landing pad on Luna gives the rocket and the pod back: with a gantry there and a pad at home, cargo goes round by itself."
+known_by = ["have:luna probe", "have:supply pod", "have:landing pad"]
 group = "space"
 main = true
 at = [0, 7]
@@ -1575,6 +1575,88 @@ group = "space"
 main = true
 at = [6, 4]
 
+# Mars: the world after Luna.
+[[entry]]
+name = "mars"
+age = "space"
+title = "Perchlorate salt"
+question = "The lakes of Mars dried up. What did they leave?"
+text = "White and rose salt lies on Mars's dry lake beds. Heat a block to 500 C in any furnace with an empty tank: it fills with oxygen. Glaciers lie buried under the northern plains, and copper in the lava. Wide lava tubes run through the volcanoes: build in one."
+known_by = ["have:perchlorate salt"]
+points_at = ["sabatier-reactor", "dust-storms", "solid-boosters"]
+group = "space"
+at = [3, 6]
+
+[[entry]]
+name = "sabatier-reactor"
+age = "space"
+title = "Sabatier reactor"
+question = "Why carry the fuel home with you, if you could make it there?"
+text = "Build 17 bus casings and a roof of 9 air intakes round a sabatier reactor interface, and give it 30,000 W. From Mars's air and a water tank it makes a tank of methane and one of oxygen. An empty tank alone fills with oxygen. For water, melt 2 dusty ice into an empty tank. It works only where the air is mostly carbon dioxide."
+known_by = ["have:sabatier reactor interface", "have:air intake"]
+points_at = ["methalox"]
+group = "machines"
+at = [4, 6]
+
+[[entry]]
+name = "methalox"
+age = "space"
+title = "Methalox"
+question = "Hydrogen leaks out of every tank. What stays put?"
+text = "Strap a methane tank to an oxygen tank for methalox propellant. One run of the sabatier reactor gives one of each. A chemical reactor puts the pair into 16 empty canisters instead: propellant a rocket takes, with no oil and no coal, and both tanks back."
+known_by = ["have:methane tank", "have:methalox propellant"]
+group = "space"
+at = [5, 6]
+
+[[entry]]
+name = "dust-storms"
+age = "space"
+title = "Dust storms"
+question = "The horizon has turned brown, and it is coming closer."
+text = "Every few days a dust storm covers all of Mars for hours. You are told 90 seconds ahead. Solar panels give next to nothing, and out in the open a space suit's filters clog: its air goes three times as fast. Get under a roof, keep power in batteries, or wear a storm suit."
+known_by = ["have:storm suit"]
+group = "space"
+at = [4, 7]
+
+[[entry]]
+name = "solid-boosters"
+age = "space"
+title = "Solid boosters"
+question = "Salt, metal and rubber. Why would anyone stand back from that?"
+text = "Bind 4 perchlorate salt and 4 aluminium ingots with a rubber for 4 solid booster charges. Put them in a launch gantry: each stands in for 2 propellant canisters, up to half the fuel."
+known_by = ["have:solid booster charge"]
+group = "space"
+at = [3, 7]
+
+[[entry]]
+name = "habitat"
+age = "space"
+title = "A home on Luna"
+question = "Twenty minutes of air in a suit is not a home."
+text = "Wall in a room, wire a habitat air unit (1,000 W) inside it or in its wall and put an oxygen tank in it. The sealed room is warm, breathable and good for crops. An open door lets all the air out: two doors with a cell between them make an airlock."
+known_by = ["have:habitat air unit"]
+group = "space"
+at = [3, 1]
+
+[[entry]]
+name = "lunar-armour"
+age = "space"
+title = "Lunar armour"
+question = "Could a suit carry you, too?"
+text = "Titanium plates, superconducting tape and a fusion cell round a space suit make lunar armour. Jump twice to fly, up to 10 m/s and 400 m high, for ten minutes. Right-click with helium-3 to fill it again, with an oxygen tank for its air."
+known_by = ["have:lunar armour"]
+group = "space"
+at = [4, 1]
+
+[[entry]]
+name = "camera-drone"
+age = "electric"
+title = "Camera drone"
+question = "You left a base running on another world. What is it doing now?"
+text = "Place a drone dock at the far base, and a drone console with power at home. Right click the console and you fly the drone there, live: the walk keys move it, jump and crouch climb and sink, sprint is fast, left click is its lamp, the wheel takes the next drone, right click leaves. Your body stays at the console, so shut the door first. A dock with power charges its drone. The drone reaches 400 m from its dock."
+known_by = ["have:drone dock", "have:drone console"]
+group = "space"
+
 [[entry]]
 name = "diesel-generator"
 age = "electric"
@@ -1634,7 +1716,7 @@ name = "radioisotope-generator"
 age = "compute"
 title = "Radioisotope generator"
 question = "What stays warm through a night of two weeks?"
-text = "Part spent fuel rods with acid: some of it burns again, and a little is plutonium. Two pieces of it, shielded in depleted uranium, give 500 W for as long as you will ever need. A lander on Luna's night side will thank you."
+text = "Part spent uranium rods with acid: some of it burns again, and a little is plutonium. Two pieces of it, shielded in depleted uranium, give 500 W for as long as you will ever need. A lander on Luna's night side will thank you."
 known_by = ["have:plutonium", "have:radioisotope generator"]
 group = "power"
 at = [2, 6]
@@ -1654,7 +1736,7 @@ name = "tunnel-borer"
 age = "compute"
 title = "Tunnel borer"
 question = "How do you walk to an ore a hill away?"
-text = "Press graphite with a nickel ingot in a hydraulic press for industrial diamonds, and set three in a drill bit. Three such bits and a slab of depleted uranium make a tunnel borer: 3 by 3, 64 blocks ahead, four a second. Lay a belt or a rail in behind it."
+text = "Press graphite with a nickel ingot in a hydraulic press for industrial diamonds, and set three in a drill bit. Three such bits and a slab of depleted uranium make a tunnel borer: 3 by 3, 64 blocks ahead, four a second. Lay a belt or a rail in behind it. The same bit goes into a hand drill."
 known_by = ["have:industrial diamond", "have:diamond drill bit", "have:tunnel borer"]
 group = "machines"
 at = [1, 7]
@@ -1662,6 +1744,7 @@ at = [1, 7]
 [[entry]]
 name = "lifting-goods"
 age = "electric"
+points_at = ["automatic-switch"]
 title = "Lifting goods"
 question = "Belts run level and chutes only fall. What goes up?"
 text = "Stack bucket elevators and run a belt into the lowest: they carry it all to the top, where another belt takes it on. An elevator, a belt and a chute make a bridge over any other line. A silo holds 8192 of one thing."

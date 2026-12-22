@@ -175,6 +175,7 @@ impl Server {
             boilers: Default::default(),
             pipes: Default::default(),
             drills: Default::default(),
+            drones: Default::default(),
             ins: Default::default(),
             oil: Default::default(),
             cool: Default::default(),
@@ -185,6 +186,8 @@ impl Server {
             diggers: Default::default(),
             silos: Default::default(),
             autos: Default::default(),
+            rooms: Default::default(),
+            rooms_seen: false,
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
@@ -294,6 +297,7 @@ impl Server {
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
         s.note_space(&save.edits);
+        s.note_drones(&save.edits);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
         s.boilers(&mut formed);

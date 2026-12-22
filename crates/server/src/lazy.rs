@@ -79,12 +79,13 @@ impl Server {
                 }
             }
         }
-        // wanted: a player in its frame, a /goto or a map bound for it
+        // wanted: a player in its frame, a drone dock on it, a /goto or a map bound for it
         let world = &self.world;
         let want: Vec<usize> = (0..world.bodies.len())
             .filter(|&i| !world.loaded(i))
             .filter(|&i| {
                 self.clients.iter().any(|c| world.frame_at(c.phys.pos) == i)
+                    || self.has_dock(i)
                     || self.loads.gotos.iter().any(|(_, to)| engine::bodies::find(to) == Some(i))
                     || self.loads.maps.iter().any(|&(_, h)| world.map_hash(i) == Some(h))
             })

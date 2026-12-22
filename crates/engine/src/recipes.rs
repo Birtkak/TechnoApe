@@ -287,8 +287,8 @@ pub struct Recipes {
 }
 
 /// Tanks a melt may hand back holding what it made, not their empty one (Luna's water and air): water split leaves
-/// hydrogen, the reduction leaves water, molten dust leaves oxygen. Input, then what it leaves.
-pub const TANK_LEAVES: [(&str, &str); 4] = [("water tank", "hydrogen tank"), ("water tank", "methane tank"), ("hydrogen tank", "water tank"), ("empty tank", "oxygen tank")];
+/// hydrogen, the reduction leaves water, molten dust leaves oxygen; methane drawn off into canisters leaves its tank. Input, then what it leaves.
+pub const TANK_LEAVES: [(&str, &str); 5] = [("methane tank", "empty tank"), ("water tank", "hydrogen tank"), ("water tank", "methane tank"), ("hydrogen tank", "water tank"), ("empty tank", "oxygen tank")];
 
 /// The elements of `formula`, kmol each: terms `N F` joined by ` + `, F a formula of element symbols each with an
 /// optional count (FeTiO3, H2O), or a lowercase word that counts as itself (a container).

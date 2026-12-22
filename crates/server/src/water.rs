@@ -141,13 +141,25 @@ impl Server {
         self.send_water_until(WATER_BYTES)
     }
 
+    /// The water tiles client `c` lacks (`wanted`), round its feet and round the camera drone it flies, nearest first.
+    fn lacks(&self, c: &Client) -> Vec<(u64, Col)> {
+        let mut want: Vec<(u64, Col)> = c.stands().flat_map(|p| wanted(&self.tiles, &self.near, p, &c.tiles)).collect();
+        if c.drone.is_some() {
+            want.sort_unstable();
+            // (one near both, once)
+            let mut had: FxMap<Col, ()> = FxMap::default();
+            want.retain(|w| had.insert(w.1, ()).is_none());
+        }
+        want
+    }
+
     /// `send_water` with `cap` for WATER_BYTES (a test's small one reaches it).
     fn send_water_until(&mut self, cap: usize) {
         // Each tile built once a tick however many clients get it; copies were most of the pass.
         let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize, usize)> = FxMap::default();
         // What each client lacks, nearest first: the tiles of the 27 cells round it. On this thread, not rayon's global
         // pool (a game server's is full of chunk jobs; a sim's 50 bots' held ticks ran 100 to 600 ms).
-        let wants: Vec<Vec<(u64, Col)>> = self.clients.iter().map(|c| wanted(&self.tiles, &self.near, DVec3::from_array(c.player.pos), &c.tiles)).collect();
+        let wants: Vec<Vec<(u64, Col)>> = self.clients.iter().map(|c| self.lacks(c)).collect();
         // first what each gets (until WATER_BYTES), then the messages
         let gets: Vec<(Vec<Col>, usize)> = wants
             .into_iter()
@@ -191,7 +203,7 @@ impl Server {
         let mut built: FxMap<Col, (Vec<engine::liquid::ColWater>, usize)> = FxMap::default();
         // What each client lacks, nearest first: the tiles of the 27 cells round it. On this thread, not rayon's global
         // pool (a game server's is full of chunk jobs; a sim's 50 bots' held ticks ran 100 to 600 ms).
-        let wants: Vec<Vec<(u64, Col)>> = self.clients.iter().map(|c| wanted(&self.tiles, &self.near, DVec3::from_array(c.player.pos), &c.tiles)).collect();
+        let wants: Vec<Vec<(u64, Col)>> = self.clients.iter().map(|c| self.lacks(c)).collect();
         for (c, want) in self.clients.iter_mut().zip(wants) {
             if want.is_empty() {
                 continue;
@@ -221,14 +233,14 @@ impl Server {
     /// tile's latest version is queued for `build_far`: the newest made goes out meanwhile, a round later the first.
     pub(super) fn send_far(&mut self) {
         for i in 0..self.clients.len() {
-            let me = DVec3::from_array(self.clients[i].player.pos);
             let c = &self.clients[i];
+            let from: Vec<DVec3> = c.stands().collect();
             // nearest first, as the whole tiles: a big flood's near end before its far one
             let mut due: Vec<(u64, Col, u64, bool)> = self
                 .tiles
                 .iter()
                 .filter_map(|(&t, &(v, at))| {
-                    let d = at.distance(me);
+                    let d = from.iter().map(|p| at.distance(*p)).fold(f64::INFINITY, f64::min);
                     let held = c.tiles.contains_key(&t);
                     (d >= WATER_RANGE * if held { FAR_EVICT } else { 1.0 } && (held || c.far.get(&t) != Some(&v))).then_some(((d * 16.0) as u64, t, v, held))
                 })
