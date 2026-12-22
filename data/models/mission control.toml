@@ -1,0 +1,68 @@
+# mission control (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a white console: a big and two small green screens over a dark desk with its keys
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 3.0]
+size = [30, 11, 27]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.0, 11.0, 8.0]
+size = [28, 4, 22]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [1.0, 15.0, 18.0]
+size = [30, 15, 9]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [3.0, 17.0, 17.4]
+size = [17, 11, 1]
+uv = [78, 38]
+
+[[part.boxes]]
+at = [21.0, 17.0, 17.4]
+size = [8, 5, 1]
+uv = [114, 38]
+
+[[part.boxes]]
+at = [21.0, 23.0, 17.4]
+size = [8, 5, 1]
+uv = [114, 38]
+
+[[part.boxes]]
+at = [4.0, 14.6, 10.0]
+size = [12, 1, 5]
+uv = [132, 38]
+
+[[part.boxes]]
+at = [19.0, 14.6, 10.0]
+size = [2, 1, 2]
+uv = [166, 38]
+
+[[part.boxes]]
+at = [22.0, 14.6, 10.0]
+size = [2, 1, 2]
+uv = [174, 38]
+
+[[part.boxes]]
+at = [25.0, 14.6, 10.0]
+size = [2, 1, 2]
+uv = [182, 38]
+
+[[part.boxes]]
+at = [3.0, 3.0, 2.6]
+size = [26, 5, 1]
+uv = [190, 38]
+
+[[part.boxes]]
+at = [26.0, 30.0, 22.0]
+size = [1, 2, 1]
+uv = [244, 38]

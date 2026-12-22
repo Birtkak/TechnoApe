@@ -1,0 +1,106 @@
+# field coil (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# coppery tape wound round a pale core
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 6.5, 11.0]
+size = [22, 3, 10]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [5.0, 6.515, 11.0]
+size = [22, 3, 10]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [5.0, 6.53, 11.0]
+size = [22, 3, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [5.0, 6.545, 11.0]
+size = [22, 3, 10]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [6.5, 9.0, 11.5]
+size = [19, 6, 9]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.5, 9.015, 11.5]
+size = [19, 6, 9]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.5, 9.03, 11.5]
+size = [19, 6, 9]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.5, 9.045, 11.5]
+size = [19, 6, 9]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 14.5, 11.0]
+size = [22, 3, 10]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [5.0, 14.515, 11.0]
+size = [22, 3, 10]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [5.0, 14.53, 11.0]
+size = [22, 3, 10]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [5.0, 14.545, 11.0]
+size = [22, 3, 10]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 15]
+
+[[part.boxes]]
+at = [11.0, 17.0, 14.0]
+size = [10, 2, 4]
+uv = [16, 28]
+
+[[part.boxes]]
+at = [11.0, 17.015, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [16, 28]
+
+[[part.boxes]]
+at = [11.0, 17.03, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [16, 28]
+
+[[part.boxes]]
+at = [11.0, 17.045, 14.0]
+size = [10, 2, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [16, 28]
+
+[[part.boxes]]
+at = [25.0, 10.0, 14.0]
+size = [4, 4, 4]
+uv = [0, 28]

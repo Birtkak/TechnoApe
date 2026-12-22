@@ -1411,7 +1411,7 @@ title = "Titanium"
 question = "The iron is out of the ilmenite. What is the white powder?"
 text = "Put 4 reduced ilmenite and an empty tank in an electrolyser at 950 C: 16 titanium, 16 iron and a tank of oxygen. Titanium makes fusion casings, fusion cells and light plating."
 known_by = ["have:titanium ingot", "have:titanium plate", "have:titanium plating"]
-points_at = ["fusion-reactor"]
+points_at = ["magnetic-nozzle", "fusion-reactor"]
 group = "metal"
 at = [2, 3]
 
@@ -1433,5 +1433,62 @@ title = "Fusion reactor"
 question = "The sun runs on this. Could you build a small one?"
 text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable. The same casings make the core of a ship's fusion engine."
 known_by = ["have:fusion reactor interface", "have:fusion casing", "have:fusion cell", "have:empty fusion cell", "have:fusion drive core"]
+points_at = ["fusion-engine"]
 group = "power"
 at = [4, 4]
+
+[[entry]]
+name = "first-launch"
+age = "space"
+title = "The first launch"
+question = "What goes up before you do?"
+text = "Build a launch gantry under open sky and mission control near it. Put a carrier rocket, propellant canisters and a satellite in the gantry and close it: it counts down and flies by itself. Mission control says what is still missing."
+known_by = ["have:launch gantry"]
+points_at = ["satellites", "luna-probe"]
+group = "space"
+main = true
+at = [0, 6]
+
+[[entry]]
+name = "satellites"
+age = "space"
+title = "Satellites"
+question = "What can see the whole planet at once?"
+text = "A survey satellite marks ore on the map, a mapping satellite uncovers it, a weather satellite warns of meteorites and solar storms, and a power satellite beams 15 kW to a rectenna on its side of the planet, day and night. Each works until its tanks are empty."
+known_by = ["have:survey satellite", "have:mapping satellite", "have:weather satellite", "have:power satellite", "have:relay satellite"]
+group = "space"
+at = [1, 6]
+
+[[entry]]
+name = "luna-probe"
+age = "space"
+title = "Luna probe"
+question = "Who lands on Luna first?"
+text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow."
+known_by = ["have:luna probe", "have:supply pod"]
+group = "space"
+main = true
+at = [0, 7]
+
+# A fusion engine's parts ([draft]; docs/plans/rocket-parts.md).
+
+[[entry]]
+name = "magnetic-nozzle"
+age = "space"
+title = "Magnetic nozzle"
+question = "What nozzle holds a flame hotter than the Sun?"
+text = "Wind superconducting tape round titanium for field coils. The rocket works sets 16 coils in titanium plate and graphite: a nozzle the flame never touches. An autoclave makes radiator panels, for the heat."
+known_by = ["have:field coil", "have:magnetic nozzle", "have:radiator panel"]
+points_at = ["fusion-engine"]
+group = "space"
+at = [4, 3]
+
+[[entry]]
+name = "fusion-engine"
+age = "space"
+title = "The fusion engine"
+question = "Luna in minutes. What is a little further?"
+text = "In the rocket works join four fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core. It burns fusion cells."
+known_by = ["have:plasma injector", "have:fusion engine core"]
+group = "space"
+at = [5, 4]

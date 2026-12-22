@@ -1,0 +1,69 @@
+# What a rocket can carry from a launch gantry (the satellites; schema and checks in crates/engine/src/orbit.rs, flown by
+# crates/server/src/space.rs). The player picks what to load; where it flies and how is the game's to work out.
+# `item`: the payload (data/items.toml). `kind`: what it does up there (`orbit::Does`).
+# `fuel`: propellant canisters its launch burns. `orbit`: "polar" (over both poles while the planet turns under it, so it passes everything in
+# time), "still" (over one place on the equator, going round as the planet turns) or "luna" (a trip there, `trip` seconds of the world's clock).
+# `height`: over the ground, m (polar). `days`: how long it works before its tanks are empty and it burns up, in the game's days
+# (none: it does not come down). `swath`: how far to either side of its track it sees, m. `watts`: what a power satellite beams down.
+# All numbers are taste defaults.
+
+[[payload]]
+item = "survey satellite"
+kind = "survey"
+fuel = 8
+orbit = "polar"
+height = 900.0
+days = 8.0
+swath = 350.0
+does = "Finds ore bodies near the surface and marks them on everyone's map as it passes over"
+
+[[payload]]
+item = "mapping satellite"
+kind = "map"
+fuel = 8
+orbit = "polar"
+height = 1500.0
+days = 8.0
+swath = 900.0
+does = "Uncovers everyone's map along its track"
+
+[[payload]]
+item = "weather satellite"
+kind = "weather"
+fuel = 10
+orbit = "still"
+days = 16.0
+does = "Warns of meteorites and says where they land, and of solar storms"
+
+[[payload]]
+item = "power satellite"
+kind = "power"
+fuel = 12
+orbit = "still"
+days = 16.0
+watts = 15000.0
+does = "Beams 15 kW day and night to a rectenna on its side of the planet"
+
+[[payload]]
+item = "relay satellite"
+kind = "relay"
+fuel = 12
+orbit = "still"
+days = 16.0
+does = "Carries pictures and radio between this planet and the others"
+
+[[payload]]
+item = "luna probe"
+kind = "probe"
+fuel = 24
+orbit = "luna"
+trip = 300.0
+does = "Lands on Luna, surveys the ground round it, sends samples home and is the beacon supply pods land by"
+
+[[payload]]
+item = "supply pod"
+kind = "supply"
+fuel = 24
+orbit = "luna"
+trip = 300.0
+does = "Takes up to 9 stacks from the gantry to Luna, beside the probe"
