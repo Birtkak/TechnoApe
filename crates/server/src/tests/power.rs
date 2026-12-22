@@ -1738,3 +1738,17 @@ fn one_belt_of_mixed_inputs_feeds_a_batch_machine() {
     assert_eq!(run("induction furnace", "bus casing", &[("iron ingot", 64), ("iron ingot", 64), ("iron ingot", 64), ("coke", 16)], "steel ingot", 150), 64);
     assert_eq!(run("rocket works", "works casing", &[("combustion chamber", 8), ("turbopump", 8), ("engine nozzle", 2)], "engine core", 220), 2);
 }
+
+/// [draft] A hydraulic press in a line of belts: ingots out of a chest come as plates into the next, eight at a time.
+#[test]
+fn a_hydraulic_press_works_between_two_belts() {
+    let id = |n: &str| ITEMS.named(n).unwrap();
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "chest"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "hydraulic press"), (4, 0, 0, "conveyor"), (5, 0, 0, "chest"), (3, 1, 0, "electric flywheel"), (2, 1, 0, "electric flywheel"), (4, 1, 0, "electric flywheel")]);
+    let mut chest = vec![None; items::CHEST_SLOTS];
+    chest[0] = Some(Stack::new(id("steel ingot"), 40));
+    s.chests.insert(key(b[0]), chest);
+    wait(&mut s, 60.0);
+    let got: u16 = s.chests.get(&key(b[5])).into_iter().flatten().flatten().filter(|o| o.item == id("steel plate")).map(|o| o.n).sum();
+    assert_eq!(got, 40, "{:?}", s.furnaces.get(&key(b[3])));
+}
