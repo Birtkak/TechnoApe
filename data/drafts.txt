@@ -1533,3 +1533,4 @@ data/models/methalox propellant.toml
 data/models/storm suit.toml
 data/models/sabatier reactor.toml
 data/models/sabatier reactor interface.toml
+data/textures/titanium.png
