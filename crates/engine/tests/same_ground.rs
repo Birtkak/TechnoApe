@@ -49,3 +49,12 @@ fn a_new_planet_leaves_the_other_worlds_ground_alone() {
         before = after;
     }
 }
+
+/// Terra's and Luna's ground, locked at what it was before the night of 2026-12-22 (tag before-night-2026-12-22). A change meant to
+/// move their ground raises the generation instead (a world made before keeps its own). On Windows alone: a bake differs between systems.
+#[cfg(windows)]
+#[test]
+fn terra_and_luna_are_as_locked() {
+    let now: Vec<String> = ground(256, 33).iter().take(2).map(|b| format!("{} {} {:016x}", b.0, b.1, b.2)).collect();
+    assert_eq!(now, ["Terra 1920 03f43d13dfd99ded", "Luna 120 700561fcf6cdc244"]);
+}
