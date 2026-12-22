@@ -173,6 +173,7 @@ impl Server {
             loaders: Vec::new(),
             split: BTreeSet::new(),
             belts_told: false,
+            bots: Default::default(),
             boilers: Default::default(),
             pipes: Default::default(),
             drills: Default::default(),
@@ -184,10 +185,15 @@ impl Server {
             mills_found: false,
             mining: Default::default(),
             strips: Default::default(),
+            stops: Default::default(),
+            diggers: Default::default(),
+            silos: Default::default(),
+            autos: Default::default(),
             rooms: Default::default(),
             suns: Default::default(),
             rooms_full: Default::default(),
             shots: Default::default(),
+            lifters: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
@@ -303,11 +309,15 @@ impl Server {
         s.note_space(&save.edits);
         s.note_drones(&save.edits);
         s.note_bases(&save.edits);
+        s.note_robots(&save.edits);
+        s.restore_robots(&save.robots);
+        s.restore_elevators(&save.edits, &save.elevators);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
         s.boilers(&mut formed);
         s.note_crops(&formed);
         s.note_shafts(&formed);
+        s.note_elevators(&formed);
         s.note_pipes(&formed);
         // the stores' charge (ADR 0438), into the stores the edits made
         s.restore_charges(&save.charge);
@@ -615,6 +625,7 @@ impl Server {
             balloons: self.balloons_file(),
             ships: self.ships_file(),
             spans: self.span_list(),
+            elevators: self.elevators_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -623,6 +634,7 @@ impl Server {
                 v.sort_unstable_by_key(|b| key(b.0));
                 v
             },
+            robots: self.bots.save(self.tick),
             scars: (0..self.world.bodies.len()).flat_map(|i| self.world.bodies[i].scars().into_iter().map(move |s| (i as u16, s))).collect(),
         }
     }
@@ -756,6 +768,11 @@ impl Server {
         let works = self.works_file();
         if works != crate::save::Works::default() {
             h = fnv(h, &postcard::to_allocvec(&works).unwrap());
+        }
+        // the space elevators and their pods ([draft]), alike
+        let lifters = self.elevators_file();
+        if lifters != crate::elevator::Saves::default() {
+            h = fnv(h, &postcard::to_allocvec(&lifters).unwrap());
         }
         // the same for the volcanoes' chambers (a world without a live one keeps the hashes it had)
         if !w.chambers.is_empty() {

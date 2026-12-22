@@ -4492,3 +4492,358 @@ name = "cockpit"
 grid = ["PGP", "WLW", "PCP"]
 key = { P = "hull panel", G = "guidance unit", W = "wiring harness", L = "life support unit", C = "chair" }
 out = ["cockpit", 1]
+
+# Big power ([draft], docs/plans/electric-to-space.md). `generates`: its fire makes electricity, data/power.toml its watts; it starts itself and burns
+# at the share asked of it. `burns`: its only fuels. A fuel's `only`: the furnaces it burns in alone; `leaves`: what is left of one.
+# The diesel generator: 40 kW of the 160 kW its fuel gives, a real set's quarter. A can of diesel lasts 23 minutes at full power.
+[[furnace]]
+block = "diesel generator"
+top = 600
+rise = 100
+fall = 10
+hrr = 160000
+generates = true
+burns = ["diesel", "naphtha", "kerosene"]
+
+# The steam plant: 250 kW of a 1 MW fire, a small power station's quarter. A coal lump a minute at full power: a belt from a mining drill.
+[[furnace]]
+block = "steam plant"
+top = 540
+rise = 9
+fall = 2
+hrr = 1000000
+generates = true
+
+# The reactor: 1.5 MW of 5 MW of fission, 30 %. Only its fuel rods.
+[[furnace]]
+block = "uranium reactor"
+top = 320
+rise = 5
+fall = 2
+hrr = 5000000
+generates = true
+burns = ["uranium rod"]
+
+[[fuel]]
+item = "kerosene"
+energy = 210.0e6
+heat = 1300
+
+[[fuel]]
+item = "uranium rod"
+energy = 1.8e10
+heat = 1200
+only = ["uranium reactor"]
+leaves = "spent uranium rod"
+
+[[recipe]]
+name = "diesel generator"
+grid = ["SPS", "BTB", "SGS"]
+key = { S = "steel plate", P = "copper pipe", B = "ball bearing", T = "true shaft", G = "generator" }
+out = ["diesel generator", 1]
+
+[[recipe]]
+name = "plant casing"
+grid = ["WPW"]
+key = { W = "welded plate", P = "copper pipe" }
+out = ["plant casing", 2]
+
+[[recipe]]
+name = "steam plant interface"
+grid = ["WGW", "TUT", "WPW"]
+key = { W = "welded plate", G = "pressure gauge", T = "steam turbine", U = "electric pump", P = "plant casing" }
+out = ["steam plant interface", 1]
+
+[[recipe]]
+name = "reactor casing"
+grid = ["LWL"]
+key = { L = "lead plate", W = "welded plate" }
+out = ["reactor casing", 2]
+
+[[recipe]]
+name = "uranium reactor interface"
+grid = ["CGC", "TBT", "CPC"]
+key = { C = "reactor casing", G = "pressure gauge", T = "steam turbine", B = "compute box", P = "electric pump" }
+out = ["uranium reactor interface", 1]
+
+[[recipe]]
+name = "battery rack"
+grid = ["BBB", "SCS", "BBB"]
+key = { B = "lead-acid battery", S = "steel plate", C = "thick cable" }
+out = ["battery rack", 1]
+
+[[recipe]]
+name = "busway"
+grid = ["AAA", "SPS"]
+key = { A = "aluminium plate", S = "steel plate", P = "plastic" }
+out = ["busway", 4]
+
+[[recipe]]
+name = "grid transformer"
+grid = ["IUI", "TUT", "SSS"]
+key = { I = "porcelain insulator", U = "refined copper", T = "transformer", S = "steel plate" }
+out = ["grid transformer", 1]
+
+[[recipe]]
+name = "uranium rod"
+grid = ["SFS", "SFS", "SFS"]
+key = { S = "steel plate", F = "fuel pellet" }
+out = ["uranium rod", 1]
+
+[[recipe]]
+name = "radioisotope generator"
+grid = ["DPD", "CPC", "DPD"]
+key = { D = "depleted uranium", P = "plutonium", C = "copper wire" }
+out = ["radioisotope generator", 1]
+
+[[melt]]
+name = "crush pitchblende"
+in = ["pitchblende rubble", 3]
+out = ["crushed pitchblende", 4]
+heat = 1
+seconds = 18
+machine = "crusher"
+
+[[melt]]
+name = "leach yellowcake"
+in = ["crushed pitchblende", 4]
+with = ["sulfuric acid", 2]
+out = ["yellowcake", 2]
+heat = 80
+seconds = 30
+machine = "chemical reactor"
+
+[[melt]]
+name = "enrich uranium"
+in = ["yellowcake", 8]
+out = [["enriched uranium", 1], ["depleted uranium", 7]]
+heat = 1
+seconds = 60
+machine = "centrifuge"
+
+[[melt]]
+name = "sinter fuel pellets"
+in = ["enriched uranium", 1]
+out = ["fuel pellet", 4]
+heat = 1450
+seconds = 40
+
+[[melt]]
+name = "part a spent fuel rod"
+in = ["spent uranium rod", 1]
+with = ["sulfuric acid", 4]
+out = [["yellowcake", 1], ["plutonium", 1]]
+heat = 100
+seconds = 60
+machine = "chemical reactor"
+
+# Digging by the shape ([draft]).
+[[recipe]]
+name = "quarry"
+grid = ["WMW", "GCG", "BBB"]
+key = { W = "welded plate", M = "electric motor", G = "cut gear", C = "mining drill", B = "steel drill bit" }
+out = ["quarry", 1]
+
+[[recipe]]
+name = "diamond drill bit"
+grid = ["DDD", " B "]
+key = { D = "industrial diamond", B = "steel drill bit" }
+out = ["diamond drill bit", 1]
+
+[[recipe]]
+name = "tunnel borer"
+grid = ["DDD", "MCM", "WUW"]
+key = { D = "diamond drill bit", M = "electric motor", C = "mining drill", W = "welded plate", U = "depleted uranium" }
+out = ["tunnel borer", 1]
+
+[[melt]]
+name = "press diamonds"
+in = ["graphite", 16]
+with = ["nickel ingot", 1]
+out = ["industrial diamond", 4]
+heat = 1
+seconds = 20
+machine = "hydraulic press"
+
+[[melt]]
+name = "crush a diamond"
+in = ["diamond", 1]
+out = ["industrial diamond", 16]
+heat = 1
+seconds = 20
+machine = "crusher"
+
+# Goods by the thousand, and a switch that decides ([draft]).
+[[recipe]]
+name = "bucket elevator"
+grid = ["PGP", "BCB", "PGP"]
+key = { P = "steel plate", G = "cut gear", B = "iron plate", C = "conveyor" }
+out = ["bucket elevator", 4]
+
+[[recipe]]
+name = "silo"
+grid = ["WPW", "PCP", "WPW"]
+key = { W = "welded plate", P = "steel plate", C = "chest" }
+out = ["silo", 1]
+
+[[recipe]]
+name = "automatic switch"
+grid = [" C ", "PSP"]
+key = { C = "circuit", P = "plastic", S = "switch" }
+out = ["automatic switch", 1]
+
+# Gear of the Compute age ([draft]).
+[[recipe]]
+name = "diamond drill"
+grid = ["DE", " P"]
+key = { D = "diamond drill bit", E = "electric drill", P = "duralumin plate" }
+out = ["diamond drill", 1]
+
+[[recipe]]
+name = "heavy battery pack"
+grid = ["NCN", "NWN", "PPP"]
+key = { N = "nickel-iron battery", C = "circuit", W = "copper wire", P = "duralumin plate" }
+out = ["heavy battery pack", 1]
+
+[[recipe]]
+name = "composite helmet"
+grid = ["CCC", " L "]
+key = { C = "composite panel", L = "leather cap" }
+out = ["composite helmet", 1]
+
+[[recipe]]
+name = "composite chestplate"
+grid = ["CLC", "CCC"]
+key = { C = "composite panel", L = "leather chestpiece" }
+out = ["composite chestplate", 1]
+
+[[recipe]]
+name = "composite leggings"
+grid = ["CLC", "C C"]
+key = { C = "composite panel", L = "leather pants" }
+out = ["composite leggings", 1]
+
+[[recipe]]
+name = "composite boots"
+grid = ["CLC"]
+key = { C = "composite panel", L = "leather boots" }
+out = ["composite boots", 1]
+
+# The rails that run by wire ([draft]): a coil between the rails; a station's circuit counts what the cart holds.
+[[recipe]]
+name = "electric rail"
+grid = ["IWI", "IMI", "IWI"]
+key = { I = "steel ingot", W = "copper wire", M = "electric motor" }
+out = ["electric rail", 8]
+
+[[recipe]]
+name = "station rail"
+grid = ["C", "R"]
+key = { C = "circuit", R = "electric rail" }
+out = ["station rail", 1]
+
+# The flying robots ([draft]). Their rotors turn on Mercury's samarium-cobalt magnets.
+[[recipe]]
+name = "robot station"
+grid = ["CLC", "SAS", "SBS"]
+key = { C = "circuit board", L = "chip", S = "steel plate", A = "aluminium case", B = "lead-acid battery" }
+out = ["robot station", 1]
+
+[[recipe]]
+name = "supply chest"
+grid = ["PCP", "PHP", "PPP"]
+key = { P = "aluminium plate", C = "circuit board", H = "chest" }
+out = ["supply chest", 1]
+
+[[recipe]]
+name = "storage chest"
+grid = ["PCP", "PHP", "PPP"]
+key = { P = "steel plate", C = "circuit board", H = "chest" }
+out = ["storage chest", 1]
+
+[[recipe]]
+name = "request chest"
+grid = ["M", "H"]
+key = { M = "memory", H = "supply chest" }
+out = ["request chest", 1]
+
+[[recipe]]
+name = "cargo robot"
+grid = ["MPM", "CBC", "MPM"]
+key = { M = "samarium-cobalt magnet", P = "aluminium plate", C = "chip", B = "battery pack" }
+out = ["cargo robot", 1]
+
+[[recipe]]
+name = "builder robot"
+grid = ["R", "M"]
+key = { R = "cargo robot", M = "electric motor" }
+out = ["builder robot", 1]
+
+[[recipe]]
+name = "building plan"
+grid = ["PPP", "WCW"]
+key = { P = "plastic", W = "copper wire", C = "chip" }
+out = ["building plan", 1]
+
+[[recipe]]
+name = "clearing plan"
+grid = ["B", "W"]
+key = { B = "building plan", W = "copper wire" }
+out = ["clearing plan", 1]
+
+# The space elevator ([draft], data/elevator.toml): steel ribbon by the thousand spools, and what hangs on it.
+[[melt]]
+name = "draw tether ribbon"
+in = ["steel ingot", 8]
+out = ["tether spool", 1]
+heat = 1
+seconds = 8
+machine = "wire drawer"
+
+[[recipe]]
+name = "anchor footing"
+grid = ["SBS", "RTR", "SBS"]
+key = { S = "steel plate", B = "bus bar", R = "iron rivet", T = "titanium plate" }
+out = ["anchor footing", 4]
+
+[[recipe]]
+name = "space elevator interface"
+grid = ["FUF", "CBC", "FMF"]
+key = { F = "anchor footing", U = "pressure gauge", C = "circuit board", B = "compute box", M = "electric motor" }
+out = ["space elevator interface", 1]
+
+[[recipe]]
+name = "elevator desk"
+grid = ["S", "C", "F"]
+key = { S = "screen", C = "circuit board", F = "anchor footing" }
+out = ["elevator desk", 1]
+
+[[recipe]]
+name = "elevator cabin"
+grid = ["DGD", "TFT", "TMT"]
+key = { D = "iron door", G = "blown glass", T = "titanium plate", F = "anchor footing", M = "electric motor" }
+out = ["elevator cabin", 1]
+
+[[recipe]]
+name = "pod pad"
+grid = ["LCL", "SHS", "SSS"]
+key = { L = "electric lamp", C = "circuit board", S = "steel plate", H = "chest" }
+out = ["pod pad", 1]
+
+[[recipe]]
+name = "tether deployer"
+grid = ["HGH", "PTP", "PEP"]
+key = { H = "hull panel", G = "guidance unit", P = "propellant canister", T = "tank section", E = "engine core" }
+out = ["tether deployer", 1]
+
+[[recipe]]
+name = "climber car"
+grid = ["TMT", "GSG", "TMT"]
+key = { T = "titanium plate", M = "electric motor", G = "cut gear", S = "superconducting tape" }
+out = ["climber car", 1]
+
+[[recipe]]
+name = "cargo pod"
+grid = ["APA", "A A", "APA"]
+key = { A = "aluminium plate", P = "plastic" }
+out = ["cargo pod", 4]

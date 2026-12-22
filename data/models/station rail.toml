@@ -1,0 +1,53 @@
+# station rail (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# the same with a dark plate of yellow arrows and a lamp post on each side
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 2.0]
+size = [26, 2, 4]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [3.0, 0.0, 10.0]
+size = [26, 2, 4]
+uv = [60, 35]
+
+[[part.boxes]]
+at = [3.0, 0.0, 18.0]
+size = [26, 2, 4]
+uv = [120, 35]
+
+[[part.boxes]]
+at = [3.0, 0.0, 26.0]
+size = [26, 2, 4]
+uv = [180, 35]
+
+[[part.boxes]]
+at = [6.0, 2.0, 0.0]
+size = [2, 3, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [24.0, 2.0, 0.0]
+size = [2, 3, 32]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [10.0, 1.5, 3.0]
+size = [12, 2, 26]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [0.6, 0.0, 14.0]
+size = [3, 7, 4]
+uv = [212, 0]
+
+[[part.boxes]]
+at = [28.2, 0.0, 14.0]
+size = [3, 7, 4]
+uv = [226, 0]

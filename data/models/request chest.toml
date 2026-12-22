@@ -1,0 +1,63 @@
+# request chest (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a steel case with a blue band, a landing plate on its lid
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 3.0]
+size = [28, 2, 26]
+uv = [104, 41]
+
+[[part.boxes]]
+at = [3.0, 2.0, 4.0]
+size = [26, 17, 24]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [2.6, 9.0, 3.6]
+size = [27, 4, 25]
+uv = [0, 41]
+
+[[part.boxes]]
+at = [2.0, 19.0, 3.0]
+size = [28, 4, 26]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [8.0, 23.0, 8.0]
+size = [16, 1, 16]
+uv = [0, 70]
+
+[[part.boxes]]
+at = [14.0, 23.5, 14.0]
+size = [4, 1, 4]
+uv = [78, 70]
+
+[[part.boxes]]
+at = [2.02, 1.0, 3.02]
+size = [2, 19, 2]
+uv = [212, 41]
+
+[[part.boxes]]
+at = [2.02, 1.0, 27.02]
+size = [2, 19, 2]
+uv = [212, 41]
+
+[[part.boxes]]
+at = [28.02, 1.0, 3.02]
+size = [2, 19, 2]
+uv = [212, 41]
+
+[[part.boxes]]
+at = [28.02, 1.0, 27.02]
+size = [2, 19, 2]
+uv = [212, 41]
+
+[[part.boxes]]
+at = [13.5, 14.0, 2.6]
+size = [5, 6, 2]
+uv = [64, 70]

@@ -2,7 +2,7 @@
 # crates/server/src/space.rs). The player picks what to load; where it flies and how is the game's to work out.
 # `item`: the payload (data/items.toml). `kind`: what it does up there (`orbit::Does`).
 # `fuel`: propellant canisters its launch burns. `orbit`: "polar" (over both poles while the planet turns under it, so it passes everything in
-# time), "still" (over one place on the equator, going round as the planet turns) "luna" (a trip there) or "station" (to the space station; both take `trip` seconds of the world's clock).
+# time), "still" (over one place on the equator, going round as the planet turns) "luna" (a trip to the moon, or to where mission control set the gantry) or "station" (to the space station; both take `trip` seconds of the world's clock).
 # `height`: over the ground, m (polar). `days`: how long it works before its tanks are empty and it burns up, in the game's days
 # (none: it does not come down). `swath`: how far to either side of its track it sees, m. `watts`: what a power satellite beams down.
 # All numbers are taste defaults.
@@ -50,7 +50,7 @@ kind = "relay"
 fuel = 12
 orbit = "still"
 days = 16.0
-does = "Carries pictures and radio between this planet and the others"
+does = "Carries pictures and radio: camera drones on this planet fly out to 1200 m"
 
 [[payload]]
 item = "luna probe"
@@ -58,7 +58,7 @@ kind = "probe"
 fuel = 24
 orbit = "luna"
 trip = 300.0
-does = "Lands on Luna, surveys the ground round it, sends samples home and is the beacon supply pods land by"
+does = "Lands on Luna or a planet, surveys the ground round it, sends samples home and is the beacon supply pods land by"
 
 [[payload]]
 item = "supply pod"
@@ -66,7 +66,7 @@ kind = "supply"
 fuel = 24
 orbit = "luna"
 trip = 300.0
-does = "Takes up to 9 stacks from the gantry to Luna, beside the probe"
+does = "Takes up to 9 stacks from the gantry to a landing pad, or beside a probe"
 
 [[payload]]
 item = "station module"
@@ -91,3 +91,22 @@ fuel = 8
 orbit = "station"
 trip = 600.0
 does = "Grows 8 crystals for each module of the space station and brings them home"
+
+# The planets a carrier rocket reaches from Terra (or a moon of hers) besides her own moon: the trip, seconds of the world's clock, and the propellant
+# canisters a launch burns. Between two of them the longer one counts. A planet without a row is too far for it (the giants), and a row for
+# one a world does not have is left out there.
+
+[[planet]]
+name = "Mars"
+trip = 1200.0
+fuel = 48
+
+[[planet]]
+name = "Venus"
+trip = 900.0
+fuel = 40
+
+[[planet]]
+name = "Mercury"
+trip = 1500.0
+fuel = 64

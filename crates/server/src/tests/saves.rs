@@ -603,3 +603,56 @@ fn an_unreadable_file_beside_a_save_is_kept() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+/// A ship in flight, robots on their way and a space elevator with a pod under way lie one after the other at a save's end: each comes back
+/// whole, whichever of the others are there.
+#[test]
+fn a_ship_robots_and_an_elevator_share_a_save() {
+    let (mut s, l) = server_with(1);
+    let b = robots::yard(&mut s, &l[0], &[(12, 0, 0, "supply chest"), (12, 12, 0, "request chest")]);
+    robots::put(&mut s, b[0], 0, "cargo robot", 3);
+    robots::put(&mut s, b[2], 0, "iron ingot", 50);
+    robots::put(&mut s, b[3], 0, "iron ingot", 1);
+    let helm = ships::built(&mut s);
+    l[0].send(ToServer::Use(helm));
+    assert!(robots::until(&mut s, 20, |s| s.bots.save(0).robots.iter().any(|r| !r.cargo().is_empty())), "{}", s.robots_line(""));
+    let at = elevator::high(&s, 0.0);
+    elevator::anchor(&mut s, at);
+    s.lifters.pods.push((at, 90.0, vec![elevator::stack("iron ingot", 7)]));
+    let whole = s.snapshot();
+    assert!(whole.ships.flying.len() == 1 && !whole.robots.robots.is_empty() && whole.elevators.1.len() == 1);
+    for k in 0..8 {
+        let mut save = whole.clone();
+        if k & 1 == 0 {
+            save.ships = Default::default();
+        }
+        if k & 2 == 0 {
+            save.robots = Default::default();
+        }
+        if k & 4 == 0 {
+            save.elevators = Default::default();
+        }
+        let back = Save::from_bytes(&save.to_bytes()).unwrap();
+        assert_eq!(back.ships, save.ships, "{k}");
+        assert!(back.robots == save.robots, "{k}");
+        assert_eq!(back.elevators, save.elevators, "{k}");
+        assert_eq!(back.land.is_some(), save.land.is_some(), "what follows them is still found, {k}");
+    }
+    let back = Server::from_save(Save::from_bytes(&whole.to_bytes()).unwrap(), channel().1);
+    assert_eq!((back.ships.len(), back.lifters.pods.len()), (1, 1));
+    assert!(back.bots.save(0).robots.iter().any(|r| !r.cargo().is_empty()));
+}
+
+/// A save with a ship in flight, written by the first build that had ships (`tests/fixtures/v28-ship.sav`, before the robots and the
+/// elevator followed the ships in it), loads with the ship and flies on.
+#[test]
+fn a_save_of_the_first_ships_still_loads() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    let save = Save::from_bytes(&std::fs::read(dir.join("v28-ship.sav")).unwrap()).unwrap();
+    assert_eq!(save.ships.flying.len(), 1);
+    assert!(save.robots == Default::default() && save.elevators == Default::default());
+    let mut s = Server::from_save(save, channel().1);
+    assert_eq!(s.ships.len(), 1);
+    s.tick();
+    assert_eq!(s.ships.len(), 1);
+}

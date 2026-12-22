@@ -3,6 +3,10 @@ use super::*;
 use engine::furnace::Furnace;
 use engine::recipes::{mass, RECIPES};
 
+/// A furnace's fire breathes once in this many ticks, up to this heat, W.
+const BREATH: u64 = 5;
+const BREATH_W: f64 = 200_000.0;
+
 impl Server {
     /// Whether a living client with its feet at `feet` reaches the furnace at `at`: a block that exists, a furnace
     /// (`RECIPES.furnace`), its middle within `items::BENCH_REACH`.
@@ -13,6 +17,11 @@ impl Server {
     /// Client i chooses what the assembler at `at` makes (`ToServer::Choose`): alive, reaching it, and a recipe it knows (or none).
     /// What lies in it that the new recipe does not take, and what it made, goes to the player as far as there is room.
     pub(super) fn choose(&mut self, i: usize, at: Block, recipe: Option<String>) {
+        // (mission control: its gantry's next destination)
+        if crate::space::is_control(self.world.block(at)) {
+            self.next_course(i, at);
+            return;
+        }
         let c = &self.clients[i];
         if c.vitals.dead.is_some() || !self.reaches_furnace(at, c.phys.pos) {
             return;
@@ -49,10 +58,10 @@ impl Server {
             return;
         }
         // no flame where the air holds too little oxygen (ADR 0311: Luna, a room burnt out), but in an electric machine
-        if def.driven || def.powered {
+        if def.driven || def.powered || def.generates {
             return;
         }
-        if super::fire::furnace_breath(&self.world, &self.gas, at) < engine::fire::MIN_O2 {
+        if super::fire::furnace_breath(&self.world, &self.world.ground(), &self.gas, at) < engine::fire::MIN_O2 {
             self.clients[i].link.send(ToClient::Chat("It will not catch: too little oxygen here".into()));
             return;
         }
@@ -112,7 +121,9 @@ impl Server {
     pub(super) fn furnaces(&mut self) {
         let dt = self.dt as f32;
         let keys: Vec<PileKey> = self.furnaces.keys().copied().collect();
-        let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
+        let watched = super::gas::Watched::new(&self.clients);
+        // (the open air of the columns the fires stand in: nothing here edits a block)
+        let mut kept = engine::world::Gaps::default();
         for k in keys {
             let b = unkey(k);
             // (a body not loaded yet reads as air: its furnaces wait for it, their stacks not laid at the spawn)
@@ -134,21 +145,30 @@ impl Server {
             // a fire burning chokes where the air holds too little oxygen, and needs a spark again (ADR 0311); near a
             // player it breathes its oxygen out of the near gas, as a spreading fire does, so a sealed room runs out.
             // A driven or powered machine burns nothing, so needs none.
-            let breathes = self.furnaces[&k].burning();
-            // shortcut: `furnace_breath` reads 7 places a burning furnace a tick (docs/perf-debt.md)
-            let choked = breathes && super::fire::furnace_breath(&self.world, &self.gas, b) < engine::fire::MIN_O2;
-            if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {
-                super::fire::breathe_out(&self.world, &mut self.gas, b, def.hrr);
+            let breathes = self.furnaces[&k].burning() && def.breathes(&RECIPES);
+            let ground = self.world.ground_kept(std::mem::take(&mut kept));
+            // (by turns, `BREATH` ticks' worth at once: what one draws in that quarter of a second is a hundredth of what is there,
+            // but a plant's megawatts, which breathe each tick)
+            let ticks = if def.hrr > BREATH_W { 1 } else { BREATH };
+            let turn = (self.tick + b.pos.x as u64 + b.pos.y as u64 * 3 + b.pos.z as u64 * 2).is_multiple_of(ticks);
+            let choked = breathes && turn && super::fire::furnace_breath(&self.world, &ground, &self.gas, b) < engine::fire::MIN_O2;
+            if breathes && turn && !choked && watched.follows(&self.world, &ground, b) {
+                super::fire::breathe_out(&self.world, &ground, &mut self.gas, b, ticks as f64 * def.hrr * if def.generates { self.elec.asked(k).max(0.1) } else { 1.0 });
             }
+            kept = ground.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
             let burns = self.reactor_burns(b, self.world.block(b));
             let drive = if let Some(r) = burns {
                 r as f32
             } else if def.suns > 0.0 {
                 self.sun_drive(b, def)
+            } else if def.generates {
+                // (a hot casing slows it, as any machine: `cooling`)
+                self.elec.asked(k) as f32
             } else if def.driven || def.powered { self.shafts.drive(k).max(self.elec.share(k)) } else { self.shafts.blast(&self.world, def, b) };
             // a machine that works the air (Mars's reactor) stands idle where the air is not the gas it takes
+            let airs = RECIPES.works_of(Some(def.block)).any(|w| !w.air.is_empty());
             let mix = self.world.gases.get(b.body as usize).copied().flatten().or(self.world.rows[b.body as usize].gases).map(|a| a.mix);
-            let drive = if self.furnaces[&k].wants(def, &RECIPES).is_some_and(|w| !w.breathes(mix)) { 0.0 } else { drive };
+            let drive = if airs && self.furnaces[&k].wants(def, &RECIPES).is_some_and(|w| !w.breathes(mix)) { 0.0 } else { drive };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);
@@ -263,5 +283,5 @@ impl Server {
 /// The kilograms of fuel a furnace's step or kindling used (`moved`'s fuels taken): what takes its carbon's oxygen out
 /// of the body's air, as CO2 (ADR 0333).
 fn fuel_burnt(moved: &[(u16, i64)]) -> f64 {
-    moved.iter().filter(|&&(item, d)| d < 0 && RECIPES.fuel(item).is_some()).map(|&(item, d)| -d as f64 * engine::recipes::mass(item)).sum()
+    moved.iter().filter(|&&(item, d)| d < 0 && RECIPES.fuel(item).is_some_and(|x| x.leaves.is_none())).map(|&(item, d)| -d as f64 * engine::recipes::mass(item)).sum()
 }

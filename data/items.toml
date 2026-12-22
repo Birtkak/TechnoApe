@@ -68,14 +68,16 @@ machines = [
     "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
-    "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
+    "milling machine", "steel shaft", "assembler", "robot station", "supply chest", "request chest", "storage chest", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
+    "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator", "quarry", "tunnel borer", "bucket elevator", "silo", "automatic switch", "electric rail", "station rail",
     "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod", "docking hatch", "crystal solar panel", "landing pad",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
     "solar furnace", "sun engine",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
+    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad",
 ]
 
 [[item]]
@@ -2272,3 +2274,187 @@ wear = "chest"
 warmth = 10.0
 suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 600000.0, heater = 1.0, warm = 20.0, cooler = 2.0 }
 tip = ["blue: Air for 30 minutes, cooling for 15 in Mercury's noon", "yellow: Fill it from an oxygen tank in hand"]
+
+# The reactor's fuel ([draft], docs/plans/electric-to-space.md): pitchblende crushed and leached to yellowcake, spun apart, sintered into pellets, and
+# sealed in a rod. A spent rod gives some of it back, and plutonium.
+[[item]]
+name = "crushed pitchblende"
+mass = 30.0
+look = "pitchblende"
+tip = ["Crushed uranium ore", "Leach it with sulfuric acid in a chemical reactor"]
+
+[[item]]
+name = "yellowcake"
+mass = 10.0
+look = "gold gravel"
+tip = ["Uranium out of its ore", "A centrifuge spins out the part that splits"]
+
+[[item]]
+name = "enriched uranium"
+mass = 8.0
+look = "pitchblende"
+tip = ["The part of uranium that splits, one in eight", "Sinter it into pellets at 1450 C"]
+
+[[item]]
+name = "depleted uranium"
+mass = 8.0
+look = "lead"
+tip = ["What enriching leaves: twice as dense as lead", "Shields a radioisotope generator, heads a tunnel borer"]
+
+[[item]]
+name = "fuel pellet"
+mass = 2.0
+look = "coal"
+tip = ["Four fill a fuel rod"]
+
+[[item]]
+name = "uranium rod"
+stack = 16
+look = "steel"
+tip = ["A reactor's fuel: an hour at full power, 1.5 MWh"]
+
+[[item]]
+name = "spent uranium rod"
+mass = 8.0
+look = "iron"
+stack = 16
+tip = ["Burnt out, still hot", "A chemical reactor and acid part it into yellowcake and plutonium"]
+
+[[item]]
+name = "plutonium"
+mass = 1.0
+look = "mare basalt"
+tip = ["Warm to the touch, for years", "A radioisotope generator's heart"]
+
+# Diamond by the press ([draft]): graphite under nickel, as the makers do it, or a deep diamond crushed.
+[[item]]
+name = "industrial diamond"
+mass = 0.4
+look = "diamond"
+tip = ["Small, grey and harder than anything", "For the teeth of a drill"]
+
+[[item]]
+name = "diamond drill bit"
+stack = 16
+look = "steel"
+tip = ["Stays sharp where steel goes blunt", "gold: For the tunnel borer and the diamond drill"]
+
+# Gear of the Compute age ([draft], docs/plans/electric-to-space.md): a drill with a diamond bit (steel's grade: grade 4 waits for core mining, ADR 0284); a pack ten
+# times as large; and armour of carbon composite, lighter and warmer than steel.
+[[material]]
+name = "diamond drill"
+speed = 32.0
+grade = 3
+uses = 10000
+watts = 750.0
+
+[[item]]
+name = "diamond drill"
+stack = 1
+look = "steel"
+tool = "pick"
+head = "diamond drill"
+tip = ["Mines stone and ore 4 times as fast as a steel pick", "750 W from a battery pack carried; empty, a bare hand"]
+
+[[item]]
+name = "heavy battery pack"
+stack = 1
+look = "nickel-iron battery"
+battery = 3000000.0
+tip = ["Holds 3 MJ for the battery tools: ten battery packs", "The charging bench fills it"]
+
+[[item]]
+name = "composite helmet"
+stack = 1
+look = "coal"
+wear = "head armour"
+warmth = 1.5
+armour = 0.14
+tip = ["blue: Worn: 1.5 C warmer against the cold", "yellow: Takes 14 % off bites and falling rock"]
+
+[[item]]
+name = "composite chestplate"
+stack = 1
+look = "coal"
+wear = "chest armour"
+warmth = 3.0
+armour = 0.25
+tip = ["blue: Worn: 3 C warmer against the cold", "yellow: Takes 25 % off bites and falling rock"]
+
+[[item]]
+name = "composite leggings"
+stack = 1
+look = "coal"
+wear = "legs armour"
+warmth = 2.0
+armour = 0.18
+tip = ["blue: Worn: 2 C warmer against the cold", "yellow: Takes 18 % off bites and falling rock"]
+
+[[item]]
+name = "composite boots"
+stack = 1
+look = "coal"
+wear = "feet armour"
+warmth = 1.0
+armour = 0.12
+tip = ["blue: Worn: 1 C warmer against the cold", "yellow: Takes 12 % off bites and falling rock"]
+
+# The flying robots ([draft], crates/engine/src/robots.rs), items in their station's slots until it sends them out, and the plans they build by.
+# A plan item is used with the place button; a drawn plan's payload is its plan's number.
+[[item]]
+name = "cargo robot"
+stack = 20
+look = "steel"
+tip = ["Flies items between robot chests, 8 at a time", "yellow: Put it in a wired robot station", "yellow: It serves every robot chest within 32 m"]
+
+[[item]]
+name = "builder robot"
+stack = 20
+look = "steel"
+tip = ["Builds, clears and repairs from plans", "yellow: Put it in a wired robot station", "yellow: Keep blocks in a supply or storage chest"]
+
+[[item]]
+name = "building plan"
+stack = 16
+look = "blue lamp"
+tip = ["Copies what stands between two corners", "yellow: Place button on one corner, then on the opposite one"]
+
+[[item]]
+name = "drawn plan"
+stack = 1
+mass = 0.1
+look = "blue lamp"
+tip = ["Lays out what is drawn on it for builder robots", "yellow: Place button on the ground: the first corner goes on top", "yellow: It turns with you; use it there again to take it back"]
+
+[[item]]
+name = "clearing plan"
+stack = 1
+look = "blue lamp"
+tip = ["Marks what stands between two corners to be taken away", "yellow: Place button on one corner, then on the opposite one", "yellow: Mark it again to leave it standing"]
+
+# The space elevator ([draft], data/elevator.toml).
+[[item]]
+name = "tether spool"
+mass = 8.0
+density = 7850
+stack = 16
+look = "iron"
+tip = ["Ribbon of cold-drawn steel, twice as strong as it must be", "gold: The space elevator takes hundreds, then thousands"]
+
+[[item]]
+name = "tether deployer"
+stack = 1
+look = "iron"
+tip = ["A rocket that carries the first ribbon up", "yellow: Put it in the space elevator's anchor"]
+
+[[item]]
+name = "climber car"
+stack = 8
+look = "iron"
+tip = ["Climbs the ribbon between its wheels", "yellow: Every stage of the space elevator takes more of them"]
+
+[[item]]
+name = "cargo pod"
+stack = 16
+look = "iron"
+tip = ["One is used for each load the space elevator sends", "yellow: Keep some in the anchor's hold"]

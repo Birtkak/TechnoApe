@@ -2941,8 +2941,9 @@ into the pack), shift-double-click, a held stack gathering its like while dragge
 The developer asked for a guide from the first rocket to Mercury and one balance pass over what was built side by side. Numbers are
 taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (`engine::costs`).
 - The journal's main path runs on from the rocket parts: electrolyser, the first carrier rocket (which ends the Compute Age), satellites,
-  the space station, the suit, above the air (a crew capsule or an own ship), the Luna probe, Luna, helium-3, titanium, superconductors,
-  the fusion reactor, the fusion engine, Mars, its salt and its fuel reactor. Entries may be done by being somewhere (`journal.md`).
+  the space station, the suit, above the air (a crew capsule or an own ship), the Luna probe, a ship, Luna, helium-3, titanium, superconductors,
+  the fusion reactor, the fusion engine, Mars, its salt and its fuel reactor, Mercury, her magnets,
+  robots, the space elevator. Venus is a side branch. Entries may be done by being somewhere (`journal.md`).
 - `fusion drive core` is built in the rocket works of 64 fusion casings, 32 rare earth magnets and 64 superconducting tape: 330 raw, over
   the chemical `engine core`'s 230. It was 22 in the grid, a tenth of the worse engine.
 - A `fusion engine core` takes two drive cores, not the four it had while one cost 22: some 850 raw, near four chemical engine cores.
@@ -2965,3 +2966,58 @@ machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs 
 - A belt brings a machine that mixes no more of one input than four makes' worth, as it does an assembler (`Furnace::wants_brought`): a chest of
   mostly iron no longer fills the belt so the coke behind it cannot come. Machines of one input, and works that take a bucket, are not bounded.
 No save, protocol or map version changes: items are saved by name and the block numbers are new.
+
+### Big power: generators that burn what is asked, and the reactor [0573, 2026-12-22]
+The developer asked for the gaps between the Electric and the Space age to be filled; the list and the choices are in
+`docs/plans/electric-to-space.md` (blocks 3000-3099). What holds:
+- `[[furnace]] generates`: a furnace whose fire makes its `[[machine]]` dynamo's watts. It lights itself when its network asks, burns at
+  the share asked (at least a tenth), and gives by its heat. `burns` names its only fuels.
+- `[[fuel]] only` keeps a fuel to the furnaces named, `leaves` is the item left of one. A fuel that leaves something burns no oxygen.
+- `[[machine]] steady`: a dynamo turned by nothing, always at its watts.
+- A working reactor doses who stands in the open line to its front (`engine::radiation::reactor`); it needs a cooling loop, and past its
+  heat it slows and stops. It never explodes.
+No save, protocol or map version changes: the blocks and items are new.
+
+### Digging by the shape, goods by the thousand, a switch that decides [0574, 2026-12-22]
+Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
+- The quarry and the tunnel borer go over the cells of a fixed shape in order (`server::diggers`), skip what they cannot dig, and stop while the
+  holder behind them is full. Their place in it is not saved: they look it over again.
+- The bucket elevator's cells hold goods as chests do, so belts and chutes need no rule of their own for it (`server::goods`).
+- A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
+- The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.
+
+### Rails by wire [0575, 2026-12-22]
+Step 4 of `docs/plans/electric-to-space.md` (blocks 3048-3055). The electric and the station rail are driven rails (`engine::rail::driven`), told apart
+from the shaft's by `wired`; the server tells `rail::step` how fast each pulls a cart, or that it holds it (`server::carts`). A station's wait is not
+saved: a load starts its 5 s again. No save, protocol or map version changes.
+
+### Flying robots [0576, 2026-12-22]
+- The developer, 2026-12-22: "robots like factorio with materials u find on mercury". All numbers below are taste defaults.
+- A robot is an item in its station's slots until it is sent out; in the air it is no body: a flight is one word to the clients as it
+  starts, and one comparison a tick on the server. 400 in the air cost 0.013 ms a tick (`robots_cost`, test build, a cloud machine).
+- A station covers 32 m round it (Factorio's square is 25 m to its side), stations within 64 m join; 8 m/s, 8 items a trip, 800 m a charge,
+  10 kW to charge from. Robots fly over what is in the way on an arc, through it if need be, and as fast without air.
+- A request chest asks by samples in its top row: no new window. Work is handed out twice a second, the nearest free robot first.
+- A plan is an item that keeps what was built between two corners. Not planned yet: cut pieces, the upper half of two-block things.
+- What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
+- A cargo robot's rotors take Mercury's `samarium-cobalt magnet`.
+- Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
+
+### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
+The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
+is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` its physics, `server::elevator` its rules.
+- **Real physics at the game's own sizes.** Terra is small and turns fast: her balance height is 30.7 km from the centre and
+  lifting a kilogram there takes 66 kJ, so cold-drawn steel at twice the needed strength holds the ribbon. The spools a stage takes come
+  from that sum for the body it stands on (Terra 167, 511, 678, 1356, 2711; 5,423 in all, 8 steel ingots each). Luna's hangs over the middle
+  of her near side, through the point between her and Terra, and takes a fifth of it or less. Bodies that hardly turn, and gas, hold none.
+- **The anchor** is a 7 x 7 x 3 multiblock within 10 degrees of the equator. Belts feed its hold through any wall; the bill of the
+  next stage is built in as it arrives.
+- **Five stages, each of use alone.** The first drops pods anywhere on its own body; from the second they are slung to other bodies
+  with no fuel. Later ones send more, more often. Lifting takes its real energy by wire (0.2 to 6 MW at the most).
+- **Pods are asked for, not aimed.** A `pod pad` keeps one of each thing put in it and is sent more of those. Each trip takes a `cargo pod`:
+  a minute on the same body, 8 between a planet and its moons, 30 further.
+- **The cabin** takes a rider to the balance height and back; one who leaves on the way is saved on the ground.
+- A save keeps it behind flag bit 10, a new tail after the robots'; older saves load.
+- **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
+  (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
+Open: things in orbit do not use it yet; pods falling to a pad are not drawn.

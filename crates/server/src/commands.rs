@@ -891,6 +891,8 @@ impl Server {
                 let names: Vec<&str> = self.clients.iter().map(|c| c.player.name.as_str()).collect();
                 format!("{} online: {}", names.len(), names.join(", "))
             }
+            // the flying robots: how many, where, what they wait for; `cancel` drops every block still to set or clear ([draft])
+            Some("robots") => self.robots_line(w.get(1).copied().unwrap_or_default()),
             Some("journal") => engine::journal::JOURNAL.entries.iter().map(|e| e.name.as_str()).collect::<Vec<_>>().join(", "),
             // shortcut: until there is food and harm of more kinds, these let the overlay and the death screen be
             // tried (ADR 0040); they go to the operator role with the others

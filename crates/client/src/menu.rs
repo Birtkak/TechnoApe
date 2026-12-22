@@ -616,6 +616,13 @@ impl App {
         Vec::new()
     }
 
+    /// The mission control whose panel is open and lit: it sets its gantry's destination.
+    fn at_control(&self) -> Option<Block> {
+        let (at, r) = self.screen.as_ref()?;
+        let lit = r.as_ref().is_ok_and(|r| r.panels.iter().any(|p| matches!(p, engine::instruments::Panel::Space(_))));
+        (r.as_ref().is_ok_and(|r| r.own) && lit).then_some(*at)
+    }
+
     /// The drill's page, each row with its tone: the save button, the ores, the rock, Back; Back alone until the hole is done.
     fn drill_rows(&self) -> Vec<(String, u8)> {
         let Some((_, _, Some(f), saved)) = &self.drill else { return vec![("Back".into(), 0)] };
@@ -672,7 +679,7 @@ impl App {
             Some(Menu::Sleep) => vec![s.row_text(S::SleepHours), "Sleep".into(), "Back".into()],
             Some(Menu::Lost) => vec!["To the title".into()],
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
-            Some(Menu::Screen) => vec!["Back".into()],
+            Some(Menu::Screen) => if self.at_control().is_some() { vec!["Next destination".into(), "Back".into()] } else { vec!["Back".into()] },
             Some(Menu::Globe) => self.globe_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
@@ -1037,6 +1044,10 @@ impl App {
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
             (Some(Menu::Drill), k) if k + 1 == self.drill_rows().len() => self.set_menu(None),
+            (Some(Menu::Screen), 0) if self.at_control().is_some() => {
+                let at = self.at_control().expect("just seen");
+                self.link.send(ToServer::Choose { at, cast: None });
+            }
             (Some(Menu::Screen), _) => self.set_menu(None),
             (Some(Menu::Drill), 0) => {
                 if let Some((at, _, _, saved @ false)) = &mut self.drill {

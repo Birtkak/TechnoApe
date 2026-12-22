@@ -164,7 +164,8 @@ fn pot(d: &engine::recipes::FurnaceDef, f: &engine::furnace::Furnace) -> Pot {
     match (d.crucible.is_some(), f.crucible(d)) {
         _ if (d.driven || d.powered) && f.mixes(d, &RECIPES, None) => Pot::DrivenTwo,
         _ if d.driven || d.powered => Pot::Driven,
-        _ if engine::boiler::formed(d.block) && !held && f.slots[IN].or(f.slots[OUT]).is_none() => Pot::Steel,
+        // (a generator takes fuel alone; what a fuel leaves shows its slot: [draft])
+        _ if (engine::boiler::formed(d.block) || d.generates) && !held && f.slots[IN].or(f.slots[OUT]).is_none() => Pot::Steel,
         (true, true) => Pot::Full,
         (false, _) if f.slots[MOULD].is_none() && f.mixes(d, &RECIPES, None) => Pot::Two,
         _ if held => Pot::Full,
@@ -1108,9 +1109,10 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     // every furnace but a machine (the electrolyser, the crusher, the sawmill, the trip hammer, the wire drawer, the vacuum pump, the two
     // boilers, and the Electric age's ore washer, centrifuge, arc furnace, crystal puller, chip fab, chemical reactor, arc welder, lathe, milling
     // machine, assembler, aluminium smelter and refinery column, and the rocket parts' hydraulic press, extruder, machining centre, autoclave,
-    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, and Mars's Sabatier reactor, which run only their own works)
+    // industrial assembler, cryocooler, ball mill, flotation cell, induction furnace and rocket works, and Mars's Sabatier reactor, which run only their own works,
+    // and the three generators, which run none)
     let machines = RECIPES.furnaces.iter().filter(|f| RECIPES.machine(f.block) || engine::boiler::formed(f.block)).count();
-    assert!(machines == 34 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
+    assert!(machines == 37 && fs.len() == RECIPES.furnaces.len() - machines && fs.windows(2).all(|w| RECIPES.furnaces[w[0]].top <= RECIPES.furnaces[w[1]].top), "the fires coolest first");
     // (and in batches in the induction furnace, a machine)
     let induction = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("induction furnace")).unwrap());
     let mut s = Shown::default();
@@ -1557,7 +1559,9 @@ impl App {
         // goes against the part aimed at (ADR 0455)
         let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
         let held = self.hammer || block_in_hand;
-        let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !held).unwrap_or(hit);
+        // (a formed piece with a window of its own is itself: the space elevator's desk and cabin door, [draft])
+        let own = BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some());
+        let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !held && !own).unwrap_or(hit);
         // (an interface whose machine is still to build: how it is built, its guide)
         let plan = |m: u16| !held && engine::multiblocks::heart(m).is_some_and(|h| !h.2);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= items::BENCH_REACH;
@@ -1647,7 +1651,7 @@ impl App {
             return;
         }
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
-        for (a, k, n) in items::sort_moves_in(&held, (0..held.len()).collect()) {
+        for (a, k, n) in items::sort_moves_in(&held, (engine::robots::asks(self.world.block(b))..held.len()).collect()) {
             self.send_items((Holder::Chest(b), a as u16), (Holder::Chest(b), k as u16), n);
         }
     }
@@ -1656,12 +1660,14 @@ impl App {
     /// open chest already holds moved into it by plain moves (`items::stack_moves`), the hotbar as it was.
     pub(crate) fn quick_stack(&mut self) {
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
-        let moves = items::stack_moves(&self.inv, &held);
+        // (never into what a request chest asks for)
+        let asks = engine::robots::asks(self.world.block(b));
+        let moves = items::stack_moves(&self.inv, &held[asks..]);
         if !moves.is_empty() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
         }
         for (a, k, n) in moves {
-            self.send_items((Holder::Ape, a as u16), (Holder::Chest(b), k as u16), n);
+            self.send_items((Holder::Ape, a as u16), (Holder::Chest(b), (k + asks) as u16), n);
         }
     }
 
@@ -2265,7 +2271,7 @@ impl App {
             };
             let input = ins.clone().find(|&k| f.slots[k].is_some_and(|t| t.item == st.item)).or_else(|| ins.clone().find(|&k| f.slots[k].is_none() && agrees(k)));
             // (a shaft's machine has no fuel slot: its fuel is only an input it may take)
-            let k = if RECIPES.fuel(st.item).is_some() && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
+            let k = if self.furnace_def().is_some_and(|d| d.fuel(&RECIPES, st.item).is_some()) && !matches!(self.screen(), Screen::Furnace(_, Pot::Driven | Pot::DrivenTwo, _)) {
                 FUEL
             } else if RECIPES.crucible(st.item) && self.furnace_def().is_some_and(|d| d.crucible.is_some()) {
                 return (f.slots[CRUCIBLE].is_none() && st.n == 1).then_some((Holder::Furnace(*b), CRUCIBLE as u16));
@@ -2285,7 +2291,8 @@ impl App {
         // a chest open: from the ape's own slots into it, the first of the same item with room, else the first empty
         if let (Holder::Ape, Some((b, c))) = (h, self.chest.as_ref()) {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
-            return (0..c.len()).find(room).or_else(|| (0..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
+            let asks = engine::robots::asks(self.world.block(*b));
+            return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
         if let Some(k) = items::worn_at(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {
@@ -3246,6 +3253,9 @@ impl App {
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
             None if f.slots[MOULD].is_none() && f.slots[IN].or(f.slots[IN2]).is_some_and(|s| RECIPES.works.iter().any(|w| w.mould.is_some() && w.input.0 == s.item)) => "Put in a mould".into(),
+            None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
+            None if def.generates && f.slots[FUEL].is_some() => "Starts when its network needs power".into(),
+            None if def.generates => "Put in fuel".into(),
             None => "Nothing to work".into(),
         };
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge

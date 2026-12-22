@@ -759,8 +759,8 @@ impl Items {
             defs.push(Def { id: ITEM_BASE + k as u16, name: r.name.clone(), stack: r.stack, pack: r.pack, look, tool, feeds: r.feeds, melts: r.melts, full: None, tip: r.tip.clone(), mass: r.mass, density: r.density, crop, wear, warmth: r.warmth, armour: r.armour, suit: r.suit, steam: r.steam, grapple: r.grapple, breathes: None, battery: r.battery });
         }
         for m in &f.material {
-            if !(m.speed > 1.0 && m.speed <= 20.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
-                return Err(format!("material '{}': speed over 1 to 20, grade 1..4, uses 1..10000, a name used once", m.name));
+            if !(m.speed > 1.0 && m.speed <= 32.0) || !(1..=4).contains(&m.grade) || !(1..=10000).contains(&m.uses) || f.material.iter().filter(|o| o.name == m.name).count() > 1 {
+                return Err(format!("material '{}': speed over 1 to 32, grade 1..4, uses 1..10000, a name used once", m.name));
             }
             if !(0.0..=PROSPECT_MAX).contains(&m.prospect) {
                 return Err(format!("material '{}': prospect 0 to {PROSPECT_MAX} m", m.name));

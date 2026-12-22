@@ -5,7 +5,7 @@ use glam::IVec3;
 
 /// A ship of 5 x 5 x 5 on a pad high over the land of `s`: a hollow hull, an engine and tanks in its floor, a cockpit and a chest inside.
 /// Its cockpit's cell; client 0 stands beside it, in creative.
-fn built(s: &mut Server) -> Block {
+pub(super) fn built(s: &mut Server) -> Block {
     let (_, air) = on_land(s);
     let b = |o: IVec3| Block { pos: air.pos + IVec3::new(0, 0, 12) + o, ..air };
     let id = |n: &str| BLOCKS.id(n);

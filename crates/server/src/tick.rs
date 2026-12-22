@@ -170,6 +170,9 @@ impl Server {
             if !self.carts_sent.is_empty() {
                 link.send(ToClient::Carts { seen: self.carts_sent.clone(), gone: Vec::new() });
             }
+            if let Some(robots) = self.bots.told(self.tick) {
+                link.send(robots);
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
@@ -223,6 +226,7 @@ impl Server {
                 shade: [0.0; 2],
                 sky: [0.0; 2],
                 rad_rate: 0.0,
+                glow: 0.0,
                 crust: None,
                 sent_rad: None,
                 burn: 0,
@@ -245,6 +249,7 @@ impl Server {
                 sent_seat: None,
                 strung: None,
                 rides: false,
+                aboard: None,
                 aired: false,
                 helm_used: 0,
                 beam: None,
@@ -380,6 +385,7 @@ impl Server {
                         // the pole lines strung ([draft])
                         self.clients[i].link.send(ToClient::Spans(self.span_list()));
                         self.tell_satellites(Some(i));
+                        self.tell_tethers(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -668,6 +674,8 @@ impl Server {
         self.drills(&mut changed);
         self.mining(&mut changed);
         self.harvesting(&mut changed);
+        self.digging(&mut changed);
+        self.auto_switches(&mut changed);
         self.instruments(&mut changed);
         lap.mark("drills");
         // the dev tools' beams (ADR draft-dev-tools): the laser's and the heat gun's edits are the tick's
@@ -723,6 +731,8 @@ impl Server {
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])
         self.space(&mut changed);
+        // the flying robots' arrivals and errands ([draft])
+        self.robots(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
@@ -831,6 +841,8 @@ impl Server {
         self.note_ships(&changed);
         self.note_drones(&changed);
         self.drones();
+        self.note_robots(&changed);
+        self.note_elevators(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
@@ -1113,7 +1125,10 @@ impl Server {
         self.chests();
         // the chutes pass items down between chests and furnaces
         self.chutes();
+        self.bucket_elevators();
         self.conveyors();
+        self.show_silos();
+        self.elevators();
         lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick.is_multiple_of(TICK_HZ as u64) {
@@ -1146,6 +1161,8 @@ impl Server {
         }
         // what happened, before the edits that show it
         lap.mark("water");
+        self.plan_losses();
+        self.tell_robots();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");
@@ -1255,6 +1272,8 @@ impl Server {
         }
         let hour = engine::sky::DAY / 24.0;
         let (mut t_rad, mut t_march, mut t_felt_of) = (0f32, 0f32, 0f32);
+        // (the reactors at work, [draft]: a fire that needs no air)
+        let reactors: Vec<Block> = self.furnaces.iter().filter(|(k, f)| f.burning() && engine::recipes::RECIPES.furnace(self.world.block(unkey(**k))).is_some_and(|d| !d.breathes(&engine::recipes::RECIPES))).map(|(k, _)| unkey(*k)).collect();
         for (i, c) in self.clients.iter_mut().enumerate() {
             // radiation (`radiation`): the shares through the blocks over the eye and through the body's air and field
             // once a second, the players spread over it; the rate every tick (a storm bites at once)
@@ -1278,12 +1297,14 @@ impl Server {
                     // the air's column over the eye, g/cm2: its pressure at rest over the pull (a room's own air is no shield)
                     let air = engine::liquid::Ground::air(&g, col, at.pos.z as f64 + 0.5).1 / engine::liquid::Ground::g(&g, col.body()).max(1e-3) / 10.0;
                     c.shade = radiation::shade(&self.world, eye, up);
+                    c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
                 }
                 c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
                 if c.aired {
                     c.rad_rate = 0.0;
                 }
+                c.rad_rate += c.glow;
                 let storm = told.filter(|_| c.sky[1] > 0.01);
                 if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
                     c.link.send(ToClient::Chat(line.clone()));
@@ -1752,11 +1773,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.
     let (mut under, mut felt) = (under, c.felt);
-    // (in a space station or a capsule there is good air at 20 C, [draft]: `station`)
-    if c.aired {
+    // (in a space station, a capsule or a space elevator's cabin there is good air at 20 C, [draft]: `station`)
+    let aired = c.aired || c.aboard.is_some();
+    if aired {
         (under, harms, felt) = (None, Vec::new(), Some(20.0));
     }
-    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !c.aired) {
+    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !aired) {
         let st = c.slots[k].unwrap();
         // (out under the sky in a dust storm its filters clog, unless it is made for one)
         let at = world.block_at(eye).body as usize;

@@ -598,7 +598,7 @@ fn venus_air_cost() {
                 let t = t.elapsed().as_secs_f64() * 1e3;
                 (ms, worst) = (ms + t, worst.max(t));
                 if k % 600 == 0 {
-                    let off = (0..gas.len()).filter(|&i| gas.off(i, &gas.amb[&gas.cells[i].p].0, 1.0)).count();
+                    let off = (0..gas.len()).filter(|&i| gas.off(i, gas.amb_of(&gas.cells[i].p).unwrap(), 1.0)).count();
                     println!("{what:7} {:5} {:3} s: {:6} cells {:6} off, step {:.2} ms mean {:.2} worst, closes {}", if v { "Venus" } else { "Terra" }, k / 20, gas.len(), off, ms / 600.0, worst, gas.closes());
                     if let Some(p) = gas.probe(col(32, 32), 5) {
                         let at = |x: i32, z: i32| gas.probe(col(x, 32), z).map_or(f64::NAN, |p| p.t - 273.15);
