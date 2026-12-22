@@ -1355,7 +1355,7 @@ mod tests {
         assert_eq!(c("/goto "), (6, s(&["terra", "home", "spawn", "luna", "mars", "jupiter", "callisto", "venus", "mercury", "sun"])));
         assert_eq!(c("/goto j"), (6, s(&["jupiter"])));
         assert_eq!(c("/goto c"), (6, s(&["callisto"])));
-        assert_eq!(c("/goto m"), (6, s(&["mars"])));
+        assert_eq!(c("/goto m"), (6, s(&["mars", "mercury"])));
         assert_eq!(c("/goto L"), (6, s(&["luna"])));
         assert_eq!(c("/goto t"), (6, s(&["terra"])));
         assert_eq!(c("hello"), (5, vec![]));

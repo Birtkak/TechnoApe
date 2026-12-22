@@ -4460,7 +4460,7 @@ out = ["cargo catcher", 1]
 [[recipe]]
 name = "launch pad"
 grid = ["SSS", "SPS", "SSS"]
-key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "stone"], P = "steel plate" }
+key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"], P = "steel plate" }
 out = ["launch pad", 8]
 
 [[recipe]]
