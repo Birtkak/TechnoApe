@@ -584,6 +584,34 @@ fn an_ape_is_told_an_entry_done_once_it_holds_its_thing() {
     assert_eq!(crate::state::hashed(&sv), crate::state::hashed(&save::Saved { journal: Vec::new(), ..sv.clone() }), "nor an absent ape's");
 }
 
+/// An entry that sends an ape somewhere ([draft]) is done once it is there: above the air, then on Luna's ground; not at home,
+/// and not for a creative ape.
+#[test]
+fn an_ape_is_told_a_landing_done_once_it_is_there() {
+    let (mut s, links) = server_with(2);
+    links[1].send(ToServer::Chat("/playmode creative".into()));
+    for (l, n) in links.iter().zip(["ape", "builder"]) {
+        l.send(ToServer::hello(n.into()));
+    }
+    let told = |l: &Link<ToServer, ToClient>| -> Vec<String> { journals(&drain(l)).concat().into_iter().map(|e| e.0).collect() };
+    wait(&mut s, 2.1);
+    assert!(told(&links[0]).is_empty(), "home sends nobody");
+    let (ground, _) = s.goto("luna").unwrap();
+    let up = |w: &engine::world::World, p: DVec3, m: f64| p + (p - w.bodies[w.frame_at(p)].centre).normalize() * m;
+    let high = up(&s.world, s.clients[0].phys.pos, engine::world::AIR_TOP_M + 200.0);
+    for c in &mut s.clients {
+        c.phys.pos = high;
+    }
+    wait(&mut s, 1.1);
+    assert_eq!(told(&links[0]), ["first-flight"]);
+    for c in &mut s.clients {
+        (c.phys.pos, c.phys.vel) = (up(&s.world, ground, 3.0), DVec3::ZERO);
+    }
+    wait(&mut s, 1.1);
+    assert_eq!(told(&links[0]), ["luna-landing"]);
+    assert!(told(&links[1]).is_empty(), "a builder's flight ticks nothing");
+}
+
 /// Lane C: matter is kept. What the items weigh with what fires, wear, knapping and eating took from them
 /// (`Server::matter`) is the same after a melt and its fuel burnt, a cast, a grid's craft, knapping and a meal.
 #[test]

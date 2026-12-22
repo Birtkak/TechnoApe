@@ -569,6 +569,32 @@ block = "rectenna"
 kind = "dynamo"
 watts = 15000.0
 
+# The Sabatier reactor (Mars): 30 kW (taste default) for its intakes, its heaters and its cells; its walls and intakes carry power as the
+# arc furnace's do.
+[[machine]]
+block = "sabatier reactor"
+kind = "use"
+watts = 30000.0
+
+[[machine]]
+block = "sabatier reactor wall"
+kind = "wire"
+copper = 600.0
+carries = 300000.0
+
+[[machine]]
+block = "sabatier reactor roof"
+kind = "wire"
+copper = 600.0
+carries = 300000.0
+
+# The crystal solar panel ([draft]): cells of a flawless crystal grown in the space station: 45 % (the best real cells reach 47 %).
+[[machine]]
+block = "crystal solar panel"
+kind = "panel"
+area = 1.0
+efficiency = 0.45
+
 # The space elevator ([draft]): its last stage's 6 MW; an earlier stage draws its own share (data/elevator.toml), and only while its flywheels are
 # short of full. Its walls are bus bars wound with tape, so its power comes in at any of them.
 [[machine]]

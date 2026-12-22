@@ -281,3 +281,55 @@ seal = "shale"
 trap = 0.3
 appended = true
 sample = "bitumen"
+
+# Mars's kinds, appended, so every world with her in it has them (no older kind's body moves). Their `count` is on the standard Mars
+# (3328 columns). Perchlorate salt, her own resource: white crusts on the dried lakes and the canyon's floor, seen from far off.
+[[kind]]
+name = "perchlorate crust"
+block = "perchlorate salt"
+gives = "perchlorate"
+shape = "cap"
+count = 60
+blocks = 1200
+depth = [1.5, 1.5]
+provinces = ["dry lakes"]
+appended = true
+
+# Buried glaciers: old ice under the plains' dust and rock (as under Utopia and Arcadia), the water of a base far from the caps.
+[[kind]]
+name = "buried glacier"
+block = "dusty ice"
+gives = "water"
+shape = "layer"
+count = 70
+blocks = 6000
+depth = [6.0, 16.0]
+provinces = ["northern plains"]
+host = "basalt"
+appended = true
+
+# Hematite laid down by the lakes' water (the plain of Meridiani): iron for what is built there.
+[[kind]]
+name = "lake hematite"
+block = "hematite"
+gives = "iron"
+shape = "layer"
+count = 16
+blocks = 8000
+depth = [8.0, 25.0]
+provinces = ["dry lakes"]
+host = "gypsum"
+appended = true
+
+# Nickel and copper sulfide at the foot of the old lava, as under every great flood of basalt: the reactor's catalyst and its wire.
+[[kind]]
+name = "sulfide copper"
+block = "chalcopyrite"
+gives = "copper"
+shape = "lump"
+count = 14
+blocks = 1500
+depth = [12.0, 40.0]
+provinces = ["volcanic rise"]
+host = "basalt"
+appended = true
