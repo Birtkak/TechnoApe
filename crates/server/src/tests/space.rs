@@ -173,3 +173,68 @@ fn a_survey_satellite_finds_ore_along_its_track() {
     at.dedup();
     assert_eq!(at.len(), more, "once each");
 }
+
+/// A module begins the station over the gantry's side, a second makes it longer with what a crew built kept; a capsule takes the ape
+/// beside the gantry up into it, where there is air, and its hatch brings it home; its lab's crystals come down to the gantry.
+#[test]
+fn a_station_is_built_visited_and_grows_crystals() {
+    let (mut s, l, b) = pad(&[("crew capsule", 1), ("carrier rocket", 1), ("propellant canister", 16)]);
+    let c = Block { pos: b.pos + glam::IVec3::new(4, 0, 0), ..b };
+    let load = |s: &mut Server, what: &str| fill(s, b, &[(what, 1), ("carrier rocket", 1), ("propellant canister", 16)]);
+    let due = |s: &mut Server| {
+        secs(s, 13);
+        let t = s.world.time;
+        s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+        secs(s, 2);
+    };
+    secs(&mut s, 13);
+    assert_eq!(s.space.kept.launched, 0, "nowhere to go yet");
+    load(&mut s, "station module");
+    due(&mut s);
+    let st = s.space.kept.station.clone().expect("begun");
+    let r = s.world.rigid.get(st.id).unwrap().clone();
+    let g = s.world.block_centre(b);
+    assert!(orbit::height_over(s.world.bodies[0].centre, g, r.pos) > -1.0 && r.asleep);
+    let wall = (0..r.cells.len()).filter(|k| r.cells[*k] == BLOCKS.id("white steel")).count();
+    // built on: a block on its roof, before its corner, so its cells are numbered anew
+    let built = glam::IVec3::new(-1, 6, 0);
+    let was = r.to_world(DVec3::new(2.5, 6.5, 1.0));
+    assert!(s.world.rigid.get_mut(st.id).unwrap().set_cell(built, BLOCKS.id("planks")));
+    load(&mut s, "station module");
+    due(&mut s);
+    let r = s.world.rigid.get(st.id).unwrap().clone();
+    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(13, 13, 5)));
+    assert!(r.cells.contains(&BLOCKS.id("planks")) && r.cells.iter().filter(|m| **m == BLOCKS.id("white steel")).count() > wall);
+    assert!(r.to_world(DVec3::new(3.5, 6.5, 1.0)).distance(was) < 1e-6, "it did not shift");
+    // a survival ape beside the gantry rides up
+    s.clients[0].creative = false;
+    load(&mut s, "crew capsule");
+    let feet = g + phys::tangent(DVec3::X, phys::up(&s.world, g), DVec3::Y) * 3.0;
+    for _ in 0..13 * TICK_HZ as usize {
+        if s.space.riding.is_empty() {
+            s.clients[0].phys.pos = feet;
+            s.clients[0].phys.vel = DVec3::ZERO;
+        }
+        s.tick();
+    }
+    assert!(s.clients[0].seat.is_some() && s.clients[0].aired && s.clients[0].phys.pos.distance(g) > 5.0, "it rides: {:?} {:?} {} m, launched {}, dead {:?}", s.space.riding, s.clients[0].seat, s.clients[0].phys.pos.distance(g), s.space.kept.launched, s.clients[0].vitals.dead);
+    secs(&mut s, 26);
+    let r = s.world.rigid.get(st.id).unwrap().clone();
+    println!("aboard at {:?}", r.to_local(s.clients[0].phys.pos));
+    assert!(s.clients[0].phys.pos.distance(r.pos) < 10.0 && s.clients[0].aired, "aboard");
+    secs(&mut s, 20);
+    let at = r.to_local(s.clients[0].phys.pos);
+    assert!((at.z - 1.0).abs() < 0.1 && s.clients[0].vitals.dead.is_none() && s.clients[0].aired, "it stands on the floor and breathes: {at}");
+    // the hatch
+    s.put(0, r.to_world(DVec3::new(2.5, 6.5, 1.02)), DVec3::X);
+    secs(&mut s, 8);
+    assert!(s.clients[0].phys.pos.distance(g) < 15.0 && !s.clients[0].aired, "home, {:.0} m off", s.clients[0].phys.pos.distance(g));
+    // the lab
+    load(&mut s, "lab capsule");
+    due(&mut s);
+    let crystals = Stack::new(ITEMS.named("space-grown crystal").unwrap(), 16);
+    assert!(s.chests[&key(b)].contains(&Some(crystals)));
+    put(&mut s, c, "mission control");
+    assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
+    drop(l);
+}

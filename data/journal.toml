@@ -9,6 +9,9 @@
 # The file's order is the order the goal walks the main path (ADR 0410): the first main entry that can be done next,
 # so a main entry stands after the entries whose things its own recipe takes. A lead (`points_at`) is an ingredient,
 # a station, a tool or power: what must be had first.
+# `known_by` may also send an ape somewhere: `at:space` (above the air) or `at:<body>` (landed on it), done by being there;
+# such a row names its `icon`. `bring = [["<item>", n], ...]`: what to have along, a list on its page and the goal's card.
+# Nothing a main entry asks for or says to bring may need a world the main path lands on later (a test).
 # The book's map (ADR 0403): `group` is one of the [[group]] rows (the colour of the entry's node and of the
 # lines it sends out), `at` its cell on its age's map (column, row; left out, it stands on a shelf under the placed
 # ones), `icon` the block or item its node shows (left out, the first thing `known_by` has). A line runs from an
@@ -1135,6 +1138,19 @@ main = true
 at = [1, 2]
 
 [[entry]]
+name = "electrolyser"
+age = "compute"
+title = "Electrolyser and tanks"
+question = "Water holds two gases. Could they be pulled apart?"
+text = "Power the electrolyser by cable (10,000 W). It makes refined copper of 8 copper ingots and a sulfuric acid at 60 C: duralumin and rocket engines need it. A water tank and an empty tank make hydrogen and oxygen to breathe."
+noticed_by = ["have:empty tank", "have:water tank", "have:oxygen tank", "have:hydrogen tank"]
+known_by = ["have:electrolyser"]
+points_at = ["duralumin"]
+group = "space"
+main = true
+at = [1, 3]
+
+[[entry]]
 name = "duralumin"
 age = "compute"
 title = "Duralumin"
@@ -1223,6 +1239,7 @@ title = "Tanks, hull and legs"
 question = "What holds the air in and the fuel?"
 text = "An arc welder joins duralumin into tank sections and hull panels. The rocket works builds heat shield panels and landing struts."
 known_by = ["have:tank section", "have:hull panel", "have:heat shield panel", "have:landing strut"]
+points_at = ["first-flight"]
 group = "space"
 main = true
 at = [3, 0]
@@ -1234,6 +1251,7 @@ title = "The rocket engine"
 question = "Thousands of degrees, a hand from the fuel tank."
 text = "In the rocket works build a combustion chamber of refined copper and a nozzle of graphite and steel. Join them with four turbopumps into an engine core."
 known_by = ["have:combustion chamber", "have:engine nozzle", "have:engine core"]
+points_at = ["first-flight"]
 group = "space"
 main = true
 at = [4, 1]
@@ -1245,6 +1263,7 @@ title = "What the cockpit needs"
 question = "Which way is up, and what do you breathe?"
 text = "Four gyroscopes, two harnesses, two memories and a Compute Box make a guidance unit. Two air filters, a pump, valves, a tank and a radiator make a life support unit."
 known_by = ["have:gyroscope", "have:wiring harness", "have:guidance unit", "have:life support unit"]
+points_at = ["space-suit"]
 group = "space"
 main = true
 at = [3, 4]
@@ -1268,32 +1287,51 @@ title = "Propellant"
 question = "Fuel alone does not burn up there."
 text = "Press canisters of duralumin. A cryocooler (9000 W) fills them with liquid oxygen from the air, then tops them with kerosene. A launch takes many: build a line."
 known_by = ["have:cryocooler", "have:empty canister", "have:liquid oxygen canister", "have:propellant canister"]
+points_at = ["first-flight"]
 group = "space"
 main = true
 at = [3, 5]
 
 [[entry]]
 name = "space-suit"
-age = "space"
+age = "compute"
 title = "Space suit"
 question = "Where there is no air, what do you breathe?"
 text = "Wear the space suit in the Chest slot to breathe in vacuum. Right-click with an oxygen tank to refill it."
 known_by = ["have:space suit"]
+points_at = ["first-flight"]
 group = "space"
 main = true
-at = [0, 0]
+at = [5, 4]
 
 [[entry]]
-name = "electrolyser"
-age = "space"
-title = "Electrolyser and tanks"
-question = "Water holds two gases. Could they be pulled apart?"
-text = "Power the electrolyser by cable (10,000 W). Feed it a water tank and an empty tank to make hydrogen and oxygen tanks."
-known_by = ["have:electrolyser", "have:empty tank", "have:water tank", "have:oxygen tank", "have:hydrogen tank"]
-points_at = ["silicon", "rocket-propellant", "reduced-ilmenite"]
+name = "first-flight"
+age = "compute"
+title = "Above the air"
+question = "The sky goes black before it ends. What is up there?"
+text = "Fly until the air is gone, in a ship of your own: an engine, tanks, a cockpit and legs. Wear the suit before you leave: above the air nobody breathes, and an open door empties the cabin. Fill the suit first, and load more propellant than the way up takes, for the way down."
+known_by = ["at:space"]
+icon = "engine core"
+bring = [["space suit", 1], ["oxygen tank", 1]]
+ends = "Compute Age"
+begins = "Space Age"
 group = "space"
 main = true
-at = [0, 1]
+at = [6, 3]
+
+[[entry]]
+name = "luna-landing"
+age = "space"
+title = "Land on Luna"
+question = "Every night she hangs there. What is her dust made of?"
+text = "Five minutes by a chemical ship. Set down on the dark plains, the mare: their dust holds helium-3 and their rock ilmenite, for titanium. The bright patch round the largest plain holds merrillite, for magnets and thorium. Nothing burns here, and the night is long: bring your power and your air."
+known_by = ["at:Luna"]
+icon = "mare regolith"
+bring = [["space suit", 1], ["oxygen tank", 2], ["regolith harvester", 1], ["helium extractor", 1]]
+points_at = ["silicon", "reduced-ilmenite", "rare-earth-magnet", "helium-3"]
+group = "space"
+main = true
+at = [0, 2]
 
 [[entry]]
 name = "silicon"
@@ -1326,7 +1364,6 @@ question = "The same gases that make water, burnt at once."
 text = "Strap hydrogen and oxygen tanks together to make rocket propellant."
 known_by = ["have:rocket propellant"]
 group = "space"
-main = true
 at = [1, 2]
 points_at = ["liquid-oxygen"]
 
@@ -1339,6 +1376,7 @@ text = "Heat ilmenite rubble with hydrogen in a bloomery at 1000 C. It yields re
 known_by = ["have:reduced ilmenite"]
 points_at = ["titanium"]
 group = "space"
+main = true
 at = [1, 3]
 
 [[entry]]
@@ -1346,10 +1384,11 @@ name = "rare-earth-magnet"
 age = "space"
 title = "Rare earth magnet"
 question = "Pocket rock on Luna holds metals that pull."
-text = "Smelt merrillite for rare-earth oxide. Combine it with 2 iron ingots at 1100 C to make a solar-tracker magnet."
+text = "Smelt merrillite for rare-earth oxide. Combine it with 2 iron ingots at 1100 C to make a magnet: for solar trackers, the fusion reactor and a ship's fusion engine."
 known_by = ["have:rare earth oxide", "have:thorium oxide", "have:rare earth magnet"]
 points_at = ["thorium-reactor", "superconductors"]
 group = "metal"
+main = true
 at = [0, 4]
 
 [[entry]]
@@ -1361,6 +1400,7 @@ text = "Heat Luna mare regolith in a bloomery at 700 C to extract helium-3, the 
 known_by = ["have:helium-3"]
 points_at = ["regolith-harvester"]
 group = "space"
+main = true
 at = [1, 4]
 
 [[entry]]
@@ -1382,6 +1422,7 @@ text = "Wire a regolith harvester (8,000 W) and put a chest or a chute behind it
 known_by = ["have:regolith harvester"]
 points_at = ["helium-extractor"]
 group = "machines"
+main = true
 at = [2, 4]
 
 [[entry]]
@@ -1393,6 +1434,7 @@ text = "The helium extractor (15,000 W) bakes 8 mare regolith into 8 helium-3 in
 known_by = ["have:helium extractor", "have:sintered regolith"]
 points_at = ["fusion-reactor"]
 group = "machines"
+main = true
 at = [3, 4]
 
 [[entry]]
@@ -1414,6 +1456,7 @@ text = "Put 4 reduced ilmenite and an empty tank in an electrolyser at 950 C: 16
 known_by = ["have:titanium ingot", "have:titanium plate", "have:titanium plating"]
 points_at = ["magnetic-nozzle", "fusion-reactor"]
 group = "metal"
+main = true
 at = [2, 3]
 
 [[entry]]
@@ -1425,6 +1468,7 @@ text = "Bake 2 rare earth oxide onto a copper ingot at 900 C for superconducting
 known_by = ["have:superconducting tape", "have:superconducting cable"]
 points_at = ["fusion-reactor"]
 group = "power"
+main = true
 at = [1, 5]
 
 [[entry]]
@@ -1432,10 +1476,12 @@ name = "fusion-reactor"
 age = "space"
 title = "Fusion reactor"
 question = "The sun runs on this. Could you build a small one?"
-text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable. The same casings make the core of a ship's fusion engine."
-known_by = ["have:fusion reactor interface", "have:fusion casing", "have:fusion cell", "have:empty fusion cell", "have:fusion drive core"]
-points_at = ["fusion-engine"]
+text = "Fill titanium fusion cells with 64 helium-3 each in a chemical reactor. Build 74 fusion casings round a fusion reactor interface, 5 by 5 by 3: up to 2 MW, a cell every ten minutes. Lead it off by superconducting cable."
+noticed_by = ["have:fusion casing", "have:fusion cell", "have:empty fusion cell"]
+known_by = ["have:fusion reactor interface"]
+points_at = ["fusion-drive"]
 group = "power"
+main = true
 at = [4, 4]
 
 [[entry]]
@@ -1445,7 +1491,7 @@ title = "The first launch"
 question = "What goes up before you do?"
 text = "Build a launch gantry under open sky and mission control near it. Put a carrier rocket, propellant canisters and a satellite in the gantry and close it: it counts down and flies by itself. Mission control says what is still missing."
 known_by = ["have:launch gantry"]
-points_at = ["satellites", "luna-probe"]
+points_at = ["satellites", "luna-probe", "space-station"]
 group = "space"
 main = true
 at = [0, 6]
@@ -1487,12 +1533,47 @@ at = [4, 3]
 [[entry]]
 name = "fusion-engine"
 age = "space"
-title = "The fusion engine"
+title = "A full fusion engine"
 question = "Luna in minutes. What is a little further?"
 text = "In the rocket works join four fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core. It burns fusion cells."
 known_by = ["have:plasma injector", "have:fusion engine core"]
 group = "space"
+at = [5, 3]
+
+[[entry]]
+name = "space-station"
+age = "space"
+title = "Space station"
+question = "Can you live where nothing holds you up?"
+text = "Launch a station module: it stands still in the sky over the gantry, and each one after it makes the station longer. A crew capsule takes you up when you stand beside the gantry; the yellow hatch in the floor takes you home. There is air inside. Lab capsules bring back crystals that only grow up there, for solar panels with twice the power."
+known_by = ["have:station module", "have:space-grown crystal"]
+group = "space"
+at = [1, 7]
+
+[[entry]]
+name = "fusion-drive"
+age = "space"
+title = "The fusion engine"
+question = "The same flame, with one end open?"
+text = "In the rocket works build 64 fusion casings, 32 rare earth magnets and 64 superconducting tape into a fusion drive core. A fusion ship burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and the giant planets come within reach."
+known_by = ["have:fusion drive core"]
+points_at = ["mars-landing", "fusion-engine"]
+group = "space"
+main = true
 at = [5, 4]
+
+[[entry]]
+name = "mars-landing"
+age = "space"
+title = "Land on Mars"
+question = "The red light in the sky has seasons. Is there water?"
+text = "A chemical ship gets there in 20 minutes, a fusion ship in 8. The air is far too thin to breathe and almost all carbon dioxide, so keep the suit on. Bring what you need to fly home: a stranded ape waits a long time."
+known_by = ["at:Mars"]
+icon = "red dust"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+group = "space"
+main = true
+at = [6, 4]
 
 [[entry]]
 name = "diesel-generator"

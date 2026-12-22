@@ -348,7 +348,8 @@ pub fn sunlight_at(w: &World, b: Block, t: f64) -> (f64, f64, bool) {
 pub fn sun_at(w: &World, bi: usize, t: f64) -> (DVec3, f64) {
     let (pose, sun) = (w.pose(bi, t), w.sky.sun(t));
     let to = pose.rot.inverse() * (sun - pose.centre);
-    let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi(2);
+    // (less what a dust storm over the body takes of it)
+    let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi(2) * crate::duststorm::light(w, bi, t);
     (to.normalize(), flux)
 }
 

@@ -68,6 +68,7 @@ mod replay;
 mod devtools;
 mod skyfall;
 mod space;
+mod station;
 mod lightning;
 pub use replay::*;
 
@@ -436,6 +437,8 @@ struct Client {
     strung: Option<Block>,
     /// Its seat is a cart's (ADR 0402), which moves it.
     rides: bool,
+    /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
+    aired: bool,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
@@ -478,6 +481,8 @@ pub struct Server {
     tick0: u64,
     /// The solar storms' phase at the last tick (`radiation::storm`: 0 calm, 1 warned, 2 on): a change is said.
     storm_phase: Option<u8>,
+    /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
+    dust_phase: HashMap<usize, u32>,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,
