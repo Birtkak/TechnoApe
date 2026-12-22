@@ -1,0 +1,34 @@
+# A batch line ([draft]; docs/plans/rocket-parts.md): a machine fed by one belt and emptied by another. A conveyor at turn 0 runs along +z.
+title = "Batch line"
+group = "Electricity"
+of = ["hydraulic press", "extruder", "ball mill", "flotation cell", "machining centre", "cryocooler", "industrial assembler", "propellant canister"]
+size = [4, 2, 7]
+floor = "grass"
+
+[[step]]
+text = "A hydraulic press works 8 ingots at a time. Set a chest and two belts running into it."
+place = [
+    { at = [1, 0, 0], block = "chest" },
+    { at = [1, 0, 1], to = [1, 0, 2], block = "conveyor" },
+    { at = [1, 0, 3], block = "hydraulic press" },
+]
+callout = [{ at = [1, 0, 3], text = "hydraulic press" }]
+
+[[step]]
+text = "Lead a belt out of its other side into a second chest, or into the next machine."
+place = [{ at = [1, 0, 4], to = [1, 0, 5], block = "conveyor" }, { at = [1, 0, 6], block = "chest" }]
+callout = [{ at = [1, 0, 6], text = "plates" }]
+
+[[step]]
+text = "Wire it: 8000 W. Past 5000 W a machine runs hot and slows, so lead a water pipe past a side."
+place = [{ at = [0, 0, 3], block = "copper cable" }, { at = [2, 0, 1], to = [2, 0, 5], block = "copper pipe" }]
+state = [{ at = [1, 0, 3], state = "working" }]
+callout = [{ at = [0, 0, 3], text = "8000 W" }, { at = [2, 0, 4], text = "water" }]
+
+[[step]]
+text = "One mixed chest feeds a machine of two or three inputs: the belt brings no more of one than it can use."
+callout = [{ at = [1, 0, 0], from = ["8 steel ingot"], to = ["8 steel plate"] }]
+
+[[step]]
+text = "Propellant needs three such lines: a press for canisters, a refinery for kerosene, a cryocooler to fill both."
+callout = [{ at = [1, 0, 6], from = ["8 liquid oxygen canister", "8 kerosene"], to = ["8 propellant canister"] }]

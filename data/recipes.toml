@@ -4131,3 +4131,55 @@ name = "supply pod"
 grid = ["HCH", "H H", "L L"]
 key = { H = "hull panel", C = "circuit board", L = "landing strut" }
 out = ["supply pod", 1]
+
+# Beyond Luna: the parts of a fusion engine, of Luna's titanium and rare earths (its fusion drive core is with the fusion reactor).
+
+[[melt]]
+name = "press titanium plate"
+in = ["titanium ingot", 8]
+out = ["titanium plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[recipe]]
+name = "field coil"
+grid = ["SSS", "STS", "SSS"]
+key = { S = "superconducting tape", T = "titanium plate" }
+out = ["field coil", 1]
+
+[[melt]]
+name = "drill plasma injector"
+in = ["titanium ingot", 4]
+with = ["injector plate", 1]
+out = ["plasma injector", 1]
+heat = 1
+seconds = 20
+machine = "machining centre"
+
+[[melt]]
+name = "build magnetic nozzle"
+in = ["field coil", 16]
+with = [["titanium plate", 64], ["graphite", 32]]
+out = ["magnetic nozzle", 1]
+heat = 1
+seconds = 90
+machine = "rocket works"
+
+[[melt]]
+name = "build fusion engine core"
+in = ["fusion drive core", 4]
+with = [["magnetic nozzle", 1], ["plasma injector", 8]]
+out = ["fusion engine core", 1]
+heat = 1
+seconds = 120
+machine = "rocket works"
+
+[[melt]]
+name = "radiator panels"
+in = ["composite panel", 2]
+with = [["titanium plate", 4], ["copper pipe", 4]]
+out = ["radiator panel", 2]
+heat = 180
+seconds = 30
+machine = "autoclave"

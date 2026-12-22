@@ -615,7 +615,7 @@ Alternatives rejected: a per-row `dynamo` switch (a pull set by hand in other wo
 cooling model yet). Open: `heat` is still a row value; early thermal dynamos (a young all-liquid core does churn).
 Replaces: 0162's field of liquid share x spin alone.
 
-### Unmanned rockets, satellites and the first flights to Luna [draft, 2026-12-22]
+### Unmanned rockets, satellites and the first flights to Luna [0563, 2026-12-22]
 The developer (2026-12-22): content between the first launch and going to the Moon, "satellites for sure and some more"; nobody works out
 windows or delta-v; nobody waits for real hours. Which satellites, and every number, are Claude's picks for the developer to judge.
 - **A launch is a chest filled and closed.** The launch gantry holds a carrier rocket, propellant canisters and a payload; under open sky, with
@@ -629,7 +629,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
 - **What counts is settled at lift-off** (`server::space`): a satellite is an orbit by the clock (`engine::orbit::Orbit`), a flight an arrival
   time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
-- **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
+- **Formats:** PROTOCOL 0x7A_0029 (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
   an empty sky. Block ids 2700 to 2715. `<save>.space` is version 2 (the station after the rest; 1 still reads).
 - Not done: satellites are not recorded in replays.
 

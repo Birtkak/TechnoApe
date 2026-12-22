@@ -56,6 +56,12 @@ Bold parts are what ship blocks and satellites should ask for.
 | propellant canister | 3 | 8 |
 | a small rocket: 1 engine, 24 tank sections, 10 hull panels, 4 struts, 4 heat shields, cockpit parts | 1,434 | 2,593 |
 
+## After Luna: the fusion engine
+
+Luna's titanium and rare earths make the next engine: **fusion engine core**, of four fusion drive cores, a magnetic nozzle (16 field
+coils, 64 titanium plates, 32 graphite) and eight plasma injectors, in the rocket works. About 480 raw items and 970 made parts, against
+383 and 413 for the kerosene engine core. It burns fusion cells. The **radiator panel** is for ships that make heat in space.
+
 ## Choices to look at in the morning
 
 - The Compute Box costs five times what it did: fewer wafers a boule (16), fewer chips a wafer (4), more memory chips.
@@ -68,4 +74,4 @@ Bold parts are what ship blocks and satellites should ask for.
 
 - Nobody has seen the machines in the game: the models were only drawn by a script.
 - The times and power are first guesses. Nothing was played through.
-- Better parts from Luna's metals (a second engine) are the next tier.
+- No ship asks for the fusion engine core or the radiator panel yet.
