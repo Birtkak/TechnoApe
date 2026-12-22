@@ -299,6 +299,7 @@ impl Server {
         s.note_chutes(&save.edits);
         s.note_space(&save.edits);
         s.note_drones(&save.edits);
+        s.note_bases(&save.edits);
         // a multiblock that forms as it loads is a part and a furnace as one formed in play is
         let mut formed = save.edits.iter().filter(|e| engine::multiblocks::heart(e.1).is_some()).copied().collect();
         s.boilers(&mut formed);

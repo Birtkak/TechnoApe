@@ -155,7 +155,7 @@ impl Server {
 }
 
 /// The tree a sapling block grows into: the plant named as it, less " sapling".
-pub(super) fn sapling_of(m: u16) -> Option<&'static engine::biomes::Plant> {
+pub(crate) fn sapling_of(m: u16) -> Option<&'static engine::biomes::Plant> {
     let name = BLOCKS.get(m)?.name.strip_suffix(" sapling")?;
     ROWS.plants.iter().find(|p| p.name == name)
 }
