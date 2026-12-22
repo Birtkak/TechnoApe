@@ -257,7 +257,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   a `crystal puller` or `chip fab` with a pump on its face waits for its vacuum. A save keeps each casing's heat and each pump's vacuum
   ([draft]; `cargo test -p server heat_and_vacuum`). The `chip fab` stands 4 x 4 x 4 (it needs that much air
   ahead of you to place); walled into a sealed room with `air filter`s (64 m3 each, 300 W) it reads `Air ISO 5, Good 100%`, in the open
-  `Air ISO 9, Good 3%`. Off-screen, a stand run's `working=1` plays every placed model's `working` state (the tower's plume), `heat=c` with it the heat a boiler's gauge shows. In the bloomery:
+  `Air ISO 9, Good 3%`. Off-screen, a stand run's `working=1` plays every placed model's `working` state (the tower's plume). In the bloomery:
   merrillite rubble + charcoal makes rare earth oxide; a water bucket + 10 oxide thorium oxide; oxide + 2 iron
   ingots a rare earth magnet; mare regolith helium-3.
 - Far bodies are points of light under a pixel (Mars, the giant, Terra from Mars, Luna), brightest at night,
