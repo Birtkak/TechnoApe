@@ -2946,5 +2946,7 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
 - **Pods are asked for, not aimed.** A `pod pad` keeps one of each thing put in it and is sent more of those. Each trip takes a `cargo pod`:
   a minute on the same body, 8 between a planet and its moons, 30 further.
 - **The cabin** takes a rider to the balance height and back; one who leaves on the way is saved on the ground.
-- A save keeps it behind flag bit 10, a new tail; older saves load. Nothing new on the wire: the desk's text and the ride use what was there.
-Open: the tether, climbers and pods are not drawn yet; things in orbit do not use it yet.
+- A save keeps it behind flag bit 10, a new tail; older saves load.
+- **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
+  (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
+Open: things in orbit do not use it yet; pods falling to a pad are not drawn.

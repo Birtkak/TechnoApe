@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0029;
+pub const PROTOCOL: u32 = 0x7A_0032;
 
 impl ToServer {
     /// This build's first message.
@@ -378,8 +378,10 @@ pub enum ToClient {
     /// what changed, in order, each with its cell and lane.
     Belts { all: Option<crate::belt::Lanes>, changed: Vec<(Block, u8, crate::belt::Change)> },
     /// Every satellite up ([draft], `orbit::Sat`): on join and whenever one goes up or comes down; the client works out where each is by the
-    /// clock. Last variant.
+    /// clock.
     Satellites(Vec<crate::orbit::Sat>),
+    /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed. Last variant.
+    Tethers(Vec<crate::tether::Hung>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -607,6 +609,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Unedit(v) => v.iter().all(ok),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
+        ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded

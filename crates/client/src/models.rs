@@ -1603,6 +1603,8 @@ pub struct Models {
     pub lines: Vec<(usize, DVec3, DVec3)>,
     /// A stand run's lines (`strung=1`): drawn with the server's, which knows nothing of the stand's poles.
     pub stand_spans: Vec<(Block, Block)>,
+    /// The space elevators' tethers and what climbs them ([draft]).
+    pub tethers: crate::tethers::Tethers,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
@@ -1719,6 +1721,7 @@ impl Models {
             bores: Default::default(),
             figures: Vec::new(),
             ropes: Vec::new(),
+            tethers: Default::default(),
             lines: Vec::new(),
             stand_spans: Vec::new(),
             carts: Vec::new(),
@@ -2447,6 +2450,12 @@ impl Models {
             let x = z.any_orthonormal_vector();
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), z.cross(x).extend(0.0), (to - from).extend(0.0), (from - cam).extend(1.0));
             inst[line].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, -0.5, 0.0)), body as u32, 1.0));
+        }
+        // the space elevators ([draft]): the ribbon in pieces, the climbers and the cabin on it
+        for (name, body, at, x, y, z) in self.tethers.shown(world, cams, std::time::Instant::now()) {
+            let (Some(m), Some(&(cam, turn))) = (by_name(name), cams.get(body)) else { continue };
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), z.extend(0.0), (at - cam).extend(1.0));
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
         }
         // the carts, standing on their track, along z
         for &(body, ore, at, z, turns) in &self.carts {

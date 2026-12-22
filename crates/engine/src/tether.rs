@@ -7,9 +7,9 @@
 //! shortcut: the tether is a straight line out from its foot, though off the equator a real one hangs in a bow towards it.
 use crate::blocks::BLOCKS;
 use crate::items::ITEMS;
-use crate::world::{World, INERTIAL};
+use crate::world::{Block, World, INERTIAL};
 use glam::DVec3;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::f64::consts::TAU;
 use std::sync::LazyLock;
 
@@ -211,6 +211,51 @@ pub fn off(w: &World, i: usize, up: DVec3) -> (f64, DVec3) {
     (up.dot(to).clamp(-1.0, 1.0).acos().to_degrees(), way)
 }
 
+/// A climber's speed on the ribbon, and the cabin's at its fastest, m/s.
+pub const CLIMBS: f64 = 150.0;
+
+/// A tether that hangs, as a client draws it: its anchor's cell, the stages up, how many pods it has sent since the server started (one
+/// more: a climber leaves the ground now) and its cabin when that is under way.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Hung {
+    pub at: Block,
+    pub stage: u8,
+    pub sent: u32,
+    pub cabin: Option<Cabin>,
+}
+
+/// A cabin under way: who rides it, where they got in (its floor there), how high over that it is, m, and its speed, m/s, down below 0.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct Cabin {
+    pub rider: u32,
+    pub from: [f64; 3],
+    pub up: f64,
+    pub speed: f64,
+}
+
+impl Hung {
+    /// Whether a client can draw it.
+    pub fn fits(&self) -> bool {
+        (1..=RULES.stages.len()).contains(&(self.stage as usize)) && self.cabin.is_none_or(|c| c.from.iter().chain([&c.up, &c.speed]).all(|x| x.is_finite()))
+    }
+}
+
+/// The least a ribbon is drawn wide, as a share of how far off it is: about a pixel, so it does not break up into dots.
+const SEEN: f64 = 0.0015;
+
+/// A ribbon `long` m from its foot up, cut for drawing to an eye `high` m over the foot's ground and `side` m beside it: pieces from height to
+/// height and how wide each is drawn, m, short ones near the eye and each further one twice as long.
+pub fn pieces(long: f64, wide: f64, high: f64, side: f64) -> Vec<(f64, f64, f64)> {
+    let mut cuts = vec![0.0, long];
+    let mut step = 16.0;
+    while step < long + high.abs() {
+        cuts.extend([high - step, high + step].into_iter().filter(|h| *h > 0.0 && *h < long));
+        step *= 2.0;
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.windows(2).map(|w| (w[0], w[1], wide.max(SEEN * side.hypot((w[0] + w[1]) * 0.5 - high)))).collect()
+}
+
 /// Whether `m` is a formed elevator's heart.
 pub fn is_elevator(m: u16) -> bool {
     static ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("space elevator"));
@@ -279,6 +324,18 @@ mod tests {
         let up = DVec3::new(0.0, 30f64.to_radians().cos(), 30f64.to_radians().sin());
         let (deg, way) = off(&w, 0, up);
         assert!((deg - 30.0).abs() < 1e-9 && way.z < 0.0 && way.dot(up).abs() < 1e-9);
+    }
+
+    /// The pieces drawn are the whole ribbon end to end, short by the eye, and none thinner than an eye sees.
+    #[test]
+    fn a_ribbon_is_drawn_whole_from_anywhere() {
+        for (high, side) in [(2.0, 5.0), (12_000.0, 3.0), (90_000.0, 40_000.0), (-50.0, 900.0)] {
+            let v = pieces(37_000.0, 1.0, high, side);
+            assert!(v.len() < 40 && v[0].0 == 0.0 && v.last().unwrap().1 == 37_000.0);
+            assert!(v.windows(2).all(|w| w[0].1 == w[1].0 && w[0].0 < w[0].1));
+            assert!(v.iter().all(|p| p.2 >= 1.0 && p.2 >= 0.001 * side));
+        }
+        assert!(pieces(37_000.0, 1.0, 100.0, 5.0).iter().any(|p| p.0 <= 100.0 && p.1 >= 100.0 && p.1 - p.0 <= 32.0 && p.2 == 1.0));
     }
 
     #[test]

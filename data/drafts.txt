@@ -1591,3 +1591,7 @@ data/models/climber car.toml
 data/models/climber car.png
 data/models/cargo pod.toml
 data/models/cargo pod.png
+data/models/tether ribbon.toml
+data/models/tether ribbon.png
+data/models/elevator car.toml
+data/models/elevator car.png

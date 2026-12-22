@@ -51,6 +51,7 @@ mod sim;
 mod sys;
 mod reconnect;
 mod telescope;
+mod tethers;
 mod tips;
 mod textedit;
 mod update;

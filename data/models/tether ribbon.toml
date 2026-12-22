@@ -1,0 +1,13 @@
+# A draft tether ribbon (Claude's, listed in data/drafts.txt). Painted
+# boxes at 32 px a metre (a metre of flat steel ribbon, stretched along the tether).
+colours = ["iron"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 15.0]
+size = [32, 32, 2]
+uv = [0, 0]

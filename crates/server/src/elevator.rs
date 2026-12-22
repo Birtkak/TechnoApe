@@ -19,7 +19,7 @@ const ASKS: usize = 4;
 const HOLDS: f64 = 2.0;
 /// The cabin's top speed and what it gains a second, m/s; how long it stands at the top, s; and how far off it a floating player is still
 /// taken in, m.
-const FAST: f64 = 150.0;
+const FAST: f64 = tether::CLIMBS;
 const EASE: f64 = 6.0;
 const STAYS_S: f64 = 120.0;
 const NEAR_M: f64 = 8.0;
@@ -63,6 +63,9 @@ pub(super) struct Elevators {
     pub(super) pads: BTreeSet<PileKey>,
     pub(super) pods: Vec<Pod>,
     pub(super) rides: Vec<Ride>,
+    /// The pods each has sent since the server started, and what the clients were last told of the tethers.
+    sent: BTreeMap<PileKey, u32>,
+    told: Vec<tether::Hung>,
 }
 
 fn formed_console(m: u16) -> bool {
@@ -194,6 +197,25 @@ impl Server {
             self.send_pod(b, &t);
         }
         self.pods_down(dt);
+        let now = self.hung();
+        if now != self.lifters.told {
+            for c in &self.clients {
+                c.link.send(ToClient::Tethers(now.clone()));
+            }
+            self.lifters.told = now;
+        }
+    }
+
+    /// Every tether that hangs, for the clients to draw.
+    fn hung(&self) -> Vec<tether::Hung> {
+        let cabin = |b: Block| self.lifters.rides.iter().find(|r| r.at == b).map(|r| tether::Cabin { rider: r.rider, from: r.from.to_array(), up: r.up, speed: if r.down { -r.speed } else { r.speed } });
+        let up = self.lifters.list.iter().filter(|e| e.1.stage > 0);
+        up.map(|(k, e)| (unkey(*k), k, e.stage)).map(|(at, k, stage)| tether::Hung { at, stage, sent: self.lifters.sent.get(k).copied().unwrap_or(0), cabin: cabin(at) }).collect()
+    }
+
+    /// Client i, joining, is told of the tethers that hang.
+    pub(super) fn tell_tethers(&self, i: usize) {
+        self.clients[i].link.send(ToClient::Tethers(self.hung()));
     }
 
     /// The anchor at `b` takes what its next stage still asks out of its hold; with all of it the stage goes up.
@@ -316,6 +338,7 @@ impl Server {
         let e = self.lifters.list.get_mut(&k).unwrap();
         e.charge -= RULES.lift_j(t, kg);
         e.wait = stage.every;
+        *self.lifters.sent.entry(k).or_default() += 1;
         self.lifters.pods.push((pad, secs, take));
     }
 

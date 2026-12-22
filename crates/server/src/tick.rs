@@ -375,6 +375,7 @@ impl Server {
                         // the pole lines strung ([draft])
                         self.clients[i].link.send(ToClient::Spans(self.span_list()));
                         self.tell_satellites(Some(i));
+                        self.tell_tethers(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);

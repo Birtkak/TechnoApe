@@ -207,7 +207,7 @@ fn it_charges_by_wire_through_its_walls() {
 /// saved on the ground.
 #[test]
 fn the_cabin_rides_to_the_balance_height_and_back() {
-    let (mut s, _l) = server_with(1);
+    let (mut s, l) = server_with(1);
     let at = high(&s, 0.0);
     let (_, door) = anchor(&mut s, at);
     let up = (s.world.block_centre(at) - s.world.bodies[0].centre).normalize();
@@ -236,6 +236,10 @@ fn the_cabin_rides_to_the_balance_height_and_back() {
         assert!(secs < 600 && s.lifters.rides.len() == 1, "after {secs} s");
     }
     println!("{high:.0} m in {secs} s");
+    let told = drain(&l[0]).into_iter().filter_map(|m| if let ToClient::Tethers(v) = m { Some(v) } else { None }).collect::<Vec<_>>();
+    let me = s.clients[0].player.id;
+    assert!(told.len() > 20 && told.iter().all(|v| v.len() == 1 && v[0].fits()), "told each second");
+    assert!(told.iter().any(|v| v[0].cabin.is_some_and(|c| c.rider == me && (100.0..=tether::CLIMBS).contains(&c.speed))), "and fast on the way");
     assert!(((s.clients[0].phys.pos - s.world.bodies[0].centre).length() - (foot - s.world.bodies[0].centre).length() - high).abs() < 1.0);
     assert_eq!(s.clients[0].vitals.shown().0, health.0, "unharmed");
     assert_eq!(DVec3::from_array(crate::saved(&s.clients[0]).pos), foot, "saved on the ground");
