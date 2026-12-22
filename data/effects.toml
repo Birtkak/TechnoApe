@@ -1206,7 +1206,7 @@ glow = 3.0
 
 [[effect]]
 name = "rocket smoke"
-rate = 28
+rate = 20
 start = "box"
 box = [0.8, 0.8, 0.8]
 speed = [0.2, 1.5]
@@ -1214,7 +1214,7 @@ gravity = 0.0
 rise = 0.1
 spread = 0.3
 drag = 1.0
-life = [5.0, 9.0]
+life = [4.0, 6.3]
 size = [0.9, 1.6]
 size_curve = [[0.0, 0.6], [0.2, 1.0], [1.0, 4.0]]
 shrink = 0.1
