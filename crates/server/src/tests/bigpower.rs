@@ -69,16 +69,16 @@ fn a_steam_plant_powers_a_load_on_its_wall() {
 #[test]
 fn a_reactor_burns_rods_leaves_them_spent_and_radiates_forward() {
     let mut s = Server::baked(256, 128, 5, channel().1);
-    let at = built(&mut s, "reactor");
+    let at = built(&mut s, "uranium reactor");
     let k = key(at(0, 0, 0));
     let def = RECIPES.furnace(s.world.block(at(0, 0, 0))).unwrap();
-    assert!(def.fuel(&RECIPES, ITEMS.named("coal lump").unwrap()).is_none() && def.fuel(&RECIPES, ITEMS.named("fuel rod").unwrap()).is_some());
-    assert!(RECIPES.furnace(BLOCKS.id("campfire")).unwrap().fuel(&RECIPES, ITEMS.named("fuel rod").unwrap()).is_none(), "no rod in a campfire");
-    s.furnaces.entry(k).or_default().slots[FUEL] = stack("fuel rod", 1);
+    assert!(def.fuel(&RECIPES, ITEMS.named("coal lump").unwrap()).is_none() && def.fuel(&RECIPES, ITEMS.named("uranium rod").unwrap()).is_some());
+    assert!(RECIPES.furnace(BLOCKS.id("campfire")).unwrap().fuel(&RECIPES, ITEMS.named("uranium rod").unwrap()).is_none(), "no rod in a campfire");
+    s.furnaces.entry(k).or_default().slots[FUEL] = stack("uranium rod", 1);
     put(&mut s, &[(at(5, 0, 0), "electric heater")]);
     wait(&mut s, 90.0);
     let f = &s.furnaces[&k];
-    assert!(f.burning() && f.slots[FUEL].is_none() && f.slots[OUT] == stack("spent fuel rod", 1), "{:?}", f.slots);
+    assert!(f.burning() && f.slots[FUEL].is_none() && f.slots[OUT] == stack("spent uranium rod", 1), "{:?}", f.slots);
     assert!(s.elec.share(key(at(5, 0, 0))) > 0.99);
     let dose = |b: Block| engine::radiation::reactor(&s.world, s.world.block_centre(b), at(0, 0, 0));
     let (front, back) = (dose(at(-3, 0, 0)), dose(at(7, 0, 0)));

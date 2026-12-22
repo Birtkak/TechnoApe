@@ -1407,19 +1407,19 @@ name = "uranium"
 age = "compute"
 title = "Uranium"
 question = "Why does this black rock make the counter click?"
-text = "Crush pitchblende and leach it with sulfuric acid in a chemical reactor: yellowcake. A centrifuge spins out the eighth part that splits, and an electric furnace at 1450 C sinters it to pellets. Four pellets and steel make a fuel rod."
-known_by = ["have:yellowcake", "have:fuel rod"]
+text = "Crush pitchblende and leach it with sulfuric acid in a chemical reactor: yellowcake. A centrifuge spins out the eighth part that splits, and an electric furnace at 1450 C sinters it to pellets. Four pellets and steel make a uranium rod."
+known_by = ["have:yellowcake", "have:uranium rod"]
 group = "power"
 at = [0, 6]
-points_at = ["reactor"]
+points_at = ["uranium-reactor"]
 
 [[entry]]
-name = "reactor"
+name = "uranium-reactor"
 age = "compute"
-title = "Reactor"
+title = "Uranium reactor"
 question = "A megawatt and a half from one rod an hour."
-text = "99 reactor casings around a reactor interface, 5 by 5 by 4. Give it a cooling loop or it slows down and stops, and stay away from its front while it runs: feed it by belt, with rock between. It burns no air, so it also runs where there is none."
-known_by = ["have:reactor casing", "have:reactor interface"]
+text = "99 reactor casings around a uranium reactor interface, 5 by 5 by 4. Give it a cooling loop or it slows down and stops, and stay away from its front while it runs: feed it by belt, with rock between. It burns no air, so it also runs where there is none."
+known_by = ["have:reactor casing", "have:uranium reactor interface"]
 group = "power"
 at = [1, 6]
 points_at = ["radioisotope-generator"]

@@ -1,5 +1,5 @@
-# spent fuel rod (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
-# the same burnt dark in rusted spacers
+# uranium rod (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# three steel tubes in brass spacers
 colours = []
 item = 0.5
 

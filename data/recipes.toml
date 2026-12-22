@@ -3876,13 +3876,13 @@ generates = true
 
 # The reactor: 1.5 MW of 5 MW of fission, 30 %. Only its fuel rods.
 [[furnace]]
-block = "reactor"
+block = "uranium reactor"
 top = 320
 rise = 5
 fall = 2
 hrr = 5000000
 generates = true
-burns = ["fuel rod"]
+burns = ["uranium rod"]
 
 [[fuel]]
 item = "kerosene"
@@ -3890,11 +3890,11 @@ energy = 210.0e6
 heat = 1300
 
 [[fuel]]
-item = "fuel rod"
+item = "uranium rod"
 energy = 1.8e10
 heat = 1200
-only = ["reactor"]
-leaves = "spent fuel rod"
+only = ["uranium reactor"]
+leaves = "spent uranium rod"
 
 [[recipe]]
 name = "diesel generator"
@@ -3921,10 +3921,10 @@ key = { L = "lead plate", W = "welded plate" }
 out = ["reactor casing", 2]
 
 [[recipe]]
-name = "reactor interface"
+name = "uranium reactor interface"
 grid = ["CGC", "TBT", "CPC"]
 key = { C = "reactor casing", G = "pressure gauge", T = "steam turbine", B = "compute box", P = "electric pump" }
-out = ["reactor interface", 1]
+out = ["uranium reactor interface", 1]
 
 [[recipe]]
 name = "battery rack"
@@ -3945,10 +3945,10 @@ key = { I = "porcelain insulator", U = "refined copper", T = "transformer", S = 
 out = ["grid transformer", 1]
 
 [[recipe]]
-name = "fuel rod"
+name = "uranium rod"
 grid = ["SFS", "SFS", "SFS"]
 key = { S = "steel plate", F = "fuel pellet" }
-out = ["fuel rod", 1]
+out = ["uranium rod", 1]
 
 [[recipe]]
 name = "radioisotope generator"
@@ -3990,7 +3990,7 @@ seconds = 40
 
 [[melt]]
 name = "part a spent fuel rod"
-in = ["spent fuel rod", 1]
+in = ["spent uranium rod", 1]
 with = ["sulfuric acid", 4]
 out = [["yellowcake", 1], ["plutonium", 1]]
 heat = 100

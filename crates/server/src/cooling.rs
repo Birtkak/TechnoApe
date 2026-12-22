@@ -68,7 +68,7 @@ pub(super) fn is_fab(m: u16) -> bool {
 /// Whether the machine `m` needs a cooling loop: the arc furnace, whose walls and roof are water-cooled panels as a real one's. The
 /// aluminium smelter is air-cooled: water is kept from molten aluminium.
 pub(super) fn needs_loop(m: u16) -> bool {
-    matches!(named(m), "arc furnace" | "reactor")
+    matches!(named(m), "arc furnace" | "uranium reactor")
 }
 
 /// The share of a reactor's watts its casing takes as heat ([draft], taste: a loop of five pipe faces and one tower carries it at full power).

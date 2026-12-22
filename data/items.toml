@@ -69,7 +69,7 @@ machines = [
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
-    "diesel generator", "steam plant interface", "reactor interface", "battery rack", "grid transformer", "radioisotope generator",
+    "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
 ]
@@ -2019,13 +2019,13 @@ look = "coal"
 tip = ["Four fill a fuel rod"]
 
 [[item]]
-name = "fuel rod"
+name = "uranium rod"
 stack = 16
 look = "steel"
 tip = ["A reactor's fuel: an hour at full power, 1.5 MWh"]
 
 [[item]]
-name = "spent fuel rod"
+name = "spent uranium rod"
 mass = 8.0
 look = "iron"
 stack = 16

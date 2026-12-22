@@ -1492,10 +1492,6 @@ data/models/steam plant interface.toml
 data/models/steam plant interface.png
 data/models/steam plant.toml
 data/models/steam plant.png
-data/models/reactor interface.toml
-data/models/reactor interface.png
-data/models/reactor.toml
-data/models/reactor.png
 data/models/battery rack.toml
 data/models/battery rack.png
 data/models/grid transformer.toml
@@ -1517,9 +1513,13 @@ data/models/depleted uranium.toml
 data/models/depleted uranium.png
 data/models/fuel pellet.toml
 data/models/fuel pellet.png
-data/models/fuel rod.toml
-data/models/fuel rod.png
-data/models/spent fuel rod.toml
-data/models/spent fuel rod.png
 data/models/plutonium.toml
 data/models/plutonium.png
+data/models/uranium rod.toml
+data/models/uranium rod.png
+data/models/spent uranium rod.toml
+data/models/spent uranium rod.png
+data/models/uranium reactor interface.toml
+data/models/uranium reactor interface.png
+data/models/uranium reactor.toml
+data/models/uranium reactor.png

@@ -521,7 +521,7 @@ kind = "dynamo"
 watts = 250000.0
 
 [[machine]]
-block = "reactor"
+block = "uranium reactor"
 kind = "dynamo"
 watts = 1500000.0
 

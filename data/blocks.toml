@@ -7335,8 +7335,8 @@ metal = 0.4
 
 [[block]]
 id = 3014
-name = "reactor interface"
-model = "reactor interface"
+name = "uranium reactor interface"
+model = "uranium reactor interface"
 tip = ["The front of a reactor: 99 reactor casings behind it", "1.5 MW from one fuel rod an hour", "red: At work its front radiates: keep rock or casings between"]
 turns = [3015, 3016, 3017]
 hardness = 4.0
@@ -7350,11 +7350,11 @@ metal = 0.4
 
 [[block]]
 id = 3018
-name = "reactor"
+name = "uranium reactor"
 window = "crucible"
-model = "reactor"
-drops = "reactor interface"
-alike = "reactor"
+model = "uranium reactor"
+drops = "uranium reactor interface"
+alike = "uranium reactor"
 turns = [3019, 3020, 3021]
 hardness = 4.0
 tool = "pick"

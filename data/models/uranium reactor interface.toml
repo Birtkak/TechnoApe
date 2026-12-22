@@ -1,4 +1,4 @@
-# reactor interface (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# uranium reactor interface (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
 # a pale lead-edged front: a round plug with a yellow wheel, hazard stripes, two slits of thick glass
 colours = []
 

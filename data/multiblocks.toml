@@ -156,16 +156,16 @@ C = { placed = "plant casing", formed = "steam plant wall" }
 
 # The reactor ([draft]): 99 reactor casings of lead and steel, 5 by 5 by 4, its front the one place its rays come out.
 [[multiblock]]
-name = "reactor"
+name = "uranium reactor"
 heart = "H"
 layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
 guide = [
-    "Put fuel rods in its interface. One lasts an hour at the full 1.5 MW and leaves a spent rod, which a chemical reactor parts with acid.",
+    "Put uranium rods in its interface. One lasts an hour at the full 1.5 MW and leaves a spent rod, which a chemical reactor parts with acid.",
     "It needs a cooling loop: water pipes over five of its walls or more, to a cooling tower. Too hot, it slows down and stops.",
     "At work its front radiates. Feed it by belt, and keep rock or reactor casings between it and you.",
     "Take its power out by several busways, or set a grid transformer on a wall and string steel power poles.",
 ]
 
 [multiblock.key]
-H = { placed = "reactor interface", formed = "reactor" }
+H = { placed = "uranium reactor interface", formed = "uranium reactor" }
 C = { placed = "reactor casing", formed = "reactor wall" }
