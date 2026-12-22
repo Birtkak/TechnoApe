@@ -4790,3 +4790,60 @@ name = "clearing plan"
 grid = ["B", "W"]
 key = { B = "building plan", W = "copper wire" }
 out = ["clearing plan", 1]
+
+# The space elevator ([draft], data/elevator.toml): steel ribbon by the thousand spools, and what hangs on it.
+[[melt]]
+name = "draw tether ribbon"
+in = ["steel ingot", 8]
+out = ["tether spool", 1]
+heat = 1
+seconds = 8
+machine = "wire drawer"
+
+[[recipe]]
+name = "anchor footing"
+grid = ["SBS", "RTR", "SBS"]
+key = { S = "steel plate", B = "bus bar", R = "iron rivet", T = "titanium plate" }
+out = ["anchor footing", 4]
+
+[[recipe]]
+name = "space elevator interface"
+grid = ["FUF", "CBC", "FMF"]
+key = { F = "anchor footing", U = "pressure gauge", C = "circuit board", B = "compute box", M = "electric motor" }
+out = ["space elevator interface", 1]
+
+[[recipe]]
+name = "elevator desk"
+grid = ["S", "C", "F"]
+key = { S = "screen", C = "circuit board", F = "anchor footing" }
+out = ["elevator desk", 1]
+
+[[recipe]]
+name = "elevator cabin"
+grid = ["DGD", "TFT", "TMT"]
+key = { D = "iron door", G = "blown glass", T = "titanium plate", F = "anchor footing", M = "electric motor" }
+out = ["elevator cabin", 1]
+
+[[recipe]]
+name = "pod pad"
+grid = ["LCL", "SHS", "SSS"]
+key = { L = "electric lamp", C = "circuit board", S = "steel plate", H = "chest" }
+out = ["pod pad", 1]
+
+[[recipe]]
+name = "tether deployer"
+grid = ["HGH", "PTP", "PEP"]
+key = { H = "hull panel", G = "guidance unit", P = "propellant canister", T = "tank section", E = "engine core" }
+out = ["tether deployer", 1]
+
+[[recipe]]
+name = "climber car"
+grid = ["TMT", "GSG", "TMT"]
+key = { T = "titanium plate", M = "electric motor", G = "cut gear", S = "superconducting tape" }
+out = ["climber car", 1]
+
+[[recipe]]
+name = "cargo pod"
+grid = ["APA", "A A", "APA"]
+key = { A = "aluminium plate", P = "plastic" }
+out = ["cargo pod", 4]

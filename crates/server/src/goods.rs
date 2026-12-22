@@ -79,7 +79,7 @@ impl Server {
     }
 
     /// Every elevator at work a tick on by its power share.
-    pub(super) fn elevators(&mut self) {
+    pub(super) fn bucket_elevators(&mut self) {
         let at_work: Vec<PileKey> = self.elec.working().filter(|k| is_elevator(self.world.block(unkey(*k)))).collect();
         for k in at_work {
             // (its beat from its share: half its power, every other one)

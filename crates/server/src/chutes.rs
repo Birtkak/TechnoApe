@@ -140,13 +140,18 @@ impl Server {
         if engine::shaft::SHAFTS.of(self.world.block(from)).is_some_and(|p| matches!(p.kind, engine::shaft::Kind::Engine { .. })) {
             return None;
         }
+        // (nor a space elevator's hold, [draft]: what is in it goes up)
+        if engine::tether::is_elevator(self.world.block(from)) {
+            return None;
+        }
+        let pad = engine::tether::is_pad(self.world.block(from));
         // (a furnace's out slots only, each of them)
         let (slots, ks): (&[Slot], Vec<usize>) = match self.holds(from)? {
             Holds::Chest => (self.chests.get(&key(from))?, (self.asks(from)..items::CHEST_SLOTS).collect()),
             Holds::Furnace => (&self.furnaces.get(&key(from))?.slots, furnace::OUTS.to_vec()),
         };
         let takes = |s: &Stack| may.is_none_or(|m| s.payload == 0 && m.iter().any(|p| p.0 == s.item && p.1 > 0)) && to.is_none_or(|t| self.holds(t).is_some_and(|z| self.put_into(z, t, Stack { n: 1, ..*s }).is_some()));
-        let k = ks.into_iter().find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
+        let k = ks.into_iter().filter(|&k| !(pad && Server::pad_keeps(slots, k))).find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
         let slot = match self.holds(from)? {
             Holds::Chest => &mut self.chests.get_mut(&key(from))?[k],
             Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[k],

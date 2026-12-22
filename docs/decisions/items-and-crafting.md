@@ -2999,3 +2999,22 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - A plan is an item that keeps what was built between two corners. Not planned yet: cut pieces, the upper half of two-block things.
 - What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
 - Saved behind bit 15 of the save's flags: an older save loads with none.
+
+### The space elevator: the sink between spaceships and a Dyson swarm [number at merge, 2026-12-22] [draft]
+The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
+is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` its physics, `server::elevator` its rules.
+- **Real physics at the game's own sizes.** Terra is small and turns fast: her balance height is 30.7 km from the centre and
+  lifting a kilogram there takes 66 kJ, so cold-drawn steel at twice the needed strength holds the ribbon. The spools a stage takes come
+  from that sum for the body it stands on (Terra 167, 511, 678, 1356, 2711; 5,423 in all, 8 steel ingots each). Luna's hangs over the middle
+  of her near side, through the point between her and Terra, and takes a fifth of it or less. Bodies that hardly turn, and gas, hold none.
+- **The anchor** is a 7 x 7 x 3 multiblock within 10 degrees of the equator. Belts feed its hold through any wall; the bill of the
+  next stage is built in as it arrives.
+- **Five stages, each of use alone.** The first drops pods anywhere on its own body; from the second they are slung to other bodies
+  with no fuel. Later ones send more, more often. Lifting takes its real energy by wire (0.2 to 6 MW at the most).
+- **Pods are asked for, not aimed.** A `pod pad` keeps one of each thing put in it and is sent more of those. Each trip takes a `cargo pod`:
+  a minute on the same body, 8 between a planet and its moons, 30 further.
+- **The cabin** takes a rider to the balance height and back; one who leaves on the way is saved on the ground.
+- A save keeps it behind flag bit 10, a new tail; older saves load.
+- **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
+  (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
+Open: things in orbit do not use it yet; pods falling to a pad are not drawn.

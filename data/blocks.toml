@@ -8464,3 +8464,125 @@ colour = [0.50, 0.53, 0.57]
 colour2 = [0.85, 0.70, 0.35]
 pattern = "frame"
 metal = 0.5
+
+# The space elevator ([draft], ids 3300 to 3399; a multiblock, data/multiblocks.toml; its stages data/elevator.toml, crates/server/src/elevator.rs).
+# Its anchor's footings and what they are formed into.
+[[block]]
+id = 3300
+name = "anchor footing"
+tip = ["The space elevator's anchor is built of these"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.36, 0.4]
+colour2 = [0.87, 0.6, 0.14]
+pattern = "frame"
+
+[[block]]
+id = 3301
+name = "anchor wall"
+drops = "anchor footing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.36, 0.4]
+colour2 = [0.87, 0.6, 0.14]
+pattern = "frame"
+
+[[block]]
+id = 3302
+name = "space elevator interface"
+model = "space elevator interface"
+turns = [3303, 3304, 3305]
+tip = ["Build its anchor on the equator, or where Terra stands overhead on Luna"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.65, 0.66]
+colour2 = [0.87, 0.6, 0.14]
+pattern = "plain"
+
+# The formed anchor's heart: its hold, filled by belt through any wall.
+[[block]]
+id = 3306
+name = "space elevator"
+window = "chest"
+drops = "space elevator interface"
+alike = "space elevator"
+model = "space elevator"
+turns = [3307, 3308, 3309]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.65, 0.66]
+colour2 = [0.87, 0.6, 0.14]
+pattern = "plain"
+
+# A footing's stead in the anchor: the desk that says how far it is and what it still takes, and the cabin that rides up.
+[[block]]
+id = 3310
+name = "elevator desk"
+tip = ["In place of an anchor footing: shows what the elevator still needs"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.65, 0.66]
+colour2 = [0.34, 0.36, 0.4]
+pattern = "frame"
+
+[[block]]
+id = 3311
+name = "elevator control desk"
+window = "screen"
+drops = "elevator desk"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.65, 0.66]
+colour2 = [0.34, 0.36, 0.4]
+pattern = "frame"
+
+[[block]]
+id = 3312
+name = "elevator cabin"
+tip = ["In place of an anchor footing: rides up to orbit and back"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.8, 0.79]
+colour2 = [0.87, 0.6, 0.14]
+pattern = "frame"
+
+[[block]]
+id = 3313
+name = "elevator cabin door"
+window = "screen"
+drops = "elevator cabin"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.8, 0.79]
+colour2 = [0.87, 0.6, 0.14]
+pattern = "frame"
+
+# Where the elevator's pods land, on any body: a chest that keeps one of each thing in it and asks for more.
+[[block]]
+id = 3314
+name = "pod pad"
+window = "chest"
+tip = ["Put in one of what you want: the space elevator sends more", "yellow: The last of each thing stays, so it keeps asking"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.34, 0.36, 0.4]
+colour2 = [0.87, 0.6, 0.14]
+pattern = "frame"

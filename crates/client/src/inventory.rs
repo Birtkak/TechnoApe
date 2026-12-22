@@ -1559,7 +1559,9 @@ impl App {
         // goes against the part aimed at (ADR 0455)
         let block_in_hand = !self.hammer && self.inv.get(self.slot).copied().flatten().is_some_and(|s| BLOCKS.get(s.item).is_some());
         let held = self.hammer || block_in_hand;
-        let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !held).unwrap_or(hit);
+        // (a formed piece with a window of its own is itself: the space elevator's desk and cabin door, [draft])
+        let own = BLOCKS.get(self.world.block(hit)).is_some_and(|d| d.window.is_some());
+        let hit = engine::multiblocks::of(&self.world, hit).filter(|b| *b == hit || !held && !own).unwrap_or(hit);
         // (an interface whose machine is still to build: how it is built, its guide)
         let plan = |m: u16| !held && engine::multiblocks::heart(m).is_some_and(|h| !h.2);
         let near = self.world.block_centre(hit).distance(self.me.pos) <= items::BENCH_REACH;

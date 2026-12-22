@@ -53,6 +53,7 @@ mod sys;
 mod reconnect;
 mod telescope;
 mod drone;
+mod tethers;
 mod tips;
 mod textedit;
 mod update;

@@ -398,6 +398,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
+                Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),

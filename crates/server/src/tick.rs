@@ -249,6 +249,7 @@ impl Server {
                 sent_seat: None,
                 strung: None,
                 rides: false,
+                aboard: None,
                 aired: false,
                 helm_used: 0,
                 beam: None,
@@ -384,6 +385,7 @@ impl Server {
                         // the pole lines strung ([draft])
                         self.clients[i].link.send(ToClient::Spans(self.span_list()));
                         self.tell_satellites(Some(i));
+                        self.tell_tethers(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -840,6 +842,7 @@ impl Server {
         self.note_drones(&changed);
         self.drones();
         self.note_robots(&changed);
+        self.note_elevators(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
@@ -1122,9 +1125,10 @@ impl Server {
         self.chests();
         // the chutes pass items down between chests and furnaces
         self.chutes();
-        self.elevators();
+        self.bucket_elevators();
         self.conveyors();
         self.show_silos();
+        self.elevators();
         lap.mark("chests_chutes");
         // a sleeping body whose water came or went wakes to float or fall (ADR 0341)
         if self.tick.is_multiple_of(TICK_HZ as u64) {
@@ -1769,11 +1773,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.
     let (mut under, mut felt) = (under, c.felt);
-    // (in a space station or a capsule there is good air at 20 C, [draft]: `station`)
-    if c.aired {
+    // (in a space station, a capsule or a space elevator's cabin there is good air at 20 C, [draft]: `station`)
+    let aired = c.aired || c.aboard.is_some();
+    if aired {
         (under, harms, felt) = (None, Vec::new(), Some(20.0));
     }
-    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !c.aired) {
+    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !aired) {
         let st = c.slots[k].unwrap();
         // (out under the sky in a dust storm its filters clog, unless it is made for one)
         let at = world.block_at(eye).body as usize;

@@ -72,7 +72,8 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
     sun), a finite planet (deposits run out, scars show from orbit), real orbits (things can orbit; cargo can
     be shot to Luna).
   - **No megaprojects for now** (the developer, 2026-11-30, ADR 0301): whether a milestone gets a
-    planet-scale build is decided at that milestone.
+    planet-scale build is decided at that milestone. Decided for one, between spaceships and a Dyson swarm
+    (2026-12-22): the space elevator, [draft], in `../decisions/items-and-crafting.md`.
   - **Planet size is a parameter:** 4 km as standard (the default again, 2026-11-30), 8 km for the huge one
     (ADR 0021).
 - **Ages (the developer, 2026-11-30 and 2026-12-17, ADR 0301 and 0482; `progression.md`):** **you are an ape** that starts with bare

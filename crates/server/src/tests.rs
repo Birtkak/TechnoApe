@@ -14,6 +14,7 @@ mod power;
 mod lightning;
 mod radiation;
 mod machines;
+mod elevator;
 mod instruments;
 mod bigpower;
 mod diggers;

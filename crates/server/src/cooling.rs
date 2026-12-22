@@ -79,7 +79,7 @@ fn waste_of(m: u16) -> f64 {
         // (taste: a loop of five pipe faces and one tower carries it at full power)
         "uranium reactor" => 0.1,
         "fusion reactor" => co::FUSION_WASTE,
-        "regolith harvester" | "habitat air unit" | "mass driver" => 0.0,
+        "regolith harvester" | "habitat air unit" | "mass driver" | "space elevator" => 0.0,
         _ => co::WASTE,
     }
 }
