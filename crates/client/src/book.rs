@@ -210,15 +210,16 @@ fn rim(e: &Entry) -> [f32; 4] {
 /// Entry's things: `known_by` (to make or find: page slots) and `noticed_by` (to look for), none twice.
 fn things(e: &Entry) -> (Vec<u16>, Vec<u16>) {
     let id = |t: &Trigger| match *t {
-        Trigger::Look(i) | Trigger::Have(i) => i,
+        Trigger::Look(i) | Trigger::Have(i) => Some(i),
+        Trigger::At(_) => None,
     };
     let (mut made, mut found): (Vec<u16>, Vec<u16>) = (Vec::new(), Vec::new());
-    for i in e.known_by.iter().map(id) {
+    for i in e.known_by.iter().filter_map(id) {
         if !made.contains(&i) {
             made.push(i);
         }
     }
-    for i in e.noticed_by.iter().map(id) {
+    for i in e.noticed_by.iter().filter_map(id) {
         if !made.contains(&i) && !found.contains(&i) {
             found.push(i);
         }
@@ -489,10 +490,14 @@ impl Book {
             return Some((k, "DONE", es[k].title.clone(), goal.map_or("The main path is done".into(), |g| format!("Next: {}", es[g].title))));
         }
         let g = goal?;
+        let track = if self.pin == Some(g) { "TRACKED" } else { "GOAL" };
+        if let Some(p) = es[g].place() {
+            return Some((g, track, es[g].title.clone(), p.goal()));
+        }
         let get = things(&es[g]).0;
         let names: Vec<&str> = get.iter().map(|i| ITEMS.name(*i)).collect();
         let verb = if get.first().is_some_and(|i| made(*i)) { "Make" } else { "Find" };
-        Some((g, if self.pin == Some(g) { "TRACKED" } else { "GOAL" }, es[g].title.clone(), format!("{verb}: {}", names.join(" or "))))
+        Some((g, track, es[g].title.clone(), format!("{verb}: {}", names.join(" or "))))
     }
 
     /// Strip under the map (ADR 0407; 2026-12-09): the shown tab's entries to do next, in journal order: not done, with
@@ -597,6 +602,21 @@ impl Book {
             if !self.done.contains(&k) {
                 v.push(Part::Track(k));
             }
+            v.push(Part::Gap);
+        }
+        // a place to go (`at:`) is a goal of words; what to have along is a row of things, each with how many
+        if let Some(p) = e.place() {
+            v.push(Part::Label("GOAL: GO THERE"));
+            v.extend(text(&p.goal()));
+            if !self.done.contains(&k) {
+                v.push(Part::Track(k));
+            }
+            v.push(Part::Gap);
+        }
+        if !e.bring.is_empty() {
+            v.push(Part::Label("BRING"));
+            v.extend(slots(&e.bring.iter().map(|b| b.0).collect::<Vec<_>>()));
+            v.extend(text(&e.bring.iter().map(|&(i, n)| format!("{n} {}", ITEMS.name(i))).collect::<Vec<_>>().join(", ")));
             v.push(Part::Gap);
         }
         v.push(Part::Label("HOW TO"));
@@ -1104,7 +1124,12 @@ pub(crate) fn card(b: &Book, p: &mut hud::Paint, key: &str, held: &dyn Fn(u16) -
     let (k, head, title, mut line) = b.card()?;
     let e = &JOURNAL.entries[k];
     let done = head == "DONE";
-    let need = things(e).0.first().filter(|_| !done).map_or(Vec::new(), |i| needs(*i, held));
+    // (a place's or a packed goal's list before a recipe's)
+    let need = match (done, e.bring.is_empty()) {
+        (true, _) => Vec::new(),
+        (_, false) => e.bring.iter().map(|&(i, n)| (i, n as u32, held(i))).collect(),
+        _ => things(e).0.first().map_or(Vec::new(), |i| needs(*i, held)),
+    };
     let ready = !need.is_empty() && need.iter().all(|n| n.2 >= n.1);
     if ready {
         line = line.replacen("Make", "Ready", 1);

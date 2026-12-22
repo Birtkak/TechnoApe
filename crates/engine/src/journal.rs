@@ -5,7 +5,9 @@
 //! its `known_by` things (ADR 0405): a mark in the book, no more.
 use std::collections::HashMap;
 use crate::blocks::BLOCKS;
+use crate::bodies::BODIES;
 use crate::items::Items;
+use crate::world::{World, AIR_TOP_M, INERTIAL};
 use serde::{Deserialize, Serialize};
 
 /// An entry's state for one ape: `Known` is done, ticked in the book (ADR 0405); `Unknown` not yet. `Noticed`
@@ -44,6 +46,52 @@ pub enum Trigger {
     Look(u16),
     /// `have:<name>`: that block or item in the slots.
     Have(u16),
+    /// `at:space` or `at:<body>`: standing there (the server's `places`, once a second).
+    At(Place),
+}
+
+/// A place an entry may send an ape to ([draft], the space age's guide).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Place {
+    /// Over the top of the home's air (`world::AIR_TOP_M`).
+    Space,
+    /// On that body's ground, or in a ship set down on it (its row in data/bodies.toml).
+    Body(usize),
+}
+
+impl Place {
+    fn named(w: &str) -> Option<Place> {
+        if w == "space" {
+            return Some(Place::Space);
+        }
+        BODIES.iter().position(|b| b.name == w && !b.gas()).map(Place::Body)
+    }
+
+    /// The goal in words: what the book and the HUD's card say to do.
+    pub fn goal(self) -> String {
+        match self {
+            Place::Space => "Fly above the air".into(),
+            Place::Body(i) => format!("Land on {}", BODIES[i].name),
+        }
+    }
+}
+
+/// How near its ground an ape is on a body, m: on it, or up in a ship that stands there.
+pub const LANDED_M: f64 = 48.0;
+
+/// The places a position (shared coordinates) is at: above the home's air, or down on another body or home. Asks for the
+/// ground's height, so once a second an ape at most.
+pub fn places(w: &World, p: glam::DVec3) -> Option<Place> {
+    let f = w.frame_at(p);
+    if let Some(b) = w.bodies.get(f).filter(|b| !b.gas) {
+        let up = p - b.centre;
+        if up.length() > 0.0 && up.length() < b.height(up.normalize()) + LANDED_M {
+            return Some(Place::Body(f));
+        }
+    }
+    // (another body's thin air is not the home's: only the way up from home is "space")
+    let far = f == INERTIAL || f == 0;
+    (far && w.over_air(p) > AIR_TOP_M).then_some(Place::Space)
 }
 
 #[derive(Clone, Debug)]
@@ -67,6 +115,18 @@ pub struct Entry {
     pub main: bool,
     /// Done, it ends an age and begins the next (the row's `ends` and `begins`, the ages' names as shown): the age-over pop-up ([draft]).
     pub age_over: Option<(String, String)>,
+    /// What to have along or built before it, and how many: the page's and the goal card's list ("BRING"). Gates nothing.
+    pub bring: Vec<(u16, u16)>,
+}
+
+impl Entry {
+    /// The place it sends an ape to, if any (`at:` in `known_by`).
+    pub fn place(&self) -> Option<Place> {
+        self.known_by.iter().find_map(|t| match *t {
+            Trigger::At(p) => Some(p),
+            _ => None,
+        })
+    }
 }
 
 /// A group of entries: its name in the rows, its title in the book's legend and the colour of its nodes.
@@ -118,6 +178,8 @@ struct Row {
     main: bool,
     ends: Option<String>,
     begins: Option<String>,
+    #[serde(default)]
+    bring: Vec<(String, u16)>,
 }
 
 #[derive(Deserialize)]
@@ -133,6 +195,8 @@ pub struct Journal {
     pub groups: Vec<Group>,
     /// The entries a thing ticks as done when an ape has it (`had`), by index.
     have: HashMap<u16, Vec<usize>>,
+    /// The entries a place ticks when an ape is there (`been`), by index.
+    at: HashMap<Place, Vec<usize>>,
 }
 
 /// `Journal::have` of these entries: each `have:` of `known_by`.
@@ -149,6 +213,19 @@ fn ticked_by(entries: &[Entry]) -> HashMap<u16, Vec<usize>> {
     have
 }
 
+/// `Journal::at` of these entries: each `at:` of `known_by`.
+fn ticked_at(entries: &[Entry]) -> HashMap<Place, Vec<usize>> {
+    let mut at: HashMap<Place, Vec<usize>> = HashMap::new();
+    for (k, e) in entries.iter().enumerate() {
+        for t in &e.known_by {
+            if let Trigger::At(p) = *t {
+                at.entry(p).or_default().push(k);
+            }
+        }
+    }
+    at
+}
+
 impl Journal {
     /// Reads and checks the entries: names unique, an age of `AGES`, words in every text, every trigger of a
     /// kind built so far naming a block or item there is, every `points_at` another entry, a `group` one of the
@@ -157,7 +234,7 @@ impl Journal {
         let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
         let index = |n: &str| f.entry.iter().position(|r| r.name == n);
         let trigger = |t: &str| -> Result<Trigger, String> {
-            let (kind, what) = t.split_once(':').ok_or(format!("trigger '{t}' has no kind (look:, have:)"))?;
+            let (kind, what) = t.split_once(':').ok_or(format!("trigger '{t}' has no kind (look:, have:, at:)"))?;
             match kind {
                 "look" => {
                     let name = what.strip_prefix("block:").ok_or(format!("trigger '{t}': look: names a block, as look:block:clay"))?;
@@ -167,8 +244,9 @@ impl Journal {
                 // data/items.toml does, so a search for a row by its name finds its triggers
                 "have" if what.contains('_') => Err(format!("trigger '{t}': write the name as data/items.toml does, with spaces, not '_'")),
                 "have" => items.named(what).map(Trigger::Have).ok_or(format!("trigger '{t}': data/items.toml has no block or item '{what}'")),
+                "at" => Place::named(what).map(Trigger::At).ok_or(format!("trigger '{t}': at: names space or a body of data/bodies.toml with ground")),
                 "do" | "see" | "need" => Err(format!("trigger '{t}': {kind}: comes with the process runner (journal.md, step 4)")),
-                _ => Err(format!("trigger '{t}': no kind '{kind}' (look:, have:)")),
+                _ => Err(format!("trigger '{t}': no kind '{kind}' (look:, have:, at:)")),
             }
         };
         let mut entries = Vec::new();
@@ -196,9 +274,10 @@ impl Journal {
                 Some(i) => Some(items.named(i).ok_or(at(format!("icon '{i}': data/items.toml has no block or item of that name")))?),
                 None => known_by.iter().find_map(|t: &Trigger| match t {
                     Trigger::Have(i) => Some(*i),
-                    Trigger::Look(_) => None,
+                    Trigger::Look(_) | Trigger::At(_) => None,
                 }),
             };
+            let bring = r.bring.iter().map(|(n, k)| items.named(n).filter(|_| *k > 0).map(|i| (i, *k)).ok_or(at(format!("bring '{n}': an item or block there is, one or more")))).collect::<Result<_, _>>()?;
             if let Some(p) = r.at {
                 if p[0] < 0 || p[1] < 0 {
                     return Err(at(format!("at {p:?}: a column and a row from 0")));
@@ -207,10 +286,10 @@ impl Journal {
                     return Err(at(format!("at {p:?}: '{}' stands there", o.name)));
                 }
             }
-            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over });
+            entries.push(Entry { name: r.name.clone(), age: r.age.clone(), title: r.title.clone(), question: r.question.clone(), text: r.text.clone(), noticed_by, known_by, points_at, group, icon, at: r.at.unwrap_or([-1, -1]), main: r.main, age_over, bring });
         }
         shelve(&mut entries);
-        Ok(Journal { have: ticked_by(&entries), entries, groups: f.group })
+        Ok(Journal { have: ticked_by(&entries), at: ticked_at(&entries), entries, groups: f.group })
     }
 
     /// Recipe pages (2026-11-28; ADR 0276): an entry per item a grid recipe or furnace work makes, after the file's,
@@ -279,6 +358,7 @@ impl Journal {
                 at: [-1, -1],
                 main: false,
                 age_over: None,
+                bring: Vec::new(),
             });
         }
         shelve(&mut self.entries);
@@ -298,6 +378,13 @@ impl Journal {
     /// An ape has a block or item of this id: the entries about it are done.
     pub fn had(&self, s: &mut [State], item: u16) {
         for &k in self.have.get(&item).into_iter().flatten() {
+            s[k] = State::Known;
+        }
+    }
+
+    /// An ape is at this place: the entries that send there are done.
+    pub fn been(&self, s: &mut [State], p: Place) {
+        for &k in self.at.get(&p).into_iter().flatten() {
             s[k] = State::Known;
         }
     }
@@ -374,8 +461,9 @@ mod tests {
         let made: Vec<u16> = crate::recipes::RECIPES.rows.iter().map(|r| r.out.0).filter(|&o| decor(o)).collect();
         assert!(made.len() >= 10 && made.contains(&BLOCKS.id("wooden fence")), "the decoration's recipes: {}", made.len());
         for e in &j.entries {
-            let about = e.icon.into_iter().chain(e.known_by.iter().chain(&e.noticed_by).map(|t| match *t {
-                Trigger::Look(b) | Trigger::Have(b) => b,
+            let about = e.icon.into_iter().chain(e.known_by.iter().chain(&e.noticed_by).filter_map(|t| match *t {
+                Trigger::Look(b) | Trigger::Have(b) => Some(b),
+                Trigger::At(_) => None,
             }));
             for id in about {
                 assert!(!decor(id), "{} is about {}, which is decoration", e.name, ITEMS.name(id));
@@ -498,6 +586,43 @@ mod tests {
         let old = vec![("flint".to_string(), State::Noticed), ("gone".to_string(), State::Known)];
         assert_eq!(j.load(&[done, old].concat()), s);
         assert_eq!(Journal::parse(ROW, &ITEMS).expect("no known_by needed").fresh(), [State::Unknown]);
+    }
+
+    /// `at:` sends an ape somewhere ([draft]): being there ticks the entry, and only there; `bring` is its packing list.
+    #[test]
+    fn an_entry_is_done_once_an_ape_is_at_its_place() {
+        let row = |name: &str, extra: &str| ROW.replace("\"a\"", &format!("\"{name}\"")) + extra;
+        let j = Journal::parse(&(row("up", "known_by = [\"at:space\"]\n") + &row("luna", "known_by = [\"at:Luna\"]\nbring = [[\"oxygen tank\", 4]]\n")), &ITEMS).unwrap();
+        let luna = Place::named("Luna").unwrap();
+        assert_eq!((j.entries[1].place(), luna.goal().as_str()), (Some(luna), "Land on Luna"));
+        assert_eq!(j.entries[1].bring, [(ITEMS.named("oxygen tank").unwrap(), 4)]);
+        let mut s = j.fresh();
+        j.been(&mut s, Place::Body(0));
+        assert_eq!(s, [State::Unknown, State::Unknown], "home sends nobody");
+        j.been(&mut s, luna);
+        assert_eq!(s, [State::Unknown, State::Known]);
+        for bad in ["known_by = [\"at:Nowhere\"]", "known_by = [\"at:Jupiter\"]", "bring = [[\"no such item\", 1]]", "bring = [[\"flint\", 0]]"] {
+            assert!(Journal::parse(&row("x", bad), &ITEMS).is_err(), "{bad}");
+        }
+    }
+
+    /// The guide can be played in its order ([draft]): every main entry with a thing to get has one that only needs worlds
+    /// landed on by an entry before it (`costs`), and what it says to bring can be had by then too. The worlds landed on
+    /// are the bodies the main path's `at:` entries name, in the file's order.
+    #[test]
+    fn the_main_path_never_asks_for_a_thing_from_a_world_ahead() {
+        let mut been = std::collections::BTreeSet::from([0]);
+        for e in JOURNAL.entries.iter().filter(|e| e.main) {
+            let ahead = |i: u16| crate::costs::COSTS.worlds(i).map(|w| w.into_iter().filter(|b| !been.contains(b)).map(|b| BODIES[b].name.as_str()).collect::<Vec<_>>());
+            let get: Vec<u16> = e.known_by.iter().filter_map(|t| if let Trigger::Have(i) = *t { Some(i) } else { None }).collect();
+            assert!(get.is_empty() || get.iter().any(|&i| ahead(i).is_none_or(|w| w.is_empty())), "{}: everything it asks for needs {:?}", e.name, ahead(get[0]));
+            for &(i, _) in &e.bring {
+                assert!(ahead(i).is_none_or(|w| w.is_empty()), "{}: bring {}, which needs {:?}", e.name, ITEMS.name(i), ahead(i));
+            }
+            if let Some(Place::Body(b)) = e.place() {
+                been.insert(b);
+            }
+        }
     }
 
     /// The state's bytes on the wire and on disk (draft ADR journal-data): a change here breaks old saves.

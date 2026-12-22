@@ -229,13 +229,16 @@ impl World {
     pub fn loader(&self, i: usize) -> Option<impl FnOnce() -> Result<Body, String> + Send + 'static> {
         let l = self.lazy.get(i).and_then(Option::as_ref).filter(|l| !l.loaded)?;
         let (row, seed, n, hash) = (self.rows[i].clone(), l.seed, self.bodies[i].n, l.hash);
-        let build = self.builder(i)?;
+        let (build, ledger) = (self.builder(i)?, self.ore_left.is_some());
         Some(move || {
             let bake = row.bake.as_ref().expect("a lazy body has a bake");
             let map = bake.for_hash(seed, n, hash).ok_or_else(|| format!("this world was played on another map of {} of seed {seed} (map version {}): it stays out of reach", row.name, bake.version()))?;
             // (the walk's ceiling made here, off the frame thread: a few tens of ms on the 4 km planet)
             let b = build(map);
             b.ceiling();
+            if ledger {
+                b.ore_blocks();
+            }
             Ok(b)
         })
     }
@@ -264,7 +267,7 @@ impl World {
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
-            let mut add: Vec<i64> = crate::ore::count(&self.bodies[i]).into_iter().map(|h| h.blocks as i64).collect();
+            let mut add: Vec<i64> = self.bodies[i].ore_blocks().to_vec();
             for (key, cells) in self.edits.iter().filter(|(k, _)| k.body as usize == i) {
                 for (pos, &m) in cells {
                     if let Some(k) = self.ore_cell(Block { body: key.body, face: key.face, pos: *pos }) {

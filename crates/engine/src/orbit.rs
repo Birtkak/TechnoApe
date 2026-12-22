@@ -93,6 +93,8 @@ pub enum Does {
     Lab,
     /// Carries what cameras see and radios say between planets (`Server::relayed`).
     Relay,
+    /// Takes a player up to the station.
+    Crew,
 }
 
 /// Where it flies.
@@ -102,6 +104,8 @@ pub enum Way {
     Polar,
     Still,
     Luna,
+    /// To the space station over the gantry.
+    Station,
 }
 
 #[derive(Deserialize)]
@@ -164,11 +168,11 @@ fn parse(text: &str, items: &Items) -> Result<Vec<Payload>, String> {
         let ok = r.fuel > 0
             && r.days.is_none_or(|d| d > 0.0)
             && (r.height > 0.0) == (r.orbit == Way::Polar)
-            && (r.trip > 0.0) == (r.orbit == Way::Luna)
+            && (r.trip > 0.0) == matches!(r.orbit, Way::Luna | Way::Station)
             && (r.swath > 0.0) == matches!(r.kind, Does::Survey | Does::Map)
             && (r.watts > 0.0) == (r.kind == Does::Power);
         if !ok {
-            return Err(format!("{who}: fuel over 0, days over 0 or none, a height with polar, a trip with luna, a swath with survey and map, watts with power"));
+            return Err(format!("{who}: fuel over 0, days over 0 or none, a height with polar, a trip with luna and station, a swath with survey and map, watts with power"));
         }
         rows.push(Payload { item, name: r.item, kind: r.kind, fuel: r.fuel, way: r.orbit, height: r.height, days: r.days, swath: r.swath, watts: r.watts, trip: r.trip, does: r.does });
     }

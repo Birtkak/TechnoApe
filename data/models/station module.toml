@@ -1,0 +1,39 @@
+# station module (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a white ring of hull with a blue wing to either side
+colours = ["hematite"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, 8.0, 10.0]
+size = [16, 12, 12]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 11.0, 9.4]
+size = [8, 5, 1]
+uv = [56, 0]
+
+[[part.boxes]]
+at = [7.4, 9.0, 11.0]
+size = [1, 10, 10]
+uv = [74, 0]
+
+[[part.boxes]]
+at = [23.6, 9.0, 11.0]
+size = [1, 10, 10]
+uv = [74, 0]
+
+[[part.boxes]]
+at = [12.0, 13.0, 22.0]
+size = [8, 1, 9]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [12.0, 13.0, 1.0]
+size = [8, 1, 8]
+uv = [130, 0]

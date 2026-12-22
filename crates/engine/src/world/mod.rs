@@ -712,6 +712,8 @@ struct HeightCache {
     epoch: std::sync::atomic::AtomicU64,
     /// The walk's ceiling (`Body::ceiling`), made when a streamer first asks; built tiles raise it.
     ceil: std::sync::OnceLock<Ceiling>,
+    /// The blocks of each ore body as generated (`Body::ore_blocks`).
+    ores: std::sync::OnceLock<Vec<i64>>,
     /// Each column's part of the rock's heat (`Body::heat_part`) by (face, i, j), dropped with the tiles.
     heat: std::sync::Mutex<FxMap<(u8, i32, i32), Option<(f32, f32, f64)>>>,
     /// Each column's height as the world's look-ups asked it (`Body::kept_col_height`), dropped with the tiles.

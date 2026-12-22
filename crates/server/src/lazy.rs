@@ -135,7 +135,7 @@ impl Server {
     /// Body i's ground goes in: the world's, the ore ledger's opening, the recording's.
     pub(super) fn put_body(&mut self, i: usize, b: engine::world::Body) {
         let at = self.world.ore_base(i);
-        self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
+        self.ore_open.splice(at..at, b.ore_blocks().iter().copied());
         self.world.put(i, b);
         // one teleported under its ground while it was not in stands on it now (held ones above go on as they were)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == i) {
@@ -182,7 +182,7 @@ impl Server {
                 match load() {
                     Ok(b) => {
                         let at = self.world.ore_base(i);
-                        self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
+                        self.ore_open.splice(at..at, b.ore_blocks().iter().copied());
                         self.world.put(i, b);
                     }
                     Err(e) => panic!("{e}"),
