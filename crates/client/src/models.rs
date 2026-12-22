@@ -885,11 +885,45 @@ pub fn pack(q: &Quad, rgb: [u8; 3]) -> [u32; 4] {
     ]
 }
 
+/// A model as the GPU has it from quad `at` on: the first quad and count of each of `l.quads`, and the words there. The painted boxes of a part
+/// move together, so they are one piece: the first box has all their quads, the others none. A quad of another box has in its last word
+/// where, from the piece's first quad, that box's frame stands (3 rows of f32, from its pixels to the first box's), as `vs_model` reads it.
+/// A tool's and a pipe's own boxes move apart (`worn`, `bore`, `sloshed`) and stay pieces of their own.
+fn lay(l: &Loaded, at: u32) -> (Vec<(u32, u32)>, Vec<[u32; 4]>) {
+    let n = l.model.parts.len();
+    let apart = engine::items::ITEMS.named(&l.name).and_then(|i| engine::items::ITEMS.get(i)).is_some_and(|d| d.tool.is_some());
+    let (mut parts, mut words) = (Vec::with_capacity(l.quads.len()), Vec::new());
+    let mut k = 0;
+    while k < l.quads.len() {
+        let q0 = words.len();
+        words.extend_from_slice(&l.quads[k]);
+        let part = k.checked_sub(n).map(|b| l.boxes[b].0);
+        let one = part.filter(|&p| !apart && ![WATER, "steam"].contains(&l.model.parts[p].name.as_str()));
+        let run = one.map_or(1, |p| l.boxes[k - n..].iter().take_while(|b| b.0 == p).count());
+        let mut frames = Vec::new();
+        for j in k + 1..k + run {
+            frames.push((words.len(), l.quads[j].len(), l.boxes[k - n].1.as_dmat4().inverse() * l.boxes[j - n].1.as_dmat4()));
+            words.extend_from_slice(&l.quads[j]);
+        }
+        parts.push((at + q0 as u32, (words.len() - q0) as u32));
+        parts.extend((1..run).map(|_| (at + q0 as u32, 0)));
+        for (first, count, f) in frames {
+            let to = (words.len() - q0) as u32;
+            words[first..first + count].iter_mut().for_each(|q| q[3] = to);
+            let f = f.as_mat4().transpose();
+            words.extend([f.x_axis, f.y_axis, f.z_axis].map(|r| r.to_array().map(f32::to_bits)));
+        }
+        k += run;
+    }
+    (parts, words)
+}
+
 /// Copies the quads of `list`'s models to their places in the GPU's buffer.
 fn write_quads(list: &[(Loaded, Vec<(u32, u32)>)], queue: &wgpu::Queue, buf: &wgpu::Buffer) {
-    for (l, parts) in list {
-        for (q, at) in l.quads.iter().zip(parts).filter(|(q, _)| !q.is_empty()) {
-            queue.write_buffer(buf, at.0 as u64 * 16, bytemuck::cast_slice(q));
+    for (l, parts) in list.iter().filter(|(_, p)| !p.is_empty()) {
+        let (_, words) = lay(l, parts[0].0);
+        if !words.is_empty() {
+            queue.write_buffer(buf, parts[0].0 as u64 * 16, bytemuck::cast_slice(&words));
         }
     }
 }
@@ -1864,17 +1898,12 @@ impl Models {
         let mut quads: Vec<[u32; 4]> = Vec::new();
         self.list.clear();
         for l in set {
-            let n: usize = l.quads.iter().map(Vec::len).sum();
-            if quads.len() + n > MAX_MQUADS {
+            let (parts, words) = lay(&l, quads.len() as u32);
+            if quads.len() + words.len() > MAX_MQUADS {
                 eprintln!("[technoape] models: {} not drawn, more than {MAX_MQUADS} quads in all", l.name);
                 continue;
             }
-            let parts = l.quads.iter().map(|q| {
-                let at = (quads.len() as u32, q.len() as u32);
-                quads.extend_from_slice(q);
-                at
-            });
-            let parts = parts.collect();
+            quads.extend(words);
             self.list.push((l, parts));
         }
         if !quads.is_empty() {
@@ -1892,14 +1921,11 @@ impl Models {
 
     /// Puts a model's quads after all the others'; false when there is no room for them.
     fn put(&mut self, l: Loaded) -> bool {
-        if self.used + l.quads.iter().map(Vec::len).sum::<usize>() > MAX_MQUADS {
+        let (parts, words) = lay(&l, self.used as u32);
+        if self.used + words.len() > MAX_MQUADS {
             return false;
         }
-        let mut parts = Vec::new();
-        for q in &l.quads {
-            parts.push((self.used as u32, q.len() as u32));
-            self.used += q.len();
-        }
+        self.used += words.len();
         self.list.push((l, parts));
         true
     }
@@ -2622,7 +2648,9 @@ impl Models {
                         let c = Vec3::from(l.model.parts[i].pivot);
                         p[i] = p[i] * Mat4::from_translation(c) * Mat4::from_rotation_z(needle_turn(*bar)) * Mat4::from_translation(-c);
                     }
-                    p.extend(l.boxes.iter().map(|(part, f)| p[*part] * *f).collect::<Vec<_>>());
+                    // (a box drawn with another's piece, `lay`, needs none)
+                    let n = p.len();
+                    p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
                     // the tool in hand worn back as it is used (first person)
                     if held == Some((m, k)) {
                         let n = p.len() - l.boxes.len();
@@ -3920,6 +3948,47 @@ want {want:?}");
         assert!(swung.dot(up.as_vec3()) > hold.dot(up.as_vec3()) + 0.02, "a place lifts the block: {swung} against {hold}");
     }
 
+    /// A part's painted boxes laid as one piece draw every corner where each box's own piece did, in its colour, and a machine takes a
+    /// piece a part.
+    #[test]
+    fn a_parts_boxes_in_one_piece_are_where_they_were() {
+        for name in ["portable boiler", "steam turbine", "steel boiler", "clear pipe", "steam drill", FIGURE] {
+            let l = shipped(name);
+            let (parts, words) = lay(&l, 1000);
+            let n = l.model.parts.len();
+            let corners = |q: &[u32; 4], f: Mat4| {
+                let at = Vec3::new((q[0] & 63) as f32, (q[0] >> 6 & 63) as f32, (q[0] >> 12 & 63) as f32);
+                let a = (q[0] >> 18 & 7) as usize / 2;
+                let mut ext = Vec3::ONE;
+                (ext[(a + 1) % 3], ext[(a + 2) % 3]) = ((q[1] & 63) as f32, (q[1] >> 6 & 63) as f32);
+                [f.transform_point3(at), f.transform_point3(at + ext)]
+            };
+            let frame = |k: usize| if k < n { Mat4::IDENTITY } else { l.boxes[k - n].1 };
+            let owner = |k: usize| if k < n { k } else { l.boxes[k - n].0 };
+            let want: Vec<_> = (0..l.quads.len()).flat_map(|k| l.quads[k].iter().map(move |q| (k, q))).map(|(k, q)| (owner(k), q[2], corners(q, frame(k)))).collect();
+            let mut got = Vec::new();
+            for (k, &(q0, count)) in parts.iter().enumerate() {
+                let piece = &words[q0 as usize - 1000..];
+                for q in &piece[..count as usize] {
+                    let row = |i: usize| Vec4::from(piece[q[3] as usize + i].map(f32::from_bits));
+                    let own = if q[3] == 0 { Mat4::IDENTITY } else { Mat4::from_cols(row(0), row(1), row(2), Vec4::W).transpose() };
+                    got.push((owner(k), q[2], corners(q, frame(k) * own)));
+                }
+            }
+            assert_eq!(got.len(), want.len(), "{name}");
+            for (g, w) in got.iter().zip(&want) {
+                assert!((g.0, g.1) == (w.0, w.1) && g.2.iter().zip(&w.2).all(|(a, b)| a.distance(*b) < 1e-3), "{name}: {g:?} against {w:?}");
+            }
+            let pieces = parts.iter().filter(|p| p.1 > 0).count();
+            println!("{name}: {pieces} pieces of {} boxes", l.boxes.len());
+            if name == "steam drill" {
+                assert_eq!(pieces, l.quads.iter().filter(|q| !q.is_empty()).count(), "a tool's boxes wear apart");
+            } else if name == "portable boiler" {
+                assert!(pieces <= n, "a piece a part");
+            }
+        }
+    }
+
     /// The held cubes' places in the shared quads: always after the models that stay, never over them or each other,
     /// through another block held, a dressed look arriving, the paintings reloading and the models reloading.
     #[test]
@@ -4497,7 +4566,7 @@ want {want:?}");
             let l = shipped(&f.file_stem().unwrap().to_string_lossy());
             // (a boiler's wall is drawn by the boiler, ADR 0402)
             assert!(l.quads.iter().any(|q| !q.is_empty()) || l.name == "boiler wall", "{}: nothing to draw", l.name);
-            total += l.quads.iter().map(Vec::len).sum::<usize>();
+            total += lay(&l, 0).1.len();
         }
         assert!(total * 10 <= MAX_MQUADS * 7, "{total} quads of {MAX_MQUADS}");
     }
