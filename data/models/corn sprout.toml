@@ -1,0 +1,25 @@
+# A draft corn sprout (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a corn plant, stage 1 of 4).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.0, 0.0, 15.0]
+size = [1, 7, 1]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.23, 0.84, 13.96]
+size = [9, 5, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [4, 0]
+
+[[part.boxes]]
+at = [8.77, 3.46, 14.16]
+size = [7, 4, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [22, 0]

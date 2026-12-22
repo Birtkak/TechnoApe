@@ -537,7 +537,7 @@ fn near_spawn(b: &engine::world::Body) -> String {
     let (f, si, sj) = b.locate(b.spawn);
     let (f, si, sj) = (f as u8, si as i32, sj as i32);
     let rows = &*engine::clutter::CLUTTER;
-    let names = ["flint", "loose stone", "pebbles", "wild potato", "wild carrot"];
+    let names = ["flint", "loose stone", "pebbles", "wild potato", "wild carrot", "wild corn", "wild turnip", "wild pumpkin"];
     let mut found = vec![(0usize, i32::MAX); names.len()];
     let mut tiles = std::collections::HashMap::new();
     for (i, j) in (si - NEAR_WILD..=si + NEAR_WILD).flat_map(|i| (sj - NEAR_WILD..=sj + NEAR_WILD).map(move |j| (i, j))) {

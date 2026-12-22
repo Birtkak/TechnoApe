@@ -1,0 +1,106 @@
+# A draft wild corn (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (two thin stalks, a small cob on each).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 12.0]
+size = [2, 28, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.43, 3.36, 9.75]
+size = [19, 10, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [-7.31, 7.56, 9.56]
+size = [18, 10, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [5.38, 11.76, 20.25]
+size = [16, 9, 0]
+turn = [0.0, 295.0, 0.0]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [4.76, 15.96, 5.85]
+size = [15, 8, 0]
+turn = [0.0, 72.5, 0.0]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [-3.06, 20.16, 16.5]
+size = [14, 8, 0]
+turn = [0.0, 210.0, 0.0]
+uv = [30, 30]
+
+[[part.boxes]]
+at = [11.0, 11.76, 12.0]
+size = [3, 7, 3]
+uv = [58, 30]
+
+[[part.boxes]]
+at = [6.5, 27.0, 13.0]
+size = [7, 7, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [70, 30]
+
+[[part.boxes]]
+at = [6.5, 27.0, 13.0]
+size = [7, 7, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [84, 30]
+
+[[part.boxes]]
+at = [20.0, 0.0, 19.0]
+size = [2, 23, 2]
+uv = [98, 30]
+
+[[part.boxes]]
+at = [20.49, 2.76, 17.09]
+size = [17, 9, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [0, 55]
+
+[[part.boxes]]
+at = [5.61, 7.07, 16.94]
+size = [16, 9, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [34, 55]
+
+[[part.boxes]]
+at = [16.96, 11.38, 26.34]
+size = [14, 8, 0]
+turn = [0.0, 295.0, 0.0]
+uv = [66, 55]
+
+[[part.boxes]]
+at = [16.45, 15.7, 13.8]
+size = [13, 7, 0]
+turn = [0.0, 72.5, 0.0]
+uv = [94, 55]
+
+[[part.boxes]]
+at = [22.0, 9.66, 19.0]
+size = [3, 7, 3]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [17.5, 22.0, 20.0]
+size = [7, 7, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [12, 64]
+
+[[part.boxes]]
+at = [17.5, 22.0, 20.0]
+size = [7, 7, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [26, 64]

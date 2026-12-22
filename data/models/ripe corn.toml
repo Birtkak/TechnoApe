@@ -1,0 +1,140 @@
+# A draft ripe corn (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
+# boxes at 32 px a metre (a corn plant, stage 4 of 4, ripe cobs).
+colours = ["grass"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.0, 12.0]
+size = [2, 36, 2]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.43, 4.32, 9.75]
+size = [19, 10, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [8, 0]
+
+[[part.boxes]]
+at = [-7.31, 8.18, 9.56]
+size = [18, 10, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [46, 0]
+
+[[part.boxes]]
+at = [5.09, 12.03, 20.7]
+size = [17, 9, 0]
+turn = [0.0, 295.0, 0.0]
+uv = [82, 0]
+
+[[part.boxes]]
+at = [4.41, 15.89, 5.37]
+size = [16, 9, 0]
+turn = [0.0, 72.5, 0.0]
+uv = [0, 38]
+
+[[part.boxes]]
+at = [-4.0, 19.75, 16.75]
+size = [15, 8, 0]
+turn = [0.0, 210.0, 0.0]
+uv = [32, 38]
+
+[[part.boxes]]
+at = [9.83, 23.61, 14.52]
+size = [14, 8, 0]
+turn = [0.0, 347.5, 0.0]
+uv = [62, 38]
+
+[[part.boxes]]
+at = [-0.23, 27.46, 7.68]
+size = [13, 7, 0]
+turn = [0.0, 125.0, 0.0]
+uv = [90, 38]
+
+[[part.boxes]]
+at = [11.0, 15.12, 12.0]
+size = [3, 7, 3]
+uv = [116, 38]
+
+[[part.boxes]]
+at = [6.0, 20.88, 11.0]
+size = [3, 7, 3]
+uv = [0, 48]
+
+[[part.boxes]]
+at = [6.5, 35.0, 13.0]
+size = [7, 7, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [12, 48]
+
+[[part.boxes]]
+at = [6.5, 35.0, 13.0]
+size = [7, 7, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [26, 48]
+
+[[part.boxes]]
+at = [20.0, 0.0, 19.0]
+size = [2, 31, 2]
+uv = [40, 48]
+
+[[part.boxes]]
+at = [20.43, 3.72, 16.75]
+size = [19, 10, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [48, 48]
+
+[[part.boxes]]
+at = [3.69, 7.59, 16.56]
+size = [18, 10, 0]
+turn = [0.0, 157.5, 0.0]
+uv = [86, 48]
+
+[[part.boxes]]
+at = [16.09, 11.47, 27.7]
+size = [17, 9, 0]
+turn = [0.0, 295.0, 0.0]
+uv = [0, 81]
+
+[[part.boxes]]
+at = [15.41, 15.35, 12.37]
+size = [16, 9, 0]
+turn = [0.0, 72.5, 0.0]
+uv = [34, 81]
+
+[[part.boxes]]
+at = [7.0, 19.22, 23.75]
+size = [15, 8, 0]
+turn = [0.0, 210.0, 0.0]
+uv = [66, 81]
+
+[[part.boxes]]
+at = [20.85, 23.09, 21.41]
+size = [13, 7, 0]
+turn = [0.0, 347.5, 0.0]
+uv = [96, 81]
+
+[[part.boxes]]
+at = [22.0, 13.02, 19.0]
+size = [3, 7, 3]
+uv = [0, 90]
+
+[[part.boxes]]
+at = [17.0, 17.98, 18.0]
+size = [3, 7, 3]
+uv = [12, 90]
+
+[[part.boxes]]
+at = [17.5, 30.0, 20.0]
+size = [7, 7, 0]
+turn = [0.0, 20.0, 0.0]
+uv = [24, 90]
+
+[[part.boxes]]
+at = [17.5, 30.0, 20.0]
+size = [7, 7, 0]
+turn = [0.0, 110.0, 0.0]
+uv = [38, 90]
