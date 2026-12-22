@@ -156,6 +156,7 @@ impl World {
             told_gauge: None,
             meter: false,
             turning: Default::default(),
+            belts: Default::default(),
             water: Liquids::default(),
             snow: Default::default(),
             ore_left: None,

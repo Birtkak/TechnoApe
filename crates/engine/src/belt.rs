@@ -1,9 +1,12 @@
-//! The conveyor (ADR 0402): a belt turned by its shaft line carries who stands on it and the loose stacks that lie on it the way its turn
+//! The conveyor (ADR 0402): a belt turned by its shaft line carries who stands on it and the bodies that lie on it the way its turn
 //! points. The server and its clients go by the same `World::turning`, so a player's own steps ride as the server's do.
+//! The items it carries are no bodies but places along it (`Belts`): two lanes, one item every `GAP`. The server and its clients step them
+//! alike; only what is put on, taken off or let past a sorter is told, and every so often all that is near.
 //! shortcut: on the belt's own face of the planet; a rigid body is carried by what touches the top only.
 use crate::blocks::BLOCKS;
+use crate::items::Stack;
 use crate::shaft::{pace, Kind, SHAFTS};
-use crate::world::{Block, World};
+use crate::world::{Block, FxMap, World};
 use glam::{DVec3, IVec3};
 
 /// m/s at most, however fast its line turns: what a stack still stops from before a chest, and rounds a corner at.
@@ -69,12 +72,340 @@ pub fn touched(world: &World, p: DVec3, n: DVec3) -> DVec3 {
     top * v + way(world, b, IVec3::new(-d.y, d.x, 0)) * (0.5 - off) * v
 }
 
+/// m from one item of a lane to the next, middle to middle: eight a metre on the two lanes, so 8 a second at 1 m/s and 16 at `MOST`.
+pub const GAP: f32 = 0.25;
+/// Where the last belt's items stop, and where a sorter looks at them.
+const END: f32 = 0.9;
+pub const GATE: f32 = 0.5;
+/// A lane's way off the belt's middle, cells.
+const LANE: f32 = 0.2;
+
+/// One item on a belt.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Item {
+    /// What it is, one of it.
+    pub stack: Stack,
+    /// How far along its cell, 0..1.
+    pub s: f32,
+    /// Where it came on: 0 from behind, 1 from the left side, -1 from the right.
+    pub from: i8,
+    /// A sorter let it go straight on.
+    pub past: bool,
+}
+
+/// An item as told and saved: its place in 256ths, `from` + 1 and 4 if past a sorter, what it is.
+pub type Told = (u8, u8, Stack);
+/// The belts that hold something, their left and right lanes from the front back.
+pub type Lanes = Vec<(Block, [Vec<Told>; 2])>;
+
+impl Item {
+    pub fn new(stack: Stack, s: f32, from: i8) -> Item {
+        Item { stack: Stack { n: 1, ..stack }, s, from, past: false }
+    }
+    pub fn told(&self) -> Told {
+        ((self.s * 256.0).clamp(0.0, 255.0) as u8, (self.from + 1) as u8 | if self.past { 4 } else { 0 }, self.stack)
+    }
+    pub fn of(t: Told) -> Item {
+        Item { stack: Stack { n: 1, ..t.2 }, s: t.0 as f32 / 256.0, from: (t.1 & 3).min(2) as i8 - 1, past: t.1 & 4 != 0 }
+    }
+}
+
+/// An item that waits for the server: at a sorter's middle (`gate`), or at the end of the last belt.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Stop {
+    pub at: Block,
+    pub lane: usize,
+    pub k: usize,
+    pub gate: bool,
+}
+
+/// What lies on the belts, by cell: a lane's items from the front back. Only belts that hold something are here.
+#[derive(Clone, Default, Debug)]
+pub struct Belts {
+    pub cells: FxMap<Block, [Vec<Item>; 2]>,
+    /// The steps taken: which of two feeders of one lane goes first changes by it.
+    steps: u32,
+}
+
+/// What happened to a lane besides its moving on, as told to clients, each in its turn.
+#[derive(Clone, Copy, PartialEq, Debug, serde::Serialize, serde::Deserialize)]
+pub enum Change {
+    /// Put on.
+    Put(Told),
+    /// The one about here taken off.
+    Gone(u8),
+    /// The one about here let past a sorter.
+    Past(u8),
+}
+
+/// How what leaves a belt running `d` comes onto the next one, running `nd` in cell `next`: the side it comes from (`Item::from`), and the one
+/// lane it goes on (None: each keeps its own). A belt joined from the side by another that also has one behind it or across takes it on the
+/// near lane, so two feeders fill a lane each; with none it is a corner. None: head to head, no way on.
+pub fn joins(world: &World, next: Block, nd: IVec3, d: IVec3) -> Option<(i8, Option<usize>)> {
+    if nd == d {
+        return Some((0, None));
+    }
+    if nd == -d {
+        return None;
+    }
+    let from = if d == IVec3::new(nd.y, -nd.x, 0) { 1 } else { -1 };
+    let feeds = |c: IVec3, way: IVec3| runs(world.block(Block { pos: c, ..next })) == Some(way);
+    let shared = feeds(next.pos - nd, nd) || feeds(next.pos + d, -d);
+    Some((from, shared.then_some((from < 0) as usize)))
+}
+
+/// Where an item of `lane` is over its cell: along the belt 0..1, and off its middle to the left, cells. Round a corner on a quarter of an ellipse.
+pub fn spot(lane: usize, i: &Item) -> (f32, f32) {
+    let off = if lane == 0 { LANE } else { -LANE };
+    if i.from == 0 {
+        return (i.s, off);
+    }
+    let (f, (sin, cos)) = (i.from as f32, (i.s.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2).sin_cos());
+    let start = 0.5 + off * f;
+    (start + (1.0 - start) * sin, off + (0.5 * f - off) * cos)
+}
+
+impl Belts {
+    pub fn is_empty(&self) -> bool {
+        self.cells.is_empty()
+    }
+
+    /// Every item on the belts.
+    pub fn stacks(&self) -> impl Iterator<Item = Stack> + '_ {
+        self.cells.values().flatten().flatten().map(|i| i.stack)
+    }
+
+    /// Puts `i` on a lane of `b` at its place, if nothing lies within `GAP` of it there.
+    pub fn put(&mut self, b: Block, lane: usize, i: Item) -> bool {
+        if self.cells.get(&b).is_some_and(|c| c[lane].iter().any(|x| (x.s - i.s).abs() < GAP - 1e-3)) {
+            return false;
+        }
+        let l = &mut self.cells.entry(b).or_default()[lane];
+        let k = l.iter().position(|x| x.s < i.s).unwrap_or(l.len());
+        l.insert(k, i);
+        true
+    }
+
+    /// The `k`th item of a lane, from the front, off the belt.
+    pub fn take(&mut self, b: Block, lane: usize, k: usize) -> Option<Item> {
+        let l = &mut self.cells.get_mut(&b)?[lane];
+        (k < l.len()).then(|| l.remove(k))
+    }
+
+    /// The item of a lane nearest `s` (256ths): what a client is told of, its own a hair off the server's.
+    fn nearest(&self, b: Block, lane: usize, s: u8) -> Option<usize> {
+        let l = &self.cells.get(&b)?[lane];
+        (0..l.len()).min_by(|&x, &y| (l[x].s - s as f32 / 256.0).abs().total_cmp(&(l[y].s - s as f32 / 256.0).abs()))
+    }
+
+    /// A client's: what the server told of a lane.
+    pub fn told(&mut self, b: Block, lane: usize, c: Change) {
+        match c {
+            Change::Put(i) => drop(self.put(b, lane, Item::of(i))),
+            Change::Gone(s) => {
+                if let Some(k) = self.nearest(b, lane, s) {
+                    self.take(b, lane, k);
+                }
+            }
+            Change::Past(s) => {
+                if let Some(k) = self.nearest(b, lane, s) {
+                    self.cells.get_mut(&b).unwrap()[lane][k].past = true;
+                }
+            }
+        }
+    }
+
+    /// Everything `dt` seconds on: each belt after the one it runs onto, so a line moves as one. Returns what waits for the server.
+    /// shortcut: every belt that holds something is stepped, a blocked one too; let a full line sleep when factories make it cost.
+    pub fn step(&mut self, world: &World, dt: f32) -> Vec<Stop> {
+        let (mut seen, mut order, mut line) = (FxMap::<Block, ()>::default(), Vec::with_capacity(self.cells.len()), Vec::new());
+        // (from either end by turns that look random, so of two lines that fill one lane neither always finds the gap)
+        self.steps = self.steps.wrapping_add(1);
+        let mut starts: Vec<Block> = self.cells.keys().copied().collect();
+        if self.steps.wrapping_mul(0x9e37_79b9) >> 31 == 1 {
+            starts.reverse();
+        }
+        for mut b in starts {
+            while self.cells.contains_key(&b) && seen.insert(b, ()).is_none() {
+                let Some(d) = runs(world.block(b)) else { break };
+                line.push((b, d));
+                b.pos += d;
+            }
+            order.extend(line.drain(..).rev());
+        }
+        let mut stops = Vec::new();
+        for (b, d) in order {
+            let Some((_, v)) = moves(world, b) else { continue };
+            let v = v as f32 * dt;
+            let gate = BLOCKS.get(world.block(b)).is_some_and(|m| !m.shows.is_empty());
+            let next = Block { pos: b.pos + d, ..b };
+            let on = runs(world.block(next)).and_then(|nd| joins(world, next, nd, d));
+            for lane in 0..2 {
+                let to = on.map(|(from, l)| (from, l.unwrap_or(lane)));
+                let mut most = match to {
+                    Some((_, l)) => self.cells.get(&next).and_then(|c| c[l].last()).map_or(f32::MAX, |i| 1.0 + i.s - GAP),
+                    None => END,
+                };
+                let Some(items) = self.cells.get_mut(&b).map(|c| &mut c[lane]) else { continue };
+                for (k, i) in items.iter_mut().enumerate() {
+                    let held = gate && !i.past && i.s <= GATE;
+                    let lim = if held { most.min(GATE) } else { most };
+                    i.s = i.s.max((i.s + v).min(lim));
+                    if held && i.s >= GATE {
+                        stops.push(Stop { at: b, lane, k, gate: true });
+                    } else if k == 0 && to.is_none() && i.s >= END {
+                        stops.push(Stop { at: b, lane, k, gate: false });
+                    }
+                    most = i.s - GAP;
+                }
+                // (one at a time: `GAP` is more than any belt moves in a step)
+                if let Some((from, l)) = to.filter(|_| items.first().is_some_and(|i| i.s >= 1.0)) {
+                    let i = items.remove(0);
+                    self.cells.entry(next).or_default()[l].push(Item { s: i.s - 1.0, from, past: false, ..i });
+                    stops.iter_mut().filter(|s| s.at == b && s.lane == lane).for_each(|s| s.k -= 1);
+                }
+            }
+        }
+        self.cells.retain(|_, c| c.iter().any(|l| !l.is_empty()));
+        stops
+    }
+
+    /// The belts `near` says, as told and saved.
+    pub fn lanes(&self, near: impl Fn(Block) -> bool) -> Lanes {
+        self.cells.iter().filter(|c| near(*c.0)).map(|(b, c)| (*b, [0, 1].map(|l| c[l].iter().map(Item::told).collect()))).collect()
+    }
+
+    pub fn of(lanes: Lanes) -> Belts {
+        Belts { steps: 0, cells: lanes.into_iter().map(|(b, c)| (b, c.map(|l| l.into_iter().map(Item::of).collect()))).collect() }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::items::{Stack, ITEMS};
     use crate::rigid::Loose;
     use crate::shaft::{LEVEL1, LEVELS};
+
+    /// A world with `row` of belts by name in the air at (i, j), all turning at the clip's own pace; and its cells.
+    fn belts(row: &[(i32, i32, &str)]) -> (World, impl Fn(i32, i32) -> Block) {
+        let mut w = World::new(512, 32, 5);
+        let g = w.air_over_ground(0, DVec3::new(0.3, 0.5, 0.8).normalize());
+        let at = move |i: i32, j: i32| Block { pos: g.pos + IVec3::new(i, j, 12), ..g };
+        for &(i, j, n) in row {
+            w.set_block(at(i, j), BLOCKS.id(n));
+            w.turning.insert(at(i, j), LEVEL1);
+        }
+        (w, at)
+    }
+    fn item(n: &str) -> Item {
+        Item::new(Stack::new(ITEMS.named(n).unwrap(), 1), 0.0, 0)
+    }
+    /// Steps `s` seconds, putting `feed`'s items on whenever there is room; how many went on.
+    fn run(b: &mut Belts, w: &World, s: f64, feed: &[(Block, usize, Item)]) -> usize {
+        let mut n = 0;
+        for _ in 0..(s * crate::net::TICK_HZ) as usize {
+            b.step(w, (1.0 / crate::net::TICK_HZ) as f32);
+            n += feed.iter().filter(|(at, lane, i)| b.put(*at, *lane, *i)).count();
+        }
+        n
+    }
+
+    /// A line round a corner carries eight a second and loses none; at its end they stand `GAP` apart, and a full line moves nothing on.
+    #[test]
+    fn a_line_carries_two_lanes_and_fills_up() {
+        let (w, at) = belts(&[(0, 0, "conveyor"), (1, 0, "conveyor"), (2, 0, "conveyor 1"), (2, 1, "conveyor 1")]);
+        let (mut b, ore) = (Belts::default(), item("copper ingot"));
+        let feed = [(at(0, 0), 0, ore), (at(0, 0), 1, ore)];
+        let n = run(&mut b, &w, 3.0, &feed);
+        assert!((22..=26).contains(&n), "{n} in 3 s");
+        let more = n + run(&mut b, &w, 20.0, &feed);
+        assert_eq!(b.stacks().count(), more);
+        assert!((28..=32).contains(&more), "{more} on 4 m");
+        assert_eq!(run(&mut b, &w, 5.0, &feed), 0, "full");
+        for (at, c) in &b.cells {
+            for l in c {
+                assert!(l.windows(2).all(|p| p[0].s - p[1].s > GAP - 0.01), "{at:?} {l:?}");
+            }
+        }
+        // the front one taken, the line closes up
+        let stops = b.step(&w, 0.0);
+        assert_eq!(stops.iter().filter(|s| !s.gate && s.at == at(2, 1)).count(), 2);
+        b.take(stops[0].at, stops[0].lane, stops[0].k).unwrap();
+        assert_eq!(run(&mut b, &w, 5.0, &feed), 1);
+        // as told and read back
+        let back = Belts::of(b.lanes(|_| true));
+        assert_eq!(back.stacks().count(), b.stacks().count());
+        // standing still
+        let mut still = w.turning.clone();
+        still.clear();
+        let mut w = w;
+        w.turning = still;
+        assert!(b.step(&w, 0.05).is_empty());
+    }
+
+    /// Two belts that meet head on over a third fill a lane each, so neither starves the other.
+    #[test]
+    fn two_side_belts_fill_a_lane_each() {
+        let (w, at) = belts(&[(0, 0, "conveyor"), (1, 0, "conveyor"), (0, 1, "conveyor 3"), (0, -1, "conveyor 1")]);
+        assert_eq!((runs(w.block(at(0, 1))), runs(w.block(at(0, -1)))), (Some(-IVec3::Y), Some(IVec3::Y)));
+        let (mut b, x, y) = (Belts::default(), item("copper ingot"), item("tin ingot"));
+        run(&mut b, &w, 20.0, &[(at(0, 1), 0, x), (at(0, 1), 1, x), (at(0, -1), 0, y), (at(0, -1), 1, y)]);
+        let end = &b.cells[&at(1, 0)];
+        assert!(end[0].len() == 4 && end[0].iter().all(|i| i.stack == x.stack), "{end:?}");
+        assert!(end[1].len() == 4 && end[1].iter().all(|i| i.stack == y.stack), "{end:?}");
+    }
+
+    /// What a big factory's belts cost: 10,000 turning, all full and moving (100 lines whose ends are emptied). A number, no bound.
+    #[test]
+    #[ignore]
+    fn cost_of_ten_thousand_belts() {
+        let row: Vec<(i32, i32, &str)> = (0..100).flat_map(|j| (0..100).map(move |i| (i, j * 2, "conveyor"))).collect();
+        let (w, at) = belts(&row);
+        let mut b = Belts::default();
+        row.iter().for_each(|&(i, j, _)| (0..8).for_each(|k| drop(b.put(at(i, j), k % 2, Item { s: (k / 2) as f32 * GAP, ..item("log") }))));
+        let (t, n) = (std::time::Instant::now(), 200);
+        for _ in 0..n {
+            for s in b.step(&w, 0.05).into_iter().rev() {
+                b.take(s.at, s.lane, s.k);
+            }
+        }
+        eprintln!("{:.3} ms a step for {} belts", t.elapsed().as_secs_f64() * 1e3 / n as f64, row.len());
+    }
+
+    /// Two lines that fill the same lane both get through: neither always finds the gap.
+    #[test]
+    fn two_feeders_of_one_lane_share_it() {
+        let (w, at) = belts(&[(0, 0, "conveyor"), (1, 0, "conveyor"), (2, 0, "conveyor"), (1, 1, "conveyor 3")]);
+        let (mut b, x, y) = (Belts::default(), item("copper ingot"), item("tin ingot"));
+        let (mut n, dt) = ([0, 0], (1.0 / crate::net::TICK_HZ) as f32);
+        for _ in 0..1200 {
+            for s in b.step(&w, dt).into_iter().rev() {
+                n[(b.take(s.at, s.lane, s.k).unwrap().stack == y.stack) as usize] += 1;
+            }
+            b.put(at(0, 0), 0, x);
+            b.put(at(1, 1), 0, y);
+        }
+        assert!(n[0] > 50 && n[1] > 50 && n[0] + n[1] > 200, "{n:?} in a minute");
+    }
+
+    /// Where an item is drawn has no jump from one belt to the next, straight or round either corner.
+    #[test]
+    fn an_item_is_drawn_without_a_jump_round_a_corner() {
+        for (turn, from) in [("conveyor", 0), ("conveyor 1", 1), ("conveyor 3", -1)] {
+            let (w, at) = belts(&[(0, 0, "conveyor"), (1, 0, turn)]);
+            let nd = runs(w.block(at(1, 0))).unwrap();
+            assert_eq!(joins(&w, at(1, 0), nd, IVec3::X), Some((from, None)));
+            let on = |c: Block, d: IVec3, lane: usize, i: Item| {
+                let (a, o) = spot(lane, &i);
+                c.pos.as_dvec3() + d.as_dvec3() * (a as f64 - 0.5) + IVec3::new(-d.y, d.x, 0).as_dvec3() * o as f64
+            };
+            for lane in 0..2 {
+                let (end, start) = (on(at(0, 0), IVec3::X, lane, Item { s: 1.0, ..item("log") }), on(at(1, 0), nd, lane, Item { s: 0.0, from, ..item("log") }));
+                assert!(end.distance(start) < 1e-5, "{turn} lane {lane}: {end} {start}");
+            }
+        }
+    }
 
     /// Four belts in a row a few blocks over the ground, running each way in turn: a stack let go on the first is carried along their middle about a
     /// metre a second while they turn and lies still when they do not, and a player who stands on them rides at the same speed.

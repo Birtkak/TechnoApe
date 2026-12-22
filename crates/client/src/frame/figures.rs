@@ -46,6 +46,10 @@ impl App {
             self.cracks(self.start.elapsed().as_secs_f64());
             self.lay_rigid();
             // (last: its contact shadows are the buffer's last quads, `shade_n` below)
+            // (what lies on the conveyors, moved as the server moves it)
+            let mut belts = std::mem::take(&mut self.world.belts);
+            belts.step(&self.world, (dt as f32).min(0.1));
+            self.world.belts = belts;
             self.lay_piles();
             let now = self.start.elapsed().as_secs_f64();
             self.fx.lay_first(self.glides.iter().map(|(g, _)| g.gpu(now, self.world.bodies[g.to.body as usize].mantle)));

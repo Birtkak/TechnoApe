@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0027;
+pub const PROTOCOL: u32 = 0x7A_0028;
 
 impl ToServer {
     /// This build's first message.
@@ -124,8 +124,8 @@ pub enum ToServer {
     Use(Block),
     /// Inventory closed: grid cells return to the slots (overflow at the feet); a `Use` window closes.
     Close,
-    /// The cast the furnace at `at` works its ingots into (a `cast` row's name), or none (ADR 0141):
-    /// alive, within `items::BENCH_REACH`, a furnace there and a cast it reaches. Answered by its `Furnace`.
+    /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
+    /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
@@ -374,6 +374,9 @@ pub enum ToClient {
     /// Every pole line strung by hand ([draft], the power poles): each span's two poles. To a joining client, and to all whenever one is
     /// strung or taken down. shortcut: the whole list each time, not a delta; one when lines number in the thousands.
     Spans(Vec<(Block, Block)>),
+    /// What lies on the conveyors near this player (`engine::belt`), which it steps as the server does: `all` of it every two seconds; between,
+    /// what changed, in order, each with its cell and lane.
+    Belts { all: Option<crate::belt::Lanes>, changed: Vec<(Block, u8, crate::belt::Change)> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -579,6 +582,10 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Taken(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Piles(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Fires(v) | ToClient::Pots(v) => v.iter().all(|(b, _)| ok(b)),
+        ToClient::Belts { all, changed } => {
+            let thing = |t: &crate::belt::Told| crate::items::ITEMS.known(t.2.item);
+            all.iter().flatten().all(|(b, c)| ok(b) && c.iter().flatten().all(thing)) && changed.iter().all(|(b, l, c)| ok(b) && *l < 2 && !matches!(c, crate::belt::Change::Put(t) if !thing(t)))
+        }
         ToClient::Turning(v) => v.iter().all(|(b, l)| ok(b) && *l <= crate::shaft::LEVELS),
         ToClient::Carts { seen, .. } => seen.iter().all(|c| ok(&c.at) && (0.0..=1.0).contains(&c.s) && c.v.abs() <= crate::rail::FASTEST),
         ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),

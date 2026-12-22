@@ -1,5 +1,5 @@
 //! `run=sim` (ADR 0025, S): `stand`'s view at the spawn while the in-process server carries players at work, so
-//! a benchmark sees the tick, the meshing of their edits and the frame share the cores. `bots=` players (50)
+//! a benchmark sees the tick, the meshing of their edits and the frame share the cores. `bots=` players (4, what the game is tuned for)
 //! walk a few metres, dig or place a block beside them, or wait, at random; the first walks 6 m ahead of the
 //! camera and pours water on the ground it crossed twice a second, which runs off downhill. Every later simulation (air, rivers,
 //! plants, creatures, networks) adds its load here.
