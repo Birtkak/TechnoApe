@@ -152,10 +152,20 @@ pub struct Payload {
 /// The rocket every payload rides and what it burns.
 pub const ROCKET: &str = "carrier rocket";
 pub const FUEL: &str = "propellant canister";
+/// What may stand in for some of it: a solid booster's charge, worth `BOOST` canisters, for up to half of a launch's fuel (the engine
+/// still needs its own to steer and to finish the climb).
+pub const BOOSTER: &str = "solid booster charge";
+pub const BOOST: u16 = 2;
+
+/// The canisters and the booster charges a launch of `fuel` burns with `charges` of them at hand: as many charges as it may.
+pub fn burns(fuel: u16, charges: u32) -> (u16, u16) {
+    let n = charges.min((fuel / 2 / BOOST) as u32) as u16;
+    (fuel - n * BOOST, n)
+}
 
 fn parse(text: &str, items: &Items) -> Result<Vec<Payload>, String> {
     let f: File = toml::from_str(text).map_err(|e| e.to_string())?;
-    for n in [ROCKET, FUEL] {
+    for n in [ROCKET, FUEL, BOOSTER] {
         items.named(n).ok_or(format!("no item '{n}'"))?;
     }
     let mut rows: Vec<Payload> = Vec::new();
@@ -207,6 +217,11 @@ mod tests {
 
     fn world() -> World {
         World::with_grid(6144, crate::bodies::moon_columns(6144), 1, None, None, 0.0, crate::world::GENERATION)
+    }
+
+    #[test]
+    fn booster_charges_stand_in_for_half_the_canisters_at_most() {
+        assert_eq!([burns(8, 0), burns(8, 1), burns(8, 9), burns(10, 9), burns(1, 5)], [(8, 0), (6, 1), (4, 2), (6, 2), (1, 0)]);
     }
 
     #[test]

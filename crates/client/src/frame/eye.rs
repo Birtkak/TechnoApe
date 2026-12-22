@@ -6,11 +6,18 @@ impl App {
     pub(super) fn eye(&mut self, tick: Tick, keep: bool, path: Path) -> Pose {
         let Tick { dt, t, .. } = tick;
         let Path { q, warm, speed, alt } = path;
+        // (a camera drone flown takes the mouse and the keys, [draft]: `drone`)
+        let flown = self.drone.is_some();
+        let (mx, my) = if self.run == "play" {
+            let mouse = std::mem::take(&mut self.mouse);
+            self.drone_look(mouse)
+        } else {
+            (0.0, 0.0)
+        };
         let a = &self.args;
         let p = if self.run == "play" {
             // the player: mouse turns the look, keys make the input, the shared physics moves the box here in
             // the same fixed steps as on the server, whose position wins when the two drift apart
-            let (mx, my) = std::mem::take(&mut self.mouse);
             // C held: 3x zoom over ~0.1 s, to the telescope's set zoom; mouse slows to match. A menu takes the release
             // (bugs' review); a star telescope in use holds the look with no button (`telescope`).
             if self.mount_gone() {
@@ -26,12 +33,13 @@ impl App {
             let my = if self.settings.on(S::InvertY) { -my } else { my };
             // the look is the player's own and turns in the steps, so no frame change makes it mean another way
             self.turn -= mx * sens;
-            // flight is creative's, and a spectator's always (ADR 0202); the server holds to that too
-            self.flying = self.spectator || self.flying && self.creative;
+            // flight is creative's, a spectator's always (ADR 0202) and a suit's drive's while its helium-3 lasts, which the ground under the
+            // feet ends; the server holds to that too
+            self.flying = self.spectator || self.flying && (self.creative || !self.me.on_ground && engine::items::drives(&self.inv).is_some());
             if !self.spectator && phys::free(&self.world, &self.me, self.flying) {
                 // out here the mouse pitches the body itself, the head's tilt folded into it, and Q/E roll it
                 self.tilt += std::mem::take(&mut self.pitch) - my * sens;
-                let q = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
+                let q = |a: Act| (!flown && self.settings.held(&self.keys, a)) as i32 as f64;
                 self.roll += (q(Act::RollRight) - q(Act::RollLeft)) * ROLL * dt;
             } else {
                 // (lain on a bed, the look goes no further down than a little under the level)
@@ -58,6 +66,10 @@ impl App {
             if self.mount.is_some() {
                 (inp.mv, inp.jump) = ([0.0; 2], false);
             }
+            // (nor do they move while a camera drone is flown)
+            if flown {
+                (inp.mv, inp.jump, inp.down, inp.sprint) = ([0.0; 2], false, false, false);
+            }
             // a crouch lowers the eye, eased over about a tenth of a second
             let low = if inp.down && !self.flying && self.me.on_ground { phys::CROUCH_EYE } else { 0.0 };
             self.crouch_eye += (low - self.crouch_eye) * (dt * 12.0).min(1.0);
@@ -72,6 +84,15 @@ impl App {
                 if self.dead.is_some() {
                     // the server steps a dead player so (ADR 0040): the prediction keeps with it
                     inp = engine::vitals::still(inp);
+                }
+                // a suit's flight held and its helium-3 burnt as the server does (`tick::drive`).
+                // shortcut: the steps not answered yet are not taken off the server's word again, a tenth of a second at the very last
+                if !self.creative && !self.spectator && inp.fly > 0.0 {
+                    let held = engine::items::flown(&self.world, &self.me, &self.inv, inp);
+                    if held.fly > 0.0 && self.seat.is_none() && !self.me.on_ground {
+                        engine::items::burn(&mut self.inv, phys::DT);
+                    }
+                    (inp.fly, inp.jump) = (held.fly, held.jump);
                 }
                 // the jetpack's steam counted as the server counts it (`tick::jet`)
                 inp.jet = engine::items::jets(&self.inv);
@@ -196,7 +217,8 @@ impl App {
             let (up, fwd) = (tilt * up, tilt * fwd);
             let up = DQuat::from_axis_angle(fwd, self.roll) * up;
             let look = DQuat::from_axis_angle(fwd.cross(up), self.pitch) * fwd;
-            self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up })
+            let own = self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up });
+            self.drone_fly(dt).unwrap_or(own)
         } else if let Some(v) = &self.view {
             v.pose(&self.world)
         } else {

@@ -197,6 +197,7 @@ impl Server {
                 marked: None,
                 entered: DVec3::ZERO,
                 watch: None,
+                drone: None,
                 look: None,
                 look_span: None,
                 told_cable: None,
@@ -540,6 +541,7 @@ impl Server {
                         c.hooks.push_back((from, at));
                     }
                     Recv::Msg(ToServer::Watch(at)) => self.clients[i].watch = at.filter(|p| p.iter().all(|c| c.is_finite())).map(DVec3::from_array),
+                    Recv::Msg(ToServer::Drone(o)) => self.drone_order(i, o),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
@@ -589,12 +591,9 @@ impl Server {
         self.debt -= steps as f64 * phys::DT;
         STEP_LAPS.set((0.0, 0.0));
         for c in &mut self.clients {
-            // flight is creative's (ADR 0023); a dead player's input moves nothing (ADR 0040)
-            let (creative, dead) = (c.creative, c.vitals.dead.is_some());
-            let walk = move |inp: Input| {
-                let inp = if creative { inp } else { Input { fly: 0.0, ..inp } };
-                if dead { vitals::still(inp) } else { inp }
-            };
+            // a dead player's input moves nothing (ADR 0040)
+            let dead = c.vitals.dead.is_some();
+            let walk = move |inp: Input| if dead { vitals::still(inp) } else { inp };
             if let (Some(inp), true) = (c.input, c.spectator) {
                 // a spectator flies through everything and takes nothing (ADR 0202)
                 for _ in 0..steps {
@@ -607,6 +606,8 @@ impl Server {
                     let inp = if c.vitals.dead.is_some() { vitals::still(inp) } else { inp };
                     // a sprint takes hunger over the floor, at the hunger of this step (ADR 0118)
                     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
+                    // (flight is creative's, ADR 0023, or a suit's drive's)
+                    let inp = drive(c, &self.world, inp);
                     let inp = jet(c, &self.world, inp);
                     let before = c.phys;
                     let t0 = std::time::Instant::now();
@@ -809,6 +810,7 @@ impl Server {
         self.note_power(&changed);
         self.power(&mut changed);
         self.cooling();
+        self.habitats();
         self.tell_cables();
         self.tell_screens();
         lap.mark("power");
@@ -817,6 +819,8 @@ impl Server {
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         self.note_space(&changed);
+        self.note_drones(&changed);
+        self.drones();
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
@@ -911,7 +915,7 @@ impl Server {
                 // snow in eighths on the columns round the players (ADR 0189) by the same air and clock: the live
                 // air's snowfall where it is under freezing at the column's height, from the air column's account; eight
                 // eighths a block of snow through the edits; the ice and rock short of a block shown with it
-                let feet: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
+                let feet: Vec<DVec3> = self.clients.iter().flat_map(|c| c.stands()).collect();
                 // Where it cannot snow the second is passed over: nothing held, lent, owed or forced. Round each Terra
                 // player, no snow lying and air over freezing by 2 C to spare (read at the square's corners and middle
                 // 40 m over ground or feet, whichever higher; air cools 0.1 C a metre). Live columns are then made as
@@ -1110,7 +1114,7 @@ impl Server {
         self.pick_up();
         // lakes that spill over a drop near a player are stored, so their falls run (ADR 0236 stage 1)
         if self.tick0.wrapping_add(self.tick).is_multiple_of(2 * TICK_HZ as u64) && !self.still_water {
-            let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
+            let at: Vec<DVec3> = self.clients.iter().flat_map(|c| c.stands()).collect();
             self.world.store_falls(&at);
         }
         lap.mark("pick_up_store_falls");
@@ -1122,7 +1126,7 @@ impl Server {
         // (a still view's water lies as it was: `still_water`)
         let wsteps = if self.still_water { 0 } else if can == 0 && self.tick.is_multiple_of(4) { 1 } else { steps.min(can) };
         self.water_skipped += if self.still_water { 0 } else { (steps - wsteps) as u64 };
-        let at: Vec<glam::DVec3> = self.clients.iter().map(|c| glam::DVec3::from_array(c.player.pos)).collect();
+        let at: Vec<DVec3> = self.clients.iter().flat_map(|c| c.stands()).collect();
         for _ in 0..wsteps {
             if self.water_cap == usize::MAX && self.sim_reach == f64::INFINITY {
                 self.world.step_water();
@@ -1346,10 +1350,12 @@ impl Server {
             }
             if let Some(w) = self.weather.as_ref().filter(|_| self.tick.is_multiple_of(engine::net::AIR_EVERY)) {
                 let b = &self.world.bodies[0];
-                let rel = c.phys.pos - b.centre;
-                if self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0 {
+                // (a camera drone's pilot sees the weather where the drone is)
+                let p = c.drone.map_or(c.phys.pos, |d| d.pos);
+                let rel = p - b.centre;
+                if self.world.frame_at(p) == 0 && rel.length() > 0.0 {
                     let d = rel.normalize();
-                    let h = w.here(d, b.over_sea(c.phys.pos).unwrap_or(0.0));
+                    let h = w.here(d, b.over_sea(p).unwrap_or(0.0));
                     c.link.send(ToClient::Air(Some(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
                 } else {
                     // another body has no air grid (water.rs `air_of`): no wind there, not the planet's last
@@ -1471,7 +1477,7 @@ impl Server {
                 let bit = |on: bool, b: u8| if on { b } else { 0 };
                 let wet = world.fluid_surface(p.pos + up * (engine::phys::HEIGHT * 0.5)).is_some();
                 let state = bit(p.on_ground, Mover::GROUND)
-                    | bit(c.creative && c.last.fly > 0.0, Mover::FLYING)
+                    | bit(c.last.fly > 0.0, Mover::FLYING)
                     | bit(wet, Mover::SWIMMING)
                     | bit(c.last.sprint, Mover::SPRINT)
                     | bit(c.hold.shape().is_some(), Mover::DIGGING)
@@ -1604,7 +1610,7 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
         c.hooks.pop_front();
     }
     let inp = Input { hook: c.hook.filter(|_| items::steam_worn(&c.slots).is_some_and(|s| s.1 > 0.0)), ..inp };
-    let inp = if c.creative { inp } else { Input { fly: 0.0, ..inp } };
+    let inp = drive(c, world, inp);
     let inp = if dead { vitals::still(inp) } else { inp };
     let inp = vitals::gate(inp, c.vitals.hunger, c.creative);
     let inp = jet(c, world, inp);
@@ -1617,6 +1623,19 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     STEP_LAPS.set((STEP_LAPS.get().0 + (t1 - t0).as_secs_f32() * 1000.0, STEP_LAPS.get().1 + t1.elapsed().as_secs_f32() * 1000.0));
     (c.acked, c.player.pitch) = (seq, inp.pitch);
     true
+}
+
+/// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt while off the ground
+/// (`items::flown`).
+fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
+    if c.creative || inp.fly <= 0.0 {
+        return inp;
+    }
+    let inp = items::flown(world, &c.phys, &c.slots, inp);
+    if inp.fly > 0.0 && c.seat.is_none() && c.vitals.dead.is_none() && !c.phys.on_ground {
+        c.inv_dirty |= items::burn(&mut c.slots, phys::DT);
+    }
+    inp
 }
 
 /// The step's input with the jetpack `c` wears (ADR 0402), the step's steam taken out of it when it or the grapple gun's hook will
@@ -1704,6 +1723,12 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;
     let mut harms = vitals::harms(pa, mix, smoke, under.is_none());
+    // in a room a habitat air unit keeps ([draft]) the air is Terra's; sand or water over the eyes still chokes
+    let room = !world.rooms.is_empty() && world.rooms.contains(&world.block_at(eye));
+    let under = under.filter(|u| !(room && matches!(u, vitals::Choke::Space)));
+    if room {
+        harms.clear();
+    }
     // a suit worn (Luna's suit): where the head cannot breathe or the air harms, it is breathed from the suit's tank,
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.

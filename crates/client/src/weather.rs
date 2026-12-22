@@ -335,6 +335,8 @@ pub struct Fall {
     seed: u32,
     /// the share of the drops near the camera that fall from the open sky to below the head
     pub open: f32,
+    /// the share of the sky open over the head, whatever falls or not (`over_head`)
+    over: f32,
     /// thunder to play: (world time, metres away)
     thunder: Vec<(f64, f64)>,
     /// the last flash's world time and distance
@@ -342,6 +344,17 @@ pub struct Fall {
 }
 
 impl Fall {
+    /// The share of the sky open over `eye` as a dust storm reaches in: five columns, the eye's and four 3 m off, each open with nothing
+    /// solid in its first 24 m; over about a second, so a doorway fades rather than flips. (No worldwide trace: 120 cells read a frame.)
+    pub fn over_head(&mut self, world: &engine::world::World, eye: DVec3, dt: f32) -> f32 {
+        let up = world.up_at(eye);
+        let a = up.any_orthonormal_vector();
+        let c = up.cross(a);
+        let clear = |o: DVec3| (1..=24).all(|h| !engine::blocks::BLOCKS.solid(world.block(world.block_at(eye + o + up * h as f64))));
+        let now = [DVec3::ZERO, a * 3.0, -a * 3.0, c * 3.0, -c * 3.0].iter().filter(|o| clear(**o)).count() as f32 / 5.0;
+        self.over += (now - self.over) * (1.0 - (-3.0 * dt).exp());
+        self.over
+    }
     fn rnd(&mut self) -> f64 {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f64 / 16777216.0

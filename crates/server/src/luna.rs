@@ -6,6 +6,7 @@ use super::*;
 use engine::power::{Kind, MACHINES};
 use engine::recipes::RECIPES;
 use glam::IVec3;
+use std::collections::HashSet;
 
 /// How far a harvester strips on each axis, m, and how many blocks down from the layer it stands beside (taste defaults).
 const REACH: i32 = 12;
@@ -26,6 +27,15 @@ pub(super) struct Strip {
     rests: u64,
 }
 
+/// The heat of the air in a habitat air unit's room, C, the oxygen a cubic metre of it takes, kg (a fifth of Terra's air), and an ape's
+/// breath, kg/s (the suit's half a kilogram in 20 minutes).
+pub(crate) const ROOM_C: f32 = 20.0;
+const FILL_KG: f64 = 0.28;
+const BREATH_KG: f64 = 0.5 / 1200.0;
+/// The most cells a room may have, and how far from its unit on any axis it may go: more or further, and it is the open.
+const ROOM_MAX: usize = 4096;
+const ROOM_REACH: i32 = 20;
+
 const SIDE: u32 = (2 * REACH + 1) as u32;
 const CELLS: u32 = SIDE * SIDE * DEEP as u32;
 
@@ -37,6 +47,35 @@ pub(super) fn is_harvester(m: u16) -> bool {
 /// The dusts a harvester's buckets lift: loose, no rock among them.
 fn dust(m: u16) -> bool {
     ["regolith", "mare regolith", "fresh regolith", "mars regolith"].iter().any(|n| BLOCKS.id(n) == m)
+}
+
+/// Whether `m` is a habitat air unit.
+pub(super) fn is_habitat(m: u16) -> bool {
+    m == BLOCKS.id("habitat air unit")
+}
+
+/// `kg` of oxygen drawn from the tanks in `slots`, a tank drawn dry its empty one; false, and nothing drawn, when they hold less. The items
+/// that went and came, for the ledger.
+fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>> {
+    let holds = |s: &Slot| s.and_then(|t| Some(ITEMS.get(t.item)?.breathes?.1 - t.payload as f64 / 1000.0)).unwrap_or(0.0);
+    if slots.iter().map(holds).sum::<f64>() < kg {
+        return None;
+    }
+    let (mut left, mut moved) = (kg, Vec::new());
+    for s in slots.iter_mut() {
+        let take = holds(s).min(left);
+        let Some(t) = s.filter(|_| take > 0.0) else { continue };
+        let Some((empty, _)) = ITEMS.get(t.item).and_then(|d| d.breathes) else { continue };
+        left -= take;
+        // (a tank short of a gram is empty)
+        *s = Some(if holds(s) - take < 1e-3 {
+            moved.extend([(t.item, -1), (empty, 1)]);
+            Stack::new(empty, 1)
+        } else {
+            Stack { payload: t.payload + (take * 1000.0).round() as u64, ..t }
+        });
+    }
+    Some(moved)
 }
 
 /// Whether `m` is a reactor: a dynamo that burns fuel (its block has works, data/recipes.toml).
@@ -140,5 +179,72 @@ impl Server {
     /// The share of its full rate the reactor at `b` burns its fuel at: what it can give at the share its network asks. None for any other.
     pub(super) fn reactor_burns(&self, b: Block, m: u16) -> Option<f64> {
         Some(self.reactor(b, m)? * self.elec.asked(key(b)))
+    }
+
+    /// The sealed rooms the faces of the unit at `b` open on: each face's air filled out to its walls on its own (a unit set in a wall keeps
+    /// the room on its one side, not the open on its other). A closed door is a wall, an open one a way out.
+    /// shortcut: a room over the edge of a cube face never seals; walk over it as `phys` does if someone builds there.
+    fn rooms_of(&self, b: Block) -> HashSet<Block> {
+        let wall = |c: Block| BLOCKS.get(self.world.block(c)).is_some_and(|d| d.solid);
+        let mut rooms = HashSet::new();
+        for d in engine::pipes::FACES {
+            let from = Block { pos: b.pos + d, ..b };
+            if wall(from) || rooms.contains(&from) {
+                continue;
+            }
+            let (mut seen, mut todo) = (HashSet::from([from]), vec![from]);
+            let mut open = false;
+            while let Some(c) = todo.pop() {
+                if (c.pos - b.pos).abs().max_element() > ROOM_REACH || seen.len() > ROOM_MAX || !Shape::one(c).fits(&self.world) {
+                    open = true;
+                    break;
+                }
+                for n in engine::pipes::FACES.map(|d| Block { pos: c.pos + d, ..c }) {
+                    if n != b && !wall(n) && seen.insert(n) {
+                        todo.push(n);
+                    }
+                }
+            }
+            if !open {
+                rooms.extend(seen);
+            }
+        }
+        rooms
+    }
+
+    /// The habitat air units' second ([draft]): each with power looks at its rooms, fills what is new in them with oxygen from the tanks in
+    /// it, and draws what the apes inside breathe. A room opened, unpowered or out of oxygen is the open again, its air gone.
+    pub(super) fn habitats(&mut self) {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
+            return;
+        }
+        let units: Vec<Block> = self.elec.machines.iter().filter(|m| is_habitat(*m.1)).map(|m| unkey(*m.0)).filter(|b| self.world.loaded(b.body as usize)).collect();
+        if units.is_empty() && self.rooms.is_empty() {
+            return;
+        }
+        let was = std::mem::take(&mut self.rooms);
+        let kept: HashSet<Block> = was.values().flatten().copied().collect();
+        let mut on = false;
+        for b in units {
+            if self.elec.share(key(b)) <= 0.5 {
+                continue;
+            }
+            on = true;
+            let cells = self.rooms_of(b);
+            // (after a load the rooms are as they were left: full)
+            let fresh = if self.rooms_seen { cells.iter().filter(|c| !kept.contains(c)).count() } else { 0 };
+            let eyes = |c: &Client| self.world.block_at(c.phys.pos + phys::up(&self.world, c.phys.pos) * phys::EYE);
+            let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && cells.contains(&eyes(c))).count();
+            let kg = fresh as f64 * FILL_KG + inside as f64 * BREATH_KG;
+            let Some(moved) = self.chests.get_mut(&key(b)).and_then(|s| draw_oxygen(s, kg)) else { continue };
+            for (item, d) in moved {
+                *self.item_made.entry(item).or_default() += d;
+            }
+            if !cells.is_empty() {
+                self.rooms.insert(key(b), cells);
+            }
+        }
+        self.rooms_seen |= on;
+        self.world.rooms = self.rooms.values().flatten().copied().collect();
     }
 }
