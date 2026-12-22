@@ -1735,3 +1735,13 @@ question = "Your solar panels cook here. What likes the heat?"
 text = "Silicon loses four fifths of its power in Mercury's heat. Bake oldhamite rubble with 4 hollow dust into sulfide ceramic, and build a sun engine with it: 9 kW on Mercury, 1.4 kW at home. The night is long: store some, or build on both sides of the planet."
 known_by = ["have:sun engine", "have:sulfide ceramic"]
 group = "power"
+
+[[entry]]
+name = "mass-driver"
+age = "space"
+title = "Mass driver"
+question = "Luna has no air to slow a throw. How hard would you have to throw?"
+text = "Eight driver coils in a line behind a mass driver interface throw cargo off Luna, a stack every ten seconds for 100 kW and no fuel. Wire a cargo catcher (2000 W) at home: it lands there. It only works where there is no air."
+known_by = ["have:mass driver interface", "have:driver coil", "have:cargo catcher"]
+group = "space"
+at = [5, 1]

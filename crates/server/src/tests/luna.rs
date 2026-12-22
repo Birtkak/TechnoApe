@@ -171,7 +171,6 @@ fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
     let mut tank = vec![None; items::CHEST_SLOTS];
     tank[0] = stack("oxygen tank", 1);
     s.chests.insert(key(unit), tank);
-    s.rooms_seen = true;
     let up = phys::up(&s.world, s.world.block_centre(feet));
     s.clients[0].phys.pos = s.world.block_centre(feet) - up * 0.49;
     l[0].send(ToServer::Input(Input::default()));
@@ -184,6 +183,8 @@ fn a_habitat_air_unit_keeps_a_sealed_room_on_luna_breathable() {
     wait(&mut s, 40.0);
     assert!(s.clients[0].vitals.health >= hurt, "breathing: {} from {hurt}", s.clients[0].vitals.health);
     assert!(s.clients[0].felt.is_some_and(|t| (t - 20.0).abs() < 0.1), "{:?}", s.clients[0].felt);
+    let breathed = left(&s) - one;
+    assert!((15..=20).contains(&breathed), "an ape's 25 g a minute: {breathed} g in 40 s");
     let well = s.clients[0].vitals.health;
     s.world.set_block(hole, AIR);
     wait(&mut s, 12.0);
@@ -217,6 +218,11 @@ fn lunar_armour_flies_on_helium_and_is_filled_from_the_hand() {
         items::suit_left(&suit, s.clients[0].slots[k].unwrap().payload).1 / suit.battery_j
     };
     assert!((left(&s) - (1.0 - 5.0 / 600.0)).abs() < 0.002, "{}", left(&s));
+    // held along the ground it does not slide free of its helium
+    let mut low = s.clients[0].phys;
+    (low.on_ground, low.vel) = (true, DVec3::ZERO);
+    let slide = items::flown(&s.world, &low, &s.clients[0].slots, Input { fly: 10.0, mv: [1.0, 0.0], ..Default::default() });
+    assert_eq!(slide.fly, 0.0);
     // dry: it rises on what speed it has, then falls
     let (k, suit) = items::suit_worn(&s.clients[0].slots).unwrap();
     s.clients[0].slots[k].as_mut().unwrap().payload = items::suit_payload(&suit, suit.air_s, 0.0);
@@ -231,4 +237,61 @@ fn lunar_armour_flies_on_helium_and_is_filled_from_the_hand() {
     let h = high(&s);
     wait(&mut s, 2.0);
     assert!(high(&s) > h + 10.0 && s.clients[0].last.fly == 10.0);
+}
+
+/// A mass driver on Luna throws a stack every ten seconds into the catcher with power at home, nothing with its muzzle shut or with the catcher
+/// dark, and a full catcher leaves the cargo where it is; one at home, in the air, throws nothing.
+#[test]
+fn a_mass_driver_throws_lunas_cargo_home() {
+    let (mut s, l) = server_with(1);
+    let home = machines_at(&mut s, &l[0], &[(0, 0, 0, "cargo catcher"), (1, 0, 0, "electric flywheel")]);
+    l[0].send(ToServer::Chat("/creative on".into()));
+    l[0].send(ToServer::Chat("/goto luna".into()));
+    s.tick();
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let n = s.world.bodies[feet.body as usize].n;
+    let at = |x: i32, y: i32, z: i32| Block { pos: glam::IVec3::new(n / 2 - 8 + x, n / 2 + y, feet.pos.z + 10 + z), ..feet };
+    let wheels: Vec<Block> = (1..=8).flat_map(|x| [at(x, 1, 0), at(x, -1, 0)]).collect();
+    let mut edits = vec![(at(0, 0, 0), BLOCKS.id("mass driver"))];
+    edits.extend(wheels.iter().map(|b| (*b, BLOCKS.id("electric flywheel"))));
+    edits.extend((1..=8).map(|x| (at(x, 0, 0), BLOCKS.id("driver rail"))));
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    s.tick();
+    assert_eq!((s.world.block(at(0, 0, 0)), s.world.block(at(8, 0, 0))), (BLOCKS.id("mass driver"), BLOCKS.id("driver rail")), "whole");
+    let charge = |s: &mut Server| s.restore_charges(&wheels.iter().chain([&home[1]]).map(|b| (*b, 9.0e6)).collect::<Vec<_>>());
+    let mut hold = vec![None; items::CHEST_SLOTS];
+    (hold[0], hold[1]) = (stack("helium-3", 64), stack("titanium ingot", 30));
+    s.chests.insert(key(at(0, 0, 0)), hold);
+    let stone = BLOCKS.id("stone");
+    s.world.set_block(at(11, 0, 0), stone);
+    charge(&mut s);
+    wait(&mut s, 25.0);
+    assert_eq!(held(&s, home[0], "helium-3"), 0, "its muzzle shut");
+    s.world.set_block(at(11, 0, 0), AIR);
+    for _ in 0..140 {
+        charge(&mut s);
+        wait(&mut s, 1.0);
+        if held(&s, home[0], "helium-3") > 0 {
+            break;
+        }
+    }
+    assert_eq!((held(&s, home[0], "helium-3"), held(&s, at(0, 0, 0), "helium-3")), (64, 0), "thrown whole");
+    // told with the way it flew: along the rail, away from the interface
+    let along = (s.world.block_centre(at(8, 0, 0)) - s.world.block_centre(at(0, 0, 0))).normalize().as_vec3();
+    let told = events(&drain(&l[0]));
+    assert!(told.iter().any(|e| matches!(e, Event::Shot { at: m, dir } if *m == at(8, 0, 0) && glam::Vec3::from(*dir).dot(along) > 0.999)), "{told:?}");
+    assert_eq!(held(&s, at(0, 0, 0), "titanium ingot"), 30, "one stack a shot");
+    // full: the cargo waits
+    s.chests.insert(key(home[0]), vec![stack("stick", 64); items::CHEST_SLOTS]);
+    for _ in 0..140 {
+        charge(&mut s);
+        wait(&mut s, 1.0);
+    }
+    assert_eq!(held(&s, at(0, 0, 0), "titanium ingot"), 30, "no room");
+    s.chests.insert(key(home[0]), vec![None; items::CHEST_SLOTS]);
+    wait(&mut s, 2.0);
+    assert_eq!(held(&s, home[0], "titanium ingot"), 30);
 }

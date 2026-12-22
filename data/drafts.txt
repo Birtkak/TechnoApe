@@ -1641,3 +1641,11 @@ data/textures/boninite rubble.png
 data/textures/enstatite rubble.png
 data/textures/graphite rock rubble.png
 data/textures/oldhamite rubble.png
+data/models/driver coil.toml
+data/models/driver coil.png
+data/models/mass driver interface.toml
+data/models/mass driver interface.png
+data/models/mass driver.toml
+data/models/mass driver.png
+data/models/cargo catcher.toml
+data/models/cargo catcher.png

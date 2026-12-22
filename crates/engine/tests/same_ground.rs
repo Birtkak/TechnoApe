@@ -1,6 +1,6 @@
 //! A new body in the list leaves the ground of the others alone: Terra, Luna and the rest come out block for block the
 //! same in the generation before it and in its own. `SAME_N=1536` a bigger world, `--nocapture` prints a hash per body to
-//! hold two builds against each other on one machine (a bake differs between systems, so no hash is kept here).
+//! hold two builds against each other on one machine (a bake differs between systems, so the lock below is for Windows).
 use engine::world::{generate, Gen, Key, World};
 use glam::IVec3;
 use std::hash::{Hash, Hasher};

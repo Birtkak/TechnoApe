@@ -4436,3 +4436,22 @@ in = ["mercury regolith", 4]
 out = ["sintered regolith", 2]
 heat = 1050
 seconds = 8
+
+# The mass driver and its catcher ([draft]).
+[[recipe]]
+name = "driver coil"
+grid = ["PSP", "SBS", "PSP"]
+key = { P = "aluminium plate", S = "superconducting tape", B = "bus bar" }
+out = ["driver coil", 2]
+
+[[recipe]]
+name = "mass driver interface"
+grid = ["PDP", "CXC", "PDP"]
+key = { P = "titanium plate", D = "driver coil", C = "compute box", X = "chest" }
+out = ["mass driver interface", 1]
+
+[[recipe]]
+name = "cargo catcher"
+grid = ["S S", "SXS", "PCP"]
+key = { S = "superconducting tape", X = "chest", P = "titanium plate", C = "compute box" }
+out = ["cargo catcher", 1]

@@ -74,7 +74,7 @@ machines = [
     "solar furnace", "sun engine",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
-    "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console",
+    "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
 ]
 
 [[item]]
@@ -2209,7 +2209,7 @@ look = "titanium plating"
 wear = "chest"
 warmth = 12.0
 armour = 0.25
-suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 30000000.0, heater = 1.0, warm = 20.0, drive = { helium = 64, speed = 10.0, watts = 50000.0, ceiling = 400.0 } }
+suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 30000000.0, heater = 1.0, warm = 20.0, sealed = true, drive = { helium = 64, speed = 10.0, watts = 50000.0, ceiling = 400.0 } }
 tip = ["blue: A space suit with air for 30 minutes", "gold: Jump twice to fly: 10 minutes on 64 helium-3, up to 400 m high", "yellow: Fill it from helium-3 or an oxygen tank in hand"]
 
 # Venus ([draft]). The hard suit: a titanium shell on sealed joints, as the divers' one-atmosphere suits, with a heat pump:

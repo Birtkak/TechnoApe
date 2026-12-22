@@ -512,10 +512,10 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
-                    // a regolith harvester while it has dust to strip and room for it ([draft]: `luna`)
-                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) => {
+                    // a regolith harvester while it has dust to strip and room for it, a mass driver while it charges a shot ([draft]: `luna`)
+                    Kind::Use { watts, .. } if crate::luna::is_harvester(m) || crate::luna::is_driver(m) => {
                         self.elec.shares.remove(&key(b));
-                        if self.strip_next(b) {
+                        if if crate::luna::is_driver(m) { self.shot_charges(b) } else { self.strip_next(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));
@@ -525,11 +525,11 @@ impl Server {
                     }
                     // An air liquefier draws while a tank has room, as a working machine [draft]; a weather station
                     // always (its share is whether it reads); an air filter [draft: `cooling`] and a habitat air unit
-                    // [draft: `luna`] too, a drone's console and dock; an oil derrick while it
+                    // and a cargo catcher [draft: `luna`] too, a drone's console and dock; an oil derrick while it
                     // bores or pumps [draft: `oil`].
-                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) => {
+                    Kind::Use { watts, .. } if crate::instruments::is_liquefier(m) || crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::oil::is_derrick(m) || crate::drones::draws(m) => {
                         self.elec.shares.remove(&key(b));
-                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::drones::draws(m) || if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
+                        if crate::instruments::is_station(m) || crate::space::is_control(m) || crate::cooling::is_filter(m) || crate::luna::is_habitat(m) || crate::luna::is_catcher(m) || crate::drones::draws(m) || if crate::oil::is_derrick(m) { self.derrick_works(b) } else { self.liquefies(b) } {
                             want += watts * real;
                             uses[node(i)] += watts * real;
                             works.push(key(b));

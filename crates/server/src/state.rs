@@ -185,8 +185,9 @@ impl Server {
             mining: Default::default(),
             strips: Default::default(),
             rooms: Default::default(),
-            rooms_seen: false,
             suns: Default::default(),
+            rooms_full: Default::default(),
+            shots: Default::default(),
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,
@@ -290,6 +291,7 @@ impl Server {
         }
         s.note_crops(&save.edits);
         s.note_power(&save.edits);
+        s.rooms_full = s.elec.machines.iter().filter(|m| crate::luna::is_habitat(*m.1)).map(|m| *m.0).collect();
         s.note_pipes(&save.edits);
         // the works ([draft]): the rock the wells cooled, and the tanks of the liquefiers still standing
         s.restore_works(&save.edits, &save.works);

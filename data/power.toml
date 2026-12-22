@@ -625,3 +625,22 @@ area = 4.0
 efficiency = 0.25
 tracks = true
 heatproof = true
+
+# The mass driver ([draft], taste defaults): 100 kW while it charges a shot, ten seconds each; its rail carries its power as a bus bar. The
+# catcher: 2 kW always, under half of it it catches nothing.
+[[machine]]
+block = "mass driver"
+kind = "use"
+watts = 100000.0
+
+[[machine]]
+block = "driver rail"
+kind = "wire"
+copper = 1000000.0
+carries = 10000000.0
+refined = true
+
+[[machine]]
+block = "cargo catcher"
+kind = "use"
+watts = 2000.0
