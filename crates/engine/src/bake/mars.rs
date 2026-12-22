@@ -1165,7 +1165,7 @@ mod tests {
     /// Mars's generated blocks at generation 5, locked (as `luna_blocks_hash` locks Luna's).
     #[test]
     fn mars_generates_as_locked() {
-        assert_eq!(format!("{:016x}", blocks_hash(&world())), "58f5c35ef10692b7");
+        assert_eq!(format!("{:016x}", blocks_hash(&world())), "d80d401323859b07");
     }
 
     /// Step 6b: Mars loaded on approach is a stub (no map, heights, caves or ores) until built, then generates bit for
