@@ -1614,6 +1614,8 @@ pub struct Models {
     pub stand_spans: Vec<(Block, Block)>,
     /// The carts this frame (ADR 0402): the body, an ore cart or not, where on the track and which way, in its frame, and its wheels' turns.
     pub carts: Vec<(usize, bool, DVec3, DVec3, f64)>,
+    /// The camera drones in sight ([draft]): the body, its middle and the way it faces.
+    pub drones: Vec<(usize, DVec3, DVec3)>,
     /// The bodies of the dead to draw this frame (ADR 0231), and where each lay last drawn: the middle of its box
     /// in its frame (x its right, y up, z its look; from its feet), by (a figure, id).
     pub corpses: Vec<Corpse>,
@@ -1731,6 +1733,7 @@ impl Models {
             lines: Vec::new(),
             stand_spans: Vec::new(),
             carts: Vec::new(),
+            drones: Vec::new(),
             corpses: Vec::new(),
             corpse_mids: Default::default(),
             rags: Default::default(),
@@ -2467,6 +2470,17 @@ impl Models {
             let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), z.cross(x).extend(0.0), z.extend(0.0), (at - cam).extend(1.0));
             let roll = self.list[m].0.model.clips.iter().position(|c| c.name == "roll");
             inst[m].push((roll, turns.rem_euclid(1.0), f.as_mat4() * Mat4::from_translation(Vec3::new(-0.5, 0.0, -0.5)), body as u32, 1.0));
+        }
+        // the camera drones ([draft]), hung in the air, along z
+        for &(body, at, z) in &self.drones {
+            let (Some(m), Some(&(cam, turn))) = (by_name(engine::drone::MODEL), cams.get(body)) else { continue };
+            if (at - cam).length() > NEAR_M {
+                continue;
+            }
+            let y = (at - world.bodies[body].centre).normalize_or(DVec3::Z);
+            let x = y.cross(z).normalize_or(y.any_orthonormal_vector());
+            let f = DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), y.extend(0.0), x.cross(y).extend(0.0), (at - cam).extend(1.0));
+            inst[m].push((None, 0.0, f.as_mat4() * Mat4::from_translation(Vec3::splat(-0.5)), body as u32, 1.0));
         }
         // the dead (ADR 0231, 0232): each a ragdoll in its own frame (x its right, y up, z its look, from its feet)
         // falling onto the ground as it is

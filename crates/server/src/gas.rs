@@ -42,7 +42,7 @@ impl Server {
         // What was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
         // (Luna: it is gone to space). None farther than `KEEP` from every player: the store follows players, and steam
         // off a sea of lava far from anyone made cells over the whole planet each tick (bugs/2026-12-09_19-36-03).
-        let near = |b: Block| clients.iter().any(|c| (world.block_centre(b) - c.phys.pos).length() < KEEP);
+        let near = |b: Block| clients.iter().flat_map(|c| c.stands()).any(|p| (world.block_centre(b) - p).length() < KEEP);
         let mut runs = engine::gas::Runs::default();
         for (b, s, kg, t) in gas_due.drain(..).filter(|d| near(d.0)) {
             let c = engine::world::World::col(b);
@@ -52,7 +52,7 @@ impl Server {
             gas.hot_surface(&g, c, z, t);
         }
         let centre = |(c, z): (engine::liquid::Col, i32)| world.block_centre(Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) });
-        let players: Vec<DVec3> = clients.iter().map(|c| c.phys.pos).collect();
+        let players: Vec<DVec3> = clients.iter().flat_map(|c| c.stands()).collect();
         let kept = |p| {
             let x = centre(p);
             players.iter().any(|q| (x - *q).length() < KEEP)

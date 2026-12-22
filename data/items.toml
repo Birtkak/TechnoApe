@@ -73,7 +73,7 @@ machines = [
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
-    "sabatier reactor interface", "air intake", "habitat air unit",
+    "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console",
 ]
 
 [[item]]

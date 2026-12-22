@@ -4309,3 +4309,17 @@ name = "lunar armour"
 grid = ["PSP", "SUS", "PFP"]
 key = { P = "titanium plate", S = "superconducting tape", U = "space suit", F = "fusion cell" }
 out = ["lunar armour", 1]
+
+# The camera drone ([draft]): the dock with its drone, an aluminium hull round a chip, a glass lens and a tank of gas for its jets, over a
+# battery; the console, a Compute Box and a screen on a steel desk.
+[[recipe]]
+name = "drone dock"
+grid = ["AGA", "HTH", "PBP"]
+key = { A = "aluminium plate", G = "glass", H = "chip", T = "pressure tank", P = "steel plate", B = "nickel-iron battery" }
+out = ["drone dock", 1]
+
+[[recipe]]
+name = "drone console"
+grid = ["WSW", "PCP", "P P"]
+key = { W = "copper wire", S = "screen", P = "steel plate", C = "compute box" }
+out = ["drone console", 1]

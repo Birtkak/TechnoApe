@@ -139,7 +139,7 @@ impl Server {
         // by the open cells (bugs/2026-11-29_15-25-59): a closed room runs out, the open air flows back in. Only near a
         // player, where the near gas keeps its cells (the review: a far forest fire made thousands a second for nothing)
         // shortcut: a fire far from every player breathes the air at rest and never chokes, as the near gas is not there.
-        let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
+        let players: Vec<DVec3> = self.clients.iter().flat_map(|c| c.stands()).collect();
         let near = |b: &Block| players.iter().any(|p| (world.block_centre(*b) - *p).length() < super::gas::KEEP);
         for b in burning.cells().filter(near).collect::<Vec<_>>() {
             breathe_out(world, gas, b, fire::HRR);

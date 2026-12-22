@@ -1600,3 +1600,9 @@ data/models/habitat air unit.toml
 data/models/habitat air unit.png
 data/models/lunar armour.toml
 data/models/lunar armour.png
+data/models/camera drone.toml
+data/models/camera drone.png
+data/models/drone dock.toml
+data/models/drone dock.png
+data/models/drone console.toml
+data/models/drone console.png

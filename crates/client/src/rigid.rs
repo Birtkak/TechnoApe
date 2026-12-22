@@ -230,7 +230,7 @@ impl App {
     pub(crate) fn lay_rigid(&mut self) {
         let now = Instant::now();
         let models = &self.models;
-        let cubes = cubes(&self.world, &self.rigid, self.me.pos, now, &|n| models.lying_scale(n));
+        let cubes = cubes(&self.world, &self.rigid, self.view_at(), now, &|n| models.lying_scale(n));
         self.fx.lay(cubes);
         // a hot lava bomb glows and trails smoke (data/effects.toml `lava bomb`) until it cools or is gone, and a climbing rocket has its
         // flame and trail (`rocket exhaust`, [draft]) from its lit engine, a cell under its middle at its foot

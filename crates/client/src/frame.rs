@@ -140,8 +140,10 @@ impl App {
             }
         }
         let cf = self.world.frame_at(self.cam.0);
+        // (the body a camera drone's pilot stands on stays in too: their steps are predicted on it)
+        let mine = if self.drone.is_some() { self.world.frame_at(self.me.pos) } else { cf };
         for b in 0..self.world.bodies.len() {
-            if self.world.lazy[b].is_some() && self.world.loaded(b) && !self.streamer.on[b] && cf != b && !want.contains(&b) {
+            if self.world.lazy[b].is_some() && self.world.loaded(b) && !self.streamer.on[b] && mine != b && cf != b && !want.contains(&b) {
                 self.world.unload(b);
             }
         }
@@ -613,8 +615,8 @@ impl App {
         let cap = [16, 64, MAX_LAMPS][self.settings.at(S::Lamps)];
         // And the held block's light while the hand shows (not on title or death screen, nor with a tool up), and
         // others' (roster hands, ADR 0117); none between bodies, in the inertial frame: lamps belong to a body.
-        let held = (hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
-            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten();
+        let held = (self.drone.is_none() && hand_shown(self.run == "play", self.hammer, false, self.home(), self.menu) && cf < self.world.bodies.len())
+            .then(|| [self.slot, engine::items::OFFHAND].into_iter().find_map(|k| crate::gpu::held_lamp(&self.world, self.slot_block(k).and_then(|m| BLOCKS.get(m)), cf as u16, eye.pos, eye.fwd, eye.up))).flatten().or_else(|| self.drone_lamp(cf, &eye));
         let others_held = crate::gpu::others_lamps(&self.world, &self.globe.others, self.globe.id);
         let others: Vec<_> = others_held.iter().map(|o| o.1).collect();
         // a held lamp's rays pass through its holder's body (ADR 0119): its place in the proxies plus one
@@ -1113,7 +1115,7 @@ fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
 impl App {
     /// Hand drawn at lower right: `hand_shown` unless hidden (spectator, third person, telescope, dev scope).
     pub(crate) fn hand_shown_now(&self) -> bool {
-        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && !self.looking
+        hand_shown(self.run == "play", self.hammer, self.f3, self.home(), self.menu) && (!self.spectator || self.watched_id().is_some()) && !self.third() && self.scope.is_none() && self.drone.is_none() && !self.looking
     }
 }
 
