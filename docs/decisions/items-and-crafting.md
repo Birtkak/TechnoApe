@@ -1916,7 +1916,7 @@ Two rules for any machine's model: a part named `glow fire` is drawn, by its own
 the heat the server tells. A welded boiler goes past 20 bar with its hand at the stop. A boiler's firelight no longer dims with its
 water's heat. No recipe, power or shape changed.
 
-### Belts run by wire and are laid as a line [0558, 2026-12-22]
+### Belts run by wire and are laid as a line [0559, 2026-12-22]
 The developer's call: belts are laid as easily as Factorio's, still cost power, and look as though they carry their own electrics, so a line
 is wired at one place. Replaces 0402's belts turned by a shaft line.
 - The conveyor and the sorter are machines of `data/power.toml`, 10 W each (taste default), `does = "carry"`. Machines that touch were one
@@ -2785,7 +2785,7 @@ water bucket for a full one, not only oil's.
 Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
 
 ## No longer holds
-- 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0558).
+- 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that
   pass it: single items on two lanes, a sorter with nothing set splits (0556).
 - 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and

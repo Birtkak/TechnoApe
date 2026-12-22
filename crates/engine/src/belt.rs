@@ -1,4 +1,4 @@
-//! The conveyor (ADR 0402): a belt with a motor of its own, run by wire (ADR 0558: a machine of `data/power.toml` that does `carry`), carries who stands on it and the bodies that lie on it the way its turn
+//! The conveyor (ADR 0402): a belt with a motor of its own, run by wire (ADR 0559: a machine of `data/power.toml` that does `carry`), carries who stands on it and the bodies that lie on it the way its turn
 //! points. The server and its clients go by the same `World::turning`, so a player's own steps ride as the server's do.
 //! The items it carries are no bodies but places along it (`Belts`): two lanes, one item every `GAP`. The server and its clients step them
 //! alike; only what is put on, taken off or let past a sorter is told, and every so often all that is near.
@@ -31,7 +31,7 @@ pub fn runs(m: u16) -> Option<IVec3> {
     RUNS.get(m as usize).copied().flatten()
 }
 
-/// The pace (`shaft::pace`) a belt runs at on `share` of its power (ADR 0558): 2 m/s on nearly all of it, half that on less, still under a fifth.
+/// The pace (`shaft::pace`) a belt runs at on `share` of its power (ADR 0559): 2 m/s on nearly all of it, half that on less, still under a fifth.
 /// `was`: its pace now, kept until the share is 0.05 past a border, so a wavering supply does not flip a whole line.
 pub fn level(share: f32, was: u8) -> u8 {
     let border = |s: f32, l: u8| if was >= l { s - 0.05 } else { s };
@@ -42,7 +42,7 @@ pub fn level(share: f32, was: u8) -> u8 {
     }
 }
 
-/// Laying a line by holding the place button (ADR 0558): from cell `p`, laid along `way` so far (None: just begun), towards the cell aimed at `t`,
+/// Laying a line by holding the place button (ADR 0559): from cell `p`, laid along `way` so far (None: just begun), towards the cell aimed at `t`,
 /// the way its next belt goes, or None while the aim is still on `p`. Straight on while the aim is further that way; it turns only for an aim
 /// two cells off to a side, so a hand a cell off the line makes no jog in it.
 pub fn lay(p: IVec3, way: Option<IVec3>, t: IVec3) -> Option<IVec3> {

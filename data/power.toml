@@ -426,7 +426,7 @@ carries = 2500000.0
 high = true
 reach = 48.0
 
-# The conveyor and the sorter (ADR 0558): each belt has a motor of its own, 10 W (a real light belt's is some 10 to 50 W a metre). `does = "carry"`:
+# The conveyor and the sorter (ADR 0559): each belt has a motor of its own, 10 W (a real light belt's is some 10 to 50 W a metre). `does = "carry"`:
 # it runs always, 2 m/s on its full share (`belt::level`). Machines that touch are one network, so a cable to any one belt runs its whole line
 # and the machines it touches. A dynamo (200 W) runs 20.
 [[machine]]
