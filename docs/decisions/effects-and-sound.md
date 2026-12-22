@@ -317,7 +317,7 @@ body's modes, the debris is many small blows scattered after it. `python -I tool
 its level, near the old sound's by A-weighted loudness (wood, and placing dirt and grass, louder: the old were almost only bass).
 Each row's layers stay as its fallback without the files.
 
-### Seventeen rows made in code are recordings [draft, 2026-12-22]
+### Seventeen rows made in code are recordings [0559, 2026-12-22]
 The developer's call, by ear beside the old sounds: BigSoundBank recordings (CC0) for `bird`, `step.dirt`, `land`, the iron door,
 hatch, sliding door, shutter, window and curtain, `steam.chuff`, `steam.whistle`, `gear.whir`, `wheel.churn` and `cable.sizzle`.
 `tools/cut-samples.py` cuts them and makes each as loud as the row's old sound (one-shots by the loudest 100 ms, loops by their
