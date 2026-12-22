@@ -1777,3 +1777,12 @@ question = "What is lighter than steel and stops more?"
 text = "Composite panels over leather: a full set takes 69 % off bites and falling rock, where steel takes 55, and it does not let the cold through."
 known_by = ["have:composite helmet", "have:composite chestplate", "have:composite leggings", "have:composite boots"]
 group = "gear"
+
+[[entry]]
+name = "ore-trains"
+age = "electric"
+title = "Trains that run themselves"
+question = "Who drives the ore home?"
+text = "Lay an electric rail every 20 blocks and wire it. A station rail holds an ore cart while things go in or out, then sends it on the way its arrow points. One under a mine's belt and one over a chute at home, each pointing at the other, and a cart runs between them for ever."
+known_by = ["have:electric rail", "have:station rail"]
+group = "machines"

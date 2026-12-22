@@ -2965,3 +2965,8 @@ Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
 - The bucket elevator's cells hold goods as chests do, so belts and chutes need no rule of their own for it (`server::goods`).
 - A silo's things lie in the first of its chest slots, up to 8192 in one stack; the wire and the save hold it as a chest's.
 - The automatic switch is two blocks, closed (a `wire`) and open (no machine), as the knife switch is; it is set with things, one for each stack.
+
+### Rails by wire [draft, 2026-12-22]
+Step 4 of `docs/plans/electric-to-space.md` (blocks 3048-3055). The electric and the station rail are driven rails (`engine::rail::driven`), told apart
+from the shaft's by `wired`; the server tells `rail::step` how fast each pulls a cart, or that it holds it (`server::carts`). A station's wait is not
+saved: a load starts its 5 s again. No save, protocol or map version changes.

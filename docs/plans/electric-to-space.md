@@ -54,7 +54,18 @@ moving goods, a factory that runs itself, gear and the journal's guidance. Block
 The journal leads there: aluminium says what gives its 100 kW, the assembler names the elevator and the silo,
 uranium leads to the borer, which names the drill, and composites names the armour.
 
+## Step 4: ore trains (built)
+
+| Block | What it does |
+|---|---|
+| electric rail, 200 W | pulls a cart to 14 m/s with no shaft; with its power off it brakes |
+| station rail, 200 W | holds an ore cart until nothing went in or out for 5 s, then sends it the way it points; a ridden cart waits for forward |
+
+Two stations that point at each other, a belt or chute over the one and a chute under the other, make a line that runs by itself.
+
 ## Choices to look at
+
+- A station goes by "nothing moved for 5 s", so a cart at an empty mine leaves empty rather than wait for ever.
 
 - The quarry keeps the plain rock it digs. A sorter picks the ore out; throwing the rock away by itself was left out, as it makes mass vanish.
 - The deep mantle rock and the core stay closed to all of it: core mining is a late megaproject (ADR 0284).

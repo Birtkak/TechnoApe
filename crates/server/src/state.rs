@@ -183,6 +183,7 @@ impl Server {
             mills_found: false,
             mining: Default::default(),
             strips: Default::default(),
+            stops: Default::default(),
             diggers: Default::default(),
             silos: Default::default(),
             autos: Default::default(),

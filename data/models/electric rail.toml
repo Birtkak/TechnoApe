@@ -1,0 +1,73 @@
+# electric rail (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# steel rails on iron sleepers, three copper coils between them
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 2.0]
+size = [26, 2, 4]
+uv = [168, 35]
+
+[[part.boxes]]
+at = [3.0, 0.0, 10.0]
+size = [26, 2, 4]
+uv = [0, 45]
+
+[[part.boxes]]
+at = [3.0, 0.0, 18.0]
+size = [26, 2, 4]
+uv = [60, 45]
+
+[[part.boxes]]
+at = [3.0, 0.0, 26.0]
+size = [26, 2, 4]
+uv = [120, 45]
+
+[[part.boxes]]
+at = [6.0, 2.0, 0.0]
+size = [2, 3, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [24.0, 2.0, 0.0]
+size = [2, 3, 32]
+uv = [68, 0]
+
+[[part.boxes]]
+at = [10.0, 1.4, 3.0]
+size = [12, 3, 7]
+uv = [0, 35]
+
+[[part.boxes]]
+at = [13.5, 1.9, 4.5]
+size = [5, 3, 4]
+uv = [114, 35]
+
+[[part.boxes]]
+at = [10.0, 1.4, 12.5]
+size = [12, 3, 7]
+uv = [38, 35]
+
+[[part.boxes]]
+at = [13.5, 1.9, 14.0]
+size = [5, 3, 4]
+uv = [132, 35]
+
+[[part.boxes]]
+at = [10.0, 1.4, 22.0]
+size = [12, 3, 7]
+uv = [76, 35]
+
+[[part.boxes]]
+at = [13.5, 1.9, 23.5]
+size = [5, 3, 4]
+uv = [150, 35]
+
+[[part.boxes]]
+at = [9.0, 0.5, 1.0]
+size = [14, 1, 30]
+uv = [136, 0]

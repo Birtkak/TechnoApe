@@ -87,3 +87,41 @@ fn an_automatic_switch_on_a_battery_calls_the_backup() {
     wait(&mut s, 2.0);
     assert_eq!(s.world.block(b[1]), BLOCKS.id("automatic switch 2"), "empty: closed");
 }
+
+/// Two station rails pointing at each other, an electric rail beside each: an ore cart is filled at one, waits while things go in, runs to the other, is
+/// emptied there and comes back, by itself; with the power off it stays where it stands.
+#[test]
+fn an_ore_cart_runs_between_two_stations_by_itself() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "station rail"), (1, 0, 0, "electric rail"), (7, 0, 0, "electric rail 2"), (8, 0, 0, "station rail 2")];
+    put.extend([(0, 0, 2, "chest"), (0, 0, 1, "chute"), (8, 0, -1, "chute"), (8, 0, -2, "chest"), (0, 1, 0, "electric flywheel"), (8, 1, 0, "electric flywheel")]);
+    let b = machines_at(&mut s, &l[0], &put);
+    for x in 2..7 {
+        let c = Block { pos: b[0].pos + glam::IVec3::new(x, 0, 0), ..b[0] };
+        s.world.set_block(c, BLOCKS.id("rail"));
+        s.rails(&mut vec![(c, BLOCKS.id("rail"))]);
+    }
+    let edits: Vec<(Block, u16)> = b.iter().map(|&c| (c, s.world.block(c))).collect();
+    s.note_chutes(&edits);
+    s.chests.insert(key(b[4]), chest(&[stack("copper plate", 20)]));
+    s.carts.push(engine::rail::Cart { id: 1, ore: true, at: b[0], s: 0.5, v: 0.0, rider: None });
+    let (mut there, mut back) = (None, None);
+    for k in 0..(120.0 * TICK_HZ) as u32 {
+        s.tick();
+        let at = s.carts[0].at;
+        if there.is_none() && at == b[3] && s.carts[0].v == 0.0 {
+            assert_eq!(count(&s, b[4]), 0, "it waited while things came");
+            there = Some(k);
+        } else if there.is_some() && at == b[0] && s.carts[0].v == 0.0 {
+            back = Some(k);
+            break;
+        }
+    }
+    assert!(there.is_some() && back.is_some(), "{there:?} {back:?} {:?}", s.carts);
+    assert_eq!(count(&s, b[7]), 20, "all of it brought");
+    // its power gone, it stays
+    s.world.set_block(b[8], AIR);
+    s.note_power(&[(b[8], AIR)]);
+    wait(&mut s, 12.0);
+    assert_eq!((s.carts[0].at, s.carts[0].v), (b[0], 0.0));
+}

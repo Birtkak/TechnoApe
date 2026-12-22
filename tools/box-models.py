@@ -352,6 +352,36 @@ def auto(on):
     return draw
 
 
+def track(stop):
+    """A rail that runs by wire: a cart goes to +z, where the arrows point."""
+    def arrow(f):
+        f.frame(DARK, 3, 1)
+        for y in (4, 12, 20):
+            for q in range(4):
+                f.rect(5 - q, y + q, 1, 2, "acid rich", 5)
+                f.rect(6 + q, y + q, 1, 2, "acid rich", 5)
+
+    def coil(f):
+        for y in range(1, f.h, 2):
+            f.rect(1, y, f.w - 2, 1, COPPER, 4)
+
+    def draw(k):
+        for z in (2, 10, 18, 26):
+            k.box((3, 0, z), (26, 2, 4), IRON, 2, 0.06)
+        for x in (6, 24):
+            k.box((x, 2, 0), (2, 3, 32), STEEL, 4, 0.02)
+        if stop:
+            k.box((10, 1.5, 3), (12, 2, 26), DARK, 2, top=arrow)
+            for x in (1.2, 28.8):  # a lamp post at each side of where the cart stands
+                k.box((x - 0.6, 0, 14), (3, 7, 4), "acid rich", 3, 0.03, top=lambda f: f.rect(0, 1, 3, 2, "glaze green rich", 7))
+        else:
+            for q, z in enumerate((3, 12.5, 22)):
+                k.box((10, 1.4, z), (12, 3, 7), COPPER, 2, top=coil)
+                k.box((13.5, 1.9, z + 1.5), (5, 3, 4), DARK, 3)
+            k.box((9, 0.5, 1), (14, 1, 30), DARK, 1)
+    return draw
+
+
 def bit(k):
     k.item = 0.45
     k.drum((4, 5, 16), (12, 5), "x", STEEL, 4, 3)
@@ -434,6 +464,8 @@ MODELS = {
     "silo": ("a banded steel drum on four feet, a slit of glass on each side", silo),
     "automatic switch": ("a pale box with a lamp of each colour and a dark tray for what it counts, its green lit", auto(True)),
     "automatic switch off": ("the same with its red lit", auto(False)),
+    "electric rail": ("steel rails on iron sleepers, three copper coils between them", track(False)),
+    "station rail": ("the same with a dark plate of yellow arrows and a lamp post on each side", track(True)),
     "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),
     "steam plant interface": ("a riveted front: a firebox door, the boiler drum's end, a feed pipe and pump, a dial", steam(False)),
     "steam plant": ("the same with its fire in", steam(True)),
@@ -473,7 +505,7 @@ def tint(name):
         return (*RAMPS[b][i], p[3]) if p[3] and d < 60 else p
 
     out = Image.new("RGBA", im.size)
-    out.putdata([swap(p) for p in im.get_flattened_data() if hasattr(im, "get_flattened_data") else im.getdata()])
+    out.putdata([swap(im.getpixel((x, y))) for y in range(im.height) for x in range(im.width)])
     out.save(ROOT / f"data/models/{name}.png")
     drafts = ROOT / "data/drafts.txt"
     have = drafts.read_text(encoding="utf-8")

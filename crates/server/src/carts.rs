@@ -7,6 +7,20 @@ use engine::recipes::mass;
 /// A rider's push at the ground, and a walker's at a cart: m/s2, and the most m/s it gives.
 const SHOVE: f64 = 3.0;
 const WALK: f64 = 3.0;
+/// An electric rail at full power pulls a cart to this, m/s; a station sends an ore cart on once nothing went in or out of it for this long, s ([draft]).
+const ELECTRIC: f64 = 14.0;
+const STILL: f64 = 5.0;
+
+/// A cart in a station rail's middle ([draft]; not saved: a load starts the wait again).
+#[derive(Default)]
+pub(super) struct Stop {
+    at: Option<Block>,
+    /// What it held when that last changed, and since when nothing did, s.
+    held: Vec<Slot>,
+    still: f64,
+    /// Let go: held no more until it is off this rail.
+    go: bool,
+}
 
 impl Server {
     /// Whether the cell `b` holds a chest's slots: a chest, a silo, or a rail with an ore cart on it.
@@ -104,6 +118,25 @@ impl Server {
         }
     }
 
+    /// The carts standing in a station a tick on ([draft]): an ore cart is let go when nothing went in or out for `STILL`, a minecart when its rider
+    /// pushes off.
+    fn stops(&mut self, carts: &[Cart]) {
+        self.stops.retain(|id, s| carts.iter().any(|c| c.id == *id && Some(c.at) == s.at));
+        for c in carts.iter().filter(|c| c.s == 0.5 && c.v == 0.0 && rail::station(self.world.block(c.at))) {
+            let s = self.stops.entry(c.id).or_insert_with(|| Stop { at: Some(c.at), ..Stop::default() });
+            if c.ore {
+                let holds = self.chests.get(&key(c.at)).map_or(&[][..], |v| v);
+                if holds != &s.held[..] {
+                    (s.held, s.still) = (holds.to_vec(), 0.0);
+                }
+                s.still += self.dt;
+                s.go |= s.still >= STILL;
+            } else {
+                s.go |= c.rider.is_some_and(|r| self.clients.iter().any(|p| p.player.id == r && p.last.mv[0] > 0.0));
+            }
+        }
+    }
+
     /// Every cart a tick on, its slots and its rider with it; one whose rail is gone lies there as its item. Then what changed told to everyone.
     pub(super) fn carts(&mut self) {
         while let Some(k) = self.carts.iter().position(|c| self.world.loaded(c.at.body as usize) && rail::ends(self.world.block(c.at)).is_none()) {
@@ -133,7 +166,13 @@ impl Server {
                 }
             }
         }
-        rail::step(&self.world, &mut carts, self.dt);
+        self.stops(&carts);
+        let pull = |b: Block, id: u32| {
+            let share = self.elec.share(key(b)) as f64;
+            let held = rail::station(self.world.block(b)) && (share == 0.0 || !self.stops.get(&id).is_some_and(|s| s.at == Some(b) && s.go));
+            (!held).then_some(ELECTRIC * share)
+        };
+        rail::step(&self.world, &mut carts, self.dt, pull);
         // (all taken out before any is put back: one goes where another was)
         let moved: Vec<(usize, Option<Vec<Slot>>)> = (0..carts.len()).filter(|k| carts[*k].ore && carts[*k].at != was[*k]).map(|k| (k, self.chests.remove(&key(was[k])))).collect();
         for (k, slots) in moved {

@@ -600,6 +600,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   next rocket on the ground until there is room. A route with no launch for 15 minutes says in
   the chat what it is missing. Pods only go between a planet and its moon.
 - To try it at once in creative: place the three blocks, then `/give carrier_rocket`, `/give propellant_canister 8` and `/give survey_satellite`.
+- Trains by wire ([draft]): an `electric rail` (200 W) pulls a cart to 14 m/s and passes its current to the rail beside it; one every 20 blocks keeps a
+  line moving. A `station rail` holds an ore cart while things go in or out, and sends it the way its arrows point 5 s after the last; a rider pushes
+  off with forward. Two that point at each other make a shuttle.
 - Digging, lifting and storing ([draft]; `docs/plans/electric-to-space.md`): the `quarry` (9 x 9, 48 deep, 40 kW) and the `tunnel borer` (3 x 3, 64 long, 30 kW) dig
   ahead of themselves into the chest or belt behind. `bucket elevator`s stacked lift what a belt brings to the top (wire at the lowest). A `silo` holds 8192 of one
   thing: use a stack on it to put it in, anything else to take one. An `automatic switch` hangs on a chest, silo, machine or battery and cuts or joins the wire through

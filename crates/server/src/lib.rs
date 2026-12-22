@@ -668,6 +668,8 @@ pub struct Server {
     drills: BTreeMap<PileKey, drills::Drill>,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
+    /// The carts that stand in a station rail, by id ([draft], `carts`).
+    stops: HashMap<u32, carts::Stop>,
     /// The quarries' and tunnel borers' place in their shapes ([draft], `diggers`; not saved).
     diggers: HashMap<PileKey, diggers::Dig>,
     /// What each silo holds, as it was last told, and the automatic switches ([draft], `goods`).

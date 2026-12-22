@@ -4559,3 +4559,16 @@ name = "composite boots"
 grid = ["CLC"]
 key = { C = "composite panel", L = "leather boots" }
 out = ["composite boots", 1]
+
+# The rails that run by wire ([draft]): a coil between the rails; a station's circuit counts what the cart holds.
+[[recipe]]
+name = "electric rail"
+grid = ["IWI", "IMI", "IWI"]
+key = { I = "steel ingot", W = "copper wire", M = "electric motor" }
+out = ["electric rail", 8]
+
+[[recipe]]
+name = "station rail"
+grid = ["C", "R"]
+key = { C = "circuit", R = "electric rail" }
+out = ["station rail", 1]

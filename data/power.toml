@@ -697,3 +697,14 @@ block = "automatic switch"
 kind = "wire"
 copper = 50.0
 carries = 100000.0
+
+# The rails that run by wire ([draft], `carts`): always on, and they pass the current on to each other.
+[[machine]]
+block = "electric rail"
+kind = "use"
+watts = 200.0
+
+[[machine]]
+block = "station rail"
+kind = "use"
+watts = 200.0

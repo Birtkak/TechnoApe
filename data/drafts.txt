@@ -1672,3 +1672,7 @@ data/models/diamond drill.toml
 data/models/diamond drill.png
 data/models/heavy battery pack.toml
 data/models/heavy battery pack.png
+data/models/electric rail.toml
+data/models/electric rail.png
+data/models/station rail.toml
+data/models/station rail.png
