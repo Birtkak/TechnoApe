@@ -49,7 +49,7 @@ building = [
     "glass pane", "wooden window", "wooden shutter", "iron bars", "wooden door", "iron door", "sliding door",
     "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
-    "hazard plate", "lightning rod",
+    "hazard plate", "lightning rod", "sintered regolith", "titanium plating",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -69,6 +69,9 @@ machines = [
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
+    "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
+    "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
+    "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
 ]
 
 [[item]]
@@ -946,7 +949,7 @@ name = "thorium oxide"
 mass = 0.1
 density = 10000
 look = "kreep"
-tip = ["Thorium from Luna's KREEP, as its oxide", "gold: Feeds the Reactor later"]
+tip = ["Thorium from Luna's KREEP, as its oxide", "gold: Fuel rods for the thorium reactor"]
 
 # A rare-earth magnet (neodymium iron, sintered): the strong magnet of a small, strong motor.
 [[item]]
@@ -964,7 +967,7 @@ name = "helium-3"
 mass = 0.000016
 density = 0.13
 look = "ice"
-tip = ["Helium-3 baked out of Luna's mare dust", "gold: Fuel for fusion later"]
+tip = ["Helium-3 baked out of Luna's mare dust", "gold: 64 fill a fusion cell"]
 
 # Luna's water, air and suit ([number at merge, 2026-12-02]). Gases are kept in tanks: an empty tank is eight iron
 # ingots; a tank holds what a block of ice gives (50 kmol of water) or what that water splits into. Each one's mass
@@ -1794,3 +1797,247 @@ mass = 0.4
 look = "mud"
 feeds = 9
 tip = ["Baked food: restores 9 hunger"]
+
+# Luna's industry ([draft]): titanium from her ilmenite, tape from her rare earths, reactor fuel from her thorium and helium-3.
+[[item]]
+name = "titanium ingot"
+mass = 1.0
+density = 4500
+look = "iron"
+tip = ["Strong as steel at a little over half its weight", "yellow: From reduced ilmenite in the electrolyser"]
+
+[[item]]
+name = "titanium plate"
+mass = 1.0
+density = 4500
+look = "iron"
+tip = ["An ingot beaten flat by a trip hammer"]
+
+[[item]]
+name = "superconducting tape"
+mass = 0.75
+density = 7000
+look = "copper"
+tip = ["Rare earth oxide laid on copper: no resistance when cold", "yellow: For superconducting cable and fusion casings"]
+
+[[item]]
+name = "thorium fuel rod"
+mass = 0.3
+density = 9000
+look = "kreep"
+tip = ["Thorium in steel, with a pinch of uranium to start it", "gold: Fuel for the thorium reactor: 60 MJ of electricity"]
+
+[[item]]
+name = "spent fuel rod"
+mass = 0.3
+density = 9000
+look = "coal"
+tip = ["Burnt out, but not used up", "yellow: A centrifuge wins some of its thorium back"]
+
+[[item]]
+name = "empty fusion cell"
+density = 4500
+look = "iron"
+tip = ["A titanium flask for helium-3"]
+
+[[item]]
+name = "fusion cell"
+mass = 1.001
+density = 4500
+look = "ice"
+tip = ["64 helium-3 under pressure", "gold: Fuel for the fusion reactor: 1.2 GJ of electricity"]
+
+# What a ship's fusion engine is built round ([draft]; the developer, 2026-12-22: Luna's helium-3 feeds the engine that opens the outer
+# planets). It burns fusion cells.
+[[item]]
+name = "fusion drive core"
+look = "iron"
+tip = ["A ring of superconductors that holds a helium-3 flame", "gold: The heart of a ship's fusion engine"]
+
+# --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
+
+[[item]]
+name = "graphite"
+mass = 0.5
+look = "coal"
+tip = ["Coke baked past 2200 C, so it neither melts nor burns through", "yellow: Nozzles and seals are made of it"]
+
+[[item]]
+name = "duralumin billet"
+mass = 1
+look = "aluminium"
+tip = ["Aluminium with a little refined copper: as light, three times as strong", "yellow: The hydraulic press and the extruder shape it"]
+
+[[item]]
+name = "duralumin plate"
+mass = 1
+look = "aluminium"
+tip = ["The skin of tanks and hulls"]
+
+[[item]]
+name = "duralumin tube"
+mass = 0.5
+look = "aluminium"
+tip = ["Ribs, struts and fuel lines"]
+
+[[item]]
+name = "carbon fibre"
+mass = 0.25
+look = "coal"
+tip = ["Plastic charred to threads of carbon"]
+
+[[item]]
+name = "composite panel"
+mass = 1.5
+look = "coal"
+tip = ["Carbon fibre set in plastic: stiffer than steel, a fifth of its weight"]
+
+[[item]]
+name = "heat tile"
+mass = 0.5
+look = "coal"
+tip = ["Glows red on one side and stays cool on the other"]
+
+[[item]]
+name = "seal"
+mass = 0.1
+look = "coal"
+tip = ["Rubber round a graphite ring: tight, hot or cold"]
+
+[[item]]
+name = "kerosene"
+mass = 1
+look = "coal"
+tip = ["Rocket fuel, cut from naphtha and diesel"]
+
+[[item]]
+name = "empty canister"
+mass = 2
+stack = 16
+look = "aluminium"
+tip = ["A pressed duralumin bottle", "yellow: The cryocooler fills it with liquid oxygen"]
+
+[[item]]
+name = "liquid oxygen canister"
+mass = 2
+stack = 16
+look = "aluminium"
+tip = ["Oxygen drawn from the air at -183 C", "yellow: The cryocooler tops it with kerosene"]
+
+[[item]]
+name = "propellant canister"
+mass = 3
+stack = 16
+look = "aluminium"
+tip = ["Kerosene and liquid oxygen, all a rocket engine burns", "yellow: Load it into a rocket by hand, chute or belt"]
+
+[[item]]
+name = "turbine blade"
+mass = 0.25
+look = "steel"
+tip = ["Holds its edge in burning gas"]
+
+[[item]]
+name = "turbine wheel"
+look = "steel"
+tip = ["Eight blades on a true shaft"]
+
+[[item]]
+name = "impeller"
+mass = 1
+look = "aluminium"
+tip = ["Throws fuel outward faster than any piston pump"]
+
+[[item]]
+name = "injector plate"
+mass = 3
+stack = 16
+look = "copper"
+tip = ["A thousand holes that mix fuel with oxygen"]
+
+[[item]]
+name = "propellant valve"
+look = "steel"
+tip = ["Opens in a hundredth of a second, at 20 C or at -183 C"]
+
+[[item]]
+name = "turbopump"
+stack = 16
+look = "steel"
+tip = ["Empties a tank into an engine in minutes"]
+
+[[item]]
+name = "gyroscope"
+look = "bronze"
+tip = ["Keeps pointing where it was pointed"]
+
+[[item]]
+name = "actuator"
+stack = 16
+look = "steel"
+tip = ["A motor that pushes: fins, legs, engine mounts"]
+
+[[item]]
+name = "wiring harness"
+look = "copper"
+tip = ["Every wire of one part of a ship, tied and tested"]
+
+[[item]]
+name = "combustion chamber"
+mass = 84
+stack = 4
+look = "copper"
+tip = ["Refined copper in a steel jacket", "yellow: Made in the rocket works"]
+
+[[item]]
+name = "engine nozzle"
+mass = 76
+stack = 4
+look = "steel"
+tip = ["A graphite throat and a cooled steel bell", "yellow: Made in the rocket works"]
+
+[[item]]
+name = "engine core"
+mass = 230
+stack = 4
+look = "steel"
+tip = ["Chamber, nozzle and four turbopumps: a rocket engine but for its mount", "yellow: Made in the rocket works"]
+
+[[item]]
+name = "tank section"
+mass = 16
+stack = 16
+look = "aluminium"
+tip = ["A welded wall of a propellant tank"]
+
+[[item]]
+name = "hull panel"
+mass = 3
+look = "aluminium"
+tip = ["Duralumin over composite, for what holds air in"]
+
+[[item]]
+name = "heat shield panel"
+mass = 20
+stack = 16
+look = "coal"
+tip = ["Sixteen heat tiles, for the way back down", "yellow: Made in the rocket works"]
+
+[[item]]
+name = "guidance unit"
+stack = 4
+look = "aluminium"
+tip = ["Four gyroscopes and a Compute Box that knows where it is"]
+
+[[item]]
+name = "life support unit"
+stack = 4
+look = "aluminium"
+tip = ["Air, warmth and water for one ape"]
+
+[[item]]
+name = "landing strut"
+mass = 20
+stack = 8
+look = "steel"
+tip = ["Takes a hard landing, once"]

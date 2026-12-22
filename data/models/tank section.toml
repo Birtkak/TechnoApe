@@ -1,0 +1,125 @@
+# tank section (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a curved pale shell with ribs inside and a blue band
+colours = ["hematite"]
+item = 0.6
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.808, 9.978, 3.0]
+size = [6, 2, 26]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.232, 9.695, 14.0]
+size = [6, 3, 4]
+turn = [0.0, 0.0, 45.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [5.722, 8.564, 5.0]
+size = [5, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [5.722, 8.564, 25.0]
+size = [5, 2, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [8.025, 12.363, 3.01]
+size = [6, 2, 26]
+turn = [0.0, 0.0, 22.5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.255, 11.993, 14.01]
+size = [6, 3, 4]
+turn = [0.0, 0.0, 22.5]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [9.29, 10.515, 5.01]
+size = [5, 2, 2]
+turn = [0.0, 0.0, 22.5]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [9.29, 10.515, 25.01]
+size = [5, 2, 2]
+turn = [0.0, 0.0, 22.5]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [13.0, 13.2, 3.02]
+size = [6, 2, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [13.06, 12.8, 14.02]
+size = [6, 3, 4]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [13.5, 11.2, 5.02]
+size = [5, 2, 2]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [13.5, 11.2, 25.02]
+size = [5, 2, 2]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [17.975, 12.363, 3.03]
+size = [6, 2, 26]
+turn = [0.0, 0.0, -22.5]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.745, 11.993, 14.03]
+size = [6, 3, 4]
+turn = [0.0, 0.0, -22.5]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [17.71, 10.515, 5.03]
+size = [5, 2, 2]
+turn = [0.0, 0.0, -22.5]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [17.71, 10.515, 25.03]
+size = [5, 2, 2]
+turn = [0.0, 0.0, -22.5]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [22.192, 9.978, 3.04]
+size = [6, 2, 26]
+turn = [0.0, 0.0, -45.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [21.768, 9.695, 14.04]
+size = [6, 3, 4]
+turn = [0.0, 0.0, -45.0]
+uv = [0, 28]
+
+[[part.boxes]]
+at = [21.278, 8.564, 5.04]
+size = [5, 2, 2]
+turn = [0.0, 0.0, -45.0]
+uv = [20, 28]
+
+[[part.boxes]]
+at = [21.278, 8.564, 25.04]
+size = [5, 2, 2]
+turn = [0.0, 0.0, -45.0]
+uv = [20, 28]

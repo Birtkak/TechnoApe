@@ -1399,3 +1399,127 @@ data/models/flowers.1.toml
 data/models/flowers.1.png
 data/models/flowers.3.toml
 data/models/flowers.3.png
+data/textures/shielded casing.png
+data/textures/shielded wall.png
+data/textures/fusion casing.png
+data/textures/fusion wall.png
+data/textures/titanium plating.png
+data/textures/sintered regolith.png
+data/models/regolith harvester.toml
+data/models/regolith harvester.png
+data/models/helium extractor.toml
+data/models/helium extractor.png
+data/models/thorium reactor interface.toml
+data/models/thorium reactor interface.png
+data/models/thorium reactor.toml
+data/models/thorium reactor.png
+data/models/fusion reactor interface.toml
+data/models/fusion reactor interface.png
+data/models/fusion reactor.toml
+data/models/fusion reactor.png
+data/models/superconducting cable.toml
+data/models/superconducting cable.png
+data/models/titanium ingot.toml
+data/models/titanium ingot.png
+data/models/titanium plate.toml
+data/models/titanium plate.png
+data/models/superconducting tape.toml
+data/models/superconducting tape.png
+data/models/thorium fuel rod.toml
+data/models/thorium fuel rod.png
+data/models/spent fuel rod.toml
+data/models/spent fuel rod.png
+data/models/empty fusion cell.toml
+data/models/empty fusion cell.png
+data/models/fusion cell.toml
+data/models/fusion cell.png
+data/models/fusion drive core.toml
+data/models/fusion drive core.png
+
+data/models/graphite.toml
+data/models/graphite.png
+data/models/duralumin billet.toml
+data/models/duralumin billet.png
+data/models/duralumin plate.toml
+data/models/duralumin plate.png
+data/models/duralumin tube.toml
+data/models/duralumin tube.png
+data/models/carbon fibre.toml
+data/models/carbon fibre.png
+data/models/composite panel.toml
+data/models/composite panel.png
+data/models/heat tile.toml
+data/models/heat tile.png
+data/models/seal.toml
+data/models/seal.png
+data/models/kerosene.toml
+data/models/kerosene.png
+data/models/empty canister.toml
+data/models/empty canister.png
+data/models/liquid oxygen canister.toml
+data/models/liquid oxygen canister.png
+data/models/propellant canister.toml
+data/models/propellant canister.png
+data/models/turbine blade.toml
+data/models/turbine blade.png
+data/models/turbine wheel.toml
+data/models/turbine wheel.png
+data/models/impeller.toml
+data/models/impeller.png
+data/models/injector plate.toml
+data/models/injector plate.png
+data/models/propellant valve.toml
+data/models/propellant valve.png
+data/models/turbopump.toml
+data/models/turbopump.png
+data/models/gyroscope.toml
+data/models/gyroscope.png
+data/models/actuator.toml
+data/models/actuator.png
+data/models/wiring harness.toml
+data/models/wiring harness.png
+data/models/combustion chamber.toml
+data/models/combustion chamber.png
+data/models/engine nozzle.toml
+data/models/engine nozzle.png
+data/models/engine core.toml
+data/models/engine core.png
+data/models/tank section.toml
+data/models/tank section.png
+data/models/hull panel.toml
+data/models/hull panel.png
+data/models/heat shield panel.toml
+data/models/heat shield panel.png
+data/models/guidance unit.toml
+data/models/guidance unit.png
+data/models/life support unit.toml
+data/models/life support unit.png
+data/models/landing strut.toml
+data/models/landing strut.png
+data/models/hydraulic press.toml
+data/models/hydraulic press.png
+data/models/extruder.toml
+data/models/extruder.png
+data/models/machining centre.toml
+data/models/machining centre.png
+data/models/autoclave.toml
+data/models/autoclave.png
+data/models/industrial assembler.toml
+data/models/industrial assembler.png
+data/models/cryocooler.toml
+data/models/cryocooler.png
+data/models/ball mill.toml
+data/models/ball mill.png
+data/models/flotation cell.toml
+data/models/flotation cell.png
+data/models/induction furnace interface.toml
+data/models/induction furnace interface.png
+data/models/induction furnace.toml
+data/models/induction furnace.png
+data/models/rocket works interface.toml
+data/models/rocket works interface.png
+data/models/rocket works.toml
+data/models/rocket works.png
+data/textures/works casing.png
+data/textures/rocket works wall.png
+data/textures/induction wall.png
