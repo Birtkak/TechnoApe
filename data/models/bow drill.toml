@@ -1,7 +1,7 @@
-# A draft bow drill (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a hearth board, a spindle and a corded bow).
-colours = ["log"]
-item = 0.6
+# bow drill (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a strung hazel bow round a spindle, a stone to bear on it, a charred hearth board
+colours = ["hematite"]
+item = 0.4
 
 [[part]]
 name = "body"
@@ -9,22 +9,132 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [6.0, 0.0, 12.0]
-size = [20, 2, 7]
+at = [3.0, 0.0, 10.0]
+size = [27, 3, 11]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [15.0, 2.0, 15.0]
-size = [2, 16, 2]
-uv = [54, 0]
+at = [14.0, 2.2, 13.5]
+size = [5, 1, 5]
+uv = [0, 14]
 
 [[part.boxes]]
-at = [4.0, 10.0, 14.0]
-size = [24, 2, 2]
-turn = [0.0, 0.0, 8.0]
-uv = [0, 18]
+at = [15.0, 0.5, 9.6]
+size = [3, 2, 4]
+uv = [20, 14]
 
 [[part.boxes]]
-at = [5.0, 8.0, 15.5]
-size = [22, 1, 1]
-uv = [0, 22]
+at = [23.0, 2.3, 14.0]
+size = [3, 1, 3]
+uv = [34, 14]
+
+[[part.boxes]]
+at = [15.5, 3.0, 14.5]
+size = [2, 23, 3]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [15.5, 3.015, 14.5]
+size = [2, 23, 3]
+turn = [0.0, 60.0, 0.0]
+uv = [10, 20]
+
+[[part.boxes]]
+at = [15.5, 3.03, 14.5]
+size = [2, 23, 3]
+turn = [0.0, 120.0, 0.0]
+uv = [20, 20]
+
+[[part.boxes]]
+at = [15.53, 3.5, 15.0]
+size = [2, 22, 2]
+uv = [30, 20]
+
+[[part.boxes]]
+at = [13.5, 25.0, 13.0]
+size = [6, 3, 6]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [14.5, 28.0, 14.0]
+size = [4, 1, 4]
+uv = [46, 14]
+
+[[part.boxes]]
+at = [15.47, 12.6, 13.5]
+size = [2, 4, 5]
+uv = [100, 0]
+
+[[part.boxes]]
+at = [15.5, 12.615, 13.5]
+size = [2, 4, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [114, 0]
+
+[[part.boxes]]
+at = [15.5, 12.63, 13.5]
+size = [2, 4, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [128, 0]
+
+[[part.boxes]]
+at = [15.5, 12.645, 13.5]
+size = [2, 4, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [142, 0]
+
+[[part.boxes]]
+at = [15.0, 13.1, 14.53]
+size = [3, 3, 3]
+uv = [62, 14]
+
+[[part.boxes]]
+at = [-4.5, 13.6, 12.5]
+size = [8, 2, 2]
+turn = [0.0, 45.0, 0.0]
+uv = [74, 14]
+
+[[part.boxes]]
+at = [1.25, 13.62, 8.5]
+size = [9, 2, 2]
+turn = [0.0, 21.801, 0.0]
+uv = [94, 14]
+
+[[part.boxes]]
+at = [8.75, 13.6, 6.5]
+size = [9, 2, 2]
+turn = [0.0, 7.595, 0.0]
+uv = [116, 14]
+
+[[part.boxes]]
+at = [16.25, 13.62, 6.5]
+size = [9, 2, 2]
+turn = [0.0, -7.595, 0.0]
+uv = [138, 14]
+
+[[part.boxes]]
+at = [23.75, 13.6, 8.5]
+size = [9, 2, 2]
+turn = [0.0, -21.801, 0.0]
+uv = [0, 46]
+
+[[part.boxes]]
+at = [30.5, 13.62, 12.5]
+size = [8, 2, 2]
+turn = [0.0, -45.0, 0.0]
+uv = [22, 46]
+
+[[part.boxes]]
+at = [-3.0, 14.6, 17.6]
+size = [40, 1, 1]
+uv = [42, 46]
+
+[[part.boxes]]
+at = [-3.6, 13.2, 15.0]
+size = [2, 3, 4]
+uv = [0, 50]
+
+[[part.boxes]]
+at = [35.6, 13.2, 15.0]
+size = [2, 3, 4]
+uv = [12, 50]
