@@ -1,0 +1,155 @@
+//! The flying robots ([draft], `crate::robots`): carrying, building, clearing, repair and their save.
+use super::power::machines_at;
+use super::*;
+use crate::robots::{Plan, Want};
+use engine::robots::ASKS;
+
+fn n_of(s: &Server, b: Block, item: &str) -> u32 {
+    let id = ITEMS.named(item).unwrap_or_else(|| BLOCKS.id(item));
+    s.chests.get(&key(b)).into_iter().flatten().flatten().filter(|s| s.item == id).map(|s| s.n as u32).sum()
+}
+
+fn put(s: &mut Server, b: Block, slot: usize, item: &str, n: u16) {
+    let id = ITEMS.named(item).unwrap_or_else(|| BLOCKS.id(item));
+    s.chests.entry(key(b)).or_insert_with(|| vec![None; items::CHEST_SLOTS])[slot] = Some(Stack::new(id, n));
+}
+
+/// A charged flywheel against a station, with the chests and blocks of `more` round it: their cells, the station's first.
+fn yard(s: &mut Server, l: &Link<ToServer, ToClient>, more: &[(i32, i32, i32, &str)]) -> Vec<Block> {
+    let all: Vec<_> = [(1, 0, 0, "robot station"), (0, 0, 0, "electric flywheel")].into_iter().chain(more.iter().copied()).collect();
+    let b = machines_at(s, l, &all);
+    let edits: Vec<(Block, u16)> = b.iter().map(|b| (*b, s.world.block(*b))).collect();
+    s.note_robots(&edits);
+    b
+}
+
+/// Runs until `done`, at most `secs`: whether it came to it.
+fn until(s: &mut Server, secs: u32, done: impl Fn(&Server) -> bool) -> bool {
+    (0..secs * TICK_HZ as u32).any(|_| {
+        s.tick();
+        done(s)
+    })
+}
+
+/// One ingot in a request chest's top row asks for a stack: the robots bring it out of the supply chest and no more, leave the top row be,
+/// and lie in their station again. A save on the way loses nothing.
+#[test]
+fn cargo_robots_bring_what_a_request_chest_asks_for() {
+    let (mut s, l) = server_with(1);
+    let b = yard(&mut s, &l[0], &[(12, 0, 0, "supply chest"), (12, 12, 0, "request chest")]);
+    let (station, supply, request) = (b[0], b[2], b[3]);
+    let full = ITEMS.stack(ITEMS.named("iron ingot").unwrap()) as u32;
+    put(&mut s, station, 0, "cargo robot", 3);
+    for k in 0..3 {
+        put(&mut s, supply, k, "iron ingot", full as u16);
+    }
+    put(&mut s, request, 0, "iron ingot", 1);
+    assert!(until(&mut s, 20, |s| s.bots.save(0).robots.iter().any(|r| !r.cargo().is_empty())), "{}", s.robots_line(""));
+    let ingot = ITEMS.named("iron ingot").unwrap();
+    assert_eq!(s.held_now().get(&ingot).copied(), Some(3 * full as i64 + 1), "on the way they are held");
+    assert!(drain(&l[0]).iter().any(|m| matches!(m, ToClient::Robots { seen, .. } if !seen.is_empty())), "the clients are told");
+    let save = s.snapshot().to_bytes();
+    let mut back = Server::from_save(Save::from_bytes(&save).unwrap(), channel().1);
+    for s in [&mut s, &mut back] {
+        assert!(until(s, 120, |s| n_of(s, station, "cargo robot") == 3 && n_of(s, request, "iron ingot") == full + 1), "{} {}", s.robots_line(""), n_of(s, request, "iron ingot"));
+        wait(s, 3.0);
+        assert_eq!((n_of(s, supply, "iron ingot"), n_of(s, request, "iron ingot")), (2 * full, full + 1), "no more than asked");
+        assert_eq!(s.chests[&key(request)][0].map(|s| s.n), Some(1), "the top row is left alone");
+        assert_eq!(s.chests[&key(request)][1..ASKS].iter().flatten().count(), 0);
+    }
+}
+
+/// Without power no robot leaves.
+#[test]
+fn a_station_without_power_sends_nothing() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(1, 0, 0, "robot station"), (6, 0, 0, "supply chest"), (6, 6, 0, "request chest")]);
+    let edits: Vec<(Block, u16)> = b.iter().map(|b| (*b, s.world.block(*b))).collect();
+    s.note_robots(&edits);
+    put(&mut s, b[0], 0, "cargo robot", 1);
+    put(&mut s, b[1], 0, "iron ingot", 8);
+    put(&mut s, b[2], 0, "iron ingot", 1);
+    wait(&mut s, 5.0);
+    assert_eq!((n_of(&s, b[0], "cargo robot"), n_of(&s, b[1], "iron ingot")), (1, 8));
+}
+
+/// A wall laid out is built out of the supply chest, block for block; marked to go, it ends in the storage chest; a loss nobody
+/// caused is built again, a block a player takes is not.
+#[test]
+fn builder_robots_build_clear_and_repair() {
+    let (mut s, l) = server_with(1);
+    let b = yard(&mut s, &l[0], &[(8, 0, 0, "supply chest"), (8, 4, 0, "storage chest")]);
+    let (station, supply, storage) = (b[0], b[2], b[3]);
+    put(&mut s, station, 0, "builder robot", 2);
+    put(&mut s, supply, 0, "planks", 20);
+    let at = Block { pos: b[2].pos + glam::IVec3::new(4, 0, -1), ..b[2] };
+    let planks = BLOCKS.id("planks");
+    let cells: Vec<_> = (0..12).map(|k| ([0, k % 4, k / 4], Want { block: planks, choice: None })).collect();
+    s.bots.drawn_as(7, Plan { cells, look: 0 });
+    let said = s.lay_out(at, 7, 0);
+    assert!(said.starts_with("Laid out: 12"), "{said}");
+    let wall = |k: i32| Block { pos: at.pos + glam::IVec3::new(0, k % 4, 1 + k / 4), ..at };
+    let built = |s: &Server| (0..12).filter(|k| s.world.block(wall(*k)) == planks).count();
+    assert!(until(&mut s, 120, |s| built(s) == 12), "{} built, {}", built(&s), s.robots_line(""));
+    assert!(until(&mut s, 60, |s| n_of(s, station, "builder robot") == 2), "home again: {}", s.robots_line(""));
+    assert_eq!(n_of(&s, supply, "planks") + n_of(&s, storage, "planks"), 8);
+    // a loss by nobody's hand
+    s.world.set_block(wall(5), AIR);
+    s.events.push(Event::Edit { at: wall(5), was: planks, now: AIR, by: None });
+    s.tick();
+    assert!(until(&mut s, 60, |s| built(s) == 12), "repaired: {}", s.robots_line(""));
+    assert!(until(&mut s, 60, |s| n_of(s, station, "builder robot") == 2));
+    // cleared away again
+    let said = s.lay_clear(at, wall(0).pos, wall(11).pos);
+    assert!(said.starts_with("To be taken away: 12"), "{said}");
+    assert!(until(&mut s, 120, |s| built(s) == 0 && n_of(s, station, "builder robot") == 2), "{} left, {}", built(&s), s.robots_line(""));
+    assert_eq!(n_of(&s, supply, "planks") + n_of(&s, storage, "planks"), 19, "all but the one lost");
+    wait(&mut s, 3.0);
+    assert_eq!(built(&s), 0, "what the robots took is no loss");
+}
+
+/// What a few hundred robots in the air cost the server a tick (`cargo test -p server --lib robots_cost -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn robots_cost() {
+    for n in [0, 100, 400] {
+        let (mut s, l) = server_with(1);
+        let mut more: Vec<(i32, i32, i32, &str)> = Vec::new();
+        more.extend((0..4).map(|k| (2, k, 0, "robot station")));
+        more.extend((0..20).flat_map(|k| [(24, k, 0, "supply chest"), (-20, k, 0, "request chest")]));
+        let b = yard(&mut s, &l[0], &more);
+        let kinds = ["iron ingot", "copper ingot", "tin ingot", "planks", "stone"];
+        for (k, c) in b[6..].chunks(2).enumerate() {
+            for j in 0..18 {
+                put(&mut s, c[0], j, kinds[k % 5], 60);
+            }
+            for j in 0..5 {
+                put(&mut s, c[1], j, kinds[(k + j) % 5], 9);
+            }
+        }
+        for st in [b[0], b[2], b[3], b[4], b[5]] {
+            for j in 0..18 {
+                if n > 0 && j < n / 100 {
+                    put(&mut s, st, j, "cargo robot", 20);
+                }
+            }
+            s.bots.fill_store(key(st));
+        }
+        wait(&mut s, 6.0);
+        let (mut spent, mut most, mut air) = (0.0f64, 0.0f64, 0);
+        for _ in 0..400 {
+            for st in [b[0], b[2], b[3], b[4], b[5]] {
+                s.bots.fill_store(key(st));
+            }
+            let t = std::time::Instant::now();
+            let mut changed = Vec::new();
+            s.robots(&mut changed);
+            s.tell_robots();
+            let ms = t.elapsed().as_secs_f64() * 1e3;
+            (spent, most, air) = (spent + ms, most.max(ms), air.max(s.bots.stacks().filter(|s| s.item == ITEMS.named("cargo robot").unwrap()).count()));
+            s.tick();
+            drain(&l[0]);
+        }
+        println!("{n} robots, {air} in the air at most: {:.4} ms a tick, the longest {most:.3} ms", spent / 400.0);
+    }
+}

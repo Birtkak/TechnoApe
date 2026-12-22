@@ -1649,7 +1649,7 @@ impl App {
             return;
         }
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
-        for (a, k, n) in items::sort_moves_in(&held, (0..held.len()).collect()) {
+        for (a, k, n) in items::sort_moves_in(&held, (engine::robots::asks(self.world.block(b))..held.len()).collect()) {
             self.send_items((Holder::Chest(b), a as u16), (Holder::Chest(b), k as u16), n);
         }
     }
@@ -1658,12 +1658,14 @@ impl App {
     /// open chest already holds moved into it by plain moves (`items::stack_moves`), the hotbar as it was.
     pub(crate) fn quick_stack(&mut self) {
         let Some((b, held)) = self.chest.clone().filter(|_| self.lifted.is_none() && self.inv_drag.is_none()) else { return };
-        let moves = items::stack_moves(&self.inv, &held);
+        // (never into what a request chest asks for)
+        let asks = engine::robots::asks(self.world.block(b));
+        let moves = items::stack_moves(&self.inv, &held[asks..]);
         if !moves.is_empty() {
             self.audio.play("ui.put", None, 1.0, 1.0, false);
         }
         for (a, k, n) in moves {
-            self.send_items((Holder::Ape, a as u16), (Holder::Chest(b), k as u16), n);
+            self.send_items((Holder::Ape, a as u16), (Holder::Chest(b), (k + asks) as u16), n);
         }
     }
 
@@ -2287,7 +2289,8 @@ impl App {
         // a chest open: from the ape's own slots into it, the first of the same item with room, else the first empty
         if let (Holder::Ape, Some((b, c))) = (h, self.chest.as_ref()) {
             let room = |k: &usize| c[*k].is_some_and(|t| t.item == st.item && t.payload == st.payload && t.n < ITEMS.stack(t.item));
-            return (0..c.len()).find(room).or_else(|| (0..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
+            let asks = engine::robots::asks(self.world.block(*b));
+            return (asks..c.len()).find(room).or_else(|| (asks..c.len()).find(|k| c[*k].is_none())).map(|k| (Holder::Chest(*b), k as u16));
         }
         // clothes go onto their part, a pack or steam gear on the back, when it is bare (ADR 0298), on the screens that show it
         if let Some(k) = items::worn_at(st.item).filter(|&k| matches!(self.screen(), Screen::Inventory | Screen::Creative) && (h, i as usize) != (Holder::Ape, k) && self.inv[k].is_none()) {

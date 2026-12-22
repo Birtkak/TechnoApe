@@ -2987,3 +2987,15 @@ Step 2 of `docs/plans/electric-to-space.md` (blocks 3028-3047). What holds:
 Step 4 of `docs/plans/electric-to-space.md` (blocks 3048-3055). The electric and the station rail are driven rails (`engine::rail::driven`), told apart
 from the shaft's by `wired`; the server tells `rail::step` how fast each pulls a cart, or that it holds it (`server::carts`). A station's wait is not
 saved: a load starts its 5 s again. No save, protocol or map version changes.
+
+## Flying robots [draft, 2026-12-22]
+
+- The developer, 2026-12-22: "robots like factorio with materials u find on mercury". All numbers below are taste defaults.
+- A robot is an item in its station's slots until it is sent out; in the air it is no body: a flight is one word to the clients as it
+  starts, and one comparison a tick on the server. 400 in the air cost 0.013 ms a tick (`robots_cost`, test build, a cloud machine).
+- A station covers 32 m round it (Factorio's square is 25 m to its side), stations within 64 m join; 8 m/s, 8 items a trip, 800 m a charge,
+  10 kW to charge from. Robots fly over what is in the way on an arc, through it if need be, and as fast without air.
+- A request chest asks by samples in its top row: no new window. Work is handed out twice a second, the nearest free robot first.
+- A plan is an item that keeps what was built between two corners. Not planned yet: cut pieces, the upper half of two-block things.
+- What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
+- Saved behind bit 15 of the save's flags: an older save loads with none.

@@ -548,6 +548,17 @@ impl Server {
                             meter.push((key(b), watts * real, 1));
                         }
                     }
+                    // a robot station ([draft]) while its store has room
+                    Kind::Use { watts, .. } if engine::robots::is_station(m) => {
+                        self.elec.shares.remove(&key(b));
+                        if self.bots.wants_power(key(b), watts) {
+                            want += watts * real;
+                            uses[node(i)] += watts * real;
+                            works.push(key(b));
+                            users.push((row.block, watts * real));
+                            meter.push((key(b), watts * real, 1));
+                        }
+                    }
                     // a heater or a vent fan ([draft]): draws always on its network, as a machine at work (its `working` light);
                     // a charging bench only while a pack in it is short of full
                     Kind::Use { watts, .. } if row.does.is_some() => {

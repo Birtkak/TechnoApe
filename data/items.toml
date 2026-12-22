@@ -68,7 +68,7 @@ machines = [
     "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
-    "milling machine", "steel shaft", "assembler", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
+    "milling machine", "steel shaft", "assembler", "robot station", "supply chest", "request chest", "storage chest", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
     "oil derrick", "refinery column interface", "column section",
     "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator", "quarry", "tunnel borer", "bucket elevator", "silo", "automatic switch", "electric rail", "station rail",
     "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod", "docking hatch", "crystal solar panel", "landing pad",
@@ -2397,3 +2397,36 @@ wear = "feet armour"
 warmth = 1.0
 armour = 0.12
 tip = ["blue: Worn: 1 C warmer against the cold", "yellow: Takes 12 % off bites and falling rock"]
+
+# The flying robots ([draft], crates/engine/src/robots.rs), items in their station's slots until it sends them out, and the plans they build by.
+# A plan item is used with the place button; a drawn plan's payload is its plan's number.
+[[item]]
+name = "cargo robot"
+stack = 20
+look = "steel"
+tip = ["Flies items between robot chests, 8 at a time", "yellow: Put it in a wired robot station", "yellow: It serves every robot chest within 32 m"]
+
+[[item]]
+name = "builder robot"
+stack = 20
+look = "steel"
+tip = ["Builds, clears and repairs from plans", "yellow: Put it in a wired robot station", "yellow: Keep blocks in a supply or storage chest"]
+
+[[item]]
+name = "building plan"
+stack = 16
+look = "blue lamp"
+tip = ["Copies what stands between two corners", "yellow: Place button on one corner, then on the opposite one"]
+
+[[item]]
+name = "drawn plan"
+stack = 1
+mass = 0.1
+look = "blue lamp"
+tip = ["Lays out what is drawn on it for builder robots", "yellow: Place button on the ground: the first corner goes on top", "yellow: It turns with you; use it there again to take it back"]
+
+[[item]]
+name = "clearing plan"
+stack = 1
+look = "blue lamp"
+tip = ["Marks what stands between two corners to be taken away", "yellow: Place button on one corner, then on the opposite one", "yellow: Mark it again to leave it standing"]

@@ -170,6 +170,9 @@ impl Server {
             if !self.carts_sent.is_empty() {
                 link.send(ToClient::Carts { seen: self.carts_sent.clone(), gone: Vec::new() });
             }
+            if let Some(robots) = self.bots.told(self.tick) {
+                link.send(robots);
+            }
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
@@ -726,6 +729,8 @@ impl Server {
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])
         self.space(&mut changed);
+        // the flying robots' arrivals and errands ([draft])
+        self.robots(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
@@ -834,6 +839,7 @@ impl Server {
         self.note_ships(&changed);
         self.note_drones(&changed);
         self.drones();
+        self.note_robots(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
@@ -1151,6 +1157,8 @@ impl Server {
         }
         // what happened, before the edits that show it
         lap.mark("water");
+        self.plan_losses();
+        self.tell_robots();
         let events = std::mem::take(&mut self.events);
         self.send_events(&events);
         lap.mark("send_events");

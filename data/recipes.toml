@@ -4741,3 +4741,52 @@ name = "station rail"
 grid = ["C", "R"]
 key = { C = "circuit", R = "electric rail" }
 out = ["station rail", 1]
+
+# The flying robots ([draft]). Their rotors turn on Mercury's samarium-cobalt magnets.
+[[recipe]]
+name = "robot station"
+grid = ["CLC", "SAS", "SBS"]
+key = { C = "circuit board", L = "chip", S = "steel plate", A = "aluminium case", B = "lead-acid battery" }
+out = ["robot station", 1]
+
+[[recipe]]
+name = "supply chest"
+grid = ["PCP", "PHP", "PPP"]
+key = { P = "aluminium plate", C = "circuit board", H = "chest" }
+out = ["supply chest", 1]
+
+[[recipe]]
+name = "storage chest"
+grid = ["PCP", "PHP", "PPP"]
+key = { P = "steel plate", C = "circuit board", H = "chest" }
+out = ["storage chest", 1]
+
+[[recipe]]
+name = "request chest"
+grid = ["M", "H"]
+key = { M = "memory", H = "supply chest" }
+out = ["request chest", 1]
+
+[[recipe]]
+name = "cargo robot"
+grid = ["MPM", "CBC", "MPM"]
+key = { M = "samarium-cobalt magnet", P = "aluminium plate", C = "chip", B = "battery pack" }
+out = ["cargo robot", 1]
+
+[[recipe]]
+name = "builder robot"
+grid = ["R", "M"]
+key = { R = "cargo robot", M = "electric motor" }
+out = ["builder robot", 1]
+
+[[recipe]]
+name = "building plan"
+grid = ["PPP", "WCW"]
+key = { P = "plastic", W = "copper wire", C = "chip" }
+out = ["building plan", 1]
+
+[[recipe]]
+name = "clearing plan"
+grid = ["B", "W"]
+key = { B = "building plan", W = "copper wire" }
+out = ["clearing plan", 1]

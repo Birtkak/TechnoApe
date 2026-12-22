@@ -21,6 +21,7 @@ mod gi;
 mod ground;
 mod globe;
 mod carts;
+mod robots;
 mod cutter;
 mod grapple;
 mod globe_ui;
@@ -1085,6 +1086,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         exhaust_at: Instant::now(),
         posed_at: Instant::now(),
         jetted: Vec::new(),
+        robots: Default::default(),
         carts: Default::default(),
         aim_cart: None,
         carts_late: Vec::new(),

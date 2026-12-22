@@ -78,6 +78,7 @@ pub mod rail;
 pub mod recipes;
 pub mod regolith;
 pub mod rigid;
+pub mod robots;
 pub mod rock;
 pub mod signs;
 pub mod sky;
