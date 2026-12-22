@@ -172,14 +172,6 @@ at = [21.5, 17.5, -4.1]
 size = [7, 7, 1]
 uv = [70, 93]
 
-[[part]]
-name = "needle"
-parent = "body"
-at = [0, 0, 0]
-pivot = [2.625, 5.7, -0.75]
-box = [1, 1, 1]
-voxels = "."
-
 [[part.boxes]]
 at = [11.273, 19.527, -4.2]
 size = [1, 4, 1]

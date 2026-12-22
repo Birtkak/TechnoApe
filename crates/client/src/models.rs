@@ -2227,8 +2227,9 @@ impl Models {
                 }
                 let (fire, hot) = (burns(self.states.get(b)), self.heat.get(b));
                 if fire || hot.is_some() || self.gauges.contains_key(b) {
-                    let g = self.gauges.entry(*b).or_insert(0.0);
-                    *g += (hot.map_or(0.0, |c| engine::boiler::bar(*c)) - *g) * (dt as f32 * 1.5).min(1.0);
+                    let bar = hot.map_or(0.0, |c| engine::boiler::bar(*c));
+                    let g = self.gauges.entry(*b).or_insert(bar);
+                    *g += (bar - *g) * (dt as f32 * 1.5).min(1.0);
                     alight.insert((m, inst[m].len()), (fire, *g));
                 }
                 crack.map(|k| cracked.insert((m, inst[m].len()), k));
@@ -2705,7 +2706,7 @@ fn pictures(l: &Loaded, paint: Option<&engine::models::Painting>) -> [Option<cra
     let (yaw, pitch) = picture_view(l);
     // shortcut: only a link part's painted boxes are cleared, not its voxels; clear those too when a link part has any
     let mut bare = l.model.clone();
-    for i in (0..bare.parts.len()).filter(|&i| !shows(link_of(&l.model, i), alone(&l.name))) {
+    for i in (0..bare.parts.len()).filter(|&i| l.model.parts[i].name == FIRE || !shows(link_of(&l.model, i), alone(&l.name))) {
         bare.parts[i].boxes.clear();
     }
     let figure = (l.name == FIGURE || l.name.starts_with(crate::looks::LOOKS)).then(|| crate::sprite::sprite(&bare, paint, FIGURE_PX, 22.0, 8.0)).flatten();
@@ -3074,6 +3075,20 @@ mod tests {
         Loaded { name: "furnace".into(), model, life, quads: Vec::new(), scale: 1.0, boxes: vec![], bounds: [Vec3::ZERO; 2], pictures: Default::default(), rest: Default::default(), paint: None, links: vec![] }
     }
 
+    /// The interface is one rigid item, so in hand and in its picture it is centred with its front to the eye (ADR 0455); and only a
+    /// portable boiler's own steam puffs, not another machine turning it cold.
+    #[test]
+    fn a_boiler_is_held_by_its_front_and_puffs_only_its_own_steam() {
+        assert!(shipped("steel boiler interface").painted_item());
+        let l = shipped("portable boiler");
+        let puffs = |st: &str| {
+            let clip = l.life.states.iter().find(|s| s.name == st).unwrap().clip.clone().unwrap();
+            assert!(l.model.clips.iter().any(|c| c.name == clip), "{st} turns");
+            l.life.events.iter().find(|(n, _)| *n == clip).map_or(0, |e| e.1.len())
+        };
+        assert_eq!((puffs("turning"), puffs("working")), (0, 2));
+    }
+
     /// A boiler's coals are drawn, by their own light, only while its fire burns, and its gauge's hand stands at its steam's pressure.
     #[test]
     fn a_boilers_fire_and_gauge_are_the_machines_own() {
@@ -3098,6 +3113,8 @@ mod tests {
             };
             let (cold, still) = look(None, 0.0);
             assert_eq!((cold, look(Some("turning"), 0.0).0), (0, 0), "{name}: no fire, no coals");
+            // (out in a guide's picture of it too)
+            assert!(crate::guide::model_quads(&shipped(name)).len() < shipped(name).quads.iter().map(Vec::len).sum(), "{name}: cold in a guide");
             assert!(look(Some("lit"), 0.0).0 > 0 && look(Some("working"), 0.0).0 > 0, "{name}: its coals glow");
             for (c, turn) in [(100.0, 13.4), (engine::boiler::VALVE, 174.2), (engine::boiler::BURST, 270.0), (400.0, 270.0)] {
                 let a = look(None, c).1.angle_between(still).to_degrees();
