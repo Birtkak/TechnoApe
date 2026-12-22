@@ -1119,7 +1119,9 @@ fn the_windows_tabs_are_the_categories_of_the_items_cards_in_a_stable_order() {
     assert_eq!(s.cats(), [Cat::Crucible]);
     // iron at 1400: the bloomery's, and from taenite at 1460 the first fire past it, the electric furnace; charcoal at 400: a campfire's
     s.show(id("iron ingot"), false);
-    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace")]);
+    // (and beside titanium in the electrolyser, ADR 0561)
+    let electrolyser = Cat::Machine(RECIPES.furnaces.iter().position(|f| f.block == id("electrolyser")).unwrap());
+    assert_eq!(s.cats(), [fire("bloomery"), fire("electric furnace"), electrolyser]);
     s.show(id("charcoal"), false);
     assert_eq!(s.cats(), [fire("campfire")]);
     // a copper ingot's uses: at the bench (the bucket) and in the crucible (bronze, the casts), each tab once in order
