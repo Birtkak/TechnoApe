@@ -1443,7 +1443,7 @@ title = "The first launch"
 question = "What goes up before you do?"
 text = "Build a launch gantry under open sky and mission control near it. Put a carrier rocket, propellant canisters and a satellite in the gantry and close it: it counts down and flies by itself. Mission control says what is still missing."
 known_by = ["have:launch gantry"]
-points_at = ["satellites", "luna-probe"]
+points_at = ["satellites", "luna-probe", "space-station"]
 group = "space"
 main = true
 at = [0, 6]
@@ -1468,3 +1468,13 @@ known_by = ["have:luna probe", "have:supply pod"]
 group = "space"
 main = true
 at = [0, 7]
+
+[[entry]]
+name = "space-station"
+age = "space"
+title = "Space station"
+question = "Can you live where nothing holds you up?"
+text = "Launch a station module: it stands still in the sky over the gantry, and each one after it makes the station longer. A crew capsule takes you up when you stand beside the gantry; the yellow hatch in the floor takes you home. There is air inside. Lab capsules bring back crystals that only grow up there, for solar panels with twice the power."
+known_by = ["have:station module", "have:space-grown crystal"]
+group = "space"
+at = [1, 7]

@@ -568,3 +568,10 @@ watts = 200.0
 block = "rectenna"
 kind = "dynamo"
 watts = 15000.0
+
+# The crystal solar panel ([draft]): cells of a flawless crystal grown in the space station: 45 % (the best real cells reach 47 %).
+[[machine]]
+block = "crystal solar panel"
+kind = "panel"
+area = 1.0
+efficiency = 0.45

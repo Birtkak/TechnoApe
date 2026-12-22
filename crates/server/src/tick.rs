@@ -242,6 +242,7 @@ impl Server {
                 sent_seat: None,
                 strung: None,
                 rides: false,
+                aired: false,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -1243,6 +1244,9 @@ impl Server {
                     c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
                 }
                 c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
+                if c.aired {
+                    c.rad_rate = 0.0;
+                }
                 let storm = told.filter(|_| c.sky[1] > 0.01);
                 if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
                     c.link.send(ToClient::Chat(line.clone()));
@@ -1675,7 +1679,11 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.
     let (mut under, mut felt) = (under, c.felt);
-    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none()) {
+    // (in a space station or a capsule there is good air at 20 C, [draft]: `station`)
+    if c.aired {
+        (under, harms, felt) = (None, Vec::new(), Some(20.0));
+    }
+    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !c.aired) {
         let st = c.slots[k].unwrap();
         let (p, breathes, f) = vitals::suit_step(&s, st.payload, under.is_some() || !harms.is_empty(), c.felt, phys::DT);
         let pct = |p: u64| {
