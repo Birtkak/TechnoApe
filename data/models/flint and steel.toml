@@ -1,7 +1,7 @@
-# A draft flint and steel (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a C of steel and a flint beside it).
+# flint and steel (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a curled fire steel, its face bright with strikes, and a knapped flint with its white rind
 colours = ["hematite"]
-item = 0.5
+item = 0.3
 
 [[part]]
 name = "body"
@@ -9,22 +9,60 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [7.0, 0.0, 14.0]
-size = [18, 2, 3]
+at = [4.0, 0.0, 17.0]
+size = [24, 5, 3]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [7.0, 0.2, 11.0]
-size = [3, 2, 3]
-uv = [42, 0]
+at = [1.7, 0.0, 16.5]
+size = [3, 5, 9]
+turn = [0.0, 14.0, 0.0]
+uv = [0, 8]
 
 [[part.boxes]]
-at = [22.0, 0.2, 11.0]
-size = [3, 2, 3]
-uv = [0, 5]
+at = [3.3, 0.0, 24.0]
+size = [7, 5, 2]
+turn = [0.0, 12.0, 0.0]
+uv = [54, 0]
 
 [[part.boxes]]
-at = [11.0, 0.0, 7.0]
-size = [9, 4, 6]
-turn = [0.0, 15.0, 0.0]
-uv = [12, 5]
+at = [8.8, 0.0, 23.0]
+size = [2, 5, 2]
+uv = [72, 0]
+
+[[part.boxes]]
+at = [27.3, 0.0, 16.5]
+size = [3, 5, 9]
+turn = [0.0, -14.0, 0.0]
+uv = [24, 8]
+
+[[part.boxes]]
+at = [21.7, 0.0, 24.0]
+size = [7, 5, 2]
+turn = [0.0, -12.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [21.2, 0.0, 23.0]
+size = [2, 5, 2]
+uv = [98, 0]
+
+[[part.boxes]]
+at = [9.0, 0.0, 6.0]
+size = [13, 4, 8]
+uv = [48, 8]
+
+[[part.boxes]]
+at = [11.0, 3.6, 7.0]
+size = [9, 2, 6]
+uv = [0, 22]
+
+[[part.boxes]]
+at = [8.03, 0.4, 13.4]
+size = [14, 2, 2]
+uv = [0, 30]
+
+[[part.boxes]]
+at = [10.0, 1.0, 4.6]
+size = [10, 2, 2]
+uv = [32, 30]

@@ -1,7 +1,7 @@
-# A draft bronze hoe head (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (cast bronze, the head alone).
-colours = ["copper"]
-item = 0.45
+# bronze hoe head (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a cast bronze hoe head, waiting for its haft
+colours = ["hematite"]
+item = 0.33
 
 [[part]]
 name = "body"
@@ -9,16 +9,43 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [14.0, 7.0, 14.5]
-size = [4, 4, 3]
+at = [13.0, 10.0, 13.5]
+size = [6, 6, 5]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [18.0, 8.0, 15.0]
-size = [4, 2, 2]
-uv = [14, 0]
+at = [18.345, 12.42, 14.5]
+size = [5, 3, 3]
+turn = [0.0, 0.0, 12.0]
+uv = [0, 11]
 
 [[part.boxes]]
-at = [21.0, 0.0, 15.5]
-size = [7, 9, 1]
-uv = [26, 0]
+at = [22.434, 12.168, 15.06]
+size = [5, 3, 2]
+turn = [0.0, 0.0, -14.0]
+uv = [16, 11]
+
+[[part.boxes]]
+at = [23.583, 10.0, 15.5]
+size = [5, 4, 1]
+uv = [30, 11]
+
+[[part.boxes]]
+at = [22.583, 6.0, 15.52]
+size = [7, 4, 1]
+uv = [42, 11]
+
+[[part.boxes]]
+at = [21.583, 2.0, 15.54]
+size = [9, 4, 1]
+uv = [58, 11]
+
+[[part.boxes]]
+at = [21.583, 0.0, 15.5]
+size = [9, 2, 1]
+uv = [78, 11]
+
+[[part.boxes]]
+at = [25.083, 6.03, 15.0]
+size = [2, 8, 2]
+uv = [22, 0]
