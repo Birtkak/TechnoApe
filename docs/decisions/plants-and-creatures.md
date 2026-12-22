@@ -369,7 +369,7 @@ winter shows none). Their weight in the biomes' `clutter` lists is up fourfold (
 counts them (`wild_within`, 400 columns, with each one's nearest), so a seed's crops can be found without roaming the
 world. No save change: clutter is not stored.
 
-### Wheat, corn, turnip and pumpkin [draft, 2026-12-22]
+### Wheat, corn, turnip and pumpkin [0557, 2026-12-22]
 The developer: "Add more crops"; the choice was left to Claude. New content while 0463 holds, on that word. Four rows, no
 code for a crop: each has four stage blocks (1734 to 1749), a model for each, and is its own seed, as the potato and the carrot.
 

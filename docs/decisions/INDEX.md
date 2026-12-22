@@ -394,7 +394,7 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0384 | The portable boiler: bronze, one block, a water bucket and a fire turn a shaft for one or two machines; shaft kind `engine` | [items-and-crafting.md](items-and-crafting.md) - The portable boiler | in force |
 | 0385 | Every plant drawn can be cut: none stands on a column whose pick-up gives something (`clutter::stands`) | [plants-and-creatures.md](plants-and-creatures.md) - Every plant drawn can be cut | in force |
 | 0386 | The reed block is gone; id 21 stays unused, saves load it as air | [plants-and-creatures.md](plants-and-creatures.md) - The reed block is gone | in force |
-| 0387 | The berry bush (2 berries) and the wild wheat (plant fibre) are back as voxel models | [plants-and-creatures.md](plants-and-creatures.md) - The berry bush and the wild wheat are models | in force |
+| 0387 | The berry bush (2 berries) and the wild wheat (plant fibre; grain since 0557) are back as voxel models | [plants-and-creatures.md](plants-and-creatures.md) - The berry bush and the wild wheat are models | in force |
 | 0388 | The hand's hold: a block as its cube, a bob, and a swing for each action | [items-and-crafting.md](items-and-crafting.md) - The hand's hold | in force |
 | 0389 | Clouds whose cells read as cubes | [rendering-and-lighting.md](rendering-and-lighting.md) - No longer holds | replaced by 0392 |
 | 0390 | A strike's melt is laid at once as the still pool it ends as (`Liquids::pour_pool`, `settle_at`) | [physics-and-destruction.md](physics-and-destruction.md) - A strike's melt is laid at rest | amended by 0404 |
@@ -560,3 +560,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0550 | Breaking and placing: takes made by `tools/block-sounds.py` from blows and debris, the developer's pick by ear for each of nine materials | [effects-and-sound.md](effects-and-sound.md) - Recordings in the game | in force |
 | 0551 | Every block painted at 32 px a metre (235 files), as the leaves and bark were; the painted layers 2048 -> 4096 | [studio-and-art.md](studio-and-art.md) - Every block at 32 px a metre | in force |
 | 0552 | Decoration blocks and armour redrawn in the makeover's look: a wooden door's top has its own model, a part named `glow` is always lit, worn metal armour is separate plates | [items-and-crafting.md](items-and-crafting.md) - Decoration blocks and armour are in the makeover's look | in force |
+| 0557 | Wheat (bread), corn, turnip and pumpkin; every crop stage redrawn with arching painted leaves; the flowers are four kinds, a plant row with a model takes alternates | [plants-and-creatures.md](plants-and-creatures.md) - Wheat, corn, turnip and pumpkin | in force |
