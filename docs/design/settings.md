@@ -63,7 +63,7 @@ the reference; a GPU without ray queries gets the page's fallback (see "Without 
 | Reflections | off / low / high | high | exists; metals and water. Low shows only what is near, in what is near |
 | Lamp light | nearest 16 / 64 / all in range | all in range | *now* (ADR 0025, H) |
 | Smoothing | fewer passes / standard | standard | *now*; fewer is cheaper and noisier in motion |
-| Block textures | 16 px / flat colours | 16 px | *now*; flat is also an accessibility choice |
+| Block textures | painted / flat colours | painted | *now*; flat is also an accessibility choice |
 | Water | simple / reflecting / with splashes | with splashes | *now* (ADR 0020) |
 | Particles | few / normal / many | normal | *now* for splashes, dust and sparks |
 | Stars and galaxy | off / on | on | *now* |

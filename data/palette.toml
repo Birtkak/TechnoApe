@@ -8992,3 +8992,2888 @@ ramp = "fluorite rich"
 name = "fluorite r8"
 rgb = "#7dbfbb"
 ramp = "fluorite rich"
+
+[[colour]]
+name = "air filter fine 1"
+rgb = "#7f8a89"
+ramp = "air filter fine"
+
+[[colour]]
+name = "air filter fine 2"
+rgb = "#b4b6bc"
+ramp = "air filter fine"
+
+[[colour]]
+name = "air filter fine 3"
+rgb = "#c4c7cb"
+ramp = "air filter fine"
+
+[[colour]]
+name = "aluminium fine 1"
+rgb = "#7d818f"
+ramp = "aluminium fine"
+
+[[colour]]
+name = "aluminium fine 2"
+rgb = "#90939e"
+ramp = "aluminium fine"
+
+[[colour]]
+name = "andesite fine 1"
+rgb = "#52504e"
+ramp = "andesite fine"
+
+[[colour]]
+name = "anorthosite rubble fine 1"
+rgb = "#5e616e"
+ramp = "anorthosite rubble fine"
+
+[[colour]]
+name = "anorthosite rubble fine 2"
+rgb = "#949496"
+ramp = "anorthosite rubble fine"
+
+[[colour]]
+name = "anorthosite rubble fine 3"
+rgb = "#bebbab"
+ramp = "anorthosite rubble fine"
+
+[[colour]]
+name = "arc furnace wall fine 1"
+rgb = "#a2633d"
+ramp = "arc furnace wall fine"
+
+[[colour]]
+name = "arc furnace wall fine 2"
+rgb = "#c77a4b"
+ramp = "arc furnace wall fine"
+
+[[colour]]
+name = "arc furnace wall fine 3"
+rgb = "#de905b"
+ramp = "arc furnace wall fine"
+
+[[colour]]
+name = "arc furnace wall fine 4"
+rgb = "#ebac73"
+ramp = "arc furnace wall fine"
+
+[[colour]]
+name = "arc furnace fine 1"
+rgb = "#8c3b10"
+ramp = "arc furnace fine"
+
+[[colour]]
+name = "arc furnace fine 2"
+rgb = "#c96c22"
+ramp = "arc furnace fine"
+
+[[colour]]
+name = "arc furnace fine 3"
+rgb = "#f5953b"
+ramp = "arc furnace fine"
+
+[[colour]]
+name = "arc furnace fine 4"
+rgb = "#fcb063"
+ramp = "arc furnace fine"
+
+[[colour]]
+name = "arc furnace fine 5"
+rgb = "#ffcf93"
+ramp = "arc furnace fine"
+
+[[colour]]
+name = "arc furnace fine 6"
+rgb = "#fff0c8"
+ramp = "arc furnace fine"
+
+[[colour]]
+name = "bauxite fine 1"
+rgb = "#5e2f1c"
+ramp = "bauxite fine"
+
+[[colour]]
+name = "bauxite fine 2"
+rgb = "#934f31"
+ramp = "bauxite fine"
+
+[[colour]]
+name = "bauxite fine 3"
+rgb = "#a55b39"
+ramp = "bauxite fine"
+
+[[colour]]
+name = "bleached rock fine 1"
+rgb = "#faefc5"
+ramp = "bleached rock fine"
+
+[[colour]]
+name = "blue lamp fine 1"
+rgb = "#3d5f69"
+ramp = "blue lamp fine"
+
+[[colour]]
+name = "blue lamp fine 2"
+rgb = "#7196b6"
+ramp = "blue lamp fine"
+
+[[colour]]
+name = "blue lamp fine 3"
+rgb = "#a8d6ff"
+ramp = "blue lamp fine"
+
+[[colour]]
+name = "blue lamp fine 4"
+rgb = "#c6e5ff"
+ramp = "blue lamp fine"
+
+[[colour]]
+name = "bog iron fine 1"
+rgb = "#572715"
+ramp = "bog iron fine"
+
+[[colour]]
+name = "bog iron fine 2"
+rgb = "#74341b"
+ramp = "bog iron fine"
+
+[[colour]]
+name = "bog iron fine 3"
+rgb = "#904422"
+ramp = "bog iron fine"
+
+[[colour]]
+name = "bog iron fine 4"
+rgb = "#6e5846"
+ramp = "bog iron fine"
+
+[[colour]]
+name = "bog iron fine 5"
+rgb = "#d5834d"
+ramp = "bog iron fine"
+
+[[colour]]
+name = "breccia fine 1"
+rgb = "#33231e"
+ramp = "breccia fine"
+
+[[colour]]
+name = "breccia fine 2"
+rgb = "#3f2a22"
+ramp = "breccia fine"
+
+[[colour]]
+name = "breccia fine 3"
+rgb = "#442f28"
+ramp = "breccia fine"
+
+[[colour]]
+name = "breccia fine 4"
+rgb = "#49342d"
+ramp = "breccia fine"
+
+[[colour]]
+name = "breccia fine 5"
+rgb = "#4b3630"
+ramp = "breccia fine"
+
+[[colour]]
+name = "breccia fine 6"
+rgb = "#4f3932"
+ramp = "breccia fine"
+
+[[colour]]
+name = "breccia fine 7"
+rgb = "#60443a"
+ramp = "breccia fine"
+
+[[colour]]
+name = "breccia fine 8"
+rgb = "#82604e"
+ramp = "breccia fine"
+
+[[colour]]
+name = "bridgmanite fine 1"
+rgb = "#816f5c"
+ramp = "bridgmanite fine"
+
+[[colour]]
+name = "bronze fine 1"
+rgb = "#b48751"
+ramp = "bronze fine"
+
+[[colour]]
+name = "bronze fine 2"
+rgb = "#d7b88b"
+ramp = "bronze fine"
+
+[[colour]]
+name = "cassiterite rubble fine 1"
+rgb = "#625249"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite rubble fine 2"
+rgb = "#5e5350"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite rubble fine 3"
+rgb = "#6b5e5b"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite rubble fine 4"
+rgb = "#8a7a75"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite rubble fine 5"
+rgb = "#8c7f7b"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite rubble fine 6"
+rgb = "#988580"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite rubble fine 7"
+rgb = "#cbbdb6"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite rubble fine 8"
+rgb = "#cfcabf"
+ramp = "cassiterite rubble fine"
+
+[[colour]]
+name = "cassiterite fine 1"
+rgb = "#564c4a"
+ramp = "cassiterite fine"
+
+[[colour]]
+name = "centrifuge fine 1"
+rgb = "#fffbe8"
+ramp = "centrifuge fine"
+
+[[colour]]
+name = "chalcopyrite rubble fine 1"
+rgb = "#9c7b26"
+ramp = "chalcopyrite rubble fine"
+
+[[colour]]
+name = "chalcopyrite rubble fine 2"
+rgb = "#c19a35"
+ramp = "chalcopyrite rubble fine"
+
+[[colour]]
+name = "chalcopyrite rubble fine 3"
+rgb = "#d6af49"
+ramp = "chalcopyrite rubble fine"
+
+[[colour]]
+name = "chalcopyrite rubble fine 4"
+rgb = "#e1c064"
+ramp = "chalcopyrite rubble fine"
+
+[[colour]]
+name = "chalcopyrite rubble fine 5"
+rgb = "#f2dc8c"
+ramp = "chalcopyrite rubble fine"
+
+[[colour]]
+name = "chemical reactor fine 1"
+rgb = "#bc9433"
+ramp = "chemical reactor fine"
+
+[[colour]]
+name = "chemical reactor fine 2"
+rgb = "#d7b04c"
+ramp = "chemical reactor fine"
+
+[[colour]]
+name = "chemical reactor fine 3"
+rgb = "#e4c36a"
+ramp = "chemical reactor fine"
+
+[[colour]]
+name = "chemical reactor fine 4"
+rgb = "#f7e09a"
+ramp = "chemical reactor fine"
+
+[[colour]]
+name = "chip fab fine 1"
+rgb = "#888b9b"
+ramp = "chip fab fine"
+
+[[colour]]
+name = "chip fab fine 2"
+rgb = "#a2a4af"
+ramp = "chip fab fine"
+
+[[colour]]
+name = "clay fine 1"
+rgb = "#766258"
+ramp = "clay fine"
+
+[[colour]]
+name = "clay fine 2"
+rgb = "#866e60"
+ramp = "clay fine"
+
+[[colour]]
+name = "clay fine 3"
+rgb = "#967a67"
+ramp = "clay fine"
+
+[[colour]]
+name = "cold grass side fine 1"
+rgb = "#31644a"
+ramp = "cold grass side fine"
+
+[[colour]]
+name = "cold grass side fine 2"
+rgb = "#845f3d"
+ramp = "cold grass side fine"
+
+[[colour]]
+name = "cold grass side fine 3"
+rgb = "#407858"
+ramp = "cold grass side fine"
+
+[[colour]]
+name = "cold grass side fine 4"
+rgb = "#508462"
+ramp = "cold grass side fine"
+
+[[colour]]
+name = "cold grass side autumn fine 1"
+rgb = "#5c703e"
+ramp = "cold grass side autumn fine"
+
+[[colour]]
+name = "cold grass side autumn fine 2"
+rgb = "#667b43"
+ramp = "cold grass side autumn fine"
+
+[[colour]]
+name = "cold grass side autumn fine 3"
+rgb = "#7d8f57"
+ramp = "cold grass side autumn fine"
+
+[[colour]]
+name = "cold grass side spring fine 1"
+rgb = "#3e7645"
+ramp = "cold grass side spring fine"
+
+[[colour]]
+name = "cold grass side spring fine 2"
+rgb = "#44824a"
+ramp = "cold grass side spring fine"
+
+[[colour]]
+name = "cold grass side spring fine 3"
+rgb = "#4e8c52"
+ramp = "cold grass side spring fine"
+
+[[colour]]
+name = "cold grass side spring fine 4"
+rgb = "#5d965e"
+ramp = "cold grass side spring fine"
+
+[[colour]]
+name = "cold grass side winter fine 1"
+rgb = "#5c6243"
+ramp = "cold grass side winter fine"
+
+[[colour]]
+name = "cold grass top fine 1"
+rgb = "#306349"
+ramp = "cold grass top fine"
+
+[[colour]]
+name = "cold grass top fine 2"
+rgb = "#346b4e"
+ramp = "cold grass top fine"
+
+[[colour]]
+name = "cold grass top fine 3"
+rgb = "#457c5b"
+ramp = "cold grass top fine"
+
+[[colour]]
+name = "cold grass top fine 4"
+rgb = "#538665"
+ramp = "cold grass top fine"
+
+[[colour]]
+name = "cold grass top autumn fine 1"
+rgb = "#5b6e3e"
+ramp = "cold grass top autumn fine"
+
+[[colour]]
+name = "cold grass top autumn fine 2"
+rgb = "#637741"
+ramp = "cold grass top autumn fine"
+
+[[colour]]
+name = "cold grass top autumn fine 3"
+rgb = "#75894f"
+ramp = "cold grass top autumn fine"
+
+[[colour]]
+name = "cold grass top spring fine 1"
+rgb = "#3d7445"
+ramp = "cold grass top spring fine"
+
+[[colour]]
+name = "cold grass top spring fine 2"
+rgb = "#427e48"
+ramp = "cold grass top spring fine"
+
+[[colour]]
+name = "cold grass top spring fine 3"
+rgb = "#548f56"
+ramp = "cold grass top spring fine"
+
+[[colour]]
+name = "cold grass top spring fine 4"
+rgb = "#609760"
+ramp = "cold grass top spring fine"
+
+[[colour]]
+name = "cold grass top winter fine 1"
+rgb = "#5b6043"
+ramp = "cold grass top winter fine"
+
+[[colour]]
+name = "cold grass top winter fine 2"
+rgb = "#757a54"
+ramp = "cold grass top winter fine"
+
+[[colour]]
+name = "compute box fine 1"
+rgb = "#3f8a5c"
+ramp = "compute box fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 1"
+rgb = "#26508f"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 2"
+rgb = "#2f7d5a"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 3"
+rgb = "#2c8c59"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 4"
+rgb = "#5a86cf"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 5"
+rgb = "#3aa265"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 6"
+rgb = "#50ac73"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 7"
+rgb = "#67bc85"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock rubble fine 8"
+rgb = "#7fcf99"
+ramp = "copper-stained rock rubble fine"
+
+[[colour]]
+name = "copper-stained rock fine 1"
+rgb = "#2e5191"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 2"
+rgb = "#554f57"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 3"
+rgb = "#635d62"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 4"
+rgb = "#3b62ba"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 5"
+rgb = "#377e5c"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 6"
+rgb = "#726b6c"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 7"
+rgb = "#827977"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 8"
+rgb = "#6287d1"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 9"
+rgb = "#3b9f63"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 10"
+rgb = "#918881"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 11"
+rgb = "#a0968b"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 12"
+rgb = "#5fb179"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper-stained rock fine 13"
+rgb = "#87d09b"
+ramp = "copper-stained rock fine"
+
+[[colour]]
+name = "copper fine 1"
+rgb = "#8c613f"
+ramp = "copper fine"
+
+[[colour]]
+name = "copper fine 2"
+rgb = "#a8724a"
+ramp = "copper fine"
+
+[[colour]]
+name = "copper fine 3"
+rgb = "#be8053"
+ramp = "copper fine"
+
+[[colour]]
+name = "copper fine 4"
+rgb = "#d58f5c"
+ramp = "copper fine"
+
+[[colour]]
+name = "copper fine 5"
+rgb = "#e9bb81"
+ramp = "copper fine"
+
+[[colour]]
+name = "copper fine 6"
+rgb = "#fce6a6"
+ramp = "copper fine"
+
+[[colour]]
+name = "coral fine 1"
+rgb = "#6d383b"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 2"
+rgb = "#804244"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 3"
+rgb = "#914b4d"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 4"
+rgb = "#9d5254"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 5"
+rgb = "#a65657"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 6"
+rgb = "#c16260"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 7"
+rgb = "#d06c67"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 8"
+rgb = "#d9746c"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 9"
+rgb = "#fc877b"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 10"
+rgb = "#ff9c8c"
+ramp = "coral fine"
+
+[[colour]]
+name = "coral fine 11"
+rgb = "#ffb5a4"
+ramp = "coral fine"
+
+[[colour]]
+name = "cracked stone fine 1"
+rgb = "#727277"
+ramp = "cracked stone fine"
+
+[[colour]]
+name = "crystal puller fine 1"
+rgb = "#224e80"
+ramp = "crystal puller fine"
+
+[[colour]]
+name = "crystal puller fine 2"
+rgb = "#386fa4"
+ramp = "crystal puller fine"
+
+[[colour]]
+name = "crystal puller fine 3"
+rgb = "#5a94c7"
+ramp = "crystal puller fine"
+
+[[colour]]
+name = "crystal puller fine 4"
+rgb = "#8abfe6"
+ramp = "crystal puller fine"
+
+[[colour]]
+name = "diamond rubble fine 1"
+rgb = "#0d101c"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 2"
+rgb = "#0a1230"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 3"
+rgb = "#121e45"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 4"
+rgb = "#1d2e5f"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 5"
+rgb = "#22356b"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 6"
+rgb = "#2d4482"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 7"
+rgb = "#6f8fb5"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 8"
+rgb = "#93b6d7"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 9"
+rgb = "#bddbf3"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond rubble fine 10"
+rgb = "#ddedf9"
+ramp = "diamond rubble fine"
+
+[[colour]]
+name = "diamond fine 1"
+rgb = "#101833"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 2"
+rgb = "#182449"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 3"
+rgb = "#1b2851"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 4"
+rgb = "#1f2d58"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 5"
+rgb = "#283b6e"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 6"
+rgb = "#7595b8"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 7"
+rgb = "#99bcdb"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 8"
+rgb = "#c3e0f6"
+ramp = "diamond fine"
+
+[[colour]]
+name = "diamond fine 9"
+rgb = "#e3f3fc"
+ramp = "diamond fine"
+
+[[colour]]
+name = "dirt fine 1"
+rgb = "#9e744e"
+ramp = "dirt fine"
+
+[[colour]]
+name = "dirt fine 2"
+rgb = "#b09f93"
+ramp = "dirt fine"
+
+[[colour]]
+name = "dolomite fine 1"
+rgb = "#b29c7d"
+ramp = "dolomite fine"
+
+[[colour]]
+name = "dolomite fine 2"
+rgb = "#dcc7a4"
+ramp = "dolomite fine"
+
+[[colour]]
+name = "dusty ice fine 1"
+rgb = "#a05530"
+ramp = "dusty ice fine"
+
+[[colour]]
+name = "dusty ice fine 2"
+rgb = "#b3724f"
+ramp = "dusty ice fine"
+
+[[colour]]
+name = "dusty ice fine 3"
+rgb = "#968e92"
+ramp = "dusty ice fine"
+
+[[colour]]
+name = "dusty ice fine 4"
+rgb = "#afa3a1"
+ramp = "dusty ice fine"
+
+[[colour]]
+name = "dusty ice fine 5"
+rgb = "#dccfb8"
+ramp = "dusty ice fine"
+
+[[colour]]
+name = "electric oven fine 1"
+rgb = "#ffc27a"
+ramp = "electric oven fine"
+
+[[colour]]
+name = "electrolyser fine 1"
+rgb = "#7f8796"
+ramp = "electrolyser fine"
+
+[[colour]]
+name = "electrolyser fine 2"
+rgb = "#9ea5aa"
+ramp = "electrolyser fine"
+
+[[colour]]
+name = "electrolyser fine 3"
+rgb = "#afb3af"
+ramp = "electrolyser fine"
+
+[[colour]]
+name = "electrolyser fine 4"
+rgb = "#d2eef2"
+ramp = "electrolyser fine"
+
+[[colour]]
+name = "farmland fine 1"
+rgb = "#6f4e2f"
+ramp = "farmland fine"
+
+[[colour]]
+name = "farmland top fine 1"
+rgb = "#765435"
+ramp = "farmland top fine"
+
+[[colour]]
+name = "farmland top fine 2"
+rgb = "#865f3c"
+ramp = "farmland top fine"
+
+[[colour]]
+name = "farmland top fine 3"
+rgb = "#946942"
+ramp = "farmland top fine"
+
+[[colour]]
+name = "floodlight dim fine 1"
+rgb = "#ebe4cc"
+ramp = "floodlight dim fine"
+
+[[colour]]
+name = "floodlight lit fine 1"
+rgb = "#fff4c6"
+ramp = "floodlight lit fine"
+
+[[colour]]
+name = "floodlight fine 1"
+rgb = "#f6f0d8"
+ramp = "floodlight fine"
+
+[[colour]]
+name = "fluorite rubble fine 1"
+rgb = "#38285a"
+ramp = "fluorite rubble fine"
+
+[[colour]]
+name = "fluorite rubble fine 2"
+rgb = "#694a90"
+ramp = "fluorite rubble fine"
+
+[[colour]]
+name = "fluorite rubble fine 3"
+rgb = "#8863a6"
+ramp = "fluorite rubble fine"
+
+[[colour]]
+name = "fluorite rubble fine 4"
+rgb = "#a584b9"
+ramp = "fluorite rubble fine"
+
+[[colour]]
+name = "fluorite rubble fine 5"
+rgb = "#c9aedb"
+ramp = "fluorite rubble fine"
+
+[[colour]]
+name = "fluorite fine 1"
+rgb = "#453765"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 2"
+rgb = "#59457c"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 3"
+rgb = "#77589b"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 4"
+rgb = "#9572b1"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 5"
+rgb = "#97947f"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 6"
+rgb = "#b292c4"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 7"
+rgb = "#aaa791"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 8"
+rgb = "#bab6a0"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fluorite fine 9"
+rgb = "#d6bde6"
+ramp = "fluorite fine"
+
+[[colour]]
+name = "fresh regolith fine 1"
+rgb = "#d3d6d8"
+ramp = "fresh regolith fine"
+
+[[colour]]
+name = "fridge fine 1"
+rgb = "#a1a7b8"
+ramp = "fridge fine"
+
+[[colour]]
+name = "fridge fine 2"
+rgb = "#bfc5cf"
+ramp = "fridge fine"
+
+[[colour]]
+name = "frost fine 1"
+rgb = "#d1cfd2"
+ramp = "frost fine"
+
+[[colour]]
+name = "frost fine 2"
+rgb = "#efe9e0"
+ramp = "frost fine"
+
+[[colour]]
+name = "frost fine 3"
+rgb = "#f8f0dc"
+ramp = "frost fine"
+
+[[colour]]
+name = "gabbro rubble fine 1"
+rgb = "#4a4d4a"
+ramp = "gabbro rubble fine"
+
+[[colour]]
+name = "gabbro rubble fine 2"
+rgb = "#5a5d5b"
+ramp = "gabbro rubble fine"
+
+[[colour]]
+name = "gabbro rubble fine 3"
+rgb = "#6d6b71"
+ramp = "gabbro rubble fine"
+
+[[colour]]
+name = "gabbro fine 1"
+rgb = "#555a56"
+ramp = "gabbro fine"
+
+[[colour]]
+name = "galena rubble fine 1"
+rgb = "#88888e"
+ramp = "galena rubble fine"
+
+[[colour]]
+name = "galena rubble fine 2"
+rgb = "#acadb2"
+ramp = "galena rubble fine"
+
+[[colour]]
+name = "galena fine 1"
+rgb = "#79797d"
+ramp = "galena fine"
+
+[[colour]]
+name = "galena fine 2"
+rgb = "#b0ab96"
+ramp = "galena fine"
+
+[[colour]]
+name = "galena fine 3"
+rgb = "#c0baa5"
+ramp = "galena fine"
+
+[[colour]]
+name = "galena fine 4"
+rgb = "#eceef0"
+ramp = "galena fine"
+
+[[colour]]
+name = "gneiss rubble fine 1"
+rgb = "#797475"
+ramp = "gneiss rubble fine"
+
+[[colour]]
+name = "gneiss fine 1"
+rgb = "#767272"
+ramp = "gneiss fine"
+
+[[colour]]
+name = "gold quartz rubble fine 1"
+rgb = "#43413e"
+ramp = "gold quartz rubble fine"
+
+[[colour]]
+name = "gold quartz rubble fine 2"
+rgb = "#8a7a5e"
+ramp = "gold quartz rubble fine"
+
+[[colour]]
+name = "gold quartz rubble fine 3"
+rgb = "#a87a1c"
+ramp = "gold quartz rubble fine"
+
+[[colour]]
+name = "gold quartz rubble fine 4"
+rgb = "#cf9f34"
+ramp = "gold quartz rubble fine"
+
+[[colour]]
+name = "gold quartz rubble fine 5"
+rgb = "#f4cf57"
+ramp = "gold quartz rubble fine"
+
+[[colour]]
+name = "gold quartz rubble fine 6"
+rgb = "#f9df86"
+ramp = "gold quartz rubble fine"
+
+[[colour]]
+name = "gold quartz rubble fine 7"
+rgb = "#fff3b8"
+ramp = "gold quartz rubble fine"
+
+[[colour]]
+name = "gossan fine 1"
+rgb = "#50210c"
+ramp = "gossan fine"
+
+[[colour]]
+name = "gossan fine 2"
+rgb = "#8f5127"
+ramp = "gossan fine"
+
+[[colour]]
+name = "gossan fine 3"
+rgb = "#aa6932"
+ramp = "gossan fine"
+
+[[colour]]
+name = "gossan fine 4"
+rgb = "#bc8347"
+ramp = "gossan fine"
+
+[[colour]]
+name = "granite rubble fine 1"
+rgb = "#5b5151"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 2"
+rgb = "#685e5e"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 3"
+rgb = "#7c7271"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 4"
+rgb = "#887876"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 5"
+rgb = "#92827e"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 6"
+rgb = "#9a8a84"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 7"
+rgb = "#a08f8a"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 8"
+rgb = "#aa9d99"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 9"
+rgb = "#bbb0ac"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite rubble fine 10"
+rgb = "#bcb2ae"
+ramp = "granite rubble fine"
+
+[[colour]]
+name = "granite fine 1"
+rgb = "#66605f"
+ramp = "granite fine"
+
+[[colour]]
+name = "grass side fine 1"
+rgb = "#42802c"
+ramp = "grass side fine"
+
+[[colour]]
+name = "grass side fine 2"
+rgb = "#498d31"
+ramp = "grass side fine"
+
+[[colour]]
+name = "grass side fine 3"
+rgb = "#5ba741"
+ramp = "grass side fine"
+
+[[colour]]
+name = "grass side autumn fine 1"
+rgb = "#737933"
+ramp = "grass side autumn fine"
+
+[[colour]]
+name = "grass side autumn fine 2"
+rgb = "#7f8436"
+ramp = "grass side autumn fine"
+
+[[colour]]
+name = "grass side autumn fine 3"
+rgb = "#94984c"
+ramp = "grass side autumn fine"
+
+[[colour]]
+name = "grass side spring fine 1"
+rgb = "#4f8f33"
+ramp = "grass side spring fine"
+
+[[colour]]
+name = "grass side spring fine 2"
+rgb = "#589c36"
+ramp = "grass side spring fine"
+
+[[colour]]
+name = "grass side spring fine 3"
+rgb = "#63a73f"
+ramp = "grass side spring fine"
+
+[[colour]]
+name = "grass side spring fine 4"
+rgb = "#70af4c"
+ramp = "grass side spring fine"
+
+[[colour]]
+name = "grass side winter fine 1"
+rgb = "#706740"
+ramp = "grass side winter fine"
+
+[[colour]]
+name = "grass side winter fine 2"
+rgb = "#877d54"
+ramp = "grass side winter fine"
+
+[[colour]]
+name = "grass top fine 1"
+rgb = "#417e2c"
+ramp = "grass top fine"
+
+[[colour]]
+name = "grass top fine 2"
+rgb = "#46892f"
+ramp = "grass top fine"
+
+[[colour]]
+name = "grass top fine 3"
+rgb = "#559f3b"
+ramp = "grass top fine"
+
+[[colour]]
+name = "grass top fine 4"
+rgb = "#5daa43"
+ramp = "grass top fine"
+
+[[colour]]
+name = "grass top autumn fine 1"
+rgb = "#707732"
+ramp = "grass top autumn fine"
+
+[[colour]]
+name = "grass top autumn fine 2"
+rgb = "#7b8035"
+ramp = "grass top autumn fine"
+
+[[colour]]
+name = "grass top autumn fine 3"
+rgb = "#8e9243"
+ramp = "grass top autumn fine"
+
+[[colour]]
+name = "grass top autumn fine 4"
+rgb = "#969a4e"
+ramp = "grass top autumn fine"
+
+[[colour]]
+name = "grass top spring fine 1"
+rgb = "#4e8c32"
+ramp = "grass top spring fine"
+
+[[colour]]
+name = "grass top spring fine 2"
+rgb = "#559735"
+ramp = "grass top spring fine"
+
+[[colour]]
+name = "grass top spring fine 3"
+rgb = "#67aa43"
+ramp = "grass top spring fine"
+
+[[colour]]
+name = "grass top spring fine 4"
+rgb = "#72b04e"
+ramp = "grass top spring fine"
+
+[[colour]]
+name = "grass top winter fine 1"
+rgb = "#635c3b"
+ramp = "grass top winter fine"
+
+[[colour]]
+name = "grass top winter fine 2"
+rgb = "#6c643f"
+ramp = "grass top winter fine"
+
+[[colour]]
+name = "grass top winter fine 3"
+rgb = "#7f754c"
+ramp = "grass top winter fine"
+
+[[colour]]
+name = "greisen rubble fine 1"
+rgb = "#0a040e"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 2"
+rgb = "#5b5f5f"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 3"
+rgb = "#6a6e71"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 4"
+rgb = "#6e716e"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 5"
+rgb = "#787c7b"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 6"
+rgb = "#81847d"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 7"
+rgb = "#8e9188"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 8"
+rgb = "#949789"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 9"
+rgb = "#989a8f"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 10"
+rgb = "#9f9f90"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 11"
+rgb = "#aeada0"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen rubble fine 12"
+rgb = "#afaea1"
+ramp = "greisen rubble fine"
+
+[[colour]]
+name = "greisen fine 1"
+rgb = "#7f867f"
+ramp = "greisen fine"
+
+[[colour]]
+name = "greisen fine 2"
+rgb = "#9ca39b"
+ramp = "greisen fine"
+
+[[colour]]
+name = "greisen fine 3"
+rgb = "#a5ab9d"
+ramp = "greisen fine"
+
+[[colour]]
+name = "greisen fine 4"
+rgb = "#b8bea9"
+ramp = "greisen fine"
+
+[[colour]]
+name = "greisen fine 5"
+rgb = "#bcc1af"
+ramp = "greisen fine"
+
+[[colour]]
+name = "hematite rubble fine 1"
+rgb = "#6a4844"
+ramp = "hematite rubble fine"
+
+[[colour]]
+name = "hematite rubble fine 2"
+rgb = "#79605d"
+ramp = "hematite rubble fine"
+
+[[colour]]
+name = "ice fine 1"
+rgb = "#99bde2"
+ramp = "ice fine"
+
+[[colour]]
+name = "ice fine 2"
+rgb = "#b7d4e6"
+ramp = "ice fine"
+
+[[colour]]
+name = "ice fine 3"
+rgb = "#c4dbe1"
+ramp = "ice fine"
+
+[[colour]]
+name = "ice fine 4"
+rgb = "#d4e6e9"
+ramp = "ice fine"
+
+[[colour]]
+name = "iron-nickel fine 1"
+rgb = "#7e7872"
+ramp = "iron-nickel fine"
+
+[[colour]]
+name = "iron-nickel fine 2"
+rgb = "#999184"
+ramp = "iron-nickel fine"
+
+[[colour]]
+name = "iron-stained rock rubble fine 1"
+rgb = "#763e19"
+ramp = "iron-stained rock rubble fine"
+
+[[colour]]
+name = "iron-stained rock rubble fine 2"
+rgb = "#85461b"
+ramp = "iron-stained rock rubble fine"
+
+[[colour]]
+name = "iron-stained rock rubble fine 3"
+rgb = "#a75f26"
+ramp = "iron-stained rock rubble fine"
+
+[[colour]]
+name = "iron-stained rock rubble fine 4"
+rgb = "#aa6228"
+ramp = "iron-stained rock rubble fine"
+
+[[colour]]
+name = "iron-stained rock rubble fine 5"
+rgb = "#c3873b"
+ramp = "iron-stained rock rubble fine"
+
+[[colour]]
+name = "iron-stained rock rubble fine 6"
+rgb = "#d49f4e"
+ramp = "iron-stained rock rubble fine"
+
+[[colour]]
+name = "iron-stained rock fine 1"
+rgb = "#73421a"
+ramp = "iron-stained rock fine"
+
+[[colour]]
+name = "iron-stained rock fine 2"
+rgb = "#8a4d1d"
+ramp = "iron-stained rock fine"
+
+[[colour]]
+name = "iron-stained rock fine 3"
+rgb = "#615d59"
+ramp = "iron-stained rock fine"
+
+[[colour]]
+name = "iron-stained rock fine 4"
+rgb = "#a25920"
+ramp = "iron-stained rock fine"
+
+[[colour]]
+name = "iron-stained rock fine 5"
+rgb = "#bd712b"
+ramp = "iron-stained rock fine"
+
+[[colour]]
+name = "iron-stained rock fine 6"
+rgb = "#aca48d"
+ramp = "iron-stained rock fine"
+
+[[colour]]
+name = "iron-stained rock fine 7"
+rgb = "#e0a346"
+ramp = "iron-stained rock fine"
+
+[[colour]]
+name = "jungle grass side fine 1"
+rgb = "#21641c"
+ramp = "jungle grass side fine"
+
+[[colour]]
+name = "jungle grass side fine 2"
+rgb = "#246e1e"
+ramp = "jungle grass side fine"
+
+[[colour]]
+name = "jungle grass side fine 3"
+rgb = "#2f7827"
+ramp = "jungle grass side fine"
+
+[[colour]]
+name = "jungle grass side fine 4"
+rgb = "#408436"
+ramp = "jungle grass side fine"
+
+[[colour]]
+name = "jungle grass top fine 1"
+rgb = "#236b1d"
+ramp = "jungle grass top fine"
+
+[[colour]]
+name = "jungle grass top fine 2"
+rgb = "#357c2c"
+ramp = "jungle grass top fine"
+
+[[colour]]
+name = "jungle grass top fine 3"
+rgb = "#438639"
+ramp = "jungle grass top fine"
+
+[[colour]]
+name = "kreep rubble fine 1"
+rgb = "#605b5a"
+ramp = "kreep rubble fine"
+
+[[colour]]
+name = "kreep rubble fine 2"
+rgb = "#918679"
+ramp = "kreep rubble fine"
+
+[[colour]]
+name = "kreep fine 1"
+rgb = "#766b64"
+ramp = "kreep fine"
+
+[[colour]]
+name = "kreep fine 2"
+rgb = "#968879"
+ramp = "kreep fine"
+
+[[colour]]
+name = "kreep fine 3"
+rgb = "#a49785"
+ramp = "kreep fine"
+
+[[colour]]
+name = "lamp fine 1"
+rgb = "#b69d71"
+ramp = "lamp fine"
+
+[[colour]]
+name = "lamp fine 2"
+rgb = "#ffdfa8"
+ramp = "lamp fine"
+
+[[colour]]
+name = "lamp fine 3"
+rgb = "#ffebc6"
+ramp = "lamp fine"
+
+[[colour]]
+name = "lead-acid battery fine 1"
+rgb = "#495167"
+ramp = "lead-acid battery fine"
+
+[[colour]]
+name = "lead-acid battery fine 2"
+rgb = "#f0d27a"
+ramp = "lead-acid battery fine"
+
+[[colour]]
+name = "lead fine 1"
+rgb = "#53596b"
+ramp = "lead fine"
+
+[[colour]]
+name = "lead fine 2"
+rgb = "#5e6475"
+ramp = "lead fine"
+
+[[colour]]
+name = "lead fine 3"
+rgb = "#949798"
+ramp = "lead fine"
+
+[[colour]]
+name = "limestone rubble fine 1"
+rgb = "#9f9b8c"
+ramp = "limestone rubble fine"
+
+[[colour]]
+name = "limestone rubble fine 2"
+rgb = "#bbb6a6"
+ramp = "limestone rubble fine"
+
+[[colour]]
+name = "limestone rubble fine 3"
+rgb = "#c3bfaf"
+ramp = "limestone rubble fine"
+
+[[colour]]
+name = "malachite rubble fine 1"
+rgb = "#1f6c47"
+ramp = "malachite rubble fine"
+
+[[colour]]
+name = "malachite rubble fine 2"
+rgb = "#298259"
+ramp = "malachite rubble fine"
+
+[[colour]]
+name = "malachite rubble fine 3"
+rgb = "#379468"
+ramp = "malachite rubble fine"
+
+[[colour]]
+name = "malachite rubble fine 4"
+rgb = "#8b8b90"
+ramp = "malachite rubble fine"
+
+[[colour]]
+name = "malachite rubble fine 5"
+rgb = "#4eaa7b"
+ramp = "malachite rubble fine"
+
+[[colour]]
+name = "malachite fine 1"
+rgb = "#205a3e"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 2"
+rgb = "#524e54"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 3"
+rgb = "#2b7452"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 4"
+rgb = "#656268"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 5"
+rgb = "#77747b"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 6"
+rgb = "#358a64"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 7"
+rgb = "#87838b"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 8"
+rgb = "#439d74"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 9"
+rgb = "#97939c"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 10"
+rgb = "#5ab286"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 11"
+rgb = "#a7a3ac"
+ramp = "malachite fine"
+
+[[colour]]
+name = "malachite fine 12"
+rgb = "#7fd4a4"
+ramp = "malachite fine"
+
+[[colour]]
+name = "marble rubble fine 1"
+rgb = "#979698"
+ramp = "marble rubble fine"
+
+[[colour]]
+name = "marble rubble fine 2"
+rgb = "#a9a7a6"
+ramp = "marble rubble fine"
+
+[[colour]]
+name = "marble fine 1"
+rgb = "#b4b3b5"
+ramp = "marble fine"
+
+[[colour]]
+name = "mars regolith fine 1"
+rgb = "#6e442d"
+ramp = "mars regolith fine"
+
+[[colour]]
+name = "mars regolith fine 2"
+rgb = "#8d5c41"
+ramp = "mars regolith fine"
+
+[[colour]]
+name = "mars regolith fine 3"
+rgb = "#9e7155"
+ramp = "mars regolith fine"
+
+[[colour]]
+name = "marsh grass side fine 1"
+rgb = "#2c5125"
+ramp = "marsh grass side fine"
+
+[[colour]]
+name = "marsh grass side fine 2"
+rgb = "#4b6f3f"
+ramp = "marsh grass side fine"
+
+[[colour]]
+name = "marsh grass side autumn fine 1"
+rgb = "#5a662c"
+ramp = "marsh grass side autumn fine"
+
+[[colour]]
+name = "marsh grass side autumn fine 2"
+rgb = "#64702f"
+ramp = "marsh grass side autumn fine"
+
+[[colour]]
+name = "marsh grass side autumn fine 3"
+rgb = "#7b8645"
+ramp = "marsh grass side autumn fine"
+
+[[colour]]
+name = "marsh grass side spring fine 1"
+rgb = "#3c692a"
+ramp = "marsh grass side spring fine"
+
+[[colour]]
+name = "marsh grass side spring fine 2"
+rgb = "#42732d"
+ramp = "marsh grass side spring fine"
+
+[[colour]]
+name = "marsh grass side spring fine 3"
+rgb = "#4c7d35"
+ramp = "marsh grass side spring fine"
+
+[[colour]]
+name = "marsh grass side spring fine 4"
+rgb = "#5b8843"
+ramp = "marsh grass side spring fine"
+
+[[colour]]
+name = "marsh grass side winter fine 1"
+rgb = "#5a5c38"
+ramp = "marsh grass side winter fine"
+
+[[colour]]
+name = "marsh grass side winter fine 2"
+rgb = "#7b7a50"
+ramp = "marsh grass side winter fine"
+
+[[colour]]
+name = "marsh grass top fine 1"
+rgb = "#2f5627"
+ramp = "marsh grass top fine"
+
+[[colour]]
+name = "marsh grass top fine 2"
+rgb = "#406735"
+ramp = "marsh grass top fine"
+
+[[colour]]
+name = "marsh grass top fine 3"
+rgb = "#4e7242"
+ramp = "marsh grass top fine"
+
+[[colour]]
+name = "marsh grass top autumn fine 1"
+rgb = "#59652c"
+ramp = "marsh grass top autumn fine"
+
+[[colour]]
+name = "marsh grass top autumn fine 2"
+rgb = "#616d2e"
+ramp = "marsh grass top autumn fine"
+
+[[colour]]
+name = "marsh grass top autumn fine 3"
+rgb = "#737e3c"
+ramp = "marsh grass top autumn fine"
+
+[[colour]]
+name = "marsh grass top autumn fine 4"
+rgb = "#7e8848"
+ramp = "marsh grass top autumn fine"
+
+[[colour]]
+name = "marsh grass top spring fine 1"
+rgb = "#3b672a"
+ramp = "marsh grass top spring fine"
+
+[[colour]]
+name = "marsh grass top spring fine 2"
+rgb = "#406f2c"
+ramp = "marsh grass top spring fine"
+
+[[colour]]
+name = "marsh grass top spring fine 3"
+rgb = "#52813a"
+ramp = "marsh grass top spring fine"
+
+[[colour]]
+name = "marsh grass top spring fine 4"
+rgb = "#5e8a46"
+ramp = "marsh grass top spring fine"
+
+[[colour]]
+name = "marsh grass top winter fine 1"
+rgb = "#595a37"
+ramp = "marsh grass top winter fine"
+
+[[colour]]
+name = "marsh grass top winter fine 2"
+rgb = "#737348"
+ramp = "marsh grass top winter fine"
+
+[[colour]]
+name = "meadow grass side fine 1"
+rgb = "#618934"
+ramp = "meadow grass side fine"
+
+[[colour]]
+name = "meadow grass side fine 2"
+rgb = "#799c4a"
+ramp = "meadow grass side fine"
+
+[[colour]]
+name = "meadow grass side autumn fine 1"
+rgb = "#707d31"
+ramp = "meadow grass side autumn fine"
+
+[[colour]]
+name = "meadow grass side autumn fine 2"
+rgb = "#7c8934"
+ramp = "meadow grass side autumn fine"
+
+[[colour]]
+name = "meadow grass side autumn fine 3"
+rgb = "#929c4a"
+ramp = "meadow grass side autumn fine"
+
+[[colour]]
+name = "meadow grass side spring fine 1"
+rgb = "#5a8833"
+ramp = "meadow grass side spring fine"
+
+[[colour]]
+name = "meadow grass side spring fine 2"
+rgb = "#649536"
+ramp = "meadow grass side spring fine"
+
+[[colour]]
+name = "meadow grass side spring fine 3"
+rgb = "#6fa03f"
+ramp = "meadow grass side spring fine"
+
+[[colour]]
+name = "meadow grass side spring fine 4"
+rgb = "#7ba84c"
+ramp = "meadow grass side spring fine"
+
+[[colour]]
+name = "meadow grass side winter fine 1"
+rgb = "#727340"
+ramp = "meadow grass side winter fine"
+
+[[colour]]
+name = "meadow grass side winter fine 2"
+rgb = "#898854"
+ramp = "meadow grass side winter fine"
+
+[[colour]]
+name = "meadow grass top fine 1"
+rgb = "#719641"
+ramp = "meadow grass top fine"
+
+[[colour]]
+name = "meadow grass top fine 2"
+rgb = "#7c9e4c"
+ramp = "meadow grass top fine"
+
+[[colour]]
+name = "meadow grass top autumn fine 1"
+rgb = "#6e7b30"
+ramp = "meadow grass top autumn fine"
+
+[[colour]]
+name = "meadow grass top autumn fine 2"
+rgb = "#788533"
+ramp = "meadow grass top autumn fine"
+
+[[colour]]
+name = "meadow grass top autumn fine 3"
+rgb = "#8b9641"
+ramp = "meadow grass top autumn fine"
+
+[[colour]]
+name = "meadow grass top autumn fine 4"
+rgb = "#949e4c"
+ramp = "meadow grass top autumn fine"
+
+[[colour]]
+name = "meadow grass top spring fine 1"
+rgb = "#619135"
+ramp = "meadow grass top spring fine"
+
+[[colour]]
+name = "meadow grass top spring fine 2"
+rgb = "#73a343"
+ramp = "meadow grass top spring fine"
+
+[[colour]]
+name = "meadow grass top spring fine 3"
+rgb = "#7ea94e"
+ramp = "meadow grass top spring fine"
+
+[[colour]]
+name = "meadow grass top winter fine 1"
+rgb = "#82814c"
+ramp = "meadow grass top winter fine"
+
+[[colour]]
+name = "merrillite fine 1"
+rgb = "#817261"
+ramp = "merrillite fine"
+
+[[colour]]
+name = "merrillite fine 2"
+rgb = "#bbac8e"
+ramp = "merrillite fine"
+
+[[colour]]
+name = "nickel fine 1"
+rgb = "#818491"
+ramp = "nickel fine"
+
+[[colour]]
+name = "nickel fine 2"
+rgb = "#9396a1"
+ramp = "nickel fine"
+
+[[colour]]
+name = "oil-bearing limestone fine 1"
+rgb = "#949080"
+ramp = "oil-bearing limestone fine"
+
+[[colour]]
+name = "oil-bearing limestone fine 2"
+rgb = "#c0bba8"
+ramp = "oil-bearing limestone fine"
+
+[[colour]]
+name = "ore washer fine 1"
+rgb = "#3980b7"
+ramp = "ore washer fine"
+
+[[colour]]
+name = "ore washer fine 2"
+rgb = "#5196c8"
+ramp = "ore washer fine"
+
+[[colour]]
+name = "ore washer fine 3"
+rgb = "#78b1d2"
+ramp = "ore washer fine"
+
+[[colour]]
+name = "ore washer fine 4"
+rgb = "#b8e0f2"
+ramp = "ore washer fine"
+
+[[colour]]
+name = "peridotite rubble fine 1"
+rgb = "#28362a"
+ramp = "peridotite rubble fine"
+
+[[colour]]
+name = "peridotite rubble fine 2"
+rgb = "#344638"
+ramp = "peridotite rubble fine"
+
+[[colour]]
+name = "peridotite rubble fine 3"
+rgb = "#3d503f"
+ramp = "peridotite rubble fine"
+
+[[colour]]
+name = "peridotite rubble fine 4"
+rgb = "#556654"
+ramp = "peridotite rubble fine"
+
+[[colour]]
+name = "peridotite rubble fine 5"
+rgb = "#6d796f"
+ramp = "peridotite rubble fine"
+
+[[colour]]
+name = "peridotite fine 1"
+rgb = "#314033"
+ramp = "peridotite fine"
+
+[[colour]]
+name = "peridotite fine 2"
+rgb = "#3a4a3a"
+ramp = "peridotite fine"
+
+[[colour]]
+name = "peridotite fine 3"
+rgb = "#52604f"
+ramp = "peridotite fine"
+
+[[colour]]
+name = "pitchblende rubble fine 1"
+rgb = "#1d1e18"
+ramp = "pitchblende rubble fine"
+
+[[colour]]
+name = "pitchblende rubble fine 2"
+rgb = "#23241c"
+ramp = "pitchblende rubble fine"
+
+[[colour]]
+name = "pitchblende rubble fine 3"
+rgb = "#2d2f24"
+ramp = "pitchblende rubble fine"
+
+[[colour]]
+name = "pitchblende rubble fine 4"
+rgb = "#454835"
+ramp = "pitchblende rubble fine"
+
+[[colour]]
+name = "pitchblende rubble fine 5"
+rgb = "#8f9663"
+ramp = "pitchblende rubble fine"
+
+[[colour]]
+name = "pitchblende fine 1"
+rgb = "#1e1e18"
+ramp = "pitchblende fine"
+
+[[colour]]
+name = "pitchblende fine 2"
+rgb = "#594d4c"
+ramp = "pitchblende fine"
+
+[[colour]]
+name = "pitchblende fine 3"
+rgb = "#8a905f"
+ramp = "pitchblende fine"
+
+[[colour]]
+name = "planks fine 1"
+rgb = "#715638"
+ramp = "planks fine"
+
+[[colour]]
+name = "planks fine 2"
+rgb = "#84633f"
+ramp = "planks fine"
+
+[[colour]]
+name = "planks fine 3"
+rgb = "#987145"
+ramp = "planks fine"
+
+[[colour]]
+name = "planks fine 4"
+rgb = "#a78053"
+ramp = "planks fine"
+
+[[colour]]
+name = "quartz-veined rock rubble fine 1"
+rgb = "#c7c7c7"
+ramp = "quartz-veined rock rubble fine"
+
+[[colour]]
+name = "quartz-veined rock fine 1"
+rgb = "#c7c8ca"
+ramp = "quartz-veined rock fine"
+
+[[colour]]
+name = "quartzite rubble fine 1"
+rgb = "#8c8079"
+ramp = "quartzite rubble fine"
+
+[[colour]]
+name = "quartzite rubble fine 2"
+rgb = "#9a8f87"
+ramp = "quartzite rubble fine"
+
+[[colour]]
+name = "quartzite rubble fine 3"
+rgb = "#a59b94"
+ramp = "quartzite rubble fine"
+
+[[colour]]
+name = "quartzite rubble fine 4"
+rgb = "#aaa29c"
+ramp = "quartzite rubble fine"
+
+[[colour]]
+name = "quartzite rubble fine 5"
+rgb = "#b3ada9"
+ramp = "quartzite rubble fine"
+
+[[colour]]
+name = "quartzite fine 1"
+rgb = "#bcaca1"
+ramp = "quartzite fine"
+
+[[colour]]
+name = "quartzite fine 2"
+rgb = "#ede6e0"
+ramp = "quartzite fine"
+
+[[colour]]
+name = "radiator fine 1"
+rgb = "#894f19"
+ramp = "radiator fine"
+
+[[colour]]
+name = "radiator fine 2"
+rgb = "#b16b27"
+ramp = "radiator fine"
+
+[[colour]]
+name = "radiator fine 3"
+rgb = "#c98a3d"
+ramp = "radiator fine"
+
+[[colour]]
+name = "radiator fine 4"
+rgb = "#dda65a"
+ramp = "radiator fine"
+
+[[colour]]
+name = "radiator fine 5"
+rgb = "#f0c07a"
+ramp = "radiator fine"
+
+[[colour]]
+name = "red dust fine 1"
+rgb = "#7a3f22"
+ramp = "red dust fine"
+
+[[colour]]
+name = "red dust fine 2"
+rgb = "#8f4a26"
+ramp = "red dust fine"
+
+[[colour]]
+name = "red dust fine 3"
+rgb = "#ba7c56"
+ramp = "red dust fine"
+
+[[colour]]
+name = "red dust fine 4"
+rgb = "#c7916b"
+ramp = "red dust fine"
+
+[[colour]]
+name = "red dust side fine 1"
+rgb = "#793c1e"
+ramp = "red dust side fine"
+
+[[colour]]
+name = "red dust side fine 2"
+rgb = "#8e4622"
+ramp = "red dust side fine"
+
+[[colour]]
+name = "red dust side fine 3"
+rgb = "#a0532b"
+ramp = "red dust side fine"
+
+[[colour]]
+name = "red dust side fine 4"
+rgb = "#ac653e"
+ramp = "red dust side fine"
+
+[[colour]]
+name = "red dust side fine 5"
+rgb = "#c68d67"
+ramp = "red dust side fine"
+
+[[colour]]
+name = "regolith fine 1"
+rgb = "#878885"
+ramp = "regolith fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 1"
+rgb = "#15171e"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 2"
+rgb = "#222835"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 3"
+rgb = "#262e42"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 4"
+rgb = "#2a334c"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 5"
+rgb = "#2b3550"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 6"
+rgb = "#313d5c"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 7"
+rgb = "#39486d"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 8"
+rgb = "#435785"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 9"
+rgb = "#536ea1"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 10"
+rgb = "#5570a5"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite rubble fine 11"
+rgb = "#c4e5f5"
+ramp = "ringwoodite rubble fine"
+
+[[colour]]
+name = "ringwoodite fine 1"
+rgb = "#0b1430"
+ramp = "ringwoodite fine"
+
+[[colour]]
+name = "ringwoodite fine 2"
+rgb = "#223468"
+ramp = "ringwoodite fine"
+
+[[colour]]
+name = "ringwoodite fine 3"
+rgb = "#2c4380"
+ramp = "ringwoodite fine"
+
+[[colour]]
+name = "ringwoodite fine 4"
+rgb = "#3c5a9c"
+ramp = "ringwoodite fine"
+
+[[colour]]
+name = "sand fine 1"
+rgb = "#c3a66d"
+ramp = "sand fine"
+
+[[colour]]
+name = "sand fine 2"
+rgb = "#d6b574"
+ramp = "sand fine"
+
+[[colour]]
+name = "sandstone rubble fine 1"
+rgb = "#947a5c"
+ramp = "sandstone rubble fine"
+
+[[colour]]
+name = "sandstone rubble fine 2"
+rgb = "#ac9270"
+ramp = "sandstone rubble fine"
+
+[[colour]]
+name = "sandstone rubble fine 3"
+rgb = "#b09776"
+ramp = "sandstone rubble fine"
+
+[[colour]]
+name = "sandstone rubble fine 4"
+rgb = "#b49c7c"
+ramp = "sandstone rubble fine"
+
+[[colour]]
+name = "sandstone fine 1"
+rgb = "#bf9b6b"
+ramp = "sandstone fine"
+
+[[colour]]
+name = "savanna grass side fine 1"
+rgb = "#a38a40"
+ramp = "savanna grass side fine"
+
+[[colour]]
+name = "savanna grass side fine 2"
+rgb = "#b49745"
+ramp = "savanna grass side fine"
+
+[[colour]]
+name = "savanna grass side fine 3"
+rgb = "#c7aa59"
+ramp = "savanna grass side fine"
+
+[[colour]]
+name = "savanna grass top fine 1"
+rgb = "#a08840"
+ramp = "savanna grass top fine"
+
+[[colour]]
+name = "savanna grass top fine 2"
+rgb = "#ae9343"
+ramp = "savanna grass top fine"
+
+[[colour]]
+name = "savanna grass top fine 3"
+rgb = "#c3a551"
+ramp = "savanna grass top fine"
+
+[[colour]]
+name = "savanna grass top fine 4"
+rgb = "#c8ab5c"
+ramp = "savanna grass top fine"
+
+[[colour]]
+name = "schist rubble fine 1"
+rgb = "#54544e"
+ramp = "schist rubble fine"
+
+[[colour]]
+name = "schist rubble fine 2"
+rgb = "#6c6c63"
+ramp = "schist rubble fine"
+
+[[colour]]
+name = "schist fine 1"
+rgb = "#5b5b52"
+ramp = "schist fine"
+
+[[colour]]
+name = "schist fine 2"
+rgb = "#9f9f93"
+ramp = "schist fine"
+
+[[colour]]
+name = "scoria fine 1"
+rgb = "#110101"
+ramp = "scoria fine"
+
+[[colour]]
+name = "scoria fine 2"
+rgb = "#240d0d"
+ramp = "scoria fine"
+
+[[colour]]
+name = "scoria fine 3"
+rgb = "#3d1914"
+ramp = "scoria fine"
+
+[[colour]]
+name = "scoria fine 4"
+rgb = "#644139"
+ramp = "scoria fine"
+
+[[colour]]
+name = "scoria fine 5"
+rgb = "#8b6f60"
+ramp = "scoria fine"
+
+[[colour]]
+name = "scrub grass side fine 1"
+rgb = "#6e7438"
+ramp = "scrub grass side fine"
+
+[[colour]]
+name = "scrub grass side fine 2"
+rgb = "#7a803b"
+ramp = "scrub grass side fine"
+
+[[colour]]
+name = "scrub grass side fine 3"
+rgb = "#909450"
+ramp = "scrub grass side fine"
+
+[[colour]]
+name = "scrub grass side autumn fine 1"
+rgb = "#7c7935"
+ramp = "scrub grass side autumn fine"
+
+[[colour]]
+name = "scrub grass side autumn fine 2"
+rgb = "#898439"
+ramp = "scrub grass side autumn fine"
+
+[[colour]]
+name = "scrub grass side autumn fine 3"
+rgb = "#9e984e"
+ramp = "scrub grass side autumn fine"
+
+[[colour]]
+name = "scrub grass side spring fine 1"
+rgb = "#6a8238"
+ramp = "scrub grass side spring fine"
+
+[[colour]]
+name = "scrub grass side spring fine 2"
+rgb = "#748e3b"
+ramp = "scrub grass side spring fine"
+
+[[colour]]
+name = "scrub grass side spring fine 3"
+rgb = "#8ba150"
+ramp = "scrub grass side spring fine"
+
+[[colour]]
+name = "scrub grass side winter fine 1"
+rgb = "#6e663e"
+ramp = "scrub grass side winter fine"
+
+[[colour]]
+name = "scrub grass side winter fine 2"
+rgb = "#7a7043"
+ramp = "scrub grass side winter fine"
+
+[[colour]]
+name = "scrub grass side winter fine 3"
+rgb = "#908657"
+ramp = "scrub grass side winter fine"
+
+[[colour]]
+name = "scrub grass top fine 1"
+rgb = "#6c7237"
+ramp = "scrub grass top fine"
+
+[[colour]]
+name = "scrub grass top fine 2"
+rgb = "#767c3a"
+ramp = "scrub grass top fine"
+
+[[colour]]
+name = "scrub grass top fine 3"
+rgb = "#898d48"
+ramp = "scrub grass top fine"
+
+[[colour]]
+name = "scrub grass top autumn fine 1"
+rgb = "#797734"
+ramp = "scrub grass top autumn fine"
+
+[[colour]]
+name = "scrub grass top autumn fine 2"
+rgb = "#848038"
+ramp = "scrub grass top autumn fine"
+
+[[colour]]
+name = "scrub grass top autumn fine 3"
+rgb = "#979246"
+ramp = "scrub grass top autumn fine"
+
+[[colour]]
+name = "scrub grass top spring fine 1"
+rgb = "#677f37"
+ramp = "scrub grass top spring fine"
+
+[[colour]]
+name = "scrub grass top spring fine 2"
+rgb = "#718a3a"
+ramp = "scrub grass top spring fine"
+
+[[colour]]
+name = "scrub grass top spring fine 3"
+rgb = "#849b48"
+ramp = "scrub grass top spring fine"
+
+[[colour]]
+name = "scrub grass top spring fine 4"
+rgb = "#8da353"
+ramp = "scrub grass top spring fine"
+
+[[colour]]
+name = "scrub grass top winter fine 1"
+rgb = "#6c653e"
+ramp = "scrub grass top winter fine"
+
+[[colour]]
+name = "scrub grass top winter fine 2"
+rgb = "#897e4f"
+ramp = "scrub grass top winter fine"
+
+[[colour]]
+name = "slate fine 1"
+rgb = "#353b46"
+ramp = "slate fine"
+
+[[colour]]
+name = "snow fine 1"
+rgb = "#d4dbe7"
+ramp = "snow fine"
+
+[[colour]]
+name = "snow fine 2"
+rgb = "#e4eaf2"
+ramp = "snow fine"
+
+[[colour]]
+name = "solar panel top fine 1"
+rgb = "#203468"
+ramp = "solar panel top fine"
+
+[[colour]]
+name = "solar panel top fine 2"
+rgb = "#334e87"
+ramp = "solar panel top fine"
+
+[[colour]]
+name = "solar panel top fine 3"
+rgb = "#5a78ad"
+ramp = "solar panel top fine"
+
+[[colour]]
+name = "steel fine 1"
+rgb = "#858d9a"
+ramp = "steel fine"
+
+[[colour]]
+name = "stone rubble fine 1"
+rgb = "#8c8c91"
+ramp = "stone rubble fine"
+
+[[colour]]
+name = "stone fine 1"
+rgb = "#939399"
+ramp = "stone fine"
+
+[[colour]]
+name = "stone side fine 1"
+rgb = "#747479"
+ramp = "stone side fine"
+
+[[colour]]
+name = "taenite fine 1"
+rgb = "#989082"
+ramp = "taenite fine"
+
+[[colour]]
+name = "tin fine 1"
+rgb = "#7c808e"
+ramp = "tin fine"
+
+[[colour]]
+name = "tin fine 2"
+rgb = "#8f929e"
+ramp = "tin fine"
+
+[[colour]]
+name = "tower slat fine 1"
+rgb = "#606c6f"
+ramp = "tower slat fine"
+
+[[colour]]
+name = "tuff rubble fine 1"
+rgb = "#af9f8c"
+ramp = "tuff rubble fine"
+
+[[colour]]
+name = "tuff rubble fine 2"
+rgb = "#b2a090"
+ramp = "tuff rubble fine"
+
+[[colour]]
+name = "tuff rubble fine 3"
+rgb = "#b5a794"
+ramp = "tuff rubble fine"
+
+[[colour]]
+name = "tuff rubble fine 4"
+rgb = "#bea99f"
+ramp = "tuff rubble fine"
+
+[[colour]]
+name = "tuff fine 1"
+rgb = "#a7947c"
+ramp = "tuff fine"
+
+[[colour]]
+name = "tuff fine 2"
+rgb = "#bfa994"
+ramp = "tuff fine"
+
+[[colour]]
+name = "tuff fine 3"
+rgb = "#cbb2a2"
+ramp = "tuff fine"
+
+[[colour]]
+name = "tundra grass side fine 1"
+rgb = "#637453"
+ramp = "tundra grass side fine"
+
+[[colour]]
+name = "tundra grass side fine 2"
+rgb = "#6e8059"
+ramp = "tundra grass side fine"
+
+[[colour]]
+name = "tundra grass side fine 3"
+rgb = "#84946b"
+ramp = "tundra grass side fine"
+
+[[colour]]
+name = "tundra grass side autumn fine 1"
+rgb = "#848448"
+ramp = "tundra grass side autumn fine"
+
+[[colour]]
+name = "tundra grass side autumn fine 2"
+rgb = "#99985c"
+ramp = "tundra grass side autumn fine"
+
+[[colour]]
+name = "tundra grass side spring fine 1"
+rgb = "#61824a"
+ramp = "tundra grass side spring fine"
+
+[[colour]]
+name = "tundra grass side spring fine 2"
+rgb = "#6b8e4f"
+ramp = "tundra grass side spring fine"
+
+[[colour]]
+name = "tundra grass side spring fine 3"
+rgb = "#82a162"
+ramp = "tundra grass side spring fine"
+
+[[colour]]
+name = "tundra grass side winter fine 1"
+rgb = "#6a6645"
+ramp = "tundra grass side winter fine"
+
+[[colour]]
+name = "tundra grass side winter fine 2"
+rgb = "#74704a"
+ramp = "tundra grass side winter fine"
+
+[[colour]]
+name = "tundra grass side winter fine 3"
+rgb = "#8b865e"
+ramp = "tundra grass side winter fine"
+
+[[colour]]
+name = "tundra grass top fine 1"
+rgb = "#617252"
+ramp = "tundra grass top fine"
+
+[[colour]]
+name = "tundra grass top fine 2"
+rgb = "#6a7c57"
+ramp = "tundra grass top fine"
+
+[[colour]]
+name = "tundra grass top fine 3"
+rgb = "#7d8d65"
+ramp = "tundra grass top fine"
+
+[[colour]]
+name = "tundra grass top autumn fine 1"
+rgb = "#939254"
+ramp = "tundra grass top autumn fine"
+
+[[colour]]
+name = "tundra grass top spring fine 1"
+rgb = "#5f7f49"
+ramp = "tundra grass top spring fine"
+
+[[colour]]
+name = "tundra grass top spring fine 2"
+rgb = "#678a4e"
+ramp = "tundra grass top spring fine"
+
+[[colour]]
+name = "tundra grass top spring fine 3"
+rgb = "#7a9b5b"
+ramp = "tundra grass top spring fine"
+
+[[colour]]
+name = "tundra grass top winter fine 1"
+rgb = "#676545"
+ramp = "tundra grass top winter fine"
+
+[[colour]]
+name = "tundra grass top winter fine 2"
+rgb = "#716d48"
+ramp = "tundra grass top winter fine"
+
+[[colour]]
+name = "tundra grass top winter fine 3"
+rgb = "#847e56"
+ramp = "tundra grass top winter fine"
+
+[[colour]]
+name = "copper gravel fine 1"
+rgb = "#5f5e58"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 2"
+rgb = "#5f636e"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 3"
+rgb = "#696d65"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 4"
+rgb = "#696d79"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 5"
+rgb = "#6d7172"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 6"
+rgb = "#bb6b3c"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 7"
+rgb = "#7b7f7a"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 8"
+rgb = "#868582"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 9"
+rgb = "#c77f4d"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 10"
+rgb = "#9c918b"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 11"
+rgb = "#d4925f"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "copper gravel fine 12"
+rgb = "#a79e98"
+ramp = "copper gravel fine"
+
+[[colour]]
+name = "gold gravel fine 1"
+rgb = "#5e606e"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 2"
+rgb = "#686a65"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 3"
+rgb = "#686a79"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 4"
+rgb = "#6c6e72"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 5"
+rgb = "#787a89"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 6"
+rgb = "#9b8e8b"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 7"
+rgb = "#a69b98"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 8"
+rgb = "#deb43c"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 9"
+rgb = "#e8c561"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gold gravel fine 10"
+rgb = "#f2d586"
+ramp = "gold gravel fine"
+
+[[colour]]
+name = "gravel fine 1"
+rgb = "#6d6d62"
+ramp = "gravel fine"
+
+[[colour]]
+name = "gravel fine 2"
+rgb = "#6d6d76"
+ramp = "gravel fine"
+
+[[colour]]
+name = "gravel fine 3"
+rgb = "#71716f"
+ramp = "gravel fine"
+
+[[colour]]
+name = "gravel fine 4"
+rgb = "#a09188"
+ramp = "gravel fine"
+
+[[colour]]
+name = "gravel fine 5"
+rgb = "#ab9e95"
+ramp = "gravel fine"
+
+[[colour]]
+name = "tin gravel fine 1"
+rgb = "#6e7065"
+ramp = "tin gravel fine"
+
+[[colour]]
+name = "tin gravel fine 2"
+rgb = "#6e7079"
+ramp = "tin gravel fine"
+
+[[colour]]
+name = "tin gravel fine 3"
+rgb = "#727472"
+ramp = "tin gravel fine"
+
+[[colour]]
+name = "tin gravel fine 4"
+rgb = "#80827a"
+ramp = "tin gravel fine"
+
+[[colour]]
+name = "tin gravel fine 5"
+rgb = "#a1948b"
+ramp = "tin gravel fine"
+
+[[colour]]
+name = "tin gravel fine 6"
+rgb = "#aca198"
+ramp = "tin gravel fine"

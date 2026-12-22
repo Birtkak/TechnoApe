@@ -1473,8 +1473,8 @@ pub(crate) fn side_by_side<T: Send, const N: usize>(jobs: [&(dyn Fn() -> T + Syn
     std::thread::scope(|s| jobs.map(|f| s.spawn(f)).map(|h| h.join().expect("a job's thread")))
 }
 
-/// The painted faces' 16 x 16 layers (2 MB); a block past them keeps its pattern.
-const TEX_LAYERS: u32 = 2048;
+/// The painted faces' 16 x 16 layers (4 MB, the most a look's 12 bits name); a block past them keeps its pattern.
+const TEX_LAYERS: u32 = 4096;
 
 /// What the hotbar and "looking at" cube show of a painted block: its top's and side's mean, per look row (`looks_of`:
 /// IDS a season). Terrain bind group: `b` the buffers: globals, quads, chunks, looks, water quads, lamps, lamp cells,

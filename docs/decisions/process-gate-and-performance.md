@@ -26,7 +26,7 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
 - **A frame cap at the display's refresh rate in `run=play`** (on screen only) closes "the frame loop holds a core" [0025;
   built with ADR 0028's settings pages].
 
-### An 80 fps budget, tuned for 4 players [0552, 2026-12-22]
+### An 80 fps budget, tuned for 4 players [0553, 2026-12-22]
 The developer's calls. The frame budget rises from p99 8.3 ms to **12.5 ms (80 fps)**; no frame over 16.7 ms, RAM and
 VRAM stay. The server is **tuned for 4 players**: p99 <= 10 ms a tick on the home server. The 50 bot soak stays as a
 check for crashes and determinism, and its tick time is no longer a target to optimise for.
@@ -39,7 +39,7 @@ server is not measured.
 
 - **Reference machine = the dev box:** Ryzen 5 5600X (6c/12t), RTX 3070 8 GB, 32 GB RAM, Windows 11 [0004].
 - **Budget at default settings, vsync off, after load, in every standard run** [0004]:
-  - p99 frame time <= 12.5 ms (80 fps), no single frame > 16.7 ms [0552];
+  - p99 frame time <= 12.5 ms (80 fps), no single frame > 16.7 ms [0553];
   - process RAM <= 8 GB (working set), VRAM <= 6 GB;
   - the server's tick in `run=sim` (`stand` with 50 players at work and water running): p99 <= 25 ms, no tick over
     50 ms, and the run still holds the frame budget [0004, added by 0025 S].
@@ -313,7 +313,7 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
 
 ## No longer holds
 
-- 0004's p99 of 8.3 ms and 0025's tick measured with 50 bots: 12.5 ms and 4 players (0552).
+- 0004's p99 of 8.3 ms and 0025's tick measured with 50 bots: 12.5 ms and 4 players (0553).
 - 0004's budget as a gate on every feature: tempered by 0096 (a target a batch restores).
 - 0011's gate of a 3-minute soak and four quick runs taking 1.5 minutes: the gate has fast and full tiers (CLAUDE.md).
 - 0011's "dedicated server records by default": `record=1` only since 2026-11-12 (about 12 GB a day at 50 players).

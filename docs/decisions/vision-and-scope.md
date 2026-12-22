@@ -206,7 +206,7 @@ more content is added. Until then the work is the bake and the title-to-play loa
 (principle 9, `docs/perf-debt.md`) and client crashes and hangs; no new items, creatures, ages or systems.
 Replaces: for now, 0096's order of features first and speed in batches.
 
-### A factory that scales, and ships built from blocks [0551, 2026-12-22]
+### A factory that scales, and ships built from blocks [0552, 2026-12-22]
 The developer's calls. The start keeps GregTech's first builds; after that the factory expands and scales as in Factorio
 and Dyson Sphere Program. **About 20 hours in, the player is between the first rocket flight and the landing on Luna.** Mid and
 late game is landing on new bodies, placing newly unlocked machines and building spaceships. **A ship's hull is ordinary
@@ -246,7 +246,7 @@ Open: how a build becomes a ship, how it is flown, which parts it must have.
 
 ## No longer holds
 
-- 0482's Space age with no hours to orbit: about 20 hours to between the first rocket and Luna (0551).
+- 0482's Space age with no hours to orbit: about 20 hours to between the first rocket and Luna (0552).
 - 0001's 0.5 m world block, 16 px per 0.5 m, and its 0.3-1 km planets as the target: replaced by 0033 (1 m blocks)
   and 0021 (planet sizes).
 - 0001's "fine 12.5 cm cells (4 per block edge)": eight per block edge since 0033.
