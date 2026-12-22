@@ -6815,3 +6815,18 @@ colour = [0.42, 0.44, 0.47]
 colour2 = [0.55, 0.90, 0.45]
 pattern = "frame"
 metal = 0.3
+
+# The assembler ([draft]): makes the grid recipe chosen in its window from what chutes and belts bring it (data/recipes.toml `assembles`).
+[[block]]
+id = 1760
+name = "assembler"
+model = "assembler"
+window = "crucible"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.36, 0.42, 0.40]
+colour2 = [0.80, 0.80, 0.78]
+pattern = "frame"
+metal = 0.4

@@ -1,6 +1,9 @@
 //! The benchmark runs: their camera poses and lengths, the samples and the JSON line, filmstrips and shots (ADR 0025 L: moved out of main.rs).
 use super::*;
 
+/// The frame budget at p99, ms: 80 fps (ADR 0004 as the developer raised it, 2026-12-22).
+pub(crate) const FRAME_MS: f32 = 12.5;
+
 /// Camera pose for the run at time t (seconds after load).
 #[derive(Clone, Copy)]
 pub(crate) struct Pose {
@@ -459,7 +462,7 @@ impl App {
         let job_us_after = (self.streamer.job_us_total - self.jobs_at_load.0) / later.max(1) as f64;
         let (p99, max) = (pct(&mut s.frame_ms, 0.99), pct(&mut s.frame_ms, 1.0));
         // ADR 0004; an unknown RAM or VRAM reading fails
-        let budget_ok = p99 <= 8.3 && max <= 16.7 && s.ram_max > 0.0 && s.ram_max <= 8192.0 && s.vram_max > 0.0 && s.vram_max <= 6144.0;
+        let budget_ok = p99 <= FRAME_MS && max <= 16.7 && s.ram_max > 0.0 && s.ram_max <= 8192.0 && s.vram_max > 0.0 && s.vram_max <= 6144.0;
         let line = format!(
             concat!(
                 "{{\"run\":\"{}\",\"label\":\"{}\",\"quick\":{},\"planet_n\":{},\"planet_radius_m\":{:.0},\"field\":{:.4},\"budget_ok\":{},",

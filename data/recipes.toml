@@ -2909,6 +2909,21 @@ grid = ["SMS", "GIG", "SSS"]
 key = { S = "steel plate", M = "electric motor", I = "steel ingot", G = "bronze cog" }
 out = ["milling machine", 1]
 
+# The assembler ([draft]): a workbench under a motor. By wire it makes any grid recipe that keeps no tool, half a second for each cell filled.
+[[recipe]]
+name = "assembler"
+grid = ["SMS", "GWG", "SSS"]
+key = { S = "steel plate", M = "electric motor", G = "bronze cog", W = "workbench" }
+out = ["assembler", 1]
+
+[[furnace]]
+block = "assembler"
+top = 20
+rise = 1
+fall = 1
+driven = true
+assembles = true
+
 [[furnace]]
 block = "arc welder"
 top = 20

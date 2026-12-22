@@ -1210,6 +1210,8 @@ data/models/lathe.toml
 data/models/lathe.png
 data/models/milling machine.toml
 data/models/milling machine.png
+data/models/assembler.toml
+data/models/assembler.png
 data/models/steel shaft.toml
 data/models/steel shaft.png
 data/models/aluminium smelter interface.toml

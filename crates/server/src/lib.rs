@@ -634,6 +634,11 @@ pub struct Server {
     shafts: shafts::Shafts,
     /// Every chute, by its cell, found as the crops are (`chutes`).
     chutes: BTreeSet<PileKey>,
+    /// The belts that start at a holder, looked for twice a second (`conveyors`); the sorters with no filter that send the next item aside; and
+    /// whether the last look told anything lying on belts.
+    loaders: Vec<chutes::Loader>,
+    split: BTreeSet<PileKey>,
+    belts_told: bool,
     /// The steel boilers and the pumps (`boilers::Boilers`, ADR 0402).
     boilers: boilers::Boilers,
     /// The copper pipes, the pressure tanks and their water (`pipes::Pipes`, ADR 0418).

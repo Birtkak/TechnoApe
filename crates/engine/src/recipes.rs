@@ -101,6 +101,9 @@ struct FurnaceRow {
     /// Its fire is its power share (`FurnaceDef::powered`).
     #[serde(default)]
     powered: bool,
+    /// Makes the grid recipe chosen in it (`FurnaceDef::assembles`).
+    #[serde(default)]
+    assembles: bool,
     /// The block that blows it and the heat that adds to its fire, C (`FurnaceDef::blast`).
     blast: Option<(String, f32)>,
 }
@@ -132,8 +135,8 @@ pub struct Work {
     pub name: String,
     pub input: (u16, u16),
     pub with: Option<(u16, u16)>,
-    /// A third input, in the third input slot ([draft]); only with `with`.
-    pub third: Option<(u16, u16)>,
+    /// Its inputs after the second ([draft]), only with `with`: a melt's third, an assembler's to its sixth.
+    pub more: Vec<(u16, u16)>,
     pub mould: Option<u16>,
     pub out: (u16, u16),
     /// What it gives beside `out`, in the second and third out slots (`furnace::OUTS`), all at once ([draft]).
@@ -148,6 +151,8 @@ pub struct Work {
     pub machine: Option<u16>,
     /// J a make takes (`WorkRow::energy`).
     pub energy: f64,
+    /// A grid recipe made by an assembler (`Recipes::assembly`).
+    pub assembled: bool,
 }
 
 /// A fuel (ADR 0414): one item gives `energy` (J), burned at its fire's power (`FurnaceDef::hrr`), the fire heading for
@@ -180,15 +185,17 @@ pub struct FurnaceDef {
     /// Heated by wire, not fired (the electric furnace, [draft]): no fuel, no spark, no air; its heat heads for its top by the share
     /// of its power its network gives it (`Furnace::step`'s `drive`), to the air's at none.
     pub powered: bool,
+    /// The assembler ([draft]): it works no melt or cast but the grid recipe chosen in it (`Furnace::choice`, `Recipes::assembly`).
+    pub assembles: bool,
     /// Blown (the blast furnace, ADR 0399): the part of a shaft's line (the bellows) that blows it from any of its four
     /// sides, and how much hotter its fuel then burns at that part's full rate, C (`Furnace::step`'s `drive`).
     pub blast: Option<(u16, f32)>,
 }
 
 impl Work {
-    /// Its inputs: `input`, `with`, `third`.
+    /// Its inputs: `input`, `with`, `more`.
     pub fn inputs(&self) -> impl Iterator<Item = (u16, u16)> + '_ {
-        std::iter::once(self.input).chain(self.with).chain(self.third)
+        std::iter::once(self.input).chain(self.with).chain(self.more.iter().copied())
     }
 
     /// What it gives: `out`, then `also`, each to its out slot (`furnace::OUTS`).
@@ -221,6 +228,8 @@ pub struct Recipes {
     pub works: Vec<Work>,
     pub fuels: Vec<Fuel>,
     pub furnaces: Vec<FurnaceDef>,
+    /// What an assembler makes, by its grid recipe's name (`assembly`).
+    pub assembly: std::collections::HashMap<String, Vec<Work>>,
     /// What one of every item weighs, kg (lane C's matter): `mass`.
     pub masses: std::collections::HashMap<u16, f64>,
     /// What items are made of (`File::chem`), each formula's elements in kmol (`elements`).
@@ -490,13 +499,14 @@ impl Recipes {
             rows.push(me);
         }
         let (works, fuels, furnaces) = works(&f, items, &rows)?;
+        let assembly = assembly(items, &rows);
         let masses = masses(items, &rows, &works)?;
         let mut chem = std::collections::HashMap::new();
         for (n, formula) in &f.chem {
             let id = items.named(n).ok_or(format!("chem: no item '{n}'"))?;
             chem.insert(id, elements(formula).map_err(|e| format!("chem '{n}': {e}"))?);
         }
-        Ok(Recipes { rows, works, fuels, furnaces, masses, chem })
+        Ok(Recipes { rows, works, fuels, furnaces, assembly, masses, chem })
     }
 
     /// The furnace work that makes `item`, if one does (the viewer's).
@@ -504,9 +514,9 @@ impl Recipes {
         self.works.iter().find(|w| w.out.0 == item)
     }
 
-    /// Whether the furnace block `block` is a machine: a work names it, and it runs only those (the electrolyser).
+    /// Whether the furnace block `block` is a machine: a work names it, and it runs only those (the electrolyser); or an assembler.
     pub fn machine(&self, block: u16) -> bool {
-        self.works.iter().any(|w| w.machine == Some(block))
+        self.works.iter().any(|w| w.machine == Some(block)) || self.furnaces.iter().any(|f| f.assembles && f.block == block)
     }
 
     /// The furnace block `m` is, if it is one. (A turned twin, the portable boiler's, is the block it drops.)
@@ -553,7 +563,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if outs.is_empty() || outs.len() > 3 || withs.len() > 2 || r.with.is_some() && withs.is_empty() {
             return bad("one to three outputs, one or two more inputs in `with`");
         }
-        let (input, out, also, third) = ((item(&who, &r.input.0)?, r.input.1), outs[0], outs[1..].to_vec(), withs.get(1).copied());
+        let (input, out, also, more) = ((item(&who, &r.input.0)?, r.input.1), outs[0], outs[1..].to_vec(), withs.iter().skip(1).copied().collect());
         if input.1 == 0 || outs.iter().chain(&withs).any(|p| p.1 == 0) {
             return bad("an amount of 0");
         }
@@ -608,7 +618,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(r.energy >= 0.0 && r.energy.is_finite()) {
             return bad("energy is J, 0 or more");
         }
-        works.push(Work { name: r.name.clone(), input, with, third, mould, out, also, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible, machine, energy: r.energy });
+        works.push(Work { name: r.name.clone(), input, with, more, mould, out, also, heat: heat(&who, r.heat)?, secs: secs(&who, r.seconds)?, leaves, crucible: cast || r.crucible, machine, energy: r.energy, assembled: false });
     }
     let mut fuels: Vec<Fuel> = Vec::new();
     for r in &f.fuel {
@@ -649,13 +659,49 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, blast });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, assembles: r.assembles, blast });
     }
     Ok((works, fuels, furnaces))
 }
 
-impl Recipes {
+/// Seconds an assembler at full power takes for each cell its recipe fills.
+const CELL_S: f32 = 0.5;
 
+/// The works of an assembler ([draft]) by grid recipe: every recipe but one that keeps a tool (a machine has no hand to swing it), a
+/// cell's alternatives each a work of its own (a make takes one wood throughout, not two). One whose items would not fit its slots
+/// is left out.
+fn assembly(items: &Items, rows: &[Recipe]) -> std::collections::HashMap<String, Vec<Work>> {
+    let mut all = std::collections::HashMap::new();
+    for r in rows.iter().filter(|r| !r.kept.contains(&true)) {
+        let mut ways: Vec<BTreeMap<u16, u16>> = vec![BTreeMap::new()];
+        let mut keys: Vec<(&Vec<u16>, u16)> = Vec::new();
+        for any in r.cells.iter().flatten() {
+            match keys.iter_mut().find(|k| k.0 == any) {
+                Some(k) => k.1 += 1,
+                None => keys.push((any, 1)),
+            }
+        }
+        for (any, n) in &keys {
+            ways = ways.iter().flat_map(|w| any.iter().map(move |&i| {
+                let mut w = w.clone();
+                *w.entry(i).or_default() += n;
+                w
+            })).collect();
+        }
+        ways.retain(|w| w.len() <= crate::furnace::INS.len() && w.iter().all(|(&i, &n)| n <= items.stack(i)) && r.out.1 <= items.stack(r.out.0));
+        let secs = CELL_S * r.cells.iter().flatten().count() as f32;
+        let works: Vec<Work> = ways.into_iter().filter_map(|w| {
+            let mut ins = w.into_iter();
+            Some(Work { name: r.name.clone(), input: ins.next()?, with: ins.next(), more: ins.collect(), mould: None, out: r.out, also: Vec::new(), heat: 0.0, secs, leaves: None, crucible: false, machine: None, energy: 0.0, assembled: true })
+        }).collect();
+        if !works.is_empty() {
+            all.insert(r.name.clone(), works);
+        }
+    }
+    all
+}
+
+impl Recipes {
     /// The recipe of this name, any case; `_` stands for a space.
     pub fn named(&self, name: &str) -> Option<&Recipe> {
         let name = name.replace('_', " ");
@@ -958,7 +1004,7 @@ seconds=8
         // ([draft]) a list of outputs, and of two more inputs, read in their order
         let many = melt("x", "['copper gravel', 2]", "[['copper ingot', 1], ['flint', 2]]", "with=[['tin ingot', 1], ['stick', 3]]\n");
         let x = Recipes::parse(&many, &ITEMS).unwrap().works.remove(0);
-        assert_eq!((x.out, x.also, x.with, x.third), ((id("copper ingot"), 1), vec![(id("flint"), 2)], Some((id("tin ingot"), 1)), Some((id("stick"), 3))));
+        assert_eq!((x.out, x.also, x.with, x.more), ((id("copper ingot"), 1), vec![(id("flint"), 2)], Some((id("tin ingot"), 1)), vec![(id("stick"), 3)]));
         let furnace = |block: &str, top: &str| format!("[[furnace]]\nblock='{block}'\ntop={top}\nrise=100\nfall=25\nhrr=20000\n");
         let fuel = |item: &str, s: &str, h: &str| format!("[[fuel]]\nitem='{item}'\nenergy={s}\nheat={h}\n");
         assert!(Recipes::parse(&format!("{}{}", furnace("campfire", "1100"), fuel("stick", "8", "700")), &ITEMS).is_ok());
@@ -1403,8 +1449,8 @@ seconds=8
             ok
         }
         let al = RECIPES.works.iter().find(|w| w.name == "aluminium").expect("the smelter's work");
-        assert_eq!(al.third.map(|t| t.0), Some(id("cryolite")), "the smelter takes cryolite");
-        assert!(al.third.unwrap().1 * 8 <= al.input.1, "the bath goes slowly: {:?} for {:?}", al.third, al.input);
+        assert_eq!(al.more.first().map(|t| t.0), Some(id("cryolite")), "the smelter takes cryolite");
+        assert!(al.more[0].1 * 8 <= al.input.1, "the bath goes slowly: {:?} for {:?}", al.more, al.input);
         for (i, _) in al.inputs() {
             assert!(made(i, &ground, &mut Vec::new()), "{} is not made from the world's minerals", ITEMS.name(i));
         }

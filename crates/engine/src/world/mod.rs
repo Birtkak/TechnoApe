@@ -960,6 +960,8 @@ pub struct World {
     pub told_gauge: Option<(Block, crate::cooling::Gauge)>,
     /// The shafts' parts that turn, and how fast (`shaft::level`), the same on the server and its clients.
     pub turning: FxMap<Block, u8>,
+    /// What lies on the conveyors: the server's, and a client's copy of what is near it.
+    pub belts: crate::belt::Belts,
     /// Water (ADR 0020): on the server it flows; a client keeps the server's copy.
     pub water: Liquids,
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189): the server's live columns; what every
