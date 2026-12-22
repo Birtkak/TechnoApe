@@ -2039,6 +2039,34 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     }
 }
 
+/// A ship's instruments at its helm ([draft], `ship::Helm`), top middle: what it is doing in words, its height, speed and climb, its
+/// propellant as a bar, and where the autopilot can go, by number.
+pub fn helm(p: &mut Paint, h: &engine::ship::Helm, here: usize, names: &[&str]) {
+    let far = |m: f32| if m.abs() >= 10_000.0 { format!("{:.0} km", m / 1000.0) } else { format!("{m:.0} m") };
+    let to = h.to.and_then(|t| names.get(t as usize));
+    let state = match to {
+        Some(n) if h.eta > 0.0 => format!("To {n}: there in {}:{:02}", h.eta as u32 / 60, h.eta as u32 % 60),
+        Some(n) => format!("To {n}: climbing"),
+        None if h.landing => format!("Landing on {}", names.get(here).unwrap_or(&"?")),
+        None => "You fly".into(),
+    };
+    let share = if h.tank > 0.0 { (h.fuel / h.tank).clamp(0.0, 1.0) } else { 0.0 };
+    let low = share < 0.15;
+    let line = format!("{} up   {:.0} m/s   {} {:.0} m/s   thrust {}%", far(h.high), h.speed, if h.climb >= 0.0 { "climb" } else { "sink" }, h.climb.abs(), h.burn);
+    let fuel = format!("fuel {:.0}%{}", share * 100.0, if low { "  LOW: land or refuel" } else { "" });
+    let picks = names.iter().take(9).enumerate().map(|(k, n)| if k == here { format!("{} land here", k + 1) } else { format!("{} {n}", k + 1) }).collect::<Vec<_>>().join("   ");
+    let w = [&state, &line, &fuel, &picks].iter().map(|s| text_width(s)).fold(0.0, f32::max) + 24.0;
+    let (x, y) = (((p.w - w) / 2.0).round(), 92.0);
+    p.rect(x, y, w, LINE * 4.0 + 28.0, [0.03, 0.04, 0.06, 0.62], 0);
+    p.text(x + 12.0, y + 8.0, &state, [1.0, 0.86, 0.5, 1.0]);
+    p.text(x + 12.0, y + 8.0 + LINE, &line, [0.92, 0.94, 0.97, 1.0]);
+    let warn = if low { [1.0, 0.45, 0.3, 1.0] } else { [0.6, 0.85, 1.0, 1.0] };
+    p.text(x + 12.0, y + 8.0 + 2.0 * LINE, &fuel, warn);
+    p.rect(x + 12.0, y + 10.0 + 3.0 * LINE, w - 24.0, 5.0, [0.2, 0.22, 0.26, 0.9], 0);
+    p.rect(x + 12.0, y + 10.0 + 3.0 * LINE, (w - 24.0) * share, 5.0, warn, 0);
+    p.text(x + 12.0, y + 20.0 + 3.0 * LINE, &picks, [0.7, 0.75, 0.82, 1.0]);
+}
+
 /// The radiation readout beside the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
 /// counted down from `ago` s since it was told. Nothing while there is no dose, rate or storm to show.

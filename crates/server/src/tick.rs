@@ -246,6 +246,7 @@ impl Server {
                 strung: None,
                 rides: false,
                 aired: false,
+                helm_used: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -353,6 +354,7 @@ impl Server {
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);
+                            self.board_again(i);
                         } else if self.world.bodies[0].lava_top().is_some() {
                             // (a new one on a molten planet begins where the dead wake)
                             let p = self.wake_point(&mut changed);
@@ -546,6 +548,8 @@ impl Server {
                     Recv::Msg(ToServer::Drone(o)) => self.drone_order(i, o),
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
+                    Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
+                    Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
@@ -713,6 +717,8 @@ impl Server {
         self.fly_ejecta(&mut changed);
         // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
         self.balloons(&mut changed);
+        // nor the spaceships ([draft])
+        self.ships(&mut changed);
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])
@@ -720,8 +726,8 @@ impl Server {
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
-        let (flying, balloons, mills) = (&self.flying, &self.balloons, &self.mills);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id)).collect();
+        let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -822,6 +828,7 @@ impl Server {
         self.note_shafts(&changed);
         self.note_chutes(&changed);
         self.note_space(&changed);
+        self.note_ships(&changed);
         self.note_drones(&changed);
         self.drones();
         lap.mark("note_machines");
@@ -1555,7 +1562,7 @@ impl Server {
     /// players step first, so they'd slide off): each moves by the body's motion at its feet, `near` (client, body,
     /// feet, look before its step), unless ground blocks it. shortcut: one body's motion moves a player a tick, the
     /// first in the list; its speed is not the body's.
-    fn carry(&mut self, rigid: &engine::rigid::Bodies, near: &[(usize, u32, DVec3, DVec3)]) {
+    pub(super) fn carry(&mut self, rigid: &engine::rigid::Bodies, near: &[(usize, u32, DVec3, DVec3)]) {
         let mut moved = Vec::new();
         for &(i, id, feet, look) in near {
             let Some(b) = rigid.get(id).filter(|_| !moved.contains(&i)) else { continue };

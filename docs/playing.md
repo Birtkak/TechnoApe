@@ -584,6 +584,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   ball bearings from a steel ingot; `["GBG"]` (gravel, bitumen) lays 3 `asphalt`, walked on 1.3 times as fast. `/give oil_derrick`,
   `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket` or `/give steel bucket of oil`. Check: `cargo test -p server tests::oil`,
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
+- Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
+  needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
+  are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
+  and the ship says its weight, propellant and thrust. Jump climbs, the down key sinks and lands, forward, back and the sides fly it
+  the way you look; let go and it hovers. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Mars 20); the number again
+  takes the helm back, the number of the body you are over lands it. The place button on the cockpit gets you up: walk about in
+  flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
+  ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
+  `cargo test -p engine ship::`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times

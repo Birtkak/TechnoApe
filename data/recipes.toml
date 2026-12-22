@@ -4455,3 +4455,40 @@ name = "cargo catcher"
 grid = ["S S", "SXS", "PCP"]
 key = { S = "superconducting tape", X = "chest", P = "titanium plate", C = "compute box" }
 out = ["cargo catcher", 1]
+
+# The spaceship's blocks ([draft]) out of the rocket parts: the parts carry the cost, the blocks are put together by hand.
+[[recipe]]
+name = "launch pad"
+grid = ["SSS", "SPS", "SSS"]
+key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "stone"], P = "steel plate" }
+out = ["launch pad", 8]
+
+[[recipe]]
+name = "ship hull"
+grid = ["PP", "PP"]
+key = { P = "hull panel" }
+out = ["ship hull", 8]
+
+[[recipe]]
+name = "ship window"
+grid = ["PGP", "GGG", "PGP"]
+key = { P = "hull panel", G = "glass" }
+out = ["ship window", 8]
+
+[[recipe]]
+name = "fuel tank"
+grid = ["V", "S", "W"]
+key = { V = "propellant valve", S = "tank section", W = "wiring harness" }
+out = ["fuel tank", 1]
+
+[[recipe]]
+name = "ship engine"
+grid = ["VWV", "TET", "TWT"]
+key = { V = "propellant valve", W = "wiring harness", T = "duralumin tube", E = "engine core" }
+out = ["ship engine", 1]
+
+[[recipe]]
+name = "cockpit"
+grid = ["PGP", "WLW", "PCP"]
+key = { P = "hull panel", G = "guidance unit", W = "wiring harness", L = "life support unit", C = "chair" }
+out = ["cockpit", 1]

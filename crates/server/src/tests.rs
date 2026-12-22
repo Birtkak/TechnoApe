@@ -3,6 +3,7 @@ use engine::net::local;
 use std::sync::mpsc::channel;
 
 mod looks;
+mod ships;
 mod spectator;
 mod bodies;
 mod melts;

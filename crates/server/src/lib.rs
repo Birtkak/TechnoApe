@@ -55,6 +55,7 @@ mod wind;
 mod lifts;
 mod luna;
 mod balloons;
+mod ships;
 mod chutes;
 mod gas;
 mod atmos;
@@ -246,7 +247,7 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
 
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
-    Saved { name: c.player.name.clone(), pos: c.seat.map_or(c.phys.pos, |s| s.1).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
+    Saved { name: c.player.name.clone(), pos: c.seat.map(|s| s.1).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
 }
 
 /// `saved` in `world`: a spectator (not saved, ADR 0202) is kept where leaving the mode puts it (`landing`).
@@ -442,6 +443,8 @@ struct Client {
     rides: bool,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
+    /// The tick it last used a cockpit on the ground ([draft], `ships`): walking a hull is work, so twice a second at most.
+    helm_used: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
@@ -704,6 +707,10 @@ pub struct Server {
     lifts: Vec<lifts::Lift>,
     /// The balloons flying ([draft], `balloons`).
     balloons: Vec<balloons::Balloon>,
+    /// The ships in flight ([draft], `ships`), the propellant in each tank that stands, kg, and the cockpits of ships that have flown.
+    ships: Vec<ships::Ship>,
+    tanks: BTreeMap<PileKey, f64>,
+    flown: BTreeSet<PileKey>,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first
     /// filled a tick's share at a time ([draft], `engine::gravimeter`).
     grav: engine::gravimeter::Cache,

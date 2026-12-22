@@ -1649,3 +1649,13 @@ data/models/mass driver.toml
 data/models/mass driver.png
 data/models/cargo catcher.toml
 data/models/cargo catcher.png
+data/models/cockpit.toml
+data/models/cockpit.png
+data/models/ship engine.toml
+data/models/ship engine.png
+data/models/fuel tank.toml
+data/models/fuel tank.png
+data/textures/ship hull.png
+data/models/ship window.toml
+data/models/ship window.png
+data/textures/launch pad.png

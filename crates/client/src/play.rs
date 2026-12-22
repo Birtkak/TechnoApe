@@ -1109,12 +1109,12 @@ pub(crate) const CAM_REACH: f64 = 4.0;
 const CAM_GAP: f64 = 0.25;
 
 /// Third-person camera for `eye` (ADR 0208): `person` 1 behind the head looking where the player looks, 2 ahead looking
-/// back; `CAM_REACH` away along the look, or short of the first solid point, never through ground. Up is the eye's.
+/// back; `reach` away along the look, or short of the first solid point, never through ground. Up is the eye's.
 // shortcut: one ray in 5 cm steps, as `edit::aim`; a wall grazed beside the ray can cut the near plane: sweep a box when it shows
-pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8) -> Pose {
+pub(crate) fn third_person(solid: impl Fn(DVec3) -> bool, eye: &Pose, person: u8, reach: f64) -> Pose {
     let dir = if person == 2 { eye.fwd } else { -eye.fwd };
-    let hit = (0..).map(|k| k as f64 * 0.05).take_while(|t| *t <= CAM_REACH).find(|t| solid(eye.pos + dir * *t));
-    Pose { pos: eye.pos + dir * hit.map_or(CAM_REACH, |t| (t - CAM_GAP).max(0.0)), fwd: -dir, up: eye.up }
+    let hit = (0..).map(|k| k as f64 * 0.05).take_while(|t| *t <= reach).find(|t| solid(eye.pos + dir * *t));
+    Pose { pos: eye.pos + dir * hit.map_or(reach, |t| (t - CAM_GAP).max(0.0)), fwd: -dir, up: eye.up }
 }
 
 impl App {
@@ -1139,7 +1139,9 @@ impl App {
             let b = w.block_at(p);
             b.pos.z >= 0 && BLOCKS.solid(w.block(b)) && Some(b) != mine
         };
-        third_person(solid, eye, self.person)
+        // (from a ship's helm the whole ship is in view, [draft])
+        let ship = self.helm.and_then(|h| Some(w.rigid.get(h.body)?.dims.as_dvec3().length() * 1.6 + CAM_REACH));
+        third_person(solid, eye, self.person, ship.unwrap_or(CAM_REACH))
     }
 }
 
@@ -1165,19 +1167,19 @@ fn the_telescope_moves_the_eye_along_the_look_and_watches_once_near() {
 fn the_third_person_camera_sits_behind_or_ahead_and_stops_at_a_block() {
     let eye = Pose { pos: DVec3::new(10.0, 20.0, 30.0), fwd: DVec3::X, up: DVec3::Z };
     // open air: 4 m behind looking the player's way, 4 m ahead looking back, the up kept
-    let back = third_person(|_| false, &eye, 1);
+    let back = third_person(|_| false, &eye, 1, CAM_REACH);
     assert_eq!((back.pos, back.fwd, back.up), (eye.pos - DVec3::X * CAM_REACH, DVec3::X, DVec3::Z));
-    let front = third_person(|_| false, &eye, 2);
+    let front = third_person(|_| false, &eye, 2, CAM_REACH);
     assert_eq!((front.pos, front.fwd, front.up), (eye.pos + DVec3::X * CAM_REACH, -DVec3::X, DVec3::Z));
     // a wall 2 m behind: the camera stops short of it, in the air, still looking the player's way
     let wall = |p: DVec3| p.x <= 8.0;
-    let back = third_person(wall, &eye, 1);
+    let back = third_person(wall, &eye, 1, CAM_REACH);
     assert!(!wall(back.pos) && (back.pos.x - (8.0 + CAM_GAP)).abs() < 0.06, "at {}", back.pos.x);
     assert_eq!(back.fwd, DVec3::X);
     // the wall is not in the way of the view from the front
-    assert_eq!(third_person(wall, &eye, 2).pos, front.pos);
+    assert_eq!(third_person(wall, &eye, 2, CAM_REACH).pos, front.pos);
     // a buried eye: the camera stays in the head, never behind it in the rock
-    assert_eq!(third_person(|_| true, &eye, 1).pos, eye.pos);
+    assert_eq!(third_person(|_| true, &eye, 1, CAM_REACH).pos, eye.pos);
 }
 
 #[test]
@@ -1266,6 +1268,24 @@ impl App {
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
+            // at a ship's helm ([draft]): the place button lets go of it, a number picks where the autopilot flies, 0 or the number again
+            // flies by hand
+            "R" if self.helm.is_some() => {
+                let h = self.helm.unwrap();
+                self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
+            }
+            "L" if self.helm.is_some() => {}
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.helm.is_some() => {
+                let to = a.parse::<u16>().unwrap() - 1;
+                if (to as usize) < self.world.bodies.len() {
+                    self.link.send(ToServer::Bound((self.helm.unwrap().to != Some(to)).then_some(to)));
+                }
+            }
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some())) => {
+                let (id, _, hit, _) = self.aim_body.unwrap();
+                self.link.send(ToServer::Touch { id, at: hit.to_array() });
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+            }
             "L" if self.aim_body.is_some() && !self.creative => self.body_held = true,
             "L" | "R" if self.aim_body.is_some() => {
                 let (id, _, hit, before) = self.aim_body.unwrap();
@@ -3035,6 +3055,18 @@ impl App {
             poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
         self.world.rigid.news(full, poses, gone);
+        // the pilot is where its ship's seat is now ([draft]); the look is its own
+        if let Some(seat) = self.helm.filter(|_| self.seat.is_some()).and_then(|h| Some((h.body, self.world.rigid.get(h.body)?.to_world(DVec3::from_array(h.seat))))) {
+            let (id, to) = seat;
+            self.aboard = Some((id, Instant::now()));
+            (self.me.pos, self.prev, self.smooth) = (to, to, DVec3::ZERO);
+            self.seat = Some((to, DVec3::INFINITY));
+            self.seat_told = self.seat;
+            return;
+        }
+        if let Some(&(id, ..)) = on.iter().find(|o| self.world.rigid.decks.contains(&o.0) && self.world.rigid.get(o.0).is_some_and(|b| phys::carried(&self.world, b, p, o.1, o.2, self.me.fwd).is_some())) {
+            self.aboard = Some((id, Instant::now()));
+        }
         if let Some((to, fwd)) = on.iter().find_map(|&(id, feet, look)| phys::carried(&self.world, self.world.rigid.get(id)?, p, feet, look, self.me.fwd)) {
             self.prev += to - p;
             (self.me.pos, self.me.fwd) = (to, fwd);
@@ -3287,6 +3319,10 @@ impl App {
         // a rigid body in front of the aimed block takes the aim (bugs/2026-11-26_14-51-04); shortcut: no outline of
         // its cell yet, the planet's outline goes instead
         self.aim_body = self.world.rigid.aim(p.pos, p.fwd, AIM_REACH).filter(|b| !idle && self.aim.is_none_or(|(hit, _)| b.1 < (self.world.block_centre(hit) - p.pos).length() - 0.5));
+        // (at a ship's helm the hands are on the sticks, [draft])
+        if self.helm.is_some() {
+            (self.aim, self.aim_body) = (None, None);
+        }
         if self.aim_body.is_some() {
             self.aim = None;
         }
@@ -3422,6 +3458,13 @@ impl App {
                     self.look_of(p, s, x, y, size, season);
                 }
             }) };
+        if let Some(h) = self.helm.as_ref().filter(|_| !title) {
+            let mut p = hud::Paint::new(lw, lh);
+            let here = self.world.nearest(self.me.pos);
+            let names: Vec<&str> = self.world.rows.iter().map(|r| r.name.as_str()).collect();
+            hud::helm(&mut p, h, here, &names);
+            rects.extend(p.out);
+        }
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);

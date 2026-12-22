@@ -146,6 +146,12 @@ const KNOCK_STUN: f64 = 4.0;
 
 /// Up at a point and the pull's strength (m/s^2): against all the bodies' gravity added up (ADR 0024).
 pub fn pull(world: &World, p: DVec3) -> (DVec3, f64) {
+    // aboard a ship its floor is down, and boots hold to it as at home ([draft]; shortcut: not derived, so nobody floats about a cabin)
+    if !world.rigid.decks.is_empty() {
+        if let Some(b) = world.rigid.deck(p) {
+            return (b.rot * DVec3::Z, G);
+        }
+    }
     let g = world.gravity(p);
     let s = g.length();
     (if s > 1e-12 { -g / s } else { world.up_at(p) }, s)
@@ -301,11 +307,15 @@ fn blocked_seen(world: &World, pos: DVec3, seen: Option<&mut Vec<(Block, bool)>>
 /// Where a player at `pos` on body `b` is taken by the body's move (bugs/2026-11-26_14-51-04): `feet` and `look` in the
 /// body's cells before, `b` after. None when not on or in it, or ground is in the way. Server and prediction agree.
 pub fn carried(world: &World, b: &crate::rigid::Rigid, pos: DVec3, feet: DVec3, look: DVec3, fwd: DVec3) -> Option<(DVec3, DVec3)> {
+    let to = b.to_world(feet);
+    // aboard a ship in flight ([draft]) one goes along however fast it is, and in a jump too
+    if b.aboard(feet) {
+        return (!in_ground(world, to)).then(|| (to, tangent(b.rot * look, b.rot * DVec3::Z, fwd)));
+    }
     let u = up(world, pos);
     if !box_in(b, pos - u * 0.05, u) {
         return None;
     }
-    let to = b.to_world(feet);
     // (nor a pole line in the way, [draft]: carried into one it would hold the rider)
     (!in_ground(world, to) && !world.lines.hits(world, to, WIDTH * 0.5, HEIGHT)).then(|| (to, tangent(b.rot * look, up(world, to), fwd)))
 }
@@ -770,7 +780,7 @@ pub fn seat_eye(world: &World, seat: DVec3) -> f64 {
 /// is filled and boarded (crates/server/src/balloons.rs), a windmill bearing sets its sails turning or stops them (crates/server/src/wind.rs),
 /// a conveyor gives what lies on it.
 pub fn used_bare(m: u16) -> bool {
-    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon" || d.name.starts_with("windmill bearing") || d.shows.is_empty() && crate::belt::runs(m).is_some())
+    BLOCKS.get(m).is_some_and(|d| d.name == crate::gravimeter::NAME || d.name == "balloon" || d.name.starts_with("windmill bearing") || crate::ship::is_helm(m) || crate::ship::SHIPS.of(m).is_some_and(|p| p.fuel > 0.0) || d.shows.is_empty() && crate::belt::runs(m).is_some())
 }
 
 /// Whether block m is a lift, dark or powered ([draft]; crates/server/src/lifts.rs): its rider is held on it as on a seat, standing.
@@ -794,7 +804,12 @@ pub fn lift_car(world: &World, b: Block) -> Option<Block> {
 /// when it stood. A walled stand point puts it on the chair's top; both walled, it stays.
 pub fn sit(world: &World, p: &mut Player, (seat, stand): (DVec3, DVec3), inp: &Input) -> bool {
     (p.vel, p.push) = (DVec3::ZERO, DVec3::ZERO);
-    if inp.jump || inp.down {
+    // (a ship's helm has nowhere to stand up to: jump and down fly it, crates/server/src/ships.rs; the body goes upright with it)
+    let helm = !stand.is_finite();
+    if helm {
+        p.up = up(world, seat);
+    }
+    if (inp.jump || inp.down) && !helm {
         // the chair's top: the floor of the layer over it, a hair up (layers are not a metre exactly)
         let (bi, face, g) = world.grid_at(seat);
         let b = &world.bodies[bi];

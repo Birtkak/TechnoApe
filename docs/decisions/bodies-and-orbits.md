@@ -697,6 +697,27 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   an empty sky. Block ids 2700 to 2716. `<save>.space` is version 2 (the station after the rest; 1 still reads).
 - Not done: satellites are not recorded in replays.
 
+### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]
+
+The developer's calls: a ship is flown by hand or by itself; nobody works out a transfer window or a delta-v, or waits hours or a Mars year;
+nothing goes faster than light before the third star system; and these trip times, on the world's clock, from lift-off to landing:
+
+| Engine | Luna | Mars | Jupiter | Neptune |
+|---|---|---|---|---|
+| Chemical | 5 min | 20 | out of reach | out of reach |
+| Fusion | 2 | 8 | 15 | 30 |
+| Antimatter | 1 | 3 | 6 | 12 |
+
+- The times are data (`[[trip]]` in `data/ships.toml`), checked against the bodies there are. Only the chemical engine exists yet.
+- **The crossing is not real physics, the one exception for ships:** a smooth path between where both bodies are at each moment, at a speed no
+  such engine gives. Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).
+- A landed ship is ordinary blocks. In flight it is one rigid body (`server::ships`), with its floor's pull aboard, so one walks about in it.
+  It is what stands on `launch pad` blocks, joined to a cockpit; a ship that has flown needs no pad. At most 4,096 blocks, under 64 m long.
+- The computer holds the height with nothing pressed, brakes before the ground, lands the ship when nobody is at the helm, and refuses a trip the
+  propellant does not reach, saying how much is missing.
+- Mine, open to change: 150 kg hull blocks, 1,000 kg tanks, 250 kg canisters, 3 km as the height a crossing starts and ends.
+- Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, larger parts, hatches and life support.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's

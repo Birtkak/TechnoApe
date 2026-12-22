@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_002C;
+pub const PROTOCOL: u32 = 0x7A_002D;
 
 impl ToServer {
     /// This build's first message.
@@ -173,6 +173,11 @@ pub enum ToServer {
     UseSpan(Block, Block),
     /// What the pilot of a camera drone does with it ([draft], `drone`): opened by `Use` on a drone console, answered by `Drone`.
     Drone(crate::drone::Order),
+    /// The place button on cell `at` of rigid body `id` ([draft], `ship`): a flying ship's cockpit taken or let go, its door swung; alive,
+    /// within `items::BENCH_REACH`.
+    Touch { id: u32, at: [i32; 3] },
+    /// The pilot picks where the autopilot flies ([draft]): a body by its row (the one it is at: land here), or none, flown by hand.
+    Bound(Option<u16>),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -386,6 +391,8 @@ pub enum ToClient {
     Drone(crate::drone::Told),
     /// The camera drones within `SEE` of this player or of the one it flies, that one left out: sent as they change.
     Drones(Vec<crate::drone::Seen>),
+    /// The instruments of the ship this player flies ([draft], `ship::Helm`), four times a second; none when it lets go of the helm.
+    Helm(Option<crate::ship::Helm>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -614,7 +621,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {
