@@ -99,6 +99,35 @@ pub fn is_helm(m: u16) -> bool {
     SHIPS.of(m).is_some_and(|p| p.helm)
 }
 
+/// Whether `m` is a ship's life support: with oxygen tanks in it, it keeps the sealed cabin it stands in fit to breathe.
+pub fn is_air(m: u16) -> bool {
+    SHIPS.of(m).is_some_and(|p| p.air)
+}
+
+/// The cells of the closed rooms the faces of the block in cell `from` of `body` open on; one with a way out of the body, or of more than
+/// `most` cells, is none. A shut door is a wall.
+pub fn cabin(body: &crate::rigid::Rigid, from: IVec3, most: usize) -> std::collections::HashSet<IVec3> {
+    let mut rooms = std::collections::HashSet::new();
+    for d in crate::pipes::FACES {
+        let first = from + d;
+        if body.solid(first) || rooms.contains(&first) {
+            continue;
+        }
+        let (mut seen, mut todo, mut shut) = (std::collections::HashSet::from([first]), vec![first], true);
+        while let Some(c) = todo.pop() {
+            if c.cmplt(IVec3::ZERO).any() || c.cmpge(body.dims).any() || seen.len() > most {
+                shut = false;
+                break;
+            }
+            todo.extend(crate::pipes::FACES.map(|d| c + d).into_iter().filter(|n| !body.solid(*n) && seen.insert(*n)));
+        }
+        if shut {
+            rooms.extend(seen);
+        }
+    }
+    rooms
+}
+
 /// The most cells of a ship, and the most along one side.
 pub const MOST: usize = 4096;
 pub const LONGEST: i32 = 64;

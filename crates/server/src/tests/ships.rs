@@ -305,6 +305,81 @@ fn large_parts_form_fill_and_fly() {
     assert_eq!(formed(&s), [1, 26, 1, 26]);
 }
 
+/// Life support keeps the closed cabin's air in flight out of its oxygen tank; a hole in the wall loses it, and landed the cabin is still
+/// full, not filled anew.
+#[test]
+fn life_support_keeps_the_cabin_in_flight() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    let unit = Block { pos: helm.pos + IVec3::new(0, -1, 0), ..helm };
+    s.world.set_block(unit, BLOCKS.id("ship life support"));
+    let mut slots = vec![None; items::CHEST_SLOTS];
+    slots[0] = Some(Stack::new(ITEMS.named("oxygen tank").unwrap(), 1));
+    s.chests.insert(key(unit), slots);
+    s.rooms_seen = true;
+    run(&mut s, 2.0);
+    // 3 x 3 x 2 cells less the cockpit, the chest and the unit
+    assert_eq!(s.rooms.get(&key(unit)).map(|r| r.len()), Some(15));
+    let filled = s.chests[&key(unit)][0].unwrap().payload;
+    chat(&l[0]);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 3.0);
+    let lines = chat(&l[0]);
+    assert!(s.clients[0].aired && lines.iter().any(|t| t.contains("15 m3 are fit")), "{lines:?}");
+    // a hole beside the cabin
+    let id = s.ships[0].body;
+    let body = s.world.rigid.get_mut(id).unwrap();
+    let hole = IVec3::new(0, body.dims.y / 2, body.dims.z - 2);
+    let wall = body.cell(hole);
+    assert_eq!(wall, BLOCKS.id("ship hull"));
+    body.set_cell(hole, AIR);
+    run(&mut s, 1.5);
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("The cabin is open")));
+    s.world.rigid.get_mut(id).unwrap().set_cell(hole, wall);
+    run(&mut s, 1.5);
+    assert!(s.clients[0].aired);
+    l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
+    for _ in 0..80 {
+        run(&mut s, 0.5);
+        if s.ships.is_empty() {
+            break;
+        }
+    }
+    assert!(s.ships.is_empty());
+    run(&mut s, 2.0);
+    let (at, room) = s.rooms.iter().next().map(|(k, r)| (*k, r.len())).expect("the landed cabin is a room");
+    assert_eq!((room, s.chests[&at][0].unwrap().payload), (15, filled * 2), "filled twice: at first, and after the hole");
+}
+
+/// A ship with a block over it stays where it is, and its pilot is told why; the block gone, it rises.
+#[test]
+fn a_ship_held_down_says_so() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    // (its roof is two over the cockpit; a gap, or the stone is part of the ship)
+    let over = Block { pos: helm.pos + IVec3::new(-1, 0, 4), ..helm };
+    s.world.set_block(over, BLOCKS.id("granite"));
+    s.tick();
+    let from = s.world.altitude(s.clients[0].phys.pos);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 2.0);
+    if s.world.block(over) == AIR {
+        panic!("the granite went along: it is joined to the hull");
+    }
+    let up = s.world.altitude(s.clients[0].phys.pos) - from;
+    let lines = chat(&l[0]);
+    assert!(up < 2.5 && lines.iter().filter(|t| t.contains("holds the ship down")).count() == 1, "{up} {lines:?}");
+    s.world.set_block(over, AIR);
+    run(&mut s, 3.0);
+    assert!(s.world.altitude(s.clients[0].phys.pos) - from > 5.0);
+}
+
 /// What ships cost a tick (`cargo test -p server --lib -- --ignored --nocapture cost_of_ships`): the ready-made one's size and a hollow hull of
 /// near 4,000 blocks, climbing, sinking and falling dry near the ground.
 #[test]

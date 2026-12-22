@@ -4384,3 +4384,15 @@ name = "large fuel tank interface"
 grid = ["VWV", "WSW", "VWV"]
 key = { V = "propellant valve", S = "tank section", W = "wiring harness" }
 out = ["large fuel tank interface", 1]
+
+[[recipe]]
+name = "ship life support"
+grid = ["PFP", "PLP", "PWP"]
+key = { P = "hull panel", F = "air filter", L = "life support unit", W = "wiring harness" }
+out = ["ship life support", 1]
+
+[[recipe]]
+name = "airlock hatch"
+grid = ["PP", "TT", "PP"]
+key = { P = "hull panel", T = "duralumin tube" }
+out = ["airlock hatch", 2]

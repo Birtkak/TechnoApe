@@ -3,6 +3,7 @@
 //! in it, slowed by its casing's heat (`cooling`), and burns its fuel only for the share it is asked for.
 //! Nothing of it is saved: a harvester looks over its square again after a load.
 use super::*;
+use engine::ship;
 use engine::power::{Kind, MACHINES};
 use engine::recipes::RECIPES;
 use glam::IVec3;
@@ -30,10 +31,10 @@ pub(super) struct Strip {
 /// The heat of the air in a habitat air unit's room, C, the oxygen a cubic metre of it takes, kg (a fifth of Terra's air), and an ape's
 /// breath, kg/s (the suit's half a kilogram in 20 minutes).
 pub(crate) const ROOM_C: f32 = 20.0;
-const FILL_KG: f64 = 0.28;
-const BREATH_KG: f64 = 0.5 / 1200.0;
+pub(super) const FILL_KG: f64 = 0.28;
+pub(super) const BREATH_KG: f64 = 0.5 / 1200.0;
 /// The most cells a room may have, and how far from its unit on any axis it may go: more or further, and it is the open.
-const ROOM_MAX: usize = 4096;
+pub(super) const ROOM_MAX: usize = 4096;
 const ROOM_REACH: i32 = 20;
 
 const SIDE: u32 = (2 * REACH + 1) as u32;
@@ -56,7 +57,7 @@ pub(super) fn is_habitat(m: u16) -> bool {
 
 /// `kg` of oxygen drawn from the tanks in `slots`, a tank drawn dry its empty one; false, and nothing drawn, when they hold less. The items
 /// that went and came, for the ledger.
-fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>> {
+pub(super) fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>> {
     let holds = |s: &Slot| s.and_then(|t| Some(ITEMS.get(t.item)?.breathes?.1 - t.payload as f64 / 1000.0)).unwrap_or(0.0);
     if slots.iter().map(holds).sum::<f64>() < kg {
         return None;
@@ -212,13 +213,13 @@ impl Server {
         rooms
     }
 
-    /// The habitat air units' second ([draft]): each with power looks at its rooms, fills what is new in them with oxygen from the tanks in
+    /// The habitat air units' second ([draft]), and that of a landed ship's life support, which needs no wire: each with power looks at its rooms, fills what is new in them with oxygen from the tanks in
     /// it, and draws what the apes inside breathe. A room opened, unpowered or out of oxygen is the open again, its air gone.
     pub(super) fn habitats(&mut self) {
         if !self.tick.is_multiple_of(TICK_HZ as u64) {
             return;
         }
-        let units: Vec<Block> = self.elec.machines.iter().filter(|m| is_habitat(*m.1)).map(|m| unkey(*m.0)).filter(|b| self.world.loaded(b.body as usize)).collect();
+        let units: Vec<Block> = self.elec.machines.iter().filter(|m| is_habitat(*m.1)).map(|m| unkey(*m.0)).chain(self.chests.keys().map(|k| unkey(*k)).filter(|b| ship::is_air(self.world.edit(*b).unwrap_or(AIR)))).filter(|b| self.world.loaded(b.body as usize)).collect();
         if units.is_empty() && self.rooms.is_empty() {
             return;
         }
@@ -226,7 +227,8 @@ impl Server {
         let kept: HashSet<Block> = was.values().flatten().copied().collect();
         let mut on = false;
         for b in units {
-            if self.elec.share(key(b)) <= 0.5 {
+            // (a ship's runs off its own fuel cell)
+            if self.elec.share(key(b)) <= 0.5 && !ship::is_air(self.world.block(b)) {
                 continue;
             }
             on = true;

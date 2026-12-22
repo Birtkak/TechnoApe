@@ -10,6 +10,7 @@ use engine::blocks::{AIR, BLOCKS};
 use engine::rigid::{cell_turn, Rigid};
 use engine::ship::{self, Around, Craft, Crossing, Flight, Helm, Stick, SHIPS};
 use glam::{DQuat, IVec3};
+use std::collections::HashSet;
 
 /// Seconds on the ground before it settles into blocks.
 const SETTLE_S: f64 = 1.0;
@@ -43,9 +44,14 @@ pub(super) struct Ship {
     cross: Option<Crossing>,
     /// Whether it has left the ground since it was gathered: only then, or with nobody at the helm, it settles.
     flew: bool,
+    /// Told that something over it holds it, once a flight.
+    held: bool,
     still: f64,
     /// Told why it does not settle here, once a landing.
     told: bool,
+    /// The cells its life support keeps the air of (not saved: filled anew), and what it last told those aboard of it.
+    cabin: HashSet<IVec3>,
+    airs: Option<Airs>,
 }
 
 impl Ship {
@@ -53,6 +59,14 @@ impl Ship {
     pub(super) fn cargo(&self) -> impl Iterator<Item = &Vec<Slot>> {
         self.chests.iter().map(|c| &c.1).chain(self.furnaces.iter().map(|f| &f.1.slots))
     }
+}
+
+/// How the air aboard stands.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Airs {
+    Good,
+    Leaks,
+    Dry,
 }
 
 /// A ship in flight as saved: its body, flight, cockpit cell, nose and flip, what its chests and furnaces hold, and its autopilot's goal.
@@ -84,6 +98,12 @@ pub struct ShipsFile {
 fn step(world: &World, at: Block, o: IVec3) -> Option<Block> {
     let (p, n) = (at.pos + o, world.bodies[at.body as usize].n);
     (p.x >= 0 && p.y >= 0 && p.x < n && p.y < n && p.z >= 0).then_some(Block { pos: p, ..at })
+}
+
+/// Whether the head over feet at `p` is in one of `cells` of `body`, or in a block beside one (the pilot's, in the cockpit).
+fn breathes(body: &Rigid, cells: &HashSet<IVec3>, p: DVec3) -> bool {
+    let c = (body.to_local(p) + DVec3::Z * phys::EYE).floor().as_ivec3();
+    cells.contains(&c) || body.solid(c) && SIDES.iter().any(|d| cells.contains(&(c + *d)))
 }
 
 const SIDES: [IVec3; 6] = [IVec3::X, IVec3::Y, IVec3::Z, IVec3::NEG_X, IVec3::NEG_Y, IVec3::NEG_Z];
@@ -162,7 +182,7 @@ impl Server {
                 self.sit_helm(i, k);
                 let s = &self.ships[k];
                 let g = self.world.gravity(self.world.block_centre(at)).length();
-                format!("Aboard: {:.0} t, {:.0} t of propellant, thrust {:.1} times its weight. Jump climbs, down sinks and lands, 1 to 9 pick where the autopilot goes, use the cockpit to get up.", (s.craft.dry + s.flight.fuel) / 1000.0, s.flight.fuel / 1000.0, s.craft.thrust / ((s.craft.dry + s.flight.fuel) * g))
+                format!("Aboard: {:.0} t, {:.0} t of propellant, thrust {:.1} times its weight. Jump climbs, down sinks and lands, 1 to 9 pick where the autopilot goes, use the cockpit to get up.{}", (s.craft.dry + s.flight.fuel) / 1000.0, s.flight.fuel / 1000.0, s.craft.thrust / ((s.craft.dry + s.flight.fuel) * g), if s.craft.air { "" } else { " No life support aboard: wear a space suit to leave the air." })
             }
             Err(e) => format!("Cockpit: {e}"),
         };
@@ -209,6 +229,9 @@ impl Server {
         let local = |o: IVec3| IVec3::new(o.x - lo.x, if flip { hi.y - o.y } else { o.y - lo.y }, o.z - lo.z);
         let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
         let (mut chests, mut furnaces, mut charge) = (Vec::new(), Vec::new(), Vec::new());
+        // (the air its life support has filled the cabin with goes along)
+        let kept: HashSet<Block> = steps.iter().filter_map(|o| self.rooms.get(&key(cell(*o)))).flatten().copied().collect();
+        let cabin = kept.iter().map(|b| local(b.pos - at.pos)).collect();
         for (&o, &m) in steps.iter().zip(&blocks) {
             let (b, c) = (cell(o), local(o));
             cells[((c.z * dims.y + c.y) * dims.x + c.x) as usize] = m;
@@ -231,7 +254,7 @@ impl Server {
         let body = self.world.rigid.get_mut(id).expect("just spawned");
         body.pos = centre - (body.to_world(helm.as_dvec3() + 0.5) - body.pos);
         let shell = ship::shell(body);
-        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, flew: false, still: 0.0, told: false });
+        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None });
         Ok(self.ships.len() - 1)
     }
 
@@ -497,9 +520,59 @@ impl Server {
                 // (no room: again in a second)
                 self.ships[k].still = self.dt;
             }
+            self.air_ship(k);
             self.tell_helm(k);
             k += 1;
         }
+    }
+
+    /// Once a second: ship k's life support looks at the cabin it stands in, fills what is new of it with oxygen from the tanks in it and
+    /// draws what those inside breathe; those aboard are told when that changes.
+    fn air_ship(&mut self, k: usize) {
+        if !self.ships[k].craft.air || !self.tick.is_multiple_of(TICK_HZ as u64) {
+            return;
+        }
+        let mut s = self.ships[k].clone();
+        let Some(body) = self.world.rigid.get(s.body) else { return };
+        let was = std::mem::take(&mut s.cabin);
+        let mut airs = Airs::Leaks;
+        for (from, slots) in s.chests.iter_mut().filter(|c| ship::is_air(body.cell(c.0))) {
+            let cells = ship::cabin(body, *from, luna::ROOM_MAX);
+            if cells.is_empty() {
+                continue;
+            }
+            let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && breathes(body, &cells, c.phys.pos)).count();
+            let kg = cells.difference(&was).count() as f64 * luna::FILL_KG + inside as f64 * luna::BREATH_KG;
+            let Some(moved) = luna::draw_oxygen(slots, kg) else {
+                airs = if airs == Airs::Good { airs } else { Airs::Dry };
+                continue;
+            };
+            for (item, d) in moved {
+                *self.item_made.entry(item).or_default() += d;
+            }
+            airs = Airs::Good;
+            s.cabin.extend(cells);
+        }
+        if s.chests.iter().all(|c| !ship::is_air(body.cell(c.0))) {
+            airs = Airs::Dry;
+        }
+        if s.airs != Some(airs) {
+            s.airs = Some(airs);
+            let line = match airs {
+                Airs::Good => format!("Life support: the cabin's {} m3 are fit to breathe.", s.cabin.len()),
+                Airs::Leaks => "Life support: no air! The cabin is open: shut its hatches, or a wall is missing. Wear a space suit.".into(),
+                Airs::Dry => "Life support: no oxygen in it! Land and put an oxygen tank in. Wear a space suit.".into(),
+            };
+            for c in self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)) {
+                c.link.send(ToClient::Chat(line.clone()));
+            }
+        }
+        self.ships[k] = s;
+    }
+
+    /// Whether feet at `p` stand in the air a ship in flight keeps.
+    pub(super) fn ship_air(&self, p: DVec3) -> bool {
+        self.ships.iter().any(|s| !s.cabin.is_empty() && self.world.rigid.get(s.body).is_some_and(|b| breathes(b, &s.cabin, p)))
     }
 
     /// Player `id` told it has no helm any more, and out of its seat if it still sits there.
@@ -625,6 +698,12 @@ impl Server {
             let rise = up * v.dot(up);
             let keep = [rise, v - rise, DVec3::ZERO].into_iter().find(|v| !self.hits(body, &s.shell, up, *v * (dt / n as f64)) && !sea(body.pos, *v * (dt / n as f64))).unwrap_or(DVec3::ZERO);
             knock = knock.max((v - keep).length());
+            if v.dot(up) > 0.0 && keep.dot(up) < 1e-6 && !s.held {
+                s.held = true;
+                if let Some(c) = pilot {
+                    c.link.send(ToClient::Chat("Something holds the ship down: clear the blocks over it, and any earth left inside its hull.".into()));
+                }
+            }
             s.flight.v = keep;
             body.pos += keep * (dt / n as f64);
         }
@@ -749,6 +828,10 @@ impl Server {
             }
         }
         self.flown.insert(key(helm));
+        // (the cabin's air stays in it)
+        if let Some(unit) = cells.iter().zip(&to).find(|c| ship::is_air(c.0 .1)).map(|c| *c.1) {
+            self.rooms.insert(key(unit), s.cabin.iter().filter_map(|c| step(&self.world, helm, across(*c - s.helm))).collect());
+        }
         for (i, l) in riders {
             let d = l - (s.helm.as_dvec3() + 0.5);
             let mid = self.world.block_centre(helm);
@@ -819,7 +902,7 @@ impl Server {
         for s in &f.flying {
             let Some(b) = self.world.rigid.get_mut(s.body) else { continue };
             b.shape();
-            self.ships.push(Ship { body: s.body, pilot: None, flight: s.flight, craft: Craft::of(&b.cells, b.dims), shell: ship::shell(b), helm: s.helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false });
+            self.ships.push(Ship { body: s.body, pilot: None, flight: s.flight, craft: Craft::of(&b.cells, b.dims), shell: ship::shell(b), helm: s.helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: None });
         }
     }
 }

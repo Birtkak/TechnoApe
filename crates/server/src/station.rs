@@ -149,12 +149,12 @@ impl Server {
         Some((inside, inside && c - IVec3::Z == HATCH))
     }
 
-    /// Every tick: who is in the station or a crew capsule has air there (`Client::aired`).
+    /// Every tick: who is in the station, a crew capsule or a ship's cabin has air there (`Client::aired`).
     pub(super) fn air_crew(&mut self) {
-        let any = self.space.kept.station.is_some() || !self.space.riding.is_empty();
+        let any = self.space.kept.station.is_some() || !self.space.riding.is_empty() || !self.ships.is_empty();
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
-            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0));
+            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0) || self.ship_air(c.phys.pos));
             self.clients[i].aired = aired;
         }
     }

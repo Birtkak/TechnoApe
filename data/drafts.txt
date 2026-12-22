@@ -1624,3 +1624,13 @@ data/models/ship machine.toml
 data/models/ship machine.png
 data/textures/engine frame.png
 data/textures/tank plate.png
+data/models/ship life support.toml
+data/models/ship life support.png
+data/models/airlock hatch.toml
+data/models/airlock hatch.png
+data/models/open airlock hatch.toml
+data/models/open airlock hatch.png
+data/models/airlock hatch top.toml
+data/models/airlock hatch top.png
+data/models/open airlock hatch top.toml
+data/models/open airlock hatch top.png

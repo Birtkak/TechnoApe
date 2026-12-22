@@ -23,6 +23,11 @@ thrust = 845e3
 exhaust = 2770
 kg = 470
 
+[[part]]
+block = "ship life support"
+air = true
+kg = 300
+
 # 3 m: the Saturn V's F-1 (7.77 MN, 263 s at sea level, 8400 kg with its 26 frames).
 [[part]]
 block = "large ship engine"

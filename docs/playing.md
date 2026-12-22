@@ -578,6 +578,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
+  Larger parts, 3 x 3 x 3 each with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN), 26
+  `tank plate`s the `large fuel tank` (27 t). A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
+  hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times
