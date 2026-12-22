@@ -1,0 +1,141 @@
+//! [draft] Luna's industry (`server::luna`): the harvester, the extractor and the reactors.
+use super::power::machines_at;
+use super::*;
+use engine::furnace::{Furnace, IN, OUT};
+
+fn stack(n: &str, k: u16) -> Slot {
+    Some(Stack::new(ITEMS.named(n).unwrap(), k))
+}
+
+fn held(s: &Server, b: Block, n: &str) -> u16 {
+    s.chests.get(&key(b)).map_or(0, |c| c.iter().flatten().filter(|t| t.item == ITEMS.named(n).unwrap()).map(|t| t.n).sum())
+}
+
+/// A harvester on a charged flywheel strips the dust round it, layers and all, into the chest behind it, but no dust with something on it and
+/// no rock; one with no power strips nothing.
+#[test]
+fn a_harvester_strips_the_dust_round_it_into_the_chest_behind() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 1, 1, "electric flywheel"), (0, 0, 1, "regolith harvester 2"), (1, 0, 1, "chest")];
+    let dust = [(-4, 0, 1), (-4, 0, 0), (-4, 1, 0), (5, 3, -1)];
+    put.extend(dust.map(|(x, y, z)| (x, y, z, "mare regolith")));
+    put.extend([(-6, 0, 0, "regolith"), (-6, 0, 1, "chest"), (-5, 2, 0, "stone"), (0, 0, 0, "regolith")]);
+    let b = machines_at(&mut s, &l[0], &put);
+    let at = |x: i32, y: i32, z: i32| b[put.iter().position(|p| (p.0, p.1, p.2) == (x, y, z)).unwrap()];
+    wait(&mut s, 20.0);
+    for (x, y, z) in dust {
+        assert_eq!(s.world.block(at(x, y, z)), AIR, "stripped {x} {y} {z}");
+    }
+    assert_eq!(held(&s, at(1, 0, 1), "mare regolith"), 4, "into the chest behind");
+    assert_eq!(s.world.block(at(-6, 0, 0)), BLOCKS.id("regolith"), "a chest stands on it");
+    assert_eq!(s.world.block(at(0, 0, 0)), BLOCKS.id("regolith"), "its own footing");
+    assert_eq!(s.world.block(at(-5, 2, 0)), BLOCKS.id("stone"), "no rock");
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "regolith harvester"), (4, 0, 0, "regolith")]);
+    wait(&mut s, 5.0);
+    assert_eq!(s.world.block(b[1]), BLOCKS.id("regolith"), "no power, no strip");
+}
+
+/// The reactors formed, their pattern laid at turn 0, `loads` against their walls, `fuel` in the heart: the server and the heart's cell.
+fn reactor(name: &str, wall: &str, loads: &[(i32, i32, i32, &str)], fuel: Option<&str>) -> (Server, Vec<Block>) {
+    let (mut s, l) = server_with(1);
+    let p = engine::multiblocks::MULTIBLOCKS.named(name).unwrap();
+    let mut put: Vec<(i32, i32, i32, &str)> = p.cells(0).map(|(d, _)| (d.x, d.y + 2, d.z, if d == glam::IVec3::ZERO { name } else { wall })).collect();
+    let n = put.len();
+    put.extend(loads);
+    let mut b = machines_at(&mut s, &l[0], &put);
+    let heart = put.iter().position(|q| q.3 == name).unwrap();
+    if let Some(f) = fuel {
+        let mut u = Furnace::default();
+        u.slots[IN] = stack(f, 2);
+        s.furnaces.insert(key(b[heart]), u);
+    }
+    let mut out = vec![b[heart]];
+    out.extend(b.drain(n..));
+    (s, out)
+}
+
+/// A thorium reactor lights a lamp on its wall by its rod alone, no shaft and no sun, and burns the rod only for the share it is asked;
+/// with no rod it gives nothing.
+#[test]
+fn a_thorium_reactor_burns_its_rod_only_for_what_it_is_asked() {
+    let lamp = [(1, 0, 0, "electric lamp")];
+    let (mut s, b) = reactor("thorium reactor", "shielded wall", &lamp, Some("thorium fuel rod"));
+    wait(&mut s, 20.0);
+    assert_eq!(s.world.block(b[1]), BLOCKS.id("electric lamp lit"), "lit");
+    let work = s.furnaces[&key(b[0])].work;
+    // (60 W of 100 kW: under a hundredth of a second of the rod's work in 20)
+    assert!(work > 0.0 && work < 0.2, "{work}");
+    let (mut s, b) = reactor("thorium reactor", "shielded wall", &lamp, None);
+    wait(&mut s, 5.0);
+    assert_eq!(s.world.block(b[1]), BLOCKS.id("electric lamp"), "no rod, no light");
+}
+
+/// A thorium reactor asked for all it has heats past 60 C and slows, and gives some 60 to 100 kW still; its rod burns as fast as it gives.
+#[test]
+fn a_thorium_reactor_at_full_load_heats_and_slows() {
+    // (twelve all but empty flywheels take 10 kW each)
+    let loads: Vec<(i32, i32, i32, &str)> = (0..12).map(|k| (k % 3, if k / 3 % 2 == 0 { 0 } else { 4 }, k / 6, "electric flywheel")).collect();
+    let (mut s, b) = reactor("thorium reactor", "shielded wall", &loads, Some("thorium fuel rod"));
+    let empty: Vec<(Block, f64)> = b[1..].iter().map(|c| (*c, 1.0)).collect();
+    s.restore_charges(&empty);
+    wait(&mut s, 60.0);
+    let (made, work) = (s.power_ledger().made, s.furnaces[&key(b[0])].work);
+    assert!(made > 5.0e6 && made <= 6.1e6, "a minute of 100 kW: {made} J");
+    assert!((work as f64 - made / 1.0e5).abs() < 4.0, "{work} s of its rod for {made} J");
+    for _ in 0..10 {
+        s.restore_charges(&empty);
+        wait(&mut s, 60.0);
+    }
+    let heat = s.cool.heat[&key(b[0])];
+    println!("thorium reactor at full load: {heat:.0} C");
+    assert!(heat > engine::cooling::HOT && heat < engine::cooling::CUT, "{heat}");
+    assert!(s.furnaces[&key(b[0])].slots[OUT].is_some_and(|o| o.item == ITEMS.named("spent fuel rod").unwrap()), "a rod spent");
+}
+
+/// A fusion reactor gives an aluminium smelter's load twice over through superconducting cable that stays whole.
+#[test]
+fn a_fusion_reactor_gives_through_superconducting_cable() {
+    let mut loads = vec![(5, 2, 0, "superconducting cable"), (6, 2, 0, "superconducting cable")];
+    loads.extend((-6..=6).flat_map(|y| [(7, y, 0, "superconducting cable"), (8, y, 0, "electric flywheel"), (7, y, 1, "electric flywheel")]));
+    let (mut s, b) = reactor("fusion reactor", "fusion wall", &loads, Some("fusion cell"));
+    let empty: Vec<(Block, f64)> = b[1..].iter().filter(|c| s.world.block(**c) == BLOCKS.id("electric flywheel")).map(|c| (*c, 1.0)).collect();
+    s.restore_charges(&empty);
+    wait(&mut s, 30.0);
+    let l = s.power_ledger();
+    assert!(l.charged > 26.0 * 10_000.0 * 27.0, "26 flywheels at 10 kW: {l:?}");
+    assert!(l.lost < l.charged * 1e-3, "next to no loss: {l:?}");
+    assert_eq!(s.world.block(b[1]), BLOCKS.id("superconducting cable"), "unmelted");
+}
+
+/// The extractor works with no pump on Luna, whose vacuum is free, and waits at home.
+#[test]
+fn an_extractor_works_in_lunas_own_vacuum_and_waits_at_home() {
+    let run = |luna: bool| {
+        let (mut s, l) = server_with(1);
+        if luna {
+            l[0].send(ToServer::Chat("/goto luna".into()));
+            wait(&mut s, 3.0);
+        }
+        let b = if luna {
+            let under = s.world.block_at(s.clients[0].phys.pos);
+            let at = |x: i32, z: i32| Block { pos: under.pos + glam::IVec3::new(x, 0, z + 6), ..under };
+            // (under a roof: in Luna's shade)
+            let edits = [(at(0, 0), BLOCKS.id("electric flywheel")), (at(1, 0), BLOCKS.id("helium extractor")), (at(2, 0), BLOCKS.id("electric flywheel")), (at(0, 1), BLOCKS.id("stone")), (at(1, 1), BLOCKS.id("stone")), (at(2, 1), BLOCKS.id("stone"))];
+            for &(b, m) in &edits {
+                s.world.set_block(b, m);
+            }
+            s.note_power(&edits);
+            s.restore_charges(&[(edits[0].0, 9.0e6), (edits[2].0, 9.0e6)]);
+            edits[1].0
+        } else {
+            machines_at(&mut s, &l[0], &[(0, 0, 0, "electric flywheel"), (1, 0, 0, "helium extractor"), (2, 0, 0, "electric flywheel")])[1]
+        };
+        let mut f = Furnace::default();
+        f.slots[IN] = stack("mare regolith", 16);
+        s.furnaces.insert(key(b), f);
+        wait(&mut s, 60.0);
+        s.furnaces[&key(b)].slots[OUT].map_or(0, |o| o.n)
+    };
+    assert_eq!((run(true), run(false)), (16, 0));
+}

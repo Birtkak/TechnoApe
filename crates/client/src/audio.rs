@@ -2209,6 +2209,17 @@ mod tests {
         assert_eq!(bank.clips[k + 1].len(), rows[k + 1].variants as usize, "the others are still made in code");
     }
 
+    /// `Audio::play` picks among a row's `variants`: with fewer of them than recordings, the rest are never heard.
+    #[test]
+    fn every_call_of_the_deer_and_the_hare_is_heard() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/sounds");
+        let rows = rows();
+        for name in ["deer.call", "hare.squeak"] {
+            let files = takes_files(Some(&dir), name).len();
+            assert_eq!((files, rows[row(&rows, name) as usize].variants), (5, 5), "{name}: recordings, variants");
+        }
+    }
+
     #[test]
     fn space_carries_only_what_you_touch() {
         let mut a = Audio::new();
