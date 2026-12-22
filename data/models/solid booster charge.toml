@@ -1,0 +1,32 @@
+# solid booster charge (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre: a stub of cast
+# propellant in a dark case with a rust band, the bore open at its ends.
+colours = ["stone"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [9.0, 0.5, 13.0]
+size = [14, 12, 6]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 0.53, 13.0]
+size = [14, 12, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 18]
+
+[[part.boxes]]
+at = [9.0, 0.56, 13.0]
+size = [14, 12, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 36]
+
+[[part.boxes]]
+at = [9.0, 0.59, 13.0]
+size = [14, 12, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 54]

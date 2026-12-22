@@ -384,6 +384,9 @@ impl Server {
 
     /// The panel of the instrument at `b` (its own, or as a Compute Box's screen shows it), or why it has none; None for any other block.
     pub(super) fn panel(&self, b: Block) -> Option<Result<Panel, String>> {
+        if crate::space::is_control(self.world.block(b)) {
+            return Some(self.control_panel(b));
+        }
         let k = key(b);
         Some(match kind(self.world.block(b))? {
             // (a station reads by wire, as the screen: dark without power)

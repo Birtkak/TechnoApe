@@ -7437,6 +7437,272 @@ colour2 = [0.13, 0.36, 0.66]
 pattern = "plain"
 metal = 0.4
 
+# Cast titanium ([draft]): what molten titanium freezes into (data/fluids.toml), a block of the metal.
+[[block]]
+id = 2440
+name = "titanium"
+hardness = 12.0
+tool = "pick"
+grade = 2
+sound = "metal"
+colour = [0.62, 0.62, 0.64]
+metal = 0.7
+
+# Unmanned flight ([draft], the satellites; ids 2700 to 2799; `server::space`, data/satellites.toml). The launch gantry is a chest a hand or a
+# belt loads with a carrier rocket, its propellant and a payload; the rocket stands on it and goes when nobody has its window open.
+[[block]]
+id = 2700
+name = "launch gantry"
+model = "launch gantry"
+tip = ["Load a carrier rocket, propellant canisters and a payload, then close it", "It needs open sky over it", "Mission control says what is missing"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# Mission control: what the nearest gantry lacks, what is in orbit and what is on its way. Dark without power (data/power.toml).
+[[block]]
+id = 2710
+name = "mission control"
+model = "mission control"
+tip = ["Shows what a launch still needs, and what is in orbit", "Needs power by wire"]
+window = "screen"
+turns = [2711, 2712, 2713]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# The rectenna: takes a power satellite's beam as electricity, day and night (data/power.toml).
+[[block]]
+id = 2702
+name = "rectenna"
+model = "rectenna"
+tip = ["Turns a power satellite's beam into electricity, day and night", "One satellite feeds one rectenna in full"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.85, 0.52, 0.32]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# The rocket that stands on a gantry and climbs from it: a rigid body for show, never placed by a player.
+[[block]]
+id = 2703
+name = "rocket engine"
+model = "rocket engine"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2704
+name = "rocket engine lit"
+model = "rocket engine lit"
+drops = "rocket engine"
+light = [1.0, 0.80, 0.45]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2705
+name = "rocket stage"
+model = "rocket stage"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2706
+name = "rocket nose"
+model = "rocket nose"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# What stands on Luna after a flight: the probe, whose beacon supply pods land by, and a pod, a chest of what was sent.
+[[block]]
+id = 2707
+name = "luna probe lander"
+model = "luna probe lander"
+tip = ["Its beacon guides supply pods down"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.95, 0.78, 0.25]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+[[block]]
+id = 2708
+name = "landed pod"
+model = "landed pod"
+tip = ["A supply pod from home: open it"]
+window = "chest"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.90, 0.91, 0.92]
+colour2 = [0.30, 0.32, 0.36]
+pattern = "plain"
+
+# Mars (block ids 2600 to 2699). Perchlorate salt: the last of the brines, dried white and rose on the lake beds and the canyon's
+# floor. Only a world with no rain keeps it: on Terra it washes away. Heated it gives up more than half its weight as oxygen.
+[[block]]
+id = 2600
+name = "perchlorate salt"
+density = 2500
+hardness = 1.5
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.93, 0.86, 0.86]
+pattern = "speckle"
+colour2 = [0.85, 0.58, 0.55]
+colour3 = [1.0, 0.98, 0.97]
+size = 2
+amount = 0.35
+tip = ["The salt of Mars's dried lakes", "blue: Heated in a tank it gives oxygen", "yellow: With aluminium and rubber, a rocket booster's charge"]
+
+# The Sabatier reactor (ADR 0506: a multiblock, data/multiblocks.toml): it breathes Mars's thin air, nearly all carbon dioxide,
+# through nine intakes in its roof, and turns it with water into methane and oxygen, or alone into oxygen.
+# Shortcut: its interface and heart wear the smelter's and the furnace's models until they have their own.
+[[block]]
+id = 2601
+name = "sabatier reactor interface"
+model = "sabatier reactor interface"
+turns = [2602, 2603, 2604]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.78, 0.74]
+colour2 = [0.80, 0.38, 0.20]
+pattern = "plain"
+tip = ["Makes rocket fuel and oxygen out of Mars's air", "Needs air that is mostly carbon dioxide"]
+
+[[block]]
+id = 2605
+name = "sabatier reactor"
+window = "crucible"
+model = "sabatier reactor"
+drops = "sabatier reactor interface"
+alike = "sabatier reactor"
+turns = [2606, 2607, 2608]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.80, 0.78, 0.74]
+colour2 = [0.80, 0.38, 0.20]
+pattern = "plain"
+
+[[block]]
+id = 2609
+name = "sabatier reactor wall"
+drops = "bus casing"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.82, 0.80, 0.76]
+colour2 = [0.80, 0.38, 0.20]
+pattern = "frame"
+metal = 0.3
+
+# The air intake: a fan behind a dust screen, the reactor's roof.
+[[block]]
+id = 2610
+name = "air intake"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.62, 0.62]
+colour2 = [0.24, 0.24, 0.26]
+colour3 = [0.80, 0.38, 0.20]
+pattern = "weave"
+metal = 0.3
+tip = ["A fan behind a dust screen", "Nine make the roof of a sabatier reactor"]
+
+[[block]]
+id = 2611
+name = "sabatier reactor roof"
+drops = "air intake"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.82, 0.80, 0.76]
+colour2 = [0.20, 0.20, 0.22]
+colour3 = [0.80, 0.38, 0.20]
+pattern = "weave"
+metal = 0.3
+
+# The space station's docking hatch ([draft], `server::station`): in the floor of its first module; stood on, a capsule takes you home.
+[[block]]
+id = 2714
+name = "docking hatch"
+tip = ["In a space station's floor: stand on it to go home"]
+hardness = 6.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.88, 0.70, 0.18]
+colour2 = [0.16, 0.16, 0.18]
+pattern = "frame"
+
+# The crystal solar panel ([draft]): cells of a crystal grown in orbit (data/power.toml).
+[[block]]
+id = 2715
+name = "crystal solar panel"
+tip = ["More than twice a solar panel's power", "Its cells are cut from a crystal grown in orbit"]
+hardness = 1.0
+tool = "pick"
+loose = true
+sound = "glass"
+metal = 0.3
+colour = [0.16, 0.08, 0.30]
+colour2 = [0.80, 0.68, 0.32]
+pattern = "frame"
+
 # The spaceship's blocks ([draft]; what each does aboard is data/ships.toml, how a ship flies crates/engine/src/ship.rs): a launch pad laid as
 # a floor, on it a hull of any blocks with these joined to it. The cockpit's nose is the way its placer looks.
 [[block]]

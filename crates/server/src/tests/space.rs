@@ -1,0 +1,240 @@
+//! [draft] Unmanned flight (`server::space`): the gantry's launch, what each satellite does on the ground, the trips to Luna.
+use super::*;
+use crate::space::Kept;
+use engine::instruments::Panel;
+use engine::orbit::{self, Does};
+
+/// A server with a gantry on the land under open sky, `load` in it, and its player.
+fn pad(load: &[(&str, u16)]) -> (Server, Vec<Link<ToServer, ToClient>>, Block) {
+    let (mut s, l) = server_with(1);
+    let (_, b) = on_land(&s);
+    let b = Block { pos: b.pos + glam::IVec3::new(6, 6, 6), ..b };
+    put(&mut s, b, "launch gantry");
+    fill(&mut s, b, load);
+    (s, l, b)
+}
+
+fn put(s: &mut Server, b: Block, name: &str) {
+    let e = [(b, BLOCKS.id(name))];
+    s.world.set_block(b, e[0].1);
+    s.note_power(&e);
+    s.note_space(&e);
+}
+
+fn fill(s: &mut Server, b: Block, load: &[(&str, u16)]) {
+    let mut v: Vec<Slot> = load.iter().map(|(n, k)| Some(Stack::new(ITEMS.named(n).unwrap_or_else(|| panic!("{n}")), *k))).collect();
+    v.resize(items::CHEST_SLOTS, None);
+    s.chests.insert(key(b), v);
+}
+
+fn secs(s: &mut Server, n: usize) {
+    for _ in 0..n * TICK_HZ as usize {
+        s.tick();
+    }
+}
+
+fn rows(s: &Server, b: Block) -> String {
+    match s.control_panel(b) {
+        Ok(Panel::Space(v)) => v.iter().flat_map(|x| x.rows.iter().map(|r| r.0.clone())).collect::<Vec<_>>().join("\n"),
+        o => format!("{o:?}"),
+    }
+}
+
+/// A loaded gantry stands its rocket up, counts down and launches; the rocket, its propellant (eight of nine, in two slots) and the satellite are gone
+/// from it, what it did not need stays; the satellite is kept in the save's bytes and its rocket has left the world.
+#[test]
+fn a_loaded_gantry_launches_its_satellite() {
+    let (mut s, _l, b) = pad(&[("carrier rocket", 1), ("propellant canister", 5), ("propellant canister", 4), ("survey satellite", 1)]);
+    secs(&mut s, 3);
+    assert!(s.world.rigid.list.len() == 1 && s.space.kept.sats.is_empty(), "it stands and counts");
+    let at = s.world.rigid.list[0].pos;
+    secs(&mut s, 12);
+    assert_eq!((s.space.kept.sats.len(), s.space.kept.launched), (1, 1));
+    assert!(s.world.rigid.list[0].pos.distance(at) > 1.0, "it climbs");
+    let left: Vec<_> = s.chests[&key(b)].iter().flatten().map(|x| (ITEMS.name(x.item), x.n)).collect();
+    assert_eq!(left, [("propellant canister", 1)]);
+    assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
+    secs(&mut s, 26);
+    assert!(s.world.rigid.list.is_empty(), "out of sight");
+}
+
+/// What a gantry lacks is said in plain words and it does not launch: no rocket, too little propellant, something built over it, its window
+/// open, a supply pod with no probe on Luna.
+#[test]
+fn a_gantry_says_what_it_lacks_and_waits() {
+    let (mut s, _l, b) = pad(&[("weather station", 1), ("weather satellite", 1), ("propellant canister", 1)]);
+    let c = Block { pos: b.pos + glam::IVec3::new(4, 0, 0), ..b };
+    put(&mut s, c, "mission control");
+    assert!(rows(&s, c).contains("needs power"), "{}", rows(&s, c));
+    let f = Block { pos: c.pos + glam::IVec3::X, ..c };
+    put(&mut s, f, "electric flywheel");
+    s.restore_charges(&[(f, 9.0e6)]);
+    secs(&mut s, 3);
+    let r = rows(&s, c);
+    assert!(r.contains("propellant canister: 1 of 10") && r.contains("A carrier rocket"), "{r}");
+    fill(&mut s, b, &[("weather satellite", 1), ("propellant canister", 10), ("carrier rocket", 1)]);
+    let roof = Block { pos: b.pos + glam::IVec3::Z * 20, ..b };
+    put(&mut s, roof, "steel");
+    assert!(rows(&s, c).contains("Open sky"), "{}", rows(&s, c));
+    s.world.set_block(roof, AIR);
+    s.clients[0].chest = Some(b);
+    s.clients[0].phys.pos = s.world.block_centre(b) + phys::up(&s.world, s.world.block_centre(b)) * 1.5;
+    s.gantry(key(b));
+    assert!(s.space.kept.sats.is_empty() && rows(&s, c).contains("Close the gantry"), "{}", rows(&s, c));
+    fill(&mut s, b, &[("supply pod", 1)]);
+    assert!(rows(&s, c).contains("probe on Luna first"), "{}", rows(&s, c));
+}
+
+/// A power satellite over a rectenna's side gives it its share, two rectennas
+/// half each; out of fuel it is gone.
+#[test]
+fn a_power_satellite_feeds_its_rectennas() {
+    let (mut s, _l, b) = pad(&[]);
+    let t = s.world.time;
+    let sat = |kind, orbit, until| orbit::Sat { id: 1, kind, orbit, up: t, until };
+    let at = s.world.block_centre(b);
+    let still = orbit::Orbit::still(&s.world, 0, at, t).expect("Terra turns fast enough");
+    s.space.kept.sats = vec![sat(Does::Survey, orbit::Orbit::polar(&s.world, 0, at, 900.0, t), f64::INFINITY), sat(Does::Power, still, t + 1000.0)];
+    let r = Block { pos: b.pos + glam::IVec3::X * 3, ..b };
+    put(&mut s, r, "rectenna");
+    secs(&mut s, 2);
+    assert_eq!(s.beam(key(r)), 1.0);
+    assert!(!s.relayed(0));
+    let o = s.space.kept.sats[1].orbit.clone();
+    s.space.kept.sats.push(sat(Does::Relay, o, t + 1000.0));
+    assert!(s.relayed(0) && !s.relayed(1));
+    s.space.kept.sats.pop();
+    let r2 = Block { pos: r.pos + glam::IVec3::X * 3, ..r };
+    put(&mut s, r2, "rectenna");
+    secs(&mut s, 2);
+    assert_eq!((s.beam(key(r)), s.beam(key(r2))), (0.5, 0.5));
+    s.space.kept.sats[1].until = s.world.time;
+    secs(&mut s, 2);
+    assert!(s.space.kept.sats.len() == 1 && s.beam(key(r)) == 0.0, "its tanks are empty");
+}
+
+/// A probe lands on Luna, its samples come home into the gantry, and a pod with what was put beside it comes down near the probe.
+#[test]
+fn a_probe_lands_and_a_pod_follows_it() {
+    let (mut s, _l, b) = pad(&[("luna probe", 1), ("carrier rocket", 1)]);
+    let fuel = |s: &mut Server| s.chests.get_mut(&key(b)).unwrap().iter_mut().filter(|x| x.is_none()).take(3).for_each(|x| *x = Some(Stack::new(ITEMS.named("propellant canister").unwrap(), 8)));
+    fuel(&mut s);
+    secs(&mut s, 13);
+    assert_eq!(s.space.kept.flights.len(), 1);
+    let land = |s: &mut Server| {
+        for f in &mut s.space.kept.flights {
+            f.lands = s.world.time;
+        }
+        for _ in 0..60 {
+            secs(s, 1);
+            if s.space.kept.flights.iter().all(|f| f.lands > s.world.time) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    };
+    land(&mut s);
+    let probe = s.space.kept.probe.expect("it stands");
+    assert!(probe.body != b.body && s.world.block(probe) == BLOCKS.id("luna probe lander"));
+    land(&mut s);
+    assert!(s.chests[&key(b)].iter().flatten().map(|x| x.n as u32).sum::<u32>() >= 16, "samples are home");
+    fill(&mut s, b, &[("supply pod", 1), ("carrier rocket", 1), ("steel plate", 40)]);
+    fuel(&mut s);
+    secs(&mut s, 13);
+    land(&mut s);
+    let pod = s.chests.keys().map(|k| unkey(*k)).find(|k| k.body == probe.body).expect("a pod is down");
+    assert_eq!(s.world.block(pod), BLOCKS.id("landed pod"));
+    assert_eq!(s.chests[&key(pod)][0], Some(Stack::new(ITEMS.named("steel plate").unwrap(), 40)));
+    let (p, q) = (s.world.block_centre(probe), s.world.block_centre(pod));
+    assert!(p.distance(q) < 15.0, "{}", p.distance(q));
+}
+
+/// A survey satellite marks big ore bodies along its track, once each.
+#[test]
+fn a_survey_satellite_finds_ore_along_its_track() {
+    let mut s = Server::baked(256, 128, 5, channel().1);
+    let (at, _) = on_land(&s);
+    let t = s.world.time;
+    let o = orbit::Orbit::polar(&s.world, 0, at, 900.0, t);
+    s.space.kept.sats = vec![orbit::Sat { id: 1, kind: Does::Survey, orbit: o.clone(), up: t, until: f64::INFINITY }];
+    let mut round = |s: &mut Server| {
+        for _ in 0..200 {
+            s.world.time += o.period / 200.0;
+            s.survey_pass();
+        }
+        s.findings.len()
+    };
+    let (one, ores) = (round(&mut s), s.world.bodies[0].ores.len());
+    let more = (0..10).map(|_| round(&mut s)).last().unwrap();
+    println!("{one} ore bodies after one time round in {:.0} s, {more} after eleven, of {ores}", o.period);
+    assert!(one > 0 && more >= one && more <= ores, "{one} {more} {ores}");
+    let mut at: Vec<_> = s.findings.iter().map(|f| key(f.at)).collect();
+    at.sort();
+    at.dedup();
+    assert_eq!(at.len(), more, "once each");
+}
+
+/// A module begins the station over the gantry's side, a second makes it longer with what a crew built kept; a capsule takes the ape
+/// beside the gantry up into it, where there is air, and its hatch brings it home; its lab's crystals come down to the gantry.
+#[test]
+fn a_station_is_built_visited_and_grows_crystals() {
+    let (mut s, l, b) = pad(&[("crew capsule", 1), ("carrier rocket", 1), ("propellant canister", 16)]);
+    let c = Block { pos: b.pos + glam::IVec3::new(4, 0, 0), ..b };
+    let load = |s: &mut Server, what: &str| fill(s, b, &[(what, 1), ("carrier rocket", 1), ("propellant canister", 16)]);
+    let due = |s: &mut Server| {
+        secs(s, 13);
+        let t = s.world.time;
+        s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+        secs(s, 2);
+    };
+    secs(&mut s, 13);
+    assert_eq!(s.space.kept.launched, 0, "nowhere to go yet");
+    load(&mut s, "station module");
+    due(&mut s);
+    let st = s.space.kept.station.clone().expect("begun");
+    let r = s.world.rigid.get(st.id).unwrap().clone();
+    let g = s.world.block_centre(b);
+    assert!(orbit::height_over(s.world.bodies[0].centre, g, r.pos) > -1.0 && r.asleep);
+    let wall = (0..r.cells.len()).filter(|k| r.cells[*k] == BLOCKS.id("white steel")).count();
+    // built on: a block on its roof, before its corner, so its cells are numbered anew
+    let built = glam::IVec3::new(-1, 6, 0);
+    let was = r.to_world(DVec3::new(2.5, 6.5, 1.0));
+    assert!(s.world.rigid.get_mut(st.id).unwrap().set_cell(built, BLOCKS.id("planks")));
+    load(&mut s, "station module");
+    due(&mut s);
+    let r = s.world.rigid.get(st.id).unwrap().clone();
+    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(13, 13, 5)));
+    assert!(r.cells.contains(&BLOCKS.id("planks")) && r.cells.iter().filter(|m| **m == BLOCKS.id("white steel")).count() > wall);
+    assert!(r.to_world(DVec3::new(3.5, 6.5, 1.0)).distance(was) < 1e-6, "it did not shift");
+    // a survival ape beside the gantry rides up
+    s.clients[0].creative = false;
+    load(&mut s, "crew capsule");
+    let feet = g + phys::tangent(DVec3::X, phys::up(&s.world, g), DVec3::Y) * 3.0;
+    for _ in 0..13 * TICK_HZ as usize {
+        if s.space.riding.is_empty() {
+            s.clients[0].phys.pos = feet;
+            s.clients[0].phys.vel = DVec3::ZERO;
+        }
+        s.tick();
+    }
+    assert!(s.clients[0].seat.is_some() && s.clients[0].aired && s.clients[0].phys.pos.distance(g) > 5.0, "it rides: {:?} {:?} {} m, launched {}, dead {:?}", s.space.riding, s.clients[0].seat, s.clients[0].phys.pos.distance(g), s.space.kept.launched, s.clients[0].vitals.dead);
+    secs(&mut s, 26);
+    let r = s.world.rigid.get(st.id).unwrap().clone();
+    println!("aboard at {:?}", r.to_local(s.clients[0].phys.pos));
+    assert!(s.clients[0].phys.pos.distance(r.pos) < 10.0 && s.clients[0].aired, "aboard");
+    secs(&mut s, 20);
+    let at = r.to_local(s.clients[0].phys.pos);
+    assert!((at.z - 1.0).abs() < 0.1 && s.clients[0].vitals.dead.is_none() && s.clients[0].aired, "it stands on the floor and breathes: {at}");
+    // the hatch
+    s.put(0, r.to_world(DVec3::new(2.5, 6.5, 1.02)), DVec3::X);
+    secs(&mut s, 8);
+    assert!(s.clients[0].phys.pos.distance(g) < 15.0 && !s.clients[0].aired, "home, {:.0} m off", s.clients[0].phys.pos.distance(g));
+    // the lab
+    load(&mut s, "lab capsule");
+    due(&mut s);
+    let crystals = Stack::new(ITEMS.named("space-grown crystal").unwrap(), 16);
+    assert!(s.chests[&key(b)].contains(&Some(crystals)));
+    put(&mut s, c, "mission control");
+    assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
+    drop(l);
+}

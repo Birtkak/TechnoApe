@@ -615,6 +615,45 @@ Alternatives rejected: a per-row `dynamo` switch (a pull set by hand in other wo
 cooling model yet). Open: `heat` is still a row value; early thermal dynamos (a young all-liquid core does churn).
 Replaces: 0162's field of liquid share x spin alone.
 
+### Unmanned rockets, satellites and the first flights to Luna [0563, 2026-12-22]
+The developer (2026-12-22): content between the first launch and going to the Moon, "satellites for sure and some more"; nobody works out
+windows or delta-v; nobody waits for real hours. Which satellites, and every number, are Claude's picks for the developer to judge.
+- **A launch is a chest filled and closed.** The launch gantry holds a carrier rocket, propellant canisters and a payload; under open sky, with
+  nobody at its window, it counts ten seconds and goes. So a belt can feed it. Mission control names what is missing. Nothing is aimed.
+- **Payloads** are rows of `data/satellites.toml`: survey (ore on everyone's map), mapping (uncovers the map), weather (where meteorites
+  land, the next solar storm), relay (radio between planets: nothing asks for it yet, `Server::relayed` says whether one is up), power (15 kW a satellite to a rectenna on its side of the planet), a luna probe (surveys its landing ground,
+  sends samples home, stays as a beacon), a supply pod (nine stacks to the beacon). Satellites run out of fuel, so launches go on.
+- **The space station** (`server::station`) is one rigid build, held by the solver's leave at the height where an orbit takes as long as a turn of
+  the planet, so it does not move in the world's own frame and can be walked in, dug and built on with what rigid bodies had already. Modules
+  come as payloads and are joined to its end. Inside its first hull there is air, whatever is dug open. Its use on the ground: crystals that grow
+  only there (a lab capsule, 8 a module), for solar panels of 45 %. Not done: machines that work aboard, a way for ships to dock.
+- **What counts is settled at lift-off** (`server::space`): a satellite is an orbit by the clock (`engine::orbit::Orbit`), a flight an arrival
+  time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
+- **Formats:** PROTOCOL 0x7A_002A (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
+  an empty sky. Block ids 2700 to 2715. `<save>.space` is version 2 (the station after the rest; 1 still reads).
+- Not done: satellites are not recorded in replays; the rocket has no sound or smoke trail of its own.
+
+### Spaceships built of blocks, and how long a trip takes [draft, 2026-12-22]
+
+The developer's calls: a ship is flown by hand or by itself; nobody works out a transfer window or a delta-v, or waits hours or a Mars year;
+nothing goes faster than light before the third star system; and these trip times, on the world's clock, from lift-off to landing:
+
+| Engine | Luna | Mars | Jupiter | Neptune |
+|---|---|---|---|---|
+| Chemical | 5 min | 20 | out of reach | out of reach |
+| Fusion | 2 | 8 | 15 | 30 |
+| Antimatter | 1 | 3 | 6 | 12 |
+
+- The times are data (`[[trip]]` in `data/ships.toml`), checked against the bodies there are. Only the chemical engine exists yet.
+- **The crossing is not real physics, the one exception for ships:** a smooth path between where both bodies are at each moment, at a speed no
+  such engine gives. Climb, hover, landing, weight, thrust and propellant are real (845 kN at 2770 m/s of exhaust, as one kerosene engine).
+- A landed ship is ordinary blocks. In flight it is one rigid body (`server::ships`), with its floor's pull aboard, so one walks about in it.
+  It is what stands on `launch pad` blocks, joined to a cockpit; a ship that has flown needs no pad. At most 4,096 blocks, under 64 m long.
+- The computer holds the height with nothing pressed, brakes before the ground, lands the ship when nobody is at the helm, and refuses a trip the
+  propellant does not reach, saying how much is missing.
+- Mine, open to change: 270 kg hull blocks, 1,000 kg tanks, 250 kg canisters, 3 km as the height a crossing starts and ends.
+- Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, larger parts, hatches and life support.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's

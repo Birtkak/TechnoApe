@@ -1200,7 +1200,7 @@ feeds the fusion engine that opens the outer planets. The rest was chosen overni
   extractor` bakes it, 8 blocks at a time, or sinters plain dust into building blocks. Fires do not burn there, so all of it runs by wire.
 - Her long night is answered by a `thorium reactor` (3 x 3 x 3, 100 kW): fuel rods of her thorium and a little uranium from home.
 - At home: `superconducting cable` (10 MW) from her rare earths, titanium from her ilmenite, and the `fusion reactor` (5 x 5 x 3, 2 MW) on
-  cells of 64 helium-3. Its casings also make the `fusion drive core`, the ship's fusion engine's heart.
+  cells of 64 helium-3. Its casings also make the `fusion drive core`, the ship's fusion engine's heart (in the rocket works since 2026-12-22).
 - A reactor is a `dynamo` row whose block is a driven furnace: it gives power while it has fuel, burns only for the share its network asks,
   and warms its casing by a share of what it gives (thorium all of it, fusion a tenth), so a thorium reactor wants water cooling.
 - Where there is no air: vacuum machines need no pump, and a machine sheds its heat to what it faces, over 100 C at Luna's noon, so it stops
@@ -2609,7 +2609,7 @@ Context: Electric age steps 2 and 6 (progression.md), picked by the developer 20
   has been dry 60 s, so rain coming and going builds nothing again. A short fizzes (a cable event a second, at most 4 a network,
   only while current flows). The rubber-coated `copper cable`, the thick cable and every other wire never leak:
   rubber from the rubber tree is the early coat (no tarred cloth or enamel).
-- `multimeter` (item, iron plate, glass, copper wire, a rare earth magnet): only with it in hand does the look-at panel read a
+- `multimeter` (item, iron plate, glass, copper wire, a steel ingot, a rare earth magnet until 2026-12-22): only with it in hand does the look-at panel read a
   cable's `Flow`, `Loss`, `Leak` and `Warm`, and a machine's watts now of its rating (`Wire -45/60 W`; the server's
   `ToClient::Cable`, which gained `leak`, PROTOCOL 0x7A_001A, sent for any machine looked at). Without it a cable reads its
   rating and what can be seen: `Short`, `Smoking`. This takes the always-on reading of ADR 0443 away: a taste call left open.
@@ -2915,6 +2915,16 @@ brings one back from there (up; into a crafting cell from the pack; `inventory::
 ape's slot under the pointer (Sprint held: the stack). Not done: the output taken onto the cursor (a click still crafts
 into the pack), shift-double-click, a held stack gathering its like while dragged.
 
+### The space age is one path, and a better engine is a bigger job [0564, 2026-12-22]
+The developer asked for a guide from the first rocket to Mercury and one balance pass over what was built side by side. Numbers are
+taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (`engine::costs`).
+- The journal's main path runs on from the rocket parts: electrolyser, suit, above the air (which ends the Compute Age), Luna, helium-3,
+  titanium, superconductors, the fusion reactor, the fusion engine, Mars. Entries may be done by being somewhere (`journal.md`).
+- `fusion drive core` is built in the rocket works of 64 fusion casings, 32 rare earth magnets and 64 superconducting tape: 330 raw, over
+  the chemical `engine core`'s 230. It was 22 in the grid, a tenth of the worse engine.
+- A `fusion casing` recipe gives 1, not 4: the fusion reactor costs 356 raw, not 96.
+- The `multimeter` takes a steel ingot in place of the rare earth magnet: an Electric age tool needed Luna's ore.
+
 ### The rocket parts: batch machines, and parts by the hundred [0562, 2026-12-22]
 The developer asked for a chain between the Electric age and the first rocket that a bigger factory pays off in, with cheap first
 machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs and the open choices are in
@@ -2928,4 +2938,6 @@ machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs 
   a box. About 38 raw items instead of 7.
 - Propellant is a canister of kerosene and liquid oxygen, carried as an item.
 - The journal has a fourth age, `compute`.
+- A belt brings a machine that mixes no more of one input than four makes' worth, as it does an assembler (`Furnace::wants_brought`): a chest of
+  mostly iron no longer fills the belt so the coke behind it cannot come. Machines of one input, and works that take a bucket, are not bounded.
 No save, protocol or map version changes: items are saved by name and the block numbers are new.

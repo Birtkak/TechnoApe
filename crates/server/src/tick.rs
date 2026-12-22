@@ -242,6 +242,7 @@ impl Server {
                 sent_seat: None,
                 strung: None,
                 rides: false,
+                aired: false,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,
@@ -373,6 +374,7 @@ impl Server {
                         self.send_designs(i);
                         // the pole lines strung ([draft])
                         self.clients[i].link.send(ToClient::Spans(self.span_list()));
+                        self.tell_satellites(Some(i));
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -714,11 +716,13 @@ impl Server {
         self.ships(&mut changed);
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
+        // the rockets fly by their own rule too, and the satellites work ([draft])
+        self.space(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || ships.iter().any(|s| s.body == b.id)).collect();
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -816,6 +820,7 @@ impl Server {
         self.note_instruments(&changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
+        self.note_space(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();
@@ -1215,6 +1220,29 @@ impl Server {
             _ => "The solar storm is here: stay under rock".to_string(),
         });
         self.storm_phase = Some(phase);
+        // Dust storms (`duststorm`): the same, told to each player on their body
+        let dust: Vec<Option<String>> = (0..self.world.bodies.len())
+            .map(|b| {
+                use engine::duststorm::Storm;
+                let now = match engine::duststorm::at(&self.world, b, self.world.time) {
+                    Storm::Calm => 0,
+                    Storm::Warn(s) => 1 + (s.ceil() as u32).max(1),
+                    Storm::On { .. } => 1,
+                };
+                let was = self.dust_phase.insert(b, now.min(2))?;
+                let name = &self.world.bodies[b].name;
+                (was != now.min(2)).then(|| match now {
+                    0 => format!("The dust storm on {name} has settled"),
+                    1 => format!("The dust storm on {name} is here: solar panels go dark, and a suit's filters clog out in it"),
+                    s => format!("A dust storm comes over {name} in {} s: get under a roof", s - 1),
+                })
+            })
+            .collect();
+        for c in &self.clients {
+            if let Some(line) = dust.get(self.world.nearest(c.phys.pos)).and_then(Option::as_ref) {
+                c.link.send(ToClient::Chat(line.clone()));
+            }
+        }
         let hour = engine::sky::DAY / 24.0;
         let (mut t_rad, mut t_march, mut t_felt_of) = (0f32, 0f32, 0f32);
         for (i, c) in self.clients.iter_mut().enumerate() {
@@ -1243,6 +1271,9 @@ impl Server {
                     c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
                 }
                 c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
+                if c.aired {
+                    c.rad_rate = 0.0;
+                }
                 let storm = told.filter(|_| c.sky[1] > 0.01);
                 if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
                     c.link.send(ToClient::Chat(line.clone()));
@@ -1309,6 +1340,12 @@ impl Server {
                     for s in c.slots.iter().flatten() {
                         engine::journal::JOURNAL.had(&mut c.journal, s.item);
                     }
+                }
+            }
+            // and one that sends an ape somewhere, once it is there (once a second)
+            if self.tick.is_multiple_of(TICK_HZ as u64) && !c.creative && !c.spectator && c.vitals.dead.is_none() {
+                if let Some(p) = engine::journal::places(&self.world, c.phys.pos) {
+                    engine::journal::JOURNAL.been(&mut c.journal, p);
                 }
             }
             if let Some(w) = self.weather.as_ref().filter(|_| self.tick.is_multiple_of(engine::net::AIR_EVERY)) {
@@ -1675,9 +1712,17 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.
     let (mut under, mut felt) = (under, c.felt);
-    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none()) {
+    // (in a space station or a capsule there is good air at 20 C, [draft]: `station`)
+    if c.aired {
+        (under, harms, felt) = (None, Vec::new(), Some(20.0));
+    }
+    if let Some((k, s)) = items::suit_worn(&c.slots).filter(|_| c.vitals.dead.is_none() && !c.aired) {
         let st = c.slots[k].unwrap();
-        let (p, breathes, f) = vitals::suit_step(&s, st.payload, under.is_some() || !harms.is_empty(), c.felt, phys::DT);
+        // (out under the sky in a dust storm its filters clog, unless it is made for one)
+        let at = world.block_at(eye).body as usize;
+        let out = c.shade[1] > 0.2;
+        let clog = engine::duststorm::row(world, at).filter(|_| out).map_or(1.0, |r| 1.0 + (r.clogs - 1.0) * engine::duststorm::thick(world, at, world.time));
+        let (p, breathes, f) = vitals::suit_step(&s, st.payload, under.is_some() || !harms.is_empty(), c.felt, clog, phys::DT);
         let pct = |p: u64| {
             let (a, b) = items::suit_left(&s, p);
             ((a / s.air_s * 100.0).ceil() as u32, (b / s.battery_j * 100.0).ceil() as u32)

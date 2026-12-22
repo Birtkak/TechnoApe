@@ -246,7 +246,7 @@ impl Crossing {
     /// The share of its burns done after `s` seconds: half in the first fifth, half in the last.
     pub fn burnt(&self, s: f64) -> f64 {
         let k = s / self.all;
-        (k / 0.2).clamp(0.0, 1.0) * 0.5 + ((k - 0.8) / 0.2).clamp(0.0, 1.0) * 0.5
+        (k / 0.2).clamp(0.0, 1.0) * 0.5 + (1.0 - ((1.0 - k) / 0.2).clamp(0.0, 1.0)) * 0.5
     }
 }
 

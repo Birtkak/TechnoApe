@@ -160,6 +160,9 @@ pub struct Suit {
     /// Heater draw, W per kelvin below `warm` (C), holding the body while charged (`vitals::suit_power_draw`).
     pub heater: f64,
     pub warm: f64,
+    /// Its filters keep out a dust storm (`duststorm`).
+    #[serde(default)]
+    pub sealed: bool,
 }
 
 /// Steam carried on the back (ADR 0402), in the pack's slot: fly or carry more. The stack's payload counts the physics steps of
@@ -1219,7 +1222,7 @@ mod tests {
         // what is left out is a state of something that is in: it drops that, or is a crop growing from what is planted
         // (and the cells of a balloon in flight, the [draft] hydrogen balloon: it packs whole into its block)
         let out: Vec<&str> = all.iter().filter(|i| !tabbed.contains(i)).filter(|&&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).map(|&i| ITEMS.name(i)).collect();
-        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "gauge", "balloon envelope", "balloon basket", "wheat sprout", "young wheat", "grown wheat", "ripe wheat", "corn sprout", "young corn", "grown corn", "ripe corn", "turnip sprout", "young turnip", "grown turnip", "ripe turnip", "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin"]);
+        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "gauge", "balloon envelope", "balloon basket", "wheat sprout", "young wheat", "grown wheat", "ripe wheat", "corn sprout", "young corn", "grown corn", "ripe corn", "turnip sprout", "young turnip", "grown turnip", "ripe turnip", "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin", "rocket engine", "rocket stage", "rocket nose"]);
         assert!(tabbed.iter().all(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())), "a state of a block listed beside it");
         // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
         let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.ends_with(" door")).collect();

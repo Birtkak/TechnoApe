@@ -441,10 +441,10 @@ key = { R = "refined copper", U = "rubber" }
 out = ["refined cable", 2]
 
 [[recipe]]
-# ([draft], Electric step 2: a moving coil of copper wire over a magnet, its needle behind glass, in an iron case)
+# ([draft], Electric step 2: a moving coil of copper wire over a magnetised steel bar, its needle behind glass, in an iron case)
 name = "multimeter"
 grid = ["IGI", "WMW", "III"]
-key = { I = "iron plate", G = "glass", W = "copper wire", M = "rare earth magnet" }
+key = { I = "iron plate", G = "glass", W = "copper wire", M = "steel ingot" }
 out = ["multimeter", 1]
 
 [[recipe]]
@@ -1222,7 +1222,7 @@ out = ["wooden shaft", 2]
 [[recipe]]
 name = "crusher"
 grid = ["PCP", "P P", "SSS"]
-key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"] }
+key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "stone"] }
 out = ["crusher", 1]
 
 [[recipe]]
@@ -1270,7 +1270,7 @@ out = ["bellows", 1]
 [[recipe]]
 name = "blast furnace"
 grid = ["ISI", "SBS", "SSS"]
-key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"], B = "bloomery" }
+key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "stone"], B = "bloomery" }
 out = ["blast furnace", 1]
 
 # Holes filled and shared parts (ADR 0402). The packs, each made round the one before; iron's hoe and the steel tools as iron's.
@@ -1426,7 +1426,7 @@ out = ["copper boots", 1]
 [[recipe]]
 name = "portable boiler"
 grid = [" B ", "BKB", "SSS"]
-key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"] }
+key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "stone"] }
 out = ["portable boiler", 1]
 
 # Its fire: the water gets up steam in about 20 s and stays at 180 C (10 bar). A grate burning about 17 kg of wood an
@@ -1677,6 +1677,8 @@ seconds = 10
 "regolith" = "12.5 SiO2"
 "silicon" = "12.5 Si"
 "rocket propellant" = "50 H2 + 25 O2 + 2 tank"
+"methane tank" = "25 CH4 + 1 tank"
+"methalox propellant" = "25 CH4 + 25 O2 + 2 tank"
 
 # Steam on your back (ADR 0402): a pressure tank on leather straps with its gauge, and the jetpack: a second tank and two nozzles.
 [[recipe]]
@@ -3347,7 +3349,7 @@ machine = "chemical reactor"
 name = "fusion casing"
 grid = ["TST", "SBS", "TST"]
 key = { T = "titanium plate", S = "superconducting tape", B = "bus bar" }
-out = ["fusion casing", 4]
+out = ["fusion casing", 1]
 
 [[recipe]]
 name = "fusion reactor interface"
@@ -3370,12 +3372,16 @@ heat = 1
 seconds = 600
 machine = "fusion reactor"
 
-# The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end.
-[[recipe]]
-name = "fusion drive core"
-grid = ["FMF", "SCS", "FMF"]
-key = { F = "fusion casing", M = "rare earth magnet", S = "superconducting tape", C = "compute box" }
+# The heart of a ship's fusion engine ([draft]): the reactor's casings and magnets with an open end. Built in the rocket works, as the
+# chemical engine's core is, and half as dear again: the better engine is the bigger job (the space age's balance).
+[[melt]]
+name = "build fusion drive core"
+in = ["fusion casing", 64]
+with = [["rare earth magnet", 32], ["superconducting tape", 64]]
 out = ["fusion drive core", 1]
+heat = 1
+seconds = 120
+machine = "rocket works"
 
 # --- The rocket parts ([draft]; docs/plans/rocket-parts.md)
 
@@ -4033,11 +4039,250 @@ heat = 1
 seconds = 8
 machine = "cryocooler"
 
+# Unmanned flight ([draft], the satellites): the gantry and mission control are built once; every launch takes a carrier rocket, its
+# propellant canisters and a payload (data/satellites.toml). At a workbench.
+[[recipe]]
+name = "launch gantry"
+grid = ["S S", "SMS", "PPP"]
+key = { S = "steel", M = "electric motor", P = "steel plate" }
+out = ["launch gantry", 1]
+
+[[recipe]]
+name = "mission control"
+grid = ["AXA", "WCW"]
+key = { A = "aluminium plate", X = "screen", W = "copper wire", C = "compute box" }
+out = ["mission control", 1]
+
+[[recipe]]
+name = "rectenna"
+grid = ["WWW", "WDW", "AAA"]
+key = { W = "copper wire", D = "chip", A = "aluminium plate" }
+out = ["rectenna", 1]
+
+[[recipe]]
+name = "carrier rocket"
+grid = [" G ", "HTH", "HEH"]
+key = { G = "guidance unit", H = "hull panel", T = "tank section", E = "engine core" }
+out = ["carrier rocket", 1]
+
+[[recipe]]
+name = "satellite bus"
+grid = ["SBS", "WYW", " A "]
+key = { S = "solar panel", B = "circuit board", W = "wiring harness", Y = "gyroscope", A = "aluminium case" }
+out = ["satellite bus", 1]
+
+[[recipe]]
+name = "survey satellite"
+grid = ["B", "G"]
+key = { B = "satellite bus", G = "gravimeter" }
+out = ["survey satellite", 1]
+
+[[recipe]]
+name = "mapping satellite"
+grid = ["B", "T"]
+key = { B = "satellite bus", T = "telescope" }
+out = ["mapping satellite", 1]
+
+[[recipe]]
+name = "weather satellite"
+grid = ["W", "B"]
+key = { W = "weather station", B = "satellite bus" }
+out = ["weather satellite", 1]
+
+[[recipe]]
+name = "power satellite"
+grid = ["SSS", "SBS", "WWW"]
+key = { S = "solar panel", B = "satellite bus", W = "copper wire" }
+out = ["power satellite", 1]
+
+[[recipe]]
+name = "relay satellite"
+grid = ["A A", "CBC", "A A"]
+key = { A = "aluminium plate", C = "chip", B = "satellite bus" }
+out = ["relay satellite", 1]
+
+[[recipe]]
+name = "luna probe"
+grid = ["LBL", " D ", "L L"]
+key = { L = "landing strut", B = "satellite bus", D = "prospecting drill" }
+out = ["luna probe", 1]
+
+# The space station ([draft]): its modules, a crew's way up, its lab's capsules, and what their crystals are for.
+[[recipe]]
+name = "station module"
+grid = ["HWH", "SLS", "HWH"]
+key = { H = "hull panel", W = "wiring harness", S = "solar panel", L = "life support unit" }
+out = ["station module", 1]
+
+[[recipe]]
+name = "crew capsule"
+grid = ["HGH", "HLH", "TTT"]
+key = { H = "hull panel", G = "glass", L = "life support unit", T = "heat shield panel" }
+out = ["crew capsule", 1]
+
+[[recipe]]
+name = "lab capsule"
+grid = ["HCH", "SSS", "TTT"]
+key = { H = "hull panel", C = "circuit board", S = "silicon", T = "heat shield panel" }
+out = ["lab capsule", 1]
+
+[[recipe]]
+name = "crystal solar panel"
+grid = ["GGG", "XXX", "AAA"]
+key = { G = "glass", X = "space-grown crystal", A = "aluminium plate" }
+out = ["crystal solar panel", 1]
+
+[[recipe]]
+name = "supply pod"
+grid = ["HCH", "H H", "L L"]
+key = { H = "hull panel", C = "circuit board", L = "landing strut" }
+out = ["supply pod", 1]
+
+# Beyond Luna: the parts of a fusion engine, of Luna's titanium and rare earths (its fusion drive core is with the fusion reactor).
+
+[[melt]]
+name = "press titanium plate"
+in = ["titanium ingot", 8]
+out = ["titanium plate", 8]
+heat = 1
+seconds = 4
+machine = "hydraulic press"
+
+[[recipe]]
+name = "field coil"
+grid = ["SSS", "STS", "SSS"]
+key = { S = "superconducting tape", T = "titanium plate" }
+out = ["field coil", 1]
+
+[[melt]]
+name = "drill plasma injector"
+in = ["titanium ingot", 4]
+with = ["injector plate", 1]
+out = ["plasma injector", 1]
+heat = 1
+seconds = 20
+machine = "machining centre"
+
+[[melt]]
+name = "build magnetic nozzle"
+in = ["field coil", 16]
+with = [["titanium plate", 64], ["graphite", 32]]
+out = ["magnetic nozzle", 1]
+heat = 1
+seconds = 90
+machine = "rocket works"
+
+[[melt]]
+name = "build fusion engine core"
+in = ["fusion drive core", 4]
+with = [["magnetic nozzle", 1], ["plasma injector", 8]]
+out = ["fusion engine core", 1]
+heat = 1
+seconds = 120
+machine = "rocket works"
+
+[[melt]]
+name = "radiator panels"
+in = ["composite panel", 2]
+with = [["titanium plate", 4], ["copper pipe", 4]]
+out = ["radiator panel", 2]
+heat = 180
+seconds = 30
+machine = "autoclave"
+
+# Mars. Her resource, perchlorate salt, and her machine, the Sabatier reactor (a multiblock: data/multiblocks.toml).
+# `air`: what a make takes from the air where the machine stands, kmol by gas, and under 0 what it gives back to it. The first gas
+# named is the one it breathes: the machine stands idle where that gas is not at least half of the air.
+#
+# Perchlorate heated past 480 C falls to common salt and oxygen (NaClO4 -> NaCl + 2 O2): 12.5 kmol, 1530 kg, fills a tank, and a block of
+# the lake bed's salt is some 60 % of it. Any furnace will do. shortcut: the common salt is not given back.
+[[melt]]
+name = "oxygen from perchlorate"
+in = ["perchlorate salt", 1]
+with = ["empty tank", 1]
+out = ["oxygen tank", 1]
+heat = 500
+seconds = 40
+
+# Dusty ice, some half of it dust and air: two blocks melt into a tank of water.
+[[melt]]
+name = "water from dusty ice"
+in = ["dusty ice", 2]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 100
+seconds = 30
+energy = 3.005e8
+
+# Air and water into fuel: the water split, its hydrogen over nickel with the air's carbon dioxide (Sabatier's reaction, 4 H2 + CO2 ->
+# CH4 + 2 H2O), its water split again: CO2 + 2 H2O -> CH4 + 2 O2 in all, 890 kJ a mole of methane. A tank of water makes 25 kmol of
+# methane and 50 of oxygen; half of the oxygen fills the empty tank and the rest is let go.
+[[melt]]
+name = "methane from air"
+in = ["water tank", 1]
+leaves = "methane tank"
+with = ["empty tank", 1]
+out = ["oxygen tank", 1]
+heat = 400
+seconds = 60
+machine = "sabatier reactor"
+energy = 2.8e10
+air = { CO2 = 25.0, O2 = -25.0 }
+
+# Oxygen out of the air alone (2 CO2 -> 2 CO + O2 over a hot ceramic cell at 800 C, as MOXIE did on Mars in 2021): 283 kJ a mole of CO2.
+[[melt]]
+name = "oxygen from air"
+in = ["empty tank", 1]
+out = ["oxygen tank", 1]
+heat = 800
+seconds = 90
+machine = "sabatier reactor"
+energy = 2.2e10
+air = { CO2 = 50.0, CO = -50.0 }
+
+[[furnace]]
+block = "sabatier reactor"
+top = 1000
+rise = 40
+fall = 15
+powered = true
+
+[[recipe]]
+name = "sabatier reactor interface"
+grid = ["SUS", "NPN", "SCS"]
+key = { S = "steel plate", U = "pressure gauge", N = "nickel ingot", P = "welded pressure tank", C = "circuit board" }
+out = ["sabatier reactor interface", 1]
+
+[[recipe]]
+name = "air intake"
+grid = ["AAA", "FMF", "SSS"]
+key = { A = "aluminium plate", F = "plant fibre", M = "electric motor", S = "steel plate" }
+out = ["air intake", 3]
+
+[[recipe]]
+name = "methalox propellant"
+grid = ["OM"]
+key = { O = "oxygen tank", M = "methane tank" }
+out = ["methalox propellant", 1]
+
+[[recipe]]
+name = "solid booster charge"
+grid = ["PAP", "ARA", "PAP"]
+key = { P = "perchlorate salt", A = "aluminium ingot", R = "rubber" }
+out = ["solid booster charge", 4]
+
+# The storm suit: the space suit under a screened fan, an outer coat of plastic and a second battery.
+[[recipe]]
+name = "storm suit"
+grid = ["PIP", "PSP", "PBP"]
+key = { P = "plastic", I = "air intake", S = "space suit", B = "battery pack" }
+out = ["storm suit", 1]
+
 # The spaceship's blocks ([draft]) out of the rocket parts: the parts carry the cost, the blocks are put together by hand.
 [[recipe]]
 name = "launch pad"
 grid = ["SSS", "SPS", "SSS"]
-key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "stone"], P = "steel plate" }
+key = { S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "stone"], P = "steel plate" }
 out = ["launch pad", 8]
 
 [[recipe]]
