@@ -36,7 +36,7 @@ it the way a recording replaces a code-made sound (ADR 0032):
   before the rest works.
 - **Variants:** a file 32, 48 or 64 px wide holds 2 to 4 variants side by side; each block in the world picks
   one by its position's hash, so a field of grass does not repeat.
-- The exact rule: 8-bit RGBA, 16 px high, 16, 32, 48 or 64 px wide, every pixel opaque. A face's file wins
+- The exact rule: 8-bit RGBA, 32 px high and 32, 64, 96 or 128 px wide (what the blocks are painted at), or 16 px high and 16, 32, 48 or 64 px wide, every pixel opaque. A face's file wins
   over `<block>.png`; `_side` is the four sides. A file that breaks the rule is refused by name and the
   block keeps its pattern.
 - Far terrain, the bounce light and the hotbar need one colour per block: for a painted block the game

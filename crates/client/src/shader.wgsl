@@ -379,10 +379,13 @@ fn texel_a(mat: u32, face: u32, cell: vec3i, at: vec2f, hgt: f32, sn: vec3f) -> 
     // shortcut: an inner corner (both sides joined, the diagonal not) loses its frame texel; fine for flat walls
     let joins = ((looks[m0].info >> 27u) & 1u) == 1u;
     let j = select(0u, (mat >> 24u) & 15u, joins);
+    // the same at 32 texels a metre, for a fine painting (ADR 0090)
+    var fi = clamp(vec2i(floor(t * 32.0)), vec2i(0), vec2i(31));
     if (j != 0u) {
         let lo = select(vec2i(0), vec2i(JOIN_FRAME), vec2<bool>((j & 1u) != 0u, (j & 4u) != 0u));
         let hi = select(vec2i(15), vec2i(15 - JOIN_FRAME), vec2<bool>((j & 2u) != 0u, (j & 8u) != 0u));
         ti = clamp(ti, lo, hi);
+        fi = clamp(fi, lo * 2, hi * 2 + 1);
     }
     let h = hash(cell * i32(n) + vec3i(ti.x, ti.y, i32(dir)));
     let tone = 0.82 + 0.12 * floor(h * 3.0);
@@ -409,8 +412,7 @@ fn texel_a(mat: u32, face: u32, cell: vec3i, at: vec2f, hgt: f32, sn: vec3f) -> 
     let xy = face_xy(ti, t, dir, turn, 15);
     let x = xy.x;
     let y = xy.y;
-    // the same at 32 texels a metre, for a fine painting (ADR 0090)
-    let fxy = face_xy(clamp(vec2i(floor(t * 32.0)), vec2i(0), vec2i(31)), t, dir, turn, 31);
+    let fxy = face_xy(fi, t, dir, turn, 31);
     var c: vec4f;
     if (painted != 0u) {
         c = paint_texel(painted, cell, xy, fxy, -1);

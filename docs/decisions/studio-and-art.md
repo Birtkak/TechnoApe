@@ -153,7 +153,8 @@ feet stay put would be a change to `engine::creatures::walk`.
 - **No block must be painted**: the shader patterns (ADR 0039) stay the look of a block without a file and the start of a
   painting [0044, 0045, 0084].
 - **Storage** (option 2 of 0045): the layers in a storage buffer, one `u32` a texel, read once per fragment, no filter,
-  no mips (a texture array took a new 256 MB memory block and failed `fly` on VRAM). 2048 layers (2 MB); a block past them
+  no mips (a texture array took a new 256 MB memory block and failed `fly` on VRAM). 4096 layers (4 MB, the most a look's
+  12 bits name; 2048 until every block was painted at 32 px [draft]); a block past them
   keeps its pattern and is named on stderr. Faces that fall back to one `<block>.png` share its layers
   (`gpu::place`) [0045].
 - The client's `textures` thread polls names, sizes and times once a second, loads on a change and sends the set; the frame
@@ -396,6 +397,22 @@ Effects page still picks a map for a row's noise. The pages are in git history b
 
 ## Painted block textures (the generator)
 
+### Every block at 32 px a metre [draft, 2026-12-22]
+The developer asked for all block textures to be improved. 235 files in `data/textures` are 32 px high now, as the leaves and bark were, in place
+of their 16 px namesakes (not in `hd/`: `check=1` reads the top folder). Still calm: shapes, not noise.
+- Every shape is lit from the top left: rock in facets with thin cracks, granite and its kin in interlocking crystals, beds
+  that run on across neighbours, ore as faceted nuggets, rubble in angular pieces with near-black gaps (in ore rubble some pieces are
+  ore), grass as short blades with a hanging fringe on the sides.
+- Metals are one calm plate with four rivets; machines the riveted casing of the steam look with one clear inlay each.
+- A block's variants share their outer texels, so any two meet without a seam. A block's mean colour stays near the old one's,
+  for the far land reads it.
+- Colours: the block's old ramp with steps between; 577 new ones, `<file> fine` ramps in the palette.
+- The developer's own `gravel.png` (2026-11-15) and the three ore gravels made from it are redrawn too, on the developer's yes
+  (2026-12-22).
+- A joining block (`joins`) reads its frame from inside at 32 px too (`shader.wgsl`, `fi`).
+- The script that painted them is not kept (the developer's call of 2026-12-20: the Studio edits the files).
+Replaces: 0084's 16 px for blocks that are not flora, and its shapes per material below, for these files.
+
 - **`tools/paint_textures.py`** (`python -I tools/paint_textures.py [block ...] [--preview out/x.png]`) paints from palette
   names, deterministic from the block's name; a style change is one edit and a run; the result is plain PNGs the
   developer can repaint. Every written file goes on `data/drafts.txt` (and `data/palette.toml` when colours are added);
@@ -453,7 +470,7 @@ Effects page still picks a map for a row's noise. The pages are in git history b
   script changes is written over in the palette). Leaves are single leaf shapes stamped in clumps back to front, each lit as
   a ball from the top left over a dark accent in the gaps, drawn until about 92 % of the mass is covered; only three leaves
   in ten get a random step of tone. Clusters must read from 10 to 20 m: fewer, larger clumps for birch, acacia, bamboo;
-  fewer, longer rosettes for pine. Non-flora blocks stay calm at 16 px [0084].
+  fewer, longer rosettes for pine [0084].
 - **Far block paintings**: `data/textures/hd/far/<block>[@season].png`, 8 px a face, for every leaves block, the shrub, reed
   and cactus (each 4 x 4 cell takes its most common colour where a quarter is filled). New 32 px paintings: `reed` and its
   seasons (a stand a block high, never under half the block), `shrub@spring`, `shrub@autumn`, `cactus` (a cut stem:
