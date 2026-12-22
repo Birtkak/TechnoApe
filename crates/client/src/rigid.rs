@@ -304,11 +304,12 @@ impl App {
             let (was, (bi, pos, rot)) = (rot, on_body(&self.world, pos, rot));
             let v = rot * (was.inverse() * v);
             let (centre, com) = (self.world.bodies[bi].centre, s.body.shape.as_ref().expect("made in Seen::new").com);
-            for (c, ..) in s.shell.iter().filter(|c| engine::ship::SHIPS.of(c.1).is_some_and(|p| p.thrust > 0.0) && !s.body.solid(c.0 - IVec3::Z)) {
+            for (c, m, ..) in s.shell.iter().filter(|c| engine::ship::SHIPS.of(c.1).is_some_and(|p| p.thrust > 0.0) && !s.body.solid(c.0 - IVec3::Z)) {
+                let large = engine::ship::SHIPS.of(*m).is_some_and(|p| p.thrust > 2e6);
                 let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, -0.05) - com) - centre;
                 let at = fx::At::point(bi as u16, p, v - rot * DVec3::Z * 22.0, 0.0);
-                self.fx.play_named("exhaust flame", &at);
-                self.fx.play_named("exhaust smoke", &at);
+                self.fx.play_named(if large { "large exhaust flame" } else { "exhaust flame" }, &at);
+                self.fx.play_named(if large { "large exhaust smoke" } else { "exhaust smoke" }, &at);
             }
         }
     }

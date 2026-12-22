@@ -238,6 +238,73 @@ fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     drop(bob);
 }
 
+/// A large engine and a large tank form out of their pieces, tanks that touch fill as one from a stack, and the ship they lift stands on
+/// them still formed after it turned in flight.
+#[test]
+fn large_parts_form_fill_and_fly() {
+    let (mut s, l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let b = |o: IVec3| Block { pos: air.pos + IVec3::new(0, 0, 12) + o, ..air };
+    let id = |n: &str| BLOCKS.id(n);
+    let mut placed = Vec::new();
+    for x in -4i32..=4 {
+        for y in -4i32..=4 {
+            s.world.set_block(b(IVec3::new(x, y, -1)), id("launch pad"));
+            let wide = x.abs().max(y.abs());
+            for z in 0..10 {
+                let m = match z {
+                    0..3 if wide <= 1 => if (x, y, z) == (0, 0, 0) { "large ship engine interface" } else { "engine frame" },
+                    3..6 if wide <= 1 => if (x, y, z) == (0, 0, 3) { "large fuel tank interface" } else { "tank plate" },
+                    6 | 9 if wide <= 2 => "ship hull",
+                    7..9 if wide == 2 => "ship hull",
+                    _ => continue,
+                };
+                placed.push((b(IVec3::new(x, y, z)), id(m)));
+            }
+        }
+    }
+    for (at, m) in &placed {
+        s.world.set_block(*at, *m);
+    }
+    s.boilers(&mut placed);
+    let count = |s: &Server, n: &str| s.snapshot().edits.iter().filter(|e| e.1 == id(n)).count();
+    let formed = |s: &Server| ["large ship engine", "large ship engine frame", "large fuel tank", "large fuel tank wall"].map(|n| count(s, n));
+    assert_eq!(formed(&s), [1, 26, 1, 26]);
+    let helm = b(IVec3::new(1, 0, 7));
+    s.world.set_block(helm, id("cockpit"));
+    // a stack poured on one side of the tank
+    s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(2, 0, 4)));
+    let can = ITEMS.named("propellant canister").unwrap();
+    (s.clients[0].slots[0], s.clients[0].hand) = (Some(Stack::new(can, 16)), 0);
+    s.fill_tank(0, b(IVec3::new(1, 0, 4)));
+    let empty = Stack::new(ITEMS.named("empty canister").unwrap(), 16);
+    assert_eq!((s.clients[0].slots[0], s.tanks.values().sum::<f64>()), (Some(empty), 4000.0));
+    s.clients[0].phys.pos = s.world.block_centre(b(IVec3::new(0, 0, 7)));
+    s.clients[0].creative = true;
+    run(&mut s, 0.6);
+    chat(&l[0]);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    assert!((s.ships[0].craft.thrust, s.ships[0].craft.tank) == (7770e3, 27000.0));
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 3.0);
+    // a quarter turn of the body on its own up
+    let id_of = s.ships[0].body;
+    let body = s.world.rigid.get_mut(id_of).unwrap();
+    body.rot *= glam::DQuat::from_rotation_z(std::f64::consts::FRAC_PI_2);
+    l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
+    for _ in 0..120 {
+        run(&mut s, 0.5);
+        if s.ships.is_empty() {
+            break;
+        }
+    }
+    assert!(s.ships.is_empty(), "it never settled: {:?}", chat(&l[0]));
+    run(&mut s, 0.3);
+    assert_eq!(formed(&s), [1, 26, 1, 26]);
+}
+
 /// What ships cost a tick (`cargo test -p server --lib -- --ignored --nocapture cost_of_ships`): the ready-made one's size and a hollow hull of
 /// near 4,000 blocks, climbing, sinking and falling dry near the ground.
 #[test]
@@ -260,7 +327,7 @@ fn cost_of_ships() {
         let helm = b(IVec3::new(2, 2, 1));
         let at = s.world.block_centre(b(IVec3::new(3, 2, 1)));
         (s.clients[0].phys.pos, s.clients[0].creative) = (at, true);
-        let mut took = |s: &mut Server, what: &str, n: usize| {
+        let took = |s: &mut Server, what: &str, n: usize| {
             let mut v: Vec<f64> = (0..n)
                 .map(|_| {
                     let t = std::time::Instant::now();

@@ -2,7 +2,7 @@
 # `block`: a block of blocks.toml, whichever way it is turned. `kg`: what it weighs aboard (left out: its cell of what it is made of, a
 # fifth of that for a block with a model). `helm`: the seat the ship is flown from. `thrust` N and `exhaust` m/s: an engine's, of kind `engine`; it burns
 # thrust / exhaust kg a second. `fuel`: the kg of propellant a tank holds. `air`: it keeps the air aboard fit to breathe.
-# The engines are real kerosene and oxygen ones: 1 m the Merlin 1D (845 kN, 282 s at sea level, 470 kg).
+# The engines are real kerosene and oxygen ones: 1 m the Merlin 1D (845 kN, 282 s at sea level, 470 kg), 3 m the F-1.
 
 # How long the autopilot's trips take, minutes from lift-off to landing, for each kind of engine to each body it reaches (the developer,
 # 2026-12-22). A body left out is out of its reach; between two bodies that are not home the farther one's time counts. Still to come:
@@ -23,11 +23,34 @@ thrust = 845e3
 exhaust = 2770
 kg = 470
 
+# 3 m: the Saturn V's F-1 (7.77 MN, 263 s at sea level, 8400 kg with its 26 frames).
+[[part]]
+block = "large ship engine"
+engine = "chemical"
+thrust = 7770e3
+exhaust = 2580
+kg = 5800
+
+[[part]]
+block = "large ship engine frame"
+kg = 100
+
 # A cubic metre of oxygen and kerosene at 2.56 to 1 is 1030 kg; its shell of duralumin some 60.
 [[part]]
 block = "fuel tank"
 fuel = 1000
 kg = 60
+
+# (27 m3 in one shell of near 700 kg)
+[[part]]
+block = "large fuel tank"
+fuel = 1000
+kg = 50
+
+[[part]]
+block = "large fuel tank wall"
+fuel = 1000
+kg = 25
 
 # What fills a tank from the hand: the item, the kg of propellant in it, and what it leaves.
 [[fuel]]

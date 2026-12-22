@@ -25,7 +25,7 @@ pub(super) struct Ship {
     pub(super) body: u32,
     pub(super) pilot: Option<u32>,
     pub(super) flight: Flight,
-    craft: Craft,
+    pub(super) craft: Craft,
     shell: Vec<DVec3>,
     /// Its cockpit's cell and the way its nose points, in its own cells, and whether the grid it left ran against them (`cell_turn`).
     helm: IVec3,
@@ -369,23 +369,36 @@ impl Server {
         self.clients[i].link.send(ToClient::Chat(line));
     }
 
-    /// Client i's place button on the fuel tank at `at`: the propellant in hand goes in, or it tells how full it is.
+    /// Client i's place button on the fuel tank at `at`: tanks that touch are filled as one, by as much of the stack in hand as they take, or
+    /// it tells how full they are.
     pub(super) fn fill_tank(&mut self, i: usize, at: Block) {
         let c = &mut self.clients[i];
         if c.vitals.dead.is_some() || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH {
             return;
         }
-        let holds = SHIPS.of(self.world.block(at)).map_or(0.0, |p| p.fuel);
-        let has = self.tanks.get(&key(at)).copied().unwrap_or(0.0);
+        let world = &self.world;
+        let holds = |b: Block| SHIPS.of(world.block(b)).map_or(0.0, |p| p.fuel);
+        let (mut all, mut seen) = (vec![at], BTreeSet::from([key(at)]));
+        let mut k = 0;
+        while k < all.len() && all.len() < ship::MOST {
+            let beside = engine::pipes::FACES.iter().filter_map(|d| step(world, all[k], *d)).filter(|b| holds(*b) > 0.0);
+            let new: Vec<Block> = beside.filter(|b| seen.insert(key(*b))).collect();
+            all.extend(new);
+            k += 1;
+        }
+        let room: Vec<(PileKey, f64)> = all.iter().map(|b| (key(*b), holds(*b))).collect();
+        let whole: f64 = room.iter().map(|r| r.1).sum();
+        let has: f64 = room.iter().filter_map(|r| self.tanks.get(&r.0)).sum();
         let k = c.hand as usize;
         let held = c.slots.get(k).copied().flatten();
         let fuel = held.and_then(|s| SHIPS.fuel.iter().find(|f| ITEMS.named(&f.item) == Some(s.item)));
         let line = match (fuel, held) {
-            (Some(f), Some(s)) if has < holds - 1.0 => {
-                c.slots[k] = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
-                *self.item_made.entry(s.item).or_default() -= 1;
-                let left = f.leaves.as_ref().and_then(|(n, q)| Some((ITEMS.named(n)?, *q as u16)));
-                *self.matter_out.entry("ships").or_default() += engine::recipes::mass(s.item) - left.map_or(0.0, |(e, n)| engine::recipes::mass(e) * n as f64);
+            (Some(f), Some(s)) if has < whole - 1.0 => {
+                let used = (((whole - has) / f.kg).ceil() as u16).clamp(1, s.n);
+                c.slots[k] = (s.n > used).then_some(Stack { n: s.n - used, ..s });
+                *self.item_made.entry(s.item).or_default() -= used as i64;
+                let left = f.leaves.as_ref().and_then(|(n, q)| Some((ITEMS.named(n)?, *q as u16 * used)));
+                *self.matter_out.entry("ships").or_default() += engine::recipes::mass(s.item) * used as f64 - left.map_or(0.0, |(e, n)| engine::recipes::mass(e) * n as f64);
                 let feet = c.phys.pos;
                 if let Some((e, n)) = left {
                     *self.item_made.entry(e).or_default() += n as i64;
@@ -395,11 +408,17 @@ impl Server {
                     }
                 }
                 self.clients[i].inv_dirty = true;
-                let now = (has + f.kg).min(holds);
-                self.tanks.insert(key(at), now);
-                format!("Fuel tank: {:.0} of {holds:.0} kg", now)
+                let now = (has + f.kg * used as f64).min(whole);
+                let mut more = now - has;
+                for (t, most) in room {
+                    let v = self.tanks.entry(t).or_default();
+                    let d = (most - *v).clamp(0.0, more);
+                    *v += d;
+                    more -= d;
+                }
+                format!("Fuel: {now:.0} of {whole:.0} kg")
             }
-            _ => format!("Fuel tank: {has:.0} of {holds:.0} kg{}", if has < holds - 1.0 { ". Use propellant canisters on it to fill it" } else { ", full" }),
+            _ => format!("Fuel: {has:.0} of {whole:.0} kg{}", if has < whole - 1.0 { ". Use a stack of propellant canisters on it to fill it" } else { ", full" }),
         };
         self.clients[i].link.send(ToClient::Chat(line));
     }
