@@ -158,7 +158,8 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
 - **Her sky** (`frame.rs` `murky`): under an air over 10 bar the client draws an orange overcast with no sun in it and the land gone
   in the haze within a kilometre or so. Not scattering of her own, and from orbit her cloud deck is not drawn yet.
 - **The near gas** compares with its surroundings by share of their density, not by fixed grams: in air 50 times denser than Terra's
-  every ripple passed the old limits, and the store filled at once.
+  every ripple passed the old limits, and the store filled at once. Past `FINE_CELLS` (2,000) the limits widen by the square of how
+  full it is, so the faint top of a lava plume goes back to the open air instead of filling the store.
 
 ### A gas giant, and far bodies as points of light [0174, 2026-11-20]
 A new universe (world generation 6) has four bodies: Terra, Luna, Mars and the gas giant, working name **Jupiter**

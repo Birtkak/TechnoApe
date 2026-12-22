@@ -563,14 +563,17 @@ fn venus(g: &mut Box3) {
 #[test]
 #[ignore]
 fn venus_air_cost() {
-    for what in ["lava", "3 kW", "breach"] {
+    // (WHAT= one of them; WIND= m/s over all of it; FINE= the cells the fine tolerances reach, 1000000 for the store without that rule)
+    let env = |k: &str| std::env::var(k).ok().and_then(|v| v.parse::<f64>().ok());
+    let wind = env("WIND").unwrap_or(0.0);
+    for what in ["lava", "lake", "3 kW", "breach"].into_iter().filter(|w| std::env::var("WHAT").map_or(true, |v| v == *w)) {
         for v in [false, true] {
             let mut g = Box3::new(64, 64, 48);
             g.fill(0..64, 0..64, 0..4, true);
             if v {
                 venus(&mut g);
             }
-            let mut gas = Gas::default();
+            let mut gas = Gas { fine: env("FINE").unwrap_or(0.0) as usize, ..Gas::default() };
             if what == "breach" {
                 g.fill(27..37, 27..37, 4..9, true);
                 g.fill(28..36, 28..36, 4..8, false);
@@ -584,21 +587,22 @@ fn venus_air_cost() {
             let (mut ms, mut worst) = (0.0f64, 0.0f64);
             for k in 1..=2400 {
                 match what {
-                    "lava" => (30..34).flat_map(|x| (30..34).map(move |y| (x, y))).for_each(|(x, y)| {
+                    "lava" | "lake" => (if what == "lava" { 30..34 } else { 22..42 }).flat_map(|x| (if what == "lava" { 30..34 } else { 22..42 }).map(move |y| (x, y))).for_each(|(x, y)| {
                         gas.hot_surface(&g, col(x, y), 4, 1100.0);
                     }),
                     "3 kW" => assert!(gas.heat(&g, col(32, 32), 4, 3000.0 * DT)),
                     _ => {}
                 }
                 let t = std::time::Instant::now();
-                gas.step_keyed(&g, Some((0, 0)));
+                gas.step_within(&g, Some((0, 0)), &|_| true, &|_| wind);
                 let t = t.elapsed().as_secs_f64() * 1e3;
                 (ms, worst) = (ms + t, worst.max(t));
                 if k % 600 == 0 {
-                    let off = (0..gas.len()).filter(|&i| gas.off(i, &gas.amb[&gas.cells[i].p].0)).count();
+                    let off = (0..gas.len()).filter(|&i| gas.off(i, &gas.amb[&gas.cells[i].p].0, 1.0)).count();
                     println!("{what:7} {:5} {:3} s: {:6} cells {:6} off, step {:.2} ms mean {:.2} worst, closes {}", if v { "Venus" } else { "Terra" }, k / 20, gas.len(), off, ms / 600.0, worst, gas.closes());
                     if let Some(p) = gas.probe(col(32, 32), 5) {
-                        println!("          in the middle {:.0} C, {:.0} kPa, {:.2} kg/m3", p.t - 273.15, p.p / 1e3, p.rho);
+                        let at = |x: i32, z: i32| gas.probe(col(x, 32), z).map_or(f64::NAN, |p| p.t - 273.15);
+                        println!("          in the middle {:.0} C, {:.0} kPa, {:.2} kg/m3; 6 and 16 m up {:.1} and {:.1} C, 1 and 3 m beside a pool {:.1} and {:.1}", p.t - 273.15, p.p / 1e3, p.rho, at(32, 10), at(32, 20), at(34, 5), at(36, 5));
                     }
                     (ms, worst) = (0.0, 0.0);
                 }
@@ -648,4 +652,37 @@ fn a_breached_room_on_venus_fills() {
     assert!(gas.closes());
     assert!(p.p > 8.5e6 && p.t > 650.0, "a minute on the room holds {:.0} kPa at {:.0} C", p.p / 1e3, p.t - 273.15);
     assert!(gas.len() < 1_000, "a minute on {} cells are still off their rest", gas.len());
+}
+
+/// A plume over hot ground keeps far fewer cells once the store passes `FINE_CELLS` (here 150), and the air near the ground is
+/// what the store without that rule has; the ledgers close, and the cells go when the heat does. (Without it 16 cells of lava
+/// filled the store: 20,000 cells, 13 ms a step.)
+#[test]
+fn a_full_store_lets_the_faint_top_of_a_plume_go() {
+    let run = |fine: usize| {
+        let mut g = Box3::new(24, 24, 40);
+        g.fill(0..24, 0..24, 0..4, true);
+        let mut gas = Gas { fine, ..Gas::default() };
+        let mut near = 0.0;
+        for k in 0..900 {
+            for (x, y) in [(11, 11), (11, 12), (12, 11), (12, 12)] {
+                gas.hot_surface(&g, col(x, y), 4, 1100.0);
+            }
+            gas.step_keyed(&g, Some((0, 0)));
+            if k >= 600 {
+                near += (gas.probe(col(11, 11), 4).unwrap().t + gas.probe(col(12, 12), 6).unwrap().t) / 600.0 - 273.15 / 300.0;
+            }
+        }
+        assert!(gas.closes(), "the ledgers");
+        let most = gas.len();
+        for _ in 0..2000 {
+            gas.step_within(&g, Some((0, 0)), &|_| true, &|_| 3.0);
+        }
+        (most, near, gas.len())
+    };
+    let ((all, was, _), (few, now, left)) = (run(usize::MAX), run(150));
+    println!("{all} cells, {was:.1} C near the ground; {few} cells, {now:.1} C, {left} left");
+    assert!(few * 2 < all, "{few} of {all}");
+    assert!((now - was).abs() < 1.5, "{now} against {was}");
+    assert!(left < few / 10, "{left} left with the heat gone");
 }
