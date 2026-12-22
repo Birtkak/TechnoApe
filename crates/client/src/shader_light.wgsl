@@ -222,13 +222,22 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     var v = 0.0;
     var k = 0.0;
     var tint = vec3f(0.0);
-    for (var i = 0u; i < select(4u, 8u, fine); i++) {
+    for (var i = 0u; i < 4u; i++) {
         if (i == 2u && (v == 0.0 || v == 2.0)) { break; }
-        let ri = select(r, r * 0.577, i >= 4u);
-        let s = ray(p, n, normalize(sd + (t + bt * select(1.0, -1.0, (i & 2u) != 0u)) * select(ri, -ri, (i & 1u) == 1u)), body, 1e5);
+        let s = ray(p, n, normalize(sd + (t + bt * select(1.0, -1.0, i >= 2u)) * select(r, -r, (i & 1u) == 1u)), body, 1e5);
         v += s;
         k += 1.0;
         tint += ray_tint * s;
+    }
+    // (a loop of its own: one loop to 4 or 8 cost 0.4 ms of orbit's p99 with fine off)
+    if (fine && k == 4.0) {
+        let ri = r * 0.577;
+        for (var i = 0u; i < 4u; i++) {
+            let s = ray(p, n, normalize(sd + (t + bt * select(1.0, -1.0, i >= 2u)) * select(ri, -ri, (i & 1u) == 1u)), body, 1e5);
+            v += s;
+            k += 1.0;
+            tint += ray_tint * s;
+        }
     }
     ray_tint = select(vec3f(1.0), tint / v, v > 0.0);
     return v / k;
