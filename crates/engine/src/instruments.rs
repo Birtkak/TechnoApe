@@ -12,7 +12,17 @@ pub enum Panel {
     Station(Station),
     Well(Well),
     Liquefier(Liquefier),
+    /// Mission control's ([draft], the satellites): its sheets under each other.
+    Space(Vec<Sheet>),
 }
+
+/// A titled list of lines on a panel, each with its tone (0 plain, 1 good, 2 heed, 3 bad); the title by its place in `SHEETS`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+pub struct Sheet {
+    pub title: u8,
+    pub rows: Vec<(String, u8)>,
+}
+pub const SHEETS: [&str; 5] = ["Launch gantry", "In orbit", "Luna", "Space weather", "What a rocket can carry"];
 
 impl Panel {
     /// Whether a panel off the wire is one a server makes: every number finite.
@@ -21,6 +31,7 @@ impl Panel {
         match self {
             Panel::Station(s) => fin(&[s.temp, s.pa, s.trend.unwrap_or(0.0), s.wind[0], s.wind[1], s.rain, s.rain_hour, s.smog]),
             Panel::Well(w) => fin(&[w.rock, w.rest, w.heat, w.water, w.half_days.unwrap_or(0.0)]) && (0..=DEEPEST).contains(&w.depth),
+            Panel::Space(s) => s.len() <= SHEETS.len() && s.iter().all(|s| (s.title as usize) < SHEETS.len() && s.rows.len() <= 40 && s.rows.iter().all(|r| r.0.len() <= 200 && r.1 <= 3)),
             Panel::Liquefier(l) => fin(&[l.share]) && l.tanks.iter().all(|&u| (0..=TANK).contains(&u)),
         }
     }

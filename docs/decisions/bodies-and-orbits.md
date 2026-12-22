@@ -477,10 +477,15 @@ The rest was chosen overnight in the developer's absence, all `[draft]`:
 - **The first machine that belongs there**: the sabatier reactor (3 x 3 x 3, 30 kW). A work may now take gases from the air (`air` in
   data/recipes.toml) and runs only where the first of them is half the air, so it idles on Terra by a rule, not by a list of worlds.
   One run gives a methane tank and an oxygen tank, which is one methalox propellant (a rich burn), so nothing is left over.
+- **What it is for**: a chemical reactor puts the pair into 16 propellant canisters, a rocket's fuel with no oil or coal, and gives both tanks back.
+  In a launch gantry a solid booster charge stands in for 2 canisters, for up to half of the fuel (`orbit::burns`).
 - **The hazard**: dust storms (data/duststorms.toml), from the seed and the clock alone, so nothing is sent or saved. They take 92 % of the
   sunlight, clog an open suit's filters (air goes three times as fast) and close the view to some 70 m. The storm suit is sealed.
 - **The look**: a tan sky by day, brown in a storm. White machines with a rust band.
-No save, wire, map or generation number is raised. Block ids 2600 to 2699 are Mars's; 2600 to 2611 are used.
+No save, wire, map or generation number is raised. **A world made before gets the new ground**: her map is as it was, but the rock under it,
+the ores and the tubes are made from today's rows, also round what was built or dug there. Accepted because nobody has lived on Mars yet;
+once someone has, a change like this wants a generation. The rock provinces' ids are 9 to 13 (`bake::rock`), the ores `perchlorate crust`,
+`buried glacier`, `lake hematite` and `sulfide copper`. Block ids 2600 to 2699 are Mars's; 2600 to 2611 are used.
 Alternatives rejected: water made in the reactor's own right (then the ice has no use); a storm that wears machines down (upkeep, no choice).
 Shortcuts: the air a reactor takes is not booked against Mars's whole air; her blue sunset is not drawn; perchlorate's common salt is
 not given back. Open: every number, once played; whether the storm suit should also shield from radiation.
@@ -632,6 +637,20 @@ Mars's `heat` reaches nothing in a world before 9 (no grid down there).
 Alternatives rejected: a per-row `dynamo` switch (a pull set by hand in other words); churn from size and age (no
 cooling model yet). Open: `heat` is still a row value; early thermal dynamos (a young all-liquid core does churn).
 Replaces: 0162's field of liquid share x spin alone.
+
+### Unmanned rockets, satellites and the first flights to Luna [0563, 2026-12-22]
+The developer (2026-12-22): content between the first launch and going to the Moon, "satellites for sure and some more"; nobody works out
+windows or delta-v; nobody waits for real hours. Which satellites, and every number, are Claude's picks for the developer to judge.
+- **A launch is a chest filled and closed.** The launch gantry holds a carrier rocket, propellant canisters and a payload; under open sky, with
+  nobody at its window, it counts ten seconds and goes. So a belt can feed it. Mission control names what is missing. Nothing is aimed.
+- **Payloads** are rows of `data/satellites.toml`: survey (ore on everyone's map), mapping (uncovers the map), weather (where meteorites
+  land, the next solar storm), relay (radio between planets: nothing asks for it yet, `Server::relayed` says whether one is up), power (15 kW a satellite to a rectenna on its side of the planet), a luna probe (surveys its landing ground,
+  sends samples home, stays as a beacon), a supply pod (nine stacks to the beacon). Satellites run out of fuel, so launches go on.
+- **What counts is settled at lift-off** (`server::space`): a satellite is an orbit by the clock (`engine::orbit::Orbit`), a flight an arrival
+  time. The rocket seen is a rigid body the solver leaves alone. No windows: a flight takes its row's `trip` whatever the planets do.
+- **Formats:** PROTOCOL 0x7A_0029 (`ToClient::Satellites`, `Panel::Space`). The save is not raised: `<save>.space` stands beside it, a missing one is
+  an empty sky. Block ids 2700 to 2713.
+- Not done: satellites are not recorded in replays; the rocket has no sound or smoke trail of its own.
 
 ## No longer holds
 

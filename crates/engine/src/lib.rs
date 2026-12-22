@@ -31,6 +31,7 @@ pub mod crash;
 pub mod watchdog;
 pub mod cut;
 pub mod crack;
+pub mod orbit;
 pub mod ore;
 pub mod survey;
 pub mod creatures;

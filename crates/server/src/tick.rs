@@ -373,6 +373,7 @@ impl Server {
                         self.send_designs(i);
                         // the pole lines strung ([draft])
                         self.clients[i].link.send(ToClient::Spans(self.span_list()));
+                        self.tell_satellites(Some(i));
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -710,11 +711,13 @@ impl Server {
         self.balloons(&mut changed);
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
+        // the rockets fly by their own rule too, and the satellites work ([draft])
+        self.space(&mut changed);
         self.gravimeters();
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         let (flying, balloons, mills) = (&self.flying, &self.balloons, &self.mills);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id)).collect();
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -812,6 +815,7 @@ impl Server {
         self.note_instruments(&changed);
         self.note_shafts(&changed);
         self.note_chutes(&changed);
+        self.note_space(&changed);
         lap.mark("note_machines");
         // the animals (ADR 0083): woken by the players on Terra, stepped as far as the players were
         let players = self.herd_players();

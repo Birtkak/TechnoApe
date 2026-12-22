@@ -1,0 +1,39 @@
+# survey satellite (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# the bus with a gravity boom under it
+colours = ["hematite"]
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 6.0, 11.0]
+size = [10, 10, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [10.0, 15.1, 10.0]
+size = [12, 1, 12]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [2.0, 10.5, 12.0]
+size = [9, 1, 8]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [21.0, 10.5, 12.0]
+size = [9, 1, 8]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [15.0, 0.0, 15.0]
+size = [2, 6, 2]
+uv = [122, 0]
+
+[[part.boxes]]
+at = [13.0, 0.1, 13.0]
+size = [6, 2, 6]
+uv = [130, 0]

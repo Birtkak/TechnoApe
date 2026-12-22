@@ -51,6 +51,13 @@ impl Server {
             flights += 1;
             if let Ok((hit, s, _, _, secs)) = self.launch_meteor(hit, flat, f.strike, mf::COMING_S) {
                 self.quiet.push((hit, tick + ((mf::COMING_S + 90.0) * TICK_HZ) as u64));
+                // (a weather satellite tells everyone on this body, as `/fall`'s asker is told)
+                if self.weather_watch() {
+                    let at = self.world.block_centre(hit);
+                    for cl in self.clients.iter().filter(|cl| self.world.frame_at(cl.phys.pos) == 0) {
+                        cl.link.send(ToClient::Chat(format!("Weather satellite: a meteorite lands in {secs:.0} s, {} of you", mf::way(c, cl.phys.pos, at))));
+                    }
+                }
                 // (`/fall`'s asker: where, by the chat's place, which /goto takes)
                 if let Some(cl) = asker.and_then(|id| self.clients.iter().find(|cl| cl.player.id == id)) {
                     let at = self.world.block_centre(hit) - c;
