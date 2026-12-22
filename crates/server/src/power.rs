@@ -757,8 +757,17 @@ impl Server {
             self.recheck_spans(b);
         }
         let mut kept = engine::world::Gaps::default();
+        let watched = super::gas::Watched::new(&self.clients);
         for (b, does, watts) in deeds {
             let share = self.elec.share(key(b)) as f64;
+            if share > 0.0 && matches!(does, power::Does::Heat) {
+                let g = self.world.ground_kept(std::mem::take(&mut kept));
+                let follows = watched.follows(&self.world, &g, b);
+                kept = g.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
+                if !follows {
+                    continue;
+                }
+            }
             if share > 0.0 {
                 self.deed(b, does, watts * share * dt, &mut kept);
             }

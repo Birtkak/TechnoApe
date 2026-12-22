@@ -151,3 +151,40 @@ fn cost_of_a_factorys_network() {
         }
     }
 }
+
+/// A diesel generator and a heater 28 m from the player: in a shut room their smoke and heat gather; out in the open
+/// they make no air cells at all, and do within a player's reach (`gas::Watched`). (The far room is some 6 C cooler than the same
+/// room beside the player: a burning machine's shell heats the air only within `REACH`, `fires_near`, ADR 0303.)
+#[test]
+fn a_far_shut_room_fills_with_smoke_and_warmth_and_the_open_air_costs_nothing() {
+    use super::power::machines_at;
+    let run = |shut: bool, by: bool| {
+        let x0 = 18;
+        let (mut s, l) = server_with(1);
+        let mut put = vec![(x0, 0, 8, "diesel generator"), (x0 + 1, 0, 8, "electric heater")];
+        if shut {
+            for (x, y, z) in (-2..=3i32).flat_map(|x| (-2..=2i32).flat_map(move |y| (7..=11).map(move |z| (x, y, z)))) {
+                if x == -2 || x == 3 || y.abs() == 2 || z == 7 || z == 11 {
+                    put.push((x0 + x, y, z, "stone"));
+                }
+            }
+        }
+        let b = machines_at(&mut s, &l[0], &put);
+        if by {
+            s.clients[0].phys.pos = s.world.block_centre(Block { pos: b[0].pos - glam::IVec3::X * 6, ..b[0] });
+        }
+        s.furnaces.entry(key(b[0])).or_default().slots[FUEL] = stack("diesel", 4);
+        wait(&mut s, 60.0);
+        assert!(s.furnaces[&key(b[0])].burning() && s.elec.share(key(b[1])) > 0.99);
+        let over = Block { pos: b[1].pos + glam::IVec3::Z, ..b[1] };
+        let (far, p) = (s.world.block_centre(b[1]).distance(s.clients[0].phys.pos), s.gas.probe(World::col(over), over.pos.z));
+        (far, s.gas.len(), s.gas.warm(2.0).len(), p.map_or(0.0, |p| p.t - 273.15), s.gas.breath_at(World::col(over), over.pos.z).map_or(0.0, |b| b.2 * 1e6))
+    };
+    let (shut, beside, open, near) = (run(true, false), run(true, true), run(false, false), run(false, true));
+    println!("(m, cells, those 2 K warmer than the air outside, C over the heater, mg/m3 of smoke): shut {shut:?}, beside the player {beside:?}, open {open:?}, near {near:?}");
+    assert!(shut.0 > 24.0 && shut.0 < 40.0 && near.0 < 24.0, "{} {}", shut.0, near.0);
+    assert!(shut.2 * 4 > shut.1 * 3 && shut.4 > 50.0, "it gathers in the room");
+    assert!(beside.2 * 4 > beside.1 * 3 && beside.4 > 30.0, "and beside the player");
+    assert_eq!(open.1, 0, "gone in the sky");
+    assert!(near.1 > 10, "near the player it is followed");
+}

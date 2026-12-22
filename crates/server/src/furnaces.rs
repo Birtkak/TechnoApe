@@ -3,6 +3,10 @@ use super::*;
 use engine::furnace::Furnace;
 use engine::recipes::{mass, RECIPES};
 
+/// A furnace's fire breathes once in this many ticks, up to this heat, W.
+const BREATH: u64 = 5;
+const BREATH_W: f64 = 200_000.0;
+
 impl Server {
     /// Whether a living client with its feet at `feet` reaches the furnace at `at`: a block that exists, a furnace
     /// (`RECIPES.furnace`), its middle within `items::BENCH_REACH`.
@@ -99,7 +103,7 @@ impl Server {
     pub(super) fn furnaces(&mut self) {
         let dt = self.dt as f32;
         let keys: Vec<PileKey> = self.furnaces.keys().copied().collect();
-        let players: Vec<DVec3> = self.clients.iter().map(|c| c.phys.pos).collect();
+        let watched = super::gas::Watched::new(&self.clients);
         // (the open air of the columns the fires stand in: nothing here edits a block)
         let mut kept = engine::world::Gaps::default();
         for k in keys {
@@ -124,10 +128,13 @@ impl Server {
             // A driven or powered machine burns nothing, so needs none.
             let breathes = self.furnaces[&k].burning() && def.breathes(&RECIPES);
             let ground = self.world.ground_kept(std::mem::take(&mut kept));
-            // shortcut: `furnace_breath` reads 7 places a burning furnace a tick (docs/perf-debt.md)
-            let choked = breathes && super::fire::furnace_breath(&self.world, &ground, &self.gas, b) < engine::fire::MIN_O2;
-            if breathes && !choked && players.iter().any(|p| (self.world.block_centre(b) - *p).length() < super::gas::KEEP) {
-                super::fire::breathe_out(&self.world, &ground, &mut self.gas, b, def.hrr * if def.generates { self.elec.asked(k).max(0.1) } else { 1.0 });
+            // (by turns, `BREATH` ticks' worth at once: what one draws in that quarter of a second is a hundredth of what is there,
+            // but a plant's megawatts, which breathe each tick)
+            let ticks = if def.hrr > BREATH_W { 1 } else { BREATH };
+            let turn = (self.tick + b.pos.x as u64 + b.pos.y as u64 * 3 + b.pos.z as u64 * 2).is_multiple_of(ticks);
+            let choked = breathes && turn && super::fire::furnace_breath(&self.world, &ground, &self.gas, b) < engine::fire::MIN_O2;
+            if breathes && turn && !choked && watched.follows(&self.world, &ground, b) {
+                super::fire::breathe_out(&self.world, &ground, &mut self.gas, b, ticks as f64 * def.hrr * if def.generates { self.elec.asked(k).max(0.1) } else { 1.0 });
             }
             kept = ground.kept.map(std::cell::RefCell::into_inner).unwrap_or_default();
             let burns = self.reactor_burns(b, self.world.block(b));

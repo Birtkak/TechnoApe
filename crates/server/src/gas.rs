@@ -8,6 +8,23 @@ const REACH: f64 = 24.0;
 /// Cells farther than this from every player are given back to the air at rest once a second, m.
 /// shortcut: the store follows players, not the whole world: a plume off unwatched lava is not followed.
 pub(crate) const KEEP: f64 = 40.0;
+/// Where the players (and their camera drones) are, for what machines let out into the air near them.
+pub(crate) struct Watched(Vec<DVec3>);
+
+impl Watched {
+    pub(crate) fn new(clients: &[Client]) -> Watched {
+        Watched(clients.iter().flat_map(|c| c.stands()).collect())
+    }
+    /// Whether the near gas follows what a machine or a fire in cell b lets out: within `KEEP` of a player, and past `REACH`
+    /// only where a roof, walls or a pit keep it. Out in the open that far off it would be gone in the sky before anyone
+    /// breathed, felt or saw it (the warm air and the gas a player is sent end at `REACH`), so no cells are made for it.
+    pub(crate) fn follows(&self, w: &World, g: &engine::world::Solid, b: Block) -> bool {
+        let at = w.block_centre(b);
+        let d = self.0.iter().map(|p| (at - *p).length()).fold(f64::MAX, f64::min);
+        d < REACH || d < KEEP && !engine::gas::airy(g, World::col(b), b.pos.z)
+    }
+}
+
 /// Air this much warmer than at rest is sent, K (the store's rest tolerance).
 const SENT_K: f64 = 0.5;
 
@@ -40,7 +57,8 @@ impl Server {
         // (one body's at a time: its cells', else the first source's; cells on two at once are asked anew each step)
         let on = gas.body().or(gas_sources.first().or(gas_fires.first()).map(|s| s.0.body())).unwrap_or(0);
         let air = world.gases.get(on as usize).copied().flatten().map_or(0, |g| g.pa.to_bits() ^ g.mix[engine::gas::O2].to_bits().rotate_left(13) ^ g.mix[engine::gas::CO2].to_bits().rotate_left(29));
-        let key = skies.of(on as usize).map(|w| (on, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
+        // (a body without live air has the sky's, which the sun warms a little all day: asked again every 10 s, as live air lands)
+        let key = Some((on, air ^ skies.of(on as usize).map_or((world.time / 10.0).floor().to_bits(), |w| w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42))));
         gas.key(key);
         // What was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
         // (Luna: it is gone to space). None farther than `KEEP` from every player: the store follows players, and steam
@@ -74,7 +92,7 @@ impl Server {
         gas.retain(kept);
         // (not a cell holding a fluid: the gas's cells take a fluid's layer for open, `Ground::gaps`; its heat is the
         // fluid's own there)
-        let g = world.ground();
+        let g = world.ground_kept(Default::default());
         let warm: Vec<(Block, f32, DVec3)> = gas
             .warm(SENT_K)
             .into_iter()
@@ -96,6 +114,7 @@ impl Server {
         let off: Vec<(engine::gas::Sent, DVec3)> = gas
             .excess()
             .into_iter()
+            .filter(|&(p, ..)| players.iter().any(|q| (centre(p) - *q).length() < REACH))
             .filter(|&((c, z), m, rest, _)| engine::gas::seen(&m, rest).is_some() && world.water.kind_at(&g, c, z as f64 + 0.5).is_none())
             .map(|((c, z), m, rest, pa)| ((Block { body: c.body(), face: c.face(), pos: IVec3::new(c.i(), c.j(), z) }, m, rest, pa), centre((c, z))))
             .collect();
