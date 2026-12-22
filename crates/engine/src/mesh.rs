@@ -134,7 +134,7 @@ pub fn mesh_cut(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool)
 /// `mesh_cut` and `cracks` (per cell its joint faces and bedding line, `stream::cracks`, padded as `cells`) draw each
 /// crack on the faces beside it, which never merge. Bits 20-31: the crack's on rock and twigs' (ADR 0090) on cutout
 /// blocks. `held`: padded cells meshed as air that slopes take as loose blocks (ADR 0101). `raw`: cells before the
-/// skirts (`world::generate_raw`), read by slopes; None reads `cells`.
+/// skirts (`world::generate_raw`), read by slopes and joining blocks; None reads `cells`.
 pub fn mesh_cracked(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, cracks: Option<&[[u8; 5]; P * P * P]>, held: &[usize], raw: Option<&[u16; P * P * P]>) -> Mesh {
     mesh_as(cells, lattice, cut, glass, cracks, held, raw, crate::fall::SLOPES_AND_SLIDES)
 }
@@ -304,8 +304,9 @@ fn mesh_as(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, crac
                 (f >> (2 * au + 1) & 1) | (f >> (2 * au) & 1) << 1 | (f >> (2 * av + 1) & 1) << 2 | (f >> (2 * av) & 1) << 3 | bed << 4
             };
             let joins_t: &[u64; 1024] = &JOINS;
-            // the culling rule above, for one cell: it hides a face behind it (glass and fancy cutout blocks do not)
-            let hides = |c: u16| c != 0 && !(any_glass && is_in(glass_t, c)) && !(any_cut && is_in(cut_t, c));
+            // the culling rule above, for one cell: it hides a face behind it (glass and fancy cutout blocks do not);
+            // not by `any_glass` and `any_cut`, which miss a pane only `raw` holds
+            let hides = |c: u16| c != 0 && !(glass && is_in(glass_t, c)) && !(cutout && is_in(cut_t, c));
             for d in 0..CS as usize {
                 let rows = &mut planes[d];
                 for v in 0..CS as usize {
@@ -357,7 +358,7 @@ fn mesh_as(cells: &[u16; P * P * P], lattice: usize, cut: Cut, glass: bool, crac
                             dir
                         };
                         // a joining block is never cutout nor bedded rock (`blocks::Registry::parse`): bits 24-27 are free
-                        let mut j = if jm { join_sides(cells, a, s, u, v, d, m, &hides) << 24 } else { 0 };
+                        let mut j = if jm { join_sides(raw.unwrap_or(cells), a, s, u, v, d, m, &hides) << 24 } else { 0 };
                         if g == 6 {
                             j |= twig_bits(root[match a { 0 => pidx(d + 1, u + 1, v + 1), 1 => pidx(v + 1, d + 1, u + 1), _ => pidx(u + 1, v + 1, d + 1) }], a) << 20;
                             // bit 25: it opens on air (the client's fluff grows there only)
@@ -818,6 +819,12 @@ mod tests {
         assert_eq!(mask([9, 9, 9], 1), 2);
         assert_eq!(mask([9, 10, 9], 1), 1 | 2);
         assert_eq!(mask([9, 11, 9], 1), 1);
+        // the same with the pane cleared by the skirts, held only by the cells before them
+        let raw = c.clone();
+        c[pidx(9, 11, 10)] = 0;
+        let m = mesh_cracked(&c, 8, Cut::Solid, true, None, &[], Some(&raw));
+        let q = m.quads.iter().find(|q| face_of(q).0 == [9, 9, 9] && face_of(q).1 == 1).expect("face");
+        assert_eq!(q[1] >> 24, 2);
     }
 
     /// ADR 0069: with cutout blocks a face is culled only against an opaque neighbour; without, the mesher is
