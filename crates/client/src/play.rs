@@ -57,6 +57,7 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Give: dev laser", "/give dev laser 1"),
     ("Give: dev heat gun", "/give dev heat gun 1"),
     ("Give: space suit", "/give space suit 1"),
+    ("Give: lunar armour", "/give lunar armour 1"),
     ("Give: oxygen tank", "/give oxygen tank 1"),
     ("Give: portable boiler", "/give portable boiler 1"),
     ("Give: steel boiler interface", "/give steel boiler interface 1"),
@@ -1494,7 +1495,9 @@ impl App {
                 }
             }
             "fly" if self.creative => self.flying = !self.flying,
-            "fly" => self.note("flying is creative's: /playmode creative".into()),
+            "fly" if engine::items::drives(&self.inv).is_some() => self.flying = !self.flying && !self.me.on_ground,
+            "fly" if engine::items::suit_worn(&self.inv).is_some_and(|(_, s)| s.drive.is_some()) => self.note("the lunar armour is out of helium-3: use some from your hand".into()),
+            "fly" => self.note("flying is creative's (/playmode creative) or lunar armour's".into()),
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
@@ -2823,7 +2826,9 @@ impl App {
         let st = self.inv.get(self.slot).copied().flatten();
         // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
         let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank())
+        // (helium-3 while the suit's drive takes some, `items::refuel`)
+        let fuel = || engine::items::refuel(&mut self.inv.clone(), self.slot).is_some();
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -3428,7 +3433,7 @@ impl App {
             // a suit worn: its tank and battery, from its stack's payload (the inventory the server sends)
             if let Some((k, s)) = engine::items::suit_worn(&self.inv) {
                 let (air, charge) = engine::items::suit_left(&s, self.inv[k].unwrap().payload);
-                hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32);
+                hud::suit(&mut p, (air / s.air_s) as f32, (charge / s.battery_j) as f32, s.drive.is_some());
             }
             if let Some((_, left)) = engine::items::steam_worn(&self.inv) {
                 hud::steam(&mut p, left as f32, engine::items::suit_worn(&self.inv).is_some());
@@ -3713,7 +3718,8 @@ impl App {
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
         if self.flying && !title {
-            let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed);
+            let most = engine::items::drives(&self.inv).filter(|_| !self.creative && !self.spectator).map_or(f64::MAX, |d| d.speed);
+            let s = format!("{} {:.0} m/s", if self.spectator { "Spectator, flying" } else { "Flying" }, self.fly_speed.min(most));
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }

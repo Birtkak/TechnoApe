@@ -282,6 +282,13 @@ impl Server {
             }
             return;
         }
+        // helium-3 in hand fills the drive of the suit worn ([draft], `items::refuel`), its matter burnt
+        if let Some((t, n)) = held.and_then(|t| Some((t, items::refuel(&mut c.slots, k)?))) {
+            c.inv_dirty = true;
+            *self.item_made.entry(t.item).or_default() -= n as i64;
+            *self.matter_out.entry("burnt").or_default() += n as f64 * mass(t.item);
+            return;
+        }
         let Some(st) = c.slots[k].filter(|_| !c.creative && !c.spectator && c.vitals.dead.is_none() && c.vitals.hunger < vitals::MAX as f64) else { return };
         let Some(feeds) = ITEMS.get(st.item).map(|d| d.feeds).filter(|f| *f > 0) else { return };
         c.slots[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });

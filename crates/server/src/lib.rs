@@ -655,6 +655,10 @@ pub struct Server {
     drills: BTreeMap<PileKey, drills::Drill>,
     /// The regolith harvesters' place in their squares ([draft], `luna`; not saved).
     strips: HashMap<PileKey, luna::Strip>,
+    /// The rooms the habitat air units keep, by unit ([draft], `luna`; not saved: found again after a load, with no charge), and whether any
+    /// look was made since the start.
+    rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,
+    rooms_seen: bool,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,

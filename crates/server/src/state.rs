@@ -182,6 +182,8 @@ impl Server {
             mills_found: false,
             mining: Default::default(),
             strips: Default::default(),
+            rooms: Default::default(),
+            rooms_seen: false,
             findings: Vec::new(),
             carts: Vec::new(),
             cart_next: 0,

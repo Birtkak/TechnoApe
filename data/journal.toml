@@ -1626,3 +1626,23 @@ text = "Bind 4 perchlorate salt and 4 aluminium ingots with a rubber for 4 solid
 known_by = ["have:solid booster charge"]
 group = "space"
 at = [3, 7]
+
+[[entry]]
+name = "habitat"
+age = "space"
+title = "A home on Luna"
+question = "Twenty minutes of air in a suit is not a home."
+text = "Wall in a room, wire a habitat air unit (1,000 W) inside it or in its wall and put an oxygen tank in it. The sealed room is warm, breathable and good for crops. An open door lets all the air out: two doors with a cell between them make an airlock."
+known_by = ["have:habitat air unit"]
+group = "space"
+at = [3, 1]
+
+[[entry]]
+name = "lunar-armour"
+age = "space"
+title = "Lunar armour"
+question = "Could a suit carry you, too?"
+text = "Titanium plates, superconducting tape and a fusion cell round a space suit make lunar armour. Jump twice to fly, up to 10 m/s and 400 m high, for ten minutes. Right-click with helium-3 to fill it again, with an oxygen tank for its air."
+known_by = ["have:lunar armour"]
+group = "space"
+at = [4, 1]
