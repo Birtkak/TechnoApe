@@ -1,6 +1,6 @@
 //! Simple farming (ADR 0285): a hoe's place button tills dirt or grass with its top open into farmland; a crop's
 //! item (data/items.toml `crop`: a potato, a carrot) planted on it grows a stage at a time, by a roll each look,
-//! in the seasons it grows in, waiting out the rest; air colder or warmer than it lives in kills it. Every stage
+//! at half speed out of its best seasons; in air colder or warmer than it grows in it waits. Every stage
 //! is a block of its own, so a save and a replay keep it as they keep any edit. Broken, a ripe crop gives 2 to 4
 //! of its item, an unripe one the one planted, a dead one nothing.
 use crate::blocks::{Pattern, BLOCKS};
@@ -9,13 +9,14 @@ use crate::world::{mix, unit, Block};
 
 /// The block a hoe makes of dirt or grass.
 pub const FARMLAND: &str = "farmland";
-/// What a crop the air killed becomes.
+/// What a crop the air killed became until crops waited instead: nothing makes it now, old saves hold it.
 pub const DEAD: &str = "dead crop";
 /// Seconds between two looks at the crops (the server's `grow`).
 pub const EVERY_S: f64 = 10.0;
-/// Mean seconds in season a stage takes: a crop planted is ripe in about a day and a half of its season
-/// (three stages; a day is 1800 s).
-pub const STAGE_S: f64 = 900.0;
+/// Mean seconds a stage takes in a crop's best seasons: planted, it is ripe in about a day (three stages).
+pub const STAGE_S: f64 = crate::sky::DAY / 3.0;
+/// The share of that speed it grows at in the other seasons: a season is tens of hours of play, none is waited out.
+pub const OFF_SEASON: f64 = 0.5;
 /// A ripe crop gives this many of its item, by a roll of its cell.
 pub const RIPE: (u16, u16) = (2, 4);
 
@@ -35,18 +36,18 @@ pub fn tillable(m: u16) -> bool {
 }
 
 /// What crop block `m` becomes at a look `secs` world seconds after the last (`EVERY_S` at real time, more under a
-/// time warp) in season `season` (0..4, `sky::SEASONS`), in air of `temp` C, with `roll` (0..1, `roll`): the dead
-/// crop outside the air it lives in; in its season `secs / STAGE_S` stages on, the whole ones and the rest by the
-/// roll's chance, never past ripe; else it stays (None). None for a block that is no crop.
+/// time warp) in season `season` (0..4, `sky::SEASONS`), in air of `temp` C, with `roll` (0..1, `roll`):
+/// `secs / STAGE_S` stages on in its best seasons, `OFF_SEASON` of that in the rest, the whole ones and the rest by
+/// the roll's chance, never past ripe; outside the air it grows in it stays (None). None for a block that is no crop.
 pub fn grow(m: u16, season: u8, temp: f64, roll: f64, secs: f64) -> Option<u16> {
     let (_, stage, c) = crop_of(m)?;
-    if temp < c.lives[0] as f64 || temp > c.lives[1] as f64 {
-        return Some(BLOCKS.id(DEAD));
-    }
     c.stages.get(stage + 1)?;
-    let x = secs.max(0.0) / STAGE_S;
+    if temp < c.air[0] as f64 || temp > c.air[1] as f64 {
+        return None;
+    }
+    let x = secs.max(0.0) / STAGE_S * if c.seasons >> season & 1 == 1 { 1.0 } else { OFF_SEASON };
     let on = x.floor() as usize + (roll < x.fract()) as usize;
-    (c.seasons >> season & 1 == 1 && on > 0).then(|| c.stages[(stage + on).min(c.stages.len() - 1)])
+    (on > 0).then(|| c.stages[(stage + on).min(c.stages.len() - 1)])
 }
 
 /// The roll of cell `b` at tick `tick` of a world of seed `seed`, 0..1: the same on every run, so a replay grows
@@ -79,25 +80,27 @@ mod tests {
         ITEMS.get(ITEMS.named(name).unwrap()).unwrap().crop.as_ref().unwrap()
     }
 
-    /// The two crops differ, so a player can alternate them: the potato grows in spring and autumn and dies in
-    /// frost, the carrot in spring and summer and lives through a light one.
+    /// The two crops differ, so a player can alternate them: the potato grows best in spring and autumn and stops in
+    /// frost, the carrot in spring and summer and grows through a light one.
     #[test]
     fn the_potato_and_the_carrot_grow_in_seasons_of_their_own() {
         let (p, c) = (stages("potato"), stages("carrot"));
         assert_eq!((p.seasons, c.seasons), (0b0101, 0b0011), "potato spring and autumn, carrot spring and summer");
-        assert!(p.lives[0] >= 0.0 && c.lives[0] < 0.0 && p.lives[1] > c.lives[1]);
+        assert!(p.air[0] >= 0.0 && c.air[0] < 0.0 && p.air[1] > c.air[1]);
         assert_eq!((p.stages.len(), c.stages.len()), (4, 4));
     }
 
-    /// In season a crop goes a stage at a time to ripe and no further; out of season it waits, whatever the roll.
+    /// A crop goes a stage at a time to ripe and no further, in one game day in its season and in two out of it (the
+    /// developer, 2026-11-30: no crop waits out a season).
     #[test]
-    fn a_crop_grows_through_its_stages_in_season_and_waits_out_of_it() {
+    fn a_crop_grows_through_its_stages_in_a_day_in_season_and_at_half_speed_out_of_it() {
         let p = stages("potato");
         let mut m = p.stages[0];
         for k in 1..p.stages.len() {
             assert_eq!(grow(m, 2, 15.0, 0.9, EVERY_S), None, "autumn: a roll over the chance waits");
-            assert_eq!(grow(m, 1, 15.0, 0.0, EVERY_S), None, "summer is not the potato's");
-            assert_eq!(grow(m, 3, 15.0, 0.0, EVERY_S), None, "nor winter");
+            for q in [1, 3] {
+                assert_eq!(grow(m, q, 15.0, 0.0, EVERY_S), Some(p.stages[k]), "summer and winter grow it too");
+            }
             m = grow(m, 0, 15.0, 0.0, EVERY_S).expect("spring, a roll under the chance");
             assert_eq!(m, p.stages[k]);
         }
@@ -106,22 +109,27 @@ mod tests {
         // a look under a time warp: the stages its world seconds make, never past ripe (bugs/2026-11-29_15-23-40)
         assert_eq!(grow(p.stages[0], 0, 15.0, 0.99, 2.0 * STAGE_S), Some(p.stages[2]), "two stages' seconds, two stages");
         assert_eq!(grow(p.stages[0], 0, 15.0, 0.99, 100.0 * STAGE_S), Some(p.stages[3]), "ripe and no further");
-        assert_eq!(grow(p.stages[0], 1, 15.0, 0.0, 100.0 * STAGE_S), None, "out of season it waits however long");
-        // the chance makes a stage about STAGE_S long: over a season's looks most rolls wait
-        let looks = 2000;
-        let grew = (0..looks).filter(|&t| grow(p.stages[0], 0, 15.0, roll(1, Block { body: 0, face: 0, pos: glam::IVec3::ZERO }, t), EVERY_S).is_some()).count() as f64;
-        assert!((grew / looks as f64 - EVERY_S / STAGE_S).abs() < 0.01, "{grew} of {looks}");
+        assert_eq!(grow(p.stages[0], 1, 15.0, 0.99, 2.0 * STAGE_S), Some(p.stages[1]), "out of season half as many");
+        // the chance makes a crop ripe in a mean of one day in its season, two out of it
+        let looks = 20000;
+        for (q, days) in [(0, 1.0), (1, 2.0)] {
+            let grew = (0..looks).filter(|&t| grow(p.stages[0], q, 15.0, roll(1, Block { body: 0, face: 0, pos: glam::IVec3::ZERO }, t), EVERY_S).is_some()).count() as f64;
+            let ripe = 3.0 * EVERY_S * looks as f64 / grew / crate::sky::DAY;
+            assert!((ripe / days - 1.0).abs() < 0.15, "season {q}: ripe in {ripe} days, not {days}");
+        }
     }
 
-    /// Air outside what a crop lives in kills it, ripe or not: frost kills the potato, not the carrot.
+    /// Air outside what a crop grows in stops it and never kills it: frost stops the potato, not the carrot.
     #[test]
-    fn air_out_of_its_range_kills_a_crop() {
-        let (p, c, dead) = (stages("potato"), stages("carrot"), BLOCKS.id(DEAD));
-        assert_eq!(grow(p.stages[1], 0, -1.0, 0.9, EVERY_S), Some(dead), "frost kills the potato");
-        assert_eq!(grow(p.stages[3], 3, 35.0, 0.9, EVERY_S), Some(dead), "heat too, out of season and ripe");
-        assert_ne!(grow(c.stages[1], 0, -1.0, 0.9, EVERY_S), Some(dead), "the carrot lives through a light frost");
-        assert_eq!(grow(c.stages[1], 0, -6.0, 0.9, EVERY_S), Some(dead), "not a hard one");
-        assert_eq!(grow(dead, 0, 15.0, 0.0, EVERY_S), None, "the dead crop stays");
+    fn air_out_of_its_range_stops_a_crop_and_does_not_kill_it() {
+        let (p, c) = (stages("potato"), stages("carrot"));
+        let long = 100.0 * STAGE_S;
+        assert_eq!(grow(p.stages[1], 0, -1.0, 0.0, long), None, "frost stops the potato");
+        assert_eq!(grow(p.stages[1], 0, 35.0, 0.0, long), None, "heat too");
+        assert_eq!(grow(p.stages[3], 3, -30.0, 0.0, long), None, "a ripe one stands");
+        assert_eq!(grow(c.stages[1], 0, -1.0, 0.0, EVERY_S), Some(c.stages[2]), "the carrot grows through a light frost");
+        assert_eq!(grow(c.stages[1], 0, -6.0, 0.0, long), None, "not a hard one");
+        assert_eq!(grow(BLOCKS.id(DEAD), 0, 15.0, 0.0, long), None, "a dead crop of an old save stays");
     }
 
     /// Ripe gives 2 to 4 of its item, unripe the one planted, dead nothing; any other block is not asked.
