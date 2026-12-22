@@ -28,7 +28,7 @@ use std::time::Instant;
 pub const VERSION: u32 = 501;
 
 /// The first of its kinds' rows in `data/biomes.toml`; the rest follow in `KINDS`' order.
-pub const FIRST: u8 = super::life::MOLTEN + 1;
+pub const FIRST: u8 = super::venus::PLAIN + super::venus::KINDS.len() as u8;
 pub const CRUST: u8 = FIRST;
 pub const PLAIN: u8 = FIRST + 1;
 pub const BASIN: u8 = FIRST + 2;
@@ -138,7 +138,6 @@ fn each(land: &Land, c: DVec3, a: f64, mut f: impl FnMut(usize, f64)) {
 
 struct Work {
     seed: i32,
-    n: i32,
     rng: Rng,
     land: Land,
     young: Vec<Crater>,
@@ -202,7 +201,7 @@ fn crust(seed: i32, n: i32) -> Work {
         })
         .collect();
     let land = Land { kind: vec![CRUST; g.n()], g, r, h };
-    Work { seed, n, rng: Rng::new(seed as u32 as u64 ^ 0x4d65_7263), land, young: Vec::new(), stats: Stats::default() }
+    Work { seed, rng: Rng::new(seed as u32 as u64 ^ 0x4d65_7263), land, young: Vec::new(), stats: Stats::default() }
 }
 
 fn impacts(w: &mut Work, age: f64) {

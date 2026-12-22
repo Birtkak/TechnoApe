@@ -89,6 +89,7 @@ impl Server {
         Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,
+            airs: Vec::new(),
             seas,
             world,
             seed,

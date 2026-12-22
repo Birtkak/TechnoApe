@@ -43,6 +43,10 @@ const HOLD: u16 = 20;
 const T_REST: f64 = 0.5;
 const P_REST: f64 = 1e-3;
 const V_REST: f64 = 0.05;
+/// A species is at rest within this share of the rest's too, where that is more than `Species::tol`: what Terra's
+/// nitrogen's kilograms are of it. Venus's air is 54 times as dense, and by the kilograms alone a cell of it 0.001 K off
+/// its rest counted as off it.
+const TOL_SHARE: f64 = 1e-3;
 /// The most cells the store holds: past it no new cell is made, and the cells at its edge trade with the air at rest
 /// through their faces (the ledger still closes). 20,000 cells are about 10 ms a step (0.5 us a cell-step), a fifth of
 /// the server's tick: a crater's lake beside a player reaches it. shortcut: a cap, not a budget by distance from
@@ -504,6 +508,10 @@ impl Gas {
         Some(a)
     }
 
+    /// The body its cells are on (the first one's; None: it is empty).
+    pub fn body(&self) -> Option<u16> {
+        self.cells.first().map(|c| c.p.0.body())
+    }
     /// The key of the air at rest (`step_keyed`), given before anything makes cells in a tick (a source's heat), so a
     /// new key is seen by them too.
     pub fn key(&mut self, key: Option<(u16, u64)>) {
@@ -1001,7 +1009,8 @@ impl Gas {
     /// Cell i is off the air at rest: a species, its temperature, its pressure, or a face moving.
     fn off(&self, i: usize, a: &Amb) -> bool {
         let c = &self.cells[i];
-        if (0..NS).any(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64).abs() > SPECIES[s].tol) {
+        // (a species' tolerance in kilograms is Terra's; in denser air a share of the rest's own, `TOL_SHARE`)
+        if (0..NS).any(|s| ((c.m[s] - a.m[s]) as f64 / MU_PER_KG as f64).abs() > SPECIES[s].tol.max(a.m[s] as f64 / MU_PER_KG as f64 * TOL_SHARE)) {
             return true;
         }
         let t = temp(&c.m, c.e);
@@ -1062,9 +1071,11 @@ impl Gas {
     }
 }
 
-/// The pressure of cell c over its air at rest a, stiffened to `C_ART`, Pa.
+/// The pressure of cell c over its air at rest a, stiffened to `C_ART`, Pa. By the denser of the two: by the cell's own
+/// mass alone a cell near vacuum pulled with next to nothing, and a room of 1 bar opened to Venus's 92 ran empty and
+/// cold instead of filling (`a_breached_room_on_venus_fills`).
 fn over(c: &Cell, a: &Amb) -> f64 {
-    mass(&c.m) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
+    mass(&c.m).max(a.rho) * C_ART * C_ART * (moles(&c.m) * R * temp(&c.m, c.e) / a.p - 1.0)
 }
 
 /// Each species' share of a cell's units, and its heat a unit.

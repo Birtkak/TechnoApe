@@ -168,8 +168,9 @@ pub const DEEP_TABLE: u8 = 32;
 /// The generation of the water table solved coarse to fine (ADR 0465, Terra's map version 24). A world of generation
 /// 32 plays on a map of version 23.
 pub const NESTED_WATER: u8 = 33;
-/// The generation Mercury came in (`data/bodies.toml`): the ground of every other body as generation 33 left it.
-/// (34 is held for Venus, built the same night.)
+/// Venus, the sixth body, under a real air of 92 bar (`bodies::Row::since`, `bake::venus`); the others as at 33.
+pub const VENUS: u8 = 34;
+/// The generation Mercury came in (`data/bodies.toml`): the ground of every other body as generation 34 left it.
 pub const MERCURY: u8 = 35;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.

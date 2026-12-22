@@ -105,7 +105,7 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     tx.send(sv).unwrap();
     s.tick();
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
-    assert_eq!((welcome.0.len(), welcome.1), (6, engine::world::GENERATION));
+    assert_eq!((welcome.0.len(), welcome.1), (7, engine::world::GENERATION));
     assert_eq!(welcome.0[3], (256 * 11, None), "the giant: its columns' worth of radius and no map");
     assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
@@ -125,9 +125,9 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     s.tick();
     assert_eq!(s.world.edit_count, 0);
     let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (engine::world::GENERATION, 6, (256 * 11, None)));
+    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (engine::world::GENERATION, 7, (256 * 11, None)));
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.world.bodies.len(), 6);
+    assert_eq!(back.world.bodies.len(), 7);
     for p in &save.players {
         let at = glam::DVec3::from_array(p.pos);
         assert_eq!(back.world.frame_at(at), 3, "{}", p.name);
@@ -211,9 +211,9 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     c.send(ToServer::Input(Input::default()));
     s.tick();
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
-    assert_eq!((welcome.0.len(), welcome.1), (6, engine::world::GENERATION));
+    assert_eq!((welcome.0.len(), welcome.1), (7, engine::world::GENERATION));
     assert_eq!((welcome.0[4].0, welcome.0[4].1), (64, s.world.map_hash(4)));
-    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(6, engine::world::GENERATION).is_ok());
+    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(7, engine::world::GENERATION).is_ok());
     c.send(ToServer::Chat("/goto callisto".into()));
     s.tick();
     let got = drain(&c);
@@ -235,9 +235,9 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     // (as Mars's test: stood just over its ground, not in it; with no input sent the player is not stepped down)
     assert!(w.frame_at(me.pos) == 4 && over.abs() < 3.0 && !phys::inside(w, &me), "{over} m over its ground");
     let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len()), (engine::world::GENERATION, 6));
+    assert_eq!((save.gen, save.bodies.len()), (engine::world::GENERATION, 7));
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.world.bodies.len(), 6);
+    assert_eq!(back.world.bodies.len(), 7);
     assert!(save.players.iter().all(|p| back.world.frame_at(glam::DVec3::from_array(p.pos)) == 4));
     assert_eq!(engine::bodies::find("callisto"), Some(4));
 }

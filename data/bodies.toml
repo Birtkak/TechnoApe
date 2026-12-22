@@ -180,6 +180,40 @@ iron = 0.5
 heat = 0.0
 density = [950.0, 1700.0, 3000.0]
 
+# Venus (the developer, 2026-12-22), in the worlds of generation 34 on: Terra's size, under an air ninety times as heavy
+# that is real: it is breathed (not for long), it presses, it blows, it carries heat (`Climate::hot`, `Params::hot`),
+# and a room opened to it fills with it.
+[[body]]
+name = "Venus"
+parent = "sun"
+since = 34
+# a young crust without plates under thick air (bake/venus.rs, for the climate in the list): plains of lava, crumpled
+# highlands, volcanoes, coronae and channels, a few large craters; then her air at rest on it
+stages = ["crust", "impacts", "volcanism", "climate"]
+# the real one's radius is 0.95 of the Earth's
+size = 1.0526
+# 0.72 AU in its own radii: Terra's 23500 of hers, times 0.72, times 1.0526
+sun = 17810.0
+# hardly any craters: lava covered her whole ground late, as Luna's highlands count them
+age = 0.02
+# the real one's 243 days, the other way round: the sun comes up in the west, some 58 hours of play after it did last
+day = -243.0
+generator = "hills"
+ground = ["venus slab", "venus grit", "basalt"]
+air = true
+colour = [1.0, 0.95, 0.78]
+kind = "rocky"
+# a core of half the radius, all liquid still; with so slow a turn there is no field either way
+iron = 0.53
+heat = 1.0
+# a basalt crust and a mantle as Terra's, a mean of 5240 kg/m3 as the real one: she pulls 0.9 of Terra
+density = [2900.0, 4300.0, 11000.0]
+
+# the real one's at the datum (Venera, Pioneer Venus): 92 bar, nearly all CO2
+[body.gases]
+pa = 9200000.0
+mix = { co2 = 0.965, n2 = 0.035 }
+
 # Mercury, in the worlds of generation 35 on: airless, the sun 2.6 times as wide in its sky as over Terra and 6.7 times
 # as strong. It turns three times in two of its years (`turns`), so from one noon to the next is two years, some 160
 # of Terra's days: each side bakes at 350 C, where lead melts, and then freezes at -185 C, and the line between them creeps on at some

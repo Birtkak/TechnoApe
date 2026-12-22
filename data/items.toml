@@ -1061,7 +1061,7 @@ stack = 1
 look = "snow"
 wear = "chest"
 warmth = 10.0
-suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0 }
+suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 240000.0, heater = 1.0, warm = 20.0, holds = 2.0e6 }
 tip = ["blue: Air for 20 minutes, a heater for a Luna night hour", "yellow: Fill it from an oxygen tank in hand"]
 
 # The storm suit (Mars): the pressure suit with a screened fan over its filters, a second tank and a second battery.
@@ -2199,6 +2199,25 @@ stack = 64
 look = "anorthosite"
 tip = ["A crystal without a flaw: it can only grow where nothing weighs", "yellow: Makes crystal solar panels"]
 
+# Venus ([draft]). The hard suit: a titanium shell on sealed joints, as the divers' one-atmosphere suits, with a heat pump:
+# holds 120 bar, and cools until its battery is flat, some 20 minutes at 460 C, as long as its air.
+[[item]]
+name = "hard suit"
+stack = 1
+look = "iron"
+wear = "chest"
+warmth = 10.0
+suit = { air_s = 1200.0, air_kg = 0.5, battery_j = 480000.0, heater = 1.0, warm = 20.0, holds = 1.2e7, cooler = 0.9 }
+tip = ["blue: Holds 120 bar and keeps you cool for 20 minutes", "yellow: The only suit that survives Venus"]
+
+# Bismuth from Venus's metal frost: the other metal of a superconducting tape (bismuth strontium calcium copper oxide).
+[[item]]
+name = "bismuth ingot"
+mass = 1.0
+density = 9780
+look = "nickel"
+tip = ["Roasted out of Venus's metal frost", "yellow: Bakes onto copper as superconducting tape"]
+
 # Mercury's industry ([draft]): the metals of her oldhamite, the magnet robots move by, the ceramic that turns heat into current, and the
 # suit for her day. The metals are no "ingots": those are cast and melted (data/fluids.toml), these are not.
 [[item]]
@@ -2229,7 +2248,7 @@ density = 2600
 look = "copper"
 tip = ["Hot on one side and cold on the other, it gives a current", "gold: The heart of a sun engine"]
 
-# The space suit under a skin of aluminium, a cooler and a battery in it: `cooler` W a kelvin felt over `cool`. Mercury's noon empties
+# The space suit under a skin of aluminium, a cooler and a battery in it: `cooler` W a kelvin felt over 28 C. Mercury's noon empties
 # it in about a quarter of an hour, her night in about an hour (taste defaults).
 [[item]]
 name = "mirror suit"
@@ -2237,5 +2256,5 @@ stack = 1
 look = "aluminium"
 wear = "chest"
 warmth = 10.0
-suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 600000.0, heater = 1.0, warm = 20.0, cooler = 2.0, cool = 26.0 }
+suit = { air_s = 1800.0, air_kg = 0.75, battery_j = 600000.0, heater = 1.0, warm = 20.0, cooler = 2.0 }
 tip = ["blue: Air for 30 minutes, cooling for 15 in Mercury's noon", "yellow: Fill it from an oxygen tank in hand"]

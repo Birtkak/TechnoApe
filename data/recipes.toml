@@ -1222,7 +1222,7 @@ out = ["wooden shaft", 2]
 [[recipe]]
 name = "crusher"
 grid = ["PCP", "P P", "SSS"]
-key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
+key = { P = "planks", C = "copper ingot", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
 out = ["crusher", 1]
 
 [[recipe]]
@@ -1270,7 +1270,7 @@ out = ["bellows", 1]
 [[recipe]]
 name = "blast furnace"
 grid = ["ISI", "SBS", "SSS"]
-key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"], B = "bloomery" }
+key = { I = "iron plate", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"], B = "bloomery" }
 out = ["blast furnace", 1]
 
 # Holes filled and shared parts (ADR 0402). The packs, each made round the one before; iron's hoe and the steel tools as iron's.
@@ -1426,7 +1426,7 @@ out = ["copper boots", 1]
 [[recipe]]
 name = "portable boiler"
 grid = [" B ", "BKB", "SSS"]
-key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
+key = { B = "bronze ingot", K = "bucket", S = ["stone rubble", "granite rubble", "gneiss rubble", "sandstone rubble", "shale rubble", "limestone rubble", "slate rubble", "marble rubble", "quartzite rubble", "schist rubble", "tuff rubble", "andesite rubble", "basalt rubble", "gabbro rubble", "anorthosite rubble", "mare basalt rubble", "kreep rubble", "breccia rubble", "gypsum rubble", "tessera rock rubble", "ropy lava rubble", "boninite rubble", "enstatite rubble", "graphite rock rubble", "stone"] }
 out = ["portable boiler", 1]
 
 # Its fire: the water gets up steam in about 20 s and stays at 180 C (10 bar). A grate burning about 17 kg of wood an
@@ -4277,6 +4277,37 @@ name = "storm suit"
 grid = ["PIP", "PSP", "PBP"]
 key = { P = "plastic", I = "air intake", S = "space suit", B = "battery pack" }
 out = ["storm suit", 1]
+
+# Venus ([draft]). At a workbench. The hard suit: the space suit in a titanium shell, a motor driving its heat pump.
+[[recipe]]
+name = "hard suit"
+grid = ["TGT", "TST", "TMT"]
+key = { T = "titanium plate", G = "glass", S = "space suit", M = "electric motor" }
+out = ["hard suit", 1]
+
+# Metal frost (lead and bismuth sulfides): washed for its lead, or roasted for its bismuth. Play amounts (ADR 0490).
+[[melt]]
+name = "wash metal frost"
+in = ["metal frost", 1]
+out = ["lead concentrate", 4]
+heat = 1
+seconds = 10
+machine = "ore washer"
+
+[[melt]]
+name = "bismuth from metal frost"
+in = ["metal frost", 1]
+out = ["bismuth ingot", 2]
+heat = 700
+seconds = 10
+
+[[melt]]
+name = "bismuth superconducting tape"
+in = ["bismuth ingot", 2]
+with = ["copper ingot", 1]
+out = ["superconducting tape", 4]
+heat = 850
+seconds = 20
 
 # Mercury's industry ([draft]). What is made before going: the solar furnace and the mirror suit, of aluminium.
 # The solar furnace: aluminium mirrors on a solar tracker's mount, round a crucible. Its 110 suns heat it to some 970 C at home and

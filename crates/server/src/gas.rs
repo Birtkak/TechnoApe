@@ -23,11 +23,12 @@ impl Server {
         if self.gas_sources.is_empty() && self.gas_fires.is_empty() && self.gas.is_empty() && !self.gas_sent && self.gas_due.is_empty() {
             return;
         }
-        let Server { world, weather, gas, gas_sources, gas_fires, gas_due, clients, force, .. } = self;
-        let b0 = &world.bodies[0];
+        let Server { world, weather, airs, gas, gas_sources, gas_fires, gas_due, clients, force, .. } = self;
+        let skies = crate::skies::Skies { home: weather.as_ref(), others: airs };
         // the air at rest the gas takes: the live air grid's on the planet, as the water's phases go by
         let live = |c: engine::liquid::Col, z: f64| {
-            let w = weather.as_ref().filter(|_| c.body() == 0)?;
+            let w = skies.of(c.body() as usize)?;
+            let b0 = &world.bodies[c.body() as usize];
             let d = b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5);
             Some(w.here(d, b0.layer_r(z) - b0.sea.map_or(b0.radius, |s| b0.layer_r(s))).temp as f64)
         };
@@ -36,8 +37,10 @@ impl Server {
         // The planet's air at rest under the live air is the weather's view's (its theta) and the rock's, whatever the
         // hour: kept from step to step until the next landing or a /heat; given before the sources, which may make
         // cells (and the planet's whole air, ADR 0333).
-        let air = world.gases.first().copied().flatten().map_or(0, |g| g.pa.to_bits() ^ g.mix[engine::gas::O2].to_bits().rotate_left(13) ^ g.mix[engine::gas::CO2].to_bits().rotate_left(29));
-        let key = weather.as_ref().map(|w| (0u16, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
+        // (one body's at a time: its cells', else the first source's; cells on two at once are asked anew each step)
+        let on = gas.body().or(gas_sources.first().or(gas_fires.first()).map(|s| s.0.body())).unwrap_or(0);
+        let air = world.gases.get(on as usize).copied().flatten().map_or(0, |g| g.pa.to_bits() ^ g.mix[engine::gas::O2].to_bits().rotate_left(13) ^ g.mix[engine::gas::CO2].to_bits().rotate_left(29));
+        let key = skies.of(on as usize).map(|w| (on, w.view().hash ^ w.view().t.to_bits().rotate_left(21) ^ (w.heat.to_bits() as u64).rotate_left(42) ^ air));
         gas.key(key);
         // What was let out since (ADR 0332): in its cell, or the first open one over it; none where there is no air
         // (Luna: it is gone to space). None farther than `KEEP` from every player: the store follows players, and steam
@@ -59,9 +62,10 @@ impl Server {
         };
         // the surface wind over a column that stirs the open air's cells back to rest (its speed; `/weather`'s least)
         let wind = |c: engine::liquid::Col| {
-            let Some(w) = weather.as_ref().filter(|_| c.body() == 0) else { return 0.0 };
+            let Some(w) = skies.of(c.body() as usize) else { return 0.0 };
+            let b0 = &world.bodies[c.body() as usize];
             let [e, n] = w.view().wind[w.column(b0.dir(c.face() as usize, c.i() as f64 + 0.5, c.j() as f64 + 0.5))];
-            force.map_or(e.hypot(n), |f| e.hypot(n).max(f.wind)) as f64
+            force.filter(|_| c.body() == 0).map_or(e.hypot(n), |f| e.hypot(n).max(f.wind)) as f64
         };
         gas.step_within(&g, key, &kept, &wind);
         if !second {

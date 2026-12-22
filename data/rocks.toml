@@ -222,6 +222,35 @@ fold = [2.0, 400.0]
 heat = 0.01
 caves = "none"
 
+# Venus's (worlds of generation 34 on), read off her kinds of ground (crates/engine/src/bake/venus.rs `province`). She
+# has no plates and no water: basalt flood on basalt flood, over gabbro; the highlands an older, lighter crust.
+[[province]]
+name = "lava plains"
+about = "The floods of basalt that buried Venus's whole surface, flow on flow, not long ago as planets go."
+body = "Venus"
+layers = [["basalt", 90.0], ["gabbro", 0.0]]
+fold = [3.0, 700.0]
+heat = 0.15
+caves = "none"
+
+[[province]]
+name = "tessera highland"
+about = "The oldest ground on Venus: a pale crust squeezed from two sides until it crumpled into crossing ridges."
+body = "Venus"
+layers = [["tessera rock", 130.0], ["gabbro", 0.0]]
+fold = [16.0, 120.0]
+heat = 0.12
+caves = "none"
+
+[[province]]
+name = "shield volcano"
+about = "Thin runny lava that piled up into wide, low volcanoes. Long tubes run under its flanks."
+body = "Venus"
+layers = [["ropy lava", 24.0], ["basalt", 70.0], ["gabbro", 0.0]]
+fold = [2.0, 500.0]
+heat = 0.25
+caves = "none"
+
 # Mercury's (crates/engine/src/bake/mercury.rs `province`), read from its map's kinds as Luna's are. Its lavas are rich in
 # magnesium and poor in iron, like Terra's boninite; under them lies enstatite, iron-free magnesium rock with sulfides in
 # it; its first crust was graphite. The deep is warm: the great core is near.

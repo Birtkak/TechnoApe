@@ -1594,6 +1594,16 @@ data/models/space-grown crystal.png
 data/textures/docking hatch.png
 data/textures/crystal solar panel_top.png
 data/textures/crystal solar panel_side.png
+data/textures/venus slab.png
+data/textures/venus grit.png
+data/textures/tessera rock.png
+data/textures/tessera scree.png
+data/textures/ropy lava.png
+data/textures/metal frost.png
+data/models/bismuth ingot.toml
+data/models/bismuth ingot.png
+data/models/hard suit.toml
+data/models/hard suit.png
 data/models/solar furnace.toml
 data/models/solar furnace.png
 data/models/sun engine.toml

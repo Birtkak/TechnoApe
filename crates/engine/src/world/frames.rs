@@ -617,7 +617,7 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
     // its pose turns too (F9 "mars does not rotate"); shortcut: the giant's bands take their own angle in the
     // client (frame.rs `far_lights`), so its pose stays still until that angle is read from here
     if row.parent.is_none() && !row.home && !row.gas() {
-        b.day = row.turns.map_or(row.day.map_or(0.0, |d| crate::sky::period_in(d * crate::sky::DAY, repeat)), |k| b.period / k);
+        b.day = row.turns.map_or(row.day.map_or(0.0, |d| crate::sky::period_in(d.abs() * crate::sky::DAY, repeat) * d.signum()), |k| b.period / k);
     }
     b.year = if i == 0 { b.period } else { bodies[0].period };
     b.interior = Interior::new(row.makeup_at(gen), b.radius, spin, first);

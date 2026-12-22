@@ -11,11 +11,12 @@ const NEAR_FORESEEN: f64 = 4.0;
 /// Cells a tick's felt-ray march may look at: whole rays, so a `RAYS` set ends within `AIR_EVERY` ticks (`RAY_CELLS`).
 pub(crate) const FELT_PROBES: u64 = engine::world::RAY_CELLS * engine::world::RAYS.div_ceil(engine::net::AIR_EVERY as usize) as u64;
 
-/// Live air temperature at a player's place for felt temperature, on Terra with weather (else None).
-pub(crate) fn felt_live(world: &World, weather: Option<&engine::weather::Weather>, pos: DVec3) -> Option<f64> {
-    let b = &world.bodies[0];
+/// Live air temperature at a player's place for felt temperature, on a body with live air (else None).
+pub(crate) fn felt_live(world: &World, skies: skies::Skies, pos: DVec3) -> Option<f64> {
+    let k = world.frame_at(pos);
+    let b = world.bodies.get(k)?;
     let rel = pos - b.centre;
-    weather.filter(|_| world.frame_at(pos) == 0 && rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
+    skies.of(k).filter(|_| rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
 }
 
 impl Server {
@@ -59,6 +60,7 @@ impl Server {
             landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
+        self.skies_tick();
         lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
@@ -1294,7 +1296,7 @@ impl Server {
                 self.world.march(eye, &mut c.rays, FELT_PROBES);
                 let t1 = std::time::Instant::now();
                 if c.rays.done >= engine::world::RAYS {
-                    c.felt = Some(self.world.felt_of(eye, felt_live(&self.world, self.weather.as_ref(), c.phys.pos), &c.rays).temp);
+                    c.felt = Some(self.world.felt_of(eye, felt_live(&self.world, skies::Skies { home: self.weather.as_ref(), others: &self.airs }, c.phys.pos), &c.rays).temp);
                     c.rays = Default::default();
                 }
                 (t_march, t_felt_of) = (t_march + (t1 - t0).as_secs_f32() * 1000.0, t_felt_of + t1.elapsed().as_secs_f32() * 1000.0);
@@ -1344,15 +1346,17 @@ impl Server {
                     engine::journal::JOURNAL.been(&mut c.journal, p);
                 }
             }
-            if let Some(w) = self.weather.as_ref().filter(|_| self.tick.is_multiple_of(engine::net::AIR_EVERY)) {
-                let b = &self.world.bodies[0];
-                let rel = c.phys.pos - b.centre;
-                if self.world.frame_at(c.phys.pos) == 0 && rel.length() > 0.0 {
+            if self.weather.is_some() && self.tick.is_multiple_of(engine::net::AIR_EVERY) {
+                let at = self.world.frame_at(c.phys.pos);
+                let rel = self.world.bodies.get(at).map_or(DVec3::ZERO, |b| c.phys.pos - b.centre);
+                let live = skies::Skies { home: self.weather.as_ref(), others: &self.airs }.of(at).filter(|_| rel.length() > 0.0);
+                if let Some(w) = live {
+                    let b = &self.world.bodies[at];
                     let d = rel.normalize();
                     let h = w.here(d, b.over_sea(c.phys.pos).unwrap_or(0.0));
-                    c.link.send(ToClient::Air(Some(self.force.map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
+                    c.link.send(ToClient::Air(Some(self.force.filter(|_| at == 0).map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
                 } else {
-                    // another body has no air grid (water.rs `air_of`): no wind there, not the planet's last
+                    // a body without live air: no wind there, not the planet's last
                     c.link.send(ToClient::Air(None));
                 }
             }
@@ -1699,11 +1703,18 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
             let depth = (top - (eye - world.bodies[at.body as usize].centre).length()).max(0.0);
             pa += engine::fluids::FLUIDS.now().get(kind).density as f64 * engine::liquid::Ground::g(&g, col.body()) * depth;
         }
+        // (the near gas's own heat where it holds a cell, else the air's at rest: under a liquid neither scalds)
+        let probe = gas.probe(col, at.pos.z);
+        let t = probe.as_ref().map_or_else(|| engine::liquid::Ground::air(&g, col, z).0, |p| p.t - 273.15);
+        let molar: f64 = (0..4).map(|k| mix[k] * engine::gas::SPECIES[k].molar).sum();
+        let dry = world.fluid_surface(eye).is_none();
+        c.air.hot = if dry { vitals::scald(t, pa * molar / (8.314 * (t + 273.15).max(1.0))) } else { None };
         c.air.seen = (pa, mix, smoke);
     }
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;
     let mut harms = vitals::harms(pa, mix, smoke, under.is_none());
+    harms.extend(c.air.hot.map(|l| (vitals::Harm::Scald, l)));
     // a suit worn (Luna's suit): where the head cannot breathe or the air harms, it is breathed from the suit's tank,
     // which shields from the air only while it has some; its heater holds the body warm while the battery lasts
     // (`vitals::suit_step`). The bars are told when a percent of either goes.
@@ -1726,7 +1737,8 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         c.inv_dirty |= pct(p) != pct(st.payload);
         c.slots[k] = Some(items::Stack { payload: p, ..st });
         if breathes {
-            (under, harms) = (None, Vec::new());
+            under = None;
+            vitals::suit_keeps(&s, p, pa, &mut harms);
         }
         felt = f;
     }

@@ -40,7 +40,7 @@ name = "gravel"
 conduct = 0.6
 capacity = 1.4e6
 rubble = true
-blocks = ["gravel", "copper gravel", "tin gravel", "gold gravel", "lava bomb", "scoria"]
+blocks = ["gravel", "copper gravel", "tin gravel", "gold gravel", "lava bomb", "scoria", "venus grit", "tessera scree", "metal frost"]
 
 # Lunar regolith: some 0.01 W/(m K) below the top centimetres (Langseth et al. 1976, Apollo 15 and 17 heat flow);
 # 1800 kg/m3 x 760 J/(kg K) (Hemingway et al. 1973).
