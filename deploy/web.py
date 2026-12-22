@@ -3,13 +3,16 @@
 a page on WEB_PORT (7780) with that output and the newest client build, CLIENT_ZIP with version.txt beside it.
 The server's 5 s stats line is kept apart as the page's status, so the log holds what happened: `/log` is that
 line then the log (the game's title reads its first line, crates/client menu.rs), `/status.json` the page's."""
-import collections, html, json, os, shutil, signal, subprocess, sys, threading, time
+import collections, html, json, os, re, shutil, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 LOG = collections.deque(maxlen=5000)
 STATUS = [""]
 STATUS_AT = [0.0]  # when the stats line last came: none for 15 s is a server that stalled or is still baking
 STARTED = time.time()
+PID = [0]  # the server's process
+SAMPLES = collections.deque(maxlen=13)  # (when, tick, CPU seconds used) at each stats line: the last minute
+SLOW = collections.deque(maxlen=72000)  # (when, ms, its longest part) of each `slow tick` line: an hour of 20 a second
 ZIP = os.environ.get("CLIENT_ZIP", "/data/client/TechnoApe.zip")
 # a friends' build compares version.txt with its own at its start and takes the zip when they differ (ADR 0297)
 FILES = {"/TechnoApe.zip": ZIP, "/version.txt": os.path.join(os.path.dirname(ZIP), "version.txt")}
@@ -83,6 +86,15 @@ footer{margin-top:26px;color:#4d5d70;font:12px var(--mono);text-align:center}
   <div class=card><div class=k>Edits</div><div class=v id=edits>&ndash;</div></div>
   <div class=card><div class=k>Build</div><div class=v id=build>%(version)s</div></div>
 </section>
+<h2>Performance</h2>
+<section class=grid aria-label="Server performance">
+  <div class=card title="Ticks a second over the last minute; 20 is full speed"><div class=k>Tick rate</div><div class=v id=tps>&ndash;</div></div>
+  <div class=card title="Over the last minute; 100%% is one processor core"><div class=k>CPU</div><div class=v id=cpu>&ndash;</div></div>
+  <div class=card><div class=k>Memory</div><div class=v id=mem>&ndash;</div></div>
+  <div class=card title="Ticks over 20 ms in the last hour"><div class=k>Over 20 ms, 1 h</div><div class=v id=slow>&ndash;</div></div>
+  <div class=card title="Ticks over 50 ms in the last hour: these make the server fall behind"><div class=k>Over 50 ms, 1 h</div><div class=v id=late>&ndash;</div></div>
+  <div class=card><div class=k>Worst tick, 1 h</div><div class=v id=worst>&ndash;</div></div>
+</section>
 <div class=two>
   <section class=panel>
     <h2>Join the Tower</h2>
@@ -117,7 +129,11 @@ function line(l) {
 function badge(cls, text) { $('badge').className = 'badge ' + cls; $('state').textContent = text }
 async function tick() {
   try {
-    const s = await (await fetch('/status.json', {cache: 'no-store'})).json(), st = s.stats
+    const s = await (await fetch('/status.json', {cache: 'no-store'})).json(), st = s.stats, p = s.perf
+    const show = (id, v, text) => $(id).textContent = v == null ? '\u2013' : text
+    show('tps', p.tps, p.tps + ' / s'); show('cpu', p.cpu, p.cpu + '%%'); show('mem', p.mem_mb, p.mem_mb + ' MB')
+    $('slow').textContent = p.slow; $('late').textContent = p.late
+    show('worst', p.worst_ms, p.worst_ms + ' ms'); $('worst').title = p.worst_part ? 'longest part: ' + p.worst_part : ''
     $('uptime').textContent = span(s.uptime)
     if (st && s.age < 15) {
       badge('on', 'online')
@@ -149,13 +165,53 @@ def download():
             % (html.escape(v), os.path.getsize(ZIP) / 1e6))
 
 
+def used():
+    """The server's CPU seconds so far and its memory in MB, from Linux's /proc; None each elsewhere."""
+    try:
+        stat = open("/proc/%d/stat" % PID[0]).read().rsplit(")", 1)[1].split()
+        pages = int(open("/proc/%d/statm" % PID[0]).read().split()[1])
+        return (int(stat[11]) + int(stat[12])) / os.sysconf("SC_CLK_TCK"), round(pages * os.sysconf("SC_PAGE_SIZE") / 1e6)
+    except (OSError, IndexError):
+        return None, None
+
+
+def perf():
+    """How fast the server runs: ticks a second and CPU over the last minute, slow ticks over the last hour."""
+    s, slow = list(SAMPLES), [x for x in list(SLOW) if x[0] > time.time() - 3600]
+    out = {"tps": None, "cpu": None, "mem_mb": used()[1], "slow": len(slow), "late": sum(x[1] > 50 for x in slow), "worst_ms": None, "worst_part": None}
+    if len(s) > 1 and time.time() - s[-1][0] < 15:
+        (t0, tick0, cpu0), (t1, tick1, cpu1) = s[0], s[-1]
+        span = max(t1 - t0, 0.001)  # (lines that waited in the pipe come in the same instant)
+        out["tps"] = round((tick1 - tick0) / span, 1)
+        if cpu0 is not None and cpu1 is not None:
+            out["cpu"] = round(100 * (cpu1 - cpu0) / span, 1)
+    if slow:
+        _, out["worst_ms"], out["worst_part"] = max(slow, key=lambda x: x[1])
+    return out
+
+
+def heard(line):
+    """One line of the server's output: a stats line is the status and a sample, any other goes to the log."""
+    now = time.time()
+    if line.startswith('{"tick"'):
+        STATUS[0], STATUS_AT[0] = line, now
+        m = re.match(r'\{"tick":(\d+)', line)
+        if m:
+            SAMPLES.append((now, int(m[1]), used()[0]))
+        return
+    LOG.append(time.strftime("%Y-%m-%d %H:%M:%S ") + line)
+    m = re.search(r"slow tick \d+: ([\d.]+) ms \((\w+)", line)
+    if m:
+        SLOW.append((now, float(m[1]), m[2]))
+
+
 def status():
     """The page's state: the stats line read (None before the first), its age, the container's uptime, the log."""
     try:
         stats = json.loads(STATUS[0]) if STATUS[0] else None
     except ValueError:
         stats = None
-    return {"stats": stats, "age": time.time() - STATUS_AT[0], "uptime": time.time() - STARTED, "version": version(),
+    return {"stats": stats, "age": time.time() - STATUS_AT[0], "uptime": time.time() - STARTED, "version": version(), "perf": perf(),
             "log": [l.rstrip("\n") for l in list(LOG)[-400:]]}
 
 
@@ -194,6 +250,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     child = subprocess.Popen(sys.argv[1:], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    PID[0] = child.pid
 
     def stop(*_):  # docker stop: the server saves and ends on its `stop` line
         try:
@@ -208,10 +265,7 @@ def main():
     for line in child.stdout:
         sys.stdout.write(line)
         sys.stdout.flush()
-        if line.startswith('{"tick"'):
-            STATUS[0], STATUS_AT[0] = line, time.time()
-        else:
-            LOG.append(time.strftime("%Y-%m-%d %H:%M:%S ") + line)
+        heard(line)
     sys.exit(child.wait())  # the server ended: so does the container, and Docker starts it again
 
 
