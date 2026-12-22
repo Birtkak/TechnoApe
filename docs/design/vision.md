@@ -41,6 +41,11 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
    opens new routes.
 4. **One clean look.** Every block, item and model sits on one pixel grid of 32 px per 1 m block, with
    32x32 pixel textures (16 px until 2026-12-22), so nothing is ever the wrong size. Far terrain is honestly coarser.
+   **Clean shapes, worn surfaces** (the developer, 2026-12-22: "PERFECTT. keep these also as a design vision"): a model has a
+   clear, well built shape with real joints, bands and fittings, and is painted as if used for years. Wood has streaks of
+   grain, stains and a dark ragged foot; stone and leather are mottled, bricks small with dark joints; iron is dark with patches
+   and flecks of rust. Cloth, brass, glass and lamps stay clean, as the accents. Machines keep their calm riveted casings
+   (ADR 0547). The decoration blocks are the example to follow (ADR 0552).
    Real-time shadows, a sun that circles the planet, dark nights and caves, rich 3D sound.
 5. **Runs perfectly on the dev PC.** The frame budget of ADR 0004 holds in every run, and no system may stall
    the frame thread; weaker PCs use lower presets.

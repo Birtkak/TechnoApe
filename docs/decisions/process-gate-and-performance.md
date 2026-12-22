@@ -209,12 +209,15 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
   each. A new compiler does that anyway: then set `linker` in the cargo home's `config.toml` [2026-12-22].
 - **No Windows Defender exclusion:** it took about half a core of 12 while builds and tests ran, too little to give up the
   scanning for [2026-12-22].
-- **A Linux machine without a GPU** can take `engine`, `server` and `bot`: Rust 1.99.1 and a C compiler (mimalloc), as in
-  `deploy/Dockerfile`, then `cargo test -p engine -p server -p bot`. The client is Windows only (the `windows` crate, used
-  without a `cfg`), and with it the Studio, `tools/partest.py` (`--workspace`) and the gate. The Dockerfile builds only the
-  server; the tests have not been run on Linux. `exps` in `bake/air.rs` is the C library's `f32::exp` there, which rounds
-  a few values otherwise, so a map made on Linux may differ from Windows: never accept a hash or a baseline from it
-  [2026-12-22].
+- **A Linux machine without a GPU** (a cloud session) can take `engine`, `server` and `bot`: `bash tools/linux-test.sh`
+  installs Rust 1.99.1 if missing and runs their tests (4 cores, 15 GB: 6.5 min of build once, then 19 min, 15 of them the
+  engine's). The Stop hook only builds them there. The client is Windows only (the `windows` crate, used without a
+  `cfg`), and with it the Studio, `tools/partest.py` (`--workspace`) and the gate [2026-12-22].
+- **A map made on Linux differs from Windows'** (seed 77140 at 256 columns, map versions 20 and 21, and the caves of seed 7
+  at 1536): the platform's maths functions round otherwise, and not only `exp` (with Windows' `exps` table in
+  `bake/air.rs` built on Linux too, the hashes still differ). So never accept a hash or a baseline from Linux; the tests
+  that pin a Windows build's numbers check them on Windows only. Open: maths that rounds the same everywhere
+  (`bake-and-landforms.md`, `caves.md`) [2026-12-22].
 - The Stop hook's test run takes no slot (it must not wait past its time limit); shortcut: give it a slot if tests time
   out again [0096].
 - Speed numbers taken while a `job` runs are worthless: only `measure` and `quiet` runs are kept [0096].

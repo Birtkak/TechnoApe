@@ -17,11 +17,16 @@
 # layer of data/rocks.toml, lights every block that gives light, nature the rest. A new block with a model must be
 # listed (a test refuses one left under nature). An item not listed: tools if it has a `tool`, food if it `feeds`,
 # gear if it is worn or carried on the body (clothes, armour, packs, suits, tanks to breathe or fly by), else
-# materials. `hidden`: blocks in no list, states of something that is: a crop's stages (a potato or a carrot is
+# materials. `hidden`: blocks in no list, states of something that is: a crop's stages (its item is
 # planted), the bare shape the blockcutter gives its material.
 hidden = [
     "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "gauge",
-    "ripe carrot", "dead crop", "cut block", "balloon envelope", "balloon basket",
+    "ripe carrot", "dead crop",
+    "wheat sprout", "young wheat", "grown wheat", "ripe wheat",
+    "corn sprout", "young corn", "grown corn", "ripe corn",
+    "turnip sprout", "young turnip", "grown turnip", "ripe turnip",
+    "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin",
+    "cut block", "balloon envelope", "balloon basket",
 ]
 
 [tabs]
@@ -850,7 +855,7 @@ leaves = "stick"
 # Simple farming (ADR 0285; crates/engine/src/farm.rs). A crop is its own seed, as in Minecraft: food eaten, or
 # planted with the place button on farmland. `crop`: the blocks of its growth, the last ripe (`stages`), the seasons
 # it grows best in (`seasons`; half as fast in the rest) and the air it grows in, C (`air`; outside it waits).
-# Wild ones lie on the ground, rarely (data/clutter.toml "wild potato", "wild carrot").
+# Wild ones lie on the ground, rarely (data/clutter.toml "wild potato" and the rest).
 [[item]]
 name = "potato"
 mass = 0.2
@@ -1747,3 +1752,45 @@ look = "steel"
 tool = "pick"
 head = "battery grinder"
 tip = ["Cuts metal blocks and machines loose fast", "1 kW from a battery pack carried; empty, a bare hand"]
+
+# More crops (the developer, 2026-12-22: "Add more crops"), as the potato and the carrot (`crop`, farm.rs): with those two
+# every season has a crop at its best and the warm lands have crops of their own. Wheat is food only as bread.
+[[item]]
+name = "wheat grain"
+mass = 0.15
+look = "dirt"
+crop = { stages = ["wheat sprout", "young wheat", "grown wheat", "ripe wheat"], seasons = ["spring", "summer"], air = [-5.0, 32.0] }
+tip = ["Seed of wheat: bake three into bread at a fire", "yellow: Plant it on farmland: it grows best in spring and summer", "yellow: Stops growing under -5 C or over 32 C"]
+
+[[item]]
+name = "corn"
+mass = 0.3
+look = "dirt"
+feeds = 3
+crop = { stages = ["corn sprout", "young corn", "grown corn", "ripe corn"], seasons = ["spring", "summer"], air = [10.0, 40.0] }
+tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows best in spring and summer", "yellow: Stops growing under 10 C or over 40 C"]
+
+[[item]]
+name = "turnip"
+mass = 0.2
+look = "dirt"
+feeds = 3
+crop = { stages = ["turnip sprout", "young turnip", "grown turnip", "ripe turnip"], seasons = ["autumn", "winter"], air = [-8.0, 24.0] }
+tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows best in autumn and winter", "yellow: Stops growing under -8 C or over 24 C"]
+
+[[item]]
+name = "pumpkin"
+mass = 2.0
+look = "dirt"
+feeds = 4
+crop = { stages = ["pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin"], seasons = ["summer", "autumn"], air = [8.0, 35.0] }
+tip = ["Food, and its own seed", "yellow: Plant it on farmland: it grows best in summer and autumn", "yellow: Stops growing under 8 C or over 35 C"]
+
+# Three grains baked at a fire or in an oven (a `melt` of data/recipes.toml): the farm's own cooked food, as cooked meat is
+# the hunt's. shortcut: the grain goes in whole; a millstone's flour comes between them once there is one.
+[[item]]
+name = "bread"
+mass = 0.4
+look = "mud"
+feeds = 9
+tip = ["Baked food: restores 9 hunger"]
