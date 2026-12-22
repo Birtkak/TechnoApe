@@ -248,12 +248,20 @@ impl World {
     }
     /// Body `i`'s ground, built by its `loader`, goes in (or one another world of this process has, shared).
     pub fn put(&mut self, i: usize, body: impl Into<Arc<Body>>) {
+        self.put_counted(i, body, None);
+    }
+    /// `put`, the blocks of its ore bodies counted already where `held` gives them (`ore::count_here`, on the loader's thread: the tick that
+    /// puts it in neither counts nor waits on the global pool).
+    pub fn put_counted(&mut self, i: usize, body: impl Into<Arc<Body>>, held: Option<&[i64]>) {
         let body = body.into();
         let l = self.lazy[i].as_mut().expect("a lazy body");
         assert!(body.map().is_some_and(|m| m.hash == l.hash), "the body of its hash");
         l.loaded = true;
         // (the scars made while it was a stub, ADR 0351)
-        for s in self.bodies[i].scars() {
+        let scars = self.bodies[i].scars();
+        // (a scar takes ore with it: counted again)
+        let held = held.filter(|_| scars.is_empty());
+        for s in scars {
             body.add_scar(s);
         }
         for m in self.bodies[i].melts() {
@@ -265,7 +273,7 @@ impl World {
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
         // save's): as `open_ledger` and `tally` would have had them with the body in from the start
         if self.ore_left.is_some() {
-            let mut add: Vec<i64> = crate::ore::count(&self.bodies[i]).into_iter().map(|h| h.blocks as i64).collect();
+            let mut add = held.map_or_else(|| crate::ore::count_here(&self.bodies[i]).into_iter().map(|h| h.blocks as i64).collect(), <[i64]>::to_vec);
             for (key, cells) in self.edits.iter().filter(|(k, _)| k.body as usize == i) {
                 for (pos, &m) in cells {
                     if let Some(k) = self.ore_cell(Block { body: key.body, face: key.face, pos: *pos }) {

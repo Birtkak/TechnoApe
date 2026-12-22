@@ -4,11 +4,22 @@
 //! recording keeps (`Ev::Body`) so a replay puts it in at the same one. The server never lets one go again.
 use super::*;
 
+/// A body built and the blocks of each of its ore bodies (`ore::count_here`), counted where it was built.
+type Built = Result<(engine::world::Body, Vec<i64>), String>;
+
+/// Body built by `load`, its ore counted on the same thread: never the tick's work.
+fn build(load: impl FnOnce() -> Result<engine::world::Body, String>) -> Built {
+    load().map(|b| {
+        let held = engine::ore::count_here(&b).into_iter().map(|h| h.blocks as i64).collect();
+        (b, held)
+    })
+}
+
 /// What the server waits on before a body is in: the loads running and what waits for them.
 #[derive(Default)]
 pub(crate) struct Loads {
     /// Bodies being built, each on its own thread, and the end of the channel it answers on.
-    running: Vec<(usize, Receiver<Result<engine::world::Body, String>>)>,
+    running: Vec<(usize, Receiver<Built>)>,
     /// A replay's bodies to put in at the next tick's start (`Ev::Body`): built there, on its own thread.
     pub(crate) replay: Vec<usize>,
     /// Whether loads come from the recording alone (a replay): none is started here.
@@ -27,7 +38,7 @@ impl Server {
         if self.world.lazy.iter().all(|l| l.as_ref().is_none_or(|l| l.loaded)) && self.loads.gotos.is_empty() && self.loads.maps.is_empty() {
             return;
         }
-        let mut done: Vec<(usize, Result<engine::world::Body, String>)> = Vec::new();
+        let mut done: Vec<(usize, Built)> = Vec::new();
         self.loads.running.retain(|(i, rx)| match rx.try_recv() {
             Ok(r) => {
                 done.push((*i, r));
@@ -42,13 +53,13 @@ impl Server {
         for i in std::mem::take(&mut self.loads.replay) {
             // (a replay waits for it: the recording says it was in by this tick)
             if let Some(load) = self.world.loader(i) {
-                done.push((i, std::thread::spawn(load).join().unwrap_or_else(|_| Err("its loader panicked".into()))));
+                done.push((i, std::thread::spawn(|| build(load)).join().unwrap_or_else(|_| Err("its loader panicked".into()))));
             }
         }
         for (i, r) in done {
             match r {
-                Ok(b) => {
-                    self.put_body(i, b);
+                Ok((b, held)) => {
+                    self.put_body(i, b, &held);
                 }
                 Err(e) => {
                     let line = format!("{}'s ground cannot be loaded: {e}", self.world.bodies[i].name);
@@ -108,7 +119,7 @@ impl Server {
             .name(format!("load {name}"))
             .spawn(move || {
                 let t = Instant::now();
-                let r = load();
+                let r = build(load);
                 eprintln!("[technoape-server] {name} loaded in {:.2} s", t.elapsed().as_secs_f64());
                 let _ = tx.send(r);
             })
@@ -117,10 +128,10 @@ impl Server {
     }
 
     /// Body i's ground goes in: the world's, the ore ledger's opening, the recording's.
-    pub(super) fn put_body(&mut self, i: usize, b: engine::world::Body) {
+    pub(super) fn put_body(&mut self, i: usize, b: engine::world::Body, held: &[i64]) {
         let at = self.world.ore_base(i);
-        self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
-        self.world.put(i, b);
+        self.ore_open.splice(at..at, held.iter().copied());
+        self.world.put_counted(i, b, Some(held));
         // one teleported under its ground while it was not in stands on it now (held ones above go on as they were)
         for c in self.clients.iter_mut().filter(|c| self.world.frame_at(c.phys.pos) == i) {
             phys::onto_ground(&self.world, &mut c.phys);
@@ -163,11 +174,11 @@ impl Server {
     pub fn load_all(&mut self) {
         for i in 0..self.world.bodies.len() {
             if let Some(load) = self.world.loader(i) {
-                match load() {
-                    Ok(b) => {
+                match build(load) {
+                    Ok((b, held)) => {
                         let at = self.world.ore_base(i);
-                        self.ore_open.splice(at..at, engine::ore::count(&b).into_iter().map(|h| h.blocks as i64));
-                        self.world.put(i, b);
+                        self.ore_open.splice(at..at, held.iter().copied());
+                        self.world.put_counted(i, b, Some(&held));
                     }
                     Err(e) => panic!("{e}"),
                 }

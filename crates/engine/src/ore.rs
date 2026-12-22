@@ -705,18 +705,22 @@ pub struct Held {
 /// two share). Exact; parallel over the bodies.
 pub fn count(b: &Body) -> Vec<Held> {
     use rayon::prelude::*;
-    (0..b.ores.len())
-        .into_par_iter()
-        .map(|k| {
-            let o = &b.ores[k];
-            let mut held = Held::default();
-            for c in cells(b, k) {
-                held.blocks += 1;
-                held.ingots += o.grade(c.x, c.y);
-            }
-            held
-        })
-        .collect()
+    (0..b.ores.len()).into_par_iter().map(|k| held(b, k)).collect()
+}
+
+/// `count` on this thread alone: for a loader's thread and the tick, which never wait on the global pool.
+pub fn count_here(b: &Body) -> Vec<Held> {
+    (0..b.ores.len()).map(|k| held(b, k)).collect()
+}
+
+fn held(b: &Body, k: usize) -> Held {
+    let o = &b.ores[k];
+    let mut held = Held::default();
+    for c in cells(b, k) {
+        held.blocks += 1;
+        held.ingots += o.grade(c.x, c.y);
+    }
+    held
 }
 
 /// Every body's halo as generated (ADR 0095): blocks of each grade, outermost first, that are its own (the

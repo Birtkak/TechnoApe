@@ -290,6 +290,7 @@ fn the_mesher_physics_and_the_count_see_the_same_ore() {
     m.set_ores(vec![lump, gravel]);
     let b = &w.bodies[0];
     let held = crate::ore::count(b);
+    assert_eq!(held, crate::ore::count_here(b), "one thread counts what the pool does");
     let mut halos = 0;
     for (k, o) in [lump, gravel].iter().enumerate() {
         let ore = MINERALS.kinds[o.kind as usize].block;
