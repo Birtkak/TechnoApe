@@ -212,7 +212,7 @@ impl Body {
     pub fn melt_sea_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
         let Some((sea, stage)) = self.lava_sea(face, i, j) else { return Vec::new() };
         let zs = self.first_air(self.col_height(face, i, j)) as i64 * U;
-        let top = if stage == 0 { (sea * U as f64) as i64 } else { sea.floor() as i64 * U };
+        let top = if stage == MAGMA { (sea * U as f64) as i64 } else { sea.floor() as i64 * U };
         if top <= zs {
             return Vec::new();
         }

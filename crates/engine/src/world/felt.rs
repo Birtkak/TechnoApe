@@ -365,6 +365,10 @@ impl World {
             let lake = rest != body.heat(b.face, b.pos.x, b.pos.y, top).unwrap_or(crate::liquid::AMBIENT);
             return if lake { sun.max(rest as f64) } else { sun };
         }
+        // deep under a blazing planet the rock's own heat, not the scorched air's
+        if self.sheltered(b) {
+            return self.ground_heat(b);
+        }
         // the near gas's warm air over lava, where the server sent it (ADR 0257)
         if let Some(&t) = self.warm_air.get(&b) {
             return t as f64;
@@ -373,6 +377,18 @@ impl World {
         let mut g = self.ground();
         g.air = Some(Air { sky: &self.sky, t: self.time, temp: Some(&f), humid: None });
         g.air(World::col(b), z).0
+    }
+
+    /// Whether cell b is a deep shelter on a planet still blazing from a melt: `SAFE_M` under the ground, with a roof over it.
+    /// shortcut: any block over it in its column is a roof, a stair beside it lets nothing in; ask the near gas for the
+    /// way out when doors should matter.
+    pub fn sheltered(&self, b: Block) -> bool {
+        let body = &self.bodies[b.body as usize];
+        if body.blaze() <= 0.0 {
+            return false;
+        }
+        let first = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y));
+        b.pos.z + SAFE_M <= first && (b.pos.z + 1..=first).any(|z| BLOCKS.solid(self.block(Block { pos: IVec3::new(b.pos.x, b.pos.y, z), ..b })))
     }
 
     /// The dust's temperature on the top of column b of a body without air, C, its sun turned `turn` radians on

@@ -129,11 +129,10 @@ impl Body {
     pub(crate) fn ice_sheet(&self, face: usize, i: i32, j: i32) -> Option<(i32, u16)> {
         // a melted sea's lava crusts over by the melt's clock (ADR 0437): a sheet of glowing crust, then of cold rock
         if let Some((sea, stage)) = self.lava_sea(face as u8, i, j) {
-            let [_, crust, basalt] = *MOLTEN;
             let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
             let z = sea.floor() as i32;
-            let open = self.height_at(face, ci, cj, self.dir(face, ci, cj), 0) < self.layer_r(z as f64);
-            return (stage > 0 && open).then_some((z, if stage == 1 { crust } else { basalt }));
+            let d = self.dir(face, ci, cj);
+            return (stage > MAGMA && self.height_at(face, ci, cj, d, 0) < self.layer_r(z as f64)).then(|| (z, self.crust(stage, d)));
         }
         let b = self.baked.as_ref()?;
         // maps before the caps (and Luna's) keep their ground to the bit: no sheet on an old map's icy lakes
@@ -153,7 +152,7 @@ impl Body {
         let d = self.dir(face, ci, cj);
         let (x, y) = self.jittered(b, ci, cj, d);
         let (mx, my) = self.map_xy(s, x, y);
-        if b.map.biome(face, mx, my) != crate::bake::life::ICE || self.melt_stage(d).is_some() {
+        if b.map.biome(face, mx, my) != crate::bake::life::ICE || self.melt(d).is_some() {
             return None;
         }
         let (top, _, river) = self.water_at(face as u8, i, j)?;
@@ -402,7 +401,7 @@ impl Body {
     /// The radius of the surface over direction d: the ground, or the sea over it.
     pub fn top(&self, d: DVec3) -> f64 {
         let h = self.height(d);
-        self.sea.map_or(h, |s| h.max(self.layer_r(s)))
+        self.lava_top().or(self.sea).map_or(h, |s| h.max(self.layer_r(s)))
     }
     /// Root chunks per face edge.
     pub fn roots(&self) -> i32 {

@@ -10,9 +10,10 @@ use std::sync::mpsc::{channel, Receiver, Sender, TryRecvError};
 
 pub const DEFAULT_PORT: u16 = 7777;
 /// The wire's version (ADR [number at merge, 2026-12-03]): `Hello` and `Welcome` carry it; a peer of another one is
-/// told `other_version`'s reason and let go. Raise it with every change to a message's layout.
+/// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
+/// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0026;
+pub const PROTOCOL: u32 = 0x7A_0027;
 
 impl ToServer {
     /// This build's first message.
@@ -583,7 +584,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::WarmAir(v) | ToClient::DevHot(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Gas(v) => v.iter().all(|(b, ..)| ok(b)),
         // (a scar on a body there is, its numbers finite: ADR 0351)
-        ToClient::Melts(v) => v.iter().all(|(b, m)| (*b as usize) < crate::bodies::MAX && m.dir.is_finite() && m.dir.length() > 0.5 && m.reach.is_finite() && m.end.is_finite() && m.born.is_finite() && m.stage <= 2),
+        ToClient::Melts(v) => v.iter().all(|(b, m)| (*b as usize) < crate::bodies::MAX && m.dir.is_finite() && m.dir.length() > 0.5 && m.reach.is_finite() && m.end.is_finite() && m.born.is_finite() && m.stage <= crate::world::STEPS),
         ToClient::Scars(v) => v.iter().all(|(b, s)| (*b as usize) < crate::bodies::MAX && s.dir.is_finite() && s.dir.length() > 0.5 && [s.radius, s.depth, s.rim].iter().all(|x| x.is_finite() && *x >= 0.0)),
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),

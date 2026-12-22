@@ -1,7 +1,7 @@
 //! LOD octree selection, job scheduling on worker threads, GPU sub-allocation of chunk meshes.
 use crate::mesh::{mesh_cracked, Mesh};
 use crate::liquid::{Col, TILE};
-use crate::world::{cave_quads, fold, generate_raw, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
+use crate::world::{cave_quads, fold, generate_raw, lava_quads, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
 use glam::{DQuat, DVec3, IVec3, Vec4};
 use crate::clutter::Still;
 use std::sync::mpsc::{channel, Receiver, Sender};
@@ -1289,6 +1289,7 @@ impl Streamer {
                 m.quads.extend(q);
             }
             let mut sea = sea_quads(body, k, &wet, &gen);
+            sea.extend(lava_quads(body, k, &wet, &gen));
             sea.extend(river_quads(body, k, &wet, &gen));
             sea.extend(cave_quads(body, k, &wet, &gen));
             sea.extend(metal_quads(body, k, &gen));
@@ -1467,6 +1468,20 @@ impl Streamer {
         for k in keys {
             if let Some(sl) = self.slots.get_mut(&k) {
                 // (not urgent: a scar's region is thousands of chunks)
+                sl.want_v += 1;
+                self.touched.push(k);
+            }
+        }
+    }
+
+    /// Whole melt `m` of body `body` cooled from step `was` to its own: the chunks in which ground turns get a new version.
+    pub fn touch_cooled(&mut self, world: &World, body: u16, m: &crate::world::Melt, was: u8) {
+        let b = &world.bodies[body as usize];
+        // (few layers of chunks: each asked once)
+        let mut asked: FxMap<(u8, i32), bool> = FxMap::default();
+        self.behind = true;
+        for (k, sl) in self.slots.iter_mut().filter(|(k, _)| k.body == body) {
+            if *asked.entry((k.level, k.pos.z)).or_insert_with(|| b.turns_in(m, was, k.base().z, k.base().z + k.span())) {
                 sl.want_v += 1;
                 self.touched.push(k);
             }

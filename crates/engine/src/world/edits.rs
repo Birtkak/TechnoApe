@@ -78,8 +78,13 @@ impl World {
         let depth = height - r;
         if depth < 0.0 || body.gas {
             // over the ground: a plant's block, or air (a crown can hang over lower ground: `PLANT_TOP`)
-            if body.baked.is_none() || -depth > PLANT_TOP {
+            if body.baked.is_none() {
                 return AIR;
+            }
+            if -depth > PLANT_TOP {
+                // (only a sheet of ice or crust on the sea is that far over its floor)
+                let sheet = body.lava_top().or(body.sea).is_some_and(|s| s.floor() as i32 == b.pos.z);
+                return if sheet { body.ice_sheet(b.face as usize, b.pos.x, b.pos.y).map_or(AIR, |p| p.1) } else { AIR };
             }
             return body.col_plants(b.face, b.pos.x, b.pos.y).iter().find(|p| p.0 == b.pos.z).map_or(AIR, |p| p.1);
         }

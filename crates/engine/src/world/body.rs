@@ -266,21 +266,53 @@ impl Body {
     pub fn sea_top(&self, face: u8, i: i32, j: i32) -> Option<f64> {
         let sea = self.sea?;
         let d = || self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5);
-        if self.scar_epoch() != 0 && (self.scar_dry(face, i, j) || self.melt_stage(d()).is_some()) {
+        if self.scar_epoch() != 0 && (self.scar_dry(face, i, j) || self.lava_level(d()).is_some()) {
             return None;
         }
         Some(sea)
     }
-    /// The sea a melt turned to lava over column (i, j) (ADR 0437): the old sea's mean level as a layer coordinate and
-    /// the melt's stage there, where a melt took the sea; None elsewhere. The caller asks whether its floor is under it.
+    /// The sea a melt turned to lava over column (i, j) (ADR 0437): its level as a layer coordinate and how far it has
+    /// cooled there; None where no melt took it or it has given it back. The caller asks whether its floor is under it.
     pub fn lava_sea(&self, face: u8, i: i32, j: i32) -> Option<(f64, u8)> {
-        let sea = self.sea?;
-        if self.scar_epoch() == 0 {
+        if self.sea.is_none() || self.scar_epoch() == 0 {
             return None;
         }
         // (the melt first: a scarred world with none asks no scar)
-        let stage = self.melt_stage(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5))?;
-        (!self.scar_dry(face, i, j)).then_some((sea, stage))
+        let sea = self.lava_level(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5))?;
+        (!self.scar_dry(face, i, j)).then_some(sea)
+    }
+    /// The level and stage of the lava a melt over unit direction `d` holds in the low ground: a melted planet's
+    /// `LAVA_RISE` over the old sea, also under a younger crater's floor or a spared disc, a lone crater's floor's at the
+    /// sea's. None where none lies or the last has cooled: the sea is back then.
+    fn lava_level(&self, d: DVec3) -> Option<(f64, u8)> {
+        let sea = self.sea?;
+        let v = self.melts.read().unwrap_or_else(|e| e.into_inner());
+        let mut top = None;
+        for m in v.iter().rev().filter(|m| m.over(d, self.radius)) {
+            if m.is_whole(self.radius) {
+                let own = || m.stage_on(self.radius, 0.0, self.patch(d));
+                return (!m.done(self.radius)).then(|| (sea + LAVA_RISE, top.unwrap_or_else(own)));
+            }
+            top.get_or_insert(m.stage);
+        }
+        top.filter(|&s| s < COLD).map(|s| (sea, s))
+    }
+    /// The highest level a melt's lava stands at now (`lava_level`), None where no melt holds any.
+    pub fn lava_top(&self) -> Option<f64> {
+        let sea = self.sea.filter(|_| self.scar_epoch() != 0)?;
+        let v = self.melts.read().unwrap_or_else(|e| e.into_inner());
+        v.iter().filter(|m| !m.done(self.radius)).map(|m| if m.is_whole(self.radius) { sea + LAVA_RISE } else { sea }).max_by(f64::total_cmp)
+    }
+    /// Metres ground at radius `h` stands over a melted planet's lava seas.
+    fn over_lava(&self, h: f64) -> f64 {
+        h - self.sea.map_or(self.radius, |s| self.layer_r(s + LAVA_RISE))
+    }
+    /// Which patch of a cooling crust unit direction `d` is in, -1 to 1 (`Melt::stage_on`), some 300 m wide.
+    fn patch(&self, d: DVec3) -> f64 {
+        self.baked.as_ref().map_or(0.0, |b| {
+            let p = d * (self.radius * 24.0 / 300.0);
+            b.jitter.get_noise_3d(p.x as f32, p.y as f32, p.z as f32) as f64
+        })
     }
     /// Whether column (i, j) lies in the bowl of a scar struck on land (ADR 0351): the sea is not there. shortcut: a
     /// scar's middle decides for its whole bowl, its rim taken to hold the sea out; upgrade with the rim's lowest point
@@ -302,7 +334,7 @@ impl Body {
         }
         // (no river or lake stands where a scar lowered its ground: its level was the old ground's; ADR 0351)
         let d = self.dir(face as usize, ci, cj);
-        if self.scar_offset(d) < -1.0 || self.melt_stage(d).is_some() {
+        if self.scar_offset(d) < -1.0 || self.melt(d).is_some() {
             return None;
         }
         let w = b.map.water(face as usize, mx, my, d)?;
@@ -321,7 +353,7 @@ impl Body {
         let (ci, cj) = (i as f64 + 0.5, j as f64 + 0.5);
         let b = self.baked.as_ref()?;
         let d = self.dir(face as usize, ci, cj);
-        if self.scar_offset(d) < -1.0 || self.melt_stage(d).is_some() {
+        if self.scar_offset(d) < -1.0 || self.melt(d).is_some() {
             return None;
         }
         let s = b.map.m as f64 / self.n as f64;
@@ -482,14 +514,18 @@ impl Body {
     /// server's own, and it hears of each step after the server made it, or the next.
     pub fn set_melt(&self, m: Melt) {
         let whole = m.reach >= self.radius * std::f64::consts::PI;
+        // (a planet's step by step cooling, its front round it: the heights stay, only what turns is made again)
+        let mut cooled = None;
         let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
         let mut from = 0.0;
-        let taken = v.iter().any(|o| o.born > m.born && o.stage < 2 && o.reach >= self.radius * std::f64::consts::PI);
+        let taken = v.iter().any(|o| o.born > m.born && !o.done(self.radius) && o.reach >= self.radius * std::f64::consts::PI);
         match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
             Some(o) if o.reach >= m.reach && o.stage >= m.stage => return,
             Some(o) => {
                 if o.stage == m.stage {
                     from = o.reach;
+                } else if o.reach == m.reach && m.is_whole(self.radius) && !m.done(self.radius) {
+                    cooled = Some(o.stage);
                 }
                 *o = m
             }
@@ -504,6 +540,10 @@ impl Body {
             v.drain(..k);
         }
         drop(v);
+        if let Some(was) = cooled {
+            self.cooled(m, was);
+            return;
+        }
         // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
         let size = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64;
         self.reshaped(|face, level, x, y| {
@@ -513,14 +553,39 @@ impl Body {
             far < m.reach + rad && far > from - rad
         });
     }
-    /// How far the melted ground at unit direction `d` has cooled (`Melt::stage`), the last strike's there; None where
-    /// none melted it.
-    pub fn melt_stage(&self, d: DVec3) -> Option<u8> {
+    /// The melt over unit direction `d`, the last strike's there; None where none melted it.
+    pub fn melt(&self, d: DVec3) -> Option<Melt> {
         if self.scar_epoch() == 0 {
             return None;
         }
         let v = self.melts.read().unwrap_or_else(|e| e.into_inner());
-        v.iter().rev().find(|m| m.over(d, self.radius)).map(|m| m.stage)
+        v.iter().rev().find(|m| m.over(d, self.radius)).copied()
+    }
+    /// How far the melted ground at unit direction `d` has cooled (`MAGMA`, `CRUSTED`, `COLD`); None where none melted it.
+    pub fn melt_stage(&self, d: DVec3) -> Option<u8> {
+        self.melt(d).map(|m| self.stage_of(&m, d, if m.is_whole(self.radius) { self.height(d) } else { 0.0 }))
+    }
+    /// Melt `m`'s stage at unit direction `d`, whose ground is at radius `h`.
+    fn stage_of(&self, m: &Melt, d: DVec3, h: f64) -> u8 {
+        if m.is_whole(self.radius) { m.stage_on(self.radius, self.over_lava(h), self.patch(d)) } else { m.stage.min(COLD) }
+    }
+    /// How much of its whole surface still blazes (`Melt::blaze`), 0 on a planet never melted or gone cold.
+    pub fn blaze(&self) -> f64 {
+        if self.scar_epoch() == 0 {
+            return 0.0;
+        }
+        self.melts.read().unwrap_or_else(|e| e.into_inner()).iter().map(|m| m.blaze(self.radius)).fold(0.0, f64::max)
+    }
+    /// Whether layers `lo` to `hi` may hold ground that turns as whole melt `m` cools from step `was` to its own.
+    pub fn turns_in(&self, m: &Melt, was: u8, lo: i32, hi: i32) -> bool {
+        // (the band is 4 m deep under the ground it goes by)
+        m.turns_between(was, self.over_lava(self.layer_r((lo - 1) as f64)), self.over_lava(self.layer_r(hi as f64)) + 5.0)
+    }
+    /// The block a crust of `stage` over the lava sea shows at unit direction `d`: glowing cracks between plates.
+    pub(crate) fn crust(&self, stage: u8, d: DVec3) -> u16 {
+        let [magma, crust, _] = *MOLTEN;
+        let top = self.melt_ground(stage, d, false)[0];
+        if top == magma { crust } else { top }
     }
     /// The ground (top, band) melted ground of `stage` shows at unit direction `d`: a magma sea with plates of crust
     /// adrift, a basalt crust with glowing rivers and cracks over magma, cold basalt. The plates and rivers some hundreds
@@ -537,6 +602,23 @@ impl Body {
             1 => [if !far && wave(30.0) < 0.1 { crust } else { basalt }, magma],
             _ => [basalt, basalt],
         }
+    }
+    /// Drops the tiles in which ground turns as whole melt `m` cools from step `was`, and the plants (a lava sea's crust is
+    /// one of them, `ice_sheet`). The heights are as they were.
+    fn cooled(&self, m: Melt, was: u8) {
+        use std::sync::atomic::Ordering::SeqCst;
+        // (the epoch under each cache's lock, as `reshaped`)
+        let _tiles: Vec<_> = {
+            let mut t = self.tiles.map.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            // (a far tile's crust stands up to half a cell over the lava)
+            t.extract_if(|k, e| m.turns_between(was, self.over_lava(e.0.min as f64) - (1 << k.1) as f64 - 1.0, self.over_lava(e.0.max as f64))).collect()
+        };
+        let _plants = {
+            let mut p = self.tiles.plants.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            std::mem::take(&mut *p)
+        };
     }
     /// Drops what was made of its heights before a scar or melt, on the tiles (face, level, x, y) `on` says: tiles, plant
     /// spots, water levels, the rock's heat.
@@ -711,7 +793,7 @@ impl Body {
     /// The biome at face point (i, j) in columns (its direction d), None on a planet with no map.
     pub fn biome_at(&self, face: usize, i: f64, j: f64, d: DVec3) -> Option<u8> {
         let b = self.baked.as_ref()?;
-        if self.melt_stage(d).is_some() {
+        if self.melt(d).is_some() {
             return Some(life::MOLTEN);
         }
         let (x, y) = self.jittered(b, i, j, d);
@@ -890,7 +972,7 @@ impl Body {
     pub(crate) fn ground_biome_at(&self, face: usize, i: f64, j: f64, d: DVec3, h: f64) -> ([u16; 3], u8) {
         let Some(b) = &self.baked else {
             let g = self.ground;
-            return (self.melt_stage(d).map_or(g, |s| { let [top, band] = self.melt_ground(s, d, false); [top, band, g[2]] }), 0);
+            return (self.melt(d).map_or(g, |m| { let [top, band] = self.melt_ground(self.stage_of(&m, d, h), d, false); [top, band, g[2]] }), 0);
         };
         self.ground_biome_from(b, face, i, j, d, h, self.map_point(b, i, j, d), true, false)
     }
@@ -907,8 +989,8 @@ impl Body {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn ground_biome_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, h: f64, (x, y, mx, my): (f64, f64, f64, f64), fine: bool, area: bool) -> ([u16; 3], u8) {
         let biome = b.map.biome(face, mx, my);
-        if let Some(s) = self.melt_stage(d) {
-            let [top, band] = self.melt_ground(s, d, area);
+        if let Some(m) = self.melt(d) {
+            let [top, band] = self.melt_ground(self.stage_of(&m, d, h), d, area);
             return ([top, band, ROWS.biomes[biome as usize].ground[2]], life::MOLTEN);
         }
         // a live volcano's upper cone is bare basalt (`volcano::BARE`)
