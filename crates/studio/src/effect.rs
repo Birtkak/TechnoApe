@@ -243,11 +243,12 @@ pub fn add_stop(g: &mut Grad, t: f32, c: &str) -> usize {
 }
 /// A stop dragged to `t`, kept between its neighbours; its index stays.
 pub fn move_stop(g: &mut Grad, i: usize, t: f32) {
+    if i >= g.len() {
+        return; // an undo took it from under the drag
+    }
     let lo = if i == 0 { 0.0 } else { g[i - 1].0 };
     let hi = g.get(i + 1).map_or(1.0, |s| s.0);
-    if let Some(s) = g.get_mut(i) {
-        s.0 = t.clamp(lo, hi);
-    }
+    g[i].0 = t.clamp(lo, hi);
 }
 /// Removes a stop; the last one stays (a gradient of none is no gradient).
 pub fn remove_stop(g: &mut Grad, i: usize) -> bool {
@@ -275,11 +276,12 @@ pub fn add_point(c: &mut Curve, x: f32) -> usize {
 }
 /// A point dragged, kept between its neighbours in x and in 0..CURVE_MAX.
 pub fn move_point(c: &mut Curve, i: usize, x: f32, y: f32) {
+    if i >= c.len() {
+        return;
+    }
     let lo = if i == 0 { 0.0 } else { c[i - 1][0] };
     let hi = c.get(i + 1).map_or(1.0, |p| p[0]);
-    if let Some(p) = c.get_mut(i) {
-        *p = [x.clamp(lo, hi), y.clamp(0.0, CURVE_MAX)];
-    }
+    c[i] = [x.clamp(lo, hi), y.clamp(0.0, CURVE_MAX)];
 }
 /// Removes a point; two stay.
 pub fn remove_point(c: &mut Curve, i: usize) -> bool {
@@ -309,6 +311,17 @@ mod tests {
 
     fn field(key: &str, form: Form) -> &'static Field {
         FIELDS.iter().find(|f| f.key == key && f.form == form).unwrap()
+    }
+
+    /// An undo while a point or a stop is dragged leaves the drag holding one that is gone.
+    #[test]
+    fn moving_a_point_or_a_stop_that_is_gone_does_nothing() {
+        let mut c: Curve = vec![];
+        move_point(&mut c, 1, 0.5, 1.0);
+        assert!(c.is_empty());
+        let mut g: Grad = vec![(0.0, "a".into())];
+        move_stop(&mut g, 2, 0.5);
+        assert_eq!(g.len(), 1);
     }
 
     #[test]

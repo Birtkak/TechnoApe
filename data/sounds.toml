@@ -42,13 +42,15 @@
 # A running game makes changed rows again within about a second of a save; a file that does not parse, or
 # that drops a row, is refused by name and the old sounds play on.
 
+# Breaking and placing play takes made by tools/block-sounds.py
+# (data/sounds/dig.*.wav, place.*.wav, the developer's picks); their layers here are what plays without the files.
 # --- stone: a crack, a click and a thump ---
 [[sound]]
 name = "dig.stone"
 bus = "world"
 reach = 30
-gain = 0.7
-variants = 4
+gain = 0.47
+variants = 5
 pitch = 0.1
 layer = [
   { wave = "noise", freq = [2200, 900], q = 1.2, decay = 0.11 },
@@ -60,8 +62,8 @@ layer = [
 [[sound]]
 name = "place.stone"
 bus = "world"
-gain = 0.6
-variants = 3
+gain = 0.51
+variants = 4
 pitch = 0.08
 layer = [
   { wave = "sine", freq = [190, 90], decay = 0.06 },
@@ -86,8 +88,8 @@ layer = [
 [[sound]]
 name = "dig.dirt"
 bus = "world"
-gain = 0.6
-variants = 4
+gain = 0.92
+variants = 5
 pitch = 0.1
 layer = [
   { wave = "noise", freq = [600, 220], q = 0.7, decay = 0.15 },
@@ -98,8 +100,8 @@ layer = [
 [[sound]]
 name = "place.dirt"
 bus = "world"
-gain = 0.5
-variants = 3
+gain = 0.41
+variants = 4
 pitch = 0.08
 layer = [
   { wave = "sine", freq = [140, 70], decay = 0.07 },
@@ -123,8 +125,8 @@ layer = [
 [[sound]]
 name = "dig.grass"
 bus = "world"
-gain = 0.6
-variants = 4
+gain = 0.84
+variants = 5
 pitch = 0.1
 layer = [
   { wave = "noise", freq = [600, 220], q = 0.7, decay = 0.14 },
@@ -135,8 +137,8 @@ layer = [
 [[sound]]
 name = "place.grass"
 bus = "world"
-gain = 0.5
-variants = 3
+gain = 0.42
+variants = 4
 pitch = 0.08
 layer = [
   { wave = "sine", freq = [140, 70], decay = 0.07 },
@@ -162,8 +164,8 @@ layer = [
 [[sound]]
 name = "dig.plant"
 bus = "world"
-gain = 0.45
-variants = 4
+gain = 0.73
+variants = 5
 pitch = 0.12
 layer = [
   { wave = "noise", freq = [2600, 4800], q = 0.8, attack = 0.012, decay = 0.17 },
@@ -175,8 +177,8 @@ chain = [{ highpass = 350 }]
 [[sound]]
 name = "place.plant"
 bus = "world"
-gain = 0.35
-variants = 3
+gain = 0.48
+variants = 4
 pitch = 0.1
 layer = [
   { wave = "noise", freq = [2400, 3800], q = 0.8, attack = 0.01, decay = 0.1 },
@@ -234,8 +236,8 @@ chain = [{ lowpass = 6000 }]
 name = "dig.metal"
 bus = "world"
 reach = 36
-gain = 0.6
-variants = 3
+gain = 0.72
+variants = 5
 pitch = 0.06
 layer = [
   { wave = "sine", freq = [880, 870], decay = 0.4 },
@@ -248,8 +250,8 @@ layer = [
 name = "place.metal"
 bus = "world"
 reach = 30
-gain = 0.55
-variants = 3
+gain = 0.68
+variants = 4
 pitch = 0.06
 layer = [
   { wave = "sine", freq = [660, 655], decay = 0.2 },
@@ -275,8 +277,8 @@ layer = [
 [[sound]]
 name = "dig.glass"
 bus = "world"
-gain = 0.55
-variants = 4
+gain = 0.65
+variants = 5
 pitch = 0.12
 layer = [
   { wave = "sine", freq = [2400, 2380], decay = 0.16 },
@@ -289,8 +291,8 @@ layer = [
 [[sound]]
 name = "place.glass"
 bus = "world"
-gain = 0.45
-variants = 3
+gain = 0.41
+variants = 4
 pitch = 0.08
 layer = [
   { wave = "sine", freq = [1900, 1880], decay = 0.08 },
@@ -315,8 +317,8 @@ layer = [
 [[sound]]
 name = "dig.dust"
 bus = "world"
-gain = 0.5
-variants = 4
+gain = 0.45
+variants = 5
 pitch = 0.1
 layer = [
   { wave = "noise", freq = [1100, 450], q = 0.6, attack = 0.006, decay = 0.2 },
@@ -326,8 +328,8 @@ layer = [
 [[sound]]
 name = "place.dust"
 bus = "world"
-gain = 0.45
-variants = 3
+gain = 0.32
+variants = 4
 pitch = 0.08
 layer = [
   { wave = "sine", freq = [130, 70], decay = 0.06 },
@@ -1483,8 +1485,8 @@ chain = [{ pitch = 4 }, { highpass = 300 }, { trim = 0.0, end = 0.45 }, { fade =
 name = "dig.wood"
 bus = "world"
 reach = 30
-gain = 0.7
-variants = 4
+gain = 0.48
+variants = 5
 pitch = 0.1
 from = [{ base = "base.thud" }, { base = "base.crack", gain = 0.7 }, { base = "base.click", gain = 0.4, delay = 0.01 }]
 chain = [{ pitch = 3 }, { lowpass = 2600 }, { reverb = 0.15, damping = 0.7, mix = 0.2 }]
@@ -1494,8 +1496,8 @@ spread = { pitch = 1.5, lowpass = 400 }
 name = "place.wood"
 bus = "world"
 reach = 30
-gain = 0.6
-variants = 3
+gain = 0.4
+variants = 4
 pitch = 0.08
 from = [{ base = "base.thud" }, { base = "base.click", gain = 0.6 }]
 chain = [{ pitch = 5 }, { lowpass = 2200 }, { reverb = 0.12, damping = 0.7, mix = 0.25 }]
@@ -1518,8 +1520,8 @@ spread = { pitch = 1.5, lowpass = 300 }
 name = "dig.gravel"
 bus = "world"
 reach = 30
-gain = 0.65
-variants = 4
+gain = 0.66
+variants = 5
 pitch = 0.1
 from = [{ base = "base.crunch" }, { base = "base.thud", gain = 0.6 }, { base = "base.click", gain = 0.4, delay = 0.02 }]
 chain = [{ pitch = 0 }, { lowpass = 4000 }]
@@ -1529,8 +1531,8 @@ spread = { pitch = 1.5 }
 name = "place.gravel"
 bus = "world"
 reach = 30
-gain = 0.55
-variants = 3
+gain = 0.65
+variants = 4
 pitch = 0.08
 from = [{ base = "base.crunch" }, { base = "base.thud", gain = 0.7 }]
 chain = [{ pitch = -2 }, { lowpass = 3000 }]

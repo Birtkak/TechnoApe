@@ -342,16 +342,17 @@ impl Ground for Solid<'_> {
         self.bodies[0].baked.is_some()
     }
     fn coarse(&self, c: Col) -> u32 {
-        self.coarse_of(c, self.generated(c))
+        let (lo, hi) = self.generated(c);
+        if lo >= hi { crate::liquid::SEA } else { self.coarse_wet(c) }
     }
-    fn coarse_of(&self, c: Col, (lo, hi): (i64, i64)) -> u32 {
+    fn coarse_wet(&self, c: Col) -> u32 {
         // Terra's map's water at the column's middle (Luna has no rivers): its river cell, else its lake
         let b = &self.bodies[c.body() as usize];
         let Some(bk) = b.baked.as_ref().filter(|_| c.body() == 0) else { return crate::liquid::SEA };
         // The sea where it stands over a river's or lake's top: `water` gives the sea's (SEA, no river),
         // and a column generation leaves dry is no store's (bugs/2026-11-29_15-12-19: a hole dug beside the sea took
         // the river's store).
-        if lo >= hi || matches!(self.water(c), None | Some((_, crate::liquid::SEA, None))) {
+        if matches!(self.water(c), None | Some((_, crate::liquid::SEA, None))) {
             return crate::liquid::SEA;
         }
         let (ci, cj) = (c.i() as f64 + 0.5, c.j() as f64 + 0.5);

@@ -222,18 +222,23 @@ impl Effects {
         self.doc().and_then(|d| d.k.table().ok()).unwrap_or_default()
     }
 
-    fn edit(&mut self, name: &str, f: impl FnOnce(&mut Keys, &mut Vec<String>)) {
+    /// Whether it changed the row.
+    fn edit(&mut self, name: &str, f: impl FnOnce(&mut Keys, &mut Vec<String>)) -> bool {
         let merge = self.merging.as_deref() == Some(name);
-        let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) else { return };
+        let Some(d) = self.open.as_ref().and_then(|n| self.docs.get_mut(n)) else { return false };
         let before = (d.k.clone(), d.off.clone());
         f(&mut d.k, &mut d.off);
-        if (d.k.clone(), d.off.clone()) != before && !merge {
+        let changed = (d.k.clone(), d.off.clone()) != before;
+        if changed && !merge {
             d.hist.push(before, name);
         }
+        changed
     }
     fn edit_merged(&mut self, name: &str, f: impl FnOnce(&mut Keys, &mut Vec<String>)) {
-        self.edit(name, f);
-        self.merging = Some(name.into());
+        // (only once a change made its step: a drag whose first frame moved nothing would fold into the step before it)
+        if self.edit(name, f) {
+            self.merging = Some(name.into());
+        }
     }
 
     /// The file as the page has it: the disk's text with every row edited here put in.

@@ -1944,7 +1944,7 @@ sound = "dirt"
 colour = [0.36, 0.25, 0.15]
 tip = ["Tilled soil", "yellow: Use a potato or a carrot on it to plant it"]
 
-# A potato's plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A potato's plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 301
@@ -1957,7 +1957,7 @@ sound = "grass"
 model = "potato sprout"
 colour = [0.30, 0.52, 0.20]
 
-# A potato's plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A potato's plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 302
@@ -1970,7 +1970,7 @@ sound = "grass"
 model = "young potato"
 colour = [0.30, 0.52, 0.20]
 
-# A potato's plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A potato's plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 303
@@ -1983,7 +1983,7 @@ sound = "grass"
 model = "grown potato"
 colour = [0.30, 0.52, 0.20]
 
-# A potato's plant on farmland, ripe (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A potato's plant on farmland, ripe (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 304
@@ -1996,7 +1996,7 @@ sound = "grass"
 model = "ripe potato"
 colour = [0.30, 0.52, 0.20]
 
-# A carrot's plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A carrot's plant on farmland, stage 1 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 305
@@ -2009,7 +2009,7 @@ sound = "grass"
 model = "carrot sprout"
 colour = [0.30, 0.52, 0.20]
 
-# A carrot's plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A carrot's plant on farmland, stage 2 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 306
@@ -2022,7 +2022,7 @@ sound = "grass"
 model = "young carrot"
 colour = [0.30, 0.52, 0.20]
 
-# A carrot's plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A carrot's plant on farmland, stage 3 of 4 (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 307
@@ -2035,7 +2035,7 @@ sound = "grass"
 model = "grown carrot"
 colour = [0.30, 0.52, 0.20]
 
-# A carrot's plant on farmland, ripe (items.toml `crop`): grows a stage at a time in its seasons, broken by hand at once.
+# A carrot's plant on farmland, ripe (items.toml `crop`): grows a stage at a time, broken by hand at once.
 
 [[block]]
 id = 308
@@ -2048,7 +2048,7 @@ sound = "grass"
 model = "ripe carrot"
 colour = [0.30, 0.52, 0.20]
 
-# A crop the cold or the heat killed (outside its `crop` row's `lives`): broken, it gives nothing.
+# A crop the cold or the heat killed, from saves before crops waited out both: broken, it gives nothing.
 
 [[block]]
 id = 309

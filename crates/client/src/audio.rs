@@ -1843,8 +1843,8 @@ mod tests {
             }
         }
         // (With the fire's crackle, 2026-11-28: earlier rows hash as before; bugs/2026-11-29_15-25-00 made the wind and
-        // fire bases, which leaves them out of this hash, as every `base.*` row is.) (Takes recut 2026-12-12.)
-        assert_eq!(h, 1010229088636611504, "the rows' samples changed");
+        // fire bases, which leaves them out of this hash, as every `base.*` row is.) (Takes recut 2026-12-12; the dig and place gains 2026-12-22.)
+        assert_eq!(h, 13971979179352780496, "the rows' samples changed");
     }
 
     #[test]
