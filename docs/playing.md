@@ -299,6 +299,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `lunar armour` (chest slot; `["PSP", "SUS", "PFP"]`: titanium plate, superconducting tape, space suit, fusion cell): a space suit with 30
   minutes of air that flies: jump twice in the air to take off, again or touch the ground to stop, Space up, the Down key down; 10 m/s, 400 m over
   sea level, ten minutes on 64 helium-3 (the HE3 bar; also its heater's power). Right click with helium-3 fills it. `/give lunar_armour`.
+  `mass driver`: its interface (titanium plate, `driver coil`, Compute Box, chest) and eight `driver coil`s in a straight line behind it, 100 kW at any
+  coil, where there is no air and eight blocks before the far end are open: it throws what is put in its interface, a stack every ten seconds, into
+  a wired `cargo catcher` (2 kW) on another world. `/give mass_driver_interface`, `/give driver_coil 8`, `/give cargo_catcher`.
   Check: `cargo test -p server tests::luna`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`

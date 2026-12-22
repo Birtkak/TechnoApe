@@ -232,3 +232,56 @@ fn lunar_armour_flies_on_helium_and_is_filled_from_the_hand() {
     wait(&mut s, 2.0);
     assert!(high(&s) > h + 10.0 && s.clients[0].last.fly == 10.0);
 }
+
+/// A mass driver on Luna throws a stack every ten seconds into the catcher with power at home, nothing with its muzzle shut or with the catcher
+/// dark, and a full catcher leaves the cargo where it is; one at home, in the air, throws nothing.
+#[test]
+fn a_mass_driver_throws_lunas_cargo_home() {
+    let (mut s, l) = server_with(1);
+    let home = machines_at(&mut s, &l[0], &[(0, 0, 0, "cargo catcher"), (1, 0, 0, "electric flywheel")]);
+    l[0].send(ToServer::Chat("/creative on".into()));
+    l[0].send(ToServer::Chat("/goto luna".into()));
+    s.tick();
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let n = s.world.bodies[feet.body as usize].n;
+    let at = |x: i32, y: i32, z: i32| Block { pos: glam::IVec3::new(n / 2 - 8 + x, n / 2 + y, feet.pos.z + 10 + z), ..feet };
+    let wheels: Vec<Block> = (1..=8).flat_map(|x| [at(x, 1, 0), at(x, -1, 0)]).collect();
+    let mut edits = vec![(at(0, 0, 0), BLOCKS.id("mass driver"))];
+    edits.extend(wheels.iter().map(|b| (*b, BLOCKS.id("electric flywheel"))));
+    edits.extend((1..=8).map(|x| (at(x, 0, 0), BLOCKS.id("driver rail"))));
+    for &(b, m) in &edits {
+        s.world.set_block(b, m);
+    }
+    s.note_power(&edits);
+    s.tick();
+    assert_eq!((s.world.block(at(0, 0, 0)), s.world.block(at(8, 0, 0))), (BLOCKS.id("mass driver"), BLOCKS.id("driver rail")), "whole");
+    let charge = |s: &mut Server| s.restore_charges(&wheels.iter().chain([&home[1]]).map(|b| (*b, 9.0e6)).collect::<Vec<_>>());
+    let mut hold = vec![None; items::CHEST_SLOTS];
+    (hold[0], hold[1]) = (stack("helium-3", 64), stack("titanium ingot", 30));
+    s.chests.insert(key(at(0, 0, 0)), hold);
+    let stone = BLOCKS.id("stone");
+    s.world.set_block(at(11, 0, 0), stone);
+    charge(&mut s);
+    wait(&mut s, 25.0);
+    assert_eq!(held(&s, home[0], "helium-3"), 0, "its muzzle shut");
+    s.world.set_block(at(11, 0, 0), AIR);
+    for _ in 0..140 {
+        charge(&mut s);
+        wait(&mut s, 1.0);
+        if held(&s, home[0], "helium-3") > 0 {
+            break;
+        }
+    }
+    assert_eq!((held(&s, home[0], "helium-3"), held(&s, at(0, 0, 0), "helium-3")), (64, 0), "thrown whole");
+    assert_eq!(held(&s, at(0, 0, 0), "titanium ingot"), 30, "one stack a shot");
+    // full: the cargo waits
+    s.chests.insert(key(home[0]), vec![stack("stick", 64); items::CHEST_SLOTS]);
+    for _ in 0..140 {
+        charge(&mut s);
+        wait(&mut s, 1.0);
+    }
+    assert_eq!(held(&s, at(0, 0, 0), "titanium ingot"), 30, "no room");
+    s.chests.insert(key(home[0]), vec![None; items::CHEST_SLOTS]);
+    wait(&mut s, 2.0);
+    assert_eq!(held(&s, home[0], "titanium ingot"), 30);
+}

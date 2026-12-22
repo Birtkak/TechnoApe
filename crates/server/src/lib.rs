@@ -653,6 +653,8 @@ pub struct Server {
     /// look was made since the start.
     rooms: BTreeMap<PileKey, std::collections::HashSet<Block>>,
     rooms_seen: bool,
+    /// [draft] The mass drivers' charge, s of full power (`luna::drivers`); not saved.
+    shots: BTreeMap<PileKey, f32>,
     /// The mining drills' cell each digs now, its block and the seconds on it ([draft]). shortcut: not saved, a cell half dug starts again
     /// after a load.
     mining: HashMap<PileKey, (Block, u16, f32)>,

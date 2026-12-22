@@ -1527,3 +1527,11 @@ data/models/habitat air unit.toml
 data/models/habitat air unit.png
 data/models/lunar armour.toml
 data/models/lunar armour.png
+data/models/driver coil.toml
+data/models/driver coil.png
+data/models/mass driver interface.toml
+data/models/mass driver interface.png
+data/models/mass driver.toml
+data/models/mass driver.png
+data/models/cargo catcher.toml
+data/models/cargo catcher.png

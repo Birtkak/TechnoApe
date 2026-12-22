@@ -1210,6 +1210,9 @@ feeds the fusion engine that opens the outer planets. The rest was chosen overni
 - The `lunar armour` (the developer's call: a space suit that gives a limited creative flight on helium-3, made with superconducting
   material) is one piece in the chest's slot. Its helium-3 is its battery: 64 give ten minutes in the air. The limits: 10 m/s, the fastest hit
   that does no harm; 400 m over sea level, so it clears the mountains but is no way round a rocket; it lands when the helium is out.
+- The `mass driver` (an interface behind eight `driver coil`s in a line; 100 kW) throws a stack every ten seconds from a body with no air into a
+  powered `cargo catcher` on another, for no fuel: the steady bulk flow of raw material home that cargo rockets, which go both ways and carry
+  anything, are not for. The cargo arrives at once, so nothing in flight is saved; several catchers fill in order, no addresses yet.
 Nothing new is saved or sent: no save, wire or map version is raised. Block ids 2500 to 2599 are Luna's.
 Alternatives rejected: a bloomery's helium recipe taken away (worlds use it); a reactor that burns a rod at one fixed rate (wasteful by day,
 and a lamp would cost as much as a smelter). Open: every number, once played.

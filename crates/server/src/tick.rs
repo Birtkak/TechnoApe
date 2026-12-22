@@ -805,6 +805,7 @@ impl Server {
         self.power(&mut changed);
         self.cooling();
         self.habitats();
+        self.drivers();
         self.tell_cables();
         self.tell_screens();
         lap.mark("power");

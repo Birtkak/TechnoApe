@@ -7452,3 +7452,74 @@ sound = "metal"
 colour = [0.80, 0.82, 0.86]
 colour2 = [0.45, 0.65, 0.95]
 pattern = "plain"
+
+# The mass driver ([draft]; a multiblock, crates/server/src/luna.rs): a straight rail of superconducting coils that throws cargo off a body
+# with no air, home to a cargo catcher, on electricity alone.
+[[block]]
+id = 2540
+name = "driver coil"
+model = "driver coil"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+
+[[block]]
+id = 2541
+name = "driver rail"
+drops = "driver coil"
+model = "driver coil"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "frame"
+
+[[block]]
+id = 2542
+name = "mass driver interface"
+model = "mass driver interface"
+turns = [2543, 2544, 2545]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+[[block]]
+id = 2546
+name = "mass driver"
+window = "chest"
+drops = "mass driver interface"
+alike = "mass driver"
+model = "mass driver"
+turns = [2547, 2548, 2549]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
+
+# The cargo catcher: a net of coils that brakes what a mass driver on another body throws.
+[[block]]
+id = 2550
+name = "cargo catcher"
+model = "cargo catcher"
+window = "chest"
+tip = ["Catches what mass drivers on other worlds throw", "2000 W by wire"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.74, 0.77, 0.82]
+colour2 = [0.45, 0.65, 0.95]
+pattern = "plain"
