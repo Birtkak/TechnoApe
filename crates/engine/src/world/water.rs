@@ -21,8 +21,11 @@ fn merge_cap(body: &Body, level: u8) -> usize {
 /// Generate the padded cell grid of a chunk: x, y, z = column i, column j, layer.
 /// The cell (at chunk `key`'s level) that holds the sea's mean surface, if it is in this chunk.
 pub fn sea_cell(body: &Body, key: Key) -> Option<i32> {
-    let sea = body.sea?;
-    let cz = (sea / (1i32 << key.level) as f64).floor() as i32;
+    level_cell(body.sea?, key)
+}
+/// The cell (at chunk `key`'s level) that holds layer coordinate `level`, if it is in this chunk.
+fn level_cell(level: f64, key: Key) -> Option<i32> {
+    let cz = (level / (1i32 << key.level) as f64).floor() as i32;
     (cz.div_euclid(CS) == key.pos.z).then_some(cz)
 }
 
@@ -32,23 +35,42 @@ pub fn sea_cell(body: &Body, key: Key) -> Option<i32> {
 /// where the (coarse) cell at the sea level is solid: far away a cell is up to 128 m tall, and the shader lays
 /// that water on the cell's top instead of inside it.
 pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
-    let Some(cz) = sea_cell(body, key) else { return Vec::new() };
+    // a lake or a river over the sea's level is the water there, also where its bed lies under the sea (`river_quads`)
+    let inland = inland_near(body, key).is_some();
+    let half = (1i32 << key.level) / 2;
+    let over = |ci: i32, cj: i32| inland && body.water_at(key.face, ci + half, cj + half).is_some_and(|w| w.1 != crate::liquid::SEA);
+    level_quads(body, key, wet, gen, body.sea, |ci, cj| body.sea_top(key.face, ci, cj).is_some() && !over(ci, cj), |solid, _| (4, solid as u32))
+}
+
+/// The open lava a melt left in the low ground of chunk `key` (`Body::lava_sea`), as `sea_quads` lays the sea: kind 6
+/// with bit 31 set, q.y its level over the chunk's base in 1/`FINE` cell, on top of a coarse cell that is solid there.
+/// Where it has crusted over the crust is blocks (`Body::ice_sheet`).
+pub fn lava_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]> {
+    let Some(top) = body.lava_top() else { return Vec::new() };
+    let s = (1i32 << key.level) as f64;
+    let half = (1i32 << key.level) / 2;
+    let open = |ci: i32, cj: i32| body.lava_sea(key.face, ci + half, cj + half) == Some((top, MAGMA));
+    level_quads(body, key, wet, gen, Some(top), open, |solid, z| (14, if solid { z * FINE } else { ((top - key.base().z as f64) / s * FINE as f64) as u32 }))
+}
+
+/// The surface at layer `level` over the columns of chunk `key` that `holds` says (asked of a cell's first column) and
+/// whose ground is under it, in merged quads; `code` gives a quad's kind word and its second word from whether its cell is
+/// solid and the top of that cell in the chunk.
+fn level_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen, level: Option<f64>, holds: impl Fn(i32, i32) -> bool, code: impl Fn(bool, u32) -> (u32, u32)) -> Vec<[u32; 2]> {
+    let Some((level, cz)) = level.and_then(|l| Some((l, level_cell(l, key)?))) else { return Vec::new() };
     let s = 1i32 << key.level;
-    let r = body.layer_r(body.sea.unwrap());
+    let r = body.layer_r(level);
     let base = key.base();
     let n = CS as usize;
     let zl = (cz - key.pos.z * CS) as usize;
     // 0 no sea, 1 sea over air, 2 sea in a solid cell
     let mut sea = vec![0u8; n * n];
     let heights = body.tile(key.face, key.level, key.pos.x, key.pos.y);
-    // a lake or a river over the sea's level is the water there, also where its bed lies under the sea (`river_quads`)
-    let inland = inland_near(body, key).is_some();
-    let over = |ci: i32, cj: i32| inland && body.water_at(key.face, ci + s / 2, cj + s / 2).is_some_and(|w| w.1 != crate::liquid::SEA);
     for y in 0..n {
         for x in 0..n {
             let (ci, cj) = (base.x + x as i32 * s, base.y + y as i32 * s);
             // the same sample as `generate`: the middle of the (coarse) column
-            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && body.sea_top(key.face, ci, cj).is_some() && !over(ci, cj) {
+            if wet.binary_search(&Col::new(key.body, key.face, ci, cj).tile()).is_err() && heights.h[x + 1 + (y + 1) * P] < r && holds(ci, cj) {
                 let solid = match gen {
                     Gen::Cells(c) => c[pidx(x + 1, y + 1, zl + 1)] != 0,
                     Gen::Solid => true,
@@ -85,7 +107,8 @@ pub fn sea_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]>
                     sea[v * n + u] = 0;
                 }
             }
-            out.push([x as u32 | (y as u32) << 6 | z << 12 | ((w - 1) as u32) << 18 | ((h - 1) as u32) << 23 | 4 << 28, (m - 1) as u32]);
+            let (kind, word) = code(m == 2, z);
+            out.push([x as u32 | (y as u32) << 6 | z << 12 | ((w - 1) as u32) << 18 | ((h - 1) as u32) << 23 | kind << 28, word]);
             x += w;
         }
     }
@@ -333,7 +356,7 @@ pub fn cave_quads(body: &Body, key: Key, wet: &[Col], gen: &Gen) -> Vec<[u32; 2]
 /// lake's level in it. When the tile turns wet or dry they are meshed again (`Streamer::touch_tile`).
 pub fn water_keys(body: &Body, t: Col) -> Vec<Key> {
     // the sea's chunks (`sea_cell`)
-    let mut tops: Vec<f64> = body.sea.into_iter().collect();
+    let mut tops: Vec<f64> = body.sea.into_iter().chain(body.lava_top()).collect();
     for j in t.j() * TILE..(t.j() + 1) * TILE {
         for i in t.i() * TILE..(t.i() + 1) * TILE {
             if let Some((top, acct, _)) = body.water_at(t.face(), i, j) {

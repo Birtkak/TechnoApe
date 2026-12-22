@@ -140,6 +140,8 @@ fn sky_colour(d: vec3f) -> vec3f {
     // on every night, so one with neither Sol nor Luna up is not black either (the developer's call on bug
     // 2026-11-11_17-47-11, ADR 0041); frame.rs `haze` takes its horizon value, so far ground fades into it
     c += NIGHT_GLOW * air * (1.0 - smoothstep(0.0, 0.15, g.sky.w)) * (0.5 + pow(1.0 - el, 3.0));
+    // over a molten world (frame.rs `ember` reddens g.sky, no other sky is as red) the glow stands along the horizon
+    c += vec3f(1.0, 0.24, 0.05) * max(g.sky.r - 2.5 * g.sky.b, 0.0) * pow(1.0 - el, 4.0);
     let glow = exp(-ang * 12.0) * 0.35 + exp(-ang * 80.0) * 0.6;
     c += g.sun_col.rgb * tint * vec3f(1.0, 0.9, 0.75) * glow * g.sky.w;
     // a low sun reddens the sky around it
@@ -812,7 +814,7 @@ fn cs_puff(@builtin(global_invocation_id) id: vec3u) {
             // (lit as post.wgsl's `cl_env` lights them)
             let sun = g.sun_col.rgb / max(sun_tint(), vec3f(1e-3)) * select(-g.gas2.z, g.gas2.z - 1.0, g.gas2.z > 0.5);
             let sd = sn * m;
-            var e = ClEnv(sd, sun * mix(vec3f(1.0), cl_sun(g.stars[1].w), g.stars[0].w), vec3f(0.25, 0.33, 0.45), vec3f(0.25, 0.33, 0.45), fog_u.c.w, g.cloud, 1.0);
+            var e = ClEnv(sd, sun * mix(vec3f(1.0), cl_sun(g.stars[1].w), g.stars[0].w), vec3f(0.25, 0.33, 0.45), vec3f(0.25, 0.33, 0.45), fog_u.c.w, g.cloud, 1.0, 0.0);
             if (g.gas2.z > 0.5) {
                 let s = cl_sky(air_l, air_o, cl_samp, eye, sd, sun, g.cloud.z);
                 e.up = mix(s[0], e.up, s[2].x);

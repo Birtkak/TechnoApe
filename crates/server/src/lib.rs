@@ -386,6 +386,8 @@ struct Client {
     shade: [f64; 2],
     sky: [f64; 2],
     rad_rate: f64,
+    /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
+    crust: Option<(Block, u32)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
@@ -569,6 +571,9 @@ pub struct Server {
     /// with the cell and tick it was foreseen to strike at (its crater's worker dig is keyed by them).
     /// shortcut: not saved; one on its way when the server stops never lands.
     pub meteors: Vec<(Block, engine::impact::Meteoroid, u64)>,
+    /// The shelter one wakes in on a melted planet (`wake_point`), by its melt's hour: its room, its stair's way and steps.
+    /// None where the search found no place.
+    shelter: Option<(f64, Option<(Block, (i32, i32), i32)>)>,
     /// World clock at the last tick the meteorite falls looked, [draft] (`sky_falls`): a fall whose moment lies between
     /// it and this tick's comes now. None until the first tick.
     fall_t: Option<f64>,

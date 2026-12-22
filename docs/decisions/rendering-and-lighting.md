@@ -395,7 +395,7 @@ fixed 0.25 stops), so it acts only where the picture is upscaled. A change of ei
 Alternatives rejected: TAA or SMAA (TAA needs motion vectors and jitter, open with DLSS in 0272; SMAA three passes
 and two lookup textures, for little over FXAA on block edges). FXAA also softens the texels' own edges a little.
 
-### TAA, FSR 3, named scales and light levels [0544, 2026-12-21]
+### TAA, FSR 3, named scales and light levels [0545, 2026-12-21]
 The developer's call: the graphics options players expect, with DLSS wanted and XeSS left out.
 - **Anti-aliasing** gains TAA: the rebuilt upscale's pass at full size (jitter, the history followed by motion, clamped),
   then RCAS. **Upscaling** is FSR 1 (EASU and RCAS, as before; the file's `sharpened` still reads), rebuilt (ours) or
@@ -413,7 +413,7 @@ The developer's call: the graphics options players expect, with DLSS wanted and 
 Alternatives rejected: rows for bloom, motion blur, grain, vignette, chromatic aberration or depth of field: the game
 draws none. HDR, frame generation, XeSS: not asked for.
 
-### DLSS [0545, 2026-12-21]
+### DLSS [0546, 2026-12-21]
 The developer's call: NVIDIA's licence accepted, its SDK, the Vulkan SDK and clang installed, its DLL shipped.
 - **Upscaling** gains DLSS (`dlss.rs`, the crate `dlss_wgpu` 6.0.1 with NVIDIA's SDK 310.9.1), fed as FSR 3 is. A cargo
   feature, off by default, so tests, the gate, the server and any machine without the SDKs build as before (`dlss_off.rs`);

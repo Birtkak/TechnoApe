@@ -132,7 +132,7 @@ The bug round of the 2026-11-30 reports, in lanes that share no area:
   step for a 12 m fall; to be built as `reactive-world.md` stage 2).
 
 ## Graphics settings and DLSS: still to do (2026-12-22)
-The new graphics settings, DLSS, the credits page and the splash are merged (ADR 0544, 0545). Left:
+The new graphics settings, DLSS, the credits page and the splash are merged (ADR 0545, 0546). Left:
 1. **Deploy:** the next friends' deploy ships DLSS, its DLL and both licence files (`tools/deploy.sh`
    does it where the three SDKs are in `~/Tools`); it makes the zip about 56 MB bigger.
 2. **NVIDIA:** their logos on the splash and in the credits only after NVIDIA approves each use in writing, asked two
