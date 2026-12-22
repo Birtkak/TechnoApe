@@ -409,7 +409,11 @@ impl App {
         let sky_c = Vec3::new(0.45, 0.65, 0.95).lerp(Vec3::new(0.52, 0.56, 0.62) * (1.0 - 0.45 * wet), grey) * day * air + Vec3::new(0.01, 0.012, 0.025);
         // the dust overhead (ADR 0339): the server's column over the eye, in the air only
         let tau = if title || cf != 0 { 0.0 } else { crate::globe::sky_at(&self.sky.cur, (p.pos - b0.centre).normalize()).map_or(0.0, |c| engine::weather::dust_tau(c[6])) * air };
+        // a planet molten from a strike lights its ash from below, day and night, and the ash closes the sky as an overcast does
+        let ember = if title || cf != 0 { 0.0 } else { b0.blaze() as f32 };
+        let grey = grey.max(ember.sqrt() * air);
         let (sky_c, dust_sun, dust_sky) = dusty(sky_c, tau);
+        let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
         // Air: horizon colour (as `sky_colour` in shader.wgsl) for far ground to fade into, a third of the way by 1 km;
@@ -538,7 +542,7 @@ impl App {
             [if scatter { g.bodies[0].r0 * (g.bodies[0]._p[0] * g.bodies[0].lnq).exp() } else { 0.0 }, grey, 0.0, 0.0],
             {
                 let s = Vec3::new(0.65, 0.97 * 0.65, 0.9 * 0.65).lerp(Vec3::splat(0.65), 1.0 - air) * dust_sun * lit;
-                [s.x, s.y, s.z, 0.0]
+                [s.x, s.y, s.z, 0.5 * ember]
             },
         ];
         let far_points;
@@ -639,7 +643,7 @@ impl App {
             cl[8][1] = 0.0;
         }
         let aurora_on = cl[8][1] > 0.0;
-        let ring = if in_lava { 0.0 } else { ring_post(&self.world, wt) * (1.0 - 0.6 * day * air) };
+        let ring = if in_lava { 0.0 } else { ring_post(&self.world, wt) * (1.0 - 0.6 * day * air) * self.args.get("ring", 1.0) };
         atmo[0][2] = ring;
         // where `clouds` (post.wgsl) draws none at all its passes are not run: no map yet, or the camera under the sea level
         let clouds_seen = clouds_on && cl[7][3] > 0.0 && v3(cl[0]).length() >= cl[0][3];

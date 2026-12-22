@@ -44,9 +44,11 @@ impl Server {
         for b in 0..self.world.bodies.len() {
             self.atmos_mut(b);
         }
-        self.world.gases = self.atmos.iter().map(|a| a.map(|a| a.gases())).collect();
+        self.world.gases = self.atmos.iter().zip(self.world.bodies.iter()).map(|(a, b)| a.map(|a| a.fouled(b.blaze()).gases())).collect();
         if let (Some(w), Some(a)) = (self.weather.as_mut(), self.atmos.first().copied().flatten()) {
-            w.greenhouse = a.warming() as f32;
+            // (a melted world's own heat and ash on top)
+            w.ash = self.world.bodies[0].blaze() as f32;
+            w.greenhouse = a.warming() as f32 + engine::weather::BLAZE_K * w.ash;
         }
         if self.tick.is_multiple_of(hz * SEND_S) && !self.clients.is_empty() {
             let t = self.totals();
@@ -77,7 +79,7 @@ impl Server {
                 for (&(_, k), &u) in stored.range((b as u16, 0)..=(b as u16, u8::MAX)).filter(|((_, k), _)| *k != engine::fluids::WATER) {
                     *liquids.entry(k).or_default() += u as f64 / U as f64;
                 }
-                let air = self.atmos_mut(b).copied();
+                let air = self.atmos_mut(b).map(|a| a.fouled(body.blaze()));
                 Totals { body: b as u16, air, liquids: liquids.into_iter().filter(|l| l.1 > 0.0).collect() }
             })
             .collect()

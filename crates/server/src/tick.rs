@@ -220,6 +220,7 @@ impl Server {
                 shade: [0.0; 2],
                 sky: [0.0; 2],
                 rad_rate: 0.0,
+                crust: None,
                 sent_rad: None,
                 burn: 0,
                 marks: save::Marks::default(),
@@ -348,6 +349,11 @@ impl Server {
                             c.phys = phys::Player::at(p, phys::tangent(DVec3::from_array(sv.fwd.map(f64::from)), phys::up(&self.world, p), DVec3::X));
                             (c.player.pos, c.player.fwd, c.creative, c.inv_dirty, c.water, c.vitals, c.slots, c.marks) = (p.to_array(), sv.fwd, sv.creative, true, sv.water, sv.vitals, sv.slots, sv.marks);
                             c.journal = engine::journal::JOURNAL.load(&sv.journal);
+                        } else if self.world.bodies[0].lava_top().is_some() {
+                            // (a new one on a molten planet begins where the dead wake)
+                            let p = self.wake_point(&mut changed);
+                            self.clients[i].phys = phys::Player::at(p, DVec3::X);
+                            self.clients[i].player.pos = p.to_array();
                         }
                         let feet = self.clients[i].phys.pos;
                         self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), before, (0, 0));
@@ -462,7 +468,7 @@ impl Server {
                         // (cooled at once while a melt keeps it hot: `wake_point`), and forgets it
                         let home = self.clients[i].marks.home.filter(|b| vitals::sleeping_place(&self.world, *b));
                         {
-                            let p = match home { Some(b) => vitals::wake_at(&self.world, b), None => self.wake_point() };
+                            let p = match home { Some(b) => vitals::wake_at(&self.world, b), None => self.wake_point(&mut changed) };
                             // what it carried stays where it died, marked until the pile is empty (ADR 0047, 0074,
                             // needs.md); creative loses nothing because it cannot die
                             let (feet, vel) = (self.clients[i].phys.pos, self.clients[i].phys.vel);
@@ -689,6 +695,7 @@ impl Server {
         // (neighbours took 0.45 s a tick of 60,000), until a fall is checked once a column is done. A melt pours from
         // the tick after its crater is open.
         self.run_melts();
+        self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");
         let mut forming = Vec::new();
@@ -1642,7 +1649,13 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         let mut g = world.ground();
         g.air = Some(engine::world::Air { sky: &world.sky, t: world.time, temp: None, humid: None });
         let rest = || (engine::liquid::Ground::air(&g, col, z).1, engine::liquid::Ground::gases(&g, col.body()).map_or([0.0; 4], |g| g.mix), 0.0);
-        let (mut pa, mix, smoke) = gas.breath_at(col, at.pos.z).unwrap_or_else(rest);
+        let (mut pa, mut mix, smoke) = gas.breath_at(col, at.pos.z).unwrap_or_else(rest);
+        // a deep shelter on a blazing planet kept the air from before it: the open air's change taken off its cell
+        if world.sheltered(at) {
+            if let (Some(was), Some(now)) = (world.rows[at.body as usize].gases, engine::liquid::Ground::gases(&g, col.body())) {
+                mix = std::array::from_fn(|k| (mix[k] + was.mix[k] - now.mix[k]).clamp(0.0, mix[k].max(was.mix[k])));
+            }
+        }
         if let Some((top, kind)) = world.fluid_surface(eye) {
             let depth = (top - (eye - world.bodies[at.body as usize].centre).length()).max(0.0);
             pa += engine::fluids::FLUIDS.now().get(kind).density as f64 * engine::liquid::Ground::g(&g, col.body()) * depth;

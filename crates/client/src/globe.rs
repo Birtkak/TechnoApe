@@ -167,9 +167,14 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     let melt: Vec<Option<u8>> = if scars.melts.is_empty() {
         vec![None; w * h]
     } else {
-        (0..w * h).into_par_iter().map(|k| { let (lat, lon) = texel_geo(k % w, k / w, size); let d = dir(lat, lon, zero); scars.melts.iter().rev().find(|m| m.over(d, scars.radius)).map(|m| m.stage) }).collect()
+        (0..w * h).into_par_iter().map(|k| { let (lat, lon) = texel_geo(k % w, k / w, size); let d = dir(lat, lon, zero);
+            let m = scars.melts.iter().rev().find(|m| m.over(d, scars.radius))?;
+            // (a cooled planet's sea is back; the ground's patches left out, a texel is wider)
+            let (z, airless) = (height[k] as f64, map.crust());
+            (airless || z >= 0.0 || !m.is_whole(scars.radius) || !m.done(scars.radius)).then(|| m.stage_on(scars.radius, if airless { z } else { z - engine::world::LAVA_RISE }, 0.0))
+        }).collect()
     };
-    // (no sea lies on melted ground)
+    // (no sea lies on melted ground until it has cooled)
     let dry: Vec<bool> = cells.iter().enumerate().map(|(k, &c)| melt[k].is_some() || off.get(k).is_some_and(|&o| o < -1.0 && map.h[c] >= 0.0)).collect();
     let lake: std::collections::HashSet<u32> = map.lakes.iter().map(|l| l.0).collect();
     // an airless crust's map (Luna's, Mars's): its kinds' colours and relief below the datum too
@@ -1865,8 +1870,9 @@ mod tests {
             let v = picture(&map, DVec3::Y, size, 10.0, Mode::Terrain, None, None, &Scars { melts, radius: 40.0, ..Default::default() }).0[texel(0.0, 180.0, size)];
             [v & 255, v >> 8 & 255, v >> 16 & 255]
         };
-        let (sea, hot, cold) = (rgb(vec![]), rgb(vec![whole]), rgb(vec![engine::world::Melt { stage: 2, ..whole }]));
+        let (sea, hot, cold) = (rgb(vec![]), rgb(vec![whole]), rgb(vec![engine::world::Melt { stage: engine::world::STEPS - 5, ..whole }]));
         assert!(sea[2] > sea[0] && hot[0] > 2 * hot[2] && cold[0] < 80, "{sea:?} {hot:?} {cold:?}");
+        assert_eq!(rgb(vec![engine::world::Melt { stage: engine::world::STEPS, ..whole }]), sea, "its sea is back");
     }
 
     /// Luna's heat map read -180 C over her magma (bugs/2026-12-11_23-28-06): melted ground is at its own heat until it is cold.
@@ -1878,10 +1884,10 @@ mod tests {
         let whole = engine::world::Melt::sheet(DVec3::Y, 200.0, 0.0);
         let at = |melts| picture(&luna, DVec3::Y, size, 10.0, Mode::Heat, None, Some(&dust), &Scars { melts, radius: 40.0, ..Default::default() }).0[texel(0.0, 0.0, size)] & 0xff_ffff;
         let night = at(vec![]);
-        for stage in 0..2u8 {
-            assert_eq!(at(vec![engine::world::Melt { stage, ..whole }]), pack(MELT_HEAT[stage as usize].1, 1) & 0xff_ffff);
+        for (step, s) in [(0, 0), (engine::world::STEPS / 2, 1)] {
+            assert_eq!(at(vec![engine::world::Melt { stage: step, ..whole }]), pack(MELT_HEAT[s].1, 1) & 0xff_ffff);
         }
-        assert_eq!(at(vec![engine::world::Melt { stage: 2, ..whole }]), night, "cold again");
+        assert_eq!(at(vec![engine::world::Melt { stage: engine::world::STEPS, ..whole }]), night, "cold again");
     }
 
     #[test]
