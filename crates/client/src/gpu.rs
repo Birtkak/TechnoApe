@@ -25,7 +25,7 @@ pub(crate) fn scaled(n: u32, pct: u32) -> u32 {
 }
 /// The kept sun shadows at the scene's size: two frames of 8 bytes a pixel (shader_light.wgsl `sk_buf`).
 pub(crate) fn sk_buffer(device: &wgpu::Device) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor { label: Some("kept shadows"), size: sw() as u64 * sh() as u64 * 16, usage: wgpu::BufferUsages::STORAGE, mapped_at_creation: false })
+    device.create_buffer(&wgpu::BufferDescriptor { label: Some("kept shadows"), size: sw() as u64 * sh() as u64 * 16, usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false })
 }
 /// The depth buffer at the scene's size.
 pub(crate) fn depth_view(device: &wgpu::Device) -> wgpu::TextureView {
@@ -2287,7 +2287,7 @@ impl Gpu {
             },
             fragment: Some(wgpu::FragmentState {
                 module: &shader,
-                entry_point: Some("fs"),
+                entry_point: Some("fs_far"),
                 targets: &gi::TARGETS.map(|f| Some(f.into())),
                 compilation_options: Default::default(),
             }),

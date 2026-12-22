@@ -37,6 +37,8 @@ impl SunKeep {
     pub fn next(&mut self, every: u32, vp: Mat4, cam: DVec3, cf: usize, sun: DVec3, size: [u32; 2], balls: &[[f32; 4]]) -> Kept {
         self.n = self.n.wrapping_add(1);
         let kept = self.prev.filter(|p| p.2 == cf && p.4 == size && (cam - p.1).length() < 20.0 && p.3.angle_between(sun) * f64::from(every) < TURN);
+        // (more to trace anew than there are balls for: everything)
+        let kept = kept.filter(|_| balls.len() <= SK_BALLS);
         let (pvp, delta, n) = kept.map_or((vp, DVec3::ZERO, every.min(1)), |p| (p.0, cam - p.1, every));
         self.prev = (every > 0).then_some((vp, cam, cf, sun, size));
         let mut out = [[0.0; 4]; SK_BALLS];
@@ -44,8 +46,8 @@ impl SunKeep {
             *o = *b;
         }
         let half = size[0] * size[1];
-        // (31 stamps, never 0: an answer is taken only from the frame before)
-        let stamp = |n: u32| n % 31 + 1;
+        // (15 stamps, never 0: an answer is taken only from the frame before; the half written is cleared first)
+        let stamp = |n: u32| n % 15 + 1;
         Kept {
             vp: (pvp * Mat4::from_translation(delta.as_vec3())).to_cols_array_2d(),
             balls: out,
@@ -78,6 +80,8 @@ mod tests {
         let k = s.next(EVERY, Mat4::IDENTITY, DVec3::X * 30.0, 0, DVec3::new(1.0, 0.1, 0.0).normalize(), [32, 18], &[]);
         assert_eq!(k.sk[0], 1, "another size");
         assert_eq!(s.next(0, Mat4::IDENTITY, DVec3::ZERO, 0, DVec3::X, SIZE, &[]).sk[0], 0, "off");
+        s.next(EVERY, Mat4::IDENTITY, DVec3::ZERO, 0, DVec3::X, SIZE, &[]);
+        assert_eq!(s.next(EVERY, Mat4::IDENTITY, DVec3::ZERO, 0, DVec3::X, SIZE, &[[0.0, 0.0, 0.0, 1.0]; SK_BALLS + 1]).sk[0], 1, "more new than balls");
     }
 
     /// A frame reads the half and the stamp the one before wrote, and never writes the half it reads.
@@ -88,7 +92,7 @@ mod tests {
         for _ in 0..70 {
             let now = step(&mut s, DVec3::ZERO, DVec3::X);
             assert_eq!((now.size[0], now.sk[1]), (was.size[1], was.sk[2]));
-            assert!(now.size[0] != now.size[1] && now.sk[1] != now.sk[2] && now.sk[2] < 32 && now.sk[1] > 0);
+            assert!(now.size[0] != now.size[1] && now.sk[1] != now.sk[2] && now.sk[2] < 16 && now.sk[1] > 0);
             was = now;
         }
     }

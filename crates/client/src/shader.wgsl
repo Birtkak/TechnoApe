@@ -544,6 +544,17 @@ fn fs(i: VOut) -> GOut {
     return o;
 }
 
+// `fs` for the far land, drawn with no depth pass first: its fragments over each other would keep their answers in no
+// fixed order, so it keeps none
+@fragment
+@early_depth_test(force)
+fn fs_far(i: VOut) -> GOut {
+    refl_quad_ok = true;
+    let dx = dpdx(i.local) * g.jit.z;
+    let dy = dpdy(i.local) * g.jit.z;
+    return terrain_lit(i, canopy_mix(i, texels_under(i, dx, dy)), foot(i.rel));
+}
+
 // the paint a pixel covers (dx, dy: its sides on the face, in cells): near, where a texel is two pixels or more, the one
 // texel at its middle; from there to a texel a pixel the mean of four places in it, each on a row and a column of its
 // own. One place a pixel skipped texels and doubled others, so a far cactus's ribs broke into patterns that swam over
@@ -975,7 +986,7 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         sk_tag = 0u;
         bump_n = vec3f(0.0);
     }
-    if (lp.keep) { sk_mine = tl_hash(vec4u(vec3u(vec3i(round(lp.sg * 32.0))), lp.sf)); }
+    if (lp.keep) { sk_mine = sk_hash(lp.sg, lp.sf); }
     var out = col * l.l;
     // its own shade darkens its sunlit side too, so a plane facing the sun keeps the painting's greens
     if (((look.info >> 25u) & 1u) == 1u) { out *= i.ao; }

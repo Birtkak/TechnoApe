@@ -213,12 +213,13 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
     let kept = sk_find(p, sd);
     sk_tag = 0u;
     if (kept != 0u) {
-        sk_word = (kept & 0x7ffffffu) | (g.sk.z << 27u);
+        sk_word = (kept & 0xfffffffu) | (g.sk.z << 28u);
         ray_tint = unpack4x8unorm(kept).rgb;
-        return f32((kept >> 24u) & 7u) * 0.25;
+        return f32((kept >> 24u) & 15u) * 0.125;
     }
+    // (in eighths: Fine shadows' eight rays, kept as traced; soft's quarters and sharp's whole are eighths too)
     let v = sun_rays(p, n, sd, ar, body);
-    sk_word = (pack4x8unorm(vec4f(ray_tint, 0.0)) & 0xffffffu) | (u32(round(v * 4.0)) << 24u) | (g.sk.z << 27u);
+    sk_word = (pack4x8unorm(vec4f(ray_tint, 0.0)) & 0xffffffu) | (u32(round(v * 8.0)) << 24u) | (g.sk.z << 28u);
     return v;
 }
 
@@ -229,8 +230,9 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
 // a frame. Whole blocks: the GPU shades 32 pixels together, and one that traces holds up the 31 that do not (2 % of the
 // pixels missed one by one among swaying leaves cost all that was gained).
 // What moves or was just built (a player, an edited chunk: `g.sk_balls`) has its shade traced every frame.
-// sk_buf: two halves, last frame's and this one's, a pixel each: the tag; then the tint (24 bits), the sun's share
-// in quarters (3) and the frame's stamp (5), so an answer left there by an older frame is never taken
+// sk_buf: two halves, last frame's and this one's, a pixel each: the tag (`sk_hash`); then the tint (24 bits), the sun's
+// share in eighths (4) and the frame's stamp (4). The half a frame writes is cleared first (frame.rs), so what it does
+// not draw (the sky, models, water) holds no answer of an older frame
 @group(0) @binding(32) var<storage, read_write> sk_buf: array<vec2u>;
 // the light texel that asks (0: none, trace), the point to look for on last frame's screen, whether it is its turn;
 // and the answer to keep (`sk_keep`), 0 none
@@ -247,14 +249,15 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
     if (any(q < vec2i(0)) || any(q >= vec2i(g.sk_size.zw))) { return 0u; }
     let at = g.sk_size.x + u32(q.y) * g.sk_size.z + u32(q.x);
     var e = sk_buf[at];
-    var had = (e.y >> 27u) == g.sk.y && (e.x == sk_tag || sk_loose);
+    // (loose: another texel of the same block face will do, never what stood in front of it or behind)
+    var had = (e.y >> 28u) == g.sk.y && (e.x == sk_tag || sk_loose && (e.x >> 24u) == (sk_tag >> 24u));
     // (a leaf swayed over a face turned from the sun, or the sky, which keep none: the nearest that has one)
     if (!had && sk_loose) {
         let last = arrayLength(&sk_buf) - 1u;
         for (var k = 0u; k < 8u && !had; k++) {
             let w = array<u32, 4>(1u, 0xffffffffu, g.sk_size.z, 0u - g.sk_size.z)[k & 3u];
             e = sk_buf[min(at + w * (1u + k / 4u), last)];
-            had = (e.y >> 27u) == g.sk.y;
+            had = (e.y >> 28u) == g.sk.y && (e.x >> 24u) == (sk_tag >> 24u);
         }
     }
     if (!had) { return 0u; }
@@ -271,11 +274,16 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
 // pace with something crossing the screen.)
 fn sk_ask(gs: vec3f, f: u32, at: vec3f, block: u32, loose: bool) {
     if (g.sk.x == 0u) { return; }
-    sk_tag = tl_hash(vec4u(vec3u(vec3i(round(gs * 32.0))), f));
+    sk_tag = sk_hash(gs, f);
     sk_at = at;
     sk_loose = loose;
     let round = g.sk.w / g.sk.x;
     sk_turn = (block + round * 3u + g.sk.w) % g.sk.x == 0u;
+}
+// a light texel's tag: its block face in the top 8 bits, the texel in the 24 under them
+fn sk_hash(gs: vec3f, f: u32) -> u32 {
+    let t = vec3i(round(gs * 32.0));
+    return (tl_hash(vec4u(vec3u(t >> vec3u(5u)), f)) << 24u) | (tl_hash(vec4u(vec3u(t), f)) & 0xffffffu);
 }
 // this pixel's answer kept for the next frame (only from entry points that test the depth first)
 fn sk_keep(clip: vec4f, tag: u32) {

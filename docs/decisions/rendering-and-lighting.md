@@ -781,12 +781,15 @@ From the developer's words: the game idles with high GPU use; look for what spik
 Graphics' **Reuse sun shadows** (`keep_shadows`, default on; `sun_keep=n` on any run: 0 off, 1 all traced, 8 the setting's).
 The developer's go-ahead, 2026-12-21; the look is theirs to judge.
 - A pixel of plain land takes its sun share and tint from last frame's picture (`sk_buf`, 8 bytes a pixel, two halves),
-  found where the point was on that screen, if the same light texel was there; past some 10 m (a pixel over 1 cm) any answer there or
-  within two pixels will do. One block of 8 x 8 pixels in 8 is traced anew a frame (`sunkeep.rs`, `sk_find`).
+  found where the point was on that screen, if the same light texel was there; past some 10 m (a pixel over 1 cm) any answer of
+  the same block face there or within two pixels will do. One block of 8 x 8 pixels in 8 is traced anew a frame (`sunkeep.rs`,
+  `sk_find`). The share is kept in eighths, so Fine shadows' steps hold; the half a frame writes is cleared first, so nothing
+  older than the frame before is taken; only land drawn after its depth pass keeps an answer (far land never does).
+- Shots keep none, so a view is the same from run to run.
 - Whole blocks take turns because the GPU shades 32 pixels together: 2 % of misses strewn among swaying leaves cost all
   that was gained.
 - Traced every frame: round a player (3 m) and a chunk just built (32 m), eight such places at most, players and the
-  nearest first; everything after a jump, a resize, a closed map or a sun that turns fast (a slept night).
+  nearest first, and a near chunk emptied or dropped; everything when more are new than that, after a jump, a resize, a closed map or a sun that turns fast (a slept night).
 - Slopes, models, plants' cards and water are traced as before. A light rebuilt from one ray in eight, not a filter: a shadow's edge is as
   sharp as it was, at most two rounds late.
 Alternative not built: the sun's rays in a compute pass of their own, which would also take the ray code out of the
