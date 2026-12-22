@@ -244,6 +244,7 @@ impl Server {
                 strung: None,
                 rides: false,
                 aired: false,
+                helm_used: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
                 dev_hot_sent: false,

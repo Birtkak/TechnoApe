@@ -152,6 +152,11 @@ impl Server {
         if c.vitals.dead.is_some() || c.seat.is_some() || c.spectator || self.world.block_centre(at).distance(c.phys.pos) > items::BENCH_REACH {
             return;
         }
+        let now = self.tick0.wrapping_add(self.tick);
+        if now.wrapping_sub(c.helm_used) < TICK_HZ as u64 / 2 && c.helm_used != 0 {
+            return;
+        }
+        self.clients[i].helm_used = now;
         let line = match self.gather(i, at, changed) {
             Ok(k) => {
                 self.sit_helm(i, k);
@@ -401,7 +406,10 @@ impl Server {
 
     /// Whether ship `s`'s body moved by `shift` has a cell in a solid block.
     fn hits(&self, body: &Rigid, shell: &[DVec3], up: DVec3, shift: DVec3) -> bool {
-        shell.iter().any(|c| {
+        // (moved less than a block, only a cell with its front side open can meet what the one before it did not)
+        let to = body.rot.inverse() * shift;
+        let front = [IVec3::X, IVec3::Y, IVec3::Z].map(|a| a * to.dot(a.as_dvec3()).signum() as i32 * (to.dot(a.as_dvec3()).abs() > 1e-6) as i32);
+        shell.iter().filter(|c| shift == DVec3::ZERO || front.iter().any(|f| *f != IVec3::ZERO && !body.solid(c.floor().as_ivec3() + *f))).any(|c| {
             let mid = body.to_world(*c) + shift;
             // (a crown's leaves give way)
             [-0.45, 0.45].iter().any(|h| BLOCKS.get(self.world.block(self.world.block_at(mid + up * *h))).is_some_and(|d| d.solid && d.fluff.is_none()))
@@ -580,7 +588,7 @@ impl Server {
         let was = body.rot;
         body.rot = (DQuat::from_axis_angle(up, rot.1) * DQuat::from_scaled_axis(rot.0) * was).normalize();
         let land = high < engine::world::AMP + engine::world::BUILD_HEADROOM + r + s.flight.v.length() * dt;
-        if land && body.rot != was && self.hits(body, &s.shell, up, DVec3::ZERO) {
+        if land && body.rot.angle_between(was) > 1e-6 && self.hits(body, &s.shell, up, DVec3::ZERO) {
             body.rot = was;
         }
         let mut knock: f64 = 0.0;

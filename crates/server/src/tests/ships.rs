@@ -202,6 +202,7 @@ fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     for c in &beam {
         s.world.set_block(*c, AIR);
     }
+    run(&mut s, 0.6);
     ann.send(ToServer::Use(helm));
     s.tick();
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&ann));
@@ -235,4 +236,55 @@ fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     s.note_ships(&[(at, AIR)]);
     assert!(!s.tanks.contains_key(&tank));
     drop(bob);
+}
+
+/// What ships cost a tick (`cargo test -p server --lib -- --ignored --nocapture cost_of_ships`): the ready-made one's size and a hollow hull of
+/// near 4,000 blocks, climbing, sinking and falling dry near the ground.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_ships() {
+    for side in [7, 26] {
+        let (mut s, l) = server_with(1);
+        let (_, air) = on_land(&s);
+        let b = |o: IVec3| Block { pos: air.pos + IVec3::new(0, 0, 12) + o, ..air };
+        for x in 0..side {
+            for y in 0..side {
+                s.world.set_block(b(IVec3::new(x, y, -1)), BLOCKS.id("launch pad"));
+                for z in 0..side {
+                    let rim = [x, y, z].iter().any(|v| *v == 0 || *v == side - 1);
+                    let m = if (x, y, z) == (2, 2, 1) { "cockpit" } else if z == 0 && x % 4 == 0 && y % 4 == 0 { "ship engine" } else if z == side - 1 { "fuel tank" } else if rim { "ship hull" } else { continue };
+                    s.world.set_block(b(IVec3::new(x, y, z)), BLOCKS.id(m));
+                }
+            }
+        }
+        let helm = b(IVec3::new(2, 2, 1));
+        let at = s.world.block_centre(b(IVec3::new(3, 2, 1)));
+        (s.clients[0].phys.pos, s.clients[0].creative) = (at, true);
+        let mut took = |s: &mut Server, what: &str, n: usize| {
+            let mut v: Vec<f64> = (0..n)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    s.tick();
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .collect();
+            v.sort_by(f64::total_cmp);
+            let ship = s.ships.first().map(|k| (k.flight.v.length(), s.world.rigid.get(k.body).map_or(0, |b| b.cells.iter().filter(|c| **c != AIR).count())));
+            println!("{side} m, {what}: p50 {:.2} ms, p90 {:.2}, max {:.2}; (m/s, blocks) {ship:?}", v[n / 2], v[n * 9 / 10], v[n - 1]);
+        };
+        took(&mut s, "still blocks", 40);
+        l[0].send(ToServer::Use(helm));
+        took(&mut s, "the lift-off tick", 1);
+        println!("{:?}", chat(&l[0]));
+        l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+        took(&mut s, "climbing", 400);
+        l[0].send(ToServer::Input(Input::default()));
+        took(&mut s, "hovering", 100);
+        (s.ships[0].flight.fuel, s.ships[0].flight.v) = (0.0, DVec3::ZERO);
+        while s.world.altitude(s.clients[0].phys.pos) > 60.0 {
+            s.tick();
+        }
+        took(&mut s, "falling dry", 10);
+        took(&mut s, "after", 60);
+    }
 }

@@ -439,6 +439,8 @@ struct Client {
     rides: bool,
     /// Whether it is where a station or a capsule keeps air, warmth and the sun's rays right ([draft], `station`).
     aired: bool,
+    /// The tick it last used a cockpit on the ground ([draft], `ships`): walking a hull is work, so twice a second at most.
+    helm_used: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.
