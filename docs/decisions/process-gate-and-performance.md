@@ -193,7 +193,19 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
 - **No freeze:** the cargo home's `config.toml` gives a cargo 6 of 12 threads (`jobs = 6`) and a test binary 6 threads
   [0096].
 - **One compiler cache:** sccache 0.19.0 in `~/Tools/sccache`, cargo's `rustc-wrapper`; crates built incrementally (the
-  workspace's own in the test profile) are not cached [0096].
+  workspace's own in the test profile) are not cached [0096]. It may grow to 40 GiB (`SCCACHE_CACHE_SIZE`, in the same
+  `config.toml` and the user's environment): the default 10 GiB held a day and a half of builds [2026-12-22].
+- **`rust-lld` waits for the next compiler update:** a one-line client edit's test build took 6.6 s against 7.7 and 11.6
+  with Microsoft's linker (two warm pairs, other jobs running), but the switch rebuilds every worktree in full, 6 minutes
+  each. A new compiler does that anyway: then set `linker` in the cargo home's `config.toml` [2026-12-22].
+- **No Windows Defender exclusion:** it took about half a core of 12 while builds and tests ran, too little to give up the
+  scanning for [2026-12-22].
+- **A Linux machine without a GPU** can take `engine`, `server` and `bot`: Rust 1.99.1 and a C compiler (mimalloc), as in
+  `deploy/Dockerfile`, then `cargo test -p engine -p server -p bot`. The client is Windows only (the `windows` crate, used
+  without a `cfg`), and with it the Studio, `tools/partest.py` (`--workspace`) and the gate. The Dockerfile builds only the
+  server; the tests have not been run on Linux. `exps` in `bake/air.rs` is the C library's `f32::exp` there, which rounds
+  a few values otherwise, so a map made on Linux may differ from Windows: never accept a hash or a baseline from it
+  [2026-12-22].
 - The Stop hook's test run takes no slot (it must not wait past its time limit); shortcut: give it a slot if tests time
   out again [0096].
 - Speed numbers taken while a `job` runs are worthless: only `measure` and `quiet` runs are kept [0096].
