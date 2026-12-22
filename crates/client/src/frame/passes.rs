@@ -277,8 +277,11 @@ impl App {
             let (both, one) = ([&gpu.model_depth_pipeline, &gpu.model_pipeline], [&gpu.model_pipeline_one]);
             for pl in if prepass { &both[..] } else { &one[..] } {
                 rp.set_pipeline(pl);
+                rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
                 for d in &self.models.draws {
-                    rp.draw(0..d.quads * 6, d.first..d.first + d.count);
+                    for q in (0..d.quads).step_by(QUAD_INDEX as usize) {
+                        rp.draw_indexed(0..(d.quads - q).min(QUAD_INDEX) * 6, q as i32 * 4, d.first..d.first + d.count);
+                    }
                 }
             }
         }

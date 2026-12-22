@@ -280,7 +280,7 @@ struct MPiece { x0: vec4f, x1: vec4f, x2: vec4f, q0: u32, body: u32, _a: u32, _b
 @vertex
 fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> FxOut {
     var m = mpieces[ii];
-    let q = mquads[m.q0 + vi / 6u];
+    let q = mquads[m.q0 + vi / 4u];
     // a painted box that is not its part's first: its own frame before the piece's (models.rs `lay`)
     if (q.w != 0u) {
         let f0 = bitcast<vec4f>(mquads[m.q0 + q.w]);
@@ -296,7 +296,7 @@ fn vs_model(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) ->
     ext[(a + 1u) % 3u] = f32(q.y & 63u);
     ext[(a + 2u) % 3u] = f32((q.y >> 6u) & 63u);
     let corner = vec3f(f32(q.x & 63u), f32((q.x >> 6u) & 63u), f32((q.x >> 12u) & 63u));
-    let v = vec4f(corner + cube_corner(dir, vi % 6u) * ext, 1.0);
+    let v = vec4f(corner + cube_corner(dir, select(vi % 4u, 5u, vi % 4u == 3u)) * ext, 1.0);
     let n = vec4f(axis(a) * select(1.0, -1.0, (dir & 1u) == 1u), 0.0);
     var o: FxOut;
     o.rel = vec3f(dot(m.x0, v), dot(m.x1, v), dot(m.x2, v));
