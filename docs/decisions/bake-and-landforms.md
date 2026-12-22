@@ -353,6 +353,8 @@ Replaces: 0470's "A save layout older than 22 is still read" and "branches for X
   hashes. Platform `sin`/`cos`/`acos`/`powf` and float thresholds could differ in the last bit (the Mars bake adds
   some: the canyon's width, the valley depth law `powf(0.3)`, the bulge's azimuth, the frost line `|z| > 0.87`, lake
   water `>= 2 m`, `SHORE` -12 m, crater age against the ground's age, the cover test of seen craters). A Linux bake of seeds 1 and 2 must be compared with Windows' hash first [0167, 0060].
+  They do differ: seed 77140 at 256 columns bakes another map on Linux (`process-gate-and-performance.md`, "Sharing the
+  PC"); not solved [2026-12-22].
 
 ## The bake in the engine
 
