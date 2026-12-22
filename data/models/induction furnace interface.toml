@@ -1,0 +1,89 @@
+# induction furnace interface (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a dark casing with a glowing door behind bars, two copper coils and a dial
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [32, 32, 32]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [6.0, 5.0, -1.4]
+size = [20, 14, 2]
+uv = [0, 64]
+
+[[part.boxes]]
+at = [8.0, 7.0, -2.0]
+size = [16, 10, 1]
+uv = [44, 64]
+
+[[part.boxes]]
+at = [9.0, 8.4, -2.4]
+size = [14, 2, 1]
+uv = [0, 80]
+
+[[part.boxes]]
+at = [9.0, 12.4, -2.4]
+size = [14, 2, 1]
+uv = [0, 80]
+
+[[part.boxes]]
+at = [4.5, 23.5, -1.6]
+size = [7, 3, 2]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [4.5, 23.5, -1.585]
+size = [7, 3, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [4.5, 23.5, -1.57]
+size = [7, 3, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [4.5, 23.5, -1.555]
+size = [7, 3, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [12.5, 23.5, -1.6]
+size = [7, 3, 2]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [12.5, 23.5, -1.585]
+size = [7, 3, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [12.5, 23.5, -1.57]
+size = [7, 3, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [12.5, 23.5, -1.555]
+size = [7, 3, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [106, 64]
+
+[[part.boxes]]
+at = [21.0, 21.0, -1.0]
+size = [8, 8, 2]
+uv = [86, 64]
+
+[[part.boxes]]
+at = [2.0, 21.0, -1.0]
+size = [2, 8, 2]
+uv = [78, 64]

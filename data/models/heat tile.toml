@@ -1,0 +1,49 @@
+# heat tile (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# four black tiles with white sides
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.0, 0.0, 5.0]
+size = [10, 4, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.2, 3.6, 5.2]
+size = [10, 2, 10]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [5.0, 0.0, 17.0]
+size = [10, 4, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.2, 3.6, 17.2]
+size = [10, 2, 10]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [17.0, 0.0, 5.0]
+size = [10, 4, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.2, 3.6, 5.2]
+size = [10, 2, 10]
+uv = [0, 14]
+
+[[part.boxes]]
+at = [17.0, 0.0, 17.0]
+size = [10, 4, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [17.2, 3.6, 17.2]
+size = [10, 2, 10]
+uv = [0, 14]
