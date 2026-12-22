@@ -2159,10 +2159,10 @@ tip = ["Sixteen field coils that throw plasma backwards", "yellow: Made in the r
 
 [[item]]
 name = "fusion engine core"
-mass = 230
+mass = 1000
 stack = 1
 look = "iron"
-tip = ["Four fusion drive cores with their nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
+tip = ["Two fusion drive cores with their nozzle and injectors", "gold: The next engine after kerosene: made in the rocket works"]
 
 [[item]]
 name = "radiator panel"

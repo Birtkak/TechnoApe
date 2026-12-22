@@ -4174,7 +4174,7 @@ machine = "rocket works"
 
 [[melt]]
 name = "build fusion engine core"
-in = ["fusion drive core", 4]
+in = ["fusion drive core", 2]
 with = [["magnetic nozzle", 1], ["plasma injector", 8]]
 out = ["fusion engine core", 1]
 heat = 1

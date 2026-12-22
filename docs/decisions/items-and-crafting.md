@@ -2922,6 +2922,7 @@ taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (
   titanium, superconductors, the fusion reactor, the fusion engine, Mars. Entries may be done by being somewhere (`journal.md`).
 - `fusion drive core` is built in the rocket works of 64 fusion casings, 32 rare earth magnets and 64 superconducting tape: 330 raw, over
   the chemical `engine core`'s 230. It was 22 in the grid, a tenth of the worse engine.
+- A `fusion engine core` takes two drive cores, not the four it had while one cost 22: some 850 raw, near four chemical engine cores.
 - A `fusion casing` recipe gives 1, not 4: the fusion reactor costs 356 raw, not 96.
 - The `multimeter` takes a steel ingot in place of the rare earth magnet: an Electric age tool needed Luna's ore.
 
