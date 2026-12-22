@@ -1,0 +1,227 @@
+//! Server: the space station ([draft], `space`): a rigid build over a launch gantry's side of the planet, on the orbit that goes round as the
+//! planet turns, so it stands still in the sky and in the world's own frame; the solver leaves it alone. The first station module a rocket
+//! brings is the station, each after it is joined to its end. It is a build as any other: walked in, dug and added to. A crew capsule
+//! takes whoever stands at the gantry up to it, its docking hatch takes them home; inside there is air. Lab capsules grow crystals there, more
+//! at once with every module (`LAB`).
+//! shortcut: the station holds no machines that work: a rigid body's cells are only blocks.
+use super::*;
+use engine::orbit::Orbit;
+use engine::rigid::Rigid;
+use glam::{DMat3, DQuat, IVec3};
+
+/// The most modules a station has.
+pub(super) const MODULES: u8 = 8;
+/// The crystals a lab capsule brings home, for each module of the station.
+pub(super) const LAB: u16 = 8;
+/// A module's cells: along the station, across it with its wings, and up.
+const LONG: i32 = 6;
+const WIDE: i32 = 13;
+const HIGH: i32 = 5;
+/// The hull's first and last cells across.
+const HULL: [i32; 2] = [4, 8];
+/// The hatch's cell in the first module, and where a crew comes aboard (feet, in cells).
+const HATCH: IVec3 = IVec3::new(1, 6, 0);
+const ABOARD: DVec3 = DVec3::new(4.5, 6.5, 1.02);
+/// Seconds stood on the hatch before the capsule goes home.
+const HATCH_S: u32 = 5;
+
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub(super) struct Station {
+    /// Its rigid body, and how many modules it was built of.
+    pub(super) id: u32,
+    pub(super) modules: u8,
+    /// The gantry the first was launched from: where a crew comes home to.
+    pub(super) gantry: Block,
+}
+
+/// The block at `c` of a station of `n` modules as it is brought up.
+fn cell(c: IVec3, n: u8) -> u16 {
+    let id = |s: &str| BLOCKS.id(s);
+    let x = c.x % LONG;
+    let last = LONG * n as i32 - 1;
+    if c == HATCH {
+        return id("docking hatch");
+    }
+    if (HULL[0]..=HULL[1]).contains(&c.y) {
+        let side = HULL.contains(&c.y);
+        let end = c.x == 0 || c.x == last;
+        return match c.z {
+            0 => id("steel"),
+            4 if c.y == 6 && x == 3 => id("blue lamp"),
+            4 => id("white steel"),
+            2 if side && (2..=4).contains(&x) => id("glass"),
+            2 if end && c.y == 6 => id("glass"),
+            _ if side || end => id("white steel"),
+            // (a rack at one wall of every module but the first)
+            1 if c.y == 5 && x == 3 && c.x >= LONG => id("compute box"),
+            _ => AIR,
+        };
+    }
+    if c.z != 2 {
+        return AIR;
+    }
+    if c.y == HULL[0] - 1 || c.y == HULL[1] + 1 {
+        return if x == 3 { id("steel") } else { AIR };
+    }
+    if (1..=5).contains(&x) { id("solar panel") } else { AIR }
+}
+
+/// The body's cell the first module's corner is at: the hatch's less its place (blocks built on may have moved it); None with the hatch gone.
+fn corner(b: &Rigid) -> Option<IVec3> {
+    let hatch = BLOCKS.id("docking hatch");
+    let k = b.cells.iter().position(|m| *m == hatch)? as i32;
+    Some(IVec3::new(k % b.dims.x, k / b.dims.x % b.dims.y, k / (b.dims.x * b.dims.y)) - HATCH)
+}
+
+impl Server {
+    /// The station over body `i` and its rigid body.
+    pub(super) fn outpost(&self, i: u16) -> Option<(&Station, &Rigid)> {
+        let s = self.space.kept.station.as_ref().filter(|s| s.gantry.body == i)?;
+        Some((s, self.world.rigid.get(s.id)?))
+    }
+
+    /// Why a station module cannot go up from `b` now, in words.
+    pub(super) fn module_lacks(&self, b: Block) -> Option<String> {
+        if self.space.kept.flights.iter().any(|f| f.kind == engine::orbit::Does::Station) {
+            return Some("The module on its way to dock first".into());
+        }
+        match (self.space.kept.station.as_ref(), self.outpost(b.body)) {
+            (Some(s), None) if self.world.rigid.get(s.id).is_some() => Some("The station is over another planet".into()),
+            (_, Some((s, _))) if s.modules >= MODULES => Some(format!("Nothing: the station has all its {MODULES} modules")),
+            (_, Some((_, r))) if corner(r).is_none() => Some("The station's docking hatch: it was taken away".into()),
+            (_, None) if Orbit::still(&self.world, b.body as usize, self.world.block_centre(b), self.world.time).is_none() => Some("A planet that turns faster: no station can stand over this one".into()),
+            _ => None,
+        }
+    }
+
+    /// A module from gantry `g` is up: the station begun, or one longer. What to tell.
+    pub(super) fn dock(&mut self, g: Block) -> String {
+        if let Some((s, r)) = self.outpost(g.body) {
+            let (id, n, Some(o)) = (s.id, s.modules + 1, corner(r)) else { return "The station's docking hatch is gone: the module drifted off".into() };
+            let r = self.world.rigid.get_mut(id).expect("just found");
+            let far = LONG * n as i32 - 1;
+            // the box grown at once, its cells then written whole: the shape is worked out twice, not once a cell
+            if !r.set_cell(o + IVec3::new(far, HULL[0], 0), BLOCKS.id("steel")) {
+                return "The station cannot grow any more: the module drifted off".into();
+            }
+            let com = r.shape().com;
+            for x in LONG * (n as i32 - 1) - 1..=far {
+                for y in 0..WIDE {
+                    for z in 0..HIGH {
+                        let (c, at) = (IVec3::new(x, y, z), o + IVec3::new(x, y, z));
+                        let k = ((at.z * r.dims.y + at.y) * r.dims.x + at.x) as usize;
+                        // (the old end wall opens, as far as it is still the wall; what the crew built where the module comes stays)
+                        let wall = r.cells[k] == cell(c, n - 1);
+                        if x > LONG * (n as i32 - 1) - 1 && r.cells[k] == AIR || x == LONG * (n as i32 - 1) - 1 && wall {
+                            r.cells[k] = cell(c, n);
+                        }
+                    }
+                }
+            }
+            r.shape = None;
+            let now = r.shape().com;
+            r.pos += r.rot * (now - com);
+            (r.asleep, r.idle) = (true, 0.0);
+            self.world.rigid.changed(id);
+            self.space.kept.station.as_mut().expect("just found").modules = n;
+            return format!("A module docked: the space station has {n}, and its lab grows {} crystals at once", LAB * n as u16);
+        }
+        let at = self.world.block_centre(g);
+        let Some(o) = Orbit::still(&self.world, g.body as usize, at, self.world.time) else { return "The module fell back: no station can stand over this planet".into() };
+        let pos = o.at(&self.world, self.world.time);
+        let up = phys::up(&self.world, pos);
+        let along = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+        let rot = DQuat::from_mat3(&DMat3::from_cols(along, up.cross(along), up)).normalize();
+        let dims = IVec3::new(LONG, WIDE, HIGH);
+        let cells = (0..HIGH).flat_map(|z| (0..WIDE).flat_map(move |y| (0..LONG).map(move |x| cell(IVec3::new(x, y, z), 1)))).collect();
+        let id = self.world.rigid.spawn(dims, cells, pos, rot, false);
+        self.world.rigid.get_mut(id).expect("just spawned").asleep = true;
+        self.space.kept.station = Some(Station { id, modules: 1, gantry: g });
+        "The space station's first module is in orbit: a crew capsule takes you up".into()
+    }
+
+    /// Whether the feet at `p` are inside the station's hull, and on its hatch.
+    fn in_station(&self, p: DVec3) -> Option<(bool, bool)> {
+        let s = self.space.kept.station.as_ref()?;
+        let r = self.world.rigid.get(s.id).filter(|r| r.pos.distance(p) < 200.0)?;
+        let c = (r.to_local(p + r.rot * DVec3::Z * 0.1)).floor().as_ivec3() - corner(r)?;
+        let inside = (0..LONG * s.modules as i32).contains(&c.x) && (HULL[0]..=HULL[1]).contains(&c.y) && (0..HIGH).contains(&c.z);
+        Some((inside, inside && c - IVec3::Z == HATCH))
+    }
+
+    /// Every tick: who is in the station or a crew capsule has air there (`Client::aired`).
+    pub(super) fn air_crew(&mut self) {
+        let any = self.space.kept.station.is_some() || !self.space.riding.is_empty();
+        for i in 0..self.clients.len() {
+            let c = &self.clients[i];
+            let aired = any && (self.space.riding.iter().any(|r| r.0 == c.player.id) || self.in_station(c.phys.pos).is_some_and(|s| s.0));
+            self.clients[i].aired = aired;
+        }
+    }
+
+    /// Once a second: who stands on the hatch is counted down and taken home. The rest of the station stays asleep.
+    pub(super) fn hatch(&mut self) {
+        let Some(s) = self.space.kept.station.clone() else { return };
+        // (all of it broken up: a new one can be begun)
+        let Some(r) = self.world.rigid.get_mut(s.id) else {
+            self.space.kept.station = None;
+            return;
+        };
+        r.asleep = true;
+        for i in 0..self.clients.len() {
+            let c = &self.clients[i];
+            let id = c.player.id;
+            if c.spectator || c.vitals.dead.is_some() || !self.in_station(c.phys.pos).is_some_and(|s| s.1) {
+                self.space.hatch.remove(&id);
+                continue;
+            }
+            let n = self.space.hatch.entry(id).or_insert(0);
+            *n += 1;
+            let line = match *n {
+                1 => format!("Capsule home in {HATCH_S} s: step off the hatch to stay"),
+                n if n > HATCH_S => {
+                    self.space.hatch.remove(&id);
+                    let g = self.world.block_centre(s.gantry);
+                    match self.world.loaded(s.gantry.body as usize).then(|| self.free_ground(s.gantry.body as usize, g)).flatten() {
+                        Some(at) => {
+                            let feet = self.world.block_centre(at) - phys::up(&self.world, g) * 0.5;
+                            self.put(i, feet, g - feet);
+                            "The capsule set you down beside the launch gantry".into()
+                        }
+                        None => "The capsule finds no ground to land on beside the launch gantry".into(),
+                    }
+                }
+                _ => continue,
+            };
+            self.clients[i].link.send(ToClient::Chat(line));
+        }
+    }
+
+    /// Who rides a crew capsule from gantry `b`: the nearest ape on its feet beside it.
+    pub(super) fn boarder(&self, b: Block) -> Option<usize> {
+        let at = self.world.block_centre(b);
+        let far = |c: &Client| c.phys.pos.distance(at);
+        (0..self.clients.len()).filter(|&i| { let c = &self.clients[i]; !c.spectator && c.vitals.dead.is_none() && c.seat.is_none() && far(c) < 5.0 }).min_by(|a, b| far(&self.clients[*a]).total_cmp(&far(&self.clients[*b])))
+    }
+
+    /// The crew capsules' riders sat in their cabins a tick on (`climb` moved the rockets); one whose rocket is out of sight comes aboard.
+    pub(super) fn ride_up(&mut self) {
+        for (id, body, pad) in std::mem::take(&mut self.space.riding) {
+            let Some(i) = self.clients.iter().position(|c| c.player.id == id && c.vitals.dead.is_none()) else { continue };
+            if let Some(seat) = self.world.rigid.get(body).map(|r| r.to_world(DVec3::new(0.5, 0.5, 3.05))) {
+                let c = &mut self.clients[i];
+                (c.seat, c.rides) = (Some((seat, pad)), true);
+                (c.phys.pos, c.phys.vel, c.player.pos) = (seat, DVec3::ZERO, seat.to_array());
+                self.space.riding.push((id, body, pad));
+                continue;
+            }
+            let Some((to, look)) = self.space.kept.station.as_ref().and_then(|s| self.world.rigid.get(s.id)).and_then(|r| Some((r.to_world(corner(r)?.as_dvec3() + ABOARD), r.rot * DVec3::X))) else {
+                self.put(i, pad, DVec3::X);
+                self.clients[i].link.send(ToClient::Chat("No station to dock at: the capsule came back down".into()));
+                continue;
+            };
+            self.put(i, to, look);
+            self.clients[i].link.send(ToClient::Chat("Docked. There is air inside, none outside. Stand on the yellow hatch to go home".into()));
+        }
+    }
+}

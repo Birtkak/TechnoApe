@@ -1186,3 +1186,34 @@ look = "square"
 face = "flight"
 gradient = [[0.0, "blue lamp light"], [1.0, "blue lamp"]]
 then = "splash"
+
+# a mass driver's pack off its rail, straight away till it is a speck (its speed the client's `SHOT_V`)
+[[effect]]
+name = "cargo shot"
+count = 1
+start = "point"
+speed = [0.0, 0.0]
+gravity = 0.0
+ground = "none"
+life = [5.0, 5.0]
+size = [0.9, 0.9]
+shrink = 0.1
+look = "model"
+model = "supply pod"
+face = "flight"
+
+# and one coming down into the cargo catcher, from 6 m over it
+[[effect]]
+name = "cargo caught"
+count = 1
+start = "point"
+speed = [0.0, 0.0]
+gravity = 1.0
+ground = "none"
+life = [1.0, 1.0]
+size = [0.7, 0.7]
+shrink = 0.1
+look = "model"
+model = "supply pod"
+face = "tumble"
+spin = 0.5

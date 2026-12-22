@@ -1,6 +1,9 @@
 //! The server's messages, taken each frame.
 use super::*;
 
+/// How fast a mass driver's pack is drawn leaving, m/s (`Event::Shot`): quick, and still followed by eye.
+const SHOT_V: f32 = 90.0;
+
 impl App {
     /// Everything the server sent since the last frame, and this client's own move sent back; false when the game ended or
     /// started again with it.
@@ -228,6 +231,21 @@ impl App {
                                 self.audio.play("cable.melt", p, 1.0, 1.0, false);
                             } else {
                                 self.audio.play("cable.sizzle", p, 1.0, 1.0, false);
+                            }
+                        }
+                        // a mass driver's shot ([draft]): the pack off the rail with sparks and a bang, or dropping into its catcher
+                        if let engine::events::Event::Shot { at, dir } = e {
+                            let a = fx::At::cell(&self.world, *at, 0);
+                            let p = Some(self.world.block_centre(*at));
+                            let v = Vec3::from(*dir);
+                            self.fx.play(fx::id("sparks"), &a);
+                            if v != Vec3::ZERO {
+                                self.fx.play(fx::id("cargo shot"), &fx::At { v: v * SHOT_V, p: a.p + v * 0.6, ..a }.flung());
+                                self.audio.play("cable.melt", p, 1.0, 0.7, false);
+                                self.audio.play("boiler.burst", p, 0.6, 1.8, false);
+                            } else {
+                                self.fx.play(fx::id("cargo caught"), &fx::At { p: a.p + a.axes[0] * 6.0, ..a });
+                                self.audio.play("land", p, 1.0, 0.7, false);
                             }
                         }
                         // lightning ([draft]): its bolt from the clouds, a flash over the land and thunder as late as it is far

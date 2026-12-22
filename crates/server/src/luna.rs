@@ -266,10 +266,15 @@ impl Server {
         self.world.rooms = self.rooms.values().flatten().copied().collect();
     }
 
+    /// The end of the rail of the mass driver at `b` its cargo leaves by, the cell furthest from its interface.
+    fn muzzle(&self, b: Block) -> Block {
+        engine::multiblocks::cells_of(&self.world, b).into_iter().max_by_key(|c| (c.pos - b.pos).abs().element_sum()).unwrap_or(b)
+    }
+
     /// Whether the mass driver at `b` could shoot: no air to speak of round it, nothing solid before its muzzle (the end of its rail away from
     /// its interface).
     fn clear(&self, b: Block) -> bool {
-        let far = engine::multiblocks::cells_of(&self.world, b).into_iter().max_by_key(|c| (c.pos - b.pos).abs().element_sum()).unwrap_or(b);
+        let far = self.muzzle(b);
         let along = (far.pos - b.pos).signum();
         let n = self.world.bodies[b.body as usize].n;
         let open = |k: i32| {
@@ -287,7 +292,7 @@ impl Server {
 
     /// The mass drivers' tick ([draft]): each charges by its power share, and charged throws the first stack in it to the cargo catchers with
     /// power on other bodies, the first with room first; what none has room for stays, looked at again each second.
-    /// shortcut: the cargo is there at once, not days on its way, so nothing in flight is to be saved; a pack in flight when it is to be seen.
+    /// shortcut: the cargo is there at once, not days on its way, so nothing in flight is to be saved; the pack seen leaving is the client's own (`Event::Shot`).
     pub(super) fn drivers(&mut self) {
         let dt = self.dt as f32;
         let on: Vec<(PileKey, bool)> = self.elec.machines.iter().filter(|m| is_driver(*m.1) || is_catcher(*m.1)).map(|m| (*m.0, is_driver(*m.1))).filter(|k| self.world.loaded(k.0.0 as usize)).collect();
@@ -303,12 +308,19 @@ impl Server {
             let mut left = all.n;
             for &(to, _) in on.iter().filter(|c| !c.1 && c.0.0 != k.0) {
                 if left > 0 && self.elec.share(to) > 0.5 {
-                    left = self.fill(unkey(to), Stack { n: left, ..all });
+                    let was = std::mem::replace(&mut left, 0);
+                    left = self.fill(unkey(to), Stack { n: was, ..all });
+                    if left < was {
+                        self.events.push(Event::Shot { at: unkey(to), dir: [0.0; 3] });
+                    }
                 }
             }
             if left < all.n {
                 self.chests.get_mut(&k).unwrap()[i] = (left > 0).then_some(Stack { n: left, ..all });
                 self.shots.insert(k, 0.0);
+                let (b, at) = (unkey(k), self.muzzle(unkey(k)));
+                let dir = (self.world.block_centre(at) - self.world.block_centre(b)).normalize_or_zero();
+                self.events.push(Event::Shot { at, dir: dir.as_vec3().to_array() });
             }
         }
     }

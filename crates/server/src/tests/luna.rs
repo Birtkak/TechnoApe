@@ -279,6 +279,10 @@ fn a_mass_driver_throws_lunas_cargo_home() {
         }
     }
     assert_eq!((held(&s, home[0], "helium-3"), held(&s, at(0, 0, 0), "helium-3")), (64, 0), "thrown whole");
+    // told with the way it flew: along the rail, away from the interface
+    let along = (s.world.block_centre(at(8, 0, 0)) - s.world.block_centre(at(0, 0, 0))).normalize().as_vec3();
+    let told = events(&drain(&l[0]));
+    assert!(told.iter().any(|e| matches!(e, Event::Shot { at: m, dir } if *m == at(8, 0, 0) && glam::Vec3::from(*dir).dot(along) > 0.999)), "{told:?}");
     assert_eq!(held(&s, at(0, 0, 0), "titanium ingot"), 30, "one stack a shot");
     // full: the cargo waits
     s.chests.insert(key(home[0]), vec![stack("stick", 64); items::CHEST_SLOTS]);

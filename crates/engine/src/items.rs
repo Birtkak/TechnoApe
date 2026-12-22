@@ -160,6 +160,9 @@ pub struct Suit {
     /// Heater draw, W per kelvin below `warm` (C), holding the body while charged (`vitals::suit_power_draw`).
     pub heater: f64,
     pub warm: f64,
+    /// Its filters keep out a dust storm (`duststorm`).
+    #[serde(default)]
+    pub sealed: bool,
     /// It runs on helium-3 instead of a battery (`Drive`), and flies.
     #[serde(default)]
     pub drive: Option<Drive>,

@@ -170,6 +170,24 @@ guide = [
 H = { placed = "rocket works interface", formed = "rocket works" }
 C = { placed = "works casing", formed = "rocket works wall" }
 
+# The Sabatier reactor (Mars): a pressure vessel in 17 bus casings, 3 by 3 by 2, under a roof of nine air intakes. Power comes in at any
+# wall or intake, as the arc furnace's; its works draw the air where it stands (data/recipes.toml `air`).
+[[multiblock]]
+name = "sabatier reactor"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC", "III III III"]
+guide = [
+    "It works only where the air is mostly carbon dioxide: on Mars. It draws 30 kW by wire into any of its walls.",
+    "A water tank and an empty tank become a methane tank and an oxygen tank. Melt Mars's dusty ice for the water.",
+    "An empty tank alone fills with oxygen, split from the air. The two tanks one run gives make methalox propellant.",
+]
+
+[multiblock.key]
+H = { placed = "sabatier reactor interface", formed = "sabatier reactor" }
+C = { placed = "bus casing", formed = "sabatier reactor wall" }
+I = { placed = "air intake", formed = "sabatier reactor roof" }
+
+
 # The mass driver ([draft]): nine blocks in a line, its interface behind eight driver coils.
 [[multiblock]]
 name = "mass driver"
