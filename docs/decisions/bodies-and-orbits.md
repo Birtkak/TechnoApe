@@ -741,7 +741,7 @@ of it again, and the autopilot says so before the trip, but flies.
   Two ships on one pad are filled as one. Nothing new is saved: it is a chest and the tanks' propellant.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
-### The air ends 1,500 m up for ships too [draft, 2026-12-23]
+### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
 The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and
 pressure go from their real value at 1,200 m to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends, the sky is
