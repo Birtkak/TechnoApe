@@ -232,6 +232,34 @@ impl Params {
             ..Params::default()
         }
     }
+    /// A moon of the ringed giant under one and a half bar of cold nitrogen (Titan): -179 C everywhere, a hundredth of Terra's
+    /// sunlight, and a year of haze between it and the ground. Air four times as dense as Terra's under a seventh of
+    /// the pull holds its heat for years, so pole and noon differ by some 3 degrees. Dry of water, which is rock there.
+    /// shortcut: its methane's own round (it evaporates, rains, runs back) is not followed: the lakes keep their level.
+    pub fn cold() -> Params {
+        Params {
+            // (9.58 AU: 1361 / 9.58^2; the haze keeps some quarter of it out)
+            s0: 14.8,
+            alb_sea: 0.27,
+            alb_land: 0.27,
+            alb_snow: 0.27,
+            // (the day's mean sun, some 2.7 W/m2, balances at -179 C)
+            olr_a: 2.7 + 0.6 * 179.0,
+            olr_b: 0.6,
+            rest: -179.0,
+            // (5.4 kg/m3 of nitrogen at 1040 J/(kg K); by the metre, compressed as Terra's)
+            cap_air: 1900.0,
+            relax_up: 1.0 / 20_000.0,
+            sat0: 0.0,
+            soil_m: 0.0,
+            overcast: 1.0,
+            t0: 94.0,
+            g: 2.7,
+            // a day of 16 of Terra's
+            spin: (std::f64::consts::TAU / (16.0 * crate::sky::DAY)) as f32,
+            ..Params::default()
+        }
+    }
 }
 
 struct Edge {

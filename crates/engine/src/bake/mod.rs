@@ -22,6 +22,7 @@ pub mod rivers;
 pub mod rock;
 mod steps;
 pub mod swamp;
+pub mod titan;
 pub mod ground;
 pub mod volcano;
 
@@ -246,7 +247,7 @@ impl Map {
         }
         let cells = 6 * m.m as usize * m.m as usize;
         if let Some(c) = &mut m.climate {
-            (c.forces, c.hot) = (m.version < 100 || venus::is(m.version), venus::is(m.version));
+            (c.forces, c.hot, c.cold) = (m.version < 100 || venus::is(m.version) || titan::is(m.version), venus::is(m.version), titan::is(m.version));
             c.check()?;
         }
         let known = (18..=VERSION).contains(&m.version) || luna::is(m.version) || mars::is(m.version) || icy::is(m.version) || mercury::is(m.version) || venus::is(m.version) || crusts::is(m.version);
