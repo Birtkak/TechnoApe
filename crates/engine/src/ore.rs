@@ -525,20 +525,6 @@ pub const SAMPLE_EVERY_M2: f64 = 40.0;
 /// Samples spread at least this far from a body's middle line, metres: a vein two metres thin still shows.
 pub const SAMPLE_SPREAD_M: f64 = 6.0;
 
-/// A prospecting strike's bands, weakest first: an element's nearest body within `range` gives the band its
-/// distance falls in (`band`).
-pub const BANDS: [&str; 4] = ["traces", "some", "strong", "rich"];
-/// The most elements an answer names.
-pub const PROSPECT_NAMES: usize = 3;
-
-/// The band (index of `BANDS`) of a body `d` metres off for a tool of range `r`: rich under r/8, strong under
-/// r/3, some under 2r/3, traces under r; None from r on.
-pub fn band(d: f64, r: f64) -> Option<u8> {
-    [r / 8.0, r / 3.0, r * 2.0 / 3.0, r].iter().position(|&e| d < e).map(|k| 3 - k as u8)
-}
-/// A mined body fades: with the share of its ore left under each of these its band drops one more (ADR 0138).
-pub const FADE: [f64; 3] = [1.0 / 2.0, 1.0 / 8.0, 1.0 / 32.0];
-
 /// Metres from point `p` to the surface of the ellipsoid of half axes `e` about the origin; 0 inside.
 pub fn to_surface(p: [f64; 3], e: [f64; 3]) -> f64 {
     let p = p.map(f64::abs);
@@ -560,7 +546,7 @@ pub fn to_surface(p: [f64; 3], e: [f64; 3]) -> f64 {
     (0..3).map(|k| (p[k] - e[k] * e[k] * p[k] / (hi + e[k] * e[k])).powi(2)).sum::<f64>().sqrt()
 }
 
-/// Where a strike's strongest body lies (ADR 0242), as coarse as its band: `ways` compass sectors (`sector` 0 north,
+/// A coarse way (ADR 0242; the gravimeter's): `ways` compass sectors (`sector` 0 north,
 /// counting east); with 8 ways `tilt` 1 up, 0 level, -1 down; `ways` 0 when steeply above or below. North is body +z
 /// (`nav::north_east`).
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -589,95 +575,162 @@ impl Bearing {
     }
 }
 
-/// What a strike on cell `at` of `w` with `range` m hears: per element with ore left (`open` ledger), its band,
-/// strongest first, at most `PROSPECT_NAMES`; fades by `FADE` (`ore_open`). With it the way to the strongest
-/// (`bearing`, ADR 0242), across seams (`OreBody::distance_from`).
-pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, open: &[i64]) -> (Vec<(String, u8)>, Option<Bearing>) {
-    let Some(b) = w.bodies.get(at.body as usize) else { return (Vec::new(), None) };
-    let (i, j, z) = (at.pos.x, at.pos.y, at.pos.z);
-    let p = b.dir(at.face as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(z as f64 + 0.5);
-    let mut near: Vec<(String, u8)> = Vec::new();
-    // the strongest body heard, the nearest on a tie: its band and middle
-    let mut best: Option<(u8, f64, &OreBody)> = None;
-    for (k, o) in b.ores.iter().enumerate() {
-        let kind = &MINERALS.kinds[o.kind as usize];
-        let at_k = w.ore_base(at.body as usize) + k;
-        let left = w.ore_left.as_ref().and_then(|l| l.get(at_k));
-        let share = left.map_or(1.0, |&n| n as f64 / open.get(at_k).map_or(n, |&t| t).max(1) as f64);
-        if kind.gives.is_empty() || share <= 0.0 {
-            continue;
-        }
-        // on the struck face in its grid, exactly; on another (over a seam) about its middle
-        let d = if o.face == at.face {
-            if (i as f64 + 0.5 - o.at.x).hypot(j as f64 + 0.5 - o.at.y) > o.a.max(o.b) + range {
-                continue;
-            }
-            o.distance(b, i, j, z)
-        } else {
-            if (o.middle(b) - p).length() > o.a.max(o.b).max(o.h) + range {
-                continue;
-            }
-            o.distance_from(b, p)
-        };
-        let fade = FADE.iter().filter(|&&f| share < f).count() as u8;
-        let Some(band) = band(d, range).and_then(|n| n.checked_sub(fade)) else { continue };
-        // (ties as the list orders them: the band, then the element's name, then the nearer)
-        if best.is_none_or(|(bb, bd, bo)| {
-            let bg = &MINERALS.kinds[bo.kind as usize].gives;
-            band > bb || band == bb && (kind.gives < *bg || kind.gives == *bg && d < bd)
-        }) {
-            best = Some((band, d, o));
-        }
-        match near.iter_mut().find(|n| n.0 == kind.gives) {
-            Some(n) => n.1 = n.1.max(band),
-            None => near.push((kind.gives.clone(), band)),
-        }
+/// An ore a prospecting tool can be set to look for (data/prospecting.toml).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Sought {
+    /// The element (`Kind::gives`), what the player reads, and the colour of its lines.
+    pub gives: String,
+    pub name: String,
+    pub colour: [f32; 3],
+    /// Offered to a tool that hears at least this far, m (`Tool::prospects`).
+    pub from: f64,
+}
+pub static SOUGHT: LazyLock<Vec<Sought>> = LazyLock::new(|| {
+    #[derive(Deserialize)]
+    struct File {
+        ore: Vec<Sought>,
     }
-    near.sort_by(|x, y| y.1.cmp(&x.1).then(x.0.cmp(&y.0)));
-    near.truncate(PROSPECT_NAMES);
-    let way = best.and_then(|(band, _, o)| bearing(p, o.middle(b), band));
-    (near, way)
+    toml::from_str::<File>(include_str!("../../../data/prospecting.toml")).unwrap_or_else(|e| panic!("data/prospecting.toml: {e}")).ore
+});
+
+/// The rows of `SOUGHT` a tool of `range` can be set to on `body`, in order: the ores that form there.
+pub fn choices(body: &Body, range: f64) -> Vec<usize> {
+    let row = body.rock_body();
+    (0..SOUGHT.len()).filter(|&k| SOUGHT[k].from <= range && MINERALS.kinds.iter().any(|m| m.body == row && m.gives == SOUGHT[k].gives)).collect()
 }
 
-/// Times a tool's range within which a strike still hears which way a body lies, though not how near (the
-/// developer, 2026-12-18: early prospecting gave no heading to go and find iron by).
-/// 80, for the flint pick's 1,280 m: seven worlds had their nearest dry iron 156 to 1,007 m from the start (2026-12-23).
+/// Times a tool's range within which a strike hears a body (the developer, 2026-12-18: early prospecting gave no heading to go and
+/// find iron by). 80, for the flint pick's 1,280 m: seven worlds had their nearest dry iron 156 to 1,007 m from the start (2026-12-23).
 pub const FAR: f64 = 80.0;
-/// The elements a far answer names whenever they are in reach, besides the nearest ones: the metals that hold up the next
-/// tools. At the start of five worlds of seven iron came fourth or further, and the developer's playtest ended after eight
-/// strikes that named lead and aluminium and never iron (2026-12-23).
-pub const SOUGHT: [&str; 2] = ["iron", "tin"];
+/// The most ores a strike set to no ore names, and the elements it names besides them whenever they are in reach: the metals that hold
+/// up the next tools. At the start of five worlds of seven iron came fourth or further (the developer's playtest, 2026-12-23).
+pub const NEAREST: usize = 3;
+pub const ALWAYS: [&str; 2] = ["iron", "tin"];
 
-/// What a strike hears past its range (`prospect`) up to `FAR` times: per element not in `heard`, with ore left, the
-/// way to its nearest body (of 8, no depth), nearest first, at most `PROSPECT_NAMES` and what of `SOUGHT` they leave out. A body
-/// near the surface with water over its middle counts only where the element has no dry one in reach: no one digs a lake bed.
-pub fn prospect_far(w: &crate::world::World, at: crate::world::Block, range: f64, heard: &[(String, u8)]) -> Vec<(String, Bearing)> {
-    let Some(b) = w.bodies.get(at.body as usize) else { return Vec::new() };
-    let p = b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5) * b.layer_r(at.pos.z as f64 + 0.5);
-    // (whether under water, how far, the element, the body's middle)
-    let mut far: Vec<(bool, f64, &String, DVec3)> = Vec::new();
+/// A body with less than this share of its ore left (the `open` ledger) is told no more: its last blocks in the walls of the mine would
+/// hide the next vein (the developer, 2026-11-16: a body dug almost empty must stop ringing).
+pub const SPENT: f64 = 1.0 / 32.0;
+
+/// One ore a strike found (the developer, 2026-12-23: "Iron 200m EAST, 21m DOWN"), measured from the striker's feet.
+#[derive(serde::Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
+pub struct Find {
+    /// The element (`Kind::gives`).
+    pub ore: String,
+    /// Degrees east of north to it and metres along the ground; None: it lies in the column the player stands in.
+    pub way: Option<(u16, u32)>,
+    /// Metres down to its top, or (negative) up to its underside; 0: level with the feet.
+    pub down: i32,
+    /// A shallow body under a lake or the sea.
+    pub wet: bool,
+}
+
+impl Find {
+    /// "Iron 200m EAST, 21m DOWN"; right under the player "Iron 21m DOWN".
+    pub fn text(&self) -> String {
+        const EIGHT: [&str; 8] = ["NORTH", "NORTH-EAST", "EAST", "SOUTH-EAST", "SOUTH", "SOUTH-WEST", "WEST", "NORTH-WEST"];
+        let name = SOUGHT.iter().find(|s| s.gives == self.ore).map_or(self.ore.as_str(), |s| s.name.as_str());
+        let high = match self.down {
+            0 => None,
+            d => Some(format!("{}m {}", d.abs(), if d > 0 { "DOWN" } else { "UP" })),
+        };
+        let line = match (self.way, high) {
+            (Some((deg, m)), Some(h)) => format!("{name} {m}m {}, {h}", EIGHT[(deg as usize * 8 + 180) / 360 % 8]),
+            (Some((deg, m)), None) => format!("{name} {m}m {}, LEVEL with you", EIGHT[(deg as usize * 8 + 180) / 360 % 8]),
+            (None, Some(h)) => format!("{name} {h}"),
+            (None, None) => format!("{name} 0m, right HERE"),
+        };
+        if self.wet { format!("{line} (under water)") } else { line }
+    }
+}
+
+/// The colour of a line `Find::text` wrote, None for any other line.
+pub fn line_colour(line: &str) -> Option<[f32; 3]> {
+    let row = SOUGHT.iter().find(|s| line.strip_prefix(s.name.as_str()).and_then(|r| r.strip_prefix(' ')).is_some_and(|r| r.starts_with(|c: char| c.is_ascii_digit())))?;
+    ["UP", "DOWN", "LEVEL with you", "HERE"].iter().any(|e| line.trim_end_matches(" (under water)").ends_with(e)).then_some(row.colour)
+}
+
+/// What a strike hears from feet `feet` (the frame of body `body`, from its centre) within `reach` m, nearest first, of the bodies not
+/// `SPENT`. Set to no ore (`want` empty): each element's nearest body, at most `NEAREST` and what of `ALWAYS` they leave out. Set to
+/// one: its nearest body just under the ground and its nearest deep one, so a surface patch never hides the vein. A body near the
+/// surface with water over it counts only where there is no dry one in reach: no one digs a lake bed.
+pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, want: &str, open: &[i64]) -> Vec<Find> {
+    let Some(b) = w.bodies.get(body as usize) else { return Vec::new() };
+    struct Near<'a> {
+        wet: bool,
+        d: f64,
+        shallow: bool,
+        o: &'a OreBody,
+    }
+    let gives = |o: &OreBody| &MINERALS.kinds[o.kind as usize].gives;
+    let mut near: Vec<Near> = Vec::new();
     for (k, o) in b.ores.iter().enumerate() {
-        let gives = &MINERALS.kinds[o.kind as usize].gives;
-        let out = w.ore_left.as_ref().and_then(|l| l.get(w.ore_base(at.body as usize) + k)).is_some_and(|&n| n <= 0);
-        let m = o.middle(b);
-        let d = (m - p).length();
-        // (a body in reach that `prospect` did not name, faded or past its three, is not further off: the review)
-        // (one sought is, unless the line's own way is to it: "iron: far off" alone gives no heading)
-        let sought = SOUGHT.contains(&gives.as_str()) && heard.first().is_none_or(|h| h.0 != *gives || h.1 == 0);
-        if gives.is_empty() || out || d > FAR * range || !sought && (heard.iter().any(|h| h.0 == *gives) || o.distance_from(b, p) < range) {
+        let kind = &MINERALS.kinds[o.kind as usize];
+        let at = w.ore_base(body as usize) + k;
+        let spent = w.ore_left.as_ref().and_then(|l| l.get(at)).is_some_and(|&n| n <= 0 || (n as f64) < SPENT * open.get(at).map_or(n, |&o| o) as f64);
+        if kind.gives.is_empty() || !want.is_empty() && kind.gives != want || spent {
             continue;
         }
+        let shallow = kind.shape.follows_ground();
+        let same = near.iter().position(|n| gives(n.o) == &kind.gives && (want.is_empty() || n.shallow == shallow));
+        // (its surface is no nearer than its middle less its longest half axis: most are passed over by that)
+        let least = (o.middle(b) - feet).length() - o.a.max(o.b).max(o.h);
+        if least > reach || same.is_some_and(|s| !near[s].wet && near[s].d < least) {
+            continue;
+        }
+        let d = o.distance_from(b, feet);
         let (i, j) = (o.at.x as i32, o.at.y as i32);
-        let wet = MINERALS.kinds[o.kind as usize].shape.follows_ground() && b.water_at(o.face, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(o.face, i, j));
-        match far.iter_mut().find(|f| f.2 == gives) {
-            Some(f) if (wet, d) < (f.0, f.1) => *f = (wet, d, gives, m),
+        let wet = shallow && b.water_at(o.face, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(o.face, i, j));
+        let new = Near { wet, d, shallow, o };
+        match same {
+            _ if d > reach => {}
+            Some(s) if (wet, d) < (near[s].wet, near[s].d) => near[s] = new,
             Some(_) => {}
-            None => far.push((wet, d, gives, m)),
+            None => near.push(new),
         }
     }
-    far.sort_by(|x, y| x.1.total_cmp(&y.1));
-    let named = far.into_iter().enumerate().filter(|(k, f)| *k < PROSPECT_NAMES || SOUGHT.contains(&f.2.as_str()));
-    named.filter_map(|(_, (_, _, e, m))| bearing(p, m, 2).map(|w| (e.clone(), if w.ways > 0 { Bearing { tilt: None, ..w } } else { w }))).collect()
+    near.sort_by(|x, y| x.d.total_cmp(&y.d));
+    let named = near.iter().enumerate().filter(|(k, n)| !want.is_empty() || *k < NEAREST || ALWAYS.contains(&gives(n.o).as_str()));
+    named.map(|(_, n)| find(w, body, feet, n.o, n.wet)).collect()
+}
+
+/// Columns round a body's middle searched for ore still standing: past them (its heart mined out) its shape's own middle is told.
+const HEART: i32 = 6;
+
+/// Where ore body `o` lies from `feet`: in the feet's own column if its ore stands there, else its column with ore nearest its middle.
+fn find(w: &crate::world::World, body: u16, feet: DVec3, o: &OreBody, wet: bool) -> Find {
+    let b = &w.bodies[body as usize];
+    let block = MINERALS.kinds[o.kind as usize].block;
+    // the lowest and highest cell of its ore standing in a column
+    let stands = |i: i32, j: i32| {
+        let (lo, hi) = o.span(b, i, j, b.col_height(o.face, i, j))?;
+        let ore = |z: &i32| w.block(crate::world::Block { body, face: o.face, pos: glam::IVec3::new(i, j, *z) }) == block;
+        Some(((lo..hi).find(ore)?, (lo..hi).rev().find(ore)?))
+    };
+    let (f, fi, fj) = b.locate(feet);
+    let under = (f as u8 == o.face).then(|| stands(fi as i32, fj as i32)).flatten();
+    let (mi, mj) = (o.at.x.floor() as i32, o.at.y.floor() as i32);
+    let mut round: Vec<(i32, i32)> = (-HEART..=HEART).flat_map(|x| (-HEART..=HEART).map(move |y| (x, y))).collect();
+    round.sort_by_key(|(x, y)| x * x + y * y);
+    let (i, j, (lo, hi)) = under
+        .map(|s| (fi as i32, fj as i32, s))
+        .or_else(|| round.iter().find_map(|(x, y)| Some((mi + x, mj + y, stands(mi + x, mj + y)?))))
+        .unwrap_or_else(|| {
+            let z = b.layer_of(o.middle(b).length()).floor() as i32;
+            (mi, mj, (z, z))
+        });
+    let up = feet.normalize();
+    let to = b.dir(o.face as usize, i as f64 + 0.5, j as f64 + 0.5);
+    // north and east as the compass has them (client `nav::north_east`); at a pole the body's +x is north
+    let n = DVec3::Z - up * up.z;
+    let n = if n.length() < 1e-6 { DVec3::X } else { n.normalize() };
+    let deg = to.dot(n.cross(up)).atan2(to.dot(n)).to_degrees().rem_euclid(360.0).round() as u16 % 360;
+    let off = (up.angle_between(to) * feet.length()).round().max(1.0) as u32;
+    // from the cell the feet stand in: digging `down` blocks takes the first of the ore
+    let z = (b.layer_of(feet.length()) + 0.01).floor() as i32;
+    let metres = |a: i32, c: i32| (b.layer_r(a as f64) - b.layer_r(c as f64)).round() as i32;
+    let down = if hi < z { metres(z, hi).max(1) } else if lo > z { -metres(lo, z).max(1) } else { 0 };
+    Find { ore: MINERALS.kinds[o.kind as usize].gives.clone(), way: under.is_none().then_some((deg, off)), down, wet }
 }
 
 /// Way from `p` to `to` (body frame), as coarse as `band` allows (ADR 0242): traces none; some the nearest of 4; strong
@@ -970,139 +1023,120 @@ mod tests {
         }
     }
 
-    /// A strike (ADR 0138) hears each element's nearest body by band: rich under R/8, strong under R/3, some under
-    /// 2R/3, traces under R, none beyond, strongest first; a body the ledger dug out says nothing.
-    #[test]
-    fn a_strike_hears_the_bands_by_distance() {
-        use crate::world::{Block, World};
-        assert_eq!([1.0, 4.0, 8.0, 13.0, 16.0].map(|d| band(d, 16.0)), [Some(3), Some(2), Some(1), Some(0), None]);
-        let mut w = World::new(256, 32, 1);
+    /// A world with these bodies set about the spawn (kind, metres north, east and under the feet, half axis), and the feet there.
+    fn struck(bodies: &[(&str, f64, f64, f64, f64)]) -> (crate::world::World, DVec3) {
+        let mut w = crate::world::World::new(1024, 32, 1);
         let b = &w.bodies[0];
         let (f, i, j) = b.locate(b.spawn);
-        let (f, i, j) = (f as u8, i as i32, j as i32);
-        let z = b.layer_of(b.col_height(f, i, j)) as i32 - 40;
-        let kind = |n: &str| MINERALS.kinds.iter().position(|k| k.name == n).unwrap() as u16;
-        let lead = OreBody { kind: kind("lead pocket"), face: f, at: DVec3::new(i as f64 + 0.5, j as f64 + 0.5, z as f64 + 0.5), a: 5.0, b: 5.0, h: 5.0, angle: 0.0 };
-        // a tin vein standing 10 m beside the lead along i, a metre thin across i
-        let tin = OreBody { kind: kind("tin vein"), face: f, at: DVec3::new(i as f64 + 10.5, j as f64 + 0.5, z as f64 + 0.5), a: 10.0, b: 1.0, h: 6.0, angle: std::f64::consts::FRAC_PI_2 };
-        w.body_mut(0).set_ores(vec![lead, tin]);
-        let hear = |w: &World, dz: i32| prospect(w, Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z + dz) }, 16.0, &[100, 100]).0;
-        let s = |v: &[(&str, u8)]| v.iter().map(|(n, b)| (n.to_string(), *b)).collect::<Vec<_>>();
-        // the tin is 9 m off at the lead's middle (some), farther as the strike rises
-        assert_eq!(hear(&w, 0), s(&[("lead", 3), ("tin", 1)]));
-        assert_eq!(hear(&w, 6), s(&[("lead", 3), ("tin", 1)]));
-        assert_eq!(hear(&w, 9)[0], ("lead".to_string(), 2));
-        assert_eq!(hear(&w, 13)[0], ("lead".to_string(), 1));
-        assert_eq!(hear(&w, 18)[0], ("lead".to_string(), 0));
-        assert_eq!(hear(&w, 25), s(&[]));
-        // the lead half left: unchanged; 90 % mined: two bands down at its heart, its rim silent
-        w.ore_left = Some(vec![50, 100]);
-        assert_eq!(hear(&w, 0), s(&[("lead", 3), ("tin", 1)]));
-        w.ore_left = Some(vec![10, 100]);
-        assert_eq!(hear(&w, 0), s(&[("lead", 1), ("tin", 1)]));
-        assert_eq!(hear(&w, 13), s(&[("tin", 0)]));
-        // under 1/32: three down, the heart rings traces; under 1/2 one down
-        w.ore_left = Some(vec![3, 49]);
-        assert_eq!(hear(&w, 0), s(&[("lead", 0), ("tin", 0)]));
-        // the lead dug out: only the tin
-        w.ore_left = Some(vec![0, 100]);
-        assert_eq!(hear(&w, 0), s(&[("tin", 1)]));
-    }
-
-    /// Bearing (ADR 0242): a lump 8 m east and 6 m under is "E" at some (4 ways, no tilt) for a 16 m head, "E, down" at
-    /// strong for 32 m; traces give none; mined past half, it coarsens.
-    #[test]
-    fn a_strike_points_at_the_strongest_body() {
-        use crate::world::{Block, World};
-        let mut w = World::new(256, 32, 1);
-        let b = &w.bodies[0];
-        let (f, i, j) = b.locate(b.spawn);
-        let (f, i, j) = (f as u8, i as i32, j as i32);
-        let z = b.layer_of(b.col_height(f, i, j)) as i32 - 30;
-        let p = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(z as f64 + 0.5);
-        let up = p.normalize();
+        let feet = b.dir(f, i.floor() + 0.5, j.floor() + 0.5) * b.layer_r((b.layer_of(b.col_height(f as u8, i as i32, j as i32)) - 40.0).floor());
+        let up = feet.normalize();
         let east = DVec3::Z.cross(up).normalize();
         let north = up.cross(east);
-        let lead = MINERALS.kinds.iter().position(|k| k.name == "lead pocket").unwrap() as u16;
-        let at = |q: DVec3| {
+        let ores = bodies.iter().map(|&(name, n, e, under, r)| {
+            let (th, way) = (n.hypot(e) / feet.length(), (north * n + east * e).normalize_or_zero());
+            let q = (up * th.cos() + way * th.sin()) * (feet.length() - under);
             let (bf, bi, bj) = b.locate(q);
-            OreBody { kind: lead, face: bf as u8, at: DVec3::new(bi, bj, b.layer_of(q.length())), a: 2.0, b: 2.0, h: 2.0, angle: 0.0 }
-        };
-        let (e, ne, below) = (at(p + east * 8.0 - up * 6.0), at(p + (north + east) * 5.0), at(p - up * 9.0 + east * 0.3));
-        let far = at(p + north * 60.0);
-        let body = |name: &str, q: DVec3| OreBody { kind: MINERALS.kinds.iter().position(|k| k.name == name).unwrap() as u16, ..at(q) };
-        let five = vec![body("tin vein", p + north * 60.0), body("coal seam", p + east * 70.0), body("lead pocket", p - north * 80.0), body("gold vein", p + (north + east) * 60.0), body("banded iron", p - east * 90.0)];
-        let strike = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
-        w.body_mut(0).set_ores(vec![e]);
-        let (heard, way) = prospect(&w, strike, 16.0, &[100]);
-        assert_eq!(heard, vec![("lead".to_string(), 1)]);
-        assert_eq!(way, Some(Bearing { ways: 4, sector: 1, tilt: None }));
-        assert_eq!(way.unwrap().text(), "E");
-        let (heard, way) = prospect(&w, strike, 32.0, &[100]);
-        assert_eq!(heard, vec![("lead".to_string(), 2)]);
-        assert_eq!(way, Some(Bearing { ways: 8, sector: 2, tilt: Some(-1) }));
-        assert_eq!(way.unwrap().text(), "E, down");
-        // traces: a name, no way
-        assert_eq!(prospect(&w, strike, 10.0, &[100]), (vec![("lead".to_string(), 0)], None));
-        // mined past half: one band down, so 4 ways again
-        w.ore_left = Some(vec![40]);
-        assert_eq!(prospect(&w, strike, 32.0, &[100]).1, Some(Bearing { ways: 4, sector: 1, tilt: None }));
-        w.ore_left = None;
-        w.body_mut(0).set_ores(vec![ne]);
-        let way = prospect(&w, strike, 64.0, &[100]).1.unwrap();
-        assert_eq!((way.sector, way.text()), (1, "NE, level".to_string()));
-        // straight under the strike: no compass way, at any band
-        w.body_mut(0).set_ores(vec![below]);
-        for r in [16.0, 64.0] {
-            let way = prospect(&w, strike, r, &[100]).1.unwrap();
-            assert_eq!((way.ways, way.text(), way.deg()), (0, "below".to_string(), None), "range {r}");
-        }
-        // out of reach but within `FAR` ranges: no band, the way to it still, of 8 and without a depth
-        w.body_mut(0).set_ores(vec![far]);
-        assert!(prospect(&w, strike, 4.0, &[100]).0.is_empty());
-        assert_eq!(prospect_far(&w, strike, 4.0, &[]), vec![("lead".to_string(), Bearing { ways: 8, sector: 0, tilt: None })]);
-        assert!(prospect_far(&w, strike, 0.5, &[]).is_empty(), "past FAR ranges");
-        assert!(prospect_far(&w, strike, 4.0, &[("lead".to_string(), 0)]).is_empty(), "what is heard near is not named again");
-        assert!(prospect_far(&w, strike, 60.0, &[]).is_empty(), "a body in reach is not further off");
-        w.ore_left = Some(vec![0]);
-        assert!(prospect_far(&w, strike, 4.0, &[]).is_empty(), "a body mined out is silent");
-        w.ore_left = None;
-        // five ores further off: the nearest three, and iron though it is the last; not the gold between
-        w.body_mut(0).set_ores(five);
-        let far = prospect_far(&w, strike, 4.0, &[]);
-        assert_eq!(far.iter().map(|f| (f.0.as_str(), f.1.text())).collect::<Vec<_>>(), [("tin", "N".to_string()), ("coal", "E".to_string()), ("lead", "S".to_string()), ("iron", "W".to_string())]);
-        // iron in reach, but not the one the line points at: its way is still told, once; the strongest's is not told twice
-        let named = |heard: &[(String, u8)]| prospect_far(&w, strike, 100.0, heard).into_iter().map(|f| f.0).collect::<Vec<_>>();
-        assert_eq!(named(&[("coal".to_string(), 2), ("iron".to_string(), 0)]), ["tin", "iron"]);
-        assert_eq!(named(&[("iron".to_string(), 1), ("tin".to_string(), 1)]), ["tin"]);
+            let kind = MINERALS.kinds.iter().position(|k| k.name == name).unwrap() as u16;
+            let z = if MINERALS.kinds[kind as usize].shape.follows_ground() { 1.5 } else { b.layer_of(q.length()) };
+            OreBody { kind, face: bf as u8, at: DVec3::new(bi, bj, z), a: r, b: r, h: if z == 1.5 { 1.5 } else { r }, angle: 0.0 }
+        });
+        let ores = ores.collect();
+        w.body_mut(0).set_ores(ores);
+        (w, feet)
     }
 
-    /// Across a face's seam (ADR 0242): a lump just over the edge of the struck face is heard and pointed at,
-    /// about as far as a strike on its own face hears it.
+    /// The developer's own wording (2026-12-23): name, metres along the ground, the way, metres down to the ore's top or up to its underside.
+    #[test]
+    fn a_strike_says_how_far_which_way_and_how_deep() {
+        let say = |bodies: &[(&str, f64, f64, f64, f64)]| {
+            let (w, feet) = struck(bodies);
+            prospect(&w, 0, feet, 1280.0, "", &[]).iter().map(Find::text).collect::<Vec<_>>()
+        };
+        assert_eq!(say(&[("banded iron", 0.0, 60.0, 24.0, 4.0)]), ["Iron 60m EAST, 21m DOWN"]);
+        assert_eq!(say(&[("lead pocket", -40.0, -40.0, -14.0, 4.0)]), ["Lead 57m SOUTH-WEST, 10m UP"]);
+        assert_eq!(say(&[("coal seam", 50.0, 0.0, 0.0, 4.0)]), ["Coal 50m NORTH, LEVEL with you"]);
+        // over the ore there is no way to walk, only down
+        assert_eq!(say(&[("banded iron", 0.0, 2.0, 24.0, 6.0)]), ["Iron 20m DOWN"]);
+        // each line in its ore's colour, no other line in one
+        for (line, ore) in [("Iron 200m EAST, 21m DOWN", Some("iron")), ("Lead 10m UP", Some("lead")), ("Tin 12m WEST, 1m DOWN (under water)", Some("tin")), ("Iron is found here", None), ("Tina 3m DOWN", None), ("No iron within 1280m", None)] {
+            assert_eq!(line_colour(line), ore.map(|o| SOUGHT.iter().find(|s| s.gives == o).unwrap().colour), "{line}");
+        }
+    }
+
+    /// The depth told is what is dug: from the feet, the last of `down` blocks is the ore's first.
+    #[test]
+    fn the_depth_told_is_the_blocks_dug_to_the_ore() {
+        let (w, feet) = struck(&[("banded iron", 0.0, 1.0, 24.0, 6.0)]);
+        let found = prospect(&w, 0, feet, 1280.0, "iron", &[]);
+        let [Find { way: None, down, .. }] = found[..] else { panic!("{found:?}") };
+        let b = &w.bodies[0];
+        let iron = MINERALS.kinds.iter().find(|k| k.name == "banded iron").unwrap().block;
+        let below = |n: i32| w.block(w.block_at(b.centre + feet * (1.0 - (n as f64 - 0.5) / feet.length())));
+        assert_eq!(below(down), iron, "{down} m down");
+        assert_ne!(below(down - 1), iron, "not before");
+    }
+
+    /// Set to no ore a strike names the three nearest and iron and tin; set to one, that ore alone: the nearest patch at the ground and
+    /// the nearest deep body, so a patch close by does not hide the vein.
+    #[test]
+    fn a_strike_set_to_an_ore_names_it_alone_and_its_deep_vein_too() {
+        let (mut w, feet) = struck(&[("coal seam", 0.0, 70.0, 5.0, 3.0), ("lead pocket", -80.0, 0.0, 5.0, 3.0), ("gold vein", 60.0, 60.0, 5.0, 3.0), ("banded iron", 0.0, -150.0, 60.0, 5.0), ("banded iron", 0.0, 190.0, 60.0, 5.0), ("tin vein", 60.0, 0.0, 5.0, 3.0), ("bog iron", 100.0, 0.0, 0.0, 5.0)]);
+        let ores = |w: &crate::world::World, reach: f64, want: &str| prospect(w, 0, feet, reach, want, &[]).into_iter().map(|f| f.ore).collect::<Vec<_>>();
+        assert_eq!(ores(&w, 1280.0, ""), ["tin", "coal", "lead", "iron"]);
+        assert_eq!(ores(&w, 75.0, ""), ["tin", "coal"], "only within reach");
+        assert_eq!(ores(&w, 1280.0, "gold"), ["gold"]);
+        assert!(ores(&w, 1280.0, "uranium").is_empty());
+        let ways = |w: &crate::world::World| prospect(w, 0, feet, 1280.0, "iron", &[]).iter().map(|f| f.way.unwrap().0).collect::<Vec<_>>();
+        let near = |v: Vec<u16>, want: &[u16]| assert!(v.len() == want.len() && v.iter().zip(want).all(|(a, b)| (a + 360 - b + 4) % 360 <= 8), "{v:?} for {want:?}");
+        near(ways(&w), &[0, 270]);
+        // the nearer vein mined out: the other
+        w.ore_left = Some(vec![9, 9, 9, 0, 9, 9, 9]);
+        near(ways(&w), &[0, 90]);
+        // almost mined out (2 of 100 left) is as good as mined out, a tenth left is not
+        for (left, iron) in [(2, 90), (10, 270)] {
+            w.ore_left = Some(vec![100, 100, 100, left, 100, 100, 100]);
+            near(prospect(&w, 0, feet, 1280.0, "iron", &[100; 7]).iter().map(|f| f.way.unwrap().0).collect(), &[0, iron]);
+        }
+    }
+
+    /// Every element a body holds can be looked for, once, and a flint pick's list on Terra is short.
+    #[test]
+    fn every_ore_can_be_looked_for() {
+        for k in MINERALS.kinds.iter().filter(|k| !k.gives.is_empty()) {
+            assert_eq!(SOUGHT.iter().filter(|s| s.gives == k.gives).count(), 1, "data/prospecting.toml: {}", k.gives);
+        }
+        for s in SOUGHT.iter() {
+            assert!(MINERALS.kinds.iter().any(|k| k.gives == s.gives), "{} forms nowhere", s.gives);
+            assert!(s.from <= 48.0 && s.colour.iter().all(|c| (0.0..=1.0).contains(c)), "{}", s.gives);
+        }
+        let w = crate::world::World::new(256, 32, 1);
+        let names = |r: f64| choices(&w.bodies[0], r).into_iter().map(|k| SOUGHT[k].name.as_str()).collect::<Vec<_>>();
+        assert_eq!(names(16.0), ["Copper", "Tin", "Iron", "Coal"]);
+        assert!(names(48.0).contains(&"Diamond") && !names(48.0).contains(&"Titanium"));
+    }
+
+    /// Across a face's seam (ADR 0242): a lump just over the edge of the face stood on is found as near as it is.
     #[test]
     fn a_strike_hears_a_body_across_the_seam() {
-        use crate::world::{Block, World};
-        let mut w = World::new(256, 32, 1);
+        let mut w = crate::world::World::new(256, 32, 1);
         let b = &w.bodies[0];
         let n = b.n as i32;
-        let (f, i, j) = (0u8, n - 1, n / 2);
-        let z = b.layer_of(b.col_height(f, i, j)) as i32 - 30;
-        let p = b.dir(0, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(z as f64 + 0.5);
+        let (i, j) = (n - 1, n / 2);
+        let z = b.layer_of(b.col_height(0, i, j)) as i32 - 30;
+        let p = b.dir(0, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(z as f64);
         // 7 columns on, over the seam
         let q = b.dir(0, i as f64 + 7.5, j as f64 + 0.5) * b.layer_r(z as f64 + 0.5);
         let (bf, bi, bj) = b.locate(q);
         assert_ne!(bf, 0, "the lump lies on another face");
         let lead = MINERALS.kinds.iter().position(|k| k.name == "lead pocket").unwrap() as u16;
         let lump = OreBody { kind: lead, face: bf as u8, at: DVec3::new(bi, bj, z as f64 + 0.5), a: 2.0, b: 2.0, h: 2.0, angle: 0.0 };
+        let far = (q - p).length();
+        let want = bearing(p, q, 2).unwrap().sector as u16;
         w.body_mut(0).set_ores(vec![lump]);
-        let (heard, way) = prospect(&w, Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) }, 32.0, &[100]);
-        // about 5 m to its surface: strong (under 32/3)
-        assert_eq!(heard, vec![("lead".to_string(), 2)]);
-        let way = way.unwrap();
-        let (up, d) = (p.normalize(), q - p);
-        let (e, nn) = (DVec3::Z.cross(up).normalize(), up.cross(DVec3::Z.cross(up).normalize()));
-        let want = (d.dot(e).atan2(d.dot(nn)).to_degrees().rem_euclid(360.0) / 45.0).round() as u8 % 8;
-        assert_eq!((way.sector, way.tilt), (want, Some(0)));
+        let found = prospect(&w, 0, p, 32.0, "", &[]);
+        let [Find { way: Some((deg, m)), down: 0, .. }] = found[..] else { panic!("{found:?}") };
+        assert!((m as f64 - far).abs() <= 1.5, "{m} m told, {far:.1}");
+        assert_eq!((deg * 8 + 180) / 360 % 8, want);
     }
 
     /// [draft] A kind added (fluorite, 2026-12-18) comes last, `appended`: older bodies, home and Luna, keep place and

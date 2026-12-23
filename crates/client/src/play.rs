@@ -95,7 +95,7 @@ pub(crate) fn start_rows() -> impl Iterator<Item = String> {
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
 /// Seconds a prospecting answer's way stays on the compass (ADR 0242).
-pub(crate) const PROSPECT_WAY_S: f64 = 8.0;
+pub(crate) const PROSPECT_WAY_S: f64 = 30.0;
 
 /// What the look-at panel shows (draft 2026-11-24, "Felt temperature"): its target, the name and the note under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -768,6 +768,24 @@ pub(crate) fn charge(s: engine::items::Stack) -> Option<f32> {
     Some((engine::items::charge_left(s)? / full) as f32)
 }
 
+/// The next of `all` after `set`, or the one before (`back`), round by None (any ore).
+pub(crate) fn seek_next(all: &[usize], set: Option<usize>, back: bool) -> Option<usize> {
+    let n = all.len() + 1;
+    let at = set.and_then(|k| all.iter().position(|a| *a == k)).map_or(0, |k| k + 1);
+    ((at + if back { n - 1 } else { 1 }) % n).checked_sub(1).map(|k| all[k])
+}
+
+#[test]
+fn the_ores_to_look_for_step_round_by_any() {
+    let all = [0, 2, 5];
+    let mut set = None;
+    let round: Vec<_> = (0..4).map(|_| { set = seek_next(&all, set, false); set }).collect();
+    assert_eq!(round, [Some(0), Some(2), Some(5), None]);
+    assert_eq!((seek_next(&all, None, true), seek_next(&all, Some(0), true), seek_next(&[], None, false)), (Some(5), None, None));
+    // one the tool in hand cannot look for counts as any
+    assert_eq!(seek_next(&all, Some(9), false), Some(0));
+}
+
 /// The hotbar slot (0 to 8) the wheel turns to from `slot`: on to the next when it turns down, round the end.
 pub(crate) fn wheel_slot(slot: usize, down: bool) -> usize {
     (slot + if down { 1 } else { 8 }) % 9
@@ -1245,6 +1263,9 @@ impl App {
             // a dev tool in hand (ADR draft-dev-tools, `devtools`): either button held fires it, the wheel sets its
             // power, `devpower:<p>` too (off-screen films)
             "L" | "R" if self.dev_tool().is_some() => self.dev.firing = true,
+            // Shift and the wheel with a prospecting tool in hand: the ore it looks for, `seek:up` and `seek:down` too (films)
+            "up" | "down" if self.shift && self.seeker().is_some() => self.seek_step(a == "up"),
+            "seek:up" | "seek:down" => self.seek_step(a == "seek:up"),
             "up" | "down" if self.dev.wheel(self.dev_tool(), a == "up") => {}
             a if a.starts_with("devpower:") => {
                 if let (Some(k), Ok(p)) = (self.dev_tool(), a[9..].parse::<f32>()) {
@@ -2897,6 +2918,30 @@ impl App {
         (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
     }
 
+    /// How far the prospecting tool in hand hears (`Tool::prospects`), with the build hammer down.
+    pub(crate) fn seeker(&self) -> Option<f64> {
+        engine::items::tool_at(&self.inv, self.slot).filter(|_| !self.hammer && !self.spectator)?.prospects()
+    }
+
+    /// What the prospecting tool in hand can look for where the player stands (`ore::choices`), and which it is set to: a place in
+    /// `ore::SOUGHT`, None any (also where the ore last chosen does not form, or the tool in hand is too weak for it).
+    pub(crate) fn seeking(&self) -> Option<(Vec<usize>, Option<usize>)> {
+        let range = self.seeker()?;
+        let all = self.world.bodies.get(self.world.frame_at(self.me.pos)).map_or(Vec::new(), |b| engine::ore::choices(b, range));
+        let set = (self.settings.get(S::SeekOre) as usize).checked_sub(1).filter(|k| all.contains(k));
+        Some((all, set))
+    }
+
+    /// The next ore, or the one before, round by "Any"; kept in the settings.
+    pub(crate) fn seek_step(&mut self, back: bool) {
+        let Some((all, set)) = self.seeking() else { return };
+        let to = seek_next(&all, set, back);
+        self.settings.set(S::SeekOre, to.map_or(0.0, |k| k as f64 + 1.0));
+        if self.revert.is_none() {
+            let _ = crate::menu::write_over(&self.settings_file, &self.settings.text());
+        }
+    }
+
     /// The pipe aimed at with a copper wrench in hand, within `REACH` (the server's `wrench`).
     pub(crate) fn wrench_target(&self) -> Option<Block> {
         let st = self.inv.get(self.slot).copied().flatten()?;
@@ -2968,7 +3013,9 @@ impl App {
             self.link.send(ToServer::Hand(self.slot as u8));
             self.hand_sent = Some(self.slot);
         }
-        self.link.send(ToServer::Strike(hit));
+        // (a prospecting tool set to one ore asks about that)
+        let ore = prospect.and_then(|_| self.seeking()?.1);
+        self.link.send(ore.map_or(ToServer::Strike(hit), |k| ToServer::Seek(hit, engine::ore::SOUGHT[k].gives.clone())));
         let m = self.world.block(hit);
         // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
         self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
@@ -3583,9 +3630,9 @@ impl App {
                 let rel = eye - b.centre;
                 let up = rel.normalize();
                 let mut marks: Vec<(f64, [f32; 3], usize)> = here.iter().map(|(p, at, _)| (nav::bearing(up, *at - eye), colour(p), p.icon)).collect();
-                // the last prospecting answer's way, a while (ADR 0242): an amber plus
-                if let Some((deg, _)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
-                    marks.push((deg, [1.0, 0.72, 0.25], 2));
+                // the last prospecting answer's way, a while (ADR 0242): a plus in the ore's colour
+                if let Some((deg, _, colour)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
+                    marks.push((deg, colour, 2));
                 }
                 let heading = nav::bearing(up, fwd);
                 let place = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
@@ -3793,6 +3840,14 @@ impl App {
         if let Some(k) = self.dev_tool().filter(|_| !title) {
             let s = crate::devtools::label(k, self.dev.power[k]);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
+        }
+        if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
+            // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
+            let (name, [r, g, b]) = set.map_or(("Any ore", [1.0, 1.0, 1.0]), |k| (engine::ore::SOUGHT[k].name.as_str(), engine::ore::SOUGHT[k].colour));
+            let (s, how) = (format!("Prospecting: {name}"), "  Shift + wheel");
+            let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
+            paint.text_px(x, lh - 126.0, &s, [r, g, b, 0.95], hud::SMALL);
+            paint.text_px(x + s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, how, [0.75, 0.75, 0.75, 0.9], hud::SMALL);
         }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };

@@ -20,8 +20,9 @@
 //! what is in hand on that block (the place button: a light with the bow drill, a till with a hoe). `slots` gives a tool's digs left too.
 //! `scoop dx dy dz` fills the bucket in hand from the water there, `pour dx dy dz` empties it there (ADR 0020).
 //! Prospecting (ADR 0138): `prospect dx dy dz` strikes the prospecting tool in hand on
-//! that block and waits (up to 2 s) for the answer, one JSON line: `{"bot":..,"prospect":[["copper","strong"],..],"way":"NE, down"}`,
-//! an empty list when the rock rings empty, `"way":null` when nothing stronger than traces points (ADR 0242).
+//! that block and waits (up to 2 s) for the answer, one JSON line: `{"bot":..,"prospect":["Iron 200m EAST, 21m DOWN",..],"reach":1280,"way":90}`,
+//! nearest first, an empty list when nothing lies within `reach` m, `"way"` the nearest's degrees (null: in this column);
+//! `prospect dx dy dz iron` asks about that ore alone.
 //! `follow m` walks m metres along the ground the way the last answer pointed (nothing without one).
 //! Crafting (ADR 0140), as a player does: the grid's cells are slots 55 to 63 (`items::CRAFT_AT`, a
 //! 3 x 3 row by row; 55, 56, 58, 59 the inventory's 2 x 2), filled by `move`; `craft [n]` takes the output n times
@@ -82,8 +83,8 @@ pub enum Cmd {
     Strike(DVec3),
     /// The bucket in hand filled from the water at this offset (true), or poured out there (ADR 0020).
     Bucket(DVec3, bool),
-    /// A prospecting strike on the block at this offset, waiting for its answer.
-    Prospect(DVec3),
+    /// A prospecting strike on the block at this offset, set to an ore (`ore::SOUGHT`'s `gives`) or any, waiting for its answer.
+    Prospect(DVec3, Option<String>),
     /// Walk this many metres the way the last prospecting answer pointed (ADR 0242).
     Follow(f64),
     /// Crafting output taken n times; uses the block at this offset; closes the screen (draft ADR crafting-grid).
@@ -149,7 +150,7 @@ pub fn parse(line: &str) -> Result<Option<Cmd>, String> {
         "strike" => Cmd::Strike(v()?),
         "scoop" => Cmd::Bucket(v()?, true),
         "pour" => Cmd::Bucket(v()?, false),
-        "prospect" => Cmd::Prospect(v()?),
+        "prospect" => Cmd::Prospect(v()?, w.get(4).map(|s| s.to_string())),
         "follow" => Cmd::Follow(num(1)?),
         "craft" if w.len() == 1 => Cmd::Craft(1),
         "craft" => Cmd::Craft(num(1)? as u16),
@@ -526,12 +527,11 @@ impl Bot {
                 Recv::Msg(ToClient::Turning(_) | ToClient::Drone(_) | ToClient::Drones(_) | ToClient::Belts { .. } | ToClient::Robots { .. } | ToClient::Carts { .. } | ToClient::Pipes(_) | ToClient::Boilers(_) | ToClient::Drill { .. } | ToClient::Findings(_) | ToClient::Screen { .. } | ToClient::Gauge { .. }) => {}
                 // the looked-at cable's reading (ADR 0443), for the next report
                 Recv::Msg(ToClient::Cable { flow, limit, loss, heat, .. }) => self.cable = Some((flow, limit, loss, heat)),
-                Recv::Msg(ToClient::Prospect(v, way, far)) => {
-                    let heard: Vec<String> = v.iter().map(|(e, b)| format!("[{e:?},{:?}]", engine::ore::BANDS.get(*b as usize).unwrap_or(&"?"))).collect();
-                    let said = way.map_or("null".to_string(), |b| format!("{:?}", b.text()));
-                    let far: Vec<String> = far.iter().map(|(e, w)| format!("[{e:?},{:?}]", w.text())).collect();
-                    self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"way\":{said},\"far\":[{}]}}", self.name, heard.join(","), far.join(",")));
-                    self.way = way.and_then(|b| b.deg());
+                Recv::Msg(ToClient::Prospect { reach, finds, .. }) => {
+                    let heard: Vec<String> = finds.iter().map(|f| format!("{:?}", f.text())).collect();
+                    self.way = finds.first().and_then(|f| Some(f.way?.0 as f64));
+                    let way = self.way.map_or("null".to_string(), |d| d.to_string());
+                    self.notes.push(format!("{{\"bot\":{:?},\"prospect\":[{}],\"reach\":{reach},\"way\":{way}}}", self.name, heard.join(",")));
                     self.asking = None;
                 }
                 Recv::Msg(ToClient::Chat(t)) => self.notes.push(format!("{{\"bot\":{:?},\"chat\":{t:?}}}", self.name)),
@@ -687,8 +687,9 @@ impl Bot {
                     (self.flying, self.last_dist, self.target) = (false, f64::MAX, Some((self.pos + d, give_up)));
                 }
             }
-            Cmd::Prospect(d) => {
-                self.link.send(ToServer::Strike(w.block_at(self.feet() + *d)));
+            Cmd::Prospect(d, ore) => {
+                let at = w.block_at(self.feet() + *d);
+                self.link.send(ore.clone().map_or(ToServer::Strike(at), |o| ToServer::Seek(at, o)));
                 self.asking = Some(self.after(2.0));
             }
             Cmd::Sprint(on) => self.sprint = *on,
@@ -1353,8 +1354,8 @@ mod tests {
         let heard: Vec<&String> = out.iter().filter(|l| l.contains("\"prospect\"")).collect();
         eprintln!("{}", heard.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
         assert_eq!(heard.len(), 4, "{out:?}");
-        assert!(heard[0].contains("[\"lead\",\"some\"]") && heard[0].contains("\"way\":\"E\""), "{out:?}");
-        assert!(heard[3].contains("[\"lead\",\"rich\"]"), "{out:?}");
+        assert!(heard[0].contains("[\"Lead ") && heard[0].contains("m EAST, "), "{out:?}");
+        assert!(heard[3].contains("m DOWN\"]") && heard[3].contains("\"way\":null"), "{out:?}");
         let end = bot.pos;
         assert!((end - DVec3::new(-20.0, end.y, 0.25)).length() < 6.0, "ends over the lump: {end}");
     }
