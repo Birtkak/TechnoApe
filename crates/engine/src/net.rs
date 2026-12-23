@@ -404,8 +404,11 @@ pub enum ToClient {
     /// A ship's lift-off ([draft], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([draft], `ship::Way`), the space station first; none of it while it is on its way between two
-    /// bodies. Last variant.
+    /// bodies.
     Ways(Vec<crate::ship::Way>),
+    /// How the airship of body `body` runs ([draft], `airship`): how hard its burner burns, in eighths (0 to 8), and whether its propellers turn. To
+    /// everyone, when it changes and every two seconds. Last variant.
+    Airship { body: u32, burn: u8, turned: bool },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -639,7 +642,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {

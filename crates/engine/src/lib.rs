@@ -15,6 +15,7 @@ macro_rules! println {
     };
 }
 
+pub mod airship;
 pub mod atmos;
 pub mod bake;
 pub mod balloon;

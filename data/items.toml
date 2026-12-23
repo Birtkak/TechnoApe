@@ -50,6 +50,7 @@ building = [
     "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
     "hazard plate", "lightning rod", "sintered regolith", "titanium plating",
+    "balloon cloth", "red balloon cloth", "black balloon cloth", "green balloon cloth", "orange balloon cloth",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -65,7 +66,7 @@ machines = [
     "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
     "pump", "electric pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "bare wire", "copper cable", "thick cable", "refined cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
-    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon",
+    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon", "airship wheel", "balloon burner", "airship engine", "airship propeller", "hydrogen valve",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "robot station", "supply chest", "request chest", "storage chest", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",

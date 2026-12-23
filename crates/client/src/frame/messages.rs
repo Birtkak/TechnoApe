@@ -189,6 +189,10 @@ impl App {
                     self.helm = h;
                 }
                 Recv::Msg(ToClient::Ways(v)) => self.ways.list = v,
+                Recv::Msg(ToClient::Airship { body, burn, turned }) => {
+                    let r = self.airships.entry(body).or_default();
+                    (r.burn, r.turned) = (burn.min(8) as f32 / 8.0, turned);
+                }
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {

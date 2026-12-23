@@ -835,7 +835,7 @@ Terra (radius 3.9 km) its horizon is 2.9 km off and bends round you. Age: Electr
 higher than the air holds it.
 Alternatives rejected: the column in a pull falling as the distance squared (truer over these small planets, but it holds
 far more air high up than the body's air's mass is reckoned with, `Atmos::new`, and on the 4 km Terra it never thins enough: the
-balloon would leave for space); a hot-air balloon (a burner's fuel, a lower ceiling: hydrogen is what the electrolyser already makes); a seat
+balloon would leave for space); a hot-air balloon (built since as an airship of blocks, "Airships built of blocks" below); a seat
 moved with no body (nobody would see the balloon); the solver stepping it (it would have to learn buoyancy in air for one body).
 Every cell of it, envelope and basket, meets the land: a move that would put one in a solid block is tried upright only, then level
 only, else held (a roof over its crown holds it under; `a_balloon_under_a_roof_stays_under_it`). It drifts with the air grid's wind
@@ -3053,3 +3053,23 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
   drums and two booms at the claw's head. Each stage adds a ring station, bigger the higher it hangs, so all are seen from the ground; one more
   hangs where the cabin stops. Whole pieces are drawn within 144 m of the eye, plain ones past that. Looks only: the arms and the tower are not solid.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.
+
+### Airships built of blocks [number at merge, 2026-12-23]
+The developer likes how the Minecraft mod Create: Aeronautics does its balloon, and asked for one of our own after it. An airship is a
+ship (0572): blocks joined to an `airship wheel`, one body in the air, blocks again where it lands. What it asks more is in `data/airships.toml`,
+`engine::airship` and `server::airships`. It needs no launch pad, no count and has no autopilot.
+- **The bag is any shape** of whole solid blocks, cloth being the light one (20 kg): a space closed at its top and sides over a `balloon burner`. A cell is inside when
+  at least four of its five ways out (not down) meet a wall. A few holes leak (one in the top as three); holes over 8 % of its walls and it holds nothing.
+- **Hot air lifts 100 kg/m3 where real air lifts 0.3** (a taste default, put to the developer and not yet answered; one number to change). A plank block
+  weighs 600 kg, so with the real figure a deck of twenty would need a balloon 44 m across. It thins with the air as real lift does. What a ship is
+  made of wood now weighs as wood: it was taken for stone.
+- **The pilot asks for up, down or neither**, never a heat: the burner holds the bag as hot as that takes, on wood, charcoal or coal. With no fuel or a
+  torn bag it sinks at 5 m/s at most, under what hurts.
+- **It goes with the wind of its height.** `airship propeller`s that look along its nose push and turn it, driven by an `airship engine` (coal, two each) or an
+  electric motor off the batteries aboard. It stays level; nothing about where a part stands tips it.
+- **Nobody at the wheel:** it hangs while someone is aboard and comes down when nobody is.
+- **Hydrogen** (a `hydrogen valve` and tanks for the burner) lifts 130 kg/m3 and burns no fuel, but a burner or steam engine at work under it sets it alight: the gas is
+  gone and a twentieth of the cloth.
+- **When:** the first one just before the steam engine (plant fibre, copper, a campfire), propellers at the portable boiler. The 0510 balloon stays as it is.
+- What it touches when it lands is remembered and stays behind when it leaves. Saved after the elevators' tail, flag bit 8.
+Open: machines and fires aboard stand still in flight, as in every ship; a first airship built on a floor of a player's own takes that floor along.

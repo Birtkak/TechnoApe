@@ -1,0 +1,163 @@
+# airship engine (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a small boiler lying down, its firebox lit, a cylinder and a red flywheel
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.0, 0.0, 1.0]
+size = [30, 4, 30]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 5.5, 8.0]
+size = [22, 15, 6]
+uv = [176, 34]
+
+[[part.boxes]]
+at = [5.015, 5.5, 8.0]
+size = [22, 15, 6]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [5.03, 5.5, 8.0]
+size = [22, 15, 6]
+turn = [90.0, 0.0, 0.0]
+uv = [56, 57]
+
+[[part.boxes]]
+at = [5.045, 5.5, 8.0]
+size = [22, 15, 6]
+turn = [135.0, 0.0, 0.0]
+uv = [112, 57]
+
+[[part.boxes]]
+at = [9.0, 5.0, 7.5]
+size = [1, 16, 7]
+uv = [240, 0]
+
+[[part.boxes]]
+at = [9.015, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [9.03, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [90.0, 0.0, 0.0]
+uv = [16, 34]
+
+[[part.boxes]]
+at = [9.045, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [135.0, 0.0, 0.0]
+uv = [32, 34]
+
+[[part.boxes]]
+at = [16.0, 5.0, 7.5]
+size = [1, 16, 7]
+uv = [48, 34]
+
+[[part.boxes]]
+at = [16.015, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [64, 34]
+
+[[part.boxes]]
+at = [16.03, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [90.0, 0.0, 0.0]
+uv = [80, 34]
+
+[[part.boxes]]
+at = [16.045, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [135.0, 0.0, 0.0]
+uv = [96, 34]
+
+[[part.boxes]]
+at = [23.0, 5.0, 7.5]
+size = [1, 16, 7]
+uv = [112, 34]
+
+[[part.boxes]]
+at = [23.015, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [128, 34]
+
+[[part.boxes]]
+at = [23.03, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [90.0, 0.0, 0.0]
+uv = [144, 34]
+
+[[part.boxes]]
+at = [23.045, 5.0, 7.5]
+size = [1, 16, 7]
+turn = [135.0, 0.0, 0.0]
+uv = [160, 34]
+
+[[part.boxes]]
+at = [2.0, 4.0, 4.0]
+size = [6, 15, 14]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [22.6, 18.0, 9.0]
+size = [4, 13, 4]
+uv = [168, 57]
+
+[[part.boxes]]
+at = [21.6, 29.0, 8.0]
+size = [6, 3, 6]
+uv = [222, 57]
+
+[[part.boxes]]
+at = [4.0, 4.0, 21.0]
+size = [12, 8, 7]
+uv = [184, 57]
+
+[[part.boxes]]
+at = [16.0, 7.0, 23.0]
+size = [9, 2, 2]
+uv = [26, 78]
+
+[[part.boxes]]
+at = [26.0, 4.5, 19.5]
+size = [3, 17, 7]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [26.015, 4.5, 19.5]
+size = [3, 17, 7]
+turn = [45.0, 0.0, 0.0]
+uv = [180, 0]
+
+[[part.boxes]]
+at = [26.03, 4.5, 19.5]
+size = [3, 17, 7]
+turn = [90.0, 0.0, 0.0]
+uv = [200, 0]
+
+[[part.boxes]]
+at = [26.045, 4.5, 19.5]
+size = [3, 17, 7]
+turn = [135.0, 0.0, 0.0]
+uv = [220, 0]
+
+[[part.boxes]]
+at = [12.0, 20.0, 6.0]
+size = [6, 6, 2]
+uv = [0, 78]
+
+[[part.boxes]]
+at = [13.0, 21.0, 5.6]
+size = [4, 4, 1]
+uv = [16, 78]

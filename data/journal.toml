@@ -298,6 +298,17 @@ main = true
 at = [4, 4]
 
 [[entry]]
+name = "airship"
+age = "steam"
+title = "Airship"
+question = "Smoke climbs from every fire. What if you caught it in a bag big enough?"
+text = "Build a bag of balloon cloth in any shape, closed at the top and sides and open below. Hang a small deck of blocks under it, with a balloon burner under the opening and an airship wheel to sit at. Put wood or coal in the burner: jump climbs, crouch sinks, and the wind takes you along. Its Ponder page builds one."
+known_by = ["have:balloon cloth", "have:balloon burner", "have:airship wheel"]
+points_at = ["airship-propellers"]
+group = "gear"
+at = [6, 2]
+
+[[entry]]
 name = "portable-boiler"
 age = "steam"
 title = "Portable boiler"
@@ -646,6 +657,16 @@ known_by = ["have:steel pick", "have:steel axe", "have:steel shovel", "have:stee
 points_at = ["steam-gear", "prospecting-drill"]
 group = "metal"
 at = [8, 9]
+
+[[entry]]
+name = "airship-propellers"
+age = "steam"
+title = "Steering an airship"
+question = "The wind never blows where you are going. Can steam push instead?"
+text = "Stand airship propellers on the deck, looking the way the wheel looks, and an airship engine beside them. One engine turns two propellers on wood or coal. Now forward and back push it, left and right turn it. Later an electric motor and batteries do the same without fire."
+known_by = ["have:airship propeller", "have:airship engine"]
+group = "gear"
+at = [7, 2]
 
 [[entry]]
 name = "steam-gear"
@@ -1023,7 +1044,7 @@ name = "balloon"
 age = "electric"
 title = "Hydrogen balloon"
 question = "Hydrogen is far lighter than air. How high would a bag of it carry you?"
-text = "Place the balloon, hold a hydrogen tank and use it to fill and board it. It climbs until the thin air holds it; back vents gas to come down, forward drops ballast to climb. Its box reports height, pressure and temperature."
+text = "Place the balloon, hold a hydrogen tank and use it to fill and board it. It climbs until the thin air holds it; back vents gas to come down, forward drops ballast to climb. Its box reports height, pressure and temperature. An airship can float on hydrogen too: a hydrogen valve in place of its burner needs no fuel to stay up, but keep every fire off that deck."
 known_by = ["have:balloon"]
 group = "space"
 

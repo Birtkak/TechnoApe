@@ -616,6 +616,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   To shape a hull: `ship hull slope` and `ship hull overhang` lean in and out, `ship hull edge` rounds an upright corner, `ship hull corner` a slope's; they turn as
   you face. `dark ship hull` and `dark ship hull edge` are the heat shield's colour. `landing leg`s on a `landing foot`; a `ship nose` caps a hull 7 wide, a `large ship nose`
   one 9 wide (one block, set on the middle of the roof). The ready-made large and fusion ship are boarded by the `iron ladder` up their side to the hatch.
+- Airships ([draft], hold G on the airship wheel for its Ponder page): build a bag of `balloon cloth` (8 plant fibre make 24; red, black, green and orange with berries, charcoal, a copper
+  nugget or clay), any shape, closed at the top and sides and open below. Join a deck to it with a `balloon burner` under the opening and an `airship wheel`. Put wood,
+  charcoal or coal in the burner and use the wheel: jump climbs, the down key sinks and lands, let go and it hangs in the wind. The strip on top says how hot the bag is and how long the fuel
+  lasts; the wheel says what is wrong when it cannot fly, and how much more bag it needs. Use the place button on the burner in flight with fuel in hand to feed it.
+  `airship propeller`s looking the way the wheel looks, with an `airship engine` (coal) or an electric motor and batteries: forward and back push it, left and right turn it. A
+  `hydrogen valve` with a hydrogen tank floats it for no fuel; any fire aboard then sets it alight. To try it: `/start airship`. Numbers in `data/airships.toml`.
+  Check: `cargo test -p server tests::airships`, `cargo test -p engine airship::`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times

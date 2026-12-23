@@ -5015,3 +5015,65 @@ with = [["propellant valve", 4], ["welded plate", 4]]
 out = ["large fuel tank interface", 1]
 heat = 20
 seconds = 60
+
+# The airship ([draft], data/airships.toml): cloth of plant fibre, dyed eight at a time, and what goes on the deck. The burner and the wheel need
+# no more than copper; propellers wait for the steam engine.
+[[recipe]]
+name = "balloon cloth"
+grid = ["FFF", "F F", "FFF"]
+key = { F = "plant fibre" }
+out = ["balloon cloth", 24]
+
+[[recipe]]
+name = "red balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "berries" }
+out = ["red balloon cloth", 8]
+
+[[recipe]]
+name = "black balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "charcoal" }
+out = ["black balloon cloth", 8]
+
+[[recipe]]
+name = "green balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "copper nugget" }
+out = ["green balloon cloth", 8]
+
+[[recipe]]
+name = "orange balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "clay" }
+out = ["orange balloon cloth", 8]
+
+[[recipe]]
+name = "airship wheel"
+grid = ["SCS", "CSC", "PPP"]
+key = { S = "stick", C = "copper ingot", P = "planks" }
+out = ["airship wheel", 1]
+
+[[recipe]]
+name = "balloon burner"
+grid = ["P P", "PFP", " P "]
+key = { P = "copper plate", F = "campfire" }
+out = ["balloon burner", 1]
+
+[[recipe]]
+name = "airship propeller"
+grid = [" P ", "PCS", " P "]
+key = { P = "planks", C = "bronze cog", S = "wooden shaft" }
+out = ["airship propeller", 1]
+
+[[recipe]]
+name = "airship engine"
+grid = ["CPC", "PBP", "PSP"]
+key = { C = "bronze cog", P = "copper plate", B = "portable boiler", S = "wooden shaft" }
+out = ["airship engine", 1]
+
+[[recipe]]
+name = "hydrogen valve"
+grid = ["PVP", "TRT", "PVP"]
+key = { P = "copper plate", V = "copper pipe", T = "pressure tank", R = "rubber" }
+out = ["hydrogen valve", 1]

@@ -111,7 +111,9 @@ impl Server {
     /// the first thing.
     pub(super) fn tell_faults(&self, i: usize, at: Block, why: &str) {
         let mut list = vec![Check::new("Ship", Go::No, why)];
-        if let Ok(steps) = self.hull(at) {
+        if engine::airship::is_wheel(self.world.block(at)) {
+            list = self.hull(at).map_or(list, |steps| self.airship_faults(at, &steps));
+        } else if let Ok(steps) = self.hull(at) {
             let cells: Vec<Block> = steps.iter().map(|o| Block { pos: at.pos + *o, ..at }).collect();
             let craft = Craft::of(&cells.iter().map(|b| self.world.block(*b)).collect::<Vec<_>>());
             let has = if self.clients[i].creative { craft.tank } else { cells.iter().filter_map(|b| self.tanks.get(&key(*b))).sum::<f64>().min(craft.tank) };

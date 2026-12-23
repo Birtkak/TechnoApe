@@ -1,0 +1,144 @@
+# hydrogen valve (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# two blue bottles and a red wheel on a brass spout
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 3.0]
+size = [26, 3, 26]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 3.0, 14.0]
+size = [10, 18, 4]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [5.0, 3.015, 14.0]
+size = [10, 18, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [5.0, 3.03, 14.0]
+size = [10, 18, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [5.0, 3.045, 14.0]
+size = [10, 18, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [188, 0]
+
+[[part.boxes]]
+at = [8.0, 20.8, 15.0]
+size = [4, 3, 2]
+uv = [204, 29]
+
+[[part.boxes]]
+at = [8.0, 20.815, 15.0]
+size = [4, 3, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [216, 29]
+
+[[part.boxes]]
+at = [8.0, 20.83, 15.0]
+size = [4, 3, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [228, 29]
+
+[[part.boxes]]
+at = [17.0, 3.0, 14.0]
+size = [10, 18, 4]
+uv = [216, 0]
+
+[[part.boxes]]
+at = [17.0, 3.015, 14.0]
+size = [10, 18, 4]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 29]
+
+[[part.boxes]]
+at = [17.0, 3.03, 14.0]
+size = [10, 18, 4]
+turn = [0.0, 90.0, 0.0]
+uv = [28, 29]
+
+[[part.boxes]]
+at = [17.0, 3.045, 14.0]
+size = [10, 18, 4]
+turn = [0.0, 135.0, 0.0]
+uv = [56, 29]
+
+[[part.boxes]]
+at = [20.0, 20.8, 15.0]
+size = [4, 3, 2]
+uv = [240, 29]
+
+[[part.boxes]]
+at = [20.0, 20.815, 15.0]
+size = [4, 3, 2]
+turn = [0.0, 60.0, 0.0]
+uv = [0, 51]
+
+[[part.boxes]]
+at = [20.0, 20.83, 15.0]
+size = [4, 3, 2]
+turn = [0.0, 120.0, 0.0]
+uv = [12, 51]
+
+[[part.boxes]]
+at = [7.7, 22.5, 14.8]
+size = [17, 3, 3]
+uv = [164, 29]
+
+[[part.boxes]]
+at = [12.5, 24.0, 14.5]
+size = [7, 8, 3]
+uv = [84, 29]
+
+[[part.boxes]]
+at = [12.5, 24.015, 14.5]
+size = [7, 8, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [104, 29]
+
+[[part.boxes]]
+at = [12.5, 24.03, 14.5]
+size = [7, 8, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [124, 29]
+
+[[part.boxes]]
+at = [12.5, 24.045, 14.5]
+size = [7, 8, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [144, 29]
+
+[[part.boxes]]
+at = [12.0, 19.5, 12.0]
+size = [8, 3, 2]
+uv = [24, 51]
+
+[[part.boxes]]
+at = [12.0, 19.5, 12.015]
+size = [8, 3, 2]
+turn = [0.0, 0.0, 45.0]
+uv = [44, 51]
+
+[[part.boxes]]
+at = [12.0, 19.5, 12.03]
+size = [8, 3, 2]
+turn = [0.0, 0.0, 90.0]
+uv = [64, 51]
+
+[[part.boxes]]
+at = [12.0, 19.5, 12.045]
+size = [8, 3, 2]
+turn = [0.0, 0.0, 135.0]
+uv = [84, 51]

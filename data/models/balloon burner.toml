@@ -1,0 +1,109 @@
+# balloon burner (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a copper firebox in a brass frame, a flame in its horns
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [3.0, 0.0, 3.0]
+size = [26, 3, 26]
+uv = [88, 0]
+
+[[part.boxes]]
+at = [5.0, 3.0, 5.0]
+size = [22, 12, 22]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 15.0, 4.0]
+size = [24, 2, 24]
+uv = [0, 34]
+
+[[part.boxes]]
+at = [5.0, 17.0, 5.0]
+size = [3, 9, 3]
+uv = [180, 34]
+
+[[part.boxes]]
+at = [24.0, 17.0, 5.0]
+size = [3, 9, 3]
+uv = [192, 34]
+
+[[part.boxes]]
+at = [5.0, 17.0, 24.0]
+size = [3, 9, 3]
+uv = [204, 34]
+
+[[part.boxes]]
+at = [24.0, 17.0, 24.0]
+size = [3, 9, 3]
+uv = [216, 34]
+
+[[part.boxes]]
+at = [4.0, 25.0, 4.0]
+size = [24, 2, 3]
+uv = [0, 69]
+
+[[part.boxes]]
+at = [4.0, 25.0, 25.0]
+size = [24, 2, 3]
+uv = [54, 69]
+
+[[part.boxes]]
+at = [4.02, 25.02, 7.0]
+size = [3, 2, 18]
+uv = [96, 34]
+
+[[part.boxes]]
+at = [25.02, 25.02, 7.0]
+size = [3, 2, 18]
+uv = [138, 34]
+
+[[part.boxes]]
+at = [10.0, 16.5, 13.5]
+size = [12, 4, 5]
+uv = [0, 60]
+
+[[part.boxes]]
+at = [10.0, 16.515, 13.5]
+size = [12, 4, 5]
+turn = [0.0, 45.0, 0.0]
+uv = [34, 60]
+
+[[part.boxes]]
+at = [10.0, 16.53, 13.5]
+size = [12, 4, 5]
+turn = [0.0, 90.0, 0.0]
+uv = [68, 60]
+
+[[part.boxes]]
+at = [10.0, 16.545, 13.5]
+size = [12, 4, 5]
+turn = [0.0, 135.0, 0.0]
+uv = [102, 60]
+
+[[part.boxes]]
+at = [12.5, 20.0, 14.5]
+size = [7, 5, 3]
+uv = [136, 60]
+
+[[part.boxes]]
+at = [12.5, 20.015, 14.5]
+size = [7, 5, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [156, 60]
+
+[[part.boxes]]
+at = [12.5, 20.03, 14.5]
+size = [7, 5, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [176, 60]
+
+[[part.boxes]]
+at = [12.5, 20.045, 14.5]
+size = [7, 5, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [196, 60]

@@ -164,7 +164,7 @@ impl App {
         let num = |k: usize| a.split(':').nth(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
         match a {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
-            "map" if self.menu == Some(Menu::Ways) || self.menu.is_none() && !self.texting() && self.helm.is_some() => self.ways_open(),
+            "map" if self.menu == Some(Menu::Ways) || self.menu.is_none() && !self.texting() && self.goes_places() => self.ways_open(),
             "map" if self.menu.is_none() && !self.texting() => self.globe_open(),
             _ if self.menu != Some(Menu::Globe) => {}
             a if a.starts_with("globe:spin:") => self.globe.view.drag(num(2), num(3)),
@@ -350,7 +350,7 @@ impl App {
             }
             Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
             // (at a ship's helm the map's other page: the worlds to fly to, `ways`)
-            Some(Button::Back) => if self.helm.is_some() { self.ways_open() } else { self.set_menu(None) },
+            Some(Button::Back) => if self.goes_places() { self.ways_open() } else { self.set_menu(None) },
             Some(Button::Waypoints) => {
                 self.waypoints_back = Menu::Globe;
                 self.set_menu(Some(Menu::Waypoints));
@@ -390,7 +390,7 @@ impl App {
         };
         let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
         let mut words = globe::WORDS.map(String::from);
-        if self.helm.is_some() {
+        if self.goes_places() {
             words[0] = "Where to fly".into();
         }
         self.globe_order().iter().map(|&(b, _)| named(b)).chain(words).chain(modes).chain(self.globe.ores(self.globe.body).into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()

@@ -474,7 +474,126 @@ def loader(k):
     lamp(k, 5, 15, 8.4, "glaze green rich", 4)
 
 
+def airwheel(k):
+    # (its pilot looks to +z, as a cockpit's)
+    wood, brass = "oak wood rich", "bronze rich"
+    planked = lambda f: f.seams(6, wood, 1)
+    k.box((2, 0, 2), (28, 3, 28), wood, 2, top=planked)
+    # the seat: a bench with a back and a red cushion
+    k.box((7, 3, 4), (18, 6, 11), wood, 3, side=planked)
+    k.box((8, 9, 5), (16, 2, 10), "red petal rich", 2)
+    k.box((7, 9, 2), (18, 15, 3), wood, 3, back=planked)
+    k.box((9, 12, 4.4), (14, 10, 1), "red petal rich", 2)
+    # the post, the drum and the wheel with its eight handles
+    k.box((14, 4.9, 23.3), (4, 11, 4), wood, 2)
+    k.box((11, 3, 22), (10, 2, 7), brass, 3)
+    k.drum((16, 18, 21), (6, 5), "z", brass, 3, 3)
+    for q in range(4):
+        k.box((5, 17.2, 20 + q * 0.02), (22, 2, 2), wood, 4, turn=(0.0, 0.0, 45.0 * q) if q else None)
+    for q in range(8):
+        a = math.radians(45 * q + 22.5)
+        k.box((16 + 8.2 * math.cos(a) - 3.5, 18.2 + 8.2 * math.sin(a) - 1, 19.9), (7, 2, 2), wood, 3, turn=(0.0, 0.0, 45.0 * q + 112.5))
+    # a dial and a lantern
+    k.box((23, 3, 25), (2, 15, 2), brass, 2)
+    k.drum((24, 20, 24), (2, 7), "z", brass, 4, 3, back=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, "straw rich", 5))
+
+
+def burner(k):
+    k.box((3, 0, 3), (26, 3, 26), DARK, 2)
+    k.box((5, 3, 5), (22, 12, 22), "copper", 2, 0.05, side=lambda f: (f.frame("copper", 3, 2), f.rect(5, 4, 12, 6, DARK, 1), f.rect(6, 6, 10, 3, "ember rich", 4), f.rect(8, 7, 6, 2, "ember rich", 6)))
+    k.box((4, 15, 4), (24, 2, 24), "bronze rich", 2, top=lambda f: (f.rect(3, 3, f.w - 6, f.h - 6, DARK, 1), f.rect(6, 6, f.w - 12, f.h - 12, "ember rich", 3)))
+    # four horns round the flame, a ring over them
+    for x, z in ((5, 5), (24, 5), (5, 24), (24, 24)):
+        k.box((x, 17, z), (3, 9, 3), "bronze rich", 3)
+    for at, size in (((4, 25, 4), (24, 2, 3)), ((4, 25, 25), (24, 2, 3)), ((4.02, 25.02, 7), (3, 2, 18)), ((25.02, 25.02, 7), (3, 2, 18))):
+        k.box(at, size, "bronze rich", 4)
+    k.drum((16, 16.5, 16), (4, 12), "y", "ember rich", 4, 4)
+    k.drum((16, 20, 16), (5, 7), "y", "ember rich", 6, 4)
+
+
+def valve(k):
+    k.box((3, 0, 3), (26, 3, 26), DARK, 2)
+    for x in (10, 22):
+        k.drum((x, 3, 16), (18, 10), "y", "indigo rich", 3, 4, side=lambda f: f.rect(0, 5, f.w, 2, "alumina rich", 5))
+        k.drum((x, 20.8, 16), (3, 4), "y", "bronze rich", 3, 3)
+    k.box((7.7, 22.5, 14.8), (17, 3, 3), "copper", 3)
+    k.drum((16, 24, 16), (8, 7), "y", "bronze rich", 3, 4)
+    k.drum((16, 21, 12), (2, 8), "z", "red petal rich", 3, 4)
+
+
+def airengine(k):
+    k.box((1, 0, 1), (30, 4, 30), DARK, 2, side=lambda f: f.seams(6, DARK, 0))
+    # the boiler lying down, its firebox and stack, a cylinder and a flywheel
+    k.drum((5, 13, 11), (22, 15), "x", IRON, 3, 4, 0.03)
+    for x in (9, 16, 23):
+        k.drum((x, 13, 11), (1, 16), "x", "bronze rich", 3, 4)
+    k.box((2, 4, 4), (6, 15, 14), IRON, 2, 0.04, left=lambda f: (f.rect(3, 6, 8, 6, DARK, 1), f.rect(4, 8, 6, 3, "ember rich", 5)))
+    k.box((22.6, 18, 9), (4, 13, 4), IRON, 1, 0.05)
+    k.box((21.6, 29, 8), (6, 3, 6), DARK, 2)
+    k.box((4, 4, 21), (12, 8, 7), "bronze rich", 2)
+    k.box((16, 7, 23), (9, 2, 2), STEEL, 4)
+    k.drum((26, 13, 23), (3, 17), "x", "red petal rich", 2, 4)
+    dial(k, 12, 20, 6)
+
+
+def blades(k, at=(16, 16)):
+    """The propeller's own four blades, 2.6 m across, and its brass cap."""
+    x, y = at
+    for q in range(4):
+        a = math.radians(90 * q)
+        for r, w in ((9, 6), (21, 8), (33, 7)):
+            cx, cy = x + r * math.cos(a), y + r * math.sin(a)
+            k.box((cx - 6, cy - w / 2, 14.4), (12, w, 2), "oak wood rich", 3 if r < 30 else 2, turn=(18.0, 0.0, 90.0 * q))
+    k.drum((x, y, 12), (6, 8), "z", "bronze rich", 3, 4)
+
+
+def mount(k):
+    k.box((10, 0, 9), (12, 3, 16), DARK, 2)
+    k.box((13, 3, 14), (6, 9, 8), IRON, 2, 0.04)
+    k.drum((16, 16, 13), (13, 11), "z", IRON, 3, 4, 0.03)
+    k.drum((16, 16, 25.5), (2, 8), "z", "bronze rich", 2, 4)
+
+
+def propeller(k):
+    mount(k)
+    blades(k)
+
+
+def spinning(k):
+    # (lies with its axle up, as `rigid::modelled` turns it)
+    for q in range(4):
+        a = math.radians(90 * q)
+        for r, w in ((9, 6), (21, 8), (33, 7)):
+            cx, cz = 16 + r * math.cos(a), 16 + r * math.sin(a)
+            k.box((cx - 6, 15, cz - w / 2), (12, 2, w), "oak wood rich", 3 if r < 30 else 2, turn=(18.0, -90.0 * q, 0.0))
+    k.drum((16, 13, 16), (6, 8), "y", "bronze rich", 3, 4)
+
+
+def weave(ramp, i):
+    """Cloth on the outside of a bag: a clean plain weave, a lighter fold or two, a seam along two edges."""
+    def draw(f):
+        for y in range(32):
+            for x in range(32):
+                fold = math.sin((x + 0.6 * y) * math.tau / 32) + 0.5 * math.sin((2 * x - y) * math.tau / 32)
+                k = i + (fold > 0.9) - ((x + y) % 2 == 0 and f.rnd.random() < 0.35) + (f.rnd.random() < 0.05)
+                f.set(x, y, ramp, k)
+        for q in range(32):
+            f.set(q, 31, ramp, i - 2)
+            f.set(31, q, ramp, i - 2)
+            if q % 4 < 2:
+                f.set(q, 29, ramp, i + 2)
+                f.set(29, q, ramp, i + 2)
+    return draw
+
+
 MODELS = {
+    "airship wheel": ("a bench with red cushions behind a ship's wheel, a lantern at its side", airwheel),
+    "balloon burner": ("a copper firebox in a brass frame, a flame in its horns", burner),
+    "airship engine": ("a small boiler lying down, its firebox lit, a cylinder and a red flywheel", airengine),
+    "airship propeller": ("four wooden blades wider than their block, on an iron gearbox", propeller),
+    "airship propeller mount": ("the same without its blades, while they turn", mount),
+    "airship blades": ("the blades alone, their axle up", spinning),
+    "hydrogen valve": ("two blue bottles and a red wheel on a brass spout", valve),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
     "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
     "yellowcake": ("a heap of yellow powder", heap("yellow petal rich", 4)),
@@ -590,6 +709,11 @@ def bolts(f):
 
 # Walls: 32 px, the same on every side.
 TEXTURES = {
+    "balloon cloth": weave("cord rich", 6),
+    "red balloon cloth": weave("red petal rich", 2),
+    "black balloon cloth": weave("chip rich", 2),
+    "green balloon cloth": weave("glaze green rich", 3),
+    "orange balloon cloth": weave("terracotta rich", 4),
     "plant casing": panel(IRON, 3, 0.03, cross),
     "steam plant wall": panel(IRON, 3, 0.03, pipes),
     "reactor casing": panel(LEAD, 2, 0.0, bolts),

@@ -210,13 +210,19 @@ pub struct Craft {
     pub area: f64,
 }
 
+/// Dry timber, kg/m3.
+const WOOD: f64 = 600.0;
+
 /// What block `m` of a hull weighs, kg: its part's own mass, a block with a model a fifth of its cell (a door, a chest, a machine is mostly
 /// air), else its cell of what it is made of.
 pub fn weighs(m: u16) -> f64 {
     if let Some(p) = SHIPS.of(m).filter(|p| p.kg > 0.0) {
         return p.kg;
     }
-    crate::recipes::density_of(m) * if BLOCKS.get(m).is_some_and(|d| d.model.is_some()) { 0.2 } else { 1.0 }
+    let d = BLOCKS.get(m);
+    // (what is made of wood and says no density of its own is taken for stone elsewhere)
+    let of = if d.is_some_and(|d| d.density == 0.0 && d.sound == "wood") { WOOD } else { crate::recipes::density_of(m) };
+    of * if d.is_some_and(|d| d.model.is_some()) { 0.2 } else { 1.0 }
 }
 
 impl Craft {
@@ -539,6 +545,8 @@ pub struct Helm {
     pub dock: Dock,
     /// The propellant for its engines in the space station's tanks, kg; None: there is no station.
     pub station: Option<f32>,
+    /// An airship's bag ([draft], `airship`); None: it is a ship.
+    pub bag: Option<crate::airship::Reading>,
 }
 
 #[cfg(test)]

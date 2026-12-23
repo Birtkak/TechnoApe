@@ -1703,3 +1703,16 @@ layer = [
   { wave = "noise", freq = [900, 900], q = 0.6, gain = 0.22 },
 ]
 chain = [{ drive = 3.0 }, { tremolo = 11.0, depth = 0.25 }, { lowpass = 2600 }]
+
+# An airship's burner ([draft]): a gas flame's rush, higher and softer than an engine's.
+[[sound]]
+name = "airship.burner"
+bus = "world"
+loop = 5.0
+gain = 0.5
+reach = 1
+layer = [
+  { wave = "noise", freq = [240, 240], q = 0.6, gain = 0.8 },
+  { wave = "noise", freq = [650, 650], q = 0.7, gain = 0.6 },
+  { wave = "noise", freq = [1800, 1800], q = 0.6, gain = 0.15 },
+]

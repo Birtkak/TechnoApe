@@ -123,3 +123,45 @@ kg = 80000
 [[depot]]
 engine = "fusion"
 kg = 648
+
+# An airship's ([draft], data/airships.toml): cloth weighs next to nothing, and the wheel is a helm that asks for a bag, not for engines.
+[[part]]
+block = "airship wheel"
+helm = true
+kg = 60
+
+[[part]]
+block = "balloon cloth"
+kg = 20
+
+[[part]]
+block = "red balloon cloth"
+kg = 20
+
+[[part]]
+block = "black balloon cloth"
+kg = 20
+
+[[part]]
+block = "green balloon cloth"
+kg = 20
+
+[[part]]
+block = "orange balloon cloth"
+kg = 20
+
+[[part]]
+block = "balloon burner"
+kg = 150
+
+[[part]]
+block = "airship engine"
+kg = 900
+
+[[part]]
+block = "airship propeller"
+kg = 120
+
+[[part]]
+block = "hydrogen valve"
+kg = 150

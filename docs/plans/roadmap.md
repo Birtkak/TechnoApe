@@ -152,6 +152,7 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
   plumes have no impact).
 - **Venus's haze:** far hills lost in orange haze, a dim overcast sky, dense fog inside the clouds (the developer, 2026-12-23).
 - **The space elevator's look** (pull request 24): a great clawed base and a thick tower that grows with its stages.
+- **Airships of blocks** (the developer, 2026-12-23, after Create: Aeronautics): a bag of cloth in any shape over a burner, a deck of blocks under it, propellers.
 
 ## Built, not yet seen working in the game
 Their tests pass; nobody has watched them run as of 2026-12-23. The first things to look at:

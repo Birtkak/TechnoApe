@@ -59,6 +59,7 @@ mod luna;
 mod elevator;
 mod balloons;
 mod ships;
+mod airships;
 mod liftoff;
 mod loader;
 mod chutes;
@@ -746,6 +747,9 @@ pub struct Server {
     ships: Vec<ships::Ship>,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
+    /// The bags of the airships among them ([draft], `airships`), by body, and of those that stand as blocks, by their wheel.
+    bags: BTreeMap<u32, airships::Aloft>,
+    moored: BTreeMap<PileKey, airships::Moor>,
     /// The fuel loaders and the tanks that stand ([draft], `loader`).
     fuelling: loader::Fuelling,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first
