@@ -784,13 +784,13 @@ The developer's go-ahead, 2026-12-21; the look is theirs to judge.
   found where the point was on that screen, if the same light texel was there; past some 10 m (a pixel over 1 cm) any answer of
   the same block face there or within two pixels will do. One block of 8 x 8 pixels in 8 is traced anew a frame (`sunkeep.rs`,
   `sk_find`). The share is kept in eighths, so Fine shadows' steps hold; the half a frame writes is cleared first, so nothing
-  older than the frame before is taken; only land drawn after its depth pass keeps an answer (far land never does).
+  older than the frame before is taken; only land and plants drawn after their depth pass keep an answer (far land never does).
 - Shots keep none, so a view is the same from run to run.
 - Whole blocks take turns because the GPU shades 32 pixels together: 2 % of misses strewn among swaying leaves cost all
   that was gained.
 - Grass, reeds and the other plants keep theirs too (2026-12-23): any answer of the same plane there or within two pixels, near and
   far, as they sway (`still_tag`).
-- Traced every frame: round a player (3 m from the middle; the camera's own 1.5 m and its last step, `sunkeep::body_ball`, since the
+- Traced every frame: round a player (3 m from the middle; one's own 1.5 m and its last step, `SunKeep::body_ball`, since the
   grass at one's feet fills the screen) and a chunk just built (32 m), eight such places at most, players and the
   nearest first, and a near chunk emptied or dropped; everything when more are new than that, after a jump, a resize, a closed map or a sun that turns fast (a slept night).
 - Slopes, models and water are traced as before. A light rebuilt from one ray in eight, not a filter: a shadow's edge is as

@@ -812,10 +812,9 @@ impl App {
             let from = |b: usize, v: DVec3| (cams[b].1 * (v - cams[b].0)).as_vec3();
             let ball = |v: Vec3, r: f32| [v.x, v.y, v.z, r];
             let near = |l: &mut Vec<[f32; 4]>| l.sort_by(|a, b| Vec3::from_slice(a).length().total_cmp(&Vec3::from_slice(b).length()));
-            let step = self.sun_keep.step(p.pos);
             let mut balls: Vec<[f32; 4]> = proxies.iter().map(|q| {
                 let b = q.body as usize;
-                let (mid, r) = crate::sunkeep::body_ball(q, (q.id == self.globe.id).then_some(step));
+                let (mid, r) = self.sun_keep.body_ball(q, q.id == self.globe.id);
                 ball(from(b, self.world.bodies[b].centre + mid), r)
             }).collect();
             near(&mut balls);

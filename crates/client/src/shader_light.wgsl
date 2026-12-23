@@ -231,6 +231,7 @@ fn sun_seen(p: vec3f, n: vec3f, sd: vec3f, ar: f32, body: u32) -> f32 {
 // a frame. Whole blocks: the GPU shades 32 pixels together, and one that traces holds up the 31 that do not (2 % of the
 // pixels missed one by one among swaying leaves cost all that was gained).
 // What moves or was just built (a player, an edited chunk: `g.sk_balls`) has its shade traced every frame.
+// A plant's pixel asks by its plane (`still_tag`), loose at any distance, as it sways.
 // sk_buf: two halves, last frame's and this one's, a pixel each: the tag (`sk_hash`); then the tint (24 bits), the sun's
 // share in eighths (4) and the frame's stamp (4). The half a frame writes is cleared first (frame.rs), so what it does
 // not draw (the sky, models, water) holds no answer of an older frame
