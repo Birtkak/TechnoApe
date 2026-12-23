@@ -792,7 +792,7 @@ mix = { xe = 1.0 }
             let w = crate::world::World::of(&BODIES, list, 1, 0.0, gen);
             for (i, b) in w.bodies.iter().enumerate() {
                 let (soi, at) = (w.soi(i), b.centre + glam::DVec3::Z * (b.radius + 1.0));
-                assert!(w.surface_g(i) > 0.89, "{}: {}", b.name, w.surface_g(i));
+                assert!(w.surface_g(i) > 1.37, "{}: {}", b.name, w.surface_g(i));
                 assert_eq!((w.frame_at(at), w.locate(w.to_inertial(at)).1), (i, i), "{}'s ground is its own", b.name);
                 assert!(soi > 2.0 * b.radius + 2000.0, "{}: {soi:.0} m round {:.0}", b.name, b.radius);
                 for (k, o) in w.bodies.iter().enumerate().skip(i + 1) {
