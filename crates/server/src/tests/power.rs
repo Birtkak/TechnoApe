@@ -1738,6 +1738,7 @@ fn one_belt_of_mixed_inputs_feeds_a_batch_machine() {
         s.boilers(&mut changed);
         s.note_power(&changed);
         assert_eq!(s.world.block(heart), BLOCKS.id(name), "{name}: formed");
+        super::funnels::fit(&mut s, &b[line..line + 6]);
         let mut chest = vec![None; items::CHEST_SLOTS];
         for (k, &(item, n)) in ins.iter().enumerate() {
             chest[k] = Some(Stack::new(id(item), n));
@@ -1764,6 +1765,7 @@ fn a_hydraulic_press_works_between_two_belts() {
     let id = |n: &str| ITEMS.named(n).unwrap();
     let (mut s, l) = server_with(1);
     let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "chest"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "hydraulic press"), (4, 0, 0, "conveyor"), (5, 0, 0, "chest"), (3, 1, 0, "electric flywheel"), (2, 1, 0, "electric flywheel"), (4, 1, 0, "electric flywheel")]);
+    super::funnels::fit(&mut s, &b);
     let mut chest = vec![None; items::CHEST_SLOTS];
     chest[0] = Some(Stack::new(id("steel ingot"), 40));
     s.chests.insert(key(b[0]), chest);

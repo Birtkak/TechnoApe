@@ -1833,3 +1833,7 @@ data/models/control unit.png
 data/textures/machine works wall.png
 data/models/fuel loader.toml
 data/models/fuel loader.png
+data/models/funnel.toml
+data/models/funnel.png
+data/models/funnel in.toml
+data/models/funnel in.png

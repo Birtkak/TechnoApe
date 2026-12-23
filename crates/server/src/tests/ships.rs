@@ -817,6 +817,7 @@ fn belts_fuel_the_ship_on_the_pad() {
     let (from, loader, to) = (o(8, 0, -1), o(5, 0, -1), o(5, 3, -1));
     s.note_loaders(&tanks.map(|t| (t, BLOCKS.id("fuel tank"))));
     stand(&mut s, &[(from, "chest"), (o(7, 0, -1), "conveyor 2"), (o(6, 0, -1), "conveyor 2"), (loader, "fuel loader"), (o(5, 1, -1), "conveyor 1"), (o(5, 2, -1), "conveyor 1"), (to, "chest")]);
+    super::funnels::fit(&mut s, &[from, o(7, 0, -1), o(5, 2, -1), to]);
     put_in(&mut s, from, 0, "propellant canister", 16);
     put_in(&mut s, from, 1, "propellant canister", 8);
     chat(&l[0]);

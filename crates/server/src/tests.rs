@@ -22,6 +22,7 @@ mod instruments;
 mod bigpower;
 mod diggers;
 mod goods;
+mod funnels;
 mod oil;
 mod cooling;
 mod luna;

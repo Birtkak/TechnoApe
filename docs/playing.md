@@ -465,10 +465,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The `conveyor` (2 iron plates, leather, 2 copper wire and a wooden shaft make 4; ADR 0402, ADR 0559): each belt has a motor of its own, 10 W by wire. Belts and machines
   that touch are one network, so one cable (or a dynamo) at any belt runs the whole line and the machines it touches: 2 metres a second, one on less than nine tenths of
   the power it wants, none under a fifth. Hold the place button and sweep to lay a line: it follows the aim, turns a corner when you aim two blocks off to a side, and
-  runs the way you lay it; aimed at a belt from above it goes on from that belt's end. One click places one belt along your look. It carries what lies on it and who stands on it. The chest or machine
-  behind its start (at its level or one up) puts items on it one by one, on two lanes (ADR 0556): 16 a second at full power; the chest, machine or chute at its end
-  takes what comes, and while it is full the line stands packed. A belt run into another's side fills the lane on its side, so two feeders fill a lane each. Throw a
+  runs the way you lay it; aimed at a belt from above it goes on from that belt's end. One click places one belt along your look. It carries what lies on it and who stands on it. The machine
+  behind its start (at its level or one up) puts items on it one by one, on two lanes (ADR 0556): 16 a second at full power; the machine or chute at its end
+  takes what comes, and while it is full the line stands packed. A chest, a fridge or a silo gives and takes by a `funnel` alone (below). A belt run into another's side fills the lane on its side, so two feeders fill a lane each. Throw a
   stack on a turning belt and it goes on item by item. The place button on a belt takes what lies on that block; walking along it takes nothing.
+- The `funnel` ([draft]; `["PCP", " P "]`: 3 planks and a copper ingot make 2) moves things between a chest and a belt, no power of its own. Set it on the belt beside
+  the chest (the chest at the belt's level or one up), or in line between the two: it finds the chest and the way by itself, out over a belt's start, in over its end.
+  Its wide end takes and its narrow end gives, as the yellow arrows point; the place button on it turns the way round (with a block in hand that is placed). On a belt that
+  runs by, one that gives fills the lane on its side, and one that takes lets go on what its chest has no room for. Between two holders with no belt it passes two a second.
+  Machines, ore carts, the fuel loader, gantries, pads and sorters need none. A world of before funnels gets one over every belt's end at a chest as it loads; where something
+  is in the way the belt works on as it did until that is gone. `/give funnel 8`. Check: `cargo test -p server funnels`, `cargo test -p engine a_funnel`.
 - The `prospecting drill` (4 logs, a steel ingot, a steel plate, 2 bronze cogs, a wooden shaft; ADR 0475, 0478): it stands over a 2 x 2 (its cell, and the next ones
   forward and left of it), on bare rock under all four, on a shaft (one portable boiler). Use a `steel drill bit` (3 steel ingots, `["I I", " I "]`) on it to fit one;
   it bores 64 m down in about 3 minutes and takes nothing: the rock turns to `cracked stone`, ore and caves are left. The place button on it opens its page: how far

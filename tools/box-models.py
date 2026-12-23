@@ -362,6 +362,63 @@ def auto(on):
     return draw
 
 
+def funnel(fills):
+    """Its back (+z) to the chest: wide where things go in, narrow where they come out, a yellow arrow on its sides and top that points the way.
+    On a belt it stands low on it ("link-y"); in line with one, on a post, its throat at the belt's top."""
+    wood = "bench wood rich"
+
+    def arrow(along):
+        """`along`: the side's pixels run towards +z from its left."""
+        def paint(f):
+            f.frame(wood, 2, 1, False)
+            right = along == fills
+            mid = f.h // 2
+            for x in range(3, f.w - 3):
+                f.rect(x, mid - 1, 1, 2, "acid rich", 5)
+            for q in range(4):
+                x = f.w - 3 - q if right else 2 + q
+                f.rect(x, mid - 1 - q, 1, 2 + 2 * q, "acid rich", 5)
+        return paint
+
+    def down(f):
+        f.frame(wood, 2, 1, False)
+        f.rect(f.w // 2 - 1, 3, 2, f.h - 6, "acid rich", 5)
+        for q in range(4):  # (the top's rows run from -z)
+            y = f.h - 3 - q if fills else 2 + q
+            f.rect(f.w // 2 - 1 - q, y, 2 + 2 * q, 1, "acid rich", 5)
+
+    def hole(f):
+        f.frame(COPPER, 3, 2, False)
+        f.rect(2, 2, f.w - 4, f.h - 4, DARK, 0)
+
+    def throat(k, y, line):
+        # the steps from the front (-z) to the back: (z, depth, width, height)
+        steps = [(1, 7, 26, 21), (8, 7, 20, 17), (15, 7, 14, 13), (22, 6, 10, 10)] if fills else [(4, 6, 10, 10), (10, 7, 14, 13), (17, 7, 20, 17), (24, 5, 26, 21)]
+        for q, (z, d, w, h) in enumerate(steps):
+            # (in line the top is the belt's, so the steps hang from it)
+            foot = y + (21 - h if line else 0)
+            k.box((16 - w / 2, foot, z), (w, h, d), COPPER, 3 - q % 2, 0, front=hole if q == 0 else (lambda f: None))
+        k.box((5, y - 0.15, 27.5) if fills else (2, y - 0.2, 28.4), (22, 18, 4) if fills else (28, 23, 3), wood, 3, back=lambda f: f.rect(5, 4, f.w - 10, f.h - 8, DARK, 0))
+
+    def draw(k):
+        k.part = "link-y"
+        throat(k, 1, False)
+        for x in (0.6, 29.4):
+            k.box((x, 0, 4), (2, 10, 25), wood, 3, left=arrow(True), right=arrow(False))
+        k.box((11, 21.6, 5), (10, 1, 22), wood, 3, top=down)
+        k.box((14.5, 9, 9 if not fills else 20), (3, 13, 3), wood, 2)
+        k.part = "when -y !+z"  # (over to a chest a block lower)
+        k.box((8, -7, 31), (16, 14, 9), COPPER, 2)
+        k.part = "open-y"
+        throat(k, 10, True)
+        for x in (0.6, 29.4):
+            k.box((x, 0, 4), (2, 12, 25), wood, 3, left=arrow(True), right=arrow(False))
+        k.box((2, 0.1, 6), (28, 3, 4), wood, 2)
+        k.box((2, 0.1, 22), (28, 3, 4), wood, 2)
+        k.box((11, 31.05, 5), (10, 1, 22), wood, 3, top=down)
+    return draw
+
+
 def track(stop):
     """A rail that runs by wire: a cart goes to +z, where the arrows point."""
     def arrow(f):
@@ -551,6 +608,8 @@ MODELS = {
     "silo": ("a banded steel drum on four feet, a slit of glass on each side", silo),
     "automatic switch": ("a pale box with a lamp of each colour and a dark tray for what it counts, its green lit", auto(True)),
     "automatic switch off": ("the same with its red lit", auto(False)),
+    "funnel": ("a copper throat on plank sides, wide at the chest and narrow over the belt, yellow arrows from the chest", funnel(False)),
+    "funnel in": ("the same the other way: its wide mouth to the belt, its neck in the chest", funnel(True)),
     "electric rail": ("steel rails on iron sleepers, three copper coils between them", track(False)),
     "station rail": ("the same with a dark plate of yellow arrows and a lamp post on each side", track(True)),
     "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),

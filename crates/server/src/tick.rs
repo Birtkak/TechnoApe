@@ -837,6 +837,7 @@ impl Server {
         self.note_pipes(&changed);
         self.note_instruments(&changed);
         self.note_shafts(&changed);
+        self.fit_funnels(&mut changed);
         self.note_chutes(&changed);
         self.note_space(&changed);
         self.note_ships(&changed);

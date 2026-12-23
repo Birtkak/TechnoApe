@@ -1569,7 +1569,8 @@ impl App {
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
         // (a clutch with a block in hand takes the place on any side: the line runs on from it, ADR 0402)
         let clutch = |d: &engine::blocks::Def| [Some(d.id), d.opens].into_iter().flatten().any(|m| engine::shaft::SHAFTS.of(m).is_some());
-        let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
+        // (and a funnel: with a belt or a chest in hand that goes against it)
+        let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d) || engine::belt::funnel(d.id).is_some()));
         // (a lift's shaft aimed into, its car elsewhere: the place button calls the car, [draft])
         let shaft = (!held && self.world.block_centre(before).distance(self.me.pos) <= items::BENCH_REACH && engine::phys::lift_car(&self.world, before).is_some_and(|c| c != before)).then_some(before);
         // (a power pole with the line coil or a pick in hand: strung or taken down, [draft])

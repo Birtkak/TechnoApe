@@ -19,7 +19,9 @@ use std::path::Path;
 /// lies on its sea ice taken back on loading (`Liquids::clear_sheets`).
 /// 28 writes the flags of the tails after the rigid bodies (the `_BIT`s below) in a word of their own before the bodies;
 /// a 27 or older set them in the bodies' `next` (bits 21 to 31), which limited the ids (the review, 2026-12-18).
-pub const VERSION: u32 = 28;
+/// 29 lies on disk as a 28 does: it says that chests give to belts and take from them by funnels alone ([draft]); a 28 or older gets them on
+/// loading (`Server::find_old_ends`).
+pub const VERSION: u32 = 29;
 /// Set in the saved bodies' id counter when their loose stacks follow them (ADR 0341).
 const LOOSE_BIT: u32 = 1 << 31;
 /// `next`'s bit that says the scars follow the bodies (ADR 0351).
@@ -56,6 +58,8 @@ const SHIPS_BIT: u32 = 1 << 16;
 const ROBOTS_BIT: u32 = 1 << 15;
 /// The flags' bit that says the space elevators and their pods ([draft]) follow the robots.
 const ELEVATORS_BIT: u32 = 1 << 10;
+/// The flags' bit that says the old belts' ends still without their funnel ([draft]) follow the elevators. (8 and 9 are set aside.)
+const OLD_ENDS_BIT: u32 = 1 << 7;
 
 /// A save of this version (27, and 26).
 /// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
@@ -195,6 +199,10 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// only when there is any.
     #[serde(skip)]
     pub elevators: crate::elevator::Saves,
+    /// The belts of a save of before funnels that still give to or take from a chest by themselves, no room over them for a funnel ([draft],
+    /// `Server::fit_funnels`), and whether at their start; after the elevators, flagged by `OLD_ENDS_BIT`; written only when there is any.
+    #[serde(skip)]
+    pub old_ends: Vec<(Block, bool)>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -277,8 +285,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, old_ends } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, old_ends }
     }
 }
 
@@ -287,7 +295,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
         let steam = self.steam != Default::default();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.old_ends.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -384,6 +392,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if self.elevators != Default::default() {
                 flags |= ELEVATORS_BIT;
             }
+            if !self.old_ends.is_empty() {
+                flags |= OLD_ENDS_BIT;
+            }
             b.extend(postcard::to_allocvec(&(flags, &self.rigid)).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -439,6 +450,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if self.elevators != Default::default() {
                 b.extend(postcard::to_allocvec(&self.elevators).expect("the elevators serialise"));
             }
+            if !self.old_ends.is_empty() {
+                b.extend(postcard::to_allocvec(&self.old_ends).expect("the old belts' ends serialise"));
+            }
         }
         if let Some(l) = &self.land {
             b.extend(postcard::to_allocvec(l).expect("the land serialises"));
@@ -449,7 +463,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
 }
 
 impl Save {
-    /// Reads a save and checks it is this version (or 22 to 27, carried over), of a generation still played
+    /// Reads a save and checks it is this version (or 22 to 28, carried over), of a generation still played
     /// (`engine::world::known_generation`: none before `world::OLDEST`, ADR 0470) and its blocks are this build's blocks.
     pub fn from_bytes(b: &[u8]) -> Result<Save, String> {
         Save::parse(b, Vec::new()).map(|s| s.0)
@@ -535,6 +549,7 @@ impl Save {
         tail(rest, flags & SHIPS_BIT != 0, "ships unread, their bodies loaded without a helm", &mut s.ships);
         tail(rest, flags & ROBOTS_BIT != 0, "robots unread, those in the air and the plans are gone", &mut s.robots);
         tail(rest, flags & ELEVATORS_BIT != 0, "space elevators unread, their anchors loaded with no tether", &mut s.elevators);
+        tail(rest, flags & OLD_ENDS_BIT != 0, "old belts' ends unread, their chests wait for funnels set by hand", &mut s.old_ends);
         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
         if more(rest) {
             match postcard::from_bytes(rest.b) {
@@ -561,7 +576,7 @@ impl Save {
         // (every cell named is on a body the save has, on its grid: another would index past the world. Any layer: one
         // dug far under 0 loads)
         let on = |b: &Block| b.face < 6 && bodies.get(b.body as usize).is_some_and(|&(n, _)| (0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y));
-        let mut named = s.edits.iter().map(|e| &e.0).chain(s.held.piles.iter().map(|p| &p.0)).chain(s.held.furnaces.iter().map(|f| &f.0)).chain(s.held.taken.iter().map(|t| &t.0)).chain(s.belts.iter().map(|b| &b.0)).chain(s.players.iter().flat_map(|p| p.marks.death.iter().chain(p.marks.home.iter())));
+        let mut named = s.edits.iter().map(|e| &e.0).chain(s.held.piles.iter().map(|p| &p.0)).chain(s.held.furnaces.iter().map(|f| &f.0)).chain(s.held.taken.iter().map(|t| &t.0)).chain(s.belts.iter().map(|b| &b.0)).chain(s.old_ends.iter().map(|b| &b.0)).chain(s.players.iter().flat_map(|p| p.marks.death.iter().chain(p.marks.home.iter())));
         if let Some(b) = named.find(|b| !on(b)) {
             return Err(format!("the save names cell {} {} {} of face {} of body {}, which is not there", b.pos.x, b.pos.y, b.pos.z, b.face, b.body));
         }
@@ -919,7 +934,7 @@ mod tests {
         let b = Block { body: 0, face: 4, pos: IVec3::new(255, 7, 90) };
         let dev_heat = (vec![(b, 1.5e9), (Block { face: 5, pos: IVec3::new(0, 7, 90), ..b }, 3.25)], vec![(2, 0.51), (3, 0.125)]);
         let s = Save { dev_heat, looks: vec![("anna".into(), "ape yeti grey".into())], ..save(registry()) };
-        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (28, s.clone()));
+        assert_eq!((VERSION, Save::from_bytes(&s.to_bytes()).unwrap()), (29, s.clone()));
         let old = Save { version: 24, ..s.clone() }.with([0u8; 2], ());
         assert_eq!(Save::from_bytes(&old.to_bytes()).unwrap(), Save { version: 24, dev_heat: DevHeat::default(), ..s });
     }
