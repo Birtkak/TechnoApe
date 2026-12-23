@@ -73,27 +73,29 @@ impl Launch {
 
 fn engines(c: &Craft, fuel: f64, g: f64) -> Check {
     if c.engines == 0 {
-        return Check::new("Engines", Go::No, "none: put a ship engine under the ship, joined to the hull");
+        return Check::new("Engines", Go::No, "none: put a ship engine under the ship, touching it");
     }
-    let lift = c.thrust / ((c.dry + fuel) * g.max(0.01));
+    let weight = (c.dry + fuel) * g.max(0.01);
+    let (lift, each) = (c.thrust / weight, c.thrust / c.engines as f64);
     let n = format!("{} engine{}", c.engines, if c.engines == 1 { "" } else { "s" });
+    let more = ((weight * HEAVY / each).ceil() as usize).saturating_sub(c.engines as usize).max(1);
     match lift {
-        l if l < ships::LEAST_LIFT => Check::new("Engines", Go::No, format!("{n}, too weak for {:.0} t: add engines or build lighter", (c.dry + fuel) / 1000.0)),
-        l if l < HEAVY => Check::new("Engines", Go::Care, format!("{n}, {l:.1} times the ship's weight: a slow climb")),
-        l => Check::new("Engines", Go::Go, format!("{n}, {:.1} times the ship's weight", l.min(99.0))),
+        l if l < ships::LEAST_LIFT => Check::new("Engines", Go::No, format!("too heavy for {n}: add about {more} more, or make the ship lighter")),
+        l if l < HEAVY => Check::new("Engines", Go::Care, format!("{n}, only just strong enough: it climbs slowly")),
+        _ => Check::new("Engines", Go::Go, format!("{n}, strong enough to lift off")),
     }
 }
 
 fn fuel(c: &Craft, fuel: f64) -> Check {
     if c.tank <= 0.0 {
-        return Check::new("Fuel", Go::No, "no tank: join a fuel tank to the hull");
+        return Check::new("Fuel", Go::No, "no fuel tank: put one on the ship, touching it");
     }
     let share = (fuel / c.tank).min(1.0);
-    let say = format!("{:.0} % full", share * 100.0);
     match share {
-        s if s <= 0.0 => Check::new("Fuel", Go::No, "the tanks are empty: fill them"),
-        s if s < LITTLE => Check::new("Fuel", Go::Care, format!("{say}: a short hop only")),
-        _ => Check::new("Fuel", Go::Go, say),
+        s if s <= 0.0 => Check::new("Fuel", Go::No, "the tanks are empty: fill them first"),
+        s if s < LITTLE => Check::new("Fuel", Go::Care, format!("tanks {:.0} % full: fill them for a long trip", s * 100.0)),
+        s if s > 0.99 => Check::new("Fuel", Go::Go, "tanks full"),
+        s => Check::new("Fuel", Go::Go, format!("tanks {:.0} % full", s * 100.0)),
     }
 }
 
@@ -142,7 +144,7 @@ impl Server {
             let has = if self.clients[i].creative { craft.tank } else { cells.iter().filter_map(|b| self.tanks.get(&key(*b))).sum::<f64>().min(craft.tank) };
             let g = self.world.gravity(self.world.block_centre(at)).length();
             list.extend([engines(&craft, has, g), fuel(&craft, has)]);
-            list.push(if craft.air { Check::new("Life support", Go::Go, "aboard") } else { Check::new("Life support", Go::Care, "none: wear a space suit") });
+            list.push(if craft.air { Check::new("Life support", Go::Go, "on the ship") } else { Check::new("Life support", Go::Care, "none on the ship: wear a space suit") });
         }
         self.clients[i].link.send(ToClient::LiftOff(Told::List(list)));
     }
@@ -174,7 +176,7 @@ impl Server {
         let here = world.nearest(body.pos);
         let crew = self.crew(s);
         let mut list = vec![
-            Check::new("Destination", Go::Go, s.to.map_or("flown by hand, or pick a world with the map key".into(), |t| self.goal(t))),
+            Check::new("Destination", Go::Go, s.to.map_or("none picked: you fly it yourself, or pick a world with the map key".into(), |t| self.goal(t))),
             engines(&s.craft, s.flight.fuel, world.gravity(body.pos).length()),
             fuel(&s.craft, s.flight.fuel),
             balance(&s.craft.trim, s.nose()),
@@ -184,16 +186,17 @@ impl Server {
         let bare = crew.iter().any(|c| !c.creative && !items::suit_worn(&c.slots).is_some_and(|(k, w)| c.slots[k].is_some_and(|st| items::suit_left(&w, st.payload).0 > 0.0)));
         let bad = if bare && self.leaves(s, here) { Go::No } else { Go::Care };
         list.push(match s.airs {
-            _ if !s.craft.air => Check::new("Life support", bad, "none: wear a space suit with air in it"),
-            Some(Airs::Good) => Check::new("Life support", Go::Go, "the cabin is fit to breathe"),
-            Some(Airs::Leaks) => Check::new("Life support", bad, "the cabin leaks: shut its hatches or mend its walls"),
-            Some(Airs::Dry) => Check::new("Life support", bad, "no oxygen: put an oxygen tank in it"),
-            None => Check::new("Life support", Go::Care, "filling the cabin with air"),
+            _ if !s.craft.air && !bare && !crew.is_empty() => Check::new("Life support", Go::Care, "none on the ship, but everyone aboard has air for now"),
+            _ if !s.craft.air => Check::new("Life support", bad, "none on the ship: wear a space suit with air in it"),
+            Some(Airs::Good) => Check::new("Life support", Go::Go, "you can breathe in the cabin"),
+            Some(Airs::Leaks) => Check::new("Life support", bad, "the cabin leaks air: close the hatches and any holes in the walls"),
+            Some(Airs::Dry) => Check::new("Life support", bad, "no oxygen: put an oxygen tank in the ship life support"),
+            None => Check::new("Life support", Go::Care, "filling the cabin with air: wait a moment"),
         });
         list.push(match self.over_ship(body) {
-            Some((_, true)) => Check::new("Way up", Go::No, "earth or a block that is no part of the ship is inside its hull: clear it"),
-            Some((h, false)) => Check::new("Way up", Go::No, format!("something is {h} m over the ship: clear it")),
-            None => Check::new("Way up", Go::Go, "clear"),
+            Some((_, true)) => Check::new("Way up", Go::No, "a block that is not part of the ship is inside it: dig it out"),
+            Some((h, false)) => Check::new("Way up", Go::No, format!("something is in the way {h} m over the ship: take it away")),
+            None => Check::new("Way up", Go::Go, "nothing over the ship"),
         });
         let near = body.dims.as_dvec3().length() / 2.0 + BESIDE_M;
         let name = |c: &&Client| -> String { if c.player.name.is_empty() { "a player".into() } else { c.player.name.clone() } };
@@ -201,18 +204,20 @@ impl Server {
         let beside: Vec<String> = self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(body.pos) < near && !crew.iter().any(|k| k.player.id == c.player.id)).map(|c| name(&c)).collect();
         let said = |v: &[String]| names(&v.iter().map(String::as_str).collect::<Vec<_>>());
         list.push(match beside.len() {
-            0 if aboard.is_empty() => Check::new("Crew", Go::Go, "nobody aboard: it flies by itself"),
-            0 => Check::new("Crew", Go::Go, format!("{} aboard", said(&aboard))),
-            n => Check::new("Crew", Go::Care, format!("{} {} still outside, beside the ship", said(&beside), if n == 1 { "is" } else { "are" })),
+            0 if aboard.is_empty() => Check::new("Crew", Go::Go, "nobody on the ship: it flies by itself"),
+            0 => Check::new("Crew", Go::Go, format!("{} on the ship", said(&aboard))),
+            n => Check::new("Crew", Go::Care, format!("{} {} still standing next to the ship", said(&beside), if n == 1 { "is" } else { "are" })),
         });
         // (Luna is mapped by the probe that landed there)
         let moon = self.moon(here);
         if here == 0 && moon != 0 {
             let luna = &world.rows[moon].name;
-            list.push(if self.mapped(moon) {
-                Check::new(&format!("Map of {luna}"), Go::Go, "sent home by the probe there")
+            list.push(if crew.iter().any(|c| c.creative && s.pilot == Some(c.player.id)) {
+                Check::new(&format!("Map of {luna}"), Go::Go, "not needed in creative")
+            } else if self.mapped(moon) {
+                Check::new(&format!("Map of {luna}"), Go::Go, "the probe there made one")
             } else {
-                Check::new(&format!("Map of {luna}"), Go::Care, "none yet: the autopilot needs a probe there first")
+                Check::new(&format!("Map of {luna}"), Go::Care, "none yet: land a Luna probe there before the ship can fly there by itself")
             });
         }
         list

@@ -345,8 +345,7 @@ impl Server {
             Ok(k) => {
                 self.sit_helm(i, k);
                 let s = &self.ships[k];
-                let g = self.world.gravity(self.world.block_centre(at)).length();
-                format!("Aboard: {:.0} t, {:.1} t of propellant, thrust {:.1} times its weight. Jump starts the count, the map key picks where the autopilot goes, use the cockpit to get up. In flight jump climbs, down sinks and lands.{}", (s.craft.dry + s.flight.fuel) / 1000.0, s.flight.fuel / 1000.0, s.craft.thrust / ((s.craft.dry + s.flight.fuel) * g), if s.craft.air { "" } else { " No life support aboard: wear a space suit to leave the air." })
+                format!("You are at the controls. Jump starts the countdown. The map key shows where the ship can fly by itself. Using the cockpit again gets you up. In flight, jump goes up and the down key goes down and lands.{}", if s.craft.air { "" } else { " There is no life support on this ship: wear a space suit in space." })
             }
             Err(e) => {
                 self.tell_faults(i, at, &e);
@@ -404,7 +403,7 @@ impl Server {
         let lift = craft.thrust / ((craft.dry + fuel) * g);
         if lift < LEAST_LIFT {
             let need = ((craft.dry + fuel) * g * 1.3 / (craft.thrust / craft.engines as f64)).ceil();
-            return Err(format!("too heavy to lift off: {:.0} t on {:.0} t of thrust. It needs {need:.0} engines like these, or a lighter hull", (craft.dry + fuel) / 1000.0, craft.thrust / g / 1000.0));
+            return Err(format!("too heavy to lift off: it needs {need:.0} engines like these instead of {}, or fewer blocks", craft.engines));
         }
         let (rot, flip) = cell_turn(&self.world, at);
         let local = |o: IVec3| IVec3::new(o.x - lo.x, if flip { hi.y - o.y } else { o.y - lo.y }, o.z - lo.z);
