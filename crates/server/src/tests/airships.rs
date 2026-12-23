@@ -363,6 +363,37 @@ fn a_save_keeps_its_bag_and_a_floor_stays_behind() {
     assert_eq!((bad.aloft[0].1.float.hot, bad.aloft[0].1.fire), (0.0, 0.0));
 }
 
+/// A round bag's cloth touches corner to corner where it steps in: it is all one, and holds.
+#[test]
+fn a_round_bag_is_all_of_one_piece() {
+    let (mut s, l) = server_with(1);
+    let wheel = moored(&mut s, &[]);
+    let r = |x: i32, y: i32, z: i32| (x as f64 / 5.9).powi(2) + (y as f64 / 5.4).powi(2) + ((z as f64 - 8.0) / 4.9).powi(2) <= 1.0;
+    let mut n = 0;
+    for x in -7..=7 {
+        for y in -7..=7i32 {
+            for z in 4..=14 {
+                let skin = r(x, y, z) && !(r(x + 1, y, z) && r(x - 1, y, z) && r(x, y + 1, z) && r(x, y - 1, z) && r(x, y, z + 1));
+                s.world.set_block(at(wheel, IVec3::new(x, y, z)), if skin { BLOCKS.id("red balloon cloth") } else { AIR });
+                n += skin as usize;
+            }
+        }
+    }
+    let rim = (0..8).rev().find(|x| r(*x, 0, 4)).unwrap();
+    // (the posts reach its rim)
+    for x in (rim.min(5)..=5).flat_map(|x| [x, -x]) {
+        s.world.set_block(at(wheel, IVec3::new(x, 0, 3)), BLOCKS.id("planks"));
+    }
+    put_in(&mut s, at(wheel, BURNER), "coal lump", 40);
+    l[0].send(ToServer::Use(wheel));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    let body = s.world.rigid.get(s.ships[0].body).unwrap();
+    assert_eq!(body.cells.iter().filter(|m| **m == BLOCKS.id("red balloon cloth")).count(), n);
+    let bag = s.bags[&s.ships[0].body].rig.bag;
+    assert!(bag.volume > 300.0 && bag.leaks == 0.0, "{bag:?}");
+}
+
 /// A gale on its bag carries it off while it sinks, and still its deck holds on the ground it comes down on; nobody aboard is hurt when it
 /// is blown against a wall.
 #[test]

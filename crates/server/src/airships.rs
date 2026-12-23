@@ -363,7 +363,7 @@ impl Server {
         let now = self.tick0.wrapping_add(self.tick) / TICK_HZ as u64;
         let alight = a.kept.float.gas > CATCHES * vol && (0..2).any(|f| a.lit[f] && dice(now, ODDS[f]));
         if alight {
-            let cloth: Vec<IVec3> = cells(body).filter(|(c, m)| BLOCKS.get(*m).is_some_and(|d| d.name.ends_with("balloon cloth")) && dice((c.x + 100 * c.y + 10_000 * c.z) as u64 + now, BURNT)).map(|c| c.0).collect();
+            let cloth: Vec<IVec3> = cells(body).filter(|(c, m)| airship::is_cloth(*m) && dice((c.x + 100 * c.y + 10_000 * c.z) as u64 + now, BURNT)).map(|c| c.0).collect();
             let mut kept = a.kept;
             (kept.float.gas, kept.float.store) = (0.0, 0.0);
             let body = self.world.rigid.get_mut(id).expect("found above");
@@ -429,7 +429,7 @@ impl Server {
     pub(super) fn moor_airship(&mut self, id: u32, helm: Block, to: &[Block]) {
         let Some(a) = self.bags.remove(&id) else { return };
         let mine: BTreeSet<PileKey> = to.iter().map(|b| key(*b)).collect();
-        let beside = to.iter().flat_map(|b| ships::SIDES.iter().filter_map(|d| ships::step(&self.world, *b, *d))).filter(|b| !mine.contains(&key(*b)) && self.world.edit(*b).is_some_and(|m| m != AIR));
+        let beside = to.iter().flat_map(|b| ships::SIDES.iter().chain(&airship::EDGES).filter_map(|d| ships::step(&self.world, *b, *d))).filter(|b| !mine.contains(&key(*b)) && self.world.edit(*b).is_some_and(|m| m != AIR));
         let shore: BTreeMap<PileKey, Block> = beside.map(|b| (key(b), b)).collect();
         self.moored.insert(key(helm), Moor { kept: a.kept, shore: shore.into_values().collect() });
     }

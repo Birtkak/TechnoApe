@@ -3060,6 +3060,7 @@ ship (0572): blocks joined to an `airship wheel`, one body in the air, blocks ag
 `engine::airship` and `server::airships`. It needs no launch pad, no count and has no autopilot.
 - **The bag is any shape** of whole solid blocks, cloth being the light one (20 kg): a space closed at its top and sides over a `balloon burner`. A cell is inside when
   at least four of its five ways out (not down) meet a wall. A few holes leak (one in the top as three); holes over 8 % of its walls and it holds nothing.
+  Cloth joins cloth corner to corner too, so a round bag's steps are one piece; everything else joins by its faces.
 - **Hot air lifts 100 kg/m3 where real air lifts 0.3** (a taste default, put to the developer and not yet answered; one number to change). A plank block
   weighs 600 kg, so with the real figure a deck of twenty would need a balloon 44 m across. It thins with the air as real lift does. What a ship is
   made of wood now weighs as wood: it was taken for stone.

@@ -77,6 +77,18 @@ pub fn is_wheel(m: u16) -> bool {
     IDS.contains(&m)
 }
 
+/// Whether `m` is balloon cloth, of any colour: it is sewn to the cloth it touches corner to corner too, as a round bag's steps do.
+pub fn is_cloth(m: u16) -> bool {
+    BLOCKS.get(m).is_some_and(|d| d.name.ends_with("balloon cloth"))
+}
+
+/// The steps to the cells that touch one along an edge.
+pub const EDGES: [IVec3; 12] = [
+    IVec3::new(1, 1, 0), IVec3::new(1, -1, 0), IVec3::new(-1, 1, 0), IVec3::new(-1, -1, 0),
+    IVec3::new(1, 0, 1), IVec3::new(1, 0, -1), IVec3::new(-1, 0, 1), IVec3::new(-1, 0, -1),
+    IVec3::new(0, 1, 1), IVec3::new(0, 1, -1), IVec3::new(0, -1, 1), IVec3::new(0, -1, -1),
+];
+
 /// Whether `m` keeps its place in a chest of fuel or tanks that whoever is aboard may fill in flight.
 pub fn is_fed(m: u16) -> bool {
     AIRSHIPS.of(m).is_some_and(|p| p.heats > 0.0 || p.fills || p.turns > 0 && !p.wire)

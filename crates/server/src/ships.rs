@@ -290,10 +290,16 @@ impl Server {
         let mut cells = std::collections::BTreeSet::from([[0, 0, 0]]);
         let mut todo = vec![IVec3::ZERO];
         while let Some(o) = todo.pop() {
-            for s in SIDES {
-                let n = o + s;
+            // (cloth is sewn to cloth along its edges too)
+            let cloth = float && step(&self.world, at, o).is_some_and(|b| airship::is_cloth(self.world.block(b)));
+            let edges = if cloth { &airship::EDGES[..] } else { &[] };
+            for s in SIDES.iter().chain(edges) {
+                let n = o + *s;
                 let Some(b) = step(&self.world, at, n) else { continue };
                 let Some(m) = self.world.edit(b).filter(|m| *m != AIR && *m != *ship::PAD_ID) else { continue };
+                if s.element_sum().abs() != 1 && !airship::is_cloth(m) {
+                    continue;
+                }
                 let mine = if pad.is_some() { over.contains(&(b.pos.x, b.pos.y)) && b.pos.z > pad.unwrap().pos.z } else { !ground(m) && !(float && self.ashore(at, b)) };
                 if !mine || !cells.insert(n.to_array()) {
                     continue;
