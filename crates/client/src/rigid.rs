@@ -32,7 +32,7 @@ pub(crate) struct Seen {
     /// The cells drawn as their block's model (a windmill's blades and hub), worked out once: the cell, the model's name, its axes in the
     /// body's frame (along its up, its x, its y) and its turn about its up.
     models: Vec<(IVec3, &'static str, [DVec3; 3], f32)>,
-    /// Each of `models`' scale as the renderer draws it (None: no such model, drawn as a cube), looked up on the first frame drawn.
+    /// Each of `models`' scale as the renderer draws it (None: no such model, drawn as a cube), looked up once they are loaded.
     scales: std::cell::OnceCell<Vec<Option<f32>>>,
     was: (DVec3, DQuat),
     at: Instant,
@@ -70,9 +70,16 @@ impl Seen {
         Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now }
     }
 
-    /// Each of its models' scale (`scale`, the renderer's by name), looked up once.
-    fn scales(&self, scale: &dyn Fn(&str) -> Option<f32>) -> &[Option<f32>] {
-        self.scales.get_or_init(|| self.models.iter().map(|m| scale(m.1)).collect())
+    /// Each of its models' scale (`scale`, the renderer's by name), looked up once; again while it finds none, for the models load after one joins.
+    fn scales(&self, scale: &dyn Fn(&str) -> Option<f32>) -> std::borrow::Cow<'_, [Option<f32>]> {
+        if let Some(v) = self.scales.get() {
+            return v.into();
+        }
+        let v: Vec<_> = self.models.iter().map(|m| scale(m.1)).collect();
+        if v.iter().any(Option::is_some) {
+            let _ = self.scales.set(v.clone());
+        }
+        v.into()
     }
 
     /// The pose drawn at `now`: from the last tick's toward this one's over a tick.
@@ -171,7 +178,7 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         let (bi, pos, rot) = on_body(world, pos, rot);
         let centre = world.bodies[bi].centre;
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
-        for (&(c, name, axes, turn), sc) in s.models.iter().zip(s.scales(scale)) {
+        for (&(c, name, axes, turn), sc) in s.models.iter().zip(s.scales(scale).iter()) {
             let Some(sc) = sc else { continue };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
@@ -306,14 +313,18 @@ impl App {
         if self.world.rigid.decks.is_empty() {
             return;
         }
-        // (the smoke twenty times a second, the flames every frame)
-        let puff = self.exhaust_at.elapsed().as_secs_f32() >= 0.05;
+        // (the flames every frame; the smoke a few times a second and large: a billow near the eye costs 0.07 ms of GPU, 300 took 20)
+        let puff = self.exhaust_at.elapsed().as_secs_f32() >= PUFFS;
         if puff {
             self.exhaust_at = now;
         }
         let t = self.start.elapsed().as_secs_f32() % 1000.0;
         let far_from = far_out(&self.world, self.view_at());
         let mut fire = Vec::new();
+        // (however many ships burn, no more smoke than `SMOKY` of them would make: they take turns)
+        let turn = (t / PUFFS) as usize;
+        let turns = self.smoking.div_ceil(SMOKY).max(1);
+        self.smoking = 0;
         for s in self.world.rigid.decks.iter().filter_map(|id| self.rigid.get(id)) {
             let (pos, rot) = s.pose(now);
             let v = (s.body.pos - s.was.0) * engine::net::TICK_HZ;
@@ -386,10 +397,12 @@ impl App {
                 let c = fx::gradient_at(&row.grad, 0.4).map(|x| x * LIT * r * burn * (n as f32).sqrt());
                 self.fx.lamp((bi as u16, mid + down * (2.0 * r).min(near - 0.5).max(0.1) as f64, c));
             }
-            if !puff {
+            self.smoking += 1;
+            if !puff || !(self.smoking + turn).is_multiple_of(turns) {
                 continue;
             }
-            let k = 1.5 * r * burn * (n as f32).sqrt();
+            // (whatever the throttle: `k` is how many billows too)
+            let k = 1.5 * r * (n as f32).sqrt();
             // (with the ground nearer than the fire's end, the blast is its smoke)
             if kind.0 != "fusion flame" && near.is_infinite() {
                 let at = fx::At::point(bi as u16, mid + down * ((r * burn) as f64 * PLUME * 0.95) - body.centre, v + down * 22.0, 0.0);
@@ -400,12 +413,11 @@ impl App {
             let Some(h) = under(mid, reach) else { continue };
             let ground = mid + down * (h - 0.6);
             let (a, b) = down.any_orthonormal_pair();
-            for i in 0..3 {
-                let w = (t as f64 * 7.3 + i as f64 * std::f64::consts::TAU / 3.0) % std::f64::consts::TAU;
-                let out = a * w.cos() + b * w.sin();
-                let at = fx::At::point(bi as u16, ground + out * (1.5 * k as f64) - body.centre, out * (9.0 + 7.0 * k as f64) * (1.0 - 0.6 * h / reach), (ground - body.centre).length() - 0.5);
-                self.fx.play_scaled("exhaust blast", &at, k * (1.0 - 0.5 * (h / reach) as f32));
-            }
+            // (round by the golden angle)
+            let w = (t / PUFFS).floor() as f64 * 2.399_963;
+            let out = a * w.cos() + b * w.sin();
+            let at = fx::At::point(bi as u16, ground + out * (1.5 * k as f64) - body.centre, out * (9.0 + 7.0 * k as f64) * (1.0 - 0.6 * h / reach), (ground - body.centre).length() - 0.5);
+            self.fx.play_scaled("exhaust blast", &at, k * (1.0 - 0.5 * (h / reach) as f32));
         }
         self.fx.lay(fire);
     }
@@ -413,6 +425,10 @@ impl App {
 
 /// How long an engine's fire is, by its bell's radius.
 const PLUME: f64 = 20.0;
+/// Seconds between two puffs of a ship's smoke.
+const PUFFS: f32 = 0.28;
+/// How many ships' smoke is made at once.
+const SMOKY: usize = 1;
 /// How brightly it lights what is round it, for each metre of its bell's radius.
 const LIT: f32 = 9.0;
 
@@ -504,6 +520,21 @@ mod tests {
         assert!((seen[&0].pose(t0 + std::time::Duration::from_secs(1)).0 - (p + DVec3::X)).length() < 1e-9);
         take(&w, &mut seen, ToClient::Rigid { full: vec![], poses: vec![], gone: vec![0], loose: vec![] }, t0);
         assert!(seen.is_empty());
+    }
+
+    /// A body met before the models are loaded (a ship in flight as one joins) is drawn by them once they are.
+    #[test]
+    fn a_body_seen_before_its_models_are_loaded_takes_them_up() {
+        let w = World::new(256, 32, 1);
+        let mut bodies = engine::rigid::Bodies::default();
+        let p = w.bodies[0].centre + w.bodies[0].spawn * 300.0;
+        bodies.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("ship nose")], p, DQuat::IDENTITY, false);
+        let t0 = Instant::now();
+        let mut seen = BTreeMap::new();
+        take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
+        let drawn = |scale: &dyn Fn(&str) -> Option<f32>| (cubes(&w, &seen, p, t0, scale).len(), modelled(&w, &seen, p, t0, scale).len());
+        assert_eq!(drawn(&|_| None), (1, 0), "a cube meanwhile");
+        assert_eq!(drawn(&|_| Some(1.0)), (0, 1));
     }
 
     /// The demo turbine's rotor (a hub and two blades of 9) seen turning: what `cubes` and `modelled` cost a frame, each model name

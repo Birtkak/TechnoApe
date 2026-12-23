@@ -78,7 +78,7 @@ pub struct Start {
     loads: BTreeMap<u16, Vec<Stack>>,
     /// What stands behind the camp on its launch pads, by cell from its corner.
     yard: Vec<(IVec3, u16)>,
-    /// What the fuel loader at the pads' front edge holds.
+    /// What the fuel loaders at the pads' front edge hold.
     pub loader: Vec<Stack>,
 }
 
@@ -104,6 +104,8 @@ const WIDE: i32 = 28;
 const AISLE: i32 = 3;
 /// The row of chests stands here, and the machines from here on.
 const CHESTS_X: i32 = 3;
+/// The most stacks a camp's fuel loader is given.
+const LOADED: usize = 12;
 
 fn stack((n, k): &Count) -> Result<Stack, String> {
     let id = ITEMS.named(n).ok_or(format!("'{n}' is no block or item"))?;
@@ -250,7 +252,7 @@ fn start(r: &Row, all: &[Row]) -> Result<Start, String> {
         pieces,
         loads,
         yard: yard(&r)?,
-        loader: stacks(&r.loader, CHEST_SLOTS)?,
+        loader: stacks(&r.loader, usize::MAX)?,
         name: r.name,
         title: r.title,
         about: r.about,
@@ -338,11 +340,13 @@ impl Start {
         if !self.yard.is_empty() {
             let at = IVec3::new(end + 1, 1, 0);
             c.cells.extend(self.yard.iter().map(|(d, b)| (at + *d, *b)));
-            // (a fuel loader on the ground at the middle of the pads' front edge)
+            // (fuel loaders on the ground from the middle of the pads' front edge on, each with room left for its empties)
             let wide = self.yard.iter().map(|c| c.0.y).max().unwrap_or(0);
-            let edge = at + IVec3::new(-1, wide / 2, 0);
-            c.cells.push((edge, BLOCKS.id("fuel loader")));
-            c.chests.push((edge, self.loader.iter().copied().map(Some).chain(std::iter::repeat(None)).take(CHEST_SLOTS).collect()));
+            for (k, v) in self.loader.chunks(LOADED).enumerate() {
+                let edge = at + IVec3::new(-1, wide / 2 + k as i32, 0);
+                c.cells.push((edge, BLOCKS.id("fuel loader")));
+                c.chests.push((edge, v.iter().copied().map(Some).chain(std::iter::repeat(None)).take(CHEST_SLOTS).collect()));
+            }
             let far = self.yard.iter().fold(IVec3::ZERO, |s, c| s.max(c.0));
             end = at.x + far.x + 2;
             c.size[1] = c.size[1].max(at.y + far.y + 2);
