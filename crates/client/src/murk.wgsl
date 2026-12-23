@@ -98,7 +98,7 @@ fn murk_look(d: vec3f, dist: f32) -> vec4f {
             // streets of cloud drawn out along the wind (round the axis), billows, and wisps near the eye
             let wind = vec3f(at.xy, at.z * 3.5) + vec3f(u.murk[3].w * 1.5, 0.0, 0.0);
             let big = murk_noise(wind / 900.0) * 0.65 + murk_noise(wind / 330.0) * 0.35;
-            let n = big * 0.55 + murk_noise(at / 90.0) * 0.28 + murk_noise(at / 31.0) * 0.17;
+            let n = 0.5 + u.murk[5].x * (big * 0.55 + murk_noise(at / 90.0) * 0.28 + murk_noise(at / 31.0) * 0.17 - 0.5);
             // its top and its foot are uneven, its middle closed
             let body = smoothstep(0.0, 0.16, h) * smoothstep(0.0, 0.3, 1.0 - h - (1.0 - n) * 0.55);
             let s = exp(-0.055 * body * (0.35 + 1.3 * n) * dt);

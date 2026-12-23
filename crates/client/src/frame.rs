@@ -587,13 +587,13 @@ impl App {
             .filter(|_| !title && self.args.get("murk", 1) != 0)
             .filter_map(|i| Some((i, murk_of(self.world.rows[i].gases, self.world.bodies[i].air, self.world.bodies[i].icy)?)))
             .min_by(|a, b| body_dist[a.0].total_cmp(&body_dist[b.0]))
-            .map_or([[0.0; 4]; 5], |(i, m)| {
+            .map_or([[0.0; 4]; 6], |(i, m)| {
                 let q = glam::DQuat::from_mat3(&cams[i].1.transpose()).as_quat();
                 let c = m.colour(day);
                 // (its foot under the camera; from far off, where the deck hides it, or before her ground is there: the datum)
                 let b = &self.world.bodies[i];
                 let foot = if body_dist[i] < 2000.0 && self.world.loaded(i) { murk_foot(b.radius, (cams[i].0 - b.centre).normalize(), |d| b.top(d)) as f32 } else { 0.0 };
-                [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { m.takes(open) } else { 0.0 }], [m.deck.0, m.deck.1, m.thin, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, m.top.x, m.top.y, m.top.z]]
+                [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { m.takes(open) } else { 0.0 }], [m.deck.0, m.deck.1, m.thin, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, m.top.x, m.top.y, m.top.z], [m.heaped, 0.0, 0.0, 0.0]]
             });
         // a gas planet's air and clouds, near and in them (deep.wgsl); `deep=0`: only its disc, to compare
         let deep_gpu = (0..self.world.bodies.len())
@@ -1451,6 +1451,8 @@ pub(crate) struct Murk {
     /// How far one sees in the haze at the ground, m (light falls to a third), and by how many metres up it thins to a third.
     see: f32,
     thin: f32,
+    /// How much its deck's billows differ, 1 heaped cloud, 0 an even haze.
+    heaped: f32,
     /// The share of the sun's beam that comes through, and of the sky's light.
     sun: f32,
     light: f32,
@@ -1470,6 +1472,7 @@ const VENUS: Murk = Murk {
     deck: (420.0, 700.0),
     see: 65.0,
     thin: 75.0,
+    heaped: 1.0,
     sun: 0.03,
     light: 0.4,
     // (never redder than 2.5 times its blue: `sky_colour` takes such a sky for a molten world's)
@@ -1484,6 +1487,7 @@ const TITAN: Murk = Murk {
     deck: (560.0, 980.0),
     see: 520.0,
     thin: 260.0,
+    heaped: 0.3,
     sun: 0.16,
     light: 0.55,
     sky: [Vec3::new(0.74, 0.485, 0.30), Vec3::new(0.034, 0.024, 0.016)],

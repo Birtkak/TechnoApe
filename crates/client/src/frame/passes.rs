@@ -15,7 +15,7 @@ pub(super) struct Scene<'a> {
     pub movers: &'a [crate::gi::Mover],
     pub cl: [[f32; 4]; 9],
     pub atmo: [[f32; 4]; 2],
-    pub murk: [[f32; 4]; 5],
+    pub murk: [[f32; 4]; 6],
     pub deep: crate::deep::Gpu,
     pub aura: [[f32; 4]; 4],
     pub jets: crate::gi::Jets,

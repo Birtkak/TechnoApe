@@ -49,8 +49,8 @@ struct Post {
     // the air of a world whose cloud never opens (murk.wgsl, frame.rs `murk_post`): its centre from the camera and its datum's
     // radius; the turn from the camera's frame to its own; the haze's colour at the camera and how much it takes a metre at the
     // ground (0: there is none); the deck's foot and top over the datum, the haze's scale height, m, and the clock
-    // (then x: how high over the datum the haze lies round the camera)
-    murk: array<vec4f, 5>,
+    // (then x: how high over the datum the haze lies round the camera, yzw the deck's colour in the sun; then x: how heaped its billows are)
+    murk: array<vec4f, 6>,
     // the monolith's light in the air round it (frame.rs `aura`): the middle of its foot and of its top from the camera; how
     // bright (0: there is none in view) and how far from its middle its sides are, m
     aura: array<vec4f, 4>,
