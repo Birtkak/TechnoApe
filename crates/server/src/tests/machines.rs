@@ -406,7 +406,7 @@ fn steel_boiler(s: &mut Server, heart: Block, valve: bool, intakes: bool, turn: 
 }
 
 /// The steel boiler of `steel_boiler`, each port's cell (its step from the heart) taking the piece `take` says, else a casing.
-fn steel_boiler_with(s: &mut Server, heart: Block, turn: usize, take: impl Fn(glam::IVec3, u16) -> bool) {
+pub(super) fn steel_boiler_with(s: &mut Server, heart: Block, turn: usize, take: impl Fn(glam::IVec3, u16) -> bool) {
     // (each cell takes a casing first; a valve on top, intakes on its front's sides, and a shaft outlet low in the middle of each side)
     let [i, j] = engine::edit::TURNS[turn];
     let take = |d: glam::IVec3, m: u16| take(d, m) && match BLOCKS.get(m).unwrap().name.as_str() {

@@ -237,3 +237,44 @@ fn a_spark_that_lights_nothing_says_what_is_missing() {
     p.craft("tinder", 1);
     assert!(strike(&mut p).is_empty() && furnace_of(&p.s, at).burn > 0.0, "it burns");
 }
+
+/// What the journal says before there is any diesel: two steel boilers with a steam turbine each, joined by bus bars, run the refinery column.
+/// One of them does not: the column stands warm and splits nothing.
+#[test]
+fn two_turbine_boilers_run_the_refinery_column() {
+    for boilers in [2, 1] {
+        let (mut s, _l) = server_with(0);
+        let (_, air) = on_land(&s);
+        let at = |di: i32, dj: i32, dk: i32| Block { pos: air.pos + glam::IVec3::new(di, dj, 6 + dk), ..air };
+        let mut inlets = Vec::new();
+        for (heart, side) in [(at(0, 0, 0), 1), (at(0, 6, 0), -1)].into_iter().take(boilers) {
+            let turbine = glam::IVec3::new(1, side, 0);
+            super::machines::steel_boiler_with(&mut s, heart, 0, |d, m| m == BLOCKS.id("steam turbine") && d == turbine || m == BLOCKS.id("safety valve") || m == BLOCKS.id("boiler intake"));
+            assert_eq!(s.world.block(Block { pos: heart.pos + turbine, ..heart }), BLOCKS.id("boiler turbine"));
+            inlets.extend(engine::boiler::inlets(&s.world, heart));
+        }
+        let column = at(0, 3, 0);
+        let mut edits: Vec<(Block, u16)> = [at(1, 2, 0), at(1, 3, 0), at(1, 4, 0), at(1, 3, 1)].map(|b| (b, BLOCKS.id("bus bar"))).to_vec();
+        edits.push((column, BLOCKS.id("refinery column interface")));
+        edits.extend((1..6).map(|k| (at(0, 3, k), BLOCKS.id("column section"))));
+        for &(b, m) in &edits {
+            s.world.set_block(b, m);
+        }
+        s.boilers(&mut edits);
+        s.note_power(&edits);
+        assert_eq!(s.world.block(column), BLOCKS.id("refinery column"), "formed");
+        let mut f = engine::furnace::Furnace::default();
+        f.slots[IN] = Some(Stack { payload: engine::liquid::U as u64, ..Stack::new(id("crude oil bucket"), 1) });
+        s.furnaces.insert(key(column), f);
+        for _ in 0..150 {
+            s.pipe_net();
+            for c in &inlets {
+                let u = s.pipes.net.units(*c).unwrap();
+                s.pipes.net.add(*c, engine::pipes::TANK - u);
+            }
+            wait(&mut s, 1.0);
+        }
+        let f = furnace_of(&s, column);
+        assert_eq!(f.slots[OUT].map(|x| x.item), (boilers == 2).then(|| id("naphtha")), "{boilers} boilers: {f:?}");
+    }
+}
