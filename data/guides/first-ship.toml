@@ -19,7 +19,7 @@ place = [
 callout = [{ at = [2, 1, 4], text = "fuel tank" }]
 
 [[step]]
-text = "Stack 12 more tanks on top. Tanks that touch fill as one, and Luna takes most of what 23 hold."
+text = "Stack 12 more tanks on top. Tanks that touch grow together into one, and Luna takes most of what 23 hold."
 place = [{ at = [1, 2, 1], to = [3, 2, 4], block = "fuel tank" }]
 callout = [{ at = [3, 2, 4], text = "1000 kg each" }]
 
@@ -52,17 +52,17 @@ place = [
 callout = [{ at = [2, 4, 4], text = "airlock hatch" }]
 
 [[step]]
-text = "Roof it with hull. Use propellant canisters on a tank: 4 fill one, 92 the ship, and the empties come back. A fuel loader at the pad's edge does it from a belt."
+text = "Roof it with hull. Use propellant canisters on a tank: it takes 92, and the empties come back. A fuel loader at the pad's edge does it from a belt."
 place = [{ at = [1, 6, 1], to = [3, 6, 4], block = "ship hull" }]
-callout = [{ at = [3, 1, 4], from = ["4 propellant canister"], to = ["4 empty canister"] }]
+callout = [{ at = [3, 1, 4], from = ["92 propellant canister"], to = ["92 empty canister"] }]
 
 [[step]]
 text = "Close the hatch and sit down in the cockpit. A checklist shows what is ready: nothing may say NO GO. For Luna it wants a luna probe landed there first."
 callout = [{ at = [2, 4, 2], text = "sit down" }]
 
 [[step]]
-text = "Press a world's number, or jump to fly by hand. It counts from 10, the engines light at 3, and up you go. The down key stops the count."
+text = "Press {map} and click a world, or {jump} to fly by hand. It counts from 10, the engines light at 3, and up you go. {down} stops the count."
 callout = [{ at = [2, 1, 3], text = "lift-off" }]
 
 [[step]]
-text = "The autopilot says how many canisters to take along to come home: keep them on you, and fill the tanks on Luna."
+text = "For the way home the autopilot says how many canisters to take along. Keep them on you and fill the tanks again on Luna."
