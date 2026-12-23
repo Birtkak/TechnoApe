@@ -307,7 +307,7 @@ def orangutan(coat):
     # the face plate with its cheek pads, wide as a shovel
     a.box("head", 0, 30, 7, 9, 8, 1, skin(S, 4), marks={"+z": art(["ddddddddd", "sssssssss", "keesssees", "seosssoes", "dssssssd", "sssssssss"], K)})
     for m in (1, -1):
-        a.box("head", m * 6.1, 29.5, 6, 4, 9, 2, skin(S, 2.7), turn=(0, m * -16, 0), marks={"+z": lambda u, v, w, h: S[1] if v in (0, h - 1) else None})
+        a.box("head", m * 6.1, 28.7, 6, 4, 9, 2, skin(S, 2.7), turn=(0, m * -16, 0), marks={"+z": lambda u, v, w, h: S[1] if v in (0, h - 1) else None})
     a.box("head", 0, 29, 8.6, 7, 5, 4, skin(S, 4.6), marks={"+z": art(["SnnSnnS", "SSSSSSS", "mmmmmmm", "SSSSSSS", "sssssss"], K)})
     a.box("head", 0, 26, 7.2, 5, 4, 3, fur(C, 4.4, rough=1.2), turn=(8, 0, 0))
     for s, m in SIDES:

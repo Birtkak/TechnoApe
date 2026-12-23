@@ -161,11 +161,13 @@ chose "A: True to life" over big-headed characters and shaggy coats of loose loc
   the side. The plain `ape` stays as it was: the stand-in for a look this client lacks, and the shadow's boxes.
 - **The motion**: four more numbers of a creature's row. `lean` and `run_lean` tip the body ahead over its hips, `twist` turns the
   shoulders against the legs, `roll` rocks it over the foot it stands on; legs and head stay upright under it (degrees; the
-  ape's 9, 9, 7 and 5; none for the animals). Standing, the weight goes from foot to foot.
+  ape's 9, 9, 7 and 5; none for the animals). The row's `run_lean` counts from a run by the row's own walking speed, 1.1 m/s, so a
+  player's walk and sprint both lean 18. Standing, the weight goes from foot to foot.
 - **Off the ground** (not flying, not swimming) a figure draws its knees up and its arms out (`creatures::air`, `looks::AIR`).
-- **From clip to clip** a figure passes in 0.18 s, joint by joint (`models.rs` `Gait`, `between`), where it jumped.
+- **From clip to clip** a figure passes in 0.18 s, joint by joint (`models.rs` `Gait`, `between`), where it jumped; a change broken
+  off goes on from the pose it had come to.
 - A pack's straps follow a sloping back and chest (`straps`).
-Open: one that sits or rides is drawn as one off the ground; the shadow is still the plain ape's.
+Open: one that sits still stands on its seat, as before; the shadow is still the plain ape's.
 
 ### The ground answers the feet: prints, kicked grains, ripples [0266, 2026-11-27]
 The developer (2026-11-27) asked for more feedback from the world; "Ground reacts" second. At each of this player's

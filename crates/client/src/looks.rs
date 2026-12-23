@@ -11,6 +11,8 @@ pub const WALK: &str = "p.walk";
 pub const RUN: &str = "p.run";
 /// Off the ground, neither flying nor swimming: a jump or a fall.
 pub const AIR: &str = "p.air";
+/// Lain on a bed: its breath, without the lean and the shifting weight of one that stands.
+pub const LIE: &str = "p.lie";
 /// The flinch a hurt figure plays (ADR 0229; `creatures::act`'s "hurt").
 pub const HURT: &str = "p.hurt";
 
@@ -48,6 +50,13 @@ pub(crate) fn lain(world: &engine::world::World, feet: DVec3) -> Option<(DVec3, 
     }
     // its head's top 0.1 m past the head point, by the headboard (data/models/bed.toml: its inside 0.41 m out)
     Some((feet + d * (HEIGHT * 0.5 - (0.4 - LIE_HEAD)) + up(world, feet) * (BACK - HEIGHT * 0.5), d))
+}
+
+/// One whose feet point is `feet` is held up by a ladder or a seat, off the ground but in no jump or fall.
+pub(crate) fn held_up(world: &engine::world::World, feet: DVec3) -> bool {
+    use engine::phys::{on_ladder, seat_at};
+    let b = world.block_at(feet);
+    on_ladder(world, feet) || engine::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.seat) && feet.distance(seat_at(world, b)) < 0.05
 }
 
 /// Another player, eased from its figure's last place to the new one over `span`. Near ones come in `ToClient::Near`
@@ -166,6 +175,9 @@ mod tests {
         let b = w.block_at(w.bodies[0].spawn_point());
         w.set_block(b, engine::blocks::BLOCKS.id("chair"));
         assert_eq!(lain(&w, phys::seat_at(&w, b)), None, "a chair is sat on");
+        assert!(held_up(&w, phys::seat_at(&w, b)) && !held_up(&w, phys::seat_at(&w, b) + phys::up(&w, w.block_centre(b)) * 2.0), "one that sits does not fall");
+        w.set_block(b, engine::blocks::BLOCKS.id("ladder"));
+        assert!(held_up(&w, w.block_centre(b)), "nor one on a ladder");
         w.set_block(b, engine::blocks::BLOCKS.id("bed"));
         let seat = phys::seat_at(&w, b);
         let (d, c) = (phys::lie_dir(&w, b).unwrap(), w.block_centre(b));
