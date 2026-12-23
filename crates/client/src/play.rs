@@ -3846,8 +3846,11 @@ impl App {
             let (name, [r, g, b]) = set.map_or(("Any ore", [1.0, 1.0, 1.0]), |k| (engine::ore::SOUGHT[k].name.as_str(), engine::ore::SOUGHT[k].colour));
             let (s, how) = (format!("Prospecting: {name}"), "  Shift + wheel");
             let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
-            paint.text_px(x, lh - 126.0, &s, [r, g, b, 0.95], hud::SMALL);
-            paint.text_px(x + s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, how, [0.75, 0.75, 0.75, 0.9], hud::SMALL);
+            // (over the bars and the breath's ball, on a pane of its own: it is read over any ground)
+            let y = lh - 177.0;
+            paint.rect(x - 8.0, y - 4.0, lw / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);
+            paint.text_px(x, y, &s, [r, g, b, 1.0], hud::SMALL);
+            paint.text_px(x + s.len() as f32 * hud::ADV * hud::SMALL, y, how, [0.75, 0.75, 0.75, 0.9], hud::SMALL);
         }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
