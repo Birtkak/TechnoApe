@@ -162,7 +162,8 @@ impl App {
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });
-        let place = world_music.then(|| audio::music::Place::of(&self.world, p.pos));
+        // (until the server says where the player is, they stand at Terra's start: no place yet)
+        let place = (world_music && self.spawned).then(|| audio::music::Place::of(&self.world, p.pos));
         self.audio.music(place);
         Heard { title, here, blow, t, wet, flash }
     }

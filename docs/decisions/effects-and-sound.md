@@ -227,7 +227,7 @@ Open: birds by biome and species (one song everywhere for now); insects by day; 
 
 ### Every world has its own track, a score the game plays itself [draft, 2026-12-23]
 The developer asked for "a calm track per planet". A track is a row of `data/music.toml` (key, chords, two tunes, voices,
-room); the game makes a piece of it on a worker thread from a seed: stereo, 24 kHz, 100 to 180 s, 4 to 9 minutes of
+room); the game makes a piece of it on a worker thread from a seed: stereo, 24 kHz, 100 to 180 s, 3 to 9 minutes of
 quiet between, `LOUD` 0.06 weighed over 150 Hz, `GAIN` 0.6 on the Music bus. The file is read again for every piece.
 A world finds its track by name in `worlds`; a moon without one borrows its planet's in its own key; the rest play the
 row with `other`; over a quarter of a radius up plays the row with `space`. The first arrival at a place in a session

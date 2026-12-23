@@ -9,7 +9,7 @@ use serde::Deserialize;
 /// and half the memory (about 30 MB while it plays).
 pub const RATE: f32 = 24000.0;
 /// Seconds of quiet before the first piece, and between one piece's start and the next (`Schedule`): a piece is at
-/// most `LONGEST` s, so the quiet between is about 4 to 9 minutes.
+/// most `LONGEST` s, so the quiet between is 3 to 9 minutes.
 pub const FIRST: (f64, f64) = (60.0, 150.0);
 pub const LONGEST: f64 = 200.0;
 pub const GAP: (f64, f64) = (LONGEST + 180.0, LONGEST + 420.0);
@@ -106,6 +106,12 @@ impl Place {
         }
         Place::World { name: b.name.clone(), planet: world.bodies.get(b.parent).map(|p| p.name.clone()) }
     }
+    /// A world by its name in `data/bodies.toml`.
+    pub fn named(name: &str) -> Option<Place> {
+        let all = &*engine::bodies::BODIES;
+        let b = all.iter().find(|b| b.name.eq_ignore_ascii_case(name))?;
+        Some(Place::World { name: b.name.clone(), planet: b.parent.map(|p| all[p].name.clone()) })
+    }
 }
 
 /// How high over a world is still that world for the music, in its radii.
@@ -194,11 +200,11 @@ pub fn parse(text: &str) -> Result<Vec<Track>, String> {
 
 /// The tracks in use: `file` as it is now when it is there and reads, else the ones built in.
 pub fn tracks(file: &std::path::Path) -> Vec<Track> {
-    if let Ok(t) = std::fs::read_to_string(file) {
-        match parse(&t) {
-            Ok(v) => return v,
-            Err(e) => eprintln!("[technoape] {} refused, the built-in music plays: {e}", file.display()),
-        }
+    match std::fs::read_to_string(file).map_err(|e| (e.kind() != std::io::ErrorKind::NotFound).then(|| e.to_string())).and_then(|t| parse(&t).map_err(Some)) {
+        Ok(v) => return v,
+        Err(Some(e)) => eprintln!("[technoape] {} refused, the built-in music plays: {e}", file.display()),
+        // (no file beside the game: nothing to say)
+        Err(None) => {}
     }
     parse(TOML).expect("the compiled-in data/music.toml")
 }
@@ -212,7 +218,7 @@ pub enum Place {
 
 /// The track of a place, and whether it is borrowed by a moon that has none of its own (`Some`: the moon's name).
 pub fn pick<'a>(tracks: &'a [Track], place: &Place) -> (&'a Track, Option<String>) {
-    let of = |w: &str| tracks.iter().find(|t| t.row.worlds.iter().any(|x| x == w));
+    let of = |w: &str| tracks.iter().find(|t| t.row.worlds.iter().any(|x| x.eq_ignore_ascii_case(w)));
     let only = |f: fn(&Row) -> bool| tracks.iter().find(|t| f(&t.row)).unwrap_or(&tracks[0]);
     match place {
         Place::Space => (only(|r| r.space), None),
@@ -686,6 +692,22 @@ mod tests {
             let own = Place::World { name: b.name.clone(), planet: (i == 1).then(|| "Terra".to_string()) };
             assert_eq!((up(2.0), up(-20.0), up(b.radius * 0.2)), (own.clone(), own.clone(), own));
             assert_eq!(up(b.radius * 0.3), Place::Space);
+        }
+    }
+
+    /// Every world of `data/bodies.toml` is found by name, and a name in a track's `worlds` is one of them or one still to
+    /// come, so a slip of the pen is seen here.
+    #[test]
+    fn the_worlds_of_the_tracks_are_worlds() {
+        let tracks = all();
+        for b in engine::bodies::BODIES.iter() {
+            let (t, moon) = pick(&tracks, &Place::named(&b.name).unwrap());
+            assert!(!t.row.space, "{}", b.name);
+            eprintln!("{}: {}{}", b.name, t.name(), if moon.is_some() { ", in its own key" } else { "" });
+        }
+        const COMING: [&str; 4] = ["Saturn", "Uranus", "Neptune", "Pluto"];
+        for w in tracks.iter().flat_map(|t| &t.row.worlds) {
+            assert!(Place::named(w).is_some() || COMING.contains(&w.as_str()), "no world '{w}' in data/bodies.toml");
         }
     }
 

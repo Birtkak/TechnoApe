@@ -41,7 +41,7 @@
   how big; that sets one shared reverb. Behind a wall a sound is duller and quieter (one ray per voice).
 
 ## Music (2026-12-23)
-- **Every world has its own calm track**, and open space has one. A piece takes two to three minutes, then 4 to 9
+- **Every world has its own calm track**, and open space has one. A piece takes two to three minutes, then 3 to 9
   minutes of quiet. The first comes a minute or two into the world, and the first landing on another world calls its
   track within a minute (never over a piece that plays). The title keeps its own `music.menu`.
 - **A track is a short score in `data/music.toml`**, written by us, so there is no licence to keep: a key, chords, two

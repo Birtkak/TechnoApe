@@ -1346,6 +1346,8 @@ pub struct Audio {
     music_made: Option<mpsc::Receiver<Piece>>,
     /// A piece was sent to the mixer since the music was last told to stop.
     music_on: bool,
+    /// The pieces the mixer has or had: let go here, never on the card's thread (some 30 MB each).
+    music_kept: Vec<Piece>,
 }
 
 impl Audio {
@@ -1358,7 +1360,7 @@ impl Audio {
             eprintln!("[technoape] {e}");
         }
         // the far end is dropped: until a card is opened the messages go nowhere
-        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None, music_on: false }
+        Audio { tx: mpsc::channel().0, rows, stats: Arc::default(), played: BTreeMap::new(), held: BTreeMap::new(), seed: 0x2F6E2B1, levels: (-1.0, [0.0; 4]), last: Vec::new(), ear: [DVec3::ZERO, DVec3::X, DVec3::Y, DVec3::Z], carry: 1.0, dull: 0.0, open: false, device: 0, fresh: Fresh::default(), retry: std::time::Instant::now(), missing: Default::default(), seen, room: (0.0, 0.0), room_at: None, room_us: 0, music_next: music::Schedule::new(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(1, |d| d.subsec_nanos())), music_t0: std::time::Instant::now(), music_made: None, music_on: false, music_kept: Vec::new() }
     }
 
     /// Cave reverb: four times a second, `room`'s rays from `ear` through `solid`; the mixer is told on a change. None
@@ -1496,6 +1498,11 @@ impl Audio {
     /// (`played`'s "music").
     pub fn music(&mut self, place: Option<music::Place>) {
         let t = self.music_t0.elapsed().as_secs_f64();
+        // a piece the mixer is done with is freed on a thread of its own
+        if let Some(k) = self.music_kept.iter().position(|p| p.iter().all(|s| Arc::strong_count(s) == 1)) {
+            let old = self.music_kept.swap_remove(k);
+            let _ = std::thread::Builder::new().name("music".into()).spawn(move || drop(old));
+        }
         let Some(place) = place else {
             // (the title and the boot don't count: the first piece comes a minute or two into the world)
             self.music_next.next = self.music_next.next.max(t + music::FIRST.0);
@@ -1504,7 +1511,9 @@ impl Audio {
         };
         if let Some(rx) = &self.music_made {
             match rx.try_recv() {
-                Ok([left, right]) => {
+                Ok(piece) => {
+                    self.music_kept.push(piece.clone());
+                    let [left, right] = piece;
                     let clip = Clip { data: left, rate: music::RATE, right: Some(right) };
                     let _ = self.tx.send(Msg::Clip { clip, reach: 1.0, bus: Bus::Music, gain: music::GAIN, rel: None, dull: 0.0 });
                     (self.music_made, self.music_on) = (None, true);
@@ -1554,6 +1563,8 @@ impl Audio {
             music::pick(&tracks, &here)
         } else if let Some(t) = tracks.iter().find(|t| t.name().eq_ignore_ascii_case(name)) {
             (t, None)
+        } else if let Some(p) = music::Place::named(name) {
+            music::pick(&tracks, &p)
         } else {
             return format!("No music '{name}'. There is {}.", names());
         };
