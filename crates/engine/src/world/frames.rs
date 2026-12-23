@@ -568,9 +568,8 @@ impl World {
 /// `at`, its orbit, month and spin reckoned against `bodies`, those before it; with its `Lazy` when it comes later.
 #[allow(clippy::too_many_arguments)]
 fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[Arc<Body>], sky: &Sky, seed: i32, warp: f64, gen: u8) -> (Arc<Body>, Option<Lazy>) {
-    let old = gen < SAME_MATHS && !matches!(map, Source::Now(None));
     let make = || make_body_now(rows, i, n, map, at, bodies, sky, seed, warp, gen);
-    if old { crate::bake::old(make) } else { make() }
+    if gen < SAME_MATHS { crate::bake::old(make) } else { make() }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -656,7 +655,11 @@ impl Body {
     pub(crate) fn on(self, row: &Row, map: Option<Arc<Map>>, seed: i32) -> Body {
         // (an older world's spawn, caves and ores as its own system's maths laid them)
         if self.gen < SAME_MATHS && map.is_some() && !crate::same::is_system() {
-            return crate::bake::old(|| self.on(row, map, seed));
+            let mut b = crate::bake::old(|| self.on(row, map, seed));
+            // (heights asked on the way go: play works each out itself, so a server that walked the caves and a client that
+            // read them agree)
+            b.tiles = HeightCache::default();
+            return b;
         }
         match (map, &row.bake, row.generator) {
             (Some(m), Some(_), _) if row.home && self.gen >= MONOLITH => self.with_map(m).with_monolith(),

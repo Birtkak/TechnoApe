@@ -52,6 +52,7 @@ pub fn system<R: Send>(f: impl FnOnce() -> R + Send) -> R {
     }
     // (rows whose numbers come from maths are made before: a new world reads them too)
     std::sync::LazyLock::force(&crate::bodies::BODIES);
+    crate::warp::stretch();
     let threads = rayon::current_num_threads();
     on_this_thread(true, || pool(threads)).install(f)
 }
@@ -339,10 +340,16 @@ mod tests {
             }
             seen += 1;
             let text = std::fs::read_to_string(&p).unwrap().replace("\r\n", "\n");
-            // (a file's tests stand at its end)
-            let code = text.split("#[cfg(test)]\nmod ").next().unwrap().split("#[cfg(all(test").next().unwrap();
+            // (all but its test modules, which end at the first brace that stands alone)
+            let mut tests = false;
+            let code: Vec<&str> = text.split('\n').zip(text.split('\n').skip(1).chain([""])).map(|(l, next)| {
+                tests |= l.starts_with("#[cfg(all(test") || l == "#[cfg(test)]" && next.starts_with("mod ") && next.ends_with('{');
+                let shown = if tests { "" } else { l };
+                tests &= l != "}";
+                shown
+            }).collect();
             let drawn = DRAWN.contains(&name.as_str());
-            for (i, line) in code.lines().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//")) {
+            for (i, line) in code.iter().enumerate().filter(|(_, l)| !l.trim_start().starts_with("//")) {
                 let std = STD.iter().any(|f| [format!(".{f}("), format!("f32::{f}"), format!("f64::{f}")].iter().any(|w| line.match_indices(w.as_str()).any(|(at, _)| !line[at + w.len()..].starts_with(|c: char| w.ends_with(|e: char| e != '(') && (c.is_alphanumeric() || c == '_')))));
                 if std || !drawn && GLAM.iter().any(|f| line.contains(f)) {
                     bad.push(format!("{}:{}: {}", p.display(), i + 1, line.trim()));

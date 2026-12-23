@@ -1608,7 +1608,7 @@ pub fn mouth_stats(b: &Body, sys: &[System]) -> MouthStats {
     let land = |s: i32| (0..6u8).flat_map(move |f| (s / 2..b.n).step_by(s as usize).flat_map(move |i| (s / 2..b.n).step_by(s as usize).map(move |j| (f, i, j)))).filter(move |&(f, i, j)| b.col_height(f, i, j) > sea);
     let land_km2 = land(8).count() as f64 * 64.0 / 1e6;
     let ms: Vec<DVec3> = sys.iter().filter(|s| CAVES.kinds[s.kind as usize].shape != Shape::Sea).flat_map(|s| s.mouths.iter().map(|m| b.dir(s.face as usize, m.0.x, m.0.y))).collect();
-    let nearest = |d: DVec3, skip: Option<usize>| ms.iter().enumerate().filter(|(k, _)| Some(*k) != skip).map(|(_, m)| m.angle_between(d)).fold(f64::INFINITY, f64::min) * b.radius;
+    let nearest = |d: DVec3, skip: Option<usize>| ms.iter().enumerate().filter(|(k, _)| Some(*k) != skip).map(|(_, &m)| crate::same::angle(m, d)).fold(f64::INFINITY, f64::min) * b.radius;
     let median = |mut v: Vec<f64>| {
         v.sort_by(f64::total_cmp);
         v.get(v.len() / 2).copied().unwrap_or(f64::INFINITY)
@@ -1842,11 +1842,11 @@ fn walk(b: &Body, rng: &mut Rng, worm: Worm, face: usize, mut i: f64, mut j: f64
             Worm::Limestone => (rng.f() - 0.5) * 0.7,
             // downhill, as lava ran
             Worm::Tube => {
-                let slope = |da: f64| b.ground_r(face, i + 6.0 * (a + da).cos(), j + 6.0 * (a + da).sin());
+                let slope = |da: f64| b.ground_r(face, i + 6.0 * (a + da).cos_same(), j + 6.0 * (a + da).sin_same());
                 if slope(0.4) < slope(-0.4) { 0.15 } else { -0.15 }
             }
         };
         let step = 0.8 * r;
-        (i, j) = (i + a.cos() * step, j + a.sin() * step);
+        (i, j) = (i + a.cos_same() * step, j + a.sin_same() * step);
     }
 }
