@@ -1,0 +1,59 @@
+# The comets ([draft] fog, rainbows and comets; schema and checks in crates/engine/src/comets.rs). Each goes round the
+# sun by Kepler's laws on a long ellipse, on the sky's clock, so every player sees it in the same place and it comes
+# back. It is only light in the sky: no body to land on, no row in bodies.toml.
+# `period`: once round, in the home's years (472 days on a new world's Terra, fewer on a smaller one). `nearest`: how near the sun it comes, in the home's
+# own distances from the sun. `tilt`: its orbit's lean out of the planets' plane, degrees; `node`: where it climbs
+# through that plane, degrees from the home's place at time 0; `turn`: from there to its nearest point, along the orbit.
+# `start`: the share of its period past its nearest point at time 0; set so a new world sees the Green Lady from its second week, the
+# Great Comet from day 128, and another every few months. `bright`: 1 is a fine one; more is brighter, its
+# tails longer.
+
+[[comet]]
+name = "the Wanderer"
+period = 2.61
+nearest = 0.42
+tilt = 24.0
+node = 70.0
+turn = 200.0
+start = 0.789
+bright = 0.9
+
+[[comet]]
+name = "the Old Torch"
+period = 2.37
+nearest = 0.33
+tilt = 62.0
+node = 210.0
+turn = 110.0
+start = 0.625
+bright = 1.5
+
+[[comet]]
+name = "the Green Lady"
+period = 1.83
+nearest = 0.55
+tilt = 38.0
+node = 320.0
+turn = 40.0
+start = 0.89
+bright = 1.2
+
+[[comet]]
+name = "the Smoke"
+period = 3.19
+nearest = 0.48
+tilt = 81.0
+node = 140.0
+turn = 300.0
+start = 0.602
+bright = 1.4
+
+[[comet]]
+name = "the Great Comet"
+period = 8.6
+nearest = 0.24
+tilt = 47.0
+node = 20.0
+turn = 150.0
+start = 0.973
+bright = 3.0

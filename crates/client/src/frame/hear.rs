@@ -108,7 +108,8 @@ impl App {
         // the recorded wind a desert's in hot dry places (ADR 0447)
         let (wind, wind_dry) = crate::ambience::wind_dry(wind, if title { 0.0 } else { self.ambience.arid });
         self.audio.hold("wind", wind);
-        self.audio.hold("wind.dry", wind_dry);
+        // (and a whirlwind near)
+        self.audio.hold("wind.dry", wind_dry.max(if title { 0.0 } else { 0.8 * self.fall.whirling() * air.max(0.3) }));
         // a fire near crackles, louder the nearer and the more of it (2026-11-28)
         self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });
         // a river, a shore, lava, the eye under water, leaves in the wind and a cave's air (ADR 0447); none in a vacuum
@@ -159,6 +160,9 @@ impl App {
         let open = self.fall.open;
         self.audio.hold("rain", if rain_on { wet * open } else { 0.0 });
         self.audio.hold("rain.in", if rain_on { wet * (1.0 - open) * 0.7 } else { 0.0 });
+        // hail rattles, out in it and on a roof ([draft] fog, rainbows and comets)
+        let hail = if rain_on && cf == 0 { engine::weather::hail(here.rain, here.temp, wt) * air * cloud_k } else { 0.0 };
+        self.audio.hold("hail", hail * (0.35 + 0.65 * open));
         let flash = if title || cf != 0 { 0.0 } else { self.fall.storm(wt, &mut self.audio) };
         let (menu_music, world_music) = music_voices(title, self.onscreen, self.args.0.contains_key("acts"));
         self.audio.hold("music.menu", if menu_music { 1.0 } else { 0.0 });

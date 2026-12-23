@@ -72,6 +72,9 @@ struct Globals {
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by slot: x its gravity, y its cells a face edge, z its first
     // layer in `waves_t` (ADR 0359), w 1 once a cell came and it holds layers
     waves: array<vec4f, MAX_BODIES>,
+    // the comet and the shooting star in the sky (gpu.rs `Globals::comet`): x the comet's head, w its light; its two tails'
+    // ends; the star's head, w its light; its trail's end
+    comet: array<vec4f, 5>,
     // the bodies that can cover the sun's and the moon's discs (gpu.rs `eclipse_masks`, ADR 0359): a bit a slot,
     // the sun's eight words in rows 0-1, the moon's in rows 2-3
     eclipse: array<vec4u, 4>,

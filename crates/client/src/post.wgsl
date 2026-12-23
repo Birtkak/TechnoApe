@@ -54,6 +54,10 @@ struct Post {
     // the monolith's light in the air round it (frame.rs `aura`): the middle of its foot and of its top from the camera; how
     // bright (0: there is none in view) and how far from its middle its sides are, m
     aura: array<vec4f, 4>,
+    // the air's veil ([draft] fog, rainbows and comets, frame.rs `veil`): the planet's centre from the camera and the radius the
+    // fog lies on; the fog's colour and how much it takes a metre there (0: none); its scale height, how near it begins, m, the
+    // clock it drifts by, and how bright a rainbow stands (0: none); the sun's light through the air, and the sea's radius
+    veil: array<vec4f, 4>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -483,6 +487,77 @@ fn fs_fog_up(@builtin(position) pos: vec4f) -> @location(0) vec4f {
 }
 
 // the colour of the water's own light at noon (shader.wgsl has the same)
+// the morning fog and the rainbow over the whole picture, clouds too ([draft] fog, rainbows and comets): drawn only on a frame with
+// either. The fog in closed form over a few stretches of the ray, each thinner or thicker by a slow noise, so it lies in banks
+const VEIL_STEPS: i32 = 6;
+fn bow_colour(x: f32) -> vec3f {
+    // red (0) to violet (1), each colour's light a soft bump
+    let b = (vec3f(x) - vec3f(0.18, 0.47, 0.78)) / vec3f(0.23, 0.21, 0.20);
+    let c = exp(-b * b);
+    return c + vec3f(0.35, 0.0, 0.0) * exp(-pow((x - 0.98) / 0.10, 2.0));
+}
+@fragment
+fn fs_veil(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+    let px = vec2i(pos.xy);
+    let d = normalize(point_at(px, 1.0));
+    let ctr = u.veil[0].xyz;
+    let b = dot(ctr, d);
+    let off = ctr - d * b;
+    let h2 = dot(off, off);
+    var far = gload(gbuf, px).w;
+    far = select(1e9, far, far > 0.0);
+    // (the sea is not in the G-buffer: its bed is)
+    let sea = murk_ball(b, h2, u.veil[3].w);
+    if (sea.x <= sea.y && sea.x > 0.0) { far = min(far, sea.x); }
+    let sd = normalize(u.sun.xyz);
+    let toward = dot(d, sd);
+    var tr = 1.0;
+    var l = vec3f(0.0);
+    let sh = u.veil[2].x;
+    let foot = u.veil[0].w;
+    let lid = murk_ball(b, h2, foot + 6.0 * sh);
+    if (u.veil[1].w > 0.0 && lid.x < lid.y) {
+        let a = max(lid.x, 0.0) + u.veil[2].y;
+        let way = min(min(lid.y, far), a + 3000.0) - a;
+        if (way > 0.0) {
+            var depth = 0.0;
+            for (var i = 0; i < VEIL_STEPS; i++) {
+                let k = vec3f(f32(i), f32(i) + 0.5, f32(i) + 1.0) / f32(VEIL_STEPS);
+                let t = a + way * k * k;
+                let ha = max(length(d * t.x - ctr) - foot, 0.0) / sh;
+                let hb = max(length(d * t.z - ctr) - foot, 0.0) / sh;
+                let mean = select((exp(-ha) - exp(-hb)) / (hb - ha), exp(-0.5 * (ha + hb)), abs(hb - ha) < 0.02);
+                // (the planet's frame, so the banks stay with the land)
+                let at = (d * t.y - ctr) * mat3x3f(u.rot0.xyz, u.rot1.xyz, u.rot2.xyz);
+                let bank = murk_noise(at / vec3f(70.0) + vec3f(u.veil[2].z * 0.011, 0.0, u.veil[2].z * 0.007));
+                depth += mean * (t.z - t.x) * (0.45 + 1.1 * bank);
+            }
+            tr = exp(-u.veil[1].w * depth);
+            // lit by the sky, and brighter round the sun, whose disc it hides
+            let glow = u.veil[1].rgb + u.veil[3].rgb * (0.16 * pow(max(toward, 0.0), 4.0) + 0.35 * pow(max(toward, 0.0), 40.0));
+            l = shoulder(glow) * (1.0 - tr);
+        }
+    }
+    if (u.veil[2].w > 0.0) {
+        // round the point straight away from the sun: the bright bow red outside, the second one over it turned about, the sky
+        // paler inside the first and darker between the two
+        let ang = degrees(acos(clamp(-toward, -1.0, 1.0)));
+        if (ang < 56.0) {
+            let one = (42.6 - ang) / 2.7;
+            let two = (ang - 50.0) / 3.8;
+            var c = vec3f(0.0);
+            if (one > -0.4 && one < 1.5) { c += bow_colour(one); }
+            if (two > -0.4 && two < 1.5) { c += 0.28 * bow_colour(two); }
+            c += vec3f(0.10) * smoothstep(42.0, 38.0, ang) * smoothstep(8.0, 40.0, ang);
+            // it stands in the rain: none on what is near
+            let k = u.veil[2].w * (1.0 - exp(-far / 260.0)) * tr;
+            l += c * u.veil[3].rgb * 0.34 * k;
+        }
+    }
+    if (u.tune.w != 1.0) { l = pow(l, vec3f(1.0 / u.tune.w)); }
+    return vec4f(l, tr);
+}
+
 const WATER_FOG: vec3f = vec3f(0.015, 0.09, 0.30);
 // the clouds over the screen after the water (which is under them: they are over the sea level), blended as
 // premultiplied; a pixel's distance is the G-buffer's, the water left out of it

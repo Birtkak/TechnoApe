@@ -25,6 +25,35 @@ impl App {
         self.wquad_n = n as u32;
     }
 
+    /// The whirlwinds of hot dry ground round the camera ([draft] fog, rainbows and comets; engine `whirl`): by day on the
+    /// home where the place and its air are fit, and on a world of dust storms (Mars) between its storms.
+    fn whirlwinds(&mut self, p: &Pose, dt: f32) {
+        let i = self.world.frame_at(p.pos);
+        let Some(b) = self.world.bodies.get(i) else { return self.fall.whirls(&mut self.fx, &self.world, 0, p.pos, &[], dt) };
+        let at = (p.pos - b.centre).normalize_or(DVec3::Y);
+        let t = self.world.time;
+        let sun = at.dot((self.world.from_inertial(i, self.world.sky.sun(t)) - b.centre).normalize()) as f32;
+        let seed = self.world.bodies[0].baked_seed().unwrap_or(0) ^ i as u64;
+        let all = self.args.get("whirls", 0) == 1;
+        let mars = engine::duststorm::row(&self.world, i).is_some();
+        let list = if b.over_top(p.pos) > 300.0 || self.home() == Menu::Title || !(all || sun > 0.3) {
+            Vec::new()
+        } else if all {
+            engine::whirl::round(b, seed, at, t, |_, _, _| 1.0)
+        } else if mars {
+            let calm = 1.0 - engine::duststorm::thick(&self.world, i, t) as f32;
+            engine::whirl::round(b, seed, at, t, |_, _, _| calm * ((sun - 0.3) / 0.2).min(1.0))
+        } else if let Some(a) = self.air.filter(|_| i == 0) {
+            engine::whirl::round(b, seed, at, t, |f, x, y| {
+                let [heat, wet] = engine::clutter::climate(b, f, x, y).unwrap_or([0.0, 1.0]);
+                engine::whirl::fit(sun, a.temp, heat, wet, a.cover, a.rain, a.wind[0].hypot(a.wind[1]))
+            })
+        } else {
+            Vec::new()
+        };
+        self.fall.whirls(&mut self.fx, &self.world, i, p.pos, &list, dt);
+    }
+
     /// The effects (ADR 0031): the water's spray, every particle moved on, the pool to the GPU.
     pub(super) fn draw_fx(&mut self, tick: Tick, p: &Pose, of_slot: &[u16; crate::gpu::MAX_BODIES]) {
         let Tick { dt, measuring, .. } = tick;
@@ -42,6 +71,7 @@ impl App {
             } else {
                 self.fx.wind = Vec3::ZERO;
             }
+            self.whirlwinds(p, dt as f32);
             self.burning.step(&mut self.fx, &self.world, p.pos, self.start.elapsed().as_secs_f64());
             self.fx.step(&self.world, (dt as f32).min(0.1));
             self.cracks(self.start.elapsed().as_secs_f64());

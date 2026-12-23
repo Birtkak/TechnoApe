@@ -25,13 +25,16 @@ fn next_lineup(from: f64, until: f64, step: f64, near: f64, off: &dyn Fn(f64) ->
 
 /// What F10's sky rows look for (ADR 0202): Sol hidden by a body's moon seen from the body (`Solar`; total,
 /// partial or annular by what the discs give), a moon in its body's shadow (`Lunar`), the same line-up seen from
-/// the moon (`FromMoon`), and Luna at a phase (`Phase`, an index of `PHASES`).
+/// the moon (`FromMoon`), Luna at a phase (`Phase`, an index of `PHASES`), a comet at its best (`Comet`) and a night of
+/// shooting stars (`Shower`; both engine `comets`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Event {
     Solar { body: usize, kind: Cover },
     Lunar { kind: Cover },
     FromMoon,
     Phase(usize),
+    Comet,
+    Shower,
 }
 
 /// How much of a disc is covered: wholly, in part, or a ring of it left (the near disc smaller).
@@ -144,6 +147,16 @@ pub fn find(w: &engine::world::World, from: f64, e: Event) -> Option<Sight> {
             }
             None
         }
+        Event::Comet => {
+            let (t, s) = engine::comets::next(sky, from, YEARS)?;
+            Some(Sight { share: s.bright, ..night(&place, sky, t, at(0, t), s.head, 12.0)? })
+        }
+        Event::Shower => {
+            let showers = engine::comets::SHOWERS.iter().map(|s| s.0);
+            let t = showers.map(|part| from + (part - from / sky.year).rem_euclid(1.0) * sky.year).min_by(f64::total_cmp)?;
+            let (share, way) = engine::comets::shower(sky, t);
+            Some(Sight { share, ..night(&place, sky, t, at(0, t), way, 30.0)? })
+        }
         Event::Phase(k) => {
             let want = k as f64 * 45.0;
             // the elongation's distance past `want`, -180 to 180: it crosses 0 upward once a month
@@ -175,6 +188,12 @@ pub fn find(w: &engine::world::World, from: f64, e: Event) -> Option<Sight> {
             None
         }
     }
+}
+
+/// The darkest place on the home (its centre `c`) at time `t` that has the sky's direction `way` `up` degrees high or more.
+fn night(place: &dyn Fn(usize, f64, DVec3) -> (DVec3, DVec3), sky: &engine::sky::Sky, t: f64, c: DVec3, way: DVec3, up: f64) -> Option<Sight> {
+    let (_, d) = sphere(4000).map(|u| place(0, t, u)).filter(|(spot, _)| altitude(*spot - c, way) >= up).min_by(|x, y| altitude(x.0 - c, sky.sun(t) - x.0).total_cmp(&altitude(y.0 - c, sky.sun(t) - y.0)))?;
+    Some(Sight { t, body: 0, dir: d, look: c + way * sky.sun_dist, share: 1.0 })
 }
 
 /// How far over the ground (or the sea; a gas body's cloud tops, none) F10 stands a player: over the trees.
@@ -293,6 +312,19 @@ mod tests {
         let cover = sky.covered(g.t, spot(&g), w.pose(gm, g.t).centre, w.bodies[gm].radius);
         assert!(cover > 0.3 && (cover - g.share).abs() < 1e-9, "{kind:?} {cover}");
         eprintln!("searched in {:.0} ms: the giant's is {kind:?}, {cover:.3} of Sol hidden; times {} {} {} {} {} {}", started.elapsed().as_secs_f64() * 1000.0, total.t, part.t, lunar.t, lpart.t, fl.t, g.t);
+    }
+
+    /// The comet's row shows a bright one high enough in a dark sky, the shower's a night at a shower's height.
+    #[test]
+    fn the_comet_and_the_shower_are_found_by_night() {
+        let w = world();
+        for e in [Event::Comet, Event::Shower] {
+            let s = find(&w, 5000.0, e).unwrap_or_else(|| panic!("no {e:?}"));
+            let p = w.pose(0, s.t);
+            let up = p.rot * s.dir;
+            let (high, sun) = (altitude(up, s.look - p.centre), altitude(up, w.sky.sun(s.t) - p.centre));
+            assert!(s.t > 5000.0 && high >= 11.9 && sun < -10.0 && s.share > 0.55, "{e:?}: {high:.0} up, the sun at {sun:.0}, {}", s.share);
+        }
     }
 
     #[test]

@@ -124,6 +124,20 @@ pub(crate) fn pose(run: &str, t: f64, w: &World, speed: f64, alt: f64, warm: f64
                     let (me, it) = (w.pose(i, w.time), w.pose(engine::bodies::find(l).unwrap(), w.time));
                     (b.centre + me.rot.inverse() * (it.centre - me.centre) - pos).normalize()
                 }
+                // the sun, the middle of the rainbow (across from it), the brightest comet or the shooting star, at the hour
+                // the run holds
+                l @ ("sun" | "bow" | "comet" | "streak") => {
+                    let me = w.pose(i, w.time);
+                    let at = me.centre + me.rot * (pos - b.centre);
+                    let sun = (w.sky.sun(w.time) - at).normalize();
+                    let to = match l {
+                        "sun" => sun,
+                        "bow" => -sun,
+                        "streak" => engine::comets::streak(&w.sky, w.time).map_or(-sun, |s| s.head),
+                        _ => engine::comets::brightest(&w.sky, at, w.time).map_or(sun, |s| s.head),
+                    };
+                    (me.rot.inverse() * to).normalize()
+                }
                 _ => (ahead * yaw.cos() + up.cross(ahead) * yaw.sin()) * pitch.cos() + up * pitch.sin(),
             };
             // An eye past a body's sphere of influence (eye= far out over a small moon) goes in the frame it lies in.

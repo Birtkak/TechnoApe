@@ -19,6 +19,19 @@ pub(crate) fn felt_live(world: &World, skies: skies::Skies, pos: DVec3) -> Optio
     skies.of(k).filter(|_| rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
 }
 
+/// The morning fog at unit direction `d` of the home (`engine::mist`): its live air there, the night's cooling left in it, and
+/// how wet a place it is.
+fn morning_fog(world: &World, w: &engine::weather::Weather, d: DVec3) -> f32 {
+    let cooled = engine::mist::cooled(&world.sky, world.time, d);
+    if cooled <= 0.0 {
+        return 0.0;
+    }
+    let (b, h) = (&world.bodies[0], w.here(d, 0.0));
+    let (face, i, j) = b.locate(d);
+    let wet = engine::clutter::climate(b, face as u8, i as i32, j as i32).map_or(0.5, |c| c[1]);
+    engine::mist::fog(w.humidity(d), wet, cooled, h.cover, h.rain, h.wind[0].hypot(h.wind[1]))
+}
+
 /// Where to go in a solar storm, aboard a ship or on the ground.
 fn storm_cover(ship: bool) -> &'static str {
     if ship { "hide between full tanks or two walls" } else { "get under rock, 2 m or more" }
@@ -1443,7 +1456,8 @@ impl Server {
                 if let Some(w) = live {
                     let b = &self.world.bodies[at];
                     let d = rel.normalize();
-                    let h = w.here(d, b.over_sea(p).unwrap_or(0.0));
+                    let fog = if at == 0 { morning_fog(&self.world, w, d) } else { 0.0 };
+                    let h = engine::weather::Here { fog, ..w.here(d, b.over_sea(p).unwrap_or(0.0)) };
                     c.link.send(ToClient::Air(Some(self.force.filter(|_| at == 0).map_or(h, |f| f.here(h, w.view().theta[w.column(d)])))));
                 } else {
                     // a body without live air: no wind there, not the planet's last

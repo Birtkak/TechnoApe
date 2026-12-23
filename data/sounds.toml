@@ -1066,6 +1066,20 @@ layer = [
 ]
 chain = [{ lowpass = 950, q = 0.7 }, { gain = 1.15 }]
 
+# hail ([draft] fog, rainbows and comets): the rain's drops made hard and few, stones on stone and leaf
+[[sound]]
+name = "hail"
+bus = "world"
+gain = 0.6
+loop = 18.0
+width = 0.9
+layer = [
+  { wave = "drops", freq = [1200, 3600], q = 3.0, rate = 95, attack = 0.0005, decay = 0.012, depth = 0.25, vary = 0.6, gain = 1.0 },
+  { wave = "drops", freq = [2600, 6500], q = 4.0, rate = 60, attack = 0.0005, decay = 0.02, depth = 0.25, vary = 0.7, gain = 0.5 },
+  { wave = "drops", freq = [240, 700], q = 1.4, rate = 24, attack = 0.0008, decay = 0.03, depth = 0.2, vary = 0.6, gain = 0.6 },
+]
+chain = [{ highpass = 160 }, { lowpass = 9000, q = 0.7 }]
+
 [[sound]]
 name = "thunder"
 bus = "world"

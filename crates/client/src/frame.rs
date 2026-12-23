@@ -1,6 +1,7 @@
 //! One frame: input, the server's messages, streaming, the passes in order and their timing (ADR 0025 L: moved out of main.rs).
 use super::*;
 
+mod airs;
 mod edits;
 mod eye;
 mod figures;
@@ -429,6 +430,8 @@ impl App {
         let air = engine::world::air_left(over_air) as f32;
         let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
         let air = sky_left(over_air);
+        let fogged = self.fog_here(dt as f32, title || cf != 0, &p, here.fog);
+        let bow = self.bow_here(dt as f32, title || cf != 0, &p, sun_at, day, air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
         // The thin dusty air of a world of dust storms (Mars): `air` for the picture alone, from here on; what the ear, the lungs and
         // the weather take of it (above) stays the airless body's.
@@ -458,6 +461,8 @@ impl App {
             Some((thin, storm, light)) => dust_sky_of(day * thin, storm, light),
             None => dusty(sky_c, tau),
         };
+        // the morning fog round the eye takes the sun's own light and leaves the sky's
+        let dust_sun = dust_sun * (1.0 - 0.7 * fogged.eye);
         // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
         let (sky_c, dust_sun, dust_sky, grey) = murky(sky_c, (dust_sun, dust_sky, grey), day, murk);
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
@@ -522,6 +527,7 @@ impl App {
                 let g = self.world.bodies.get(bi).map_or(0.0, |b| b.interior.surface_g);
                 [g as f32, m as f32, layer.map_or(-1.0, |l| l as f32), (m > 0 && layer.is_some()) as u32 as f32]
             }),
+            comet: self.comet_sky(cf, p.pos, day, air),
             eclipse: [[0; 4]; 4],
             view_proj: vp.to_cols_array_2d(),
             sun: [sun.x, sun.y, sun.z, clock],
@@ -590,6 +596,7 @@ impl App {
                 let foot = if body_dist[i] < 2000.0 && self.world.loaded(i) { murk_foot(b.radius, (cams[i].0 - b.centre).normalize(), |d| b.top(d)) as f32 } else { 0.0 };
                 [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, 0.0, 0.0, 0.0]]
             });
+        let veil = self.veil([ctrs[0][0], ctrs[0][1], ctrs[0][2]], fogged, if fog == 0.0 { bow } else { 0.0 }, haze, sun_light, sun_h);
         // the monolith's light in the air round it (post.wgsl `aura`), stronger as the sky darkens; `aura=0`: none, to compare
         let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 4], |(foot, top)| {
             let at = |v: DVec3| (cams[0].1 * (v - cams[0].0)).as_vec3();
@@ -734,6 +741,19 @@ impl App {
         let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, if over_air > engine::world::AIR_TOP_M { 0.0 } else { air }, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
         // (a lightning's light in it, for the gas: both passes write the one buffer)
         let vfog = vfog.map(|[a, b, c]| [a, b, [c[0], c[1], c[2], flash]]);
+        // the gas has the morning fog before it too; where the marched fog shows its shafts it is part of it, and the veil the rest
+        let (vfog, gas_fog) = if veil[1][3] > 0.0 {
+            let (dens, high) = (veil[1][3], veil[2][0]);
+            let on = veil[0][3] - b0.layer_r(b0.sea.unwrap_or(0.0)) as f32;
+            let gas = [[dens, high, 0.0, 600.0], [1.0, 2500.0, 0.45, 1.0], [on.max(0.0), 1.0, 0.0, flash]];
+            (vfog.map(|[a, b, c]| [[a[0] + 0.6 * dens, high, a[2], a[3]], b, [on.max(0.0), c[1], c[2], c[3]]]), Some(gas))
+        } else {
+            (vfog, vfog)
+        };
+        let mut veil = veil;
+        if vfog.is_some() {
+            veil[1][3] *= 0.4;
+        }
         // Traced scene's lanes (6b): bodies with chunks or players, nearest first; rays read their lane from rot1.w.
         {
             // (by slot: an instance's body is its slot, a proxy's its body)
@@ -854,7 +874,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, aura, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, aura, veil, gas_fog, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);

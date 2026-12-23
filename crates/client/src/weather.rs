@@ -337,6 +337,10 @@ pub struct Fall {
     pub open: f32,
     /// the share of the sky open over the head, whatever falls or not (`over_head`)
     over: f32,
+    /// numbers that follow the air's slowly (`ease`): the morning fog, the rainbow, the whirlwinds' sound
+    eased: [Option<f32>; 3],
+    /// what the whirlwinds' dust still owes, particles
+    owed: f32,
     /// thunder to play: (world time, metres away)
     thunder: Vec<(f64, f64)>,
     /// the last flash's world time and distance
@@ -355,6 +359,62 @@ impl Fall {
         self.over += (now - self.over) * (1.0 - (-3.0 * dt).exp());
         self.over
     }
+    /// Number `k` of `eased` moved the share `by` of the way to `to`; the first one at once.
+    pub fn ease(&mut self, k: usize, to: f32, by: f32) -> f32 {
+        let was = self.eased[k].unwrap_or(to);
+        let now = was + (to - was) * by;
+        self.eased[k] = Some(now);
+        now
+    }
+
+    /// How loud the whirlwinds near are, 0 to 1.
+    pub fn whirling(&self) -> f32 {
+        self.eased[2].unwrap_or(0.0)
+    }
+
+    /// This frame's dust of the whirlwinds `list` on body `body` ([draft] fog, rainbows and comets): billows and grains thrown out
+    /// along each one's turn, from its foot up, wider higher. They blow on for a second or two and so draw the column.
+    pub fn whirls(&mut self, fx: &mut crate::fx::Fx, world: &engine::world::World, body: usize, eye: DVec3, list: &[engine::whirl::Whirl], dt: f32) {
+        let b = &world.bodies[body];
+        let rel = eye - b.centre;
+        let (cap, scale) = fx.cap();
+        let red = engine::duststorm::row(world, body).is_some();
+        let names = if red { ["whirl dust.red", "whirl grit"] } else { ["whirl dust", "whirl grit"] };
+        let mut near = 0.0f32;
+        for w in list {
+            // (not where the ground is water, a floor or a machine: on the land's own top)
+            let foot = w.dir * b.height(w.dir);
+            let far = foot.distance(rel) as f32;
+            near = near.max(w.strength * (1.0 - far / 60.0).max(0.0));
+            // billows a second: fewer far off, where each covers less of the screen
+            let rate = 55.0 * scale * w.strength * (1.0 - (far - 60.0) / 500.0).clamp(0.25, 1.0);
+            self.owed = (self.owed + rate * dt).min(40.0);
+            let (s, t) = (w.dir.any_orthonormal_vector(), w.dir.cross(w.dir.any_orthonormal_vector()));
+            // the block it stands on, whose grains it lifts
+            let top = world.block_at(b.centre + foot - w.dir * 0.4);
+            let ground = world.block(top);
+            while self.owed >= 1.0 {
+                self.owed -= 1.0;
+                if fx.live() * 3 >= cap * 2 {
+                    self.owed = 0.0;
+                    break;
+                }
+                // (most of it low down)
+                let h = self.rnd().powf(1.6);
+                let a = self.rnd() * std::f64::consts::TAU;
+                let r = w.wide as f64 * (0.45 + 1.5 * h) * (0.7 + 0.5 * self.rnd());
+                let (out, along) = (s * a.cos() + t * a.sin(), (t * a.cos() - s * a.sin()) * w.turn as f64);
+                let grit = self.rnd() < 0.35;
+                // (started a little back on the turn, as it flies straight on from there)
+                let p = foot + out * r - along * r * 0.4 + w.dir * (0.3 + h * w.tall as f64 * if grit { 0.35 } else { 1.0 });
+                let v = along * (2.5 + 1.2 * r) + w.dir * (1.5 + 3.0 * h) - out * 0.6;
+                let at = crate::fx::At { block: ground, ..crate::fx::At::point(body as u16, p, v, foot.length() - 1.0) };
+                fx.play(crate::fx::id(names[grit as usize]), &at);
+            }
+        }
+        self.ease(2, near, 1.0 - (-dt * 2.0).exp());
+    }
+
     fn rnd(&mut self) -> f64 {
         self.seed = self.seed.wrapping_mul(1664525).wrapping_add(1013904223);
         (self.seed >> 8) as f64 / 16777216.0
@@ -379,7 +439,7 @@ impl Fall {
         let s = up.any_orthonormal_vector();
         let t = up.cross(s);
         let sea = b.sea.map(|s| b.layer_r(s));
-        let (row, sea_row) = if snow { ("snow", "snow.sea") } else { ("rain", "rain.sea") };
+        let hail = engine::weather::hail(here.rain, here.temp, world.time) as f64;
         while self.acc >= 1.0 {
             self.acc -= 1.0;
             // the weather leaves a third of the pool to what the game does (a break's debris, a fire)
@@ -391,6 +451,10 @@ impl Fall {
             // (none lands within 1.5 m: a drop passing the lens is a blot)
             let r = 1.5 + self.rnd().sqrt() * (radius - 1.5);
             let h = height + self.rnd() * 5.0;
+            // a hailstone in place of a drop here and there, falling faster
+            let stone = hail > 0.0 && self.rnd() < 0.3 * hail;
+            let speed = if stone { 14.0 } else { speed };
+            let (row, sea_row) = if snow { ("snow", "snow.sea") } else if stone { ("hail", "hail.sea") } else { ("rain", "rain.sea") };
             // started upwind of where it lands by as far as the wind carries it in its fall
             let land = rel + (s * a.cos() + t * a.sin()) * r;
             // none starts over the clouds, fewer inside them (ADR 0108)
@@ -503,7 +567,7 @@ pub(crate) mod tests {
     /// rain over a field of lava none is alive after a second of frames; over the same ground without lava many are.
     #[test]
     fn no_drop_is_made_over_lava() {
-        let rain = engine::weather::Here { temp: 10.0, rain: 8.0, cover: 1.0, wind: [0.0, 0.0] };
+        let rain = engine::weather::Here { temp: 10.0, rain: 8.0, cover: 1.0, wind: [0.0, 0.0], fog: 0.0 };
         let made = |lava: bool| {
             let mut w = engine::world::World::new(256, 32, 1);
             let b = w.bodies[0].clone();

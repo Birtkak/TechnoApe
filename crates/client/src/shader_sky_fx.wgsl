@@ -27,6 +27,8 @@ fn fs_sky(i: SkyOut) -> GOut {
     var st = vec3f(0.0);
     let sky = sky_colour(d);
     if ((g.opt.x & 8u) == 0u) { st = stars(d, px, sky); }
+    if (g.comet[0].w > 0.0) { st += comet(d, px, sky); }
+    if (g.comet[3].w > 0.0) { st += falling_star(d, px, sky); }
     // the gas giant's disc (step 6a), and every far body's point of light, hidden by the giant where it is nearer
     var gi = giant(d, px);
     // the sun's disc hides what is farther than it (a point or the disc behind it at conjunction)
@@ -284,6 +286,57 @@ fn stars(dc: vec3f, px: f32, sky: vec3f) -> vec3f {
     c += star_layer(d, 45.0, 0.05, px, 2.5, 0.03, 1.0);
     c += star_layer(d, 9.0, 0.07, px, 3.0, 1.2, 1.6);
     return c * dark;
+}
+
+// how much of a light `bright` times a star's shows against the sky's own colour there: a bright one from dusk on
+fn over_sky(sky: vec3f, bright: f32) -> f32 {
+    let k = 0.07 * (1.0 + bright);
+    return (1.0 - smoothstep(k, 2.0 * k, dot(sky, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
+}
+
+// one tail of the comet at direction d: from its head h to `end`, `w0` wide at the head and `w1` more at the end (shares of
+// its length), its light by how far along and off its middle
+fn comet_tail(d: vec3f, h: vec3f, end: vec3f, w0: f32, w1: f32) -> f32 {
+    let far = dot(end, h);
+    let t = normalize(end - h * far + vec3f(1e-6, 0.0, 0.0));
+    let long = max(acos(clamp(far, -1.0, 1.0)), 1e-3);
+    let x = atan2(dot(d, t), dot(d, h));
+    let s = x / long;
+    if (s < -0.02 || s > 1.0) { return 0.0; }
+    let y = asin(clamp(dot(d, cross(h, t)), -1.0, 1.0));
+    let w = 0.0022 + long * (w0 + w1 * max(s, 0.0));
+    let v = y / w;
+    // (streaks along it, finer towards its end)
+    let grain = 0.72 + 0.56 * vnoise(vec3f(v * 2.6 + 40.0, s * 3.0, 9.0));
+    return exp(-v * v) * pow(1.0 - max(s, 0.0), 1.6) * smoothstep(-0.02, 0.01, s) * grain * (0.0022 + long * w0) / w * 2.2;
+}
+
+// the comet ([draft] fog, rainbows and comets; frame.rs `comet_sky`): a hard bright point in a green coma, a thin blue tail straight
+// away from the sun and a broad pale one bent behind it
+fn comet(d: vec3f, px: f32, sky: vec3f) -> vec3f {
+    let h = g.comet[0].xyz;
+    let k = g.comet[0].w;
+    let seen = over_sky(sky, k);
+    if (dot(d, h) < 0.3 || seen <= 0.0) { return vec3f(0.0); }
+    let r = length(cross(d, h));
+    var c = vec3f(1.0, 0.97, 0.9) * 2.2 * exp(-pow(r / (px * 1.7), 2.0));
+    c += vec3f(0.55, 1.0, 0.80) * (0.55 * exp(-r / 0.0035) + 0.16 * exp(-r / 0.012));
+    c += vec3f(0.34, 0.58, 1.0) * 0.30 * comet_tail(d, h, g.comet[1].xyz, 0.018, 0.05);
+    c += vec3f(1.0, 0.90, 0.72) * 0.34 * comet_tail(d, h, g.comet[2].xyz, 0.035, 0.20);
+    return c * k * seen;
+}
+
+// a shooting star: a white head and a trail thinning behind it
+fn falling_star(d: vec3f, px: f32, sky: vec3f) -> vec3f {
+    let a = g.comet[4].xyz;
+    let b = g.comet[3].xyz;
+    if (dot(d, b) < 0.7) { return vec3f(0.0); }
+    let ab = b - a;
+    let s = clamp(dot(d - a, ab) / max(dot(ab, ab), 1e-9), 0.0, 1.0);
+    let r = length(d - normalize(a + ab * s)) / (px * (0.6 + 0.9 * s));
+    let k = g.comet[3].w;
+    let head = exp(-pow(length(d - b) / (px * 2.4), 2.0));
+    return (mix(vec3f(0.45, 0.85, 0.75), vec3f(1.0, 0.97, 0.88), s) * exp(-r * r) * s * s * 1.4 + vec3f(1.6) * head) * k * over_sky(sky, 0.5 * k);
 }
 
 // ---- the gas giant (step 6a; frame.rs `far_lights` fills `g.gas`) ----
