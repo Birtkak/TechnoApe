@@ -47,7 +47,7 @@ pub(super) struct Ship {
     /// On its way between two bodies.
     pub(super) cross: Option<Crossing>,
     /// Whether it has left the ground since it was gathered: only then, or with nobody at the helm, it settles.
-    flew: bool,
+    pub(super) flew: bool,
     /// Told that something over it holds it, once a flight.
     held: bool,
     pub(super) still: f64,
@@ -436,6 +436,17 @@ impl Server {
             self.clients[i].link.send(ToClient::Chat(format!("On the way to {}, there in {:.0} s; it cannot turn round now.", self.world.rows[c.to as usize].name, c.all - c.gone)));
             return;
         }
+        // (still on the ground: nothing to land, and nobody flies yet)
+        if self.ships[k].launch.stands() && to.is_none_or(|t| t as usize == here) {
+            let was = self.ships[k].to.take();
+            let line = match to {
+                Some(_) => format!("You are on {} already: pick another world, or jump to fly by hand.", self.world.rows[here].name),
+                None if was.is_some() => "The trip is called off.".into(),
+                None => return,
+            };
+            self.clients[i].link.send(ToClient::Chat(line));
+            return;
+        }
         let mut s = self.ships[k].clone();
         let line = match to.map(usize::from).filter(|t| *t < self.world.bodies.len()) {
             None => {
@@ -777,7 +788,7 @@ impl Server {
         let gas = world.bodies[near].gas;
         s.landing &= !gas;
         let ground = if gas { high + keel } else if high < engine::world::AMP + 400.0 + r { engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| (p + up * keel - world.block_centre(h.0)).dot(up) - 0.5) } else { high - engine::world::AMP };
-        let stick = liftoff::leave(s, stick, ground);
+        let stick = liftoff::leave(s, stick, high, dt);
         let air = self.air_at(p);
         // the turning of the frame it flies in, as pushes: so a climb is one against the stars
         let f = world.frame_at(p);
@@ -1032,7 +1043,7 @@ impl Server {
     pub(super) fn ships_file(&self) -> ShipsFile {
         let block = |k: &PileKey| Block { body: k.0, face: k.1, pos: IVec3::new(k.2, k.3, k.4) };
         ShipsFile {
-            flying: self.ships.iter().map(|s| ShipFile { body: s.body, flight: s.flight, helm: s.helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing, cross: s.cross }).collect(),
+            flying: self.ships.iter().map(|s| ShipFile { body: s.body, flight: s.flight, helm: s.helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to.filter(|_| !s.launch.stands()), landing: s.landing, cross: s.cross }).collect(),
             tanks: self.tanks.iter().map(|(k, v)| (block(k), *v)).collect(),
             flown: self.flown.iter().map(block).collect(),
         }

@@ -45,7 +45,8 @@ impl LiftOff {
     /// How far the engines of ship `body` have come up while the pad still holds it, 0 to 1.
     pub(crate) fn lit(&self, body: u32, now: Instant) -> f32 {
         match &self.shown {
-            Some((b, Shown::Count(n), t)) if *b == body && *n <= LIT_S => {
+            // (no news of how it ended: out, not lit for ever)
+            Some((b, Shown::Count(n), t)) if *b == body && *n <= LIT_S && now.saturating_duration_since(*t).as_secs_f32() <= COUNT_S => {
                 let s = now.saturating_duration_since(*t).as_secs_f32().min(1.0);
                 ((LIT_S - n) as f32 + s) / LIT_S as f32
             }
@@ -96,10 +97,10 @@ impl LiftOff {
             // (each number large as it comes, then down to its size; some seconds without news and it is gone)
             Shown::Count(n) if t < COUNT_S => {
                 let lit = *n <= LIT_S;
-                let px = (8.0 + 5.0 * (1.0 - t * 5.0).max(0.0)).round() * if lit { 1.25 } else { 1.0 };
-                let mid = p.h * 0.3;
+                let px = (12.0 + 6.0 * (1.0 - t * 5.0).max(0.0)).round() * if lit { 1.25 } else { 1.0 };
+                let mid = p.h * 0.32;
                 centred(p, mid - 5.0 * px, &n.to_string(), if lit { AMBER } else { WHITE }, px.floor());
-                centred(p, mid + 58.0, if lit { "Engines lit" } else { "Lift-off in" }, if lit { AMBER } else { WHITE }, 2.0);
+                centred(p, mid + 84.0, if lit { "Engines lit" } else { "Lift-off in" }, if lit { AMBER } else { WHITE }, 2.0);
             }
             Shown::Stopped(why) if t < STOP_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (STOP_S - t).min(1.0)];
@@ -202,7 +203,8 @@ mod tests {
         l.told(Told::Count { body: 4, left: LIT_S }, t);
         let half = l.lit(4, t + Duration::from_millis(500));
         l.told(Told::Count { body: 4, left: 1 }, t);
-        assert!(half > 0.1 && l.lit(4, t) > half && l.lit(4, t + Duration::from_secs(3)) == 1.0 && l.lit(5, t) == 0.0);
+        assert!(half > 0.1 && l.lit(4, t) > half && l.lit(4, t + Duration::from_secs(2)) == 1.0 && l.lit(5, t) == 0.0);
+        assert_eq!(l.lit(4, t + Duration::from_secs(9)), 0.0, "out of hearing of how it ended");
         l.told(Told::Stopped { body: 4, why: "x".into() }, t);
         assert_eq!(l.lit(4, t), 0.0);
     }

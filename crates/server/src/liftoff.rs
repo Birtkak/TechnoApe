@@ -10,8 +10,10 @@ use engine::ship::{self, Craft};
 use glam::IVec3;
 use ships::{Airs, Ship};
 
-/// It climbs by itself until it is this high over the ground, m.
+/// It climbs by itself until it is this far over where it stood, m.
 const CLEAR_M: f64 = 30.0;
+/// One that has not moved this long after its count is held fast: it stands before its lift-off again, s.
+const STUCK_S: f64 = 3.0;
 /// What stands this far over a ship is in its way, m.
 const SKY_M: i32 = 64;
 /// Who is within this of it hears the count, m.
@@ -31,8 +33,8 @@ enum Phase {
     Held,
     /// The seconds left, and whether the autopilot's pick began it (else the pilot's jump).
     Count { left: f64, picked: bool },
-    /// Off the ground, not yet clear of it.
-    Rising,
+    /// On its way up, not yet clear: the altitude it left from, m, and the seconds since.
+    Rising { from: f64, secs: f64 },
 }
 
 /// Where a ship is in its lift-off (not saved: a ship loaded in its count is let go).
@@ -44,6 +46,9 @@ pub(super) struct Launch {
     list: Vec<Check>,
     /// Whether the pilot held jump the tick before.
     jumped: bool,
+    /// Whether everyone was told of a count since it was gathered (once is enough), and is still to hear if it stops.
+    said: bool,
+    loud: bool,
 }
 
 impl Launch {
@@ -55,7 +60,7 @@ impl Launch {
         matches!(self.phase, Phase::Held | Phase::Count { .. })
     }
     pub(super) fn rising(&self) -> bool {
-        self.phase == Phase::Rising
+        matches!(self.phase, Phase::Rising { .. })
     }
 }
 
@@ -98,7 +103,7 @@ impl Server {
     /// The list of the ship client `i` could not get off the ground from the cockpit at `at`, for `why`: all that is wrong with it, not only
     /// the first thing.
     pub(super) fn tell_faults(&self, i: usize, at: Block, why: &str) {
-        let mut list = Vec::new();
+        let mut list = vec![Check::new("Ship", Go::No, why)];
         if let Ok(steps) = self.hull(at) {
             let cells: Vec<Block> = steps.iter().map(|o| Block { pos: at.pos + *o, ..at }).collect();
             let craft = Craft::of(&cells.iter().map(|b| self.world.block(*b)).collect::<Vec<_>>());
@@ -106,9 +111,6 @@ impl Server {
             let g = self.world.gravity(self.world.block_centre(at)).length();
             list.extend([engines(&craft, has, g), fuel(&craft, has)]);
             list.push(if craft.air { Check::new("Life support", Go::Go, "aboard") } else { Check::new("Life support", Go::Care, "none: wear a space suit") });
-        }
-        if list.iter().all(|c| c.go != Go::No) {
-            list.insert(0, Check::new("Ship", Go::No, why));
         }
         self.clients[i].link.send(ToClient::LiftOff(Told::List(list)));
     }
@@ -118,15 +120,18 @@ impl Server {
         self.clients.iter().filter(|c| !c.spectator && c.vitals.dead.is_none() && (s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name))).collect()
     }
 
-    /// The first thing over ship `s` that is in its way, m over its top; none: the sky is open.
-    fn over_ship(&self, body: &Rigid) -> Option<i32> {
+    /// What is in the way of a ship's `body` going up: how far over the nearest of it, m, and whether it is inside the hull (earth left there).
+    fn over_ship(&self, body: &Rigid) -> Option<(i32, bool)> {
         let d = body.dims;
         let up = phys::up(&self.world, body.pos);
-        let tops = (0..d.x * d.y).filter_map(|i| (0..d.z).rev().map(|z| IVec3::new(i % d.x, i / d.x, z)).find(|c| body.solid(*c)));
-        tops.filter_map(|c| {
+        // (each block with nothing of the ship on it, up to the ship's next one or the open sky)
+        let open = (0..d.x * d.y * d.z).map(|i| IVec3::new(i % d.x, i / d.x % d.y, i / (d.x * d.y))).filter(|c| body.solid(*c) && !body.solid(*c + IVec3::Z));
+        open.filter_map(|c| {
             let mid = body.to_world(c.as_dvec3() + 0.5);
+            let next = (2..d.z - c.z).find(|h| body.solid(c + IVec3::Z * *h));
             // (a crown's leaves give way)
-            (1..=SKY_M).find(|h| BLOCKS.get(self.world.block(self.world.block_at(mid + up * *h as f64))).is_some_and(|b| b.solid && b.fluff.is_none()))
+            let h = (1..next.unwrap_or(SKY_M + 1)).find(|h| BLOCKS.get(self.world.block(self.world.block_at(mid + up * *h as f64))).is_some_and(|b| b.solid && b.fluff.is_none()))?;
+            Some((h, next.is_some()))
         })
         .min()
     }
@@ -153,7 +158,8 @@ impl Server {
             None => Check::new("Life support", Go::Care, "filling the cabin with air"),
         });
         list.push(match self.over_ship(body) {
-            Some(h) => Check::new("Way up", Go::No, format!("something is {h} m over the ship: clear it")),
+            Some((_, true)) => Check::new("Way up", Go::No, "earth or a block that is no part of the ship is inside its hull: clear it"),
+            Some((h, false)) => Check::new("Way up", Go::No, format!("something is {h} m over the ship: clear it")),
             None => Check::new("Way up", Go::Go, "clear"),
         });
         let near = body.dims.as_dvec3().length() / 2.0 + BESIDE_M;
@@ -192,7 +198,9 @@ impl Server {
         let pressed = jump && !was;
         let held = s.launch.phase == Phase::Held;
         let begin = held && (pressed && !down || s.to.is_some());
-        if s.launch.list.is_empty() || begin || self.tick.is_multiple_of(TICK_HZ as u64) {
+        // (and at the end of the count: nothing goes unseen in its last second)
+        let last = matches!(s.launch.phase, Phase::Count { left, .. } if left - self.dt <= 1e-9);
+        if s.launch.list.is_empty() || begin || last || self.tick.is_multiple_of(TICK_HZ as u64) {
             s.launch.list = self.checklist(s, body);
             if let Some(c) = pilot {
                 c.link.send(ToClient::LiftOff(Told::List(s.launch.list.clone())));
@@ -211,7 +219,8 @@ impl Server {
                     let left = if s.launch.first { FIRST_S } else { AGAIN_S };
                     s.launch.phase = Phase::Count { left: left as f64, picked: s.to.is_some() };
                     self.tell_near(body, Told::Count { body: s.body, left });
-                    if self.news(s, body) {
+                    if self.news(s, body) && !std::mem::replace(&mut s.launch.said, true) {
+                        s.launch.loud = true;
                         self.say(format!("Mission control: {} s to lift-off from {}, with {} aboard", left, self.world.rows[self.world.nearest(body.pos)].name, self.crew_names(s)));
                     }
                 }
@@ -224,13 +233,16 @@ impl Server {
             Some("the pilot stopped it".to_string())
         } else if picked && s.to.is_none() {
             Some("the trip was called off".into())
-        } else if !picked && pilot.is_none() {
+        } else if pilot.is_none() {
             Some("nobody is at the helm".into())
         } else {
             no
         };
         if let Some(why) = stop {
             (s.launch.phase, s.to) = (Phase::Held, None);
+            if std::mem::take(&mut s.launch.loud) {
+                self.say(format!("Mission control: the countdown is stopped, {why}"));
+            }
             self.tell_near(body, Told::Stopped { body: s.body, why });
             return true;
         }
@@ -244,7 +256,7 @@ impl Server {
             }
             return true;
         }
-        s.launch.phase = Phase::Rising;
+        s.launch.phase = Phase::Rising { from: self.world.altitude(body.pos), secs: 0.0 };
         s.still = 0.0;
         if let Some(c) = pilot {
             c.link.send(ToClient::LiftOff(Told::List(Vec::new())));
@@ -278,14 +290,19 @@ impl Server {
     }
 }
 
-/// What the stick asks of ship `s` as it leaves, `ground` m over the ground: up, until it is clear or its pilot asks for down.
-pub(super) fn leave(s: &mut Ship, stick: Option<ship::Stick>, ground: f64) -> Option<ship::Stick> {
-    if !s.launch.rising() {
+/// What the stick asks of ship `s` as it leaves, `high` m up: to climb, until it is clear, dry, told to land or its pilot asks for down. One that
+/// does not come off the ground stands before its lift-off again.
+pub(super) fn leave(s: &mut Ship, stick: Option<ship::Stick>, high: f64, dt: f64) -> Option<ship::Stick> {
+    let Phase::Rising { from, secs } = s.launch.phase else { return stick };
+    let let_go = stick.is_none_or(|k| k.rise < 0.0) && s.to.is_none();
+    if !s.flew && (let_go || secs > STUCK_S) {
+        (s.launch.phase, s.launch.jumped, s.to) = (Phase::Held, true, None);
         return stick;
     }
-    if ground > CLEAR_M || stick.is_none_or(|k| k.rise < 0.0) && s.to.is_none() {
+    if high - from > CLEAR_M || let_go || s.landing || s.flight.fuel <= 0.0 {
         s.launch.phase = Phase::Free;
         return stick;
     }
+    s.launch.phase = Phase::Rising { from, secs: secs + dt };
     stick.map(|k| ship::Stick { rise: 1.0, ..k })
 }

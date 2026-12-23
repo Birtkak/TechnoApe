@@ -159,3 +159,52 @@ fn nobody_is_flown_to_another_world_without_air() {
     assert!(line(&last_list(&t), "Life support").go == Go::No && counts(&t).is_empty() && s.ships[0].to.is_none(), "{t:?}");
     assert!(chat.iter().any(|c| c.contains("No go") && c.contains("space suit")), "{chat:?}");
 }
+
+/// Up on its last drops it falls back and stands as blocks again; told to land just after it left, it lands.
+#[test]
+fn a_ship_that_comes_down_early_settles() {
+    for dry in [true, false] {
+        let (mut s, l) = server_with(1);
+        let helm = super::ships::built(&mut s);
+        l[0].send(ToServer::Use(helm));
+        s.tick();
+        l[0].send(keys(true, false));
+        s.tick();
+        l[0].send(keys(false, false));
+        run(&mut s, FIRST_S as f64 + 2.0);
+        assert!(s.ships[0].flew && s.ships[0].launch.rising());
+        if dry {
+            s.ships[0].flight.fuel = 0.0;
+        } else {
+            l[0].send(ToServer::Bound(Some(s.world.nearest(s.clients[0].phys.pos) as u16)));
+        }
+        run(&mut s, 40.0);
+        assert!(s.ships.is_empty(), "dry {dry}: it never settled");
+    }
+}
+
+/// The pilot gone in a count for the autopilot stops it, and the world is told both; earth left in the hull is seen before any count.
+#[test]
+fn an_empty_helm_stops_the_autopilot_too_and_a_held_ship_is_no_go() {
+    let (mut s, l) = server_with(2);
+    let helm = super::ships::built(&mut s);
+    far_off(&mut s);
+    let earth = Block { pos: helm.pos + IVec3::new(-1, 0, 1), ..helm };
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    s.world.set_block(earth, BLOCKS.id("dirt"));
+    l[0].send(keys(true, false));
+    run(&mut s, 1.1);
+    let (t, _) = told(&l[0]);
+    assert!(line(&last_list(&t), "Way up").go == Go::No && counts(&t).is_empty(), "{t:?}");
+    s.world.set_block(earth, AIR);
+    s.ships[0].to = Some((1..s.world.bodies.len()).find(|b| *b != s.world.nearest(s.clients[0].phys.pos)).unwrap() as u16);
+    run(&mut s, 2.0);
+    assert!(!counts(&told(&l[0]).0).is_empty());
+    assert!(s.ships_file().flying[0].to.is_none(), "saved on its pad it goes nowhere on the load");
+    s.clients[0].vitals.dead = Some("a test".into());
+    run(&mut s, FIRST_S as f64 + 2.0);
+    assert!(s.ships.is_empty(), "it stays, as blocks");
+    let said = told(&l[1]).1;
+    assert!(said.iter().any(|c| c.contains("s to lift-off")) && said.iter().any(|c| c.contains("countdown is stopped")), "{said:?}");
+}
