@@ -1,5 +1,5 @@
 # A mining drill on a belt ([draft]; numbers docs/playing.md). Conveyor and drill at turn 0 face +z; the belt runs back out along -z.
-title = "Mining drill on a belt"
+title = "Mining drill"
 group = "Electricity"
 of = ["mining drill"]
 size = [5, 4, 11]
