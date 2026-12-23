@@ -631,6 +631,37 @@ fn a_fusion_ship_reaches_jupiter() {
         assert!(b == jupiter && (2000.0..5000.0).contains(&h), "{k}0 s: {h} m over {b}");
     }
     assert_eq!(s.ships[0].flight.fuel, fuel);
+    // down into its clouds, as deep as the hull holds and no deeper; let go there it hangs in the wind that carries it round
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    l.send(ToServer::Input(Input { down: true, ..Default::default() }));
+    t = 0.0;
+    let floor = s.world.hull_floor(jupiter);
+    while over(&s).1 > floor + 60.0 && t < 900.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    let told = chat(&l);
+    println!("{t} s down to {:.0} m of {floor:.0}, {:.0} kg left: {told:?}", over(&s).1, s.ships[0].flight.fuel);
+    assert!(over(&s).1 < floor + 60.0 && told.iter().any(|t| t.starts_with("The hull groans")));
+    run(&mut s, 20.0);
+    assert!(over(&s).1 > floor - 20.0, "{:?}", over(&s));
+    l.send(ToServer::Input(Input::default()));
+    run(&mut s, 10.0);
+    let (p, v) = (s.world.rigid.list[0].pos, s.ships[0].flight.v);
+    let past = (v - s.world.deep_at(p).unwrap().vel).length();
+    assert!(v.length() > 200.0 && past < 25.0, "{} m/s, {past} through the air", v.length());
+    // and out again by its own engines
+    l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    t = 0.0;
+    while over(&s).1 < engine::world::AIR_TOP_M && t < 600.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    println!("{t} s up, {:.0} kg left of {:.0}", s.ships[0].flight.fuel, s.ships[0].craft.tank);
+    assert!(over(&s).1 >= engine::world::AIR_TOP_M, "{:?} {:?}", over(&s), chat(&l));
+    s.ships[0].flight.fuel = s.ships[0].flight.fuel.max(fuel);
+    l.send(ToServer::Input(Input::default()));
+    run(&mut s, 0.6);
     // and on to its moon, on what is left
     let callisto = s.world.rows.iter().position(|r| r.name == "Callisto").unwrap();
     l.send(ToServer::Bound(Some(callisto as u16)));

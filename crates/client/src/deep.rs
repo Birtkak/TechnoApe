@@ -38,7 +38,7 @@ pub fn light(z: f64) -> Vec3 {
 
 /// The gas's own glow at `t` C (deep.wgsl `dp_ember`).
 pub fn ember(t: f64) -> Vec3 {
-    let k = ((t - 450.0) / 700.0).clamp(0.0, 1.0) as f32;
+    let k = ((t - 350.0) / 800.0).clamp(0.0, 1.0) as f32;
     Vec3::new(1.7, 0.42, 0.06) * k * k
 }
 
@@ -113,15 +113,22 @@ impl Look {
         out[1] = to_gas.to_array();
         out[2] = [self.at.x as f32, self.at.y as f32, self.at.z as f32, deep.deck.len() as f32];
         out[3] = [deep.t as f32, deep.lapse(w.surface_g(body)) as f32, over as f32, (x * x * (3.0 - 2.0 * x)) as f32];
+        // the top deck wears the band's colour it is in, as the disc does from afar (shader_sky_fx.wgsl `gi_bands`)
+        let band = w.rows[body].clouds.as_ref().map(|c| {
+            let y = (up.z * 0.5 + 0.5) * c.bands.len() as f64;
+            Vec3::from(c.bands[(y as usize).min(c.bands.len() - 1)])
+        });
         for (k, d) in deep.deck.iter().enumerate() {
+            let col = Vec3::from(d.colour);
+            let col = band.filter(|_| k == 0).map_or(col, |b| col.lerp(b, 0.6));
             out[4 + 2 * k] = [d.from as f32, d.to as f32, 1.0 / d.thick, d.cover];
-            out[5 + 2 * k] = [d.colour[0], d.colour[1], d.colour[2], 0.0];
+            out[5 + 2 * k] = [col.x, col.y, col.z, 0.0];
         }
         if let Some((_, since, at)) = self.struck(w.time, deep, over) {
             let east = DVec3::Z.cross(up).normalize_or(DVec3::X);
             let p = east * at[0] + up.cross(east) * at[1] + up * at[2];
             let p = (cam * p).as_vec3();
-            out[10] = [p.x, p.y, p.z, 5.0 * flicker(since)];
+            out[10] = [p.x, p.y, p.z, 1.6 * flicker(since)];
         }
         out
     }
