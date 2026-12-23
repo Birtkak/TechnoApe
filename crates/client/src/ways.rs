@@ -166,6 +166,9 @@ fn afloat(h: &Helm, b: &Reading, jump: &str, sink: &str) -> (&'static str, Strin
         ("The burner is almost empty: land, or put wood or coal in it".into(), RED)
     } else if h.lift < 1.0 {
         ("The air is too thin here to go higher".into(), AMBER)
+    } else if !up && (b.full as f32 + 1.0) * h.lift < 100.0 {
+        // (a cold bag takes half a minute: without this line the pilot would think the key does nothing)
+        (format!("{}: wait, then {jump} lifts off", if b.hydrogen { "The bag is filling" } else { "The bag is heating up" }), AMBER)
     } else if b.leaks {
         ("The bag has holes: it burns more to stay up".into(), AMBER)
     } else if b.props > 0 && b.turned == 0 {
@@ -379,6 +382,8 @@ mod tests {
         assert!(say(Reading { turned: 0, ..b }, helm()).starts_with("Nothing turns"));
         assert!(say(Reading { left: Some(30.0), leaks: true, ..b }, helm()).contains("almost empty"));
         assert!(say(Reading { left: Some(0.0), ground: 0.0, ..b }, helm()).starts_with("The burner is out: put"));
+        let warm = |full| say(Reading { full, ground: 0.0, ..b }, Helm { lift: 1.4, ..helm() });
+        assert!(warm(20).contains("heating up") && warm(75).contains("push and turn"), "{} {}", warm(20), warm(75));
         assert_eq!(afloat(&helm(), &b, "Space", "Ctrl").0, "Hanging in the air");
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             for r in [b, Reading { left: Some(30.0), ground: 300.0, ..b }, Reading { hydrogen: true, left: None, ..b }] {
