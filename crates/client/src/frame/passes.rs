@@ -15,7 +15,7 @@ pub(super) struct Scene<'a> {
     pub movers: &'a [crate::gi::Mover],
     pub cl: [[f32; 4]; 9],
     pub atmo: [[f32; 4]; 2],
-    pub murk: [[f32; 4]; 4],
+    pub murk: [[f32; 4]; 5],
     pub clouds_on: bool,
     pub clouds_seen: bool,
     pub aurora_on: bool,
