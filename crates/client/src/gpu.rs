@@ -1357,6 +1357,8 @@ pub(crate) struct Gpu {
     pub(crate) opaque_pipeline: wgpu::RenderPipeline,
     /// Glass (ADR 0081): the terrain's quads through `fs_glass`, blended over the lit frame as the water.
     pub(crate) glass_pipeline: wgpu::RenderPipeline,
+    /// The blocks still to place, seen through ([draft]): the cubes and the models, each its depth alone and then its colour.
+    pub(crate) plan_pipelines: [[wgpu::RenderPipeline; 2]; 2],
     pub(crate) veil_pipelines: [wgpu::RenderPipeline; 3],
     pub(crate) wquads: wgpu::Buffer,
     /// The effects (ADR 0031): the particles, drawn into the G-buffer lit per pixel.
@@ -2437,6 +2439,11 @@ impl Gpu {
         let opaque_pipeline = || liquid("vs_opaque", "fs_opaque", None, true, Greater);
         // a glass wall shows its near face only: one pane's tint, not two
         let glass_pipeline = || liquid("vs", "fs_glass", Some(wgpu::Face::Back), false, Greater);
+        // the ghosts of what is still to place ([draft]), cubes and models: the depth, then the colour where it is
+        let ghost_cubes_depth = || liquid("vs_fx", "fs_ghost_depth", Some(wgpu::Face::Back), true, Greater);
+        let ghost_cubes_lit = || liquid("vs_fx", "fs_ghost_cube", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Equal);
+        let ghost_models_depth = || liquid("vs_model", "fs_ghost_depth", Some(wgpu::Face::Back), true, Greater);
+        let ghost_models_lit = || liquid("vs_model", "fs_ghost_model", Some(wgpu::Face::Back), false, wgpu::CompareFunction::Equal);
         // the depth alone of the sea, the water and the glass, for the gas behind them (gi.rs `veil`)
         let veil_pipelines = [("vs_sea", None), ("vs_water", None), ("vs", Some(wgpu::Face::Back))].map(|(vs, cull_mode)| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -2529,7 +2536,7 @@ impl Gpu {
         let maker = crate::maker::Maker::new(&device);
         // the pipelines all at once: one by one a first start (no cache, or a shader changed) compiled for 142 s, 51 of
         // them the water's
-        let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline], mut gi, tl_pipeline) = std::thread::scope(|s| {
+        let ([pipeline, shade_pipeline, sky_pipeline, fx_pipeline, land_depth_pipeline, land_lit_pipeline, cut_depth_pipeline, cut_lit_pipeline, fluff_depth_pipeline, fluff_lit_pipeline, still_depth_pipeline, still_pipeline, model_depth_pipeline, model_pipeline, land_request_pipeline, model_pipeline_one, sea_pipeline, opaque_pipeline, glass_pipeline, ghost_cubes_depth, ghost_cubes_lit, ghost_models_depth, ghost_models_lit], mut gi, tl_pipeline) = std::thread::scope(|s| {
             let gi = s.spawn(|| {
                 gi::Gi::new(
                     &maker,
@@ -2564,7 +2571,7 @@ impl Gpu {
                 )
             });
             let tl = s.spawn(tl_pipeline);
-            (side_by_side([&pipeline, &shade_pipeline, &sky_pipeline, &fx_pipeline, &land_depth_pipeline, &land_lit_pipeline, &cut_depth_pipeline, &cut_lit_pipeline, &fluff_depth_pipeline, &fluff_lit_pipeline, &still_depth_pipeline, &still_pipeline, &model_depth_pipeline, &model_pipeline, &land_request_pipeline, &model_pipeline_one, &sea_pipeline, &opaque_pipeline, &glass_pipeline]), gi.join().expect("the bounce's pipelines"), tl.join().expect("the light texels' pipeline"))
+            (side_by_side([&pipeline, &shade_pipeline, &sky_pipeline, &fx_pipeline, &land_depth_pipeline, &land_lit_pipeline, &cut_depth_pipeline, &cut_lit_pipeline, &fluff_depth_pipeline, &fluff_lit_pipeline, &still_depth_pipeline, &still_pipeline, &model_depth_pipeline, &model_pipeline, &land_request_pipeline, &model_pipeline_one, &sea_pipeline, &opaque_pipeline, &glass_pipeline, &ghost_cubes_depth, &ghost_cubes_lit, &ghost_models_depth, &ghost_models_lit]), gi.join().expect("the bounce's pipelines"), tl.join().expect("the light texels' pipeline"))
         });
         // (after the sea's: the same fragment shader, from the cache)
         let water_pipeline = liquid("vs_water", "fs_water", None, false, GreaterEqual);
@@ -2609,6 +2616,7 @@ impl Gpu {
             water_pipeline,
             opaque_pipeline,
             glass_pipeline,
+            plan_pipelines: [[ghost_cubes_depth, ghost_cubes_lit], [ghost_models_depth, ghost_models_lit]],
             veil_pipelines,
             wquads,
             fx_buf,

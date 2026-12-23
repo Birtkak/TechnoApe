@@ -436,8 +436,11 @@ impl App {
             let thin = (1.0 - up.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
             (thin > air).then(|| (thin, engine::duststorm::thick(&self.world, cf, wt) as f32, engine::duststorm::light(&self.world, cf, wt) as f32))
         };
-        let air = desert.map_or(air, |d| d.0);
-        let open = if desert.is_some_and(|d| d.1 > 0.0) { self.fall.over_head(&self.world, p.pos, dt as f32) } else { 1.0 };
+        // An air so thick that its cloud never opens (Venus's): whole under its deck, gone over it, where the sky is space's
+        let thick = self.world.rows[sky_of].gases.is_some_and(|g| g.pa > MURK_PA);
+        let murk = if thick { under_deck(over_air) } else { 0.0 };
+        let air = if thick { murk } else { desert.map_or(air, |d| d.0) };
+        let open = if desert.is_some_and(|d| d.1 > 0.0) || murk > 0.0 { self.fall.over_head(&self.world, p.pos, dt as f32) } else { 1.0 };
         // Grey under closed cloud, darker in rain (ADR 0076), by the cover (clouds.wgsl `cl_cover`: scattered heaps
         // stay blue, ADR 0108); between heaps the sky keeps its colours (2026-12-07).
         let grey = {
@@ -455,7 +458,6 @@ impl App {
             None => dusty(sky_c, tau),
         };
         // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
-        let murk = if self.world.rows[sky_of].gases.is_some_and(|g| g.pa > MURK_PA) { air } else { 0.0 };
         let (sky_c, dust_sun, dust_sky, grey) = murky(sky_c, (dust_sun, dust_sky, grey), day, murk);
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
@@ -475,7 +477,7 @@ impl App {
         let tune = (
             crate::settings::bounce_on(&self.settings),
             [fill.x, fill.y, fill.z, self.settings.get(S::Brightness) as f32],
-            [haze.x, haze.y, haze.z, desert.map_or(air / 2500.0 * (1.0 + murk * (2500.0 / MURK_M - 1.0)), |(thin, storm, _)| thin * dust_haze(storm, open))],
+            [haze.x, haze.y, haze.z, desert.map_or(if murk > 0.0 { murk * murk_haze(open) } else { air / 2500.0 }, |(thin, storm, _)| thin * dust_haze(storm, open))],
             [0.5 * air, fog, deep_light, crate::gpu::body_word(cf)],
         );
         // the sunlight through the air: the longer its way through it (the lower the sun), the more blue and
@@ -574,6 +576,16 @@ impl App {
             }
             cams[bi] = (c + b.centre, m.as_dmat3());
         }
+        // the haze and the closed cloud of the nearest world that has them, from under, in and over them (murk.wgsl);
+        // `murk=0`: neither, to compare
+        let murk_gpu = (0..self.world.bodies.len())
+            .filter(|&i| !title && self.args.get("murk", 1) != 0 && self.world.rows[i].gases.is_some_and(|g| g.pa > MURK_PA) && self.world.bodies[i].air)
+            .min_by(|&a, &b| body_dist[a].total_cmp(&body_dist[b]))
+            .map_or([[0.0; 4]; 4], |i| {
+                let q = glam::DQuat::from_mat3(&cams[i].1.transpose()).as_quat();
+                let c = murk_colour(day);
+                [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }]]
+            });
         // the far bodies as points, the giant's disc (step 6a)
         let px = self.fov().to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
@@ -826,7 +838,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
@@ -1356,16 +1368,38 @@ pub(crate) fn dusty(sky: Vec3, tau: f32) -> (Vec3, f32, f32) {
     (sky.lerp(brown, 1.0 - sun) * light, sun, light)
 }
 
-/// The air's pressure at the datum past which its cloud never opens, Pa, and how far one sees in it, m: light falls to a third.
+/// The air's pressure at the datum past which its cloud never opens, Pa; and its cloud deck's foot and top over the datum, m
+/// (Venus's own hangs at 48 to 70 km; here as low as a planet of 4 km can carry it, over all but the highest peaks).
 const MURK_PA: f64 = 1e6;
-const MURK_M: f32 = 450.0;
+const DECK: (f32, f32) = (420.0, 700.0);
+/// How far one sees in the haze under it at the ground, m (light falls to a third), and by how many metres up it thins to a third.
+/// The ground's horizon is some 115 m off at the eye's height, so a haze of half a kilometre was not seen at all (2026-12-23).
+const MURK_M: f32 = 65.0;
+const MURK_H: f32 = 75.0;
+
+/// The share of that air's own light and sky at `up` metres over the datum: whole up to the deck's foot, none over its top.
+pub(crate) fn under_deck(up: f64) -> f32 {
+    let x = ((DECK.1 - up as f32) / (DECK.1 - DECK.0)).clamp(0.0, 1.0);
+    x * x * (3.0 - 2.0 * x)
+}
+
+/// How much of the view the haze takes a metre, under `open` sky; under a roof a quarter of it, so a cave is no glowing fog.
+pub(crate) fn murk_haze(open: f32) -> f32 {
+    (0.25 + 0.75 * open.clamp(0.0, 1.0)) / MURK_M
+}
+
+/// The haze's own colour by the day's share: a dim orange, no more than an overcast lets down; by night the faint
+/// red of ground at 460 C, so a night of a day and more of play is dark but not black.
+pub(crate) fn murk_colour(day: f32) -> Vec3 {
+    Vec3::new(0.76, 0.48, 0.23) * day + Vec3::new(0.17, 0.09, 0.045) * (1.0 - day)
+}
 
 /// The sky under `murk` (0 to 1) of an air like Venus's (her landers' pictures): orange from edge to edge by day, some 3 % of
 /// the sun coming straight through, its light all from the sky; (the sky's colour, the sun's share, the sky's, the grey).
 pub(crate) fn murky(sky: Vec3, (sun, light, grey): (f32, f32, f32), day: f32, murk: f32) -> (Vec3, f32, f32, f32) {
     let to = |a: f32, b: f32| a + (b - a) * murk;
     // (never redder than 2.5 times its blue: `sky_colour` takes such a sky for a molten world's)
-    (sky.lerp(Vec3::new(0.74, 0.47, 0.30) * day + Vec3::new(0.012, 0.009, 0.006), murk), to(sun, 0.03), to(light, 0.4), grey.max(murk))
+    (sky.lerp(Vec3::new(0.66, 0.43, 0.27) * day + Vec3::new(0.19, 0.115, 0.078) * (1.0 - day), murk), to(sun, 0.03), to(light, 0.4), grey.max(murk))
 }
 
 /// The sky of a world of dust storms (Mars) as `dusty` gives one: (the sky's colour, the sun's direct light, the sky's light). By day the
@@ -1496,7 +1530,7 @@ mod tests {
         assert!(far[255][..3].iter().sum::<f32>() > 0.0, "slot 255's point as before");
     }
 
-    /// Venus's sky is orange by day and near dark by night, never red enough to be drawn as a molten world's, with next to
+    /// Venus's sky is orange by day and a dim ember by night, never red enough to be drawn as a molten world's, with next to
     /// no sun straight through; out of her air, and under every other, nothing changes.
     #[test]
     fn a_murky_sky_is_orange_without_a_sun() {
@@ -1505,10 +1539,21 @@ mod tests {
         let (day, sun, _, grey) = murky(sky, (1.0, 1.0, 0.2), 1.0, 1.0);
         assert!(day.x > day.y && day.y > day.z && day.x <= 2.5 * day.z && sun < 0.05 && grey == 1.0, "{day}");
         let night = murky(sky, (1.0, 1.0, 0.2), 0.0, 1.0).0;
-        assert!(night.max_element() < 0.02 && night.x <= 2.5 * night.z, "{night}");
+        assert!(night.max_element() < 0.2 && night.x <= 2.5 * night.z, "{night}");
         let rows = engine::bodies::of(engine::world::GENERATION);
         let thick: Vec<&str> = rows.iter().filter(|r| r.air && r.gases.is_some_and(|g| g.pa > MURK_PA)).map(|r| r.name.as_str()).collect();
         assert_eq!(thick, ["Venus"]);
+    }
+
+    /// Under the deck her air is whole and over it gone; from the ground the horizon (115 m off) is five sixths lost in the haze and
+    /// a hill 300 m off all of it, while under a roof one still sees across a cave.
+    #[test]
+    fn venus_is_lost_in_haze_within_a_few_hundred_metres() {
+        assert_eq!((under_deck(0.0), under_deck(DECK.0 as f64), under_deck(DECK.1 as f64), under_deck(1e9)), (1.0, 1.0, 0.0, 0.0));
+        let left = |m: f32, open: f32| (-m * murk_haze(open)).exp();
+        assert!(left(115.0, 1.0) < 0.2 && left(300.0, 1.0) < 0.02 && left(5.0, 1.0) > 0.9 && left(20.0, 0.0) > 0.9);
+        let c = murk_colour(1.0);
+        assert!(c.x > c.y && c.y > c.z);
     }
 
     /// A clear sky is left as it was; dust dims the sun by its optical depth and the sky with it, the thicker the

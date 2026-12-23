@@ -116,7 +116,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
     (models, still, shades)
 }
 
-/// The blocks still to place of a machine's plan (ADR 0455), each whole and solid in its empty cell, `PLAN_SIZE` of a block: a model's as
+/// The blocks still to place of a machine's plan (ADR 0455), each whole and seen through in its empty cell, `PLAN_SIZE` of a block: a model's as
 /// its model (`scale`: the one it lies in a pile at), any other as a cube of its look.
 pub(crate) fn planned(world: &World, plan: &[(Block, u16, engine::multiblocks::Holds)], scale: &dyn Fn(&str) -> Option<f32>) -> (Vec<Lying>, Vec<FxGpu>) {
     let (mut models, mut cubes) = (Vec::new(), Vec::new());
@@ -237,16 +237,20 @@ impl App {
         // and the model blocks of the bodies (a windmill turning)
         lying.extend(crate::rigid::modelled(&self.world, &self.rigid, self.view_at(), self.posed_at, &|n| models.lying_scale(n)));
         let (wanted, want_cubes) = planned(&self.world, &self.ghost_plan, &|n| models.lying_scale(n));
-        lying.extend(wanted);
         // and the flying robots, and what is laid out for them
         let (robots, robot_cubes) = self.robots_shown();
         lying.extend(robots);
+        let (laid_out, laid_cubes) = self.robot_plans();
         self.models.piles = lying;
+        self.models.planned = wanted.into_iter().chain(laid_out).collect();
         self.fx.lay(still);
         self.fx.lay(cubes);
         self.fx.lay(things);
-        self.fx.lay(want_cubes);
         self.fx.lay(robot_cubes);
+        // (after what is solid, before the shadows: seen through, drawn over the finished frame)
+        self.fx.ghosts = want_cubes.len() + laid_cubes.len();
+        self.fx.lay(want_cubes);
+        self.fx.lay(laid_cubes);
         // this player's prints (ADR 0266) are contact shadows too
         let mut shades = shades;
         shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));
