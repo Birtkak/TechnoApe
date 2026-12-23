@@ -1,7 +1,8 @@
 //! Geysers ([draft]): jets of gas out of a world's ground, each with a rhythm of its own. One stands where its world's bake dug
 //! its mouth (`of_map`, a line a world), known from the map alone, so the server, the client and the drawn jet agree without a
 //! word on the wire. The gas carries an ape up (`phys`), and a geyser turbine on the mouth turns by it (`server::power`).
-use crate::bake::{triton, Map};
+use crate::bake::{crusts, triton, Map};
+use crate::bodies::BODIES;
 use glam::DVec3;
 
 /// How hard the gas drags an ape along, a second: the share of the difference between its speed and theirs.
@@ -66,8 +67,12 @@ impl Jet {
 
 /// The geysers of the world `map` is of, their feet not set yet: none on most.
 pub fn of_map(map: &Map) -> Vec<Jet> {
-    match map.version {
-        v if v == triton::CRUST.version => triton::jets(map.seed),
+    let Some(crust) = crusts::of(map.version) else { return Vec::new() };
+    // (the seed its bake had: the world's, which the map keeps, with its row's salt)
+    let row = BODIES.iter().find(|r| r.name == crust.body).and_then(|r| r.bake.as_ref()?.2.as_ref());
+    let seed = map.seed.wrapping_add(row.map_or(0, |p| p.salt));
+    match crust.name {
+        "triton" => triton::jets(seed),
         _ => Vec::new(),
     }
 }
@@ -88,6 +93,19 @@ mod tests {
         assert!(v.windows(2).all(|w| (w[1] - w[0]).abs() < 0.04), "no jump");
         assert!((v.iter().sum::<f64>() / 7500.0 - 27.0 / 75.0).abs() < 0.01);
         assert!(j.blows(1e7 + 5.0) == j.blows((1e7 + 5.0) % 75.0));
+    }
+
+    /// Every jet of a world stands on a mouth its bake dug, on the map the game itself makes.
+    #[test]
+    fn the_jets_stand_on_the_mouths_the_bake_dug() {
+        let row = BODIES.iter().find(|r| r.name == "Triton").unwrap();
+        let bake = row.bake.as_ref().unwrap();
+        let m = crate::bake::mars::get(&bake.0, 7, 1312, bake.2.as_ref().unwrap());
+        let g = crate::bake::grid::Grid::new(m.m as usize, m.radius());
+        let jets = of_map(&m);
+        assert_eq!(jets.len(), triton::GEYSERS);
+        let mouth = crusts::first(m.version) + triton::MOUTH;
+        assert!(jets.iter().all(|j| m.biome[g.locate(j.mouth) as usize] == mouth));
     }
 
     /// The gas is fastest at the mouth's middle, none beside the column, over it, under it or between blows.

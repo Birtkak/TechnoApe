@@ -1,0 +1,58 @@
+# ammonia radiator (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a copper pipe up through a stack of frosted fins
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 0.5, 12.0]
+size = [8, 31, 8]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.0, 0.0, 8.0]
+size = [16, 2, 16]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [8.0, 30.0, 8.0]
+size = [16, 2, 16]
+uv = [0, 39]
+
+[[part.boxes]]
+at = [1.0, 4.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [1.0, 8.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [1.0, 12.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [1.0, 16.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [1.0, 20.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [1.0, 24.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 57]
+
+[[part.boxes]]
+at = [1.0, 27.0, 1.0]
+size = [30, 1, 30]
+uv = [0, 57]

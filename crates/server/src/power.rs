@@ -501,6 +501,9 @@ impl Server {
                         // (a rectenna by the share of a power satellite's beam it gets, [draft]: `space`)
                         } else if crate::space::is_rectenna(m) {
                             self.beam(key(b))
+                        // (a geyser turbine by its share of the geyser it stands on, [draft]: `geysers`)
+                        } else if crate::geysers::is_turbine(m) {
+                            self.geyser_share(b)
                         } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {

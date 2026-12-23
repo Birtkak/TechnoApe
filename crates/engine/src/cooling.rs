@@ -14,6 +14,8 @@ pub const WASTE: f64 = 0.5;
 pub const G_AIR: f64 = 60.0;
 /// What a face touching water in a pipe or tank gives it, W per K (a water jacket, about 1 kW/m2K over a quarter of a face).
 pub const G_WATER: f64 = 300.0;
+/// The most ammonia radiators that cool one machine ([draft]): `casing` steps a second at a time, and more would overshoot it.
+pub const AMMONIA_MAX: usize = 32;
 /// A radiator's fins give the air 1/RADIATES of its water's heat over the air's a second: sixteen times a bare pipe's share
 /// (`pipes::Pipes::cool`, 1/128: the pipes' own play rule, which a radiator's must outdo).
 pub const RADIATES: i64 = 8;
