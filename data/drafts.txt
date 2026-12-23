@@ -1799,6 +1799,25 @@ data/models/open airlock hatch top.png
 data/textures/bismuth.png
 data/models/fusion ship engine.toml
 data/models/fusion ship engine.png
+data/models/ship hull slope.toml
+data/models/ship hull slope.png
+data/models/ship hull overhang.toml
+data/models/ship hull overhang.png
+data/models/ship hull edge.toml
+data/models/ship hull edge.png
+data/models/ship hull corner.toml
+data/models/ship hull corner.png
+data/models/dark ship hull edge.toml
+data/models/dark ship hull edge.png
+data/models/landing leg.toml
+data/models/landing leg.png
+data/models/landing foot.toml
+data/models/landing foot.png
+data/textures/dark ship hull.png
+data/models/ship nose.toml
+data/models/ship nose.png
+data/models/large ship nose.toml
+data/models/large ship nose.png
 data/models/machine works interface.toml
 data/models/machine works interface.png
 data/models/machine works.toml

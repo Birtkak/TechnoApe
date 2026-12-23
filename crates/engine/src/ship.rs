@@ -189,7 +189,7 @@ pub struct Craft {
     pub tank: f64,
     pub engines: u32,
     pub air: bool,
-    /// Its broadest side, m², for the air's drag.
+    /// What it covers seen from above, m², for the air's drag (`area`): it climbs and sinks upright.
     pub area: f64,
 }
 
@@ -203,8 +203,8 @@ pub fn weighs(m: u16) -> f64 {
 }
 
 impl Craft {
-    pub fn of(cells: &[u16], dims: IVec3) -> Craft {
-        let mut c = Craft { area: (dims.x * dims.y).max(dims.x * dims.z).max(dims.y * dims.z) as f64, ..Default::default() };
+    pub fn of(cells: &[u16]) -> Craft {
+        let mut c = Craft::default();
         for &m in cells.iter().filter(|m| **m != AIR) {
             c.dry += weighs(m);
             if let Some(p) = SHIPS.of(m) {
@@ -378,6 +378,12 @@ impl Flight {
         let drag = 0.5 * a.rho * CD * c.area * rel.length() / mass;
         self.v = (self.v + (push + a.g + a.wind * drag) * dt) / (1.0 + drag * dt);
     }
+}
+
+/// How many of `b`'s columns hold a block, m²: what the air meets as it climbs.
+pub fn area(b: &Rigid) -> f64 {
+    let d = b.dims;
+    (0..d.x * d.y).filter(|i| (0..d.z).any(|z| b.solid(IVec3::new(i % d.x, i / d.x, z)))).count().max(1) as f64
 }
 
 /// The cells of `b` with an open side, in its own coordinates, their middles: what of it can meet the land.

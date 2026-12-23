@@ -3480,6 +3480,11 @@ impl App {
             hud::helm(&mut p, h, here, &names);
             rects.extend(p.out);
         }
+        if !title {
+            let mut p = hud::Paint::new(lw, lh);
+            self.liftoff_draw(&mut p);
+            rects.extend(p.out);
+        }
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);

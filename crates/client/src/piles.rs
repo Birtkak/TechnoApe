@@ -31,6 +31,8 @@ pub struct Lying {
     pub turn: f32,
     /// Its scale's share kept (at most 1): shrunk so its footprint stays inside its cell however it is turned.
     pub fit: f32,
+    /// The sides its model is joined on (`models::shows`), where it stands among others: a tank in a ship under way.
+    pub joined: Option<u8>,
 }
 
 /// Piles within `PILE_DRAWN` of `me`: stacks naming a model (`footprint`) drawn as models, others as cubes of their
@@ -58,7 +60,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
                 if footprint(&name, s.item >= ITEM_BASE, tool).is_some() {
                     let p = at.p + at.axes[0] * q.y * 2.0 * at.half.x + at.axes[1] * (q.z - 0.5) * 2.0 * at.half.y + at.axes[2] * (q.x - 0.5) * 2.0 * at.half.z;
                     let turn = (d.turn as f32 + k as f32 * 0.08) * std::f32::consts::FRAC_PI_2;
-                    models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: p.as_dvec3(), axes: at.axes, turn, fit: scale });
+                    models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: p.as_dvec3(), axes: at.axes, turn, fit: scale, joined: None });
                 } else {
                     let info = fx::block_bits(ITEMS.look(s.item)) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
                     let (a, code) = fx::cell_code(fx::gpu_cell(world, *b));
@@ -95,7 +97,7 @@ pub(crate) fn lay(world: &World, piles: &std::collections::HashMap<Block, Vec<Sl
                 let fit = ((at.half.y - off.0.abs()).min(at.half.z - off.1.abs()) / half).min(1.0);
                 feet.push((off, half * fit));
                 let turn = (seed.wrapping_mul(2654435761) >> 8) as f32 / (1 << 24) as f32 * std::f32::consts::TAU + k as f32 * 1.9;
-                models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: floor.as_dvec3(), axes: at.axes, turn, fit });
+                models.push(Lying { name: name.to_string().into(), item: s.item >= ITEM_BASE, tool, body: b.body, p: floor.as_dvec3(), axes: at.axes, turn, fit, joined: None });
                 continue;
             }
             // the block's own cell look (its painting, as the world draws it) shrunk about the cell's middle, moved
@@ -125,7 +127,7 @@ pub(crate) fn planned(world: &World, plan: &[(Block, u16, engine::multiblocks::H
         if let Some((name, s)) = d.model.as_deref().and_then(|n| Some((n, scale(n)?))) {
             let at = fx::At::floor_of(world, b);
             let p = at.p + at.axes[0] * at.half.x * (1.0 - PLAN_SIZE);
-            models.push(Lying { name: name.to_string().into(), item: false, tool: false, body: b.body, p: p.as_dvec3(), axes: at.axes, turn: (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, fit: PLAN_SIZE / s }); // (the model's z is the grid's i)
+            models.push(Lying { name: name.to_string().into(), item: false, tool: false, body: b.body, p: p.as_dvec3(), axes: at.axes, turn: (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, fit: PLAN_SIZE / s, joined: None }); // (the model's z is the grid's i)
             continue;
         }
         let info = fx::block_bits(m) | fx::look_bits(fx::Look::Block as u32) | 1 << 19;
