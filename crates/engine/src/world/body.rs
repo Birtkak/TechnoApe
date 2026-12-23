@@ -7,6 +7,11 @@ thread_local! {
     pub(crate) static PARTS_MADE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// How hot the top of a wholly molten core is over the ground, C, and a body's by the molten share of its core's radius (Terra's
+/// 0.65: some 3000); and how thick the layer over it is that takes this heat, a share of the body's radius (`Body::geotherm`).
+const CORE_HOT: f64 = 4600.0;
+const CORE_LAYER: f64 = 0.01;
+
 impl Body {
     /// The radius of a body of `n` columns per face edge, m: 6 n^2 columns cover 4 pi R^2.
     pub fn radius_of(n: i32) -> f64 {
@@ -74,7 +79,7 @@ impl Body {
                 return if self.icy { GEN[2] } else { *CORE_METAL };
             }
             let sea = self.radius - SEA_DEPTH;
-            let heat = rock.air + self.geotherm(ROCKS.provinces.get(rock.province as usize).map_or(0.0, |p| p.heat), sea, r as f64);
+            let heat = rock.air + self.conduction(ROCKS.provinces.get(rock.province as usize).map_or(0.0, |p| p.heat), sea, r as f64);
             let p = ATM + self.rock_weight(sea, r as f64 - rock.wobble as f64);
             if let Some(m) = ROCKS.deep(p as f32, heat) {
                 return m;
@@ -845,16 +850,35 @@ impl Body {
         let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
         b.map.temp(face, x, y)
     }
-    /// How much warmer than its top the rock at radius r is, under a top at radius `top`, in a province warming `g` C a
-    /// metre at the top: the steady conduction of a sphere, T = a + b / r, held at the core top's value under the core.
-    pub fn geotherm(&self, g: f32, top: f64, r: f64) -> f32 {
+    /// How much warmer than its top the rock at radius r is by the province's heat alone, under a top at radius `top`, in a
+    /// province warming `g` C a metre at the top: the steady conduction of a sphere, T = a + b / r, held at the core top's value
+    /// under the core. What the rock and its minerals formed by, so made worlds keep theirs.
+    pub fn conduction(&self, g: f32, top: f64, r: f64) -> f32 {
         let r = r.min(top).max(self.interior.zones[crate::interior::OUTER_CORE].outer).max(1.0);
         (g as f64 * top * (top - r) / r) as f32
+    }
+    /// How much warmer than its top the rock at radius r is now: `conduction`, and over a core still molten it warms to the core's own heat (`CORE_HOT`) in a thin layer, as the Earth's lowest mantle does
+    /// (bugs/2026-12-23_14-33-15); a few hundred metres up nothing of it is left.
+    pub fn geotherm(&self, g: f32, top: f64, r: f64) -> f32 {
+        let [inner, core] = [crate::interior::INNER_CORE, crate::interior::OUTER_CORE].map(|z| self.interior.zones[z].outer);
+        let far = self.conduction(g, top, r);
+        let up = (r.min(top) - core).max(0.0) / (CORE_LAYER * top);
+        if core <= 0.0 || up > 12.0 {
+            return far;
+        }
+        let hot = CORE_HOT * (1.0 - inner / core);
+        (far as f64 + (hot - far as f64).max(0.0) * (-up).exp()) as f32
     }
     /// The rock's temperature at layer z of column (face, i, j), C (ADR 0063): the year's mean air at the
     /// ground, and under it `geotherm` by the province's `heat`. None without a map's climate and rock.
     pub fn heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
         self.heats(face, i, j, [z]).map(|[t]| t)
+    }
+    /// The heat the minerals at layer z of column (face, i, j) formed at, C: `heat` without what a molten core adds.
+    pub fn formed_heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
+        let (air, heat, h) = self.heat_part(face, i, j)?;
+        let far = air + self.conduction(heat, self.rock_top(face, i, j, h), self.layer_r(z));
+        Some(if self.craters().is_empty() { far } else { self.volcano_heat(self.dir(face as usize, i as f64 + 0.5, j as f64 + 0.5) * self.layer_r(z), far) })
     }
     /// `heat` at several layers of one column, its column's part (the map's air, the rock, the height) asked once.
     pub fn heats<const N: usize>(&self, face: u8, i: i32, j: i32, zs: [f64; N]) -> Option<[f32; N]> {

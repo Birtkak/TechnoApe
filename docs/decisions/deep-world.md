@@ -220,6 +220,14 @@ engine as constants. Nothing observable changed: Terra and Luna come out as befo
 - **Open (the design's order):** the geotherm and the regime (heat with depth stays the provinces' `heat`), the field's
   effects, one bake pipeline, the surface, sky and orbit inputs as rows. [0162]
 
+### Rock at a molten core is as hot as the core [draft, 2026-12-23]
+The developer, at the foot of the mantle on Terra, 648 C: "temps here should be around 3k degrees". `Body::geotherm` keeps its steady
+conduction and adds the thin hot layer the Earth has over her core: at the core's top the rock is `CORE_HOT` (4600 C over the ground)
+times the molten share of the core's radius, and the excess fades as e^(-height / 1 % of the body's radius) (85 m on the 8 km planet).
+Terra's core top: some 3000 C; 500 m over it, 8 C are left of it. What the rock and its minerals formed by stays the province's heat
+alone (`Body::conduction`, `formed_heat`), so the mantle's boundaries and the diamonds are as they were, in worlds already made too. A dead core adds nothing; Luna's, a twentieth molten, 230 C.
+Not done: the liquid core's own heat as a row; light from rock that hot.
+
 ## No longer holds
 
 - 0152's gravity "about 1.13 of the surface's at the liquid's top": now 1.135 g from the formula (0154, 0162).

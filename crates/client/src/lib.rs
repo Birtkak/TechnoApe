@@ -1329,6 +1329,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         focused: true,
         audio: audio::Audio::new(),
         walked: 0.0,
+        stepped: 0.0,
         fell: 0.0,
         next_frame: Instant::now(),
         onscreen: false,

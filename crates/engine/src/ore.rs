@@ -491,7 +491,7 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
             // where the field at its middle lies in its window
             let (ci, cj) = (i.floor() as i32, j.floor() as i32);
             let inside = |w: Option<[f64; 2]>, v: Option<f32>| w.is_none_or(|w| v.is_some_and(|v| (w[0]..w[1]).contains(&(v as f64))));
-            if kind.deep() && !(inside(kind.pressure, b.pressure(face as u8, ci, cj, z)) && inside(kind.heat, b.heat(face as u8, ci, cj, z))) {
+            if kind.deep() && !(inside(kind.pressure, b.pressure(face as u8, ci, cj, z)) && inside(kind.heat, b.formed_heat(face as u8, ci, cj, z))) {
                 continue;
             }
             out.push(OreBody { kind: k as u16, face: face as u8, at: DVec3::new(i, j, z), a, b: w, h, angle });

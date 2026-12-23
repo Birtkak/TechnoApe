@@ -2837,6 +2837,16 @@ load from the well's foot, a metre deeper, so its rate may differ a little; `fur
 water bucket for a full one, not only oil's.
 Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
 
+### Two or three things, one of each, are made in any arrangement [draft, 2026-12-23]
+The developer, on a log laid over a saw: "have this and similar crafting recipes from now on be shapeless. more deliberate and
+complexer crafting recipes can or should stay fixed". The rule is read from the row, no flag (`Recipe::loose`): a grid recipe of two or
+three cells, no two of which take the same item, is matched by what lies in the grid, wherever each lies; the row still draws a
+pattern for the viewer and Fill. So planks, plates, hafted tools, torches and leather, and every such row to come. A recipe of four
+cells or more, or with a thing in two of its cells (tinder, campfire, the moulds), keeps its shape. One drawn 3 long still needs the
+workbench. Two rows that some grid could match are refused at load, arrangements counted.
+Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
+With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
+
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that

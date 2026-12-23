@@ -488,11 +488,23 @@ impl Recipe {
         &self.cells[r * self.w + if mirror { self.w - 1 - c } else { c }]
     }
 
-    /// Whether the grid's cells (`grid`) hold this pattern: anywhere in the grid, mirrored or not, every cell
+    /// Whether it is made in any arrangement (bugs/2026-12-23_14-00-47: a log over a saw): two or three things, one of
+    /// each. A pattern of more cells, or with a thing in two of them, keeps its shape.
+    pub fn loose(&self) -> bool {
+        let of: Vec<&Vec<u16>> = self.cells.iter().flatten().collect();
+        (2..=3).contains(&of.len()) && (0..of.len()).all(|k| of[..k].iter().all(|a| !a.iter().any(|i| of[k].contains(i))))
+    }
+
+    /// Whether the grid's cells (`grid`) hold this pattern (a `loose` one's things, wherever each lies): anywhere in the grid, mirrored or not, every cell
     /// outside it empty, each of its cells one of the items it takes.
     pub fn fits(&self, g: &[Option<u16>; CRAFT]) -> bool {
         let full: Vec<usize> = (0..CRAFT).filter(|&k| g[k].is_some()).collect();
         let (Some(r0), Some(c0)) = (full.iter().map(|k| k / SIDE).min(), full.iter().map(|k| k % SIDE).min()) else { return false };
+        if self.loose() {
+            // (no item suits two of its cells, so as many things as cells, and one for each, is one to one)
+            let mut cells = self.cells.iter().flatten();
+            return full.len() == self.cells.iter().flatten().count() && cells.all(|any| full.iter().any(|&k| g[k].is_some_and(|i| any.contains(&i))));
+        }
         let (r1, c1) = (full.iter().map(|k| k / SIDE).max().unwrap(), full.iter().map(|k| k % SIDE).max().unwrap());
         if (r1 - r0 + 1, c1 - c0 + 1) != (self.h, self.w) {
             return false;
@@ -505,8 +517,20 @@ impl Recipe {
     }
 
     /// Whether some grid could hold both patterns: one size, and mirrored or not every cell empty in both or
-    /// taking an item in common.
+    /// taking an item in common; with a `loose` one, their cells paired off in some order.
     fn overlaps(&self, o: &Recipe) -> bool {
+        if self.loose() || o.loose() {
+            fn pairs(a: &[&Vec<u16>], b: &mut Vec<&Vec<u16>>) -> bool {
+                let Some((first, rest)) = a.split_first() else { return b.is_empty() };
+                (0..b.len()).any(|k| {
+                    let it = b.remove(k);
+                    let ok = first.iter().any(|i| it.contains(i)) && pairs(rest, b);
+                    b.insert(k, it);
+                    ok
+                })
+            }
+            return pairs(&self.cells.iter().flatten().collect::<Vec<_>>(), &mut o.cells.iter().flatten().collect());
+        }
         (self.w, self.h) == (o.w, o.h)
             && [false, true].into_iter().any(|m| {
                 (0..self.h).all(|r| (0..self.w).all(|c| match (self.at(r, c, false), o.at(r, c, m)) {
@@ -889,6 +913,10 @@ fn kept_cells(r: &Recipe, g: &[Option<u16>; CRAFT]) -> [bool; CRAFT] {
     if !r.kept.contains(&true) {
         return out;
     }
+    if r.loose() {
+        let kept = |i: u16| r.cells.iter().zip(&r.kept).any(|(any, kept)| *kept && any.as_ref().is_some_and(|a| a.contains(&i)));
+        return std::array::from_fn(|k| g[k].is_some_and(kept));
+    }
     let full: Vec<usize> = (0..CRAFT).filter(|&k| g[k].is_some()).collect();
     let (r0, c0) = (full.iter().map(|k| k / SIDE).min().unwrap_or(0), full.iter().map(|k| k % SIDE).min().unwrap_or(0));
     // mirrored only when the unmirrored reading does not hold it, as `fits` tries them
@@ -966,11 +994,13 @@ mod tests {
         assert!(pick.fits(&g([h, "", "", s, "", "", "", "", ""])));
         assert!(pick.fits(&g(["", "", h, "", "", s, "", "", ""])));
         assert!(pick.fits(&g(["", "", "", "", h, "", "", s, ""])));
-        // upside down, side by side, an extra item anywhere, or a cell apart: nothing
-        assert!(!pick.fits(&g([s, "", "", h, "", "", "", "", ""])));
-        assert!(!pick.fits(&g([h, s, "", "", "", "", "", "", ""])));
+        // two things, one of each: in any arrangement (`loose`); an extra item, one of them twice or one alone: nothing
+        assert!(pick.fits(&g([s, "", "", h, "", "", "", "", ""])));
+        assert!(pick.fits(&g([h, s, "", "", "", "", "", "", ""])));
+        assert!(pick.fits(&g([h, "", "", "", "", "", s, "", ""])));
         assert!(!pick.fits(&g([h, "", "", s, "", "", "", "", "flint"])));
-        assert!(!pick.fits(&g([h, "", "", "", "", "", s, "", ""])));
+        assert!(!pick.fits(&g([s, "", "", s, "", "", "", "", ""])));
+        assert!(!pick.fits(&g([h, "", "", "", "", "", "", "", ""])));
         assert!(!pick.fits(&g([""; 9])));
         // alternatives: any log in either log cell of the bench's 2 x 2, the flint over them
         let bench = RECIPES.named("workbench").unwrap();
@@ -1019,6 +1049,22 @@ mod tests {
         assert!(t.rows[0].bench() && t.matched(&tall, false).is_none() && t.matched(&tall, true) == Some(&t.rows[0]));
     }
 
+    /// A log and a saw make planks however they lie, and the saw is what stays (bugs/2026-12-23_14-00-47).
+    #[test]
+    fn planks_are_sawn_however_the_saw_and_the_log_lie() {
+        let (saw, log) = (id("copper saw"), id("oak log"));
+        for (a, b) in [(0, 3), (3, 0), (4, 3), (8, 0)] {
+            let mut s = items::ape();
+            s[CRAFT_AT + a] = Some(Stack::new(saw, 1));
+            s[CRAFT_AT + b] = Some(Stack::new(log, 2));
+            let r = RECIPES.matched(&s, true).filter(|r| r.name == "planks").unwrap_or_else(|| panic!("saw at {a}, log at {b}"));
+            assert_eq!(make(&mut s, r, 9).0, 2);
+            assert_eq!((s[CRAFT_AT + a].map(|t| (t.item, t.payload)), s[CRAFT_AT + b]), (Some((saw, 2)), None), "the saw worn two uses, the logs gone");
+        }
+        // a thing in two cells keeps the pattern
+        assert!(!RECIPES.named("campfire").unwrap().loose() && !RECIPES.named("tinder").unwrap().loose());
+    }
+
     /// Lane C: every item weighs something; a made one what it takes (a block item its cell, a full bucket its
     /// bucket), so a grid and a cast keep matter; a work that would make matter is refused.
     #[test]
@@ -1065,13 +1111,16 @@ seconds=8
             // two that one grid could match: the same pattern for another output, a mirror, a shared alternative
             (format!("{other}{}", row("r", "'SS'", "S='stick'", "['flint knife', 1]")), "and 'q'"),
             (format!("{}{}", row("q", "'A ', 'AB'", "A='stick', B='flint'", "['flint knife', 1]"), row("r", "' A', 'BA'", "A='stick', B='flint'", "['log', 1]")), "and 'q'"),
+            // things in any arrangement against a pattern of the same
+            (format!("{}{}", row("q", "'S', 'H'", "H='flint', S='stick'", "['flint knife', 1]"), row("r", "'H ', ' S'", "H='flint', S='stick'", "['log', 1]")), "and 'q'"),
             (format!("{other}{}", row("r", "'SL'", "S=['log', 'stick'], L=['flint', 'stick']", "['flint knife', 1]")), "and 'q'"),
         ] {
             let e = Recipes::parse(&text, &ITEMS).err().unwrap_or_default();
             assert!(e.contains(says) && e.contains("recipe 'r'"), "{text}: {e}");
         }
-        // an upside-down pattern is another recipe
-        assert!(Recipes::parse(&format!("{ok}{}", row("q", "'S', 'H'", "H='flint', S='stick'", "['log', 1]")), &ITEMS).is_ok());
+        // an upside-down pattern is another recipe, unless its things are made in any arrangement
+        let two = |a: &str, b: &str| Recipes::parse(&format!("{}{}", row("p", a, "H='flint', S='stick'", "['flint knife', 1]"), row("q", b, "H='flint', S='stick'", "['log', 1]")), &ITEMS);
+        assert!(two("'SS', 'H '", "'H ', 'SS'").is_ok() && two("'S', 'H'", "'H', 'S'").is_err());
     }
 
     /// ADR 0324: the raw crucible is five clay at a bench, fired at a campfire into the crucible, which the campfire

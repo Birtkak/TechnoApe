@@ -154,6 +154,137 @@ class Kit:
         drafts.write_text(have, encoding="utf-8", newline="\n")
 
 
+# The clay moulds' hollows, seen from above, a letter a pixel ("make the moulds look nicer", the developer 2026-12-23): the head cast in each.
+HOLLOWS = {
+    "pick head": """
+......########......
+...##############...
+..################..
+.######.####.######.
+#####...####...#####
+###.....####.....###
+#.......####.......#
+........####........""",
+    "axe head": """
+..............##....
+...........######...
+..###....########...
+..################..
+..################..
+..################..
+..################..
+..###....########...
+...........######...
+..............##....""",
+    "shovel head": """
+......########......
+......###########...
+......#############.
+.###################
+.###################
+.###################
+.###################
+......#############.
+......###########...
+......########......""",
+    "knife blade": """
+......########......
+......###########...
+.##################.
+.###################
+.###################
+......#############.""",
+    "hammer head": """
+..################..
+..################..
+..######....######..
+..######....######..
+..######....######..
+..######....######..
+..################..
+..################..""",
+    "saw blade": """
+.###################
+.###################
+.###################
+.###################
+.###################
+.##..##..##..##..##.
+.#...#...#...#...#..""",
+    "hoe head": """
+.##############.....
+.#################..
+.#################..
+.#################..
+...........########.
+...........########.
+............########
+............########""",
+}
+
+
+def mould(name, raw):
+    """A clay slab, its corners off, hollowed to the shape: the floor of the hollow is a lower slab, the land round it upright pieces."""
+    W, D, FLOOR, TOP = 24, 16, 3, 6
+    clay, k0 = ("clay", 2) if raw else ("terracotta rich", 4)
+
+    def draw(k):
+        rnd, rows = k.rnd, HOLLOWS[name].strip("\n").split("\n")
+        z0 = (D - len(rows)) // 2
+        hollow = {(x + 2, z + z0) for z, r in enumerate(rows) for x, c in enumerate(r) if c == "#"}
+        slab = {(x, z) for x in range(W) for z in range(D) if (x in (0, W - 1)) + (z in (0, D - 1)) < 2}
+        speck = {(x, y, z): (rnd.random() < 0.12) - (rnd.random() < 0.12) for x in range(W) for y in range(TOP) for z in range(D)}
+
+        def shade(side, x, y, z):
+            if side == "-y":
+                return clay, 0
+            i = k0 + speck[x, y, z]
+            if side != "+y":
+                return clay, i - 1 - (y < FLOOR) + (y == TOP - 1)
+            if y < FLOOR:
+                # the hollow: dark, soot in a fired one; its far edges lie in the wall's shade
+                return clay, max(0, k0 - 2 + min(0, speck[x, y, z]) - ((x, z - 1) not in hollow))
+            by = lambda a, b: (x + a, z + b) in hollow
+            rim = (x, z + 1) not in slab or (x + 1, z) not in slab
+            return clay, i + (by(0, -1) or by(-1, 0)) - (by(0, 1) or by(1, 0)) - rim
+
+        def pieces(cells):
+            left = set(cells)
+            while left:
+                x, z = min(left, key=lambda c: (c[1], c[0]))
+                w = d = 1
+                while (x + w, z) in left:
+                    w += 1
+                while all((x + a, z + d) in left for a in range(w)):
+                    d += 1
+                left -= {(x + a, z + b) for a in range(w) for b in range(d)}
+                yield x, z, w, d
+
+        for cells, y0, sy in ((slab, 0, FLOOR), (slab - hollow, FLOOR, TOP - FLOOR)):
+            for x, z, sx, sz in pieces(cells):
+                net = Image.new("RGBA", (2 * (sz + sx), sz + sy), (0, 0, 0, 0))
+                # (each face's pixel by where it lies, as `engine::models::Bx::rects` lays the net)
+                for (u, v, w, h), side, at in (
+                    ((sz + sx, sz, sz, sy), "+x", lambda a, b: (sx - 1, sy - 1 - b, sz - 1 - a)),
+                    ((0, sz, sz, sy), "-x", lambda a, b: (0, sy - 1 - b, a)),
+                    ((sz, 0, sx, sz), "+y", lambda a, b: (a, sy - 1, b)),
+                    ((sz + sx, 0, sx, sz), "-y", lambda a, b: (a, 0, b)),
+                    ((sz, sz, sx, sy), "+z", lambda a, b: (a, sy - 1 - b, sz - 1)),
+                    ((2 * sz + sx, sz, sx, sy), "-z", lambda a, b: (sx - 1 - a, sy - 1 - b, 0)),
+                ):
+                    for b in range(h):
+                        for a in range(w):
+                            p = at(a, b)
+                            ramp, i = shade(side, x + p[0], y0 + p[1], z + p[2])
+                            r = RAMPS[ramp]
+                            net.putpixel((u + a, v + b), r[max(0, min(len(r) - 1, i))] + (255,))
+                k.boxes.append(((4 + x, y0, 8 + z), (sx, sy, sz), None, net))
+                k.parts.append(k.part)
+        k.item = 0.36
+
+    return draw
+
+
 IRON, STEEL, LEAD, DARK, COPPER = "wrought iron rich", "steel rich", "lead", "coal lump rich", "copper"
 frame = lambda ramp, i, t=2: lambda f: f.frame(ramp, i, t)
 
@@ -677,6 +808,11 @@ def texture(name):
     have, line = drafts.read_text(encoding="utf-8"), f"data/textures/{name}.png\n"
     if line not in have:
         drafts.write_text(have + line, encoding="utf-8", newline="\n")
+
+
+for n in HOLLOWS:
+    MODELS[f"raw {n} mould"] = (f"soft clay hollowed to a {n}", mould(n, True))
+    MODELS[f"{n} mould"] = (f"a fired clay slab hollowed to a {n}", mould(n, False))
 
 
 if __name__ == "__main__":
