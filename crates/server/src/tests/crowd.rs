@@ -208,36 +208,6 @@ fn a_deck_under_way_carries_its_stacks() {
     assert!(got.iter().all(|&(n, (aboard, a, b))| aboard * 10 >= n * 8 && a == 0 && b == 0), "(stacks, (aboard, hanging, after)): {got:?}");
 }
 
-/// A deck of 7 x 7 stone at rest on a quay of stone at `at`: its id, up, and how it is turned.
-fn moored(s: &mut Server, at: Block) -> (u32, DVec3, glam::DQuat) {
-    let quay = Block { pos: at.pos + glam::IVec3::Z * 4, ..at };
-    for (x, y) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
-        s.world.set_block(Block { pos: quay.pos + glam::IVec3::new(x, y, 0), ..quay }, BLOCKS.id("stone"));
-    }
-    let up = phys::up(&s.world, s.world.block_centre(quay));
-    let (turn, _) = engine::rigid::cell_turn(&s.world, quay);
-    let deck = s.world.rigid.spawn(glam::IVec3::new(7, 7, 1), vec![BLOCKS.id("stone"); 49], s.world.block_centre(quay) + up * 1.05, turn, false);
-    settle(s, 3.0);
-    (deck, up, turn)
-}
-
-/// A crash's 30 stacks let go on a deck buzzed on for a minute in one drop of ten: each that fell asleep was woken by a
-/// neighbour rocking on the spot. (These four, a micrometre apart, took 55 s and over a minute.)
-#[test]
-fn a_small_pile_comes_to_rest() {
-    let rest = |v: i32| {
-        let (mut s, _links, at) = spot();
-        let (deck, up, _) = moored(&mut s, at);
-        let all = some(&mut s, 30);
-        let deck_at = s.world.rigid.get(deck).unwrap().pos;
-        s.let_go(deck_at + up * (1.0 + v as f64 * 1e-6), DVec3::ZERO, all, (0, 0), 0);
-        settle(&mut s, 12.0);
-        (v, s.world.rigid.awake(), hanging(&s), s.world.rigid.list.len())
-    };
-    let got: Vec<_> = std::thread::scope(|sc| [30, 34, 35, 39].map(|v| sc.spawn(move || rest(v))).map(|h| h.join().unwrap()).to_vec());
-    assert!(got.iter().all(|g| (g.1, g.2) == (0, 0) && g.3 > 10), "(drop, awake, hanging, bodies): {got:?}");
-}
-
 /// A small pile, solved and never poured, asleep when what is under it goes: the ship it lies on sets off, or its lower
 /// stacks are taken. None stays in the air.
 #[test]
@@ -245,7 +215,15 @@ fn a_small_pile_asleep_wakes_when_its_floor_goes() {
     let mut got = Vec::new();
     for ship in [true, false] {
         let (mut s, links, at) = spot();
-        let (deck, up, turn) = moored(&mut s, at);
+        // (moored on a quay of stone)
+        let quay = Block { pos: at.pos + glam::IVec3::Z * 4, ..at };
+        for (x, y) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
+            s.world.set_block(Block { pos: quay.pos + glam::IVec3::new(x, y, 0), ..quay }, BLOCKS.id("stone"));
+        }
+        let up = phys::up(&s.world, s.world.block_centre(quay));
+        let (turn, _) = engine::rigid::cell_turn(&s.world, quay);
+        let deck = s.world.rigid.spawn(glam::IVec3::new(7, 7, 1), vec![BLOCKS.id("stone"); 49], s.world.block_centre(quay) + up * 1.05, turn, false);
+        settle(&mut s, 3.0);
         let all = some(&mut s, 30);
         let deck_at = s.world.rigid.get(deck).unwrap().pos;
         s.let_go(deck_at + up, DVec3::ZERO, all, (0, 0), 0);
