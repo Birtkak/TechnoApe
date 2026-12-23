@@ -151,19 +151,23 @@ impl App {
         globe::least(self.world.bodies[b].radius, globe::extent(&self.world, b))
     }
 
-    /// The globe's inputs (`act`): map opens or closes; globe:spin:dx:dy turns it as a drag of that many px;
+    /// The globe of the body the player is at.
+    pub(crate) fn globe_open(&mut self) {
+        (self.globe.picked, self.globe.finding) = (None, None);
+        let on = self.world.frame_at(self.me.pos);
+        self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
+        self.set_menu(Some(Menu::Globe));
+    }
+
+    /// The globe's inputs (`act`): map opens or closes (at a ship's helm the worlds it can fly to, `ways`); globe:spin:dx:dy turns it as a drag of that many px;
     /// globe:zoom:f zooms by f; globe:zoomto:z sets zoom (1 whole globe, under 1 the system, 0 the whole system);
     /// globe:focus:<body> goes to that body's globe; globe:click clicks at the pointer (acts=).
     pub(crate) fn globe_act(&mut self, a: &str) {
         let num = |k: usize| a.split(':').nth(k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
         match a {
             "map" if self.menu == Some(Menu::Globe) => self.set_menu(None),
-            "map" if self.menu.is_none() && !self.texting() => {
-                (self.globe.picked, self.globe.finding) = (None, None);
-                let on = self.world.frame_at(self.me.pos);
-                self.globe_focus(if on < self.world.bodies.len() { on } else { 0 }, true);
-                self.set_menu(Some(Menu::Globe));
-            }
+            "map" if self.menu == Some(Menu::Ways) || self.menu.is_none() && !self.texting() && self.helm.is_some() => self.ways_open(),
+            "map" if self.menu.is_none() && !self.texting() => self.globe_open(),
             _ if self.menu != Some(Menu::Globe) => {}
             a if a.starts_with("globe:spin:") => self.globe.view.drag(num(2), num(3)),
             a if a.starts_with("globe:zoom:") => self.globe.zoom = (self.globe.zoom * num(2)).clamp(self.globe_least(), globe::ZOOM_MAX),
@@ -372,7 +376,8 @@ impl App {
                 }
             }
             Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
-            Some(Button::Back) => self.set_menu(None),
+            // (at a ship's helm the map's other page: the worlds to fly to, `ways`)
+            Some(Button::Back) => if self.helm.is_some() { self.ways_open() } else { self.set_menu(None) },
             Some(Button::Waypoints) => {
                 self.waypoints_back = Menu::Globe;
                 self.set_menu(Some(Menu::Waypoints));
@@ -411,7 +416,11 @@ impl App {
             n => format!("{} ({n})", self.world.bodies[b].name),
         };
         let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(globe::WORDS.map(String::from)).chain(modes).chain(self.globe_ores().into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
+        let mut words = globe::WORDS.map(String::from);
+        if self.helm.is_some() {
+            words[0] = "Where to fly".into();
+        }
+        self.globe_order().iter().map(|&(b, _)| named(b)).chain(words).chain(modes).chain(self.globe_ores().into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
     }
 
     /// The words of the buttons under what is picked: a finding's one, or a waypoint's two.

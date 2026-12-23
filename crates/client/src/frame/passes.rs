@@ -534,6 +534,8 @@ impl App {
         // hud=0: a film's frames without the outline, the HUD and the menus
         let hud = self.args.get("hud", 1) == 1;
         if self.ghost_n > 0 && hud {
+            // (without an upscaler this is still the pass whose clouds and gas had groups of their own)
+            rp.set_bind_group(0, &gpu.bind, &[]);
             rp.set_pipeline(&gpu.ghost_pipeline);
             rp.set_vertex_buffer(0, gpu.ghost_buf.slice(..));
             rp.draw(0..self.ghost_n, 9..18); // nine times, a pixel apart: overlay.wgsl ghost_vs

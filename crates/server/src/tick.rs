@@ -559,6 +559,7 @@ impl Server {
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
+                    Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),

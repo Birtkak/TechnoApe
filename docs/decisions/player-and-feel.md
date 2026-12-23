@@ -1380,7 +1380,7 @@ no sun, nothing left to dig), the most machines first, five at most; and what is
 - A minute is the last one, but for an item of which under 50 moved in five minutes, which shows the five minutes' average.
 - A machine out of input, fuel or room counts as at work for 10 s after it last made something. A fire furnace out of ore shows for 5 minutes, then it is a hand's.
 - The server counts always (a hash an item made) and looks the machines over only for a player with the view open, once a second.
-- PROTOCOL 0x7A_0030 (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
+- PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
 - Belts are not listed: one without power shows at the machines it feeds.
 Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
 

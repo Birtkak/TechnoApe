@@ -418,6 +418,8 @@ pub(crate) enum Menu {
     Dead,
     /// The globe map (M, ADR 0077): drawn by `globe_ui`, its buttons the bodies and Back.
     Globe,
+    /// A ship's "Where to?" screen (the map key at its helm, [draft]): drawn by `ways`, its buttons the worlds, the globe and Back.
+    Ways,
     /// The inventory (ADR 0075, inventory.rs): its own screen of slots, no buttons.
     Inventory,
     /// The journal's book (J, draft ADR journal-book, book.rs): its own screen, no buttons.
@@ -681,6 +683,7 @@ impl App {
             Some(Menu::Drill) => self.drill_rows().into_iter().map(|r| r.0).collect(),
             Some(Menu::Screen) => if self.at_control().is_some() { vec!["Next destination".into(), "Back".into()] } else { vec!["Back".into()] },
             Some(Menu::Globe) => self.globe_items(),
+            Some(Menu::Ways) => self.way_items(),
             Some(Menu::Pause) => vec!["Back to game".into(), "Settings".into(), "Waypoints".into(), "Credits".into(), "Main menu".into(), "Quit game".into()],
             Some(Menu::Waypoints) => {
                 let rows: Vec<_> = self.waypoints.iter().map(|p| (p.name.clone(), self.waypoint_far(p).map_or("?".into(), nav::far_text), self.world.bodies.get(p.body).map_or("?".into(), |b| b.name.clone()))).collect();
@@ -766,7 +769,7 @@ impl App {
     /// How many rows fit under the page's title (a picker's tiles all do).
     pub(crate) fn menu_fit(&self) -> usize {
         match self.menu {
-            Some(Menu::Pick(..)) => usize::MAX,
+            Some(Menu::Pick(..) | Menu::Ways) => usize::MAX,
             Some(Menu::Page(_)) => crate::settings_ui::layout(self.ui_size().0, self.ui_size().1).fit,
             _ => menu_fit(self.ui_size().1),
         }
@@ -894,7 +897,11 @@ impl App {
             return;
         }
         // (a picker's up and down go a row of tiles)
-        let d = if matches!(self.menu, Some(Menu::Pick(..))) { d * hud::TILE_COLS as i32 } else { d };
+        let d = match self.menu {
+            Some(Menu::Pick(..)) => d * hud::TILE_COLS as i32,
+            Some(Menu::Ways) => d * crate::ways::COLS as i32,
+            _ => d,
+        };
         let k = self.sel.map_or(0, |k| (k as i32 + d).clamp(0, n as i32 - 1) as usize);
         self.sel = Some(k);
         self.scroll = self.scroll.clamp((k + 1).saturating_sub(self.menu_fit()), k);
@@ -944,7 +951,7 @@ impl App {
     /// Left and right on the keyboard's row: a slider a step, any other row its value before or after.
     pub(crate) fn nudge(&mut self, back: bool) {
         match (self.menu, self.sel) {
-            (Some(Menu::Pick(..)), k) => {
+            (Some(Menu::Pick(..) | Menu::Ways), k) => {
                 let k = k.map_or(0, |k| if back { k.saturating_sub(1) } else { k + 1 });
                 self.sel = Some(k.min(self.menu_items().len() - 1));
                 return;
@@ -973,6 +980,7 @@ impl App {
         self.audio.play("ui.click", None, 1.0, 1.0, false);
         match (self.menu, k) {
             (Some(Menu::Globe), k) => self.globe_button(k),
+            (Some(Menu::Ways), k) => self.ways_press(k),
             (Some(Menu::Title), 0) => self.set_menu(Some(Menu::Worlds)),
             // a connect= run: the title downloads the server's map first when it is not kept (`join_args`)
             (Some(Menu::Title), 1) => {

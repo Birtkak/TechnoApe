@@ -6,7 +6,7 @@ use super::*;
 use engine::blocks::BLOCKS;
 use engine::liftoff::{Check, Go, Told, AGAIN_S, FIRST_S, LIT_S};
 use engine::rigid::Rigid;
-use engine::ship::{self, Craft};
+use engine::ship::{self, Craft, Goal};
 use glam::IVec3;
 use ships::{Airs, Ship};
 
@@ -58,6 +58,13 @@ impl Launch {
     /// Whether it still stands where it was gathered.
     pub(super) fn stands(&self) -> bool {
         matches!(self.phase, Phase::Held | Phase::Count { .. })
+    }
+    pub(super) fn pad(&self) -> engine::ship::Pad {
+        match self.phase {
+            Phase::Held => engine::ship::Pad::Stands,
+            Phase::Count { .. } => engine::ship::Pad::Count,
+            _ => engine::ship::Pad::Off,
+        }
     }
     pub(super) fn rising(&self) -> bool {
         matches!(self.phase, Phase::Rising { .. })
@@ -142,16 +149,15 @@ impl Server {
     fn checklist(&self, s: &Ship, body: &Rigid) -> Vec<Check> {
         let world = &self.world;
         let here = world.nearest(body.pos);
-        let to = s.to.map(usize::from).filter(|t| *t < world.rows.len());
         let crew = self.crew(s);
         let mut list = vec![
-            Check::new("Destination", Go::Go, to.map_or("none picked: you fly it yourself".into(), |t| world.rows[t].name.clone())),
+            Check::new("Destination", Go::Go, s.to.map_or("none picked: you fly it yourself, or pick a world with the map key".into(), |t| self.goal(t))),
             engines(&s.craft, s.flight.fuel, world.gravity(body.pos).length()),
             fuel(&s.craft, s.flight.fuel),
         ];
         // (a trip with someone aboard who would not live through it is off)
         let bare = crew.iter().any(|c| !c.creative && !items::suit_worn(&c.slots).is_some_and(|(k, w)| c.slots[k].is_some_and(|st| items::suit_left(&w, st.payload).0 > 0.0)));
-        let bad = if bare && to.is_some_and(|t| t != here) { Go::No } else { Go::Care };
+        let bad = if bare && self.leaves(s, here) { Go::No } else { Go::Care };
         list.push(match s.airs {
             _ if !s.craft.air && !bare && !crew.is_empty() => Check::new("Life support", Go::Care, "none on the ship, but everyone aboard has air for now"),
             _ if !s.craft.air => Check::new("Life support", bad, "none on the ship: wear a space suit with air in it"),
@@ -268,7 +274,7 @@ impl Server {
             c.link.send(ToClient::LiftOff(Told::List(Vec::new())));
         }
         let from = &self.world.rows[self.world.nearest(body.pos)].name;
-        let way = s.to.and_then(|t| self.world.rows.get(t as usize)).map_or(String::new(), |r| format!(" for {}", r.name));
+        let way = s.to.map_or(String::new(), |t| format!(" for {}", self.goal(t)));
         let line = format!("{} left {from}{way}{}", self.crew_names(s), if s.launch.first { " on the ship's first flight" } else { "" });
         let off = Told::Off { body: s.body, line: line.clone() };
         if self.news(s, body) {
@@ -282,7 +288,22 @@ impl Server {
 
     /// Whether ship `s`'s lift-off is everyone's business: its first, or a trip to another body.
     fn news(&self, s: &Ship, body: &Rigid) -> bool {
-        s.launch.first || s.to.is_some_and(|t| t as usize != self.world.nearest(body.pos))
+        s.launch.first || self.leaves(s, self.world.nearest(body.pos))
+    }
+
+    /// Whether ship `s`'s autopilot is to take it away from body `here`: to another, or up to the space station.
+    fn leaves(&self, s: &Ship, here: usize) -> bool {
+        s.to.is_some_and(|t| Goal::of(t) != Goal::Body(here as u16))
+    }
+
+    /// The name of the goal `code` (`Goal::code`).
+    fn goal(&self, code: u16) -> String {
+        let goal = Goal::of(code);
+        match goal.body().and_then(|b| self.world.rows.get(b as usize)) {
+            Some(r) if goal.docks() => format!("{}, by way of the space station", r.name),
+            Some(r) => r.name.clone(),
+            None => "the space station".into(),
+        }
     }
 
     fn crew_names(&self, s: &Ship) -> String {

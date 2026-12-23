@@ -95,6 +95,8 @@ pub enum Does {
     Relay,
     /// Takes a player up to the station.
     Crew,
+    /// Brings ships' fuel to the station's tanks.
+    Fuel,
 }
 
 /// Where it flies.
