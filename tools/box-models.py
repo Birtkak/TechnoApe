@@ -955,7 +955,7 @@ def flask(ramp, i):
     def draw(k):
         k.item = 0.4
         k.drum((16, 0, 16), (3, 13), "y", STEEL, 3)
-        k.drum((16, 2.8, 16), (13, 11), "y", ramp, i, 4, side=lambda f: f.rect(1, 1, 1, f.h - 2, "glint rich", 6))
+        k.drum((16, 2.8, 16.02), (13, 11), "y", ramp, i, 4, side=lambda f: f.rect(1, 1, 1, f.h - 2, "glint rich", 6))
         k.drum((16, 8, 16), (2, 13), "y", STEEL, 5)
         k.drum((16, 15.6, 16), (3, 12), "y", STEEL, 3)
         k.box((14.5, 18.4, 14.5), (3, 4, 3), "bronze rich", 4)
@@ -989,12 +989,12 @@ def iceborer(k):
     k.drum((16, 21, 23), (18, 10), "x", IRON, 3, 4, side=lambda f: [f.rect(q, 0, 1, f.h, COPPER, 3) for q in range(0, f.w, 2)])
     for x in (5, 24):
         k.box((x, 3.7, 9), (3, 36, 3), "acid rich", 4, 0.02, turn=[-18.0, 0.0, 0.0])
-        k.box((x, 16, 20), (3, 7, 5), STEEL, 3)
+        k.box((x - 0.03 if x == 5 else x + 0.03, 15.97, 20.03), (3, 7, 5), STEEL, 3)
     k.box((5, 35.5, -3.5), (22, 4, 5), "acid rich", 3, 0.02)
     k.drum((14.5, 34, -1), (3, 8), "x", STEEL, 4, 4)
     k.drum((16, 12, -8), (22, 5), "y", STEEL, 4, 3)
     k.drum((16, 6, -8), (7, 14), "y", IRON, 3, 5)
-    k.drum((16, 3, -8), (4, 16), "y", "ember rich", 4, 5)
+    k.drum((16, 3, -8.02), (4, 16), "y", "ember rich", 4, 5)
     for q in range(6):
         a = math.radians(60 * q)
         k.box((16 + 6 * math.cos(a) - 1, 1, -8 + 6 * math.sin(a) - 1), (2, 3, 2), "indigo rich", 7)
@@ -1005,11 +1005,11 @@ def column(k):
     k.box((2, 0, 2), (28, 5, 28), DARK, 2, 0.02)
     k.drum((16, 4.8, 17), (46, 18), "y", STEEL, 4, 5, 0.01, side=lambda f: [f.rect(0, r, f.w, 1, STEEL, 2) for r in range(4, f.h, 6)])
     for y in (8, 22, 36, 48):
-        k.drum((16, y, 17), (3, 20), "y", IRON, 3, 5)
+        k.drum((16, y, 17.02), (3, 20), "y", IRON, 3, 5)
     k.drum((16, 50.7, 17), (4, 12), "y", STEEL, 5, 4)
     for x in (5.5, 24):
         k.drum((x + 1.5, 4.5, 26.5), (44, 3), "y", COPPER, 3, 3)
-        k.box((x, 47.5, 20), (3, 3, 8), COPPER, 3)
+        k.box((x + 0.03, 47.5, 20), (3, 3, 8), COPPER, 3)
     k.box((8, 4.7, 2.8), (16, 15, 7), "alumina rich", 5, 0.01, front=lambda f: (f.frame("alumina rich", 3, 1, False), f.rect(3, 3, 6, 8, "heavy ice", 3), f.rect(4, 4, 1, 6, "heavy ice", 4), f.rect(11, 3, 2, 2, "glaze green rich", 6), f.rect(11, 7, 2, 2, "red petal rich", 3)))
 
 
