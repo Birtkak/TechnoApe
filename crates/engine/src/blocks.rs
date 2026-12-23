@@ -143,6 +143,8 @@ struct Raw {
     lie: bool,
     #[serde(default)]
     seat_h: Option<f64>,
+    #[serde(default)]
+    low: Option<f64>,
     /// A block that lies on its side (a log's twin turned along the ground, `turn` 0 along i and 1 along j):
     /// placed so by `edit::facing` when the look crosses the ground, and its upright row when the look is down or up.
     #[serde(default)]
@@ -287,6 +289,10 @@ struct File {
     block: Vec<Raw>,
 }
 
+/// The highest `Def::low`, metres: under half a block by more than `phys::STEP`'s margin, so that from a low block a whole one, or a
+/// fence, beside it is still too high to walk onto.
+pub const LOW_MOST: f64 = 0.47;
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Def {
     pub id: u16,
@@ -334,7 +340,7 @@ pub struct Def {
     /// Sound passes it without an echo (leaves, a shrub): no wall to the cave reverb (ADR 0054).
     pub soft: bool,
     /// The model (`data/models/<model>.toml`, ADR 0047) drawn in its cell in place of the cube; the cell
-    /// still collides as a whole block.
+    /// still collides as a whole block, unless it is a low one (`low`).
     pub model: Option<String>,
     /// Whether it may have empty pixels (ADR 0069): the mesher keeps the faces behind a cutout block.
     pub see: See,
@@ -405,6 +411,9 @@ pub struct Def {
     pub lie: bool,
     /// The seat's height in its cell, metres, when not `phys::SEAT_H` (a bedroll lies low, 2026-12-09).
     pub seat_h: Option<f64>,
+    /// How high it stands in its cell, metres, when its model is low (a bedroll, a bench): a player collides with that
+    /// much of the cell alone, and walks up it without a jump (bugs/2026-12-23_14-10-36). None: the whole cell.
+    pub low: Option<f64>,
     /// A block that lies on its side (a log's twin): `edit::facing` puts it down when the look crosses the ground,
     /// `turn` 0 its length along the grid's i and 1 along its j. It is solid and lain on as its upright row.
     pub lays: bool,
@@ -676,9 +685,12 @@ impl Registry {
                 // shortcut: a cell loosened along a crack takes the dug block's rubble, so a block that yields does not crack
                 return Err(format!("block '{}': yields 1..64 of an item, on a block without bedding, joints or span", r.name));
             }
-            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, glow: r.glow, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, seat_h: r.seat_h, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, carpet: r.carpet, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates, cools: None, density: r.density };
+            let def = Def { id: r.id, name: r.name.clone(), solid: r.solid, colour: r.colour, pattern: r.pattern, colour2: r.colour2.unwrap_or(darker(r.colour)), colour3: r.colour3.unwrap_or(lighter(r.colour)), size, amount, contrast: r.contrast, side, light: r.light, glow: r.glow, metal: r.metal, was: r.was.clone(), sound: r.sound.clone(), hardness: r.hardness, loose: r.loose, falls: r.falls, hangs: r.hangs, hung: r.hung, flame: r.flame, soft: r.soft, model: r.model.clone(), see: r.see, seasons, stagger: r.stagger, joins: r.joins, rubble: r.rubble, rubble_of: None, stack: r.stack, holds: r.holds.clone(), gas: r.gas.clone(), melts: r.melts.clone(), yields: r.yields.clone(), tool: r.tool.clone(), grade: r.grade, later: r.later, wood: r.wood, fluff, bedding: r.bedding, joints: r.joints, span: r.span, window: r.window.clone(), opens: None, drops: None, alike: None, above: None, below: None, seat: r.seat, lie: r.lie, seat_h: r.seat_h, low: r.low, lays: r.lays, climb: r.climb, faces: r.faces, fence: r.fence, carpet: r.carpet, decor: r.decor, swing: r.swing.clone(), shows: r.shows.clone(), sign: r.sign, turn: r.turn, tip: r.tip.clone(), burns: r.burns, catches: r.catches, ash: None, radiates: r.radiates, cools: None, density: r.density };
             if r.seat_h.is_some_and(|h| !(0.0..=1.0).contains(&h)) || r.seat_h.is_some() && !r.seat {
                 return Err(format!("block '{}': seat_h is 0..1 m in its cell, on a seat", r.name));
+            }
+            if r.low.is_some_and(|h| !(h > 0.0 && h <= LOW_MOST) || !r.solid || r.model.is_none() || r.fence) {
+                return Err(format!("block '{}': low is over 0 and at most {LOW_MOST} m in its cell, on a solid block with a model, no fence", r.name));
             }
             if !(0.0..30_000.0).contains(&r.density) {
                 return Err(format!("block '{}': a density is kg/m3, 0 (by its sound) to 30,000", r.name));

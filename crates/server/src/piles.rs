@@ -247,7 +247,9 @@ impl Server {
         if self.use_plan(i, at) {
             return;
         }
-        if let Some(range) = self.clients[i].tool().and_then(|t| t.prospects()) {
+        // (in creative too, bugs/2026-12-23_14-36-46: `Client::tool` is survival's only)
+        let c = &self.clients[i];
+        if let Some(range) = items::tool_at(&c.slots, c.hand as usize).and_then(|t| t.prospects()) {
             return self.prospect(i, at, range);
         }
         // a knife on a standing rubber tree's log taps its latex (the developer, 2026-12-09)
@@ -365,7 +367,7 @@ impl Server {
     }
 
     /// Client i strikes the prospecting tool in hand on block `at` (ADR 0138): alive, within reach, hard rock there
-    /// (`items::hard_rock`), at most one per `items::PROSPECT_WAIT_S`. Costs a use; only that player is answered, with
+    /// (`items::hard_rock`), at most one per `items::PROSPECT_WAIT_S`. Costs a use (not in creative); only that player is answered, with
     /// what `ore::prospect` hears within `range`.
     fn prospect(&mut self, i: usize, at: Block, range: f64) {
         let wait = (items::PROSPECT_WAIT_S * TICK_HZ).round() as u64;
@@ -380,7 +382,7 @@ impl Server {
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
-        if items::wear(&mut c.slots[k]) {
+        if !c.creative && items::wear(&mut c.slots[k]) {
             *self.item_made.entry(worn).or_default() -= 1;
             *self.matter_out.entry("worn").or_default() += mass(worn) - c.slots[k].map_or(0.0, |l| mass(l.item));
             self.events.push(Event::Worn { item: worn, by: c.player.id });

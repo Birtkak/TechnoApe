@@ -1587,6 +1587,44 @@ fn the_viewer_shows_every_output_and_input_of_a_work() {
     assert_eq!(work_cells(&three), [Some(three.input), three.with, Some(three.more[0])]);
 }
 
+/// Whether the place button with Shift held puts `held` against a block that opens (a chest, a workbench, a door) instead of
+/// opening it, as Minecraft's (bugs/2026-12-23_14-40-02): a block or a bucket that
+/// holds something; anything else, or nothing, still opens it.
+fn places(held: Slot) -> bool {
+    held.is_some_and(|s| BLOCKS.get(s.item).is_some() || ITEMS.held_fluid(s).is_some())
+}
+
+#[test]
+fn shift_places_blocks_and_buckets_against_what_opens() {
+    let st = |n: &str| Some(Stack::new(ITEMS.named(n).unwrap(), 1));
+    assert!(places(st("chest")) && places(st("water bucket")));
+    assert!(!places(None) && !places(st("bucket")) && !places(st("stick")) && !places(st("copper pick")));
+}
+
+/// The ape's slot a stack lifted out of slot `i` of `h` goes to at once (bugs/2026-12-23_13-55-08: a furnace smelted on with
+/// what the pointer held): from a furnace, a chest or a crafting cell, its last open empty slot. None: it stays
+/// where it lies until it is put down (the ape's own slots, a pile, no room).
+fn rests(h: Holder, i: u16, inv: &[Slot]) -> Option<usize> {
+    let station = match h {
+        Holder::Furnace(_) | Holder::Chest(_) => true,
+        Holder::Ape => (items::CRAFT_AT..items::CRAFT_AT + items::CRAFT).contains(&(i as usize)),
+        _ => false,
+    };
+    items::usable(inv).filter(|&k| station && inv[k].is_none()).last()
+}
+
+#[test]
+fn a_stack_lifted_from_a_station_leaves_it_at_once() {
+    let at = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    let mut inv = items::ape();
+    let last = items::open(&inv) - 1;
+    assert_eq!(rests(Holder::Furnace(at), 0, &inv), Some(last));
+    assert_eq!(rests(Holder::Ape, items::CRAFT_AT as u16, &inv), Some(last));
+    assert_eq!((rests(Holder::Ape, 3, &inv), rests(Holder::Pile(at), 0, &inv)), (None, None));
+    items::usable(&inv.clone()).for_each(|k| inv[k] = Some(Stack::new(ITEMS.named("flint").unwrap(), 1)));
+    assert_eq!(rests(Holder::Chest(at), 0, &inv), None, "no room: as before");
+}
+
 impl App {
     /// The items creative's grid shows on the open tab: a tab's own, or every one whose name holds the search. On
     /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
@@ -1643,6 +1681,9 @@ impl App {
     /// The block aimed at whose place button opens a window (ADR 0140): a use, which comes before
     /// a strike or a place against it, alive and within `items::BENCH_REACH` of the feet, as the server's rule.
     pub(crate) fn use_target(&self) -> Option<Block> {
+        if self.shift && !self.hammer && places(self.inv.get(self.slot).copied().flatten()) {
+            return None;
+        }
         let (hit, before) = self.aim.filter(|_| self.dead.is_none())?;
         // any cell of a formed machine is the machine, but with a block or the build hammer in hand only its interface: the block (a pipe, a shaft, a cable)
         // goes against the part aimed at (ADR 0455)
@@ -2252,7 +2293,13 @@ impl App {
                     self.inv_sweep = (!right && h != Holder::Grid).then_some((h, i));
                 } else {
                     let n = if h == Holder::Grid && right { 1 } else if right { st.n.div_ceil(2) } else { st.n };
-                    self.lifted = Some((h, i, n));
+                    // (what a request chest asks for is no stack of its own to take)
+                    let asks = if let Holder::Chest(b) = h { engine::robots::asks(self.world.block(b)) } else { 0 };
+                    let to = rests(h, i, &self.inv).filter(|_| i as usize >= asks);
+                    if let Some(k) = to {
+                        self.send_items((h, i), (Holder::Ape, k as u16), n);
+                    }
+                    self.lifted = Some(to.map_or((h, i, n), |k| (Holder::Ape, k as u16, n)));
                     self.lift_at = Some((h, i, std::time::Instant::now()));
                     self.audio.play("ui.pick", None, 1.0, 1.0, false);
                 }
@@ -2276,6 +2323,15 @@ impl App {
                         self.put_items((fh, fi), (Holder::Grid, 0), n);
                     }
                     self.lifted = None;
+                    return;
+                }
+                // a double-click on a crafting cell, whose stack the first click took into the pack: put back, the others gathered
+                if h == Holder::Ape && !right && self.lift_at.take().is_some_and(|(lh, li, t)| (lh, li) == (h, i) && t.elapsed().as_secs_f32() < DOUBLE_S) {
+                    self.put_items((fh, fi), (h, i), n);
+                    self.lifted = None;
+                    for (a, b, n) in items::gather_moves(&self.inv, i as usize) {
+                        self.send_items((Holder::Ape, a as u16), (Holder::Ape, b as u16), n);
+                    }
                     return;
                 }
                 // held until let go: a release here puts as the click did, a drag over more slots spreads
@@ -2416,6 +2472,9 @@ impl App {
         let (fi, ti) = (from.1 as usize, to.1 as usize);
         let ok = match (from.0, to.0) {
             (Holder::Ape, Holder::Ape) => items::shift(&mut s, fi, None, ti, n),
+            // (into an empty slot alone: what the station does with a swap is the server's to say)
+            (Holder::Furnace(b), Holder::Ape) if s.get(ti).is_some_and(|t| t.is_none()) => self.furnace.as_mut().filter(|f| f.0 == b).is_some_and(|f| items::shift(&mut f.1.slots, fi, Some(&mut s), ti, n)),
+            (Holder::Chest(b), Holder::Ape) if s.get(ti).is_some_and(|t| t.is_none()) => self.chest.as_mut().filter(|c| c.0 == b).is_some_and(|c| items::shift(&mut c.1, fi, Some(&mut s), ti, n)),
             (Holder::Grid, Holder::Ape) if ti < s.len() => {
                 if s[ti].is_some_and(|o| o.item != from.1) {
                     s[ti] = None;

@@ -803,6 +803,31 @@ pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> b
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
 }
 
+/// What the dig button held on does next in survival, `since` seconds after it last took a plant or broke a block at once
+/// (bugs/2026-12-23_13-59-11, 14-25-13): the plant looked at (true), even off a block being dug (`digging`); else, digging
+/// nothing, the block aimed at (false), a little later, so a click on a plant is not also one on the ground behind it.
+fn dig_next(since: f64, plant: bool, digging: bool) -> Option<bool> {
+    if plant {
+        (since >= PLANT_AGAIN_S).then_some(true)
+    } else {
+        (!digging && since >= BLOCK_AGAIN_S).then_some(false)
+    }
+}
+
+const PLANT_AGAIN_S: f64 = 0.12;
+const BLOCK_AGAIN_S: f64 = 0.25;
+
+#[test]
+fn a_held_dig_goes_from_plant_to_plant_and_block_to_block() {
+    assert_eq!(dig_next(0.05, true, false), None, "one plant a while");
+    assert_eq!(dig_next(0.15, true, false), Some(true));
+    assert_eq!(dig_next(f64::INFINITY, true, true), Some(true), "a plant looked at while a block is dug");
+    assert_eq!(dig_next(0.15, false, false), None, "a click on grass does not dig the ground");
+    assert_eq!(dig_next(0.3, false, false), Some(false));
+    assert_eq!(dig_next(f64::INFINITY, false, false), Some(false), "the next block at once, however long the look was off any");
+    assert_eq!(dig_next(f64::INFINITY, false, true), None, "that block goes on");
+}
+
 /// Whether place takes a pick-up with `held` in hand (bugs/2026-11-28_22-27-27): with nothing, or a non-block
 /// non-bucket item (flint, stick, tool, food); a block places, a bucket fills or pours, as ever.
 pub(crate) fn picks_with(held: Option<engine::items::Stack>) -> bool {
@@ -1328,6 +1353,13 @@ impl App {
                 let b = self.aim_thing.unwrap().0;
                 if a == "L" {
                     self.take(b);
+                    // (held on, the next plant looked at goes too, then the block: `dig_next`)
+                    let now = self.start.elapsed().as_secs_f64();
+                    if self.creative {
+                        self.repeat = Some((true, now + CREATIVE_REPEAT_S));
+                    } else {
+                        self.dig_on = Some(now);
+                    }
                 } else {
                     self.picking = Some((b, self.start.elapsed().as_secs_f64()));
                 }
@@ -1375,6 +1407,9 @@ impl App {
             }
             "L" | "R" => {
                 let dig = a == "L";
+                if dig && !self.creative {
+                    self.dig_on = Some(f64::NEG_INFINITY);
+                }
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
                     self.held = Some((dig, at, at));
                     self.belt_left = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.n as u32);
@@ -1399,7 +1434,7 @@ impl App {
                     (self.scoop, self.eating) = (None, false);
                 }
                 if a == "l" {
-                    self.dig_again = false;
+                    self.dig_on = None;
                 }
                 // a survival dig goes once held for its time (`dig_step`), not on letting go (ADR 0034)
                 if let Some((dig, at, end)) = self.held.take().filter(|h| h.0 == (a == "l") && !(h.0 && !self.creative)) {
@@ -1540,7 +1575,8 @@ impl App {
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
-                let all = a == "dropall" || self.settings.held(&self.keys, Act::Sprint);
+                // (a menu open hears no held keys: Ctrl is asked of the keyboard, bugs/2026-12-23_14-27-54)
+                let all = a == "dropall" || self.ctrl || self.settings.held(&self.keys, Act::Sprint);
                 // (the inventory open: the ape's slot under the pointer, as Minecraft's Q)
                 let open = self.menu == Some(Menu::Inventory);
                 let Some(slot) = (if open { self.hovered_ape_slot() } else { Some(self.slot) }) else { return };
@@ -1566,7 +1602,7 @@ impl App {
                 (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
                 // (the last hundred are kept to recall)
                 self.sent.drain(..self.sent.len().saturating_sub(100));
-                (self.held, self.mouse) = (None, (0.0, 0.0));
+                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
@@ -1590,7 +1626,7 @@ impl App {
             "warp+" | "warp-" => self.link.send(ToServer::Chat(format!("/timewarp {}", if a == "warp+" { "up" } else { "down" }))),
             "f9" if !self.texting() => {
                 self.bug_grab = true;
-                (self.held, self.mouse) = (None, (0.0, 0.0));
+                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
@@ -2685,6 +2721,9 @@ impl App {
 
     /// Creative's one block at the aim now: dug, or the slot's block placed against it.
     pub(crate) fn creative_hit(&mut self, dig: bool) {
+        if let Some((b, _)) = self.aim_thing.filter(|_| dig && self.aim_plant()) {
+            return self.take(b);
+        }
         if let Some(s) = self.aim.and_then(|(hit, before)| self.shape(dig, hit, self.anchor(hit, before, dig))) {
             self.apply(&s, dig, None);
             self.swung(self.start.elapsed().as_secs_f64(), if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
@@ -2872,13 +2911,14 @@ impl App {
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
+    /// (Food only while the hunger bar is not full: bugs/2026-12-23_14-09-51.)
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
         // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
         let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
         // (helium-3 while the suit's drive takes some, `items::refuel`)
         let fuel = || engine::items::refuel(&mut self.inv.clone(), self.slot).is_some();
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 && self.vitals.1 < engine::vitals::MAX || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -2890,11 +2930,11 @@ impl App {
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
-    /// The hard rock aimed at while a prospecting tool is in hand in survival (ADR 0138).
+    /// The hard rock aimed at while a prospecting tool is in hand (ADR 0138), in creative too (bugs/2026-12-23_14-36-46).
     pub(crate) fn prospect_target(&self) -> Option<Block> {
         let (hit, _) = self.aim?;
         let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::hard_rock);
-        (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
+        (rock && !self.hammer && engine::items::tool_at(&self.inv, self.slot)?.prospects().is_some()).then_some(hit)
     }
 
     /// The pipe aimed at with a copper wrench in hand, within `REACH` (the server's `wrench`).
@@ -3120,18 +3160,26 @@ impl App {
             self.link.send(ToServer::Hand(self.slot as u8));
             self.hand_sent = Some(self.slot);
         }
-        if std::mem::take(&mut self.dig_again) {
-            if let Some((hit, before)) = self.aim {
-                let a = self.anchor(hit, before, true);
-                self.held = Some((true, a, a));
+        let plant = self.aim_thing.filter(|_| self.aim_plant() && !self.hammer).map(|t| t.0);
+        match self.dig_on.filter(|_| !self.creative).and_then(|since| dig_next(now - since, plant.is_some(), self.held.is_some())) {
+            Some(true) => {
+                self.take(plant.unwrap());
+                (self.held, self.dig_on) = (None, Some(now));
             }
+            Some(false) => {
+                if let Some((hit, before)) = self.aim {
+                    let a = self.anchor(hit, before, true);
+                    self.held = Some((true, a, a));
+                }
+            }
+            None => {}
         }
         // a block with no dig time (a torch, ADR 0117) goes at the click in survival too, as itself
         if let Some((true, at, end)) = self.held.filter(|_| !self.creative && self.aim.is_some()) {
             if let Some(s) = self.shape(true, at, end).filter(|s| s.fits(&self.world) && edit::dig_time(&self.world, s) == 0.0 && s.cells().any(|c| self.world.block(c) != AIR)) {
                 self.apply(&s, true, None);
                 self.swung(now, engine::hand::Swing::Dig);
-                (self.held, self.dig_again) = (None, false);
+                (self.held, self.dig_on) = (None, self.dig_on.map(|_| now));
                 return;
             }
         }
@@ -3162,7 +3210,7 @@ impl App {
         if self.hold.held(&s, now) >= edit::dig_time_with(&self.world, &s, self.hand_tool()) {
             self.hold.done();
             self.apply(&s, true, None);
-            (self.held, self.dig_again) = (None, true);
+            self.held = None;
         }
     }
 
@@ -3372,6 +3420,8 @@ impl App {
         }
         // the ghost: red what a held dig of a shape takes, the plain outline what a held place fills; when nothing is held, white
         // around the aimed block, or with the hammer where its shape would go
+        // (one block about to be placed leaves the outline on the block looked at, bugs/2026-12-23_13-42-10)
+        let still = matches!(self.held, Some((false, ..))) && !self.hammer && !self.lays_belts();
         let ghost = match (self.held, self.aim) {
             (Some((false, at, _)), Some((_, before))) if self.lays_belts() => {
                 let at = self.lay_line(at, before);
@@ -3381,8 +3431,9 @@ impl App {
             (Some((dig, at, _)), Some((hit, before))) => {
                 let end = self.anchor(hit, before, dig);
                 self.held = Some((dig, at, end));
-                self.shape(dig, at, end).map(|s| (s, dig, true))
+                if still { Some((Shape::one(hit), true, false)) } else { self.shape(dig, at, end).map(|s| (s, dig, true)) }
             }
+            (Some(_), None) if still => None,
             (Some((dig, at, end)), None) => self.shape(dig, at, end).map(|s| (s, dig, true)),
             (None, Some((_, before))) if self.hammer => self.shape(false, before, before).map(|s| (s, false, false)),
             (None, Some((hit, _))) => Some((Shape::one(hit), true, false)),
@@ -3402,7 +3453,7 @@ impl App {
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
-        let thing = self.aim_thing.filter(|_| self.held.is_none());
+        let thing = self.aim_thing.filter(|_| self.held.is_none() || still);
         let ghost = ghost.filter(|_| thing.is_none());
         let plan = self.build_plan();
         let gpu = self.gpu.as_ref().unwrap();
@@ -3411,7 +3462,7 @@ impl App {
         // a pole line aimed at ([draft]): outlined along its length, drawn again each frame as a body's is
         let line = self.aim_line;
         // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
-        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && self.dead.is_none() && l.item.is_some()).and_then(|l| match l.what {
+        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && (self.held.is_none() || still) && self.dead.is_none() && l.item.is_some()).and_then(|l| match l.what {
             edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
             _ => None,
         });

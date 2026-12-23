@@ -1384,6 +1384,17 @@ no sun, nothing left to dig), the most machines first, five at most; and what is
 - Belts are not listed: one without power shows at the machines it feeds.
 Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
 
+### Low blocks are walked onto, held digs go on, and Home is the player's own waypoint [draft, 2026-12-23]
+The developer's calls, from the playtest of 2026-12-23. A solid block with a low model names its height `low` (metres, at most 0.47, `data/blocks.toml`) and a player
+collides with that much of its cell alone, its whole footprint, and walks onto it as onto a slab; from
+one a whole block beside it is still too high. A wall shelf hangs and stays a whole cell. Whole blocks and fences stay as high as
+they were. Loose stacks carry nobody along; one faster than 2 m/s pushes who it hits on by some 8 cm. The dig button held goes on to the next block or
+plant (a plant each 0.12 s; a block no sooner than 0.25 s after a plant, so a click on grass does not dig the ground). Shift with a block or a filled bucket in
+hand places against a block that opens; with anything else it opens. A stack lifted from a station moves to an empty slot of the ape at once, so the wire
+is as it was. Prospecting works in creative and wears nothing there. The server still tells Home; the client makes it a waypoint once for each
+new place and keeps the last place told in the waypoints' file (`home|body|x|y|z`, a line older versions skip), so a hidden or deleted one stays so.
+Open: waypoints, Home among them, are not kept for a server joined by address.
+
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round
   the ape, little warmth (0479).

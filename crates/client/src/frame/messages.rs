@@ -415,7 +415,13 @@ impl App {
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
                 Recv::Msg(ToClient::Charts(b)) => self.globe.merge(&b),
-                Recv::Msg(ToClient::Marks { death, home }) => self.marks = crate::nav::game_marks(&self.world, death, home),
+                Recv::Msg(ToClient::Marks { death, home }) => {
+                    self.marks = crate::nav::game_marks(&self.world, death);
+                    let home = home.map(|b| (b.body as usize, self.world.block_centre(b) - self.world.bodies[b.body as usize].centre));
+                    if crate::nav::home_moved(&mut self.waypoints, &mut self.home, home) {
+                        self.save_waypoints();
+                    }
+                }
                 // the entries this ape has done (the ticks, ADR 0405); every entry is readable whatever this says
                 Recv::Msg(ToClient::Journal(v)) => {
                     // an entry done in play shows on the goal's card with a sound (ADR 0410); a save's ticks come

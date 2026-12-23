@@ -174,6 +174,19 @@ impl Furnace {
             && self.runnable(f, r).any(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0))))
     }
 
+    /// What lies in its input slots, the same item in two of them as one stack (bugs/2026-12-23_13-57-42); a thing partly used
+    /// (a bucket's units, a tool's wear) stays its own.
+    fn inside(&self) -> Vec<Stack> {
+        let mut held: Vec<Stack> = Vec::new();
+        for s in INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()) {
+            match held.iter_mut().find(|h| h.item == s.item && h.payload == 0 && s.payload == 0) {
+                Some(h) => h.n = h.n.saturating_add(s.n),
+                None => held.push(s),
+            }
+        }
+        held
+    }
+
     /// The input slot that holds `item`, if one does.
     fn holds(&self, item: u16) -> Option<usize> {
         INS.into_iter().find(|&k| self.slots[k].is_some_and(|s| s.item == item || is_input(s, item, true)))
@@ -185,7 +198,7 @@ impl Furnace {
     }
 
     /// The work its slots hold now, whatever the heat: of the works `f` reaches (a crucible's only with one in it, and
-    /// then no other: ADR 0324), its inputs there (enough of them, each in an input slot of its own, any order, nothing
+    /// then no other: ADR 0324), its inputs there (enough of them, in any slots and any order, nothing
     /// else in the input slots; a work of one input runs only with the others empty), for a cast its mould there (ADR
     /// 0323: the mould is the shape), and room for every output, each in its own out slot (`OUTS`, [draft]).
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
@@ -194,7 +207,7 @@ impl Furnace {
 
     /// The works its slots hold everything for, whether or not what they give has room.
     fn ready<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
-        let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots[k]).collect();
+        let held = self.inside();
         let mould = self.slots[MOULD].map(|s| s.item);
         self.runnable(f, r).filter(move |w| {
             held.len() == w.inputs().count() && w.inputs().all(|(item, n)| held.iter().any(|s| feeds(w, *s, item) && s.n >= n)) && w.mould.is_none_or(|m| mould == Some(m))
@@ -239,14 +252,14 @@ impl Furnace {
     /// What an assembler still needs for one make of its recipe: each input it holds too few of, and how many a make takes. (Of a
     /// recipe that takes one of several items, the first it could still make with what it holds.)
     pub fn lacks(&self, f: &FurnaceDef, r: &Recipes) -> Vec<(u16, u16)> {
-        let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
+        let held = self.inside();
         let w = self.runnable(f, r).find(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).or(self.runnable(f, r).next());
         w.map_or(Vec::new(), |w| w.inputs().filter(|p| !held.iter().any(|&h| feeds(w, h, p.0) && h.n >= p.1)).collect())
     }
 
     /// What keeps it from working while `wants` finds no work whole: for its window, so a player knows what to do next.
     pub fn stuck(&self, f: &FurnaceDef, r: &Recipes) -> Stuck {
-        let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
+        let held = self.inside();
         if held.is_empty() {
             return Stuck::Empty;
         }
@@ -293,11 +306,15 @@ impl Furnace {
         Some(best.map_or(Vec::new(), |w| w.inputs().map(|(i, n)| (i, ((n * AHEAD).min(ITEMS.stack(i)) as u32).saturating_sub(of(&has, i)) as u16)).filter(|p| p.1 > 0).collect()))
     }
 
-    /// Takes `n` of `item` from the input slot that holds it (`wants` found it there).
-    fn take(&mut self, (item, n): (u16, u16)) {
-        let k = self.holds(item).expect("the work's input is in it");
-        let s = self.slots[k].unwrap();
-        self.slots[k] = (s.n > n).then_some(Stack { n: s.n - n, ..s });
+    /// Takes `n` of `item` from the input slots that hold it, the first one first (`wants` found it there).
+    fn take(&mut self, (item, mut n): (u16, u16)) {
+        while n > 0 {
+            let k = self.holds(item).expect("the work's input is in it");
+            let s = self.slots[k].unwrap();
+            let some = s.n.min(n);
+            self.slots[k] = (s.n > some).then_some(Stack { n: s.n - some, ..s });
+            n -= some;
+        }
     }
 
     /// Lights the next fuel item when the fire is out and there is one (the ledger's -1 in `moved`): it burns its energy at the
@@ -499,6 +516,25 @@ mod tests {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
     }
 
+    /// One work's input laid in two slots is one input (bugs/2026-12-23_13-57-42: two copper ingots, a slot each, beside a
+    /// saw blade's mould): it works, and takes from both.
+    #[test]
+    fn the_same_thing_in_two_slots_is_one_input() {
+        let fire = RECIPES.furnace(crate::blocks::BLOCKS.id("campfire")).unwrap();
+        let mut f = Furnace::default();
+        let mould = id("saw blade mould");
+        for (k, i) in [(CRUCIBLE, id("crucible")), (MOULD, mould), (IN, id("copper ingot"))] {
+            f.slots[k] = Some(Stack::new(i, 1));
+        }
+        let n = f.runnable(fire, &RECIPES).find(|w| w.mould == Some(mould) && w.input.0 == id("copper ingot")).expect("a saw blade is cast").input.1;
+        assert!(n > 1, "a blade takes more than one ingot");
+        assert!(f.wants(fire, &RECIPES).is_none(), "one is too few");
+        f.slots[IN2] = Some(Stack::new(id("copper ingot"), n));
+        assert!(f.wants(fire, &RECIPES).is_some(), "{:?}", f.stuck(fire, &RECIPES));
+        f.take((id("copper ingot"), n));
+        assert_eq!((f.slots[IN], f.slots[IN2].map(|s| s.n)), (None, Some(1)), "taken from the first, then the second");
+    }
+
     /// The window's words for a machine that stands still: a full Out slot and too few of an input both read "Nothing to work" in a
     /// furnace, and both "Out is full" in a machine.
     #[test]
@@ -520,7 +556,8 @@ mod tests {
         assert_eq!(is(&with(&[(IN, "iron pebble", 3)]), bloomery), Stuck::Short(vec![(id("iron pebble"), 1)]));
         let full = ITEMS.stack(id("iron ingot"));
         assert_eq!(is(&with(&[(IN, "bog iron", 1), (OUT, "iron ingot", full)]), bloomery), Stuck::Full);
-        assert_eq!(is(&with(&[(IN, "iron pebble", 4), (IN2, "iron pebble", 4)]), bloomery), Stuck::Twice);
+        // (the same thing in two slots counts together: here the bloomery's only trouble is what it is short of)
+        assert_eq!(is(&with(&[(IN, "iron pebble", 2), (IN2, "iron pebble", 1)]), bloomery), Stuck::Short(vec![(id("iron pebble"), 1)]));
         assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper ingot", 5)]), fire), Stuck::Mould);
         assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper gravel", 1), (IN2, "tin gravel", 1)]), fire), Stuck::Apart);
         // (the crucible went in over the meat; a bucket the reactor gave back)

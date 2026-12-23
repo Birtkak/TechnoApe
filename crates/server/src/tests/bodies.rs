@@ -352,6 +352,30 @@ fn a_moving_body_carries_its_rider() {
     assert!((on(&s) - start).length() < 0.5 && !phys::in_a_body(&s.world, s.clients[0].phys.pos), "{} m off", (on(&s) - start).length());
 }
 
+/// bugs/2026-12-23_13-59-54: things thrown at a player or falling on one do not carry them about: a small push on at the most.
+#[test]
+fn a_thrown_stack_hardly_moves_the_player_it_hits() {
+    let (mut s, links) = server_with(1);
+    let (pole, _) = on_land(&s);
+    let up = phys::up(&s.world, pole);
+    let t = phys::tangent(DVec3::X, up, DVec3::Z);
+    links[0].send(ToServer::Move { pos: (pole + up * 0.5).to_array(), fwd: t.as_vec3().to_array(), pitch: 0.0 });
+    links[0].send(ToServer::Input(Input { fwd: t.as_vec3().to_array(), ..Default::default() }));
+    wait(&mut s, 1.0);
+    let was = s.clients[0].phys.pos;
+    for k in 0..6 {
+        let l = engine::rigid::Loose { stack: Stack::new(BLOCKS.id("stone"), 1), size: DVec3::splat(0.3), kg: 5.0, wait: (0, u64::MAX), mark: 0 };
+        s.world.rigid.spawn_loose(l, was + up * (0.4 + 0.2 * k as f64) - t * 0.8, glam::DQuat::IDENTITY, t * 6.0, DVec3::ZERO);
+    }
+    let mut pushed = false;
+    for _ in 0..20 {
+        wait(&mut s, 0.05);
+        pushed |= s.clients[0].phys.push != DVec3::ZERO;
+    }
+    let off = s.clients[0].phys.pos.distance(was);
+    assert!(pushed && off < 0.3, "{off} m off, pushed: {pushed}");
+}
+
 /// Bug hunt S14: water a scar boils on Terra comes off her open sea's account; on any other body it does not (the
 /// sea's account is Terra's alone, `atmos::totals`), and the water ledger holds either way.
 #[test]
