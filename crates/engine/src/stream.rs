@@ -1881,6 +1881,20 @@ mod tests {
                 let t = std::time::Instant::now();
                 let out = settle(&mut s, w, cam);
                 let out: Vec<_> = out.iter().filter(|d| d.key.body == 0).collect();
+                // (none two levels apart side by side from the start; at its foot the tower's own are, one over the other)
+                let at = |d: &&DrawChunk, i: i32, j: i32| {
+                    let (q, s) = (d.key.base(), d.key.span());
+                    d.key.face == m.face && (q.x..q.x + s).contains(&i) && (q.y..q.y + s).contains(&j)
+                };
+                let shown: Vec<_> = out.iter().copied().filter(|d| !d.hidden && d.key.face == m.face).collect();
+                let mut apart = 0;
+                for (i, j) in (-40..40).flat_map(|i| (-40..40).map(move |j| (m.i + i * 16 + 8, m.j + j * 16 + 8))) {
+                    let of = |i, j| shown.iter().filter(|d| at(d, i, j)).map(|d| d.key.level).fold((u8::MAX, 0), |(a, b), l| (a.min(l), b.max(l)));
+                    let (a, b) = (of(i, j), of(i + 16, j));
+                    apart += (a.0 <= a.1 && b.0 <= b.1 && (a.1.saturating_sub(b.0) > 1 || b.1.saturating_sub(a.0) > 1)) as i32;
+                }
+                let tower: Vec<u8> = shown.iter().filter(|d| at(d, m.i, m.j)).map(|d| d.key.level).collect();
+                println!("two levels apart: {apart}; the tower's own chunks are of level {:?} to {:?}", tower.iter().min(), tower.iter().max());
                 println!("from {from} {what}: {} chunks, {} shown, {} quads, {:?}", out.len(), out.iter().filter(|d| !d.hidden).count(), out.iter().map(|d| d.len as u64).sum::<u64>(), t.elapsed());
             }
         }

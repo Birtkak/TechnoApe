@@ -1078,12 +1078,12 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
   player in the reflection", "monolith should also have runes underground", "obelisk lod not pretty"):
   - Its metal mirrors 0.04 of what is before it, not 0.1. The players' bodies (`proxy.rs`) are in the land's lane of the traced scene
     too, and a metal's mirror ray, which is traced anyway, takes them; a bounce ray passes through. So they show in every metal,
-    as boxes at rest in the ape's fur.
+    as boxes at rest in the ape's fur, and at 0.3 at least, as nobody would find themself in 0.04.
   - Under the ground its sides are written over from pier to pier down to the grid's floor, flat: a cut there would be a hollow in
     the rock. As many signs as fit the panel, whose columns differ with where on the planet it stands. Its lamps
     stand there only in cells dug free.
   - Its chunks count four times nearer for their detail from level 3 on (`Body::monolith_near`), so it keeps cells of 4 m to about 4 km
-    on the 8 km planet, where the land has 16 m; and the haze before its metal is thinned by up to 0.7 from 300 m to 2 km
+    on the 8 km planet, where the land has 16 m (the land beside it half as far, a step between); and the haze before its metal is thinned by up to 0.7 from 300 m to 2 km
     off (post.wgsl `monolith_hold`), so it is a dark tower and not an outline. Not chosen: a painted far model, a second
     picture of the same signs to keep in step.
 - **Its glow** (ADR 0593): a block's `glow` in `blocks.toml` (1 to 4) is how many times brighter than its colour it shows, so it holds

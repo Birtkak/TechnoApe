@@ -107,7 +107,7 @@ impl Face {
         let a = if x < 0 { -x - 1 } else { x };
         let w = w * s;
         if z * s + s <= self.foot {
-            return (0, self.under(x, y, a, w, level, u == 0 || a < SEAM));
+            return (0, self.under(x, y, a, w, level, if level < FLAT { a < SEAM } else { u == 0 }));
         }
         // the lit rim, over a plain head
         let down = (self.top / s as f64 - 0.5).floor() as i32 - z;

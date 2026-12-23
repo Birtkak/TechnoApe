@@ -1009,7 +1009,10 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
             // (low: what is within 48 m of a metal within 96 m, else the sky)
             let low = (g.opt.x & 32768u) != 0u;
             if (low && dot(i.rel, i.rel) > 96.0 * 96.0) { r = sky_colour(reflect(-v, n)); }
-            else { r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, select(4000.0, 48.0, low)); }
+            else { r = seen(i.rel + n * (0.02 + length(i.rel) * 2e-5), reflect(-v, n), body, px, false, select(4000.0, 48.0, low));
+                // (who stands before a dark metal finds themself in it: not physical, at 0.04 of their light nobody would)
+                if (met_player) { r *= max(1.0, 0.3 / fres); }
+            }
         }
         if (share != 0u) {
             r = select(r, quadSwapX(r), qp.x == 1u);

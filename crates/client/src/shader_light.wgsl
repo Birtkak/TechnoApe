@@ -96,6 +96,8 @@ const PROXY_INST: u32 = 4194304u;
 var<private> skip_proxy: u32 = 0xffffffffu;
 // set while a metal's mirror looks (`seen`): it alone sees the players' bodies
 var<private> mirror: bool = false;
+// whether what it saw last is one
+var<private> met_player: bool = false;
 fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersection {
     var rq: ray_query;
     ray_tint = vec3f(1.0);
@@ -834,12 +836,13 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     let bb = g.bodies[body];
     let db = d * mat3x3f(bb.rot0.xyz, bb.rot1.xyz, bb.rot2.xyz);
     mirror = !bounce;
+    met_player = false;
     let h = trace(to_body(bb, p), db, body, tmax, 0u);
     mirror = false;
     // what the glass on the way lets through, before `light` traces again
     let tint = ray_tint;
     if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return select(sky_colour(d), sky_light(p, body), bounce) * tint; }
-    if (h.instance_custom_data >= PROXY_INST) { return player_seen(h, p + d * h.t, body) * tint; }
+    if (h.instance_custom_data >= PROXY_INST) { met_player = true; return player_seen(h, p + d * h.t, body) * tint; }
     let c = chunks[h.instance_custom_data];
     let q = hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index);
     let dir = (q.x >> 28u) & 7u;

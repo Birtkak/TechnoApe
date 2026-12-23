@@ -590,11 +590,14 @@ impl App {
                 [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, 0.0, 0.0, 0.0]]
             });
         // the monolith's light in the air round it (post.wgsl `aura`), stronger as the sky darkens; `aura=0`: none, to compare
-        let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 2], |(foot, top)| {
+        let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 4], |(foot, top)| {
             let at = |v: DVec3| (cams[0].1 * (v - cams[0].0)).as_vec3();
             // (gone 40 km off, where the tower is a line)
             let strength = (0.42 - 0.18 * day.clamp(0.0, 1.0)) * (1.0 - self.world.monolith_off(p.pos) as f32 / 40_000.0).max(0.0);
-            [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array()]
+            // (its two pairs of sides: which way they look, and how far they are from its middle)
+            let sides = self.world.monolith_sides().unwrap_or_default();
+            let side = |i: usize| (cams[0].1 * sides[i].0).as_vec3().extend(sides[i].1 as f32).to_array();
+            [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array(), side(0), side(1)]
         });
         // the far bodies as points, the giant's disc (step 6a)
         let px = self.fov().to_radians() / h() as f64;

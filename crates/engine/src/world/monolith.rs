@@ -152,9 +152,13 @@ impl Body {
     }
     /// Whether chunk `k`'s padded cells may hold some of it.
     pub(super) fn monolith_in(&self, k: Key) -> bool {
+        self.monolith_within(k, 0)
+    }
+    /// Whether it is in chunk `k` or within `by` columns of it.
+    fn monolith_within(&self, k: Key, by: i32) -> bool {
         let (b, s) = (k.base(), 1 << k.level);
         // (a coarse cell half its own width over its side)
-        let at = |v: i32, c: i32, w: i32| c + w + 2 * s > v && c - w - 2 * s < v + CS * s;
+        let at = |v: i32, c: i32, w: i32| c + w + 2 * s + by > v && c - w - 2 * s - by < v + CS * s;
         self.monolith.is_some_and(|m| {
             let w = (m.half / m.foot).ceil() as i32;
             m.face == k.face && at(b.x, m.i, w) && at(b.y, m.j, w) && self.layer_r((b.z - s) as f64) < m.top
@@ -165,9 +169,18 @@ impl Body {
         self.monolith.is_some_and(|m| (k.pos.z + 1) * CS + 1 > m.zfoot >> k.level) && self.monolith_in(k)
     }
     /// How many times nearer than it is chunk `k` counts for its level of detail: the tower stands over the horizon where cells of 16 m
-    /// make a heap of it, so it keeps cells of 4 m four times as far. (Nearer in it is as any ground.)
+    /// make a heap of it, so it keeps cells of 4 m four times as far. (Nearer in it is as any ground.) The land beside it goes half
+    /// as far, so no two chunks that touch are two levels apart: a skirt covers one.
     pub(super) fn monolith_near(&self, k: Key) -> f64 {
-        if k.level > 2 && self.carved_in(k) { 4.0 } else { 1.0 }
+        if k.level < 3 || self.monolith.is_none_or(|m| (k.pos.z + 2) * CS < m.zfoot >> k.level) {
+            1.0
+        } else if self.carved_in(k) {
+            4.0
+        } else if k.level > 3 && self.monolith_within(k, CS << k.level) {
+            2.0
+        } else {
+            1.0
+        }
     }
     /// The monolith's blocks over a chunk's generated cells: each that is ground in a column of its. Whether some became air.
     pub(super) fn put_monolith(&self, k: Key, cells: &mut [u16; P * P * P]) -> bool {
@@ -303,6 +316,21 @@ impl World {
         let m = b.monolith?;
         let up = b.dir(m.face as usize, m.i as f64, m.j as f64);
         Some((b.centre + up * m.foot, b.centre + up * m.top))
+    }
+    /// The home's monolith's two pairs of sides, those across i and those across j: which way one looks, and how far it is from
+    /// the middle, m.
+    pub fn monolith_sides(&self) -> Option<[(DVec3, f64); 2]> {
+        let b = &self.bodies[0];
+        let m = b.monolith?;
+        let at = |i: f64, j: f64| b.dir(m.face as usize, m.i as f64 + i, m.j as f64 + j);
+        let (up, w) = (at(0.0, 0.0), m.half / m.foot);
+        let across = |edge: DVec3, along: DVec3| {
+            let n = along.cross(up).normalize();
+            let far = edge.dot(n) * m.foot;
+            (n * far.signum(), far.abs())
+        };
+        // (the faces' columns do not meet at right angles everywhere)
+        Some([across(at(w, 0.0), at(0.0, 1.0) - at(0.0, -1.0)), across(at(0.0, w), at(1.0, 0.0) - at(-1.0, 0.0))])
     }
     /// How far `p` is from the home's monolith, m, to its nearest side or its top; infinite where there is none.
     pub fn monolith_off(&self, p: DVec3) -> f64 {
@@ -479,7 +507,7 @@ mod tests {
         };
         for z0 in (m.zfoot - 400..m.zfoot - 40).step_by(20) {
             let (mut lit, mut all) = (0, 0);
-            for (j, z) in (6..26).flat_map(|j| (z0..z0 + 20).map(move |z| (j, z))) {
+            for (j, z) in (6..26).chain(-26..-6).flat_map(|j| (z0..z0 + 20).map(move |z| (j, z))) {
                 let b = w.block(at(j, z));
                 assert!([*HULL, *INLAY, *LIT].contains(&b), "{j}, {z}: {b}");
                 lit += (b == *LIT) as i32;
@@ -511,6 +539,18 @@ mod tests {
         let z = m.zfoot + 500;
         assert_eq!([near(0, 0, z), near(2, 0, z), near(3, 0, z), near(4, 0, z)], [1.0, 1.0, 4.0, 4.0]);
         assert_eq!([near(3, 600, z), near(3, 0, m.zfoot - 600)], [1.0, 1.0]);
+        // the land beside it a step between, and past that as ever
+        let out = |level: u8| {
+            let mut v: Vec<f64> = (0..6).map(|c| near(level, c * (CS << level), z)).collect();
+            v.dedup();
+            v
+        };
+        assert_eq!([out(3), out(4)], [vec![4.0, 1.0], vec![4.0, 2.0, 1.0]]);
+        // its sides lie where its blocks end
+        for (n, far) in w.monolith_sides().unwrap() {
+            let up = b.dir(m.face as usize, m.i as f64, m.j as f64);
+            assert!(n.dot(up).abs() < 1e-9 && (far - WIDE * 0.5).abs() < 3.0, "{far}");
+        }
     }
 
     /// A great sign reads the same from a kilometre off as from its foot, each side has its own, and no sign is blank or drawn twice.
