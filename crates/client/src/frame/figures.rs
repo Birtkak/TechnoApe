@@ -179,7 +179,7 @@ impl App {
         let item = |id: u16| (id != 0).then(|| engine::items::ITEMS.name(id).to_string());
         let mut figures = Vec::new();
         if self.third() && self.home() != Menu::Title && p.pos.distance(eye.pos) > 0.6 && self.dead.is_none() {
-            use engine::net::Mover;
+            use engine::net::{gesture, Mover};
             let feet = eye.pos - eye.up * self.eye_h();
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
@@ -192,10 +192,11 @@ impl App {
                 Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
                 None => ((feet, eye.fwd), clip, lean, pitch),
             };
+            let sits = crate::models::Sits::of(crate::looks::sat(&self.world, feet), self.gestures.on);
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0 });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0, arm: self.gestures.on & !gesture::SIT, sits });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -211,7 +212,7 @@ impl App {
             if feet.distance(cam.0) > 128.0 {
                 continue;
             }
-            use engine::net::Mover;
+            use engine::net::{gesture, Mover};
             let aloft = s.state & (Mover::GROUND | Mover::FLYING | Mover::SWIMMING) == 0;
             let state = s.state | if aloft && crate::looks::held_up(&self.world, feet) { Mover::GROUND } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, s.strode, clock + o.id as f64 * 0.37);
@@ -219,6 +220,7 @@ impl App {
                 Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
                 None => ((feet, fwd), clip, lean, s.pitch),
             };
+            let sits = crate::models::Sits::of(crate::looks::sat(&self.world, feet), s.gesture);
             figures.push(crate::models::Figure {
                 id: o.id,
                 look: look(o.id, &o.name),
@@ -239,6 +241,8 @@ impl App {
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
                 crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
                 look_side: 0.0,
+                arm: s.gesture & !gesture::SIT,
+                sits,
             });
         }
         // each body comes round to where its player looks, its head there before it (one lain down lies as it lies)
@@ -345,7 +349,14 @@ impl App {
                 o
             });
             let others: Vec<engine::net::Player> = eased.chain(fake).collect();
-            crate::proxy::near(&self.world, me, &others, &near_cams)
+            crate::proxy::near(&self.world, me, &others, &near_cams, &|id| {
+                // (the player's own figure is not drawn from its own eyes: how far down those are says it)
+                match me.filter(|m| m.0 == id && !self.third()) {
+                    Some((_, feet, _)) if crate::looks::sat(&self.world, feet) => crate::models::seated(1.0),
+                    Some(_) => crate::models::seated((self.gestures.low / (phys::EYE - phys::SEAT_EYE)) as f32),
+                    None => self.models.stature(id),
+                }
+            })
         }
     }
 }

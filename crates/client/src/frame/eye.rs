@@ -8,9 +8,12 @@ impl App {
         self.posed_at = Instant::now();
         let Path { q, warm, speed, alt } = path;
         // (a camera drone flown takes the mouse and the keys, [draft]: `drone`)
-        let flown = self.drone.is_some();
+        // (and so does the camera of photo mode)
+        let flown = self.drone.is_some() || self.photo.is_some();
         let (mx, my) = if self.run == "play" {
             let mouse = std::mem::take(&mut self.mouse);
+            let mouse = self.gesture_look(mouse);
+            let mouse = self.photo_look(mouse);
             self.drone_look(mouse)
         } else {
             (0.0, 0.0)
@@ -204,6 +207,7 @@ impl App {
                 self.debt -= phys::DT;
             }
             self.input = inp;
+            self.gesture_step(dt, &inp);
             // The look turns each frame; position drawn between the last two physics steps, plus leftover correction.
             self.smooth *= (-dt / CORRECT_S).exp();
             self.ride();
@@ -240,6 +244,7 @@ impl App {
                 None => (pos, up, look),
             };
             let own = self.pov(Pose { pos: pos + up * self.eye_h(), fwd: look, up });
+            self.photo_fly(dt, &own);
             self.drone_fly(dt).unwrap_or(own)
         } else if let Some(v) = &self.view {
             v.pose(&self.world)

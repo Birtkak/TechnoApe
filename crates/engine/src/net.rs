@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0035;
+pub const PROTOCOL: u32 = 0x7A_0036;
 
 impl ToServer {
     /// This build's first message.
@@ -189,8 +189,25 @@ pub enum ToServer {
     Seek(Block, String),
     /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
     Match,
-    /// The plane this player builds on both sides of (ADR 0614), or none any more. Last variant.
+    /// The plane this player builds on both sides of (ADR 0614), or none any more.
     Mirror(Option<crate::mirror::Mirror>),
+    /// What this player's body does for others to see ([draft], `gesture`'s bits), or 0 no more: sent on a change, passed on in `Mover::gesture`.
+    /// Last variant.
+    Gesture(u8),
+}
+
+/// What a player does with its body for the others to see ([draft]), a bit each. It changes nothing in the world: the player's
+/// client says when one starts and ends, the server passes it on while it can be so (`Server::send_near`).
+pub mod gesture {
+    /// The arm up, waving.
+    pub const WAVE: u8 = 1;
+    /// The arm out along the look.
+    pub const POINT: u8 = 2;
+    /// Sitting on the ground.
+    pub const SIT: u8 = 4;
+    pub const ALL: u8 = WAVE | POINT | SIT;
+    /// Each by the name a script and the wheel give it.
+    pub const NAMES: [(&str, u8); 3] = [("wave", WAVE), ("point", POINT), ("sit", SIT)];
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -468,6 +485,8 @@ pub struct Mover {
     pub swing: u8,
     /// How hurt it is (ADR 0229): its health taken as `hurt_share` of `vitals::MAX`.
     pub hurt: u8,
+    /// What its body does for others to see: `gesture`'s bits.
+    pub gesture: u8,
 }
 
 impl Mover {

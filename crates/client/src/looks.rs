@@ -59,6 +59,12 @@ pub(crate) fn held_up(world: &engine::world::World, feet: DVec3) -> bool {
     on_ladder(world, feet) || engine::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.seat) && feet.distance(seat_at(world, b)) < 0.05
 }
 
+/// One whose feet point is `feet` sits on a chair, a stool or a bench there (a bed is lain on: `lain`).
+pub(crate) fn sat(world: &engine::world::World, feet: DVec3) -> bool {
+    let b = world.block_at(feet);
+    engine::blocks::BLOCKS.get(world.block(b)).is_some_and(|d| d.seat && !d.lie) && feet.distance(engine::phys::seat_at(world, b)) < 0.05
+}
+
 /// Another player, eased from its figure's last place to the new one over `span`. Near ones come in `ToClient::Near`
 /// ten times a second, the rest in the roster once a second (ADR 0117; all in the roster before ADR 0212).
 #[derive(Clone, Copy, Debug)]
@@ -81,6 +87,8 @@ pub struct Seen {
     /// How hurt a `Near` last said it is, and when that last rose (ADR 0229: its flinch and its cry).
     pub hurt: u8,
     pub hit: Option<Instant>,
+    /// What its body does for others to see (`net::gesture`'s bits): nothing once only the roster tells of it.
+    pub gesture: u8,
 }
 
 /// Seconds to a roster's place: just over one, so walkers never stand between rosters (ADR 0209).
@@ -101,7 +109,7 @@ impl Seen {
                 let from = (s.at(now).0, s.at(now).1);
                 Seen { from, to, at: now, span, ..s }
             }
-            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, swing: 0, swung: None, hurt: 0, hit: None },
+            _ => Seen { from: to, to, at: now, span, strode: 0.0, live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, swing: 0, swung: None, hurt: 0, hit: None, gesture: 0 },
         }
     }
 
@@ -110,7 +118,7 @@ impl Seen {
         match was {
             Some(s) if s.live.is_some_and(|l| now.duration_since(l) < LIVE) => s,
             // (out of a `Near`'s sight nothing says what it does: whoever moves walks, its head level)
-            _ => Seen { live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, ..Seen::take(was, to, now, SPAN) },
+            _ => Seen { live: None, state: Mover::GROUND, pitch: 0.0, nod: 0.0, gesture: 0, ..Seen::take(was, to, now, SPAN) },
         }
     }
 
@@ -133,7 +141,7 @@ impl Seen {
         // (a pitch that is no number, or past straight up or down, is another client's garbage)
         let pitch = if m.pitch.is_finite() { m.pitch.clamp(-1.55, 1.55) } else { 0.0 };
         let nod = was.map_or(pitch, |s| s.pitch_at(now));
-        Seen { live: Some(now), state: m.state, pitch, nod, swing: m.swing, swung, hurt: m.hurt, hit, ..Seen::take(was, to, now, NEAR_SPAN) }
+        Seen { live: Some(now), state: m.state, pitch, nod, swing: m.swing, swung, hurt: m.hurt, hit, gesture: m.gesture, ..Seen::take(was, to, now, NEAR_SPAN) }
     }
 
     /// Its head's pitch at `now`, on its way as its feet are.
@@ -176,12 +184,14 @@ mod tests {
         w.set_block(b, engine::blocks::BLOCKS.id("chair"));
         assert_eq!(lain(&w, phys::seat_at(&w, b)), None, "a chair is sat on");
         assert!(held_up(&w, phys::seat_at(&w, b)) && !held_up(&w, phys::seat_at(&w, b) + phys::up(&w, w.block_centre(b)) * 2.0), "one that sits does not fall");
+        assert!(sat(&w, phys::seat_at(&w, b)) && !sat(&w, phys::seat_at(&w, b) + phys::up(&w, w.block_centre(b)) * 2.0), "it sits on it, one over it does not");
         w.set_block(b, engine::blocks::BLOCKS.id("ladder"));
         assert!(held_up(&w, w.block_centre(b)), "nor one on a ladder");
         w.set_block(b, engine::blocks::BLOCKS.id("bed"));
         let seat = phys::seat_at(&w, b);
         let (d, c) = (phys::lie_dir(&w, b).unwrap(), w.block_centre(b));
         let u = phys::up(&w, c);
+        assert!(!sat(&w, seat), "a bed is no chair");
         assert_eq!(lain(&w, seat + d * 0.3), None, "only at the seat point");
         let (at, fwd) = lain(&w, seat).expect("lain on the bed");
         assert!(fwd.distance(d) < 1e-9, "its look head to feet: {fwd}");
@@ -253,7 +263,7 @@ mod tests {
     fn a_rise_of_hurt_is_a_hit_and_nothing_else_is() {
         let t0 = Instant::now();
         let ms = Duration::from_millis;
-        let m = |hurt: u8| Mover { id: 7, pos: [0.0; 3], fwd: [1.0, 0.0, 0.0], pitch: 0.0, state: Mover::GROUND, swing: 0, hurt };
+        let m = |hurt: u8| Mover { id: 7, pos: [0.0; 3], fwd: [1.0, 0.0, 0.0], pitch: 0.0, state: Mover::GROUND, swing: 0, hurt, gesture: 0 };
         let s = Seen::near(None, &m(40), t0);
         assert_eq!((s.hurt, s.hit), (40, None), "first seen hurt: no hit");
         let s = Seen::near(Some(s), &m(40), t0 + ms(100));
@@ -272,7 +282,7 @@ mod tests {
     fn a_near_player_follows_the_tenths_not_the_roster() {
         let t0 = Instant::now();
         let ms = Duration::from_millis;
-        let mover = |x: f64, state: u8, swing: u8| Mover { id: 7, pos: [x, 0.0, 0.0], fwd: [1.0, 0.0, 0.0], pitch: 0.3, state, swing, hurt: 0 };
+        let mover = |x: f64, state: u8, swing: u8| Mover { id: 7, pos: [x, 0.0, 0.0], fwd: [1.0, 0.0, 0.0], pitch: 0.3, state, swing, hurt: 0, gesture: 0 };
         let mut s = Seen::roster(None, (DVec3::ZERO, DVec3::X), t0);
         // it walks 4.3 m/s: a `Near` every 100 ms
         for k in 1..=20u64 {
