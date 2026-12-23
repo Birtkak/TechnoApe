@@ -1628,6 +1628,8 @@ impl Fx {
                 if r.ground != Ground::None && over < 0.0 && down < 0.0 {
                     q.p -= up * over;
                     match r.ground {
+                        // (nothing holds it there without air: it slides on, and is gone as above)
+                        Ground::Stop if thin > 0.5 => q.v -= up * down,
                         Ground::Stop => (q.v, q.rest) = (Vec3::ZERO, true),
                         Ground::Bounce | Ground::Pile => {
                             // a third of the fall back up, half of the slide kept; slow, it lies down
@@ -2275,6 +2277,24 @@ mod tests {
         assert!(run("steam chuff", space, 0.15).2 > 1.5 * run("steam chuff", 1000.0, 0.15).2, "it flies apart");
         // (half g t², t 0.7 s: 2.4 m)
         assert!(run("dust", 1000.0, 0.7).1 > -0.3 && run("dust", space, 0.7).1 < -1.8, "dust falls");
+    }
+
+    /// What an engine blows off the ground of a body without air rushes out over it and is gone: none of it settles round the pad.
+    #[test]
+    fn a_blast_on_an_airless_body_does_not_lie_on_the_ground() {
+        let w = world();
+        assert!(!w.bodies[1].air && w.air_share(1, w.bodies[1].radius) == 0.0);
+        let c = w.bodies[1].centre;
+        let p = c + DVec3::X * (w.bodies[1].radius + 50.0);
+        let mut fx = Fx::new(true, 4096, 1.0, 7);
+        for _ in 0..20 {
+            fx.play(id("exhaust blast"), &At::point(1, p, DVec3::ZERO, w.bodies[1].radius + 50.0));
+        }
+        for k in 0..20 {
+            fx.step(&w, 0.05);
+            assert!(fx.pool.iter().all(|q| !q.rest), "one lies still after {k} steps");
+        }
+        assert_eq!(fx.pool.len(), 0, "gone within a second");
     }
 
     /// Gas is blended over the frame: it lies last, far to near, and what a full buffer cuts is the farthest of it.

@@ -187,6 +187,11 @@ fn the_screens_edge_waits_for_the_core() {
 /// The air cold enough to see a breath in (C): the felt temperature under it.
 pub(crate) const BREATH_SEEN: f64 = 5.0;
 
+/// Whether a breath is seen: it needs cold, air for it to hang in (`air`: `World::air_share`) and someone there to breathe it.
+fn breath_seen(felt: Option<f64>, air: f64, spectator: bool) -> bool {
+    !spectator && air > 0.5 && felt.is_some_and(|c| c < BREATH_SEEN)
+}
+
 use engine::blocks::BLOCKS;
 
 #[cfg(test)]
@@ -315,6 +320,13 @@ mod tests {
         assert_eq!(heard(None), 0, "no air to breathe");
     }
 
+    /// A camera by the shipyard, over the air, puffed a breath every 2.6 s (2026-12-23).
+    #[test]
+    fn no_breath_is_seen_in_space_nor_a_spectators() {
+        assert!(breath_seen(Some(-10.0), 1.0, false));
+        assert!(!breath_seen(Some(-10.0), 0.0, false) && !breath_seen(Some(-10.0), 1.0, true) && !breath_seen(Some(20.0), 1.0, false));
+    }
+
     #[test]
     fn a_breath_comes_quicker_running() {
         assert!(breath_every(0.0) > 3.0 && breath_every(6.45) < 1.6);
@@ -334,8 +346,7 @@ impl crate::app::App {
         let b = self.world.block_at(eye.pos);
         // Breath, shiver, pant need air: alive, head up; felt temp is ground glow airless, water under water.
         let c = self.world.bodies[b.body as usize].centre;
-        let air = self.world.bodies[b.body as usize].air && self.world.air_share(b.body as usize, (eye.pos - c).length()) > 0.5;
-        let breathes = air && !self.spectator && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
+        let breathes = self.world.bodies[b.body as usize].air && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
         let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
         let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;
         self.body.breathless = !breathes;
@@ -350,7 +361,7 @@ impl crate::app::App {
             self.audio.play("pant", None, 1.0, 1.0, false);
         }
         self.breath_in -= dt;
-        let cold = felt.is_some_and(|c| c < BREATH_SEEN);
+        let cold = breath_seen(felt, self.world.air_share(b.body as usize, (eye.pos - c).length()), self.spectator);
         if (cold && self.breath_in <= 0.0) || (cold && pant.exhale) {
             self.breath_in = breath_every(ground);
             let mouth = eye.pos - up * 0.18 + eye.fwd * 0.55;
