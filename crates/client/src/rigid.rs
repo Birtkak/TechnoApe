@@ -169,7 +169,7 @@ const THROWN_S: f64 = 1.2;
 fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], struck: Option<(IVec3, f64)>, t: f64) -> Vec<FxGpu> {
     let (pos, rot) = s.pose(now);
     let (bi, pos, rot) = on_body(world, pos, rot);
-    let (from, body) = far_out(world, me).filter(|f| f.0 == bi).map_or((DVec3::ZERO, fx::slot_word(bi as u16)), |f| (f.1, EYE_SLOT as u32));
+    let (from, eye_or_slot) = far_out(world, me).filter(|f| f.0 == bi).map_or((DVec3::ZERO, fx::slot_word(bi as u16)), |f| (f.1, EYE_SLOT as u32));
     let centre = world.bodies[bi].centre + from;
     let com = s.body.shape.as_ref().expect("made in Seen::new").com;
     let (dust, metal) = (engine::blocks::BLOCKS.id("snow"), engine::blocks::BLOCKS.id("ship hull"));
@@ -187,7 +187,7 @@ fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], 
         let p = pos + rot * (c.as_dvec3() + 0.5 + off - com) - centre;
         let info = fx::block_bits(look) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
         let turn = t * 3.0 + k as f64;
-        out.push(FxGpu { p: p.as_vec3().to_array(), size: size as f32, info, angle: (turn % std::f64::consts::TAU) as f32, a: fx::pack_dir(rot.mul_vec3(DVec3::ONE.normalize()).as_vec3()), b: k, body });
+        out.push(FxGpu { p: p.as_vec3().to_array(), size: size as f32, info, angle: (turn % std::f64::consts::TAU) as f32, a: fx::pack_dir(rot.mul_vec3(DVec3::ONE.normalize()).as_vec3()), b: k, body: eye_or_slot });
     };
     let spread = |k: u32, c: IVec3, d: DVec3| {
         let v = DVec3::new(rnd(k, c), rnd(k + 1000, c), rnd(k + 2000, c)) * 2.0 - 1.0;
