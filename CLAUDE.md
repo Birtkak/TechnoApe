@@ -5,7 +5,7 @@
      the history behind a rule in its ADR. HTML comments like this one are not sent to Claude. -->
 
 First-person survival and automation game on small spherical planets of 1 m blocks, with a seamless climb
-to orbit and on to Luna. Own engine (Pillars of Simulation Engine), Rust + wgpu. Multiplayer from day one:
+to orbit and on to Luna and the planets. Own engine (Pillars of Simulation Engine), Rust + wgpu. Multiplayer from day one:
 a dedicated Linux server on the home server over Tailscale; singleplayer is a local server.
 Solo developer: Claude does most implementation; the developer steers, plays and decides.
 
@@ -44,8 +44,8 @@ history unless the developer asks.
    thread swaps finished work in under a per-frame budget. Every system ships with a benchmark.
 10. **Budget:** dev PC, default settings: p99 frame ≤ 12.5 ms (80 fps), no frame > 16.7 ms after load, RAM ≤ 8 GB,
     VRAM ≤ 6 GB. Always pick the discrete GPU and log it.
-11. **Current focus (ADR 0463, since 2026-12-15): loading, in-game speed and client stability.** No new
-    content until they are much better.
+11. **Current focus (since 2026-12-22): the space age the developer asked for,** seen working in the game, judged and balanced
+    (`docs/plans/roadmap.md`). That ended ADR 0463's stop on new content; speed and stability go on in batches (principle 12).
 12. **Features first, speed in batches.** While building a feature, don't optimise it: get look and behaviour
     right, measure its cost once, add a row to `docs/perf-debt.md` (run, CPU and GPU cost, ideas). Over budget
     is still mergeable: `bash tools/check.sh accept-perf`, and the commit names the row. Speed is won back in
