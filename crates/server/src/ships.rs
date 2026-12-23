@@ -936,6 +936,45 @@ impl Server {
         body.centre + d.normalize_or(DVec3::Z) * (body.radius + ship::CLEAR)
     }
 
+    /// The one tank that the tanks touching the one at `at` make with it, those that feed engines of `kind`: each with what it holds at most,
+    /// kg, the lowest first, for that is where its fuel lies. Through the cells of `dug` too, tanks till this tick, which hold nothing.
+    fn joined_tank(&self, at: Block, kind: &str, dug: &BTreeMap<PileKey, f64>) -> Vec<(PileKey, f64)> {
+        let world = &self.world;
+        // (a tank is always an edit: the ground round it need not be made up)
+        let part = |b: Block| world.edit(b).and_then(|m| SHIPS.of(m)).filter(|p| p.fuel > 0.0);
+        let holds = |b: Block| part(b).filter(|p| p.feeds() == Some(kind)).map_or(0.0, |p| p.fuel);
+        let (mut all, mut seen) = (vec![at], BTreeSet::from([key(at)]));
+        let mut k = 0;
+        while k < all.len() && all.len() < ship::MOST {
+            let beside = SIDES.iter().filter_map(|d| step(world, all[k], *d)).filter(|b| holds(*b) > 0.0 || dug.contains_key(&key(*b)));
+            let new: Vec<Block> = beside.filter(|b| seen.insert(key(*b))).collect();
+            all.extend(new);
+            k += 1;
+        }
+        all.sort_by_key(|b| b.pos.z);
+        all.iter().map(|b| (key(*b), holds(*b))).collect()
+    }
+
+    /// The tanks of `dug`, each with the kg it held, are gone: what they held goes to the rest of the tank they were part of, as far as that has
+    /// room. Each joined tank is walked once, however many of its blocks went (a crater's).
+    /// shortcut: what stood there is not known here, so a fusion engine broken beside a kerosene tank leaves it its few kg; no ship flies with both.
+    fn drain_to_rest(&mut self, mut dug: BTreeMap<PileKey, f64>) {
+        while let Some(&k) = dug.keys().next() {
+            let tank = self.joined_tank(unkey(k), ship::CHEMICAL, &dug);
+            let mut kg: f64 = tank.iter().filter_map(|t| dug.remove(&t.0)).sum();
+            dug.remove(&k);
+            for (t, most) in tank.into_iter().filter(|t| t.1 > 0.0) {
+                if kg <= 0.0 {
+                    break;
+                }
+                let v = self.tanks.entry(t).or_default();
+                let d = (most - *v).clamp(0.0, kg);
+                *v += d;
+                kg -= d;
+            }
+        }
+    }
+
     /// Client i's place button on the fuel tank at `at`: tanks that touch are filled as one, by as much of the stack in hand as they take, or
     /// it tells how full they are.
     pub(super) fn fill_tank(&mut self, i: usize, at: Block) {
@@ -949,19 +988,9 @@ impl Server {
             return;
         }
         c.helm_used = now;
-        let world = &self.world;
-        let part = |b: Block| SHIPS.of(world.block(b)).filter(|p| p.fuel > 0.0);
-        let Some(kind) = part(at).and_then(|p| p.feeds()) else { return };
-        let holds = |b: Block| part(b).filter(|p| p.feeds() == Some(kind)).map_or(0.0, |p| p.fuel);
-        let (mut all, mut seen) = (vec![at], BTreeSet::from([key(at)]));
-        let mut k = 0;
-        while k < all.len() && all.len() < ship::MOST {
-            let beside = engine::pipes::FACES.iter().filter_map(|d| step(world, all[k], *d)).filter(|b| holds(*b) > 0.0);
-            let new: Vec<Block> = beside.filter(|b| seen.insert(key(*b))).collect();
-            all.extend(new);
-            k += 1;
-        }
-        let room: Vec<(PileKey, f64)> = all.iter().map(|b| (key(*b), holds(*b))).collect();
+        let Some(kind) = SHIPS.of(self.world.block(at)).filter(|p| p.fuel > 0.0).and_then(|p| p.feeds()) else { return };
+        let room = self.joined_tank(at, kind, &BTreeMap::new());
+        let c = &mut self.clients[i];
         let (has, whole) = level(&self.tanks, &room);
         let k = c.hand as usize;
         let held = c.slots.get(k).copied().flatten();
@@ -1168,18 +1197,22 @@ impl Server {
         c.player.pos = p.to_array();
     }
 
-    /// What the tick's edits did to the ships' things on the ground: a tank dug up takes its propellant with it, a cockpit its leave to fly
-    /// without a pad.
+    /// What the tick's edits did to the ships' things on the ground: a tank dug up leaves its propellant to those it was joined to, a cockpit
+    /// its leave to fly without a pad.
     pub(super) fn note_ships(&mut self, changed: &[(Block, u16)]) {
+        let mut dug = BTreeMap::new();
         for (b, _) in changed {
             let m = self.world.block(*b);
             if SHIPS.of(m).is_none_or(|p| p.fuel <= 0.0) {
-                self.tanks.remove(&key(*b));
+                if let Some(kg) = self.tanks.remove(&key(*b)) {
+                    dug.insert(key(*b), kg);
+                }
             }
             if !ship::is_helm(m) {
                 self.flown.remove(&key(*b));
             }
         }
+        self.drain_to_rest(dug);
     }
 
     /// Ship `s` with its `body` one tick on; the speed it struck the land at, m/s.
