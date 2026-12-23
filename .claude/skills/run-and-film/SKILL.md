@@ -55,8 +55,10 @@ Both use the `play` profile (fast link). `--release` (fat LTO) is only for perfo
 Double-clicked with no arguments, the game opens the title menu in the repo folder (Singleplayer lists saves).
 
 ## Bug reports (read these first when asked about bugs)
-- F9: `bugs/<UTC time>/` with `report.md` (developer's words, a `run=stand` line for the same view, F3 state,
-  chat), `screen.png`, and `world.sav` if there was a save.
+- F9: `bugs/<UTC time>/` with `report.md` (its title says what it is about: Bug, Gameplay, Looks, Sound, Balance,
+  Lag or Idea; the developer's words, a `run=stand` line for the same view, F3 state, chat), `screen.png`, and
+  `world.sav` for Bug, Looks and Lag if there was a save.
+- All of them, a line each, oldest first: `bugs/reports.md`. Read that first to work through a playtest.
 - Panic: `bugs/<UTC time>-crash/crash.md`.
 - Freeze (`watchdog=` seconds, ADR 0467): `bugs/<UTC time>-freeze-<loop>/freeze.md` with every thread's stack.
 Fix a reported bug red-then-green: reproduce it in a test or headless run first.

@@ -923,7 +923,7 @@ impl App {
         if self.bug_grab {
             let shot = if bug_now { Some(self.read_frame()) } else { None };
             self.bug_shot = shot;
-            (self.bug_grab, self.bug) = (false, Some(String::new()));
+            (self.bug_grab, self.bug, self.bug_about) = (false, Some(String::new()), 0);
         }
         if view_now {
             self.view_send();
