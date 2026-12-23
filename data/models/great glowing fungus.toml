@@ -1,0 +1,93 @@
+# great glowing fungus (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# the heart of a glowing patch
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.5, 0.0, 14.5]
+size = [3, 23, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [7.5, 22.0, 7.5]
+size = [17, 2, 17]
+turn = [0.0, 87.441, 0.0]
+uv = [12, 0]
+
+[[part.boxes]]
+at = [8.5, 23.8, 8.5]
+size = [15, 2, 15]
+turn = [0.0, 132.441, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [25.0, 0.0, 21.0]
+size = [2, 12, 2]
+uv = [140, 0]
+
+[[part.boxes]]
+at = [21.5, 11.0, 17.5]
+size = [9, 2, 9]
+turn = [0.0, 82.124, 0.0]
+uv = [148, 0]
+
+[[part.boxes]]
+at = [22.5, 12.8, 18.5]
+size = [7, 2, 7]
+turn = [0.0, 127.124, 0.0]
+uv = [224, 0]
+
+[[part.boxes]]
+at = [5.0, 0.0, 10.0]
+size = [2, 9, 2]
+uv = [184, 0]
+
+[[part.boxes]]
+at = [2.0, 8.0, 7.0]
+size = [8, 2, 8]
+turn = [0.0, 15.863, 0.0]
+uv = [192, 0]
+
+[[part.boxes]]
+at = [3.0, 9.8, 8.0]
+size = [6, 2, 6]
+turn = [0.0, 60.863, 0.0]
+uv = [0, 26]
+
+[[part.boxes]]
+at = [9.0, 0.0, 25.0]
+size = [2, 5, 2]
+uv = [32, 26]
+
+[[part.boxes]]
+at = [7.5, 4.0, 23.5]
+size = [5, 2, 5]
+turn = [0.0, 74.353, 0.0]
+uv = [40, 26]
+
+[[part.boxes]]
+at = [8.5, 5.8, 24.5]
+size = [3, 1, 3]
+turn = [0.0, 119.353, 0.0]
+uv = [80, 26]
+
+[[part.boxes]]
+at = [24.0, 0.0, 6.0]
+size = [2, 6, 2]
+uv = [24, 26]
+
+[[part.boxes]]
+at = [22.5, 5.0, 4.5]
+size = [5, 2, 5]
+turn = [0.0, 56.944, 0.0]
+uv = [60, 26]
+
+[[part.boxes]]
+at = [23.5, 6.8, 5.5]
+size = [3, 1, 3]
+turn = [0.0, 101.944, 0.0]
+uv = [92, 26]

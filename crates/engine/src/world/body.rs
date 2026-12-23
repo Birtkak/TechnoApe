@@ -32,7 +32,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), pools: Default::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -45,6 +45,7 @@ impl Body {
             caves: Vec::new(),
             cave_tiles: FxMap::default(),
             cave_cols: FxMap::default(),
+            pools: Default::default(),
             ores: Vec::new(),
             ore_tiles: FxMap::default(),
             ore_z: Vec::new(),
@@ -193,6 +194,7 @@ impl Body {
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
         self.tiles.plants.lock().unwrap().clear();
+        self.tiles.grottos.lock().unwrap().clear();
         self
     }
     /// The map it was baked from, if it was.
@@ -658,6 +660,11 @@ impl Body {
         // the scar are dropped here or not kept, `col_plants`)
         let _plants = {
             let mut m = self.tiles.plants.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            std::mem::take(&mut *m)
+        };
+        let _grottos = {
+            let mut m = self.tiles.grottos.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
             std::mem::take(&mut *m)
         };
@@ -1211,6 +1218,29 @@ impl Body {
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
         self.cave_cols.get(&(face, x, y)).map_or(&[], |t| t.get(((i - x * CS) + (j - y * CS) * CS) as u16))
     }
+    /// The columns of level-0 footprint (x, y) of `face` that a cave hollows, each with its lowest hollow layer, in a fixed order.
+    pub fn cave_columns(&self, face: u8, x: i32, y: i32) -> Vec<IVec3> {
+        let Some(t) = self.cave_cols.get(&(face, x, y)) else { return Vec::new() };
+        // (the last entry is an end mark)
+        t.cols[..t.cols.len() - 1].iter().map(|&(k, s)| IVec3::new(x * CS + k as i32 % CS, y * CS + k as i32 / CS, t.spans[s as usize].0)).collect()
+    }
+    /// Footprint `k`'s grotto spots as kept, else as `make` finds them: made outside the lock, two threads may both, to the
+    /// same result.
+    pub(crate) fn kept_spots(&self, k: (u8, i32, i32), make: impl FnOnce() -> crate::grotto::Spots) -> crate::grotto::Spots {
+        if let Some(s) = self.tiles.grottos.lock().unwrap().get(&k) {
+            return *s;
+        }
+        let epoch = self.scar_epoch();
+        let s = make();
+        let mut m = self.tiles.grottos.lock().unwrap();
+        if self.scar_epoch() == epoch {
+            if m.len() >= 1 << 14 {
+                m.clear();
+            }
+            m.insert(k, s);
+        }
+        s
+    }
     /// `col_caves` as it was before the merged table: each cave's span in the cave order (the test's reference).
     #[cfg(test)]
     pub(crate) fn col_caves_slow(&self, face: u8, i: i32, j: i32) -> Vec<(i32, i32)> {
@@ -1320,7 +1350,8 @@ impl Body {
         cols.dedup();
         let mut hollow = 0;
         for (f, i, j) in cols {
-            let slow = self.col_caves_slow(f, i, j);
+            let mut slow = self.col_caves_slow(f, i, j);
+            slow.extend(self.pool(f, i, j));
             hollow += !slow.is_empty() as usize;
             assert_eq!(self.col_caves(f, i, j), union(slow), "column ({f}, {i}, {j})");
         }

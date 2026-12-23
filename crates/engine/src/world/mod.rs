@@ -41,6 +41,7 @@ pub use volcano::{Chamber, Crater, Stage, BARE, BOMBS};
 mod felt;
 pub use felt::{operative, ray_dir, Dust, Felt, Rays, FELT_AT, FRAME_PROBES, RAYS, RAY_CELLS, RAY_REACH, S0, SIGMA};
 mod ground;
+mod pools;
 
 pub const BLOCK: f64 = 1.0;
 /// The planet's sea lies this far under its nominal radius (ADR 0020); the continents decide how much of it
@@ -131,7 +132,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = SAME_MATHS;
+pub const GENERATION: u8 = CAVE_LAKES;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -180,6 +181,8 @@ pub const MONOLITH: u8 = 36;
 /// The generation of maths that rounds the same on every system (`crate::same`): a seed's maps are the same bytes on Windows
 /// and Linux (Terra's version 25, every other body's next one). Earlier worlds keep the maps their own system's maths baked.
 pub const SAME_MATHS: u8 = 37;
+/// The generation of small lakes on the floors of the home's caves (`pools`); every map and cave as at `SAME_MATHS`.
+pub const CAVE_LAKES: u8 = 38;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -388,6 +391,12 @@ impl CaveCols {
             t
         })
     }
+    /// Digs column k's span whose floor is `level` or a step over it down to `lo`.
+    fn dig(&mut self, k: u16, lo: i32, level: i32) {
+        let n = self.cols[..self.cols.len() - 1].binary_search_by_key(&k, |c| c.0).expect("a column of a cave");
+        let s = &mut self.spans[self.cols[n].1 as usize..self.cols[n + 1].1 as usize];
+        s.iter_mut().find(|s| (level..=level + 1).contains(&s.0)).expect("its floor").0 = lo;
+    }
     /// Column k's spans (k = di + dj CS inside the footprint).
     fn get(&self, k: u16) -> &[(i32, i32)] {
         match self.cols[..self.cols.len() - 1].binary_search_by_key(&k, |c| c.0) {
@@ -469,6 +478,8 @@ pub struct Body {
     cave_tiles: FxMap<(u8, i32, i32), Vec<u32>>,
     /// Every column's cave spans, merged (`col_caves`), by the same footprints: made once in `set_caves`.
     cave_cols: FxMap<(u8, i32, i32), CaveCols>,
+    /// The lakes on the caves' floors, their pits dug in `cave_cols` (`with_pools`).
+    pools: pools::Pools,
     /// Ore bodies (ADR 0063), in the order they were made: their index is their id in the ledger. Every reader
     /// asks `ore_at` or `col_ores`. Set with `set_ores`.
     pub ores: Vec<crate::ore::OreBody>,
@@ -743,6 +754,8 @@ struct HeightCache {
     heights: std::sync::Mutex<FxMap<(u8, i32, i32), f64>>,
     /// Each column's plants (`Body::col_plants`) where no tile holds them, the same way.
     plants: std::sync::Mutex<FxMap<(u8, i32, i32), Vec<(i32, u16)>>>,
+    /// The pocket and the patch of each footprint with a cave (`Body::kept_spots`), the same way.
+    grottos: std::sync::Mutex<FxMap<(u8, i32, i32), crate::grotto::Spots>>,
     /// Each column's baked year (`Body::col_climate`): the map's alone, which no scar changes.
     climate: std::sync::Mutex<FxMap<(u8, i32, i32), Option<(f32, f32, f32)>>>,
 }

@@ -1,0 +1,92 @@
+# amethyst crystals.1 (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# a low, wide cluster of amethyst
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.074, 0.571, 13.275]
+size = [5, 13, 5]
+turn = [5.443, 111.401, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [15.745, 13.136, 14.012]
+size = [3, 3, 3]
+turn = [5.443, 111.401, 0.0]
+uv = [104, 0]
+
+[[part.boxes]]
+at = [18.199, -0.591, 7.935]
+size = [3, 9, 3]
+turn = [42.672, 150.601, 0.0]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [21.062, 6.526, 5.629]
+size = [1, 3, 1]
+turn = [42.672, 150.601, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [10.574, 0.354, 10.11]
+size = [4, 7, 4]
+turn = [21.608, 221.375, 0.0]
+uv = [60, 0]
+
+[[part.boxes]]
+at = [10.454, 6.631, 9.839]
+size = [2, 3, 2]
+turn = [21.608, 221.375, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [9.457, 0.214, 14.792]
+size = [3, 10, 3]
+turn = [22.656, 273.31, 0.0]
+uv = [36, 0]
+
+[[part.boxes]]
+at = [8.111, 9.343, 15.927]
+size = [1, 3, 1]
+turn = [22.656, 273.31, 0.0]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [13.048, 0.284, 17.742]
+size = [4, 5, 4]
+turn = [29.143, 345.722, 0.0]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [13.615, 4.428, 20.441]
+size = [2, 3, 2]
+turn = [29.143, 345.722, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [18.79, -0.043, 19.43]
+size = [4, 10, 4]
+turn = [29.382, 401.415, 0.0]
+uv = [20, 0]
+
+[[part.boxes]]
+at = [21.77, 8.772, 22.675]
+size = [2, 3, 2]
+turn = [29.382, 401.415, 0.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [20.954, -0.134, 13.993]
+size = [3, 5, 3]
+turn = [45.055, 454.491, 0.0]
+uv = [92, 0]
+
+[[part.boxes]]
+at = [24.494, 3.409, 14.794]
+size = [1, 3, 1]
+turn = [45.055, 454.491, 0.0]
+uv = [124, 0]

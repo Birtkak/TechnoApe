@@ -1,0 +1,56 @@
+# stalagmite.2 (a draft of Claude's, listed in data/drafts.txt; drawn by tools/cave-models.py), painted boxes at 32 px a metre:
+# a tall one
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 0.0, 9.0]
+size = [12, 5, 12]
+turn = [0.0, 75.711, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.5, 4.0, 10.5]
+size = [9, 8, 9]
+turn = [0.0, 54.063, 0.0]
+uv = [48, 0]
+
+[[part.boxes]]
+at = [13.5, 11.0, 11.5]
+size = [7, 9, 7]
+turn = [0.0, 50.821, 0.0]
+uv = [84, 0]
+
+[[part.boxes]]
+at = [14.5, 19.0, 12.5]
+size = [5, 8, 5]
+turn = [0.0, 87.085, 0.0]
+uv = [112, 0]
+
+[[part.boxes]]
+at = [15.5, 26.0, 13.5]
+size = [3, 6, 3]
+turn = [0.0, 28.955, 0.0]
+uv = [156, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 18.0]
+size = [6, 4, 6]
+turn = [0.0, 61.163, 0.0]
+uv = [132, 0]
+
+[[part.boxes]]
+at = [5.0, 3.0, 19.0]
+size = [4, 5, 4]
+turn = [0.0, 54.78, 0.0]
+uv = [168, 0]
+
+[[part.boxes]]
+at = [6.0, 7.0, 20.0]
+size = [2, 3, 2]
+turn = [0.0, 59.206, 0.0]
+uv = [184, 0]

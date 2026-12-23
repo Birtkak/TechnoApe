@@ -71,6 +71,7 @@ struct RawKind {
     hall_height: Option<[f64; 2]>,
     sinkhole: Option<[f64; 2]>,
     shaft: Option<[f64; 2]>,
+    lake: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -106,6 +107,8 @@ pub struct Kind {
     pub hall_height: [f64; 2],
     pub sinkhole: [f64; 2],
     pub shaft: [f64; 2],
+    /// The share of level-0 footprints over it that look for a place for a lake (`world::pools`).
+    pub lake: f64,
     /// The `data/bodies.toml` row its provinces are of (`rock::Province::body`): made on that body only.
     pub body: usize,
 }
@@ -205,7 +208,11 @@ impl Kinds {
             if generations[0] < 1 || generations[0] > generations[1] {
                 return Err(format!("kind '{name}': generations {generations:?}: least 1 or more, least <= most"));
             }
-            kinds.push(Kind { name: k.name, shape: k.shape, hosts, provinces, depth: k.depth, spacing: k.spacing, chance: k.chance, width: k.width, height: k.height, length: k.length, generations, skylight, trench, branch, slope, open, hall, hall_height, sinkhole, shaft, body });
+            let lake = k.lake.unwrap_or(0.0);
+            if !(0.0..=1.0).contains(&lake) {
+                return Err(format!("kind '{name}': lake 0..1"));
+            }
+            kinds.push(Kind { name: k.name, shape: k.shape, hosts, provinces, depth: k.depth, spacing: k.spacing, chance: k.chance, width: k.width, height: k.height, length: k.length, generations, skylight, trench, branch, slope, open, hall, hall_height, sinkhole, shaft, lake, body });
         }
         // a kind's starts are seeded with 4 bits of its index (`systems_of`)
         if kinds.len() > 16 {

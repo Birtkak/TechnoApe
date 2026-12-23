@@ -14,6 +14,8 @@ struct SFace { o: vec3f, base: u32, eu: vec3f, pw: u32, ev: vec3f, xy: u32, wh: 
 const PLANT: u32 = 1u;
 // and 2 a shrub's: wide, lopsided, seen twice as far (clutter::SHRUB)
 const SHRUB: u32 = 2u;
+// and 8 one with texels that give their own light (clutter::GLOW)
+const GLOW: u32 = 8u;
 
 // The climate's tint of a green pixel (ADR 0091; engine clutter::tint, line for line): heat and wetness 0 to 1,
 // the part of the year (0..8, `year_part`) and how much of a season the place has (0 for the grass block, whose
@@ -277,6 +279,10 @@ fn fs_still(i: VOut) -> GOut {
         let o = terrain_lit(j, col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao), -1.0);
         sk_keep(i.clip, still_tag);
         return o;
+    }
+    // a cave's fungus: its bright green-blue texels give their own light, as a block that gives light does (`terrain_lit`)
+    if ((f.flags & GLOW) != 0u && t.g > 0.3 && t.g > 1.3 * t.r) {
+        return GOut(vec4f(t.rgb * 1.15, 1.0), vec4f(0.0, 0.0, 0.0, gb_alpha((chunks[i.ci].info >> 8u) & 255u)), gb_pack(normalize(i.normal), length(i.rel)));
     }
     return terrain_lit(i, t.rgb, -1.0);
 }

@@ -339,8 +339,10 @@ pub(crate) const LAMP_R: f32 = 24.0;
 pub(crate) const LAMP_GRID_LEN: usize = LAMP_G * LAMP_G * LAMP_G + 1 + MAX_LAMPS * 343;
 
 /// The blocks that give light within LAMP_REACH of the camera, and the glowing fluids' surfaces (lava,
-/// `World::fluid_lamps`), nearest first: (body, middle, light). `cams` is the camera in each body's coordinates.
-pub(crate) fn gather_lamps(w: &World, cams: &[DVec3]) -> Vec<(u16, DVec3, [f32; 3])> {
+/// `World::fluid_lamps`) and the caves' glowing patches (`World::grotto_lamps`, those that `lies` says stand), nearest first: (body, middle, light). `cams` is the camera in each body's coordinates.
+pub(crate) fn gather_lamps(w: &World, cams: &[DVec3], lies: impl Fn(engine::world::Block, &engine::clutter::Thing) -> bool) -> Vec<(u16, DVec3, [f32; 3])> {
+    let mut grown = Vec::new();
+    w.grotto_lamps(cams, LAMP_REACH, lies, &mut grown);
     let mut out: Vec<(f64, u16, DVec3, [f32; 3])> = w
         .lights
         .iter()
@@ -351,6 +353,7 @@ pub(crate) fn gather_lamps(w: &World, cams: &[DVec3]) -> Vec<(u16, DVec3, [f32; 
         })
         .map(|(b, l)| (b.body, w.block_centre(*b), *l))
         .chain(w.fluid_lamps(cams, LAMP_REACH))
+        .chain(grown)
         .filter_map(|(bi, x, l)| {
             let d = (x - cams[bi as usize]).length();
             (d < LAMP_REACH).then_some((d, bi, x, l))
@@ -486,7 +489,7 @@ mod lamp_tests {
         w.set_block(lamp, b.id("lamp"));
         let eye = w.block_centre(at);
         let cams = vec![eye; w.bodies.len()];
-        let lit = |w: &World| (gather_lamps(w, &cams).len(), held_lamp(w, b.get(b.id("torch")), 0, eye, DVec3::X, DVec3::Z).is_some());
+        let lit = |w: &World| (gather_lamps(w, &cams, |_, _| true).len(), held_lamp(w, b.get(b.id("torch")), 0, eye, DVec3::X, DVec3::Z).is_some());
         assert_eq!(lit(&w), (1, false));
         w.rooms.insert(at);
         assert_eq!(lit(&w), (2, true));

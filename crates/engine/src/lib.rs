@@ -52,6 +52,7 @@ pub mod fall;
 pub mod fluids;
 pub mod gas;
 pub mod gravimeter;
+pub mod grotto;
 pub mod furnace;
 pub mod guides;
 pub mod hand;
