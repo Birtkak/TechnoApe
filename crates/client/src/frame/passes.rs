@@ -530,6 +530,8 @@ impl App {
             rp = up.record(enc, s.fview, k);
             rp.set_bind_group(0, &gpu.bind, &[]);
         }
+        // the map's frame drew nothing before this, so without the upscale no pass has set the globals at group 0
+        rp.set_bind_group(0, &gpu.bind, &[]);
         // hud=0: a film's frames without the outline, the HUD and the menus
         let hud = self.args.get("hud", 1) == 1;
         if self.ghost_n > 0 && hud {
