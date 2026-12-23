@@ -135,7 +135,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Any run's `render_scale=77` sets it over the settings. Under it, Sharpness (0 to 100 %, default 85; the upscale's
   sharpen, so it acts below 100 % and with TAA; `sharpness=`) and Anti-aliasing (off, FXAA, TAA; default off; FXAA smooths the
   scene's edges before the upscale, at 100 % alone; TAA gathers the picture over frames; `aa=fxaa|taa|off`; ADR 0277).
-  Dynamic resolution (off) steps the scale down while the graphics card misses the frame cap (`dynamic=ms` holds any run to that). Upscaling (FSR 1, rebuilt,
+  Dynamic resolution (off) steps the scale down while the graphics card misses Max FPS (`dynamic=ms` holds any run to that). Upscaling (FSR 1, rebuilt,
   FSR 3 or DLSS; `upscale=fsr1|rebuilt|fsr3|dlss`) is how the smaller picture fills the window. DLSS shows on RTX cards only, with
   `nvngx_dlss.dll` beside the exe; with TAA at 100 % it runs at full size; it takes no scale under 50 %. `tools/playtest.sh` and `tools/deploy.sh` build it in
   where `~/Tools` holds `dlss-sdk` (github.com/NVIDIA/DLSS at v310.9.1), `vulkan-sdk` (LunarG's, installed with `copy_only=1`) and
@@ -143,12 +143,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   on, fast or adaptive, and Low latency lets one frame wait for the screen, not two. Credits, on the title and the pause menu, names
   who made the game and NVIDIA DLSS (a DLSS build only) and AMD FSR 3 with their notices; Esc or Back goes back. Started without
   arguments, the game shows a splash (logo, Powered by, those names) for 2.5 s before the title; any key or click ends it;
-  `splash=1` shows it in any title run. Block textures' row is followed by Texel relief (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at
+  `splash=1` shows it in any title run. Block textures' row is followed by Bump mapping (off by default): each texel of a block's painting tilted by its brightness, so low light catches the texels and the faces gain depth, the texels as crisp as before (the look pass, 2026-11-29); any run's `bump=k` sets its strength to k / 2 (2 the setting's, 0 off). Then Ray tracing (on by default): off casts no ray at
   all, so no sun or lamp shadows, no bounce light (the flat fill), sky-only reflections and simple water whatever
   their own rows say (ADR 0273). Under it, Volumetric fog (off, low, high; default off, so the fixed views and the speed baseline stay as they are): a mist lying on the ground
   under you, thickest round dawn and dusk, and a thin haze, lit by the sun through its traced shadow (shafts) and
   the sky (ADR 0275); any run's `vfog=off|low|high` sets it, `fog_k=2` doubles its density to judge it.
-  Sky and effects' Sky and air (scattered by default; flat the old hand-made sky): the sun's light scattered
+  Sky and effects' Atmosphere (scattered by default; flat the old hand-made sky): the sun's light scattered
   through the planet's air, so the sky is blue overhead and paler at the horizon, far land sinks into a blue
   haze (the sky's light that way, as much of it as the air before the land has gathered, ADR 0353), a low sun reddens it, and from orbit the air
   is a lit rim round the planet (ADR 0342); any run's `atmo=0|1`.

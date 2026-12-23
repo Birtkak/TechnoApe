@@ -977,7 +977,7 @@ out in space there is none.
   slider, stepped number), default; values are `f64`, a choice its index. A new setting is one line in `settings!` and
   one entry in a page's list; a row can stand on two pages. A setting gets a row only when what it changes exists
   [0028].
-- Built pages: Display (resolution, monitor, mode, frame cap, cap in the background, VSync, field of
+- Built pages: Display (resolution, monitor, mode, max FPS, background max FPS, VSync, field of
   view, brightness), Graphics (preset, detail, sun shadows, bounce light, reflections, lamp light, block textures,
   stars), Controls (sensitivity, zoomed sensitivity, invert look, zoom held or pressed once, the double tap's time), Keys,
   Accessibility (interface scale, high contrast, `waypoints_shown`, and rows shared with other pages). Window resolution
