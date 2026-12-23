@@ -1160,6 +1160,18 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.fall_asker = Some(self.clients[i].player.id);
                 "the clock is a second before the next meteorite fall".into()
             }
+            Some("shiphit") => {
+                // the dangers of space, to be tried ([draft], `dangers`): one at the ship the asker is aboard, at its warning's time
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/shiphit is a playtest's: /playmode creative first".into();
+                }
+                let Some(k) = self.ships.iter().position(|s| s.riders.contains_key(&c.player.name) && !s.launch.stands()) else { return "you are in no ship in flight".into() };
+                let seed = self.tick0.wrapping_add(self.tick).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                let warn = engine::dangers::DANGERS.meteoroid.warn_s;
+                self.meteoroid_comes(k, (engine::dangers::Meteoroid { at: 0.0, seed }, warn));
+                format!("a meteoroid is on its way: {warn:.0} s")
+            }
             Some("strike") => {
                 // lightning ([draft]) on the ground `m` metres ahead (40 if left out): what it meets, as a storm's would
                 let c = &self.clients[i];

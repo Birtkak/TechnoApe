@@ -1333,7 +1333,8 @@ impl App {
                     self.link.send(ToServer::Bound((!again).then_some(to)));
                 }
             }
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some())) => {
+            // (and a hole a meteoroid made in its hull, `dangers`)
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some())) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
@@ -3588,6 +3589,11 @@ impl App {
             self.liftoff_draw(&mut p);
             rects.extend(p.out);
         }
+        if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {
+            let mut p = hud::Paint::new(lw, lh);
+            hud::danger(&mut p, d, at.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), self.helm.is_some());
+            rects.extend(p.out);
+        }
         if !title && !self.creative && !self.spectator {
             // health and hunger over the hotbar (ADR 0040): survival's, and how it is told from creative
             let mut p = hud::Paint::new(lw, lh);
@@ -3717,6 +3723,14 @@ impl App {
             let cam_up = if fwd.cross(p.up).length() < 1e-4 { DVec3::Z } else { p.up };
             let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse((self.fov() as f32).to_radians(), w() as f32 / h() as f32, 0.1);
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
+            // the holes in the hull of the ship one is in, and where the next comes ([draft], `dangers`), marked through what stands before them
+            for (cell, p, coming) in self.holes_seen() {
+                let clip = vp * (p - eye).as_vec3().extend(1.0);
+                if clip.w > 0.01 {
+                    let aimed = self.aim_body.is_some_and(|a| a.2 == cell);
+                    hud::hole_tag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), p.distance(eye) as f32, aimed, coming);
+                }
+            }
             // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
             let now = Instant::now();
             for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty()) {
@@ -4266,7 +4280,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "shiphit".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));

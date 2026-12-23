@@ -16,6 +16,7 @@ mod devtools;
 mod factory;
 mod power;
 mod lightning;
+mod dangers;
 mod radiation;
 mod machines;
 mod elevator;

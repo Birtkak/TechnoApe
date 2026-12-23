@@ -56,6 +56,8 @@ const SHIPS_BIT: u32 = 1 << 16;
 const ROBOTS_BIT: u32 = 1 << 15;
 /// The flags' bit that says the space elevators and their pods ([draft]) follow the robots.
 const ELEVATORS_BIT: u32 = 1 << 10;
+/// The flags' bit that says the holes in the ships' hulls ([draft], `dangers`) follow the elevators.
+const HOLES_BIT: u32 = 1 << 9;
 
 /// A save of this version (27, and 26).
 /// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
@@ -195,6 +197,10 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// only when there is any.
     #[serde(skip)]
     pub elevators: crate::elevator::Saves,
+    /// The holes in the hulls of the ships in flight ([draft], `server::dangers`), after the elevators, flagged by `HOLES_BIT`; written only
+    /// when there is any.
+    #[serde(skip)]
+    pub holes: crate::dangers::HolesFile,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -277,8 +283,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes }
     }
 }
 
@@ -287,7 +293,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
         let steam = self.steam != Default::default();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.holes.is_empty() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -384,6 +390,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if self.elevators != Default::default() {
                 flags |= ELEVATORS_BIT;
             }
+            if !self.holes.is_empty() {
+                flags |= HOLES_BIT;
+            }
             b.extend(postcard::to_allocvec(&(flags, &self.rigid)).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -438,6 +447,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             }
             if self.elevators != Default::default() {
                 b.extend(postcard::to_allocvec(&self.elevators).expect("the elevators serialise"));
+            }
+            if !self.holes.is_empty() {
+                b.extend(postcard::to_allocvec(&self.holes).expect("the holes serialise"));
             }
         }
         if let Some(l) = &self.land {
@@ -535,6 +547,7 @@ impl Save {
         tail(rest, flags & SHIPS_BIT != 0, "ships unread, their bodies loaded without a helm", &mut s.ships);
         tail(rest, flags & ROBOTS_BIT != 0, "robots unread, those in the air and the plans are gone", &mut s.robots);
         tail(rest, flags & ELEVATORS_BIT != 0, "space elevators unread, their anchors loaded with no tether", &mut s.elevators);
+        tail(rest, flags & HOLES_BIT != 0, "ships' holes unread, their hulls loaded whole", &mut s.holes);
         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
         if more(rest) {
             match postcard::from_bytes(rest.b) {

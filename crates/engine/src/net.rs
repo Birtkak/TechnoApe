@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0033;
+pub const PROTOCOL: u32 = 0x7A_0034;
 
 impl ToServer {
     /// This build's first message.
@@ -410,8 +410,10 @@ pub enum ToClient {
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
     /// bodies.
     Ways(Vec<crate::ship::Way>),
-    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`). Last variant.
+    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`).
     Factory(crate::factory::Overview),
+    /// What ails the ship this player is aboard ([draft], `dangers::Told`), once a second while anything does; none once nothing does. Last variant.
+    Danger(Option<crate::dangers::Told>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -646,6 +648,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
+        ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
@@ -904,6 +907,8 @@ pub const HELP: &[&str] = &[
     "                       at rest, a build stays a body",
     "  /fall                the clock to a second before the next",
     "                       meteorite that falls by itself",
+    "  /shiphit             a meteoroid at the ship you fly in,",
+    "                       told ahead as any is",
     "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
     "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
     "                       iron at 1000 m/s, 30 degrees up",
@@ -1373,7 +1378,7 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "shiphit", "meteor", "dust", "erupt", "ignite", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
         assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));

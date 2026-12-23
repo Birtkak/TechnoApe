@@ -22,6 +22,8 @@ const FAST: f32 = 20.0;
 const NEAR_M: f32 = 400.0;
 /// The strip's place and width: under the compass, clear of the lift-off's checklist and count (`liftoff.rs`).
 const STRIP_Y: f32 = 92.0;
+/// Where the next thing under the strip goes, at its tallest.
+pub(crate) const UNDER_STRIP: f32 = STRIP_Y + LINE * 2.0 + 36.0;
 const STRIP_W: f32 = 440.0;
 /// The screen asks again this often while it is open, s: tanks fill and drain.
 const ASK_S: f32 = 1.0;

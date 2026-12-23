@@ -2090,6 +2090,57 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
     }
 }
 
+/// What ails the ship one is aboard ([draft], `dangers::Told`), top middle, under the pilot's strip when one sits there: a meteoroid on its
+/// way with its side and its seconds, `ago` s since they were told; the holes, and how long the oxygen lasts.
+pub fn danger(p: &mut Paint, d: &engine::dangers::Told, ago: f32, t: f32, helm: bool) {
+    let mut lines = Vec::new();
+    if let Some((side, secs, _)) = d.coming {
+        lines.push((format!("METEOROID: strikes the {}, {:.0} s", engine::dangers::SIDES[side as usize % 6], (secs - ago).max(0.0).ceil()), [1.0, 0.72, 0.25]));
+    }
+    if !d.holes.is_empty() {
+        let n = d.holes.len();
+        let holes = if n == 1 { "AIR LEAK: 1 hole in the hull".to_string() } else { format!("AIR LEAK: {n} holes in the hull") };
+        let left = match d.air {
+            engine::dangers::Air::Lasts(s) => {
+                let s = (s - ago).max(0.0) as u32;
+                format!("oxygen for {}:{:02}", s / 60, s % 60)
+            }
+            engine::dangers::Air::Shut => "shut off from the cabin".into(),
+            engine::dangers::Air::Gone => "NO OXYGEN: space suit on".into(),
+            engine::dangers::Air::Waits => "waiting for who logged off".into(),
+        };
+        lines.push((format!("{holes}, {left}"), [1.0, 0.42, 0.32]));
+        lines.push(("Use a hull patch on it".to_string(), [0.85, 0.88, 0.92]));
+    }
+    if lines.is_empty() {
+        return;
+    }
+    let w = lines.iter().map(|l| text_width(&l.0)).fold(0.0, f32::max) + 24.0;
+    let (x, y) = (((p.w - w) / 2.0).round(), if helm { crate::ways::UNDER_STRIP } else { 92.0 });
+    let h = LINE * lines.len() as f32 + 16.0;
+    p.rect(x, y, w, h, [0.10, 0.03, 0.03, 0.72], 0);
+    // (its edge beats once a second)
+    let beat = 0.45 + 0.45 * (t * std::f32::consts::TAU).cos().max(0.0);
+    p.rect(x, y, 4.0, h, [lines[0].1[0], lines[0].1[1], lines[0].1[2], beat], 0);
+    for (k, (line, c)) in lines.iter().enumerate() {
+        p.text(x + 12.0, y + 8.0 + LINE * k as f32, line, [c[0], c[1], c[2], 1.0]);
+    }
+}
+
+/// A hole in the hull `far` m off, or the place a meteoroid is `coming` to, marked at `at` on the screen; brighter when aimed at.
+pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, coming: bool) {
+    let s = if coming { format!("strikes here, {far:.0} m") } else if aimed { "air leak: patch it".to_string() } else { format!("air leak {far:.0} m") };
+    let (x, y) = (at.0.round(), at.1.round());
+    let [r, g, b] = if coming { [1.0, 0.72, 0.25] } else { [1.0, 0.42, 0.32] };
+    let c = [r, g, b, if aimed { 1.0 } else { 0.8 }];
+    for (dx, dy, w, h) in [(-13.0, -13.0, 26.0, 2.0), (-13.0, 11.0, 26.0, 2.0), (-13.0, -13.0, 2.0, 26.0), (11.0, -13.0, 2.0, 26.0)] {
+        p.rect(x + dx, y + dy, w, h, c, 0);
+    }
+    let w = text_width(&s);
+    p.rect(x - w / 2.0 - 5.0, y + 17.0, w + 10.0, LINE + 6.0, [0.0, 0.0, 0.0, 0.5], 0);
+    p.text((x - w / 2.0).round(), y + 20.0, &s, c);
+}
+
 /// The radiation readout beside the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game
 /// hour, yellow, orange from half the sick dose, red past it; under it a solar storm coming or on, its seconds
 /// counted down from `ago` s since it was told. Nothing while there is no dose, rate or storm to show.

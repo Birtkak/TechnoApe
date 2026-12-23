@@ -1837,3 +1837,6 @@ data/models/fuel tanker.toml
 data/models/fuel tanker.png
 data/models/fuel loader.toml
 data/models/fuel loader.png
+data/textures/meteor shield.png
+data/models/hull patch.toml
+data/models/hull patch.png

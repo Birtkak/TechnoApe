@@ -19,6 +19,11 @@ pub(crate) fn felt_live(world: &World, skies: skies::Skies, pos: DVec3) -> Optio
     skies.of(k).filter(|_| rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
 }
 
+/// Where to go in a solar storm, aboard a ship or on the ground.
+fn storm_cover(ship: bool) -> &'static str {
+    if ship { "hide between full tanks or two walls" } else { "get under rock, 2 m or more" }
+}
+
 impl Server {
     /// Player i's radiation dose rate now, mSv a second (`radiation::rate`; 0 while creative, spectator or dead).
     pub fn dose_rate(&self, i: usize) -> f64 {
@@ -227,6 +232,7 @@ impl Server {
                 dose: Default::default(),
                 shade: [0.0; 2],
                 sky: [0.0; 2],
+                in_hull: false,
                 rad_rate: 0.0,
                 glow: 0.0,
                 crust: None,
@@ -1312,16 +1318,32 @@ impl Server {
                     let air = engine::liquid::Ground::air(&g, col, at.pos.z as f64 + 0.5).1 / engine::liquid::Ground::g(&g, col.body()).max(1e-3) / 10.0;
                     c.shade = radiation::shade(&self.world, eye, up);
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
+                    let was = c.sky[1] > 0.01;
                     c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
+                    // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
+                    let hull = crate::dangers::aboard(&self.ships, &self.world, eye);
+                    c.in_hull = hull.is_some();
+                    if let Some((left, out)) = hull {
+                        c.shade = if out { left } else { [c.shade[0] * left[0], c.shade[1] * left[1]] };
+                        c.sky = if out { [1.0, engine::dangers::DANGERS.storm.space] } else { c.sky };
+                    }
+                    // (come out to where the storm bites, it is told anew)
+                    if let Some((on, secs)) = told.filter(|_| !was && c.sky[1] > 0.01 && !changed) {
+                        c.link.send(ToClient::Chat(if on { format!("A solar storm is on out here, {secs} s left: {}", storm_cover(c.in_hull)) } else { format!("A solar storm comes out here in {secs} s: {}", storm_cover(c.in_hull)) }));
+                    }
                 }
                 c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
-                if c.aired {
+                if c.aired && !c.in_hull {
                     c.rad_rate = 0.0;
                 }
                 c.rad_rate += c.glow;
                 let storm = told.filter(|_| c.sky[1] > 0.01);
                 if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
-                    c.link.send(ToClient::Chat(line.clone()));
+                    c.link.send(ToClient::Chat(match (phase, told) {
+                        (1, Some((_, secs))) if c.in_hull => format!("A solar storm reaches the ship in {secs} s: {}", storm_cover(true)),
+                        (2, _) if c.in_hull => format!("The solar storm is here: {}", storm_cover(true)),
+                        _ => line.clone(),
+                    }));
                 }
                 let shown = ((c.dose.msv * 10.0).round() as u32, (c.rad_rate * hour * 10.0).round() as u32, storm);
                 // about once a second while it changes (the players spread over it), at once on a change of phase
