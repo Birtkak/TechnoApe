@@ -1414,7 +1414,7 @@ name = "spaceship"
 age = "space"
 title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
-text = "The rocket works joins an engine core into a ship engine, a guidance unit and a life support unit into a cockpit, and tank sections into fuel tanks. Start small: one engine, a cockpit, a few tanks and some 40 ship hull on a floor of launch pads. Fill it with propellant canisters, land a probe on Luna for its map, sit down and pick a world."
+text = "The rocket works joins an engine core into a ship engine, a guidance unit and a life support unit into a cockpit, and tank sections into fuel tanks. Start small, on a floor of launch pads: one engine, 23 tanks, 35 ship hull and a cockpit; its Ponder page builds it with you. 92 propellant canisters fill it. Land a probe on Luna for its map, sit down and pick a world."
 known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
 points_at = ["luna-landing"]
 group = "space"
@@ -1998,4 +1998,14 @@ title = "Pods and pads"
 question = "The ribbon hangs. What goes up, and where does it come down?"
 text = "Put one of each thing you want in a pod pad, anywhere. Fill the anchor's hold with those things and cargo pods, and wire it: it sends what the pads ask for. From its second stage it slings pods to pads on other worlds, with no fuel."
 known_by = ["have:pod pad", "have:cargo pod"]
+group = "space"
+
+# The fuel loader ([draft], `server::loader`).
+[[entry]]
+name = "fuel-loader"
+age = "space"
+title = "A pad that fuels the ship"
+question = "Filling a ship takes stack after stack by hand. Could the factory do it?"
+text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
+known_by = ["have:fuel loader"]
 group = "space"
