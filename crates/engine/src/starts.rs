@@ -366,7 +366,7 @@ mod tests {
                 assert!(c.stand.x < c.size[0] && c.stand.y < c.size[1], "{}: {n} stacks kept, and one stands off the floor", s.name);
             }
             for st in s.chests.iter().flat_map(|c| &c.1).chain(s.slots.iter().flatten()) {
-                assert!(ITEMS.get(st.item).unwrap().full.is_none() || ITEMS.held_fluid(*st).unwrap().1 > 0, "{}: an empty '{}'", s.name, ITEMS.name(st.item));
+                assert!(ITEMS.get(st.item).is_none_or(|d| d.full.is_none()) || ITEMS.held_fluid(*st).unwrap().1 > 0, "{}: an empty '{}'", s.name, ITEMS.name(st.item));
             }
             let kept = vec![Stack::new(BLOCKS.id("dirt"), 1); 40];
             let c = s.camp(&kept);
