@@ -653,3 +653,96 @@ fn cost_of_ships() {
         took(&mut s, "after", 60);
     }
 }
+
+/// `n` items of `name` in slot `k` of the chest at `b`.
+fn put_in(s: &mut Server, b: Block, k: usize, name: &str, n: u16) {
+    s.chests.entry(key(b)).or_insert_with(|| vec![None; items::CHEST_SLOTS])[k] = Some(Stack::new(ITEMS.named(name).unwrap(), n));
+}
+
+fn in_chest(s: &Server, b: Block, name: &str) -> u32 {
+    s.chests.get(&key(b)).into_iter().flatten().flatten().filter(|t| ITEMS.name(t.item) == name).map(|t| t.n as u32).sum()
+}
+
+/// The blocks `edits` stood in the world and told to the server, as a player's would be.
+fn stand(s: &mut Server, edits: &[(Block, &str)]) {
+    let edits: Vec<(Block, u16)> = edits.iter().map(|(b, n)| (*b, BLOCKS.id(n))).collect();
+    edits.iter().for_each(|(b, m)| s.world.set_block(*b, *m));
+    s.note_loaders(&edits);
+    s.note_chutes(&edits);
+}
+
+/// A belt brings a loader at the pad's edge canisters, and only those; the ship's tanks fill to the brim, a second belt takes the empties
+/// alone, not one item is lost, and the ship flies on it.
+#[test]
+fn belts_fuel_the_ship_on_the_pad() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    // (the pad's cells are at -1 of `o`, four each way from the engine)
+    let o = |x: i32, y: i32, z: i32| Block { pos: helm.pos + IVec3::new(x - 1, y, z - 2), ..helm };
+    let tanks = [(-1, -1), (-1, 1), (1, -1), (1, 1)].map(|(x, y)| o(x, y, 0));
+    let (from, loader, to) = (o(8, 0, -1), o(5, 0, -1), o(5, 3, -1));
+    s.note_loaders(&tanks.map(|t| (t, BLOCKS.id("fuel tank"))));
+    stand(&mut s, &[(from, "chest"), (o(7, 0, -1), "conveyor 2"), (o(6, 0, -1), "conveyor 2"), (loader, "fuel loader"), (o(5, 1, -1), "conveyor 1"), (o(5, 2, -1), "conveyor 1"), (to, "chest")]);
+    put_in(&mut s, from, 0, "propellant canister", 16);
+    put_in(&mut s, from, 1, "propellant canister", 8);
+    chat(&l[0]);
+    super::machines::wired(&mut s, o(7, 1, -1), &[(o(7, 0, -1), BLOCKS.id("conveyor 2")), (o(6, 0, -1), BLOCKS.id("conveyor 2"))]);
+    super::machines::wired(&mut s, o(6, 2, -1), &[(o(5, 1, -1), BLOCKS.id("conveyor 1")), (o(5, 2, -1), BLOCKS.id("conveyor 1"))]);
+    run(&mut s, 60.0);
+    let has: f64 = tanks.iter().filter_map(|t| s.tanks.get(&key(*t))).sum();
+    let count = |n: &str| [from, loader, to].map(|b| in_chest(&s, b, n));
+    println!("{has} kg, full {:?}, empty {:?}", count("propellant canister"), count("empty canister"));
+    assert_eq!(has, 4000.0);
+    assert_eq!(count("propellant canister").iter().sum::<u32>(), 8, "sixteen of them fill it, eight wait");
+    assert_eq!(count("empty canister"), [0, 0, 16]);
+    assert_eq!(in_chest(&s, to, "propellant canister"), 0, "fuel does not leave by the belt");
+    let full = chat(&l[0]);
+    assert_eq!(full.iter().filter(|t| t.contains("full, 4000 kg")).count(), 1, "{full:?}");
+    s.clients[0].creative = false;
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l[0]));
+    assert!(s.ships[0].flight.fuel > 3990.0);
+    // it is gone from the pad: the loader waits
+    run(&mut s, 2.0);
+    assert!(s.loader_line(loader).contains("no fuel tank stands over"), "{}", s.loader_line(loader));
+}
+
+/// A loader takes no fuel of the other kind, says what is missing, and with no room for an empty it waits and loses nothing.
+#[test]
+fn a_loader_says_what_it_lacks() {
+    let (mut s, _l) = server_with(1);
+    let helm = built(&mut s);
+    let o = |x: i32, y: i32, z: i32| Block { pos: helm.pos + IVec3::new(x - 1, y, z - 2), ..helm };
+    let tank = o(1, 1, 0);
+    // away from the pad, then on the ground beside one laid flush with it
+    let (far, near) = (o(7, 0, 0), o(5, 2, 0));
+    stand(&mut s, &[(tank, "fuel tank"), (far, "fuel loader"), (near, "fuel loader")]);
+    assert!(s.loader_line(far).contains("no launch pad beside it"));
+    assert!(s.loader_line(near).contains("0 of 1000 kg aboard. Bring propellant canisters"), "{}", s.loader_line(near));
+    assert!(!s.takes_one(near, Stack::new(ITEMS.named("iron plate").unwrap(), 1)) && s.takes_one(near, Stack::new(ITEMS.named("fusion cell").unwrap(), 1)));
+    put_in(&mut s, near, 0, "fusion cell", 4);
+    run(&mut s, 3.0);
+    assert_eq!((in_chest(&s, near, "fusion cell"), s.tanks.get(&key(tank))), (4, None));
+    // full of canisters: no slot for the first empty
+    for k in 0..items::CHEST_SLOTS {
+        put_in(&mut s, near, k, "propellant canister", 16);
+    }
+    run(&mut s, 3.0);
+    assert_eq!((in_chest(&s, near, "propellant canister"), s.tanks.get(&key(tank))), (16 * items::CHEST_SLOTS as u32, None));
+    assert!(s.loader_line(near).contains("No room for the empties"), "{}", s.loader_line(near));
+    // a tank near full takes one canister more, as from the hand
+    s.chests.get_mut(&key(near)).unwrap()[3] = None;
+    s.tanks.insert(key(tank), 900.0);
+    run(&mut s, 3.0);
+    assert_eq!((s.tanks[&key(tank)], in_chest(&s, near, "empty canister")), (1000.0, 1));
+    assert!(s.loader_line(near).contains("full"));
+    // the belts leave slots for the empties
+    s.chests.remove(&key(near));
+    assert_eq!(s.fill(near, Stack::new(ITEMS.named("propellant canister").unwrap(), 400)), 400 - 16 * 12);
+    // a save knows its loaders again
+    let mut t = Server::from_save(s.snapshot(), channel().1);
+    t.tanks.clear();
+    run(&mut t, 4.0);
+    assert_eq!(t.tanks.get(&key(tank)), Some(&1000.0));
+}

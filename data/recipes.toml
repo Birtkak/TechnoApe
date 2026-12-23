@@ -4935,3 +4935,9 @@ with = [["copper cable", 16], ["steel plate", 4]]
 out = ["control unit", 4]
 heat = 20
 seconds = 40
+
+[[recipe]]
+name = "fuel loader"
+grid = ["PVP", "SMS", "PWP"]
+key = { P = "steel plate", V = "propellant valve", S = "steel", M = "drive unit", W = "wiring harness" }
+out = ["fuel loader", 1]

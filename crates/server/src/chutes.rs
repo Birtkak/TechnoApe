@@ -145,13 +145,15 @@ impl Server {
             return None;
         }
         let pad = engine::tether::is_pad(self.world.block(from));
+        // (a fuel loader's fuel is for the ship: only the empties come out)
+        let loader = engine::ship::is_loader(self.world.block(from));
         // (a furnace's out slots only, each of them)
         let (slots, ks): (&[Slot], Vec<usize>) = match self.holds(from)? {
             Holds::Chest => (self.chests.get(&key(from))?, (self.asks(from)..items::CHEST_SLOTS).collect()),
             Holds::Furnace => (&self.furnaces.get(&key(from))?.slots, furnace::OUTS.to_vec()),
         };
         let takes = |s: &Stack| may.is_none_or(|m| s.payload == 0 && m.iter().any(|p| p.0 == s.item && p.1 > 0)) && to.is_none_or(|t| self.holds(t).is_some_and(|z| self.put_into(z, t, Stack { n: 1, ..*s }).is_some()));
-        let k = ks.into_iter().filter(|&k| !(pad && Server::pad_keeps(slots, k))).find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
+        let k = ks.into_iter().filter(|&k| !(pad && Server::pad_keeps(slots, k)) && !(loader && slots[k].is_some_and(|s| crate::loader::is_fuel(s.item)))).find(|&k| slots.get(k).and_then(|s| s.as_ref()).is_some_and(takes))?;
         let slot = match self.holds(from)? {
             Holds::Chest => &mut self.chests.get_mut(&key(from))?[k],
             Holds::Furnace => &mut self.furnaces.get_mut(&key(from))?.slots[k],
@@ -493,7 +495,16 @@ impl Server {
                     slots[0] = Some(Stack { n: had + 1, ..one });
                     return fits.then_some(slots);
                 }
-                let all: Vec<usize> = (self.asks(to)..slots.len()).collect();
+                // (a fuel loader: fuel alone, and never into the slots its empties need)
+                let most = if engine::ship::is_loader(self.world.block(to)) {
+                    if !crate::loader::is_fuel(one.item) {
+                        return None;
+                    }
+                    slots.len() - crate::loader::EMPTIES
+                } else {
+                    slots.len()
+                };
+                let all: Vec<usize> = (self.asks(to)..most).collect();
                 merge(&mut slots, &all).then_some(slots)
             }
             Holds::Furnace => {

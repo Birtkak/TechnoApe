@@ -1804,3 +1804,5 @@ data/models/drive unit.png
 data/models/control unit.toml
 data/models/control unit.png
 data/textures/machine works wall.png
+data/models/fuel loader.toml
+data/models/fuel loader.png
