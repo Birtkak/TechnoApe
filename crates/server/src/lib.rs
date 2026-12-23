@@ -127,6 +127,10 @@ pub enum Ev {
     Atmos(Vec<u8>),
     /// First tick: water's cap and sim distance (ADR 0468, `Server::water_cap`, `sim_reach`); else all steps.
     Sim { cap: u64, reach: f64 },
+    /// First tick, with `AirReady`: the other bodies' air jobs too land where `AirOf` says, not at their due tick.
+    AirsReady,
+    /// As `Air`, for body `body`'s air (`Server::airs`).
+    AirOf { tick: u64, body: u16 },
 }
 
 /// Generation from args: `flat=1` (`world::FLAT`), else `gen=` (-1: not), else the newest. Before `world::OLDEST` (ADR 0470) or newer than this build: stops with words.
@@ -604,6 +608,8 @@ pub struct Server {
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,
+    /// A replay's: the other bodies' air jobs land at the recording's ticks (`Ev::AirOf`).
+    airs_told: bool,
     /// An autosave due and not yet taken (put off while the air's job is out, `air_ready`).
     save_owed: bool,
     /// Wind sea of each body with seas or lakes under air (ADR 0255; `water::seas`). shortcut: not saved.
