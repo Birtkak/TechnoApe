@@ -528,8 +528,9 @@ impl App {
             drop(rp);
             let k = if up.grown.is_some() { gi.rebuild(enc, fov_y) } else { 0 };
             rp = up.record(enc, s.fview, k);
-            rp.set_bind_group(0, &gpu.bind, &[]);
         }
+        // (here for every way to it: at 100 % scale with only the map drawn none has bound it, and the whole frame was lost)
+        rp.set_bind_group(0, &gpu.bind, &[]);
         // hud=0: a film's frames without the outline, the HUD and the menus
         let hud = self.args.get("hud", 1) == 1;
         if self.ghost_n > 0 && hud {
