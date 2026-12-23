@@ -40,6 +40,10 @@ const PAGE_MIN: f32 = 288.0;
 /// The worlds' list: its width (a moon's name and count, indented) and the height of a row.
 const WORLDS_W: f32 = 184.0;
 const WORLD_H: f32 = 26.0;
+/// How many of the worlds' list's rows its room holds.
+fn list_room(l: &Layout) -> usize {
+    ((l.worlds[3] / WORLD_H).floor() as usize).max(1)
+}
 const HINT: &str = "Click: open   Drag: move   Wheel: scroll";
 const HINT_ITEM: &str = "Click: recipes   Right click: uses";
 const HINT_PONDER: &str = "Click: open this guide";
@@ -198,21 +202,30 @@ fn age_head(age: &str) -> String {
 }
 
 /// The ages and worlds that have entries, in the journal's order: the maps `Book::tab` counts. The worlds' stand behind one tab.
-pub(crate) fn ages() -> Vec<&'static str> {
-    let mut ages: Vec<&str> = Vec::new();
-    for e in &JOURNAL.entries {
-        if !ages.contains(&e.age.as_str()) {
-            ages.push(&e.age);
+pub(crate) fn ages() -> &'static [&'static str] {
+    static AGES: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(|| {
+        let mut ages: Vec<&str> = Vec::new();
+        for e in &JOURNAL.entries {
+            if !ages.contains(&e.age.as_str()) {
+                ages.push(&e.age);
+            }
         }
-    }
-    ages
+        ages
+    });
+    &AGES
 }
 
-/// Per entry: same-age entries leading to it, and whether its age has leads; built once for `Book::stage`.
+/// The worlds' list, planets from the sun outwards with their moons after them: each one's map and whether it is a moon.
+static WORLDS: std::sync::LazyLock<Vec<(usize, bool)>> = std::sync::LazyLock::new(|| {
+    let of = |b: usize| Some((ages().iter().position(|a| *a == BODIES[b].name)?, BODIES[b].parent.is_some()));
+    worlds().into_iter().filter_map(of).collect()
+});
+
+/// Per entry: the entries of its age leading to it (a world's: of any part, so nothing there is next before the way to it is done), and whether its age has leads; built once for `Book::stage`.
 static LEADS: std::sync::LazyLock<Vec<(Vec<usize>, bool)>> = std::sync::LazyLock::new(|| {
     let es = &JOURNAL.entries;
     let same = |k: usize| es.iter().enumerate().filter(move |(_, f)| f.age == es[k].age);
-    (0..es.len()).map(|k| (same(k).filter(|(_, f)| f.points_at.contains(&k)).map(|(f, _)| f).collect(), same(k).any(|(_, f)| !f.points_at.is_empty()))).collect()
+    (0..es.len()).map(|k| (es.iter().enumerate().filter(|(_, f)| (f.age == es[k].age || world(&es[k].age).is_some()) && f.points_at.contains(&k)).map(|(f, _)| f).collect(), same(k).any(|(_, f)| !f.points_at.is_empty()))).collect()
 });
 
 /// An entry's group's colour (the tint inside its node, its group's name on its page), the HUD's accent without one.
@@ -425,6 +438,8 @@ pub(crate) struct Book {
     /// Map pan and page scroll in px, via `Book::pans` and `Book::placed`, held to what overruns the room.
     pub pan: (f32, f32),
     pub page_scroll: f32,
+    /// The worlds' list's first row, once the wheel or a click in it held it; None: it shows the world open.
+    list: Option<usize>,
     /// Where the pointer was while the map is dragged.
     pub drag: Option<(f32, f32)>,
     /// The entries done, by index (the ticks, ADR 0405): what the server said (`take`).
@@ -574,18 +589,21 @@ impl Book {
         (0..ages.len()).filter(|k| !is(k) || Some(*k) == first).map(|k| if is(&k) { open.unwrap_or(k) } else { k }).collect()
     }
 
+    /// The worlds' list's first row shown: where the wheel or a click left it, else round the world open.
+    fn list_from(&self, l: &Layout) -> usize {
+        let at = WORLDS.iter().position(|w| w.0 == self.tab).unwrap_or(0);
+        self.list.unwrap_or(at.saturating_sub(list_room(l) / 2)).min(WORLDS.len().saturating_sub(list_room(l)))
+    }
+
     /// The worlds' list, the planets from the sun outwards with their moons under them: each row's rect, map and whether it is a moon.
-    /// Where it is longer than its room it shows the part round the world open.
+    /// Where it is longer than its room the wheel moves it (`list`).
     pub fn world_rows(&self, l: &Layout) -> Vec<([f32; 4], usize, bool)> {
         if l.worlds[2] <= 0.0 {
             return Vec::new();
         }
-        let ages = ages();
-        let all: Vec<(usize, bool)> = worlds().into_iter().filter_map(|b| Some((ages.iter().position(|a| *a == BODIES[b].name)?, BODIES[b].parent.is_some()))).collect();
-        let room = ((l.worlds[3] / WORLD_H).floor() as usize).max(1);
-        let at = all.iter().position(|w| w.0 == self.tab).unwrap_or(0);
-        let from = at.saturating_sub(room / 2).min(all.len().saturating_sub(room));
-        all.into_iter().skip(from).take(room).enumerate().map(|(n, (k, moon))| ([l.worlds[0], l.worlds[1] + n as f32 * WORLD_H, l.worlds[2] - 6.0, WORLD_H - 2.0], k, moon)).collect()
+        let from = self.list_from(l);
+        WORLDS.iter().skip(from).take(list_room(l)).enumerate()
+            .map(|(n, &(k, moon))| ([l.worlds[0], l.worlds[1] + n as f32 * WORLD_H, l.worlds[2] - 6.0, WORLD_H - 2.0], k, moon)).collect()
     }
 
     /// The tabs' words: the longest form in which all of them fit the tabs' row.
@@ -768,7 +786,7 @@ impl Book {
     /// Tab `t` shown, its map from its start.
     pub fn turn(&mut self, t: usize) {
         if t != self.tab {
-            (self.tab, self.pan) = (t, (0.0, 0.0));
+            (self.tab, self.pan, self.list) = (t, (0.0, 0.0), None);
         }
     }
 
@@ -791,7 +809,10 @@ impl Book {
 
     /// Wheel `d` rows: map if `at` is over it (cell a row), else page (line a row), only as far as it overruns.
     pub fn scroll(&mut self, l: &Layout, guides: &Guides, at: (f32, f32), d: i32) {
-        if inside(l.map, at) {
+        if inside(l.worlds, at) {
+            self.list = Some(self.list_from(l).saturating_add_signed(3 * d as isize));
+            self.list = Some(self.list_from(l));
+        } else if inside(l.map, at) {
             self.pan = self.pans(l);
             self.pan.1 += d as f32 * PITCH;
             self.pan = self.pans(l);
@@ -867,7 +888,12 @@ impl App {
     pub(crate) fn book_click(&mut self, right: bool) {
         let (l, at) = (self.book_layout(), self.book_point(self.pointer));
         match self.book.hit(&l, &self.guide.guides, at) {
-            Some(Target::Tab(t)) => self.book.turn(t),
+            Some(Target::Tab(t)) => {
+                // a click in the worlds' list leaves its rows where they are
+                let list = inside(l.worlds, at).then(|| self.book.list_from(&l));
+                self.book.turn(t);
+                self.book.list = list;
+            }
             Some(Target::Entry(k)) => self.book_go(k),
             Some(Target::Item(i)) => {
                 self.lifted = None;
@@ -877,7 +903,7 @@ impl App {
             }
             Some(Target::Ponder(g)) => self.guide_open(&g),
             Some(Target::Track(k)) => self.book.track(k),
-            None if !right && inside(l.map, at) => self.book.drag = Some(at),
+            None if !right && inside(l.map, at) && !inside(l.worlds, at) => self.book.drag = Some(at),
             None => {}
         }
     }
@@ -1000,6 +1026,9 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
     }
     p.rect(l.tabs[0], l.tabs[1] + l.tabs[3], l.tabs[2], 1.0, faint(cyan, 0.28), 0);
 
+    // the map: a sunk field with a dot at every cell's corner, so a drag is seen to move it
+    p.rect(l.map[0], l.map[1], l.map[2], l.map[3], [0.0, 0.0, 0.0, 0.3], 0);
+    edge(p, l.map, faint(cyan, 0.16));
     // the worlds' list, a moon set in under its planet, each with its entries done as a bar
     for (r, k, moon) in b.world_rows(l) {
         let (on, lit) = (k == b.tab, over_is(Target::Tab(k)));
@@ -1015,10 +1044,13 @@ pub(crate) fn draw(b: &Book, l: &Layout, p: &mut hud::Paint, guides: &Guides, po
         p.text_px(room, r[1] + 2.0, &s, if n == of { DONE } else { c }, TEXT);
         bar(p, [x, r[1] + r[3] - 4.0, r[0] + r[2] - 8.0 - x, 2.0], n, of, DONE);
     }
+    // where it is longer than its room, how far down it stands
+    let (rows, all) = (list_room(l), WORLDS.len());
+    if l.worlds[2] > 0.0 && all > rows {
+        let k = l.worlds[3] / all as f32;
+        p.rect(l.worlds[0] + l.worlds[2] - 5.0, l.worlds[1] + b.list_from(l) as f32 * k, 2.0, rows as f32 * k, faint(cyan, 0.6), 0);
+    }
 
-    // the map: a sunk field with a dot at every cell's corner, so a drag is seen to move it
-    p.rect(l.map[0], l.map[1], l.map[2], l.map[3], [0.0, 0.0, 0.0, 0.3], 0);
-    edge(p, l.map, faint(cyan, 0.16));
     let (ox, oy) = b.origin(l);
     let first = |o: f32, from: f32| o + ((from - o) / PITCH).ceil() * PITCH;
     let (mut dx, f) = (first(ox, l.field[0] + 2.0), l.field);
@@ -1383,6 +1415,26 @@ mod tests {
         b.turn(1);
         let luna = ages().iter().position(|a| *a == "Luna").unwrap();
         assert!(b.tabs(&layout(1280.0, 720.0)).iter().any(|x| x.1 == luna), "the tab opens the first world");
+    }
+
+    /// Nothing on a world is next before the way to it is done, and the wheel moves a list longer than its room.
+    #[test]
+    fn a_world_waits_for_the_way_to_it_and_a_long_list_scrolls() {
+        let at = |n: &str| JOURNAL.index(n).unwrap();
+        for (k, e) in JOURNAL.entries.iter().enumerate().filter(|(_, e)| world(&e.age).is_some() && e.at[1] < 100) {
+            assert!(JOURNAL.entries.iter().any(|f| f.points_at.contains(&k)), "{}: nothing leads to it", e.name);
+        }
+        assert!(LEADS[at("silicon")].0.contains(&at("luna-landing")) && LEADS[at("mars-landing")].0.contains(&at("fusion-engine")));
+        let mut b = Book::default();
+        b.select(at("mars-landing"));
+        let mut l = layout(1280.0, 720.0).with_worlds();
+        l.worlds[3] = WORLD_H * 2.0;
+        assert!(WORLDS.len() > 2 && b.world_rows(&l).len() == 2 && b.world_rows(&l).iter().any(|r| r.1 == b.tab));
+        let first = |b: &Book| b.world_rows(&l)[0].1;
+        for (d, k) in [(-99, 0), (99, WORLDS.len() - 2)] {
+            b.scroll(&l, &guides(), mid(l.worlds), d);
+            assert_eq!(first(&b), WORLDS[k].0);
+        }
     }
 
     /// Page: entry's text; things to make, find or look for as slots; a guide of one; a lead to each entry it points at
