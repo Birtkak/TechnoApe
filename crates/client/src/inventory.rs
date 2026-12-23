@@ -3971,7 +3971,7 @@ fn source(item: u16) -> String {
 fn an_item_with_no_recipe_says_where_it_comes_from_if_the_data_knows() {
     assert_eq!(source(ITEMS.named("flint").unwrap()), "no recipe: found digging gravel");
     assert_eq!(source(ITEMS.named("granite rubble").unwrap()), "no recipe: left by digging granite");
-    assert_eq!(source(ITEMS.named("stick").unwrap()), "no recipe");
+    assert_eq!(source(ITEMS.named("twig").unwrap()), "no recipe");
 }
 
 use hud::CYAN;

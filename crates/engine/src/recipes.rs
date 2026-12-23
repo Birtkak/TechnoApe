@@ -984,6 +984,8 @@ mod tests {
         assert_eq!(mill.out, r.out);
         let (log, heat) = (RECIPES.named("planks").unwrap().out.1 * r.out.1, |i| RECIPES.fuel(i).unwrap().energy);
         assert!(heat(stick) * log as f64 <= heat(id("oak log")), "{log} sticks of a log burn longer than it");
+        // (a stick's look is the planks', whose block sinks)
+        assert!([twig, stick].iter().all(|i| density_of(*i) < 1000.0), "wood floats");
         // only a grid that cuts may weigh less than it takes, and only this one does
         let light: Vec<&str> = RECIPES.rows.iter().filter(|r| {
             let took: f64 = r.cells.iter().zip(&r.kept).filter(|(_, k)| !**k).filter_map(|(c, _)| Some(mass(c.as_ref()?[0]))).sum();

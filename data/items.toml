@@ -114,6 +114,7 @@ look = "log"
 name = "stick"
 tip = ["Sawn from planks with a copper saw", "yellow: Makes tools, ladders and more"]
 mass = 0.5
+density = 600
 look = "planks"
 
 [[item]]
@@ -510,7 +511,7 @@ look = "copper"
 
 [[item]]
 name = "copper saw"
-tip = ["Cuts logs into planks at a workbench"]
+tip = ["Cuts logs into planks", "yellow: Cuts planks into sticks"]
 stack = 1
 look = "copper"
 tool = "saw"

@@ -692,6 +692,8 @@ sticks can be made in number.
   another name than its saved one, two names for one thing everywhere for a difference no recipe sees.
 - A stick burns a sixteenth of a log's energy (2.3 MJ), a twig what the stick did (7.4 MJ): sawing makes no heat.
 - A grid that keeps a tool may weigh less out than in (sawdust): a plank is a quarter of a cell of wood, four sticks 2 kg.
+- Known limits: a sawmill fed planks and logs from one chest now saws both (a sorter keeps the planks); an assembler makes a batch of
+  twigs or of sticks, not of both, so a few twigs left in it want taking out by hand, as with two kinds of log.
 - The wire's version goes up: two items share neither id nor meaning with an older game's.
 
 ### The wooden door is one item, two blocks high [0215, 2026-11-25]
