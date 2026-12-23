@@ -12,7 +12,7 @@ fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
     let tinder = ITEMS.named("tinder").unwrap();
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    feed(&mut s, l, 0, at, "twig", 2, FUEL as u16);
     wait(&mut s, 2.0);
     assert!(!furnace_of(&s, at).burning(), "unlit: it waits");
     let k = light(&mut s, l, 0, at, false);
@@ -25,7 +25,7 @@ fn a_bow_drill_lights_a_campfire_with_tinder_and_wears() {
     assert_eq!(s.clients[0].slots[k].unwrap().payload, 1, "the drill worn a use");
     assert!(drain(l).iter().any(|m| matches!(m, ToClient::Fires(v) if v.contains(&(at, true)))), "the world told");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
-    // burnt out and cold (both sticks, then the embers): tinder in the fuel slot lights by itself, none in the pack
+    // burnt out and cold (both twigs, then the embers): tinder in the fuel slot lights by itself, none in the pack
     burn_out(&mut s, at);
     burn_out(&mut s, at);
     wait(&mut s, 56.0);
@@ -45,7 +45,7 @@ fn a_creative_player_lights_a_campfire_without_wear_and_a_spectator_cannot() {
     let (mut s, links, at, _) = at_crucible(1);
     s.world.set_block(at, BLOCKS.id("campfire"));
     let l = &links[0];
-    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    feed(&mut s, l, 0, at, "twig", 2, FUEL as u16);
     l.send(ToServer::Chat("/give bow_drill 1".into()));
     l.send(ToServer::Chat("/give tinder 1".into()));
     s.tick();
@@ -69,7 +69,7 @@ fn a_campfire_burns_its_log_and_the_world_knows_it() {
     let l = &links[0];
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    feed(&mut s, l, 0, at, "twig", 1, FUEL as u16);
     light(&mut s, l, 0, at, true);
     assert!(furnace_of(&s, at).burning() && s.world.fires.contains(&at), "lit, and the world knows");
     burn_out(&mut s, at);
@@ -100,7 +100,7 @@ fn a_lit_campfire_is_walked_into_and_burns_the_feet_in_it() {
     assert_eq!(s.clients[0].vitals.health, vitals::MAX, "an unlit campfire burns nothing");
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    feed(&mut s, l, 0, at, "twig", 1, FUEL as u16);
     light(&mut s, l, 0, at, true);
     assert!(s.world.fires.contains(&at));
     hold(&mut s, 1.0);

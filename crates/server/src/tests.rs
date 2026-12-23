@@ -143,7 +143,7 @@ fn wait(s: &mut Server, secs: f32) {
     }
 }
 
-/// The fuel item burning in the furnace at `at` has a second left, and that second passes: a stick burns six minutes in a
+/// The fuel item burning in the furnace at `at` has a second left, and that second passes: a twig burns six minutes in a
 /// campfire and a log eight in a boiler (ADR 0414), which no test waits out.
 fn burn_out(s: &mut Server, at: Block) {
     s.furnaces.get_mut(&key(at)).unwrap().burn = 1.0;

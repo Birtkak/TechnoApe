@@ -681,6 +681,21 @@ Open: models do not turn, so every door's panel lies along its cell's x at the -
 door should face the placer (a facing per cell, or turned twins). A two-high door shows a knob in each cell. The saw's
 cut by hand is a stand-in for `crafting.md`'s saw on a shaft.
 
+### Twigs lie on the ground, a saw makes the sticks [draft, 2026-12-23]
+The developer's call: "make our current sticks called twigs. and then have a stick recipe if u use a saw on planks", so
+sticks can be made in number.
+- `twig` is what clutter gives and what a flint tool leaves; `stick` comes only from planks: recipe `sticks`, the copper saw over
+  planks, 4 a plank, by hand in the 2 x 2; the sawmill's `saw planks` gives the same. 4 is a taste default (16 a log).
+- Every recipe that took a stick takes either (`["twig", "stick"]`), so nobody waits for a saw. A twig is named first: it is
+  what costs are counted in and what the viewer starts with.
+- Old saves: `stick` keeps its name, so sticks already carried stay sticks. Alternative rejected: the old item shown under
+  another name than its saved one, two names for one thing everywhere for a difference no recipe sees.
+- A stick burns a sixteenth of a log's energy (2.3 MJ), a twig what the stick did (7.4 MJ): sawing makes no heat.
+- A grid that keeps a tool may weigh less out than in (sawdust): a plank is a quarter of a cell of wood, four sticks 2 kg.
+- Known limits: a sawmill fed planks and logs from one chest now saws both (a sorter keeps the planks); an assembler makes a batch of
+  twigs or of sticks, not of both, so a few twigs left in it want taking out by hand, as with two kinds of log.
+- The wire's version goes up: two items share neither id nor meaning with an older game's.
+
 ### The wooden door is one item, two blocks high [0215, 2026-11-25]
 Bug 2026-11-25_20-00-42: a door should be one thing two blocks high, as a player knows doors. The item and block
 `door` is renamed `wooden door` (`was = ["door"]`, `open door` likewise, so old saves keep theirs); a block row's new

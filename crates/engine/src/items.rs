@@ -1632,7 +1632,7 @@ mod tests {
         assert_eq!(refuel(&mut s, 1), None, "a stick is no fuel");
     }
 
-    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its stick.
+    /// A tool's payload counts its digs (ADR 0110): it wears one a dig and is gone at its last, leaving its twig.
     #[test]
     fn a_tool_wears_one_use_a_dig_and_is_gone_at_its_last() {
         let axe = ITEMS.named("flint pick").unwrap();
@@ -1643,7 +1643,7 @@ mod tests {
             assert!(!wear(&mut slot), "gone after {k}");
             assert_eq!(left(slot), Some(uses - k));
         }
-        assert!(wear(&mut slot) && slot == Some(Stack::new(ITEMS.named("stick").unwrap(), 1)));
+        assert!(wear(&mut slot) && slot == Some(Stack::new(ITEMS.named("twig").unwrap(), 1)));
         // a stack that is no tool wears nothing
         let mut stone = Some(Stack::new(BLOCKS.id("stone"), 3));
         assert!(!wear(&mut stone) && stone == Some(Stack::new(BLOCKS.id("stone"), 3)) && left(stone).is_none());

@@ -26,7 +26,7 @@ place = [{ at = [3, 0, 2], block = "sawmill" }]
 callout = [{ at = [3, 0, 2], text = "sawmill" }]
 
 [[step]]
-text = "Feed the sawmill a log for 4 planks. Chutes and chests can automate input and output."
+text = "Feed the sawmill a log for 4 planks, or a plank for 4 sticks. Chutes and chests can automate input and output."
 state = [
     { at = [1, 0, 0], state = "working" },
     { at = [1, 0, 1], state = "working" },

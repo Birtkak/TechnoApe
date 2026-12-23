@@ -272,7 +272,7 @@ fn coal_from_a_body_with_no_room_for_all_of_it_gives_nothing() {
 }
 
 /// Lane C: a tool wears a use on a body's block as on the ground's (ADR 0047): a flint shovel that breaks a
-/// dirt cell has one use less; its last use leaves the stick and the ledger books the shovel worn away.
+/// dirt cell has one use less; its last use leaves the twig and the ledger books the shovel worn away.
 #[test]
 fn a_tool_wears_breaking_a_body() {
     let (mut s, links) = server_with(1);
@@ -302,7 +302,7 @@ fn a_tool_wears_breaking_a_body() {
     s.clients[0].slots[hand].as_mut().unwrap().payload = all as u64 - 1; // (every use but the last had)
     assert_eq!(items::left(s.clients[0].slots[hand]), Some(1));
     assert!(brk(&mut s));
-    assert_eq!(s.clients[0].slots[hand].map(|st| st.item), ITEMS.named("stick"), "worn away, the stick left");
+    assert_eq!(s.clients[0].slots[hand].map(|st| st.item), ITEMS.named("twig"), "worn away, the twig left");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 
