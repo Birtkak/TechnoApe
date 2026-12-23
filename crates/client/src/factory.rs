@@ -232,7 +232,7 @@ impl App {
     /// The zoom at which the shown body is `CLOSE` pixels a metre.
     fn factory_zoom(&self) -> f64 {
         let (lw, lh) = self.ui_size();
-        (CLOSE * self.world.bodies[self.globe.body].radius / globe::fit(lw.min(lh) as f64)).clamp(1.0, globe::ZOOM_MAX)
+        (CLOSE * self.world.bodies[self.globe.body].radius / globe::fit(lw.min(lh) as f64)).clamp(1.0, self.globe_most())
     }
 
     /// The overview of the body shown, once told.
