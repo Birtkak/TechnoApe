@@ -263,6 +263,11 @@ pub fn pebbles(cave: f32) -> f32 {
     0.011 * ramp(cave, 0.1, 0.3)
 }
 
+/// The pressure of the air at the ground of body `b`, Pa: as it is now where that is known (the server's side), else its row's.
+pub fn pressure(w: &engine::world::World, b: usize) -> Option<f64> {
+    w.gases.get(b).copied().flatten().or(w.rows.get(b)?.gases).map(|g| g.pa)
+}
+
 /// The held winds of airs that are not the home's, `[wind.thin, wind.deep]`: `pa` its pressure at the ground (none: no air), `gas`
 /// a giant's cloud tops, `left` the share of it left at this height, `dust` how thick a dust storm is, 0 to 1. A world
 /// about as thick as the home's has the home's own wind.
@@ -384,13 +389,14 @@ impl Ambience {
         self.rnd() < 1.0 / 3.0
     }
 
-    /// Whether an event at `rate`/s falls this frame (exponential wait in `next`, max 30 s; none the frame it wakes).
+    /// Whether an event at `rate`/s falls this frame (exponential wait in `next`; none the frame it wakes).
     fn due(&mut self, next: &mut f64, rate: f32, dt: f64) -> bool {
         if !(rate > 0.001) {
             *next = 0.0;
             return false;
         }
-        *next = next.min(30.0) - dt;
+        // (a wait drawn at a trickle is cut short once the rate is up; one of a rare sound is left whole)
+        *next = next.min((4.0 / rate as f64).max(30.0)) - dt;
         if *next > 0.0 {
             return false;
         }
@@ -485,6 +491,9 @@ mod tests {
 
     #[test]
     fn other_airs_have_their_own_winds() {
+        // (a client's own world, which no server fills the air of)
+        let w = engine::world::World::new(768, 256, 1);
+        assert_eq!((pressure(&w, 0), pressure(&w, 1), pressure(&w, usize::MAX)), (Some(101325.0), None, None), "Terra, Luna, nowhere");
         let [thin, deep] = far_winds(Some(610.0), false, 1.0, 0.0);
         assert!(thin > 0.1 && deep == 0.0, "Mars: a hiss");
         assert!(far_winds(Some(610.0), false, 1.0, 1.0)[0] > 4.0 * thin, "a dust storm");
@@ -508,6 +517,9 @@ mod tests {
         }
         // 3,600 s at 0.05 a second
         assert!((130..230).contains(&n), "{n}");
+        // a rare one is rare: 50 hours at one in 200 s (it came every 28 s: the review)
+        let n = (0..180_000).filter(|_| a.far(Far::Rock, 0.005, 1.0, ear, up, fwd, (3.0, 18.0), -1.6).is_some()).count();
+        assert!((800..1050).contains(&n), "{n}");
         assert!((0..9000).all(|_| a.far(Far::Owl, 0.0, 1.0 / 30.0, ear, up, fwd, (25.0, 60.0), 6.0).is_none()));
     }
 

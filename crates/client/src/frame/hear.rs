@@ -49,17 +49,17 @@ impl App {
         let body = self.world.bodies.get(cf).filter(|_| on);
         let up = body.map_or(f64::MAX, |b| (p.pos - b.centre).length() - b.radius);
         let left = engine::world::air_left(up) as f32;
-        let (gas, pa) = (body.is_some_and(|b| b.gas), body.and(self.world.gases.get(cf).copied().flatten()).map(|g| g.pa));
+        let (gas, pa) = (body.is_some_and(|b| b.gas), body.and(crate::ambience::pressure(&self.world, cf)));
         let dust = if body.is_some() { engine::duststorm::thick(&self.world, cf, self.world.time) as f32 } else { 0.0 };
         let [thin, deep] = crate::ambience::far_winds(pa, gas, left, dust);
         let cover = crate::ambience::shelter(self.audio.room.0);
         self.audio.hold("wind.thin", thin * cover);
         self.audio.hold("wind.deep", deep * cover);
-        self.audio.hold("suit.air", crate::ambience::suit(on && engine::items::suit_worn(&self.inv).is_some(), air.max(deep)));
+        self.audio.hold("suit.air", crate::ambience::suit(on && !self.spectator && engine::items::suit_worn(&self.inv).is_some(), air.max(deep)));
         // through the ground where the air carries nothing
         let ground = air < 0.05;
         let aboard = self.aboard.is_some_and(|a| a.1.elapsed().as_secs_f64() < 0.3);
-        let hears = body.is_some() && !gas && (!ground || self.me.on_ground && !self.flying && !aboard);
+        let hears = body.is_some() && !gas && !self.spectator && (!ground || self.me.on_ground && !self.flying && !aboard);
         let far = if ground { (4.0, 20.0) } else { (12.0, 50.0) };
         let rate = |r: f32| if hears { r } else { 0.0 };
         if let Some(at) = self.ambience.far(Far::Ice, rate(crate::ambience::ice(ice, day)), dt, p.pos, p.up, p.fwd, far, -1.6) {
@@ -105,7 +105,9 @@ impl App {
         // water, lava and plants round the head, the climate and a cave's ceiling, once a second (ADR 0447), a ring
         // of the look round a frame (`ambience::Scan`: the whole of it took up to 0.7 ms of one frame)
         let solid = |q: DVec3| BLOCKS.get(self.world.block(self.world.block_at(q))).is_some_and(|d| d.solid && !d.soft);
-        if !title && cf == 0 && (self.ambience.scan.busy() || t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
+        // (every world with ground: a moon's ice is found by the same look)
+        let ground = !title && self.world.bodies.get(cf).is_some_and(|b| !b.gas);
+        if ground && (self.ambience.scan.busy() || t - self.ambience.near_at >= 1.0 || t < self.ambience.near_at) {
             if !self.ambience.scan.busy() {
                 self.ambience.near_at = t;
             }
@@ -151,7 +153,7 @@ impl App {
         self.audio.hold("fire", if title { 0.0 } else { self.burning.loud });
         // a river, a shore, lava, the eye under water, leaves in the wind and a cave's air (ADR 0447); none in a vacuum
         let under = !title && self.world.water_surface(p.pos).is_some();
-        let near = if title || cf != 0 { crate::ambience::Near::default() } else { self.ambience.near };
+        let near = if !ground { crate::ambience::Near::default() } else { self.ambience.near };
         let [flow, calm, lava, underwater] = crate::ambience::beds(&near, under);
         self.audio.hold("water.flow", flow * air);
         self.audio.hold("water.calm", calm * air);
