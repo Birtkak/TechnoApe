@@ -69,6 +69,25 @@
 | far | Pluto, and any world without one | a music box |
 | space | over a quarter of a world's radius up | slow chords, now and then a note |
 
+## The sounds of each place (2026-12-23)
+What a place sounds of by itself (`crates/client/src/ambience.rs`, played in `frame/hear.rs`). Nothing new comes over the wire.
+
+| Where | What is heard | Row |
+|---|---|---|
+| growing ground, morning | birds, three times as many as in the evening's half light | `bird` |
+| growing ground, night | crickets when it is warm; an owl once or twice a minute | `crickets`, `owl` |
+| caves | drips and the cave's air; now and then a few pebbles come down | `cave.drip`, `cave`, `cave.stone` |
+| ice, on any world (`Near::ice`) | a creak or a far crack, more as the sun comes and goes | `ice.creak`, `ice.crack` |
+| rock on a world without air | a knock as it warms or cools, most at sunrise and sunset | `rock.settle` |
+| Mars, and any air as thin | a faint hiss, louder in a dust storm | `wind.thin` |
+| Venus, and the cloud tops of a giant | a slow low wind | `wind.deep` |
+| in a suit, the thinner the air the more | the suit's own fan | `suit.air` |
+
+- **Where there is no air** ice and rock are heard through the boots alone: dull, near, and only while standing on the
+  ground. The setting "Sound in space" opens them up like the rest.
+- **A new world gets these by what it is:** its ice by the block's name (a word `ice`), its wind by its row's
+  `[body.gases]` pressure (50 Pa to 20 kPa thin, over 1 MPa deep) or by being a gas giant.
+
 ## Weather (2026-12-06, ADR 0380)
 - **Wind** (the held row `wind`, 24 s round, two decorrelated sides at `width = 0.85`, their gust in common so
   both ears swell together): three `air` layers at

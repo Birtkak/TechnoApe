@@ -223,6 +223,16 @@ footstep's gain follows the body's speed (`0.55 + 0.45 speed / 4.3`, 0.5 to 1.35
 `step.snow`. No new wire, no server: all from what the client already has (the sky's cell, the cave reverb).
 Open: birds by biome and species (one song everywhere for now); insects by day; rain on leaves or a roof.
 
+### Each place has its own sounds, through the ground where there is no air [draft, 2026-12-23]
+The developer said yes to "sounds of each place: birds in the morning, crickets at night, dripping caves, creaking ice on
+the moons". Birds sing `light + 9.6 light (1 - light)` in growing light and `light + 3.2 light (1 - light)` in fading light
+(times 0.2 a second, as 0268's other ramps). New rows, all made in code: `owl`, `ice.creak`, `ice.crack`, `rock.settle`,
+`cave.stone`, and the held `wind.thin`, `wind.deep`, `suit.air`. Ice is a cell of `ambience::near` by the block's name.
+With under 0.05 of the air left ice and rock play as `touch` (dull, half as loud), 4 to 20 m off, only on the ground
+and not aboard a ship. Rates, levels and the pressures that choose a wind are in `ambience.rs`.
+Replaces: 0268's one twilight chorus, the same at dawn and dusk.
+Open: heard by nobody yet; frogs and the calls of new birds belong to the animals that make them.
+
 ## The worlds' music (`crates/client/src/audio/music.rs`, `data/music.toml`)
 
 ### Every world has its own track, a score the game plays itself [draft, 2026-12-23]
