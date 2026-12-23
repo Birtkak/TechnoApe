@@ -579,45 +579,6 @@ impl Server {
         self.clients[i].link.send(ToClient::Chat(line));
     }
 
-    /// The one tank that the tanks touching the one at `at` make with it, those that feed engines of `kind`: each with what it holds at most,
-    /// kg, the lowest first, for that is where its fuel lies. Through the cells of `dug` too, tanks till this tick, which hold nothing.
-    fn joined_tank(&self, at: Block, kind: &str, dug: &BTreeMap<PileKey, f64>) -> Vec<(PileKey, f64)> {
-        let world = &self.world;
-        // (a tank is always an edit: the ground round it need not be made up)
-        let part = |b: Block| world.edit(b).and_then(|m| SHIPS.of(m)).filter(|p| p.fuel > 0.0);
-        let holds = |b: Block| part(b).filter(|p| p.feeds() == Some(kind)).map_or(0.0, |p| p.fuel);
-        let (mut all, mut seen) = (vec![at], BTreeSet::from([key(at)]));
-        let mut k = 0;
-        while k < all.len() && all.len() < ship::MOST {
-            let beside = SIDES.iter().filter_map(|d| step(world, all[k], *d)).filter(|b| holds(*b) > 0.0 || dug.contains_key(&key(*b)));
-            let new: Vec<Block> = beside.filter(|b| seen.insert(key(*b))).collect();
-            all.extend(new);
-            k += 1;
-        }
-        all.sort_by_key(|b| b.pos.z);
-        all.iter().map(|b| (key(*b), holds(*b))).collect()
-    }
-
-    /// The tanks of `dug`, each with the kg it held, are gone: what they held goes to the rest of the tank they were part of, as far as that has
-    /// room. Each joined tank is walked once, however many of its blocks went (a crater's).
-    /// shortcut: what stood there is not known here, so a fusion engine broken beside a kerosene tank leaves it its few kg; no ship flies with both.
-    fn drain_to_rest(&mut self, mut dug: BTreeMap<PileKey, f64>) {
-        while let Some(&k) = dug.keys().next() {
-            let tank = self.joined_tank(unkey(k), ship::CHEMICAL, &dug);
-            let mut kg: f64 = tank.iter().filter_map(|t| dug.remove(&t.0)).sum();
-            dug.remove(&k);
-            for (t, most) in tank.into_iter().filter(|t| t.1 > 0.0) {
-                if kg <= 0.0 {
-                    break;
-                }
-                let v = self.tanks.entry(t).or_default();
-                let d = (most - *v).clamp(0.0, kg);
-                *v += d;
-                kg -= d;
-            }
-        }
-    }
-
     /// Body `b`'s pull and radius.
     fn ball(&self, b: usize) -> (f64, f64) {
         (self.world.surface_g(b), self.world.bodies[b].radius)
@@ -979,6 +940,45 @@ impl Server {
             all.iter().find(|x| !built(x.2 .0, x.2 .1)).or(all.first()).map_or(up, |x| x.0)
         });
         body.centre + d.normalize_or(DVec3::Z) * (body.radius + ship::CLEAR)
+    }
+
+    /// The one tank that the tanks touching the one at `at` make with it, those that feed engines of `kind`: each with what it holds at most,
+    /// kg, the lowest first, for that is where its fuel lies. Through the cells of `dug` too, tanks till this tick, which hold nothing.
+    fn joined_tank(&self, at: Block, kind: &str, dug: &BTreeMap<PileKey, f64>) -> Vec<(PileKey, f64)> {
+        let world = &self.world;
+        // (a tank is always an edit: the ground round it need not be made up)
+        let part = |b: Block| world.edit(b).and_then(|m| SHIPS.of(m)).filter(|p| p.fuel > 0.0);
+        let holds = |b: Block| part(b).filter(|p| p.feeds() == Some(kind)).map_or(0.0, |p| p.fuel);
+        let (mut all, mut seen) = (vec![at], BTreeSet::from([key(at)]));
+        let mut k = 0;
+        while k < all.len() && all.len() < ship::MOST {
+            let beside = SIDES.iter().filter_map(|d| step(world, all[k], *d)).filter(|b| holds(*b) > 0.0 || dug.contains_key(&key(*b)));
+            let new: Vec<Block> = beside.filter(|b| seen.insert(key(*b))).collect();
+            all.extend(new);
+            k += 1;
+        }
+        all.sort_by_key(|b| b.pos.z);
+        all.iter().map(|b| (key(*b), holds(*b))).collect()
+    }
+
+    /// The tanks of `dug`, each with the kg it held, are gone: what they held goes to the rest of the tank they were part of, as far as that has
+    /// room. Each joined tank is walked once, however many of its blocks went (a crater's).
+    /// shortcut: what stood there is not known here, so a fusion engine broken beside a kerosene tank leaves it its few kg; no ship flies with both.
+    fn drain_to_rest(&mut self, mut dug: BTreeMap<PileKey, f64>) {
+        while let Some(&k) = dug.keys().next() {
+            let tank = self.joined_tank(unkey(k), ship::CHEMICAL, &dug);
+            let mut kg: f64 = tank.iter().filter_map(|t| dug.remove(&t.0)).sum();
+            dug.remove(&k);
+            for (t, most) in tank.into_iter().filter(|t| t.1 > 0.0) {
+                if kg <= 0.0 {
+                    break;
+                }
+                let v = self.tanks.entry(t).or_default();
+                let d = (most - *v).clamp(0.0, kg);
+                *v += d;
+                kg -= d;
+            }
+        }
     }
 
     /// Client i's place button on the fuel tank at `at`: tanks that touch are filled as one, by as much of the stack in hand as they take, or

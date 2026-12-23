@@ -649,7 +649,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The space station: launch a **station module** and the station stands over the gantry's side of the planet; each one after it makes it
   longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
   the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
-- **Refuel at the station** ([draft]): launch a **fuel tanker** with more propellant canisters in the gantry than the launch burns (8), up to four
+- **Refuel at the station** (ADR 0588): launch a **fuel tanker** with more propellant canisters in the gantry than the launch burns (8), up to four
   stacks, or with fusion cells: they fill the station's tanks (80 t of propellant and 648 kg of fusion cells for each module), the empties stay in the
   gantry. With a landing pad on the ground its rocket and the tanker come back. At a ship's helm the map key and a click on the station flies there (2 minutes, fusion 1); it docks
   at the tunnel and fills up by itself; the map key then shows where to go next, jump casts off. A trip the tanks do not reach stops at the station by itself when that

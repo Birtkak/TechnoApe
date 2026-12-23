@@ -1,4 +1,4 @@
-//! What a ship's pilot sees ([draft]; the developer, 2026-12-23: the cockpit was "a bit clunky with all the numbers and planets listed there"):
+//! What a ship's pilot sees ([0590]; the developer, 2026-12-23: the cockpit was "a bit clunky with all the numbers and planets listed there"):
 //! while flying one strip with what matters now, in words, and on the map key the "Where to?" screen, where every world is a picture to click
 //! that says whether the ship gets there, how long it takes and what is missing. What it says is the server's (`ship::Way`).
 use crate::app::App;
@@ -166,7 +166,8 @@ pub(crate) fn boxes(w: f32, h: f32, n: usize) -> (Vec<[f32; 4]>, f32) {
 /// The "Where to?" screen: `lit` the box under the pointer or the keys, `busy` what the ship is doing that it cannot leave.
 #[allow(clippy::too_many_arguments)]
 fn screen(p: &mut Paint, ways: &[Way], names: &[String], pics: &[Option<Pic>], to: Option<u16>, lit: Option<usize>, busy: Option<&str>) -> Vec<[f32; 4]> {
-    p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.01, 0.03, 0.72], 0);
+    // (opaque: the world behind it is not drawn, `frame::map_hides_world`)
+    p.rect(0.0, 0.0, p.w, p.h, [0.004, 0.01, 0.025, 1.0], 0);
     let title = "Where to?";
     p.text_px(((p.w - title.len() as f32 * hud::ADV * 4.0) / 2.0).round(), 30.0, title, WHITE, 4.0);
     let (b, px) = boxes(p.w, p.h, names.len());
