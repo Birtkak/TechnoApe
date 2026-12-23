@@ -744,6 +744,6 @@ ordinary and `play` builds have no hooks at all.
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
 - Right click on the cabin door: up to the balance height, two minutes there, and down again.
 - The monolith (ADR 0591, generation 36, new worlds only): a dark tower a kilometre tall with lit seams and carved signs, 2 to 3 km from the start.
-  Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot.
+  Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot. Its signs go on under the ground, all the way down.
 - Held left click goes on (2026-12-23): in survival from block to block, also after looking at nothing for a moment, and over plants looked at one after another; creative the same at its own pace. Shift and right click with a block or a filled bucket in hand puts it against a chest, a workbench or a door instead of opening it. Low things (a bedroll, a bench, a planter; `low` in `data/blocks.toml`) are walked onto without a jump. A stack taken with the pointer out of a furnace, a chest or the crafting cells has left it at once. Food is eaten only while the hunger bar is not full.
 - Home (the last bed) is a waypoint of yours like the others: rename, hide or delete it from the waypoint list or the map. Deleted, it comes back only with another bed (on a server joined by address each join makes it again: waypoints are not kept there yet).
