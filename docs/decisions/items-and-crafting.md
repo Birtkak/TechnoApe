@@ -2060,7 +2060,8 @@ and those placed green or red by whether they can be right.
   face, front to the player who places it, and turns four ways; every other piece may be any machine's. The steel boiler's is the middle
   of its front's bottom row, so it goes down first, on the ground: `steel boiler interface`, which was the `steel firebox`. The machine's
   fire, window and engine are in its cell.
-- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, solid, 0.8 of its size, in a blue outline; a
+- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, seen through (solid until 2026-12-23, when the
+  developer asked for "more see through"; `GHOST_A`, 40 %), 0.8 of its size, in a blue outline; a
   block that fits is outlined green, anything else red, the ground too. It shows for an interface in hand where a click would put it,
   for a placed one looked at, and with one of its pieces in hand within 16 m of it.
 - The place button on an interface still to build opens its guide, with no block in hand; on a formed one, its window, whatever is in hand. The other cells
@@ -2953,12 +2954,25 @@ taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (
 ### The machine works: bigger machines need a factory joined up [NNNN, 2026-12-23]
 The developer: "the player to be needed to build multiple multiblocks and assemblers all connected so we have some early game automation"; of three
 ways offered, the one where only the machine works makes the units, in the Electric age, the first hours left alone.
-- `machine works`: 3 x 3 x 2 of bus casings round its interface, 20 kW, blocks 3400 to 3408. It joins 4 reduction gears, 8 motors and 8 steel plates into
-  4 `drive unit`s, and 4 control boards, 16 cable and 4 plates into 4 `control unit`s.
+- `machine works`: 3 x 3 x 2 of bus casings round its interface, 20 kW, blocks 3400 to 3408. It joins 4 reduction gears, 8 motors and 64 steel plates into
+  a `drive unit`, and 4 control boards, 16 cable and 32 plates into a `control unit`. That much steel on purpose: ore by the mining drill, not by hand.
+- The mining drill cuts 3 x 3 (one cell wide before), 16 deep: 144 cells a setting. It leaves alone what is built, wet or too hard beside its line.
 - `[[recipe]] assembler = true`: no hand's grid matches it, an assembler alone makes it. The `reduction gear` and the `control board` are such.
 - The crystal puller, press, extruder, ball mill, cryocooler, machining centre, industrial assembler and quarry each take a drive unit; the chip
   fab, autoclave and induction furnace a control unit. Machines already standing are not touched.
 - Not chosen: a shaft-driven one in the Steam age, or only larger amounts.
+- The `ship engine`, `cockpit`, `fuel tank` and the two large ones' interfaces come out of the rocket works alone, no longer a workbench. Hull, windows and
+  pads stay handwork. A "drive unit" and what follows ends 0562's rule that the first of each batch machine is cheap.
+- **The dead-end check** (`costs::tests::every_step_to_lift_off_can_be_made_with_what_came_before`) walks the guide's main path from bare hands to a
+  ship: each page's thing must be made with the tools, fires, machines and power of the pages before it.
+- The early game's threats stay cold, hunger and bites; the guide aims at a small first ship. Both the developer's.
+
+### Oil and a probe come before a flight [NNNN, 2026-12-23]
+The developer's calls: rocket fuel needs oil, and a probe lands on Luna before a ship does.
+- Kerosene is made in the refinery column alone: `kerosene from coal` is gone, and ships no longer take `rocket propellant` (hydrogen and oxygen out of
+  water), which went round it. Mars's methalox still fills canisters. Fuel for the way home from Luna is taken along: the autopilot says how much.
+- The derrick, the refinery and the diesel generator are on the guide's main path, before the smelter that wants 100 kW.
+- The autopilot refuses Luna until a probe stands there (`server::ships::mapped`); other worlds, a creative pilot and flying by hand are not held.
 
 ### The rocket parts: batch machines, and parts by the hundred [0562, 2026-12-22]
 The developer asked for a chain between the Electric age and the first rocket that a bigger factory pays off in, with cheap first
@@ -3012,6 +3026,8 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
 - A cargo robot's rotors take Mercury's `samarium-cobalt magnet`.
 - Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
+- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight; their pick, after
+  two rounds of four shapes, is a cube with two lit eyes and a rotor on each corner), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
 
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
@@ -3029,5 +3045,9 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
 - **The cabin** takes a rider to the balance height and back; one who leaves on the way is saved on the ground.
 - A save keeps it behind flag bit 10, a new tail after the robots'; older saves load.
 - **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
-  (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
+  (`ToClient::Tethers`); the client works out the rest.
+- **Its look** ([number at merge, 2026-12-23], the developer's two reference pictures; it replaces the bare ribbon first drawn): a claw of four
+  jointed orange arms on the anchor's corners holds a dark eight sided tower, 2.75 m thick, round the ribbon; collars and side cables every 12 m, lit
+  drums and two booms at the claw's head. Each stage adds a ring station, bigger the higher it hangs, so all are seen from the ground; one more
+  hangs where the cabin stops. Whole pieces are drawn within 144 m of the eye, plain ones past that. Looks only: the arms and the tower are not solid.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.

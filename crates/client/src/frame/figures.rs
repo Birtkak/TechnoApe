@@ -30,6 +30,7 @@ impl App {
         let Tick { dt, measuring, .. } = tick;
         self.fx_n = 0;
         self.shade_n = 0;
+        self.plan_n = 0;
         self.gas_fx_n = 0;
         if self.fx.on {
             self.fx.follow(self.settings.at(S::Particles));
@@ -75,6 +76,7 @@ impl App {
             self.gas_fx_n = gas as u32;
             // the contact shadows lie last (piles::lay); those the cap cut off are not drawn
             self.shade_n = self.fx.shades.saturating_sub(d.len() - k) as u32;
+            self.plan_n = self.fx.ghosts.saturating_sub((d.len() - k).saturating_sub(self.fx.shades)) as u32;
             if measuring {
                 self.samples.fx_live += k as u64;
             }

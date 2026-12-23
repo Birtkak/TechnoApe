@@ -4014,16 +4014,6 @@ seconds = 15
 machine = "refinery column"
 
 [[melt]]
-name = "kerosene from coal"
-in = ["water bucket", 1]
-with = ["coal lump", 8]
-out = ["kerosene", 2]
-heat = 450
-seconds = 40
-leaves = "bucket"
-machine = "chemical reactor"
-
-[[melt]]
 name = "liquid oxygen"
 in = ["empty canister", 8]
 out = ["liquid oxygen canister", 8]
@@ -4456,7 +4446,8 @@ grid = ["S S", "SXS", "PCP"]
 key = { S = "superconducting tape", X = "chest", P = "titanium plate", C = "compute box" }
 out = ["cargo catcher", 1]
 
-# The spaceship's blocks ([draft]) out of the rocket parts: the parts carry the cost, the blocks are put together by hand.
+# The spaceship's blocks ([draft]) out of the rocket parts: the parts carry the cost; hull and windows are put together by hand, the engine, cockpit
+# and tanks in the rocket works (the developer, 2026-12-23), at the end of this file.
 [[recipe]]
 name = "launch pad"
 grid = ["SSS", "SPS", "SSS"]
@@ -4474,24 +4465,6 @@ name = "ship window"
 grid = ["PGP", "GGG", "PGP"]
 key = { P = "hull panel", G = "glass" }
 out = ["ship window", 8]
-
-[[recipe]]
-name = "fuel tank"
-grid = ["V", "S", "W"]
-key = { V = "propellant valve", S = "tank section", W = "wiring harness" }
-out = ["fuel tank", 1]
-
-[[recipe]]
-name = "ship engine"
-grid = ["VWV", "TET", "TWT"]
-key = { V = "propellant valve", W = "wiring harness", T = "duralumin tube", E = "engine core" }
-out = ["ship engine", 1]
-
-[[recipe]]
-name = "cockpit"
-grid = ["PGP", "WLW", "PCP"]
-key = { P = "hull panel", G = "guidance unit", W = "wiring harness", L = "life support unit", C = "chair" }
-out = ["cockpit", 1]
 
 # Big power ([draft], docs/plans/electric-to-space.md). `generates`: its fire makes electricity, data/power.toml its watts; it starts itself and burns
 # at the share asked of it. `burns`: its only fuels. A fuel's `only`: the furnaces it burns in alone; `leaves`: what is left of one.
@@ -4855,12 +4828,6 @@ key = { T = "duralumin tube", P = "hull panel" }
 out = ["engine frame", 8]
 
 [[recipe]]
-name = "large ship engine interface"
-grid = ["VEV", "EGE", "VEV"]
-key = { V = "propellant valve", E = "engine core", G = "guidance unit" }
-out = ["large ship engine interface", 1]
-
-[[recipe]]
 name = "fusion ship engine interface"
 grid = ["RWR", "RCR", "RGR"]
 key = { R = "radiator panel", W = "wiring harness", C = "fusion engine core", G = "guidance unit" }
@@ -4871,12 +4838,6 @@ name = "tank plate"
 grid = ["SS"]
 key = { S = "tank section" }
 out = ["tank plate", 9]
-
-[[recipe]]
-name = "large fuel tank interface"
-grid = ["VWV", "WSW", "VWV"]
-key = { V = "propellant valve", S = "tank section", W = "wiring harness" }
-out = ["large fuel tank interface", 1]
 
 [[recipe]]
 name = "ship life support"
@@ -4922,17 +4883,46 @@ driven = true
 name = "build drive units"
 machine = "machine works"
 in = ["reduction gear", 4]
-with = [["electric motor", 8], ["steel plate", 8]]
-out = ["drive unit", 4]
+with = [["electric motor", 8], ["steel plate", 64]]
+out = ["drive unit", 1]
 heat = 20
-seconds = 40
+seconds = 60
 
 [[melt]]
 name = "build control units"
 machine = "machine works"
 in = ["control board", 4]
-with = [["copper cable", 16], ["steel plate", 4]]
-out = ["control unit", 4]
+with = [["copper cable", 16], ["steel plate", 32]]
+out = ["control unit", 1]
+heat = 20
+seconds = 60
+
+# The ship out of the rocket works ([draft]; the developer, 2026-12-23): a factory makes its parts, a hand only places them.
+
+[[melt]]
+name = "build ship engine"
+machine = "rocket works"
+in = ["engine core", 1]
+with = [["propellant valve", 2], ["wiring harness", 2]]
+out = ["ship engine", 1]
+heat = 20
+seconds = 60
+
+[[melt]]
+name = "build cockpit"
+machine = "rocket works"
+in = ["guidance unit", 1]
+with = [["life support unit", 1], ["hull panel", 4]]
+out = ["cockpit", 1]
+heat = 20
+seconds = 60
+
+[[melt]]
+name = "build fuel tanks"
+machine = "rocket works"
+in = ["tank section", 4]
+with = [["propellant valve", 4], ["wiring harness", 4]]
+out = ["fuel tank", 4]
 heat = 20
 seconds = 40
 
@@ -4941,3 +4931,21 @@ name = "fuel loader"
 grid = ["PVP", "SMS", "PWP"]
 key = { P = "steel plate", V = "propellant valve", S = "steel", M = "drive unit", W = "wiring harness" }
 out = ["fuel loader", 1]
+
+[[melt]]
+name = "build large ship engine"
+machine = "rocket works"
+in = ["engine core", 4]
+with = [["propellant valve", 4], ["guidance unit", 1]]
+out = ["large ship engine interface", 1]
+heat = 20
+seconds = 120
+
+[[melt]]
+name = "build large fuel tank"
+machine = "rocket works"
+in = ["tank section", 1]
+with = [["propellant valve", 4], ["welded plate", 4]]
+out = ["large fuel tank interface", 1]
+heat = 20
+seconds = 60
