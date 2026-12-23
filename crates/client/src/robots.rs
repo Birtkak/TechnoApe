@@ -15,8 +15,8 @@ use std::time::Instant;
 const GHOSTS: usize = 1500;
 /// How large what a robot carries is, and a mark over a block to be taken away, m.
 const CARRIED_M: f32 = 0.35;
-/// How much larger a robot flies than its item lies (the developer, 2026-12-23: "a bit bigger and blockier"): about a metre.
-const FLOWN: f32 = 1.45;
+/// How much larger a robot flies than its item lies (the developer, 2026-12-23: "a bit bigger and blockier"): a cube of about 0.75 m, 1.2 m over its rotors.
+const FLOWN: f32 = 1.8;
 const MARK_M: f32 = 0.2;
 
 /// What the server told of the robots.
