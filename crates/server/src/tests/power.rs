@@ -844,14 +844,14 @@ fn a_mining_drill_digs_the_stone_ahead_into_the_chest_behind() {
 #[test]
 fn a_mining_drill_cuts_a_tunnel_three_wide() {
     let (mut s, l) = server_with(1);
-    let mut put = vec![(0, 1, 0, "electric flywheel"), (0, 0, 0, "mining drill 2"), (1, 0, 0, "chest"), (-2, 1, 0, "chest"), (0, 2, 0, "electric flywheel"), (1, 1, 0, "electric flywheel")];
+    let mut put = vec![(0, 1, 0, "electric flywheel"), (0, 0, 0, "mining drill 2"), (1, 0, 0, "chest"), (-2, 1, 0, "chest"), (-1, 1, 0, "solar panel"), (-1, -1, 0, "bus casing"), (0, 2, 0, "electric flywheel"), (1, 1, 0, "electric flywheel")];
     for x in [-1, -2] {
-        put.extend((-1..=1).flat_map(|y| (0..=1).map(move |z| (x, y, z, "stone"))).filter(|c| (c.0, c.1, c.2) != (-2, 1, 0)));
+        put.extend((-1..=1).flat_map(|y| (0..=1).map(move |z| (x, y, z, "stone"))).filter(|c| ![(-2, 1, 0), (-1, 1, 0), (-1, -1, 0)].contains(&(c.0, c.1, c.2))));
     }
     let b = machines_at(&mut s, &l[0], &put);
     wait(&mut s, 60.0);
     for (p, b) in put.iter().zip(&b).filter(|(p, _)| p.0 < 0) {
-        assert_eq!(s.world.block(*b), if p.3 == "chest" { BLOCKS.id("chest") } else { AIR }, "{p:?}");
+        assert_eq!(s.world.block(*b), if p.3 == "stone" { AIR } else { BLOCKS.id(p.3) }, "{p:?}");
     }
 }
 

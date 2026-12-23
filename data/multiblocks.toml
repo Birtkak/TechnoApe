@@ -162,7 +162,7 @@ heart = "H"
 layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
 guide = [
     "It takes parts by the stack at its interface: by hand, chute or belt. Each batch wants all three of its inputs.",
-    "It builds combustion chambers, engine nozzles, whole engine cores, heat shields and landing struts.",
+    "It builds engine cores and their parts, heat shields and landing struts, and the ship's own engine, cockpit and fuel tanks.",
     "It draws 60 kW by wire into any of its walls. Short of power it works slower.",
 ]
 
@@ -307,7 +307,7 @@ name = "machine works"
 heart = "H"
 layers = ["CCC HCC CCC", "CCC CCC CCC"]
 guide = [
-    "It builds drive units and control units, four at a time: the machines after it are made round them.",
+    "It builds drive units and control units: the machines after it are made round them.",
     "Reduction gears and control boards come out of assemblers alone. Lead their belts, one of motors and one of cable, to any of its walls.",
     "It draws 20 kW by wire into any of its walls. Short of power it works slower.",
 ]

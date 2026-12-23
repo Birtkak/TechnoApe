@@ -1460,17 +1460,6 @@ main = true
 at = [6, 2]
 
 [[entry]]
-name = "rocket-propellant"
-age = "space"
-title = "Rocket propellant"
-question = "The same gases that make water, burnt at once."
-text = "Strap hydrogen and oxygen tanks together to make rocket propellant."
-known_by = ["have:rocket propellant"]
-group = "space"
-points_at = ["liquid-oxygen"]
-at = [0, 5]
-
-[[entry]]
 name = "reduced-ilmenite"
 age = "space"
 title = "Reduced ilmenite"
