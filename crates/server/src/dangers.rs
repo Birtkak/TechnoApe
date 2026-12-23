@@ -47,12 +47,6 @@ impl Server {
         s.riders.keys().any(here) && s.riders.keys().all(|n| n.is_empty() || here(n))
     }
 
-    fn tell_aboard(&self, s: &Ship, line: &str) {
-        for c in self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)) {
-            c.link.send(ToClient::Chat(line.into()));
-        }
-    }
-
     /// Ship k's dangers a tick on.
     pub(super) fn endanger(&mut self, k: usize) {
         let s = &self.ships[k];

@@ -760,7 +760,7 @@ impl Server {
     }
 
     /// A line to everyone aboard ship `s`.
-    fn tell_aboard(&self, s: &Ship, line: &str) {
+    pub(super) fn tell_aboard(&self, s: &Ship, line: &str) {
         for c in self.clients.iter().filter(|c| s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name)) {
             c.link.send(ToClient::Chat(line.into()));
         }
