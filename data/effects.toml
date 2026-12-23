@@ -1343,37 +1343,3 @@ shrink = 0.2
 look = "square"
 face = "puff"
 gradient = [[0.0, "stone light"], [1.0, "stone lit"]]
-
-# The dangers of space ([draft], data/dangers.toml): a meteoroid through a ship's wall, and the cabin's air on its way out by the hole.
-[[effect]]
-name = "hull struck"
-count = 40
-start = "point"
-speed = [2.0, 9.0]
-gravity = 0.0
-drag = 1.0
-wind = 0.0
-ground = "none"
-life = [0.3, 1.2]
-size = [0.03, 0.08]
-shrink = 0.6
-look = "square"
-gradient = [[0.0, "lamp light"], [0.4, "lamp lit"], [1.0, "lamp dark"]]
-glow = 3.0
-spin = 6.0
-
-[[effect]]
-name = "air leak"
-count = 3
-start = "point"
-speed = [0.0, 0.5]
-gravity = 0.0
-drag = 0.2
-wind = 0.0
-ground = "none"
-life = [0.15, 0.3]
-size = [0.08, 0.2]
-size_curve = [[0.0, 1.6], [1.0, 0.3]]
-look = "square"
-face = "puff"
-gradient = [[0.0, "stone lit"], [1.0, "stone lit"]]

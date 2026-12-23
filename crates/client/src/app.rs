@@ -215,7 +215,9 @@ pub(crate) struct App {
     pub(crate) helm: Option<engine::ship::Helm>,
     /// What ails the ship this player is aboard, as last told, and when (`ToClient::Danger`, [draft]).
     pub(crate) danger: Option<(engine::dangers::Told, Instant)>,
-    /// When the leaks' mist last played, and the seconds of a meteoroid's warning last beeped.
+    /// The cell of its hull struck last, and when.
+    pub(crate) hull_struck: Option<(IVec3, Instant)>,
+    /// When the leaks last hissed, and the seconds of a meteoroid's warning last beeped.
     pub(crate) leak_at: Instant,
     pub(crate) danger_beep: u32,
     pub(crate) aboard: Option<(u32, Instant)>,

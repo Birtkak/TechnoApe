@@ -2072,7 +2072,7 @@ pub fn helm(p: &mut Paint, h: &engine::ship::Helm, here: usize, names: &[&str]) 
 pub fn danger(p: &mut Paint, d: &engine::dangers::Told, ago: f32, t: f32, helm: bool) {
     let mut lines = Vec::new();
     if let Some((side, secs, _)) = d.coming {
-        lines.push((format!("METEOROID: {} in {:.0} s", engine::dangers::SIDES[side as usize % 6], (secs - ago).max(0.0).ceil()), [1.0, 0.72, 0.25]));
+        lines.push((format!("METEOROID: strikes the {}, {:.0} s", engine::dangers::SIDES[side as usize % 6], (secs - ago).max(0.0).ceil()), [1.0, 0.72, 0.25]));
     }
     if !d.holes.is_empty() {
         let n = d.holes.len();
