@@ -8024,6 +8024,7 @@ pattern = "tiles"
 [[block]]
 id = 2301
 name = "cockpit"
+density = 600
 turns = [2302, 2303, 2304]
 model = "cockpit"
 hardness = 4.0
@@ -8039,6 +8040,7 @@ metal = 0.3
 [[block]]
 id = 2305
 name = "ship engine"
+density = 250
 model = "ship engine"
 hardness = 4.0
 tool = "pick"
@@ -8053,6 +8055,7 @@ metal = 0.5
 [[block]]
 id = 2306
 name = "fuel tank"
+density = 26
 model = "fuel tank"
 hardness = 4.0
 tool = "pick"
@@ -8603,6 +8606,7 @@ pattern = "frame"
 [[block]]
 id = 2309
 name = "large ship engine interface"
+density = 1010
 model = "ship engine"
 hardness = 4.0
 tool = "pick"
@@ -8658,6 +8662,7 @@ metal = 0.4
 [[block]]
 id = 2313
 name = "large fuel tank interface"
+density = 47
 model = "fuel tank"
 hardness = 4.0
 tool = "pick"

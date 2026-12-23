@@ -840,6 +840,21 @@ fn a_mining_drill_digs_the_stone_ahead_into_the_chest_behind() {
     assert_eq!(s.world.block(cell(-1, 2)), BLOCKS.id("bridgmanite"), "past its grade");
 }
 
+/// The developer, 2026-12-23: a mining drill cuts a tunnel three by three, round what is built beside its line, and stops at the end of its reach.
+#[test]
+fn a_mining_drill_cuts_a_tunnel_three_wide() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 1, 0, "electric flywheel"), (0, 0, 0, "mining drill 2"), (1, 0, 0, "chest"), (-2, 1, 0, "chest"), (0, 2, 0, "electric flywheel"), (1, 1, 0, "electric flywheel")];
+    for x in [-1, -2] {
+        put.extend((-1..=1).flat_map(|y| (0..=1).map(move |z| (x, y, z, "stone"))).filter(|c| (c.0, c.1, c.2) != (-2, 1, 0)));
+    }
+    let b = machines_at(&mut s, &l[0], &put);
+    wait(&mut s, 60.0);
+    for (p, b) in put.iter().zip(&b).filter(|(p, _)| p.0 < 0) {
+        assert_eq!(s.world.block(*b), if p.3 == "chest" { BLOCKS.id("chest") } else { AIR }, "{p:?}");
+    }
+}
+
 /// Drill review: seconds on one cell don't carry to another block; at a face's edge it digs into its own cell.
 #[test]
 fn a_mining_drill_starts_a_changed_cell_again_and_keeps_its_output_on_the_face() {
@@ -1687,9 +1702,10 @@ fn the_rocket_parts_machines_make_their_batches() {
     };
     let got = |n: &str, k: u16| Some((n.to_string(), k));
     assert_eq!(run("induction furnace", Some("bus casing"), &[("iron ingot", 32), ("coke", 8)], 90.0), got("steel ingot", 32));
-    assert_eq!(run("machine works", Some("bus casing"), &[("reduction gear", 4), ("electric motor", 8), ("steel plate", 8)], 60.0), got("drive unit", 4));
-    assert_eq!(run("machine works", Some("bus casing"), &[("control board", 4), ("copper cable", 16), ("steel plate", 4)], 60.0), got("control unit", 4));
+    assert_eq!(run("machine works", Some("bus casing"), &[("reduction gear", 4), ("electric motor", 8), ("steel plate", 64)], 80.0), got("drive unit", 1));
+    assert_eq!(run("machine works", Some("bus casing"), &[("control board", 4), ("copper cable", 16), ("steel plate", 32)], 80.0), got("control unit", 1));
     assert_eq!(run("rocket works", Some("works casing"), &[("combustion chamber", 1), ("engine nozzle", 1), ("turbopump", 4)], 100.0), got("engine core", 1));
+    assert_eq!(run("rocket works", Some("works casing"), &[("engine core", 1), ("propellant valve", 2), ("wiring harness", 2)], 80.0), got("ship engine", 1));
     // (a third more than its seconds: in the open air with no water beside it a machine runs a little warm)
     assert_eq!(run("hydraulic press", None, &[("duralumin billet", 32)], 22.0), got("duralumin plate", 32));
     assert_eq!(run("autoclave", None, &[("alumina", 2), ("carbon fibre", 8)], 90.0), got("heat tile", 16));
@@ -1738,7 +1754,7 @@ fn one_belt_of_mixed_inputs_feeds_a_batch_machine() {
         n
     };
     assert_eq!(run("induction furnace", "bus casing", &[("iron ingot", 64), ("iron ingot", 64), ("iron ingot", 64), ("coke", 16)], "steel ingot", 150), 64);
-    assert_eq!(run("machine works", "bus casing", &[("reduction gear", 16), ("electric motor", 16), ("steel plate", 16)], "drive unit", 150), 8);
+    assert_eq!(run("machine works", "bus casing", &[("reduction gear", 8), ("electric motor", 16), ("steel plate", 64), ("steel plate", 64)], "drive unit", 220), 2);
     assert_eq!(run("rocket works", "works casing", &[("combustion chamber", 8), ("turbopump", 8), ("engine nozzle", 2)], "engine core", 220), 2);
 }
 

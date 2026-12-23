@@ -1620,7 +1620,7 @@ seconds=8
     }
 
     /// The rocket's parts ([draft]): every item of the chain can be made from what the ground gives, step by step, so no part waits on
-    /// one that nothing makes; and an engine core stands on hundreds of parts, where the first machines take tens.
+    /// one that nothing makes; and an engine core stands on more than a thousand parts, more than any first machine.
     #[test]
     fn a_rocket_engine_stands_on_hundreds_of_parts() {
         // what one of `i` takes, everything made on the way counted (each by the first way there is of making it; `seen` stops a ring)
@@ -1640,7 +1640,8 @@ seconds=8
             assert!(RECIPES.making(id(n)).is_some() || RECIPES.work_making(id(n)).is_some(), "{n}: nothing makes it");
         }
         let (engine, press) = (of("engine core"), of("hydraulic press"));
-        assert!(engine > 1000.0 && press < engine / 4.0, "an engine core {engine}, a first press {press}");
+        // (a first press took under a quarter until 2026-12-23: its drive unit is to want a mining drill on a belt, the developer's call)
+        assert!(engine > 1000.0 && press < engine, "an engine core {engine}, a first press {press}");
     }
 
     /// A machine that starts a work on part of another's inputs would eat what a belt brings for the other: of the rocket parts' machines no
