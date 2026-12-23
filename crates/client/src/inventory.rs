@@ -1206,6 +1206,8 @@ fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
         Stuck::Empty => return None,
         Stuck::Twice => "Put it all in one slot".into(),
         Stuck::Apart => "These do not go together".into(),
+        Stuck::Alien(i) => format!("Take out the {}", ITEMS.name(*i)),
+        Stuck::Part(i) => format!("The {} is not full", ITEMS.name(*i)),
         Stuck::Mould => "Put in a mould".into(),
         Stuck::Short(v) => v.first().map_or(String::new(), |&(i, n)| format!("Add {n} {}", ITEMS.name(i))),
         Stuck::Full => "Out is full: empty it".into(),
@@ -1242,7 +1244,7 @@ fn a_machine_windows_words_are_clear_of_its_slots() {
             let mut words: Vec<[f32; 4]> = heads.iter().filter_map(|(k, h)| spot(*k).map(|s| [s[0], s[1] - 18.0, hud::text_width(h), 14.0])).collect();
             // (an assembler's line is under its second row of inputs)
             if let Some(i) = spot(IN).filter(|_| !d.assembles) {
-                words.push([i[0], i[1] + SIZE + 8.0, hud::text_width("Put it all in one slot"), 16.0]);
+                words.push([i[0], i[1] + SIZE + 8.0, hud::text_width("Needs a shaft or wired power"), 16.0]);
             }
             for (k, w) in words.iter().enumerate() {
                 assert!(l.spots.iter().all(|s| !over(s.2, *w)), "{name}: words {k} over a slot");
@@ -3233,9 +3235,11 @@ impl App {
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
                 (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
+                // (heated by wire: its heat first)
+                (Some(w), true) if def.powered && f.heat < w.heat => (format!("Heating to {:.0} °C", w.heat), [1.0, 0.7, 0.35, 1.0]),
                 (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
-                    (true, true) => "Needs a turning shaft or power by wire",
+                    (true, true) => "Needs a shaft or wired power",
                     (true, false) => "Needs power by wire",
                     _ => "Needs a turning shaft",
                 }.to_string(), [1.0, 0.55, 0.45, 1.0]),
@@ -3259,7 +3263,7 @@ impl App {
             }
             p.text_px(i[0], i[1] + SIZE + 8.0, &doing, c, small);
             let shaft = match (by_wire(def), turns) {
-                _ if sun => "Runs on sunlight: hotter nearer the sun",
+                _ if sun => "Runs on sunlight",
                 (true, _) => "Runs by wire",
                 (_, true) => "The shaft turns",
                 _ => "The shaft stands",
@@ -3295,7 +3299,8 @@ impl App {
         let flame = if f.burning() { Some(f.flame) } else { f.slots[FUEL].and_then(|s| RECIPES.fuel(s.item)).map(|x| x.heat) };
         let stuck = stuck_text(&f.stuck(def, &RECIPES)).filter(|_| want.is_none() && !def.generates && !boiler);
         // cold and out, with something to burn for: an open fire's warmth, or a work (`Furnace::kindle`)
-        let unlit = !def.generates && !f.lit() && (want.is_some() || def.open && stuck.is_none());
+        let burns = !def.generates && (want.is_some() || def.open && stuck.is_none());
+        let unlit = burns && !f.lit();
         let doing = match want {
             _ if steel == Some(None) => "No intake: no water".into(),
             _ if steel.is_some() => format!("Water {} %", steel.flatten().unwrap_or(0)),
@@ -3306,13 +3311,14 @@ impl App {
             Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => "Needs hotter fuel".into(),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
-            _ if unlit && f.slots[FUEL].is_none() => "Put in fuel".into(),
+            _ if burns && !f.burning() && f.slots[FUEL].is_none() => "Put in fuel".into(),
             _ if unlit => "Light it with a bow drill".into(),
             Some(w) => format!("Heating to {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
+            None if def.generates && !f.burning() && f.slots[engine::furnace::OUT].is_some_and(|s| s.n >= ITEMS.stack(s.item)) => "Out is full: empty it".into(),
             None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
-            None if def.generates && f.slots[FUEL].is_some() => "Starts when its network needs power".into(),
+            None if def.generates && f.slots[FUEL].is_some() => "Starts when power is needed".into(),
             None if def.generates => "Put in fuel".into(),
             None => stuck.clone().unwrap_or("Nothing to work".into()),
         };

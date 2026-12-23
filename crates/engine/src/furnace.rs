@@ -47,6 +47,10 @@ pub enum Stuck {
     Twice,
     /// No work it can run takes these together.
     Apart,
+    /// This lies in an input slot and no work it can run takes it.
+    Alien(u16),
+    /// This one is only partly full (a bucket) or partly used.
+    Part(u16),
     /// A cast's metal with no mould.
     Mould,
     /// So many more of each needed.
@@ -210,6 +214,11 @@ impl Furnace {
         }
         if (1..held.len()).any(|i| held[..i].iter().any(|h| h.item == held[i].item)) {
             return Stuck::Twice;
+        }
+        // (a container a work gave back empty where it stood, a bucket not full, or meat in a fire a crucible went into)
+        if let Some(s) = held.iter().find(|&&h| !self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, h, p.0)))) {
+            let part = self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == s.item));
+            return if part { Stuck::Part(s.item) } else { Stuck::Alien(s.item) };
         }
         let fit: Vec<&Work> = self.runnable(f, r).filter(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).collect();
         let short = |w: &Work| -> Vec<(u16, u16)> {
@@ -476,6 +485,12 @@ mod tests {
         assert_eq!(is(&with(&[(IN, "iron pebble", 4), (IN2, "iron pebble", 4)]), bloomery), Stuck::Twice);
         assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper ingot", 5)]), fire), Stuck::Mould);
         assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper gravel", 1), (IN2, "tin gravel", 1)]), fire), Stuck::Apart);
+        // (the crucible went in over the meat; a bucket the reactor gave back)
+        assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "raw meat", 1)]), fire), Stuck::Alien(id("raw meat")));
+        assert_eq!(is(&with(&[(IN, "bucket", 1)]), def("chemical reactor")), Stuck::Alien(id("bucket")));
+        let mut half = with(&[(IN, "water bucket", 1)]);
+        half.slots[IN].as_mut().unwrap().payload = 1;
+        assert_eq!(is(&half, def("chemical reactor")), Stuck::Part(id("water bucket")));
         // (a machine on a shaft the same way)
         let drawer = def("wire drawer");
         assert_eq!(is(&with(&[(IN, "copper plate", 1), (OUT, "stick", 1)]), drawer), Stuck::Full);
