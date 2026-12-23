@@ -432,7 +432,7 @@ fn a_pilot_turns_the_ship_by_hand_and_holds_retrograde() {
 /// cargo lies about, a crater is dug and told; its pilot, who survives in creative, stands clear of it. A rough landing does none of it.
 #[test]
 fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
-    for (speed, broken) in [(12.0, false), (25.0, true), (90.0, true)] {
+    for (speed, broken, landing) in [(12.0, false, false), (25.0, true, false), (90.0, true, false), (30.0, false, true)] {
         let (mut s, l) = server_with(1);
         let helm = built(&mut s);
         let l = &l[0];
@@ -454,7 +454,11 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
         b.cells.iter().filter(|m| **m != AIR).for_each(|m| *had.entry(*m).or_insert(0i64) += 1);
         let count = |s: &Server, m: u16| s.world.edits.iter().flat_map(|e| e.1.values()).filter(|x| **x == m).count() as i64;
         let before: Vec<(u16, i64)> = had.keys().map(|m| (*m, count(&s, *m))).collect();
-        s.ships[0].flight.fuel = 0.0;
+        // (landing itself with propellant left it never breaks, whatever it meets)
+        s.ships[0].landing = landing;
+        if !landing {
+            s.ships[0].flight.fuel = 0.0;
+        }
         s.ships[0].flight.v = up * -speed;
         let iron = engine::items::ITEMS.named("iron ingot").unwrap();
         let chest = (0..b.cells.len()).find(|k| b.cells[*k] != AIR).map(|k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))).unwrap();
@@ -477,12 +481,48 @@ fn a_fast_crash_breaks_the_ship_and_loses_nothing() {
             let lying = s.world.rigid.list.iter().filter(|b| b.loose.is_none()).flat_map(|b| b.cells.iter()).filter(|c| **c == m).count() as i64;
             // (what gives way to nothing under it drops as its item)
             let dropped: i64 = s.world.rigid.loose().iter().filter(|x| x.1.stack.item == BLOCKS.get(m).and_then(|d| d.drops).unwrap_or(m)).map(|x| x.1.stack.n as i64).sum();
-            assert!(count(&s, m) - was + lying + dropped >= had[&m], "{speed} m/s: {} {} + {lying} + {dropped} of {}", BLOCKS.get(m).unwrap().name, count(&s, m) - was, had[&m]);
+            assert!(count(&s, m) - was + lying + dropped == had[&m], "{speed} m/s: {} {} + {lying} + {dropped} of {}", BLOCKS.get(m).unwrap().name, count(&s, m) - was, had[&m]);
         }
         assert!(s.world.rigid.loose().iter().any(|x| x.1.stack.item == iron && x.1.stack.n == 40), "its cargo lies there");
         assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].seat.is_none());
         assert!(!phys::blocked(&s.world, s.clients[0].phys.pos), "its pilot stands free");
     }
+}
+
+/// What a crash of the largest ship costs: `cargo test --release -p server a_big_wreck -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn a_big_wreck_costs() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 0.5);
+    l[0].send(ToServer::Input(Input::default()));
+    run(&mut s, 25.0);
+    let old = s.world.rigid.get(s.ships[0].body).unwrap().clone();
+    let d = IVec3::new(20, 20, 36);
+    let stone = BLOCKS.id("iron");
+    let edge = |c: IVec3| (0..3).any(|a| c[a] == 0 || c[a] == d[a] - 1) || c.z % 9 == 0;
+    let cells: Vec<u16> = (0..d.x * d.y * d.z).map(|k| IVec3::new(k % d.x, k / d.x % d.y, k / (d.x * d.y))).map(|c| if edge(c) { stone } else { AIR }).collect();
+    let n = cells.iter().filter(|c| **c != AIR).count();
+    let up = (old.pos - s.world.bodies[0].centre).normalize();
+    let id = s.world.rigid.spawn(d, cells, old.pos + up.any_orthonormal_vector() * 60.0 + up * 20.0, old.rot, false);
+    s.world.rigid.remove(old.id);
+    (s.ships[0].body, s.ships[0].flight.fuel, s.ships[0].flight.v) = (id, 0.0, up * -90.0);
+    s.ships[0].shell = engine::ship::shell(s.world.rigid.get(id).unwrap());
+    let mut all = Vec::new();
+    for _ in 0..800 {
+        let t = std::time::Instant::now();
+        s.tick();
+        all.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let left = s.world.rigid.list.iter().filter(|b| b.debris).count();
+    let slow = all.iter().filter(|t| **t > 25.0).count();
+    all.sort_by(f64::total_cmp);
+    println!("{n} blocks: slowest ticks {:.0?} ms, {slow} over 25 ms, {left} pieces still moving", &all[all.len() - 5..]);
+    assert!(s.ships.is_empty());
 }
 
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps

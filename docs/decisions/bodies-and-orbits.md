@@ -856,12 +856,20 @@ The developer, 2026-12-23: "I also think a fast crashing spaceship doesnt cause 
 weakpoitns". The rest is `[draft]`, chosen in the developer's absence:
 
 - From a knock of 15 m/s (a rough landing is under it, the computer's own touches at under 2) a ship breaks into 2 pieces, one more for every 8 m/s, 8 at the
-  most. Each break goes across the plane where the fewest and weakest blocks hold the most weight (`engine::breakup`), so a neck, a row of glass or a strut goes first.
+  most. Each break goes across the plane where the fewest and weakest blocks hold the most weight (`engine::breakup`), so a neck, a row of glass or a strut goes first. Only a ship its pilot flies, or one out of propellant, breaks: what the computer does is never the player's loss.
 - The pieces are debris as a windmill's or a volcano's: they tumble, and lie as blocks where they rest, so nothing is lost and all can be dug up. What chests and
   machines held lies about. The propellant goes up in a fireball that hurts nobody. *Dropped: tanks that explode and break more.*
 - The hole is the meteorites' law (ADR 0345) for the ship's mass and speed: 3 to 8 m in stone, 4 to 14 m in dirt, never over 16. What stands in the bowl goes with it, as
   under a meteorite; what stands beside it is left alone. None in water or on a giant's clouds.
+- Doors and beds at a break come out whole, as items. Pieces slide at 20 m/s at the most, and a large one's contact points are thinned to about 240 for the server's sake.
 - Those aboard are hurt by the knock as before and thrown clear of the wreck. An airship does not break: its bag gives way.
+
+### The pilot sees in the sky where the ship goes with its engines off ([draft], 2026-12-23)
+
+One of the proposals for flight (2026-12-23), to which the developer said "all of them". `client::path`, over 1,500 m, from the pilot's seat only:
+
+- A dotted line, green where the way comes round and stays; where it comes down it is amber, its last quarter red, with a red cross where it strikes. That one is drawn over the turning
+  ground, so the cross stands still on the place. The client reckons it from the ship's speed; nothing new on the wire. Terrain is not looked at: it strikes at the sea's level.
 
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.

@@ -16,6 +16,7 @@ const WIDEST: f64 = 16.0;
 const THROWN: usize = 12;
 /// How much of its speed along the ground a piece keeps, and how fast the pieces part, a share of the knock and at the most, m/s.
 const KEEPS: f64 = 0.4;
+const SLIDES: f64 = 20.0;
 const APART: (f64, f64) = (0.12, 6.0);
 /// Those aboard come to lie this far outside the wreck and its crater, m.
 const CLEAR_OF: f64 = 3.0;
@@ -34,7 +35,7 @@ fn strike(kg: f64, v: f64, g: f64, y: f64) -> Strike {
 impl Server {
     /// Ship k, taken from the list as `s`, struck at `knock` m/s going at `v` before: in pieces.
     pub(super) fn wreck(&mut self, k: usize, knock: f64, v: DVec3, changed: &mut Vec<(Block, u16)>) {
-        let Some(body) = self.world.rigid.get(self.ships[k].body).cloned() else { return };
+        let Some(mut body) = self.world.rigid.get(self.ships[k].body).cloned() else { return };
         let s = self.ships.remove(k);
         let up = phys::up_outside(&self.world, body.pos);
         let ways = v.normalize_or(-up);
@@ -44,23 +45,30 @@ impl Server {
         self.world.rigid.decks.retain(|d| *d != s.body);
         let fuel = s.flight.fuel;
         let kg = s.craft.dry + fuel;
-        // the ground it struck: along its way, else under it; none in water or on a giant's clouds
-        let gas = self.world.bodies[self.world.nearest(body.pos)].gas;
-        let hit = [ways, -up].into_iter().filter(|_| !gas).find_map(|d| engine::edit::aim(&self.world, body.pos, d, r + 6.0)).map(|h| h.0);
-        let at = hit.unwrap_or_else(|| self.world.block_at(body.pos - up * r));
+        // the ground it struck: along its way, else right under its keel; none in water
+        let keel = s.shell.iter().map(|c| (body.to_world(*c) - body.pos).dot(up)).fold(0.0, f64::min).abs();
+        let hit = [(ways, r + 2.0), (-up, keel + 2.0)].into_iter().find_map(|(d, far)| engine::edit::aim(&self.world, body.pos, d, far)).map(|h| h.0);
+        let at = hit.unwrap_or_else(|| self.world.block_at(body.pos - up * keel));
         let dry = hit.filter(|h| self.world.water_surface(self.world.block_centre(*h) + up).is_none());
         let wide = dry.map_or(0.0, |h| self.dent(h, kg, knock, ways, changed));
         self.events.push(Event::Crash { at, speed: knock as f32, fuel: if ship_kind(&body) == engine::ship::CHEMICAL { fuel as f32 } else { 0.0 } });
+        // a door or a bed is one thing in two blocks: it comes out whole, or its halves would each be dug up as one
+        for (c, item) in unhinged(&mut body) {
+            *self.item_made.entry(item).or_default() += 1;
+            self.let_go(body.to_world(c.as_dvec3() + 0.5) + up, DVec3::ZERO, vec![Stack::new(item, 1)], (0, 0), 0);
+        }
         // the pieces, each where its blocks were
         let parts = breakup::pieces(body.dims, &body.cells, breakup::pieces_at(knock));
         let slide = (v - up * v.dot(up)) * KEEPS;
+        let slide = slide.clamp_length_max(SLIDES);
         for p in &parts {
             self.wreck_piece(&body, p, up, slide, knock);
         }
         // what it carried lies about
         let held = s.chests.iter().filter(|c| BLOCKS.get(body.cell(c.0)).is_none_or(|d| d.sign.is_none() && d.dial.is_none())).map(|(c, x)| (*c, x.clone())).chain(s.furnaces.iter().map(|(c, f)| (*c, f.slots.to_vec())));
         for (c, slots) in held.collect::<Vec<_>>() {
-            let all: Vec<Stack> = slots.into_iter().flatten().collect();
+            // (a silo's thousands by the stack)
+            let all: Vec<Stack> = slots.into_iter().flatten().filter(|s| !engine::signs::is_text(s)).flat_map(chests::by_the_stack).collect();
             if !all.is_empty() {
                 self.let_go(body.to_world(c.as_dvec3() + 0.5) + up, slide, all, (0, 0), 0);
             }
@@ -73,6 +81,10 @@ impl Server {
         let g = self.world.gravity(self.world.block_centre(hit)).length().max(0.1);
         let y = impact::ground_strength(&self.world, hit);
         let s = strike(kg, knock, g, y);
+        // (a tower or a tree it clipped: the ground at its foot was not struck)
+        if hit.pos.z > impact::ground_under(&self.world, hit).pos.z + 2 {
+            return 0.0;
+        }
         match impact::contact(&s, g, y) {
             Contact::Rest => 0.0,
             Contact::Pit(d) => {
@@ -125,7 +137,14 @@ impl Server {
             let aside = body.pos + (a * t.cos() + b * t.sin()) * far;
             // (from over the wreck down to the ground there)
             let from = aside + up * far;
-            let p = engine::edit::aim(&self.world, from, -up, far * 4.0).map_or(aside, |h| self.world.block_centre(h.1) - up * 0.45);
+            let mut p = engine::edit::aim(&self.world, from, -up, far * 4.0).map_or(aside, |h| self.world.block_centre(h.1) - up * 0.45);
+            // (in the sea: up to its surface)
+            for _ in 0..200 {
+                if self.world.water_surface(p + up).is_none() {
+                    break;
+                }
+                p += up;
+            }
             if let Some(c) = self.clients.iter_mut().find(|c| c.player.name == *name) {
                 if c.rides {
                     c.link.send(ToClient::Helm(None));
@@ -142,6 +161,24 @@ impl Server {
             }
         }
     }
+}
+
+/// The doors and beds of `body` taken out of it: where each was, and the one item it is.
+fn unhinged(body: &mut Rigid) -> Vec<(IVec3, u16)> {
+    let d = body.dims;
+    let cell = |k: usize| IVec3::new(k as i32 % d.x, k as i32 / d.x % d.y, k as i32 / (d.x * d.y));
+    let mut out = Vec::new();
+    for k in 0..body.cells.len() {
+        let c = cell(k);
+        let Some((row, above)) = BLOCKS.get(body.cells[k]).and_then(|r| Some((r, r.above?))) else { continue };
+        // (a bed's other half lies beside it, whichever way the ship's cells run)
+        let sides: &[IVec3] = if row.lie { &[IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y] } else { &[IVec3::Z] };
+        let Some(o) = sides.iter().map(|s| c + *s).find(|o| body.cell(*o) == above) else { continue };
+        out.push((c, row.drops.unwrap_or(row.id)));
+        body.cells[k] = AIR;
+        body.cells[((o.z * d.y + o.y) * d.x + o.x) as usize] = AIR;
+    }
+    out
 }
 
 fn ship_kind(b: &Rigid) -> &'static str {

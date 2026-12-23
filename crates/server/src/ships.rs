@@ -153,6 +153,8 @@ pub(super) struct Ship {
     spin: DVec3,
     /// The seconds nobody has been aboard (one who left the server aboard counts as there).
     left: f64,
+    /// Its pilot asked to get up and there is no room: told once a press of the key.
+    cramped: bool,
     pub(super) still: f64,
     /// Told why it does not settle here, once a landing.
     told: bool,
@@ -360,7 +362,7 @@ impl Ship {
     pub(super) fn new(body: &Rigid, craft: Craft, fuel: f64, helm: IVec3, nose: DVec3, flip: bool) -> Ship {
         let shell = ship::shell(body);
         let (bow, craft) = (bow(&shell, nose), Craft { area: ship::area(body), trim: Trim::of(body, flip), ..craft });
-        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, flew: false, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, yard: None }
+        Ship { body: body.id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests: Vec::new(), furnaces: Vec::new(), charge: Vec::new(), riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, flew: false, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: None, launch: Default::default(), hurts: Default::default(), beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, cramped: false, yard: None }
     }
 }
 
@@ -1383,10 +1385,15 @@ impl Server {
             if self.ships[k].cross.is_some_and(|c| c.gone > 1.0) {
                 let sits = |c: &Client| Some(c.player.id) == self.ships[k].pilot && c.last.down && !c.last.jump;
                 let mid = self.world.rigid.get(self.ships[k].body).map(|b| b.to_world(self.ships[k].helm.as_dvec3() + 0.5));
-                if let (Some(i), Some(mid)) = (self.clients.iter().position(sits), mid) {
-                    if self.stand_by(i, mid) {
-                        self.ships[k].pilot = None;
+                match (self.clients.iter().position(sits), mid) {
+                    (Some(i), Some(mid)) if !self.ships[k].cramped => {
+                        self.ships[k].cramped = !self.stand_by(i, mid);
+                        if !self.ships[k].cramped {
+                            self.ships[k].pilot = None;
+                        }
                     }
+                    (None, _) => self.ships[k].cramped = false,
+                    _ => {}
                 }
             }
             // (taken out while it moves: the world is asked by its own cells)
@@ -1427,8 +1434,11 @@ impl Server {
                 }
             }
             let settle = s.still >= SETTLE_S && (s.flew || s.pilot.is_none());
-            // (an airship's bag gives way: it comes down hard and holds)
-            let breaks = knock >= engine::breakup::BREAKS && !self.bags.contains_key(&s.body);
+            // (an airship's bag gives way: it comes down hard and holds; on a giant's clouds, or where a ship too big to land stops, there is no
+            // ground; and with propellant left the computer never breaks one, whatever wall it meets on its way down)
+            let flown = s.pilot.is_some() && !s.landing && s.to.is_none();
+            let soft = self.bags.contains_key(&s.body) || s.craft.orbit || self.world.rigid.get(s.body).is_none_or(|b| self.world.bodies[self.world.nearest(b.pos)].gas);
+            let breaks = knock >= engine::breakup::BREAKS && !soft && (flown || s.flight.fuel <= 0.0);
             self.ships[k] = s;
             if breaks {
                 self.wreck(k, knock, going, changed);
@@ -2086,7 +2096,7 @@ impl Server {
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
             let shell = ship::shell(b);
             let bow = bow(&shell, s.nose);
-            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty(), cross: s.cross, dock: Dock::Away, spot: None, flew: true, still: 0.0, told: false, held: false, beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None });
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none() && s.riders.is_empty(), cross: s.cross, dock: Dock::Away, spot: None, flew: true, still: 0.0, told: false, held: false, beside: None, steer: None, spin: DVec3::ZERO, left: 0.0, cramped: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default(), yard: None });
         }
     }
 }

@@ -43,6 +43,11 @@ const SUBSTEPS: usize = 4;
 /// The islands of a step grow by their fastest at most this many rounds (ADR 0449); past it every body is one.
 const GROW_ROUNDS: usize = 8;
 const SLEEP_V: f64 = 0.05;
+/// Debris of more blocks than `HEAVY` comes to rest sooner, m/s: a wreck's hulls lean on each other and creak for a minute, and lie as blocks after.
+const SLEEP_HEAVY: f64 = 0.6;
+const HEAVY: usize = 64;
+/// Debris touches with at most about this many points ([draft], `breakup`): eight hulls of 2,000 each held the tick half a second.
+const ROUGH: usize = 240;
 const SLEEP_T: f64 = 0.5;
 /// A body whose centre stayed this close (m) to where its still spell began, and turned less than CREEP_TURN
 /// (radians) from it, is still too however it rocks: a block on a ledge buzzed at 0.1 m/s for a minute on the spot.
@@ -155,6 +160,8 @@ pub struct Shape {
     pub volume: f64,
     /// Whether it is a ship ([draft], `ship`): it has a cockpit.
     pub ship: bool,
+    /// Its points thinned (`roughly`): a wreck's hull, which the ground's own corners are not asked about either.
+    rough: bool,
 }
 
 impl Rigid {
@@ -222,7 +229,7 @@ impl Rigid {
             let corners = (0..8).map(|k| (IVec3::new(k & 1, k >> 1 & 1, k >> 2 & 1) * d).as_dvec3());
             let radius = corners.map(|c| c.distance(com)).fold(0.0, f64::max);
             let inv_mass = 1.0 / (n.max(1) as f64 * BLOCK_KG);
-            return Shape { com, inv_mass, inv_ib: DMat3::IDENTITY * (inv_mass / (radius * radius).max(1.0)), radius, points: Vec::new(), count: n, volume: n as f64, ship: true };
+            return Shape { com, inv_mass, inv_ib: DMat3::IDENTITY * (inv_mass / (radius * radius).max(1.0)), radius, points: Vec::new(), count: n, volume: n as f64, ship: true, rough: false };
         }
         let mut ib = DMat3::ZERO;
         let mut points = Vec::new();
@@ -264,11 +271,15 @@ impl Rigid {
             // one box of its own size and mass, its points scaled by `to_world`
             let (s, m) = (l.size, l.kg);
             let ib = DMat3::from_diagonal(DVec3::new(s.y * s.y + s.z * s.z, s.x * s.x + s.z * s.z, s.x * s.x + s.y * s.y) * (m / 12.0));
-            return Shape { com, inv_mass: 1.0 / m, inv_ib: ib.inverse(), radius: (s * 0.5).length(), points, count: n, volume: s.x * s.y * s.z, ship: false };
+            return Shape { com, inv_mass: 1.0 / m, inv_ib: ib.inverse(), radius: (s * 0.5).length(), points, count: n, volume: s.x * s.y * s.z, ship: false, rough: false };
+        }
+        let rough = self.debris && points.len() > ROUGH;
+        if rough {
+            points = roughly(points);
         }
         let mass = n.max(1) as f64 * BLOCK_KG;
         let inv_ib = if n > 0 { ib.inverse() } else { DMat3::IDENTITY / mass };
-        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64, ship }
+        Shape { com, inv_mass: 1.0 / mass, inv_ib, radius, points, count: n, volume: n as f64, ship, rough }
     }
 
     /// A point of the body's cell coordinates in shared coordinates.
@@ -721,6 +732,14 @@ impl PartialEq for Bodies {
     }
 }
 
+/// Some `ROUGH` of `points`: the farthest each way, on which a body lies, and the rest picked evenly.
+fn roughly(points: Vec<DVec3>) -> Vec<DVec3> {
+    let ways = (0..27).filter(|k| *k != 13).map(|k| IVec3::new(k % 3 - 1, k / 3 % 3 - 1, k / 9 - 1).as_dvec3());
+    let mut keep: BTreeSet<usize> = ways.filter_map(|w| (0..points.len()).max_by(|a, b| points[*a].dot(w).total_cmp(&points[*b].dot(w)))).collect();
+    keep.extend((0..points.len()).step_by(points.len().div_ceil(ROUGH - 26)));
+    keep.into_iter().map(|k| points[k]).collect()
+}
+
 impl Bodies {
     /// A new body of `cells` (x fastest) with its centre of mass at `pos`, turned by `rot`; its id.
     pub fn spawn(&mut self, dims: IVec3, cells: Vec<u16>, pos: DVec3, rot: DQuat, debris: bool) -> u32 {
@@ -913,7 +932,8 @@ impl Bodies {
             if b.asleep || held.iter().any(|h| h.0 == i) {
                 continue;
             }
-            let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < SLEEP_V;
+            let still = if b.debris && b.sh().count > HEAVY { SLEEP_HEAVY } else { SLEEP_V };
+            let slow = b.v.length() < still && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < still;
             let on_the_spot = b.pos.distance(b.rest.0) < CREEP && crate::same::angle_turned(b.rot, b.rest.1) < CREEP_TURN;
             if slow || on_the_spot {
                 b.idle += DT;
@@ -1276,7 +1296,7 @@ impl Bodies {
                     out.push(Raw { a: ai, b: None, p: wp, n, depth, near: depth, key: (a.id, WORLD, 0, k as u64) });
                 }
             }
-            if s.count >= WORLD_POINTS_FROM {
+            if s.count >= WORLD_POINTS_FROM && !s.rough {
                 self.world_points(ground, ai, &mut out);
             }
         }
@@ -1497,7 +1517,7 @@ impl Bodies {
     }
 
     /// Debris asleep goes back into the grid: each of its blocks into the nearest open cell round its middle, or the
-    /// first open one up to 8 layers over it; the edits into `changed`. A body any of whose blocks finds no room stays a
+    /// first open one up to 24 layers over it; the edits into `changed`. A body any of whose blocks finds no room stays a
     /// body (a build from then on), so no matter is lost.
     pub fn settle(&mut self, world: &mut World, changed: &mut Vec<(Block, u16)>) {
         let mut keep = Vec::with_capacity(self.list.len());
@@ -1531,8 +1551,8 @@ impl Bodies {
                             (p.z >= 0).then_some(Block { face: f as u8, pos: IVec3::new(i, j, p.z), ..at })
                         };
                         let mut round: Vec<Block> = (0..27).filter_map(|k| real(IVec3::new(k % 3 - 1, (k / 3) % 3 - 1, k / 9 - 1))).collect();
-                        round.sort_by(|p, q| world.block_centre(*p).distance(wp).total_cmp(&world.block_centre(*q).distance(wp)));
-                        let free = round.into_iter().find(|t| open(t)).or_else(|| (2..8).filter_map(|k| real(IVec3::Z * k)).find(|t| open(t)));
+                        round.sort_by_cached_key(|p| (world.block_centre(*p).distance(wp) * 1e9) as u64);
+                        let free = round.into_iter().find(|t| open(t)).or_else(|| (2..24).filter_map(|k| real(IVec3::Z * k)).find(|t| open(t)));
                         match free {
                             Some(t) => {
                                 taken.insert(t);
@@ -1807,7 +1827,8 @@ mod tests {
                 if b.asleep || held.iter().any(|h| h.0 == i) {
                     continue;
                 }
-                let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < SLEEP_V;
+                let still = if b.debris && b.sh().count > HEAVY { SLEEP_HEAVY } else { SLEEP_V };
+            let slow = b.v.length() < still && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < still;
                 let on_the_spot = b.pos.distance(b.rest.0) < CREEP && b.rot.angle_between(b.rest.1) < CREEP_TURN;
                 if slow || on_the_spot {
                     b.idle += DT;
@@ -1836,7 +1857,7 @@ mod tests {
                         out.push(Raw { a: ai, b: None, p: wp, n, depth, near: depth, key: (a.id, WORLD, 0, k as u64) });
                     }
                 }
-                if s.count >= WORLD_POINTS_FROM {
+                if s.count >= WORLD_POINTS_FROM && !s.rough {
                     self.world_points(ground, ai, &mut out);
                 }
             }

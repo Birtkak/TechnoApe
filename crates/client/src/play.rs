@@ -3830,6 +3830,8 @@ impl App {
                     paint.text_px(x + 8.0, y - 6.0, name, [0.85, 0.92, 1.0, 0.9], hud::SMALL);
                 }
             }
+            // where the ship flown goes with its engines off ([draft])
+            crate::path::draw(self, &mut paint, &vp, eye);
             // a star telescope's marks: its reticle, Luna's ground, the meteorites coming in ([draft])
             crate::telescope::draw(self, &mut paint, &vp, eye, fwd, lw, lh);
             // a camera drone's: its name, battery and signal ([draft])

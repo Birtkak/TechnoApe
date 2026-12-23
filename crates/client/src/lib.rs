@@ -9,6 +9,7 @@ pub mod audio;
 mod bench;
 mod ambience;
 mod ball;
+mod path;
 mod watch;
 mod body;
 mod book;
