@@ -3,7 +3,7 @@
 - **Status:** research and proposal, 2026-11-30. The developer's call the same day: the core drill is the
   game's dedicated ore-searching mechanic; it must be intuitive (compact explanations, a good ponder guide,
   good UI), and what it gives is a 3D picture that can be turned and looked into, to plan the digging.
-  Nothing here is built. Written from what is known of real exploration and other games, not a fresh search.
+  Nothing here is built (2026-12-23); the prospecting drill (ADR 0478) and the gravimeter (0511) are, and do part of it. Written from what is known of real exploration and other games, not a fresh search.
 - Builds on: `prospecting.md`, ADR 0063 (ore bodies), 0095 (halos), 0239 (guides: the CPU diorama), 0030
   (waypoints), 0241 (the map's modes).
 

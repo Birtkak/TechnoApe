@@ -39,4 +39,4 @@ and numbered at merge (next free: 0483).
       `ore washer`, `centrifuge`, `arc furnace`, `crystal puller`, `chip fab`, `compute box`
 
 ## Open
-What the Compute Box shows on a screen (the Compute age); the playthrough bot taken to the Compute Box.
+What the Compute Box shows on a screen besides the base's power (ADR 0498); the playthrough bot taken to the Compute Box.

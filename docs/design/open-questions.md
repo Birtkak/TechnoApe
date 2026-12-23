@@ -1,6 +1,6 @@
 # Open questions: what is decided, what is still the developer's to call
 
-- **Status:** living list, 2026-11-10; brought up to date 2026-11-16 and 2026-11-30 (the last section). It gathers the open taste calls from
+- **Status:** living list, 2026-11-10; brought up to date 2026-11-16, 2026-11-30 and 2026-12-23 (the last section). It gathers the open taste calls from
   `vision.md`, `progression.md` and `worldgen.md` in one place, with the options and a recommendation for
   each. The calls made on 2026-11-10 are recorded in ADR 0027 (its corners call is superseded by ADR 0136);
   the story is in `lore.md`.
@@ -50,7 +50,7 @@ shells than the grid has today (`lore.md`, "What it needs from the engine").
 | ~~The AI troop~~ | | **decided 2026-11-30 (ADR 0303): never in the finished game;** bots are for play-testing |
 | **The fuels' rules** | the exotic resource is now a ladder: chemical, fusion, antimatter (`lore.md`) | antimatter must be held by powered containment and destroys its facility when the power fails; the raw material off the planet becomes the collider's superconductor and magnet stuff |
 | **How hard pollution and radiation punish** | permanent damage / slow natural recovery | recovery, slow alone and fast with a cleanup factory (progression's proposal) |
-| **What comes after Luna** (ADR 0301) | – | leave until Luna is lived on |
+| ~~What comes after Luna~~ (ADR 0301) | | **answered 2026-12-22:** the planets, robots, the space elevator, then a Dyson swarm (`progression.md`) |
 
 ## Opened 2026-11-11 by `items.md`, `needs.md` and `journal.md`
 
@@ -99,3 +99,15 @@ Recorded in ADR 0301 to 0303 and in the design documents named.
 - The telescope's design.
 - Whether the dig's chips and the falling loose blocks, built before fine cells were dropped, stay as they are.
 - What the hostile creatures are: still waiting on the story.
+
+## Open on 2026-12-23
+The space age was built in one night from the developer's asks; these choices in it were Claude's, for the developer to judge by playing:
+- **The sink before the Dyson swarm:** a space elevator, about 43,000 steel ingots on Terra (ADR 0577). Is it the right one, and the right size?
+- **Trip times** not in the developer's table: Venus 15 minutes on kerosene, 6 on fusion; Mercury on fusion alone, 10 (ADR 0572).
+- **A kerosene ship can land on Venus and not leave.** The autopilot warns and flies. Refuse the trip, or leave the choice?
+- **The Lunar Armour's flight:** 10 minutes on 64 helium-3, 10 m/s, up to 400 m (ADR 0561).
+- **The order:** robots only after the fusion engine and Mercury; fusion is the dearest part of the space path (ADR 0564).
+- **What makes antimatter:** the developer is working it out (2026-12-23); not the Dyson swarm by default.
+
+Decided 2026-12-23: ships refuel at the space station, and space gets its dangers (solar storms, meteor hits, hull leaks); both are in
+`docs/plans/roadmap.md`, "Next".

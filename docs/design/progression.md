@@ -5,16 +5,16 @@
   age** (ADR 0482: features are added, the developer plays, and what is too slow or too easy is changed then),
   **no megaprojects** (whether a milestone gets a planet-scale build is decided at that milestone),
   **electricity as one logic** with no voltage tiers (ADR 0303). The milestone tables are a pool of ideas
-  sorted into the ages, to be cut as content is made; what is built is in `docs/plans/roadmap.md`.
+  sorted into the ages, to be cut as content is made. Since 2026-12-23 each age opens with **what of it is built**; by date it is
+  in `docs/plans/roadmap.md`.
   The longer game this was first written for (ADR 0009: LV to an exotic tier, a megaproject an age, about
   100 hours to orbit) no longer holds. `ore-budget.md`'s amounts were made for it and are stale.
 
 ## The pace and the scale (the developer, 2026-12-22)
 About 20 hours in, the player is between the first rocket flight and Luna; the other ages have no set hours. The
-first of each machine is made by hand; after that the factory scales. *Proposals*, in this order: machines that craft
-the grid's recipes (assemblers); belts as runs of items (`networks.md`), not loose bodies; rocket parts that cost
-far more than first machines; then a simple rocket. Each launch uses fuel and parts, and each new body holds
-something home does not.
+first of each machine is made by hand; after that the factory scales. Built on 22 and 23 December, in this order: assemblers (ADR 0555), belts as runs of
+items (0556), rocket parts that cost far more than first machines (0562), then rockets and ships (0563, 0572). Each launch
+uses fuel and parts, and each new body holds something home does not. Whether the first rocket really lands near hour 20 has not been played.
 
 ## The spine
 You are an ape with bare hands on a small, finite planet. The **Steam Age** takes you from flint and fire
@@ -23,8 +23,8 @@ first generator (ADR 0137). The **Electric age** is one electricity all the way 
 machines in lines, a factory that processes ore, the instruments that find it, silicon, and at its end the
 **Compute Box** (ADR 0482). The **Compute age** is what the box makes possible: a screen to work it, a factory
 that decides for itself, and the box as a part of everything with logic built in. The **Space age** begins
-with the rocket: orbit, the satellite, Luna visited and then lived on. What comes after Luna is decided
-then. Power stays the main thing to the end.
+with the rocket: orbit, the satellite, Luna visited and then lived on, fusion, the planets, robots and the space elevator.
+Power stays the main thing to the end.
 
 Two rules keep the ages from becoming a list:
 1. **Every need starts as a chore and ends as a factory** (ADR 0008).
@@ -38,18 +38,21 @@ Two rules keep the ages from becoming a list:
 | **Steam** | bare hands, flint, fire, copper, bronze | shafts and cogs, the first machines that work alone, iron and steel, the first generator, the first circuit |
 | **Electric** | wires, generators, machines in lines | ore processed by a factory, chemistry, big power, silicon, the Compute Box |
 | **Compute** | the Compute Box on a screen | logic in the factory, the box built into machines, everything the rocket needs |
-| **Space** | the rocket | orbit, the satellite, Luna visited, then lived on |
+| **Space** | the rocket | orbit, the satellite, a ship, Luna visited and lived on, fusion, Mars, Mercury (Venus beside the way), robots, the space elevator |
 
 - No hours per age (ADR 0482): how long an age takes is found by playing, and changed when the developer
   says it is too slow or too easy.
 - No age ends in a set megaproject. An age ends when the next one's first thing can be made.
-- After Luna: open.
+- After the space elevator: a Dyson swarm, antimatter, two more star systems ("After the space elevator" below).
 
 ## Milestones per age (ideas, sorted into the ages)
 
 What each big step is and what it gives you. Rows are cut and moved as content is made.
 
 ### The Steam Age
+**Built, all of it that the main path needs** (`docs/plans/steam-age.md`). Not built from the table: the hand crank, the fan, the
+millstone and flour (bread is baked from the grain), and the multiblock blast furnace with a hot blast.
+
 There is no stone age of its own (the developer, 2026-11-16; ADR 0137): flint tools, fire and copper are the
 Steam Age's first half hour, so the time goes to steam, cogs and logistics.
 
@@ -88,6 +91,11 @@ One electricity: no voltage tiers but one, a pole line's 11 kV through a transfo
 (the developer, 2026-12-17; ADR 0482; steps 2, 4, 6's refined copper, 7, 9 and 10 added the same day).
 From step 7 on the important machines are multiblocks, and nearly all of them in the Space age (ADR 0506).
 
+**Built: all twelve steps but step 5's core drill and survey** (`docs/plans/electric-age.md`), and of the side branches oil and a powered fridge. On 2026-12-22 came the assembler, belts
+on two lanes, and what fills the stretch to the rocket (`docs/plans/electric-to-space.md`): diesel generators, a steam plant, quarries, bucket
+elevators, silos, a switch that decides, and rails by wire. Also not built: water pumped uphill as a store, the cold room, the locomotive,
+smoke filters and scrubbers (a chimney is decoration today).
+
 | # | Milestone | What it is | What it gives |
 |---|---|---|---|
 | 1 | **Wire and the first grid** | copper wire from the dynamo to the machines; a bulb; lead and acid cells | power goes round corners: machines stand where you want them, not where the shaft runs; light at night and underground; power through the night |
@@ -115,7 +123,11 @@ Side branches, in the pool but on nobody's way to the Compute Box:
 ### The Compute age
 The Compute Box is two things (the developer, 2026-12-17; ADR 0482): **a block** you place, connect to a
 screen and work, and **a part** of everything that has logic built in: rockets, spaceships, drones. The rows
-are a first pool; what the screen shows and what the age holds besides is decided as it is built.
+are a first pool.
+
+**Built:** the age is the way to the rocket (ADR 0562, `docs/plans/rocket-parts.md`): ten batch machines, thirty parts, the rocket works, propellant,
+and at its end the first carrier rocket; beside it uranium power, the tunnel borer, the diamond drill and composite armour. The screen shows a base's power (ADR 0498), and the
+automatic switch is the first logic (0574). Open: more logic (sensors, arms), and what else the screen shows.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
@@ -126,6 +138,11 @@ are a first pool; what the screen shows and what the age holds besides is decide
 | **Pressure suit** | sealed, with air tanks | high altitude and vacuum: the air need in a bottle |
 
 ### The Space age (begins with the rocket)
+
+**Built, in the journal's order** (ADR 0564): the launch gantry and its satellites, the space station, the space suit, the Luna probe, a ship of one's own, Luna and her
+helium-3, titanium, superconductors, the fusion reactor and the fusion engine, Mars, Mercury and her magnets, flying robots, the space elevator. Venus,
+the Lunar Armour, rooms with air on Luna, the mass driver and the camera drone lie beside that path. Of the table below only the life support loop is not built:
+a room or a ship breathes from oxygen tanks, and nothing recycles water.
 
 | Milestone | What it is | What it gives |
 |---|---|---|
@@ -138,19 +155,35 @@ are a first pool; what the screen shows and what the age holds besides is decide
 | **Reactor** | fission: radiation, shielding, waste | steady power without sun |
 | **Mass driver** | an electric rail on Luna | ore to the planet for almost nothing |
 
-### Mars, the world after Luna (draft, 2026-12-22)
+### Mars, the world after Luna (built 2026-12-22, numbers are drafts; ADR 0565)
 Chemical engines reach it in 20 minutes. What it gives: **perchlorate salt** (oxygen from any furnace, solid boosters), and fuel made on
 the spot by the **sabatier reactor**, so a ship need not carry its way home. What it asks: a base out of the **dust storms** (a lava tube
 is ready made), power that is not only solar, water dug from buried ice, nickel from Luna for the reactor.
 
-### After Luna (open; the older ideas)
-Decided when Luna is lived on (ADR 0301). The ideas so far, from the longer game and the story (`lore.md`):
+### Venus, Mercury and the robots (built 2026-12-22, numbers are drafts)
+- **Venus** (ADR 0567), a side trip: 92 bar of CO2 at 460 C, air that is simulated and not a backdrop. Her peaks carry metal frost: lead, and bismuth for
+  superconducting tape. The hard suit lasts about 20 minutes. A kerosene ship can land there but not leave.
+- **Mercury** (ADR 0568 to 0570), which needs the fusion engine: no air, 346 C at noon and -184 C at night. The solar furnace gets hot
+  enough for samarium only there, and samarium and cobalt make the magnet a robot needs.
+- **Flying robots** (ADR 0576) carry between chests, build from a plan, clear and repair, 32 m round a station.
+
+### The space elevator (built 2026-12-22, a draft; ADR 0577)
+The developer asked for a resource sink between spaceships and a Dyson swarm; that it is an elevator was not their pick yet. Five stages,
+some 43,000 steel ingots of ribbon on Terra besides the parts, each of use alone: pods to anywhere on the same world, then to other worlds with no fuel.
+
+### After the space elevator (direction set, nothing built)
+The developer's direction (2026-12-22):
+1. **A Dyson swarm.** What it is made of and gives is open.
+2. **Antimatter engines:** Luna in 1 minute, Mars 3, Jupiter 6, a future Neptune 12 (ADR 0572). No such engine or planet is in the game. What makes the
+   antimatter is open, the developer's to work out (2026-12-23); that the swarm makes it was proposed and turned down.
+3. **Alpha Centauri, then the Indigenti's star** (`lore.md`). Nothing flies faster than light before the way to that third system: full endgame.
+
+The older ideas, from the longer game; none is planned, and fusion is since built:
 
 | Milestone | What it is | What it gives |
 |---|---|---|
 | **The raw exotic** | a material found only off the planet | the feed for the refinery |
 | **The refinery** | makes the quantum liquid; draws more power than everything before it | warp fuel |
-| **Fusion** | fuel from Luna | the power the refinery asks for |
 | **Planet eater** | a miner that takes whole chunks; pumps that empty seas | a moon, then a planet, mined out and drained: the mass the Ark needs |
 | **Orbital yard** | a dock in free fall | things too big to launch |
 | **Warp drive** | fed by the quantum liquid | the next planet |
@@ -233,7 +266,7 @@ planet.
 - **The size of the job** (1 m blocks, ADR 0033): the 1 km Luna of ADR 0027 is 5 billion blocks, Terra
   320 billion. A machine taking 1,000 blocks a second needs 58 days for Luna and 10 years for Terra. So
   planet eaters take **whole chunks**, and Luna is the first body you can finish.
-- **Why you would:** open with what comes after Luna; a body's mass is counted either way, and a planet
+- **Why you would:** open; a body's mass is counted either way, and a planet
   mined half away pulls less (`reactive-world.md` stage 4).
 - Engine needs, each its own ADR and spike when the time comes:
   - a save stores "this volume is gone", not 40 billion edits;
@@ -277,6 +310,6 @@ a fire, is the moment the ape stops fearing the night (ADR 0137).
 - ~~The troop of AI players~~ dropped 2026-11-30 (ADR 0303): AI apes are play-testing bots only.
 - How fast needs drain and what death costs (proposed in `needs.md`).
 - Which ores sit where (faces, depth, corners, moon) and how much: the finite budget.
-- What the Compute age holds besides its first pool, and what the Compute Box's screen shows.
-- What comes after Luna, and what the next planet changes.
+- What logic the Compute age gets besides the automatic switch, and what more the Compute Box's screen shows.
+- What the Dyson swarm is made of and gives, and what Alpha Centauri holds.
 - How hard pollution and radiation punish.
