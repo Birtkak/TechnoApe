@@ -514,6 +514,26 @@ fn probe_body(b: &Rigid, p: DVec3) -> Option<(DVec3, f64)> {
     face_probe(&|c| b.solid(c), c, &to_face, true).map(|(d, depth)| (b.rot * d.as_dvec3(), depth))
 }
 
+/// The face of stack `b` that stack `a` is least far in by, whichever way it is turned: every point of `a` in `b` is
+/// pushed out there. By its own nearest face each would be pushed aside where two lie flush, and none up. None where
+/// either is a body of blocks.
+fn least_in(a: &Rigid, b: &Rigid) -> Option<IVec3> {
+    let (ha, hb) = (a.loose?.size * 0.5, b.loose?.size * 0.5);
+    let turn = b.rot.inverse();
+    let at = turn * (a.pos - b.pos);
+    // (how far `a` reaches from its middle along each of `b`'s axes)
+    let far = DVec3::AXES.into_iter().zip(ha.to_array()).map(|(e, h)| (turn * (a.rot * e)).abs() * h).sum::<DVec3>();
+    DIRS.into_iter().map(|d| (d, d.as_dvec3().abs().dot(hb + far) - d.as_dvec3().dot(at))).min_by(|x, y| x.1.total_cmp(&y.1)).map(|x| x.0)
+}
+
+/// `probe_body` for a point of a stack in stack `b`, out through `face` (`least_in`); last its depth by its own nearest
+/// face (`Raw::near`).
+fn probe_pair(b: &Rigid, p: DVec3, face: Option<IVec3>) -> Option<(DVec3, f64, f64)> {
+    let (n, near) = probe_body(b, p)?;
+    let Some(d) = face.filter(|_| near > 0.0) else { return Some((n, near, near)) };
+    Some((b.rot * d.as_dvec3(), unit_face(p - p.floor(), d) * d.as_dvec3().abs().dot(b.size()), near))
+}
+
 fn unit_face(f: DVec3, d: IVec3) -> f64 {
     match d {
         IVec3::X => 1.0 - f.x,
@@ -608,6 +628,8 @@ struct Raw {
     p: DVec3,
     n: DVec3,
     depth: f64,
+    /// Its depth by the point's own nearest face, m: what `Bodies::packed` goes by.
+    near: f64,
     key: Key,
 }
 
@@ -917,7 +939,7 @@ impl Bodies {
         for r in &raw {
             let Some(b) = r.b.filter(|&b| loose(r.a) && loose(b)) else { continue };
             touching += 1;
-            if r.depth > DEEP.min(0.5 * self.list[r.a].thin().min(self.list[b].thin())) {
+            if r.near > DEEP.min(0.5 * self.list[r.a].thin().min(self.list[b].thin())) {
                 inside.insert((r.a, b));
             }
         }
@@ -1222,7 +1244,7 @@ impl Bodies {
             for (k, &lp) in s.points.iter().enumerate() {
                 let wp = a.to_world(lp);
                 if let Some((n, depth)) = ground.probe(wp) {
-                    out.push(Raw { a: ai, b: None, p: wp, n, depth, key: (a.id, WORLD, 0, k as u64) });
+                    out.push(Raw { a: ai, b: None, p: wp, n, depth, near: depth, key: (a.id, WORLD, 0, k as u64) });
                 }
             }
             if s.count >= WORLD_POINTS_FROM {
@@ -1245,16 +1267,17 @@ impl Bodies {
                 }
                 let (ai, bi) = (i.min(j), i.max(j));
                 let (a, b) = (&self.list[ai], &self.list[bi]);
+                let (of_b, of_a) = (least_in(a, b), least_in(b, a));
                 for (k, &lp) in a.sh().points.iter().enumerate() {
                     let wp = a.to_world(lp);
-                    if let Some((n, depth)) = probe_body(b, b.to_local(wp)) {
-                        out.push(Raw { a: ai, b: Some(bi), p: wp, n, depth, key: (a.id, b.id, 0, k as u64) });
+                    if let Some((n, depth, near)) = probe_pair(b, b.to_local(wp), of_b) {
+                        out.push(Raw { a: ai, b: Some(bi), p: wp, n, depth, near, key: (a.id, b.id, 0, k as u64) });
                     }
                 }
                 for (k, &lp) in b.sh().points.iter().enumerate() {
                     let wp = b.to_world(lp);
-                    if let Some((n, depth)) = probe_body(a, a.to_local(wp)) {
-                        out.push(Raw { a: ai, b: Some(bi), p: wp, n: -n, depth, key: (a.id, b.id, 1, k as u64) });
+                    if let Some((n, depth, near)) = probe_pair(a, a.to_local(wp), of_a) {
+                        out.push(Raw { a: ai, b: Some(bi), p: wp, n: -n, depth, near, key: (a.id, b.id, 1, k as u64) });
                     }
                 }
             }
@@ -1295,7 +1318,7 @@ impl Bodies {
                     }
                     if let Some((n, depth)) = probe_body(a, a.to_local(wp)) {
                         let key = ((face as u64) << 60) | ((x as u64 & 0xfffff) << 40) | ((y as u64 & 0xfffff) << 20) | (z as u64 & 0xfffff);
-                        out.push(Raw { a: ai, b: None, p: wp, n: -n, depth, key: (a.id, WORLD, 1, key) });
+                        out.push(Raw { a: ai, b: None, p: wp, n: -n, depth, near: depth, key: (a.id, WORLD, 1, key) });
                     }
                 }
             }
@@ -1737,7 +1760,7 @@ mod tests {
                 for (k, &lp) in s.points.iter().enumerate() {
                     let wp = a.to_world(lp);
                     if let Some((n, depth)) = ground.probe(wp) {
-                        out.push(Raw { a: ai, b: None, p: wp, n, depth, key: (a.id, WORLD, 0, k as u64) });
+                        out.push(Raw { a: ai, b: None, p: wp, n, depth, near: depth, key: (a.id, WORLD, 0, k as u64) });
                     }
                 }
                 if s.count >= WORLD_POINTS_FROM {
@@ -1760,16 +1783,17 @@ mod tests {
                     }
                     let (ai, bi) = (i.min(j), i.max(j));
                     let (a, b) = (&self.list[ai], &self.list[bi]);
+                    let (of_b, of_a) = (least_in(a, b), least_in(b, a));
                     for (k, &lp) in a.sh().points.iter().enumerate() {
                         let wp = a.to_world(lp);
-                        if let Some((n, depth)) = probe_body(b, b.to_local(wp)) {
-                            out.push(Raw { a: ai, b: Some(bi), p: wp, n, depth, key: (a.id, b.id, 0, k as u64) });
+                        if let Some((n, depth, near)) = probe_pair(b, b.to_local(wp), of_b) {
+                            out.push(Raw { a: ai, b: Some(bi), p: wp, n, depth, near, key: (a.id, b.id, 0, k as u64) });
                         }
                     }
                     for (k, &lp) in b.sh().points.iter().enumerate() {
                         let wp = b.to_world(lp);
-                        if let Some((n, depth)) = probe_body(a, a.to_local(wp)) {
-                            out.push(Raw { a: ai, b: Some(bi), p: wp, n: -n, depth, key: (a.id, b.id, 1, k as u64) });
+                        if let Some((n, depth, near)) = probe_pair(a, a.to_local(wp), of_a) {
+                            out.push(Raw { a: ai, b: Some(bi), p: wp, n: -n, depth, near, key: (a.id, b.id, 1, k as u64) });
                         }
                     }
                 }
@@ -2634,6 +2658,43 @@ mod tests {
             // (asleep where it lay it would be 1.30 m from the start, 0.75 or less before the block; two abreast of it, 0.95)
             assert!(at(block) > 0.5 && at(row[2]) - at(block) > 0.85, "start {k}: the last of the row {:.2} m before the block, which went {:.2}", at(row[2]) - at(block), at(block));
         }
+    }
+
+    /// Two alike lined up over each other touch only at each other's rims, where the side face is as near as the top:
+    /// pushed aside alone, the upper sank half way into the lower and slept there. Laid, let go a little over it, and
+    /// off by next to nothing or more, it lies on its top; and one already in it (an older save's) comes out.
+    #[test]
+    fn a_stack_lies_on_one_like_it_right_under() {
+        let (w, over) = floor();
+        let (turn, _) = cell_turn(&w, over);
+        let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
+        let base = w.block_centre(over) - up * 0.5;
+        let mut sunk = vec![];
+        for size in [DVec3::splat(0.26), DVec3::splat(0.2), DVec3::new(0.3, 0.3, 0.06), DVec3::new(0.2, 0.2, 0.3)] {
+            for off in [0.0, 1e-9, 1e-4, 1e-3, 3e-3, 0.01, 0.03] {
+                for (twist, gap) in [(0.0, 0.0), (0.0, 0.03), (0.0, 0.3), (0.001, 0.0), (0.1, 0.01), (0.0, -0.1), (0.0, -0.3), (0.001, -0.4), (0.0, -0.49)] {
+                    // (let go in it: by that share of its height)
+                    let gap = if gap < 0.0 { gap * size.z } else { gap };
+                    for first in [true, false] {
+                    let mut bodies = Bodies::default();
+                    let p = base + up * (size.z * 1.5 + gap) + turn * DVec3::new(off, off * 0.6, 0.0);
+                    let mut lay = |high: bool| {
+                        let (at, rot) = if high { (p, turn * DQuat::from_rotation_z(twist)) } else { (base + up * size.z * 0.5, turn) };
+                        loose(&mut bodies, BLOCKS.id("stone"), size, 5.0, at, rot, DVec3::ZERO)
+                    };
+                    // (the pair either way about)
+                    let (one, two) = (lay(first), lay(!first));
+                    let (high, low) = if first { (one, two) } else { (two, one) };
+                    run(&mut bodies, &w, 3.0);
+                    let d = (bodies.get(high).unwrap().pos - bodies.get(low).unwrap().pos).dot(up);
+                    if (d - size.z).abs() > 0.01 || bodies.awake() > 0 {
+                        sunk.push((size.z, off, twist, gap, (d * 1e3).round() / 1e3, bodies.awake()));
+                    }
+                    }
+                }
+            }
+        }
+        assert!(sunk.is_empty(), "{} not lying on the other (height, off, twist, let go over it, apart, awake): {sunk:?}", sunk.len());
     }
 
     /// A stack whose middle lies in the lower half of a one-layer deck (sunk in it as the deck moved) comes out on the
