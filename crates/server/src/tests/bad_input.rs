@@ -208,7 +208,7 @@ fn a_flood_of_dear_messages_is_heard_once() {
     wait(&mut s, 0.5);
     drain(&l[0]);
     for _ in 0..40 {
-        // (the world it stands on: answered in words, nothing flies)
+        // (the world the ship stands on: it answers, and stays)
         l[0].send(ToServer::Bound(Some(0)));
     }
     s.tick();

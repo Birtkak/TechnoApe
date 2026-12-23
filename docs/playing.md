@@ -592,7 +592,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
-  and the ship says its weight, propellant and thrust. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
+  and the ship says which keys do what. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
   the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
   The engines light at 3 and it climbs to 30 m by itself; the down key, or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.

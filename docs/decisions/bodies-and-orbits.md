@@ -779,7 +779,7 @@ Open: a stretched orbit that comes down fast makes the landing computer brake th
 Free flight turns the velocity by the frame's spin (half before a step, half after) instead of adding it as a push, which had lowered a
 2 km orbit by some 190 m in half an hour; now it keeps its height within 20 m.
 
-### Lift-off is a moment: a checklist, a count and a word to everyone [draft, 2026-12-23]
+### Lift-off is a moment: a checklist, a count and a word to everyone [0586, 2026-12-23]
 The developer's call (2026-12-23): lift-off with a mission control checklist, a countdown and a message to everyone on the server.
 - A ship gathered on the ground is held there (`server::liftoff`). Its pilot is told a checklist once a second; each line is go, check (flown at the pilot's own risk) or no go.
   No go: engines too weak, no fuel, a solid block within 64 m over the ship or earth inside its hull, and a trip to another body with someone aboard who has neither a cabin fit to
