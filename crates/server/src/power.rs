@@ -501,6 +501,9 @@ impl Server {
                         // (a rectenna by the share of a power satellite's beam it gets, [draft]: `space`)
                         } else if crate::space::is_rectenna(m) {
                             self.beam(key(b))
+                        // (a flux mast by the giant's field that sweeps over it: `jupiter`)
+                        } else if crate::jupiter::is_mast(m) {
+                            self.mast(b)
                         } else if boilers.is_empty() {
                             self.shafts.drive(key(b)) as f64
                         } else {

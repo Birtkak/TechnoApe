@@ -31,3 +31,12 @@ deadly_s = 5.0
 every_days = 10.0
 hours = 4.0
 warn_s = 180.0
+# Radiation belts: a giant's magnetic field holds charged particles round it, thickest near it (Jupiter's: some 36 Sv a day on the real Io, 5 on
+# Europa, 0.08 on Ganymede, next to none on Callisto). `belt_msv_day`: the dose in the open at `belt_radii` of the giant's radii from its middle
+# round a giant whose field is `belt_field` (Terra's 1; Jupiter's here), by the square of the field on others; `belt_fall`: over how many more radii
+# it falls to 1/e. They are as soft as a storm's (`storm_gcm2`), and a field of the ground's own turns them away as it does a storm (taste
+# defaults: play numbers, a quarter of the real Io's).
+belt_msv_day = 8000.0
+belt_radii = 2.6
+belt_fall = 0.72
+belt_field = 4.0

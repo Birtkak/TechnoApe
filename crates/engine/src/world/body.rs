@@ -875,6 +875,19 @@ impl Body {
     pub fn heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
         self.heats(face, i, j, [z]).map(|[t]| t)
     }
+    /// The radius the water of a sea under this body's ice stands at (`bake::crusts::sea_under`); None: no such sea.
+    pub fn sea_under(&self) -> Option<f64> {
+        crate::bake::crusts::sea_under(self.map()?.version).map(|h| self.radius - SEA_DEPTH + h)
+    }
+    /// The heat at radius r under ground of radius `top` and heat `air` on a body with a sea under its ice, C: water just over
+    /// its freezing point up to the sea's level, and from there an even fall through the ice to the cold ground (steady
+    /// conduction through a shell). None on any other body.
+    fn under_ice(&self, air: f32, top: f64, r: f64) -> Option<f32> {
+        /// The sea's heat, C.
+        const SEA_C: f32 = 1.0;
+        let sea = self.sea_under()?;
+        Some(if r <= sea { SEA_C } else { SEA_C + (air - SEA_C) * ((r - sea) / (top - sea).max(1.0)).min(1.0) as f32 })
+    }
     /// The heat the minerals at layer z of column (face, i, j) formed at, C: `heat` without what a molten core adds.
     pub fn formed_heat(&self, face: u8, i: i32, j: i32, z: f64) -> Option<f32> {
         let (air, heat, h) = self.heat_part(face, i, j)?;
@@ -887,7 +900,7 @@ impl Body {
         let (air, heat, h) = self.heat_part(face, i, j)?;
         let h = self.rock_top(face, i, j, h);
         Some(zs.map(|z| {
-            let far = air + self.geotherm(heat, h, self.layer_r(z));
+            let far = self.under_ice(air, h, self.layer_r(z)).unwrap_or_else(|| air + self.geotherm(heat, h, self.layer_r(z)));
             if b.craters.is_empty() {
                 return far;
             }
@@ -926,7 +939,7 @@ impl Body {
         let (air, heat, h) = self.heat_part_made(face, i, j)?;
         let h = self.rock_top(face, i, j, h);
         Some(zs.map(|z| {
-            let far = air + self.geotherm(heat, h, self.layer_r(z));
+            let far = self.under_ice(air, h, self.layer_r(z)).unwrap_or_else(|| air + self.geotherm(heat, h, self.layer_r(z)));
             if b.craters.is_empty() {
                 return far;
             }
@@ -940,7 +953,7 @@ impl Body {
         let b = self.baked.as_ref()?;
         let s = b.map.m as f64 / self.n as f64;
         let (x, y) = self.map_xy(s, i as f64 + 0.5, j as f64 + 0.5);
-        let air = b.map.temp(face as usize, x, y)?;
+        let air = b.map.temp(face as usize, x, y).or_else(|| crate::bake::crusts::ground_c(b.map.version))?;
         let p = ROCKS.provinces.get(self.col_rock(face, i, j).province as usize)?;
         Some((air, p.heat, self.col_height(face, i, j)))
     }

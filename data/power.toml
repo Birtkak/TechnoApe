@@ -784,3 +784,20 @@ block = "machine works wall"
 kind = "wire"
 copper = 600.0
 carries = 300000.0
+
+# Jupiter's moons ([draft]). The flux mast: a dynamo with no shaft, its watts by the giant's field that sweeps over it (`server::jupiter`): all of them on
+# Io, some 19 kW on Europa, 6 on Ganymede, 2 on Callisto, none round a body with no belts.
+[[machine]]
+block = "flux mast"
+kind = "dynamo"
+watts = 60000.0
+
+[[machine]]
+block = "ice borer"
+kind = "use"
+watts = 30000.0
+
+[[machine]]
+block = "isotope column"
+kind = "use"
+watts = 40000.0

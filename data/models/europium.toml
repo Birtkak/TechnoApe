@@ -1,0 +1,19 @@
+# europium (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a pale soft metal bar, a rosy light on it
+colours = []
+item = 0.4
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 11.0]
+size = [18, 5, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [8.2, 4.9, 12.1]
+size = [16, 2, 8]
+uv = [56, 0]

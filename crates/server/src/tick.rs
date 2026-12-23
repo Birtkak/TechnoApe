@@ -8,6 +8,9 @@ const CHARTS_MAX: usize = 1 << 20;
 /// Meteoroid striking within near m of its foreseen cell digs that cell's crater (ADR 0343), even if changed since.
 const NEAR_FORESEEN: f64 = 4.0;
 
+/// A giant's belts are told of from this dose in the open on, mSv a day (`radiation::belts`): twice the plain sky's.
+const BELT_TOLD: f64 = 300.0;
+
 /// Cells a tick's felt-ray march may look at: whole rays, so a `RAYS` set ends within `AIR_EVERY` ticks (`RAY_CELLS`).
 pub(crate) const FELT_PROBES: u64 = engine::world::RAY_CELLS * engine::world::RAYS.div_ceil(engine::net::AIR_EVERY as usize) as u64;
 
@@ -244,6 +247,8 @@ impl Server {
                 glow: 0.0,
                 crust: None,
                 sent_rad: None,
+                belt: 0.0,
+                in_belt: false,
                 burn: 0,
                 marks: save::Marks::default(),
                 sent_marks: (None, None),
@@ -1343,6 +1348,7 @@ impl Server {
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
                     let was = c.sky[1] > 0.01;
                     c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
+                    c.belt = radiation::belts(&self.world, eye);
                     // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
                     let hull = crate::dangers::aboard(&self.ships, &self.world, eye);
                     c.in_hull = hull.is_some();
@@ -1355,7 +1361,14 @@ impl Server {
                         c.link.send(ToClient::Chat(if on { format!("A solar storm is on out here, {secs} s left: {}", storm_cover(c.in_hull)) } else { format!("A solar storm comes out here in {secs} s: {}", storm_cover(c.in_hull)) }));
                     }
                 }
-                c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
+                let worn = items::suit_worn(&c.slots).map_or(0.0, |(_, s)| s.shield);
+                c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, c.belt, worn);
+                // (told once on the way in, by what the open would give; again only after leaving them)
+                let open = c.belt * c.sky[1] * engine::sky::DAY;
+                if open > BELT_TOLD && !c.in_belt {
+                    c.link.send(ToClient::Chat(format!("You are in a giant planet's radiation belts: {} mSv an hour in the open. Two metres of rock or ice stop them, and a belt suit most of them", (open / 24.0).round())));
+                }
+                c.in_belt = open > if c.in_belt { 0.5 * BELT_TOLD } else { BELT_TOLD };
                 if c.aired && !c.in_hull {
                     c.rad_rate = 0.0;
                 }

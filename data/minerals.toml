@@ -349,3 +349,31 @@ host = "enstatite"
 halo = ["hollow dust"]
 halo_m = 1.0
 appended = true
+
+# The chimneys of the vents on Europa's sea floor (bake/europa.rs): sulfides of copper, zinc and iron that the hot water carried, and, as in
+# every such chimney, more europium than any other rock holds. In the rock under the thin ice, where the halls of the sea are cut.
+[[kind]]
+name = "vent chimney"
+block = "vent sulfide"
+gives = "europium"
+shape = "lump"
+count = 150
+blocks = 220
+depth = [28.0, 40.0]
+provinces = ["thin ice"]
+host = "serpentinite"
+appended = true
+
+# Heavy ice: water whose hydrogen is deuterium. Light water leaves ice a little faster than heavy, so ground that has lain open for four billion
+# years is left with more of it. Pockets a few metres under Ganymede's dark ground.
+[[kind]]
+name = "heavy ice pocket"
+block = "heavy ice"
+gives = "deuterium"
+shape = "lump"
+count = 90
+blocks = 300
+depth = [5.0, 14.0]
+provinces = ["old dark ice"]
+host = "old dark ice"
+appended = true

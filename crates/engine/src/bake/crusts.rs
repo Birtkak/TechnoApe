@@ -44,7 +44,35 @@ pub const FROM: u32 = 600;
 
 /// The worlds. Versions: 600 to 699 Jupiter's moons, 700 to 799 Saturn's, 800 to 899 Uranus's and Neptune's, 900 to 999
 /// the rest.
-pub const CRUSTS: &[Crust] = &[];
+pub const CRUSTS: &[Crust] = &[
+    Crust {
+        name: "io",
+        body: "Io",
+        version: super::io::VERSION,
+        kinds: &super::io::KINDS,
+        provinces: &super::io::PROVINCES,
+        province: super::io::province,
+        bake: |o| super::io::run(o.stages, o.seed, o.n, o.age, o.high).0,
+    },
+    Crust {
+        name: "europa",
+        body: "Europa",
+        version: super::europa::VERSION,
+        kinds: &super::europa::KINDS,
+        provinces: &super::europa::PROVINCES,
+        province: super::europa::province,
+        bake: |o| super::europa::run(o.stages, o.seed, o.n, o.age, o.high).0,
+    },
+    Crust {
+        name: "ganymede",
+        body: "Ganymede",
+        version: super::ganymede::VERSION,
+        kinds: &super::ganymede::KINDS,
+        provinces: &super::ganymede::PROVINCES,
+        province: super::ganymede::province,
+        bake: |o| super::ganymede::run(o.stages, o.seed, o.n, o.age, o.high).0,
+    },
+];
 
 /// The entry of a map's version.
 pub fn of(version: u32) -> Option<&'static Crust> {
@@ -57,6 +85,22 @@ pub fn named(name: &str) -> Option<&'static Crust> {
 /// Whether `version` is a map of one of them.
 pub fn is(version: u32) -> bool {
     of(version).is_some()
+}
+
+/// The year's mean temperature of the ground on a map of `version`, C: an airless body has no climate to say it, and
+/// neither lava nor water under ice can rest at a heat nobody knows (`Body::heat`). None: no fluid of its own there.
+pub fn ground_c(version: u32) -> Option<f32> {
+    use super::{europa, ganymede, io};
+    match version {
+        io::VERSION => Some(io::GROUND_C),
+        europa::VERSION => Some(europa::GROUND_C),
+        ganymede::VERSION => Some(ganymede::GROUND_C),
+        _ => None,
+    }
+}
+/// The level of the sea under the ice on a map of `version`, m over the datum; None: no sea.
+pub fn sea_under(version: u32) -> Option<f64> {
+    (version == super::europa::VERSION).then_some(super::europa::SEA)
 }
 
 /// The id of the first of the kinds of the entry of `version`.

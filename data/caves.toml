@@ -237,3 +237,18 @@ skylight = 160.0
 trench = 0.15
 branch = 0.3
 slope = 0.001
+
+# Europa's sea, where the ice is thin enough to dig through (her chaos ground, crates/engine/src/bake/europa.rs): wide halls on the rock floor
+# of it, 8 m of ice over them at least, all full of water under pressure: a shaft into one fills to some 6 m under the ground and
+# freezes over at the top. `width`: a hall's across; `length`: a row of them, end to end; rows cross and make one sea.
+[[kind]]
+name = "ice sea"
+shape = "under"
+hosts = ["hard ice", "serpentinite"]
+provinces = ["thin ice"]
+depth = [8.0, 60.0]
+spacing = 40
+chance = 0.9
+width = [24.0, 40.0]
+height = [13.0, 20.0]
+length = [60.0, 140.0]

@@ -28,12 +28,16 @@ pub struct Params {
     pub every_days: f64,
     pub hours: f64,
     pub warn_s: f64,
+    pub belt_msv_day: f64,
+    pub belt_radii: f64,
+    pub belt_fall: f64,
+    pub belt_field: f64,
 }
 
 impl Params {
     pub fn parse(text: &str) -> Result<Params, String> {
         let p: Params = toml::from_str(text).map_err(|e| format!("data/radiation.toml: {e}"))?;
-        let pos = [p.surface_msv_day, p.play, p.storm, p.gcr_gcm2, p.storm_gcm2, p.sick_msv, p.sick_s, p.deadly_msv, p.deadly_s, p.every_days, p.hours, p.warn_s];
+        let pos = [p.surface_msv_day, p.play, p.storm, p.gcr_gcm2, p.storm_gcm2, p.sick_msv, p.sick_s, p.deadly_msv, p.deadly_s, p.every_days, p.hours, p.warn_s, p.belt_msv_day, p.belt_radii, p.belt_fall, p.belt_field];
         if pos.iter().any(|x| !x.is_finite() || *x <= 0.0) {
             return Err("data/radiation.toml: every rate, length, threshold and time is above 0".into());
         }
@@ -133,11 +137,38 @@ pub fn sky(air_gcm2: f64, field: f64) -> [f64; 2] {
 }
 
 /// The dose rate, mSv a second of the world's clock, at shares `through` (`shade` times `sky`) with a storm on or
-/// not; `worn` g/cm2 is what the player wears (the suit's shielding goes here; none yet).
-pub fn rate(through: [f64; 2], storm: bool, worn: f64) -> f64 {
+/// not and a giant's belts giving `belt` in the open (`belts`); `worn` g/cm2 is what the player wears (`items::Suit::shield`).
+pub fn rate(through: [f64; 2], storm: bool, belt: f64, worn: f64) -> f64 {
     let (p, worn) = (&*RAD, worn.max(0.0));
     let open = p.surface_msv_day * p.play / crate::sky::DAY;
-    open * (through[0] * (-worn / p.gcr_gcm2).exp_same() + if storm { p.storm * through[1] * (-worn / p.storm_gcm2).exp_same() } else { 0.0 })
+    let soft = through[1] * (-worn / p.storm_gcm2).exp_same();
+    open * (through[0] * (-worn / p.gcr_gcm2).exp_same() + if storm { p.storm * soft } else { 0.0 }) + belt * soft
+}
+
+/// The giant whose field sweeps over position `p` (shared coordinates): how far off its middle is, in its radii, and its field (Terra's 1). The one
+/// that counts most there; None where no gas body with a field of its own is within `SWEPT` radii.
+pub fn giant(world: &World, p: DVec3) -> Option<(f64, f64)> {
+    let x = world.to_inertial(p);
+    let of = |i: usize| ((x - world.pose(i, world.time).centre).length() / world.bodies[i].radius, world.field(i));
+    (0..world.bodies.len()).filter(|&i| world.bodies[i].gas && world.field(i) > 0.0).map(of).filter(|g| g.0 < SWEPT).max_by(|a, b| (a.1 / a.0.powi_same(3)).total_cmp(&(b.1 / b.0.powi_same(3))))
+}
+/// A giant's field is looked at this far out, radii.
+const SWEPT: f64 = 20.0;
+
+/// The dose rate of a giant's radiation belts in the open at `p`, mSv a second; none inside its own air (under 1.1 radii).
+pub fn belts(world: &World, p: DVec3) -> f64 {
+    let q = &*RAD;
+    giant(world, p).filter(|g| g.0 > 1.1).map_or(0.0, |(x, field)| belt_at(q, x, field))
+}
+fn belt_at(p: &Params, x: f64, field: f64) -> f64 {
+    p.belt_msv_day / crate::sky::DAY * (field / p.belt_field).powi_same(2) * (-(x.max(p.belt_radii) - p.belt_radii) / p.belt_fall).exp_same()
+}
+
+/// The share of its watts a flux mast makes at `p`: the giant's field turns with it and sweeps over the moon, and a long wire standing in it is a
+/// dynamo. As the field, by the cube of the distance: 1 at `belt_radii` (Io's) round Jupiter, at most 1; 0 with no giant near.
+pub fn flux(world: &World, p: DVec3) -> f64 {
+    let q = &*RAD;
+    giant(world, p).filter(|g| g.0 > 1.1).map_or(0.0, |(x, field)| (field / q.belt_field * (q.belt_radii / x).powi_same(3)).min(1.0))
 }
 
 /// Where the storms stand at time `t` (s of the world's clock).
@@ -210,28 +241,44 @@ mod tests {
         assert!(Params::parse(&format!("{RADIATION_TOML}\nglow = 1\n")).unwrap_err().contains("glow"));
     }
 
+    /// The belts by distance (Io's 2.6 radii, Europa's 3.8, Ganymede's 5.5, Callisto's 8): each step in costs far more, a roof of two metres stops
+    /// them, a suit's shield most, and a field of the ground's own (Ganymede's) some.
+    #[test]
+    fn the_belts_thin_out_with_distance_and_a_roof_stops_them() {
+        let p = &*RAD;
+        let day = |x: f64| belt_at(p, x, p.belt_field) * crate::sky::DAY;
+        assert!((day(2.6) - 8000.0).abs() < 1.0 && (1000.0..2000.0).contains(&day(3.8)) && (80.0..200.0).contains(&day(5.5)) && day(8.0) < 10.0, "{} {} {} {}", day(2.6), day(3.8), day(5.5), day(8.0));
+        assert!(day(1.5) == day(2.6), "no worse nearer in");
+        let io = belt_at(p, 2.6, p.belt_field);
+        let day = |r: f64| r * crate::sky::DAY;
+        let roof = (-2.0f64 * 270.0 / p.storm_gcm2).exp();
+        assert!(day(rate([1.0, roof], false, io, 0.0)) < 141.0, "under two metres of rock only the sky's own is left");
+        assert!(day(rate([1.0; 2], false, io, 40.0)) < 0.09 * day(rate([1.0; 2], false, io, 0.0)), "a shielded suit");
+        assert!(rate(sky(0.0, 0.5), false, io, 0.0) < 0.52 * rate([1.0; 2], false, io, 0.0));
+    }
+
     /// The open sky on an airless body: the play rate, 140 mSv a game day; a storm 51 times it; air and a field.
     #[test]
     fn the_open_rate_and_what_the_sky_takes() {
         let day = |r: f64| r * crate::sky::DAY;
-        assert!((day(rate([1.0; 2], false, 0.0)) - 140.0).abs() < 1e-9);
-        assert!((day(rate([1.0; 2], true, 0.0)) - 140.0 * 51.0).abs() < 1e-6);
+        assert!((day(rate([1.0; 2], false, 0.0, 0.0)) - 140.0).abs() < 1e-9);
+        assert!((day(rate([1.0; 2], true, 0.0, 0.0)) - 140.0 * 51.0).abs() < 1e-6);
         // Terra: 101 kPa over 9.8 m/s2 is 1033 g/cm2 of air, and her field: next to nothing reaches the ground (under
         // the real sea level's cosmic dose, about 1e-3 mSv a day)
         let terra = sky(101_325.0 / 9.81 / 10.0, 1.0);
-        assert!(day(rate(terra, true, 0.0)) < 0.01, "{terra:?}");
+        assert!(day(rate(terra, true, 0.0, 0.0)) < 0.01, "{terra:?}");
         // Luna: no air, a field of 0.0025: the open rate, a storm all but whole
         let luna = sky(0.0, 0.0025);
         assert!(luna[0] > 0.99 && luna[1] > 0.99, "{luna:?}");
         // a suit's few g/cm2 take a share of a storm
-        assert!(rate([1.0; 2], true, 5.0) < rate([1.0; 2], true, 0.0));
-        assert_eq!(rate([1.0; 2], true, -50.0), rate([1.0; 2], true, 0.0), "nothing worn adds no dose");
+        assert!(rate([1.0; 2], true, 0.0, 5.0) < rate([1.0; 2], true, 0.0, 0.0));
+        assert_eq!(rate([1.0; 2], true, 0.0, -50.0), rate([1.0; 2], true, 0.0, 0.0), "nothing worn adds no dose");
     }
 
     #[test]
     fn the_dose_builds_and_fades() {
         let mut d = Dose::default();
-        let r = rate([1.0; 2], false, 0.0);
+        let r = rate([1.0; 2], false, 0.0, 0.0);
         for _ in 0..1800 {
             d.step(r, 1.0);
         }

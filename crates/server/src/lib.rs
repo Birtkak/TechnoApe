@@ -58,6 +58,7 @@ mod oil;
 mod cooling;
 mod wind;
 mod lifts;
+mod jupiter;
 mod luna;
 mod elevator;
 mod balloons;
@@ -436,6 +437,10 @@ struct Client {
     /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
     crust: Option<(Block, u32)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
+    /// What a giant's radiation belts give in the open where the player is, mSv a second (`radiation::belts`, once a second), and whether they
+    /// were told of them.
+    belt: f64,
+    in_belt: bool,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
     /// Its death mark and sleeping place (draft death's cost), saved; what its client was last told of them.

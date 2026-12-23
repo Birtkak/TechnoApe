@@ -5,7 +5,7 @@ use engine::radiation::{self, RAD};
 use glam::IVec3;
 
 fn open() -> f64 {
-    radiation::rate([1.0; 2], false, 0.0)
+    radiation::rate([1.0; 2], false, 0.0, 0.0)
 }
 
 fn run(s: &mut Server, secs: f64) {
