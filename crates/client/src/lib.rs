@@ -746,8 +746,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                 let world = match shared.take() {
                     Some(w) => w,
                     None => {
-                        let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|_| !(local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
-                        let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some() && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
+                        let kept: Vec<_> = bodies.iter().enumerate().map(|(i, &(n, h))| h.filter(|h| !(*h == engine::world::UNMADE || local && engine::world::lazy_row(rows, i))).and_then(|h| engine::bake::find(seed, n, Some(h)))).collect();
+                        let missing = bodies.iter().zip(&kept).enumerate().any(|(i, (b, k))| b.1.is_some_and(|h| h != engine::world::UNMADE) && k.is_none() && !(local && engine::world::lazy_row(rows, i)));
                         if args.0.contains_key("connect") && missing && run == "play" && args.get("joined", 0) != 1 {
                             // in play, a map to download comes in on the title screen, under its bar, which joins after it
                             // (once: the run it starts has joined=1 and fetches here if the map is still not kept)
@@ -767,7 +767,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
                             .map(|(i, (&(n, h), k))| Ok(match h {
                                 Some(h) if engine::world::lazy_row(rows, i) => {
                                     // (a remote server's map not kept here comes now, is kept under its name and let go)
-                                    if k.is_none() && !local {
+                                    if k.is_none() && !local && h != engine::world::UNMADE {
                                         engine::net::fetch_map(&mut link, i, seed, n, h)?;
                                     }
                                     (n, engine::world::Source::Later(h))
