@@ -1,6 +1,7 @@
 //! Pictures of a baked map without the game (a dev tool, `technoape-server bakemap=`): the whole planet in an
 //! equirectangular projection (+z up, longitude across), each pixel the nearest cell's, with a legend under it.
 //! The image and its 3 x 5 font are `prototypes/world-bake`'s.
+use crate::same::Same;
 use super::grid::Grid;
 use super::mars::{self, Stats};
 use super::Map;
@@ -120,11 +121,11 @@ struct View {
 impl View {
     fn dir(&self, x: f64, y: f64) -> DVec3 {
         let (lon, lat) = (self.lon0 + (x / self.w as f64 - 0.5) * TAU, FRAC_PI_2 - y / self.h as f64 * PI);
-        DVec3::new(lat.cos() * lon.cos(), lat.cos() * lon.sin(), lat.sin())
+        DVec3::new(lat.cos_same() * lon.cos_same(), lat.cos_same() * lon.sin_same(), lat.sin_same())
     }
     fn xy(&self, d: DVec3) -> (f64, f64) {
-        let lon = (d.y.atan2(d.x) - self.lon0 + PI).rem_euclid(TAU) - PI;
-        ((lon / TAU + 0.5) * self.w as f64, (FRAC_PI_2 - d.z.clamp(-1.0, 1.0).asin()) / PI * self.h as f64)
+        let lon = (d.y.atan2_same(d.x) - self.lon0 + PI).rem_euclid(TAU) - PI;
+        ((lon / TAU + 0.5) * self.w as f64, (FRAC_PI_2 - d.z.clamp(-1.0, 1.0).asin_same()) / PI * self.h as f64)
     }
 }
 
@@ -134,7 +135,7 @@ pub fn mercury(map: &Map, mid: DVec3, prefix: &str) -> Vec<String> {
     use super::mercury::{FIRST, KINDS};
     let kind: [[u8; 3]; 9] = [[142, 132, 122], [176, 162, 142], [200, 168, 132], [70, 68, 74], [170, 215, 255], [225, 222, 215], [205, 90, 55], [120, 100, 92], [120, 160, 255]];
     let (w, h, legend) = (2400usize, 1200usize, 130usize);
-    let (g, v) = (Grid::bare(map.m as usize, 1.0), View { w, h, lon0: mid.y.atan2(mid.x) });
+    let (g, v) = (Grid::bare(map.m as usize, 1.0), View { w, h, lon0: mid.y.atan2_same(mid.x) });
     let e = 1.0 / map.m as f64 * FRAC_PI_2;
     let mut img = Img { w, h: h + legend, px: vec![[24, 22, 26]; w * (h + legend)] };
     img.px[..w * h].par_iter_mut().enumerate().for_each(|(k, px)| {
@@ -167,7 +168,7 @@ pub fn mars(map: &Map, s: &Stats, prefix: &str) -> Vec<String> {
     let g = Grid::bare(map.m as usize, 1.0);
     // the canyon's middle in the middle of the picture
     let mid = s.canyon.get(s.canyon.len() / 2).copied().unwrap_or(s.bulge);
-    let v = View { w, h, lon0: mid.y.atan2(mid.x) };
+    let v = View { w, h, lon0: mid.y.atan2_same(mid.x) };
     let height = |d: DVec3| {
         let (f, x, y) = g.locate_xy(d.normalize());
         map.height(f, x, y, 0)
@@ -249,7 +250,7 @@ pub fn mars(map: &Map, s: &Stats, prefix: &str) -> Vec<String> {
     };
     let circle = |img: &mut Img, line: &mut dyn FnMut(&mut Img, DVec3, DVec3, [u8; 3], i64), c0: DVec3, a: f64, col: [u8; 3], thick: i64| {
         let (e1, e2) = (c0.any_orthonormal_vector(), c0.cross(c0.any_orthonormal_vector()));
-        let pt = |k: usize| (c0 * a.cos() + (e1 * (k as f64 / 48.0 * TAU).cos() + e2 * (k as f64 / 48.0 * TAU).sin()) * a.sin()).normalize();
+        let pt = |k: usize| (c0 * a.cos_same() + (e1 * (k as f64 / 48.0 * TAU).cos_same() + e2 * (k as f64 / 48.0 * TAU).sin_same()) * a.sin_same()).normalize();
         for k in 0..48 {
             line(img, pt(k), pt(k + 1), col, thick);
         }
@@ -282,7 +283,7 @@ pub fn mars(map: &Map, s: &Stats, prefix: &str) -> Vec<String> {
         gm.dir_at(f, i as f64 + 0.5, j as f64 + 0.5)
     };
     for rv in &map.rivers {
-        let t = ((rv.area / 6e4).log10() / 2.0).clamp(0.0, 1.0);
+        let t = ((rv.area / 6e4).log10_same() / 2.0).clamp(0.0, 1.0);
         line(&mut c, dir(rv.cell), dir(rv.to), [(70.0 - 40.0 * t) as u8, (140.0 + 60.0 * t) as u8, 255], 1 + (t > 0.5) as i64);
     }
     for ch in &s.channels {

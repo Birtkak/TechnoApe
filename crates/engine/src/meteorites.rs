@@ -3,6 +3,7 @@
 //! the clock: the year is cut into slots of `year / falls` seconds (`data/bodies.toml` `falls`, a year's falls), each
 //! slot has one fall at a moment in it, and its place, size, speed and angle; nothing is kept in a save. A place within
 //! `CLEAR_M` of a bed or a base block is passed over for the slot's next (`TRIES`), so a fall never lands on a base.
+use crate::same::Same;
 use crate::impact::Strike;
 use crate::world::Block;
 use glam::DVec3;
@@ -52,7 +53,7 @@ pub fn fall(seed: i32, slot: u64, slot_s: f64, try_k: u32) -> Fall {
     // a direction even over the sphere
     let (z, phi) = (2.0 * u(0) - 1.0, std::f64::consts::TAU * u(1));
     let r = (1.0 - z * z).max(0.0).sqrt();
-    let dir = DVec3::new(r * phi.cos(), r * phi.sin(), z);
+    let dir = DVec3::new(r * phi.cos_same(), r * phi.sin_same(), z);
     // an iron of 1 to 2 m, slowed by the air to 1.2 to 2.5 km/s, 30 to 70 degrees up: a crater of some 10 to 25 m
     let strike = Strike { size: 1.0 + u(2), speed: 1200.0 + 1300.0 * u(3), angle: 30.0 + 40.0 * u(4) };
     Fall { slot, t, dir, heading: std::f64::consts::TAU * u(5), strike }
@@ -91,8 +92,8 @@ pub fn way(c: DVec3, from: DVec3, to: DVec3) -> String {
     let up = a.normalize();
     let (n, e) = north_east(up);
     let d = to - from;
-    let deg = d.dot(e).atan2(d.dot(n)).to_degrees().rem_euclid(360.0);
-    let m = a.angle_between(b) * b.length();
+    let deg = d.dot(e).atan2_same(d.dot(n)).to_degrees().rem_euclid(360.0);
+    let m = crate::same::angle(a, b) * b.length();
     // (to 50 m under a kilometre: what rounds up to one is "1.0 km")
     let far = if m >= 975.0 { format!("{:.1} km", m / 1000.0) } else { format!("{:.0} m", (m / 50.0).round().max(1.0) * 50.0) };
     format!("{far} {}", EIGHT[((deg / 45.0).round() as usize) % 8])

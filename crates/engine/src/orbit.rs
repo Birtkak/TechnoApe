@@ -1,5 +1,6 @@
 //! Satellites ([draft]): where each is at any time, and what a rocket carries (`data/satellites.toml`, `PAYLOADS`).
 //! A satellite's orbit is a circle that is a function of the clock (as the bodies' own, `sky`): nothing steps it, and server and client agree.
+use crate::same::Same;
 use crate::items::{Items, ITEMS};
 use crate::world::World;
 use glam::DVec3;
@@ -34,14 +35,14 @@ impl Orbit {
         // (from a pole itself any way over is over the other)
         let toward = (axis - from * axis.dot(from)).try_normalize().unwrap_or_else(|| from.any_orthonormal_vector());
         let r = b.radius + height;
-        Orbit { body: i as u16, r, period: TAU * (r.powi(3) / mu(w, i)).sqrt(), from, toward, t0: t }
+        Orbit { body: i as u16, r, period: TAU * (r.powi_same(3) / mu(w, i)).sqrt(), from, toward, t0: t }
     }
 
     /// Over one place on body `i`'s equator for good, the one due north or south of `p`: once round in exactly the body's own turn.
     /// None where the body turns too slowly for it (its pull ends first).
     pub fn still(w: &World, i: usize, p: DVec3, t: f64) -> Option<Orbit> {
         let turn = turn_s(w, i, t)?;
-        let r = (mu(w, i) * (turn / TAU).powi(2)).cbrt();
+        let r = (mu(w, i) * (turn / TAU).powi_same(2)).cbrt_same();
         if r > w.soi(i) || r < w.bodies[i].radius {
             return None;
         }
@@ -53,7 +54,7 @@ impl Orbit {
 
     /// Where it is at time `t` from its body's centre, in axes that do not turn.
     pub fn rel(&self, t: f64) -> DVec3 {
-        let (s, c) = (TAU * ((t - self.t0) / self.period).fract()).sin_cos();
+        let (s, c) = (TAU * ((t - self.t0) / self.period).fract()).sin_cos_same();
         (self.from * c + self.toward * s) * self.r
     }
 

@@ -1,6 +1,7 @@
 //! The first-person hand's swing and bob (ADR 0115, 0172): `data/hand.toml`'s numbers and the maths the client
 //! draws the held item, the held block and the bare arm by, here so the Studio can read and measure them too.
 //! Presentation only: the server never reads it.
+use crate::same::Same;
 use glam::{DMat4, DVec3};
 use serde::{Deserialize, Serialize};
 
@@ -205,7 +206,7 @@ impl Hand {
         if !(0.0..1.0).contains(&x) {
             return 0.0;
         }
-        (std::f64::consts::PI * (1.0 - (1.0 - x).powf(m.snap))).sin() as f32
+        (std::f64::consts::PI * (1.0 - (1.0 - x).powf_same(m.snap))).sin_same() as f32
     }
 
     /// `kind`'s numbers: the file's own, the action's laid over them.
@@ -247,12 +248,12 @@ impl Hand {
     /// resting breath: (side, up) m in the eye's frame, and its roll in radians.
     pub fn bob(&self, phase: f64, amp: f64, t: f64) -> ([f64; 2], f64) {
         let amp = amp.max(0.0);
-        let side = self.bob_side * amp * phase.sin();
+        let side = self.bob_side * amp * phase.sin_same();
         // (In step with the body's rise and fall: `BOB * (sin^2 - 0.5)` is `-cos(2 phi) / 2`, the same shape.)
-        let up = -self.bob_up * amp * (2.0 * phase).cos();
+        let up = -self.bob_up * amp * (2.0 * phase).cos_same();
         let still = (1.0 - amp).clamp(0.0, 1.0);
-        let breath = self.idle * still * (std::f64::consts::TAU * t / self.idle_s).sin();
-        (boff(side, up + breath), self.bob_roll * amp * phase.sin())
+        let breath = self.idle * still * (std::f64::consts::TAU * t / self.idle_s).sin_same();
+        (boff(side, up + breath), self.bob_roll * amp * phase.sin_same())
     }
 }
 

@@ -1,4 +1,5 @@
 //! Body: column heights and plants, layers, directions, height tiles and chunk bounds.
+use crate::same::Same;
 use super::*;
 
 /// From this level of far chunks up (8 m cells) a forest's canopy is its ground's top block, not a raised column:
@@ -409,7 +410,7 @@ impl Body {
     }
     /// Radius of layer coordinate l (l = 3.5 is the middle of layer 3).
     pub fn layer_r(&self, l: f64) -> f64 {
-        self.r0 * (l * self.lnq).exp()
+        self.r0 * (l * self.lnq).exp_same()
     }
     /// The lattice, in cells, that a chunk of `level` merges its quads inside and the renderer places its vertices
     /// on (ADR 0025 I2): 8, halved while a lattice cell's sag off the sphere, (n cell)^2 / 8R, would pass half a
@@ -419,7 +420,7 @@ impl Body {
         let cell = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64 * (1u64 << level) as f64;
         let near = 2.0 * CS as f64 * cell;
         let mut n = 8;
-        while n > 1 && (n as f64 * cell).powi(2) / (8.0 * self.radius) > 0.5 * 1.1e-3 * near {
+        while n > 1 && (n as f64 * cell).powi_same(2) / (8.0 * self.radius) > 0.5 * 1.1e-3 * near {
             n /= 2;
         }
         n
@@ -430,7 +431,7 @@ impl Body {
         Some((p - self.centre).length() - self.layer_r(self.sea?))
     }
     pub fn layer_of(&self, r: f64) -> f64 {
-        (r / self.r0).ln() / self.lnq
+        (r / self.r0).ln_same() / self.lnq
     }
     /// Unit direction of grid point (i, j) on a face, in columns (i = 3.5 is the middle of column 3).
     pub fn dir(&self, face: usize, i: f64, j: f64) -> DVec3 {
@@ -456,7 +457,7 @@ impl Body {
         let (a, b) = ((i - h) / h, (j - h) / h);
         let (v, d) = crate::warp::at(a, b);
         let w = self.warp;
-        let (x, y) = (((a + w * v[0]) * std::f64::consts::FRAC_PI_4).tan(), ((b + w * v[1]) * std::f64::consts::FRAC_PI_4).tan());
+        let (x, y) = (((a + w * v[0]) * std::f64::consts::FRAC_PI_4).tan_same(), ((b + w * v[1]) * std::f64::consts::FRAC_PI_4).tan_same());
         let (xx, yy) = (1.0 + x * x, 1.0 + y * y);
         // `dir` is (1, x, y) made a unit: its slope's length for tangents that go dx, dy
         let k = std::f64::consts::FRAC_PI_4 / h / (xx + y * y);
@@ -477,7 +478,7 @@ impl Body {
     pub(super) fn col_tan(&self, i: f64) -> f64 {
         let th = FRAC_PI_2 / self.n as f64;
         let h = self.n as f64 * 0.5;
-        ((i - h) * th).tan()
+        ((i - h) * th).tan_same()
     }
     /// The walk's ceiling over every chunk footprint (ADR 0344), made on the first call (a streamer's start).
     pub fn ceiling(&self) -> &Ceiling {
@@ -824,7 +825,7 @@ impl Body {
     /// Metres from `p` down to the highest place a block can be (the top of the build headroom): above
     /// zero there is nothing but air around, whatever was built or however deep the sea is under it.
     pub fn over_top(&self, p: DVec3) -> f64 {
-        (p - self.centre).length() - self.r0 * (self.layers as f64 * self.lnq).exp()
+        (p - self.centre).length() - self.r0 * (self.layers as f64 * self.lnq).exp_same()
     }
     /// Surface radius along unit direction d.
     pub fn height(&self, d: DVec3) -> f64 {

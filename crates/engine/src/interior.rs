@@ -1,6 +1,7 @@
 //! A body's interior (planet-model.md step 1, 0162-planet-interior): its zones, mass, gravity at any radius, the
 //! weight of its rock and its magnetic field, derived once from its row's makeup (`bodies::Makeup`) and its radius
 //! and kept on the `Body` (`Body::interior`), so no reader recomputes them and none keeps a number of its own.
+use crate::same::Same;
 use crate::bodies::Makeup;
 
 /// The felt pull at the first body's ground, m/s^2 (ADR 0007, 0024, 0037): twice the Earth's, which felt floaty
@@ -68,17 +69,17 @@ impl Interior {
         // the crust's floor `DEEP` under the ground (the grid's crust, ADR 0063), never under the core's top
         let moho = (radius - crate::world::DEEP).max(rc);
         let zones = [Zone { outer: ri, density: core }, Zone { outer: rc, density: core }, Zone { outer: moho, density: mantle }, Zone { outer: radius, density: crust }];
-        let (ratio, a3) = (core / mantle, m.iron.powi(3));
+        let (ratio, a3) = (core / mantle, m.iron.powi_same(3));
         // as ADR 0152's profile has it (`pull`), so a body pulls and weighs as it did before its row had a makeup
         let norm = ratio * a3 + 1.0 - a3;
         let ball = 4.0 / 3.0 * std::f64::consts::PI;
-        let mass = ball * mantle * norm * radius.powi(3);
+        let mass = ball * mantle * norm * radius.powi_same(3);
         let (k, surface_g) = match first {
             None => (constant(m, radius), G),
             Some(f) => (f.k, f.k * mass / (radius * radius)),
         };
-        let liquid = ball * (rc.powi(3) - ri.powi(3));
-        let liquid_share = liquid / (ball * radius.powi(3));
+        let liquid = ball * (rc.powi_same(3) - ri.powi_same(3));
+        let liquid_share = liquid / (ball * radius.powi_same(3));
         let (unit, unit_spin) = first.map_or((liquid_share, spin), |f| (f.liquid_share, f.spin));
         // Dynamo: the liquid churns (ADR 0185): a core's metal convects while its inner core freezes, most at half
         // frozen, none at none or all (Mars: no field); a gas body churns as the first does.
@@ -95,7 +96,7 @@ impl Interior {
         if x >= 1.0 {
             1.0 / (x * x)
         } else if x >= self.core_x {
-            (self.ratio * a3 + x.powi(3) - a3) / (m * x * x)
+            (self.ratio * a3 + x.powi_same(3) - a3) / (m * x * x)
         } else {
             self.ratio * x / m
         }
@@ -129,13 +130,13 @@ impl Interior {
     pub fn enclosed(&self, r: f64) -> f64 {
         (0..4).map(|k| {
             let lo = if k == 0 { 0.0 } else { self.zones[k - 1].outer };
-            4.0 / 3.0 * std::f64::consts::PI * self.pull_density(k) * (r.clamp(lo, self.zones[k].outer).powi(3) - lo.powi(3))
+            4.0 / 3.0 * std::f64::consts::PI * self.pull_density(k) * (r.clamp(lo, self.zones[k].outer).powi_same(3) - lo.powi_same(3))
         }).sum()
     }
     /// Zone k's mass, kg, by the pull's densities.
     pub fn zone_mass(&self, k: usize) -> f64 {
         let lo = if k == 0 { 0.0 } else { self.zones[k - 1].outer };
-        4.0 / 3.0 * std::f64::consts::PI * self.pull_density(k) * (self.zones[k].outer.powi(3) - lo.powi(3))
+        4.0 / 3.0 * std::f64::consts::PI * self.pull_density(k) * (self.zones[k].outer.powi_same(3) - lo.powi_same(3))
     }
     /// The crust's floor, m from the centre.
     pub fn moho(&self) -> f64 {
@@ -158,8 +159,8 @@ impl Interior {
 /// and orbit follows from it and the masses; it goes as 1 / radius, so planet= scales the whole system.
 pub fn constant(home: &Makeup, radius: f64) -> f64 {
     let [_, mantle, core] = home.density;
-    let a3 = home.iron.powi(3);
-    let mass = 4.0 / 3.0 * std::f64::consts::PI * mantle * (core / mantle * a3 + 1.0 - a3) * radius.powi(3);
+    let a3 = home.iron.powi_same(3);
+    let mass = 4.0 / 3.0 * std::f64::consts::PI * mantle * (core / mantle * a3 + 1.0 - a3) * radius.powi_same(3);
     G * radius * radius / mass
 }
 

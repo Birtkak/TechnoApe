@@ -2,6 +2,7 @@
 //! equi-angular warp, so a map cell lines up with the engine's columns. Neighbours fold over the 12 seams
 //! and 8 corners through 3D directions, and every distance and area is the true one on the sphere, so
 //! nothing downstream knows where a face ends.
+use crate::same::Same;
 use glam::DVec3;
 use crate::world::FxMap;
 use std::f64::consts::FRAC_PI_2;
@@ -103,7 +104,7 @@ impl Grid {
         let h = self.m as f64 * 0.5;
         let th = FRAC_PI_2 / self.m as f64;
         let [n, s, t] = ax(f);
-        (n + s * ((x - h) * th).tan() + t * ((y - h) * th).tan()).normalize()
+        (n + s * ((x - h) * th).tan_same() + t * ((y - h) * th).tan_same()).normalize()
     }
     /// The face of a direction and its continuous cell coordinates there.
     pub fn locate_xy(&self, d: DVec3) -> (usize, f64, f64) {
@@ -117,7 +118,7 @@ impl Grid {
         };
         let [n, s, t] = ax(f);
         let dn = d.dot(n);
-        let col = |w: f64| ((w / dn).atan() / FRAC_PI_2 * 2.0 + 1.0) * 0.5 * self.m as f64;
+        let col = |w: f64| ((w / dn).atan_same() / FRAC_PI_2 * 2.0 + 1.0) * 0.5 * self.m as f64;
         (f, col(d.dot(s)), col(d.dot(t)))
     }
     pub fn locate(&self, d: DVec3) -> u32 {
@@ -135,7 +136,7 @@ impl Grid {
     /// Metres between two cells' centres (the chord: a cell is metres wide on a km sphere).
     pub fn dist(&self, a: u32, b: u32) -> f32 {
         let (p, q) = (self.dir[a as usize], self.dir[b as usize]);
-        let s = (p[0] - q[0]).powi(2) + (p[1] - q[1]).powi(2) + (p[2] - q[2]).powi(2);
+        let s = (p[0] - q[0]).powi_same(2) + (p[1] - q[1]).powi_same(2) + (p[2] - q[2]).powi_same(2);
         s.sqrt() * self.r as f32
     }
     /// The 8 neighbours (7 at a corner cell), and how many.

@@ -84,6 +84,7 @@ pub mod robots;
 pub mod rock;
 pub mod signs;
 pub mod starts;
+pub mod same;
 pub mod sky;
 pub mod telescope;
 pub mod snow;

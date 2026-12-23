@@ -3,6 +3,7 @@
 //! The items it carries are no bodies but places along it (`Belts`): two lanes, one item every `GAP`. The server and its clients step them
 //! alike; only what is put on, taken off or let past a sorter is told, and every so often all that is near.
 //! shortcut: on the belt's own face of the planet; a rigid body is carried by what touches the top only.
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::items::Stack;
 use crate::power::{Does, MACHINES};
@@ -197,7 +198,7 @@ pub fn spot(lane: usize, i: &Item) -> (f32, f32) {
     if i.from == 0 {
         return (i.s, off);
     }
-    let (f, (sin, cos)) = (i.from as f32, (i.s.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2).sin_cos());
+    let (f, (sin, cos)) = (i.from as f32, (i.s.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2).sin_cos_same());
     let start = 0.5 + off * f;
     (start + (1.0 - start) * sin, off + (0.5 * f - off) * cos)
 }

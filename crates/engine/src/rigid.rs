@@ -16,6 +16,7 @@
 //! A loose stack (ADR 0341) is a body of one cell that is a dropped stack of items: its box `Loose::size` metres, its
 //! mass its own, so stacks tumble, heap on each other, orbit and float as any body does. In a liquid every body is
 //! held up by the weight of what it puts aside, slowed by a drag, and pushed down the surface's slope.
+use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::world::{fold, Block, FxMap, World};
 use glam::{DMat3, DQuat, DVec3, I64Vec3, IVec3};
@@ -890,7 +891,7 @@ impl Bodies {
                 continue;
             }
             let slow = b.v.length() < SLEEP_V && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < SLEEP_V;
-            let on_the_spot = b.pos.distance(b.rest.0) < CREEP && b.rot.angle_between(b.rest.1) < CREEP_TURN;
+            let on_the_spot = b.pos.distance(b.rest.0) < CREEP && crate::same::angle_turned(b.rot, b.rest.1) < CREEP_TURN;
             if slow || on_the_spot {
                 b.idle += DT;
                 if b.idle > SLEEP_T {
@@ -994,7 +995,7 @@ impl Bodies {
     }
 
     fn in_build(&self, builds: &[usize], p: DVec3) -> bool {
-        builds.iter().map(|&k| &self.list[k]).any(|b| p.distance_squared(b.pos) < b.sh().radius.powi(2) && b.solid(b.to_local(p).floor().as_ivec3()))
+        builds.iter().map(|&k| &self.list[k]).any(|b| p.distance_squared(b.pos) < b.sh().radius.powi_same(2) && b.solid(b.to_local(p).floor().as_ivec3()))
     }
 
     /// How many loose stacks lie at rest in each third.

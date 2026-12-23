@@ -1,4 +1,5 @@
 //! The solid world as the water sees it (`liquid::Ground`).
+use crate::same::Same;
 use super::*;
 
 /// Columns' gaps as asked (`Ground::gaps`).
@@ -56,7 +57,7 @@ impl<'a> Solid<'a> {
         if !b.air || under <= 0.0 {
             return (t, p);
         }
-        b.heat(c.face(), c.i(), c.j(), z).map_or((t, p), |rock| (t + (rock as f64 - t) * (1.0 - (-under / AIR_REACH_M).exp()), p))
+        b.heat(c.face(), c.i(), c.j(), z).map_or((t, p), |rock| (t + (rock as f64 - t) * (1.0 - (-under / AIR_REACH_M).exp_same()), p))
     }
     /// The open air at layer z of column c, C and Pa: the weather's, or the baked climate's (the air at every layer
     /// before ADR 0195's open water on held rock, 2026-11-24).
@@ -83,7 +84,7 @@ impl<'a> Solid<'a> {
                 match clim {
                     Some((mean, swing)) => {
                         let lag = crate::sky::season_lag(year.map_or(0.0, |y| y.2) as f64, a.sky.year);
-                        crate::sky::temperature(mean, swing, d.z.clamp(-1.0, 1.0).asin(), a.sky.declination(a.t - lag), a.sky.hour_angle(a.t, d))
+                        crate::sky::temperature(mean, swing, d.z.clamp(-1.0, 1.0).asin_same(), a.sky.declination(a.t - lag), a.sky.hour_angle(a.t, d))
                     }
                     None => ground(),
                 }

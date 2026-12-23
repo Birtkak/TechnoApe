@@ -2,6 +2,7 @@
 //! stored nowhere. It is ground of its own: its columns' heights are its top (`Body::height_at`), so physics, water, weather and
 //! the far chunks take it as they take a cliff, and its blocks are its own down to the grid's floor. Nothing digs or edits it
 //! (`World::closed_floor`).
+use crate::same::Same;
 use super::*;
 
 /// How tall it is over the ground at its middle and how wide, m: a sixteenth by 220 of the cinematic's.
@@ -187,8 +188,8 @@ impl Body {
         for far in 0..=6 {
             let far = NEAR_M + (FAR_M - NEAR_M) * far as f64 / 6.0;
             for turn in 0..48 {
-                let (s, c) = (turn as f64 / 48.0 * std::f64::consts::TAU).sin_cos();
-                let (sa, ca) = (far / self.radius).sin_cos();
+                let (s, c) = (turn as f64 / 48.0 * std::f64::consts::TAU).sin_cos_same();
+                let (sa, ca) = (far / self.radius).sin_cos_same();
                 let (f, x, y) = self.locate(up * ca + (a * c + b * s) * sa);
                 let snap = |v: f64| (v / GRID as f64).floor() as i32 * GRID + GRID / 2;
                 let (i, j) = (snap(x), snap(y));
@@ -205,7 +206,7 @@ impl Body {
                     }
                     (lo, hi) = (lo.min(h), hi.max(h));
                 }
-                let fire = self.craters().iter().any(|k| k.face as usize == f && (k.at.0 - i as f64).hypot(k.at.1 - j as f64) < k.v.radius as f64 + 100.0);
+                let fire = self.craters().iter().any(|k| k.face as usize == f && (k.at.0 - i as f64).hypot_same(k.at.1 - j as f64) < k.v.radius as f64 + 100.0);
                 if !dry || fire {
                     continue;
                 }

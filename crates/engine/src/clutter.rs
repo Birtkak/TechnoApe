@@ -2,6 +2,7 @@
 //! seed, the column and the season, drawn as still box models in the chunk's mesh (ADR 0068, 0081). Nothing is
 //! stored for them; a column with an edit has none. Small plants are rows too (ADR 0091): painted flat planes
 //! crossed in the cell, placed the same way, scaled by the Vegetation setting, swayed and tinted by the shader.
+use crate::same::Same;
 use crate::models::Model;
 use crate::palette::Palette;
 use crate::world::{mix, pidx, unit, Block, Body, HeightTile, Key, World, CS, P};
@@ -618,7 +619,7 @@ pub fn thing_faces(world: &World, still: &Still, b: Block, th: &Thing) -> Vec<[g
         let k = |n: usize| corner(glam::DVec3::new(0.5 + at.x + side(n & 1 == 1), 0.5 + at.y + side(n & 2 == 2), if n & 4 == 4 { top } else { 0.0 }));
         return [[0, 1, 2], [4, 5, 6], [0, 1, 4], [2, 3, 6], [0, 2, 4], [1, 3, 5]].map(|[o, u, v]| [k(o), k(u), k(v)]).to_vec();
     }
-    let (s, c) = (turn as f64 * std::f64::consts::TAU / 16.0).sin_cos();
+    let (s, c) = (turn as f64 * std::f64::consts::TAU / 16.0).sin_cos_same();
     let off = |k: u32| (k as f64 / 15.0 - 0.5) * 0.5;
     // model x, y (up), z about its middle, turned about y: model y is the cell's up, model z its -j
     let place = |m: glam::Vec3| {
@@ -754,9 +755,9 @@ fn plant_cross(n: u8, w: u32, h: u32, size: f32, turn: f32) -> Vec<([glam::Vec3;
     (0..n)
         .map(|k| {
             let a = std::f32::consts::PI * k as f32 / n as f32 + turn;
-            let d = glam::Vec3::new(a.cos(), 0.0, a.sin()) * wm;
-            let side = if k % 2 == 0 { 1.0 } else { -1.0 } * PLANT_LEAN.sin();
-            let up = glam::Vec3::new(-a.sin() * side, PLANT_LEAN.cos(), a.cos() * side) * hm;
+            let d = glam::Vec3::new(a.cos_same(), 0.0, a.sin_same()) * wm;
+            let side = if k % 2 == 0 { 1.0 } else { -1.0 } * PLANT_LEAN.sin_same();
+            let up = glam::Vec3::new(-a.sin_same() * side, PLANT_LEAN.cos_same(), a.cos_same() * side) * hm;
             ([glam::Vec3::new(0.5, 0.0, 0.5) + up - d * 0.5, d, -up], [0, 0, w, h])
         })
         .collect()
