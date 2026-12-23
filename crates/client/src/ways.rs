@@ -185,7 +185,9 @@ pub(crate) fn float_strip(p: &mut Paint, h: &Helm, b: &Reading, jump: &str, sink
     let left = b.left.map_or(String::new(), |l| if l >= 5940.0 { "fuel for hours".into() } else { format!("fuel for {}", clock(l)) });
     let w = (hud::text_width(state) + hud::text_width(&right) + 60.0).max(hud::text_width(&line) + 28.0).max(STRIP_W).min(p.w - 8.0);
     let (x, y) = (((p.w - w) / 2.0).round(), STRIP_Y);
-    hud::glass(p, x, y, w, LINE * 2.0 + 30.0);
+    // (a small screen takes the advice in two lines)
+    let lines = hud::wrap(&line, ((w - 28.0) / hud::text_width("m")) as usize);
+    hud::glass(p, x, y, w, LINE * (1 + lines.len()) as f32 + 30.0);
     p.text(x + 14.0, y + 8.0, state, WHITE);
     p.text(x + w - 14.0 - hud::text_width(&right), y + 8.0, &right, CYAN);
     let word = if b.hydrogen { "Hydrogen " } else { "Hot air " };
@@ -195,7 +197,9 @@ pub(crate) fn float_strip(p: &mut Paint, h: &Helm, b: &Reading, jump: &str, sink
     p.rect(bx, by, end - bx, 6.0, [0.14, 0.17, 0.22, 0.95], 0);
     p.rect(bx, by, (end - bx) * (b.full as f32 / 100.0).min(1.0), 6.0, if b.hydrogen { CYAN } else { AMBER }, 0);
     p.text(end + 12.0, by - 4.0, &left, if b.left.is_some_and(|l| l < LEFT_S) { RED } else { GREY });
-    p.text(x + 14.0, by + 14.0, &line, colour);
+    for (k, l) in lines.iter().enumerate() {
+        p.text(x + 14.0, by + 14.0 + k as f32 * LINE, l, colour);
+    }
 }
 
 /// The boxes of `n` worlds, then of the buttons, on a screen `w` x `h`, and a picture pixel's size.
@@ -364,7 +368,7 @@ mod tests {
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: pick where to go, or step inside");
     }
 
-    /// An airship's strip says what to do, the worst first, and its words fit over the count.
+    /// An airship's strip says what to do, the worst first, and its words stay on the screen, in two lines on a small one (it has no count to keep clear of).
     #[test]
     fn an_airships_strip_says_what_to_do() {
         let b = Reading { full: 80, hydrogen: false, left: Some(600.0), leaks: false, props: 2, turned: 2, ground: 40.0 };
@@ -379,7 +383,7 @@ mod tests {
             for r in [b, Reading { left: Some(30.0), ground: 300.0, ..b }, Reading { hydrogen: true, left: None, ..b }] {
                 let mut p = Paint::new(w, h);
                 float_strip(&mut p, &Helm { speed: 12.0, ..helm() }, &r, "Space", "Left Ctrl");
-                assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c)) && (1.0 - r.xy[1]) / 2.0 * h <= 160.0), "{w} x {h}");
+                assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c)) && (1.0 - r.xy[1]) / 2.0 * h <= 180.0), "{w} x {h}");
             }
         }
     }

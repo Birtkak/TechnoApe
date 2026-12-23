@@ -1716,3 +1716,4 @@ layer = [
   { wave = "noise", freq = [650, 650], q = 0.7, gain = 0.6 },
   { wave = "noise", freq = [1800, 1800], q = 0.6, gain = 0.15 },
 ]
+chain = [{ lowpass = 3000 }]
