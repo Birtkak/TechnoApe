@@ -3136,7 +3136,8 @@ mod tests {
 
     #[test]
     fn a_cable_terminal_shows_only_at_an_open_end() {
-        let (px, nx) = (1 << 0, 1 << 1);
+        let (px, nx) = (1u16 << 0, 1u16 << 1);
+        let shows = |side: u16, on: u16| shows(side, on as u8);
         assert!(shows(px | END, nx), "open +x after a joined -x: its terminal");
         assert!(!shows(px | END, 0), "nothing joins it: no run to end");
         assert!(!shows(px | END, px), "the +x side itself joined: no terminal");
