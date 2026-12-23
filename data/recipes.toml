@@ -4122,6 +4122,12 @@ key = { H = "hull panel", G = "glass", L = "life support unit", T = "heat shield
 out = ["crew capsule", 1]
 
 [[recipe]]
+name = "fuel tanker"
+grid = ["HCH", "HTH", "HTH"]
+key = { H = "hull panel", C = "circuit board", T = "tank section" }
+out = ["fuel tanker", 1]
+
+[[recipe]]
 name = "lab capsule"
 grid = ["HCH", "SSS", "TTT"]
 key = { H = "hull panel", C = "circuit board", S = "silicon", T = "heat shield panel" }

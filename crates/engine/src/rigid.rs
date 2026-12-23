@@ -261,6 +261,11 @@ impl Rigid {
         self.pos + self.rot * ((p - self.sh().com) * self.size())
     }
 
+    /// How far its farthest cell is from its middle, m.
+    pub fn reach(&self) -> f64 {
+        self.sh().radius
+    }
+
     /// A point in shared coordinates in the body's cell coordinates.
     pub fn to_local(&self, p: DVec3) -> DVec3 {
         self.rot.inverse() * (p - self.pos) / self.size() + self.sh().com
