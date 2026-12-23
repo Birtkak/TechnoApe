@@ -9081,7 +9081,7 @@ colour3 = [0.24, 0.255, 0.29]
 pattern = "tiles"
 size = 8
 amount = 0.3
-metal = 0.1
+metal = 0.04
 
 [[block]]
 id = 3421
@@ -9117,4 +9117,4 @@ grade = 4
 later = true
 sound = "metal"
 colour = [0.045, 0.05, 0.065]
-metal = 0.1
+metal = 0.04

@@ -512,7 +512,7 @@ impl View {
     /// bounds, over the zoom on a body other than the camera's own (a telescope on Luna draws her as near as she
     /// looks; the ground round the camera keeps its detail, which a zoom would ask far too much of).
     pub fn lod_dist(&self, body: u16, b: &Bounds) -> f64 {
-        let d = ((b.c - self.cam_in(body)).length() - b.rad).max(0.0);
+        let d = ((b.c - self.cam_in(body)).length() - b.rad).max(0.0) / b.near;
         if body as usize == self.cf { d } else { d / self.zoom.max(1.0) }
     }
     /// A point of body `body` from the camera, in the camera's frame.
@@ -2593,7 +2593,7 @@ mod tests {
         s.inflight = 0;
         let many: Vec<Key> = (0..33).map(|x| Key { body: 0, face: 1, level: 0, pos: IVec3::new(x % 6, x / 6, 0) }).collect();
         for &k in &many {
-            let id = s.slots.make(k, 0, || Bounds { c: DVec3::ZERO, rad: 1.0 });
+            let id = s.slots.make(k, 0, || Bounds { c: DVec3::ZERO, rad: 1.0, near: 1.0 });
             let sl = s.slots.at_mut(id);
             (sl.state, sl.want_v, sl.urgent, sl.shown_v, sl.inflight) = (State::Empty, 1, 1, 0, false);
         }
@@ -2609,7 +2609,7 @@ mod tests {
     /// an evicted child is forgotten by its parent, and its place in the slab taken by the next slot made.
     #[test]
     fn a_slot_knows_its_children_through_making_and_eviction() {
-        let bd = || Bounds { c: DVec3::ZERO, rad: 1.0 };
+        let bd = || Bounds { c: DVec3::ZERO, rad: 1.0, near: 1.0 };
         let p = Key { body: 0, face: 2, level: 3, pos: IVec3::new(5, 6, 1) };
         let mut s = Slots::default();
         // a child made before its parent: looked up by key until the walk writes the link
@@ -2839,7 +2839,7 @@ mod tests {
         let r0 = w.bodies[0].r0;
         let v = View::new(DVec3::new(0.0, r0 + 100.0, 0.0), [Vec4::ZERO; 6], &w);
         let h = &v.hz[0];
-        let ball = |x: f64, y: f64| Bounds { c: DVec3::new(x, y, 0.0), rad: 14.0 };
+        let ball = |x: f64, y: f64| Bounds { c: DVec3::new(x, y, 0.0), rad: 14.0, near: 1.0 };
         let hid = |b: Bounds| horizon_hidden(b.c - v.cam, h, &b);
         assert!(hid(ball(0.0, -r0 - 20.0))); // far side of the planet
         assert!(!hid(ball(0.0, r0 + 20.0))); // between camera and planet

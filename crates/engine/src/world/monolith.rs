@@ -164,6 +164,11 @@ impl Body {
     pub(super) fn carved_in(&self, k: Key) -> bool {
         self.monolith.is_some_and(|m| (k.pos.z + 1) * CS + 1 > m.zfoot >> k.level) && self.monolith_in(k)
     }
+    /// How many times nearer than it is chunk `k` counts for its level of detail: the tower stands over the horizon where cells of 16 m
+    /// make a heap of it, so it keeps cells of 4 m four times as far. (Nearer in it is as any ground.)
+    pub(super) fn monolith_near(&self, k: Key) -> f64 {
+        if k.level > 2 && self.carved_in(k) { 4.0 } else { 1.0 }
+    }
     /// The monolith's blocks over a chunk's generated cells: each that is ground in a column of its. Whether some became air.
     pub(super) fn put_monolith(&self, k: Key, cells: &mut [u16; P * P * P]) -> bool {
         let Some(m) = self.monolith.filter(|_| self.monolith_in(k)) else { return false };
@@ -320,11 +325,15 @@ impl World {
             }
             let light = BLOCKS.get(*LIT).map_or([0.0; 3], |d| d.light);
             let high = (cam - b.centre).length() - m.foot;
-            let (lo, hi) = (((high - reach) / EVERY).floor().max(0.0) as i32, ((high + reach).min(TALL) / EVERY).ceil() as i32);
+            let (lo, hi) = (((high - reach) / EVERY).floor() as i32, ((high + reach).min(TALL) / EVERY).ceil() as i32);
             for up in (lo..hi).map(|k| m.foot + (k as f64 + 0.5) * EVERY) {
-                let w = m.half / up + 1.0;
+                let w = m.half / up.max(m.foot + LEAST_M) + 1.0;
                 for (di, dj) in [(w, 0.0), (-w, 0.0), (0.0, w), (0.0, -w)] {
-                    out.push((bi as u16, b.centre + b.dir(m.face as usize, m.i as f64 + di, m.j as f64 + dj) * up, light));
+                    let at = b.centre + b.dir(m.face as usize, m.i as f64 + di, m.j as f64 + dj) * up;
+                    // (under the ground only where somebody dug to it)
+                    if up > m.foot || (at - cam).length() < reach && !BLOCKS.solid(self.block(self.block_at(at))) {
+                        out.push((bi as u16, at, light));
+                    }
                 }
             }
         }
@@ -454,6 +463,54 @@ mod tests {
         assert_eq!(w.block(b), AIR);
         w.set_block(b, BLOCKS.id("stone"));
         assert_ne!(w.block(b), BLOCKS.id("stone"));
+    }
+
+    /// Under the ground it is whole and written over: no cell is cut, and any 20 m by 20 m of a panel shows a sign's light.
+    /// Its lamps are there only where it is dug free.
+    #[test]
+    fn it_is_written_over_under_the_ground() {
+        let mut w = tower();
+        let m = w.bodies[0].monolith.unwrap();
+        // (its side is another column's at another depth: the columns narrow downwards)
+        let body = w.bodies[0].clone();
+        let at = |j: i32, z: i32| {
+            let edge = (m.i - 60..m.i).find(|&i| body.monolith_at(m.face, IVec3::new(i, m.j, z)).is_some()).unwrap();
+            Block { body: 0, face: m.face, pos: IVec3::new(edge, m.j + j, z) }
+        };
+        for z0 in (m.zfoot - 400..m.zfoot - 40).step_by(20) {
+            let (mut lit, mut all) = (0, 0);
+            for (j, z) in (6..26).flat_map(|j| (z0..z0 + 20).map(move |z| (j, z))) {
+                let b = w.block(at(j, z));
+                assert!([*HULL, *INLAY, *LIT].contains(&b), "{j}, {z}: {b}");
+                lit += (b == *LIT) as i32;
+                all += 1;
+            }
+            assert!(lit > 12 && lit < all * 3 / 4, "{lit} lit of {all} at {}", z0 - m.zfoot);
+        }
+        let mine = at(0, m.zfoot - 100);
+        let cam = w.block_centre(Block { pos: mine.pos - IVec3::X * 3, ..mine });
+        let lamps = |w: &World| {
+            let mut v = Vec::new();
+            w.monolith_lamps(&[cam, cam], 20.0, &mut v);
+            v.len()
+        };
+        assert_eq!(lamps(&w), 0);
+        for (i, j, z) in (-6..0).flat_map(|i| (-3..3).flat_map(move |j| (-4..4).map(move |z| (i, j, z)))) {
+            w.set_block(Block { pos: mine.pos + IVec3::new(i, j, z), ..mine }, AIR);
+        }
+        assert!((1..4).contains(&lamps(&w)));
+    }
+
+    /// Its chunks keep cells of 4 m four times as far as the land's do, so it is no heap of 16 m cells from the start.
+    #[test]
+    fn it_keeps_its_detail_farther() {
+        let w = tower();
+        let b = &w.bodies[0];
+        let m = b.monolith.unwrap();
+        let near = |level: u8, di: i32, z: i32| b.bounds(Key { body: 0, face: m.face, level, pos: IVec3::new(m.i + di, m.j, z).div_euclid(IVec3::splat(CS << level)) }).near;
+        let z = m.zfoot + 500;
+        assert_eq!([near(0, 0, z), near(2, 0, z), near(3, 0, z), near(4, 0, z)], [1.0, 1.0, 4.0, 4.0]);
+        assert_eq!([near(3, 600, z), near(3, 0, m.zfoot - 600)], [1.0, 1.0]);
     }
 
     /// A great sign reads the same from a kilometre off as from its foot, each side has its own, and no sign is blank or drawn twice.

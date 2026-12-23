@@ -385,7 +385,9 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         // the scattered air (ADR 0342): what any body's ground lets through the planet's air, and the air's own light
         if (u.atmo.x > 0.0) {
             let a = atmo_look(air_l, air_o, air_s, -u.ctr.xyz, normalize(point_at(px, 1.0)), gb.w, normalize(u.sun.xyz), u.atmo_sun.rgb, u.atmo.x);
-            c = mix(c * a.trans + a.light, flat, u.atmo.y);
+            // (the monolith's dark metal holds against the haze, else it is as pale as the sky from where the game starts)
+            let hold = monolith_hold(normalize(point_at(px, 1.0)), gb.w);
+            c = mix(c * mix(a.trans, vec3f(1.0), hold) + a.light * (1.0 - hold), flat, u.atmo.y * (1.0 - hold));
         } else {
             c = flat;
         }
@@ -411,17 +413,35 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
     return vec4f(c, 1.0);
 }
 
-// What the air round the monolith sends of its light along the view ray `d`, up to what is seen at `dist` (0: the sky): by how
-// near the ray passes its middle line, so it costs no samples.
-fn aura(d: vec3f, dist: f32) -> vec3f {
+// Where the view ray `d` passes the monolith's middle line nearest: how far along the ray (x) and how far off it (y), m, and how far up
+// the line that is, 0 at its foot to 1 (z).
+fn by_monolith(d: vec3f) -> vec3f {
     let a = u.aura[0].xyz;
     let up = u.aura[1].xyz - a;
     let along = dot(up, d);
     let s = clamp((dot(a, d) * along - dot(a, up)) / max(dot(up, up) - along * along, 1.0), 0.0, 1.0);
     let p = a + s * up;
     let t = max(dot(p, d), 0.0);
+    return vec3f(t, length(p - t * d), s);
+}
+
+// What share of the haze before it the monolith does without where the view ray `d` ends on it at `dist`: none near by.
+fn monolith_hold(d: vec3f, dist: f32) -> f32 {
+    if (u.aura[0].w <= 0.0) { return 0.0; }
+    let q = by_monolith(d);
+    // (its sides are `w` less a tenth from its middle, its corners 1.4 times that; the ground at its foot is left hazy)
+    let w = u.aura[1].w * 1.35;
+    if (q.y > w || abs(dist - q.x) > 1.5 * w || q.z < 0.01) { return 0.0; }
+    return 0.7 * smoothstep(300.0, 2000.0, dist);
+}
+
+// What the air round the monolith sends of its light along the view ray `d`, up to what is seen at `dist` (0: the sky): by how
+// near the ray passes its middle line, so it costs no samples.
+fn aura(d: vec3f, dist: f32) -> vec3f {
+    let q = by_monolith(d);
+    let t = q.x;
     let w = u.aura[1].w;
-    let off = max(length(p - t * d) - w, 0.0);
+    let off = max(q.y - w, 0.0);
     // (its own sides have half of that air before them, and one who stands at them little)
     let seen = select(1.0, smoothstep(t - 2.0 * w, t + 2.0 * w, dist), dist > 0.0);
     return vec3f(0.08, 0.68, 0.92) * u.aura[0].w * seen * (t / (t + 100.0)) * (0.65 * exp(-off / 14.0) + 0.35 * exp(-off / 70.0));

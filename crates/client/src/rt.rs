@@ -405,7 +405,7 @@ impl Rt {
                 for (k, p) in proxies.iter().enumerate().take(self.cap.saturating_sub(n)) {
                     // (one on a body without a lane casts nothing; its place in the list stays, as `holder` counts it)
                     // (the lanes go by GPU slot, ADR 0356: a body without one has no lane)
-                    let Some(mask) = crate::gpu::slot(p.body).and_then(|s| 16u8.checked_shl(self.lanes[s] as u32)) else { continue };
+                    let Some(mask) = crate::gpu::slot(p.body).and_then(|s| 17u8.checked_shl(self.lanes[s] as u32)) else { continue };
                     self.tlas[n] = Some(wgpu::TlasInstance::new(blas, p.x, PROXY_INST + k as u32, mask));
                     let slot = (u32::MAX, PROXY_INST + k as u32, mask);
                     if n < self.slots.len() {

@@ -94,6 +94,8 @@ const STILL_INST: u32 = 8388608u;
 // rays only; `skip_proxy` the one they pass through (a lamp's holder, the camera's own for its hand), else NONE
 const PROXY_INST: u32 = 4194304u;
 var<private> skip_proxy: u32 = 0xffffffffu;
+// set while a metal's mirror looks (`seen`): it alone sees the players' bodies
+var<private> mirror: bool = false;
 fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersection {
     var rq: ray_query;
     ray_tint = vec3f(1.0);
@@ -110,7 +112,8 @@ fn trace(o: vec3f, db: vec3f, body: u32, tmax: f32, flags: u32) -> RayIntersecti
     while (rayQueryProceed(&rq)) {
         let c = rayQueryGetCandidateIntersection(&rq);
         if (c.instance_custom_data >= PROXY_INST && c.instance_custom_data < STILL_INST) {
-            if (c.instance_custom_data != skip_proxy) { rayQueryConfirmIntersection(&rq); }
+            // (they are in the land's lane too, for a mirror: a bounce ray passes through them)
+            if (c.instance_custom_data != skip_proxy && ((flags & RAY_FLAG_TERMINATE_ON_FIRST_HIT) != 0u || mirror)) { rayQueryConfirmIntersection(&rq); }
             continue;
         }
         let q = hit_quad(c.instance_custom_data, c.geometry_index, c.primitive_index);
@@ -810,16 +813,33 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     return o;
 }
 
+// a player's body in a metal's mirror, met at p: its boxes (proxy.rs `triangles`: 12 triangles a part, two a side, the sides
+// across x, y and z) in the ape's fur, the head and every other limb a shade lighter
+fn player_seen(h: RayIntersection, p: vec3f, body: u32) -> vec3f {
+    let side = (h.primitive_index / 2u) % 6u;
+    var axes = h.object_to_world;
+    var n = axes[side / 2u];
+    if ((side & 1u) == 0u) { n = -n; }
+    one_ray = true;
+    let l = light(p, brot(g.bodies[body], normalize(n)), body);
+    one_ray = false;
+    let fur = select(vec3f(0.47, 0.29, 0.18), vec3f(0.72, 0.45, 0.28), ((h.primitive_index / 12u) & 1u) == 1u);
+    return fur * (l.l + ambient(l.day));
+}
+
 // what a ray from p sees: the terrain it hits, lit, or the sky. A metal's reflection (bounce false) sees the
 // sun's disc and lamps' faces; a bounce ray sees the sky's light only, and lamps' faces as nothing, since a
 // lamp's light is already direct light
 fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> vec3f {
     let bb = g.bodies[body];
     let db = d * mat3x3f(bb.rot0.xyz, bb.rot1.xyz, bb.rot2.xyz);
+    mirror = !bounce;
     let h = trace(to_body(bb, p), db, body, tmax, 0u);
+    mirror = false;
     // what the glass on the way lets through, before `light` traces again
     let tint = ray_tint;
     if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return select(sky_colour(d), sky_light(p, body), bounce) * tint; }
+    if (h.instance_custom_data >= PROXY_INST) { return player_seen(h, p + d * h.t, body) * tint; }
     let c = chunks[h.instance_custom_data];
     let q = hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index);
     let dir = (q.x >> 28u) & 7u;

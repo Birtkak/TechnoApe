@@ -741,4 +741,4 @@ ordinary and `play` builds have no hooks at all.
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
 - Right click on the cabin door: up to the balance height, two minutes there, and down again.
 - The monolith (ADR 0591, generation 36, new worlds only): a dark tower a kilometre tall with lit seams and carved signs, 2 to 3 km from the start.
-  Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot.
+  Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot. Its signs go on under the ground, all the way down.
