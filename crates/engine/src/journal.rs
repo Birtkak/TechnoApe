@@ -349,7 +349,7 @@ impl Journal {
             let name = n(out);
             self.entries.push(Entry {
                 name: format!("recipe:{name}"),
-                was: None,
+                was: crate::blocks::BLOCKS.get(out).and_then(|d| d.was.first()).map(|w| format!("recipe:{w}")),
                 age: "recipes".into(),
                 title: format!("How to make {name}"),
                 question: format!("How is {name} made?"),
@@ -632,8 +632,8 @@ mod tests {
     /// An entry renamed since the save (`was`) is still ticked.
     #[test]
     fn a_renamed_entry_stays_done() {
-        let s = JOURNAL.load(&[("sun-engine".into(), State::Known)]);
-        assert_eq!(JOURNAL.saved(&s), [("solar-dish".to_string(), State::Known)]);
+        let s = JOURNAL.load(&[("sun-engine".into(), State::Known), ("recipe:sun engine".into(), State::Known)]);
+        assert_eq!(JOURNAL.saved(&s), [("solar-dish".to_string(), State::Known), ("recipe:solar dish".to_string(), State::Known)]);
     }
 
     /// The state's bytes on the wire and on disk (draft ADR journal-data): a change here breaks old saves.
