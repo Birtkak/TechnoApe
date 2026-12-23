@@ -236,6 +236,13 @@ fn a_station_is_built_visited_and_grows_crystals() {
     secs(&mut s, 20);
     let at = r.to_local(s.clients[0].phys.pos);
     assert!((at.z - 1.0).abs() < 0.1 && s.clients[0].vitals.dead.is_none() && s.clients[0].aired, "it stands on the floor and breathes: {at}");
+    // and a world loaded with it aboard has it in the station's air still
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    let feet = s.clients[0].phys.pos;
+    let mut kept = Kept::from_bytes(&s.space.kept.to_bytes()).unwrap();
+    kept.check(&back.world);
+    back.space.kept = kept;
+    assert_eq!(back.in_station(feet), Some((true, false)));
     // the hatch
     s.put(0, r.to_world(DVec3::new(2.5, 6.5, 1.02)), DVec3::X);
     secs(&mut s, 8);
