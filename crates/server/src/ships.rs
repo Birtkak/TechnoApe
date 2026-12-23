@@ -551,14 +551,14 @@ impl Server {
     }
 
     /// The pilot, client i, asks its computer to stop the ship beside what it looks at (`ToServer::Match`): the station or another ship within
-    /// `SEEN` m, else the ground under it. Asked again for the same it lets go.
+    /// `SEEN` m, else the ground under it. Asked again with nothing new in sight it lets go.
     pub(super) fn match_speed(&mut self, i: usize) {
         let c = &self.clients[i];
         let id = c.player.id;
         let Some(k) = self.ships.iter().position(|s| s.pilot == Some(id)) else { return };
         let s = &self.ships[k];
         // (between two bodies, on the pad and docked it does not fly by hand)
-        if s.cross.is_some() || s.launch.pad() != ship::Pad::Off || s.dock != Dock::Away {
+        if s.cross.is_some() || s.launch.pad() != ship::Pad::Off || s.launch.rising() || s.dock != Dock::Away {
             return;
         }
         let up = phys::up(&self.world, c.phys.pos);
@@ -576,7 +576,7 @@ impl Server {
         let seen = self.ships.iter().filter(|o| o.body != s.body).map(|o| (Beside::Ship, o.body)).chain(station).filter_map(near).min_by(|a, b| a.0.total_cmp(&b.0));
         let (what, id) = seen.map_or((Beside::Ground, None), |n| (n.1, Some(n.2)));
         let s = &mut self.ships[k];
-        if s.beside.is_some_and(|h| (h.0, h.1) == (what, id)) {
+        if s.beside.is_some_and(|h| id.is_none() || h.1 == id) {
             s.beside = None;
             return;
         }
@@ -829,7 +829,8 @@ impl Server {
         let c = &s.craft;
         let mass = c.dry + s.flight.fuel;
         let (mut back, mut there) = (Vec::new(), Vec::new());
-        for t in (0..self.world.bodies.len()).filter(|t| *t != here && trip(&self.world, &body.cells, here, *t).is_some()) {
+        let engines: Vec<u16> = body.cells.iter().copied().filter(|m| SHIPS.of(*m).is_some_and(|p| p.thrust > 0.0)).collect();
+        for t in (0..self.world.bodies.len()).filter(|t| *t != here && trip(&self.world, &engines, here, *t).is_some()) {
             let need = self.cost(c, mass, body.pos, t);
             if ship::reach(c, s.flight.fuel) < need {
                 continue;
@@ -1369,7 +1370,8 @@ impl Server {
         let mut stick = liftoff::leave(s, stick, high, dt);
         if let (Some(k), Some(h)) = (&mut stick, s.beside) {
             // (its own frame's velocities: in another's, or gone, there is nothing to keep beside)
-            k.hold = h.1.map_or(Some(DVec3::ZERO), |id| self.world.rigid.get(id).filter(|b| world.frame_at(b.pos) == world.frame_at(p)).map(|b| b.v));
+            let away = |id: u32| self.ships.iter().any(|o| o.body == id && o.cross.is_some());
+            k.hold = h.1.map_or(Some(DVec3::ZERO), |id| self.world.rigid.get(id).filter(|b| !away(id) && world.frame_at(b.pos) == world.frame_at(p)).map(|b| b.v));
             if k.hold.is_none() {
                 s.beside = None;
             }

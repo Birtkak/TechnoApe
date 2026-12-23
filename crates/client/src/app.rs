@@ -214,6 +214,7 @@ pub(crate) struct App {
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
     pub(crate) ways: crate::ways::Ways,
+    pub(crate) shipcheck: crate::shipcheck::Drawn,
     pub(crate) landing: crate::landing::Landing,
     /// The plane this player builds on both sides of ([draft]), and the one whose lines are drawn.
     pub(crate) mirror: Option<engine::mirror::Mirror>,

@@ -6,8 +6,8 @@ use engine::blocks::AIR;
 use engine::landing::{spot, top, Spot, Top, EVEN};
 use engine::rigid::Rigid;
 use engine::ship::{Dock, Pad};
-use engine::world::{FxMap, World};
-use glam::{DVec3, IVec2, IVec3};
+use engine::world::{Block, FxMap, World};
+use glam::{DQuat, DVec3, IVec2, IVec3};
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
@@ -30,6 +30,9 @@ const LEAST: f32 = 150.0;
 /// A slide over the ground worth telling, m/s.
 const DRIFT: f32 = 3.0;
 
+/// Turned further than this the ship's columns are found again, rad: a quarter of a column at the view's edge.
+const TURNED: f64 = 0.008;
+
 type Col = (u16, u8, i32, i32);
 
 /// What the view keeps between frames: the columns it has looked at, the ship's footprint, and how far its second look round is.
@@ -42,6 +45,11 @@ struct Kept {
     ship: Option<u32>,
     foot: Vec<IVec2>,
     next: usize,
+    /// The view's columns, each with a point of it, for as long as the ship stands over the same one, turned as it was.
+    over: Option<(Block, DQuat, i32)>,
+    cols: Vec<(Col, DVec3)>,
+    /// Those of them never looked at, the middle last.
+    new: Vec<usize>,
 }
 
 /// A view of the ground: `side` columns square, row by row from the top left; None: not looked at yet.
@@ -68,7 +76,6 @@ impl Kept {
     /// The ground under ship `b`, up on the drawing being the way of the ship nearest to `look`; None: too high over it. No longer than `budget`
     /// is spent on columns not looked at before, or looked at again.
     fn view(&mut self, w: &World, b: &Rigid, look: DVec3, budget: Duration) -> Option<View> {
-        let t0 = Instant::now();
         if self.ship != Some(b.id) || self.tops.len() > KEPT {
             *self = Kept { ship: Some(b.id), foot: footprint(b), ..Default::default() };
         }
@@ -83,25 +90,23 @@ impl Kept {
         let side = (b.dims.truncate().max_element() + 2 * ROUND).clamp(SIDE.0, SIDE.1) | 1;
         let half = side / 2;
         let cells = (side * side) as usize;
-        let place = |k: usize| under(k as i32 % side - half, half - k as i32 / side);
-        let col = |p: DVec3| { let b = w.block_at(p); (b.body, b.face, b.pos.x, b.pos.y) };
-        let cols: Vec<Col> = (0..cells).map(|k| col(place(k))).collect();
+        let way = ahead.x + 2 * ahead.y;
+        if !self.over.is_some_and(|(b0, rot, a)| b0 == here && a == way && rot.angle_between(b.rot) < TURNED) || self.cols.len() != cells {
+            self.over = Some((here, b.rot, way));
+            self.cols = (0..cells).map(|k| { let p = under(k as i32 % side - half, half - k as i32 / side); let b = w.block_at(p); ((b.body, b.face, b.pos.x, b.pos.y), p) }).collect();
+            self.new = (0..cells).filter(|k| !self.tops.contains_key(&self.cols[*k].0)).collect();
+            self.new.sort_by_key(|k| -((*k as i32 % side - half).pow(2) + (*k as i32 / side - half).pow(2)));
+        }
         // what was never looked at, from the middle out; then the rest again, in turn: blocks come and go
-        let mut new: Vec<usize> = (0..cells).filter(|k| !self.tops.contains_key(&cols[*k])).collect();
-        new.sort_by_key(|k| (*k as i32 % side - half).pow(2) + (*k as i32 / side - half).pow(2));
-        let again = (0..cells).map(|k| (self.next + k) % cells).filter(|_| new.is_empty());
-        let mut seen = 0;
-        for k in new.iter().copied().chain(again) {
-            if seen > 0 && t0.elapsed() > budget {
+        let t0 = Instant::now();
+        for _ in 0..cells {
+            let k = self.new.pop().unwrap_or_else(|| { self.next = (self.next + 1) % cells; self.next });
+            self.tops.insert(self.cols[k].0, top(w, self.cols[k].1));
+            if t0.elapsed() > budget {
                 break;
             }
-            self.tops.insert(cols[k], top(w, place(k)));
-            seen += 1;
         }
-        if new.is_empty() {
-            self.next = (self.next + seen) % cells;
-        }
-        let tops: Vec<Option<Top>> = cols.iter().map(|c| self.tops.get(c).copied()).collect();
+        let tops: Vec<Option<Top>> = self.cols.iter().map(|c| self.tops.get(&c.0).copied()).collect();
         let mut foot = vec![false; cells];
         for c in &self.foot {
             let d = c.extend(0) - mid;
@@ -191,8 +196,6 @@ impl App {
 mod tests {
     use super::*;
     use engine::blocks::BLOCKS;
-    use engine::world::Block;
-    use glam::DQuat;
 
     /// A ship 3 x 5 over a floor: even, its footprint 15 columns lying along the look; a wall under it: uneven, on every screen inside it.
     #[test]
@@ -248,10 +251,29 @@ mod tests {
         let mut all = engine::rigid::Bodies::default();
         let id = all.spawn(IVec3::new(40, 40, 20), vec![BLOCKS.id("ship hull"); 32_000], p + up * 60.0, DQuat::from_rotation_arc(DVec3::Z, up), false);
         let mut k = Kept::default();
-        for budget in [Duration::from_secs(9), Duration::ZERO] {
+        let mut frames = 0;
+        let (mut first, mut worst) = (0.0f64, 0.0f64);
+        // (moving a metre every tenth frame, until all of it is seen)
+        loop {
             let t = Instant::now();
-            let v = k.view(&w, all.get(id).unwrap(), DVec3::X, budget).unwrap();
-            println!("{} columns: {:.2} ms", v.side * v.side, t.elapsed().as_secs_f64() * 1e3);
+            let v = k.view(&w, all.get(id).unwrap(), DVec3::X, BUDGET).unwrap();
+            let mut p = Paint::new(1280.0, 720.0);
+            panel(&mut p, &v, 0.0);
+            let ms = t.elapsed().as_secs_f64() * 1e3;
+            (first, worst) = if frames == 0 { (ms, 0.0) } else { (first, worst.max(ms)) };
+            frames += 1;
+            if frames % 10 == 0 && frames < 100 {
+                all.get_mut(id).unwrap().pos += up.any_orthonormal_vector();
+            }
+            if v.tops.iter().all(|t| t.is_some()) && frames > 100 {
+                println!("{} columns seen in {frames} frames, the first {first:.2} ms, the worst after it {worst:.2} ms, {} rects", v.side * v.side, p.out.len());
+                break;
+            }
         }
+        let t = Instant::now();
+        for _ in 0..100 {
+            k.view(&w, all.get(id).unwrap(), DVec3::X, BUDGET).unwrap();
+        }
+        println!("a still frame {:.2} ms", t.elapsed().as_secs_f64() * 10.0);
     }
 }

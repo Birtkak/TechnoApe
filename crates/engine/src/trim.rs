@@ -186,4 +186,30 @@ mod tests {
         assert!(lop.0 > plain.0 * 1.5 && side.0 < plain.0 * 0.8);
         assert!(plain.1 == lop.1 && plain.1 == side.1, "it climbs as any other");
     }
+
+    /// In orbit's free flight, 300 m/s braked by hand takes all the engines, and only the last of it the leaning; held beside a ship that sinks into the
+    /// ground, it stops over it.
+    #[test]
+    fn much_speed_is_shed_with_the_engines_and_a_hold_does_not_dig_in() {
+        let c = Craft { dry: 40e3, thrust: 1690e3, flow: 1690e3 / 2770.0, tank: 40e3, engines: 2, air: false, area: 25.0, trim: Trim::default() };
+        let at = |h: f64| Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 0.0, wind: DVec3::ZERO, rot: DQuat::IDENTITY };
+        let mut f = Flight { fuel: 3e4, v: DVec3::X * 300.0, burn: 0.0 };
+        let mut t = 0.0;
+        while f.v.x > SWING && t < 60.0 {
+            f.step(&c, &at(3000.0), Some(Stick { fwd: -1.0, look: DVec3::X, ..Default::default() }), 0.05);
+            t += 0.05;
+        }
+        println!("300 to {SWING} m/s in {t:.1} s");
+        assert!(t < (300.0 - SWING) / LEAN * 0.6, "{t}");
+        let (mut f, mut h) = (Flight { fuel: 3e4, v: DVec3::Z * -30.0, burn: 0.0 }, 200.0);
+        for _ in 0..1200 {
+            f.step(&c, &at(h), Some(Stick { hold: Some(DVec3::Z * -30.0), ..Default::default() }), 0.05);
+            h += f.v.z * 0.05;
+            if h <= 0.0 {
+                break;
+            }
+        }
+        println!("held to 30 m/s down, at {h:.1} m it sinks at {:.1}", -f.v.z);
+        assert!(f.v.z > -2.5, "{}", f.v.z);
+    }
 }

@@ -603,6 +603,12 @@ fn a_mirror_places_the_other_side_too() {
     assert_eq!((s.world.block(at(1, 2)), s.world.block(at(1, -2)), left(&s)), (slope(1), slope(3), 4));
     place(&mut s, 2, at(1, 0), 0);
     assert_eq!(left(&s), 3, "one on the plane");
+    // (where something stands nothing goes down, on neither side)
+    s.world.set_block(at(5, 2), BLOCKS.id("stone"));
+    l.send(ToServer::Edit { seq: 9, shape: Shape::one(at(5, 2)), material: slope(0), put: None });
+    s.tick();
+    drain(l);
+    assert_eq!((s.world.block(at(5, -2)), left(&s)), (AIR, 3));
     place(&mut s, 3, at(2, 1), 0);
     assert_eq!((s.world.block(at(2, -1)), left(&s)), (slope(0), 1));
     // (a second's wait between two words of the server)

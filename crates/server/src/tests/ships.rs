@@ -277,7 +277,7 @@ fn a_ship_stops_beside_what_its_pilot_looks_at() {
     let at = s.world.rigid.get(mine).unwrap().pos;
     run(&mut s, 5.0);
     assert!(s.world.rigid.get(mine).unwrap().pos.distance(at) < 3.0);
-    // asked again it lets go, and a new hand on the stick ends it
+    // asked again it lets go, whatever it was beside, and a new hand on the stick ends it
     l[0].send(ToServer::Match);
     s.tick();
     assert_eq!(s.ships[0].beside(), None);
@@ -1274,7 +1274,13 @@ fn a_ship_is_saved_on_a_plan_and_built_again_on_another_pad() {
     (s.clients[0].phys.pos, s.clients[0].player.pos, s.clients[0].creative) = (stand, stand.to_array(), false);
     wait(&mut s, 1.0);
     drain(&l[0]);
-    // (looking the other way now: the ship turns with the look)
+    // (a quarter turn from the look it was drawn with: the ship turns with it)
+    let turn = |s: &Server| engine::edit::look_turn(&s.world, pad(0, 0), s.clients[0].phys.fwd);
+    let was = turn(&s);
+    let up = phys::up(&s.world, stand);
+    s.clients[0].phys.fwd = up.cross(s.clients[0].phys.fwd).normalize();
+    let quarter = (4 + turn(&s) - was) % 4;
+    assert!(quarter % 2 == 1);
     l[0].send(ToServer::Strike(pad(0, 0)));
     s.tick();
     let said = chat(&l[0]);
@@ -1291,4 +1297,12 @@ fn a_ship_is_saved_on_a_plan_and_built_again_on_another_pad() {
     assert!(s.bots.plans.is_empty(), "every ghost filled: {}", s.bots.plans.len());
     let again = want.iter().find(|w| engine::ship::is_helm(w.1)).unwrap().0;
     assert_eq!(s.hull(again).unwrap().len(), n);
+    assert_eq!(want.iter().filter(|w| w.1 == engine::robots::turned(BLOCKS.id("ship hull slope 1"), quarter as u8)).count(), 1, "its slope turned with it");
+    // and it is a ship: its cockpit takes the pilot
+    let beside = s.world.block_centre(again);
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (beside, beside.to_array());
+    wait(&mut s, 1.0);
+    l[0].send(ToServer::Use(again));
+    s.tick();
+    assert_eq!((s.ships.len(), s.clients[0].seat.is_some()), (1, true), "{:?}", chat(&l[0]));
 }

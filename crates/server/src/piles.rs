@@ -70,6 +70,13 @@ impl Server {
         let Some(mirror) = self.clients[i].mirror else { return };
         let Some(other) = mirror.shape(shape).filter(|s| s.fits(&self.world)) else { return };
         let first = Block { body: shape.body, face: shape.face, pos: shape.min };
+        // shortcut: a cut piece's other half is another piece, which the one in hand does not pay for
+        if engine::cut::is(m) {
+            if !self.clients[i].busy(self.tick, 40) {
+                self.clients[i].link.send(ToClient::Chat("Mirror: cut pieces go down on one side only.".into()));
+            }
+            return;
+        }
         let put = (shape.min == shape.max).then(|| mirror.block(self.world.block(first)));
         let from = self.world.block_centre(Block { pos: (other.min + other.max) / 2, ..first });
         let short = !self.clients[i].creative && items::count(&self.clients[i].slots, m) < (other.size().x * other.size().y * other.size().z) as u32;

@@ -7,6 +7,7 @@ use engine::rigid::Rigid;
 use engine::ship::{Pad, SHIPS};
 use engine::trim::{cells, pushes, Shown};
 use glam::{DVec3, Vec2};
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 
 const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
@@ -25,6 +26,10 @@ const COUNT: f32 = 150.0;
 /// An arrow's length for the strongest engine aboard, pixels, and its shaft's width.
 const ARROW: f32 = 30.0;
 const SHAFT: f32 = 4.0;
+
+/// The panel as last drawn, and what of: walking a big ship's cells takes milliseconds, and it stands still on its pad.
+#[derive(Default)]
+pub(crate) struct Drawn(RefCell<Option<((u32, Shown, f32, f32), Vec<hud::Rect>)>>);
 
 /// A cell's colour, and which shows when several lie behind each other: what flies the ship before its walls.
 fn look(m: u16) -> (u8, [f32; 4]) {
@@ -162,9 +167,14 @@ fn panel(p: &mut Paint, b: &Rigid, t: &Shown) {
 impl App {
     pub(crate) fn shipcheck_draw(&self, p: &mut Paint) {
         let Some((h, t)) = self.helm.as_ref().filter(|h| h.pad != Pad::Off).and_then(|h| Some((h, h.trim?))) else { return };
-        if let Some(b) = self.world.rigid.get(h.body) {
-            panel(p, b, &t);
+        let Some(b) = self.world.rigid.get(h.body) else { return };
+        let (of, mut kept) = ((h.body, t, p.w, p.h), self.shipcheck.0.borrow_mut());
+        if kept.as_ref().is_none_or(|k| k.0 != of) {
+            let mut own = Paint::new(p.w, p.h);
+            panel(&mut own, b, &t);
+            *kept = Some((of, own.out));
         }
+        p.out.extend(kept.iter().flat_map(|k| &k.1));
     }
 }
 

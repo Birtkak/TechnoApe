@@ -456,7 +456,9 @@ impl Flight {
         // (the landing computer: at what the engines have to spare, it would not stop before the ground any more)
         let spare = (most.min(HARD) - pull).max(0.0) * SURE;
         let late = down > cruise(a.ground) && down * down > 2.0 * spare * (a.ground - 20.0).max(1.0);
-        let want = if let Some(v) = stick.and_then(|s| s.hold) {
+        // (held beside something, it still comes no faster to the ground than a landing does)
+        let hold = stick.and_then(|s| s.hold).filter(|_| !late).map(|v| if a.high < LOW { v + a.up * (-(1.0 + a.ground.max(0.0) * 0.25) - v.dot(a.up)).max(0.0) } else { v });
+        let want = if let Some(v) = hold {
             (v - self.v) / EASE - a.g
         } else if a.high < LOW || late {
             let s = stick.unwrap_or(Stick { rise: -1.0, ..Default::default() });
@@ -486,7 +488,9 @@ impl Flight {
             let look = stick.filter(|s| s.fwd > 0.0).map_or(DVec3::ZERO, |s| (s.look - a.up * s.look.dot(a.up)).normalize_or_zero());
             let ahead = look * across.dot(look).clamp(0.0, left * c.trim.even);
             let rest = across - look * across.dot(look).max(0.0);
-            across = ahead + if rest.length() * EASE < SWING && most > 0.0 { rest.clamp_length_max(c.trim.across(a.rot.inverse() * rest, mass)) } else { rest };
+            // (what a push in free flight has to shed is the way it has, not what is asked at once)
+            let shed = if hold.is_none() && a.high >= LOW { if stick.is_some_and(|s| s.fwd < 0.0) { (self.v - a.up * self.v.dot(a.up)).length() } else { 0.0 } } else { rest.length() * EASE };
+            across = ahead + if shed < SWING && most > 0.0 { rest.clamp_length_max(c.trim.across(a.rot.inverse() * rest, mass)) } else { rest };
         }
         let push = lift + across.clamp_length_max(left);
         self.burn = if c.thrust > 0.0 { (push.length() * mass / c.thrust).min(1.0) } else { 0.0 };

@@ -447,8 +447,10 @@ impl Server {
                             c.player.pos = c.phys.pos.to_array();
                             c.player.fwd = c.phys.fwd.as_vec3().to_array();
                         }
+                        let before = changed.len();
                         let ok = self.edit(i, &shape, material, put, &mut changed);
-                        if ok && material != AIR {
+                        // (one that put nothing down, where something stands, has no other half)
+                        if ok && material != AIR && changed.len() > before {
                             self.mirrored(i, &shape, material, &mut changed);
                         }
                         self.clients[i].done.push((seq, ok));
