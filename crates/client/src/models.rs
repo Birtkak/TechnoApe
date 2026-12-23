@@ -307,9 +307,11 @@ impl Loaded {
     }
 
     /// A painted item (clutter, flint tool): painted boxes in one rigid part, held, laid and pictured by its bounds
-    /// (ADR 0114); a multi-part figure (creature, furnace) is placed by its cell, as a voxel model (ADR 0116).
+    /// (ADR 0114); a multi-part figure (creature, furnace) is placed by its cell, as a voxel model (ADR 0116). A fuel tank is one: its parts,
+    /// all `when ...`, are the pieces of one drum.
     pub fn painted_item(&self) -> bool {
-        !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER && p.name != GLOW).count() == 1
+        let parts = || self.model.parts.iter().filter(|p| p.name != WATER && p.name != GLOW);
+        !self.boxes.is_empty() && (parts().count() == 1 || parts().all(|p| p.name.starts_with("when ")))
     }
 
     /// A model meshed: its parts' voxels, then its painted boxes from `paint` (its `.png`; none, no boxes drawn).
@@ -2759,10 +2761,12 @@ impl Models {
             };
             let owner = |pi: usize| l.boxes.get(pi.wrapping_sub(l.model.parts.len())).map_or(pi, |b| b.0);
             // a model past the pieces' room is not drawn at all, never in part
-            // (what each draws as it is joined, counted: a tank has 100 parts and shows a few)
+            // (the sides each is joined on; and what it draws so, counted: a tank has 170 parts and boxes and shows a few)
+            let sides: Vec<u8> = (0..list.len()).map(|k| joined.get(&(m, k)).copied().unwrap_or(alone(&l.name))).collect();
+            let shown = |pi: usize, k: usize| shows(l.links.get(pi).copied().unwrap_or(0), sides[k]);
             let mut each = [None; 64];
             let mut count = |k: usize| {
-                let on = joined.get(&(m, k)).copied().unwrap_or(alone(&l.name));
+                let on = sides[k];
                 *each[on as usize & 63].get_or_insert_with(|| parts.iter().enumerate().filter(|(pi, p)| p.1 > 0 && shows(l.links.get(*pi).copied().unwrap_or(0), on)).count())
             };
             if self.pieces.len() + (0..list.len()).map(&mut count).sum::<usize>() > MAX_PIECES {
@@ -2789,7 +2793,7 @@ impl Models {
                     }
                     // (a box drawn with another's piece, `lay`, needs none)
                     let n = p.len();
-                    p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
+                    p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) && shown(n + b, k) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
                     // the tool in hand worn back as it is used (first person)
                     if held == Some((m, k)) {
                         let n = p.len() - l.boxes.len();
@@ -2819,9 +2823,8 @@ impl Models {
                 let first = self.pieces.len() as u32;
                 let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
                 let lit = fire || l.model.parts.get(owner(pi)).is_some_and(|p| p.name == GLOW);
-                let (side, alone) = (l.links.get(pi).copied().unwrap_or(0), alone(&l.name));
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
-                    if !shows(side, joined.get(&(m, k)).copied().unwrap_or(alone)) || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
+                    if !shown(pi, k) || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
                         continue;
                     }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();

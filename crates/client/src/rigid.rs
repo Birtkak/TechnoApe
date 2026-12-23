@@ -59,7 +59,7 @@ impl Seen {
                                 let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
                                 (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
                             }
-                            None => (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
+                            None => (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
                         });
                         models.len() - 1
                     });

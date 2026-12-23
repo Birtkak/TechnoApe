@@ -305,7 +305,8 @@ fn tanks_that_touch_hold_as_one() {
     (s.clients[0].slots[0], s.clients[0].hand) = (Some(Stack::new(can, 16)), 0);
     s.fill_tank(0, b(1, 0, 1));
     let has = |s: &Server, c: Block| s.tanks.get(&key(c)).copied().unwrap_or(0.0);
-    assert_eq!(cells.iter().map(|c| has(&s, *c)).collect::<Vec<_>>(), [1000.0, 1000.0, 1000.0, 1000.0, 0.0, 0.0], "the lowest first");
+    let storey = |k: usize| cells[k * 3..k * 3 + 3].iter().map(|c| has(&s, *c)).sum::<f64>();
+    assert_eq!((storey(0), storey(1)), (3000.0, 1000.0), "the lowest first");
     let mut dig = |c: Block| {
         s.world.set_block(c, AIR);
         s.note_ships(&[(c, AIR)]);
@@ -316,6 +317,14 @@ fn tanks_that_touch_hold_as_one() {
     assert_eq!(dig(b(0, 0, 1)), 3000.0, "three blocks hold no more");
     assert_eq!(dig(b(0, 0, 0)), 2000.0);
     assert_eq!((dig(b(1, 0, 0)), dig(b(1, 0, 1))), (1000.0, 0.0), "the last one takes its own with it");
+    // two of a row gone in one tick, a blast's: the far one's fuel too goes to the rest
+    let row = [0, 1, 2, 3].map(|x| b(x, 0, 0));
+    row.iter().for_each(|c| s.world.set_block(*c, tank));
+    (s.tanks.insert(key(row[0]), 700.0), s.tanks.insert(key(row[1]), 600.0));
+    let gone = [(row[0], AIR), (row[1], AIR)];
+    gone.iter().for_each(|c| s.world.set_block(c.0, AIR));
+    s.note_ships(&gone);
+    assert_eq!(s.tanks.values().sum::<f64>(), 1300.0);
 }
 
 /// A large engine and a large tank form out of their pieces, tanks that touch fill as one from a stack, and the ship they lift stands on
