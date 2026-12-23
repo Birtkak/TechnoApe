@@ -58,6 +58,20 @@ fn a_loaded_gantry_launches_its_satellite() {
     assert!(s.world.rigid.list.is_empty(), "out of sight");
 }
 
+/// Belts bringing rockets, satellites and propellant for ever, one after the other, never fill a gantry with one of them: it keeps launching.
+#[test]
+fn belts_never_jam_a_gantry_with_one_thing() {
+    let (mut s, _l, b) = pad(&[]);
+    let item = |n: &str| ITEMS.named(n).unwrap();
+    let mut bring = |s: &mut Server| ["carrier rocket", "survey satellite", orbit::FUEL].map(|n| 200 - s.fill(b, Stack::new(item(n), 200)));
+    assert_eq!(bring(&mut s), [2, 2, 64], "enough for the longest trip and two launches' worth");
+    for _ in 0..3 {
+        secs(&mut s, 20);
+        bring(&mut s);
+    }
+    assert!(s.space.kept.launched >= 3, "{}", s.space.kept.launched);
+}
+
 /// Solid booster charges (of Mars's salt) stand in for half of a launch's canisters, two each, and no more of them burn than that.
 #[test]
 fn booster_charges_launch_a_satellite_on_half_the_canisters() {

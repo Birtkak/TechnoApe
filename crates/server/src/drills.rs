@@ -90,7 +90,7 @@ impl Server {
                     continue;
                 }
                 // (and only with room for what it gives in the holder behind it: full, it stops, ADR 0488)
-                return self.room_for(self.down_chutes(self.mine_out(b)), mined(m).0).then_some((c, m));
+                return self.room_for(self.down_chutes(self.mine_out(b)), mined(m)).then_some((c, m));
             }
         }
         None

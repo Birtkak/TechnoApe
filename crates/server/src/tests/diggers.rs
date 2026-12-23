@@ -57,3 +57,23 @@ fn a_tunnel_borer_cuts_three_by_three_and_waits_for_room() {
     assert!(rock.iter().all(|p| s.world.block(cell(p)) == AIR), "all nine dug");
     assert_eq!(s.world.block(cell(&(-2, 2, 0, "stone"))), BLOCKS.id("stone"), "beside its tunnel");
 }
+
+/// Coal gives two lumps a block: with room for one alone in the chest behind it a quarry waits, and nothing piles up beside it.
+#[test]
+fn a_quarry_waits_for_room_for_all_a_block_gives() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "quarry 2"), (1, 0, 0, "chest"), (-1, 0, 0, "coal"), (-2, 0, 0, "coal")];
+    put.extend(WHEELS);
+    let b = machines_at(&mut s, &l[0], &put);
+    charge(&mut s, &b);
+    let lump = ITEMS.named("coal lump").unwrap();
+    let mut full = vec![Some(Stack::new(lump, ITEMS.stack(lump))); engine::items::CHEST_SLOTS];
+    full[3].as_mut().unwrap().n -= 1;
+    s.chests.insert(key(b[1]), full.clone());
+    wait(&mut s, 5.0);
+    assert!(s.world.block(b[2]) == BLOCKS.id("coal") && s.world.rigid.list.is_empty(), "{} loose", s.world.rigid.list.len());
+    full[5].as_mut().unwrap().n -= 1;
+    s.chests.insert(key(b[1]), full);
+    wait(&mut s, 5.0);
+    assert!(s.world.block(b[2]) == AIR && s.world.rigid.list.is_empty(), "one lump in each of two stacks");
+}

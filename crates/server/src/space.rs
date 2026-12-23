@@ -172,6 +172,16 @@ pub(super) fn flies(m: u16) -> bool {
     named(m, "launch gantry") || named(m, "landing pad")
 }
 
+/// The most stacks of `item` that belts and chutes put in block `m`, a launch gantry; None for any other block. A hand puts in what it likes.
+/// What a launch burns and flies takes half its slots at most, a pod's cargo the other half.
+pub(super) fn gantry_stacks(m: u16, item: u16) -> Option<usize> {
+    if !named(m, "launch gantry") {
+        return None;
+    }
+    let is = |n: &str| ITEMS.named(n) == Some(item);
+    Some(if is(orbit::FUEL) { 4 } else if is(orbit::ROCKET) || is(orbit::BOOSTER) || orbit::payload(item).is_some() { 2 } else { POD - 1 })
+}
+
 fn named(m: u16, n: &str) -> bool {
     BLOCKS.get(m).is_some_and(|d| d.name == n)
 }

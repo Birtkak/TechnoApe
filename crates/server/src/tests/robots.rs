@@ -59,6 +59,49 @@ fn cargo_robots_bring_what_a_request_chest_asks_for() {
     }
 }
 
+/// A robot whose nearest station is full goes home to the next one with room, also when that filled up while it flew: none ends on the ground.
+#[test]
+fn a_robot_goes_home_to_a_station_with_room() {
+    let (mut s, l) = server_with(1);
+    let b = yard(&mut s, &l[0], &[(12, 0, 0, "supply chest"), (12, 12, 0, "request chest"), (12, 14, 0, "robot station")]);
+    let (station, supply, request, full) = (b[0], b[2], b[3], b[4]);
+    put(&mut s, station, 0, "cargo robot", 2);
+    (0..items::CHEST_SLOTS).for_each(|k| put(&mut s, full, k, "stone", 64));
+    put(&mut s, supply, 0, "iron ingot", 16);
+    put(&mut s, request, 0, "iron ingot", 1);
+    let home = |s: &Server| n_of(s, station, "cargo robot") == 2 && n_of(s, request, "iron ingot") == 17;
+    assert!(until(&mut s, 60, home) && s.world.rigid.list.is_empty(), "{} {}", s.robots_line(""), s.world.rigid.list.len());
+    // (it had room as they set off, and none as they came)
+    put(&mut s, supply, 0, "iron ingot", 16);
+    s.chests.get_mut(&key(request)).unwrap()[ASKS..].fill(None);
+    s.chests.insert(key(full), vec![None; items::CHEST_SLOTS]);
+    let homing = |s: &Server| s.bots.save(0).robots.iter().any(|r| r.cargo().is_empty()) && n_of(s, request, "iron ingot") == 17;
+    assert!(until(&mut s, 60, homing), "{}", s.robots_line(""));
+    (0..items::CHEST_SLOTS).for_each(|k| put(&mut s, full, k, "stone", 64));
+    assert!(until(&mut s, 60, home) && s.world.rigid.list.is_empty(), "{} {}", s.robots_line(""), s.world.rigid.list.len());
+}
+
+/// Of two request chests that never have enough of one thing, each used up as it comes, neither gets it all.
+#[test]
+fn request_chests_share_what_is_short() {
+    let (mut s, l) = server_with(1);
+    let b = yard(&mut s, &l[0], &[(8, 0, 0, "supply chest"), (8, 6, 0, "request chest"), (10, 6, 0, "request chest")]);
+    put(&mut s, b[0], 0, "cargo robot", 10);
+    put(&mut s, b[3], 0, "iron ingot", 1);
+    put(&mut s, b[4], 0, "iron ingot", 1);
+    let mut got = [0, 0];
+    for _ in 0..40 {
+        put(&mut s, b[2], 0, "iron ingot", 8);
+        wait(&mut s, 1.0);
+        for (k, g) in got.iter_mut().enumerate() {
+            let c = &mut s.chests.get_mut(&key(b[3 + k])).unwrap()[ASKS..];
+            *g += c.iter().flatten().map(|s| s.n as u32).sum::<u32>();
+            c.fill(None);
+        }
+    }
+    assert!(got.iter().all(|g| *g * 4 >= got[0] + got[1]), "{got:?}");
+}
+
 /// Without power no robot leaves.
 #[test]
 fn a_station_without_power_sends_nothing() {

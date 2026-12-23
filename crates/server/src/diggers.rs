@@ -89,7 +89,7 @@ impl Server {
         let rests = d.rests > self.tick;
         self.diggers.insert(k, d);
         match found {
-            Some(m) => self.room_for(self.down_chutes(self.behind(b)), drills::mined(m).0),
+            Some(m) => self.room_for(self.down_chutes(self.behind(b)), drills::mined(m)),
             None => !rests,
         }
     }

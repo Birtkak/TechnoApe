@@ -157,7 +157,7 @@ impl Server {
             return !rests;
         }
         let m = self.strip_cell(b, st.next).map_or(AIR, |c| self.world.block(c));
-        self.room_for(self.down_chutes(self.behind(b)), m)
+        self.room_for(self.down_chutes(self.behind(b)), (m, 1))
     }
 
     /// Every harvester at work a tick on by its power share: a block lifted is this tick's edit, and goes into the holder (or down the chute)

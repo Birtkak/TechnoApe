@@ -468,13 +468,21 @@ impl Server {
         }
     }
 
-    /// Whether `to` has no holder and no packed belt, or one with room for one of `item` (a mining drill stops when it has none, ADR 0488).
-    pub(super) fn room_for(&self, to: Block, item: u16) -> bool {
+    /// Whether `to` has no holder and no packed belt, or one with room for `n` of `item` (a mining drill stops when it has none, ADR 0488: what
+    /// did not fit would pile up beside it).
+    pub(super) fn room_for(&self, to: Block, (item, n): (u16, u16)) -> bool {
         let packed = |c: &[Vec<Item>; 2]| c.iter().all(|l| l.iter().any(|i| (i.s - GATE).abs() < GAP));
         if self.world.belts.cells.get(&to).is_some_and(packed) {
             return false;
         }
-        self.holds(to).is_none_or(|z| self.put_into(z, to, Stack::new(item, 1)).is_some())
+        let Some(z) = self.holds(to) else { return true };
+        let Some(after) = self.put_into(z, to, Stack::new(item, 1)) else { return false };
+        if n < 2 || !matches!(z, Holds::Chest) {
+            return true;
+        }
+        let most = if crate::goods::is_silo(self.world.block(to)) { crate::goods::SILO } else { ITEMS.stack(item) };
+        let room = |s: &Slot| s.map_or(most, |s| if s.item == item && s.payload == 0 { most.saturating_sub(s.n) } else { 0 }) as u32;
+        after.iter().skip(self.asks(to)).map(room).sum::<u32>() >= n as u32 - 1
     }
 
     /// The slots of the holder at `to` with `one` put in, or None where it does not fit: a chest onto a stack of the
@@ -512,6 +520,13 @@ impl Server {
                 } else {
                     slots.len()
                 };
+                // (a launch gantry: of each thing for a launch only what the next two take, or one belt of rockets leaves its propellant no slot)
+                if let Some(most) = crate::space::gantry_stacks(self.world.block(to), one.item) {
+                    let full = |s: &&Stack| s.item == one.item && s.n >= ITEMS.stack(one.item);
+                    if slots.iter().flatten().filter(full).count() >= most {
+                        return None;
+                    }
+                }
                 let all: Vec<usize> = (self.asks(to)..most).collect();
                 merge(&mut slots, &all).then_some(slots)
             }
