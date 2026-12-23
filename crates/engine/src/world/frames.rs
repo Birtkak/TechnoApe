@@ -129,7 +129,10 @@ impl World {
         for (i, row) in rows.iter().enumerate() {
             if let Some(m) = row.faces {
                 let month = bodies[m].period;
-                Arc::get_mut(&mut bodies[i]).expect("just made").day = month;
+                // (its loader builds on the stub, `Lazy`, the same Arc: let go of while the day goes in)
+                let later = lazy[i].take().map(|l| (l.hash, l.seed, l.loaded));
+                Arc::get_mut(&mut bodies[i]).expect("one owner").day = month;
+                lazy[i] = later.map(|(hash, seed, loaded)| Lazy { hash, seed, loaded, stub: bodies[i].clone() });
             }
         }
         let sky = if real {

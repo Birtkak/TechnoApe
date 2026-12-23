@@ -785,6 +785,15 @@ mod tests {
             let (up, down) = (a.rot.inverse() * (b.centre - a.centre).normalize(), b.rot.inverse() * (a.centre - b.centre).normalize());
             assert!((up - crate::bake::dwarfs::TO_CHARON).length() < 1e-6 && (down + glam::DVec3::X).length() < 1e-6, "{t}: {up} {down}");
         }
+        // (and so while its ground waits, and once it is loaded)
+        let mut l = crate::world::World::baked_lazy(256, 64, 1, 0.0, crate::world::PLANETS, true);
+        let month = l.bodies[c].period;
+        assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
+        let ground = l.loader(p).expect("Pluto comes later")().unwrap();
+        l.put(p, ground);
+        assert!(l.bodies[p].map().is_some() && l.bodies[p].day == month);
+        l.unload(p);
+        assert!(l.bodies[p].map().is_none() && l.bodies[p].day == month);
         // (a moon of another, or none, is refused)
         let text = include_str!("../../../data/bodies.toml");
         for to in ["Luna", "Pluto", "Nowhere"] {
@@ -910,7 +919,7 @@ mix = { xe = 1.0 }
         assert_eq!(moons("Uranus"), ["Puck", "Miranda", "Ariel", "Umbriel", "Titania", "Oberon"]);
         assert_eq!(moons("Neptune"), ["Proteus", "Triton", "Nereid"]);
         assert_eq!(moons("Pluto"), ["Charon"]);
-        for n in [NEW_TERRA, 24576] {
+        for n in [6144, NEW_TERRA, 24576] {
             let gen = crate::world::PLANETS;
             let list = sizes(&BODIES, n, moon_columns(n)).into_iter().map(|k| (k, None)).collect();
             let w = crate::world::World::of(&BODIES, list, 1, 0.0, gen);
@@ -919,6 +928,9 @@ mix = { xe = 1.0 }
                 assert!(w.surface_g(i) > 1.37, "{}: {}", b.name, w.surface_g(i));
                 assert_eq!((w.frame_at(at), w.locate(w.to_inertial(at)).1), (i, i), "{}'s ground is its own", b.name);
                 assert!(soi > 2.0 * b.radius + 2000.0, "{}: {soi:.0} m round {:.0}", b.name, b.radius);
+                // (a ship ends its crossing `CLEAR` up, one too big to land 500 m over that at all but the small ones: `Server::cross`)
+                let up = crate::ship::CLEAR + if b.radius < 2000.0 { 0.0 } else { 500.0 };
+                assert!(b.parent == crate::world::INERTIAL || soi > 1.1 * (b.radius + up), "{} of {n}: {soi:.0} m holds no arriving ship over {:.0}", b.name, b.radius);
                 for (k, o) in w.bodies.iter().enumerate().skip(i + 1) {
                     assert!((b.centre - o.centre).length() > 1.5 * (soi + w.soi(k)), "the grids of {} and {}", b.name, o.name);
                     if b.parent == o.parent && b.parent != crate::world::INERTIAL {
@@ -937,6 +949,9 @@ mix = { xe = 1.0 }
                     }
                 }
             }
+            // Phobos goes round Mars faster than Mars turns, so it rises in the west; Deimos hangs behind
+            let (mars, month) = (w.bodies[find("Mars").unwrap()].day, |k: &str| w.bodies[find(k).unwrap()].period);
+            assert!((n < NEW_TERRA || month("Phobos") < mars) && month("Deimos") > mars, "{} {} {mars}", month("Phobos"), month("Deimos"));
             // the three that go round the wrong way do (Triton and Phoebe by their orbit; Uranus's axis lies over)
             let goes = |name: &str| {
                 let i = find(name).unwrap();

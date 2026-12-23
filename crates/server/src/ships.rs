@@ -779,10 +779,11 @@ impl Server {
         ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho), false)
     }
 
-    /// How high a ship too big to land circles body `b` at the least, m over its datum: well over its weather, where it has any.
+    /// How high a ship too big to land circles body `b` at the least, m over its datum: well over its weather, where it has any; low over a small moon, whose pull
+    /// holds nothing further out against its planet's.
     /// shortcut: the thin air left up there does not brake it (`fly`), or nobody could leave it circling.
     fn airless(&self, b: usize) -> f64 {
-        if self.world.bodies[b].air { 10_000.0 } else { ship::CLEAR }
+        if self.world.bodies[b].air { 10_000.0 } else { ship::CLEAR.min(1.5 * self.world.bodies[b].radius) }
     }
 
     /// The change of speed it takes ship `c` weighing `mass` to go from `p` to body `t` and land there, m/s, with some to spare. (The far end's
@@ -1708,7 +1709,7 @@ impl Server {
         };
         // (one that will circle a body with ground ends its way over the air)
         let circles = !docks && s.craft.orbit && !world.bodies[c.to as usize].gas;
-        let over = if circles { self.airless(c.to as usize) + 500.0 - ship::CLEAR } else { 0.0 };
+        let over = if circles { self.airless(c.to as usize) + world.bodies[c.to as usize].radius.min(500.0) - ship::CLEAR } else { 0.0 };
         let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.at(t, world.pose(c.from as usize, world.time).centre, world.pose(c.to as usize, world.time).centre, world.bodies[c.to as usize].radius + over) };
         let was = c.gone;
         let now = (was + self.dt).min(c.all);
