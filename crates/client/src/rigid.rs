@@ -32,7 +32,7 @@ pub(crate) struct Seen {
     /// The cells drawn as their block's model (a windmill's blades and hub), worked out once: the cell, the model's name, its axes in the
     /// body's frame (along its up, its x, its y) and its turn about its up.
     models: Vec<(IVec3, &'static str, [DVec3; 3], f32)>,
-    /// Each of `models`' scale as the renderer draws it (None: no such model, drawn as a cube), looked up on the first frame drawn.
+    /// Each of `models`' scale as the renderer draws it (None: no such model, drawn as a cube), looked up once they are loaded.
     scales: std::cell::OnceCell<Vec<Option<f32>>>,
     was: (DVec3, DQuat),
     at: Instant,
@@ -70,9 +70,16 @@ impl Seen {
         Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now }
     }
 
-    /// Each of its models' scale (`scale`, the renderer's by name), looked up once.
-    fn scales(&self, scale: &dyn Fn(&str) -> Option<f32>) -> &[Option<f32>] {
-        self.scales.get_or_init(|| self.models.iter().map(|m| scale(m.1)).collect())
+    /// Each of its models' scale (`scale`, the renderer's by name), looked up once; again while it finds none, for the models load after one joins.
+    fn scales(&self, scale: &dyn Fn(&str) -> Option<f32>) -> std::borrow::Cow<'_, [Option<f32>]> {
+        if let Some(v) = self.scales.get() {
+            return v.into();
+        }
+        let v: Vec<_> = self.models.iter().map(|m| scale(m.1)).collect();
+        if v.iter().any(Option::is_some) {
+            let _ = self.scales.set(v.clone());
+        }
+        v.into()
     }
 
     /// The pose drawn at `now`: from the last tick's toward this one's over a tick.
@@ -171,7 +178,7 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         let (bi, pos, rot) = on_body(world, pos, rot);
         let centre = world.bodies[bi].centre;
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
-        for (&(c, name, axes, turn), sc) in s.models.iter().zip(s.scales(scale)) {
+        for (&(c, name, axes, turn), sc) in s.models.iter().zip(s.scales(scale).iter()) {
             let Some(sc) = sc else { continue };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
@@ -513,6 +520,21 @@ mod tests {
         assert!((seen[&0].pose(t0 + std::time::Duration::from_secs(1)).0 - (p + DVec3::X)).length() < 1e-9);
         take(&w, &mut seen, ToClient::Rigid { full: vec![], poses: vec![], gone: vec![0], loose: vec![] }, t0);
         assert!(seen.is_empty());
+    }
+
+    /// A body met before the models are loaded (a ship in flight as one joins) is drawn by them once they are.
+    #[test]
+    fn a_body_seen_before_its_models_are_loaded_takes_them_up() {
+        let w = World::new(256, 32, 1);
+        let mut bodies = engine::rigid::Bodies::default();
+        let p = w.bodies[0].centre + w.bodies[0].spawn * 300.0;
+        bodies.spawn(IVec3::ONE, vec![engine::blocks::BLOCKS.id("ship nose")], p, DQuat::IDENTITY, false);
+        let t0 = Instant::now();
+        let mut seen = BTreeMap::new();
+        take(&w, &mut seen, ToClient::Rigid { full: bodies.list.clone(), poses: vec![], gone: vec![], loose: vec![] }, t0);
+        let drawn = |scale: &dyn Fn(&str) -> Option<f32>| (cubes(&w, &seen, p, t0, scale).len(), modelled(&w, &seen, p, t0, scale).len());
+        assert_eq!(drawn(&|_| None), (1, 0), "a cube meanwhile");
+        assert_eq!(drawn(&|_| Some(1.0)), (0, 1));
     }
 
     /// The demo turbine's rotor (a hub and two blades of 9) seen turning: what `cubes` and `modelled` cost a frame, each model name

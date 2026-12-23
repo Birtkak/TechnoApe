@@ -186,7 +186,7 @@ fn a_ship_over_the_air_stays_in_orbit() {
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
     // (off the ground: a ship standing stays where it is put)
     l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
-    run(&mut s, 5.0);
+    run(&mut s, FIRST_S as f64 + 5.0);
     l.send(ToServer::Input(Input::default()));
     run(&mut s, 0.5);
     // (this world is made without its air)
