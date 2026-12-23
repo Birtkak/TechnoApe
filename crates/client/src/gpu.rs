@@ -1945,7 +1945,7 @@ fn watch_textures(dir: std::path::PathBuf) -> std::sync::mpsc::Receiver<engine::
     })
 }
 
-/// The Wait for the display setting's present mode (0 off, 1 on, 2 fast, 3 adaptive). wgpu's Auto modes fall back by
+/// The VSync setting's present mode (0 off, 1 on, 2 fast, 3 adaptive). wgpu's Auto modes fall back by
 /// themselves; fast has none, so it waits where the surface has no `mailbox`.
 pub(crate) fn present_mode(vsync: usize, mailbox: bool) -> wgpu::PresentMode {
     use wgpu::PresentMode::*;

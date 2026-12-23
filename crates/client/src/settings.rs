@@ -51,10 +51,10 @@ settings! {
     Height "height" "Height" Kind::Steps { list: &[], lo: 360.0, hi: 4320.0 }, 1080.0;
     Monitor "monitor" "Monitor" Kind::Steps { list: &[], lo: 0.0, hi: 16.0 }, 0.0; // 0: the one the window is on
     Display "display" "Display" Kind::Choice(&["windowed", "windowed fullscreen", "fullscreen"]), 1.0;
-    FrameCap "frame_cap" "Frame cap" Kind::Choice(&["refresh rate", "half refresh rate", "30", "60", "120", "144", "240", "none"]), 0.0;
-    BackCap "background_cap" "Cap in the background" Kind::Choice(&["30", "same"]), 0.0;
+    FrameCap "frame_cap" "Max FPS" Kind::Choice(&["refresh rate", "half refresh rate", "30", "60", "120", "144", "240", "none"]), 0.0;
+    BackCap "background_cap" "Background max FPS" Kind::Choice(&["30", "same"]), 0.0;
     // how a frame reaches the screen (gpu.rs `present_mode`); the file's old off and on read as before
-    Vsync "vsync" "Wait for the display" Kind::Choice(&["off", "on", "fast", "adaptive"]), 0.0;
+    Vsync "vsync" "VSync" Kind::Choice(&["off", "on", "fast", "adaptive"]), 0.0;
     // one frame waiting for the screen at most, not two
     LowLatency "low_latency" "Low latency" Kind::Choice(OFF_ON), 0.0;
     ShowFps "show_fps" "FPS counter" Kind::Choice(OFF_ON), 0.0; // the frame rate at the top right, F3 or not
@@ -77,12 +77,12 @@ settings! {
     // light through the air (ADR 0275): a march along each half-resolution pixel's ray, lit by the sun's traced
     // shadow (shafts) and the sky; low 8 steps to 160 m, high 20 to 320 m
     Fog "volumetric_fog" "Volumetric fog" Kind::Choice(&["off", "low", "high"]), 0.0;
-    Detail "detail" "Detail distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;
+    Detail "detail" "Render distance" Kind::Steps { list: &[3.0, 4.0, 5.0, 6.0, 8.0], lo: 2.0, hi: 12.0 }, 4.0;
     Shadows "shadows" "Sun shadows" Kind::Choice(&["sharp", "soft", "fine"]), 1.0;
     // on: a surface's sun shadow is kept and traced anew every 8th frame (sunkeep.rs)
     KeepShadows "keep_shadows" "Reuse sun shadows" Kind::Choice(OFF_ON), 1.0;
     // half: a ray for every four pixels; full: four rays there, so a pixel's worth
-    Bounce "bounce" "Bounce light" Kind::Choice(&["off", "half", "full"]), 1.0;
+    Bounce "bounce" "Global illumination" Kind::Choice(&["off", "half", "full"]), 1.0;
     // how dark a corner between blocks is in the light from around (the mesher's corner occlusion)
     Ao "ambient_occlusion" "Ambient occlusion" Kind::Choice(&["off", "low", "high"]), 1.0;
     // low: what is near, in what is near (shader.wgsl, shader_water.wgsl); the sky beyond
@@ -95,7 +95,7 @@ settings! {
     Textures "textures" "Block textures" Kind::Choice(&["flat colours", "painted"]), 1.0;
     // each texel tilted by its painting's brightness, so the light catches it (the look pass, 2026-11-29); off by
     // default while the developer judges it (+0.7 ms walking at 1440p); shader bit 128
-    Relief "texel_relief" "Texel relief" Kind::Choice(OFF_ON), 0.0;
+    Relief "texel_relief" "Bump mapping" Kind::Choice(OFF_ON), 0.0;
     // fancy: seen through, light through them; fast by default: fancy's fly-through misses ADR 0004's p99 (ADR 0069)
     Leaves "leaves" "Leaves" Kind::Choice(&["fast", "fancy"]), 0.0;
     // the plants of planes (ADR 0091): how many, and how far before they shrink into the ground
@@ -103,13 +103,13 @@ settings! {
     Stars "stars" "Stars and galaxy" Kind::Choice(OFF_ON), 1.0;
     // the air (ADR 0342): scattered, the sun's light marched through it (a blue sky, far land sinking into its
     // haze, a lit rim from orbit); flat, the hand-made sky and one fade colour (ADR 0030). `atmo=0|1` over it
-    Air "air" "Sky and air" Kind::Choice(&["flat", "scattered"]), 1.0;
+    Air "air" "Atmosphere" Kind::Choice(&["flat", "scattered"]), 1.0;
     // off: the old flat sheet; simple: ripples and the sky in it, no rays of its own; traced: the bed seen
     // through it, the world in it, foam at the shore (ADR 0071)
     Water "water" "Water" Kind::Choice(&["off", "simple", "traced"]), 2.0;
     Sensitivity "sensitivity" "Mouse sensitivity" Kind::Slider { lo: 0.05, hi: 5.0, step: 0.05, max: 10.0, unit: Unit::Times }, 1.0;
     ZoomSens "zoom_sensitivity" "Zoomed sensitivity" Kind::Slider { lo: 0.25, hi: 3.0, step: 0.05, max: 3.0, unit: Unit::Times }, 1.0;
-    InvertY "invert_look" "Invert look up and down" Kind::Choice(OFF_ON), 0.0;
+    InvertY "invert_look" "Invert Y axis" Kind::Choice(OFF_ON), 0.0;
     ZoomMode "zoom_mode" "Zoom" Kind::Choice(&["hold", "press once"]), 0.0;
     SprintMode "sprint_mode" "Sprint" Kind::Choice(&["hold", "press once"]), 0.0; // press once: until the walk ahead stops
     AutoJump "auto_jump" "Auto jump" Kind::Choice(OFF_ON), 0.0;
@@ -117,7 +117,7 @@ settings! {
     AutoTool "auto_tool" "Pick the tool to dig with" Kind::Choice(OFF_ON), 0.0;
     FlyTap "fly_tap" "Double tap to fly" Kind::Slider { lo: 0.15, hi: 0.6, step: 0.05, max: 0.6, unit: Unit::Secs }, 0.3;
     // 0 is Auto (the developer, 2026-11-28: a GUI scale as Minecraft's, Auto by default): `ui_scale`
-    UiScale "interface_scale" "Interface scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
+    UiScale "interface_scale" "UI scale" Kind::Steps { list: &[0.0, 0.75, 1.0, 1.25, 1.5, 2.0], lo: 0.0, hi: 3.0 }, 0.0;
     Contrast "high_contrast" "High contrast interface" Kind::Choice(OFF_ON), 0.0;
     // the item viewer's items a row (bugs/2026-11-26_15-02-59): its grip drags it too
     ViewerCols "item_list_columns" "Item list width" Kind::Steps { list: &[4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 11.0, 12.0], lo: 4.0, hi: 12.0 }, 8.0;
@@ -385,7 +385,7 @@ pub fn help(row: Row) -> &'static str {
     let s = match row {
         Row::Set(s) => s,
         Row::Resolution => return "The window's size in pixels, from the sizes your screen allows. In windowed fullscreen the window is always the screen's own size, so this row rests.",
-        Row::Preset => return "Sets detail distance, sun shadows, bounce light, reflections and lamp light at once. High is what the game is tuned for. Custom means those rows were changed by hand.",
+        Row::Preset => return "Sets render distance, sun shadows, global illumination, reflections and lamp light at once. High is what the game is tuned for. Custom means those rows were changed by hand.",
         Row::AutoPreset => return "Click to set the preset this PC's graphics memory and processor threads call for. The weaker of the two decides.",
         Row::Key(_) => return "Left click, then press a key or a mouse button: the first key. Right click sets the second. Backspace clears it, Esc leaves it as it was.",
         Row::KeyDefaults => return "Puts every key back to how the game came. Your other settings stay as they are.",
@@ -397,47 +397,47 @@ pub fn help(row: Row) -> &'static str {
         S::Height => "The window's height in pixels. Change it with the Resolution row on the Display page.",
         S::Monitor => "Which screen the game is shown on. The window's screen keeps it where you dragged it; pick another to move there.",
         S::Display => "Windowed is a window you can move and size. Windowed fullscreen fills the screen and is quick to switch away from. Fullscreen takes the screen over alone.",
-        S::FrameCap => "The most frames drawn a second. A cap keeps the graphics card cooler and quieter; none draws as many as it can.",
-        S::BackCap => "The frame cap while another window is in front. 30 saves power while you do something else; same keeps the cap above.",
-        S::Vsync => "Off is quickest but can tear the picture. On never tears, with a little delay to the mouse. Fast never tears either: it draws on and shows the newest frame. Adaptive is on, but tears instead of stuttering when a frame is late. Fast is on where the graphics driver has no fast mode.",
+        S::FrameCap => "The most frames drawn a second. Lower keeps the graphics card cooler and quieter.",
+        S::BackCap => "Max FPS while another window is in front. 30 saves power; same keeps the one above.",
+        S::Vsync => "On stops tearing, with a little mouse delay. Fast delays less. Adaptive tears when slow.",
         S::LowLatency => "Lets one finished frame wait for the screen instead of two, so the mouse feels quicker. It can lower the frame rate when the graphics card is the limit.",
         S::ShowFps => "Shows the frame rate at the top right of the screen while you play.",
         S::Fov => "How wide you see, in degrees. Wider shows more around you but makes things look smaller and further away.",
         S::HeadBob => "How much the view bobs with your steps, sways, dips on a landing and shivers in the cold. Turn it down if the motion makes you feel unwell.",
         S::Brightness => "Lifts or lowers the whole picture's brightness. Raise it if nights and caves are too dark to see in.",
         S::RenderScale => "The world is drawn at this share of the window's size and sharpened up to it. Lower is faster but softer; the menus and HUD stay sharp.",
-        S::DynamicRes => "Lowers the render scale by itself while the graphics card cannot hold the frame cap, and raises it again when there is room, never above the Render scale you set. Each step may show for a moment. Needs a frame cap.",
+        S::DynamicRes => "Lowers the render scale by itself while the graphics card cannot hold the max FPS, and raises it again when there is room, never above the Render scale you set. Each step may show for a moment. Needs a max FPS.",
         S::Upscaling => "How a picture drawn under 100% fills the window. FSR 1 uses each frame alone and costs the least. The others gather detail over frames, but fast things may trail. FSR 3 is AMD's, DLSS NVIDIA's (RTX cards).",
         S::Aa => "FXAA smooths the jagged edges of blocks and leaves, for a slightly softer picture. TAA gathers several frames, so far things stop flickering too; fast ones may leave a faint trail.",
         S::Sharpness => "How much the picture is sharpened after it is scaled up or gathered over frames. It acts only when Render scale is under 100% or Anti-aliasing is TAA.",
-        S::RayTracing => "Traced light: sun and lamp shadows, bounce light, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
+        S::RayTracing => "Traced light: sun and lamp shadows, global illumination, reflections and clear water. Off is much faster on a weak graphics card, but flat and without shadows.",
         S::Fog => "Mist lying on the ground and a thin haze, lit by the sun so its shafts show. Thickest around dawn and dusk.",
-        S::Detail => "How far the world is shown in full detail before it gives way to simpler land. Further looks better but asks more of everything.",
+        S::Detail => "How far land is shown in full detail; simpler land goes on beyond. Further costs more.",
         S::Shadows => "The sun's shadows with hard edges, or soft ones that blur further from what casts them, as real shadows do. Fine blurs them in twice as many steps. Needs Ray tracing.",
         S::KeepShadows => "Each spot's sun shadow is kept for a few frames instead of traced in every one. Faster; a shadow may change a moment late. Needs Ray tracing.",
-        S::Bounce => "Light that bounces off the ground and walls into the shade, so caves and rooms are lit by what is around them. Full traces four times the light of half: less grain in dim places. Needs Ray tracing.",
-        S::Ao => "Darkens the corners where blocks meet, as less light reaches into them. It adds to what Bounce light already does.",
+        S::Bounce => "Light bouncing into caves, rooms and shade. Full has less grain. Needs Ray tracing.",
+        S::Ao => "Darkens the corners where blocks meet, as less light reaches into them. It adds to what Global illumination already does.",
         S::Reflections => "Shiny blocks and water show the world in them. Low shows only what is near; off, they reflect only the sky. Needs Ray tracing.",
         S::Lamps => "How many lamps light a place at once: the nearest 16, the nearest 64, or every lamp in range.",
         S::Particles => "How many particles effects make: smoke, sparks, dust and chips of stone.",
         S::Clouds => "How the clouds are drawn: none, thin or thicker layers, or full clouds you see the depth of.",
         S::Rain => "How much rain and snow is drawn falling around you. The weather itself stays the same.",
         S::Textures => "Blocks with their painted textures, or as plain flat colours.",
-        S::Relief => "Tilts each texel of a block by its brightness, so low light catches it and faces look carved.",
+        S::Relief => "Makes block textures look carved when low light falls on them.",
         S::Leaves => "Fast leaves are solid. Fancy leaves can be seen through and let light pass, but slow the game when flying over forest.",
         S::Vegetation => "How much grass and how many plants grow on the ground, and how far away they are drawn.",
         S::Stars => "The stars and the galaxy in the night sky.",
-        S::Air => "Scattered air makes the sky blue, far land fade into haze and a low sun red. Flat is the plain painted sky.",
+        S::Air => "Scattered gives a blue sky, haze and red sunsets. Flat is a plain painted sky.",
         S::Water => "Off is a flat sheet. Simple has ripples and the sky in it. Traced shows the bed through it, the world in it and foam at the shore.",
         S::Sensitivity => "How far the view turns for a move of the mouse. Higher turns faster.",
         S::ZoomSens => "The mouse's sensitivity while zoomed in, as a share of the usual one. Lower makes aiming while zoomed steadier.",
-        S::InvertY => "Moving the mouse up looks down and down looks up, as in a flight game.",
+        S::InvertY => "Moving the mouse up looks down, as in a flight game.",
         S::ZoomMode => "Hold the zoom key to zoom, or press it once to zoom in and again to zoom out.",
         S::SprintMode => "Hold the sprint key to run, or press it once to run until you stop walking forward.",
         S::AutoJump => "Walk into a one block step and you jump up it by yourself.",
         S::AutoTool => "A held dig takes the hotbar's fastest tool for the block into your hand by itself; never one from the pack.",
         S::FlyTap => "How quickly jump must be pressed twice to start or stop flying in creative. Raise it if your double taps are missed.",
-        S::UiScale => "The size of the menus and the HUD. Auto follows the window: 100% at 1080p, 150% at 1440p, 200% at 4K.",
+        S::UiScale => "The size of the menus and the HUD. Auto follows the size of the window.",
         S::Contrast => "Makes the menus' backing nearly solid and their numbers full strength, easier to read over a bright world.",
         S::ViewerCols => "How many items a row the inventory's item list shows. Its grip can be dragged to the same end.",
         S::Marks => "Shows your waypoints in the world and on the compass. Their key shows or hides them while you play.",
@@ -705,6 +705,10 @@ impl Settings {
         if version < 3.0 && s.get(S::UiScale) == 1.0 {
             s.v[S::UiScale as usize] = 0.0;
         }
+        // version 4 (2026-12-23): the waypoints shown again, once, in a file where they were hidden
+        if version < 4.0 {
+            s.v[S::Marks as usize] = 1.0;
+        }
         if version < 2.0 {
             for (a, old) in [(Act::Inventory, KeyCode::KeyE), (Act::RollRight, KeyCode::KeyR)] {
                 if s.binds[a as usize] == k(old) {
@@ -717,7 +721,7 @@ impl Settings {
 
     /// The file's text: key=value lines, a group per page.
     pub fn text(&self) -> String {
-        let mut out = String::from("version=3\n");
+        let mut out = String::from("version=4\n");
         for (i, d) in DEFS.iter().enumerate() {
             match d.kind {
                 Kind::Choice(c) => out += &format!("{}={}\n", d.key, c[(self.v[i] as usize).min(c.len() - 1)]),
@@ -756,7 +760,7 @@ impl Settings {
 
 /// Shader graphics bits (`g.opt.x`): 1 sharp shadows, 2 no reflections, 4 flat colours, 8 no stars, 16-32 water quality
 /// (0 traced), 64 no rays, 4096 no corner shade, 8192 twice as much, 16384 fine shadows, 32768 near
-/// reflections only, 131072 four bounce rays, 65536 outline colours moving. Bounce light: its setting, never without rays.
+/// reflections only, 131072 four bounce rays, 65536 outline colours moving. Global illumination: its setting, never without rays.
 pub fn bounce_on(s: &Settings) -> bool {
     s.on(S::Bounce) && s.on(S::RayTracing)
 }
@@ -784,7 +788,7 @@ pub fn outline_colour(s: &Settings) -> [u8; 4] {
 /// less, so a screen need only fit `UI_MIN` and up, of any shape.
 pub const UI_MIN: (f64, f64) = (1024.0, 600.0);
 
-/// Interface scale on a `w` x `h` window, `chosen` the setting (0 Auto). Auto: the window over 1920 x 1080 (tighter
+/// UI scale on a `w` x `h` window, `chosen` the setting (0 Auto). Auto: the window over 1920 x 1080 (tighter
 /// side) to the nearest half (pixel font stays whole: 1080p 1, 1440p 1.5, 4K 2), never under 1. Either is held to the
 /// largest half step leaving `UI_MIN`; a window smaller than `UI_MIN` draws the UI smaller still (ADR 0279).
 pub fn ui_scale(chosen: f64, w: u32, h: u32) -> f64 {
@@ -840,7 +844,7 @@ mod tests {
         assert_eq!(outline_colour(&s)[..3], [0, 0, 0]);
         assert_eq!(gfx_bits(&s) & 65536, 0);
     }
-    /// Texel relief (the look pass): off by default, no bits; on, bit 128 and a strength of 2 halves in bits 8-11.
+    /// Bump mapping (the look pass): off by default, no bits; on, bit 128 and a strength of 2 halves in bits 8-11.
     #[test]
     fn texel_relief_is_off_by_default_and_on_asks_for_the_tilt() {
         let mut s = Settings::default();
@@ -923,6 +927,17 @@ mod tests {
         assert_eq!(t.get(S::Fov), 95.0);
         assert!(t.text().contains("hdr=on\n") && t.text().contains("something odd\n"));
         assert_eq!(Settings::parse(&t.text()), t);
+    }
+
+    /// The developer, 2026-12-23: waypoints are shown. A file from before cannot say whether its off was meant (the key
+    /// saves it too), so each is turned on once; one turned off after that stays off.
+    #[test]
+    fn an_older_file_shows_the_waypoints_once() {
+        assert!(Settings::default().on(S::Marks));
+        let mut s = Settings::parse("version=3\nwaypoints_shown=off\nfov=95\n");
+        assert!(s.on(S::Marks) && s.get(S::Fov) == 95.0);
+        s.set(S::Marks, 0.0);
+        assert!(!Settings::parse(&s.text()).on(S::Marks), "turned off since: off");
     }
 
     #[test]

@@ -10,7 +10,7 @@ pub(crate) const WINDOWS: [(u32, u32); 17] = [
     (3840, 2160), (3440, 1440), (2560, 1080), (5120, 1440), (1080, 1920), (1440, 2560), (800, 600), (640, 360), (300, 200),
 ];
 
-/// Each window at each choice of the Interface scale setting: the UI's size in its own pixels.
+/// Each window at each choice of the UI scale setting: the UI's size in its own pixels.
 pub(crate) fn ui_sizes() -> Vec<(u32, u32, f64, f32, f32)> {
     let Kind::Steps { list, .. } = DEFS[S::UiScale as usize].kind else { panic!("a steps row") };
     let mut out = Vec::new();

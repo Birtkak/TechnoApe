@@ -404,9 +404,9 @@ The developer's call: the graphics options players expect, with DLSS wanted and 
   have none, so they may trail. naga 30 refuses its two pyramid passes' `Coherent` images, so that mark is blanked.
 - **Render scale**'s steps are named Native, 67 Quality, 59 Balanced, 50 Performance. **Dynamic resolution** (off) steps
   through them to hold the frame cap, down when frames are late, up with room to spare, never over the setting; a step costs 2 to 4 ms (`maker.rs` keeps the pipelines).
-- **Wait for the display** is off, on, fast (mailbox; on where there is none) or adaptive; **Low latency** queues one
+- **VSync** is off, on, fast (mailbox; on where there is none) or adaptive; **Low latency** queues one
   frame, not two.
-- **Sun shadows** gain fine (up to 8 rays), **Bounce light** off / half / full (4 rays, 7 ms more at 1440p, so in no preset), **Reflections** off / low / high
+- **Sun shadows** gain fine (up to 8 rays), **Global illumination** off / half / full (4 rays, 7 ms more at 1440p, so in no preset), **Reflections** off / low / high
   (low: what is within reach of the eye, a short ray). The files' old `on` reads as today's picture.
 - **Ambient occlusion** (off, low, high) sets only how dark the mesher's corner shade is: the traced bounce light already
   shades what is shut in, so there is no screen-space pass.
@@ -465,7 +465,7 @@ thicken it yet; no temporal accumulation (its grain is averaged only by the upsa
 in a shot with the sun behind trees.
 
 ## Scattered air [0342, 2026-12-01]
-Graphics' **Sky and air** (flat, scattered; default scattered; `atmo=0|1` over it), the second change of
+Graphics' **Atmosphere** (flat, scattered; default scattered; `atmo=0|1` over it), the second change of
 `docs/research/distant-rendering-and-lod.md`. `atmo.wgsl` `atmo_ray` marches the planet's air (body 0, with a sea and
 air) in 12 steps along a ray: single Rayleigh and Mie scattering of the sun (Mie g 0.6), the sun's light to each
 step from Schüler's approximation of the Chapman function (no lookup tables), and a share of 0.3 for light scattered
@@ -506,7 +506,7 @@ Open: a ray that ends close to the eye is a small part of its first step (the st
 (a ray that misses everything drawn, a reflection downwards) is dimmer than it was, up to three times.
 
 ## Texel relief [0290, 2026-11-29]
-A Graphics setting, **Texel relief** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
+A Graphics setting, **Bump mapping** (`texel_relief`, off by default; `bump=k` on the command line, 0 off, 1..15 the
 tilt, the setting's on is 2): on a full-texel face that is not sloped or joined, each texel's shading normal is tilted
 by its painting's brightness gradient (luma 0.3/0.5/0.2 of the texel and its neighbour in u and in v, times k/2), so
 sand, stone and bark read as rough. Only the direct light's cosines (sun, moon, lamps) take it, and only where the
