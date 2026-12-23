@@ -477,7 +477,7 @@ impl Server {
                         *self.item_made.entry(item).or_default() -= 1;
                         self.robot_sets(b, w.block, changed);
                         if let (Some(c), Some(true)) = (&w.choice, RECIPES.furnace(w.block).map(|d| d.assembles)) {
-                            self.furnaces.entry(key(b)).or_default().choice = Some(c.clone()).filter(|c| RECIPES.assembly.contains_key(c));
+                            self.furnaces.entry(key(b)).or_default().choice = Some(RECIPES.choice_now(c.clone())).filter(|c| RECIPES.assembly.contains_key(c));
                         }
                     }
                 }

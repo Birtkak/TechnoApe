@@ -884,6 +884,8 @@ impl Items {
     pub fn named(&self, name: &str) -> Option<u16> {
         let name = &name.replace('_', " ");
         BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id).or_else(|| self.defs.iter().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id))
+            // (a block's name before a rename: a favourites file or a command may still say it)
+            .or_else(|| BLOCKS.placeable().find(|d| d.was.iter().any(|w| w.eq_ignore_ascii_case(name))).map(|d| d.id))
     }
 
     pub fn stack(&self, id: u16) -> u16 {

@@ -846,6 +846,15 @@ impl Recipes {
         self.rows.iter().find(|r| r.name.eq_ignore_ascii_case(&name))
     }
 
+    /// An assembler's chosen recipe as it is called now: one named after a block renamed since (its `was`) follows the block.
+    pub fn choice_now(&self, choice: String) -> String {
+        if self.assembly.contains_key(&choice) {
+            return choice;
+        }
+        let now = crate::blocks::BLOCKS.placeable().find(|d| d.was.contains(&choice)).map(|d| d.name.clone());
+        now.filter(|n| self.assembly.contains_key(n)).unwrap_or(choice)
+    }
+
     /// The recipe that makes `item`, if one does (the viewer's).
     pub fn making(&self, item: u16) -> Option<&Recipe> {
         self.rows.iter().find(|r| r.out.0 == item)

@@ -1216,7 +1216,7 @@ developer's absence, all `[draft]`:
 - Her first machine is the `solar furnace`: no fuel, wire or air, only open sky. Its heat is what 110 suns balance there
   (Stefan-Boltzmann), so it makes 970 C at home and on Luna and 1720 C on Mercury, and the works at 1650 C run nowhere else. No rule names Mercury.
 - Silicon panels lose 0.45 % a degree over 60 C: nothing changes at home, on Luna or on Mars; at Mercury a panel gives about what it gives at home. The
-  `sun engine` (4 m2, a quarter made current, needs the ceramic) does not lose: 9 kW there, 1.4 kW at home.
+  `solar dish` (4 m2, a quarter made current, needs the ceramic) does not lose: 9 kW there, 1.4 kW at home.
 - Her danger is her day. The `mirror suit` (a space suit in aluminium with a cooler) lasts a quarter of an hour at noon and most of an hour by night, on its
   battery; the space suit still lets heat through.
 Nothing new is saved or sent. Block ids 2900 to 2999 are Mercury's. Alternatives rejected: a rule that names the body (no fakes); a boiler run by mirrors

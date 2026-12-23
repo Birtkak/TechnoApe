@@ -173,7 +173,7 @@ pub struct Machine {
     pub reach: Option<f64>,
     /// A dynamo that gives its watts always, turned by nothing ([draft], the radioisotope generator).
     pub steady: bool,
-    /// A panel that loses nothing by its own heat (the sun engine, [draft]); silicon does (`heat_share`).
+    /// A panel that loses nothing by its own heat (the solar dish, [draft]); silicon does (`heat_share`).
     pub heatproof: bool,
 }
 
@@ -1457,15 +1457,15 @@ mod tests {
     }
 
     /// Silicon gives all it is rated for in Terra's sun and cooks near the sun, so at Mercury (6.7 times the light) a panel is hardly
-    /// better than at home; the sun engine takes all of it.
+    /// better than at home; the solar dish takes all of it.
     #[test]
-    fn silicon_cooks_near_the_sun_and_the_sun_engine_does_not() {
+    fn silicon_cooks_near_the_sun_and_the_solar_dish_does_not() {
         let of = |n: &str| MACHINES.of(BLOCKS.id(n)).unwrap();
         let (home, near) = (crate::world::S0, crate::world::S0 / 0.387f64.powi(2));
         let gain = |n: &str| of(n).watts(near, 1.0, true) / of(n).watts(home, 1.0, true);
         assert!(heat_share(home) == 1.0 && heat_share(0.0) == 1.0 && (0.1..0.3).contains(&heat_share(near)), "{}", heat_share(near));
         assert!((0.7..1.6).contains(&gain("solar tracker")), "{}", gain("solar tracker"));
-        assert!((gain("sun engine") - 6.68).abs() < 0.05, "{}", gain("sun engine"));
-        assert!((8000.0..10_000.0).contains(&of("sun engine").watts(near, 0.1, true)), "it turns to the sun");
+        assert!((gain("solar dish") - 6.68).abs() < 0.05, "{}", gain("solar dish"));
+        assert!((8000.0..10_000.0).contains(&of("solar dish").watts(near, 0.1, true)), "it turns to the sun");
     }
 }

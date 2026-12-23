@@ -326,7 +326,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Under the bright hollows lies `oldhamite`, 6 to 14 m down. The `solar furnace` (`["AAA", "ACA", "STS"]`: aluminium plate, crucible, steel plate, solar tracker)
   needs open sky and nothing else: 970 C at home, 1720 C on Mercury, where 2 oldhamite rubble give 2 samarium and 4 cobalt, or 16 hollow dust (the
   regolith harvester strips it) 1 and 2; a rubble and 4 hollow dust give 2 `sulfide ceramic`. 1 samarium and 2 cobalt at 1150 C in any fire give
-  2 `samarium-cobalt magnet`. The `sun engine` (`["ACA", "CMC", "STS"]`: aluminium plate, sulfide ceramic, magnet, steel plate, electric motor) makes 9 kW there.
+  2 `samarium-cobalt magnet`. The `solar dish` (`["ACA", "CMC", "STS"]`: aluminium plate, sulfide ceramic, magnet, steel plate, electric motor) makes 9 kW there.
   Quick look: `/give mirror_suit`, `/give solar_furnace`, `/give oldhamite_rubble 16`. Check: `cargo test -p server tests::mercury`, `cargo test -p engine mercury`.
 - The first machines (ADR 0374): a `water wheel` (planks round a hub of sticks, `["PSP", "SPS", "PSP"]`), `wooden
   shaft` (two planks end to end make 2, ADR 0409), `crusher` (`["PCP", "P P", "SSS"]`: planks, a copper ingot, rubble of any rock) and `chute`

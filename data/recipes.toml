@@ -4443,10 +4443,10 @@ heat = 1150
 seconds = 20
 
 [[recipe]]
-name = "sun engine"
+name = "solar dish"
 grid = ["ACA", "CMC", "STS"]
 key = { A = "aluminium plate", C = "sulfide ceramic", M = "samarium-cobalt magnet", S = "steel plate", T = "electric motor" }
-out = ["sun engine", 1]
+out = ["solar dish", 1]
 
 # Mercury's dark ground is a tenth graphite: crushed, it gives it up, for rocket nozzles and seals.
 [[melt]]

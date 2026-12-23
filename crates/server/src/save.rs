@@ -594,6 +594,10 @@ impl Save {
         for f in held.furnaces.iter_mut().filter(|f| (4..engine::furnace::SLOTS).contains(&f.1.slots.len())) {
             f.1.slots.resize(engine::furnace::SLOTS, None);
         }
+        // (an assembler set to make a block renamed since goes on making it)
+        for f in held.furnaces.iter_mut().map(|f| &mut f.1).chain(ships.flying.iter_mut().flat_map(|s| s.furnaces.iter_mut().map(|f| &mut f.1))) {
+            f.choice = f.choice.take().map(|c| engine::recipes::RECIPES.choice_now(c));
+        }
         for slot in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())).chain(ships.flying.iter_mut().flat_map(|s| s.chests.iter_mut().flat_map(|c| c.1.iter_mut()).chain(s.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())))) {
             if slot.is_some_and(|st| deleted(st.item)) {
                 *slot = None;
@@ -1071,6 +1075,21 @@ mod tests {
         assert!(old.iter().any(|b| b.1 == "moon dust"));
         assert!(Save::from_bytes(&save(old).to_bytes()).is_ok());
         assert!(Save::from_bytes(&save(vec![(7, "cheese".to_string())]).to_bytes()).is_err(), "an unknown name is still refused");
+    }
+
+    /// The sun engine became the solar dish: one placed, those in a chest and an assembler set to make it all stay what they were.
+    #[test]
+    fn a_save_with_sun_engines_has_solar_dishes() {
+        let dish = BLOCKS.id("solar dish");
+        let mut s = save(registry().into_iter().map(|(id, n)| (id, if id == dish { "sun engine".into() } else { n })).collect());
+        let cell = |x: i32| Block { body: 0, face: 1, pos: IVec3::new(x, 8, 9) };
+        s.edits = vec![(cell(1), dish)];
+        s.held.piles = vec![(cell(2), vec![Some(items::Stack::new(dish, 3)), None, None, None])];
+        s.held.furnaces = vec![(cell(3), engine::furnace::Furnace { choice: Some("sun engine".into()), ..Default::default() })];
+        let back = Save::from_bytes(&s.to_bytes()).unwrap();
+        assert_eq!((back.edits[0].1, back.held.piles[0].1[0]), (dish, Some(items::Stack::new(dish, 3))));
+        assert_eq!(back.held.furnaces[0].1.choice.as_deref(), Some("solar dish"));
+        assert_eq!(ITEMS.named("sun_engine"), Some(dish), "a favourite or a command under the old name");
     }
 
     /// 13 keeps slots, the items' names and the piles (ADR 0074): an item's id is mapped by its name, so a save

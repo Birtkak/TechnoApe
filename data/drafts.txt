@@ -1620,8 +1620,8 @@ data/models/hard suit.toml
 data/models/hard suit.png
 data/models/solar furnace.toml
 data/models/solar furnace.png
-data/models/sun engine.toml
-data/models/sun engine.png
+data/models/solar dish.toml
+data/models/solar dish.png
 data/models/samarium.toml
 data/models/samarium.png
 data/models/cobalt.toml
