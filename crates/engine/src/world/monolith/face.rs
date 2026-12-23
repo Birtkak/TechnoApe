@@ -107,7 +107,7 @@ impl Face {
         let a = if x < 0 { -x - 1 } else { x };
         let w = w * s;
         if z * s + s <= self.foot {
-            return (0, Hull);
+            return (0, self.under(x, y, a, w, level, if level < FLAT { a < SEAM } else { u == 0 }));
         }
         // the lit rim, over a plain head
         let down = (self.top / s as f64 - 0.5).floor() as i32 - z;
@@ -148,6 +148,43 @@ impl Face {
             }
         }
         self.plate(n, a, v, level)
+    }
+
+    /// Under the ground, down to the grid's floor: the sides are flat there, as a cut would be a hollow in the rock, but written over
+    /// from pier to pier, so that a cave dug at it of some 20 m has a sign in sight.
+    fn under(&self, x: i32, y: i32, a: i32, w: i32, level: u8, seam: bool) -> Skin {
+        let (n, v) = (y.div_euclid(STOREY), y.rem_euclid(STOREY));
+        // (from cells of 4 m on only the seam is left)
+        if seam || level < FLAT && (1..3).contains(&v) {
+            return Lit;
+        }
+        let wide = w - PIER - RIB;
+        if level >= FLAT || v < 4 || a < RIB || a >= RIB + wide {
+            return Hull;
+        }
+        let half = (x >= 0) as i32;
+        // from the panel's left edge
+        let q = if x < 0 { wide - 1 - (a - RIB) } else { a - RIB };
+        let on = |scale: i32, line: i32, q: i32, t: i32| {
+            // as many as fit, in the panel's middle: how many columns it is wide goes with where on the planet it stands
+            let pitch = 6 * scale;
+            let fit = (wide + scale) / pitch;
+            let q = q - (wide + scale - fit * pitch) / 2;
+            let h = hash(self.side * 2 + half + 80, n * 16 + line, q.div_euclid(pitch));
+            (0..fit * pitch).contains(&q) && (scale > 1 || h % 11 != 0) && drawn(&SMALL[(h / 11 % 14) as usize], scale, q % pitch, t)
+        };
+        let lit = if n.rem_euclid(3) == 0 {
+            // two lines of signs 20 cells wide
+            on(4, (v - 4) / 38, q, (v - 4) % 38 - 5)
+        } else {
+            // four lines, each one of 10 cells or two of 5
+            let (line, t) = ((v - 4) / 18, (v - 4) % 18);
+            if line > 3 {
+                return Hull;
+            }
+            if hash(self.side + 90, n, line) % 2 == 0 { on(2, line, q, t - 2) } else { level == 0 && on(1, line * 2 + 8 + t / 9, q, t % 9 - 1) }
+        };
+        if lit { Lit } else { Inlay }
     }
 
     /// The foot: plain, with a row of small signs at a player's eye.

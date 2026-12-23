@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0032;
+pub const PROTOCOL: u32 = 0x7A_0034;
 
 impl ToServer {
     /// This build's first message.
@@ -184,6 +184,8 @@ pub enum ToServer {
     /// The factory overview opened (ADR 0592, `factory`) on a body, or the nearest (None); closed: `open` false. Answered by `Factory` at
     /// once and once a second while open.
     Factory { open: bool, body: Option<u16> },
+    /// `Strike` with a prospecting tool set to one element (`ore::SOUGHT`): the answer is about that ore alone.
+    Seek(Block, String),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -277,10 +279,9 @@ pub enum ToClient {
     /// The planet's air as the client draws it (ADR 0076): every column (`all`, on join) or the columns that
     /// changed (by index), when the grid lands a step at world time `t` or a forced weather changes.
     Sky { t: f64, all: Vec<crate::weather::Cell>, changed: Vec<(u32, crate::weather::Cell)> },
-    /// The answer to this player's prospecting `Strike` (ADR 0138): each element
-    /// heard and its band (`ore::BANDS`), strongest first (`ore::prospect`); empty: the rock rings empty. With it
-    /// the way to the strongest body, as coarse as its band (`ore::Bearing`, ADR 0242); none at traces.
-    Prospect(Vec<(String, u8)>, Option<crate::ore::Bearing>, Vec<(String, crate::ore::Bearing)>),
+    /// The answer to this player's prospecting `Strike` or `Seek` (ADR 0138): the element sought ("": any), how far the tool hears, m,
+    /// and what lies within it, nearest first (`ore::prospect`).
+    Prospect { ore: String, reach: u32, finds: Vec<crate::ore::Find> },
     /// The furnace this player has open (`Use`, ADR 0141) as it is now: its slots, heat, fire, work and
     /// choice; sent on opening and on every tick it changes while open.
     Furnace { at: Block, f: crate::furnace::Furnace },

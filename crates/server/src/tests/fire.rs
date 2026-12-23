@@ -187,7 +187,7 @@ fn a_campfire_needs_oxygen_to_light_and_to_burn() {
     l.send(ToServer::Move { pos: (s.world.block_centre(feet) - phys::up(&s.world, s.world.block_centre(feet)) * 0.45).to_array(), fwd: [1.0, 0.0, 0.0], pitch: 0.0 });
     s.world.set_block(at, BLOCKS.id("campfire"));
     s.tick();
-    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    feed(&mut s, l, 0, at, "twig", 2, FUEL as u16);
     light(&mut s, l, 0, at, true);
     assert!(!furnace_of(&s, at).burning(), "no fire in Luna's vacuum: {:?}", furnace_of(&s, at));
     assert_eq!(items::count(&s.clients[0].slots, ITEMS.named("tinder").unwrap()), 1, "the tinder kept");
@@ -544,7 +544,7 @@ fn a_fire_burns_the_planets_oxygen_to_co2() {
     assert!(told[0].air.is_some_and(|t| t.change[O2] < a.change[O2]), "Terra's air as it burns on");
 }
 
-/// The review of ADR 0333: a stick lit by the bow drill (`Furnace::kindle`, not a step) gives its carbon's oxygen to
+/// The review of ADR 0333: a twig lit by the bow drill (`Furnace::kindle`, not a step) gives its carbon's oxygen to
 /// the air as CO2 at once.
 #[test]
 fn a_campfire_lit_by_a_drill_books_its_fuel() {
@@ -555,13 +555,13 @@ fn a_campfire_lit_by_a_drill_books_its_fuel() {
     let l = &links[0];
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "stick", 1, FUEL as u16);
+    feed(&mut s, l, 0, at, "twig", 1, FUEL as u16);
     let before = s.atmos_mut(0).unwrap().change[O2];
     light(&mut s, l, 0, at, true);
-    let stick = engine::recipes::mass(ITEMS.named("stick").unwrap());
-    let want = stick * engine::atmos::FUEL_CARBON / 0.012_011 * 0.031_998;
+    let twig = engine::recipes::mass(ITEMS.named("twig").unwrap());
+    let want = twig * engine::atmos::FUEL_CARBON / 0.012_011 * 0.031_998;
     let took = before - s.atmos[0].unwrap().change[O2];
-    assert!(stick > 0.0 && took >= want * 0.999, "the stick's {want} kg of oxygen, took {took}");
+    assert!(twig > 0.0 && took >= want * 0.999, "the twig's {want} kg of oxygen, took {took}");
 }
 
 /// The review of ADR 0333: the bodies' air is kept beside the save, and a recording that carries on from that save
@@ -775,7 +775,7 @@ fn a_flint_and_steel_lights_a_fire_at_one_strike_without_tinder() {
     s.world.set_block(at, BLOCKS.id("campfire"));
     l.send(ToServer::Use(at));
     s.tick();
-    feed(&mut s, l, 0, at, "stick", 2, FUEL as u16);
+    feed(&mut s, l, 0, at, "twig", 2, FUEL as u16);
     l.send(ToServer::Strike(at));
     s.tick();
     assert!(furnace_of(&s, at).burning(), "the campfire lit");

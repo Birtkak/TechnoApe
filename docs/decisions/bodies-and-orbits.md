@@ -776,14 +776,14 @@ The developer: things in orbit stay up by their sideways speed, and nothing drag
 pressure go from their real value to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends and the flight computer
 lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
 4 minutes. A balloon's usual ceiling on Terra lies below that; one in very cold air, or on Venus, now stops just under 1,500 m.
-One curve for all that needs air (2026-12-23, the developer: "have atmospheres be an gradient"): `air_left` is whole up to `AIR_WHOLE_M`,
+One curve for all that needs air (0604, 2026-12-23, the developer: "have atmospheres be an gradient"): `air_left` is whole up to `AIR_WHOLE_M`,
 800 m, over every mountain, and falls smoothly to none at 1,500 m. By it go the drag and lift of ships and balloons, the pressure water boils
 at (so open water over 1,500 m boils off, as on Luna), the oxygen, sound, smoke and dust. Breathing goes by the oxygen's own pressure
 (`vitals::gas_level`): hard from about 900 m, deadly from about 1,100 m. The sky's picture has its own, longer fade (rendering-and-lighting.md).
 A fire, a burning machine and a light with a flame need 0.14 atmospheres of oxygen (`fire::MIN_O2`), so they go out about 1,000 m up, on Luna
 and on Mars; in a room a habitat air unit keeps they burn anywhere. A torch, candle, sconce, chandelier or fireplace without oxygen stays where
 it is, dark, and burns again as air comes (`World::flame_out`, asked by the client, which is told the kept rooms
-near it, `ToClient::Rooms`, and stored nowhere; as under water). PROTOCOL 0x7A_0032.
+near it, `ToClient::Rooms`, and stored nowhere; as under water). PROTOCOL 0x7A_0034.
 Shortcuts: a fire takes no oxygen from the unit's tanks; a shut room whose oxygen a fire used up puts out the fire, not its torches; a torch
 held on a ship's open deck in space burns.
 Open: a stretched orbit that comes down fast makes the landing computer brake though it would miss the ground.

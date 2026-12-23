@@ -161,9 +161,10 @@ pub fn edge_glow(p: &mut Paint, rgb: [f32; 3], a: f32) {
     }
 }
 
-/// The places and the colours their names are written in: Terra a deeper green (2026-11-28: "a bit darker"), Luna a light grey, Mars rust, Mercury a warm grey, Sol yellow.
+/// The places and the colours their names are written in: Terra a deeper green (2026-11-28: "a bit darker"), Luna a light grey, Mars rust, Venus a sulphur yellow (the developer, 2026-12-23), greener than Sol's,
+/// Mercury a warm grey, Sol yellow.
 /// shortcut: a table here; a colour per row of data/bodies.toml when there are more bodies than these.
-pub const PLACES: [(&str, [f32; 3]); 5] = [("Terra", [0.30, 0.68, 0.33]), ("Luna", [0.82, 0.84, 0.88]), ("Mars", [0.93, 0.48, 0.30]), ("Mercury", [0.74, 0.68, 0.60]), ("Sol", [1.0, 0.85, 0.25])];
+pub const PLACES: [(&str, [f32; 3]); 6] = [("Terra", [0.30, 0.68, 0.33]), ("Luna", [0.82, 0.84, 0.88]), ("Mars", [0.93, 0.48, 0.30]), ("Venus", [0.88, 0.93, 0.30]), ("Mercury", [0.74, 0.68, 0.60]), ("Sol", [1.0, 0.85, 0.25])];
 
 /// For each character of `s`, the colour of the place whose name it is part of: whole words, any case
 /// ("Terra's" and "LUNA" count, "solid" does not).
@@ -341,7 +342,8 @@ fn chat_colour(line: &str) -> [f32; 3] {
     } else if line.starts_with("> ") {
         [0.62, 0.62, 0.62]
     } else {
-        [1.0, 0.9, 0.55]
+        // (an ore a strike found, in its own colour)
+        engine::ore::line_colour(line).unwrap_or([1.0, 0.9, 0.55])
     }
 }
 
@@ -2633,6 +2635,11 @@ pub(crate) mod tests {
                 _ => None,
             };
             assert_eq!(tint[k], want, "{k}: {c:?}");
+        }
+        // (each its own, told apart at a glance: Venus's sulphur from Sol's yellow too)
+        assert!(place_colours("Venus").iter().all(|c| *c == Some(of("Venus"))));
+        for (i, a) in PLACES.iter().enumerate() {
+            assert!(PLACES[..i].iter().all(|b| (0..3).map(|k| (a.1[k] - b.1[k]).abs()).sum::<f32>() > 0.2), "{}", a.0);
         }
         // drawn: the name's glyphs in the place's colour at the text's own strength, its shadow still dark
         let mut p = Paint::new(1920.0, 1080.0);

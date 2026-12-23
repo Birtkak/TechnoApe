@@ -184,7 +184,7 @@ Client only (`crates/client`); behaviour and wire unchanged.
   (leaves, shrub, reed) is its cube with the painting's empty texels left open, as in the world (`sprite::flat` is
   gone) [0113, amended 0114]. The cyan corner mark is left only on items drawn as a cube.
 - A worn pack on the ape: a block of the pack's look colour behind and over the shoulders, wider the more rows it
-  opens, and two straps. The item in hand is drawn at its right hand.
+  opens; its two straps are the dressed look's own (2026-12-23). The item in hand is drawn at its right hand.
 - Tooltip: the name and a dim second line (a tool's "34 of 40 uses", a pack's "worn: opens 27 slots", a stack's "12 of
   64", creative's "stacks to 64"); it stands right of its slot (else left), its middle at the slot's, inside the panel
   [0113, amended 0114].
@@ -680,6 +680,21 @@ The developer's call (2026-11-25), so survival can be played from the first minu
 Open: models do not turn, so every door's panel lies along its cell's x at the -z edge, swung open along z; a placed
 door should face the placer (a facing per cell, or turned twins). A two-high door shows a knob in each cell. The saw's
 cut by hand is a stand-in for `crafting.md`'s saw on a shaft.
+
+### Twigs lie on the ground, a saw makes the sticks (ADR 0594, 2026-12-23)
+The developer's call: "make our current sticks called twigs. and then have a stick recipe if u use a saw on planks", so
+sticks can be made in number.
+- `twig` is what clutter gives and what a flint tool leaves; `stick` comes only from planks: recipe `sticks`, the copper saw over
+  planks, 4 a plank, by hand in the 2 x 2; the sawmill's `saw planks` gives the same. 4 is a taste default (16 a log).
+- Every recipe that took a stick takes either (`["twig", "stick"]`), so nobody waits for a saw. A twig is named first: it is
+  what costs are counted in and what the viewer starts with.
+- Old saves: `stick` keeps its name, so sticks already carried stay sticks. Alternative rejected: the old item shown under
+  another name than its saved one, two names for one thing everywhere for a difference no recipe sees.
+- A stick burns a sixteenth of a log's energy (2.3 MJ), a twig what the stick did (7.4 MJ): sawing makes no heat.
+- A grid that keeps a tool may weigh less out than in (sawdust): a plank is a quarter of a cell of wood, four sticks 2 kg.
+- Known limits: a sawmill fed planks and logs from one chest now saws both (a sorter keeps the planks); an assembler makes a batch of
+  twigs or of sticks, not of both, so a few twigs left in it want taking out by hand, as with two kinds of log.
+- The wire's version goes up: two items share neither id nor meaning with an older game's.
 
 ### The wooden door is one item, two blocks high [0215, 2026-11-25]
 Bug 2026-11-25_20-00-42: a door should be one thing two blocks high, as a player knows doors. The item and block
@@ -2836,6 +2851,16 @@ player digging a field's last cells away can leave up to a quarter bucket more t
 load from the well's foot, a metre deeper, so its rate may differ a little; `furnace::is_input` asks every work that takes a whole
 water bucket for a full one, not only oil's.
 Open: the road's speed for vehicles (the buggy's); kerosene or gasoline as their own items; a gas fraction.
+
+### Two or three things, one of each, are made in any arrangement (ADR 0603, 2026-12-23)
+The developer, on a log laid over a saw: "have this and similar crafting recipes from now on be shapeless. more deliberate and
+complexer crafting recipes can or should stay fixed". The rule is read from the row, no flag (`Recipe::loose`): a grid recipe of two or
+three cells, no two of which take the same item, is matched by what lies in the grid, wherever each lies; the row still draws a
+pattern for the viewer and Fill. So planks, plates, hafted tools, torches and leather, and every such row to come. A recipe of four
+cells or more, or with a thing in two of its cells (tinder, campfire, the moulds), keeps its shape. One drawn 3 long still needs the
+workbench. Two rows that some grid could match are refused at load, arrangements counted.
+Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
+With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
 
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).

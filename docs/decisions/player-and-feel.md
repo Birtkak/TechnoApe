@@ -131,9 +131,26 @@ rises forward 1.4 rad at a swing's peak (`engine::hand`'s curve: once when `Move
 while it holds a dig; this player's own by its own swing); the item in hand (the roster's `hand`), when a model
 has its name, stands in the right fist and turns with the arm. The inventory's figure is the player's look (every
 look has its large picture).
-Open: the look is chosen by `/look` only (no screen for it); a block in hand without a model of its name is not
-shown in the fist; a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
+Open: the look is chosen by `/look` only (no screen for it); a figure in space (between the bodies) is not drawn; the walk and run clips change phase once
 at the change between them.
+
+### A figure carries: the pack on its back, its hands before it (ADR 0599, 2026-12-23)
+The developer (F9, 2026-12-23): "I cannot see the pack on my back [...] hold their arms a little bit less on the ground and a
+bit curved in front of them [...] now u cannot see anything they are holding and everytwhing swings around a lot".
+- **The pack** (basket, hide pack, frame pack) hangs on every figure's back as its item's own model, 1.15 times its item size
+  (`models.rs` `pack_on`), its two straps on the look (`straps`; every pack shares one dressed look). Others see it:
+  `net::Player::wear`'s fifth place is now the pack or the steam gear (`items::seen_worn`), no new `PROTOCOL`; a client of before
+  draws a steam tank for it. Not drawn on one lying in bed.
+- **The arms hang bent**: four more numbers of a `data/creatures.toml` row, `arm_ahead`, `arm_out`, `elbow_bend` (degrees) and
+  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 3, 3, 34 and 0.3 (first 4, 9, 44: "the arm placement on the
+  models look weird", the developer the same day). The shoulder sits half a pixel inside the body's side in all 21 looks, and the
+  elbow turns near the arm's back edge, so it opens no gap there.
+- **A hand that holds something** is carried before the body, its arm along the side as an empty one's, and keeps a fifth of the
+  walk's swing (`carry`). A tool or a torch is held by its handle, its head ahead, and itself leans 34 degrees out (`LEAN_OUT`; straight in a
+  strike), so it is seen past the shoulder from behind; a gun or a drill points along
+  the arm; a bucket hangs; a lump or a block lies on the palm (`in_fist`). A strike brings arm and tool ahead and down.
+- **Blocks without a model** are now seen in others' hands and one's own from outside, as their cube: the nearest 16 kinds within 48 m.
+Open: a corpse has no pack; the shadow is still of an ape with straight arms and no pack.
 
 ### The ground answers the feet: prints, kicked grains, ripples [0266, 2026-11-27]
 The developer (2026-11-27) asked for more feedback from the world; "Ground reacts" second. At each of this player's
@@ -977,7 +994,7 @@ out in space there is none.
   slider, stepped number), default; values are `f64`, a choice its index. A new setting is one line in `settings!` and
   one entry in a page's list; a row can stand on two pages. A setting gets a row only when what it changes exists
   [0028].
-- Built pages: Display (resolution, monitor, mode, frame cap, cap in the background, wait for the display, field of
+- Built pages: Display (resolution, monitor, mode, max FPS, background max FPS, VSync, field of
   view, brightness), Graphics (preset, detail, sun shadows, bounce light, reflections, lamp light, block textures,
   stars), Controls (sensitivity, zoomed sensitivity, invert look, zoom held or pressed once, the double tap's time), Keys,
   Accessibility (interface scale, high contrast, `waypoints_shown`, and rows shared with other pages). Window resolution
@@ -993,7 +1010,7 @@ out in space there is none.
   0, brightness 1, bounce on). Default field of view 70 (the gate's views moved by half their pixels at 80). High is the
   default preset [0028].
 - The frame cap sleeps until the next frame is due (`App::cap_hz`, in `about_to_wait`), on screen in play only: the
-  refresh rate, half of it, a number, or none; 30 when the window is not in front. Waiting for the display is its own
+  refresh rate, half of it, a number, or none; 30 when the window is not in front. VSync is its own
   row, off by default. Off-screen play has no display and no cap [0028].
 - A display change that can lose the picture (resolution, monitor, mode) opens "Keep these display settings?" and goes
   back after 10 s; off screen there is no question; `confirm=1` asks anyway [0028].
@@ -1007,10 +1024,11 @@ out in space there is none.
 - The Keys page: `Settings::key_rows(query)`: a search row, then each group's heading and actions, then the defaults; a
   query keeps an action with a word that starts with it or a key named by it. A fixed-width table; `hud::menu` takes a
   tone per row: red for a shared key, plain text for a heading [0036].
-- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility) [0036].
+- Waypoint marks hidden by the action `waypoint_overlay`, default K (setting `waypoints_shown`, Accessibility, on; an older
+  file that had it off gets it on once, 2026-12-23) [0036].
 - Wheel: a cylinder's or cone's height while the hammer holds one, else the flight speed while flying, else the hotbar,
   round its ends [0036].
-- shortcuts: no render scale (the composite reads the G-buffer pixel for pixel); the frame cap, wait-for-display,
+- shortcuts: no render scale (the composite reads the G-buffer pixel for pixel); the frame cap, VSync,
   monitor row and exclusive fullscreen are on-screen only and not scripted; the bounce light's "off" fill is one flat
   colour from the sky; the presets hold five rows. Not built with their systems: crouch, auto-step, the space mouse's
   other mode, sound rows, interface rows beyond the scale, the world's and server's pages (`docs/design/settings.md`)
@@ -1383,6 +1401,17 @@ no sun, nothing left to dig), the most machines first, five at most; and what is
 - PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
 - Belts are not listed: one without power shows at the machines it feeds.
 Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
+
+### Low blocks are walked onto, held digs go on, and Home is the player's own waypoint (ADR 0596, 2026-12-23)
+The developer's calls, from the playtest of 2026-12-23. A solid block with a low model names its height `low` (metres, at most 0.47, `data/blocks.toml`) and a player
+collides with that much of its cell alone, its whole footprint, and walks onto it as onto a slab; from
+one a whole block beside it is still too high. A wall shelf hangs and stays a whole cell. Whole blocks and fences stay as high as
+they were. Loose stacks carry nobody along; one faster than 2 m/s pushes who it hits on by some 8 cm. The dig button held goes on to the next block or
+plant (a plant each 0.12 s; a block no sooner than 0.25 s after a plant, so a click on grass does not dig the ground). Shift with a block or a filled bucket in
+hand places against a block that opens; with anything else it opens. A stack lifted from a station moves to an empty slot of the ape at once, so the wire
+is as it was. Prospecting works in creative and wears nothing there. The server still tells Home; the client makes it a waypoint once for each
+new place and keeps the last place told in the waypoints' file (`home|body|x|y|z`, a line older versions skip), so a hidden or deleted one stays so.
+Open: waypoints, Home among them, are not kept for a server joined by address.
 
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round

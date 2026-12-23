@@ -6,12 +6,12 @@ size = [5, 2, 5]
 floor = "grass"
 
 [[step]]
-text = "Make: 2 loose stones + 2 sticks in the inventory grid. Place the fire."
+text = "Make: 2 loose stones + 2 twigs in the inventory grid. Place the fire."
 place = [{ at = [2, 0, 2], block = "campfire" }]
-callout = [{ at = [2, 0, 2], from = ["2 loose stone", "2 stick"], to = ["campfire"] }]
+callout = [{ at = [2, 0, 2], from = ["2 loose stone", "2 twig"], to = ["campfire"] }]
 
 [[step]]
-text = "Open it and add fuel: logs burn longer than sticks."
+text = "Open it and add fuel: logs burn longer than twigs."
 highlight = [[2, 0, 2]]
 callout = [{ at = [2, 0, 2], from = ["log"], text = "burns for half an hour" }]
 

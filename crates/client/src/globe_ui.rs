@@ -23,10 +23,6 @@ const GLOBE_PX: f64 = 24.0;
 const MARKS_PX: f64 = 40.0;
 /// Columns worked out again a frame after edits (`globe::State::refresh`).
 const TOPS_A_FRAME: usize = 64;
-/// The most edited columns drawn a frame (`globe::State::visible`): the UI's rectangles are `hud::RECTS_MAX`. A
-/// big meteorite's crater and blanket is some 25,000 columns: 8,000 cut it off along tile edges
-/// (bugs/2026-11-30_19-42-26, 20-21-00); a whole screen of edits at the deepest zoom fits in this.
-pub(crate) const EDITS_MAX: usize = 200_000;
 /// The sun's colour on the map.
 const SUN: [f32; 3] = [1.0, 0.86, 0.45];
 
@@ -97,22 +93,50 @@ impl App {
         }
         self.globe.refresh(&self.world, TOPS_A_FRAME);
         let (lw, lh) = self.ui_size();
+        let mini = self.minimap();
+        if let Some((b, _)) = mini {
+            self.globe.back_to_terrain(b);
+        }
         let w = &self.world;
         let Some(gpu) = self.gpu.as_mut() else { return };
         // (the body looked at has room before its picture is in: it reads as empty till then)
         if let (Some(s), true) = (self.globe.slots.get(b).copied().flatten(), self.menu == Some(Menu::Globe)) {
             gpu.globe_room(s.end());
         }
-        while let Some((b, p)) = self.globe.take() {
+        while let Some(b) = self.globe.take() {
             let slot = self.globe.slots[b].expect("a picture is asked only of a body with a slot");
-            let at = slot.pic;
             gpu.globe_room(slot.end());
-            gpu.queue.write_buffer(&gpu.globe_buf, (at * 4) as u64, bytemuck::cast_slice(&p));
         }
-        if self.menu != Some(Menu::Globe) {
-            return;
+        // (in play a part of it a frame, so a picture that comes then is no late frame)
+        let part = if self.menu == Some(Menu::Globe) { usize::MAX } else { globe::TEXELS_A_FRAME };
+        let slots = self.globe.slots.clone();
+        self.globe.shown(part, |b, from, p| {
+            let slot = slots[b].expect("a picture has a slot");
+            gpu.queue.write_buffer(&gpu.globe_buf, ((slot.pic + from) * 4) as u64, bytemuck::cast_slice(p));
+        });
+        // what building and digging made of the columns the client was told of, in the picture itself (the shader
+        // shows it on charted land only, as all of it); at most the texels of `TOPS_A_FRAME` columns
+        for (b, k, texel) in self.globe.stained() {
+            let slot = self.globe.slots[b].expect("a picture has a slot");
+            gpu.queue.write_buffer(&gpu.globe_buf, ((slot.pic + k) * 4) as u64, bytemuck::bytes_of(&texel));
         }
         let g = &mut self.globe;
+        // the masks, the first time and as the player uncovers more
+        if g.dirty.0 && (self.menu == Some(Menu::Globe) || mini.is_some()) {
+            if let Some(first) = g.slots.iter().flatten().next() {
+                gpu.queue.write_buffer(&gpu.globe_buf, (first.mask * 4) as u64, bytemuck::cast_slice(&g.masks()));
+            }
+            g.dirty.0 = false;
+        }
+        if self.menu != Some(Menu::Globe) {
+            // the minimap's view (minimap.rs): the same picture from straight above, always lit
+            if let Some((b, slot, v)) = mini.and_then(|(b, v)| Some((b, g.slots[b]?, v))) {
+                let mut head = v.head(g.zeros[b], 1.0, v.axes(g.zeros[b])[2], slot, self.creative, lw as f64, false, g.relief[b]);
+                head[globe::FLAT] = 1f32.to_bits();
+                gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
+            }
+            return;
+        }
         // by the shorter side: a tall window (ADR 0279) holds the whole globe too
         // (the Factory view's panel stands at the right: the globe in the middle of what it leaves)
         let mid = if g.mode == globe::Mode::Factory && !globe::system(g.zoom) { (lw - crate::factory::W + 200.0) * 0.5 } else { lw * 0.5 };
@@ -123,12 +147,6 @@ impl App {
             let sun = if g.mode.picture() == globe::Mode::Terrain { w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre } else { g.view.axes(g.zeros[b])[2] };
             let head = g.view.head(g.zeros[b], PX, sun, slot, self.creative, lw as f64, w.bodies[b].air, g.relief[b]);
             gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
-        }
-        if g.dirty.0 {
-            if let Some(first) = g.slots.iter().flatten().next() {
-                gpu.queue.write_buffer(&gpu.globe_buf, (first.mask * 4) as u64, bytemuck::cast_slice(&g.masks()));
-            }
-            g.dirty.0 = false;
         }
     }
 
@@ -658,22 +676,6 @@ impl App {
         }
         // a mark sits on the ground the shader draws, its relief included
         let at = |rel: DVec3| g.at(b, &v, rel).map(|(x, y)| (x as f32, y as f32));
-        // what building and digging made of the columns the client was told of, once a block is a pixel (a block at
-        // the least `PX` wide, so one shows); survival's only on land it has seen
-        if !sys && s >= globe::EDITS_FROM && g.mode.picture() == globe::Mode::Terrain {
-            let seen = g.seen.get(b).and_then(Option::as_ref);
-            let k = (s.max(PX) as f32).ceil();
-            for t in g.visible(b, body, &v, (lw as f64, lh as f64), EDITS_MAX) {
-                let (lat, lon) = nav::geo(t.dir, zero);
-                if !self.creative && seen.is_none_or(|m| !m.get(globe::texel(lat, lon, m.size))) {
-                    continue;
-                }
-                if let Some((x, y)) = at(t.dir * body.radius).filter(|&(x, y)| on_screen(x as f64, y as f64, k as f64)) {
-                    let c = globe::top_colour(&t);
-                    p.rect(x - k / 2.0, y - k / 2.0, k, k, [c[0], c[1], c[2], 1.0], 0);
-                }
-            }
-        }
         let marks = v.r >= MARKS_PX;
         if !sys {
             self.globe_streaks(p, lw, lh);

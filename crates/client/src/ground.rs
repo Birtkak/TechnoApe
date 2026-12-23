@@ -91,7 +91,7 @@ impl crate::app::App {
             let now = self.start.elapsed().as_secs_f64();
             // a footstep sounds once a stride (`STEP_M`): the other foot came down half a stride back, if the body
             // moved there and that foot stood on the same level of soft ground (not over a step, not on grass)
-            let back = feet - way.normalize() * (crate::app::STEP_M / 2.0);
+            let back = feet - way.normalize() * (crate::app::STEP_M * crate::ambience::stretch(way.length()) / 2.0);
             let bc = self.world.block_at(back + up * 0.1);
             let b_under = self.world.block(Block { pos: bc.pos - glam::IVec3::Z, ..bc });
             let b_sound = engine::blocks::BLOCKS.get(b_under).filter(|d| d.solid).map_or("", |d| d.sound.as_str());

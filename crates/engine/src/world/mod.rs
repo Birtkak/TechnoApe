@@ -842,6 +842,8 @@ impl Land {
 pub struct Bounds {
     pub c: DVec3,
     pub rad: f64,
+    /// How many times nearer it counts for its detail (`Body::monolith_near`): 1 for all but the monolith's.
+    pub near: f64,
 }
 
 /// Which ways a chunk's faces look (`Body::facing`): per axis of the grid, the middle's normal, how far any face's

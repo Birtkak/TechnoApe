@@ -857,7 +857,7 @@ impl Body {
         for d in [self.dir(f, i0, j0), self.dir(f, i1, j0), self.dir(f, i0, j1), self.dir(f, i1, j1)] {
             rad2 = rad2.max((d * r_in - c).length_squared()).max((d * r_out - c).length_squared());
         }
-        Bounds { c: self.centre + c, rad: rad2.sqrt() }
+        Bounds { c: self.centre + c, rad: rad2.sqrt(), near: self.monolith_near(k) }
     }
 
     /// The chunk's faces' directions, for leaving out those that look away from the camera (`Facing::sees`).

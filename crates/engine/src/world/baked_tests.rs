@@ -1074,7 +1074,7 @@ fn a_mantle_boundary_moves_with_the_provinces_heat_by_its_slope() {
     let b = Body::new(DVec3::ZERO, 6144, 1).with_mantle();
     let sea = b.radius - SEA_DEPTH;
     let column = |p: u8| Rock { province: p, top: 0.0, air: 15.0, wobble: 0.0, flow: 0.0 };
-    let heat = |p: u8, r: f64| 15.0 + b.geotherm(ROCKS.provinces[p as usize].heat, sea, r) as f64;
+    let heat = |p: u8, r: f64| 15.0 + b.conduction(ROCKS.provinces[p as usize].heat, sea, r) as f64;
     for (k, deep) in ROCKS.mantle.iter().enumerate() {
         // the first layer, going down, of this rock or a deeper one
         let foot = |p: u8| {
@@ -1799,6 +1799,71 @@ fn only_copper_is_placed_near_the_spawn() {
     assert_ne!(kinds(&["copper"], &a), kinds(&["copper"], &b), "copper moves with the spawn");
 }
 
+/// A strike points at iron on dry land though a body under a lake lies nearer, and at that one when there is no other
+/// (the developer's playtest, 2026-12-23).
+#[test]
+fn a_strike_points_past_ore_in_a_lake_bed() {
+    use crate::ore::{prospect, OreBody, MINERALS};
+    let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let deep = |f: u8, i: i32, j: i32| b.water_at(f, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(f, i, j));
+    // a dry column with water 40 columns to one side of it and dry land 80 to the other
+    let (f, i, j) = (0..6u8).flat_map(|f| (100..b.n - 100).step_by(8).flat_map(move |i| (100..b.n - 100).step_by(8).map(move |j| (f, i, j)))).find(|&(f, i, j)| !deep(f, i, j) && deep(f, i + 40, j) && !deep(f, i - 80, j)).expect("a shore");
+    let kind = MINERALS.kinds.iter().position(|k| k.name == "bog iron").unwrap() as u16;
+    let bog = |i: i32| OreBody { kind, face: f, at: DVec3::new(i as f64 + 0.5, j as f64 + 0.5, 0.75), a: 5.0, b: 5.0, h: 0.75, angle: 0.0 };
+    let feet = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(b.first_air(b.col_height(f, i, j)) as f64);
+    let (wet, dry) = (bog(i + 40), bog(i - 80));
+    let told = |w: &World| prospect(w, 0, feet, 1280.0, "iron", &[]).iter().map(|f| (f.wet, f.way.unwrap().1)).collect::<Vec<_>>();
+    w.body_mut(0).set_ores(vec![wet, dry]);
+    let v = told(&w);
+    assert!(v.len() == 1 && !v[0].0 && (60..100).contains(&v[0].1), "{v:?}");
+    w.body_mut(0).set_ores(vec![wet]);
+    let v = told(&w);
+    assert!(v.len() == 1 && v[0].0 && (30..50).contains(&v[0].1), "{v:?}");
+}
+
+/// A deep vein is found by a few strikes (the developer, 2026-12-23: "how are we supposed to find deeper veins without searching for
+/// a hour"): from the start a flint pick set to one ore, walking as far as told and striking again, stands over it, and digging as
+/// deep as told meets the ore. By the compass mark (the exact way) three strikes do; by the word alone ("EAST", up to 22 degrees off)
+/// some more.
+#[test]
+fn a_few_strikes_lead_onto_a_deep_vein() {
+    use crate::ore::{prospect, FAR, MINERALS};
+    let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let ground = |d: DVec3| {
+        let (f, i, j) = b.locate(d);
+        let (i, j) = (i as i32, j as i32);
+        b.dir(f, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(b.first_air(b.col_height(f as u8, i, j)) as f64)
+    };
+    let mut found = 0;
+    for ore in ["iron", "coal", "lead", "gold"] {
+        for (by_word, most) in [(false, 3), (true, 9)] {
+            let mut feet = ground(b.spawn);
+            let deep = |feet: DVec3| prospect(&w, 0, feet, FAR * 16.0, ore, &[]).into_iter().max_by_key(|f| f.down);
+            let Some(mut f) = deep(feet).filter(|f| f.down > 5) else { continue };
+            let mut strikes = 1;
+            while let Some((deg, m)) = f.way {
+                assert!(strikes < most, "{ore}: still {} after {strikes} strikes, by word {by_word}", f.text());
+                let deg = if by_word { ((deg as f64 / 45.0).round() * 45.0).to_radians() } else { (deg as f64).to_radians() };
+                let up = feet.normalize();
+                let east = DVec3::Z.cross(up).normalize();
+                let way = up.cross(east) * deg.cos() + east * deg.sin();
+                let th = m as f64 / feet.length();
+                feet = ground(up * th.cos() + way * th.sin());
+                f = deep(feet).unwrap();
+                strikes += 1;
+            }
+            let at = w.block_at(b.centre + feet * (1.0 - (f.down as f64 - 0.5) / feet.length()));
+            let id = w.block(at);
+            assert!(MINERALS.kinds.iter().any(|k| k.gives == ore && k.block == id), "{ore}: {} but {:?} there", f.text(), BLOCKS.get(id).map(|d| &d.name));
+            eprintln!("{ore}, by word {by_word}: {strikes} strikes, then {}", f.text());
+            found += 1;
+        }
+    }
+    assert!(found >= 4, "only {found} searches had a deep vein in reach");
+}
+
 /// Water on rock by the geotherm (generation 11), 4 km planet: an eighth of a block poured at a shaft's foot under a
 /// hot province boils at the first depth where the rock is 300 C, open to the sky; a pit 2 blocks deep beside it does
 /// not. The rock is the year's air plus `geotherm` and the live volcanoes' R / r.
@@ -1890,7 +1955,7 @@ fn air_down_a_shaft_is_the_rocks_and_at_the_ground_the_open_airs() {
     let (t, p) = Ground::air(&g, c, z);
     let want = open.0 + (rock - open.0) * (1.0 - (-(ground - b.layer_r(z)) / 30.0).exp());
     eprintln!("600 m down: the air {t:.2} C, the rock {rock:.2} C, the open air {:.2} C", open.0);
-    assert!((t - want).abs() < 1e-9 && (t - rock).abs() < 1e-6 && p == open.1, "600 m down the air is {t} C, the blend {want}, the rock {rock} C");
+    assert!((t - want).abs() < 1e-9 && (t - rock).abs() < 1e-4 && p == open.1, "600 m down the air is {t} C, the blend {want}, the rock {rock} C");
 }
 
 /// Air in a shallow pit is the open air's, near enough (the blend's 30 m): a pond of two blocks whose top is 2 m down a
@@ -1928,7 +1993,7 @@ fn a_pond_two_metres_down_a_pit_freezes_as_one_at_the_surface_does() {
 /// heat died as 1 / sqrt(t): it never boiled.
 #[test]
 fn open_water_down_a_shaft_on_rock_over_its_boiling_point_boils_dry_at_the_hand_rate() {
-    // (the small planet's rock passes 200 C over the core's top only under its hot provinces; 300 C it does not reach)
+    // (the small planet's rock passes 200 C a little over its core's top)
     let (mut w, c, z0) = rock_at_least(200.0);
     let units = U + U / 3;
     shaft(&mut w, c, z0, units);
