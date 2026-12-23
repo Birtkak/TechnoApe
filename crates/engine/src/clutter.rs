@@ -440,6 +440,10 @@ fn ground_wet(body: &Body, tile: &HeightTile, face: u8, i: i32, j: i32, depth: f
     let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
     let k = (i - x * CS + 1) as usize + (j - y * CS + 1) as usize * P;
     body.baked_seed()?;
+    // (nothing lies on the monolith)
+    if body.by_monolith(face, i, j, 0) {
+        return None;
+    }
     let z = body.first_air(tile.h[k]);
     if body.sea.is_some_and(|s| z as f64 <= s) {
         return None;
