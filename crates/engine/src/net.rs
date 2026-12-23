@@ -189,8 +189,10 @@ pub enum ToServer {
     Seek(Block, String),
     /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
     Match,
-    /// The plane this player builds on both sides of (ADR 0614), or none any more. Last variant.
+    /// The plane this player builds on both sides of (ADR 0614), or none any more.
     Mirror(Option<crate::mirror::Mirror>),
+    /// What a player does with a rover ([draft], `rover`): gets in or out, opens its rack, takes it up, or, its driver, where it is now. Last variant.
+    Rover(crate::rover::Order),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -435,8 +437,11 @@ pub enum ToClient {
     Airship { body: u32, burn: u8, turned: bool },
     /// What the dials show (ADR 0615, `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone.
     Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
-    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it. Last variant.
+    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it.
     Alarm([f64; 3]),
+    /// The rovers within `SEE` of this player that are new or changed, and those gone or out of sight ([draft], `rover`). A driver's own is told
+    /// anew only as the server puts it back. Last variant.
+    Rovers { seen: Vec<crate::rover::Seen>, gone: Vec<u32> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world

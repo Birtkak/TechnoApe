@@ -1894,3 +1894,7 @@ data/models/horizon ball.toml
 data/models/horizon ball.png
 data/models/nav table.toml
 data/models/nav table.png
+data/models/rover.toml
+data/models/rover.png
+data/models/rover charger.toml
+data/models/rover charger.png

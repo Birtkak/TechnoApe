@@ -66,6 +66,8 @@ const AIRSHIPS_BIT: u32 = 1 << 8;
 const OLD_ENDS_BIT: u32 = 1 << 7;
 /// The flags' bit that says the yards in orbit (ADR 0616) follow the elevators.
 const YARDS_BIT: u32 = 1 << 6;
+/// The flags' bit that says the rovers ([draft]) follow the yards.
+const ROVERS_BIT: u32 = 1 << 5;
 
 /// A save of this version (27, and 26).
 /// `Save<[u8; 2]>` is 25, `Save<[u8; 2], ()>` 24, `Save<[u8; 1], ()>` 23, `Save<(), ()>` 22 (`()` is no bytes).
@@ -220,6 +222,9 @@ pub struct Save<P = [u8; 4], H = DevHeat> {
     /// there is one.
     #[serde(skip)]
     pub yards: crate::yard::YardsFile,
+    /// The rovers with what lies in their racks ([draft], `server::rovers`), after the yards, flagged by `ROVERS_BIT`; written only when there is any.
+    #[serde(skip)]
+    pub rovers: Vec<crate::rovers::RoverFile>,
 }
 
 /// The heat each cube of rock has lost to wells, J, by its corner's key, and each air liquefier's tanks (nitrogen, oxygen, argon), units.
@@ -302,8 +307,8 @@ pub fn registry() -> Vec<(u16, String)> {
 impl<P, H> Save<P, H> {
     /// This save with `pieces` and `dev_heat` in place of its own (another version's layout).
     fn with<Q, D>(self, pieces: Q, dev_heat: D) -> Save<Q, D> {
-        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards } = self;
-        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards }
+        let Save { version, seed, bodies, pieces: _, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat: _, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, rovers } = self;
+        Save { version, seed, bodies, pieces, blocks, edits, players, water, made, removed, sea_extra, tick, air, reaches, rain, held, gen, dev_heat, heat, booked, kinds, chambers, crust, snow, ground, gens, looks, rigid, land, scars, carts, melts, pipes, steam, charge, cable_heat, pipe_heat, works, balloons, spans, cooling, pipe_kinds, belts, ships, robots, elevators, holes, airships, old_ends, yards, rovers }
     }
 }
 
@@ -312,7 +317,7 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
         let mut b = postcard::to_allocvec(self).expect("a save serialises");
         let land = self.land.is_some();
         let steam = self.steam != Default::default();
-        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.holes.is_empty() || self.yards != Default::default() || !self.old_ends.is_empty() || self.airships != Default::default() || land;
+        let rigid = !self.rigid.list.is_empty() || !self.scars.is_empty() || !self.carts.is_empty() || !self.melts.is_empty() || !self.pipes.is_empty() || steam || !self.charge.is_empty() || !self.cable_heat.is_empty() || !self.pipe_heat.is_empty() || self.works != Works::default() || !self.balloons.is_empty() || !self.spans.is_empty() || self.cooling != Default::default() || !self.pipe_kinds.is_empty() || !self.belts.is_empty() || self.ships != Default::default() || self.robots != Default::default() || self.elevators != Default::default() || !self.holes.is_empty() || self.yards != Default::default() || !self.rovers.is_empty() || !self.old_ends.is_empty() || self.airships != Default::default() || land;
         let looks = !self.looks.is_empty() || rigid;
         let gens = !self.gens.is_empty() || looks;
         let ground = self.ground != GroundTail::default() || gens;
@@ -421,6 +426,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             if self.yards != Default::default() {
                 flags |= YARDS_BIT;
             }
+            if !self.rovers.is_empty() {
+                flags |= ROVERS_BIT;
+            }
             b.extend(postcard::to_allocvec(&(flags, &self.rigid)).expect("the bodies serialise"));
             if flag {
                 b.extend(postcard::to_allocvec(&more).expect("the loose stacks serialise"));
@@ -487,6 +495,9 @@ impl<P: Serialize, H: Serialize> Save<P, H> {
             }
             if self.yards != Default::default() {
                 b.extend(postcard::to_allocvec(&self.yards).expect("the yards serialise"));
+            }
+            if !self.rovers.is_empty() {
+                b.extend(postcard::to_allocvec(&self.rovers).expect("the rovers serialise"));
             }
         }
         if let Some(l) = &self.land {
@@ -588,6 +599,7 @@ impl Save {
         tail(rest, flags & AIRSHIPS_BIT != 0, "airships' bags unread, loaded empty and cold", &mut s.airships);
         tail(rest, flags & OLD_ENDS_BIT != 0, "old belts' ends unread, their chests wait for funnels set by hand", &mut s.old_ends);
         tail(rest, flags & YARDS_BIT != 0, "yards unread, built anew without what stood in them", &mut s.yards);
+        tail(rest, flags & ROVERS_BIT != 0, "rovers unread, the world loaded without them", &mut s.rovers);
         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
         if more(rest) {
             match postcard::from_bytes(rest.b) {
@@ -642,7 +654,7 @@ impl Save {
                 None => Some(Err(format!("item {id} was '{name}' in the save; data/items.toml no longer has it"))),
             })
             .collect::<Result<_, _>>()?;
-        let Save { players, held, removed, rigid, belts, ships, robots, elevators, airships, yards, .. } = &mut s;
+        let Save { players, held, removed, rigid, belts, ships, robots, elevators, airships, yards, rovers, .. } = &mut s;
         // a 15's furnaces had four slots (the second input), a later one's five (until the crucible's slot, ADR 0324): appended, empty
         for f in held.furnaces.iter_mut().filter(|f| (4..engine::furnace::SLOTS).contains(&f.1.slots.len())) {
             f.1.slots.resize(engine::furnace::SLOTS, None);
@@ -651,7 +663,7 @@ impl Save {
         for f in held.furnaces.iter_mut().map(|f| &mut f.1).chain(ships.flying.iter_mut().flat_map(|s| s.furnaces.iter_mut().map(|f| &mut f.1))) {
             f.choice = f.choice.take().map(|c| engine::recipes::RECIPES.choice_now(c));
         }
-        for slot in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())).chain(ships.flying.iter_mut().flat_map(|s| s.chests.iter_mut().flat_map(|c| c.1.iter_mut()).chain(s.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())))).chain(yards.0.iter_mut().flat_map(|y| y.laid.iter_mut()).flat_map(|l| l.chests.iter_mut().flat_map(|c| c.1.iter_mut()).chain(l.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())))) {
+        for slot in players.iter_mut().flat_map(|p| p.slots.iter_mut()).chain(held.piles.iter_mut().flat_map(|p| p.1.iter_mut())).chain(held.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())).chain(ships.flying.iter_mut().flat_map(|s| s.chests.iter_mut().flat_map(|c| c.1.iter_mut()).chain(s.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())))).chain(yards.0.iter_mut().flat_map(|y| y.laid.iter_mut()).flat_map(|l| l.chests.iter_mut().flat_map(|c| c.1.iter_mut()).chain(l.furnaces.iter_mut().flat_map(|f| f.1.slots.iter_mut())))).chain(rovers.iter_mut().flat_map(|r| r.rack.iter_mut())) {
             if slot.is_some_and(|st| deleted(st.item)) {
                 *slot = None;
             }
@@ -723,7 +735,7 @@ impl Save {
         });
         // a stack over its item's size (a smaller `stack` in data/items.toml) loads: the server re-packs it
         let known = |v: &[Slot]| v.iter().flatten().all(|s| ITEMS.known(s.item));
-        if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| [items::PILE_SLOTS, items::CHEST_SLOTS].contains(&p.1.len()) && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) || !ships.flying.iter().all(|s| s.chests.iter().all(|c| known(&c.1)) && s.furnaces.iter().all(|f| known(&f.1.slots))) || !yards.0.iter().flat_map(|y| &y.laid).all(|l| l.chests.iter().all(|c| known(&c.1)) && l.furnaces.iter().all(|f| known(&f.1.slots))) {
+        if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| [items::PILE_SLOTS, items::CHEST_SLOTS].contains(&p.1.len()) && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) || !ships.flying.iter().all(|s| s.chests.iter().all(|c| known(&c.1)) && s.furnaces.iter().all(|f| known(&f.1.slots))) || !yards.0.iter().flat_map(|y| &y.laid).all(|l| l.chests.iter().all(|c| known(&c.1)) && l.furnaces.iter().all(|f| known(&f.1.slots))) || !rovers.iter().all(|r| [0, items::CHEST_SLOTS].contains(&r.rack.len()) && known(&r.rack)) {
             return Err("the save holds a stack of an unknown block".into());
         }
         held.items = ITEMS.table();

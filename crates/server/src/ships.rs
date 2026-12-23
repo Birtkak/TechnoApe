@@ -1851,6 +1851,9 @@ impl Server {
             (c.phys.pos, c.phys.vel) = (to, DVec3::ZERO);
             c.player.pos = to.to_array();
         }
+        // the rovers lashed down in it stand where they stood
+        let (mid, q) = (self.world.block_centre(helm), rot * DQuat::from_rotation_z(quarter as f64 * std::f64::consts::FRAC_PI_2));
+        self.unload_rovers(s.body, |l| mid + q * (l - (s.helm.as_dvec3() + 0.5)), q);
         // who left the server aboard comes back to it here
         for (name, l) in &s.riders {
             if let Some(a) = self.absent.get_mut(name) {
