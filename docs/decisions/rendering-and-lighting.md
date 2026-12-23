@@ -471,7 +471,7 @@ air) in 12 steps along a ray: single Rayleigh and Mie scattering of the sun (Mie
 step from Schüler's approximation of the Chapman function (no lookup tables), and a share of 0.3 for light scattered
 more than once (from a sun 0.1 higher, so the twilight sky away from it is not black). The air is Earth's made
 thicker and lower for a 3.9 km planet (realistic but exaggerated): scale heights 500 m and 150 m, Rayleigh 12 and Mie
-2 times Earth's, its top 1500 m over the sea (`AIR_TOP_M`); the sun's own path is taken as on a world 25 times as wide,
+2 times Earth's, thinning to nothing 2500 m over the sea (`ATMO_TOP`, frame.rs `sky_left`; 1500 m until 2026-12-23, which left an edge: "have atmospheres be an gradient", and a star now shows by how dark the sky behind it is); the sun's own path is taken as on a world 25 times as wide,
 since on one this curved it crosses at most ~4 air masses and a sunset would not redden. The sky (`sky_colour`, which
 the bounce rays and reflections read too) is that light to the air's top, its sun disc, glare and night glow as
 before; the composite gives every body's ground `c * T + L` along the pixel's ray to it, far clouds the same. Under
