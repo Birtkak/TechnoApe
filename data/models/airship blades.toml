@@ -1,0 +1,103 @@
+# airship blades (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# the blades alone, their axle up
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [19.0, 15.0, 13.0]
+size = [12, 2, 6]
+turn = [18.0, -0.0, 0.0]
+uv = [164, 10]
+
+[[part.boxes]]
+at = [31.0, 15.0, 12.0]
+size = [12, 2, 8]
+turn = [18.0, -0.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [43.0, 15.0, 12.5]
+size = [12, 2, 7]
+turn = [18.0, -0.0, 0.0]
+uv = [160, 0]
+
+[[part.boxes]]
+at = [10.0, 15.0, 22.0]
+size = [12, 2, 6]
+turn = [18.0, -90.0, 0.0]
+uv = [200, 10]
+
+[[part.boxes]]
+at = [10.0, 15.0, 33.0]
+size = [12, 2, 8]
+turn = [18.0, -90.0, 0.0]
+uv = [40, 0]
+
+[[part.boxes]]
+at = [10.0, 15.0, 45.5]
+size = [12, 2, 7]
+turn = [18.0, -90.0, 0.0]
+uv = [198, 0]
+
+[[part.boxes]]
+at = [1.0, 15.0, 13.0]
+size = [12, 2, 6]
+turn = [18.0, -180.0, 0.0]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [-11.0, 15.0, 12.0]
+size = [12, 2, 8]
+turn = [18.0, -180.0, 0.0]
+uv = [80, 0]
+
+[[part.boxes]]
+at = [-23.0, 15.0, 12.5]
+size = [12, 2, 7]
+turn = [18.0, -180.0, 0.0]
+uv = [0, 10]
+
+[[part.boxes]]
+at = [10.0, 15.0, 4.0]
+size = [12, 2, 6]
+turn = [18.0, -270.0, 0.0]
+uv = [36, 19]
+
+[[part.boxes]]
+at = [10.0, 15.0, -9.0]
+size = [12, 2, 8]
+turn = [18.0, -270.0, 0.0]
+uv = [120, 0]
+
+[[part.boxes]]
+at = [10.0, 15.0, -20.5]
+size = [12, 2, 7]
+turn = [18.0, -270.0, 0.0]
+uv = [38, 10]
+
+[[part.boxes]]
+at = [12.0, 13.0, 14.5]
+size = [8, 6, 3]
+uv = [76, 10]
+
+[[part.boxes]]
+at = [12.0, 13.015, 14.5]
+size = [8, 6, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [98, 10]
+
+[[part.boxes]]
+at = [12.0, 13.03, 14.5]
+size = [8, 6, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [120, 10]
+
+[[part.boxes]]
+at = [12.0, 13.045, 14.5]
+size = [8, 6, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [142, 10]

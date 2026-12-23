@@ -633,6 +633,13 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   outside the hull stops one, as does any block outside the cabin's own walls. A solar storm comes through a ship's walls by their weight: behind one
   wall of ship hull a whole one just makes you sick, between full tanks it does nothing. Nothing strikes or leaks while anyone aboard is logged off, and landing closes
   the holes. `/shiphit` (creative) sends one at the ship you are in. Check: `cargo test -p server tests::dangers`, `cargo test -p engine dangers::`.
+- Airships (ADR 0612, hold G on the airship wheel for its Ponder page): build a bag of `balloon cloth` (8 plant fibre make 24; red, black, green and orange with berries, charcoal, a copper
+  nugget or clay), any shape, a round one too (cloth holds to cloth corner to corner), closed at the top and sides and open below. Join a deck to it with a `balloon burner` under the opening and an `airship wheel`. Put wood,
+  charcoal or coal in the burner and use the wheel: jump climbs, the down key sinks and lands, let go and it hangs in the wind. The strip on top says how hot the bag is and how long the fuel
+  lasts; the wheel says what is wrong when it cannot fly, and how much more bag it needs. Use the place button on the burner in flight with fuel in hand to feed it.
+  `airship propeller`s looking the way the wheel looks, with an `airship engine` (coal) or an electric motor and batteries: forward and back push it, left and right turn it. A
+  `hydrogen valve` with a hydrogen tank floats it for no fuel; any fire aboard then sets it alight. To try it: `/start airship`. Breaking the wheel lets the bag's hydrogen go. Numbers in `data/airships.toml`.
+  Check: `cargo test -p server tests::airships`, `cargo test -p engine airship::`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times

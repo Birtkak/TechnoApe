@@ -36,6 +36,34 @@ pub(crate) struct Seen {
     scales: std::cell::OnceCell<Vec<Option<f32>>>,
     was: (DVec3, DQuat),
     at: Instant,
+    /// An airship (ADR 0612), and how far round its propellers are, radians.
+    floats: bool,
+    spin: f32,
+}
+
+/// The blades of an airship's propeller, drawn on their own while its body flies, and what stays of the propeller's model without them.
+const BLADES: &str = "airship blades";
+const MOUNT: &str = "airship propeller mount";
+/// How fast they turn, rad/s, and the seconds they take to come up to it or to a stop.
+const SPIN: f32 = 11.0;
+const SPIN_UP_S: f32 = 1.5;
+
+/// How an airship runs, as the server tells it (`ToClient::Airship`): how hard its burner burns, whether its propellers are driven, and how fast
+/// and how far round they are.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Runs {
+    pub burn: f32,
+    pub turned: bool,
+    rate: f32,
+    spin: f32,
+}
+
+impl Runs {
+    fn on(&mut self, dt: f32) {
+        let to = if self.turned { SPIN } else { 0.0 };
+        self.rate += (to - self.rate).clamp(-SPIN * dt / SPIN_UP_S, SPIN * dt / SPIN_UP_S);
+        self.spin = (self.spin + self.rate * dt) % std::f32::consts::TAU;
+    }
 }
 
 impl Seen {
@@ -59,15 +87,24 @@ impl Seen {
                                 let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
                                 (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
                             }
-                            None => (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
+                            None => {
+                                let name = if engine::airship::AIRSHIPS.of(m).is_some_and(|p| p.pushes > 0.0) { MOUNT } else { name };
+                                (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o)))
+                            }
                         });
                         models.len() - 1
                     });
+                    // (a propeller's blades besides, about its axle, the way it looks)
+                    if let Some((d, _)) = look.filter(|_| slot.is_some_and(|k| models[k].1 == MOUNT)) {
+                        let l = if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y };
+                        models.push((c, BLADES, [l, DVec3::Z, l.cross(DVec3::Z)], 0.0, 0));
+                    }
                     shell.push((c, m, slot));
                 }
             }
         }
-        Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now }
+        let floats = body.cells.iter().any(|m| engine::airship::is_wheel(*m));
+        Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, floats, spin: 0.0 }
     }
 
     /// Each of its models' scale (`scale`, the renderer's by name), looked up once; again while it finds none, for the models load after one joins.
@@ -235,6 +272,7 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
         for (&(c, name, axes, turn, on), sc) in s.models.iter().zip(s.scales(scale).iter()) {
             let Some(sc) = sc else { continue };
+            let turn = if name == BLADES { s.spin } else { turn };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
             out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on) });
@@ -418,7 +456,14 @@ impl App {
     /// The fire under the engines of the ships in flight ([draft]) and the smoke and dust it blows about: this player's own by its throttle,
     /// another's while it moves (its throttle is not told); none on the long glide between bodies.
     fn exhaust(&mut self, now: Instant) {
-        self.liftoff.roar = 0.0;
+        (self.liftoff.roar, self.blaze) = (0.0, 0.0);
+        let dt = std::mem::replace(&mut self.blades_at, now);
+        let dt = now.duration_since(dt).as_secs_f32().min(0.1);
+        let rigid = &mut self.rigid;
+        self.airships.retain(|id, r| {
+            r.on(dt);
+            rigid.get_mut(id).map(|s| s.spin = r.spin).is_some()
+        });
         if self.world.rigid.decks.is_empty() {
             return;
         }
@@ -436,6 +481,29 @@ impl App {
         self.smoking = 0;
         for s in self.world.rigid.decks.iter().filter_map(|id| self.rigid.get(id)) {
             let (pos, rot) = s.pose(now);
+            // (an airship's fire goes up into its bag)
+            if s.floats {
+                let burn = self.airships.get(&s.body.id).map_or(0.0, |r| r.burn);
+                let off = pos.distance(self.view_at());
+                if burn > 0.0 && off < drawn(s) {
+                    self.blaze = self.blaze.max((0.3 + 0.7 * burn) * (BLAZE_M / off.max(BLAZE_M)) as f32);
+                    let (bi, pos, rot) = on_body(&self.world, pos, rot);
+                    let from = far_from.filter(|f| f.0 == bi);
+                    let origin = self.world.bodies[bi].centre + from.map_or(DVec3::ZERO, |f| f.1);
+                    let com = s.body.shape.as_ref().expect("made in Seen::new").com;
+                    let row = self.fx.set.rows.iter().find(|r| r.name == "exhaust flame");
+                    let mut lamps = Vec::new();
+                    for (c, ..) in s.shell.iter().filter(|c| engine::airship::AIRSHIPS.of(c.1).is_some_and(|p| p.heats > 0.0)) {
+                        let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, 0.75) - com);
+                        let Some(row) = row else { continue };
+                        fire.extend(plume(BURNER_R, 0.35 + 0.65 * burn, f32::INFINITY, 1.0, t, c.x as u32 * 31 + c.y as u32).map(|f| Flame { at: -f.at, ..f }).map(|f| f.cube(row, p, rot, origin, from.map_or(fx::slot_word(bi as u16), |_| EYE_SLOT as u32))));
+                        let glow = fx::gradient_at(&row.grad, 0.4).map(|x| x * LIT * BURNER_R * (0.4 + burn));
+                        lamps.push((bi as u16, p + rot * DVec3::Z, glow));
+                    }
+                    lamps.into_iter().for_each(|l| self.fx.lamp(l));
+                }
+                continue;
+            }
             let v = (s.body.pos - s.was.0) * engine::net::TICK_HZ;
             // (how hard they burn, 0 to 1: a hovering ship's fire is shorter)
             let burn = match self.helm.filter(|h| h.body == s.body.id) {
@@ -485,19 +553,7 @@ impl App {
                 near = near.min(open);
                 let Some(row) = self.fx.set.rows.iter().find(|r| r.name == kind.0) else { continue };
                 for f in plume(kind.1, burn, open, air, t, c.x as u32 * 31 + c.y as u32) {
-                    let turn = rot * DQuat::from_rotation_z(f.turn as f64);
-                    let (axis, angle) = turn.to_axis_angle();
-                    let col = fx::gradient_at(&row.grad, f.age).map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u32);
-                    let glow = ((row.glow * (1.0 - 0.6 * f.age) * 32.0) as u32).min(255);
-                    fire.push(FxGpu {
-                        p: (p + rot * f.at.as_dvec3() - body.centre - from).as_vec3().to_array(),
-                        size: f.size,
-                        info: fx::look_bits(fx::Look::Square as u32) | (fx::Face::Tumble as u32) << 16 | BODY_BIT | glow << 24,
-                        angle: angle as f32,
-                        a: fx::pack_dir(axis.as_vec3()),
-                        b: col[0] | col[1] << 8 | col[2] << 16 | 255 << 24,
-                        body: eye_or_slot,
-                    });
+                    fire.push(f.cube(row, p, rot, body.centre + from, eye_or_slot));
                 }
             }
             if n == 0.0 {
@@ -534,6 +590,9 @@ impl App {
     }
 }
 
+/// An airship's burner: its mouth's radius, m, and how near it is heard whole, m.
+const BURNER_R: f32 = 0.13;
+const BLAZE_M: f64 = 6.0;
 /// How long an engine's fire is, by its bell's radius.
 const PLUME: f64 = 20.0;
 /// Seconds between two puffs of a ship's smoke.
@@ -549,6 +608,24 @@ struct Flame {
     size: f32,
     turn: f32,
     age: f32,
+}
+
+impl Flame {
+    /// It drawn in the colours of `row`: of a fire at `p` turned `rot`, its place told from `origin` on slot `body`.
+    fn cube(&self, row: &fx::Row, p: DVec3, rot: DQuat, origin: DVec3, body: u32) -> FxGpu {
+        let (axis, angle) = (rot * DQuat::from_rotation_z(self.turn as f64)).to_axis_angle();
+        let col = fx::gradient_at(&row.grad, self.age).map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u32);
+        let glow = ((row.glow * (1.0 - 0.6 * self.age) * 32.0) as u32).min(255);
+        FxGpu {
+            p: (p + rot * self.at.as_dvec3() - origin).as_vec3().to_array(),
+            size: self.size,
+            info: fx::look_bits(fx::Look::Square as u32) | (fx::Face::Tumble as u32) << 16 | BODY_BIT | glow << 24,
+            angle: angle as f32,
+            a: fx::pack_dir(axis.as_vec3()),
+            b: col[0] | col[1] << 8 | col[2] << 16 | 255 << 24,
+            body,
+        }
+    }
 }
 
 /// The fire of an engine whose bell is `r` m in radius, burning `burn` (0 to 1) of its thrust, at time `t` s, the ground `open` m under it: a stream of cubes that swells and pinches as a rocket's

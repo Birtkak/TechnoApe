@@ -63,6 +63,7 @@ mod balloons;
 mod dangers;
 mod ships;
 mod places;
+mod airships;
 mod liftoff;
 mod loader;
 mod chutes;
@@ -763,6 +764,9 @@ pub struct Server {
     flown: BTreeSet<PileKey>,
     /// The ships and the station as every client was last told them (`places`).
     places_sent: Vec<engine::ship::Place>,
+    /// The bags of the airships among them (ADR 0612, `airships`), by body, and of those that stand as blocks, by their wheel.
+    bags: BTreeMap<u32, airships::Aloft>,
+    moored: BTreeMap<PileKey, airships::Moor>,
     /// The fuel loaders and the tanks that stand ([draft], `loader`).
     fuelling: loader::Fuelling,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first

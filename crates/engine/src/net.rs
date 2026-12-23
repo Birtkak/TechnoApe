@@ -419,8 +419,11 @@ pub enum ToClient {
     /// The ships and the space station, for the map (ADR 0608, `ship::Place`): once it has its name, and whenever one of them moved, looked at
     /// once a second.
     Places(Vec<crate::ship::Place>),
-    /// What ails the ship this player is aboard (ADR 0610, `dangers::Told`), once a second while anything does; none once nothing does. Last variant.
+    /// What ails the ship this player is aboard (ADR 0610, `dangers::Told`), once a second while anything does; none once nothing does.
     Danger(Option<crate::dangers::Told>),
+    /// How the airship of body `body` runs (ADR 0612, `airship`): how hard its burner burns, in eighths (0 to 8), and whether its propellers turn. To
+    /// everyone, when it changes and every two seconds. Last variant.
+    Airship { body: u32, burn: u8, turned: bool },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -656,7 +659,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {

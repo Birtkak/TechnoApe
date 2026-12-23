@@ -3,6 +3,8 @@
 //! server (`ship::Way`).
 use crate::app::App;
 use crate::hud::{self, Paint, CYAN, LINE};
+use crate::places::AMBER;
+use engine::airship::Reading;
 use engine::net::ToServer;
 use engine::ship::{Dock, Goal, Helm, Pad, Way};
 use std::cell::Cell;
@@ -18,6 +20,8 @@ const LOW: f32 = 0.15;
 /// Sinking faster than this, m/s, under `NEAR_M` m of height, a pilot flying by hand is told.
 const FAST: f32 = 20.0;
 const NEAR_M: f32 = 400.0;
+/// A burner with fuel for less than this is called almost empty, s.
+const LEFT_S: f32 = 60.0;
 /// The strip's place and width: under the compass, clear of the lift-off's checklist and count (`liftoff.rs`).
 const STRIP_Y: f32 = 92.0;
 /// Where the next thing under the strip goes, at its tallest.
@@ -150,7 +154,68 @@ pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> S
     p.text(x + 14.0, by + 14.0, &line, colour);
 }
 
+/// What an airship does, the one thing its pilot has to know now and whether that is a warning, `jump` and `sink` its keys' names.
+fn afloat(h: &Helm, b: &Reading, jump: &str, sink: &str) -> (&'static str, String, [f32; 4]) {
+    let up = b.ground > 1.0;
+    let state = match h.climb {
+        _ if h.landing => "Coming down",
+        c if !up && c < 0.3 => "On the ground",
+        c if c > 0.5 => "Climbing",
+        c if c < -0.5 => "Sinking",
+        _ => "Hanging in the air",
+    };
+    let gone = b.left.is_some_and(|l| l < 1.0);
+    let (line, colour) = if gone {
+        (if up { "The burner is out: land, or put wood or coal in it" } else { "The burner is out: put wood or coal in it" }.to_string(), RED)
+    } else if b.left.is_some_and(|l| l < LEFT_S) {
+        ("The burner is almost empty: land, or put wood or coal in it".into(), RED)
+    } else if h.lift < 1.0 {
+        ("The air is too thin here to go higher".into(), AMBER)
+    } else if !up && (b.full as f32 + 1.0) * h.lift < 100.0 {
+        // (a cold bag takes half a minute: without this line the pilot would think the key does nothing)
+        (format!("{}: wait, then {jump} lifts off", if b.hydrogen { "The bag is filling" } else { "The bag is heating up" }), AMBER)
+    } else if b.leaks {
+        ("The bag has holes: it burns more to stay up".into(), AMBER)
+    } else if b.props > 0 && b.turned == 0 {
+        ("Nothing turns the propellers: fuel for the engine, or charge".into(), AMBER)
+    } else if b.props == 0 {
+        (format!("{jump} climbs, {sink} sinks. It goes with the wind"), GREY)
+    } else {
+        (format!("{jump} climbs, {sink} sinks, the walking keys push and turn"), GREY)
+    };
+    (state, line, colour)
+}
+
+/// An airship pilot's strip (ADR 0612): what it does, how high and fast, how full its bag is of what lifts it and how long its fuel lasts.
+pub(crate) fn float_strip(p: &mut Paint, h: &Helm, b: &Reading, jump: &str, sink: &str) {
+    let (state, line, colour) = afloat(h, b, jump, sink);
+    let right = format!("{:.0} m over the ground  {:.0} m/s", b.ground.max(0.0), h.speed);
+    let left = b.left.map_or(String::new(), |l| if l >= 5940.0 { "fuel for hours".into() } else { format!("fuel for {}", clock(l)) });
+    let w = (hud::text_width(state) + hud::text_width(&right) + 60.0).max(hud::text_width(&line) + 28.0).max(STRIP_W).min(p.w - 8.0);
+    let (x, y) = (((p.w - w) / 2.0).round(), STRIP_Y);
+    // (a small screen takes the advice in two lines)
+    let lines = hud::wrap(&line, ((w - 28.0) / hud::text_width("m")) as usize);
+    hud::glass(p, x, y, w, LINE * (1 + lines.len()) as f32 + 30.0);
+    p.text(x + 14.0, y + 8.0, state, WHITE);
+    p.text(x + w - 14.0 - hud::text_width(&right), y + 8.0, &right, CYAN);
+    let word = if b.hydrogen { "Hydrogen " } else { "Hot air " };
+    let (by, bx) = (y + 12.0 + LINE, x + 14.0 + hud::text_width(word));
+    let end = x + w - 14.0 - if left.is_empty() { 0.0 } else { hud::text_width(&left) + 12.0 };
+    p.text(x + 14.0, by - 4.0, word, GREY);
+    p.rect(bx, by, end - bx, 6.0, [0.14, 0.17, 0.22, 0.95], 0);
+    p.rect(bx, by, (end - bx) * (b.full as f32 / 100.0).min(1.0), 6.0, if b.hydrogen { CYAN } else { AMBER }, 0);
+    p.text(end + 12.0, by - 4.0, &left, if b.left.is_some_and(|l| l < LEFT_S) { RED } else { GREY });
+    for (k, l) in lines.iter().enumerate() {
+        p.text(x + 14.0, by + 14.0 + k as f32 * LINE, l, colour);
+    }
+}
+
 impl App {
+    /// Whether this player is at the helm of a ship that flies to other worlds: an airship does not.
+    pub(crate) fn goes_places(&self) -> bool {
+        self.helm.is_some_and(|h| h.bag.is_none())
+    }
+
     /// The worlds' pictures read, once.
     pub(crate) fn ways_pics(&mut self) {
         if self.ways.pics.is_empty() {
@@ -161,7 +226,7 @@ impl App {
 
     /// The server asked where the ship flown can go, again and again while the map shows it.
     pub(crate) fn ways_ask(&self) {
-        if self.helm.is_some() && self.ways.asked.get().is_none_or(|t| t.elapsed().as_secs_f32() > ASK_S) {
+        if self.goes_places() && self.ways.asked.get().is_none_or(|t| t.elapsed().as_secs_f32() > ASK_S) {
             self.ways.asked.set(Some(Instant::now()));
             self.link.send(ToServer::Ways);
         }
@@ -171,6 +236,9 @@ impl App {
         let Some(h) = &self.helm else { return };
         let name = |b: usize| self.world.rows.get(b).map_or("?".to_string(), |r| r.name.clone());
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
+        if let Some(b) = &h.bag {
+            return float_strip(p, h, b, &key("{jump}"), &key("{down}"));
+        }
         strip(p, h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize), &key("{map}"), &key("{jump}"));
     }
 }
@@ -181,7 +249,7 @@ mod tests {
     use engine::ship::STATION;
 
     fn helm() -> Helm {
-        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0) }
+        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0), bag: None }
     }
     fn name(b: u16) -> String {
         ["Terra", "Luna", "Mars"][b as usize].into()
@@ -215,6 +283,28 @@ mod tests {
         let path = |lacks: f32, high: f32| Some(engine::ship::Path { low: 2000.0, high, round: 300.0, lacks });
         assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
         assert_eq!(say(Helm { path: path(0.0, 9000.0), ..helm() }), "In orbit: it stays, engines off");
+    }
+
+    /// An airship's strip says what to do, the worst first, and its words stay on the screen, in two lines on a small one (it has no count to keep clear of).
+    #[test]
+    fn an_airships_strip_says_what_to_do() {
+        let b = Reading { full: 80, hydrogen: false, left: Some(600.0), leaks: false, props: 2, turned: 2, ground: 40.0 };
+        let say = |b: Reading, h: Helm| afloat(&h, &b, "Space", "Ctrl").1;
+        assert!(say(b, helm()).contains("push and turn"));
+        assert!(say(Reading { props: 0, turned: 0, ..b }, helm()).contains("goes with the wind"));
+        assert!(say(Reading { turned: 0, ..b }, helm()).starts_with("Nothing turns"));
+        assert!(say(Reading { left: Some(30.0), leaks: true, ..b }, helm()).contains("almost empty"));
+        assert!(say(Reading { left: Some(0.0), ground: 0.0, ..b }, helm()).starts_with("The burner is out: put"));
+        let warm = |full| say(Reading { full, ground: 0.0, ..b }, Helm { lift: 1.4, ..helm() });
+        assert!(warm(20).contains("heating up") && warm(75).contains("push and turn"), "{} {}", warm(20), warm(75));
+        assert_eq!(afloat(&helm(), &b, "Space", "Ctrl").0, "Hanging in the air");
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            for r in [b, Reading { left: Some(30.0), ground: 300.0, ..b }, Reading { hydrogen: true, left: None, ..b }] {
+                let mut p = Paint::new(w, h);
+                float_strip(&mut p, &Helm { speed: 12.0, ..helm() }, &r, "Space", "Left Ctrl");
+                assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c)) && (1.0 - r.xy[1]) / 2.0 * h <= 180.0), "{w} x {h}");
+            }
+        }
     }
 
     /// Every world has its picture, and the strip stays over the lift-off's count at every size of the screen.

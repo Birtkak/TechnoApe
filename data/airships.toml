@@ -1,0 +1,47 @@
+# Airships (ADR 0612): how a bag of cloth lifts and what the parts aboard do (schema and checks in crates/engine/src/airship.rs, flown by
+# crates/server/src/airships.rs). What each block weighs aboard is in ships.toml, as a ship's.
+#
+# The one number that is not real: hot air lifts `hot` kg a cubic metre, where real hot air lifts some 0.3. A plank block here weighs 600 kg,
+# so a deck of twenty would hang under a real balloon 44 m across. (Asked of the developer 2026-12-23, built as proposed; change it here.)
+
+# What a cubic metre lifts at the sea's level on Terra, kg: hot air at its hottest, and hydrogen.
+hot = 100
+hydrogen = 130
+# Heating a cubic metre from cold to its hottest, J, and what its cloth loses while it is that hot, W.
+heat = 1.0e5
+loses = 1500
+# How fast the air leaves through a hole, m/s over each square metre of it (one in the top counts three times).
+hole = 0.4
+# The fastest a full load sinks under a cold bag, which then hangs as a parachute, and the fastest a bag climbs with nothing under it, m/s.
+sinks = 5
+climbs = 12
+# How the wind takes hold of it, N at 1 m/s for each square metre of its side.
+drag = 4
+# A cubic metre of hydrogen is this much of a hydrogen tank: 100 kg at 0.084 kg/m3.
+tank = 1190
+
+# `heats` W: a fire under a bag. `fills`: a valve that fills the bag over it from hydrogen tanks. `pushes` N: a propeller, turned by an engine
+# or a motor aboard. `turns`: how many propellers one turns, drawing `draws` W for each at full speed, from the fuel in it, or
+# (`wire`) from the batteries aboard.
+[[part]]
+block = "balloon burner"
+heats = 2.0e6
+
+[[part]]
+block = "hydrogen valve"
+fills = true
+
+[[part]]
+block = "airship propeller"
+pushes = 30000
+
+[[part]]
+block = "airship engine"
+turns = 2
+draws = 5.0e5
+
+[[part]]
+block = "electric motor"
+turns = 1
+draws = 1.5e4
+wire = true

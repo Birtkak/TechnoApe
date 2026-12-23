@@ -1,0 +1,66 @@
+# A small first airship (ADR 0612; flown by the server's test `the_guide_s_first_balloon_flies`, which reads it from here).
+title = "Your first airship"
+group = "Basics"
+of = ["balloon cloth", "airship wheel", "balloon burner", "red balloon cloth", "black balloon cloth", "green balloon cloth", "orange balloon cloth", "airship propeller", "airship engine", "hydrogen valve"]
+size = [7, 10, 9]
+floor = "grass"
+
+[[step]]
+text = "Lay a deck of 15 planks on open ground, one long beam with a wide middle. Every plank weighs, so keep it small."
+place = [
+    { at = [3, 0, 0], to = [3, 0, 8], block = "planks" },
+    { at = [2, 0, 3], to = [2, 0, 5], block = "planks" },
+    { at = [4, 0, 3], to = [4, 0, 5], block = "planks" },
+]
+callout = [{ at = [3, 0, 0], text = "planks" }]
+
+[[step]]
+text = "Set the balloon burner in the middle and the airship wheel behind it. You look where the wheel looks: that is the front."
+place = [
+    { at = [3, 1, 4], block = "balloon burner" },
+    { at = [3, 1, 6], block = "airship wheel 2" },
+]
+callout = [{ at = [3, 1, 4], text = "burner" }, { at = [3, 1, 6], text = "wheel" }]
+
+[[step]]
+text = "Stand a post of wooden fence on each end. They hold the bag: everything joined to the wheel goes along."
+place = [
+    { at = [3, 1, 0], to = [3, 3, 0], block = "wooden fence" },
+    { at = [3, 1, 8], to = [3, 3, 8], block = "wooden fence" },
+]
+callout = [{ at = [3, 2, 0], text = "wooden fence" }]
+
+[[step]]
+text = "Build the sides of the bag from balloon cloth on the posts, five high, over the burner. Eight plant fibre make 24 cloth."
+place = [
+    { at = [0, 4, 0], to = [6, 8, 0], block = "balloon cloth" },
+    { at = [0, 4, 8], to = [6, 8, 8], block = "balloon cloth" },
+    { at = [0, 4, 1], to = [0, 8, 7], block = "balloon cloth" },
+    { at = [6, 4, 1], to = [6, 8, 7], block = "balloon cloth" },
+]
+callout = [{ at = [3, 6, 0], text = "balloon cloth" }]
+
+[[step]]
+text = "Close it at the top and leave it open below, for hot air rises. Any shape will do: the more air inside, the more it lifts."
+place = [{ at = [0, 9, 0], to = [6, 9, 8], block = "balloon cloth" }]
+callout = [{ at = [3, 9, 0], text = "203 cloth in all" }]
+
+[[step]]
+text = "Put wood, charcoal or coal in the burner and use the wheel to sit down. The strip on top shows how hot the bag is."
+callout = [{ at = [3, 1, 4], from = ["8 charcoal"], text = "fuel" }]
+
+[[step]]
+text = "Hold {jump} to climb and {down} to sink. Let go and it hangs there, going with the wind, which differs with the height. The map fills in below you."
+callout = [{ at = [3, 1, 6], text = "up you go" }]
+
+[[step]]
+text = "Hold {down} to land: it is blocks again. If it is too heavy it says how much more bag it needs. A hole makes it burn more; without fuel it sinks slowly."
+callout = [{ at = [3, 1, 6], text = "down again" }]
+
+[[step]]
+text = "Later, stand airship propellers on the deck looking the way the wheel looks, with an airship engine beside them: {forward} then pushes, {left} and {right} turn."
+place = [
+    { at = [2, 1, 5], block = "airship propeller 2" },
+    { at = [4, 1, 5], block = "airship engine" },
+]
+callout = [{ at = [2, 1, 5], text = "propeller" }, { at = [4, 1, 5], text = "turns two" }]

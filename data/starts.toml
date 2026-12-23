@@ -42,6 +42,24 @@ label = "Building"
 things = [["oak log", 64], ["planks", 128], ["stick", 64], ["loose stone", 64], ["clay", 64], ["glass", 32], ["plant fibre", 64], ["hide", 16], ["leather", 32], ["crucible", 2], ["pick head mould", 1], ["axe head mould", 1], ["saw blade mould", 1], ["hammer head mould", 1], ["chest", 4], ["torch", 64]]
 
 [[start]]
+name = "airship"
+title = "Steam Age: your first airship"
+about = "The chests hold all a first airship takes, cloth in four colours too, and propellers with the engine that turns them. Hold G on the airship wheel in your bag: its page builds one step by step."
+like = "iron"
+done_to = "portable-boiler"
+wear = ["leather cap", "leather chestpiece", "leather pants", "leather boots", "hide pack"]
+hand = [["airship wheel", 1], ["balloon burner", 1], ["planks", 64], ["balloon cloth", 64], ["wooden fence", 16], ["charcoal", 64], ["iron axe", 1], ["cooked meat", 16]]
+pack = [["balloon cloth", 256]]
+
+[[start.chest]]
+label = "Airship"
+things = [["balloon cloth", 256], ["red balloon cloth", 128], ["black balloon cloth", 64], ["green balloon cloth", 64], ["orange balloon cloth", 64], ["balloon burner", 2], ["planks", 64]]
+
+[[start.chest]]
+label = "Propellers"
+things = [["airship propeller", 4], ["airship engine", 2], ["coal lump", 128], ["charcoal", 64]]
+
+[[start]]
 name = "electric"
 title = "Electric Age: the first circuit"
 about = "A diesel generator with fuel for hours runs the camp until you make your own power. The steel boiler has coke and two minutes of water: pipe it more from a lake with a pump. Next: rubber, cable and the lamp."

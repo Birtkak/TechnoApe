@@ -122,6 +122,7 @@ impl App {
         // ship engines near ([draft]); in a vacuum only through the hull of the one this player is aboard
         let hull = if self.aboard.is_some_and(|a| a.1.elapsed().as_secs_f64() < 0.3) { 0.6 } else { 0.0 };
         self.audio.hold("ship.engine", if title { 0.0 } else { self.liftoff.roar * air.max(hull) });
+        self.audio.hold("airship.burner", if title { 0.0 } else { self.blaze * air });
         self.audio.hold("rustle", if under { 0.0 } else { crate::ambience::rustle(near.plants, blow as f32, air) * crate::ambience::shelter(room) });
         let cave = if title || cf != 0 { 0.0 } else { self.ambience.cave * air };
         self.audio.hold("cave", cave);

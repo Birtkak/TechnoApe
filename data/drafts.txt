@@ -1840,3 +1840,22 @@ data/models/fuel loader.png
 data/textures/meteor shield.png
 data/models/hull patch.toml
 data/models/hull patch.png
+data/models/airship wheel.toml
+data/models/airship wheel.png
+data/models/balloon burner.toml
+data/models/balloon burner.png
+data/models/airship engine.toml
+data/models/airship engine.png
+data/models/airship propeller.toml
+data/models/airship propeller.png
+data/models/airship propeller mount.toml
+data/models/airship propeller mount.png
+data/models/airship blades.toml
+data/models/airship blades.png
+data/models/hydrogen valve.toml
+data/models/hydrogen valve.png
+data/textures/balloon cloth.png
+data/textures/red balloon cloth.png
+data/textures/black balloon cloth.png
+data/textures/green balloon cloth.png
+data/textures/orange balloon cloth.png

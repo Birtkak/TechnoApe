@@ -200,7 +200,7 @@ impl App {
     pub(crate) fn globe_open(&mut self) {
         self.globe_focus(self.world.whereabouts(self.me.pos).0, true);
         (self.globe.picked, self.globe.list) = (None, 0);
-        if let Some(h) = self.helm {
+        if let Some(h) = self.helm.filter(|h| h.bag.is_none()) {
             if self.globe.page != View::Travel {
                 self.globe.before.get_or_insert(self.globe.page);
             }
@@ -217,7 +217,7 @@ impl App {
     /// The views there are now: Travel only once there is something to travel with or to (ADR 0608).
     fn globe_views(&self) -> Vec<View> {
         let g = &self.globe;
-        let travels = self.creative || self.helm.is_some() || !g.sats.is_empty() || !g.places.is_empty() || (1..self.world.bodies.len()).contains(&self.world.frame_at(self.me.pos));
+        let travels = self.creative || self.goes_places() || !g.sats.is_empty() || !g.places.is_empty() || (1..self.world.bodies.len()).contains(&self.world.frame_at(self.me.pos));
         View::ALL.into_iter().filter(|v| travels || *v != View::Travel).collect()
     }
 
@@ -534,7 +534,7 @@ impl App {
 
     /// Where the ship flown can go, as the server last said it, and whether it is set to go there.
     fn globe_way(&self, to: u16) -> Option<(&engine::ship::Way, bool)> {
-        let h = self.helm?;
+        let h = self.helm.filter(|h| h.bag.is_none())?;
         let v = self.ways.list.iter().find(|v| v.to == to)?;
         let bound = h.to.map(Goal::of).is_some_and(|g| g == Goal::of(to) || g.body() == Some(to)) && (h.dock == Dock::Away || to != STATION);
         Some((v, bound))
@@ -556,7 +556,7 @@ impl App {
             let name = if on[b].is_empty() { w.bodies[b].name.clone() } else { format!("{} ({})", w.bodies[b].name, on[b].len()) };
             let ships = g.places.iter().filter(|p| p.body as usize == b && p.what != What::Station).count();
             let note = match (g.page, ships) {
-                (View::Travel, _) if self.helm.is_some() => self.globe_note(b as u16).unwrap_or_default(),
+                (View::Travel, _) if self.goes_places() => self.globe_note(b as u16).unwrap_or_default(),
                 (View::Travel, 1) => ("1 ship".into(), GREY),
                 (View::Travel, n) if n > 1 => (format!("{n} ships"), GREY),
                 _ => Default::default(),
@@ -586,7 +586,7 @@ impl App {
         let far = |body: usize, rel: DVec3| self.far_from(body, rel).map_or(String::new(), |m| format!("{} away", nav::far_text(m)));
         let act = |a: Act, s: &str| (a, s.to_string());
         match g.picked {
-            None if self.helm.is_some() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
+            None if self.goes_places() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
             None | Some(Pick::You) => None,
             Some(Pick::World(b)) => {
                 let (mut lines, acts) = self.globe_trip(b as u16, "Needs a ship");
@@ -660,7 +660,7 @@ impl App {
 
     /// The card's words and key about a trip to `to` with the ship flown; `without`: what is said with none.
     fn globe_trip(&self, to: u16, without: &str) -> (Vec<places::Line>, Vec<(Act, String)>) {
-        if self.helm.is_none() {
+        if !self.goes_places() {
             return (vec![line(Sign::Do, without, GREY)], Vec::new());
         }
         if let Some(s) = self.globe_busy() {

@@ -745,6 +745,7 @@ impl Server {
         self.balloons(&mut changed);
         // nor the spaceships ([draft])
         self.ships(&mut changed);
+        self.cool_airships();
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])

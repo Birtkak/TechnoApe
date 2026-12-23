@@ -221,6 +221,11 @@ pub(crate) struct App {
     pub(crate) leak_at: Instant,
     pub(crate) danger_beep: u32,
     pub(crate) ways: crate::ways::Ways,
+    /// The airships near as the server last told them (`ToClient::Airship`), and how far round their propellers are.
+    pub(crate) airships: std::collections::BTreeMap<u32, crate::rigid::Runs>,
+    /// How loud the airships' burners are where this player is, 0 to 1.
+    pub(crate) blaze: f32,
+    pub(crate) blades_at: std::time::Instant,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
