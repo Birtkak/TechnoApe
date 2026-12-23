@@ -3077,4 +3077,6 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
   jointed orange arms on the anchor's corners holds a dark eight sided tower, 2.75 m thick, round the ribbon; collars and side cables every 12 m, lit
   drums and two booms at the claw's head. Each stage adds a ring station, bigger the higher it hangs, so all are seen from the ground; one more
   hangs where the cabin stops. Whole pieces are drawn within 144 m of the eye, plain ones past that. Looks only: the arms and the tower are not solid.
+  Lamps along the arms, the tower and the rings show it at night (2026-12-23, [draft]): they glow by themselves and light nothing round them, so they
+  cost no lamp and leave no hard line on the ground.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.
