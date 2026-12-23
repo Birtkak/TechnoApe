@@ -141,25 +141,45 @@ pub(crate) const SEA_SUB: u32 = 8;
 /// A chunk's sea instances: chunk * SEA_STRIDE + the first of its grid (`sea_grid`), as vs_sea reads them.
 pub(crate) const SEA_STRIDE: u32 = 2048;
 
-/// A mesh's sea quads' largest side, from any quad to its end (the sea's lie last): (from, cells) where it grows,
-/// walking back from the end. A dozen entries at most; read by `sea_big`.
-pub(crate) fn sea_runs(q: &[[u32; 2]]) -> Vec<(u32, u8)> {
+/// From a quad of a mesh to its end: that quad, the sea quads' largest side, and the cells of the chunk's height their
+/// water lies between.
+pub(crate) type SeaRun = (u32, u8, [i8; 2]);
+
+/// A mesh's sea quads' largest side and height, from any quad to its end (the sea's lie last): a run where either grows,
+/// walking back from the end. A few dozen entries at most; read by `sea_big` and `sea_span`.
+pub(crate) fn sea_runs(q: &[[u32; 2]]) -> Vec<SeaRun> {
     let mut out = Vec::new();
     let mut big = 0;
+    let mut span = [i8::MAX, i8::MIN];
     // (kind 7 is no quad but a river column's heights, engine `river_quads`)
     for (i, w) in q.iter().enumerate().rev().filter(|(_, w)| w[0] >> 28 != 7) {
         let side = ((w[0] >> 18) & 31).max((w[0] >> 23) & 31) as u8 + 1;
-        if side > big {
-            big = side;
-            out.push((i as u32, side));
+        // (as vs_sea lays them: a sloped river's corners round the cell under its own, a level one's or a melt's height
+        // told in 1/4096 cell, the sea's inside its cell)
+        let z = (w[0] >> 12 & 63) as i32;
+        let [lo, hi] = match w[0] >> 28 {
+            13 => [z - 2, z + 2],
+            5 | 6 | 14 => [(w[1] / 4096) as i32, w[1].div_ceil(4096) as i32],
+            _ => [z - 1, z],
+        }
+        .map(|c| c.min(100) as i8);
+        if side > big || lo < span[0] || hi > span[1] {
+            big = big.max(side);
+            span = [span[0].min(lo), span[1].max(hi)];
+            out.push((i as u32, big, span));
         }
     }
     out
 }
 
 /// The largest side, in cells, of the quads from `from` on (1 when there are none).
-pub(crate) fn sea_big(runs: &[(u32, u8)], from: u32) -> u32 {
+pub(crate) fn sea_big(runs: &[SeaRun], from: u32) -> u32 {
     runs.iter().rev().find(|r| r.0 >= from).map_or(1, |r| r.1 as u32)
+}
+
+/// The cells of the chunk's height the water of the quads from `from` on lies between (the whole chunk's, not known).
+pub(crate) fn sea_span(runs: &[SeaRun], from: u32) -> [i8; 2] {
+    runs.iter().rev().find(|r| r.0 >= from).map_or([0, 33], |r| r.2)
 }
 
 /// The grid a chunk's sea quads are cut into: (first instance in the chunk's SEA_STRIDE, pieces a side). Near, where a
@@ -1378,6 +1398,7 @@ pub(crate) struct Gpu {
     pub(crate) globe_buf: wgpu::Buffer,
     /// The water (ADR 0020): the sea's quads in the chunks, the water mesh from its own buffer.
     pub(crate) sea_pipeline: wgpu::RenderPipeline,
+    pub(crate) sea_cull: crate::sea_cull::SeaCull,
     pub(crate) water_pipeline: wgpu::RenderPipeline,
     /// The depth of the water mesh's opaque fluids (lava, oil), before any fluid is shaded.
     pub(crate) opaque_pipeline: wgpu::RenderPipeline,
@@ -2100,7 +2121,7 @@ impl Gpu {
         let tl_ent = buf("light texels", (TL_TEXELS * TL_ENT_BYTES) as u64, U::STORAGE);
         let sk_buf = sk_buffer(&device);
         // the draws, in the regions IND_SEA .. IND_FLUFF
-        let indirect = buf("indirect", IND_FLUFF + MAX_CHUNKS as u64 * 20, U::INDIRECT | U::COPY_DST);
+        let indirect = buf("indirect", IND_FLUFF + MAX_CHUNKS as u64 * 20, U::INDIRECT | U::COPY_DST | U::STORAGE);
         // the terrain's quads are drawn indexed (ADR 0103): quad q's corners are vertices 4q .. 4q + 3 (shader.wgsl
         // `corner_k`), its two triangles QUAD_TRIS, so each corner is shaded once, not once a triangle
         let quad_index = wgpu::util::DeviceExt::create_buffer_init(&device, &wgpu::util::BufferInitDescriptor {
@@ -2186,6 +2207,7 @@ impl Gpu {
                 include_str!("shader_light.wgsl"),
                 include_str!("shader.wgsl"),
                 include_str!("shader_water.wgsl"),
+                include_str!("shader_cull.wgsl"),
                 include_str!("shader_sky_fx.wgsl"),
                 include_str!("shader_models.wgsl"),
                 include_str!("clouds.wgsl"),
@@ -2612,6 +2634,7 @@ impl Gpu {
         let fsr = Default::default();
         let dlss = crate::dlss::Kept::new(&adapter);
         gi.set_rebuild(&maker, &queue, &depth, up.as_ref(), &fsr, &dlss, pc);
+        let sea_cull = crate::sea_cull::SeaCull::new(&device, &shader, &bgl, pc, &indirect, &depth);
         if let Some(p) = &pipes {
             p.save();
         }
@@ -2646,6 +2669,7 @@ impl Gpu {
             fluff_depth_pipeline,
             fluff_lit_pipeline,
             sea_pipeline,
+            sea_cull,
             water_pipeline,
             opaque_pipeline,
             glass_pipeline,

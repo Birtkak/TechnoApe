@@ -48,6 +48,7 @@ mod nav;
 mod sights;
 mod rt;
 mod settings;
+mod sea_cull;
 mod sharp;
 mod settings_ui;
 pub mod sprite;

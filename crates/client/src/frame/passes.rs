@@ -368,7 +368,7 @@ impl App {
     pub(super) fn draw_screen(&mut self, enc: &mut wgpu::CommandEncoder, ts: &Stamps, lists: &Lists, s: &Scene, gas: std::ops::Range<u32>, map_only: bool) {
         let stamp = |enc: &mut wgpu::CommandEncoder, k: usize| ts.at(enc, k);
         let gbsplit = ts.split;
-        let Lists { glass_args, sea_args, sea_dist, .. } = lists;
+        let Lists { glass_args, sea_args, sea_dist, sea_span, .. } = lists;
         let Scene { cf, air, in_lava, cl, clouds_on, clouds_seen, aurora_on, ring, vfog, .. } = *s;
         let fov_y = (self.fov() as f32).to_radians();
         let (gpu, gi) = (self.gpu.as_ref().unwrap(), self.gi.as_mut().unwrap());
@@ -398,6 +398,10 @@ impl App {
         // sea, finely cut far out, only the chunks nearer than `till` when given
         let bare = in_lava || self.view.as_ref().is_some_and(|v| v.bare);
         let mdi = self.args.get("mdi", 1) == 1;
+        // (what the land hides of the sea left out; `sea_cull=0` draws it all)
+        if !map_only && !bare && mdi && !sea_args.is_empty() && self.args.get("sea_cull", 1) == 1 {
+            gpu.sea_cull.record(&gpu.queue, enc, &gpu.bind, sea_args, sea_span);
+        }
         let clear = |rp: &mut wgpu::RenderPass, [sea, water, glass]: [&wgpu::RenderPipeline; 3], till: Option<f32>| {
             if !sea_args.is_empty() && !bare {
                 rp.set_pipeline(sea);

@@ -1610,6 +1610,7 @@ impl App {
         let t0 = std::time::Instant::now();
         let gpu = self.gpu.as_mut().unwrap();
         gpu.depth = depth_view(&gpu.device);
+        gpu.sea_cull.resize(&gpu.device, &gpu.indirect, &gpu.depth);
         gpu.sk_buf = crate::gpu::sk_buffer(&gpu.device);
         gpu.grown = true;
         gpu.up = crate::upscale::Upscale::new(&gpu.maker, gpu.config.format, gpu.pipes.as_ref());
