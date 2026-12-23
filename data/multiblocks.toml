@@ -287,3 +287,16 @@ guide = [
 [multiblock.key]
 H = { placed = "large fuel tank interface", formed = "large fuel tank" }
 C = { placed = "tank plate", formed = "large fuel tank wall" }
+
+[[multiblock]]
+name = "fusion ship engine"
+heart = "H"
+layers = ["CCC CHC CCC", "CCC CCC CCC", "CCC CCC CCC"]
+guide = [
+    "Build it under a hull, its top joined to it. It needs no fuel tank: use fusion cells on any side of it, 27 fill it.",
+    "It flies alone: a ship with it carries no kerosene engines or fuel tanks.",
+]
+
+[multiblock.key]
+H = { placed = "fusion ship engine interface", formed = "fusion ship engine" }
+C = { placed = "engine frame", formed = "fusion ship engine frame" }

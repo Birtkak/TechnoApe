@@ -8800,3 +8800,47 @@ colour = [0.80, 0.82, 0.85]
 colour2 = [0.85, 0.66, 0.16]
 pattern = "frame"
 metal = 0.3
+
+# The fusion engine ([draft]): built as the large ship engine is, round a fusion engine core.
+[[block]]
+id = 2326
+name = "fusion ship engine interface"
+model = "ship engine"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["The middle of the bottom of a 3 x 3 x 3 engine", "12 MN: it burns fusion cells", "gold: Opens Mercury and Jupiter"]
+colour = [0.35, 0.33, 0.32]
+colour2 = [0.70, 0.44, 0.26]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2327
+name = "fusion ship engine"
+model = "fusion ship engine"
+drops = "fusion ship engine interface"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.35, 0.33, 0.32]
+colour2 = [0.70, 0.44, 0.26]
+pattern = "frame"
+metal = 0.4
+
+[[block]]
+id = 2328
+name = "fusion ship engine frame"
+model = "ship machine"
+drops = "engine frame"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.35, 0.33, 0.32]
+colour2 = [0.70, 0.44, 0.26]
+pattern = "frame"
+metal = 0.4
+

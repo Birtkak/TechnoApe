@@ -1310,6 +1310,23 @@ gradient = [[0.0, "fire light"], [0.25, "fire lit"], [0.6, "fire"], [1.0, "fire 
 glow = 3.0
 spin = 3.0
 
+# (a fusion engine's: blue, and no smoke)
+[[effect]]
+name = "fusion flame"
+count = 20
+start = "point"
+speed = [0.0, 2.0]
+gravity = 0.0
+drag = 0.4
+wind = 0.0
+life = [0.15, 0.7]
+size = [0.9, 1.7]
+size_curve = [[0.0, 0.8], [0.3, 1.0], [1.0, 0.2]]
+look = "square"
+gradient = [[0.0, "blue lamp light"], [0.12, "cell water"], [0.4, "pipe water"], [1.0, "azurite"]]
+glow = 1.4
+spin = 3.0
+
 [[effect]]
 name = "large exhaust smoke"
 count = 2

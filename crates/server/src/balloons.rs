@@ -282,7 +282,12 @@ impl Server {
                 let east = DVec3::Z.cross(d).try_normalize().unwrap_or(DVec3::X);
                 (h0.temp as f64, h.temp as f64, east * wind[0] as f64 + d.cross(east) * wind[1] as f64)
             }
-            None => (15.0, 15.0 - 0.0065 * over.max(0.0), DVec3::ZERO),
+            // (no weather runs where nobody is: at rest, a hot planet's as hot as its ground)
+            None => {
+                let hot = self.world.rows.get(bi).is_some_and(|r| r.bake.as_ref().and_then(|b| b.2.as_ref()).is_some_and(|p| p.hot));
+                let t0 = if hot { 464.0 } else { 15.0 };
+                (t0, t0 - 0.0065 * over.max(0.0), DVec3::ZERO)
+            }
         };
         Some(engine::balloon::air(&gases, over, t0, t, self.world.gravity(b.centre + d * sea).length(), wind))
     }

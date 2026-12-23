@@ -28,7 +28,7 @@ ppppppppp
 .........
 .........
 ..hhDhh..
-.thb__ht.
+.thb_aht.
 .th___ht.
 ..h___h..
 ..h_c_h..
@@ -65,6 +65,7 @@ ppppppppp
 [key]
 D = "sliding door"
 T = "sliding door top"
+a = "ship life support"
 b = "chest"
 c = "cockpit"
 e = "ship engine"
