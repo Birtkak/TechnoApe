@@ -16,10 +16,24 @@ const EVERY: u64 = TICK_HZ as u64 / 4;
 /// Ticks between looks at what stands over the pad.
 const LOOK: u64 = TICK_HZ as u64;
 
-/// Where fuel is loaded: each loader with the tanks over its pad as last looked at, and every tank block that stands.
+/// A loader's last look: the tanks over its pad, and whether it found nothing to pour and waits for the next.
+#[derive(Default)]
+pub(super) struct Look {
+    tanks: Vec<PileKey>,
+    idle: bool,
+}
+
+/// A pad looked over: one of its cells, its columns and the tanks over it.
+struct Pad {
+    at: Block,
+    over: BTreeSet<(i32, i32)>,
+    tanks: Vec<Block>,
+}
+
+/// Where fuel is loaded: each loader with its last look, and every tank block that stands.
 #[derive(Default)]
 pub(super) struct Fuelling {
-    pub(super) loaders: BTreeMap<PileKey, Vec<PileKey>>,
+    pub(super) loaders: BTreeMap<PileKey, Look>,
     pub(super) tanks: BTreeSet<PileKey>,
 }
 
@@ -74,23 +88,21 @@ impl Server {
         near.filter_map(|s| step(&self.world, b, s)).filter(|p| self.world.block(*p) == *ship::PAD_ID).collect()
     }
 
-    /// The tanks over the pads `by` a loader, lowest first.
-    fn tanks_over(&self, by: &[Block]) -> Vec<PileKey> {
-        let mut out: Vec<Block> = Vec::new();
-        let mut seen: Vec<(Block, BTreeSet<(i32, i32)>)> = Vec::new();
+    /// The tanks over the pads `by` a loader, lowest first. `pads`: those looked over already, for the loaders of one pad to share.
+    fn tanks_over(&self, by: &[Block], pads: &mut Vec<Pad>) -> Vec<PileKey> {
+        let mut out: BTreeSet<(i32, PileKey)> = BTreeSet::new();
         for &p in by {
-            if seen.iter().any(|(q, over)| q.pos.z == p.pos.z && (q.body, q.face) == (p.body, p.face) && over.contains(&(p.pos.x, p.pos.y))) {
-                continue;
-            }
-            let over = self.pad_from(p);
-            let up = |t: &Block| (t.body, t.face) == (p.body, p.face) && (1..=ship::LONGEST).contains(&(t.pos.z - p.pos.z)) && over.contains(&(t.pos.x, t.pos.y));
-            out.extend(self.fuelling.tanks.iter().map(|k| unkey(*k)).filter(up));
-            seen.push((p, over));
+            let same = |q: &Pad| q.at.pos.z == p.pos.z && (q.at.body, q.at.face) == (p.body, p.face) && q.over.contains(&(p.pos.x, p.pos.y));
+            let k = pads.iter().position(same).unwrap_or_else(|| {
+                let over = self.pad_from(p);
+                let up = |t: &Block| (t.body, t.face) == (p.body, p.face) && (1..=ship::LONGEST).contains(&(t.pos.z - p.pos.z)) && over.contains(&(t.pos.x, t.pos.y));
+                let tanks = self.fuelling.tanks.iter().map(|k| unkey(*k)).filter(up).collect();
+                pads.push(Pad { at: p, over, tanks });
+                pads.len() - 1
+            });
+            out.extend(pads[k].tanks.iter().map(|t| (t.pos.z, key(*t))));
         }
-        out.sort_by_key(|t| (t.pos.z, key(*t)));
-        let mut out: Vec<PileKey> = out.into_iter().map(key).collect();
-        out.dedup();
-        out
+        out.into_iter().map(|t| t.1).collect()
     }
 
     /// Those of `tanks` that still stand and hold fuel for engines of `kind`, each with what it holds at most, kg.
@@ -104,28 +116,34 @@ impl Server {
             return;
         }
         let mut loaders = std::mem::take(&mut self.fuelling.loaders);
-        for (k, tanks) in &mut loaders {
+        let mut pads = Vec::new();
+        let look = self.tick.is_multiple_of(LOOK);
+        for (k, l) in loaders.iter_mut().filter(|l| look || !l.1.idle) {
             let b = unkey(*k);
             let Some(slots) = self.chests.get(k).filter(|s| self.world.loaded(b.body as usize) && s.iter().any(fuel_in)) else {
                 continue;
             };
-            if self.tick.is_multiple_of(LOOK) {
-                *tanks = self.tanks_over(&self.pads_by(b));
-            }
-            if tanks.is_empty() {
-                continue;
+            if look {
+                l.tanks = self.tanks_over(&self.pads_by(b), &mut pads);
             }
             // the first fuel in it that a tank there has room for, if its empties have room here
+            // (the tanks of a kind that take no more: not looked at again for each stack)
+            let mut full: Vec<&str> = Vec::new();
             let next = (0..slots.len()).find_map(|j| {
                 let s = slots[j]?;
-                let f = SHIPS.fuel_of(s.item)?;
-                let to = self.of_kind(tanks, &f.engine);
+                let f = SHIPS.fuel_of(s.item).filter(|f| !full.contains(&f.engine.as_str()))?;
+                let to = self.of_kind(&l.tanks, &f.engine);
                 let (has, whole) = level(&self.tanks, &to);
+                if has >= whole - 1.0 {
+                    full.push(&f.engine);
+                    return None;
+                }
                 let mut new = slots.clone();
                 new[j] = (s.n > 1).then_some(Stack { n: s.n - 1, ..s });
                 let new = f.empties(1).map_or(Some(new.clone()), |e| stow(&new, e))?;
-                (has < whole - 1.0).then_some((s.item, f, to, new))
+                Some((s.item, f, to, new))
             });
+            l.idle = next.is_none();
             let Some((item, f, to, new)) = next else { continue };
             self.pour(&to, f, item, 1);
             self.chests.insert(*k, new);
@@ -143,7 +161,7 @@ impl Server {
         if by.is_empty() {
             return "Fuel loader: no launch pad beside it. Put it against the edge of one".into();
         }
-        let tanks = self.tanks_over(&by);
+        let tanks = self.tanks_over(&by, &mut Vec::new());
         let slots = self.chests.get(&key(b)).cloned().unwrap_or_default();
         let mut lines = Vec::new();
         for f in SHIPS.fuel.iter().enumerate().filter(|(k, f)| SHIPS.fuel[k + 1..].iter().all(|g| g.engine != f.engine)).map(|(_, f)| f) {
