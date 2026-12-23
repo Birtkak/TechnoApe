@@ -295,7 +295,7 @@ mod tests {
             let before = have.len();
             let had = |h: &HashSet<u16>, n: &str| h.contains(&id(n));
             // the ground's: every block no recipe makes, with a tool that takes it
-            for d in BLOCKS.placeable().filter(|d| !made.contains(&d.id) && !foreign.contains_key(&d.id) && d.model.is_none()) {
+            for d in BLOCKS.placeable().filter(|d| !made.contains(&d.id) && !foreign.contains_key(&d.id) && d.model.is_none() && !d.drops.is_some_and(|i| made.contains(&i))) {
                 let tool = d.loose || d.tool.is_none() || have.iter().any(|t| ITEMS.get(*t).and_then(|t| t.tool.as_ref()).is_some_and(|t| t.kind == d.tool && t.grade >= d.grade));
                 if tool && !late.contains(&d.id) {
                     let (i, _) = crate::edit::yields(d.id).unwrap_or((d.rubble.or(d.drops).unwrap_or(d.id), 1));

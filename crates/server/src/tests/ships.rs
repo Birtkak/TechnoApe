@@ -474,6 +474,26 @@ fn a_fusion_ship_reaches_jupiter() {
 /// unharmed; and what the autopilot says of the way back holds.
 #[test]
 fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
+    to_luna_and_back(|s, l, air| {
+        s.clients[0].phys.pos = s.world.block_centre(air);
+        l.send(ToServer::Chat("/structure ship".into()));
+    });
+}
+
+/// The small ship the guide `first-ship` builds, block for block, does the same: what the guide shows a player flies.
+#[test]
+fn the_guide_s_first_ship_flies_to_luna_and_back() {
+    to_luna_and_back(|s, _, air| {
+        let (all, _) = engine::guides::Guides::load(&std::path::Path::new(&s.data).join("guides"), &BLOCKS);
+        let g = all.named("first-ship").unwrap();
+        for (c, (m, _)) in g.scene(g.steps.len() - 1, f32::INFINITY).cells {
+            s.world.set_block(Block { pos: air.pos + IVec3::new(c[2], c[0], c[1] + 6), ..air }, m);
+        }
+    });
+}
+
+/// A ship `build` stands near the cell of air it is given: filled by hand and flown as above.
+fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block)) {
     let (tx, rx) = channel();
     let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
     let (l, sv) = local();
@@ -482,8 +502,7 @@ fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
     s.data = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data").into();
     let (_, air) = on_land(&s);
     s.clients[0].creative = true;
-    s.clients[0].phys.pos = s.world.block_centre(air);
-    l.send(ToServer::Chat("/structure ship".into()));
+    build(&mut s, &l, air);
     run(&mut s, 0.5);
     let edits = s.snapshot().edits;
     let all = |n: &str| edits.iter().filter(|e| e.1 == BLOCKS.id(n)).map(|e| e.0).collect::<Vec<_>>();

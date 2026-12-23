@@ -55,14 +55,16 @@ impl Server {
         Layer::Rock(cells.into_iter().filter(|c| survey::cracks(self.world.block(*c))).collect())
     }
 
-    /// Whether someone put what is at `c` there (a chest, a machine, a bed, a piece of a steel boiler): no drill goes through it.
+    /// Whether someone put what is at `c` there (a chest, a machine, a bed, a solar panel, a piece of a steel boiler): no drill goes through it.
     pub(super) fn built(&self, c: Block) -> bool {
-        BLOCKS.get(self.world.block(c)).is_some_and(|d| d.window.is_some() || d.model.is_some() || d.above.is_some() || d.below.is_some()) || engine::multiblocks::of(&self.world, c).is_some()
+        let m = self.world.block(c);
+        // (what a recipe makes, no ground holds: a solar panel, a casing, a hull, planks)
+        BLOCKS.get(m).is_some_and(|d| d.window.is_some() || d.model.is_some() || d.above.is_some() || d.below.is_some()) || engine::recipes::RECIPES.making(m).is_some() || engine::multiblocks::of(&self.world, c).is_some()
     }
 
     /// The cell the mining drill at `b` digs next and its block ([draft]): layer by layer along its head's line, `MINE_REACH` at most, the
     /// middle first and then the eight round it, the first that is not open (its own hole, a cave). A middle that is a liquid, something
-    /// built, rock past its grade, over a face's edge or the world's floor ends it; one beside it that is, stays. None when there is none
+    /// built, rock past its grade, over a face's edge or the world's floor ends it (water let into the tunnel too); one beside it that is, stays. None when there is none
     /// left, no room for what the next gives, or `b` is no mining drill.
     pub(super) fn mine_next(&self, b: Block) -> Option<(Block, u16)> {
         let ahead = mine_way(self.world.block(b))?;
@@ -72,10 +74,11 @@ impl Server {
             for (x, z) in RING {
                 let c = Block { pos: b.pos + ahead * k + side * x + IVec3::Z * z, ..b };
                 let middle = (x, z) == (0, 0);
-                let out = !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) || self.world.closed_floor(c) || self.world.fluid_surface(self.world.block_centre(c)).is_some();
+                let out = !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) || self.world.closed_floor(c);
                 let m = if out { AIR } else { self.world.block(c) };
                 let Some(d) = BLOCKS.get(m).filter(|d| !out && d.solid) else {
-                    if out && middle {
+                    // (water asked of the middle alone: a drill done with its tunnel looks down all of it every power step)
+                    if middle && (out || self.world.fluid_surface(self.world.block_centre(c)).is_some()) {
                         return None;
                     }
                     continue;
