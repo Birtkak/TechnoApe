@@ -1129,7 +1129,7 @@ fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) 
     play && !tool && !f3 && home != Menu::Title && menu != Some(Menu::Dead)
 }
 
-/// Whether the frame omits the world: globe map open with HUD on, unless `map_world=1` (ADR 0534).
+/// Whether the frame omits the world: the globe map or a pilot's "Where to?" open with HUD on, unless `map_world=1` (ADR 0534).
 fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
     menu == Some(Menu::Globe) && hud && !map_world
 }

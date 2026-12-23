@@ -1,4 +1,4 @@
-//! A ship's lift-off ([draft]): the pre-flight checklist its pilot reads, the count, and what everyone is told of it
+//! A ship's lift-off ([0586]): the pre-flight checklist its pilot reads, the count, and what everyone is told of it
 //! (crates/server/src/liftoff.rs runs it, crates/client/src/liftoff.rs shows it).
 use serde::{Deserialize, Serialize};
 

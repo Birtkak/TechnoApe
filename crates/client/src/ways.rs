@@ -1,4 +1,4 @@
-//! What a ship's pilot sees ([draft]; the developer, 2026-12-23: the cockpit was "a bit clunky with all the numbers and planets listed there"):
+//! What a ship's pilot sees ([0590]; the developer, 2026-12-23: the cockpit was "a bit clunky with all the numbers and planets listed there"):
 //! while flying one strip with what matters now, in words. Where the ship can go is the map's Travel view (`places`, `globe_ui`), told by the
 //! server (`ship::Way`).
 use crate::app::App;

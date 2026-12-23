@@ -610,7 +610,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   missing. `/give fuel_loader`. Check: `cargo test -p server tests::ships`.
   Larger parts, 3 x 3 x 3 each with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN), 26
   `tank plate`s the `large fuel tank` (27 t). They fly whole or not at all: lay pads under all of one. A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
-  hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one. The
+  hatch`es close it. `fuel tank`s that touch, on any side and in any shape, are one tank: they look like one, fill as one, by the stack, and one dug out leaves
+  its fuel to the rest as far as that has room. `/structure large-ship` stands a ready-made one. The
   `fusion ship engine` is as large (its interface in 26 `engine frame`s, 12 MN), holds its own 27 `fusion cell`s and flies on no ship with kerosene aboard:
   Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Jupiter and Callisto 15 (over Jupiter the ship circles). `/structure fusion-ship`.
   To shape a hull: `ship hull slope` and `ship hull overhang` lean in and out, `ship hull edge` rounds an upright corner, `ship hull corner` a slope's; they turn as
@@ -640,7 +641,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The space station: launch a **station module** and the station stands over the gantry's side of the planet; each one after it makes it
   longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
   the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
-- **Refuel at the station** ([draft]): launch a **fuel tanker** with more propellant canisters in the gantry than the launch burns (8), up to four
+- **Refuel at the station** (ADR 0588): launch a **fuel tanker** with more propellant canisters in the gantry than the launch burns (8), up to four
   stacks, or with fusion cells: they fill the station's tanks (80 t of propellant and 648 kg of fusion cells for each module), the empties stay in the
   gantry. With a landing pad on the ground its rocket and the tanker come back. At a ship's helm the map key, the station in the list and `Fly here` flies there (2 minutes, fusion 1); it docks
   at the tunnel and fills up by itself; the map key then shows where to go next, jump casts off. A trip the tanks do not reach stops at the station by itself when that
