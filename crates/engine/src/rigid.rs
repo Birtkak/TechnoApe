@@ -214,7 +214,8 @@ impl Rigid {
             }
         }
         let com = if n > 0 { sum / n as f64 } else { d.as_dvec3() / 2.0 };
-        let ship = self.loose.is_none() && self.cells.iter().any(|m| crate::ship::has_floor(*m));
+        // (a wreck with the cockpit in it is only rubble, `breakup`)
+        let ship = self.loose.is_none() && !self.debris && self.cells.iter().any(|m| crate::ship::has_floor(*m));
         // (a yard and a ship too big for the ground are moved by their own rules, never by the solver: no contact points, which are most of
         // their work; a boulder somebody put a cockpit on keeps them)
         if ship && (n > crate::ship::MOST || d.max_element() > crate::ship::LONGEST) {
@@ -1507,6 +1508,7 @@ impl Bodies {
             }
             b.shape();
             let mut plan: Vec<(Block, u16)> = Vec::new();
+            let mut taken = std::collections::HashSet::new();
             let mut ok = true;
             for z in 0..b.dims.z {
                 for y in 0..b.dims.y {
@@ -1518,7 +1520,7 @@ impl Bodies {
                         }
                         let wp = b.to_world(c.as_dvec3() + 0.5);
                         let at = world.block_at(wp);
-                        let open = |t: &Block| world.block(*t) == AIR && !plan.iter().any(|(p, _)| p == t);
+                        let open = |t: &Block| world.block(*t) == AIR && !taken.contains(t);
                         // the nearest open cell of the 27 round its middle (a column is 0.7 to 1 m, a body's block
                         // 1 m: two blocks may ask for one cell), else the first open one over it
                         // past a face's edge a cell folds onto its neighbour face, as `Ground::solid` asks it
@@ -1532,7 +1534,10 @@ impl Bodies {
                         round.sort_by(|p, q| world.block_centre(*p).distance(wp).total_cmp(&world.block_centre(*q).distance(wp)));
                         let free = round.into_iter().find(|t| open(t)).or_else(|| (2..8).filter_map(|k| real(IVec3::Z * k)).find(|t| open(t)));
                         match free {
-                            Some(t) => plan.push((t, m)),
+                            Some(t) => {
+                                taken.insert(t);
+                                plan.push((t, m));
+                            }
                             None => ok = false,
                         }
                     }

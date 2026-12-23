@@ -38,6 +38,7 @@ mod tick;
 mod commands;
 mod piles;
 mod chests;
+mod wreck;
 mod cutter;
 mod factory;
 mod farm;

@@ -47,7 +47,7 @@ impl App {
                 self.pitch = (self.pitch - my * sens).clamp(if self.lies().is_some() { -0.35 } else { -1.55 }, 1.55);
             }
             // (a ship flown by hand rolls while they are held: the server turns it, `attitude`)
-            let rolls = self.steers() as i32 as f32 * (self.settings.held(&self.keys, Act::RollRight) as i32 - self.settings.held(&self.keys, Act::RollLeft) as i32) as f32;
+            let rolls = (self.steers() && !flown) as i32 as f32 * (self.settings.held(&self.keys, Act::RollRight) as i32 - self.settings.held(&self.keys, Act::RollLeft) as i32) as f32;
             let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f32;
             let auto = a.get("autowalk", 0) == 1;
             let mut inp = Input {
@@ -233,9 +233,11 @@ impl App {
                 Some((s, b)) => {
                     let (at, rot) = s.pose(self.posed_at);
                     let turn = rot * b.rot.inverse();
+                    // (the pilot's view tips with the hull as it is drawn; flown by hand it goes round with it too)
+                    let q = if self.steers() { turn } else { DQuat::from_rotation_arc(b.rot * DVec3::Z, rot * DVec3::Z) };
                     match self.helm {
                         // (the pilot: right where the seat is drawn, high enough to look over the console and the sill)
-                        Some(h) => (at + rot * (DVec3::from_array(h.seat) + DVec3::Z * 0.35 - b.shape.as_ref().map_or(DVec3::ZERO, |s| s.com)), if self.steers() { turn * up } else { up }, if self.steers() { turn * look } else { look }),
+                        Some(h) => (at + rot * (DVec3::from_array(h.seat) + DVec3::Z * 0.35 - b.shape.as_ref().map_or(DVec3::ZERO, |s| s.com)), q * up, q * look),
                         None => (at + turn * (pos - b.pos), turn * up, turn * look),
                     }
                 }

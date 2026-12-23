@@ -117,7 +117,8 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
 fn advice(h: &Helm, [map, jump, still, down, turn]: [&str; 5]) -> (String, [f32; 4]) {
     let share = if h.tank > 0.0 { h.fuel / h.tank } else { 0.0 };
     if by_hand(h) && h.climb < -FAST && h.high < NEAR_M {
-        return (format!("Falling fast: hold {jump}"), RED);
+        // (by hand the engines may well point down: the computer rights and brakes it)
+        return (if h.steer.is_some() { format!("Falling fast: press {turn}") } else { format!("Falling fast: hold {jump}") }, RED);
     }
     if h.eta > 0.0 {
         // (between two bodies nothing can be asked of it: time to look round)
@@ -240,6 +241,11 @@ pub(crate) fn float_strip(p: &mut Paint, h: &Helm, b: &Reading, jump: &str, sink
 }
 
 impl App {
+    /// The block of the chest open at `b`: aboard a flying ship as the server told it.
+    pub(crate) fn store_block(&self, b: engine::world::Block) -> u16 {
+        self.store_aboard.map_or_else(|| self.world.block(b), |a| a.1)
+    }
+
     /// Whether this player is at the helm of a ship that flies to other worlds: an airship does not.
     pub(crate) fn goes_places(&self) -> bool {
         self.helm.is_some_and(|h| h.bag.is_none())
@@ -309,6 +315,7 @@ mod tests {
         assert_eq!(say(Helm { steer: Some(Default::default()), ..helm() }), "Space: burn   Shift: gently   V: back");
         assert_eq!(say(Helm { beside: Some(Beside::Ground), ..helm() }), "M: worlds   X: let go   V: manual");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");
+        assert_eq!(say(Helm { climb: -30.0, high: 200.0, steer: Some(Default::default()), ..helm() }), "Falling fast: press V");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");

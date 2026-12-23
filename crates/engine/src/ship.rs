@@ -559,9 +559,22 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
 }
 
 /// The cell the things in cell `c` of a flying ship, body `id`, are named by on the wire ([draft]): in a layer of the first body where nothing
-/// is ever built.
+/// is ever built, each ship's begun elsewhere in it. `aboard_of` is the way back.
 pub fn aboard_cell(w: &crate::world::World, id: u32, c: IVec3) -> crate::world::Block {
-    crate::world::Block { body: 0, face: 0, pos: IVec3::new(c.x + 64 * c.y, c.z + 64 * (id % 64) as i32, w.bodies[0].layers - 2) }
+    let n = w.bodies[0].n as i64;
+    let k = (c.x as i64 + 64 * (c.y as i64 + 64 * c.z as i64) + id as i64 * APART).rem_euclid(6 * n * n);
+    crate::world::Block { body: 0, face: (k / (n * n)) as u8, pos: IVec3::new((k % n) as i32, (k / n % n) as i32, w.bodies[0].layers - 2) }
+}
+const APART: i64 = 7919;
+
+/// The cell of ship `id` that `b` names, if it is one's name at all.
+pub fn aboard_of(w: &crate::world::World, id: u32, b: crate::world::Block) -> Option<IVec3> {
+    let n = w.bodies[0].n as i64;
+    if b.body != 0 || b.pos.z != w.bodies[0].layers - 2 {
+        return None;
+    }
+    let k = (b.face as i64 * n * n + b.pos.y as i64 * n + b.pos.x as i64 - id as i64 * APART).rem_euclid(6 * n * n);
+    (k < 64 * 64 * 64).then(|| IVec3::new((k % 64) as i32, (k / 64 % 64) as i32, (k / 4096) as i32))
 }
 
 /// Where a ship over `LOW` goes with its engines off: its low and its high point over the datum, m (the high one infinite when it is too fast
@@ -708,6 +721,19 @@ pub enum Beside {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A cell aboard is named by a cell the wire takes, on a small world too, and found again from it.
+    #[test]
+    fn a_cell_aboard_is_named_and_found_again() {
+        let w = crate::world::World::with_grid(256, 32, 1, None, None, 0.0, crate::world::GENERATION);
+        for id in [1, 63, 200_000] {
+            for c in [IVec3::ZERO, IVec3::new(63, 63, 63), IVec3::new(5, 20, 41)] {
+                let b = aboard_cell(&w, id, c);
+                assert!(b.face < 6 && b.pos.x < 256 && b.pos.y < 256, "{b:?}");
+                assert_eq!(aboard_of(&w, id, b), Some(c));
+            }
+        }
+    }
 
     fn low(h: f64) -> Around {
         Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO, round: false, rot: DQuat::IDENTITY }

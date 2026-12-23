@@ -1599,7 +1599,7 @@ impl Server {
             let sees = |e: &Event| match e {
                 Event::Edit { .. } | Event::Fall { .. } => true,
                 // a meteorite's fireball and its impact are seen as far (bugs/2026-11-29_15-27-54)
-                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
+                Event::Erupt { at } | Event::Meteor { at, .. } | Event::Meteoroid { at, .. } | Event::Impact { at, .. } | Event::Strike { at, .. } | Event::Crash { at, .. } => c.near(self.world.block_centre(*at), engine::events::ERUPT_SEEN),
                 _ if e.by() == Some(c.player.id) => true,
                 _ => match e.cell() {
                     Some(b) => near(self.world.block_centre(b)),

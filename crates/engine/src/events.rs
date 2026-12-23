@@ -62,13 +62,16 @@ pub enum Event {
     /// A mass driver threw a pack out of its muzzle `at` along unit `dir` (its body's frame), or, `dir` nought, the cargo catcher `at`
     /// caught one ([draft], `luna`): the pack flying off or dropping in, its sparks and its sound.
     Shot { at: Block, dir: [f32; 3] },
+    /// A ship struck the ground at `at` at `speed` m/s and broke ([draft], `breakup`), `fuel` kg of propellant going up with it: its bang, its
+    /// dust and its flash, and the shake of who is near.
+    Crash { at: Block, speed: f32, fuel: f32 },
 }
 
 impl Event {
     /// Where it happened, a cell; None when it happened to a player (`by`), where that player is.
     pub fn cell(&self) -> Option<Block> {
         match self {
-            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } | Event::Burst { at } | Event::Cable { at, .. } | Event::Strike { at, .. } | Event::Shot { at, .. } => Some(*at),
+            Event::Edit { at, .. } | Event::Taken { at, .. } | Event::Fire { at, .. } | Event::Laid { at, .. } | Event::Boil { at, .. } | Event::Erupt { at } | Event::Meteor { at, .. } | Event::Impact { at, .. } | Event::Killed { at, .. } | Event::Meteoroid { at, .. } | Event::Hook { at, .. } | Event::Burst { at } | Event::Cable { at, .. } | Event::Strike { at, .. } | Event::Shot { at, .. } | Event::Crash { at, .. } => Some(*at),
             Event::Fall { to, .. } => Some(*to),
             Event::Worn { .. } | Event::Craft { .. } | Event::Died { .. } | Event::Jet { .. } => None,
         }
@@ -78,7 +81,7 @@ impl Event {
         match self {
             Event::Edit { by, .. } => *by,
             Event::Worn { by, .. } | Event::Taken { by, .. } | Event::Craft { by, .. } | Event::Died { by } | Event::Jet { by } | Event::Laid { by, .. } | Event::Hook { by, .. } => Some(*by),
-            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } | Event::Cable { .. } | Event::Strike { .. } | Event::Shot { .. } => None,
+            Event::Fall { .. } | Event::Fire { .. } | Event::Boil { .. } | Event::Erupt { .. } | Event::Meteor { .. } | Event::Impact { .. } | Event::Killed { .. } | Event::Meteoroid { .. } | Event::Burst { .. } | Event::Cable { .. } | Event::Strike { .. } | Event::Shot { .. } | Event::Crash { .. } => None,
         }
     }
 }

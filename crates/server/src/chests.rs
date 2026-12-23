@@ -12,13 +12,11 @@ impl Server {
 
     /// The flying ship and its cell that `b` names (`ship::aboard_cell`), within reach of feet at `feet`.
     pub(super) fn aboard_at(&self, b: Block, feet: DVec3) -> Option<(usize, glam::IVec3)> {
-        if (b.body, b.face) != (0, 0) || b.pos.z != self.world.bodies[0].layers - 2 {
-            return None;
-        }
-        let c = glam::IVec3::new(b.pos.x % 64, b.pos.x / 64, b.pos.y % 64);
-        self.ships.iter().enumerate().find(|(_, s)| {
-            engine::ship::aboard_cell(&self.world, s.body, c) == b && self.world.rigid.get(s.body).is_some_and(|r| r.to_world(c.as_dvec3() + 0.5).distance(feet) <= items::BENCH_REACH)
-        }).map(|(k, _)| (k, c))
+        self.ships.iter().enumerate().find_map(|(k, s)| {
+            let r = self.world.rigid.get(s.body)?;
+            let c = engine::ship::aboard_of(&self.world, s.body, b).filter(|c| c.cmplt(r.dims).all())?;
+            (r.to_world(c.as_dvec3() + 0.5).distance(feet) <= items::BENCH_REACH).then_some((k, c))
+        })
     }
 
     /// The window of the block in cell `c` of ship `k`.

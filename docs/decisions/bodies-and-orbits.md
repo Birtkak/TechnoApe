@@ -850,6 +850,19 @@ cockpit" and "cant really fly since i cant controll yaw and pitch. Add some opti
 - The computer takes the ship back under 60 m and when two seconds later it could not stop it before the ground any more. So this amends ADR 0614's "the computer
   always keeps it upright": by hand it does not. *Dropped: letting a pilot crash by hand.* Out of propellant it still does.
 
+### A ship that crashes breaks where it is weakest and leaves a crater ([draft], 2026-12-23)
+
+The developer, 2026-12-23: "I also think a fast crashing spaceship doesnt cause a small impact effect and/or crater" and "The ship should also break on its
+weakpoitns". The rest is `[draft]`, chosen in the developer's absence:
+
+- From a knock of 15 m/s (a rough landing is under it, the computer's own touches at under 2) a ship breaks into 2 pieces, one more for every 8 m/s, 8 at the
+  most. Each break goes across the plane where the fewest and weakest blocks hold the most weight (`engine::breakup`), so a neck, a row of glass or a strut goes first.
+- The pieces are debris as a windmill's or a volcano's: they tumble, and lie as blocks where they rest, so nothing is lost and all can be dug up. What chests and
+  machines held lies about. The propellant goes up in a fireball that hurts nobody. *Dropped: tanks that explode and break more.*
+- The hole is the meteorites' law (ADR 0345) for the ship's mass and speed: 3 to 8 m in stone, 4 to 14 m in dirt, never over 16. What stands in the bowl goes with it, as
+  under a meteorite; what stands beside it is left alone. None in water or on a giant's clouds.
+- Those aboard are hurt by the knock as before and thrown clear of the wreck. An airship does not break: its bag gives way.
+
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
 - `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to
