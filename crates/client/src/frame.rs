@@ -713,7 +713,9 @@ impl App {
         let b0 = &self.world.bodies[0];
         let ground = if fog_level > 0 && cf == 0 && b0.sea.is_some() {
             let (face, i, j) = b0.locate((p.pos - b0.centre).normalize());
-            (b0.ground_r(face, i, j) - b0.layer_r(b0.sea.unwrap())).max(0.0) as f32
+            // (over the monolith, what it stands on)
+            let h = b0.rock_top(face as u8, i as i32, j as i32, b0.ground_r(face, i, j));
+            (h - b0.layer_r(b0.sea.unwrap())).max(0.0) as f32
         } else {
             0.0
         };

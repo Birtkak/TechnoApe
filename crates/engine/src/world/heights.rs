@@ -629,6 +629,11 @@ impl Body {
                     let at = self.map_point(b, pi, pj, d);
                     (t.g[u + v * P], t.biome[u + v * P]) = self.ground_biome_from(b, f, pi, pj, d, hv, at, level == 0, avg && level >= FLAT_CANOPY);
                     t.rock[u + v * P] = self.rock_from(b, f, pi, pj, d, at);
+                    if self.monolith_height(f, pi, pj, level).is_some() {
+                        // (no plant, canopy or ice on it: a far cell's trees stand beside it)
+                        t.g[u + v * P] = [super::monolith::hull(); 3];
+                        continue;
+                    }
                     if level == 0 {
                         match trees {
                             Some((laid, x, y)) => {

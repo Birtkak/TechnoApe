@@ -1860,6 +1860,31 @@ mod tests {
         settle_view(s, w, &View::new(cam, [Vec4::new(0.0, 0.0, 0.0, 1.0); 6], w))
     }
 
+    /// What the monolith costs the far view, from the start and from its foot: the chunks and quads drawn, and the time till
+    /// all are in, on the planet players start on with it and without.
+    #[test]
+    #[ignore = "bakes the 8 km planet"]
+    fn the_monoliths_cost_in_the_far_view() {
+        let n = crate::bodies::NEW_TERRA;
+        let seed = std::env::var("MONOLITH_SEEDS").map_or(1, |s| s.parse().unwrap());
+        let map = crate::bake::get_at(seed, n, crate::world::MONOLITH);
+        let world = |gen| World::with_grid_lazy(n, 64, seed, Some(map.clone()), None, 0.0, gen, true);
+        let (with, without) = (world(crate::world::MONOLITH), world(crate::world::MONOLITH - 1));
+        let b = &with.bodies[0];
+        let m = b.monolith.unwrap();
+        let foot = b.dir(m.face as usize, m.i as f64 + 150.0, m.j as f64) * (m.foot + 30.0);
+        for (from, cam) in [("the start", b.spawn_point() + b.spawn * 2.0), ("its foot", foot), ("20 km up", b.spawn * (b.radius + 20_000.0))] {
+            for (what, w) in [("with", &with), ("without", &without)] {
+                let opts = Opts { k: 4.0, greedy: true, cutout: false, horizon: true, prefetch_s: 0.0, max_inflight: 64 };
+                let mut s = Streamer::new(w, 1 << 25, opts);
+                let t = std::time::Instant::now();
+                let out = settle(&mut s, w, cam);
+                let out: Vec<_> = out.iter().filter(|d| d.key.body == 0).collect();
+                println!("from {from} {what}: {} chunks, {} shown, {} quads, {:?}", out.len(), out.iter().filter(|d| !d.hidden).count(), out.iter().map(|d| d.len as u64).sum::<u64>(), t.elapsed());
+            }
+        }
+    }
+
     fn settle_view(s: &mut Streamer, w: &World, view: &View) -> Vec<DrawChunk> {
         // (a deadline, not a count of frames: beside the parallel tests the workers starve, the frames do not)
         let t0 = std::time::Instant::now();

@@ -29,7 +29,7 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
     let plain = edits.is_empty() && !caved && !ored;
     if plain {
         // whole chunk outside the terrain's height range: no noise needed
-        if r_lo > body.radius + AMP {
+        if r_lo > body.radius + AMP && !body.monolith_in(key) {
             return Gen::Empty;
         }
         if r_air < body.radius - AMP {
@@ -127,6 +127,7 @@ pub fn generate_raw(body: &Body, key: Key, edits: &[(u32, u16)]) -> Gen {
             }
         }
     }
+    body.put_monolith(key, &mut cells);
     // plants stand where the ground left air (the same rule as `generated_under`, `Solid::gaps`)
     for &(col, z, m) in &tile.plants {
         let zl = z - c0.z;
