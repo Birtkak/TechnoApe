@@ -155,8 +155,12 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
 - **She kills:** air over 45 C scalds by its heat flux, dense air far harder (`vitals::scald`, `Harm::Scald`). A suit states what
   pressure it `holds` and its `cooler` in W/K: the space suit (20 bar, no cooler) gives way in seconds, the hard suit (120 bar) lasts
   its battery, about 20 minutes. Claude's choice, the developer may change it.
-- **Her sky** (`frame.rs` `murky`): under an air over 10 bar the client draws an orange overcast with no sun in it and the land gone
-  in the haze within a kilometre or so. Not scattering of her own, and from orbit her cloud deck is not drawn yet.
+- **Her sky** (`murk.wgsl`, `frame.rs` `murky`, `murk_colour`; amended 2026-12-23): the developer, on the first picture: "shouldn't
+  it be super foggy". The haze took 450 m to a third where the horizon is 115 m off, so it was not seen. Now, under an air over
+  10 bar: an orange haze, a third left at 65 m, thinning upwards by a third every 75 m (under a roof a quarter of it); a dim
+  mottled overcast with only a broad glow for the sun; a closed cloud deck from 420 to 700 m over the datum, a whiteout inside,
+  cream from above and from orbit, black sky and stars over it. The real deck hangs at 48 to 70 km and the real air near the ground is
+  clearer than this: the look won. Night keeps a dim ember glow (460 C ground), since it lasts more than a day of play. `murk=0`: off.
 - **The near gas** compares with its surroundings by share of their density, not by fixed grams: in air 50 times denser than Terra's
   every ripple passed the old limits, and the store filled at once. Past `FINE_CELLS` (2,000) the limits widen by the square of how
   full it is, so the faint top of a lava plume goes back to the open air instead of filling the store.

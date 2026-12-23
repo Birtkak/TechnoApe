@@ -1766,10 +1766,18 @@ data/models/climber car.toml
 data/models/climber car.png
 data/models/cargo pod.toml
 data/models/cargo pod.png
-data/models/tether ribbon.toml
-data/models/tether ribbon.png
 data/models/elevator car.toml
 data/models/elevator car.png
+data/models/elevator mast.toml
+data/models/elevator mast.png
+data/models/elevator mast far.toml
+data/models/elevator mast far.png
+data/models/elevator mast head.toml
+data/models/elevator mast head.png
+data/models/elevator claw.toml
+data/models/elevator claw.png
+data/models/elevator station.toml
+data/models/elevator station.png
 data/models/large ship engine.toml
 data/models/large ship engine.png
 data/models/large fuel tank.toml
