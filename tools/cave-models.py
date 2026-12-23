@@ -80,7 +80,7 @@ def bracket(k):
     """Shelves out of the wall on the +x side, one over another."""
     for y, z, w, out in ((3, 13, 13, 8), (10, 18, 10, 7), (17, 12, 8, 5)):
         for q, (a, b) in enumerate(((w, out - 2), (w - 4, out))):
-            k.box((32 - b, y + q * 0.02, z - a / 2 + 2), (b, 2, a), GLOW, 3 - q % 2, foot=lambda f: f.rect(0, 0, f.w, f.h, GLOW, 5), top=lambda f: f.rect(0, 0, f.w, f.h, GLOW, 2) or f.rect(0, 0, 1, f.h, GLOW, 4))
+            k.box((32 - b - q * 0.15, y + q * 0.15, z - a / 2 + 2), (b, 2, a), GLOW, 3 - q % 2, foot=lambda f: f.rect(0, 0, f.w, f.h, GLOW, 5), top=lambda f: f.rect(0, 0, f.w, f.h, GLOW, 2) or f.rect(0, 0, 1, f.h, GLOW, 4))
 
 
 LIME, LAVA = ("limestone", 3), ("basalt", 3)

@@ -133,7 +133,10 @@ impl Body {
         }
         // the level floor round the middle, its rim ragged
         let reach = REACH[0] + (REACH[1] - REACH[0]) * unit(mix(h));
-        let near = |i: i32, j: i32| ((i - i0).pow(2) + (j - j0).pow(2)) as f32 <= (reach - 1.6 * unit(hash(h, face, IVec3::new(i.div_euclid(2), j.div_euclid(2), 1)))).powi(2);
+        let near = |i: i32, j: i32| {
+            let r = reach - 1.6 * unit(hash(h, face, IVec3::new(i.div_euclid(2), j.div_euclid(2), 1)));
+            ((i - i0).pow(2) + (j - j0).pow(2)) as f32 <= r * r
+        };
         let mut cols: BTreeMap<(i32, i32), i32> = BTreeMap::new();
         let mut seen: BTreeSet<(i32, i32)> = [(i0, j0)].into_iter().collect();
         let mut next = VecDeque::from([(i0, j0)]);

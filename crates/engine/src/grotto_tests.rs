@@ -183,7 +183,7 @@ fn grotto_views() {
     let (n, seed) = (num("PLANET", 1536), num("SEED", 1337));
     let w = World::baked_warp(n, crate::bodies::moon_columns(n), seed, 0.0, crate::world::GENERATION);
     for (bi, b) in w.bodies.iter().enumerate().filter(|(_, b)| !b.caves.is_empty()) {
-        let mut best: BTreeMap<&str, (usize, String)> = BTreeMap::new();
+        let mut best: BTreeMap<(&str, usize), (usize, String)> = BTreeMap::new();
         for (f, x, y) in footprints(b) {
             let things: Vec<(DVec3, usize)> = b.cave_columns(f, x, y).iter().flat_map(|c| b.grown(f, c.x, c.y)).map(|g| (w.block_centre(Block { body: bi as _, face: f, pos: g.at }), g.th.row)).collect();
             if things.len() < 12 {
@@ -210,7 +210,7 @@ fn grotto_views() {
                         let near = b.caves.iter().filter(|c| c.face == f).min_by(|p, q| p.at.distance(IVec3::new(c.x, c.y, r.0).as_dvec3()).total_cmp(&q.at.distance(IVec3::new(c.x, c.y, r.0).as_dvec3())));
                         let kind = near.map_or("", |c| crate::caves::CAVES.kinds.get(c.kind as usize).map_or("ball", |k| k.name.as_str()));
                         let shore = lake.iter().filter(|p| (**p - eye).normalize().dot(fwd) > 0.75).count();
-                        for (kind, score) in [(kind, inn.len() + 4 * kinds.len()), ("a lake", if shore > 12 { 2 * shore + inn.len().min(30) + 4 * kinds.len() } else { 0 })] {
+                        for (kind, score) in [((kind, 0), inn.len() + 4 * kinds.len()), (("a lake", (x + y) as usize % 8), if shore > 12 { 2 * shore + inn.len().min(30) + 4 * kinds.len() } else { 0 })] {
                             let at = best.entry(kind).or_default();
                             if score <= at.0 {
                                 continue;
@@ -222,7 +222,7 @@ fn grotto_views() {
                 }
             }
         }
-        for (k, (_, s)) in best {
+        for ((k, _), (_, s)) in best {
             println!("{} {k}: {s}", b.name);
         }
     }

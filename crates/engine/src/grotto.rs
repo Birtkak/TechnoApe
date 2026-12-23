@@ -4,6 +4,7 @@
 use crate::clutter::{Row, Thing, CLUTTER};
 use crate::fluids::WATER;
 use crate::liquid::U;
+use crate::same::Same;
 use crate::world::{mix, unit, Block, Body, Key, World, CS, P};
 use glam::{DVec3, IVec3};
 use serde::Deserialize;
@@ -248,7 +249,7 @@ impl Body {
             if let Some(s) = spots[1].filter(|s| far(IVec3::new(s.x, s.y, lo), lo) <= PATCH_R && (s.z - lo).abs() <= 2) {
                 let h = hash(seed ^ 0xf7, face, cell(lo));
                 let d = far(IVec3::new(s.x, s.y, lo), lo);
-                let k = (1.0 - (d / PATCH_R).powi(2)) as f32;
+                let k = (1.0 - (d / PATCH_R).powi_same(2)) as f32;
                 let way = if s == cell(lo) { Way::Heart } else { Way::Patch };
                 let k = if way == Way::Heart { 1.0 } else { k };
                 put(cell(lo), cell(lo - 1), choose(self, h, k, deep(lo), || rock(cell(lo - 1)), |c| c.way == way && c.at == At::Floor), mix(h ^ 9), None);
@@ -263,7 +264,7 @@ impl Body {
                     if d > POCKET_R {
                         continue;
                     }
-                    let (h, k) = (hash(seed ^ 0xc4, face, cell(z)), (1.0 - 0.6 * (d / POCKET_R).powi(2)) as f32);
+                    let (h, k) = (hash(seed ^ 0xc4, face, cell(z)), (1.0 - 0.6 * (d / POCKET_R).powi_same(2)) as f32);
                     for (at, side) in [(At::Floor, -1), (At::Roof, 1)] {
                         if z == if side < 0 { lo } else { hi - 1 } {
                             let on = cell(z + side);
