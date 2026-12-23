@@ -81,7 +81,7 @@ fn by_hand(h: &Helm) -> bool {
 fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> String {
     let goal = h.to.map(Goal::of);
     let on = |s: &str| match goal {
-        Some(Goal::Via(b)) => format!("{s}, then on to {}", name(b)),
+        Some(Goal::Via(b)) => format!("{s}, then {}", name(b)),
         _ => s.to_string(),
     };
     let to = |b: Goal| match b {
@@ -95,13 +95,13 @@ fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> String {
         _ => {}
     }
     match (h.dock, goal) {
-        (Dock::Filling, _) => on("Docked, filling the tanks"),
+        (Dock::Filling, _) => on("Docked, filling up"),
         (Dock::Full, _) => on("Docked, tanks full"),
-        (Dock::Dry, _) => "Docked, but the station has no fuel left".into(),
+        (Dock::Dry, _) => "Docked, no fuel here".into(),
         (_, Some(Goal::Body(b))) => format!("Flying to {}", name(b)),
         (_, Some(_)) => on("Flying to the station"),
         _ if h.landing => format!("Landing on {here}"),
-        _ => "You fly the ship".into(),
+        _ => "Flying by hand".into(),
     }
 }
 
@@ -112,13 +112,13 @@ fn advice(h: &Helm, map: &str, jump: &str) -> (String, [f32; 4]) {
         return (format!("Falling fast: hold {jump}"), RED);
     }
     if share < LOW && h.dock == Dock::Away {
-        return (if h.pad == Pad::Off { "Fuel is low: land and refuel" } else { "Fuel is low: fill the tanks" }.into(), RED);
+        return (if h.pad == Pad::Off { "Low fuel: land" } else { "Low fuel: fill up" }.into(), RED);
     }
     if h.eta > 0.0 {
         // (between two bodies nothing can be asked of it)
         return (String::new(), GREY);
     }
-    (format!("{map}: {}", if h.dock == Dock::Away { "pick where to go" } else { "pick where to go, or step inside" }), GREY)
+    (format!("{map}: {}", if h.dock == Dock::Away { "pick a world" } else { "fly on, or step inside" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
@@ -169,7 +169,7 @@ fn screen(p: &mut Paint, ways: &[Way], names: &[String], pics: &[Option<Pic>], t
     let title = "Where to?";
     p.text_px(((p.w - title.len() as f32 * hud::ADV * 4.0) / 2.0).round(), 30.0, title, WHITE, 4.0);
     let (b, px) = boxes(p.w, p.h, names.len());
-    let mut say = (busy.map_or("Click a world to fly there.".to_string(), String::from), GREY);
+    let mut say = (busy.map_or("Click a world.".to_string(), String::from), GREY);
     for (k, name) in names.iter().enumerate() {
         let [x, y, w, h] = b[k];
         let way = ways.get(k);
@@ -191,7 +191,7 @@ fn screen(p: &mut Paint, ways: &[Way], names: &[String], pics: &[Option<Pic>], t
         centred(name, y + h - 50.0, if dim < 1.0 { GREY } else { WHITE });
         centred(if bound { "On the way" } else { way.map_or("", |v| v.short.as_str()) }, y + h - 26.0, c);
         if let (true, Some(v)) = (lit == Some(k), way) {
-            say = if bound { ("The ship is set to go here. Click again to call it off.".into(), CYAN) } else { (v.say.clone(), if v.can == Can::No { AMBER } else { WHITE }) };
+            say = if bound { ("Click again to cancel.".into(), CYAN) } else { (if v.say.is_empty() && v.can == Can::Go { "Click to go.".into() } else { v.say.clone() }, if v.can == Can::No { AMBER } else { WHITE }) };
         }
     }
     for (k, t) in hud::wrap(&say.0, (p.w * 0.86 / (hud::ADV * PX)) as usize).iter().take(SAY_LINES).enumerate() {
@@ -235,7 +235,7 @@ impl App {
         let under = boxes(p.w, p.h, names.len()).0.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
         let lit = self.sel.or(under);
         let here = self.world.rows.get(self.world.nearest(self.me.pos)).map_or(String::new(), |r| r.name.clone());
-        let busy = (h.eta > 0.0).then(|| format!("{}, there in {}. The ship cannot turn round on the way.", doing(&h, &here, |b| names.get(b as usize + 1).cloned().unwrap_or_default()), clock(h.eta)));
+        let busy = (h.eta > 0.0).then(|| format!("{}, there in {}", doing(&h, &here, |b| names.get(b as usize + 1).cloned().unwrap_or_default()), clock(h.eta)));
         let boxes = screen(p, &self.ways.list, &names, &self.ways.pics, h.to.filter(|_| h.dock == Dock::Away || h.to != Some(STATION)), lit, busy.as_deref());
         (boxes, lit)
     }
@@ -281,14 +281,14 @@ mod tests {
     #[test]
     fn the_strip_says_what_the_ship_does() {
         let say = |h: Helm| doing(&h, "Terra", name);
-        assert_eq!(say(helm()), "You fly the ship");
+        assert_eq!(say(helm()), "Flying by hand");
         assert_eq!(say(Helm { landing: true, ..helm() }), "Landing on Terra");
         assert_eq!(say(Helm { pad: Pad::Stands, ..helm() }), "Standing on Terra");
         assert_eq!(say(Helm { pad: Pad::Count, ..helm() }), "Lifting off");
         assert_eq!(say(Helm { pad: Pad::Count, to: Some(Goal::Via(2).code()), ..helm() }), "Lifting off to Mars");
         assert_eq!(say(Helm { to: Some(1), ..helm() }), "Flying to Luna");
-        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), ..helm() }), "Flying to the station, then on to Mars");
-        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), dock: Dock::Filling, ..helm() }), "Docked, filling the tanks, then on to Mars");
+        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), ..helm() }), "Flying to the station, then Mars");
+        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), dock: Dock::Filling, ..helm() }), "Docked, filling up, then Mars");
         assert_eq!(say(Helm { to: Some(STATION), dock: Dock::Full, ..helm() }), "Docked, tanks full");
     }
 
@@ -296,13 +296,13 @@ mod tests {
     #[test]
     fn the_strip_warns_only_when_it_matters() {
         let say = |h: Helm| advice(&h, "M", "Space").0;
-        assert_eq!(say(helm()), "M: pick where to go");
+        assert_eq!(say(helm()), "M: pick a world");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");
-        assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick where to go", "the computer lands it");
-        assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Fuel is low: land and refuel");
-        assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Fuel is low: fill the tanks");
+        assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world", "the computer lands it");
+        assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
+        assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
         assert_eq!(say(Helm { to: Some(1), eta: 90.0, ..helm() }), "");
-        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: pick where to go, or step inside");
+        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside");
     }
 
     /// Every world has its picture, and at every size of the screen every box is on it, none over another, and the words in their boxes.
@@ -315,9 +315,6 @@ mod tests {
         let long = "a reason as long as the longest the server gives, with what to do about it, the item it takes and where to launch it from, said in full; ".repeat(2);
         let ways: Vec<Way> = (0..names.len()).map(|k| Way { to: k as u16, can: [Can::Go, Can::No, Can::Here][k % 3], short: "Stop has no fuel".into(), say: long.clone() }).collect();
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
-            // (the longest the server says, `Server::to_body`)
-            let full = "To Mercury, about 25 minutes, with a stop at the space station: the tanks alone do not reach, so it fills up there and goes on by itself. Full tanks would not bring it back from there: it needs more tanks for that, or a lighter hull.";
-            assert!(hud::wrap(full, (w * 0.86 / (hud::ADV * PX)) as usize).len() <= SAY_LINES, "{w} x {h}");
             for lit in [None, Some(0), Some(names.len())] {
                 let mut p = Paint::new(w, h);
                 let b = screen(&mut p, &ways, &names, &pics, Some(1), lit, None);

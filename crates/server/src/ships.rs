@@ -39,7 +39,7 @@ const UNITS: usize = 8;
 /// A ship lifts off on this many times its weight or more.
 pub(super) const LEAST_LIFT: f64 = 1.1;
 
-/// How the autopilot takes a ship somewhere: what it is set to, and what its pilot is told of it, in a word or two and in full.
+/// How the autopilot takes a ship somewhere: what it is set to, and what its pilot is told of it: `ship::Way`'s `short` and `say`.
 struct Plan {
     to: Option<u16>,
     landing: bool,
@@ -47,7 +47,7 @@ struct Plan {
     say: String,
 }
 
-/// Why a ship cannot go somewhere, in a word or two and in full, with what to do about it.
+/// Why a ship cannot go somewhere, in a word or two, and what to do about it.
 struct Not {
     short: String,
     say: String,
@@ -59,10 +59,15 @@ impl Not {
     }
 }
 
+/// How the station's tanks are filled for `kind` engines, in words.
+fn bring(kind: &str) -> &'static str {
+    if kind == ship::CHEMICAL { "Launch a fuel tanker." } else { "Launch a tanker of fusion cells." }
+}
+
 /// `s` seconds as a pilot is told them.
 fn minutes(s: f64) -> String {
     let m = (s / 60.0).round().max(1.0);
-    format!("{m:.0} minute{}", if m == 1.0 { "" } else { "s" })
+    format!("{m:.0} min")
 }
 
 /// Where a ship stands docked: over which body, its middle and its turn there, and its middle where it waits to go in.
@@ -129,11 +134,16 @@ pub(super) struct Ship {
 
 impl Ship {
     /// The autopilot set to `plan`, when there is one; what the pilot is told.
-    fn bind(&mut self, plan: Result<Plan, Not>) -> String {
-        plan.map_or_else(|n| n.say, |p| {
+    fn bind(&mut self, name: &str, plan: Result<Plan, Not>) -> String {
+        let ok = plan.is_ok();
+        let (short, say) = plan.map_or_else(|n| (n.short, n.say), |p| {
             (self.to, self.landing) = (p.to, p.landing);
-            p.say
-        })
+            (p.short, p.say)
+        });
+        if self.landing && self.to.is_none() && ok {
+            return format!("Landing on {name}.");
+        }
+        format!("{name}: {short}. {say}").trim_end().to_string()
     }
 
     /// The slots of its chests and furnaces (the ledgers count them).
@@ -319,7 +329,7 @@ impl Server {
             Ok(k) => {
                 self.sit_helm(i, k);
                 let s = &self.ships[k];
-                format!("You are at the controls. Jump starts the countdown. The map key shows where the ship can fly by itself. Using the cockpit again gets you up. In flight, jump goes up and the down key goes down and lands.{}", if s.craft.air { "" } else { " There is no life support on this ship: wear a space suit in space." })
+                format!("Jump: up. Down key: down and land. Map key: pick a world. Use the cockpit: get up.{}", if s.craft.air { "" } else { " No life support: wear a suit." })
             }
             Err(e) => {
                 self.tell_faults(i, at, &e);
@@ -482,7 +492,7 @@ impl Server {
                     self.stand_by(i, mid);
                     if self.ships[k].to.is_none() && !self.ships[k].launch.stands() {
                         self.ships[k].landing = true;
-                        let line = if self.world.bodies[self.world.nearest(mid)].gas { "the ship goes on circling while nobody is at the helm" } else { "the ship lands by itself while nobody is at the helm" };
+                        let line = if self.world.bodies[self.world.nearest(mid)].gas { "The ship keeps circling." } else { "The ship lands by itself." };
                         self.clients[i].link.send(ToClient::Chat(line.into()));
                     }
                 }
@@ -533,8 +543,8 @@ impl Server {
         let Some(p) = self.world.rigid.get(self.ships[k].body).map(|b| b.pos) else { return };
         if let Some(c) = self.ships[k].cross {
             let goal = self.ships[k].to.map(Goal::of);
-            let name = if goal.is_some_and(Goal::docks) && c.from == c.to { "the space station" } else { self.world.rows[c.to as usize].name.as_str() };
-            self.clients[i].link.send(ToClient::Chat(format!("On the way to {name}, there in {:.0} s; it cannot turn round now.", c.all - c.gone)));
+            let name = if goal.is_some_and(Goal::docks) && c.from == c.to { "Space station" } else { self.world.rows[c.to as usize].name.as_str() };
+            self.clients[i].link.send(ToClient::Chat(format!("{name}: there in {:.0} s, no turning back.", c.all - c.gone)));
             return;
         }
         let here = self.world.nearest(p);
@@ -542,8 +552,8 @@ impl Server {
         if self.ships[k].launch.stands() && to.is_none_or(|t| t as usize == here) {
             let was = self.ships[k].to.take();
             let line = match to {
-                Some(_) => format!("You are on {} already: pick another world, or jump to fly by hand.", self.world.rows[here].name),
-                None if was.is_some() => "The trip is called off.".into(),
+                Some(_) => format!("You are on {}. Pick another world.", self.world.rows[here].name),
+                None if was.is_some() => "Trip cancelled.".into(),
                 None => return,
             };
             self.clients[i].link.send(ToClient::Chat(line));
@@ -557,12 +567,12 @@ impl Server {
             // (docked it stays so: jump casts off)
             None if s.dock != Dock::Away => {
                 s.to = Some(ship::STATION);
-                "The ship stays docked. Jump casts it off.".to_string()
+                "Still docked. Jump casts off.".to_string()
             }
-            Some(Goal::Station) => s.bind(self.to_station(k, p, self.clients[i].creative)),
+            Some(Goal::Station) => s.bind("Space station", self.to_station(k, p, self.clients[i].creative)),
             Some(Goal::Body(t)) if (t as usize) < self.world.bodies.len() => {
                 let plan = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, self.clients[i].creative));
-                plan.map_or(String::new(), |plan| s.bind(plan))
+                plan.map_or(String::new(), |plan| s.bind(&self.world.rows[t as usize].name, plan))
             }
             _ => {
                 (s.to, s.landing) = (None, false);
@@ -609,9 +619,9 @@ impl Server {
     /// How a ship of `c` that has too little for `need` m/s could have it, in words.
     fn short(c: &Craft, need: f64) -> String {
         if ship::reach(c, c.tank) >= need {
-            return "fill the tanks.".into();
+            return "Fill the tanks.".into();
         }
-        format!("it needs about {:.0} % more tank, or a lighter hull.", (((need / (c.thrust / c.flow)).exp() - 1.0) * c.dry / c.tank - 1.0).max(0.01) * 100.0)
+        format!("Needs {:.0} % more tank.", (((need / (c.thrust / c.flow)).exp() - 1.0) * c.dry / c.tank - 1.0).max(0.01) * 100.0)
     }
 
     /// The same, from `p` to the station over body `b` with its berth at `at`.
@@ -648,54 +658,53 @@ impl Server {
     /// Whether ship k at `p` can go to the space station, and what its pilot is told.
     fn to_station(&self, k: usize, p: DVec3, creative: bool) -> Result<Plan, Not> {
         let s = &self.ships[k];
-        let Some(b) = self.world.rigid.get(s.body) else { return Err(Not::new("Gone", "The ship is gone.")) };
-        let Some(Berth { over, at, .. }) = self.berth(s, b) else { return Err(Not::new("Not built yet", "There is no space station yet: launch a station module from a launch gantry.")) };
+        let Some(b) = self.world.rigid.get(s.body) else { return Err(Not::new("Gone", "")) };
+        let Some(Berth { over, at, .. }) = self.berth(s, b) else { return Err(Not::new("Not built yet", "Launch a station module first.")) };
         if self.berth_taken(s.body) {
-            return Err(Not::new("Berth taken", "Another ship is docked at the space station or on its way there."));
+            return Err(Not::new("Berth taken", "Another ship has it."));
         }
         let (have, need) = (ship::reach(&s.craft, s.flight.fuel), self.cost_up(&s.craft, s.craft.dry + s.flight.fuel, p, over, at));
         let kind = kind_of(&b.cells);
         let here = self.world.nearest(p);
         let far = if here == over { Some(0.0) } else { trip(&self.world, &b.cells, here, over) };
-        let Some(far) = far else { return Err(Not::new("Too far", "The space station is out of reach of these engines from here.")) };
+        let Some(far) = far else { return Err(Not::new("Too far", "Needs better engines.")) };
         if have < need {
-            return Err(Not::new("Too little fuel", format!("Not enough fuel to reach the space station: this load takes the ship {:.0} % of the way. To go there, {}", have / need * 100.0, Self::short(&s.craft, need))));
+            return Err(Not::new("Too little fuel", Self::short(&s.craft, need)));
         }
         let store = self.stored(kind);
         // (nobody is sent up to where the fuel ends)
         let left = (s.craft.dry + s.flight.fuel) * (-need / 1.2 / (s.craft.thrust / s.craft.flow)).exp() - s.craft.dry;
         let there = if creative { s.craft.tank } else { s.craft.tank.min(left.max(0.0) + store) };
         if ship::reach(&s.craft, there) < self.cost(&s.craft, s.craft.dry + there, at, over) {
-            return Err(Not::new("No fuel there", format!("The space station has too little fuel, and this ship could not come back down from there: {}", self.bring(kind))));
+            return Err(Not::new("No fuel there", bring(kind)));
         }
-        let tanks = if store >= 1.0 { format!("Its tanks hold {:.1} t for this ship.", store / 1000.0) } else { format!("Its tanks are empty: {}", self.bring(kind)) };
+        let tanks = match store {
+            _ if creative || store >= s.craft.tank - left.max(0.0) => String::new(),
+            _ if store < 1.0 => "No fuel for this ship there.".into(),
+            _ => format!("Only {:.1} t of fuel there.", store / 1000.0),
+        };
         let time = far + ship::hop(kind) + 25.0;
-        Ok(Plan { to: Some(ship::STATION), landing: false, short: minutes(time), say: format!("Autopilot: to the space station, about {}. It docks and fills up there by itself. {tanks}", minutes(time)) })
-    }
-
-    /// How the station's tanks are filled for `kind` engines, in words.
-    fn bring(&self, kind: &str) -> String {
-        format!("launch a fuel tanker with {}s to fill them.", SHIPS.fuel.iter().rev().find(|f| f.engine == kind).map_or("propellant canister", |f| f.item.as_str()))
+        Ok(Plan { to: Some(ship::STATION), landing: false, short: minutes(time), say: tanks })
     }
 
     /// How ship `s`, `b` its body, flies to body `t`, as far as its propellant, or the station's, takes it there; or why it cannot.
     fn to_body(&self, s: &Ship, b: &Rigid, t: usize, creative: bool) -> Result<Plan, Not> {
         let p = b.pos;
         let here = self.world.nearest(p);
-        let (name, gas) = (&self.world.rows[t].name, self.world.bodies[t].gas);
+        let gas = self.world.bodies[t].gas;
         let docked = s.dock != Dock::Away;
         if t == here && gas {
-            return Err(Not::new("No ground", format!("{name} has no ground to land on: the ship can only circle it.")));
+            return Err(Not::new("No ground", "You can only circle it."));
         }
         let kind = kind_of(&b.cells);
         if t != here && !creative && !self.mapped(t) {
-            return Err(Not::new("No map yet", format!("The ship's computer has no map of {name} to land by. Send a Luna probe there from a launch gantry first, or fly by hand.")));
+            return Err(Not::new("No map yet", "Launch a luna probe first."));
         }
         // (the way down from the station is its hop; anywhere lower it just lands)
         let time = if t == here { Some(ship::hop(kind) - 35.0) } else { trip(&self.world, &b.cells, here, t) };
-        let Some(time) = time else { return Err(Not::new("Too far", format!("{name} is out of reach of these engines. It takes a better kind."))) };
+        let Some(time) = time else { return Err(Not::new("Too far", "Needs better engines.")) };
         if t == here && !docked {
-            return Ok(Plan { to: None, landing: true, short: "Land here".into(), say: format!("Autopilot: landing on {name} under you.") });
+            return Ok(Plan { to: None, landing: true, short: "Land here".into(), say: String::new() });
         }
         let mass = s.craft.dry + s.flight.fuel;
         let need = self.cost(&s.craft, mass, p, t);
@@ -706,8 +715,7 @@ impl Server {
         let topped = |left: f64| if creative { s.craft.tank } else { s.craft.tank.min(left.max(0.0) + self.stored(kind)) };
         let reaches = |fuel: f64, from: DVec3| ship::reach(&s.craft, fuel) >= self.cost(&s.craft, s.craft.dry + fuel, from, t);
         if docked && s.flight.fuel < s.craft.tank - 1.0 && s.dock == Dock::Filling && reaches(topped(s.flight.fuel), p) {
-            let say = format!("Autopilot: to {name}, about {}. It leaves by itself as soon as the tanks are full.", about(time));
-            return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: about(time), say });
+            return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: about(time), say: "Leaves when the tanks are full.".into() });
         }
         // what the autopilot will ask for the way back, against what a trip of `need` m/s begun at `mass` leaves, a little on the safe side
         let ground = self.world.bodies[t].centre + DVec3::Z * self.world.bodies[t].radius;
@@ -721,9 +729,9 @@ impl Server {
         let fuel = SHIPS.fuel.iter().rev().find(|f| f.engine == kind);
         let leaves = |mass: f64, need: f64| mass * (-need / 1.2 / ve).exp() - s.craft.dry;
         let back = |left: f64| match fuel {
-            _ if left >= want => "There is fuel enough to come back too.".to_string(),
-            Some(f) if want <= s.craft.tank => format!("To come back it needs more fuel than is left then: take {:.0} {}s along.", ((want - left) / f.kg).ceil(), f.item),
-            _ => "Full tanks would not bring it back from there: it needs more tanks for that, or a lighter hull.".to_string(),
+            _ if left >= want => String::new(),
+            Some(f) if want <= s.craft.tank => format!("One way: bring {:.0} {}s.", ((want - left) / f.kg).ceil(), f.item),
+            _ => "One way: too few tanks to return.".to_string(),
         };
         if have < need {
             // by way of the station, when that takes it there
@@ -735,27 +743,26 @@ impl Server {
                     let on = if over == t { ship::hop(kind) } else { trip(&self.world, &b.cells, over, t).unwrap_or(0.0) };
                     let first = if over == here { 0.0 } else { trip(&self.world, &b.cells, here, over).unwrap_or(0.0) };
                     let time = about(first + ship::hop(kind) + FILL_S + on);
-                    let say = format!("Autopilot: to {name}, about {time}, with a stop at the space station: the tanks alone do not reach, so it fills up there and goes on by itself. {}", if over == t { String::new() } else { back(leaves(s.craft.dry + topped(left), self.cost(&s.craft, s.craft.dry + topped(left), at, t))) });
+                    let say = if over == t { String::new() } else { back(leaves(s.craft.dry + topped(left), self.cost(&s.craft, s.craft.dry + topped(left), at, t))) };
                     return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: format!("{time}, one stop"), say });
                 }
                 if reaches(s.craft.tank, at) {
-                    return Err(Not::new("Stop has no fuel", format!("Not enough fuel to reach {name}. It could fill up at the space station on the way, but there is too little in its tanks: {}", self.bring(kind))));
+                    return Err(Not::new("Stop has no fuel", bring(kind)));
                 }
             }
             let full = ship::reach(&s.craft, s.craft.tank);
-            let what = if docked && full >= need { format!("fill up first: {}", self.bring(kind)) } else { Self::short(&s.craft, need) };
-            return Err(Not::new("Too little fuel", format!("Not enough fuel to reach {name}: this load takes the ship {:.0} % of the way. To go there, {what}", have / need * 100.0)));
+            let what = if docked && full >= need { bring(kind).to_string() } else { Self::short(&s.craft, need) };
+            return Err(Not::new("Too little fuel", what));
         }
         if t == here {
-            return Ok(Plan { to: None, landing: true, short: about(time), say: format!("Autopilot: down to {name}, about {}.", about(time)) });
+            return Ok(Plan { to: None, landing: true, short: about(time), say: String::new() });
         }
         let left = leaves(mass, need);
         // (over a giant nothing can be filled: no way back is no trip)
         if gas && left < want {
-            return Err(Not::new("Too little fuel", format!("Not enough fuel to go to {name} and come back: there is no ground there to refuel on. {}", if want <= s.craft.tank && s.flight.fuel < s.craft.tank * 0.98 { "Fill up first." } else { "It needs more engines or tanks, or a lighter hull." })));
+            return Err(Not::new("Too little fuel", if want <= s.craft.tank && s.flight.fuel < s.craft.tank * 0.98 { "No way back. Fill the tanks." } else { "No way back: too few tanks." }));
         }
-        let say = format!("Autopilot: to {name}, about {}. It climbs, crosses and {} by itself. {}", about(time), if gas { "circles there" } else { "lands" }, back(left));
-        Ok(Plan { to: Some(t as u16), landing: false, short: about(time), say })
+        Ok(Plan { to: Some(t as u16), landing: false, short: about(time), say: if gas { "Circles only: no ground.".into() } else { back(left) } })
     }
 
     /// Where the ship client i flies can go, told to its pilot (`ToServer::Ways`): the space station, then every body.
@@ -771,19 +778,18 @@ impl Server {
         let Some(b) = self.world.rigid.get(s.body) else { return };
         let (p, creative) = (b.pos, self.clients[i].creative);
         let way = |to: u16, plan: Result<Plan, Not>| match plan {
-            Ok(p) => Way { to, can: Can::Go, short: p.short.replace("minutes", "min").replace("minute", "min"), say: p.say.replacen("Autopilot: to", "To", 1).replacen("Autopilot: landing", "Landing", 1).replacen("Autopilot: down", "Down", 1) },
+            Ok(p) => Way { to, can: Can::Go, short: p.short, say: p.say },
             Err(n) => Way { to, can: Can::No, short: n.short, say: n.say },
         };
         let mut ways = Vec::new();
         if s.cross.is_none() {
-            ways.push(if s.dock == Dock::Away { way(ship::STATION, self.to_station(k, p, creative)) } else { Way { to: ship::STATION, can: Can::Go, short: "Step inside".into(), say: "The ship is docked here. Go aboard the station; the yellow hatch in its floor takes you back to your seat.".into() } });
+            ways.push(if s.dock == Dock::Away { way(ship::STATION, self.to_station(k, p, creative)) } else { Way { to: ship::STATION, can: Can::Go, short: "Step inside".into(), say: "The yellow hatch brings you back.".into() } });
             let here = self.world.nearest(p);
             for t in 0..self.world.bodies.len() {
-                let name = &self.world.rows[t].name;
                 let at = |say: String| Way { to: t as u16, can: Can::Here, short: "You are here".into(), say };
                 ways.push(match t == here && s.dock == Dock::Away {
-                    true if self.world.bodies[t].gas => at(format!("The ship circles {name}: there is no ground to land on.")),
-                    true if s.launch.stands() => at(format!("The ship stands on {name}.")),
+                    true if self.world.bodies[t].gas => at("No ground to land on.".into()),
+                    true if s.launch.stands() => at(String::new()),
                     _ => way(t as u16, self.to_body(s, b, t, creative)),
                 });
             }
@@ -802,9 +808,9 @@ impl Server {
                 let c = &mut self.clients[i];
                 (c.seat, c.rides) = (None, false);
                 c.link.send(ToClient::Helm(None));
-                "Aboard the space station. The yellow hatch in the floor takes you back to your ship"
+                "Aboard the station. The yellow hatch brings you back."
             }
-            None => "The station's docking hatch is gone: there is no way in",
+            None => "The station's hatch is gone: no way in.",
         };
         self.clients[i].link.send(ToClient::Chat(line.into()));
     }
@@ -876,19 +882,16 @@ impl Server {
         if s.dock != dock {
             s.dock = dock;
             let line = match dock {
-                Dock::Filling => "Docked at the space station: the tanks are filling.".to_string(),
-                Dock::Full => "Docked at the space station, the tanks are full.".into(),
-                _ => format!("Docked at the space station. Its tanks are empty, this ship's are {share:.0} % full: {}", self.bring(kind)),
+                Dock::Filling => "Docked, tanks filling.".to_string(),
+                Dock::Full => "Docked, tanks full.".into(),
+                _ => format!("Docked. No fuel for this ship here, it has {share:.0} %. {}", bring(kind)),
             };
             self.tell_aboard(s, &line);
-            if s.to == Some(ship::STATION) {
-                self.tell_aboard(s, "The map key shows where to go next, and the way into the station.");
-            }
         }
         let Some(Goal::Via(t)) = s.to.map(Goal::of).filter(|_| dock != Dock::Filling) else { return };
         // (as asked now: the station may have given less than was reckoned on)
         s.to = Some(ship::STATION);
-        let line = s.bind(self.to_body(s, body, t as usize, creative));
+        let line = s.bind(&self.world.rows[t as usize].name, self.to_body(s, body, t as usize, creative));
         self.tell_aboard(s, &line);
     }
 
@@ -1159,8 +1162,8 @@ impl Server {
             s.airs = Some(airs);
             let line = match airs {
                 Airs::Good => format!("Life support: the cabin's {} m3 are fit to breathe.", s.cabin.len()),
-                Airs::Leaks => "Life support: no air! The cabin is open: shut its hatches, or a wall is missing. Wear a space suit.".into(),
-                Airs::Dry => "Life support: no oxygen in it! Land and put an oxygen tank in. Wear a space suit.".into(),
+                Airs::Leaks => "No air: the cabin is open. Wear a suit.".into(),
+                Airs::Dry => "No air: life support needs an oxygen tank. Wear a suit.".into(),
             };
             for c in self.clients.iter().filter(|c| s.riders.contains_key(&c.player.name)) {
                 c.link.send(ToClient::Chat(line.clone()));
@@ -1276,7 +1279,10 @@ impl Server {
         let keel = s.shell.iter().map(|c| (body.to_world(*c) - p).dot(up)).fold(0.0, f64::min) - 0.5;
         let gas = world.bodies[near].gas;
         s.landing &= !gas;
-        let ground = if gas { high + keel } else if high < engine::world::AMP + 400.0 + r { engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| (p + up * keel - world.block_centre(h.0)).dot(up) - 0.5) } else { high - engine::world::AMP };
+        let ground = if gas { high + keel } else if high < engine::world::AMP + 400.0 + r || world.near_monolith(p, 500.0) { engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| (p + up * keel - world.block_centre(h.0)).dot(up) - 0.5) } else {
+            // (a guess that is never too high: over the peaks, or over the monolith where it is near)
+            world.over_monolith(p, 500.0).map_or(f64::MAX, |h| h + keel).min(high - engine::world::AMP)
+        };
         let stick = liftoff::leave(s, stick, high, dt);
         let air = self.air_at(p);
         // the turning of the frame it flies in, as pushes: so a climb is one against the stars
@@ -1322,7 +1328,7 @@ impl Server {
         }
         let was = body.rot;
         body.rot = (DQuat::from_axis_angle(up, rot.1) * DQuat::from_scaled_axis(rot.0) * was).normalize();
-        let land = high < engine::world::AMP + engine::world::BUILD_HEADROOM + r + s.flight.v.length() * dt;
+        let land = high < engine::world::AMP + engine::world::BUILD_HEADROOM + r + s.flight.v.length() * dt || world.near_monolith(p, r + s.flight.v.length() * dt);
         if land && body.rot.angle_between(was) > 1e-6 && self.hits(body, &s.shell, up, DVec3::ZERO) {
             body.rot = was;
         }
@@ -1346,7 +1352,7 @@ impl Server {
             if v.dot(up) > 0.0 && keep.dot(up) < 1e-6 && !s.held {
                 s.held = true;
                 if let Some(c) = pilot {
-                    c.link.send(ToClient::Chat("Something holds the ship down: clear the blocks over it, and any earth left inside its hull.".into()));
+                    c.link.send(ToClient::Chat("Something holds the ship down: clear the blocks on or in it.".into()));
                 }
             }
             s.flight.v = keep;
@@ -1425,7 +1431,7 @@ impl Server {
                 let round = w.cross(from);
                 (s.landing, s.flight.v) = (false, round.try_normalize().unwrap_or(up.any_orthonormal_vector()) * (world.gravity(body.pos).length() * from.length()).sqrt() - round);
                 if let Some(p) = self.clients.iter().find(|p| Some(p.player.id) == s.pilot) {
-                    p.link.send(ToClient::Chat(format!("The ship circles {} over its clouds, engines off: there is no ground to land on. The map key shows where to go next.", world.rows[c.to as usize].name)));
+                    p.link.send(ToClient::Chat(format!("Circling {}. No ground to land on.", world.rows[c.to as usize].name)));
                 }
             }
         }
@@ -1455,7 +1461,7 @@ impl Server {
             if !self.ships[k].told {
                 self.ships[k].told = true;
                 if let Some(c) = self.clients.iter().find(|c| Some(c.player.id) == s.pilot) {
-                    c.link.send(ToClient::Chat("Landed, but the ground is too uneven for the ship to stand as blocks here. You can still get out, or lift off to a flatter place.".into()));
+                    c.link.send(ToClient::Chat("Too uneven to stand here: get out, or lift off to flatter ground.".into()));
                 }
             }
             return false;
@@ -1536,7 +1542,7 @@ impl Server {
         if let Some(i) = pilot {
             let name = self.world.rows[helm.body as usize].name.clone();
             self.stand_by(i, self.world.block_centre(helm));
-            self.clients[i].link.send(ToClient::Chat(format!("Landed on {name}: the ship stands as blocks again. Use the cockpit to fly on.")));
+            self.clients[i].link.send(ToClient::Chat(format!("Landed on {name}.")));
         }
         true
     }
