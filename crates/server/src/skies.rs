@@ -5,7 +5,7 @@
 //! its sun stands where it should). Venus's air is dry and slow, so nothing is lost by it; a body with rain or storms of
 //! its own wants its state in the save.
 use super::*;
-use engine::weather::Weather;
+use engine::weather::{Land, Weather};
 
 /// The live airs of a server, by body.
 #[derive(Clone, Copy)]
@@ -26,7 +26,9 @@ impl Server {
         Skies { home: self.weather.as_ref(), others: &self.airs }
     }
     /// Once a tick: the air of each other body a player is on made when it has none, and stepped; gone with its ground.
-    pub(super) fn skies_tick(&mut self) {
+    /// Gives the bodies whose air's job landed on this tick (`Ev::AirOf`).
+    pub(super) fn skies_tick(&mut self) -> Vec<u16> {
+        let mut landed = Vec::new();
         let mut on: Vec<usize> = self.clients.iter().map(|c| self.world.frame_at(c.phys.pos)).filter(|&b| b != 0 && b < self.world.bodies.len()).collect();
         on.sort_unstable();
         on.dedup();
@@ -37,13 +39,22 @@ impl Server {
                 None => {
                     let body = &self.world.bodies[b];
                     let Some(c) = body.map().and_then(|m| m.climate.as_ref()) else { continue };
-                    let w = Weather::elsewhere(c, body.period, body.day, self.world.time).expect("a map's climate was checked on load");
+                    let mut w = Weather::elsewhere(c, body.period, body.day, self.world.time).expect("a map's climate was checked on load");
+                    if self.airs_told {
+                        w.landing = Land::Told(Default::default());
+                    }
                     self.airs.push((b, w));
                     self.airs.len() - 1
                 }
             };
-            // (its job lands on its due tick, waited for: a step takes a few ms of the second it has, and a replay repeats)
-            self.airs[k].1.tick(self.tick, self.world.time);
+            // (never waited for, as the home's: bugs/2026-12-23_20-08-35-freeze-server-tick, 13 s for one job)
+            let w = &mut self.airs[k].1;
+            if self.air_ready {
+                w.landing = Land::Ready;
+            }
+            w.tick(self.tick, self.world.time);
+            landed.extend(w.landed.drain(..).map(|_| b as u16));
         }
+        landed
     }
 }
