@@ -153,7 +153,7 @@ fn trip(world: &World, cells: &[u16], a: usize, b: usize) -> Option<f64> {
 }
 
 /// How fast the frame of body `f` turns against the stars, rad/s about its axis, in the frame.
-fn turning(world: &World, f: usize) -> DVec3 {
+pub(super) fn turning(world: &World, f: usize) -> DVec3 {
     let q = |h: f64| world.pose(f, world.time + h).rot;
     (q(-0.5).inverse() * q(0.5)).to_scaled_axis()
 }
@@ -800,7 +800,11 @@ impl Server {
         let f = world.frame_at(p);
         let w = turning(world, f);
         let from = p - world.nominal(f);
-        let spin = if high > ship::LOW { -w.cross(s.flight.v) * 2.0 - w.cross(w.cross(from)) } else { DVec3::ZERO };
+        let free = high > ship::LOW;
+        let spin = if free { -w.cross(w.cross(from)) } else { DVec3::ZERO };
+        // (the turning's push across its way as a turn of its velocity, half before the step and half after: added as a push it wound every
+        // orbit up or down by 100 m in a quarter of an hour)
+        let veer = if free { DQuat::from_scaled_axis(-w * dt) } else { DQuat::IDENTITY };
         let a = Around { g: pull + spin, up, high: if s.to.is_some() || s.landing { 0.0 } else { high }, ground, rho: air.as_ref().map_or(0.0, |a| a.rho), wind: air.map_or(DVec3::ZERO, |a| a.wind) };
         // clear of the ground, the autopilot's crossing begins
         if let Some(t) = s.to.filter(|_| high >= ship::CLEAR) {
@@ -817,7 +821,9 @@ impl Server {
             s.still += if gas { 0.0 } else { dt };
             return 0.0;
         }
+        s.flight.v = veer * s.flight.v;
         s.flight.step(&s.craft, &a, flown, dt);
+        s.flight.v = veer * s.flight.v;
         // the nose after the look, when it is flown, and upright under the pull
         let mut rot = (DQuat::from_rotation_arc(body.rot * DVec3::Z, up).to_scaled_axis().clamp_length_max(TURN * dt), 0.0f64);
         if let Some(k) = flown.filter(|k| s.to.is_none() && (k.fwd != 0.0 || k.right != 0.0)) {
