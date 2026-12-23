@@ -162,16 +162,16 @@ impl Server {
             return !rests;
         }
         let m = self.strip_cell(b, st.next).map_or(AIR, |c| self.world.block(c));
-        self.room_for(self.down_chutes(self.behind(b)), m)
+        self.room_for(self.down_chutes(self.behind(b)), (m, 1))
     }
 
     /// What the harvester at `b` lifts next, as `dig_ahead` tells a digger's.
-    pub(super) fn strip_ahead(&self, b: Block) -> Option<Option<u16>> {
+    pub(super) fn strip_ahead(&self, b: Block) -> Option<Option<(u16, u16)>> {
         let st = self.strips.get(&key(b))?;
         if self.tick < st.rests {
             return Some(None);
         }
-        self.strip_cell(b, st.next).filter(|c| self.strips(*c)).map(|c| Some(self.world.block(c)))
+        self.strip_cell(b, st.next).filter(|c| self.strips(*c)).map(|c| Some((self.world.block(c), 1)))
     }
 
     /// Every harvester at work a tick on by its power share: a block lifted is this tick's edit, and goes into the holder (or down the chute)

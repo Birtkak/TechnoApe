@@ -1,7 +1,7 @@
-# A draft hoe head mould (Claude's, listed in data/drafts.txt): clutter, ADR 0082. Painted
-# boxes at 32 px a metre (a fired clay slab hollowed to a hoe head).
-colours = ["clay"]
-item = 0.5
+# hoe head mould (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a fired clay slab hollowed to a hoe head
+colours = []
+item = 0.36
 
 [[part]]
 name = "body"
@@ -9,6 +9,71 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [8.0, 0.0, 10.0]
-size = [16, 4, 12]
+at = [5.0, 0.0, 8.0]
+size = [22, 3, 16]
 uv = [0, 0]
+
+[[part.boxes]]
+at = [4.0, 0.0, 9.0]
+size = [1, 3, 14]
+uv = [76, 0]
+
+[[part.boxes]]
+at = [27.0, 0.0, 9.0]
+size = [1, 3, 14]
+uv = [106, 0]
+
+[[part.boxes]]
+at = [5.0, 3.0, 8.0]
+size = [22, 3, 4]
+uv = [64, 19]
+
+[[part.boxes]]
+at = [4.0, 3.0, 9.0]
+size = [1, 3, 14]
+uv = [136, 0]
+
+[[part.boxes]]
+at = [27.0, 3.0, 9.0]
+size = [1, 3, 14]
+uv = [166, 0]
+
+[[part.boxes]]
+at = [5.0, 3.0, 12.0]
+size = [2, 3, 12]
+uv = [196, 0]
+
+[[part.boxes]]
+at = [21.0, 3.0, 12.0]
+size = [6, 3, 1]
+uv = [160, 19]
+
+[[part.boxes]]
+at = [24.0, 3.0, 13.0]
+size = [3, 3, 3]
+uv = [140, 19]
+
+[[part.boxes]]
+at = [7.0, 3.0, 16.0]
+size = [10, 3, 8]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [25.0, 3.0, 16.0]
+size = [2, 3, 2]
+uv = [152, 19]
+
+[[part.boxes]]
+at = [17.0, 3.0, 18.0]
+size = [1, 3, 6]
+uv = [36, 19]
+
+[[part.boxes]]
+at = [26.0, 3.0, 18.0]
+size = [1, 3, 6]
+uv = [50, 19]
+
+[[part.boxes]]
+at = [18.0, 3.0, 20.0]
+size = [8, 3, 4]
+uv = [116, 19]

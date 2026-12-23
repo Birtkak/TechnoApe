@@ -287,12 +287,12 @@ heat is at or above what that job needs.
 
 | | Burns | At |
 |---|---|---|
-| A stick | 8 s | 700 °C, too cool for copper |
+| A twig | 8 s | 700 °C, too cool for copper |
 | A log | 40 s | 1,150 °C |
 | A coal lump | 80 s | 1,300 °C |
 | Charcoal | 30 s | 1,450 °C, the one fuel for iron |
 
-A **campfire** (two stones, two sticks) tops out at 600 °C. That is enough to cook meat at 150 °C and to warm
+A **campfire** (two stones, two twigs) tops out at 600 °C. That is enough to cook meat at 150 °C and to warm
 you through the felt temperature. A clay **crucible** reaches 1,100 °C, enough to melt copper at 1,085 °C and
 cast it into tool heads. Tin and bronze follow.
 

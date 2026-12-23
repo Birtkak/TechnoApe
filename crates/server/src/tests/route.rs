@@ -134,11 +134,11 @@ impl Player {
     }
 }
 
-/// From flint, sticks and fibre to iron tools, glass and the first boiler, in the order of the journal.
+/// From flint, twigs and fibre to iron tools, glass and the first boiler, in the order of the journal.
 #[test]
 fn the_first_hour_can_be_played_as_the_journal_tells_it() {
     let mut p = Player::new();
-    for (i, n) in [("flint", 16), ("oak log", 60), ("stick", 40), ("plant fibre", 20)] {
+    for (i, n) in [("flint", 16), ("oak log", 60), ("twig", 40), ("plant fibre", 20)] {
         p.found(i, n);
     }
     p.craft("workbench", 1);
@@ -174,7 +174,8 @@ fn the_first_hour_can_be_played_as_the_journal_tells_it() {
     for t in ["copper pick", "copper saw", "copper hammer"] {
         p.craft(t, 1);
     }
-    p.craft("planks", 4);
+    p.craft("planks", 5);
+    p.craft("stick", 1);
     p.craft("chest", 1);
     p.stand("chest");
     p.store(&["pick head mould", "saw blade mould", "hammer head mould", "flint", "flint axe", "flint shovel", "cooked meat"]);
@@ -198,7 +199,7 @@ fn the_first_hour_can_be_played_as_the_journal_tells_it() {
 #[test]
 fn a_spark_that_lights_nothing_says_what_is_missing() {
     let mut p = Player::new();
-    for (i, n) in [("oak log", 4), ("stick", 8), ("plant fibre", 4), ("bog iron", 1)] {
+    for (i, n) in [("oak log", 4), ("twig", 8), ("plant fibre", 4), ("bog iron", 1)] {
         p.found(i, n);
     }
     p.craft("bow drill", 1);

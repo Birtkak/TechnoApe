@@ -1310,7 +1310,7 @@ impl App {
     /// Keeps the waypoints in their file, when the world has one.
     pub(crate) fn save_waypoints(&mut self) {
         if let Some(f) = self.waypoint_file.clone() {
-            if let Err(e) = write_over(&f, &nav::text(&self.waypoints)) {
+            if let Err(e) = write_over(&f, &(nav::text(&self.waypoints) + &nav::home_text(self.home))) {
                 self.note(format!("the waypoints could not be saved to {f}: {e}"));
             }
         }
@@ -1523,7 +1523,7 @@ impl App {
             (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
         }
         self.menu = m;
-        (self.held, self.mouse, self.globe.drag) = (None, (0.0, 0.0), None);
+        (self.held, self.dig_on, self.mouse, self.globe.drag) = (None, None, (0.0, 0.0), None);
         crate::play::let_go(m, &mut self.picking);
         self.keys.clear();
         self.zoomed &= self.settings.at(S::ZoomMode) == 1;

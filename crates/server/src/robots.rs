@@ -163,12 +163,24 @@ impl Robots {
     pub fn drawn_as(&mut self, id: u64, p: Plan) {
         self.drawn.insert(id, p);
     }
-    pub fn fill_store(&mut self, k: PileKey) {
-        self.stations.insert(k, STORE);
-    }
 }
 
 impl Robots {
+    /// The store of the station at `k`, full (a start's camp).
+    pub fn fill_store(&mut self, k: PileKey) {
+        self.stations.insert(k, STORE);
+        self.nets = None;
+    }
+
+    pub fn stations_none(&self) -> bool {
+        self.stations.is_empty()
+    }
+
+    /// How many are in the air.
+    pub fn flying(&self) -> usize {
+        self.air.len()
+    }
+
     /// Every robot in the air as the item it is, and what they carry.
     pub fn stacks(&self) -> impl Iterator<Item = Stack> + '_ {
         self.air.values().flat_map(|r| r.cargo.iter().copied().chain([Stack::new(robots::item_of(r.kind), 1)]))
@@ -376,11 +388,21 @@ impl Server {
                 return self.robot_flies(r, to, Job::Bring { to });
             }
         }
-        let all = self.bots.nets.iter().flatten().flat_map(|n| n.stations.iter()).filter(|s| s.0.body == r.to.body);
-        match all.min_by(|a, b| near(&a.1, &b.1)).map(|s| s.0) {
+        match self.station_for(&r) {
             Some(to) => self.robot_flies(r, to, Job::Home),
             None => self.come_down(r),
         }
+    }
+
+    /// The nearest station with room for robot `r`, of the network it is in reach of where there is one, or where all of that are full the nearest:
+    /// it lies down beside it. None where there is none.
+    fn station_for(&self, r: &Robot) -> Option<Block> {
+        let (p, me) = (self.world.block_centre(r.to), Stack::new(robots::item_of(r.kind), 1));
+        let mut all: Vec<(f64, Block)> = self.bots.nets.iter().flatten().flat_map(|n| n.stations.iter()).filter(|s| s.0.body == r.to.body).map(|s| (s.1.distance(p), s.0)).collect();
+        all.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let own = self.net_of(r.to);
+        let near = |b: &Block| own.is_none_or(|n| n.stations.iter().any(|s| s.0 == *b));
+        all.iter().find(|s| near(&s.1) && self.takes_one(s.1, me)).or(all.iter().find(|s| near(&s.1))).or(all.first()).map(|s| s.1)
     }
 
     /// Robot `r` lies down where it is, an item again, beside what it carried.
@@ -484,7 +506,13 @@ impl Server {
                 }
                 let (to, me) = (r.to, Stack::new(robots::item_of(r.kind), 1));
                 self.unload(&mut r, to);
-                // (no room for it: it lies beside its station)
+                // (it filled up while this one flew: on to one with room)
+                if r.cargo.is_empty() && !self.takes_one(to, me) {
+                    if let Some(next) = self.station_for(&r).filter(|s| *s != to && self.takes_one(*s, me)) {
+                        return self.robot_flies(r, next, Job::Home);
+                    }
+                }
+                // (no room for it anywhere: it lies beside its station)
                 if self.fill(to, me) > 0 || !r.cargo.is_empty() && self.robot_takes(to, me, 1).is_some() {
                     return self.come_down(r);
                 }
@@ -621,7 +649,15 @@ impl Server {
                 continue;
             }
             let (mut stock, mut jobs) = (None, 0);
-            for &(b, p, _) in n.chests.iter().filter(|c| c.2 == Chest::Request) {
+            // (another chest first each time, now up and now down the list: what is short reaches each, not the first alone)
+            let mut asking: Vec<&(Block, DVec3, Chest)> = n.chests.iter().filter(|c| c.2 == Chest::Request).collect();
+            let round = (self.tick / EVERY).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+            let first = (round >> 40) as usize % asking.len().max(1);
+            asking.rotate_left(first);
+            if round >> 39 & 1 == 1 {
+                asking.reverse();
+            }
+            for &&(b, p, _) in &asking {
                 for (like, mut lacks) in self.chest_lacks(b, coming) {
                     let stock = stock.get_or_insert_with(|| self.stock(n, spoken));
                     let Some(from) = stock.get_mut(&thing(&like)) else { continue };

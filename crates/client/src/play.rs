@@ -95,7 +95,7 @@ pub(crate) fn start_rows() -> impl Iterator<Item = String> {
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
 /// Seconds a prospecting answer's way stays on the compass (ADR 0242).
-pub(crate) const PROSPECT_WAY_S: f64 = 8.0;
+pub(crate) const PROSPECT_WAY_S: f64 = 30.0;
 
 /// What the look-at panel shows (draft 2026-11-24, "Felt temperature"): its target, the name and the note under it.
 #[derive(Clone, Debug, PartialEq)]
@@ -768,6 +768,24 @@ pub(crate) fn charge(s: engine::items::Stack) -> Option<f32> {
     Some((engine::items::charge_left(s)? / full) as f32)
 }
 
+/// The next of `all` after `set`, or the one before (`back`), round by None (any ore).
+pub(crate) fn seek_next(all: &[usize], set: Option<usize>, back: bool) -> Option<usize> {
+    let n = all.len() + 1;
+    let at = set.and_then(|k| all.iter().position(|a| *a == k)).map_or(0, |k| k + 1);
+    ((at + if back { n - 1 } else { 1 }) % n).checked_sub(1).map(|k| all[k])
+}
+
+#[test]
+fn the_ores_to_look_for_step_round_by_any() {
+    let all = [0, 2, 5];
+    let mut set = None;
+    let round: Vec<_> = (0..4).map(|_| { set = seek_next(&all, set, false); set }).collect();
+    assert_eq!(round, [Some(0), Some(2), Some(5), None]);
+    assert_eq!((seek_next(&all, None, true), seek_next(&all, Some(0), true), seek_next(&[], None, false)), (Some(5), None, None));
+    // one the tool in hand cannot look for counts as any
+    assert_eq!(seek_next(&all, Some(9), false), Some(0));
+}
+
 /// The hotbar slot (0 to 8) the wheel turns to from `slot`: on to the next when it turns down, round the end.
 pub(crate) fn wheel_slot(slot: usize, down: bool) -> usize {
     (slot + if down { 1 } else { 8 }) % 9
@@ -801,6 +819,31 @@ fn the_playtest_command_rows_name_what_the_game_has() {
 /// with the hand empty, so a place, strike or window keeps its button.
 pub(crate) fn on_thing(a: &str, aimed: bool, plant: bool, hand_empty: bool) -> bool {
     aimed && (a == "L" || a == "R" && hand_empty && !plant)
+}
+
+/// What the dig button held on does next in survival, `since` seconds after it last took a plant or broke a block at once
+/// (bugs/2026-12-23_13-59-11, 14-25-13): the plant looked at (true), even off a block being dug (`digging`); else, digging
+/// nothing, the block aimed at (false), a little later, so a click on a plant is not also one on the ground behind it.
+fn dig_next(since: f64, plant: bool, digging: bool) -> Option<bool> {
+    if plant {
+        (since >= PLANT_AGAIN_S).then_some(true)
+    } else {
+        (!digging && since >= BLOCK_AGAIN_S).then_some(false)
+    }
+}
+
+const PLANT_AGAIN_S: f64 = 0.12;
+const BLOCK_AGAIN_S: f64 = 0.25;
+
+#[test]
+fn a_held_dig_goes_from_plant_to_plant_and_block_to_block() {
+    assert_eq!(dig_next(0.05, true, false), None, "one plant a while");
+    assert_eq!(dig_next(0.15, true, false), Some(true));
+    assert_eq!(dig_next(f64::INFINITY, true, true), Some(true), "a plant looked at while a block is dug");
+    assert_eq!(dig_next(0.15, false, false), None, "a click on grass does not dig the ground");
+    assert_eq!(dig_next(0.3, false, false), Some(false));
+    assert_eq!(dig_next(f64::INFINITY, false, false), Some(false), "the next block at once, however long the look was off any");
+    assert_eq!(dig_next(f64::INFINITY, false, true), None, "that block goes on");
 }
 
 /// Whether place takes a pick-up with `held` in hand (bugs/2026-11-28_22-27-27): with nothing, or a non-block
@@ -1245,6 +1288,9 @@ impl App {
             // a dev tool in hand (ADR draft-dev-tools, `devtools`): either button held fires it, the wheel sets its
             // power, `devpower:<p>` too (off-screen films)
             "L" | "R" if self.dev_tool().is_some() => self.dev.firing = true,
+            // Shift and the wheel with a prospecting tool in hand: the ore it looks for, `seek:up` and `seek:down` too (films)
+            "up" | "down" if self.shift && !self.flying && self.scope.is_none() && !self.looking && self.seeker().is_some() => self.seek_step(a == "up"),
+            "seek:up" | "seek:down" => self.seek_step(a == "seek:up"),
             "up" | "down" if self.dev.wheel(self.dev_tool(), a == "up") => {}
             a if a.starts_with("devpower:") => {
                 if let (Some(k), Ok(p)) = (self.dev_tool(), a[9..].parse::<f32>()) {
@@ -1329,6 +1375,13 @@ impl App {
                 let b = self.aim_thing.unwrap().0;
                 if a == "L" {
                     self.take(b);
+                    // (held on, the next plant looked at goes too, then the block: `dig_next`)
+                    let now = self.start.elapsed().as_secs_f64();
+                    if self.creative {
+                        self.repeat = Some((true, now + CREATIVE_REPEAT_S));
+                    } else {
+                        self.dig_on = Some(now);
+                    }
                 } else {
                     self.picking = Some((b, self.start.elapsed().as_secs_f64()));
                 }
@@ -1376,6 +1429,9 @@ impl App {
             }
             "L" | "R" => {
                 let dig = a == "L";
+                if dig && !self.creative {
+                    self.dig_on = Some(f64::NEG_INFINITY);
+                }
                 if let Some(at) = self.aim.map(|(hit, before)| self.anchor(hit, before, dig)) {
                     self.held = Some((dig, at, at));
                     self.belt_left = self.inv.get(self.slot).copied().flatten().map_or(0, |s| s.n as u32);
@@ -1400,7 +1456,7 @@ impl App {
                     (self.scoop, self.eating) = (None, false);
                 }
                 if a == "l" {
-                    self.dig_again = false;
+                    self.dig_on = None;
                 }
                 // a survival dig goes once held for its time (`dig_step`), not on letting go (ADR 0034)
                 if let Some((dig, at, end)) = self.held.take().filter(|h| h.0 == (a == "l") && !(h.0 && !self.creative)) {
@@ -1541,7 +1597,8 @@ impl App {
             // Q drops one of the stack in hand on the ground, Ctrl+Q all of it (bugs/2026-11-29_15-07-59), as the
             // inventory's throw; `dropall` all of it by script
             "drop" | "dropall" if self.dead.is_none() && !self.spectator => {
-                let all = a == "dropall" || self.settings.held(&self.keys, Act::Sprint);
+                // (a menu open hears no held keys: Ctrl is asked of the keyboard, bugs/2026-12-23_14-27-54)
+                let all = a == "dropall" || self.ctrl || self.settings.held(&self.keys, Act::Sprint);
                 // (the inventory open: the ape's slot under the pointer, as Minecraft's Q)
                 let open = self.menu == Some(Menu::Inventory);
                 let Some(slot) = (if open { self.hovered_ape_slot() } else { Some(self.slot) }) else { return };
@@ -1567,7 +1624,7 @@ impl App {
                 (self.recall, self.pick, self.chat_scroll) = (None, None, 0);
                 // (the last hundred are kept to recall)
                 self.sent.drain(..self.sent.len().saturating_sub(100));
-                (self.held, self.mouse) = (None, (0.0, 0.0));
+                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
@@ -1591,7 +1648,7 @@ impl App {
             "warp+" | "warp-" => self.link.send(ToServer::Chat(format!("/timewarp {}", if a == "warp+" { "up" } else { "down" }))),
             "f9" if !self.texting() => {
                 self.bug_grab = true;
-                (self.held, self.mouse) = (None, (0.0, 0.0));
+                (self.held, self.dig_on, self.mouse) = (None, None, (0.0, 0.0));
                 self.keys.clear();
                 self.zoomed &= self.settings.at(S::ZoomMode) == 1;
                 self.picking = None;
@@ -2686,6 +2743,9 @@ impl App {
 
     /// Creative's one block at the aim now: dug, or the slot's block placed against it.
     pub(crate) fn creative_hit(&mut self, dig: bool) {
+        if let Some((b, _)) = self.aim_thing.filter(|_| dig && self.aim_plant()) {
+            return self.take(b);
+        }
         if let Some(s) = self.aim.and_then(|(hit, before)| self.shape(dig, hit, self.anchor(hit, before, dig))) {
             self.apply(&s, dig, None);
             self.swung(self.start.elapsed().as_secs_f64(), if dig { engine::hand::Swing::Dig } else { engine::hand::Swing::Place });
@@ -2873,13 +2933,14 @@ impl App {
     }
 
     /// Whether the hand holds a food (an item whose row `feeds`, ADR 0210), in survival.
+    /// (Food only while the hunger bar is not full: bugs/2026-12-23_14-09-51.)
     pub(crate) fn food_in_hand(&self) -> bool {
         let st = self.inv.get(self.slot).copied().flatten();
         // (and an oxygen tank while it can fill the suit worn: the same button and test as the server's `items::refill`)
         let tank = || engine::items::refill(&mut self.inv.clone(), self.slot).is_some();
         // (helium-3 while the suit's drive takes some, `items::refuel`)
         let fuel = || engine::items::refuel(&mut self.inv.clone(), self.slot).is_some();
-        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
+        !self.creative && !self.hammer && st.and_then(|s| engine::items::ITEMS.get(s.item)).is_some_and(|d| d.feeds > 0 && self.vitals.1 < engine::vitals::MAX || d.breathes.is_some() && tank() || d.name == "helium-3" && fuel())
     }
 
     /// The air cell before the aim, within `items::PILE_REACH`, where the thing in hand is put down: one that is no
@@ -2891,11 +2952,35 @@ impl App {
         (thing && self.world.block_centre(before).distance(self.me.pos) <= engine::items::PILE_REACH).then_some(before)
     }
 
-    /// The hard rock aimed at while a prospecting tool is in hand in survival (ADR 0138).
+    /// The hard rock aimed at while a prospecting tool is in hand (ADR 0138), in creative too (bugs/2026-12-23_14-36-46).
     pub(crate) fn prospect_target(&self) -> Option<Block> {
         let (hit, _) = self.aim?;
         let rock = BLOCKS.get(self.world.block(hit)).is_some_and(engine::items::hard_rock);
-        (rock && !self.hammer && self.hand_tool()?.prospects().is_some()).then_some(hit)
+        (rock && !self.hammer && engine::items::tool_at(&self.inv, self.slot)?.prospects().is_some()).then_some(hit)
+    }
+
+    /// How far the prospecting tool in hand hears (`Tool::prospects`), with the build hammer down.
+    pub(crate) fn seeker(&self) -> Option<f64> {
+        engine::items::tool_at(&self.inv, self.slot).filter(|_| !self.hammer && !self.spectator)?.prospects()
+    }
+
+    /// What the prospecting tool in hand can look for where the player stands (`ore::choices`), and which it is set to: a place in
+    /// `ore::SOUGHT`, None any (also where the ore last chosen does not form, or the tool in hand is too weak for it).
+    pub(crate) fn seeking(&self) -> Option<(Vec<usize>, Option<usize>)> {
+        let range = self.seeker()?;
+        let all = self.world.bodies.get(self.world.frame_at(self.me.pos)).map_or(Vec::new(), |b| engine::ore::choices(b, range));
+        let set = (self.settings.get(S::SeekOre) as usize).checked_sub(1).filter(|k| all.contains(k));
+        Some((all, set))
+    }
+
+    /// The next ore, or the one before, round by "Any"; kept in the settings.
+    pub(crate) fn seek_step(&mut self, back: bool) {
+        let Some((all, set)) = self.seeking() else { return };
+        let to = seek_next(&all, set, back);
+        self.settings.set(S::SeekOre, to.map_or(0.0, |k| k as f64 + 1.0));
+        if self.revert.is_none() {
+            let _ = crate::menu::write_over(&self.settings_file, &self.settings.text());
+        }
     }
 
     /// The pipe aimed at with a copper wrench in hand, within `REACH` (the server's `wrench`).
@@ -2969,7 +3054,9 @@ impl App {
             self.link.send(ToServer::Hand(self.slot as u8));
             self.hand_sent = Some(self.slot);
         }
-        self.link.send(ToServer::Strike(hit));
+        // (a prospecting tool set to one ore asks about that)
+        let ore = prospect.and_then(|_| self.seeking()?.1);
+        self.link.send(ore.map_or(ToServer::Strike(hit), |k| ToServer::Seek(hit, engine::ore::SOUGHT[k].gives.clone())));
         let m = self.world.block(hit);
         // the drill's light: sparks (the fire itself comes with the server's word); a till or a plant: a puff of the soil
         self.fx.play(fx::id(if kindle.is_some() { "sparks" } else if prospect.is_none() && farm.is_some() { "place" } else { "knap" }), &fx::At::cell(&self.world, hit, m));
@@ -3121,18 +3208,26 @@ impl App {
             self.link.send(ToServer::Hand(self.slot as u8));
             self.hand_sent = Some(self.slot);
         }
-        if std::mem::take(&mut self.dig_again) {
-            if let Some((hit, before)) = self.aim {
-                let a = self.anchor(hit, before, true);
-                self.held = Some((true, a, a));
+        let plant = self.aim_thing.filter(|_| self.aim_plant() && !self.hammer).map(|t| t.0);
+        match self.dig_on.filter(|_| !self.creative).and_then(|since| dig_next(now - since, plant.is_some(), self.held.is_some())) {
+            Some(true) => {
+                self.take(plant.unwrap());
+                (self.held, self.dig_on) = (None, Some(now));
             }
+            Some(false) => {
+                if let Some((hit, before)) = self.aim {
+                    let a = self.anchor(hit, before, true);
+                    self.held = Some((true, a, a));
+                }
+            }
+            None => {}
         }
         // a block with no dig time (a torch, ADR 0117) goes at the click in survival too, as itself
         if let Some((true, at, end)) = self.held.filter(|_| !self.creative && self.aim.is_some()) {
             if let Some(s) = self.shape(true, at, end).filter(|s| s.fits(&self.world) && edit::dig_time(&self.world, s) == 0.0 && s.cells().any(|c| self.world.block(c) != AIR)) {
                 self.apply(&s, true, None);
                 self.swung(now, engine::hand::Swing::Dig);
-                (self.held, self.dig_again) = (None, false);
+                (self.held, self.dig_on) = (None, self.dig_on.map(|_| now));
                 return;
             }
         }
@@ -3163,7 +3258,7 @@ impl App {
         if self.hold.held(&s, now) >= edit::dig_time_with(&self.world, &s, self.hand_tool()) {
             self.hold.done();
             self.apply(&s, true, None);
-            (self.held, self.dig_again) = (None, true);
+            self.held = None;
         }
     }
 
@@ -3373,6 +3468,8 @@ impl App {
         }
         // the ghost: red what a held dig of a shape takes, the plain outline what a held place fills; when nothing is held, white
         // around the aimed block, or with the hammer where its shape would go
+        // (one block about to be placed leaves the outline on the block looked at, bugs/2026-12-23_13-42-10)
+        let still = matches!(self.held, Some((false, ..))) && !self.hammer && !self.lays_belts();
         let ghost = match (self.held, self.aim) {
             (Some((false, at, _)), Some((_, before))) if self.lays_belts() => {
                 let at = self.lay_line(at, before);
@@ -3382,8 +3479,9 @@ impl App {
             (Some((dig, at, _)), Some((hit, before))) => {
                 let end = self.anchor(hit, before, dig);
                 self.held = Some((dig, at, end));
-                self.shape(dig, at, end).map(|s| (s, dig, true))
+                if still { Some((Shape::one(hit), true, false)) } else { self.shape(dig, at, end).map(|s| (s, dig, true)) }
             }
+            (Some(_), None) if still => None,
             (Some((dig, at, end)), None) => self.shape(dig, at, end).map(|s| (s, dig, true)),
             (None, Some((_, before))) if self.hammer => self.shape(false, before, before).map(|s| (s, false, false)),
             (None, Some((hit, _))) => Some((Shape::one(hit), true, false)),
@@ -3403,7 +3501,7 @@ impl App {
             (s, colour)
         });
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
-        let thing = self.aim_thing.filter(|_| self.held.is_none());
+        let thing = self.aim_thing.filter(|_| self.held.is_none() || still);
         let ghost = ghost.filter(|_| thing.is_none());
         let plan = self.build_plan();
         let gpu = self.gpu.as_ref().unwrap();
@@ -3412,7 +3510,7 @@ impl App {
         // a pole line aimed at ([draft]): outlined along its length, drawn again each frame as a body's is
         let line = self.aim_line;
         // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
-        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && self.dead.is_none() && l.item.is_some()).and_then(|l| match l.what {
+        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && (self.held.is_none() || still) && self.dead.is_none() && l.item.is_some()).and_then(|l| match l.what {
             edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
             _ => None,
         });
@@ -3589,9 +3687,9 @@ impl App {
                 let rel = eye - b.centre;
                 let up = rel.normalize();
                 let mut marks: Vec<(f64, [f32; 3], usize)> = here.iter().map(|(p, at, _)| (nav::bearing(up, *at - eye), colour(p), p.icon)).collect();
-                // the last prospecting answer's way, a while (ADR 0242): an amber plus
-                if let Some((deg, _)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
-                    marks.push((deg, [1.0, 0.72, 0.25], 2));
+                // the last prospecting answer's way, a while (ADR 0242): a plus in the ore's colour
+                if let Some((deg, _, colour)) = self.prospect_way.filter(|w| self.start.elapsed().as_secs_f64() < w.1) {
+                    marks.push((deg, colour, 2));
                 }
                 let heading = nav::bearing(up, fwd);
                 let place = if self.creative { format!("{}  {}  {:.0} m up", b.name, nav::geo_text(nav::geo(rel, self.meridian(on))), rel.length() - b.radius) } else { b.name.clone() };
@@ -3808,6 +3906,17 @@ impl App {
             let s = crate::devtools::label(k, self.dev.power[k]);
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 126.0, &s, [1.0, 0.85, 0.6, 0.95], hud::SMALL);
         }
+        if let Some((_, set)) = self.seeking().filter(|_| !title && !self.looking && self.scope.is_none()) {
+            // what the prospecting tool in hand looks for, in the ore's colour, and how to change it
+            let (name, [r, g, b]) = set.map_or(("Any ore", [1.0, 1.0, 1.0]), |k| (engine::ore::SOUGHT[k].name.as_str(), engine::ore::SOUGHT[k].colour));
+            let (s, how) = (format!("Prospecting: {name}"), "  Shift + wheel");
+            let x = lw / 2.0 + 268.0 - (s.len() + how.len()) as f32 * hud::ADV * hud::SMALL;
+            // (over the bars and the breath's ball, on a pane of its own: it is read over any ground)
+            let y = lh - 177.0;
+            paint.rect(x - 8.0, y - 4.0, lw / 2.0 + 276.0 - x, 22.0, [0.03, 0.06, 0.09, 0.8], 0);
+            paint.text_px(x, y, &s, [r, g, b, 1.0], hud::SMALL);
+            paint.text_px(x + s.len() as f32 * hud::ADV * hud::SMALL, y, how, [0.75, 0.75, 0.75, 0.9], hud::SMALL);
+        }
         if let Some(s) = self.scope.filter(|_| !title) {
             let live = if s.reach / s.zoom <= SCOPE_LIVE { ", live" } else { "" };
             let s = format!("Telescope {:.0}x, {:.0} m off{live}", s.zoom, s.reach / s.zoom);
@@ -3819,6 +3928,7 @@ impl App {
             // over the hotbar's right end (hud::layer: its pane ends 268 px right of the middle)
             paint.text_px(lw / 2.0 + 268.0 - s.len() as f32 * hud::ADV * hud::SMALL, lh - 110.0, &s, [1.0, 1.0, 1.0, 0.9], hud::SMALL);
         }
+        self.minimap_draw(&mut paint, p.fwd);
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
         } else if self.menu == Some(Menu::Ways) {

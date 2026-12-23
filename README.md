@@ -1,8 +1,9 @@
 # TechnoApe
 
-A first-person survival and automation game on small spherical planets of 1 m blocks, with a seamless climb
-to orbit and on to other worlds. It runs on its own engine, the Pillars of Simulation Engine, written in
-Rust + wgpu, and is multiplayer from the first version: singleplayer is a local server.
+A first-person survival and automation game on small spherical planets of 1 m blocks. You start as an ape with bare
+hands, build up from flint and fire to factories, and fly a ship you built yourself to orbit and on to other worlds,
+with no loading screen in between. It runs on its own engine, the Pillars of Simulation Engine, written in Rust + wgpu,
+and is multiplayer from the first version: singleplayer is a local server.
 
 [![The concept trailer: nine stills](docs/media/trailer.png)](docs/media/technoape-trailer-720p.mp4)
 
@@ -46,20 +47,23 @@ The full plan, with dates and the decision behind each step, is in
 | Area | What is built |
 |:-----|:--------------|
 | **Engine** | Rust + wgpu from scratch · cube-sphere planets of 1 m blocks · streaming and meshing on worker threads · ray-traced light with coloured block light and soft shadows · TAA, FSR 3 and DLSS |
-| **Terra** | Baked from a seed: plates, mountains, erosion, rivers and lakes, climate, biomes · seasons, live weather, lightning · forests, crops, herds of animals, wolves at night |
+| **Terra** | Baked from a seed: plates, mountains, erosion, rivers and lakes, climate, biomes · seasons, live weather, lightning · forests, crops, herds of animals, wolves at night · a night sky with the Milky Way |
+| **The Monolith** | A dark tower 1,000 m tall near the start of every new world, carved with signs that glow · nothing can dig it or get in |
 | **The deep world** | Mantle and liquid metal core · gravity and pressure from each body's mass · rock that forms by pressure and heat · lava tubes, fissures and karst caves by rock |
 | **Volcanoes and impacts** | Living volcanoes whose lava runs and freezes · meteorites from pebbles to planet killers, with craters by the real scaling law |
 | **Fluids, heat and air** | Water, lava, oil and molten metals as one counted system · ground water, snow and ice · each body's own air, breathed, burnt and warmed · radiation and solar storms |
+| **Finding ore** | Set a pick or hammer to the ore you want and strike rock: it answers "Iron 200m EAST, 21m DOWN" · a prospecting drill, a gravimeter and a survey satellite for what lies deeper |
 | **Survival** | Digging along a rock's own cracks, rubble and falling roofs · hunger, breath, body temperature, clothes and armour · farming, fish, cooking · building and decoration blocks, and any shape cut from a block |
 | **The Steam Age** | Flint, fire, copper, bronze, iron and steel · boilers, shafts, cogs and pipes · rails and carts · a steam jetpack, drill and grapple gun · the first circuit |
-| **The Electric age** | Generators, cables that lose power and melt, pole lines · machines in lines, an assembler, belts and sorters · chemistry, oil, aluminium · silicon to chips to the Compute Box · quarries, silos and trains that run themselves · power up to a uranium reactor |
+| **The Electric age** | Generators, cables that lose power and melt, pole lines · machines in lines, assemblers, belts and sorters · a machine works whose parts the bigger machines need · chemistry, oil, aluminium · silicon to chips to the Compute Box · quarries, silos and trains that run themselves · power up to a uranium reactor |
 | **The Compute age** | Batch machines and the rocket works · thirty rocket parts, from turbine blades to the engine core |
-| **Orbit** | Unmanned rockets · survey, mapping, weather, relay and power satellites · a space station to live in · cargo routes between worlds |
-| **Spaceships** | Built of blocks in any shape, flown by hand or by autopilot · kerosene and fusion engines, life support, airlock hatches · Luna in 5 minutes, Mars in 20, Jupiter in 15 on fusion |
+| **Orbit** | Unmanned rockets · survey, mapping, weather, relay and power satellites · a space station to live in, where ships dock and refuel · cargo routes between worlds · ships that stay in orbit with their engines off |
+| **Spaceships** | Built of blocks in any shape, flown by hand or by autopilot · fuel tanks that join into bigger ones, a loader that fills them from belts · a checklist and a countdown before lift-off · kerosene and fusion engines, life support, airlock hatches · Luna in 5 minutes, Mars in 20, Jupiter in 15 on fusion |
 | **Across worlds** | A camera drone to look round a far base · factories that run while nobody is there · flying robots that carry, build and repair · a space elevator built in five stages |
+| **Map and HUD** | A globe of each world with its terrain, waypoints and your own builds · a minimap · a Factory view: what is made and used a minute, and which machines stand still and why |
 | **The journal** | A quest book with a page for everything, ticked off as you go, and one main path from flint to the space elevator |
 | **Multiplayer** | Authoritative dedicated server · client prediction · scripted bots · recordings that replay to the same state · saves of what changed |
-| **Tools** | The Studio for textures, models, effects and sounds · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints |
+| **Tools** | The Studio for textures, models, effects and sounds · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints · playtests that start at any age (`/start`) · bug and idea reports written in the game (F9) |
 
 ### The worlds
 
@@ -73,20 +77,30 @@ The full plan, with dates and the decision behind each step, is in
 | **Jupiter and Callisto** | A gas giant to circle, and her icy moon to land on | The view, so far |
 
 Most of the space part was built on 22 and 23 December 2026 and has hardly been played: expect its numbers to change.
+The Monolith, Venus and Mercury are only in worlds made since then.
 
 ### In work
 
-- [ ] **Ships that look like spacecraft**, with engine plumes that hit hard
-- [ ] **Venus's haze:** an overcast sky and hills lost in orange murk
-- [ ] **Seeing it all run:** the elevator ride, the drone in flight, a storm on Mars and the long trips have only been tested by machine
+Written, and waiting to be checked and merged:
+
+- [ ] **Danger in space:** meteoroids, hull leaks to patch, and solar storms, always with a warning
+- [ ] **Building and flying better ships:** a check of the ship's balance, side thrusters, saved ships, cockpit dials
+- [ ] **Airships:** a bag of cloth over a burner, with a deck of blocks under it
+- [ ] **One map** for all that is far away, and satellites on orbits of any shape
+- [ ] **Funnels** between chests and belts
+- [ ] **New ape models** and movement
+- [ ] **Thin air that counts:** breath, fire and sound fade with height
+- [ ] **The same world from one seed** on Windows and Linux
+- [ ] **Big factories:** a huge one to test speed on, and a thousand robots drawn in a fifth of the time
+
+Still to be seen running: the camera drone in flight, docking at the station, a storm on Mars and the trips to other
+planets have so far only been tested by machine.
 
 ### To do
 
-- [ ] **Refuelling at the space station,** for ships on longer trips
-- [ ] **Danger in space:** solar storms, meteor hits and hull leaks
 - [ ] **Pace and balance:** a playthrough from bare hands to the first rocket, aimed at about 20 hours
 - [ ] **Speed:** winning back frame time, over forests first
-- [ ] **Finding ore:** the pan, the prospecting pickaxe, and a core drill with a survey you can turn in 3D
+- [ ] **More ways to find ore:** the pan, and a core drill with a survey you can turn in 3D
 - [ ] **A world that reacts:** waterfalls on rivers, a sea that rises with its water, smog from what burns
 - [ ] **A Dyson swarm**, the next giant build after the space elevator
 - [ ] **Antimatter engines**, the last rung of the fuel ladder

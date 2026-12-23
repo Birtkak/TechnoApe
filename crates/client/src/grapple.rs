@@ -90,7 +90,7 @@ impl App {
             let (feet, fwd) = if id != me { self.seen.get(&id).map(|s| s.at(std::time::Instant::now())).map(|s| (s.0, s.1))? } else { (eye.pos - eye.up * self.eye_h(), eye.fwd) };
             let up = phys::up(&self.world, feet);
             let right = fwd.cross(up).normalize_or_zero();
-            Some(if id == me && !third { eye.pos + eye.fwd * 0.75 + right * 0.3 - eye.up * 0.2 } else { feet + up * 1.15 + fwd.reject_from(up).normalize_or_zero() * 0.95 + right * 0.28 })
+            Some(if id == me && !third { eye.pos + eye.fwd * 0.75 + right * 0.3 - eye.up * 0.2 } else { feet + up * 1.0 + fwd.reject_from(up).normalize_or_zero() * 1.1 + right * 0.45 })
         };
         let mut out = Vec::new();
         for (id, (b, fired, _)) in self.hooks.iter().filter(|(id, h)| **id == me || now - h.2 < TOLD_S) {

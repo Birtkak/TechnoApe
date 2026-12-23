@@ -671,7 +671,9 @@ mod eclipse_tests {
         assert_eq!((rows[2][0][0] >> 3 & 1, rows[0][0][0] >> 3 & 1), (1, 0), "B in A's row, not in Terra's");
         let s = include_str!("shader_light.wgsl").replace("\r\n", "\n");
         let f = &s[s.find("fn seen(").unwrap()..];
-        assert!(f[..f.find("\n}").unwrap()].contains("let l = light(p + d * h.t, brot(b, hn), (c.info >> 8u) & 255u);"), "seen() lights a hit by its chunk's body");
+        let f = &f[..f.find("\n}").unwrap()];
+        assert!(f.contains("let owner = select((c.info >> 8u) & 255u, body, met_player);") && f.contains("let l = light(p + d * h.t, brot(g.bodies[owner], hn), owner);"), "seen() lights a hit by its chunk's body");
+        assert_eq!(f.matches(" light(").count(), 1, "each call is a copy the driver compiles: 90 s of a first start");
     }
 
     /// A point farther over its body than `ECL_REACH` (a player 20 km over Terra) can be shaded by a body Terra's
@@ -1945,7 +1947,7 @@ fn watch_textures(dir: std::path::PathBuf) -> std::sync::mpsc::Receiver<engine::
     })
 }
 
-/// The Wait for the display setting's present mode (0 off, 1 on, 2 fast, 3 adaptive). wgpu's Auto modes fall back by
+/// The VSync setting's present mode (0 off, 1 on, 2 fast, 3 adaptive). wgpu's Auto modes fall back by
 /// themselves; fast has none, so it waits where the surface has no `mailbox`.
 pub(crate) fn present_mode(vsync: usize, mailbox: bool) -> wgpu::PresentMode {
     use wgpu::PresentMode::*;

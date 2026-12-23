@@ -229,7 +229,7 @@ brings all three back unchanged. Revisit when a better fix for powders is found 
 
 ### Pebbles and twigs are pick-ups [0214, 2026-11-25]
 What looks like a thing to take can be taken: the pebbles are a pick-up of one loose stone and the twigs of one
-stick, aimed at and taken as any pick-up (ADR 0144). Bug 2026-11-25_19-49-14: the grey stones a player saw on a
+twig (a stick until 2026-12-23), aimed at and taken as any pick-up (ADR 0144). Bug 2026-11-25_19-49-14: the grey stones a player saw on a
 beach were decoration pebbles (3 a 100 columns there, against 0.42 loose stones), drawn like the loose stone and
 aimed through to the sand. Being pick-ups they lie at full weight whatever the Clutter setting, as every pick-up does.
 Alternatives rejected: pebbles drawn unlike a stone (art; the stone on the ground would still not be one to take).

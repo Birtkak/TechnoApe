@@ -1090,7 +1090,7 @@ key = [
     fn merged_quads_paint_the_same_pixels() {
         let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/");
         let p = Palette::parse(&std::fs::read_to_string(format!("{root}palette.toml")).unwrap()).unwrap();
-        for name in ["safety valve", "pump", "clear pipe", "sawmill", "stick"] {
+        for name in ["safety valve", "pump", "clear pipe", "sawmill", "stick", "twig"] {
             let m = Model::parse(name, &std::fs::read_to_string(format!("{root}models/{name}.toml")).unwrap(), &p).unwrap();
             let paint = painting(&std::fs::read(format!("{root}models/{name}.png")).unwrap(), &p).unwrap();
             let (mut all, mut few) = (0, 0);

@@ -1400,6 +1400,43 @@ pitch = 0.08
 from = [{ base = "base.scrape", gain = 0.35 }, { base = "base.thud", gain = 1.0, delay = 0.22 }, { base = "base.click", gain = 0.5, delay = 0.24 }]
 chain = [{ pitch = -12 }, { lowpass = 1600 }, { trim = 0.0, end = 0.6 }, { fade = 0.0, out = 0.12 }]
 
+# a chest's lid (bugs/2026-12-23_14-01-32): short and soft, a hinge's breath and a wooden knock shut; the steel ones lower and duller
+[[sound]]
+name = "open.chest"
+bus = "world"
+gain = 0.45
+variants = 3
+pitch = 0.08
+from = [{ base = "base.click", gain = 0.7 }, { base = "base.scrape", gain = 0.25, delay = 0.02 }]
+chain = [{ pitch = -10 }, { lowpass = 1400 }, { trim = 0.0, end = 0.4 }, { fade = 0.0, out = 0.15 }]
+
+[[sound]]
+name = "close.chest"
+bus = "world"
+gain = 0.5
+variants = 3
+pitch = 0.08
+from = [{ base = "base.thud", gain = 1.0 }, { base = "base.click", gain = 0.4, delay = 0.01 }]
+chain = [{ pitch = -6 }, { lowpass = 1300 }, { trim = 0.0, end = 0.35 }, { fade = 0.0, out = 0.12 }]
+
+[[sound]]
+name = "open.steelchest"
+bus = "world"
+gain = 0.45
+variants = 3
+pitch = 0.06
+from = [{ base = "base.click", gain = 0.7 }, { base = "base.ring", gain = 0.1, delay = 0.02 }]
+chain = [{ pitch = -12 }, { lowpass = 1500 }, { trim = 0.0, end = 0.45 }, { fade = 0.0, out = 0.2 }]
+
+[[sound]]
+name = "close.steelchest"
+bus = "world"
+gain = 0.5
+variants = 3
+pitch = 0.06
+from = [{ base = "base.thud", gain = 1.0 }, { base = "base.ring", gain = 0.15 }]
+chain = [{ pitch = -10 }, { lowpass = 1300 }, { trim = 0.0, end = 0.45 }, { fade = 0.0, out = 0.2 }]
+
 [[sound]]
 name = "open.slide"
 bus = "world"

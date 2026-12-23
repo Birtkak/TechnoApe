@@ -173,6 +173,8 @@ data/models/pebbles.1.toml
 data/models/pebbles.1.png
 data/models/stick.toml
 data/models/stick.png
+data/models/twig.toml
+data/models/twig.png
 data/models/loose stone.toml
 data/models/loose stone.png
 data/models/flint.toml

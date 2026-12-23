@@ -2,7 +2,8 @@
 # `name`: what the viewer shows and the wire names it by, once each.
 # `grid`: the pattern, rows top to bottom, one letter a cell, a space an empty cell; at most 3 x 3, rows of one
 # length, no empty row or column at its edge. It may lie anywhere in the grid and mirrored left to right;
-# every cell outside it must be empty. One wider or taller than 2 needs the workbench's 3 x 3.
+# every cell outside it must be empty. Two or three things, one of each, are made in any arrangement (`Recipe::loose`).
+# One wider or taller than 2 needs the workbench's 3 x 3.
 # `key`: each letter's item, or a list of items any of which will do. Every letter used, none undefined.
 # `out`: [item, n]. Items are named as data/items.toml or data/blocks.toml name them. A make takes one item from
 # every cell of the pattern. No two recipes may match the same grid, and none makes what it takes.
@@ -23,25 +24,25 @@ out = ["workbench", 1]
 [[recipe]]
 name = "flint pick"
 grid = ["FFF", " R ", " S "]
-key = { F = "flint", R = "plant fibre", S = "stick" }
+key = { F = "flint", R = "plant fibre", S = ["twig", "stick"] }
 out = ["flint pick", 1]
 
 [[recipe]]
 name = "flint axe"
 grid = ["FF", "FR", " S"]
-key = { F = "flint", R = "plant fibre", S = "stick" }
+key = { F = "flint", R = "plant fibre", S = ["twig", "stick"] }
 out = ["flint axe", 1]
 
 [[recipe]]
 name = "flint shovel"
 grid = ["F", "R", "S"]
-key = { F = "flint", R = "plant fibre", S = "stick" }
+key = { F = "flint", R = "plant fibre", S = ["twig", "stick"] }
 out = ["flint shovel", 1]
 
 [[recipe]]
 name = "flint knife"
 grid = ["F", "S"]
-key = { F = "flint", S = "stick" }
+key = { F = "flint", S = ["twig", "stick"] }
 out = ["flint knife", 1]
 
 # Nuggets (the developer, 2026-12-01): nine copper nuggets make an ingot at the workbench, an ingot splits into
@@ -63,7 +64,7 @@ out = ["copper nugget", 9]
 [[recipe]]
 name = "copper saw"
 grid = ["B", "S"]
-key = { B = "copper saw blade", S = "stick" }
+key = { B = "copper saw blade", S = ["twig", "stick"] }
 out = ["copper saw", 1]
 
 [[recipe]]
@@ -72,6 +73,16 @@ grid = ["W", "L"]
 key = { W = "copper saw", L = ["log", "birch log", "oak log", "pine log", "willow log", "palm log", "rubber log"] }
 keep = "W"
 out = ["planks", 4]
+
+# Sticks from planks (the developer, 2026-12-23: sticks in number, without picking each one up), by the same saw. What
+# lies on the ground is a twig; whatever takes one takes the other, so nothing waits for the saw. A cell's worth of
+# wood is far more than four sticks weigh: the rest is sawdust (`masses`: a grid that keeps a tool may lose matter).
+[[recipe]]
+name = "sticks"
+grid = ["W", "P"]
+key = { W = "copper saw", P = "planks" }
+keep = "W"
+out = ["stick", 4]
 
 [[recipe]]
 name = "chair"
@@ -95,7 +106,7 @@ out = ["fibre bedroll", 1]
 [[recipe]]
 name = "ladder"
 grid = ["S S", "SSS", "S S"]
-key = { S = "stick" }
+key = { S = ["twig", "stick"] }
 out = ["ladder", 3]
 
 [[recipe]]
@@ -151,7 +162,7 @@ out = ["telescope", 1]
 [[recipe]]
 name = "star telescope"
 grid = ["GBB", " B ", "S S"]
-key = { G = "glass", B = "bronze ingot", S = "stick" }
+key = { G = "glass", B = "bronze ingot", S = ["twig", "stick"] }
 out = ["star telescope", 1]
 
 [[recipe]]
@@ -165,62 +176,62 @@ out = ["wooden door", 1]
 [[recipe]]
 name = "copper pick"
 grid = ["H", "S"]
-key = { H = "copper pick head", S = "stick" }
+key = { H = "copper pick head", S = ["twig", "stick"] }
 out = ["copper pick", 1]
 
 [[recipe]]
 name = "copper axe"
 grid = ["H", "S"]
-key = { H = "copper axe head", S = "stick" }
+key = { H = "copper axe head", S = ["twig", "stick"] }
 out = ["copper axe", 1]
 
 [[recipe]]
 name = "copper shovel"
 grid = ["H", "S"]
-key = { H = "copper shovel head", S = "stick" }
+key = { H = "copper shovel head", S = ["twig", "stick"] }
 out = ["copper shovel", 1]
 
 [[recipe]]
 name = "copper knife"
 grid = ["H", "S"]
-key = { H = "copper knife blade", S = "stick" }
+key = { H = "copper knife blade", S = ["twig", "stick"] }
 out = ["copper knife", 1]
 
 [[recipe]]
 name = "copper hammer"
 grid = ["H", "S"]
-key = { H = "copper hammer head", S = "stick" }
+key = { H = "copper hammer head", S = ["twig", "stick"] }
 out = ["copper hammer", 1]
 
 # The bronze tools (ADR 0142): as copper's, a head above a stick.
 [[recipe]]
 name = "bronze pick"
 grid = ["H", "S"]
-key = { H = "bronze pick head", S = "stick" }
+key = { H = "bronze pick head", S = ["twig", "stick"] }
 out = ["bronze pick", 1]
 
 [[recipe]]
 name = "bronze axe"
 grid = ["H", "S"]
-key = { H = "bronze axe head", S = "stick" }
+key = { H = "bronze axe head", S = ["twig", "stick"] }
 out = ["bronze axe", 1]
 
 [[recipe]]
 name = "bronze shovel"
 grid = ["H", "S"]
-key = { H = "bronze shovel head", S = "stick" }
+key = { H = "bronze shovel head", S = ["twig", "stick"] }
 out = ["bronze shovel", 1]
 
 [[recipe]]
 name = "bronze knife"
 grid = ["H", "S"]
-key = { H = "bronze knife blade", S = "stick" }
+key = { H = "bronze knife blade", S = ["twig", "stick"] }
 out = ["bronze knife", 1]
 
 [[recipe]]
 name = "bronze hammer"
 grid = ["H", "S"]
-key = { H = "bronze hammer head", S = "stick" }
+key = { H = "bronze hammer head", S = ["twig", "stick"] }
 out = ["bronze hammer", 1]
 
 # The crucible (ADR 0324): five clay as a pot, a floor and two walls, at a workbench; raw, it is fired at a fire
@@ -235,7 +246,7 @@ out = ["raw crucible", 1]
 [[recipe]]
 name = "campfire"
 grid = ["RS", "SR"]
-key = { R = "loose stone", S = "stick" }
+key = { R = "loose stone", S = ["twig", "stick"] }
 out = ["campfire", 1]
 
 # Fire-making (ADR 0283): tinder, two plant fibre side by side; the bow drill, three sticks and a fibre cord.
@@ -249,7 +260,7 @@ out = ["tinder", 1]
 [[recipe]]
 name = "bow drill"
 grid = ["RS", "SS"]
-key = { R = "plant fibre", S = "stick" }
+key = { R = "plant fibre", S = ["twig", "stick"] }
 out = ["bow drill", 1]
 
 # The flint and steel (the developer, 2026-12-09): a flint beside an iron ingot, by hand.
@@ -263,14 +274,14 @@ out = ["flint and steel", 1]
 [[recipe]]
 name = "torch"
 grid = ["C", "S"]
-key = { C = "tinder", S = "stick" }
+key = { C = "tinder", S = ["twig", "stick"] }
 out = ["torch", 4]
 
 # The coal torch (bug 2026-11-30_20-32-19): a coal lump on a stick, four at a time, by hand.
 [[recipe]]
 name = "coal torch"
 grid = ["C", "S"]
-key = { C = "coal lump", S = "stick" }
+key = { C = "coal lump", S = ["twig", "stick"] }
 out = ["coal torch", 4]
 
 # The bloomery (ADR 0284): a row of clay over loose stone, at a workbench.
@@ -286,35 +297,35 @@ out = ["bloomery", 1]
 [[recipe]]
 name = "iron pick"
 grid = ["III", "HS ", " S "]
-key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "iron ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["iron pick", 1]
 
 [[recipe]]
 name = "iron axe"
 grid = ["II ", "ISH", " S "]
-key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "iron ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["iron axe", 1]
 
 [[recipe]]
 name = "iron shovel"
 grid = ["IH", "S ", "S "]
-key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "iron ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["iron shovel", 1]
 
 [[recipe]]
 name = "iron knife"
 grid = ["H I", " I ", "S  "]
-key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "iron ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["iron knife", 1]
 
 [[recipe]]
 name = "iron hammer"
 grid = ["III", "ISI", "HS "]
-key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "steel hammer"] }
+key = { I = "iron ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "steel hammer"] }
 keep = "H"
 out = ["iron hammer", 1]
 
@@ -517,18 +528,30 @@ powered = true
 #   charcoal: the quarter of that log's weight its charring leaves, 175 kg at 30 MJ/kg, 5.25 GJ: 17.5 MJ, so no
 #     charcoal gives more heat than its log (ADR 0409).
 #   a coal lump: half a block of coal (a block yields 2), 675 kg at 27 MJ/kg, 18.2 GJ: 60 MJ.
-#   a stick and tinder: taste defaults, a fifth of a log and three eighths of a stick as before (a real half kilo of
-#     stick would be 27 kJ, a second of campfire).
+#   a twig and tinder: taste defaults, a fifth of a log and three eighths of a twig as before (a real half kilo of
+#     twig would be 27 kJ, a second of campfire).
+#   a stick: a sixteenth of a log, as many as are sawn from one, so sawing makes no heat.
 # A furnace lights the next one only while it has something to work (an open fire always), and only once lit: a cold
 # one waits for a spark, the bow drill's (ADR 0283).
+# (plant fibre: tinder is two of them, bugs/2026-12-23_13-48-04)
+[[fuel]]
+item = "plant fibre"
+energy = 1.4e6
+heat = 400
+
 [[fuel]]
 item = "tinder"
 energy = 2.8e6
 heat = 400
 
 [[fuel]]
-item = "stick"
+item = "twig"
 energy = 7.4e6
+heat = 700
+
+[[fuel]]
+item = "stick"
+energy = 2.3e6
 heat = 700
 
 [[fuel]]
@@ -968,19 +991,19 @@ seconds = 5
 [[recipe]]
 name = "flint hoe"
 grid = ["FF", " R", " S"]
-key = { F = "flint", R = "plant fibre", S = "stick" }
+key = { F = "flint", R = "plant fibre", S = ["twig", "stick"] }
 out = ["flint hoe", 1]
 
 [[recipe]]
 name = "copper hoe"
 grid = ["H", "S"]
-key = { H = "copper hoe head", S = "stick" }
+key = { H = "copper hoe head", S = ["twig", "stick"] }
 out = ["copper hoe", 1]
 
 [[recipe]]
 name = "bronze hoe"
 grid = ["H", "S"]
-key = { H = "bronze hoe head", S = "stick" }
+key = { H = "bronze hoe head", S = ["twig", "stick"] }
 out = ["bronze hoe", 1]
 
 [[cast]]
@@ -1208,7 +1231,7 @@ energy = 2.89e10
 [[recipe]]
 name = "water wheel"
 grid = ["PSP", "SPS", "PSP"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["water wheel", 1]
 
 # (sawn: two planks make two, the developer 2026-12-09; it was two logs by hand, before the saw)
@@ -1290,55 +1313,55 @@ out = ["hide pack", 1]
 [[recipe]]
 name = "frame pack"
 grid = ["SLS", "SPS", "SLS"]
-key = { S = "stick", L = "leather", P = "hide pack" }
+key = { S = ["twig", "stick"], L = "leather", P = "hide pack" }
 out = ["frame pack", 1]
 
 [[recipe]]
 name = "iron hoe"
 grid = ["II", " S", "HS"]
-key = { I = "iron ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "iron ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["iron hoe", 1]
 
 [[recipe]]
 name = "steel pick"
 grid = ["III", "HS ", " S "]
-key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "steel ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["steel pick", 1]
 
 [[recipe]]
 name = "steel axe"
 grid = ["II ", "ISH", " S "]
-key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "steel ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["steel axe", 1]
 
 [[recipe]]
 name = "steel shovel"
 grid = ["IH", "S ", "S "]
-key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "steel ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["steel shovel", 1]
 
 [[recipe]]
 name = "steel knife"
 grid = ["H I", " I ", "S  "]
-key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "steel ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["steel knife", 1]
 
 [[recipe]]
 name = "steel hammer"
 grid = ["III", "ISI", "HS "]
-key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer"] }
+key = { I = "steel ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer"] }
 keep = "H"
 out = ["steel hammer", 1]
 
 [[recipe]]
 name = "steel hoe"
 grid = ["II", " S", "HS"]
-key = { I = "steel ingot", S = "stick", H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
+key = { I = "steel ingot", S = ["twig", "stick"], H = ["copper hammer", "bronze hammer", "iron hammer", "steel hammer"] }
 keep = "H"
 out = ["steel hoe", 1]
 
@@ -1368,7 +1391,7 @@ out = ["copper pipe", 3]
 [[recipe]]
 name = "copper wrench"
 grid = ["I I", " S "]
-key = { I = "copper ingot", S = "stick" }
+key = { I = "copper ingot", S = ["twig", "stick"] }
 out = ["copper wrench", 1]
 
 # Lagged pipe (ADR 0445): three pipes wrapped in plant fibre at the workbench.
@@ -1559,6 +1582,15 @@ heat = 1
 seconds = 3
 machine = "sawmill"
 
+# Planks go through it once more for the sticks the hand saw gives.
+[[melt]]
+name = "saw planks"
+in = ["planks", 1]
+out = ["stick", 4]
+heat = 1
+seconds = 3
+machine = "sawmill"
+
 # Rubber (the developer, 2026-12-09: "let's add rubber trees"): latex cures to rubber in any fire, two to one, as a
 # tapper's smoked sheet. shortcut: no vulcanising (sulphur); it is the cable's and later the seals' rubber.
 [[melt]]
@@ -1696,13 +1728,13 @@ out = ["steam jetpack", 1]
 [[recipe]]
 name = "steam drill"
 grid = ["PPS", "GCG", " K "]
-key = { P = "steel plate", S = "steel ingot", G = "bronze cog", C = "copper pipe", K = "stick" }
+key = { P = "steel plate", S = "steel ingot", G = "bronze cog", C = "copper pipe", K = ["twig", "stick"] }
 out = ["steam drill", 1]
 
 [[recipe]]
 name = "grapple gun"
 grid = ["SCP", "WGW", " K "]
-key = { S = "steel ingot", C = "copper pipe", P = "steel plate", W = "copper wire", G = "bronze cog", K = "stick" }
+key = { S = "steel ingot", C = "copper pipe", P = "steel plate", W = "copper wire", G = "bronze cog", K = ["twig", "stick"] }
 out = ["grapple gun", 1]
 
 # Boiler plate (ADR 0475): two steel plates held by rivets; the steel boiler's casing and interface and the pressure tank are of it.
@@ -1807,7 +1839,7 @@ out = ["flywheel", 1]
 [[recipe]]
 name = "clutch"
 grid = [" T ", "SLS", "IPI"]
-key = { T = "stick", S = "wooden shaft", L = "leather", I = "iron plate", P = "planks" }
+key = { T = ["twig", "stick"], S = "wooden shaft", L = "leather", I = "iron plate", P = "planks" }
 out = ["clutch", 1]
 
 [[recipe]]
@@ -1846,7 +1878,7 @@ out = ["steel drill bit", 1]
 [[recipe]]
 name = "rail"
 grid = ["I I", "ISI", "I I"]
-key = { I = "iron ingot", S = "stick" }
+key = { I = "iron ingot", S = ["twig", "stick"] }
 out = ["rail", 16]
 
 [[recipe]]
@@ -1991,13 +2023,13 @@ machine = "vacuum pump"
 [[recipe]]
 name = "wooden fence"
 grid = ["PSP", "PSP"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["wooden fence", 3]
 
 [[recipe]]
 name = "wattle fence"
 grid = ["SFS", "SFS"]
-key = { S = "stick", F = "plant fibre" }
+key = { S = ["twig", "stick"], F = "plant fibre" }
 out = ["wattle fence", 3]
 
 [[recipe]]
@@ -2027,13 +2059,13 @@ out = ["iron railing", 6]
 [[recipe]]
 name = "wooden gate"
 grid = ["SPS", "SPS"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["wooden gate", 1]
 
 [[recipe]]
 name = "wattle gate"
 grid = ["FSF", "FSF"]
-key = { S = "stick", F = "plant fibre" }
+key = { S = ["twig", "stick"], F = "plant fibre" }
 out = ["wattle gate", 1]
 
 [[recipe]]
@@ -2064,7 +2096,7 @@ out = ["iron door", 1]
 [[recipe]]
 name = "sliding door"
 grid = ["SFS", "SFS", "SFS"]
-key = { S = "stick", F = "plant fibre" }
+key = { S = ["twig", "stick"], F = "plant fibre" }
 out = ["sliding door", 1]
 
 [[recipe]]
@@ -2076,13 +2108,13 @@ out = ["glass pane", 8]
 [[recipe]]
 name = "wooden window"
 grid = ["SGS", "SGS"]
-key = { S = "stick", G = "glass" }
+key = { S = ["twig", "stick"], G = "glass" }
 out = ["wooden window", 2]
 
 [[recipe]]
 name = "wooden shutter"
 grid = ["PSP", "PSP", "PSP"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["wooden shutter", 2]
 
 [[recipe]]
@@ -2107,7 +2139,7 @@ out = ["planter", 1]
 [[recipe]]
 name = "wall shelf"
 grid = ["PPP", "S S"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["wall shelf", 2]
 
 [[recipe]]
@@ -2119,7 +2151,7 @@ out = ["display stand", 1]
 [[recipe]]
 name = "tool rack"
 grid = ["S S", "PPP", "S S"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["tool rack", 1]
 
 [[recipe]]
@@ -2132,7 +2164,7 @@ out = ["open crate", 1]
 [[recipe]]
 name = "wooden sign"
 grid = ["PPP", " S "]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["wooden sign", 2]
 
 [[recipe]]
@@ -2150,25 +2182,25 @@ out = ["hanging sign", 2]
 [[recipe]]
 name = "banner"
 grid = ["SSS", "FFF", "FFF"]
-key = { S = "stick", F = "plant fibre" }
+key = { S = ["twig", "stick"], F = "plant fibre" }
 out = ["banner", 2]
 
 [[recipe]]
 name = "flag"
 grid = ["SFF", "SFF", "S  "]
-key = { S = "stick", F = "plant fibre" }
+key = { S = ["twig", "stick"], F = "plant fibre" }
 out = ["flag", 1]
 
 [[recipe]]
 name = "curtain"
 grid = ["SSS", "F F", "F F"]
-key = { S = "stick", F = "plant fibre" }
+key = { S = ["twig", "stick"], F = "plant fibre" }
 out = ["curtain", 2]
 
 [[recipe]]
 name = "awning"
 grid = ["FFF", "S S"]
-key = { S = "stick", F = "plant fibre" }
+key = { S = ["twig", "stick"], F = "plant fibre" }
 out = ["awning", 2]
 
 [[recipe]]
@@ -2211,7 +2243,7 @@ out = ["chandelier", 1]
 [[recipe]]
 name = "lamp post"
 grid = ["T", "S", "S"]
-key = { T = "torch", S = "stick" }
+key = { T = "torch", S = ["twig", "stick"] }
 out = ["lamp post", 1]
 
 [[recipe]]
@@ -2223,19 +2255,19 @@ out = ["fireplace", 1]
 [[recipe]]
 name = "stool"
 grid = ["P", "S"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["stool", 1]
 
 [[recipe]]
 name = "bench"
 grid = ["PPP", "S S", "S S"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["bench", 1]
 
 [[recipe]]
 name = "armchair"
 grid = ["P  ", "PLP", "S S"]
-key = { P = "planks", L = "leather", S = "stick" }
+key = { P = "planks", L = "leather", S = ["twig", "stick"] }
 out = ["armchair", 1]
 
 [[recipe]]
@@ -2253,20 +2285,20 @@ out = ["rug", 2]
 [[recipe]]
 name = "side table"
 grid = ["PP", "SS"]
-key = { P = "planks", S = "stick" }
+key = { P = "planks", S = ["twig", "stick"] }
 out = ["side table", 1]
 
 # Family 6, things the world moves, and factory dressing (ADR 0419).
 [[recipe]]
 name = "weathervane"
 grid = ["CI", " I", " S"]
-key = { I = "iron ingot", C = "copper ingot", S = "stick" }
+key = { I = "iron ingot", C = "copper ingot", S = ["twig", "stick"] }
 out = ["weathervane", 1]
 
 [[recipe]]
 name = "wind chimes"
 grid = ["S", "F", "C"]
-key = { S = "stick", F = "plant fibre", C = "copper ingot" }
+key = { S = ["twig", "stick"], F = "plant fibre", C = "copper ingot" }
 out = ["wind chimes", 1]
 
 [[recipe]]
@@ -2315,7 +2347,7 @@ out = ["transformer", 1]
 [[recipe]]
 name = "line coil"
 grid = ["WSW"]
-key = { W = "copper wire", S = "stick" }
+key = { W = "copper wire", S = ["twig", "stick"] }
 out = ["line coil", 1]
 
 [[recipe]]
@@ -2352,7 +2384,7 @@ out = ["barrel", 2]
 [[recipe]]
 name = "catwalk"
 grid = ["III", "S S"]
-key = { I = "iron ingot", S = "stick" }
+key = { I = "iron ingot", S = ["twig", "stick"] }
 out = ["catwalk", 4]
 
 [[recipe]]

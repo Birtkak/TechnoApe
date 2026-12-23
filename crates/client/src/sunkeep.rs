@@ -24,12 +24,24 @@ pub struct Kept {
 pub struct SunKeep {
     prev: Option<(Mat4, DVec3, usize, DVec3, [u32; 2])>,
     n: u32,
+    /// this player's middle last frame
+    me: Option<DVec3>,
 }
 
 impl SunKeep {
     /// The picture in between is lost (the map over the screen, a new size): the next frame traces everything.
     pub fn drop_history(&mut self) {
         self.prev = None;
+    }
+
+    /// The ball round a player's body, from its planet's centre, whose shade is traced every frame. This player's own fits
+    /// the body, a penumbra and its step since the last frame closely, as the grass at one's feet fills the screen and each
+    /// of its rays costs; another, whose step is not known, has room to run.
+    pub fn body_ball(&mut self, q: &crate::proxy::Proxy, own: bool) -> (DVec3, f32) {
+        let col = |k: usize| DVec3::new(q.x[k].into(), q.x[k + 4].into(), q.x[k + 8].into());
+        let mid = col(3) + col(1) * (engine::phys::HEIGHT * 0.5);
+        let was = if own { self.me.replace(mid) } else { None };
+        (mid, was.map_or(3.0, |w| 1.5 + (mid - w).length() as f32))
     }
 
     /// This frame's words: `every` one place in how many is traced (0 off), the view `vp` of the camera at `cam` in
@@ -82,6 +94,29 @@ mod tests {
         assert_eq!(s.next(0, Mat4::IDENTITY, DVec3::ZERO, 0, DVec3::X, SIZE, &[]).sk[0], 0, "off");
         s.next(EVERY, Mat4::IDENTITY, DVec3::ZERO, 0, DVec3::X, SIZE, &[]);
         assert_eq!(s.next(EVERY, Mat4::IDENTITY, DVec3::ZERO, 0, DVec3::X, SIZE, &[[0.0, 0.0, 0.0, 1.0]; SK_BALLS + 1]).sk[0], 1, "more new than balls");
+    }
+
+    /// The ape's every corner, where it stands and where it stood a frame ago, is well inside its ball.
+    #[test]
+    fn a_body_fits_its_ball() {
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let ape = engine::models::parse_life("ape.toml", include_str!("../../../data/models/ape.toml"), &pal, &|_| true, &|_| true).unwrap().0;
+        let mut s = SunKeep::default();
+        let mut stood = 0.0;
+        for h in [0.0, 0.0, -2.0, -2.0] {
+            // (lying on its side in its planet's frame: up is x)
+            let q = crate::proxy::Proxy { body: 0, x: [0.0, 1.0, 0.0, 6000.0 + h, 0.0, 0.0, 1.0, 5.0, 1.0, 0.0, 0.0, 7.0], id: 1 };
+            let (mid, r) = s.body_ball(&q, true);
+            for c in crate::proxy::boxes(&ape).into_iter().flatten() {
+                for x in [stood, h] {
+                    let at = DVec3::new(6000.0 + f64::from(x + c.y), 5.0 + f64::from(c.z), 7.0 + f64::from(c.x));
+                    assert!((at - mid).length() + 0.3 < f64::from(r), "{c} at {x}, now {h}");
+                }
+            }
+            stood = h;
+        }
+        let q = crate::proxy::Proxy { body: 0, x: [0.0, 1.0, 0.0, 6000.0, 0.0, 0.0, 1.0, 5.0, 1.0, 0.0, 0.0, 7.0], id: 1 };
+        assert_eq!(s.body_ball(&q, false).1, 3.0, "another player's");
     }
 
     /// A frame reads the half and the stamp the one before wrote, and never writes the half it reads.

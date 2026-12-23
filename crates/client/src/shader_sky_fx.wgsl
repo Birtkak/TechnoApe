@@ -25,14 +25,15 @@ fn fs_sky(i: SkyOut) -> GOut {
     let px = max(length(fwidth(d)), 1e-5);
     var o: GOut;
     var st = vec3f(0.0);
-    if ((g.opt.x & 8u) == 0u) { st = stars(d, px); }
+    let sky = sky_colour(d);
+    if ((g.opt.x & 8u) == 0u) { st = stars(d, px, sky); }
     // the gas giant's disc (step 6a), and every far body's point of light, hidden by the giant where it is nearer
     var gi = giant(d, px);
     // the sun's disc hides what is farther than it (a point or the disc behind it at conjunction)
     let sd = length(g.sun_pos.xyz);
     let in_sun = dot(d, g.sun_pos.xyz / sd) > cos(g.sun_pos.w / sd);
     if (in_sun && gi_dist(d) > sd) { gi.a = 0.0; }
-    var c = sky_colour(d) + st;
+    var c = sky + st;
     // every lit point in the view, slotted or past the slots (frame.rs `far_lights`; ADR 0359): a giant's own (w 1)
     // never hidden by its disc
     for (var i = 0u; i < g.n_lamps.z; i++) {
@@ -238,9 +239,10 @@ fn noise3(p: vec3f) -> vec3f {
 }
 
 // the stars and the galaxy's band, fixed in the inertial frame, where the sky is dark enough to show them
-fn stars(dc: vec3f, px: f32) -> vec3f {
+// (`sky`: the sky's own colour that way, so they come out overhead first on a climb and never shine through the planet's lit rim)
+fn stars(dc: vec3f, px: f32, sky: vec3f) -> vec3f {
     // (stars[2].w: the share of starlight the dust overhead takes, frame.rs `dusty`)
-    let dark = (1.0 - smoothstep(0.004, 0.08, dot(g.sky.rgb, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
+    let dark = (1.0 - smoothstep(0.07, 0.14, dot(sky, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
     // none in front of the sun's disc
     let to_sun = normalize(g.sun_pos.xyz);
     let behind = dot(dc, to_sun) > cos(g.sun_pos.w / length(g.sun_pos.xyz));

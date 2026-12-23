@@ -149,18 +149,18 @@ impl Server {
         };
         let Some(def) = RECIPES.furnace(m) else {
             // what digs: its holder behind it full, nothing left, or its power
-            let dug = |next: Option<u16>| match next {
+            let dug = |next: Option<(u16, u16)>| match next {
                 None => Waits(Why::Done, 0),
-                Some(item) if !self.room_for(self.down_chutes(self.behind(b)), item) => lull(Waits(Why::Full, item)),
+                Some(gives) if !self.room_for(self.down_chutes(self.behind(b)), gives) => lull(Waits(Why::Full, gives.0)),
                 Some(_) => powered(share),
             };
             // (one still looking its cells over has nothing to dig, unless it just did)
-            let looks = |next: Option<Option<u16>>| match next {
+            let looks = |next: Option<Option<(u16, u16)>>| match next {
                 Some(next) => dug(next),
                 None => lull(Waits(Why::Done, 0)),
             };
             return if drills::mine_way(m).is_some() {
-                Some(dug(self.mine_ahead(b).map(|c| drills::mined(c.1).0)))
+                Some(dug(self.mine_ahead(b).map(|c| drills::mined(c.1))))
             } else if diggers::is_digger(m) {
                 Some(looks(self.dig_ahead(b)))
             } else if luna::is_harvester(m) {

@@ -42,7 +42,7 @@ Never: under the sea, in a river or lake, on a face edge's last columns (as plan
 block is not the generated one.
 
 A first list, to be painted as box models (decoration, then pick-ups):
-grass tuft, fern, dead leaves, twig litter, moss patch, small flowers, pebbles; **stick** (near trees,
+grass tuft, fern, dead leaves, twig litter, moss patch, small flowers, pebbles; **twig** (near trees,
 regrows), **loose stone** (rough ground and banks, never), **flint** (banks and gravel, never), **mushroom**
 (near trees, autumn, regrows), **berries** on a low bush (open ground, summer, regrows).
 
@@ -65,7 +65,7 @@ A pick-up is clutter the server answers for.
 - **Taking:** a click (the dig button) takes it at once; bare hands take loose things. The client sends
   `Take { cell }`; the server checks reach, that the function says a thing lies there now, that it is not
   taken, and that the inventory has room, then gives the item and tells the clients near it. Two apes
-  clicking the same stick: the first gets it, the second is told no.
+  clicking the same twig: the first gets it, the second is told no.
 - **What is stored:** a **taken mark** per cell with the crop it was taken in (a small number: the count of
   years since the world began, 0 for things that never return). A thing is there when the function says so
   for the current season **and** no mark of this crop exists. So regrowth needs no timer and no tick: the
@@ -73,13 +73,13 @@ A pick-up is clutter the server answers for.
   world is saved; a stone's mark stays for good.
 - **Marks travel and are saved like edits** (per chunk, to the clients that have the chunk; one more list in
   the save, ADR 0016), and a mark re-meshes its chunk as an edit does.
-- **A felled tree drops no more sticks:** `near = "tree"` asks whether the trunk still stands, so the sticks
+- **A felled tree drops no more twigs:** `near = "tree"` asks whether the trunk still stands, so the twigs
   under a tree that was cut do not return next year, and a planted tree (W7, living plants) will make its own.
 - **Building over one:** placing a block in a pick-up's cell, or digging the ground under it, takes it for
   that ape first; with no room in the inventory it is left as a pile (`items.md`).
 - **Finite stone is counted:** `technoape-server report=1` (ADR 0063) gains the loose things per biome, and a
   data test holds the opening to its promise on sampled spawn areas: within 30 m of a forest spawn at least
-  10 sticks and 5 loose stones, flint within 150 m. The numbers are the first guess to play-test.
+  10 twigs and 5 loose stones, flint within 150 m. The numbers are the first guess to play-test.
 - **Bots and the soak:** `take` joins the bot's commands; the soak's conservation law counts taken things
   into the inventories they went to.
 

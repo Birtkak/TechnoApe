@@ -2651,6 +2651,18 @@ fn a_sorter_without_a_filter_splits_evenly() {
     let waits = s.world.belts.stacks().count() as u32;
     assert!((6..=8).contains(&waits), "{waits} on the full side");
     assert_eq!(got(&s, at(4, 0)), 60 - waits);
+    // (and the other way: with the chest at the end full too long, the line past the sorter filled up, the side is still served)
+    let stone = vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS];
+    s.world.belts = Default::default();
+    s.chests.insert(key(at(4, 0)), stone);
+    s.chests.insert(key(at(2, 2)), vec![None; items::CHEST_SLOTS]);
+    let mut from = vec![None; items::CHEST_SLOTS];
+    from[0] = Some(Stack::new(log, 64));
+    s.chests.insert(key(at(0, 0)), from);
+    run(&mut s, 30.0);
+    // (what lies on the belt past the sorter and on it stays: eight and two a lane)
+    let side = got(&s, at(2, 2));
+    assert!(side >= 64 - 8 - 4, "{side} of 64");
 }
 
 /// The lift ([draft]): used without power it says so; powered, it carries the ape sitting on its floor up its shaft at 2 m/s to the

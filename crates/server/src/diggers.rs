@@ -89,18 +89,18 @@ impl Server {
         let rests = d.rests > self.tick;
         self.diggers.insert(k, d);
         match found {
-            Some(m) => self.room_for(self.down_chutes(self.behind(b)), drills::mined(m).0),
+            Some(m) => self.room_for(self.down_chutes(self.behind(b)), drills::mined(m)),
             None => !rests,
         }
     }
 
     /// What the digger at `b` gives next as it stands (Some(None): it found nothing left and rests); None: it is still looking.
-    pub(super) fn dig_ahead(&self, b: Block) -> Option<Option<u16>> {
+    pub(super) fn dig_ahead(&self, b: Block) -> Option<Option<(u16, u16)>> {
         let (s, d) = (shape(self.world.block(b))?, self.diggers.get(&key(b))?);
         if self.tick < d.rests {
             return Some(None);
         }
-        self.dig_cell(b, s, d.next).and_then(|c| self.digs(c, s)).map(|m| Some(drills::mined(m).0))
+        self.dig_cell(b, s, d.next).and_then(|c| self.digs(c, s)).map(|m| Some(drills::mined(m)))
     }
 
     /// Every digger at work a tick on by its power share: a block dug is this tick's edit.

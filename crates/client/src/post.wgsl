@@ -53,7 +53,7 @@ struct Post {
     murk: array<vec4f, 5>,
     // the monolith's light in the air round it (frame.rs `aura`): the middle of its foot and of its top from the camera; how
     // bright (0: there is none in view) and how far from its middle its sides are, m
-    aura: array<vec4f, 2>,
+    aura: array<vec4f, 4>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -382,12 +382,14 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         if (u.air.w > 0.0 && !murky && round(textureLoad(albedo_t, px, 0).a * 255.0) == u.amb.w) {
             flat = mix(c, u.air.rgb, 1.0 - exp(-gb.w * u.air.w));
         }
+        // (the monolith's dark metal holds against the haze, else it is as pale as the sky from where the game starts)
+        let hold = monolith_hold(normalize(point_at(px, 1.0)), gb.w);
         // the scattered air (ADR 0342): what any body's ground lets through the planet's air, and the air's own light
         if (u.atmo.x > 0.0) {
             let a = atmo_look(air_l, air_o, air_s, -u.ctr.xyz, normalize(point_at(px, 1.0)), gb.w, normalize(u.sun.xyz), u.atmo_sun.rgb, u.atmo.x);
-            c = mix(c * a.trans + a.light, flat, u.atmo.y);
+            c = mix(c * mix(a.trans, vec3f(1.0), hold) + a.light * (1.0 - hold), flat, u.atmo.y * (1.0 - hold));
         } else {
-            c = flat;
+            c = mix(flat, c, hold);
         }
     }
     if (u.murk[2].w > 0.0) {
@@ -411,17 +413,37 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
     return vec4f(c, 1.0);
 }
 
-// What the air round the monolith sends of its light along the view ray `d`, up to what is seen at `dist` (0: the sky): by how
-// near the ray passes its middle line, so it costs no samples.
-fn aura(d: vec3f, dist: f32) -> vec3f {
+// Where the view ray `d` passes the monolith's middle line nearest: how far along the ray (x) and how far off it (y), m, and how far up
+// the line that is, 0 at its foot to 1 (z).
+fn by_monolith(d: vec3f) -> vec3f {
     let a = u.aura[0].xyz;
     let up = u.aura[1].xyz - a;
     let along = dot(up, d);
     let s = clamp((dot(a, d) * along - dot(a, up)) / max(dot(up, up) - along * along, 1.0), 0.0, 1.0);
     let p = a + s * up;
     let t = max(dot(p, d), 0.0);
+    return vec3f(t, length(p - t * d), s);
+}
+
+// What share of the haze before it the monolith does without where the view ray `d` ends on it at `dist`: none near by.
+fn monolith_hold(d: vec3f, dist: f32) -> f32 {
+    if (u.aura[0].w <= 0.0) { return 0.0; }
+    // what is seen there, from the middle of its foot. (3 m: a coarse cell may stand out half its width)
+    let p = d * dist - u.aura[0].xyz;
+    let off = max(abs(dot(p, u.aura[2].xyz)) - u.aura[2].w, abs(dot(p, u.aura[3].xyz)) - u.aura[3].w);
+    if (off > 3.0) { return 0.0; }
+    // (less towards its foot, so it has no pale line where the ground beside it begins)
+    let up = dot(p, normalize(u.aura[1].xyz - u.aura[0].xyz));
+    return 0.7 * smoothstep(300.0, 2000.0, dist) * smoothstep(0.0, 30.0, up);
+}
+
+// What the air round the monolith sends of its light along the view ray `d`, up to what is seen at `dist` (0: the sky): by how
+// near the ray passes its middle line, so it costs no samples.
+fn aura(d: vec3f, dist: f32) -> vec3f {
+    let q = by_monolith(d);
+    let t = q.x;
     let w = u.aura[1].w;
-    let off = max(length(p - t * d) - w, 0.0);
+    let off = max(q.y - w, 0.0);
     // (its own sides have half of that air before them, and one who stands at them little)
     let seen = select(1.0, smoothstep(t - 2.0 * w, t + 2.0 * w, dist), dist > 0.0);
     return vec3f(0.08, 0.68, 0.92) * u.aura[0].w * seen * (t / (t + 100.0)) * (0.65 * exp(-off / 14.0) + 0.35 * exp(-off / 70.0));

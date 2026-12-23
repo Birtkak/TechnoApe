@@ -96,7 +96,11 @@ impl App {
         // painting's cube, built for this frame's hand alone (models.rs `want_held`)
         let hand_block = hand.as_ref().and_then(|s| s.as_deref()).filter(|n| crate::models::block_in_hand(n));
         let off_block = off_name.as_deref().filter(|n| crate::models::block_in_hand(n));
-        self.models.want_held([hand_block, off_block]);
+        // (and in the hands of the players' figures near: this one's own from outside, and the others')
+        let own = self.third().then(|| self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned())).flatten();
+        let others = self.globe.others.iter().filter(|o| self.run == "play" && o.id != self.globe.id);
+        let theirs = crate::models::blocks_in_hands(others.map(|o| (DVec3::from_array(o.pos).distance(p.pos), [o.hand, o.off])));
+        self.models.want_held(hand_block.into_iter().chain(off_block).chain(own.as_deref().filter(|n| crate::models::block_in_hand(n))).chain(theirs.iter().map(String::as_str)));
         // the pieces in the cells (ADR 0420): each one's model, built when it is first seen
         // shortcut: every model cell walked a frame; the near ones kept apart when a world holds many machines
         // (and those in the pack, for the hand and the slots' pictures, and those lying in piles)
@@ -191,7 +195,7 @@ impl App {
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
             let (hurt, since) = (engine::net::hurt_share(max - self.vitals.0.min(max), max), self.flash[0].0.elapsed().as_secs_f32());
-            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0 });
+            figures.push(crate::models::Figure { id: me, look: self.models.look.clone(), body: cf, at: feet - p.pos, fwd, up: eye.up, clip, t, pass: self.models.hand, pitch, swing: if out { crate::grapple::ARM_OUT } else { swing }, lean, item: held.map(|n| if out { crate::models::FIRED.into() } else { n }), off: off_name.clone().map(|n| n.into_owned()), pack: None, hurt, since, crouch: (self.crouch_eye / phys::CROUCH_EYE) as f32 * crate::models::CROUCH_LEAN, look_side: 0.0 });
         }
         // (in play only: a benchmark run's fifty players stay shadows, its numbers as they were)
         let play = self.run == "play";
@@ -227,6 +231,7 @@ impl App {
                 lean,
                 item: item(o.hand),
                 off: item(o.off),
+                pack: None,
                 hurt: s.hurt,
                 since: s.hit.map_or(f32::MAX, |h| now.duration_since(h).as_secs_f32()),
                 crouch: if s.state & engine::net::Mover::CROUCH != 0 { crate::models::CROUCH_LEAN } else { 0.0 },
@@ -257,6 +262,8 @@ impl App {
         for f in figures.iter_mut() {
             let wear = if f.id == me { Some(mine) } else { self.globe.others.iter().find(|o| o.id == f.id).map(|o| o.wear) };
             if let Some(w) = wear {
+                // (not lain on a bed: the pack would lie in the mattress)
+                f.pack = crate::models::pack_seen(w).filter(|_| f.lean != crate::looks::LIE_LEAN);
                 f.look = self.models.dressed(&f.look, w);
             }
         }
@@ -276,6 +283,7 @@ impl App {
         self.models.lifted = lifted(&self.world, &feet);
         self.models.hidden = self.mount.map(|m| m.at);
         self.models.wind = self.air.filter(|_| cf == 0 && self.shot.is_none()).map_or([0.0; 2], |a| a.wind);
+        self.models.lid(&self.world, self.chest.as_ref().map(|c| c.0), self.start.elapsed().as_secs_f64());
         self.models.frame(&self.world, &cams, cf, (p.pos, p.fwd, up), self.view.as_ref().map_or(self.start.elapsed().as_secs_f64(), |v| v.t), hand.as_ref().map(|n| {
             crate::models::Hand {
                 item: n.as_deref(),
