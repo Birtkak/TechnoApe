@@ -240,10 +240,20 @@ impl Hung {
     }
 }
 
-/// The least a ribbon is drawn wide, as a share of how far off it is: about a pixel, so it does not break up into dots.
+/// Where the tower stands on the anchor whose heart is at `b`, in the body's frame: the middle of its roof, the way out of the body and a
+/// side of the anchor.
+pub fn roof(w: &World, b: Block) -> (DVec3, DVec3, DVec3) {
+    let mid = crate::multiblocks::middle(w, b).unwrap_or(b);
+    let at = w.block_centre(mid);
+    let up = (at - w.bodies[b.body as usize].centre).normalize_or(DVec3::Z);
+    let side = w.block_centre(Block { pos: mid.pos + glam::IVec3::X, ..mid }) - at;
+    (at + up * 1.5, up, side.reject_from(up).normalize_or(up.any_orthonormal_vector()))
+}
+
+/// The least a tower is drawn wide, as a share of how far off it is: about a pixel, so it does not break up into dots.
 const SEEN: f64 = 0.0015;
 
-/// A ribbon `long` m from its foot up, cut for drawing to an eye `high` m over the foot's ground and `side` m beside it: pieces from height to
+/// A tower `long` m from its foot up, cut for drawing to an eye `high` m over the foot's ground and `side` m beside it: pieces from height to
 /// height and how wide each is drawn, m, short ones near the eye and each further one twice as long.
 pub fn pieces(long: f64, wide: f64, high: f64, side: f64) -> Vec<(f64, f64, f64)> {
     let mut cuts = vec![0.0, long];
