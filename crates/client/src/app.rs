@@ -152,6 +152,8 @@ pub(crate) struct App {
     pub(crate) fx_n: u32,
     /// How many of the last `fx_n` are contact shadows (`vs_shade`, ADR 0114).
     pub(crate) shade_n: u32,
+    /// How many before those are ghosts of blocks still to place, drawn over the finished frame (`plan_pipelines`).
+    pub(crate) plan_n: u32,
     /// How many billows of gas lie after those `fx_n`, far to near (`Fx::gas_last`).
     pub(crate) gas_fx_n: u32,
     pub(crate) dip: fx::Track<[f32; 2]>,

@@ -1657,6 +1657,9 @@ pub struct Models {
     pub draws: Vec<Draw>,
     /// This frame's stacks lying in piles as models (`piles::lay`, ADR 0114).
     pub piles: Vec<crate::piles::Lying>,
+    /// The blocks still to place that have a model ([draft], `piles::planned`), and their draws: seen through, over the finished frame.
+    pub planned: Vec<crate::piles::Lying>,
+    pub ghosts: Vec<Draw>,
     /// `take` swapped in new models since the last frame.
     reloaded: bool,
     /// Counts the sets of models taken: what a kept look (`hud::Looks`) was made from.
@@ -1766,6 +1769,8 @@ impl Models {
             pieces: Vec::new(),
             draws: Vec::new(),
             piles: Vec::new(),
+            planned: Vec::new(),
+            ghosts: Vec::new(),
             reloaded: false,
             gen: 0,
             want_held: Vec::new(),
@@ -2072,6 +2077,7 @@ impl Models {
     pub fn frame(&mut self, world: &World, cams: &[(DVec3, DMat3)], cf: usize, eye: (DVec3, DVec3, DVec3), t: f64, hand: Option<Hand>, herd: &[Beast], fx: &mut crate::fx::Fx, audio: &mut crate::audio::Audio) {
         self.pieces.clear();
         self.draws.clear();
+        self.ghosts.clear();
         self.lamps.clear();
         // new models: the states' lasting effects start again from the files as they are now
         if std::mem::take(&mut self.reloaded) || self.list.is_empty() {
@@ -2691,15 +2697,19 @@ impl Models {
         // the stacks lying in piles (ADR 0114): at the item's size (a model of painted boxes at its real size unless
         // its file says), an item standing taller than it is wide laid down on its face (+z up), turned about the
         // cell's up, its rest bounds centred on its place and resting on the floor
-        for p in &self.piles {
-            let Some(m) = drawn(&self.list, &p.name) else { continue };
-            let (s, lay, [a, b]) = self.list[m].0.lying(p.item, p.tool);
+        let laid = |list: &[(Loaded, Vec<(u32, u32)>)], p: &crate::piles::Lying| {
+            let m = drawn(list, &p.name)?;
+            let (s, lay, [a, b]) = list[m].0.lying(p.item, p.tool);
             let off = Vec3::new(-(a.x + b.x) * 0.5, -a.y, -(a.z + b.z) * 0.5);
             let (cam, turn) = cams[p.body as usize];
             let (up, x) = (p.axes[0].as_dvec3(), p.axes[1].as_dvec3());
             let o = world.bodies[p.body as usize].centre + p.p - cam;
             let cell = (DMat4::from_mat3(turn) * DMat4::from_cols(x.extend(0.0), up.extend(0.0), x.cross(up).extend(0.0), o.extend(1.0))).as_mat4();
-            inst[m].push((idle(m), t, cell * Mat4::from_rotation_y(p.turn) * Mat4::from_scale(Vec3::splat(s * p.fit)) * Mat4::from_translation(off) * lay, p.body as u32, 1.0));
+            Some((m, cell * Mat4::from_rotation_y(p.turn) * Mat4::from_scale(Vec3::splat(s * p.fit)) * Mat4::from_translation(off) * lay))
+        };
+        for p in &self.piles {
+            let Some((m, x)) = laid(&self.list, p) else { continue };
+            inst[m].push((idle(m), t, x, p.body as u32, 1.0));
         }
         for (m, list) in inst.iter().enumerate() {
             let bare = bare.filter(|b| b.0 == m);
@@ -2806,6 +2816,34 @@ impl Models {
                 if count > 0 {
                     self.draws.push(Draw { quads: *nq, first, count });
                 }
+            }
+        }
+        // the ghosts of what is still to place: at rest, nothing burning in them, a draw for each model's part
+        let mut ghosts: std::collections::BTreeMap<usize, Vec<(Mat4, u16)>> = Default::default();
+        for p in &self.planned {
+            if let Some((m, x)) = laid(&self.list, p) {
+                ghosts.entry(m).or_default().push((x, p.body));
+            }
+        }
+        for (m, list) in ghosts {
+            let (l, parts) = &self.list[m];
+            if self.pieces.len() + list.len() * parts.len() > MAX_PIECES {
+                continue;
+            }
+            let mut rest = l.model.pose(None, 0.0);
+            let n = rest.len();
+            rest.extend(l.boxes.iter().map(|(part, f)| rest[*part] * *f).collect::<Vec<_>>());
+            for (pi, (q0, nq)) in parts.iter().enumerate().filter(|p| p.1 .1 > 0) {
+                let part = if pi < n { pi } else { l.boxes[pi - n].0 };
+                if l.model.parts.get(part).is_some_and(|p| p.name == FIRE) || !shows(l.links.get(pi).copied().unwrap_or(0), alone(&l.name)) {
+                    continue;
+                }
+                let first = self.pieces.len() as u32;
+                self.pieces.extend(list.iter().map(|(x, body)| {
+                    let r = (*x * rest[pi]).transpose();
+                    Piece { x: [r.x_axis.to_array(), r.y_axis.to_array(), r.z_axis.to_array()], q0: *q0, body: crate::fx::slot_word(*body), _p: [0, 0] }
+                }));
+                self.ghosts.push(Draw { quads: *nq, first, count: list.len() as u32 });
             }
         }
     }
