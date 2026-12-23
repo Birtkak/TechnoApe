@@ -40,6 +40,8 @@ struct Post {
     was_vp: [[f32; 4]; 4],
     was_move: [f32; 4],
     jit: [f32; 4],
+    /// The air of a world whose cloud never opens (murk.wgsl).
+    murk: [[f32; 4]; 4],
 }
 
 /// The most moving bodies whose bounce light's history goes along with them (post.wgsl `Post::movers`).
@@ -320,7 +322,7 @@ impl Gi {
 
         let post = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post"),
-            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
         });
         let texture = |binding, visibility| wgpu::BindGroupLayoutEntry {
             binding,
@@ -707,7 +709,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 4], stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -755,6 +757,7 @@ impl Gi {
                 was_vp: was_vp.to_cols_array_2d(),
                 was_move,
                 jit: [jit[0], jit[1], was_jit[0], was_jit[1]],
+                murk,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));
         }
