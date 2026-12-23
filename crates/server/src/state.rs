@@ -260,7 +260,12 @@ impl Server {
             Ok(())
         });
         // the satellites and flights (`<save>.space`, [draft])
-        read_beside(save, "space", |b| Ok(self.space.kept = crate::space::Kept::from_bytes(b)?));
+        read_beside(save, "space", |b| {
+            let mut kept = crate::space::Kept::from_bytes(b)?;
+            kept.check(&self.world);
+            self.space.kept = kept;
+            Ok(())
+        });
         read_beside(save, "herds", |b| {
             self.herds.load(b).map_err(|e| e.to_string())?;
             self.herds_loaded = Some(b.to_vec());
@@ -443,8 +448,11 @@ impl Server {
         // (a chest's slots lie in the same list, `CHEST_SLOTS` long where a pile's are `PILE_SLOTS`: lane C)
         let chest = |p: &&(Block, Vec<Slot>)| p.1.len() == items::CHEST_SLOTS;
         // (one whose stacks no longer fit, a stack made smaller in data/items.toml, packed again; what is over lies on it)
+        // (a silo's one stack is as big as a silo: packed by the stack, most of it would lie on the ground after every load)
+        let silos: std::collections::HashSet<PileKey> = save.edits.iter().filter(|e| crate::goods::is_silo(e.1)).map(|e| key(e.0)).collect();
+        let full = |b: &Block, v: &[Slot]| silos.contains(&key(*b)) && v[0].is_some_and(|s| (1..=crate::goods::SILO).contains(&s.n)) && v[1..].iter().all(|s| s.is_none());
         for (b, old) in save.held.piles.iter().filter(chest) {
-            if items::stacks_fit(old) {
+            if items::stacks_fit(old) || full(b, old) {
                 s.chests.insert(key(*b), old.clone());
                 continue;
             }

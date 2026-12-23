@@ -132,7 +132,7 @@ impl Server {
         self.note_elevators(edits);
         for (b, stage, got, charge, wait) in &saved.0 {
             if self.exists(*b) && charge.is_finite() && wait.is_finite() {
-                self.lifters.list.insert(key(*b), Elevator { stage: (*stage).min(RULES.stages.len() as u8), got: got.clone(), charge: charge.max(0.0), wait: *wait });
+                self.lifters.list.insert(key(*b), Elevator { stage: (*stage).min(RULES.stages.len() as u8), got: got.clone(), charge: charge.max(0.0), wait: wait.clamp(0.0, 3600.0) });
             }
         }
         self.lifters.pods = saved.1.iter().filter(|p| self.exists(p.0) && p.1.is_finite()).cloned().collect();
@@ -507,7 +507,10 @@ impl Server {
         let left: Vec<String> = bill.iter().enumerate().map(|(i, &(item, n))| (item, n.saturating_sub(e.got.get(i).copied().unwrap_or(0)))).filter(|x| x.1 > 0).map(|(item, n)| format!("{n} {}", ITEMS.name(item))).collect();
         let next = RULES.stages.get(e.stage as usize).map_or(String::new(), |s| format!(" The {} still takes {}.", s.name, left.join(", ")));
         let mut line = format!("{now}{next}");
-        line.truncate(200);
+        // (by the letter: a cut inside one would stop the server)
+        if let Some((end, _)) = line.char_indices().nth(200) {
+            line.truncate(end);
+        }
         Some(line)
     }
 }

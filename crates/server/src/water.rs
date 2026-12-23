@@ -41,16 +41,21 @@ fn far_cells(world: &World, g: &impl engine::liquid::Ground, t: Col) -> Vec<(u8,
 }
 
 impl Server {
-    /// Of each item, how many every player (online or not) and every pile holds.
-    pub(super) fn held_now(&self) -> BTreeMap<u16, i64> {
-        let mut h: BTreeMap<u16, i64> = BTreeMap::new();
+    /// Every stack there is: every player's (online or not), every pile's and chest's, what lies loose, on belts and under way.
+    pub(super) fn stacks_held(&self) -> impl Iterator<Item = Stack> + '_ {
         let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values()).chain(self.ships.iter().flat_map(|s| s.cargo()));
         // and every loose stack (ADR 0341) and what lies on the belts
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks()).chain(self.bots.stacks());
         // (and what the space elevators' pods bring)
         let loose = loose.chain(self.lifters.pods.iter().flat_map(|p| p.2.iter().copied()));
+        slots.flatten().flatten().copied().chain(loose)
+    }
+
+    /// Of each item, how many every player (online or not) and every pile holds.
+    pub(super) fn held_now(&self) -> BTreeMap<u16, i64> {
+        let mut h: BTreeMap<u16, i64> = BTreeMap::new();
         // (a sign's text is kept as stacks and is no thing: `signs`)
-        for st in slots.flatten().flatten().copied().chain(loose).filter(|st| !engine::signs::is_text(st)) {
+        for st in self.stacks_held().filter(|st| !engine::signs::is_text(st)) {
             *h.entry(st.item).or_default() += st.n as i64;
         }
         h

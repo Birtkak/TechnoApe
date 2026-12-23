@@ -109,6 +109,10 @@ impl Server {
                 for y in 0..WIDE {
                     for z in 0..HIGH {
                         let (c, at) = (IVec3::new(x, y, z), o + IVec3::new(x, y, z));
+                        // (a station cut down to less than a module's box has no cells there)
+                        if at.cmplt(IVec3::ZERO).any() || at.cmpge(r.dims).any() {
+                            continue;
+                        }
                         let k = ((at.z * r.dims.y + at.y) * r.dims.x + at.x) as usize;
                         // (the old end wall opens, as far as it is still the wall; what the crew built where the module comes stays)
                         let wall = r.cells[k] == cell(c, n - 1);

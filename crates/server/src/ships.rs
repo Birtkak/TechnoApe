@@ -96,6 +96,31 @@ pub struct ShipsFile {
     pub flown: Vec<Block>,
 }
 
+impl ShipsFile {
+    /// Only what the world loaded can hold (a damaged save, or one of a world with other bodies): cells `on` it, numbers, and goals among its
+    /// `bodies`; a ship whose crossing or goal is not there comes down by itself where it is.
+    pub fn check(&mut self, on: impl Fn(&Block) -> bool, bodies: usize) {
+        self.tanks.retain(|t| on(&t.0) && t.1.is_finite() && t.1 >= 0.0);
+        self.flown.retain(on);
+        let there = |b: u16| (b as usize) < bodies;
+        for s in &mut self.flying {
+            if !(s.flight.fuel.is_finite() && s.flight.v.is_finite() && s.flight.burn.is_finite()) {
+                s.flight = Flight::default();
+            }
+            s.nose = s.nose.try_normalize().unwrap_or(DVec3::X);
+            let whole = |c: &Crossing| there(c.from) && there(c.to) && c.off.is_finite() && c.gone.is_finite() && c.all.is_finite() && c.all > 0.0;
+            if s.to.is_some_and(|t| !there(t)) || s.cross.is_some_and(|c| !whole(&c)) {
+                (s.to, s.cross, s.landing) = (None, None, true);
+            }
+            // (a chest's slots and a furnace's are indexed whole, and a chest of another length would stop the next load)
+            s.chests.iter_mut().for_each(|c| c.1.resize(items::CHEST_SLOTS, None));
+            s.furnaces.iter_mut().for_each(|f| f.1 = std::mem::take(&mut f.1).whole());
+            s.charge.retain(|c| c.1.is_finite() && c.1 >= 0.0);
+            s.riders.retain(|_, p| p.is_finite());
+        }
+    }
+}
+
 /// The cell `o` grid steps from `at` on the same face; none past its edge (shortcut: a ship over a face's seam is not gathered whole).
 fn step(world: &World, at: Block, o: IVec3) -> Option<Block> {
     let (p, n) = (at.pos + o, world.bodies[at.body as usize].n);
@@ -336,6 +361,9 @@ impl Server {
                 _ => {}
             }
         } else if let Some(to) = BLOCKS.get(m).and_then(|d| d.opens) {
+            if self.clients[i].busy(self.tick, 4) {
+                return;
+            }
             // (a door's other half with it)
             let mut cells = vec![(at, to)];
             for o in [at + IVec3::Z, at - IVec3::Z] {
@@ -359,6 +387,9 @@ impl Server {
     pub(super) fn bound(&mut self, i: usize, to: Option<u16>) {
         let id = self.clients[i].player.id;
         let Some(k) = self.ships.iter().position(|s| s.pilot == Some(id)) else { return };
+        if self.clients[i].busy(self.tick, 2) {
+            return;
+        }
         let Some(p) = self.world.rigid.get(self.ships[k].body).map(|b| b.pos) else { return };
         let here = self.world.nearest(p);
         if let Some(c) = self.ships[k].cross {
@@ -930,8 +961,13 @@ impl Server {
         self.flown = f.flown.iter().map(|b| key(*b)).collect();
         for s in &f.flying {
             let Some(b) = self.world.rigid.get_mut(s.body) else { continue };
+            if self.ships.iter().any(|o| o.body == s.body) {
+                continue;
+            }
             b.shape();
-            self.ships.push(Ship { body: s.body, pilot: None, flight: s.flight, craft: Craft::of(&b.cells, b.dims), shell: ship::shell(b), helm: s.helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good) });
+            // (a cockpit's cell that is none, in a damaged save: the one there is, or the first cell)
+            let helm = if ship::is_helm(b.cell(s.helm)) { s.helm } else { b.cells.iter().position(|m| ship::is_helm(*m)).map_or(IVec3::ZERO, |k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))) };
+            self.ships.push(Ship { body: s.body, pilot: None, flight: s.flight, craft: Craft::of(&b.cells, b.dims), shell: ship::shell(b), helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good) });
         }
     }
 }
