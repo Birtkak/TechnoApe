@@ -403,3 +403,16 @@ depth = [5.0, 12.0]
 provinces = ["corona ice"]
 host = "ice"
 appended = true
+
+# Ammonia in Charon's canyons (bake/dwarfs.rs): what kept the sea under its ice from freezing for so long.
+[[kind]]
+name = "canyon ammonia lens"
+block = "ammonia ice"
+gives = "ammonia"
+shape = "lump"
+count = 10
+blocks = 500
+depth = [5.0, 12.0]
+provinces = ["canyon ice bed"]
+host = "ice"
+appended = true

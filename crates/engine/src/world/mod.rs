@@ -964,6 +964,8 @@ impl World {
 }
 
 pub struct World {
+    /// Its own among this process's worlds, another once a body of it is changed: whose the poses `pose` keeps are.
+    id: u64,
     pub bodies: Arc<Vec<Arc<Body>>>,
     /// The rows its bodies were built of (`bodies::of` the generation's, a test's).
     pub rows: Vec<crate::bodies::Row>,

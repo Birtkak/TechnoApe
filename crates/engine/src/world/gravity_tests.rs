@@ -124,3 +124,25 @@ fn seasons_and_the_bake_follow_the_year() {
     assert!(crate::sky::next_season(0.0, 2, y) > 0.49 * y);
     assert_eq!(crate::bake::shared(5, 256).year(), crate::world::year_of(256, REAL), "the bake's year is real gravity's");
 }
+
+/// What a pull costs with the bodies of a world of seven and of every one (`cargo test -p engine --profile play --lib a_pull_costs --
+/// --ignored --nocapture`): a player's step asks some, a thousand robots a thousand a tick.
+#[test]
+#[ignore]
+fn a_pull_costs() {
+    for gen in [PLANETS - 1, PLANETS] {
+        let mut w = World::with_grid(6144, 1664, 1, None, None, 0.0, gen);
+        let p = w.bodies[0].centre + DVec3::new(0.3, 0.5, 0.8).normalize() * (w.bodies[0].radius + 100.0);
+        for every in [1, 100] {
+            let (n, t) = (100_000, std::time::Instant::now());
+            let mut sum = DVec3::ZERO;
+            for k in 0..n {
+                if k % every == 0 {
+                    w.time += 0.05;
+                }
+                sum += w.gravity(p + DVec3::X * (k % 50) as f64);
+            }
+            println!("{} bodies, {every} at a time: {:.0} ns a pull ({:.3})", w.bodies.len(), t.elapsed().as_secs_f64() / n as f64 * 1e9, sum.length() / n as f64);
+        }
+    }
+}

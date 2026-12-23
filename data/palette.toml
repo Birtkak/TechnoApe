@@ -12242,3 +12242,153 @@ ramp = "pink frost"
 name = "pink frost light"
 rgb = "#f0d5cb"
 ramp = "pink frost"
+
+[[colour]]
+name = "red tholin darkest"
+rgb = "#3c1a14"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin dark"
+rgb = "#552419"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin"
+rgb = "#6b3021"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin light"
+rgb = "#82402b"
+ramp = "red tholin"
+
+[[colour]]
+name = "red tholin lightest"
+rgb = "#9a553a"
+ramp = "red tholin"
+
+[[colour]]
+name = "methane ice darkest"
+rgb = "#a89f84"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice dark"
+rgb = "#c4bb9c"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice"
+rgb = "#d8d0b2"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice light"
+rgb = "#e8e2c8"
+ramp = "methane ice"
+
+[[colour]]
+name = "methane ice lightest"
+rgb = "#f6f2e0"
+ramp = "methane ice"
+
+[[colour]]
+name = "dark clay darkest"
+rgb = "#262423"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay dark"
+rgb = "#322f2e"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay"
+rgb = "#3d3a38"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay light"
+rgb = "#4a4643"
+ramp = "dark clay"
+
+[[colour]]
+name = "dark clay lightest"
+rgb = "#5a5551"
+ramp = "dark clay"
+
+[[colour]]
+name = "white soda darkest"
+rgb = "#bdbbb2"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda dark"
+rgb = "#d3d1c8"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda"
+rgb = "#e4e3db"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda light"
+rgb = "#f1f0ea"
+ramp = "white soda"
+
+[[colour]]
+name = "white soda lightest"
+rgb = "#fbfbf7"
+ramp = "white soda"
+
+[[colour]]
+name = "moonlet dust darkest"
+rgb = "#443a33"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust dark"
+rgb = "#544840"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust"
+rgb = "#64574d"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust light"
+rgb = "#74665b"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "moonlet dust lightest"
+rgb = "#87786b"
+ramp = "moonlet dust"
+
+[[colour]]
+name = "wet rock darkest"
+rgb = "#1a1817"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock dark"
+rgb = "#262322"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock"
+rgb = "#312e2c"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock light"
+rgb = "#4c453f"
+ramp = "wet rock"
+
+[[colour]]
+name = "wet rock lightest"
+rgb = "#7c7063"
+ramp = "wet rock"

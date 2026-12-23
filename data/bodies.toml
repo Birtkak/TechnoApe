@@ -21,6 +21,7 @@
 # covers the sun, so every total eclipse is a perfect one (sky.rs `Sky::new`, ADR 0041).
 # `day` (a body that circles the sun, not home): its sidereal day in the home's days; none: it does not turn.
 # `turns` in its place: how often it turns in one of its years (whole or half), a body the sun's tide holds in step.
+# `faces` in its place: the moon (a row below) it always turns the same side to; its day is that moon's month.
 # `colour`: its point of light's when its disc is under a pixel (sky.rs `point_light`; grey if left out).
 # What a body is made of (planet-model.md; its interior, crates/engine/src/interior.rs, is derived from these and
 # its radius): `kind` rocky, icy or gas (a gas row has no `ground`, `generator` or `stages`, and its `iron`, `heat`
@@ -816,9 +817,10 @@ name = "Pluto"
 parent = "sun"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "pluto"
 size = 5.36
 sun = 4975420.0
-day = 6.387
+faces = "Charon"
 tilt = 122.5
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
@@ -839,8 +841,10 @@ name = "Charon"
 parent = "Pluto"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "charon"
 size = 7.0
 orbit = 16.5
+orbit_min = 25000
 incline = 0.0
 generator = "hills"
 ground = ["dark lag", "dusty ice", "ice"]
@@ -858,12 +862,13 @@ name = "Ceres"
 parent = "sun"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "ceres"
 size = 9.0
 sun = 585855.0
 day = 0.378
 tilt = 4.0
 generator = "hills"
-ground = ["dark lag", "dusty ice", "ice"]
+ground = ["dark clay", "dark clay", "ice"]
 air = false
 colour = [0.45, 0.44, 0.43]
 kind = "icy"
@@ -877,11 +882,14 @@ pull = 1.5
 name = "Phobos"
 parent = "Mars"
 since = 38
+stages = ["crust", "impacts"]
+crust = "phobos"
 size = 80.0
-orbit = 2.8
+orbit = 3.4
+orbit_min = 14000
 incline = 1.0
 generator = "hills"
-ground = ["regolith", "regolith", "stone"]
+ground = ["moonlet dust", "wet rock", "wet rock"]
 air = false
 colour = [0.5, 0.44, 0.4]
 kind = "rocky"
@@ -895,11 +903,14 @@ pull = 1.5
 name = "Deimos"
 parent = "Mars"
 since = 38
+stages = ["crust", "impacts"]
+crust = "deimos"
 size = 96.0
 orbit = 6.9
+orbit_min = 22000
 incline = 1.0
 generator = "hills"
-ground = ["regolith", "regolith", "stone"]
+ground = ["moonlet dust", "wet rock", "wet rock"]
 air = false
 colour = [0.58, 0.5, 0.45]
 kind = "rocky"

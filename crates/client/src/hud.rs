@@ -166,6 +166,15 @@ pub fn edge_glow(p: &mut Paint, rgb: [f32; 3], a: f32) {
 /// shortcut: a table here; a colour per row of data/bodies.toml when there are more bodies than these.
 pub const PLACES: [(&str, [f32; 3]); 14] = [("Terra", [0.30, 0.68, 0.33]), ("Luna", [0.82, 0.84, 0.88]), ("Mars", [0.93, 0.48, 0.30]), ("Venus", [0.88, 0.93, 0.30]), ("Mercury", [0.74, 0.68, 0.60]), ("Sol", [1.0, 0.85, 0.25]), ("Uranus", [0.62, 0.90, 0.93]), ("Miranda", [0.60, 0.88, 0.80]), ("Ariel", [0.80, 0.86, 0.90]), ("Umbriel", [0.60, 0.60, 0.64]), ("Titania", [0.84, 0.74, 0.66]), ("Oberon", [0.80, 0.62, 0.52]), ("Neptune", [0.40, 0.58, 1.0]), ("Triton", [0.95, 0.76, 0.72])];
 
+/// The other worlds (data/bodies.toml), in their own colour made light enough to read.
+static WORLDS: std::sync::LazyLock<Vec<(&'static str, [f32; 3])>> = std::sync::LazyLock::new(|| {
+    let light = |c: [f32; 3]| {
+        let top = c.into_iter().fold(0.01, f32::max);
+        c.map(|v| (v / top * 0.92).powf(1.35))
+    };
+    engine::bodies::BODIES.iter().filter(|b| PLACES.iter().all(|p| p.0 != b.name)).map(|b| (b.name.as_str(), light(b.colour))).collect()
+});
+
 /// For each character of `s`, the colour of the place whose name it is part of: whole words, any case
 /// ("Terra's" and "LUNA" count, "solid" does not).
 pub fn place_colours(s: &str) -> Vec<Option<[f32; 3]>> {
@@ -179,7 +188,7 @@ pub fn place_colours(s: &str) -> Vec<Option<[f32; 3]>> {
         }
         let end = (k..chars.len()).find(|j| !chars[*j].is_ascii_alphabetic()).unwrap_or(chars.len());
         let word: String = chars[k..end].iter().collect();
-        if let Some((_, c)) = PLACES.iter().find(|p| p.0.eq_ignore_ascii_case(&word)) {
+        if let Some((_, c)) = PLACES.iter().chain(&*WORLDS).find(|p| p.0.eq_ignore_ascii_case(&word)) {
             out[k..end].fill(Some(*c));
         }
         k = end;
@@ -2762,6 +2771,11 @@ pub(crate) mod tests {
         }
         // (each its own, told apart at a glance: Venus's sulphur from Sol's yellow too)
         assert!(place_colours("Venus").iter().all(|c| *c == Some(of("Venus"))));
+        // (every world has one, light enough to read on the dark pages)
+        for b in engine::bodies::BODIES.iter() {
+            let c = place_colours(&b.name)[0].unwrap_or_else(|| panic!("{} has no colour", b.name));
+            assert!(c.iter().sum::<f32>() > 1.1, "{} {c:?}", b.name);
+        }
         for (i, a) in PLACES.iter().enumerate() {
             assert!(PLACES[..i].iter().all(|b| (0..3).map(|k| (a.1[k] - b.1[k]).abs()).sum::<f32>() > 0.2), "{}", a.0);
         }

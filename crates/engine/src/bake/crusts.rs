@@ -78,6 +78,11 @@ pub const CRUSTS: &[Crust] = &[
     super::outer::UMBRIEL,
     super::outer::TITANIA,
     super::outer::OBERON,
+    super::dwarfs::PLUTO,
+    super::dwarfs::CHARON,
+    super::dwarfs::CERES,
+    super::rubble::PHOBOS,
+    super::rubble::DEIMOS,
 ];
 
 /// The entry of a map's version.

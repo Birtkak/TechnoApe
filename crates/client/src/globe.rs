@@ -50,9 +50,15 @@ impl Slot {
 pub const DETAIL: usize = 4;
 
 /// A body's picture size by its row: one with a bake (a map) has one, a planet's 1024 x 512 (about 24 m a texel
-/// on Terra), a smaller body's 512 x 256 (10 m on Luna); a gas body none.
+/// on Terra), a smaller body's 512 x 256 (10 m on Luna); a gas body none. Of the thirty bodies of generation 38 only the widest moons have
+/// that: the others' texels are no larger on a quarter of it, or a sixteenth (33 pictures of one size would be 330 MB).
 pub fn size_of(row: &engine::bodies::Row) -> Option<(usize, usize)> {
-    row.bake.as_ref().map(|_| if row.n >= 3000 { (1024, 512) } else { (512, 256) })
+    row.bake.as_ref().map(|_| match row.n {
+        3000.. => (1024, 512),
+        n if n >= 1500 || row.since < engine::world::PLANETS => (512, 256),
+        300.. => (256, 128),
+        _ => (128, 64),
+    })
 }
 
 /// Where each row's picture and seen bits lie in the buffer: the head, every mask in row order (one run, written at
@@ -1330,17 +1336,18 @@ pub fn pick(dots: &[Dot], x: f64, y: f64) -> Option<usize> {
 }
 
 /// Each dot's label, at its right (`width` px a text): its name; None when its disc and name would lie on an
-/// earlier-labelled dot, whose label then names it too ("Terra, Luna"), so no labels overlap and every name shows.
+/// earlier-labelled dot, whose label then names it too ("Terra, Luna"), or counts them when they are more than two ("Jupiter +5"), so
+/// no labels overlap and none grows across the page.
 pub fn labels(dots: &[Dot], names: &[String], width: impl Fn(&str) -> f64) -> Vec<Option<String>> {
     let bx = |d: &Dot, s: &str| [d.x - d.r - 4.0, d.y - d.r.max(10.0), d.x + d.r + 9.0 + width(s), d.y + d.r.max(10.0)];
     let over = |a: [f64; 4], b: [f64; 4]| a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
     let mut out: Vec<Option<String>> = vec![None; dots.len()];
+    let mut more = vec![0; dots.len()];
     for k in 0..dots.len() {
         match (0..k).find(|&j| out[j].as_ref().is_some_and(|l| over(bx(&dots[j], l), bx(&dots[k], &names[k])))) {
             Some(j) => {
-                let s = out[j].as_mut().unwrap();
-                s.push_str(", ");
-                s.push_str(&names[k]);
+                more[j] += 1;
+                out[j] = Some(if more[j] == 1 { format!("{}, {}", names[j], names[k]) } else { format!("{} +{}", names[j], more[j]) });
             }
             None => out[k] = Some(names[k].clone()),
         }
@@ -1369,17 +1376,32 @@ pub fn crowd(names: &[String]) -> Option<String> {
     }
 }
 
-/// The bodies in the map's button order from each one's parent (`INERTIAL` the sun), each with its moon depth: every
-/// body circling the sun in row order, its moons (and theirs) under it. Button k (index 0 first) focuses `order[k].0`.
-pub fn order(parents: &[usize]) -> Vec<(usize, usize)> {
-    let root = |mut i: usize| {
-        let mut d = 0;
-        while parents[i] != engine::world::INERTIAL {
-            (i, d) = (parents[i], d + 1);
+/// The bodies in the map's list's order from each one's parent (`INERTIAL` the sun) and how far out it circles that, each with its moon
+/// depth: every body circling the sun, from the nearest to it outwards, its moons (and theirs) under it, the nearest first.
+pub fn order(orbits: &[(usize, f64)]) -> Vec<(usize, usize)> {
+    fn under(orbits: &[(usize, f64)], parent: usize, depth: usize, out: &mut Vec<(usize, usize)>) {
+        let mut at: Vec<usize> = (0..orbits.len()).filter(|&i| orbits[i].0 == parent).collect();
+        at.sort_by(|&a, &b| orbits[a].1.total_cmp(&orbits[b].1));
+        for i in at {
+            out.push((i, depth));
+            under(orbits, i, depth + 1, out);
         }
-        (i, d)
+    }
+    let mut out = Vec::new();
+    under(orbits, engine::world::INERTIAL, 0, &mut out);
+    out
+}
+
+/// Which bodies the map's list has a row for when it looks at `focus`: every one that circles the sun, the moons of the planet looked at (or
+/// whose moon is), and the bodies in `keep`. The other planets' moons wait behind their planet: a system of forty worlds is ten rows.
+pub fn listed(parents: &[usize], focus: usize, keep: &[usize]) -> Vec<bool> {
+    let planet = |mut i: usize| {
+        while parents[i] != engine::world::INERTIAL {
+            i = parents[i];
+        }
+        i
     };
-    (0..parents.len()).filter(|&r| parents[r] == engine::world::INERTIAL).flat_map(|r| (0..parents.len()).filter(move |&i| root(i).0 == r).map(move |i| (i, root(i).1))).collect()
+    (0..parents.len()).map(|i| parents[i] == engine::world::INERTIAL || planet(i) == planet(focus) || keep.contains(&i)).collect()
 }
 
 /// What a click in the system view at (x, y) does (`pick` on the dots): focuses a body, or on the focused body's
@@ -1789,20 +1811,44 @@ mod tests {
         // a dot clear of another's disc but under its label is named with it; one past the label has its own
         let row = [Dot { x: 100.0, y: 100.0, r: 4.0 }, Dot { x: 130.0, y: 102.0, r: 4.0 }, Dot { x: 200.0, y: 100.0, r: 4.0 }];
         assert_eq!(labels(&row, &names, width), [Some("Terra, Luna".to_string()), None, Some("Mars".to_string())]);
+        let many: Vec<Dot> = (0..6).map(|k| Dot { x: 100.0 + 5.0 * k as f64, y: 100.0, r: 4.0 }).collect();
+        let six = ["Jupiter", "Io", "Europa", "Ganymede", "Callisto", "Amalthea"].map(String::from);
+        assert_eq!(labels(&many, &six, width)[0].as_deref(), Some("Jupiter +5"));
     }
 
     /// Every body has a button, one click from the page: a moon under its planet, whatever the rows' order.
     #[test]
     fn every_body_has_a_button_under_its_parent() {
         let w = world_at(0.0);
-        let o = order(&w.bodies.iter().map(|b| b.parent).collect::<Vec<_>>());
+        let o = order(&w.bodies.iter().map(|b| (b.parent, b.orbit)).collect::<Vec<_>>());
         let mut bodies: Vec<usize> = o.iter().map(|b| b.0).collect();
-        assert_eq!(o, [(0, 0), (1, 1), (2, 0), (3, 0), (4, 1), (5, 0), (6, 0)], "Terra, Luna under it, Mars, Jupiter, Callisto under it, Venus, Mercury");
+        let at = |n: &str| w.find(n).unwrap();
+        let planets: Vec<usize> = o.iter().filter(|b| b.1 == 0).map(|b| b.0).collect();
+        assert_eq!(planets, ["Mercury", "Venus", "Terra", "Mars", "Ceres", "Jupiter", "Saturn", "Uranus", "Neptune", "Pluto"].map(at), "from the sun outwards");
+        for (k, &(b, depth)) in o.iter().enumerate().filter(|(_, b)| b.1 > 0) {
+            assert_eq!(depth, 1);
+            assert_eq!(o[..k].iter().rev().find(|p| p.1 == 0).unwrap().0, w.bodies[b].parent, "{} is under its planet", w.bodies[b].name);
+        }
+        let i = bodies.iter().position(|b| *b == at("Jupiter")).unwrap();
+        assert_eq!(bodies[i..i + 6], ["Jupiter", "Amalthea", "Io", "Europa", "Ganymede", "Callisto"].map(at), "the nearest moon first");
         bodies.sort();
         assert_eq!(bodies, (0..w.bodies.len()).collect::<Vec<_>>(), "each once");
-        // a moon of the first planet listed after another planet still goes under its own
+        // a moon's moon under the moon
         let i = engine::world::INERTIAL;
-        assert_eq!(order(&[i, i, 0, 1, 3]), [(0, 0), (2, 1), (1, 0), (3, 1), (4, 2)]);
+        assert_eq!(order(&[(i, 2.0), (i, 9.0), (0, 1.0), (1, 1.0), (3, 1.0)]), [(0, 0), (2, 1), (1, 0), (3, 1), (4, 2)]);
+    }
+
+    /// The list opens on the planet looked at alone, from the planet and from its moons, and keeps what it is told to.
+    #[test]
+    fn the_list_opens_one_planet_at_a_time() {
+        let w = world_at(0.0);
+        let parents: Vec<usize> = w.bodies.iter().map(|b| b.parent).collect();
+        let at = |n: &str| w.find(n).unwrap();
+        let rows = |focus: &str, keep: &[usize]| listed(&parents, at(focus), keep).iter().enumerate().filter(|k| *k.1).map(|k| k.0).collect::<Vec<_>>();
+        assert_eq!(rows("Terra", &[]).len(), 11, "ten that circle the sun, and Luna");
+        assert_eq!(rows("Jupiter", &[]), rows("Io", &[]));
+        assert!(rows("Io", &[]).contains(&at("Europa")) && !rows("Io", &[]).contains(&at("Titan")));
+        assert!(rows("Io", &[at("Titan")]).contains(&at("Titan")));
     }
 
     /// Every player shows on the body they are on, however far from you (the far side of Terra, Luna); you as

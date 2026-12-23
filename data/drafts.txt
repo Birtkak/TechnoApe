@@ -1934,3 +1934,9 @@ data/textures/grey ice.png
 data/textures/burnt ice.png
 data/textures/geyser soot.png
 data/textures/ammonia ice.png
+data/textures/red tholin.png
+data/textures/methane ice.png
+data/textures/dark clay.png
+data/textures/white soda.png
+data/textures/moonlet dust.png
+data/textures/wet rock.png
