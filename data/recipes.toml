@@ -5173,3 +5173,9 @@ name = "rover charger"
 grid = ["AWA", "PCP", " P "]
 key = { A = "aluminium plate", W = "copper wire", C = "circuit board", P = "steel plate" }
 out = ["rover charger", 1]
+
+[[recipe]]
+name = "docking clamp"
+grid = ["HMH", "SCS", "SSS"]
+key = { H = "hull panel", M = "electric motor", C = "circuit board", S = "steel plate" }
+out = ["docking clamp", 1]

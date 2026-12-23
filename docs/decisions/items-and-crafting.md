@@ -2891,7 +2891,7 @@ The developer said yes to "a small buggy, so you don't have to walk across Mars 
 - **Its battery is told in metres:** 12 km full. The panel on its roof fills it in 40 minutes of full sun, a `rover charger` (block 3490, 2 kW by wire) within
   5 m in a minute and a half. An empty one crawls at 2.5 m/s, so nobody is stranded.
 - **In a ship** it stands lashed to the floor it was parked on from lift-off until the ship is blocks again; nobody rides it meanwhile.
-- **Saved** behind flag bit 5, a new tail (`RoverFile`, its crate with it, not among the chests). On the wire: `ToServer::Rover`, `ToClient::Rovers`, both last.
+- **Saved** behind flag bit 3, a new tail (`RoverFile`, its crate with it, not among the chests). On the wire: `ToServer::Rover`, `ToClient::Rovers`, both last.
 Rejected: a rover built of blocks like a ship (no multiblocks for now, and a ship's body has no wheels); the server driving it by the keys (a tenth of a
 second late at the wheel); wheels with a rigid body's contacts (they catch on every block's edge).
 Open: rovers, players and animals pass through one another; no harm from a crash; its boxes cast no traced shadow.
@@ -3176,3 +3176,16 @@ The developer: "bots going around and placing and transporting stuff" in the yar
 Rejected: ghosts in the world's grid as on the ground (a yard's cells are its body's, not the grid's); real robots flying there (stations stand only in the grid, 0564, and 32
 robots' flights a second would be sent for a look).
 Open: the cranes drawn over the berth go on to and fro by the clock, not to the block they set.
+
+### Small ships stand on huge ones (ADR 0628, 2026-12-24)
+Huge ships stay in orbit (the developer, 2026-12-23), so without this their crew could not get down: the small ship had to fly to every world by itself, on its own tanks. `server::carried`.
+- **A `docking clamp`** (id 3315) on the hull is the place, one ship each; any number, up to 32 looked at. Only a ship too big to land carries, only one that lands is carried.
+- **Picked on the map like the station**, not flown by hand: `Goal::Host`, a third kind of goal, holds the last 14 bits of the huge ship's body number, over the bodies' and under the station's.
+  The autopilot's ways to the station serve here too, with a place that moves.
+- **Held, not simulated:** a ship on a clamp has no flight of its own. Each tick it is put where the huge one is, cells in line, nose to nose, so it cannot shake loose at any speed or in a
+  crossing. It weighs nothing for the huge one's engines, and passes through what is there on its last metres.
+- **Fuel** comes out of the huge ship's tanks for the same kind of engines, down to a quarter, then out of its chests: one tanker fills the fleet.
+- **It leaves by a jump or by picking another goal**, never between two worlds: one on its way off as the huge ship sets out comes down again and stays, its goal dropped. While that ship is on its way its own
+  tanks fill nobody. Who stands on the small ship is taken along by that one alone.
+- Saved behind flag bit 2, a new tail; the wire changes with the goal's new code only.
+Rejected: a hangar inside the hull (a door 6 m wide to fly through by hand, and blocks round a moving ship to hit); one body made of the two (65,000 cells copied at each landing).

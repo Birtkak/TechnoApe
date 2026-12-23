@@ -3228,7 +3228,10 @@ impl App {
         let on: Vec<_> = if self.spectator || !self.spawned {
             Vec::new()
         } else {
-            poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
+            // (the smallest first: a ship that stands on another takes its own along, `server::carried`)
+            let mut near: Vec<_> = poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).collect();
+            near.sort_by_key(|b| b.cells.len());
+            near.into_iter().map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
         self.world.rigid.news(full, poses, gone);
         // the pilot is where its ship's seat is now ([draft]); the look is its own

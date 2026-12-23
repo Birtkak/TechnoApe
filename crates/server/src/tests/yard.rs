@@ -163,6 +163,152 @@ fn the_cranes_build_a_ship_from_a_plan() {
     assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
 }
 
+/// A small ship stands on a huge one's docking clamp (ADR 0628): told why not without a clamp, there by itself from its map, down on the clamp nose to nose and no
+/// cell in the hull, its tanks filled from the huge ship's, along with it to Luna, saved there, and off it and down to the ground.
+#[test]
+fn a_huge_ship_carries_a_small_one_to_luna() {
+    let (mut s, l, _, id) = in_orbit();
+    s.clients[0].aired = true;
+    let sit = |s: &mut Server, helm: IVec3| {
+        let p = s.world.rigid.get(id).unwrap().to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+        s.put(0, p, DVec3::X);
+        s.touch(0, id, helm);
+    };
+    let helm = build(&mut s, id, 64, 20, 12);
+    sit(&mut s, helm);
+    let big = s.ships[0].body;
+    run(&mut s, 2.0);
+    // the huge one casts off and circles by itself
+    let jump = |s: &mut Server, seconds: f64| {
+        for _ in 0..(seconds * TICK_HZ) as usize {
+            s.clients[0].last.jump = true;
+            let k = s.ships.iter().position(|x| x.pilot.is_some());
+            s.tick();
+            if k.is_none() { break; }
+        }
+        s.clients[0].last.jump = false;
+    };
+    jump(&mut s, 12.0);
+    let at = s.ships[0].helm;
+    s.touch(0, big, at);
+    assert!(s.ships[0].pilot.is_none() && s.ships[0].dock == Dock::Away, "{:?}", chat(&l));
+    // a small one out of the same yard
+    let helm = build(&mut s, id, 12, 6, 5);
+    sit(&mut s, helm);
+    assert_eq!(s.ships.len(), 2, "{:?}", chat(&l));
+    let small = s.ships.iter().find(|x| x.body != big).unwrap().body;
+    let of = |s: &Server, b: u32| s.ships.iter().find(|x| x.body == b).unwrap().clone();
+    assert!(!of(&s, small).craft.orbit);
+    let to = ship::Goal::host(big).code();
+    chat(&l);
+    l.send(ToServer::Bound(Some(to)));
+    run(&mut s, 0.2);
+    let said = chat(&l);
+    assert!(said.iter().any(|t| t.contains("No docking clamp")), "{said:?}");
+    let top = {
+        let r = s.world.rigid.get_mut(big).unwrap();
+        let c = IVec3::new(r.dims.x / 2, r.dims.y / 2, 0);
+        let z = (0..r.dims.z).rev().find(|z| r.solid(c + IVec3::Z * *z)).unwrap();
+        r.set_cell(c + IVec3::Z * z, *ship::CLAMP_ID);
+        c + IVec3::Z * z
+    };
+    s.ships.iter_mut().find(|x| x.body == big).unwrap().clamps = crate::carried::clamps(s.world.rigid.get(big).unwrap());
+    assert_eq!(of(&s, big).clamps, [top]);
+    s.ships.iter_mut().find(|x| x.body == small).unwrap().flight.fuel *= 0.8;
+    s.clients[0].creative = false;
+    let had = of(&s, big).flight.fuel;
+    run(&mut s, 0.2);
+    l.send(ToServer::Bound(Some(to)));
+    let full = |s: &Server| of(s, small).aboard.is_some_and(|a| a.fuel == Dock::Full);
+    let mut t = 0.0;
+    let t0 = std::time::Instant::now();
+    while !full(&s) && t < 400.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+        assert_eq!(s.ships.len(), 2, "{:?}", chat(&l));
+    }
+    println!("on the clamp and full after {t} s, {:.2} ms a tick: {:?}", t0.elapsed().as_secs_f64() * 1000.0 / (t * TICK_HZ), chat(&l));
+    assert!(full(&s), "{:?}", of(&s, small).aboard);
+    assert!(of(&s, big).flight.fuel < had, "filled from the huge ship's tanks");
+    let stands = |s: &Server| {
+        let (b, h) = (s.world.rigid.get(small).unwrap(), s.world.rigid.get(big).unwrap());
+        let (n, m) = (of(s, small), of(s, big));
+        let cells: Vec<DVec3> = n.shell.iter().map(|c| h.to_local(b.to_world(*c))).collect();
+        let low = cells.iter().map(|c| c.z).fold(f64::MAX, f64::min);
+        let line = cells.iter().map(|c| (c.x - 0.5 - (c.x - 0.5).round()).abs()).fold(0.0, f64::max);
+        assert!((low - top.z as f64 - 1.5).abs() < 0.06 && line < 0.02, "{low} on {top}, {line} off the cells");
+        assert!((b.rot * n.nose).dot(h.rot * m.nose) > 0.999 && !cells.iter().any(|c| h.solid(c.floor().as_ivec3())));
+        let c = &s.clients[0];
+        assert!(c.phys.pos.distance(b.to_world(n.helm.as_dvec3() + 0.5)) < 1.5, "its pilot with it");
+    };
+    stands(&s);
+    assert!(of(&s, small).dock == Dock::Away, "its yard's berth is behind it");
+    // it is let go only once off, and not once they cross: on its way off as the huge ship leaves, it comes down again
+    l.send(ToServer::Bound(Some(0)));
+    run(&mut s, 1.5);
+    assert!(of(&s, small).aboard.is_some_and(|a| a.leaves && a.off.z > 1.0));
+    let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    s.ships.iter_mut().find(|x| x.body == big).unwrap().to = Some(luna as u16);
+    let mut t = 0.0;
+    while (of(&s, big).cross.is_some() || of(&s, big).to.is_some()) && t < 1200.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+        if t == 40.0 {
+            chat(&l);
+            l.send(ToServer::Bound(Some(0)));
+            run(&mut s, 0.1);
+            let said = chat(&l);
+            assert!(said.iter().any(|t| t.contains("under way")), "{said:?}");
+        }
+        if t > 20.0 {
+            stands(&s);
+        }
+    }
+    let p = s.world.rigid.get(small).unwrap().pos;
+    println!("over Luna after {t} s, {:.0} m up", s.world.altitude(p));
+    assert_eq!(s.world.nearest(p), luna);
+    // saved on its clamp, and there after the load
+    let mut back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.carried_file(), s.carried_file());
+    run(&mut back, 2.0);
+    let (b, h) = (back.world.rigid.get(small).unwrap(), back.world.rigid.get(big).unwrap());
+    let (b0, h0) = (s.world.rigid.get(small).unwrap(), s.world.rigid.get(big).unwrap());
+    assert!(h.to_local(b.pos).distance(h0.to_local(b0.pos)) < 0.05);
+    // one who stands on the small ship, over the huge one's hull too, or on that hull, goes along once, not twice
+    let at = of(&s, small).helm;
+    s.touch(0, small, at);
+    let here = {
+        let b = s.world.rigid.get(small).unwrap();
+        b.to_local(s.clients[0].phys.pos)
+    };
+    // (15 m before and behind it too: as far as they fly in a tick)
+    let on_hull = [DVec3::Y * 8.0, DVec3::X * 15.0, DVec3::X * -15.0].map(|d| (big, top.as_dvec3() + d + DVec3::new(0.5, 0.5, 1.02)));
+    for (id, p) in std::iter::once((small, here)).chain(on_hull) {
+        let p = s.world.rigid.get(id).unwrap().to_world(p);
+        s.put(0, p, DVec3::X);
+        run(&mut s, 0.5);
+        let on = |s: &Server| s.world.rigid.get(id).unwrap().to_local(s.clients[0].phys.pos);
+        let was = on(&s);
+        run(&mut s, 3.0);
+        assert!(on(&s).distance(was) < 0.05 && s.ships.iter().all(|x| x.riders.len() == (x.body == id) as usize), "{was} to {}", on(&s));
+    }
+    let seat = s.world.rigid.get(small).unwrap().to_world(at.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02));
+    s.put(0, seat, DVec3::X);
+    s.touch(0, small, at);
+    // and off it, down to the ground
+    s.clients[0].creative = true;
+    run(&mut s, 0.2);
+    l.send(ToServer::Bound(Some(luna as u16)));
+    let mut t = 0.0;
+    while s.ships.len() > 1 && t < 600.0 {
+        run(&mut s, 1.0);
+        t += 1.0;
+    }
+    println!("on Luna's ground after {t} s: {:?}", chat(&l));
+    assert!(s.ships.len() == 1 && s.world.altitude(s.clients[0].phys.pos) < 200.0);
+    assert!(s.world.rigid.get(big).is_some_and(|b| s.world.altitude(b.pos) > 2000.0), "the huge one still circles");
+}
+
 /// Two ships of one plan stand apart, so each is taken out alone; a wrong block in the way is told; a yard full of other things still gets what the
 /// plan takes; and a plan or a save that makes no sense builds nothing.
 #[test]

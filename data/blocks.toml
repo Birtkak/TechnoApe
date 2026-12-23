@@ -9449,3 +9449,16 @@ colour = [0.73, 0.72, 0.70]
 colour2 = [0.23, 0.52, 0.30]
 pattern = "frame"
 metal = 0.3
+
+# On the hull of a ship too big to land: a small ship docks on it and goes along (ADR 0628, `server::carried`).
+[[block]]
+id = 3315
+name = "docking clamp"
+tip = ["Put it on top of a big ship's hull, with room over it", "A small ship docks on it: pick the big ship on the map", "Tanks fill from the big ship. Jump casts off"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.30, 0.33, 0.38]
+colour2 = [0.95, 0.72, 0.16]
+pattern = "frame"

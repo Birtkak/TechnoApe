@@ -820,6 +820,10 @@ ordinary and `play` builds have no hooks at all.
   its blocks from the store. What the store lacks comes up by itself once it lies in the elevator's hold; the chat and the control desk say what that is. The cranes put down 4 blocks
   a second at the first stage and 16 at the last, and one more for each `builder robot` in the yard's store (32 at most). Pointed at a ship that lost blocks, its plan makes it
   whole again. A drawn plan used on the control desk stops the cranes. A ship saved on the ground can be built in the yard too, and in creative it costs nothing.
+- **A small ship on a big one** (ADR 0628): put a `docking clamp` on top of the hull of a ship that is too big to land, with room over it. At the helm of a small ship
+  the map then lists the big ship: pick it, and the autopilot brings you there and sets you down on the clamp. The small ship goes wherever the big one goes, and its tanks fill from
+  the big ship's (which keeps a quarter for itself) or from fuel in its chests. Over a world, pick that world on the map to land there, or jump to cast off. Nothing leaves while the big ship is
+  on its way between two worlds, and a big ship can't be set down in its yard with small ones on it. One ship to a clamp; how many fit is up to the hull.
 - Beside the berth you can build a station up to 7 m out from the frame. A ship's life support takes full oxygen tanks out of the store when docked. Once
   a ship is set down, use its chests to empty them into the store.
 - Heavy things (a machine of several tonnes) go up in parts: the climber takes longer over them.
