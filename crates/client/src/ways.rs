@@ -75,7 +75,7 @@ fn by_hand(h: &Helm) -> bool {
 pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> String {
     let goal = h.to.map(Goal::of);
     let on = |s: &str| match goal {
-        Some(Goal::Via(b)) => format!("{s}, then on to {}", name(b)),
+        Some(Goal::Via(b)) => format!("{s}, then {}", name(b)),
         _ => s.to_string(),
     };
     let to = |b: Goal| match b {
@@ -89,13 +89,13 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
         _ => {}
     }
     match (h.dock, goal) {
-        (Dock::Filling, _) => on("Docked, filling the tanks"),
+        (Dock::Filling, _) => on("Docked, filling up"),
         (Dock::Full, _) => on("Docked, tanks full"),
-        (Dock::Dry, _) => "Docked, but the station has no fuel left".into(),
+        (Dock::Dry, _) => "Docked, no fuel here".into(),
         (_, Some(Goal::Body(b))) => format!("Flying to {}", name(b)),
         (_, Some(_)) => on("Flying to the station"),
         _ if h.landing => format!("Landing on {here}"),
-        _ => "You fly the ship".into(),
+        _ => "Flying by hand".into(),
     }
 }
 
@@ -106,13 +106,13 @@ fn advice(h: &Helm, map: &str, jump: &str) -> (String, [f32; 4]) {
         return (format!("Falling fast: hold {jump}"), RED);
     }
     if share < LOW && h.dock == Dock::Away {
-        return (if h.pad == Pad::Off { "Fuel is low: land and refuel" } else { "Fuel is low: fill the tanks" }.into(), RED);
+        return (if h.pad == Pad::Off { "Low fuel: land" } else { "Low fuel: fill up" }.into(), RED);
     }
     if h.eta > 0.0 {
         // (between two bodies nothing can be asked of it)
         return (String::new(), GREY);
     }
-    (format!("{map}: {}", if h.dock == Dock::Away { "pick where to go" } else { "pick where to go, or step inside" }), GREY)
+    (format!("{map}: {}", if h.dock == Dock::Away { "pick a world" } else { "fly on, or step inside" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
@@ -180,14 +180,14 @@ mod tests {
     #[test]
     fn the_strip_says_what_the_ship_does() {
         let say = |h: Helm| doing(&h, "Terra", name);
-        assert_eq!(say(helm()), "You fly the ship");
+        assert_eq!(say(helm()), "Flying by hand");
         assert_eq!(say(Helm { landing: true, ..helm() }), "Landing on Terra");
         assert_eq!(say(Helm { pad: Pad::Stands, ..helm() }), "Standing on Terra");
         assert_eq!(say(Helm { pad: Pad::Count, ..helm() }), "Lifting off");
         assert_eq!(say(Helm { pad: Pad::Count, to: Some(Goal::Via(2).code()), ..helm() }), "Lifting off to Mars");
         assert_eq!(say(Helm { to: Some(1), ..helm() }), "Flying to Luna");
-        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), ..helm() }), "Flying to the station, then on to Mars");
-        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), dock: Dock::Filling, ..helm() }), "Docked, filling the tanks, then on to Mars");
+        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), ..helm() }), "Flying to the station, then Mars");
+        assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), dock: Dock::Filling, ..helm() }), "Docked, filling up, then Mars");
         assert_eq!(say(Helm { to: Some(STATION), dock: Dock::Full, ..helm() }), "Docked, tanks full");
     }
 
@@ -195,13 +195,13 @@ mod tests {
     #[test]
     fn the_strip_warns_only_when_it_matters() {
         let say = |h: Helm| advice(&h, "M", "Space").0;
-        assert_eq!(say(helm()), "M: pick where to go");
+        assert_eq!(say(helm()), "M: pick a world");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");
-        assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick where to go", "the computer lands it");
-        assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Fuel is low: land and refuel");
-        assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Fuel is low: fill the tanks");
+        assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world", "the computer lands it");
+        assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
+        assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
         assert_eq!(say(Helm { to: Some(1), eta: 90.0, ..helm() }), "");
-        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: pick where to go, or step inside");
+        assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside");
     }
 
     /// Every world has its picture, and the strip stays over the lift-off's count at every size of the screen.

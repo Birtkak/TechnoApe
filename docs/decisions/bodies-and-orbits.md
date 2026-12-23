@@ -751,8 +751,9 @@ of it again, and the autopilot says so before the trip, but flies.
 - **A pilot sees what matters now, and picks a world by its picture** ([0590, 2026-12-23]; the developer: the cockpit was "a bit clunky with all the numbers and
   planets listed there"). In flight one strip: what the ship does, the time left, the fuel as a bar, and one line that warns or names the map key; height and
   speed only when flown by hand. The map key opens the map in its Travel view (player-and-feel.md, One map; for some hours it was a page of its own, "Where to?"): beside each world the
-  minutes or what is missing, and on its card the picture, the whole story and Fly here. The server answers `ToServer::Ways` with a `ship::Way` for each, from the same
-  reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
+  minutes or what is missing, and on its card the picture, what else matters and Fly here. The server answers `ToServer::Ways` with a `ship::Way` for each, from the same
+  reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. Its words are few (the developer: "too much text keep it concise"):
+  `short` is the minutes or the reason, `say` at most 40 letters of what else matters, often nothing. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
 - **A pad can fuel the ship by itself** (0584; the developer's yes, 2026-12-23; the details are Claude's): the `fuel loader` is a chest that touches the edge
   of a launch pad and pours one canister or fusion cell every quarter second into the tanks standing over that pad, by the same rule as a
   hand (`Server::pour`). Belts and chutes put only fuel into 12 of its 18 slots and draw only empties, so one belt loop refills them. It needs no power.
