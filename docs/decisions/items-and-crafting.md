@@ -2951,6 +2951,29 @@ taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (
 - A `fusion casing` recipe gives 1, not 4: the fusion reactor costs 356 raw, not 96.
 - The `multimeter` takes a steel ingot in place of the rare earth magnet: an Electric age tool needed Luna's ore.
 
+### The machine works: bigger machines need a factory joined up [NNNN, 2026-12-23]
+The developer: "the player to be needed to build multiple multiblocks and assemblers all connected so we have some early game automation"; of three
+ways offered, the one where only the machine works makes the units, in the Electric age, the first hours left alone.
+- `machine works`: 3 x 3 x 2 of bus casings round its interface, 20 kW, blocks 3400 to 3408. It joins 4 reduction gears, 8 motors and 64 steel plates into
+  a `drive unit`, and 4 control boards, 16 cable and 32 plates into a `control unit`. That much steel on purpose: ore by the mining drill, not by hand.
+- The mining drill cuts 3 x 3 (one cell wide before), 16 deep: 144 cells a setting. It leaves alone what is built, wet or too hard beside its line.
+- `[[recipe]] assembler = true`: no hand's grid matches it, an assembler alone makes it. The `reduction gear` and the `control board` are such.
+- The crystal puller, press, extruder, ball mill, cryocooler, machining centre, industrial assembler and quarry each take a drive unit; the chip
+  fab, autoclave and induction furnace a control unit. Machines already standing are not touched.
+- Not chosen: a shaft-driven one in the Steam age, or only larger amounts.
+- The `ship engine`, `cockpit`, `fuel tank` and the two large ones' interfaces come out of the rocket works alone, no longer a workbench. Hull, windows and
+  pads stay handwork. A "drive unit" and what follows ends 0562's rule that the first of each batch machine is cheap.
+- **The dead-end check** (`costs::tests::every_step_to_lift_off_can_be_made_with_what_came_before`) walks the guide's main path from bare hands to a
+  ship: each page's thing must be made with the tools, fires, machines and power of the pages before it.
+- The early game's threats stay cold, hunger and bites; the guide aims at a small first ship. Both the developer's.
+
+### Oil and a probe come before a flight [NNNN, 2026-12-23]
+The developer's calls: rocket fuel needs oil, and a probe lands on Luna before a ship does.
+- Kerosene is made in the refinery column alone: `kerosene from coal` is gone, and ships no longer take `rocket propellant` (hydrogen and oxygen out of
+  water), which went round it. Mars's methalox still fills canisters. Fuel for the way home from Luna is taken along: the autopilot says how much.
+- The derrick, the refinery and the diesel generator are on the guide's main path, before the smelter that wants 100 kW.
+- The autopilot refuses Luna until a probe stands there (`server::ships::mapped`); other worlds, a creative pilot and flying by hand are not held.
+
 ### The rocket parts: batch machines, and parts by the hundred [0562, 2026-12-22]
 The developer asked for a chain between the Electric age and the first rocket that a bigger factory pays off in, with cheap first
 machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs and the open choices are in

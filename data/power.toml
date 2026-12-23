@@ -772,3 +772,15 @@ kind = "wire"
 copper = 1000000.0
 carries = 10000000.0
 refined = true
+
+# The machine works ([draft]) and its walls, which carry its power.
+[[machine]]
+block = "machine works"
+kind = "use"
+watts = 20000.0
+
+[[machine]]
+block = "machine works wall"
+kind = "wire"
+copper = 600.0
+carries = 300000.0

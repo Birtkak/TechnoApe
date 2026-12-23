@@ -60,23 +60,34 @@ impl Server {
         BLOCKS.get(self.world.block(c)).is_some_and(|d| d.window.is_some() || d.model.is_some() || d.above.is_some() || d.below.is_some()) || engine::multiblocks::of(&self.world, c).is_some()
     }
 
-    /// The cell the mining drill at `b` digs next and its block ([draft]): the first along its head's line, `MINE_REACH` at most, that is
-    /// not open (its own hole, a cave); None when that is a liquid, something built, rock past its grade, over a face's edge or the world's
-    /// floor, or there is none, or `b` is no mining drill.
+    /// The cell the mining drill at `b` digs next and its block ([draft]): layer by layer along its head's line, `MINE_REACH` at most, the
+    /// middle first and then the eight round it, the first that is not open (its own hole, a cave). A middle that is a liquid, something
+    /// built, rock past its grade, over a face's edge or the world's floor ends it; one beside it that is, stays. None when there is none
+    /// left, no room for what the next gives, or `b` is no mining drill.
     pub(super) fn mine_next(&self, b: Block) -> Option<(Block, u16)> {
         let ahead = mine_way(self.world.block(b))?;
+        let side = IVec3::new(ahead.y, ahead.x, 0);
         let n = self.world.bodies[b.body as usize].n;
         for k in 1..=MINE_REACH {
-            let c = Block { pos: b.pos + ahead * k, ..b };
-            if !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) || self.world.closed_floor(c) || self.world.fluid_surface(self.world.block_centre(c)).is_some() {
-                return None;
-            }
-            let m = self.world.block(c);
-            let d = BLOCKS.get(m)?;
-            if d.solid {
+            for (x, z) in RING {
+                let c = Block { pos: b.pos + ahead * k + side * x + IVec3::Z * z, ..b };
+                let middle = (x, z) == (0, 0);
+                let out = !(0..n).contains(&c.pos.x) || !(0..n).contains(&c.pos.y) || self.world.closed_floor(c) || self.world.fluid_surface(self.world.block_centre(c)).is_some();
+                let m = if out { AIR } else { self.world.block(c) };
+                let Some(d) = BLOCKS.get(m).filter(|d| !out && d.solid) else {
+                    if out && middle {
+                        return None;
+                    }
+                    continue;
+                };
+                if self.built(c) || d.hardness <= 0.0 || d.flame || d.tool.is_some() && d.grade > MINE_GRADE {
+                    if middle {
+                        return None;
+                    }
+                    continue;
+                }
                 // (and only with room for what it gives in the holder behind it: full, it stops, ADR 0488)
-                let room = self.room_for(self.down_chutes(self.mine_out(b)), mined(m).0);
-                return (room && !self.built(c) && d.hardness > 0.0 && !d.flame && (d.tool.is_none() || d.grade <= MINE_GRADE)).then_some((c, m));
+                return self.room_for(self.down_chutes(self.mine_out(b)), mined(m).0).then_some((c, m));
             }
         }
         None
@@ -244,6 +255,9 @@ pub(super) fn mined(m: u16) -> (u16, u16) {
 /// Cells along its line a mining drill digs at most, the least grade of tool whose rock it takes (an iron pick's: every ore of the Electric
 /// age, not the deep rock that waits for grade 4) and its speed against a block's hardness, as a pick's (taste defaults; [draft]).
 const MINE_REACH: i32 = 16;
+/// The cells of a mining drill's layer, across and up from its line: the middle, then the eight round it (the developer, 2026-12-23: a drill on
+/// a belt is how ore is dug before the rocket; one cell wide it was done in under a minute).
+const RING: [(i32, i32); 9] = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)];
 const MINE_GRADE: u8 = 3;
 const MINE_SPEED: f32 = 3.0;
 

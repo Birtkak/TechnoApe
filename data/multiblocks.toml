@@ -300,3 +300,18 @@ guide = [
 [multiblock.key]
 H = { placed = "fusion ship engine interface", formed = "fusion ship engine" }
 C = { placed = "engine frame", formed = "fusion ship engine frame" }
+
+# The machine works ([draft]): the first hall that wants a factory in front of it. Its walls carry its power as the smelter's do.
+[[multiblock]]
+name = "machine works"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC"]
+guide = [
+    "It builds drive units and control units, four at a time: the machines after it are made round them.",
+    "Reduction gears and control boards come out of assemblers alone. Lead their belts, one of motors and one of cable, to any of its walls.",
+    "It draws 20 kW by wire into any of its walls. Short of power it works slower.",
+]
+
+[multiblock.key]
+H = { placed = "machine works interface", formed = "machine works" }
+C = { placed = "bus casing", formed = "machine works wall" }

@@ -779,6 +779,66 @@ group = "machines"
 at = [3, 3]
 
 [[entry]]
+name = "mining-drill"
+age = "electric"
+title = "Mining drill"
+question = "The machines ahead want ore by the thousand. Whose arms dig it?"
+text = "Set a mining drill facing the vein and wire it 4 kW. It cuts a tunnel 3 by 3 and 16 deep, 144 blocks, into the chest or belt behind it, and stops when that is full. Lead the belt to a crusher, a washer and the furnaces, and move the drill on when its tunnel is done."
+known_by = ["have:mining drill"]
+points_at = ["quarry"]
+group = "machines"
+main = true
+at = [4, 5]
+
+[[entry]]
+name = "machine-shop"
+age = "electric"
+title = "Welder, lathe and mill"
+question = "A crystal puller spins true. Can a hammered shaft?"
+text = "Wire a lathe (3 kW): 2 steel ingots turn a true shaft, 1 steel ingot and a charcoal 4 ball bearings. A milling machine (3 kW) cuts 2 gears from a steel plate. The arc welder (5 kW) joins 2 steel plates into a welded plate: welded boilers burst at 40 bar, welded tanks at 60."
+known_by = ["have:lathe", "have:milling machine", "have:arc welder", "have:true shaft", "have:ball bearing", "have:cut gear", "have:welded plate"]
+points_at = ["machine-works"]
+group = "machines"
+main = true
+at = [6, 2]
+
+[[entry]]
+name = "oil-derrick"
+age = "electric"
+title = "Oil derrick"
+question = "Black lumps of tar on the ground. What lies under them?"
+text = "Oil lies in basins, in limestone right under the shale; bitumen on the ground marks a field. An oil derrick (15 kW by wire) bores down to 200 m, then pumps crude into its tank, a bucket in 30 s while the field is large. Use an empty bucket on it for crude."
+known_by = ["have:oil derrick", "have:crude oil bucket"]
+points_at = ["refinery-column"]
+group = "machines"
+at = [3, 6]
+main = true
+
+[[entry]]
+name = "refinery-column"
+age = "electric"
+title = "Refinery column"
+question = "Crude is many things at once."
+text = "Stack five column sections on a refinery column interface and wire 30 kW into any section. A full bucket of crude gives naphtha, diesel and heavy residue at 350 C; residue gives lubricant and bitumen at 400 C. Together they make kerosene, the only fuel of a rocket. Naphtha and diesel burn hot, naphtha makes plastic, and gravel with bitumen lays asphalt."
+known_by = ["have:naphtha", "have:diesel", "have:heavy residue", "have:lubricant", "have:bitumen", "have:refinery column interface", "have:column section", "have:asphalt"]
+group = "fire"
+at = [4, 6]
+points_at = ["diesel-generator"]
+main = true
+
+[[entry]]
+name = "diesel-generator"
+age = "electric"
+title = "Diesel generator"
+question = "Forty kilowatts, wherever you set it down."
+text = "Put diesel, naphtha or kerosene in it and wire it up. It starts by itself when its network asks for power, and sips fuel when little is asked. Three of them run an aluminium smelter."
+known_by = ["have:diesel generator"]
+group = "power"
+at = [5, 6]
+points_at = ["steam-plant", "quarry"]
+main = true
+
+[[entry]]
 name = "aluminium"
 age = "electric"
 title = "Aluminium"
@@ -821,22 +881,10 @@ title = "Arc furnace"
 question = "Quartz holds silicon tighter than any fuel's fire can pull it out."
 text = "Build an arc furnace of 17 bus casings round its interface and wire any wall: it draws 20,000 W and slows on less. 25 quartz on 16 coke make 1 silicon. Batteries help a small grid."
 known_by = ["have:arc furnace interface", "have:silicon"]
-points_at = ["crystal-puller"]
+points_at = ["machine-works"]
 group = "machines"
 main = true
 at = [5, 3]
-
-[[entry]]
-name = "machine-shop"
-age = "electric"
-title = "Welder, lathe and mill"
-question = "A crystal puller spins true. Can a hammered shaft?"
-text = "Wire a lathe (3 kW): 2 steel ingots turn a true shaft, 1 steel ingot and a charcoal 4 ball bearings. A milling machine (3 kW) cuts 2 gears from a steel plate. The arc welder (5 kW) joins 2 steel plates into a welded plate: welded boilers burst at 40 bar, welded tanks at 60."
-known_by = ["have:lathe", "have:milling machine", "have:arc welder", "have:true shaft", "have:ball bearing", "have:cut gear", "have:welded plate"]
-points_at = ["crystal-puller"]
-group = "machines"
-main = true
-at = [6, 2]
 
 [[entry]]
 name = "assembler"
@@ -847,7 +895,21 @@ text = "Wire an assembler (2 kW). In its window click an item in the list, then 
 known_by = ["have:assembler"]
 group = "machines"
 main = true
-at = [6, 3]
+at = [6, 4]
+points_at = ["machine-works"]
+
+[[entry]]
+name = "machine-works"
+age = "electric"
+title = "The machine works"
+question = "One machine makes parts. What makes machines?"
+text = "Set 17 bus casings round a machine works interface and wire 20 kW into any wall. 4 reduction gears, 8 motors and 64 steel plates make a drive unit; 4 control boards, 16 copper cable and 32 plates a control unit. Gears and boards come out of assemblers alone: lead their belts to its walls, and a drill's ore to the furnaces behind. Every bigger machine is built round these units."
+known_by = ["have:machine works interface", "have:reduction gear", "have:control board", "have:drive unit", "have:control unit"]
+points_at = ["crystal-puller"]
+icon = "machine works interface"
+group = "machines"
+main = true
+at = [7, 3]
 
 [[entry]]
 name = "crystal-puller"
@@ -859,7 +921,7 @@ known_by = ["have:crystal puller", "have:silicon boule", "have:silicon wafer"]
 points_at = ["chip-fab"]
 group = "machines"
 main = true
-at = [6, 1]
+at = [8, 1]
 
 [[entry]]
 name = "chip-fab"
@@ -871,7 +933,7 @@ known_by = ["have:chip fab", "have:chip"]
 points_at = ["compute-parts"]
 group = "machines"
 main = true
-at = [7, 1]
+at = [9, 1]
 
 [[entry]]
 name = "compute-parts"
@@ -883,7 +945,7 @@ known_by = ["have:circuit board", "have:memory", "have:aluminium case"]
 points_at = ["compute-box"]
 group = "machines"
 main = true
-at = [8, 1]
+at = [10, 1]
 
 [[entry]]
 name = "compute-box"
@@ -896,7 +958,7 @@ ends = "Electric Age"
 begins = "Compute Age"
 group = "machines"
 main = true
-at = [9, 1]
+at = [11, 1]
 
 [[entry]]
 name = "floodlight"
@@ -1056,7 +1118,7 @@ text = "Wall the chip fab into a sealed room with air filters (64 m3 each, 300 W
 known_by = ["have:air filter"]
 points_at = ["chip-fab"]
 group = "machines"
-at = [7, 2]
+at = [9, 2]
 
 [[entry]]
 name = "battery-tools"
@@ -1077,30 +1139,6 @@ text = "Three copper ingots make 2 lightning rods; stack them into a mast. Groun
 icon = "copper ingot"
 group = "power"
 at = [0, 6]
-
-[[entry]]
-name = "oil-derrick"
-age = "electric"
-title = "Oil derrick"
-question = "Black lumps of tar on the ground. What lies under them?"
-text = "Oil lies in basins, in limestone right under the shale; bitumen on the ground marks a field. An oil derrick (15 kW by wire) bores down to 200 m, then pumps crude into its tank, a bucket in 30 s while the field is large. Use an empty bucket on it for crude."
-known_by = ["have:oil derrick", "have:crude oil bucket"]
-points_at = ["refinery-column"]
-group = "machines"
-at = [3, 6]
-
-[[entry]]
-name = "refinery-column"
-age = "electric"
-title = "Refinery column"
-question = "Crude is many things at once."
-text = "Stack five column sections on a refinery column interface and wire 30 kW into any section. A full bucket of crude gives naphtha, diesel and heavy residue at 350 C; residue gives lubricant and bitumen at 400 C. Naphtha and diesel burn hot, naphtha makes plastic, and gravel with bitumen lays asphalt."
-known_by = ["have:naphtha", "have:diesel", "have:heavy residue", "have:lubricant", "have:bitumen", "have:refinery column interface", "have:column section", "have:asphalt"]
-group = "fire"
-at = [4, 6]
-
-# The Compute age ([draft]): the parts of the first rocket (docs/plans/rocket-parts.md).
-points_at = ["diesel-generator"]
 
 [[entry]]
 name = "batch-shaping"
@@ -1225,8 +1263,8 @@ name = "rocket-works"
 age = "compute"
 title = "Rocket works"
 question = "An engine does not fit on a bench."
-text = "Build a hall of 74 works casings behind the rocket works interface and give it 60 kW. Feed it parts by the stack, by hand or by belt: three kinds to a batch."
-known_by = ["have:rocket works interface", "have:works casing", "have:actuator"]
+text = "Its interface takes actuators and a wiring harness. Build a hall of 74 works casings behind it and give it 60 kW. Feed it parts by the stack, by hand or by belt: three kinds to a batch."
+known_by = ["have:rocket works interface", "have:works casing", "have:actuator", "have:wiring harness"]
 points_at = ["engine-core"]
 group = "space"
 main = true
@@ -1262,7 +1300,7 @@ age = "compute"
 title = "What the cockpit needs"
 question = "Which way is up, and what do you breathe?"
 text = "Four gyroscopes, two harnesses, two memories and a Compute Box make a guidance unit. Two air filters, a pump, valves, a tank and a radiator make a life support unit."
-known_by = ["have:gyroscope", "have:wiring harness", "have:guidance unit", "have:life support unit"]
+known_by = ["have:gyroscope", "have:guidance unit", "have:life support unit"]
 group = "space"
 main = true
 at = [3, 4]
@@ -1273,7 +1311,7 @@ name = "kerosene"
 age = "compute"
 title = "Kerosene"
 question = "Which part of the oil flies?"
-text = "Distil naphtha and diesel together at 300 C in the refinery column. With no oil, cook 8 coal lumps with a bucket of water in a chemical reactor at 450 C."
+text = "Distil naphtha and diesel together at 300 C in the refinery column. It is what a rocket burns, and only oil gives it: keep a derrick pumping."
 known_by = ["have:kerosene"]
 points_at = ["propellant-canister"]
 group = "power"
@@ -1362,7 +1400,7 @@ name = "luna-probe"
 age = "space"
 title = "Luna probe"
 question = "Who lands on Luna first?"
-text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow. A landing pad on Luna gives the rocket and the pod back: with a gantry there and a pad at home, cargo goes round by itself."
+text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Your own ship needs its map too: no autopilot lands on Luna before a probe has. Send tools and fuel ahead in a supply pod, then follow. A landing pad on Luna gives the rocket and the pod back: with a gantry there and a pad at home, cargo goes round by itself."
 known_by = ["have:luna probe", "have:supply pod", "have:landing pad"]
 group = "space"
 main = true
@@ -1376,8 +1414,8 @@ name = "spaceship"
 age = "space"
 title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
-text = "Lay launch pads as a floor. Build a closed hull on it of any blocks, with a cockpit, a ship engine under it and fuel tanks, all joined. Ship hull is the lightest wall. Fill the tanks with propellant canisters, sit down and pick a world: it flies there and lands by itself, or take the stick."
-known_by = ["have:cockpit", "have:ship engine"]
+text = "The rocket works joins an engine core into a ship engine, a guidance unit and a life support unit into a cockpit, and tank sections into fuel tanks. Start small: one engine, a cockpit, a few tanks and some 40 ship hull on a floor of launch pads. Fill it with propellant canisters, land a probe on Luna for its map, sit down and pick a world."
+known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
 points_at = ["luna-landing"]
 group = "space"
 main = true
@@ -1800,17 +1838,6 @@ text = "Eight driver coils in a line behind a mass driver interface throw cargo 
 known_by = ["have:mass driver interface", "have:driver coil", "have:cargo catcher"]
 group = "space"
 at = [7, 2]
-
-[[entry]]
-name = "diesel-generator"
-age = "electric"
-title = "Diesel generator"
-question = "Forty kilowatts, wherever you set it down."
-text = "Put diesel, naphtha or kerosene in it and wire it up. It starts by itself when its network asks for power, and sips fuel when little is asked. It keeps a workshop going far from any boiler."
-known_by = ["have:diesel generator"]
-group = "power"
-at = [5, 6]
-points_at = ["steam-plant", "quarry"]
 
 [[entry]]
 name = "steam-plant"
