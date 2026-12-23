@@ -217,7 +217,7 @@ pub(crate) struct App {
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
-    /// The lift-offs told of ([draft], `liftoff`).
+    /// The lift-offs told of ([0586], `liftoff`).
     pub(crate) liftoff: crate::liftoff::LiftOff,
     /// How many ships burnt their engines in view the last frame.
     pub(crate) smoking: usize,
