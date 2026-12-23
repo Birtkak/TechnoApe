@@ -1602,6 +1602,15 @@ pub fn compass(p: &mut Paint, heading: f64, marks: &[(f64, [f32; 3], usize)], te
     by + bh
 }
 
+/// Where the player is in space, in the compass's place (`nav::space_line`); the y it ends at.
+pub fn place_tag(p: &mut Paint, line: &str) -> f32 {
+    let w = text_width(line) + 28.0;
+    let (x, y, h) = (((p.w - w) / 2.0).round(), 10.0, 32.0);
+    glass(p, x, y, w, h);
+    p.text(x + 14.0, y + (h - 8.0 * PX) / 2.0, line, [0.85, 0.9, 0.95, 1.0]);
+    y + h
+}
+
 /// The ground's name (its biome, or its province or kind of ground; `nav::ground_name`) in a tag of its own right
 /// of the compass's strip (`compass`: 560 px wide, 10 px down, 40 tall), `a` its opacity while it fades in.
 pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {

@@ -593,15 +593,21 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
   and the ship says its weight, propellant and thrust. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
-  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump or a world's number starts the count: 10 s on a ship's first flight, 5 later.
-  The engines light at 3 and it climbs to 30 m by itself; the down key, or the number again, stops the count. Everyone on the server is told of a first flight and of a trip to another
+  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
+  The engines light at 3 and it climbs to 30 m by itself; the down key, or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
   In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
-  the way you look; let go and it hovers. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
-  takes the helm back, the number of the body you are over lands it. Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
+  the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
+  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **The map key (M) opens "Where to?"**: the station and every world as a picture,
+  with how long it takes or what is missing; point at one for the whole story, click it and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
+  Mars 20). It says how many canisters to take along for the way back. The same world again gives you the helm back, the world you are over lands it. The strip at the top
+  says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
+  A `fuel loader` against the edge of the launch pad (level with it, or on the ground beside a pad laid flush) fills every tank over that pad by itself, four
+  canisters or fusion cells a second. Belts and chutes put only fuel into it and take only the empties out. Open it to hear how full the ship is or what is
+  missing. `/give fuel_loader`. Check: `cargo test -p server tests::ships`.
   Larger parts, 3 x 3 x 3 each with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN), 26
   `tank plate`s the `large fuel tank` (27 t). They fly whole or not at all: lay pads under all of one. A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
   hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one. The
@@ -635,10 +641,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   longer (8 at the most). Launch a **crew capsule** and stand beside the gantry: it takes you up. There is air inside, none outside. Stand on
   the yellow **docking hatch** in the floor for five seconds to go home. The station is dug and built on as any block build.
 - **Refuel at the station** ([draft]): launch a **fuel tanker** with more propellant canisters in the gantry than the launch burns (8), up to four
-  stacks, or with fusion cells: they fill the station's tanks (32 t of propellant and 648 kg of fusion cells for each module), the empties stay in the
-  gantry. With a landing pad on the ground its rocket and the tanker come back. At a ship's helm 0 flies to the station (2 minutes, fusion 1), where it docks
-  and fills up by itself; 1 to 9 then pick where to go, jump casts off. A trip the tanks do not reach stops at the station by itself when that
-  is enough. Docked, 0 steps into the station and the yellow hatch leads back to the ship. Mission control shows the station's fuel. `/give fuel_tanker`. In
+  stacks, or with fusion cells: they fill the station's tanks (80 t of propellant and 648 kg of fusion cells for each module), the empties stay in the
+  gantry. With a landing pad on the ground its rocket and the tanker come back. At a ship's helm the map key and a click on the station flies there (2 minutes, fusion 1); it docks
+  at the tunnel and fills up by itself; the map key then shows where to go next, jump casts off. A trip the tanks do not reach stops at the station by itself when that
+  is enough. Docked, a click on the station takes you inside, and the yellow hatch leads back to the ship. Mission control shows the station's fuel. `/give fuel_tanker`. In
   creative a docked ship fills up for nothing. Check: `cargo test -p server station`, `cargo test -p server tanker`.
 - A **lab capsule** is back after 10 minutes with 8 crystals for each module of the station; they make crystal solar panels (45 %, a plain one is 20 %).
 - **Cargo routes:** a **landing pad** (a chest) on the other body takes the supply pod with its rocket whole, so both can fly again: the way back costs
@@ -673,13 +679,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 ## Starting a playtest at any age ([draft])
 
 - F10, the first rows, or `/start <name>` in the chat: `steam` (bare hands), `iron`, `electric`, `compute`, `space` (the first launch), `ship`
-  (build your own spaceship) and `liftoff` (a ship stands ready, fill its tank and go). `/start` alone lists them.
+  (build your own spaceship) and `liftoff` (a ship stands ready on its pad). `/start` alone lists them.
 - It finds level, dry ground that nobody has built on within 160 m, clears it, and sets a camp there: chests with a sign each at the front, the
   machines of the ages before it behind them on one power network, whole multiblocks too. You stand before the chests in survival, dressed, with tools in
   the hotbar, at full health, in the morning. The journal is ticked up to that point, so its goal is the next step.
 - What you had goes into the last chests. Earlier camps stay. An operator's command, like `/give`.
 - The camps from Electric on make their power from diesel generators that light themselves; the Electric camp's steel boiler stands beside its own, for the bow drill
   and a pump.
+  Both ship starts have a `fuel loader` with canisters at the edge of the pads; at `liftoff` it fills the ship in half a minute.
   The ship starts send a probe that lands on Luna after 20 s, so the ship's computer has a map.
 - The contents are rows of `data/starts.toml`. A machine that a new main journal page is about is stood in later camps by itself.
   Check: `cargo test -p engine starts::`, `cargo test -p server starts::`. Off-screen: `acts="1:say:/start compute"`.

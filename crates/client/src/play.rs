@@ -3569,7 +3569,9 @@ impl App {
                 .filter(|(p, at, _)| p.shown(on, at.distance(eye)))
                 .collect();
             let colour = |p: &nav::Waypoint| nav::colour(p.colour);
-            if on != engine::world::INERTIAL {
+            if let Some(line) = nav::space_line(wd, eye) {
+                label_y = hud::place_tag(&mut paint, &line) + 10.0;
+            } else if on != engine::world::INERTIAL {
                 let b = &wd.bodies[on];
                 let rel = eye - b.centre;
                 let up = rel.normalize();

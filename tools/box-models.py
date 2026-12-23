@@ -457,7 +457,25 @@ def plutonium(k):
     k.drum((16, 8.8, 16), (1, 6), "y", "ember rich", 6, 3)
 
 
+def loader(k):
+    k.box((1, 0, 1), (30, 4, 30), DARK, 2, side=lambda f: f.stripes(0, 0, f.w, f.h))
+    k.box((3, 4, 9), (26, 15, 20), STEEL, 2, 0.03, every=frame(STEEL, 3), back=lambda f: f.louvres(5, 4, 16, 7, DARK, 2))
+    k.box((6, 19, 12), (20, 1, 14), DARK, 2, top=lambda f: (f.rect(2, 2, f.w - 4, f.h - 4, DARK, 0), f.stripes(0, 0, f.w, 1), f.stripes(0, f.h - 1, f.w, 1)))
+    # two canisters in their cradle, the hose reel's post and its nozzle
+    for x in (9, 17):
+        k.drum((x + 3, 19.5, 19), (9, 6), "y", "alumina rich", 4, 3, side=lambda f: f.rect(0, 2, f.w, 1, "red petal rich", 3))
+        k.box((x + 2, 28.4, 18), (2, 2, 2), "bronze rich", 4)
+    k.box((25.6, 18, 23), (4, 13, 4), "yellow petal rich", 3, 0.05)
+    k.drum((14, 11.5, 6.5), (6, 13), "z", DARK, 2, 4, front=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, DARK, 3))
+    k.box((12, 9.5, 2.8), (4, 4, 1), "bronze rich", 4)
+    k.box((22, 6, 5), (5, 3, 5), COPPER, 3)
+    k.box((23.5, 6.6, 1), (2, 2, 5), "bronze rich", 3)
+    dial(k, 22, 11, 7.6)
+    lamp(k, 5, 15, 8.4, "glaze green rich", 4)
+
+
 MODELS = {
+    "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
     "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
     "yellowcake": ("a heap of yellow powder", heap("yellow petal rich", 4)),
     "enriched uranium": ("a dark button, green on top", button),

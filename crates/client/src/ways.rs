@@ -296,15 +296,15 @@ mod tests {
         let pics: Vec<Option<Pic>> = std::iter::once("station").chain(names[1..].iter().map(String::as_str)).map(|n| Pic::read(dir, n)).collect();
         assert!(pics.iter().all(Option::is_some), "a picture for every body: tools/world-pictures.py");
         let long = "a reason as long as the longest the server gives, with what to do about it, the item it takes and where to launch it from, said in full; ".repeat(2);
-        let ways: Vec<Way> = (0..names.len()).map(|k| Way { to: k as u16, can: [Can::Go, Can::No, Can::Here][k % 3], short: "20 minutes, one stop".into(), say: long.clone() }).collect();
-        for (w, h) in [(960.0, 540.0), (1280.0, 720.0), (1920.0, 1080.0), (1280.0, 1024.0), (2560.0, 1080.0)] {
+        let ways: Vec<Way> = (0..names.len()).map(|k| Way { to: k as u16, can: [Can::Go, Can::No, Can::Here][k % 3], short: "Stop has no fuel".into(), say: long.clone() }).collect();
+        for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             for lit in [None, Some(0), Some(names.len())] {
                 let mut p = Paint::new(w, h);
                 let b = screen(&mut p, &ways, &names, &pics, Some(1), lit, None);
                 assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))) && p.out.len() < 60_000, "{w} x {h}: {} rectangles", p.out.len());
                 for (k, a) in b.iter().enumerate() {
                     assert!(b[..k].iter().all(|b| b[0] + b[2] <= a[0] || b[1] + b[3] <= a[1]), "{w} x {h}: box {k}");
-                    assert!(k >= names.len() || a[3] >= 58.0 + 64.0 && a[2] >= hud::text_width("20 minutes, one stop"), "{w} x {h}: {a:?}");
+                    assert!(k >= names.len() || a[3] >= 58.0 + 64.0 && a[2] >= hud::text_width("Stop has no fuel"), "{w} x {h}: {a:?}");
                 }
             }
             let mut p = Paint::new(w, h);

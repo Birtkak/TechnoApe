@@ -1833,3 +1833,5 @@ data/models/control unit.png
 data/textures/machine works wall.png
 data/models/fuel tanker.toml
 data/models/fuel tanker.png
+data/models/fuel loader.toml
+data/models/fuel loader.png

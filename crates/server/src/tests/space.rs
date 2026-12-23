@@ -412,7 +412,7 @@ fn a_tanker_fills_the_stations_tanks() {
     secs(&mut s, 13);
     let has = |s: &Server, at: Block, n: &str| s.chests.get(&key(at)).map_or(0, |v| v.iter().flatten().filter(|x| ITEMS.name(x.item) == n).map(|x| x.n).sum::<u16>());
     assert_eq!((s.space.kept.launched, has(&s, b, "empty canister"), has(&s, b, "propellant canister")), (1, 20, 0));
-    assert_eq!(s.depot_room("chemical"), 32_000.0 - 5_000.0, "what is on its way counts");
+    assert_eq!(s.depot_room("chemical"), 80_000.0 - 5_000.0, "what is on its way counts");
     let t = s.world.time;
     s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
     secs(&mut s, 2);
@@ -429,7 +429,7 @@ fn a_tanker_fills_the_stations_tanks() {
     secs(&mut s, 2);
     assert_eq!((s.space.kept.fuel.get("fusion"), s.space.kept.fuel.get("chemical")), (Some(&108.0), Some(&5_000.0)));
     // full
-    s.space.kept.fuel.insert("chemical".into(), 32_000.0);
+    s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     s.space.kept.fuel.insert("fusion".into(), 648.0);
     fill(&mut s, b, &[("fuel tanker", 1), ("carrier rocket", 1), ("propellant canister", 16), ("propellant canister", 16)]);
     secs(&mut s, 13);
@@ -438,5 +438,5 @@ fn a_tanker_fills_the_stations_tanks() {
     s.space.kept.fuel = [("chemical".to_string(), 1e9), ("fusion".into(), f64::NAN), ("steam".into(), 5.0)].into();
     let mut k = s.space.kept.clone();
     k.check(&s.world);
-    assert_eq!(k.fuel, [("chemical".to_string(), 32_000.0)].into());
+    assert_eq!(k.fuel, [("chemical".to_string(), 80_000.0)].into());
 }

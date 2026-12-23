@@ -1919,7 +1919,7 @@ fn fired(s: &mut Server, b: Block) {
 }
 
 /// An electric flywheel, full, at `b`: what runs every belt that touches it, and those they touch.
-fn wired(s: &mut Server, b: Block, edits: &[(Block, u16)]) {
+pub(super) fn wired(s: &mut Server, b: Block, edits: &[(Block, u16)]) {
     let wheel = (b, BLOCKS.id("electric flywheel"));
     s.world.set_block(b, wheel.1);
     s.note_power(edits);
