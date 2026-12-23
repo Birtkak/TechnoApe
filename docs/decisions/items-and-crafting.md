@@ -681,7 +681,7 @@ Open: models do not turn, so every door's panel lies along its cell's x at the -
 door should face the placer (a facing per cell, or turned twins). A two-high door shows a knob in each cell. The saw's
 cut by hand is a stand-in for `crafting.md`'s saw on a shaft.
 
-### Twigs lie on the ground, a saw makes the sticks [draft, 2026-12-23]
+### Twigs lie on the ground, a saw makes the sticks (ADR 0594, 2026-12-23)
 The developer's call: "make our current sticks called twigs. and then have a stick recipe if u use a saw on planks", so
 sticks can be made in number.
 - `twig` is what clutter gives and what a flint tool leaves; `stick` comes only from planks: recipe `sticks`, the copper saw over
