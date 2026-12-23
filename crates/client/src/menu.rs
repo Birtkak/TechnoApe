@@ -828,7 +828,8 @@ impl App {
             if let Some(k) = self.side_under(&self.menu_boxes).filter(|_| self.menu == Some(Menu::Waypoints)) {
                 return self.hide_waypoint(k);
             }
-            if self.menu == Some(Menu::Globe) && !back {
+            // (a press on the Factory view's panel is not one on the globe behind it)
+            if self.menu == Some(Menu::Globe) && !back && !self.factory_under() {
                 self.globe_press();
             }
             return;
