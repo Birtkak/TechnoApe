@@ -1681,7 +1681,7 @@ impl Gpu {
 
 /// A painted block's faces' means by look row (`looks_of`'s rows: season * IDS + id), empty until the textures load.
 pub(crate) static SHOWN: std::sync::RwLock<Vec<Option<[[f32; 3]; 2]>>> = std::sync::RwLock::new(Vec::new());
-const IDS: usize = engine::blocks::IDS;
+pub(crate) const IDS: usize = engine::blocks::IDS;
 
 /// A painted block's top and side (their first variants) as `hud::cube` draws them, by block id.
 /// Counts the textures' reloads: what a kept look (`hud::Looks`) was made from.
@@ -1735,6 +1735,13 @@ fn a_fine_face_halved_keeps_its_quarters_in_place_and_its_holes() {
     assert_eq!(halve(&q)[8 * 16 + 8], [150, 25, 0, 255], "two of four: there");
     q[3][17] = [0; 4];
     assert_eq!(halve(&q)[8 * 16 + 8], [0; 4], "one of four: a hole");
+}
+
+/// The overlay's shader: with the font, and the light's own way from a point to its block column for the map's blocks.
+fn overlay_wgsl() -> String {
+    let light = include_str!("shader_light.wgsl");
+    let (a, b) = (light.find("// ---- the light's texels").expect("its start"), light.find("// ---- end of the light's texels").expect("its end"));
+    include_str!("overlay.wgsl").to_string() + &light[a..b] + &hud::font_wgsl()
 }
 
 /// A block as the hotbar's cubes draw it in season `sn` where the player stands (`season_here`): top colour, side
@@ -2466,7 +2473,7 @@ impl Gpu {
         });
         let overlay = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("overlay"),
-            source: wgpu::ShaderSource::Wgsl((include_str!("overlay.wgsl").to_string() + &hud::font_wgsl()).into()),
+            source: wgpu::ShaderSource::Wgsl(overlay_wgsl().into()),
         });
         // drawn over everything: no depth test, no depth write, blended
         let over = |label, vs, fs, buffer: wgpu::VertexBufferLayout, topology| {

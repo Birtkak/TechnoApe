@@ -149,6 +149,8 @@ impl App {
             if let Some((b, slot, v)) = mini.and_then(|(b, v)| Some((b, g.slots[b]?, v))) {
                 let mut head = v.head(g.zeros[b], 1.0, v.axes(g.zeros[b])[2], slot, self.creative, lw as f64, false, g.relief[b]);
                 head[globe::FLAT] = 1f32.to_bits();
+                g.blocks(w, b, &v, crate::minimap::WINDOW, &mut head, |at, d| gpu.queue.write_buffer(&gpu.globe_buf, (at * 4) as u64, bytemuck::cast_slice(d)));
+                g.flat = 0.0;
                 gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
             }
             return;
@@ -161,7 +163,9 @@ impl App {
         if let Some(slot) = g.slots.get(b).copied().flatten() {
             // a data mode lit from the viewer, so its colours read on the night side too
             let sun = if g.mode.picture() == globe::Mode::Terrain { w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre } else { g.view.axes(g.zeros[b])[2] };
-            let head = g.view.head(g.zeros[b], PX, sun, slot, self.creative, lw as f64, w.bodies[b].air, g.relief[b]);
+            let mut head = g.view.head(g.zeros[b], PX, sun, slot, self.creative, lw as f64, w.bodies[b].air, g.relief[b]);
+            let v = globe::View { ..g.view };
+            g.blocks(w, b, &v, [0.0, 0.0, lw as f64, lh as f64], &mut head, |at, d| gpu.queue.write_buffer(&gpu.globe_buf, (at * 4) as u64, bytemuck::cast_slice(d)));
             gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
         }
     }
@@ -183,6 +187,11 @@ impl App {
     fn globe_least(&self) -> f64 {
         let b = self.globe.body;
         globe::least(self.world.bodies[b].radius, globe::extent(&self.world, b))
+    }
+
+    pub(crate) fn globe_most(&self) -> f64 {
+        let (lw, lh) = self.ui_size();
+        globe::most(self.world.bodies[self.globe.body].radius, lw.min(lh) as f64)
     }
 
     /// The map opened on the body the player is at; at a ship's helm in the Travel view, on where the ship is bound.
@@ -231,8 +240,8 @@ impl App {
             "map" if self.menu.is_none() && !self.texting() => self.globe_open(),
             _ if self.menu != Some(Menu::Globe) => {}
             a if a.starts_with("globe:spin:") => self.globe.view.drag(num(2), num(3)),
-            a if a.starts_with("globe:zoom:") => self.globe.zoom = (self.globe.zoom * num(2)).clamp(self.globe_least(), globe::ZOOM_MAX),
-            a if a.starts_with("globe:zoomto:") => self.globe.zoom = num(2).clamp(self.globe_least(), globe::ZOOM_MAX),
+            a if a.starts_with("globe:zoom:") => self.globe.zoom = (self.globe.zoom * num(2)).clamp(self.globe_least(), self.globe_most()),
+            a if a.starts_with("globe:zoomto:") => self.globe.zoom = num(2).clamp(self.globe_least(), self.globe_most()),
             a if a.starts_with("globe:focus:") => {
                 let name = &a["globe:focus:".len()..];
                 match self.world.bodies.iter().position(|b| b.name.eq_ignore_ascii_case(name)) {
@@ -383,7 +392,7 @@ impl App {
                 globe::SystemClick::Focus(k) => {
                     let (was, zoom) = (self.world.bodies[self.globe.body].radius, self.globe.zoom);
                     self.globe_focus(k, false);
-                    self.globe.zoom = (zoom * self.world.bodies[k].radius / was).clamp(self.globe_least(), globe::ZOOM_MAX);
+                    self.globe.zoom = (zoom * self.world.bodies[k].radius / was).clamp(self.globe_least(), self.globe_most());
                     self.globe.picked = (self.globe.page == View::Travel).then_some(Pick::World(k));
                     return;
                 }

@@ -47,6 +47,7 @@ mod nav;
 mod sights;
 mod rt;
 mod settings;
+mod sharp;
 mod settings_ui;
 pub mod sprite;
 mod sunkeep;

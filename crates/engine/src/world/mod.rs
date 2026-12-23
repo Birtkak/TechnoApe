@@ -562,6 +562,15 @@ pub struct HeightTile {
     pub max: f32,
 }
 
+/// A chunk's columns as generation shows them from above (`Body::roofs`), `HeightTile`'s P x P with its padding: the
+/// highest block's layer and what it is, the plants with the ground, and of its own CS x CS columns the generated water's top as
+/// a layer coordinate (`f32::MIN`: none).
+pub struct Roofs {
+    pub z: [i32; P * P],
+    pub block: [u16; P * P],
+    pub water: [f32; CS as usize * CS as usize],
+}
+
 /// An impact's scar on a body's land (ADR 0351): a crater too wide to dig in blocks, made by reshaping the ground's
 /// height, a simple crater's form: a paraboloid bowl `depth` deep to the rim `rim` over the old ground at `radius`
 /// m from the middle (unit direction `dir` from the body's centre), the rim's blanket falling off as the cube of the
