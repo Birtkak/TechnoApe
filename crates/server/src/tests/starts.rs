@@ -70,6 +70,35 @@ fn every_start_gives_its_gear_ticks_the_journal_and_stands_the_player_in_its_cam
     }
 }
 
+/// A size that is none is answered, and changes nothing.
+#[test]
+fn a_wrong_size_is_said() {
+    let (mut s, l) = server_with(1);
+    for word in ["factory nan", "factory big", "factory 9", "iron 2"] {
+        let said = say(&mut s, &l[0], &format!("/start {word}"));
+        assert!(said.contains("from 0.1 to 3"), "{word}: {said}");
+    }
+}
+
+/// What someone built far under the ground, where the factory's pits would come, keeps it off that place.
+#[test]
+fn a_camp_with_pits_keeps_off_what_lies_deep() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, engine::world::FLAT), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let camp = engine::megafactory::build(0.2, &[]);
+    let near = s.world.block_at(s.clients[0].phys.pos);
+    let at = s.camp_site(near, &camp, 0).unwrap();
+    let deep = Block { pos: at.pos + glam::IVec3::new(camp.size[0] / 2, camp.size[1] / 2, -40), ..at };
+    s.world.set_block(deep, BLOCKS.id("chest"));
+    let to = s.camp_site(near, &camp, 0).unwrap();
+    let d = deep.pos - to.pos;
+    assert!(!((0..camp.size[0]).contains(&d.x) && (0..camp.size[1]).contains(&d.y)), "{at:?} {to:?}");
+}
+
 /// The huge factory, a small one here, works from the first minute: every multiblock forms, robots fly, a rocket goes up, and nothing falls beside a
 /// full chest or station.
 #[test]

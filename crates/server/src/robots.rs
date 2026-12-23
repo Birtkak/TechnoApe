@@ -394,12 +394,15 @@ impl Server {
         }
     }
 
-    /// The nearest station with room for robot `r`, or where all are full the nearest: it lies down beside it. None where there is none.
+    /// The nearest station with room for robot `r`, of the network it is in reach of where there is one, or where all of that are full the nearest:
+    /// it lies down beside it. None where there is none.
     fn station_for(&self, r: &Robot) -> Option<Block> {
         let (p, me) = (self.world.block_centre(r.to), Stack::new(robots::item_of(r.kind), 1));
         let mut all: Vec<(f64, Block)> = self.bots.nets.iter().flatten().flat_map(|n| n.stations.iter()).filter(|s| s.0.body == r.to.body).map(|s| (s.1.distance(p), s.0)).collect();
         all.sort_by(|a, b| a.0.total_cmp(&b.0));
-        all.iter().find(|s| self.takes_one(s.1, me)).or(all.first()).map(|s| s.1)
+        let own = self.net_of(r.to);
+        let near = |b: &Block| own.is_none_or(|n| n.stations.iter().any(|s| s.0 == *b));
+        all.iter().find(|s| near(&s.1) && self.takes_one(s.1, me)).or(all.iter().find(|s| near(&s.1))).or(all.first()).map(|s| s.1)
     }
 
     /// Robot `r` lies down where it is, an item again, beside what it carried.

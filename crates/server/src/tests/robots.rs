@@ -196,3 +196,18 @@ fn robots_cost() {
         println!("{n} robots, {air} in the air at most: {:.4} ms a tick, the longest {most:.3} ms", spent / 400.0);
     }
 }
+
+/// With its own station full a robot comes down beside it, not off to a network out of its reach.
+#[test]
+fn a_robot_stays_with_its_own_network() {
+    let (mut s, l) = server_with(1);
+    let b = yard(&mut s, &l[0], &[(12, 0, 0, "supply chest"), (12, 12, 0, "request chest"), (150, 0, 0, "robot station")]);
+    let (station, far) = (b[0], b[4]);
+    put(&mut s, station, 0, "cargo robot", 1);
+    put(&mut s, b[2], 0, "iron ingot", 16);
+    put(&mut s, b[3], 0, "iron ingot", 1);
+    assert!(until(&mut s, 60, |s| n_of(s, station, "cargo robot") == 0), "it set off");
+    (0..items::CHEST_SLOTS).for_each(|k| put(&mut s, station, k, "stone", 64));
+    assert!(until(&mut s, 60, |s| !s.world.rigid.list.is_empty()), "{}", s.robots_line(""));
+    assert_eq!(n_of(&s, far, "cargo robot"), 0);
+}

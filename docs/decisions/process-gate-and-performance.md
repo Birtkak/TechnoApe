@@ -119,7 +119,8 @@ The developer asked for it: "for future performance testing", and to see if the 
 not laid out by hand: the recipes say how many machines each step takes (`engine::megafactory::plan`) and each step becomes a piece of floor,
 so it stays right as prices and speeds change, and the plan answers how big a sensible factory is. Against: it looks more regular than a
 player's. A camp drawn by hand was not chosen: one changed price would jam it. Faults it showed were mended with it: a sorter goes on serving its side when the
-line past it is full; belts put in a gantry no more than two launches take of each thing; a robot goes home to a station with room; a quarry
+line past it is full; belts put in a gantry a share of each thing (two rockets and payloads, 64 canisters, a pod's nine stacks), so none crowds out the rest; a robot
+goes home to a station of its network with room; a quarry
 waits for room for all a block gives; robots share out what is short between request chests.
 
 ### The freeze watchdog [0467, 2026-12-15]

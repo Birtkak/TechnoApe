@@ -82,6 +82,20 @@ fn booster_charges_launch_a_satellite_on_half_the_canisters() {
     assert_eq!(left, [("solid booster charge", 1)]);
 }
 
+/// One good on a belt fills a supply pod's nine stacks, and propellant a tanker's four over what its launch burns, beside all else the launch
+/// takes; what a flight brings home goes in over a belt's share.
+#[test]
+fn belts_fill_a_pod_and_a_tanker() {
+    let item = |n: &str| ITEMS.named(n).unwrap();
+    let (mut s, _l, b) = pad(&[]);
+    let mut bring = |n: &str| 999 - s.fill(b, Stack::new(item(n), 999));
+    let stack = |n: &str| ITEMS.stack(item(n));
+    assert_eq!([orbit::BOOSTER, "carrier rocket", "supply pod", orbit::FUEL, "stone"].map(&mut bring), [stack(orbit::BOOSTER), 2, 2, 64, 9 * stack("stone")]);
+    let (mut s, _l, b) = pad(&[("fuel tanker", 1)]);
+    assert_eq!(999 - s.fill(b, Stack::new(item(orbit::FUEL), 999)), 128);
+    assert_eq!((s.fill(b, Stack::new(item("carrier rocket"), 3)), s.fill_home(b, Stack::new(item("carrier rocket"), 1))), (1, 0));
+}
+
 /// What a gantry lacks is said in plain words and it does not launch: no rocket, too little propellant, something built over it, its window
 /// open, a supply pod with no probe on Luna.
 #[test]

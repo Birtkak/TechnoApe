@@ -77,3 +77,20 @@ fn a_quarry_waits_for_room_for_all_a_block_gives() {
     wait(&mut s, 5.0);
     assert!(s.world.block(b[2]) == AIR && s.world.rigid.list.is_empty(), "one lump in each of two stacks");
 }
+
+/// The same of a boiler's fuel slot and of a silo: one lump's room is not enough for two.
+#[test]
+fn a_furnace_and_a_silo_need_room_for_all_a_block_gives() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "portable boiler"), (3, 0, 0, "silo")]);
+    let lump = ITEMS.named("coal lump").unwrap();
+    for n in [1, 2] {
+        let mut slots = s.furnace_slots(b[0]);
+        slots[engine::furnace::FUEL] = Some(Stack::new(lump, ITEMS.stack(lump) - n));
+        s.furnaces.entry(key(b[0])).or_default().slots = slots;
+        let mut silo = vec![None; engine::items::CHEST_SLOTS];
+        silo[0] = Some(Stack::new(lump, crate::goods::SILO - n));
+        s.chests.insert(key(b[1]), silo);
+        assert_eq!([b[0], b[1]].map(|b| s.room_for(b, (lump, 2))), [n == 2; 2]);
+    }
+}
