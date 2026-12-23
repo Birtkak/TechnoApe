@@ -21,7 +21,7 @@ callout = [{ at = [1, 0, 6], text = "plates" }]
 
 [[step]]
 text = "Wire it: 8000 W. Past 5000 W a machine runs hot and slows, so lead a water pipe past a side."
-place = [{ at = [0, 0, 3], block = "copper cable" }, { at = [2, 0, 1], to = [2, 0, 5], block = "copper pipe" }]
+place = [{ at = [0, 0, 3], block = "thick cable" }, { at = [2, 0, 1], to = [2, 0, 5], block = "copper pipe" }]
 state = [{ at = [1, 0, 3], state = "working" }]
 callout = [{ at = [0, 0, 3], text = "8000 W" }, { at = [2, 0, 4], text = "water" }]
 

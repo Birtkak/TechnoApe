@@ -27,7 +27,7 @@ hidden = [
     "turnip sprout", "young turnip", "grown turnip", "ripe turnip",
     "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin",
     "cut block", "balloon envelope", "balloon basket", "rocket engine", "rocket stage", "rocket nose",
-    "monolith", "monolith seam", "monolith afar",
+    "monolith", "monolith seam", "monolith afar", "monolith inlay",
 ]
 
 [tabs]
@@ -819,7 +819,7 @@ look = "taenite"
 
 [[item]]
 name = "iron pick"
-tip = ["Mines stone and ore with a iron tool"]
+tip = ["Mines stone and ore with an iron tool"]
 stack = 1
 look = "hematite"
 tool = "pick"
@@ -828,7 +828,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron axe"
-tip = ["Chops trees and wooden blocks with a iron tool"]
+tip = ["Chops trees and wooden blocks with an iron tool"]
 stack = 1
 look = "hematite"
 tool = "axe"
@@ -837,7 +837,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron shovel"
-tip = ["Digs loose ground with a iron tool"]
+tip = ["Digs loose ground with an iron tool"]
 stack = 1
 look = "hematite"
 tool = "shovel"
@@ -846,7 +846,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron knife"
-tip = ["Cuts plants and prepares hides with a iron tool"]
+tip = ["Cuts plants and prepares hides with an iron tool"]
 stack = 1
 look = "hematite"
 tool = "knife"
@@ -855,7 +855,7 @@ leaves = "stick"
 
 [[item]]
 name = "iron hammer"
-tip = ["Used for hammering and prospecting with a iron tool"]
+tip = ["Used for hammering and prospecting with an iron tool"]
 stack = 1
 look = "hematite"
 tool = "hammer"
