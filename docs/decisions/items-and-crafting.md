@@ -3003,8 +3003,8 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
 - A cargo robot's rotors take Mercury's `samarium-cobalt magnet`.
 - Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
-- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight, a block on four square
-  pods), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
+- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight; a first blockier
+  shape was turned down the same day, the next is theirs to pick), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
 
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
