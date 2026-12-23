@@ -2960,6 +2960,13 @@ ways offered, the one where only the machine works makes the units, in the Elect
   fab, autoclave and induction furnace a control unit. Machines already standing are not touched.
 - Not chosen: a shaft-driven one in the Steam age, or only larger amounts.
 
+### Oil and a probe come before a flight [NNNN, 2026-12-23]
+The developer's calls: rocket fuel needs oil, and a probe lands on Luna before a ship does.
+- Kerosene is made in the refinery column alone: `kerosene from coal` is gone, and ships no longer take `rocket propellant` (hydrogen and oxygen out of
+  water), which went round it. Mars's methalox still fills canisters. Fuel for the way home from Luna is taken along: the autopilot says how much.
+- The derrick, the refinery and the diesel generator are on the guide's main path, before the smelter that wants 100 kW.
+- The autopilot refuses Luna until a probe stands there (`server::ships::mapped`); other worlds, a creative pilot and flying by hand are not held.
+
 ### The rocket parts: batch machines, and parts by the hundred [0562, 2026-12-22]
 The developer asked for a chain between the Electric age and the first rocket that a bigger factory pays off in, with cheap first
 machines. Ten machines (blocks 2400-2437) and thirty items; the list, the costs and the open choices are in

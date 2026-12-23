@@ -4014,16 +4014,6 @@ seconds = 15
 machine = "refinery column"
 
 [[melt]]
-name = "kerosene from coal"
-in = ["water bucket", 1]
-with = ["coal lump", 8]
-out = ["kerosene", 2]
-heat = 450
-seconds = 40
-leaves = "bucket"
-machine = "chemical reactor"
-
-[[melt]]
 name = "liquid oxygen"
 in = ["empty canister", 8]
 out = ["liquid oxygen canister", 8]

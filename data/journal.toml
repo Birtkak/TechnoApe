@@ -779,6 +779,42 @@ group = "machines"
 at = [3, 3]
 
 [[entry]]
+name = "oil-derrick"
+age = "electric"
+title = "Oil derrick"
+question = "Black lumps of tar on the ground. What lies under them?"
+text = "Oil lies in basins, in limestone right under the shale; bitumen on the ground marks a field. An oil derrick (15 kW by wire) bores down to 200 m, then pumps crude into its tank, a bucket in 30 s while the field is large. Use an empty bucket on it for crude."
+known_by = ["have:oil derrick", "have:crude oil bucket"]
+points_at = ["refinery-column"]
+group = "machines"
+at = [3, 6]
+main = true
+
+[[entry]]
+name = "refinery-column"
+age = "electric"
+title = "Refinery column"
+question = "Crude is many things at once."
+text = "Stack five column sections on a refinery column interface and wire 30 kW into any section. A full bucket of crude gives naphtha, diesel and heavy residue at 350 C; residue gives lubricant and bitumen at 400 C. Together they make kerosene, the only fuel of a rocket. Naphtha and diesel burn hot, naphtha makes plastic, and gravel with bitumen lays asphalt."
+known_by = ["have:naphtha", "have:diesel", "have:heavy residue", "have:lubricant", "have:bitumen", "have:refinery column interface", "have:column section", "have:asphalt"]
+group = "fire"
+at = [4, 6]
+points_at = ["diesel-generator"]
+main = true
+
+[[entry]]
+name = "diesel-generator"
+age = "electric"
+title = "Diesel generator"
+question = "Forty kilowatts, wherever you set it down."
+text = "Put diesel, naphtha or kerosene in it and wire it up. It starts by itself when its network asks for power, and sips fuel when little is asked. Three of them run an aluminium smelter."
+known_by = ["have:diesel generator"]
+group = "power"
+at = [5, 6]
+points_at = ["steam-plant", "quarry"]
+main = true
+
+[[entry]]
 name = "aluminium"
 age = "electric"
 title = "Aluminium"
@@ -1093,30 +1129,6 @@ group = "power"
 at = [0, 6]
 
 [[entry]]
-name = "oil-derrick"
-age = "electric"
-title = "Oil derrick"
-question = "Black lumps of tar on the ground. What lies under them?"
-text = "Oil lies in basins, in limestone right under the shale; bitumen on the ground marks a field. An oil derrick (15 kW by wire) bores down to 200 m, then pumps crude into its tank, a bucket in 30 s while the field is large. Use an empty bucket on it for crude."
-known_by = ["have:oil derrick", "have:crude oil bucket"]
-points_at = ["refinery-column"]
-group = "machines"
-at = [3, 6]
-
-[[entry]]
-name = "refinery-column"
-age = "electric"
-title = "Refinery column"
-question = "Crude is many things at once."
-text = "Stack five column sections on a refinery column interface and wire 30 kW into any section. A full bucket of crude gives naphtha, diesel and heavy residue at 350 C; residue gives lubricant and bitumen at 400 C. Naphtha and diesel burn hot, naphtha makes plastic, and gravel with bitumen lays asphalt."
-known_by = ["have:naphtha", "have:diesel", "have:heavy residue", "have:lubricant", "have:bitumen", "have:refinery column interface", "have:column section", "have:asphalt"]
-group = "fire"
-at = [4, 6]
-
-# The Compute age ([draft]): the parts of the first rocket (docs/plans/rocket-parts.md).
-points_at = ["diesel-generator"]
-
-[[entry]]
 name = "batch-shaping"
 age = "compute"
 title = "Metal by the batch"
@@ -1287,7 +1299,7 @@ name = "kerosene"
 age = "compute"
 title = "Kerosene"
 question = "Which part of the oil flies?"
-text = "Distil naphtha and diesel together at 300 C in the refinery column. With no oil, cook 8 coal lumps with a bucket of water in a chemical reactor at 450 C."
+text = "Distil naphtha and diesel together at 300 C in the refinery column. It is what a rocket burns, and only oil gives it: keep a derrick pumping."
 known_by = ["have:kerosene"]
 points_at = ["propellant-canister"]
 group = "power"
@@ -1376,7 +1388,7 @@ name = "luna-probe"
 age = "space"
 title = "Luna probe"
 question = "Who lands on Luna first?"
-text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Send tools and fuel ahead in a supply pod, then follow. A landing pad on Luna gives the rocket and the pod back: with a gantry there and a pad at home, cargo goes round by itself."
+text = "Launch a luna probe. It lands by itself, marks the ore round it on your map, sends samples back to the gantry, and stays as the beacon supply pods land by. Your own ship needs its map too: no autopilot lands on Luna before a probe has. Send tools and fuel ahead in a supply pod, then follow. A landing pad on Luna gives the rocket and the pod back: with a gantry there and a pad at home, cargo goes round by itself."
 known_by = ["have:luna probe", "have:supply pod", "have:landing pad"]
 group = "space"
 main = true
@@ -1390,7 +1402,7 @@ name = "spaceship"
 age = "space"
 title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
-text = "Lay launch pads as a floor. Build a closed hull on it of any blocks, with a cockpit, a ship engine under it and fuel tanks, all joined. Ship hull is the lightest wall. Fill the tanks with propellant canisters, sit down and pick a world: it flies there and lands by itself, or take the stick."
+text = "Lay launch pads as a floor. Build a closed hull on it of any blocks, with a cockpit, a ship engine under it and fuel tanks, all joined. Ship hull is the lightest wall. Fill the tanks with propellant canisters, sit down and pick a world: it flies there and lands by itself, or take the stick. For Luna, land a probe first."
 known_by = ["have:cockpit", "have:ship engine"]
 points_at = ["luna-landing"]
 group = "space"
@@ -1814,17 +1826,6 @@ text = "Eight driver coils in a line behind a mass driver interface throw cargo 
 known_by = ["have:mass driver interface", "have:driver coil", "have:cargo catcher"]
 group = "space"
 at = [7, 2]
-
-[[entry]]
-name = "diesel-generator"
-age = "electric"
-title = "Diesel generator"
-question = "Forty kilowatts, wherever you set it down."
-text = "Put diesel, naphtha or kerosene in it and wire it up. It starts by itself when its network asks for power, and sips fuel when little is asked. It keeps a workshop going far from any boiler."
-known_by = ["have:diesel generator"]
-group = "power"
-at = [5, 6]
-points_at = ["steam-plant", "quarry"]
 
 [[entry]]
 name = "steam-plant"
