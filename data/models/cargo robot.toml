@@ -1,5 +1,5 @@
 # cargo robot (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
-# a small four-rotor flyer, blue, a two-jawed grab under it
+# a cube with two lit eyes on a dark screen and a rotor on each corner (the developer picked it, 2026-12-23), its band blue, a landing plate under it
 colours = ["hematite"]
 item = 0.5
 
@@ -9,108 +9,139 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [10.0, 10.0, 9.0]
-size = [12, 6, 14]
+at = [6.0, 6.0, 6.0]
+size = [20, 18, 20]
 uv = [0, 0]
 
 [[part.boxes]]
-at = [11.0, 16.0, 10.0]
-size = [10, 2, 12]
-uv = [52, 0]
+at = [5.5, 6.5, 5.5]
+size = [21, 4, 21]
+uv = [80, 0]
 
 [[part.boxes]]
-at = [12.0, 12.0, 7.6]
-size = [8, 3, 2]
-uv = [180, 0]
+at = [8.0, 12.0, 5.0]
+size = [16, 10, 1]
+uv = [0, 38]
 
 [[part.boxes]]
-at = [14.5, 12.7, 7.0]
-size = [3, 2, 1]
-uv = [200, 0]
+at = [10.0, 15.0, 4.4]
+size = [3, 5, 1]
+uv = [34, 38]
 
 [[part.boxes]]
-at = [5.5, 13.0, 5.5]
-size = [2, 4, 2]
-uv = [172, 0]
+at = [19.0, 15.0, 4.4]
+size = [3, 5, 1]
+uv = [34, 38]
 
 [[part.boxes]]
-at = [3.0, 17.0, 3.0]
-size = [7, 1, 7]
-uv = [144, 0]
+at = [4.5, 24.0, 4.5]
+size = [3, 3, 3]
+uv = [42, 38]
 
 [[part.boxes]]
-at = [5.5, 18.0, 5.5]
-size = [2, 1, 2]
-uv = [208, 0]
+at = [4.5, 24.0, 24.5]
+size = [3, 3, 3]
+uv = [42, 38]
 
 [[part.boxes]]
-at = [5.5, 13.0, 24.5]
-size = [2, 4, 2]
-uv = [172, 0]
+at = [24.5, 24.0, 4.5]
+size = [3, 3, 3]
+uv = [42, 38]
 
 [[part.boxes]]
-at = [3.0, 17.0, 22.0]
-size = [7, 1, 7]
-uv = [144, 0]
+at = [24.5, 24.0, 24.5]
+size = [3, 3, 3]
+uv = [42, 38]
 
 [[part.boxes]]
-at = [5.5, 18.0, 24.5]
-size = [2, 1, 2]
-uv = [208, 0]
+at = [9.0, 4.0, 9.0]
+size = [14, 2, 14]
+uv = [164, 0]
+
+[[part]]
+name = "rotor 1"
+parent = "body"
+at = [0, 0, 0]
+pivot = [1.5, 7.0, 1.5]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [24.5, 13.0, 5.5]
-size = [2, 4, 2]
-uv = [172, 0]
+at = [0.0, 27.0, 4.0]
+size = [12, 1, 4]
+uv = [54, 38]
 
 [[part.boxes]]
-at = [22.0, 17.0, 3.0]
-size = [7, 1, 7]
-uv = [144, 0]
+at = [4.0, 27.4, 0.0]
+size = [4, 1, 12]
+uv = [220, 0]
+
+[[part]]
+name = "rotor 2"
+parent = "body"
+at = [0, 0, 0]
+pivot = [1.5, 7.0, 6.5]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [24.5, 18.0, 5.5]
-size = [2, 1, 2]
-uv = [208, 0]
+at = [0.0, 27.0, 24.0]
+size = [12, 1, 4]
+uv = [54, 38]
 
 [[part.boxes]]
-at = [24.5, 13.0, 24.5]
-size = [2, 4, 2]
-uv = [172, 0]
+at = [4.0, 27.4, 20.0]
+size = [4, 1, 12]
+uv = [220, 0]
+
+[[part]]
+name = "rotor 3"
+parent = "body"
+at = [0, 0, 0]
+pivot = [6.5, 7.0, 1.5]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [22.0, 17.0, 22.0]
-size = [7, 1, 7]
-uv = [144, 0]
+at = [20.0, 27.0, 4.0]
+size = [12, 1, 4]
+uv = [54, 38]
 
 [[part.boxes]]
-at = [24.5, 18.0, 24.5]
-size = [2, 1, 2]
-uv = [208, 0]
+at = [24.0, 27.4, 0.0]
+size = [4, 1, 12]
+uv = [220, 0]
+
+[[part]]
+name = "rotor 4"
+parent = "body"
+at = [0, 0, 0]
+pivot = [6.5, 7.0, 6.5]
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [5.0, 13.4, 15.0]
-size = [22, 1, 2]
-turn = [0.0, 45.0, 0.0]
-uv = [0, 20]
+at = [20.0, 27.0, 24.0]
+size = [12, 1, 4]
+uv = [54, 38]
 
 [[part.boxes]]
-at = [5.0, 13.38, 15.0]
-size = [22, 1, 2]
-turn = [0.0, -45.0, 0.0]
-uv = [0, 20]
+at = [24.0, 27.4, 20.0]
+size = [4, 1, 12]
+uv = [220, 0]
 
-[[part.boxes]]
-at = [12.0, 8.0, 12.0]
-size = [8, 2, 8]
-uv = [112, 0]
-
-[[part.boxes]]
-at = [10.0, 3.0, 13.0]
-size = [2, 6, 6]
-uv = [96, 0]
-
-[[part.boxes]]
-at = [20.0, 3.0, 13.0]
-size = [2, 6, 6]
-uv = [96, 0]
+# always: the rotors turn, each the other way from its neighbours
+[[clip]]
+name = "idle"
+length = 0.5
+loop = true
+key = [
+  { part = "rotor 1", t = 0.0, turn = [0, 0, 0] },
+  { part = "rotor 1", t = 0.5, turn = [0, 360, 0] },
+  { part = "rotor 2", t = 0.0, turn = [0, 0, 0] },
+  { part = "rotor 2", t = 0.5, turn = [0, -360, 0] },
+  { part = "rotor 3", t = 0.0, turn = [0, 0, 0] },
+  { part = "rotor 3", t = 0.5, turn = [0, -360, 0] },
+  { part = "rotor 4", t = 0.0, turn = [0, 0, 0] },
+  { part = "rotor 4", t = 0.5, turn = [0, 360, 0] },
+]

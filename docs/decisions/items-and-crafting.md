@@ -2060,7 +2060,8 @@ and those placed green or red by whether they can be right.
   face, front to the player who places it, and turns four ways; every other piece may be any machine's. The steel boiler's is the middle
   of its front's bottom row, so it goes down first, on the ground: `steel boiler interface`, which was the `steel firebox`. The machine's
   fire, window and engine are in its cell.
-- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, solid, 0.8 of its size, in a blue outline; a
+- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, seen through (solid until 2026-12-23, when the
+  developer asked for "more see through"; `GHOST_A`, 40 %), 0.8 of its size, in a blue outline; a
   block that fits is outlined green, anything else red, the ground too. It shows for an interface in hand where a click would put it,
   for a placed one looked at, and with one of its pieces in hand within 16 m of it.
 - The place button on an interface still to build opens its guide, with no block in hand; on a formed one, its window, whatever is in hand. The other cells
@@ -3002,6 +3003,10 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
 - A cargo robot's rotors take Mercury's `samarium-cobalt magnet`.
 - Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
+- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight; their pick, after
+  two rounds of four shapes, is a cube with two lit eyes and a rotor on each corner), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
+- Seen on the PC, 2026-12-23: robots of stations side by side flew as one long box, so each flies in one of six lanes by its number,
+  1.5 m apart (`robots::lane`), and is back over the cell at its ends. At night a ghost lights itself, with a blue sheen (`ghost_lit`).
 
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
@@ -3019,5 +3024,9 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
 - **The cabin** takes a rider to the balance height and back; one who leaves on the way is saved on the ground.
 - A save keeps it behind flag bit 10, a new tail after the robots'; older saves load.
 - **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
-  (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
+  (`ToClient::Tethers`); the client works out the rest.
+- **Its look** ([number at merge, 2026-12-23], the developer's two reference pictures; it replaces the bare ribbon first drawn): a claw of four
+  jointed orange arms on the anchor's corners holds a dark eight sided tower, 2.75 m thick, round the ribbon; collars and side cables every 12 m, lit
+  drums and two booms at the claw's head. Each stage adds a ring station, bigger the higher it hangs, so all are seen from the ground; one more
+  hangs where the cabin stops. Whole pieces are drawn within 144 m of the eye, plain ones past that. Looks only: the arms and the tower are not solid.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.

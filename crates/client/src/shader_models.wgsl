@@ -431,3 +431,24 @@ fn fs_model(i: FxOut) -> GOut {
     o.gbuf.y |= i.a >> 31u;
     return o;
 }
+
+// ---- ghosts ([draft]: the blocks still to place of a multiblock's or a robots' plan) ----
+// Drawn over the finished frame as glass is (`fs_glass`), seen through: their depth alone first, then each pixel's nearest
+// face once, so what is inside or behind a ghost does not pile up in it.
+const GHOST_A: f32 = 0.4;
+const GHOST_SHEEN: vec3f = vec3f(0.06, 0.09, 0.14);
+fn ghost_lit(i: FxOut, col: vec3f) -> vec4f {
+    one_ray = true;
+    let l = light(i.rel, normalize(i.normal), i.body);
+    // (and light of its own, a lot of it at night, with a blue sheen: dark iron at 40 % over a dark ground is black without)
+    let night = 1.0 - l.day;
+    var lit = shoulder(col * (l.l + ambient(l.day) + 0.1 * l.day + mix(0.12, 0.9, night)) + GHOST_SHEEN * night);
+    if (g.opt.y != 1000u) { lit = pow(lit, vec3f(1000.0 / f32(g.opt.y))); }
+    return vec4f(lit, GHOST_A);
+}
+@fragment
+fn fs_ghost_depth(i: FxOut) -> @location(0) vec4f { return vec4f(0.0); }
+@fragment
+fn fs_ghost_cube(i: FxOut) -> @location(0) vec4f { return ghost_lit(i, fx_colour(i)); }
+@fragment
+fn fs_ghost_model(i: FxOut) -> @location(0) vec4f { return ghost_lit(i, unpack4x8unorm(i.b).rgb); }
