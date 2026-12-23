@@ -3411,7 +3411,7 @@ impl App {
         // a pole line aimed at ([draft]): outlined along its length, drawn again each frame as a body's is
         let line = self.aim_line;
         // a pile looked at (bugs/2026-11-30_19-15-13): the outline round it, its cell's lowest 0.4 m
-        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && l.item.is_some()).and_then(|l| match l.what {
+        let pile = self.sensed.looked.as_ref().filter(|l| thing.is_none() && self.held.is_none() && self.dead.is_none() && l.item.is_some()).and_then(|l| match l.what {
             edit::Look::Block(b) if self.piles.contains_key(&b) => Some(b),
             _ => None,
         });

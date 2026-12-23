@@ -550,6 +550,7 @@ layer = [
   { wave = "sine", freq = [990, 990], attack = 0.004, decay = 0.6, delay = 0.11 },
   { wave = "sine", freq = [1980, 1980], attack = 0.004, decay = 0.25, delay = 0.11, gain = 0.2 },
 ]
+chain = [{ lowpass = 6000 }]
 
 # --- the air: goes round, its loudness follows height and speed (ambience.rs swings it slower in a blow) ---
 # (bugs/2026-11-29_15-25-00, "improve wind and fire sounds": it was one steady hiss; 2026-12-06: a fan again.)
