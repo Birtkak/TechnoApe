@@ -262,17 +262,23 @@ fn a_small_pile_asleep_wakes_when_its_floor_goes() {
             got.push((ship, hanging(&s)));
             s.world.rigid.remove(deck);
         } else {
-            // (so few lie side by side: one is laid on another by hand)
-            let ids: Vec<u32> = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).map(|b| b.id).collect();
-            let (p, rot) = s.world.rigid.get(ids[0]).map(|b| (b.pos + up * 0.26, b.rot)).unwrap();
-            let b = s.world.rigid.get_mut(ids[1]).unwrap();
-            (b.pos, b.rot) = (p, rot);
-            settle(&mut s, 1.0);
-            assert!(s.world.rigid.get(ids[1]).unwrap().pos.distance(p) < 0.05, "it lies on the other");
+            // (so few lie side by side: two more are laid on each other, clear of the pile's, which could prop them; a
+            // little askew, as two alike just over each other sink half way in)
+            let on = s.world.rigid.get(deck).unwrap().clone();
+            let l = s.world.rigid.list.iter().find_map(|b| b.loose).unwrap();
+            let high = l.size.z;
+            let at = |d: DVec3, n: f64| on.pos + on.rot * (d * (2.0 + 0.03 * n) + DVec3::Z * (0.5 + high * (n + 0.5)));
+            let clear = |d: &DVec3| s.world.rigid.list.iter().filter(|b| b.loose.is_some()).all(|b| b.pos.distance(at(*d, 0.0)) > 0.8);
+            let d = [DVec3::X, -DVec3::X, DVec3::Y, -DVec3::Y].into_iter().find(clear).expect("a clear side of the deck");
+            let ids = [0.0, 1.0].map(|n| s.world.rigid.spawn_loose(l, at(d, n), on.rot * glam::DQuat::from_rotation_z(0.3 * n), DVec3::ZERO, DVec3::ZERO));
+            let p = at(d, 1.0);
+            settle(&mut s, 3.0);
+            let b = s.world.rigid.get(ids[1]).unwrap();
+            assert!(b.asleep && b.pos.distance(p) < 0.05, "it lies asleep on the other, {:.3} m off", b.pos.distance(p));
             s.world.rigid.remove(ids[0]);
             settle(&mut s, 2.0);
             let fell = (p - s.world.rigid.get(ids[1]).unwrap().pos).dot(up);
-            assert!(fell > 0.2, "what lay on the one taken fell {fell:.2} m");
+            assert!((fell - high).abs() < 0.03, "what lay on the one taken fell {fell:.2} of {high:.2} m");
         }
         settle(&mut s, 12.0);
         got.push((ship, hanging(&s) + s.world.rigid.awake()));

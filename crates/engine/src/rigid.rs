@@ -2609,30 +2609,31 @@ mod tests {
         assert!((over - 0.53).abs() < 0.03, "on the deck, not {:.2} m over it", over - 0.53);
     }
 
-    /// And a block pushed at 0.3 m/s sends the push through a row of three stacks asleep.
+    /// And a slow push goes through a row of three stacks asleep: none is left behind for the block to run into. From
+    /// many starts, since the row may give way: one stack squeezed out of it, the last is a stack's width nearer.
     #[test]
     fn a_slow_push_goes_through_a_row_of_sleepers() {
         let (w, over) = floor();
         let (turn, _) = cell_turn(&w, over);
         let up = (w.block_centre(over) - w.bodies[0].centre).normalize();
-        let stone = BLOCKS.id("stone");
-        let mut bodies = Bodies::default();
-        let x = turn * DVec3::X;
-        let start = w.block_centre(over) - x * 2.0 + up * 0.01;
-        let block = bodies.spawn(IVec3::ONE, vec![stone], start, turn, false);
-        let row: Vec<u32> = (0..3).map(|k| loose(&mut bodies, stone, DVec3::splat(0.3), 5.0, start + x * (0.68 + 0.31 * k as f64) - up * 0.36, turn, DVec3::ZERO)).collect();
-        run(&mut bodies, &w, 2.0);
-        assert_eq!(bodies.awake(), 0, "all asleep before the push");
-        let was = bodies.get(row[2]).unwrap().pos;
-        for _ in 0..(3.0 / DT) as usize {
-            let b = bodies.get_mut(block).unwrap();
-            (b.v, b.w, b.asleep) = (x * 0.3, DVec3::ZERO, false);
-            bodies.step(&w);
+        let (stone, x) = (BLOCKS.id("stone"), turn * DVec3::X);
+        for (k, speed) in (0..12).map(|k| (k as f64, [0.3, 0.4, 0.5][k % 3])) {
+            let mut bodies = Bodies::default();
+            let start = w.block_centre(over) - x * (2.0 + k * 1e-3) + up * (0.01 + k % 7.0 * 1e-3);
+            let block = bodies.spawn(IVec3::ONE, vec![stone], start, turn, false);
+            let apart = 0.31 + k % 5.0 * 1e-3;
+            let row: Vec<u32> = (0..3).map(|n| loose(&mut bodies, stone, DVec3::splat(0.3), 5.0, start + x * (0.68 + apart * n as f64) - up * 0.36, turn, DVec3::ZERO)).collect();
+            run(&mut bodies, &w, 2.0);
+            assert_eq!(bodies.awake(), 0, "all asleep before the push");
+            for _ in 0..(3.0 / DT) as usize {
+                let b = bodies.get_mut(block).unwrap();
+                (b.v, b.w, b.asleep) = (x * speed, DVec3::ZERO, false);
+                bodies.step(&w);
+            }
+            let at = |id: u32| (bodies.get(id).unwrap().pos - start).dot(x);
+            // (asleep where it lay it would be 1.30 m from the start, 0.75 or less before the block; two abreast of it, 0.95)
+            assert!(at(block) > 0.5 && at(row[2]) - at(block) > 0.85, "start {k}: the last of the row {:.2} m before the block, which went {:.2}", at(row[2]) - at(block), at(block));
         }
-        let went = (bodies.get(row[2]).unwrap().pos - was).dot(x);
-        let block = (bodies.get(block).unwrap().pos - start).dot(x);
-        // (0.18 and 0.02 m of gaps to close first)
-        assert!(block > 0.4 && went > block - 0.23, "the last of the row went {went:.2} m, the block {block:.2}");
     }
 
     /// A stack whose middle lies in the lower half of a one-layer deck (sunk in it as the deck moved) comes out on the
