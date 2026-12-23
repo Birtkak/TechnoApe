@@ -779,11 +779,17 @@ impl Server {
         ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho), false)
     }
 
-    /// How high a ship too big to land circles body `b` at the least, m over its datum: well over its weather, where it has any; low over a small moon, whose pull
-    /// holds nothing further out against its planet's.
+    /// How high a ship too big to land circles body `b` at the least, m over its datum: well over its weather, where it has any; low over a
+    /// small moon close to its planet, whose own pull holds nothing further out (past half its Hill sphere).
     /// shortcut: the thin air left up there does not brake it (`fly`), or nobody could leave it circling.
     fn airless(&self, b: usize) -> f64 {
-        if self.world.bodies[b].air { 10_000.0 } else { ship::CLEAR.min(1.5 * self.world.bodies[b].radius) }
+        let w = &self.world;
+        let m = &w.bodies[b];
+        if m.air {
+            return 10_000.0;
+        }
+        let holds = if m.parent == engine::world::INERTIAL { f64::INFINITY } else { m.orbit * (m.interior.mass / (3.0 * w.bodies[m.parent].interior.mass)).cbrt() * 0.5 };
+        if m.radius + ship::CLEAR < holds { ship::CLEAR } else { ship::CLEAR.min(1.5 * m.radius) }
     }
 
     /// The change of speed it takes ship `c` weighing `mass` to go from `p` to body `t` and land there, m/s, with some to spare. (The far end's
