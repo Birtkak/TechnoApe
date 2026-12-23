@@ -11,14 +11,18 @@ impl Server {
     /// shortcut: an eruption nobody has loaded the ground for leaves nothing behind, and one cut short by a restart goes on with its next
     /// step, until a world far away is to change by itself.
     pub(super) fn run_vents(&mut self) {
-        if self.warp <= 1 && !self.tick.is_multiple_of(TICK_HZ as u64) {
+        // (while the clock runs so fast that a tick passes over a step of an eruption, none comes: they would lay sheets by the dozen a second)
+        let step = engine::vents::LASTS_S / engine::vents::SPREADS as f64;
+        if self.warp <= 1 && !self.tick.is_multiple_of(TICK_HZ as u64) || self.warp as f64 / TICK_HZ > step {
             return;
         }
         for b in 1..self.world.bodies.len() {
             for k in 0..if self.world.loaded(b) { self.world.vents(b).len() } else { 0 } {
                 let (Some((e, now)), v) = (self.world.vent_now(b, k), self.world.vents(b)[k]) else { continue };
                 // (seen for the first time in this eruption: what came before is not made up for)
-                let was = self.vent_phase.insert((b, k), (e.window, now)).filter(|w| w.0 == e.window).map_or(Phase::Quiet, |w| w.1);
+                let had = self.vent_phase.insert((b, k), (e.window, now)).filter(|w| w.0 == e.window);
+                // (nor is it done twice when the clock is set back)
+                let was = had.map_or(Phase::Quiet, |w| w.1.min(now));
                 match now {
                     Phase::Stirs if was != now => {
                         let r = self.world.bodies[b].radius;
@@ -31,7 +35,7 @@ impl Server {
                         }
                     }
                     Phase::Erupts(n) => {
-                        if was != now && v.sinks && n <= DROPS {
+                        if v.sinks && n <= DROPS && had.is_some_and(|w| w.1 < now) {
                             self.fall_in(b, k);
                         }
                         if let Some(m) = e.sheet(&v, n).filter(|_| was != now) {
@@ -40,7 +44,11 @@ impl Server {
                             self.burn_ring(b, m.dir, had, m.reach);
                         }
                         let seed = (self.seed as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ self.tick0.wrapping_add(self.tick);
-                        for t in self.world.vent_bombs(b, k, seed).into_iter().take(commands::MAX_BOMBS.saturating_sub(self.bombs)) {
+                        // (only where someone may see them, and leaving room for the home volcano's)
+                        let at = self.world.bodies[b].centre + v.dir * self.world.bodies[b].radius;
+                        let seen = self.clients.iter().any(|c| c.near(at, engine::events::ERUPT_SEEN / 4.0));
+                        let room = (commands::MAX_BOMBS / 2).saturating_sub(self.bombs);
+                        for t in self.world.vent_bombs(b, k, seed).into_iter().take(if seen { room } else { 0 }) {
                             self.throw_body(&t);
                             self.bombs += 1;
                         }
@@ -69,7 +77,10 @@ impl Server {
         let has = body.scars();
         let Some(s) = (0..v.pits()).map(|n| v.pit(seed, k, n, body.radius)).find(|s| !has.contains(s)) else { return };
         self.world.add_scar(b, s);
-        self.burn_builds(self.world.air_over_ground(b, s.dir), s.dir, 0.0, s.radius);
+        let mid = self.world.air_over_ground(b, s.dir);
+        self.burn_builds(mid, s.dir, 0.0, s.radius);
+        // (what is parked there drops with it; its own size and the pit's depth more than the pit)
+        self.world.rigid.wake_round(self.world.block_centre(mid), s.radius + 32.0);
         for c in &mut self.clients {
             c.link.send(ToClient::Scars(vec![(b as u16, s)]));
             if !v.sinks && self.world.frame_at(c.phys.pos) == b && v.far((c.phys.pos - body.centre).normalize_or_zero(), body.radius) < TOLD_M {

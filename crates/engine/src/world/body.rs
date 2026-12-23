@@ -534,6 +534,9 @@ impl Body {
         let mut v = self.melts.write().unwrap_or_else(|e| e.into_inner());
         let mut from = 0.0;
         let taken = v.iter().any(|o| o.born > m.born && !o.done(self.radius) && o.reach >= self.radius * std::f64::consts::PI);
+        // (one a younger sheet, still hot, lies wholly over: in singleplayer the client hears of an old sheet's last stage after the server, on
+        // this same body, dropped it below)
+        let gone = v.iter().any(|o| o.born > m.born && !o.done(self.radius) && self.covers(o, &m));
         match v.iter_mut().find(|o| o.dir == m.dir && o.born == m.born) {
             Some(o) if o.reach >= m.reach && o.stage >= m.stage => return,
             Some(o) => {
@@ -547,11 +550,11 @@ impl Body {
             // one a younger whole melt took, told late (a cold one takes none: after the clock is set back a new strike is
             // the older by its hour)
             None if taken => return,
+            None if gone => return,
             None => v.push(m),
         }
         // (vents erupt for as long as the world runs: what a younger sheet lies wholly over is gone, once cold)
-        let off = |o: &Melt| o.dir.dot(m.dir).clamp(-1.0, 1.0).acos_same() * self.radius;
-        v.retain(|o| o.born >= m.born || !o.done(self.radius) || o.is_whole(self.radius) || off(o) + o.reach > m.reach);
+        v.retain(|o| o.born >= m.born || !o.done(self.radius) || o.is_whole(self.radius) || !self.covers(&m, o));
         if whole {
             // (those before it in the list: a younger one lies on it)
             let k = v.iter().position(|o| *o == m).unwrap_or(0);
@@ -564,6 +567,11 @@ impl Body {
         }
         // only what lies on the ring that changed: the whole planet's heights made again held the server a second a step
         self.reshaped(self.ring(m.dir, from, m.reach));
+    }
+    /// Whether melted ground `a` lies over all of `b`. (A centimetre's grace: two sheets of one place are some 1e-8 rad apart by the
+    /// rounding of their directions' product.)
+    fn covers(&self, a: &Melt, b: &Melt) -> bool {
+        a.dir.dot(b.dir).clamp(-1.0, 1.0).acos_same() * self.radius + b.reach <= a.reach + 0.01
     }
     /// Whether tile (face, level, x, y) has any ground from `from` to `to` m round unit direction `up`.
     fn ring(&self, up: DVec3, from: f64, to: f64) -> impl Fn(u8, u8, i32, i32) -> bool + '_ {

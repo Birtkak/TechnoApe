@@ -353,6 +353,43 @@ mod tests {
         assert!((10.0..=36.0).contains(&deep), "{deep}");
     }
 
+    /// A year of eruptions leaves a handful of sheets, wherever on the body the vent lies; and one told late, already gone under a younger
+    /// one, does not come back over it.
+    #[test]
+    fn its_sheets_never_pile_up() {
+        use crate::world::COLD;
+        let w = crate::world::World::new(256, 64, 1);
+        let b = &w.bodies[1];
+        for (n, sinks) in (0..40).map(|n| (n, n % 2 == 0)) {
+            let v = Vent { dir: DVec3::new((n as f64).sin(), 0.3 + (n * n) as f64 % 1.7, (n as f64 * 0.7).cos()).normalize(), reach: 20.0, sinks };
+            let mut last = None;
+            for h in 0..60 {
+                // (one vent after the other: their areas lie over each other here)
+                let e = v.eruption(4, n, n as f64 * 200.0 * EVERY_S + h as f64 * v.every());
+                let sheet = e.sheet(&v, SPREADS).unwrap();
+                b.set_melt(sheet);
+                if let Some(old) = last.replace(sheet) {
+                    let cold = Melt { stage: COLD, ..old };
+                    b.set_melt(cold);
+                    b.set_melt(sheet);
+                }
+                let here = b.melts().iter().filter(|m| m.dir == v.dir).count();
+                assert!(here <= 12, "vent {n}, eruption {h}: {here} sheets");
+                assert_eq!(b.melt(v.dir).unwrap().born, sheet.born, "vent {n}, eruption {h}");
+            }
+            let here = b.melts().iter().filter(|m| m.dir == v.dir).count();
+            assert!(!sinks || here <= 2, "vent {n}: {here}");
+        }
+        // told of the one that went, while the younger is hot
+        let v = Vent { sinks: true, ..vent() };
+        let [a, z] = [9000.0, 9002.0].map(|h| v.eruption(4, 0, h * EVERY_S).sheet(&v, SPREADS).unwrap());
+        b.set_melt(a);
+        b.set_melt(Melt { stage: COLD, ..a });
+        b.set_melt(z);
+        b.set_melt(Melt { stage: COLD, ..a });
+        assert_eq!(b.melts().iter().filter(|m| m.dir == v.dir).count(), 1);
+    }
+
     /// Every pit lies inside the area, its rim too, and no two on one spot.
     #[test]
     fn the_ground_falls_in_inside_the_area() {

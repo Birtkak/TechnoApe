@@ -590,6 +590,9 @@ impl App {
                             self.melted.retain(|o| Some(o.1) != was);
                             self.melted.push((b, m));
                             self.world.set_melt(b as usize, m);
+                            // (those gone under a younger one: vents lay them for as long as the world runs)
+                            let left = self.world.bodies[b as usize].melts();
+                            self.melted.retain(|o| o.0 != b || o.1.born == m.born || left.iter().any(|l| l.dir == o.1.dir && l.born == o.1.born));
                             // (a planet that cooled a step: only where its ground turns)
                             let r = self.world.bodies[b as usize].radius;
                             match was.filter(|o| o.reach == m.reach && o.stage < m.stage && m.is_whole(r) && !m.done(r)) {

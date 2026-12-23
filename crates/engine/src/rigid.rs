@@ -784,6 +784,13 @@ impl Bodies {
         }
     }
 
+    /// Wakes every sleeping body within `r` m of `at`: the ground under them went without a block changed (a scar).
+    pub fn wake_round(&mut self, at: DVec3, r: f64) {
+        for b in self.list.iter_mut().filter(|b| b.asleep && b.pos.distance(at) < r) {
+            (b.asleep, b.idle, self.settled) = (false, 0.0, false);
+        }
+    }
+
     /// Wakes every sleeping body whose being in a liquid changed since it fell asleep (a flood came, its water
     /// drained). The server asks it once a second: it asks the water of every sleeping body.
     pub fn wake_wet(&mut self, world: &World) {
