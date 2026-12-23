@@ -777,20 +777,23 @@ From the developer's words: the game idles with high GPU use; look for what spik
   same view and settings, and 6.67 ms on the Dec 17 release build at that view, so no recent code raised it.
   `docs/perf-debt.md` has the row; the map's own globe shader and the world's open costs stay there.
 
-### Sun shadows kept between frames [0548, 2026-12-21]
+### Sun shadows kept between frames [0548, 2026-12-21, amended 2026-12-23]
 Graphics' **Reuse sun shadows** (`keep_shadows`, default on; `sun_keep=n` on any run: 0 off, 1 all traced, 8 the setting's).
 The developer's go-ahead, 2026-12-21; the look is theirs to judge.
 - A pixel of plain land takes its sun share and tint from last frame's picture (`sk_buf`, 8 bytes a pixel, two halves),
   found where the point was on that screen, if the same light texel was there; past some 10 m (a pixel over 1 cm) any answer of
   the same block face there or within two pixels will do. One block of 8 x 8 pixels in 8 is traced anew a frame (`sunkeep.rs`,
   `sk_find`). The share is kept in eighths, so Fine shadows' steps hold; the half a frame writes is cleared first, so nothing
-  older than the frame before is taken; only land drawn after its depth pass keeps an answer (far land never does).
+  older than the frame before is taken; only land and plants drawn after their depth pass keep an answer (far land never does).
 - Shots keep none, so a view is the same from run to run.
 - Whole blocks take turns because the GPU shades 32 pixels together: 2 % of misses strewn among swaying leaves cost all
   that was gained.
-- Traced every frame: round a player (3 m) and a chunk just built (32 m), eight such places at most, players and the
+- Grass, reeds and the other plants keep theirs too (2026-12-23): any answer of the same plane there or within two pixels, near and
+  far, as they sway (`still_tag`).
+- Traced every frame: round a player (3 m from the middle; one's own 1.5 m and its last step, `SunKeep::body_ball`, since the
+  grass at one's feet fills the screen) and a chunk just built (32 m), eight such places at most, players and the
   nearest first, and a near chunk emptied or dropped; everything when more are new than that, after a jump, a resize, a closed map or a sun that turns fast (a slept night).
-- Slopes, models, plants' cards and water are traced as before. A light rebuilt from one ray in eight, not a filter: a shadow's edge is as
+- Slopes, models and water are traced as before. A light rebuilt from one ray in eight, not a filter: a shadow's edge is as
   sharp as it was, at most two rounds late.
 Alternative not built: the sun's rays in a compute pass of their own, which would also take the ray code out of the
 land's pixel shader (switching rays off saves 7.3 ms, skipping them 2).

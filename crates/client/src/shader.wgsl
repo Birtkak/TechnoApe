@@ -985,6 +985,9 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
         if (lp.keep) {
             let q = vec2u(i.clip.xy) >> vec2u(3u);
             sk_ask(lp.sg, lp.sf, i.rel, q.x + q.y * 5u, fpx > 0.01);
+        } else if (still_tag != 0u) {
+            let q = vec2u(i.clip.xy) >> vec2u(3u);
+            sk_ask_tag(still_tag, i.rel, q.x + q.y * 5u, true);
         }
         l = light(lp.at, lp.ln, body);
         sk_tag = 0u;

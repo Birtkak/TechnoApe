@@ -815,8 +815,8 @@ impl App {
             let near = |l: &mut Vec<[f32; 4]>| l.sort_by(|a, b| Vec3::from_slice(a).length().total_cmp(&Vec3::from_slice(b).length()));
             let mut balls: Vec<[f32; 4]> = proxies.iter().map(|q| {
                 let b = q.body as usize;
-                let at = self.world.bodies[b].centre + DVec3::new(q.x[3] as f64, q.x[7] as f64, q.x[11] as f64);
-                ball(from(b, at), 3.0)
+                let (mid, r) = self.sun_keep.body_ball(q, q.id == self.globe.id);
+                ball(from(b, self.world.bodies[b].centre + mid), r)
             }).collect();
             near(&mut balls);
             balls.truncate(crate::gpu::SK_BALLS / 2);
