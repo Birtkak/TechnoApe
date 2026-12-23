@@ -16,6 +16,7 @@ pub(super) struct Scene<'a> {
     pub cl: [[f32; 4]; 9],
     pub atmo: [[f32; 4]; 2],
     pub murk: [[f32; 4]; 5],
+    pub aura: [[f32; 4]; 2],
     pub clouds_on: bool,
     pub clouds_seen: bool,
     pub aurora_on: bool,
@@ -356,7 +357,7 @@ impl App {
             gi.gas_lit(&gpu.queue, enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
         }
         stamp(enc, 3);
-        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, &mut |e, k| stamp(e, 4 + k));
+        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, &mut |e, k| stamp(e, 4 + k));
         if let Some(f) = vfog {
             gi.fog_march(&gpu.queue, enc, f, &gpu.bind);
         }

@@ -51,6 +51,9 @@ struct Post {
     // ground (0: there is none); the deck's foot and top over the datum, the haze's scale height, m, and the clock
     // (then x: how high over the datum the haze lies round the camera)
     murk: array<vec4f, 5>,
+    // the monolith's light in the air round it (frame.rs `aura`): the middle of its foot and of its top from the camera; how
+    // bright (0: there is none in view) and how far from its middle its sides are, m
+    aura: array<vec4f, 2>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -391,6 +394,7 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         let m = murk_look(normalize(point_at(px, 1.0)), gb.w);
         c = c * m.a + m.rgb;
     }
+    if (u.aura[0].w > 0.0) { c += aura(normalize(point_at(px, 1.0)), gb.w); }
     if (u.amb.y != 0.0) {
         // under water (ADR 0071): the light dims and turns blue with distance; past what is drawn, the fog
         let d = select(1e4, gb.w, gb.w > 0.0);
@@ -405,6 +409,22 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
     // the settings' brightness: a curve over the finished picture, 1 leaves it as it is
     if (u.tune.w != 1.0) { c = pow(c, vec3f(1.0 / u.tune.w)); }
     return vec4f(c, 1.0);
+}
+
+// What the air round the monolith sends of its light along the view ray `d`, up to what is seen at `dist` (0: the sky): by how
+// near the ray passes its middle line, so it costs no samples.
+fn aura(d: vec3f, dist: f32) -> vec3f {
+    let a = u.aura[0].xyz;
+    let up = u.aura[1].xyz - a;
+    let along = dot(up, d);
+    let s = clamp((dot(a, d) * along - dot(a, up)) / max(dot(up, up) - along * along, 1.0), 0.0, 1.0);
+    let p = a + s * up;
+    let t = max(dot(p, d), 0.0);
+    let w = u.aura[1].w;
+    let off = max(length(p - t * d) - w, 0.0);
+    // (its own sides have half of that air before them, and one who stands at them little)
+    let seen = select(1.0, smoothstep(t - 2.0 * w, t + 2.0 * w, dist), dist > 0.0);
+    return vec3f(0.08, 0.68, 0.92) * u.aura[0].w * seen * (t / (t + 100.0)) * (0.65 * exp(-off / 14.0) + 0.35 * exp(-off / 70.0));
 }
 
 // the volumetric fog (ADR 0275, shader.wgsl `fog_march`) over the screen after the water and glass, under the

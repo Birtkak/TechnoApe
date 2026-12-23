@@ -1814,7 +1814,7 @@ fn looks_in(reg: &engine::blocks::Registry, painted: &[((u16, usize), engine::te
                         // a laid log (2026-12-06) by its axis, and drawn from its upright log's paintings
                         let laid = if d.lays { d.turn as u32 + 1 } else { 0 };
                         let of = d.drops.filter(|_| d.lays).unwrap_or(id);
-                        let info = laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
+                        let info = (d.glow as u32 - 1) << 30 | laid << 28 | d.pattern as u32 | shine << 16 | gives << 24 | ((d.see == engine::blocks::See::Cutout) as u32) << 25 | ((d.see == engine::blocks::See::Glass) as u32) << 26 | (d.joins as u32) << 27;
                         let (mut tex, mut mean) = (0u64, 0);
                         // a season's own paint, else the base's (a season row without one is its pattern only when
                         // the base has none)

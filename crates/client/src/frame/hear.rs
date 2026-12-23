@@ -92,7 +92,7 @@ impl App {
                 let b = w.block_at(p.pos);
                 let body = &w.bodies[b.body as usize];
                 self.ambience.arid = engine::clutter::climate(body, b.face, b.pos.x, b.pos.y).map_or(0.0, |[heat, wet]| crate::ambience::arid(heat, wet));
-                let depth = (body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - b.pos.z) as f64;
+                let depth = (body.first_air(body.rock_top(b.face, b.pos.x, b.pos.y, body.col_height(b.face, b.pos.x, b.pos.y))) - b.pos.z) as f64;
                 let covered = (1..=24).any(|k| solid(p.pos + p.up * k as f64));
                 self.ambience.cave = crate::ambience::cave(depth, covered, room);
             }
