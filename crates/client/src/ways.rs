@@ -106,13 +106,15 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
             Some(Beside::Ground) => "Standing still over the ground".into(),
             Some(Beside::Station) => "Still beside the station".into(),
             Some(Beside::Ship) => "Keeping beside the other ship".into(),
+            None if h.steer.is_some() => "Manual flight".into(),
             None => "Flying by hand".into(),
         },
     }
 }
 
-/// The one thing its pilot has to know now, or else the keys: `map` opens the worlds, `still` matches speed, `down` gets up on the way.
-fn advice(h: &Helm, map: &str, jump: &str, still: &str, down: &str) -> (String, [f32; 4]) {
+/// The one thing its pilot has to know now, or else the keys: `map` opens the worlds, `still` matches speed, `down` gets up on the way, `turn` turns the
+/// ship by hand.
+fn advice(h: &Helm, [map, jump, still, down, turn]: [&str; 5]) -> (String, [f32; 4]) {
     let share = if h.tank > 0.0 { h.fuel / h.tank } else { 0.0 };
     if by_hand(h) && h.climb < -FAST && h.high < NEAR_M {
         return (format!("Falling fast: hold {jump}"), RED);
@@ -124,6 +126,9 @@ fn advice(h: &Helm, map: &str, jump: &str, still: &str, down: &str) -> (String, 
     if share < LOW && h.dock == Dock::Away {
         return (match h.pad { Pad::Off if h.orbit => "Low fuel: back to the yard", Pad::Off => "Low fuel: land", _ => "Low fuel: fill up" }.into(), RED);
     }
+    if h.steer.is_some() && h.path.is_none() {
+        return (format!("{jump}: burn   {down}: gently   {turn}: back"), GREY);
+    }
     // (over the air, what its engines off would do: the one thing a pilot in space must know)
     if let Some(o) = h.path.filter(|_| by_hand(h)) {
         return match o.stays() {
@@ -133,22 +138,21 @@ fn advice(h: &Helm, map: &str, jump: &str, still: &str, down: &str) -> (String, 
         };
     }
     if by_hand(h) {
-        return (format!("{map}: pick a world   {still}: {}", if h.beside.is_some() { "let go" } else { "match speed" }), GREY);
+        return (if h.beside.is_some() { format!("{map}: worlds   {still}: let go   {turn}: manual") } else { format!("{map}: worlds   {still}: match speed   {turn}: manual") }, GREY);
     }
     (format!("{map}: {}", match h.dock { Dock::Away => "pick a world", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
 /// to a pilot who flies by hand, who needs them.
-pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> String, keys: [&str; 4]) {
+pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> String, keys: [&str; 5]) {
     let state = doing(h, here, name);
     let right = match (h.eta > 0.0, by_hand(h)) {
         (true, _) => clock(h.eta),
         (_, true) => format!("{}  {:.0} m/s", if h.high >= 10_000.0 { format!("{:.0} km up", h.high / 1000.0) } else { format!("{:.0} m up", h.high.max(0.0)) }, h.speed),
         _ => String::new(),
     };
-    let [map, jump, still, down] = keys;
-    let (line, colour) = advice(h, map, jump, still, down);
+    let (line, colour) = advice(h, keys);
     let w = (hud::text_width(&state) + hud::text_width(&right) + 60.0).max(hud::text_width(&line) + 28.0).max(STRIP_W).min(p.w - 8.0);
     let (x, y) = (((p.w - w) / 2.0).round(), STRIP_Y);
     let tall = LINE * if line.is_empty() { 1.0 } else { 2.0 } + 30.0;
@@ -264,7 +268,7 @@ impl App {
         if let Some(b) = &h.bag {
             return float_strip(p, h, b, &key("{jump}"), &key("{down}"));
         }
-        strip(p, h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize), [&key("{map}"), &key("{jump}"), &key("{match_speed}"), &key("{down}")]);
+        strip(p, h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize), [&key("{map}"), &key("{jump}"), &key("{match_speed}"), &key("{down}"), &key("{manual_flight}")]);
     }
 }
 
@@ -274,7 +278,7 @@ mod tests {
     use engine::ship::STATION;
 
     fn helm() -> Helm {
-        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None, yard: false, orbit: false }
+        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None, yard: false, orbit: false, steer: None, way: [0.0; 3], nose: [1.0, 0.0, 0.0] }
     }
     fn name(b: u16) -> String {
         ["Terra", "Luna", "Mars"][b as usize].into()
@@ -300,9 +304,10 @@ mod tests {
     /// One line of advice: a fall first, then the fuel; between two bodies how to get up; else the key.
     #[test]
     fn the_strip_warns_only_when_it_matters() {
-        let say = |h: Helm| advice(&h, "M", "Space", "X", "Shift").0;
-        assert_eq!(say(helm()), "M: pick a world   X: match speed");
-        assert_eq!(say(Helm { beside: Some(Beside::Ground), ..helm() }), "M: pick a world   X: let go");
+        let say = |h: Helm| advice(&h, ["M", "Space", "X", "Shift", "V"]).0;
+        assert_eq!(say(helm()), "M: worlds   X: match speed   V: manual");
+        assert_eq!(say(Helm { steer: Some(Default::default()), ..helm() }), "Space: burn   Shift: gently   V: back");
+        assert_eq!(say(Helm { beside: Some(Beside::Ground), ..helm() }), "M: worlds   X: let go   V: manual");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
@@ -350,7 +355,7 @@ mod tests {
                 p.out.iter().map(|r| (1.0 - r.xy[1]) / 2.0 * h).fold(0.0, f32::max)
             };
             let on_the_way = Helm { to: Some(Goal::Via(2).code()), eta: 200.0, ..helm() };
-            assert!(foot(&|p| strip(p, &on_the_way, "Terra", name, ["M", "Space", "X", "Left Shift"])) <= UNDER_STRIP, "two lines stay over what stands under the strip");
+            assert!(foot(&|p| strip(p, &on_the_way, "Terra", name, ["M", "Space", "X", "Left Shift", "V"])) <= UNDER_STRIP, "two lines stay over what stands under the strip");
             assert!(foot(&|p| voyage(p, Goal::Via(2).code(), 700.0, name)) <= 160.0, "one line stays over the lift-off's count");
         }
     }

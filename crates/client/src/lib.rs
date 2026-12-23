@@ -8,6 +8,7 @@ mod app;
 pub mod audio;
 mod bench;
 mod ambience;
+mod ball;
 mod watch;
 mod body;
 mod book;

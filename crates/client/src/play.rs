@@ -1333,6 +1333,12 @@ impl App {
                 self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
             }
             "L" if self.helm.is_some() => {}
+            // (flown by hand they pick what the computer holds, `attitude`)
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.steers() => {
+                if let Some(h) = engine::attitude::HOLDS.get(a.parse::<usize>().unwrap() - 1) {
+                    self.link.send(ToServer::Steer(Some(*h)));
+                }
+            }
             "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
@@ -1589,6 +1595,10 @@ impl App {
                 self.link.send(ToServer::Mirror(self.mirror));
             }
             // at a ship's helm: stand still beside what is looked at (the server finds what)
+            "manual" if self.goes_places() && self.menu.is_none() && !self.texting() => {
+                let on = self.steers();
+                self.link.send(ToServer::Steer((!on).then(Default::default)));
+            }
             "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
@@ -1633,7 +1643,7 @@ impl App {
                 // (the inventory open: the ape's slot under the pointer, as Minecraft's Q)
                 let open = self.menu == Some(Menu::Inventory);
                 let Some(slot) = (if open { self.hovered_ape_slot() } else { Some(self.slot) }) else { return };
-                let n = drops(self.inv.get(slot).copied().flatten(), all, !open && phys::free(&self.world, &self.me, self.flying));
+                let n = drops(self.inv.get(slot).copied().flatten(), all, !open && (self.steers() || phys::free(&self.world, &self.me, self.flying)));
                 if n > 0 {
                     self.send_items((engine::items::Holder::Ape, slot as u16), (engine::items::Holder::Ground, 0), n);
                     self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Drop);
@@ -3197,10 +3207,15 @@ impl App {
         } else {
             poses.iter().filter_map(|(id, _, _)| self.world.rigid.get(*id)).map(|b| (b.id, b.to_local(p), b.rot.inverse() * self.me.fwd)).collect()
         };
+        let was = self.helm.and_then(|h| self.world.rigid.get(h.body)).map(|b| b.rot);
         self.world.rigid.news(full, poses, gone);
         // the pilot is where its ship's seat is now ([draft]); the look is its own
         if let Some(seat) = self.helm.filter(|_| self.seat.is_some()).and_then(|h| Some((h.body, self.world.rigid.get(h.body)?.to_world(DVec3::from_array(h.seat))))) {
             let (id, to) = seat;
+            // (flown by hand, the look goes round with the ship, as on the server)
+            if let (true, Some(was), Some(b)) = (self.steers(), was, self.world.rigid.get(id)) {
+                self.me.fwd = phys::tangent(b.rot * was.inverse() * self.me.fwd, b.rot * DVec3::Z, self.me.fwd);
+            }
             self.aboard = Some((id, Instant::now()));
             (self.me.pos, self.prev, self.smooth) = (to, to, DVec3::ZERO);
             self.seat = Some((to, DVec3::INFINITY));
@@ -3622,6 +3637,7 @@ impl App {
         if self.helm.is_some() && !title {
             let mut p = hud::Paint::new(lw, lh);
             self.strip_draw(&mut p);
+            self.ball_draw(&mut p);
             rects.extend(p.out);
         } else if let Some((to, eta, told)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
             // (who walks about on a trip sees how long yet)

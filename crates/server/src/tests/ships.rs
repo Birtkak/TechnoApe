@@ -320,7 +320,8 @@ fn a_ship_stops_beside_what_its_pilot_looks_at() {
     s.tick();
     assert_eq!(s.ships[0].beside(), Some(ship::Beside::Ship));
     l[0].send(ToServer::Input(Input { fwd: ahead.as_vec3().to_array(), ..Default::default() }));
-    run(&mut s, 25.0);
+    // (while that one falls at an even speed: once it brakes to land, this one is a moment behind)
+    run(&mut s, 14.0);
     let (a, b) = (s.ships[0].flight.v, s.ships[1].flight.v);
     println!("{a:.2} beside {b:.2}");
     assert!(b.length() > 30.0 && a.distance(b) < 1.0, "{a} beside {b}");
@@ -345,6 +346,85 @@ fn a_ship_stops_beside_what_its_pilot_looks_at() {
     l[0].send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
     run(&mut s, 0.2);
     assert_eq!(s.ships[0].beside(), None);
+}
+
+/// Flown by hand (bugs/2026-12-23, "cant really fly since i cant controll yaw and pitch"): the keys turn the ship and let go it stays so; held
+/// retrograde it turns round and a burn brakes it; a turn by hand ends the hold; near the ground, or falling too fast to stop, the computer has it back.
+#[test]
+fn a_pilot_turns_the_ship_by_hand_and_holds_retrograde() {
+    use engine::attitude::Hold;
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    let l = &l[0];
+    l.send(ToServer::Use(helm));
+    s.tick();
+    l.send(ToServer::Steer(Some(Hold::Still)));
+    s.tick();
+    assert_eq!(s.ships[0].steer, None, "not on the pad");
+    l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 0.5);
+    l.send(ToServer::Input(Input::default()));
+    run(&mut s, 25.0);
+    let (c, id) = (s.world.bodies[0].centre, s.ships[0].body);
+    let up = (s.clients[0].phys.pos - c).normalize();
+    let r = s.world.bodies[0].radius + 4000.0;
+    let p = c + up * r;
+    let ahead = DVec3::Z.cross(up).normalize();
+    s.world.rigid.get_mut(id).unwrap().pos = p;
+    s.ships[0].flight.v = ahead * 100.0 - crate::ships::turning(&s.world, 0).cross(p - c);
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    l.send(ToServer::Steer(Some(Hold::Still)));
+    run(&mut s, 1.0);
+    let axis = |s: &Server| s.world.rigid.get(id).unwrap().rot * DVec3::Z;
+    let up_at = |s: &Server| (s.world.rigid.get(id).unwrap().pos - c).normalize();
+    assert!(axis(&s).angle_between(up_at(&s)) < 0.1, "nothing asked, it stays as it was");
+    // tipped by hand over a radian, then still there (its horizon turns under it)
+    l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
+    run(&mut s, 4.0);
+    l.send(ToServer::Input(Input::default()));
+    run(&mut s, 2.0);
+    let left = axis(&s);
+    assert!(left.angle_between(up_at(&s)) > 0.8, "{}", left.angle_between(up_at(&s)));
+    let look = s.clients[0].phys.fwd;
+    assert!(look.dot(left).abs() < 0.1, "the pilot's look goes with the ship: {}", look.dot(left));
+    run(&mut s, 3.0);
+    assert!(axis(&s).angle_between(left) < 0.02);
+    // retrograde: about, and the engines brake it
+    let way = |s: &Server| s.path_speed(0);
+    l.send(ToServer::Steer(Some(Hold::Retrograde)));
+    run(&mut s, 12.0);
+    assert!(axis(&s).angle_between(-way(&s)) < 0.05, "{}", axis(&s).angle_between(-way(&s)));
+    let told = drain(l).into_iter().filter_map(|m| if let ToClient::Helm(Some(h)) = m { Some(h) } else { None }).last().unwrap();
+    assert!(told.steer == Some(Hold::Retrograde) && (DVec3::from_array(told.way.map(|x| x as f64)) - way(&s)).length() < 5.0);
+    let (v, fuel) = (way(&s).length(), s.ships[0].flight.fuel);
+    l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 1.0);
+    l.send(ToServer::Input(Input::default()));
+    s.tick();
+    println!("{v:.0} m/s braked to {:.0}", way(&s).length());
+    assert!(way(&s).length() < v - 15.0 && s.ships[0].flight.fuel < fuel);
+    l.send(ToServer::Input(Input { mv: [0.0, 1.0], ..Default::default() }));
+    run(&mut s, 0.2);
+    assert_eq!(s.ships[0].steer, Some(Hold::Still), "a turn by hand ends the hold");
+    // left alone it falls, upside down or not: the computer takes it back in time and it comes down whole
+    l.send(ToServer::Input(Input::default()));
+    s.world.rigid.get_mut(id).unwrap().pos = c + up_at(&s) * (s.world.bodies[0].radius + 1200.0);
+    s.ships[0].flight.v = up_at(&s) * -60.0;
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    let mut fell = 0.0f64;
+    for _ in 0..600 {
+        run(&mut s, 0.1);
+        fell = fell.max(s.ships.first().map_or(0.0, |x| x.flight.v.length()));
+        if s.ships.first().is_none_or(|x| x.steer.is_none()) {
+            break;
+        }
+    }
+    println!("fell at {fell:.0} m/s");
+    assert!(s.ships[0].steer.is_none() && fell > 50.0, "{fell}");
+    assert!(chat(l).iter().any(|c| c.contains("the computer")));
+    l.send(ToServer::Input(Input { down: true, ..Default::default() }));
+    run(&mut s, 60.0);
+    assert!(s.clients[0].vitals.dead.is_none() && s.ships.first().is_none_or(|x| x.flight.v.length() < 6.0));
 }
 
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps

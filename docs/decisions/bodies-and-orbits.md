@@ -836,6 +836,20 @@ Solar storms, meteoroids and hull leaks, "but always with a warning, and never w
   without wire. Landing closes the holes for nothing.
 - Saved: the holes, behind bit 9 of the flags. On the wire: `ToClient::Danger`.
 
+### A ship is lived in on the way, and turned by hand when its pilot wants ([draft], 2026-12-23)
+
+The developer's playtest, 2026-12-23: "We decided that travel time could be longer but u could walk and interact with the ship. right now im stuck in the
+cockpit" and "cant really fly since i cant controll yaw and pitch. Add some options to have manual fly but have direction automatic like retrograde etc.."
+
+- Between two worlds the crouch key gets the pilot up, and the strip says so. Chests and workbenches aboard open in flight as on the ground: on the wire
+  such a cell is named by a cell in the home's topmost layer (`ship::aboard_cell`), where nothing is built. Who walks about sees where the ship goes and how long yet.
+- A ship in an orbit that stays keeps to it when its pilot gets up, while anyone is aboard. Left by all it lands.
+- **Manual flight** (V, `engine::attitude`): keys turn the ship itself and its engines push only the way they point; the computer can hold still, prograde,
+  retrograde, radial out or in, normal or antinormal, on 1 to 7, with the names and signs of KSP. The directions go by the velocity against the stars over
+  1,500 m, over the ground below. The pilot's view turns with the ship. The other way of flying stays the default.
+- The computer takes the ship back under 60 m and when two seconds later it could not stop it before the ground any more. So this amends ADR 0614's "the computer
+  always keeps it upright": by hand it does not. *Dropped: letting a pilot crash by hand.* Out of propellant it still does.
+
 ### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
 The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
 - `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to

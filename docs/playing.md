@@ -617,7 +617,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   drawing of the ship from behind and from the side, with an arrow for every engine and a yellow mark at the middle of its weight.
   In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
-  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **X matches speed**: look at another ship or
+  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **V turns the ship by hand**: W and S tip its top
+  forward and back, A and D sideways, Q and E roll it, Space burns along the way its engines point and the crouch key burns gently; let go it stays so. A ball at the
+  bottom shows sky, ground and the directions of the flight, and 1 to 7 have the computer hold one: still, prograde, retrograde, radial out and in, normal and
+  antinormal. Under 60 m, or falling too fast to stop in time, the computer flies it again; V, X or a trip hands it back too. **X matches speed**: look at another ship or
   the station (within 3 km) and the ship goes as that goes, look anywhere else and it stands still over the ground; X again, or a new push on the stick, lets go. Under 300 m
   the landing view at the right shows the ground under the ship from straight above, its footprint green where it stands even and red where it does not.
   Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
