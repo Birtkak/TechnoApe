@@ -134,8 +134,9 @@ impl Server {
         let (up, fwd) = (phys::up(&self.world, mid), c.phys.fwd);
         let ahead = phys::tangent(fwd, up, fwd);
         let short = (rover::WIDE + 0.7 - (mid - c.phys.pos).dot(ahead)).clamp(0.0, rover::WIDE + 0.7);
-        // (across, the driver's seat to who puts it down: its crate is not what the next click finds)
-        let d = Drive::at(&self.world, mid - up * 0.45 + ahead * short, ahead.cross(up));
+        // (across, the driver's seat to who puts it down and before the place looked at: the next click gets in, not its crate)
+        let nose = ahead.cross(up);
+        let d = Drive::at(&self.world, mid - up * 0.45 + ahead * short - nose * 0.5, nose);
         let taken = self.rovers.list.iter().any(|r| r.at.pos.distance(d.pos) < 2.0 * rover::WIDE);
         if BLOCKS.solid(self.world.block(over)) || taken || !rover::fits(&self.world, d.pos, d.fwd) {
             c.link.send(ToClient::Chat("No room for a rover here: it is three blocks long and two wide".into()));

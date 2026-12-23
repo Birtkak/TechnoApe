@@ -625,6 +625,8 @@ pub fn fetch_map(link: &mut Link<ToServer, ToClient>, seed: i32, n: i32, hash: u
 /// index by them unchecked, and a bad one would abort them, so a message that fails is dropped whole.
 pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
     let ok = |b: &Block| Shape::one(*b).fits(world);
+    // (a rover's crate is kept under a cell no world has: `rover::rack`)
+    let chest = |b: &Block| ok(b) || crate::rover::of_rack(*b).is_some();
     // a water column of the grid: its body, face and column exist. A tile is named by its tile index, so its
     // own range is the tiles a face has, not its columns.
     let column = |c: crate::liquid::Col| {
@@ -665,7 +667,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Marks { death, home } => death.iter().chain(home).all(ok),
         ToClient::Digging { at, .. } => at.as_ref().is_none_or(|(s, _, _)| s.fits(world)),
         ToClient::Furnace { at, .. } => ok(at),
-        ToClient::Chest { at, slots } => ok(at) && slots.len() == crate::items::CHEST_SLOTS,
+        ToClient::Chest { at, slots } => chest(at) && slots.len() == crate::items::CHEST_SLOTS,
         ToClient::Heats(v) => v.iter().all(|(b, _)| ok(b)),
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
@@ -677,7 +679,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
         ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
-        ToClient::Opened(at, p) => ok(at) && p.iter().all(|x| x.is_finite()),
+        ToClient::Opened(at, p) => chest(at) && p.iter().all(|x| x.is_finite()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),

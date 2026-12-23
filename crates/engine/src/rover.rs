@@ -492,9 +492,21 @@ mod tests {
         assert!(w_has_nothing_there());
     }
 
+    /// Seen on Luna, 2026-12-23: the crate never opened, as the client dropped every message that named its cell.
+    #[test]
+    fn a_client_takes_word_of_a_rack() {
+        let w = World::new(256, 64, 7);
+        let slots = |at| crate::net::ToClient::Chest { at, slots: vec![None; crate::items::CHEST_SLOTS] };
+        for id in [1, 7, 100_000] {
+            assert!(crate::net::fits(&w, &crate::net::ToClient::Opened(rack(id), [0.0; 3])) && crate::net::fits(&w, &slots(rack(id))), "rover {id}");
+        }
+        let none = Block { body: 60000, ..rack(7) };
+        assert!(!crate::net::fits(&w, &crate::net::ToClient::Opened(none, [0.0; 3])) && !crate::net::fits(&w, &slots(none)));
+    }
+
     /// Asking the world for a rack's cell is no harm.
     fn w_has_nothing_there() -> bool {
         let w = World::new(256, 64, 7);
-        BLOCKS.get(w.block(rack(7))).is_none_or(|d| d.window.is_none() && d.sign.is_none())
+        [7, 100_000].iter().all(|id| BLOCKS.get(w.block(rack(*id))).is_none_or(|d| d.window.is_none() && d.sign.is_none()))
     }
 }

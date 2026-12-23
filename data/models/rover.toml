@@ -1,7 +1,7 @@
 # rover (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
 # a white buggy with two red seats, a solar panel for a roof and a crate on its back, facing +z
 colours = []
-item = 0.15
+item = 0.08
 
 [[part]]
 name = "body"

@@ -77,6 +77,8 @@ const GO: Stick = Stick { go: 1.0, left: 0.0, brake: false, empty: false };
 fn a_rover_is_put_down_driven_and_taken_up() {
     let (mut s, l, mid) = floor(2);
     assert!(s.put_rover(0, under(mid)), "there is one in hand");
+    let r = &s.rovers.list[0].at;
+    assert!((s.world.block_centre(mid) - r.pos).dot(r.fwd) > 0.2, "its seats, not its crate, stand where one looked");
     assert!(s.clients[0].slots[0].is_none() && s.rovers.list.len() == 1, "{}", chat(&l[0]));
     s.tick();
     let r = seen(&l[1])[0];

@@ -936,7 +936,7 @@ def nav_table(k):
 def rover(k):
     """Three metres of buggy, its middle over the block's: white panels on a dark frame, a panel for a roof, a rack behind; it looks to +z.
     The wheels ("wheel ...", ahead and to its left +z +x) and the steering wheel are parts the client turns (crates/client/src/rovers.rs)."""
-    k.item = 0.15
+    k.item = 0.08
     white, mark, frame_ = "alumina rich", "ember rich", IRON
     # the tray and its two long rails, a bumper at each end
     k.box((5, 11, -26), (22, 3, 84), DARK, 2, 0.02)
