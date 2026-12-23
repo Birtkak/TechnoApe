@@ -887,8 +887,9 @@ const PACK_M: f32 = 1.15;
 
 /// How a figure holds item `l`: from the item's cell to the fist's frame in metres (x to the figure's left, y up out of the
 /// fist, z ahead), at `HELD_M` times its size. A tool, a torch or anything long by its handle, its head ahead; a gun or a drill
-/// along the arm; a bucket hung under the hand; a lump or a block on the palm.
-fn in_fist(l: &Loaded, side: usize) -> Mat4 {
+/// along the arm; a bucket hung under the hand; a lump or a block on the palm. `side` 0 the right hand; at a `swing`'s peak a tool
+/// stands straight over the hand and strikes ahead.
+fn in_fist(l: &Loaded, side: usize, swing: f32) -> Mat4 {
     let name = l.name.as_str();
     let c = Vec3::splat(0.5);
     let about = |r: Mat4| Mat4::from_translation(c) * r * Mat4::from_translation(-c);
@@ -914,7 +915,7 @@ fn in_fist(l: &Loaded, side: usize) -> Mat4 {
     } else if vessel(name) {
         (Vec3::new(mid.x, hi.y, mid.z), 0.0)
     } else if d.y > 1.5 * d.x.min(d.z) && d.y > 0.45 {
-        (Vec3::new(mid.x, lo.y + d.y * 0.24, mid.z), LEAN_OUT)
+        (Vec3::new(mid.x, lo.y + d.y * 0.24, mid.z), LEAN_OUT * (1.0 - swing))
     } else {
         (Vec3::new(mid.x, lo.y, mid.z) - Vec3::Y * (PALM / s), 0.0)
     };
@@ -1648,8 +1649,8 @@ struct Act {
 /// out from the body and its forearm points out, a little (the tool leans, not the arm: `LEAN_OUT`); and the share of the walk's own swing it keeps.
 const CARRY: [f32; 2] = [8.0, 64.0];
 const STRIKE: [f32; 2] = [58.0, 30.0];
-const CARRY_OUT: f32 = 4.0;
-const CARRY_ASIDE: f32 = 6.0;
+const CARRY_OUT: f32 = 6.0;
+const CARRY_ASIDE: f32 = 13.0;
 const CARRY_GIVE: f32 = 0.2;
 
 /// The arms of one that holds something, its hands kept before it: `a.hold`'s side by side, the right one's swing a strike.
@@ -2663,7 +2664,7 @@ impl Models {
                 let it = &self.list[i].0;
                 // a tool chops: its head ahead at the swing's peak
                 let chop = if side == 0 && !barrelled(&it.name) && !it.name.starts_with(HELD) { act.swing.clamp(0.0, 1.0) * CHOP } else { 0.0 };
-                let x = fist(&l.model, &pose, whole, a) * Mat4::from_rotation_x(chop) * in_fist(it, side);
+                let x = fist(&l.model, &pose, whole, a) * Mat4::from_rotation_x(chop) * in_fist(it, side, if side == 0 { act.swing.clamp(0.0, 1.0) } else { 0.0 });
                 tweaks.insert((i, inst[i].len()), own);
                 inst[i].push((idle(i), t, x, g.body as u32, 1.0));
                 flames.push((2 + 2 * g.id as u64 + side as u64, i, x, g.body));
@@ -2849,7 +2850,10 @@ impl Models {
                         let v = engine::models::VOXEL as f64;
                         let ax = up.cross(way).normalize();
                         let az = ax.cross(way);
-                        let o = hand_at - (ax * 0.5 + az) * v;
+                        // (the middle of its forearm there, wherever its shoulder sits)
+                        let parts = &self.list[m].0.model.parts;
+                        let mid = parts.iter().find(|p| p.name == FORE).and_then(|p| p.boxes.first()).map_or(0.5, |b| (b.at[0] + b.size[0] as f32 * 0.5) / BOX_PX);
+                        let o = hand_at - (ax * mid as f64 + az) * v;
                         let x = DMat4::from_cols((ax * v).extend(0.0), (way * v).extend(0.0), (az * v).extend(0.0), o.extend(1.0));
                         let rest = self.list[m].0.model.pose(None, 0.0)[a].as_dmat4();
                         let turn = eye_turn * pose_of(k, &h, fwd, right, up, mouth, hand_at);
@@ -4259,7 +4263,8 @@ want {want:?}");
 
     /// The hand's end of the arm (first layer's middle, ape.toml's arm_r box, hand at y = 0) in the camera's frame.
     fn hand_end(m: &Models) -> DVec3 {
-        arm_voxels(m, 0).transform_point3(Vec3::new(0.5, 0.0, 1.0)).as_dvec3()
+        let fore = m.list.iter().find_map(|l| l.0.model.parts.iter().find(|p| p.name == FORE)).unwrap();
+        arm_voxels(m, 0).transform_point3(Vec3::new((fore.boxes[0].at[0] + fore.boxes[0].size[0] as f32 * 0.5) / BOX_PX, 0.0, 1.0)).as_dvec3()
     }
 
     /// ADR 0115: with nothing in hand only the ape's own right arm is drawn, low right, ahead of the eye. ADR 0116: the
@@ -5116,6 +5121,27 @@ mod figure_tests {
             if item.contains(' ') && !item.ends_with("ingot") && !item.ends_with("bucket") {
                 let [lo, hi] = m(Figure { swing: 1.0, ..one(look, 0.0, [0; 5], Some(named)) });
                 assert!((lo.z + hi.z) * 0.5 > (right[0].z + right[1].z) * 0.5 + 0.1, "{look}: the {item} strikes ahead, {lo} to {hi}");
+            }
+        }
+    }
+
+    /// "the arm placement on the models look weird" (the developer, 2026-12-23): a carrying arm hangs along the body and bends
+    /// ahead, never out to the side, and the tool in it is still seen past the shoulder from behind.
+    #[test]
+    fn a_carrying_arm_stays_close_and_its_tool_is_seen() {
+        for look in LOOKS {
+            let l = shipped(look);
+            let mut pose = l.model.pose(None, 0.0);
+            carry(&l.model, &mut pose, &Act { hold: [true; 2], ..Act::default() });
+            for (arm, fore) in [(ARM, FORE), ("arm_l", "fore_l")] {
+                let down = |n: &str| -pose[l.model.parts.iter().position(|p| p.name == n).unwrap()].y_axis.truncate().normalize();
+                let (a, f) = (down(arm), down(fore));
+                assert!(a.x.abs() < 0.14 && f.x.abs() < 0.3 && f.z > 0.8, "{look}: the {arm} {a}, the {fore} {f}");
+            }
+            for item in ["copper pick", "copper axe"] {
+                let m = drawn_figures(&[look, item], vec![one(look, 0.0, [0; 5], Some(item))]);
+                let (ape, tool) = (span(&m, 0), span(&m, 1));
+                assert!(tool[0].x < ape[0].x - 0.1, "{look}: the {item} is seen past the arm: {} {}", tool[0].x, ape[0].x);
             }
         }
     }
