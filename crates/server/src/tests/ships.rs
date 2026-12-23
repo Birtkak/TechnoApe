@@ -819,6 +819,24 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     }
     assert!(touch > 0 && inside == 0, "its hull is against the station's tunnel ({touch}) and not in it ({inside})");
     assert!((hull.rot * ship.nose).dot(st.rot * DVec3::X) > 0.999, "its nose is to the station");
+    // put behind the station and to its side, it goes round to the tunnel, never through a wall or a wing
+    let mut round = s.world.rigid.get(s.space.kept.station.as_ref().unwrap().id).map(|r| r.clone()).unwrap();
+    round.shape();
+    for from in [DVec3::new(45.0, 3.0, 4.0), DVec3::new(10.0, -20.0, -30.0)] {
+        let mut b = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+        b.space.kept = Kept::from_bytes(&s.space.kept.to_bytes()).unwrap();
+        let id = b.ships[0].body;
+        b.world.rigid.get_mut(id).unwrap().pos = at + round.rot * from;
+        let mut t = 0.0;
+        while b.ships[0].dock == Dock::Away && t < 120.0 {
+            run(&mut b, 0.25);
+            t += 0.25;
+            let hull = b.world.rigid.get(id).unwrap();
+            assert!(!b.ships[0].shell.iter().any(|c| round.solid(round.to_local(hull.to_world(*c)).floor().as_ivec3())), "{t} s from {from}: through the station");
+        }
+        println!("from {from} docked after {t} s");
+        assert!(b.ships[0].dock != Dock::Away);
+    }
     let burnt = 80_000.0 - kerosene(&s);
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);

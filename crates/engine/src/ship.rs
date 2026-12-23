@@ -507,6 +507,15 @@ pub enum Can {
     No,
 }
 
+/// Where a ship is in its lift-off, as its pilot's instruments show it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Pad {
+    #[default]
+    Off,
+    Stands,
+    Count,
+}
+
 /// What the helm's instruments tell its pilot (`net::ToClient::Helm`): the ship's body and the seat in its cells, its propellant and tanks, kg,
 /// height, climb and speed, m and m/s, its full thrust over its weight here (0 to 99), and the throttle, percent.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -523,6 +532,8 @@ pub struct Helm {
     /// Where the autopilot flies to (`Some` of its `Goal`'s code), and whether it is landing.
     pub to: Option<u16>,
     pub landing: bool,
+    /// Whether it still stands where it was gathered, its lift-off to come.
+    pub pad: Pad,
     /// Seconds to there at this speed.
     pub eta: f32,
     pub dock: Dock,

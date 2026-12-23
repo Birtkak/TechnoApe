@@ -599,7 +599,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **The map key (M) opens "Where to?"**: the station and every world as a picture,
-  with how long it takes or what is missing; point at one for the whole story, click it and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
+  with how long it takes or what is missing; a button leads to the globe and one back; point at one for the whole story, click it and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
   Mars 20). It says how many canisters to take along for the way back. The same world again gives you the helm back, the world you are over lands it. The strip at the top
   says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks

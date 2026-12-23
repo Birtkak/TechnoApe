@@ -349,7 +349,8 @@ impl App {
                 }
             }
             Some(Button::Body(k)) => self.globe_focus(order[k].0, false),
-            Some(Button::Back) => self.set_menu(None),
+            // (at a ship's helm the map's other page: the worlds to fly to, `ways`)
+            Some(Button::Back) => if self.helm.is_some() { self.ways_open() } else { self.set_menu(None) },
             Some(Button::Waypoints) => {
                 self.waypoints_back = Menu::Globe;
                 self.set_menu(Some(Menu::Waypoints));
@@ -388,7 +389,11 @@ impl App {
             n => format!("{} ({n})", self.world.bodies[b].name),
         };
         let modes = globe::Mode::ALL.iter().map(|m| m.name().to_string());
-        self.globe_order().iter().map(|&(b, _)| named(b)).chain(globe::WORDS.map(String::from)).chain(modes).chain(self.globe.ores(self.globe.body).into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
+        let mut words = globe::WORDS.map(String::from);
+        if self.helm.is_some() {
+            words[0] = "Where to fly".into();
+        }
+        self.globe_order().iter().map(|&(b, _)| named(b)).chain(words).chain(modes).chain(self.globe.ores(self.globe.body).into_iter().map(|o| o.0)).chain(self.globe_picks()).collect()
     }
 
     /// The words of the buttons under what is picked: a finding's one, or a waypoint's two.

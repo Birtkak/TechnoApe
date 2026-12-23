@@ -5,7 +5,7 @@ use crate::app::App;
 use crate::hud::{self, Paint, CYAN, LINE, PX};
 use crate::menu::Menu;
 use engine::net::ToServer;
-use engine::ship::{Can, Dock, Goal, Helm, Way, STATION};
+use engine::ship::{Can, Dock, Goal, Helm, Pad, Way, STATION};
 use std::cell::Cell;
 use std::path::Path;
 use std::time::Instant;
@@ -27,6 +27,8 @@ const STRIP_W: f32 = 440.0;
 const ASK_S: f32 = 1.0;
 /// The most worlds beside each other.
 pub(crate) const COLS: usize = 4;
+/// The most lines a world is told in, for the longest there is on the narrowest screen.
+const SAY_LINES: usize = 4;
 /// The buttons under the worlds.
 const BUTTONS: [&str; 2] = ["Map of this world", "Back"];
 
@@ -72,7 +74,7 @@ fn clock(s: f32) -> String {
 
 /// Whether its pilot flies it by hand.
 fn by_hand(h: &Helm) -> bool {
-    h.to.is_none() && !h.landing && h.dock == Dock::Away
+    h.to.is_none() && !h.landing && h.dock == Dock::Away && h.pad == Pad::Off
 }
 
 /// What the ship is doing, in a few words; `name` names a body.
@@ -82,6 +84,16 @@ fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> String {
         Some(Goal::Via(b)) => format!("{s}, then on to {}", name(b)),
         _ => s.to_string(),
     };
+    let to = |b: Goal| match b {
+        Goal::Body(b) | Goal::Via(b) => name(b),
+        Goal::Station => "the station".into(),
+    };
+    match (h.pad, goal) {
+        (Pad::Stands, _) => return format!("Standing on {here}"),
+        (Pad::Count, Some(g)) => return format!("Lifting off to {}", to(g)),
+        (Pad::Count, None) => return "Lifting off".into(),
+        _ => {}
+    }
     match (h.dock, goal) {
         (Dock::Filling, _) => on("Docked, filling the tanks"),
         (Dock::Full, _) => on("Docked, tanks full"),
@@ -100,7 +112,7 @@ fn advice(h: &Helm, map: &str, jump: &str) -> (String, [f32; 4]) {
         return (format!("Falling fast: hold {jump}"), RED);
     }
     if share < LOW && h.dock == Dock::Away {
-        return ("Fuel is low: land and refuel".into(), RED);
+        return (if h.pad == Pad::Off { "Fuel is low: land and refuel" } else { "Fuel is low: fill the tanks" }.into(), RED);
     }
     if h.eta > 0.0 {
         // (between two bodies nothing can be asked of it)
@@ -136,11 +148,11 @@ pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> S
 
 /// The boxes of `n` worlds, then of the buttons, on a screen `w` x `h`, and a picture pixel's size.
 pub(crate) fn boxes(w: f32, h: f32, n: usize) -> (Vec<[f32; 4]>, f32) {
-    let (gap, top, foot) = (14.0, 82.0, 150.0);
+    let (gap, top, foot) = (14.0, 82.0, 172.0);
     let cols = COLS.min(n.max(1));
     let rows = n.div_ceil(cols).max(1);
-    let bw = ((w - 48.0 - gap * (cols - 1) as f32) / cols as f32).min(286.0).floor();
-    let bh = ((h - top - foot - gap * (rows - 1) as f32) / rows as f32).min(236.0).floor();
+    let bw = ((w - 48.0 - gap * (cols - 1) as f32) / cols as f32).min(380.0).floor();
+    let bh = ((h - top - foot - gap * (rows - 1) as f32) / rows as f32).min(320.0).floor();
     let px = (((bh - 58.0).min(bw - 20.0)) / 64.0).floor().max(1.0);
     let x0 = ((w - bw * cols as f32 - gap * (cols - 1) as f32) / 2.0).round();
     let mut out: Vec<[f32; 4]> = (0..n).map(|k| [x0 + (k % cols) as f32 * (bw + gap), top + (k / cols) as f32 * (bh + gap), bw, bh]).collect();
@@ -181,8 +193,8 @@ fn screen(p: &mut Paint, ways: &[Way], names: &[String], pics: &[Option<Pic>], t
             say = if bound { ("The ship is set to go here. Click again to call it off.".into(), CYAN) } else { (v.say.clone(), if v.can == Can::No { AMBER } else { WHITE }) };
         }
     }
-    for (k, t) in hud::wrap(&say.0, (p.w * 0.86 / (hud::ADV * PX)) as usize).iter().take(3).enumerate() {
-        p.text(((p.w - hud::text_width(t)) / 2.0).round(), p.h - 138.0 + k as f32 * (LINE + 4.0), t, say.1);
+    for (k, t) in hud::wrap(&say.0, (p.w * 0.86 / (hud::ADV * PX)) as usize).iter().take(SAY_LINES).enumerate() {
+        p.text(((p.w - hud::text_width(t)) / 2.0).round(), p.h - 164.0 + k as f32 * (LINE + 4.0), t, say.1);
     }
     for (k, t) in BUTTONS.iter().enumerate() {
         hud::button(p, b[names.len() + k], t, None, lit == Some(names.len() + k), false);
@@ -259,7 +271,7 @@ mod tests {
     use super::*;
 
     fn helm() -> Helm {
-        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, to: None, landing: false, eta: 0.0, dock: Dock::Away, station: Some(0.0) }
+        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0) }
     }
     fn name(b: u16) -> String {
         ["Terra", "Luna", "Mars"][b as usize].into()
@@ -270,6 +282,9 @@ mod tests {
         let say = |h: Helm| doing(&h, "Terra", name);
         assert_eq!(say(helm()), "You fly the ship");
         assert_eq!(say(Helm { landing: true, ..helm() }), "Landing on Terra");
+        assert_eq!(say(Helm { pad: Pad::Stands, ..helm() }), "Standing on Terra");
+        assert_eq!(say(Helm { pad: Pad::Count, ..helm() }), "Lifting off");
+        assert_eq!(say(Helm { pad: Pad::Count, to: Some(Goal::Via(2).code()), ..helm() }), "Lifting off to Mars");
         assert_eq!(say(Helm { to: Some(1), ..helm() }), "Flying to Luna");
         assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), ..helm() }), "Flying to the station, then on to Mars");
         assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), dock: Dock::Filling, ..helm() }), "Docked, filling the tanks, then on to Mars");
@@ -284,6 +299,7 @@ mod tests {
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick where to go", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Fuel is low: land and refuel");
+        assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Fuel is low: fill the tanks");
         assert_eq!(say(Helm { to: Some(1), eta: 90.0, ..helm() }), "");
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: pick where to go, or step inside");
     }
@@ -298,6 +314,9 @@ mod tests {
         let long = "a reason as long as the longest the server gives, with what to do about it, the item it takes and where to launch it from, said in full; ".repeat(2);
         let ways: Vec<Way> = (0..names.len()).map(|k| Way { to: k as u16, can: [Can::Go, Can::No, Can::Here][k % 3], short: "Stop has no fuel".into(), say: long.clone() }).collect();
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
+            // (the longest the server says, `Server::to_body`)
+            let full = "To Mercury, about 25 minutes, with a stop at the space station: the tanks alone do not reach, so it fills up there and goes on by itself. Full tanks would not bring it back from there: it needs more tanks for that, or a lighter hull.";
+            assert!(hud::wrap(full, (w * 0.86 / (hud::ADV * PX)) as usize).len() <= SAY_LINES, "{w} x {h}");
             for lit in [None, Some(0), Some(names.len())] {
                 let mut p = Paint::new(w, h);
                 let b = screen(&mut p, &ways, &names, &pics, Some(1), lit, None);

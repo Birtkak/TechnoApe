@@ -389,6 +389,34 @@ fn a_gantry_set_to_mars_flies_there() {
     assert!((k.next, k.launched, k.probe) == (3, 7, Some(probe)) && k.bound.is_empty());
 }
 
+/// A station from before the wings and the tunnel, one box of 6 x 13 x 5: a ship's port is its end wall, and a module added has the wings.
+#[test]
+fn an_old_station_is_docked_at_and_grows() {
+    let (mut s, _l, b) = pad(&[]);
+    s.dock(b);
+    let id = s.space.kept.station.as_ref().unwrap().id;
+    let (pos, rot) = s.world.rigid.get(id).map(|r| (r.pos, r.rot)).unwrap();
+    s.world.rigid.remove(id);
+    let cell = |x: i32, y: i32, z: i32| match (x, y, z) {
+        (1, 6, 0) => BLOCKS.id("docking hatch"),
+        (_, 4..=8, _) if y == 4 || y == 8 || z == 0 || z == 4 || x == 0 || x == 5 => BLOCKS.id("white steel"),
+        (1..=5, _, 2) if !(3..=9).contains(&y) => BLOCKS.id("solar panel"),
+        (3, 3 | 9, 2) => BLOCKS.id("steel"),
+        _ => AIR,
+    };
+    let cells = (0..5).flat_map(|z| (0..13).flat_map(move |y| (0..6).map(move |x| cell(x, y, z)))).collect();
+    let id = s.world.rigid.spawn(glam::IVec3::new(6, 13, 5), cells, pos, rot, false);
+    s.space.kept.station.as_mut().unwrap().id = id;
+    let r = s.world.rigid.get(id).unwrap().clone();
+    let wall = r.to_world(DVec3::new(0.0, 6.5, 2.5));
+    assert!(s.port().unwrap().1.distance(wall) < 1e-6);
+    println!("{}", s.dock(b));
+    let r = s.world.rigid.get(id).unwrap();
+    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(12, 37, 5)));
+    assert!(s.port().unwrap().1.distance(wall) < 1e-6, "it did not shift");
+    assert_eq!(r.cells.iter().filter(|m| **m == BLOCKS.id("docking hatch")).count(), 1);
+}
+
 /// A fuel tanker takes the canisters its launch does not burn up to the station, leaves them empty in the gantry, and its rocket comes back to a
 /// landing pad; with no station, no fuel or full tanks it waits and says why; a version 3 file reads with empty tanks.
 #[test]

@@ -71,6 +71,18 @@ pub(super) struct Berth {
     pub(super) at: DVec3,
     pub(super) rot: DQuat,
     pub(super) off: DVec3,
+    /// How the station is turned, and how far over or under its tunnel's line the ship passes it.
+    turn: DQuat,
+    clear: f64,
+}
+
+/// The foremost cell of a hull of `shell` towards `nose`; of those as far out the one nearest the middle of the hull's box.
+fn bow(shell: &[DVec3], nose: DVec3) -> DVec3 {
+    let front = shell.iter().map(|c| c.dot(nose)).fold(f64::MIN, f64::max);
+    let (lo, hi) = shell.iter().fold((DVec3::MAX, DVec3::MIN), |(a, b), c| (a.min(*c), b.max(*c)));
+    let mid = (lo + hi) * 0.5;
+    let aside = |c: &DVec3| { let d = *c - mid; (d - nose * d.dot(nose)).length_squared() };
+    shell.iter().filter(|c| c.dot(nose) > front - 0.1).min_by(|a, b| aside(a).total_cmp(&aside(b))).copied().unwrap_or_default()
 }
 
 #[derive(Clone, Debug)]
@@ -80,6 +92,10 @@ pub(super) struct Ship {
     pub(super) flight: Flight,
     pub(super) craft: Craft,
     pub(super) shell: Vec<DVec3>,
+    /// The cell that touches the station's tunnel when it docks (`bow`), known as the shell is.
+    bow: DVec3,
+    /// The tick its pilot was last told where it can go.
+    asked: u64,
     /// Its cockpit's cell and the way its nose points, in its own cells, and whether the grid it left ran against them (`cell_turn`).
     helm: IVec3,
     pub(super) nose: DVec3,
@@ -405,7 +421,8 @@ impl Server {
         body.pos = centre - (body.to_world(helm.as_dvec3() + 0.5) - body.pos);
         craft.area = ship::area(body);
         let shell = ship::shell(body);
-        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None, launch: liftoff::Launch::held(first) });
+        let bow = bow(&shell, nose);
+        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None, launch: liftoff::Launch::held(first) });
         Ok(self.ships.len() - 1)
     }
 
@@ -493,6 +510,7 @@ impl Server {
                 body.set_cell(c, to);
             }
             self.ships[k].shell = ship::shell(body);
+            self.ships[k].bow = bow(&self.ships[k].shell, self.ships[k].nose);
             self.world.rigid.changed(id);
         } else {
             self.clients[i].link.send(ToClient::Chat("it works again when the ship has landed".into()));
@@ -612,13 +630,10 @@ impl Server {
     pub(super) fn berth(&self, s: &Ship, b: &Rigid) -> Option<Berth> {
         let (over, port, turn) = self.port()?;
         // (the collar is the station's outermost, this cell the ship's: they touch, and nothing else can)
-        let from = |c: &DVec3| b.rot.inverse() * (b.to_world(*c) - b.pos);
-        let front = s.shell.iter().map(|c| from(c).dot(s.nose)).fold(f64::MIN, f64::max);
-        let aside = |c: &DVec3| (from(c) - s.nose * front).length_squared();
-        let face = s.shell.iter().filter(|c| from(c).dot(s.nose) > front - 0.1).min_by(|a, b| aside(a).total_cmp(&aside(b))).map_or(DVec3::ZERO, |c| from(c) + s.nose * 0.5);
+        let face = b.rot.inverse() * (b.to_world(s.bow) - b.pos) + s.nose * 0.5;
         let rot = (turn * DQuat::from_rotation_z(-s.nose.y.atan2(s.nose.x))).normalize();
         let at = port - rot * face;
-        Some(Berth { over, at, rot, off: at - turn * DVec3::X * (b.reach() - front + 2.0).max(OFF) })
+        Some(Berth { over, at, rot, turn, clear: b.reach() + 14.0, off: at - turn * DVec3::X * (b.reach() - face.dot(s.nose) + 2.0).max(OFF) })
     }
 
     /// The propellant for `kind` engines in the station's tanks, kg.
@@ -748,9 +763,11 @@ impl Server {
     pub(super) fn ways(&mut self, i: usize) {
         let id = self.clients[i].player.id;
         let Some(k) = self.ships.iter().position(|s| s.pilot == Some(id)) else { return };
-        if self.clients[i].busy(self.tick, 2) {
+        // (its screen asks once a second; not `Client::busy`, which would swallow the click that comes with it)
+        if self.tick < self.ships[k].asked {
             return;
         }
+        self.ships[k].asked = self.tick + 10;
         let s = &self.ships[k];
         let Some(b) = self.world.rigid.get(s.body) else { return };
         let (p, creative) = (b.pos, self.clients[i].creative);
@@ -825,7 +842,18 @@ impl Server {
         let turn = b.rot * body.rot.inverse();
         let turn = if turn.w < 0.0 { -turn } else { turn }.to_scaled_axis();
         body.rot = (DQuat::from_scaled_axis(turn.clamp_length_max(TURN * self.dt)) * body.rot).normalize();
-        let way = if turn.length() > 0.02 { b.off } else { b.at } - body.pos;
+        // (one that comes from beside or behind the station goes over or under it first, not through its wings)
+        let from = b.turn.inverse() * (body.pos - b.off);
+        let lane = from.y.hypot(from.z) < 0.5 && from.x < b.at.distance(b.off) + 0.5;
+        let to = if from.x > 1.0 && !lane {
+            let z = if from.z < 0.0 { -b.clear } else { b.clear };
+            b.off + b.turn * if from.z.abs() < b.clear - 0.5 { DVec3::new(from.x, from.y, z) } else { DVec3::new(0.0, 0.0, z) }
+        } else if turn.length() > 0.02 || !lane {
+            b.off
+        } else {
+            b.at
+        };
+        let way = to - body.pos;
         body.pos += way.clamp_length_max((way.length() * 0.5 + 0.5).min(6.0) * self.dt);
         let gap = b.at - body.pos;
         (body.v, body.w, body.asleep, body.idle) = (DVec3::ZERO, DVec3::ZERO, false, 0.0);
@@ -1503,6 +1531,7 @@ impl Server {
             burn: (s.flight.burn * 100.0) as u8,
             to: s.to,
             landing: s.landing,
+            pad: s.launch.pad(),
             eta,
             dock: s.dock,
             station: self.port().map(|_| self.stored(kind_of(&b.cells)) as f32),
@@ -1534,7 +1563,9 @@ impl Server {
             let helm = if ship::is_helm(b.cell(s.helm)) { s.helm } else { b.cells.iter().position(|m| ship::is_helm(*m)).map_or(IVec3::ZERO, |k| IVec3::new(k as i32 % b.dims.x, k as i32 / b.dims.x % b.dims.y, k as i32 / (b.dims.x * b.dims.y))) };
             let craft = Craft { area: ship::area(b), ..Craft::of(&b.cells) };
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
-            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell: ship::shell(b), helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, dock: Dock::Away, spot: None, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default() });
+            let shell = ship::shell(b);
+            let bow = bow(&shell, s.nose);
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, dock: Dock::Away, spot: None, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default() });
         }
     }
 }

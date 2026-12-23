@@ -59,6 +59,13 @@ impl Launch {
     pub(super) fn stands(&self) -> bool {
         matches!(self.phase, Phase::Held | Phase::Count { .. })
     }
+    pub(super) fn pad(&self) -> engine::ship::Pad {
+        match self.phase {
+            Phase::Held => engine::ship::Pad::Stands,
+            Phase::Count { .. } => engine::ship::Pad::Count,
+            _ => engine::ship::Pad::Off,
+        }
+    }
     pub(super) fn rising(&self) -> bool {
         matches!(self.phase, Phase::Rising { .. })
     }

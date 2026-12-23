@@ -150,15 +150,18 @@ impl Server {
             let (id, n, Some(o)) = (s.id, s.modules + 1, corner(r)) else { return "The station's docking hatch is gone: the module drifted off".into() };
             let r = self.world.rigid.get_mut(id).expect("just found");
             let (lo, hi) = span(n);
-            // the box grown at once, its cells then written whole: the shape is worked out twice, not once a cell
-            // (a wing's two tips are the box's far corners; both are panels or mast there, so nothing is left to take away)
-            let tip = |y: i32| IVec3::new(hi.x - LONG + 3, y, 2);
-            let grown = r.set_cell(o + tip(lo.y), BLOCKS.id("steel")) && {
-                let o = corner(r).expect("the hatch stays");
-                r.set_cell(o + tip(hi.y - 1), BLOCKS.id("steel")) && r.set_cell(corner(r).expect("the hatch stays") + IVec3::new(hi.x - 1, 6, 0), BLOCKS.id("steel"))
-            };
-            if !grown {
+            // the box grown first, its cells then written whole, so its shape is not worked out once a cell
+            let (a, b) = ((o + lo.with_z(0)).min(IVec3::ZERO), (o + hi.with_z(HIGH)).max(r.dims));
+            let size = b - a;
+            if size.x as i64 * size.y as i64 * size.z as i64 > engine::rigid::MAX_CELLS as i64 {
                 return "The station cannot grow any more: the module drifted off".into();
+            }
+            // (by its wings' tips and its end's floor: steel all three. What the crew built there stays, and the box is as big already)
+            for c in [IVec3::new(hi.x - LONG + 3, lo.y, 2), IVec3::new(hi.x - LONG + 3, hi.y - 1, 2), IVec3::new(hi.x - 1, 6, 0)] {
+                let at = corner(r).expect("the hatch stays") + c;
+                if !r.solid(at) {
+                    r.set_cell(at, BLOCKS.id("steel"));
+                }
             }
             let o = corner(r).expect("the hatch stays");
             let com = r.shape().com;
