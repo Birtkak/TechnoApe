@@ -888,7 +888,7 @@ const PACK_M: f32 = 1.15;
 /// How a figure holds item `l`: from the item's cell to the fist's frame in metres (x to the figure's left, y up out of the
 /// fist, z ahead), at `HELD_M` times its size. A tool, a torch or anything long by its handle, its head ahead; a gun or a drill
 /// along the arm; a bucket hung under the hand; a lump or a block on the palm.
-fn in_fist(l: &Loaded) -> Mat4 {
+fn in_fist(l: &Loaded, side: usize) -> Mat4 {
     let name = l.name.as_str();
     let c = Vec3::splat(0.5);
     let about = |r: Mat4| Mat4::from_translation(c) * r * Mat4::from_translation(-c);
@@ -908,17 +908,17 @@ fn in_fist(l: &Loaded) -> Mat4 {
     let [lo, hi] = corners.fold([Vec3::MAX, Vec3::MIN], |[p, q], v| [p.min(v), q.max(v)]);
     let (mid, d) = ((lo + hi) * 0.5, hi - lo);
     let s = l.model.item.unwrap_or(engine::models::ITEM_M) * HELD_M;
-    let grip = if barrelled(name) {
+    let (grip, lean) = if barrelled(name) {
         // (the hand at its back end, under it)
-        Vec3::new(mid.x, lo.y + d.y * 0.35, lo.z + d.z * 0.25)
+        (Vec3::new(mid.x, lo.y + d.y * 0.35, lo.z + d.z * 0.25), 0.0)
     } else if vessel(name) {
-        Vec3::new(mid.x, hi.y, mid.z)
+        (Vec3::new(mid.x, hi.y, mid.z), 0.0)
     } else if d.y > 1.5 * d.x.min(d.z) && d.y > 0.45 {
-        Vec3::new(mid.x, lo.y + d.y * 0.24, mid.z)
+        (Vec3::new(mid.x, lo.y + d.y * 0.24, mid.z), LEAN_OUT)
     } else {
-        Vec3::new(mid.x, lo.y, mid.z) - Vec3::Y * (PALM / s)
+        (Vec3::new(mid.x, lo.y, mid.z) - Vec3::Y * (PALM / s), 0.0)
     };
-    Mat4::from_scale(Vec3::splat(s)) * Mat4::from_translation(-grip) * x
+    Mat4::from_rotation_z(if side == 0 { lean } else { -lean }) * Mat4::from_scale(Vec3::splat(s)) * Mat4::from_translation(-grip) * x
 }
 /// An item in a figure's hand, times its own size: seen from the camera's 4 m behind.
 const HELD_M: f32 = 1.2;
@@ -926,8 +926,8 @@ const HELD_M: f32 = 1.2;
 const PALM: f32 = 0.07;
 /// How far a held thing tips ahead in the fist at a swing's peak, radians.
 const CHOP: f32 = 0.9;
-/// How far it leans out from the body, radians.
-const LEAN_OUT: f32 = 0.18;
+/// How far a tool or a torch leans out from the body, radians: seen past the shoulder from behind, while the arm hangs close.
+const LEAN_OUT: f32 = 0.6;
 
 /// A worn pixel's colour (2026-12-17): `stuff`'s material in `base` through a ramp from a cool shadow to a warm light (metal
 /// lighter), lit by its face (0 top, 1 bottom, 2 a side, 3 the front or back), lighter up each side; metal with a
@@ -1645,11 +1645,11 @@ struct Act {
 }
 
 /// A carrying arm: the upper arm ahead and the elbow bent (degrees) at rest, then at a swing's peak; how far the arm hangs
-/// out from the body and its forearm points out, so what it holds is seen past the shoulder from behind; and the share of the walk's own swing it keeps.
-const CARRY: [f32; 2] = [2.0, 66.0];
+/// out from the body and its forearm points out, a little (the tool leans, not the arm: `LEAN_OUT`); and the share of the walk's own swing it keeps.
+const CARRY: [f32; 2] = [8.0, 64.0];
 const STRIKE: [f32; 2] = [58.0, 30.0];
-const CARRY_OUT: f32 = 20.0;
-const CARRY_ASIDE: f32 = 36.0;
+const CARRY_OUT: f32 = 4.0;
+const CARRY_ASIDE: f32 = 6.0;
 const CARRY_GIVE: f32 = 0.2;
 
 /// The arms of one that holds something, its hands kept before it: `a.hold`'s side by side, the right one's swing a strike.
@@ -2663,7 +2663,7 @@ impl Models {
                 let it = &self.list[i].0;
                 // a tool chops: its head ahead at the swing's peak
                 let chop = if side == 0 && !barrelled(&it.name) && !it.name.starts_with(HELD) { act.swing.clamp(0.0, 1.0) * CHOP } else { 0.0 };
-                let x = fist(&l.model, &pose, whole, a) * Mat4::from_rotation_z(if side == 0 { LEAN_OUT } else { -LEAN_OUT }) * Mat4::from_rotation_x(chop) * in_fist(it);
+                let x = fist(&l.model, &pose, whole, a) * Mat4::from_rotation_x(chop) * in_fist(it, side);
                 tweaks.insert((i, inst[i].len()), own);
                 inst[i].push((idle(i), t, x, g.body as u32, 1.0));
                 flames.push((2 + 2 * g.id as u64 + side as u64, i, x, g.body));
@@ -5110,7 +5110,7 @@ mod figure_tests {
             let left = m(Figure { off: Some(named.into()), ..one(look, 0.0, [0; 5], None) });
             for (side, [lo, hi], s) in [("right", right, -1.0), ("left", left, 1.0)] {
                 let mid = (lo + hi) * 0.5;
-                assert!(mid.z > 0.1 && mid.x * s > 0.3, "{look}: the {item} in its {side} hand at {mid}");
+                assert!(mid.z > 0.1 && mid.x * s > 0.2, "{look}: the {item} in its {side} hand at {mid}");
                 assert!(lo.y > 0.03, "{look}: the {item} at {lo} drags on the ground");
             }
             if item.contains(' ') && !item.ends_with("ingot") && !item.ends_with("bucket") {

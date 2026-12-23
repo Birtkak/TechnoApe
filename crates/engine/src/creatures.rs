@@ -793,6 +793,43 @@ head = \"head\"
         }
     }
 
+    /// "the arm placement on the models look weird" (the developer, 2026-12-23): the shoulder sits in the body's side, the
+    /// upper arm hangs down along it and the forearm bends ahead, not outward; every look, standing, walking and running.
+    #[test]
+    fn the_players_apes_arms_hang_along_the_body() {
+        let pal = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let c = rows(include_str!("../../../data/creatures.toml")).unwrap().remove(0);
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/models");
+        let mut looks: Vec<String> = std::fs::read_dir(&dir).unwrap().filter_map(|f| f.unwrap().file_name().to_str()?.strip_suffix(".toml").map(str::to_string)).filter(|n| n == "ape" || n.starts_with("ape ")).collect();
+        looks.sort();
+        assert_eq!(looks.len(), 21);
+        for look in looks {
+            let mut m = Model::parse(&look, &std::fs::read_to_string(dir.join(format!("{look}.toml"))).unwrap(), &pal).unwrap();
+            let v = crate::phys::WALK as f32;
+            let mut clips = [idle(&m, &c), walk(&m, &c, v), walk(&m, &c, v * crate::phys::SPRINT as f32)];
+            clips[2].name = "run".into();
+            m.clips = clips.to_vec();
+            let part = |n: &str| m.parts.iter().position(|p| p.name == n).unwrap();
+            let rest = m.pose(None, 0.0);
+            // a box's reach to the sides, metres
+            let sides = |i: usize| m.parts[i].boxes.iter().map(|b| [0.0, b.size[0] as f32].map(|x| (rest[i] * b.frame()).transform_point3(glam::Vec3::X * x).x)).next_back().unwrap();
+            let trunk = (rest[part("body")] * m.parts[part("body")].boxes[0].frame()).transform_point3(glam::Vec3::ZERO).x;
+            let far = trunk + m.parts[part("body")].boxes[0].size[0] as f32 * crate::models::PIXEL;
+            assert!(sides(part("arm_l"))[0] < far && sides(part("arm_r"))[1] > trunk, "{look}: a gap at the shoulder");
+            for k in &m.clips {
+                for t in (0..=16).map(|i| k.length * i as f32 / 16.0) {
+                    let pose = m.pose(Some(&k.name), t);
+                    for (arm, fore) in [("arm_l", "fore_l"), ("arm_r", "fore_r")] {
+                        let down = |i: usize| -pose[i].y_axis.truncate().normalize();
+                        let (a, f) = (down(part(arm)), down(part(fore)));
+                        assert!(a.x.abs() < 0.07, "{look} {}: the {arm} stands out sideways, {a}", k.name);
+                        assert!(f.x.abs() < 0.07 && f.z > a.z + 0.3, "{look} {}: the {fore} bends ahead, {f}", k.name);
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     fn a_bipeds_legs_are_opposite_and_its_arms_against_them() {
         let m = model(&[("body", ""), ("head", "body"), ("arm_l", "body"), ("arm_r", "body"), ("leg_l", "body"), ("leg_r", "body")]);
