@@ -59,6 +59,14 @@ pub struct Fuel {
     pub leaves: Option<(String, u32)>,
 }
 
+impl Fuel {
+    /// The empties `n` of it leave.
+    pub fn empties(&self, n: u16) -> Option<crate::items::Stack> {
+        let (name, each) = self.leaves.as_ref()?;
+        Some(crate::items::Stack::new(crate::items::ITEMS.named(name)?, *each as u16 * n))
+    }
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ships {
@@ -100,6 +108,11 @@ impl Ships {
     pub fn of(&self, m: u16) -> Option<&Part> {
         BY_ID.get(m as usize).copied().flatten().map(|k| &self.part[k as usize])
     }
+
+    /// What `item` fills a tank with; None: it is no fuel.
+    pub fn fuel_of(&self, item: u16) -> Option<&Fuel> {
+        self.fuel.iter().find(|f| crate::items::ITEMS.named(&f.item) == Some(item))
+    }
 }
 
 pub static SHIPS: LazyLock<Ships> = LazyLock::new(|| Ships::parse(include_str!("../../../data/ships.toml")).unwrap_or_else(|e| panic!("data/ships.toml: {e}")));
@@ -110,6 +123,12 @@ static BY_ID: LazyLock<Vec<Option<u16>>> = LazyLock::new(|| (0..=u16::MAX).map(|
 /// The pad a ship is built on: what stands over its cells is the ship, and nothing beside it.
 pub const PAD: &str = "launch pad";
 pub static PAD_ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id(PAD));
+
+/// The chest that fills the tanks over the pad it stands beside with the fuel put into it.
+pub fn is_loader(m: u16) -> bool {
+    static ID: LazyLock<u16> = LazyLock::new(|| BLOCKS.id("fuel loader"));
+    m == *ID
+}
 
 pub fn is_helm(m: u16) -> bool {
     SHIPS.of(m).is_some_and(|p| p.helm)

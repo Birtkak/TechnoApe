@@ -59,7 +59,7 @@ decoration = [
 ]
 lights = ["electric lamp"]
 machines = [
-    "launch pad", "cockpit", "ship engine", "fuel tank", "ship hull", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "large fuel tank interface", "tank plate", "ship life support", "airlock hatch",
+    "launch pad", "fuel loader", "cockpit", "ship engine", "fuel tank", "ship hull", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "large fuel tank interface", "tank plate", "ship life support", "airlock hatch",
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
     "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
