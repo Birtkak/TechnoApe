@@ -232,6 +232,35 @@ impl Params {
             ..Params::default()
         }
     }
+
+    /// A planet under a wisp of carbon dioxide (Mars): dry, its ground hot by day and bitter by night, since next to nothing
+    /// of the sun's heat goes into the air. Its air holds a hundredth of the heat of Terra's by the metre, so the day's sun
+    /// drives its winds. shortcut: one such air, its numbers written here, as `hot`'s.
+    pub fn thin() -> Params {
+        Params {
+            // (1.5 AU: 1361 / 1.5^2; the outgoing heat so that the equator's mean sun balances near -50 C, the poles near -100)
+            s0: 605.0,
+            olr_a: 215.0,
+            olr_b: 2.0,
+            rest: -63.0,
+            // (loose dust, which holds little heat)
+            cap_land: 3.0e3,
+            // (0.015 kg/m3 of CO2 at 750 J/(kg K); by the metre, compressed as Terra's 400 is for her 1200)
+            cap_air: 4.0,
+            exchange: 1.0,
+            // (so thin that it sheds its heat in minutes, stirs right up by day, and is pushed three times as hard: some 3 m/s in the
+            // mean, as the landers measured)
+            relax_up: 1.0 / 300.0,
+            convect: 1.0 / 60.0,
+            push_scale: 3.0 * Params::default().push_scale,
+            sat0: 0.0,
+            soil_m: 0.0,
+            t0: 210.0,
+            g: 7.4,
+            spin: (std::f64::consts::TAU / (1.0275 * crate::sky::DAY)) as f32,
+            ..Params::default()
+        }
+    }
 }
 
 struct Edge {

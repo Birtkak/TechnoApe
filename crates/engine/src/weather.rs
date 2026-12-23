@@ -109,6 +109,12 @@ pub struct Here {
     pub wind: [f32; 2],
 }
 
+/// The threads every live air steps on, apart from the process's own pool: that one builds terrain, its queue is long and in the
+/// client its threads give way to every other program. A step waited its turn there while the server's tick waited for the step
+/// (13 s on Venus with the PC busy, 2026-12-23).
+static POOL: std::sync::LazyLock<rayon::ThreadPool> =
+    std::sync::LazyLock::new(|| rayon::ThreadPoolBuilder::new().num_threads(2).thread_name(|k| format!("air {k}")).build().expect("the air's threads"));
+
 /// What a client draws of one air column (ADR 0076), a byte each: cloud cover (0 to 1 as 0 to 255), rain (the root of
 /// its share of `RAIN_TOP`), wind east and north (`WIND_STEP` m/s a step, signed), lying snow (mm over `SNOW_TOP`),
 /// surface air at sea level (C + 128), and dust's optical depth (`dust_byte`, ADR 0339; `encode` leaves it 0).
@@ -118,6 +124,33 @@ pub const RAIN_TOP: f32 = 40.0;
 /// Lying snow, mm of water, from which the ground shows all white (about 10 cm of snow).
 pub const SNOW_TOP: f32 = 10.0;
 pub const WIND_STEP: f32 = 0.25;
+
+/// One air column of a planet that is not the home, as the map shows it (`ToClient::FarSky`): its wind too faint and its heat
+/// too far off for a `Cell`'s bytes (Venus: 0.1 m/s at 460 C).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Column {
+    /// the surface wind east and north, mm/s
+    pub wind: [i16; 2],
+    /// the surface air at the datum, tenths of a degree C
+    pub temp: i16,
+    /// cloud cover and rain, as a `Cell`'s
+    pub cover: u8,
+    pub rain: u8,
+}
+
+/// Whether `n` columns are a whole grid of the sphere: six square faces.
+pub fn is_grid(n: usize) -> bool {
+    let m = ((n / 6) as f64).sqrt().round() as usize;
+    m > 0 && 6 * m * m == n
+}
+
+impl Column {
+    /// The numbers a `Cell` is `decode`d to (no lying snow is told of).
+    pub fn decode(self) -> (f32, f32, [f32; 2], f32, f32) {
+        let (cover, rain, ..) = decode([self.cover, self.rain, 0, 0, 0, 0, 0]);
+        (cover, rain, self.wind.map(|w| w as f32 / 1000.0), 0.0, self.temp as f32 / 10.0)
+    }
+}
 
 /// A cell's bytes from the air's numbers, and back (`decode`).
 pub fn encode(cover: f32, rain: f32, wind: [f32; 2], snow: f32, temp: f32) -> Cell {
@@ -567,18 +600,20 @@ impl Weather {
                 let t0 = std::time::Instant::now();
                 let n = sim.air.n;
                 let (mut runoff, mut rain) = (vec![0u32; n], vec![0u64; n]);
-                for _ in 0..steps {
-                    let Sim { air, land } = &mut *sim;
-                    let sea = air.sea;
-                    air.step(DT);
-                    for c in 0..n {
-                        runoff[c] = runoff[c].saturating_add(air.runoff[c]);
-                        rain[c] += air.fell[c] as u64;
+                POOL.install(|| {
+                    for _ in 0..steps {
+                        let Sim { air, land } = &mut *sim;
+                        let sea = air.sea;
+                        air.step(DT);
+                        for c in 0..n {
+                            runoff[c] = runoff[c].saturating_add(air.runoff[c]);
+                            rain[c] += air.fell[c] as u64;
+                        }
+                        if let Some(l) = land {
+                            l.step(air, sea, DT as f64);
+                        }
                     }
-                    if let Some(l) = land {
-                        l.step(air, sea, DT as f64);
-                    }
-                }
+                });
                 let view = View { ms: t0.elapsed().as_secs_f32() * 1000.0, ledger: sim.ledger(), ..View::of(&sim.air, runoff, &rain, steps) };
                 let _ = done.send((sim, view));
             })
@@ -603,6 +638,17 @@ impl Weather {
     /// What the game reads now.
     pub fn view(&self) -> &View {
         &self.view
+    }
+
+    /// Every column as the map shows it of a planet that is not the home.
+    pub fn columns(&self) -> Vec<Column> {
+        let (v, i) = (&self.view, |x: f32| x.round() as i16);
+        (0..v.cover.len())
+            .map(|c| {
+                let [cover, rain, ..] = encode(v.cover[c], v.rain[c], [0.0; 2], 0.0, 0.0);
+                Column { wind: v.wind[c].map(|w| i(w * 1000.0)), temp: i(v.theta[c] * 10.0), cover, rain }
+            })
+            .collect()
     }
 
     /// Every column as a client draws it (ADR 0076), under a forced weather if one is set.
@@ -683,6 +729,43 @@ mod tests {
 
     fn climate() -> Climate {
         crate::bake::shared(5, 256).climate.clone().expect("a baked map keeps its climate")
+    }
+
+    /// The air's step comes back while every thread of the process's own pool is taken (the client's terrain): it used to wait behind
+    /// them, and the server's tick for it.
+    #[test]
+    fn a_step_never_waits_for_the_terrains_threads() {
+        // (over `ONE_THREAD_BELOW` columns: a small grid never used the pool)
+        let (m, r) = (320, 1700.0);
+        let fine = Grid::new(m, r);
+        let c = Climate::thin(r, &fine, &vec![0.0; fine.n()]);
+        assert!(c.theta.len() >= crate::bake::air::ONE_THREAD_BELOW);
+        let mut w = Weather::elsewhere(&c, crate::sky::YEAR, crate::sky::DAY, 0.0).unwrap();
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Arc::new(Mutex::new(held));
+        let threads = rayon::current_num_threads();
+        let (up, ups) = channel();
+        for _ in 0..threads {
+            let (held, up) = (held.clone(), up.clone());
+            rayon::spawn(move || {
+                let _ = up.send(());
+                let _ = held.lock().unwrap().recv();
+            });
+        }
+        (0..threads).for_each(|_| ups.recv().unwrap());
+        w.tick(0, 10.0);
+        let t0 = std::time::Instant::now();
+        let back = loop {
+            if matches!(w.job.lock().unwrap().as_ref(), Some(Job::Busy { back, .. }) if back.try_recv().is_ok()) {
+                break true;
+            }
+            if t0.elapsed().as_secs() >= 20 {
+                break false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        drop(hold);
+        assert!(back, "the step waited for threads that others hold");
     }
 
     /// Steam lofted (`loft_vapour`) is counted in the ledger; the air it leaves yields more cloud and rain.

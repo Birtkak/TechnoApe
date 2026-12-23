@@ -96,14 +96,26 @@ impl App {
                 self.globe.ask_with(b, move || row.bake.as_ref()?.for_hash(seed, n, hash));
             }
         }
-        // the focused body's picture in the mode shown, again as the air's columns land in a live one (Terra's sky alone)
+        // the server is asked for the air of another planet while the map shows it
+        let far = (self.menu == Some(Menu::Globe) && b != 0 && self.globe.mode.live() && self.world.rows.get(b).is_some_and(|r| r.gases.is_some())).then_some(b as u16);
+        if far != self.far_sky.asked {
+            self.link.send(ToServer::FarSky(far));
+            self.far_sky.asked = far;
+        }
+        // the focused body's picture in the mode shown, again as the air's columns land in a live one
         if self.menu == Some(Menu::Globe) {
             // an airless body's heat is its dust's under the sun now (bugs/2026-11-28_22-41-54), drawn again every 10 s
             let dusty = self.globe.mode == globe::Mode::Heat && !self.world.bodies[b].air;
-            let stamp = if b == 0 && !dusty { self.sky.stamp() } else if dusty { (self.world.time / 10.0).floor() } else { 0.0 };
+            let stamp = if dusty {
+                (self.world.time / 10.0).floor()
+            } else if b == 0 {
+                self.sky.stamp()
+            } else {
+                self.far_sky.of(b).map_or(0.0, |f| f.1)
+            };
             if self.globe.stale(b, stamp) {
                 if let Some(m) = self.world.bodies[b].map().cloned().or_else(|| self.globe.maps[b].clone()) {
-                    let sky = (b == 0 && self.globe.mode.live() && !self.sky.cur.is_empty()).then(|| self.sky.cur.clone());
+                    let sky = self.globe.mode.live().then(|| self.globe_live(b)).flatten();
                     let dust = dusty.then(|| self.world.dust(b, 0.0, false));
                     self.globe.redraw(b, m, sky, dust, stamp);
                 }
@@ -792,7 +804,8 @@ impl App {
         use globe::Mode;
         let (g, w) = (&self.globe, &self.world);
         let b = g.body;
-        let live = b == 0 && !self.sky.cur.is_empty();
+        let live = if b == 0 { !self.sky.cur.is_empty() } else { self.far_sky.of(b).is_some() };
+        let stops = self.globe_stops(b);
         let (lo, hi) = g.range[b];
         // the rock provinces the legend lists, by id (Rock mode's)
         let mut ids = 0..0;
@@ -800,8 +813,8 @@ impl App {
             Mode::Terrain | Mode::Factory => return,
             Mode::Height => ("Height over the sea", globe::height_stops(lo, hi, w.bodies[b].air), "m", Vec::new()),
             Mode::Heat if !w.bodies[b].air => ("The ground's surface, now", globe::DUST_HEAT.to_vec(), "C", globe::MELT_HEAT.iter().filter(|_| w.bodies[b].melts().iter().any(|m| !m.done(w.bodies[b].radius))).map(|m| (m.0.to_string(), m.1)).collect()),
-            Mode::Heat => (if live { "Air at the ground, now" } else { "Air at the ground, the year's mean" }, globe::HEAT.to_vec(), "C", Vec::new()),
-            Mode::Wind => ("Surface wind, now", globe::WIND.to_vec(), "m/s", Vec::new()),
+            Mode::Heat => (if live { "Air at the ground, now" } else { "Air at the ground, the year's mean" }, stops.heat, "C", Vec::new()),
+            Mode::Wind => ("Surface wind, now", stops.wind, "m/s", Vec::new()),
             Mode::Rain => (
                 if live { "Rain and snow, now" } else { "Rain and snow, the year's mean" },
                 globe::RAIN.to_vec(),
@@ -829,7 +842,7 @@ impl App {
             }
         };
         // a live mode with neither the server's air nor the map's year of it
-        let none = g.mode.live() && !live && !(g.mode == Mode::Heat && !w.bodies[b].air) && (g.mode == Mode::Wind || w.bodies[b].map().is_none_or(|m| m.climate.is_none()));
+        let none = g.mode.live() && !live && !(g.mode == Mode::Heat && !w.bodies[b].air) && (b != 0 || g.mode == Mode::Wind || w.bodies[b].map().is_none_or(|m| m.climate.is_none()));
         let rows = if none { 1 } else { usize::from(!bar.is_empty()) + swatches.len().div_ceil(2) };
         let (pw, ph) = (300.0, 40.0 + 34.0 * rows as f32);
         let (x0, y0) = (lw - pw - 24.0, lh - ph - 60.0);
@@ -838,7 +851,7 @@ impl App {
         let ink = [0.85, 0.85, 0.9, 0.95];
         let mut y = y0 + 32.0;
         if none {
-            p.text_px(x0 + 12.0, y, &format!("no air on {}", w.bodies[b].name), ink, hud::SMALL);
+            p.text_px(x0 + 12.0, y, &globe::no_air(&w.rows[b]), ink, hud::SMALL);
             return;
         }
         if let (Some(a), Some(z)) = (bar.first(), bar.last()) {
@@ -847,7 +860,7 @@ impl App {
                 let c = globe::ramp(&bar, a.0 + (z.0 - a.0) * (k as f32 + 0.5) / 64.0).map(|v| v / 255.0);
                 p.rect(bx + bw * k as f32 / 64.0, y, bw / 64.0 + 0.5, 10.0, [c[0], c[1], c[2], 1.0], 0);
             }
-            let label = |v: f32| if v.abs() >= 100.0 || v == v.round() { format!("{v:.0}") } else { format!("{v:.1}") };
+            let label = |v: f32| if v.abs() >= 100.0 || v == v.round() { format!("{v:.0}") } else if v.abs() < 0.1 { format!("{v:.2}") } else { format!("{v:.1}") };
             let (l, m, r) = (format!("{} {unit}", label(a.0)), label(0.5 * (a.0 + z.0)), format!("{} {unit}", label(z.0)));
             p.text_px(bx, y + 14.0, &l, ink, hud::PX * 0.8);
             p.text_px(bx + bw / 2.0 - hud::text_width(&m) * 0.4, y + 14.0, &m, ink, hud::PX * 0.8);
@@ -886,22 +899,39 @@ impl App {
         }
     }
 
+    /// The live air the map colours body `b` by, None before the server told of it.
+    fn globe_live(&self, b: usize) -> Option<globe::Live> {
+        if b == 0 { (!self.sky.cur.is_empty()).then(|| globe::Live::Home(self.sky.cur.clone())) } else { self.far_sky.of(b).map(|f| globe::Live::Far(f.0.clone())) }
+    }
+
+    /// The ramps of body `b`'s heat and wind, as its picture is drawn on.
+    fn globe_stops(&self, b: usize) -> globe::Stops {
+        self.far_sky.of(b).filter(|_| b != 0).map(|f| f.2.clone()).unwrap_or_default()
+    }
+
     /// The wind's streaks over the focused globe in the wind mode: one every `STREAK_GAP` pixels where the globe is,
-    /// from the server's column there, along the wind and as long as it is strong, its head bright.
+    /// from the server's column there, along the wind and as long as it is strong on its planet's ramp, its head bright.
     fn globe_streaks(&self, p: &mut hud::Paint, lw: f32, lh: f32) {
         const STREAK_GAP: f32 = 34.0;
         let (g, b) = (&self.globe, self.globe.body);
-        if g.mode != globe::Mode::Wind || b != 0 || self.sky.cur.is_empty() || g.view.r < MARKS_PX {
+        if g.mode != globe::Mode::Wind || g.view.r < MARKS_PX {
             return;
         }
+        let far = self.far_sky.of(b).filter(|_| b != 0);
+        // (another planet's winds on its own ramp's scale, as many times Terra's)
+        let scale = far.map_or(1.0, |f| f.2.wind[f.2.wind.len() - 1].0 / globe::WIND[globe::WIND.len() - 1].0);
+        let wind_at = |d| match far {
+            Some(f) => globe::sky_at(&f.0[..], d).map(|c| c.decode().2),
+            None if b == 0 => globe::sky_at(&self.sky.cur, d).map(|c| engine::weather::decode(c).2),
+            None => None,
+        };
         let (v, zero, r) = (g.view, g.zeros[b], self.world.bodies[b].radius);
         let (nx, ny) = ((lw / STREAK_GAP) as usize, (lh / STREAK_GAP) as usize);
         for (i, j) in (0..nx * ny).map(|k| (k % nx, k / nx)) {
             let (x, y) = ((i as f32 + 0.5) * STREAK_GAP, (j as f32 + 0.5) * STREAK_GAP);
             let Some(d) = v.pick(x as f64, y as f64, zero) else { continue };
-            let Some(cell) = globe::sky_at(&self.sky.cur, d) else { continue };
-            let wind = engine::weather::decode(cell).2;
-            let speed = wind[0].hypot(wind[1]);
+            let Some(wind) = wind_at(d) else { continue };
+            let speed = wind[0].hypot(wind[1]) / scale;
             if speed < 0.5 {
                 continue;
             }
@@ -983,6 +1013,9 @@ impl App {
         let marks = v.r >= MARKS_PX;
         if !sys {
             self.globe_streaks(p, lw, lh);
+        }
+        if marks {
+            self.vents_draw(p, &at);
         }
         // the other players on this body, small and white with their names
         for o in &g.others {

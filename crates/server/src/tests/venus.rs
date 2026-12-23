@@ -100,3 +100,84 @@ fn her_air_is_never_waited_for_and_replays_to_the_same_hash() {
     let seen = |s: &Server| (s.hash(), s.airs.iter().map(|a| (a.0, a.1.view().hash)).collect::<Vec<_>>());
     assert_eq!(seen(&r.server), seen(&s));
 }
+
+/// A vent's eruption burns what is built in its flow and nothing outside its marked area, warns whoever is there, and in the end its ground
+/// falls in. Its lava is one sheet however often it erupts.
+#[test]
+fn a_vent_burns_its_own_area_and_no_more() {
+    use engine::vents::{Phase, LASTS_S, WARN_S};
+    let (mut s, c) = on_venus(None);
+    s.clients[0].creative = true;
+    let b = engine::bodies::find("venus").unwrap();
+    let body = s.world.bodies[b].clone();
+    let vents = s.world.vents(b).to_vec();
+    println!("{} vents on a world {:.0} m in radius: {:?}", vents.len(), body.radius, vents.iter().map(|v| v.reach as i32).collect::<Vec<_>>());
+    assert!(!vents.is_empty() && s.world.vents(0).is_empty());
+    let (k, v) = vents.iter().copied().enumerate().find(|(_, v)| !v.sinks).unwrap();
+    let seed = body.map().unwrap().seed as u64;
+    // an eruption the ground falls in after, some hours on
+    let e = (2..200).map(|w| v.eruption(seed, k, w as f64 * engine::vents::EVERY_S)).find(|e| e.collapse).unwrap();
+    let side = v.dir.any_orthonormal_vector();
+    let steel = BLOCKS.id("steel");
+    let mut put = |far: f64| {
+        let at = s.world.air_over_ground(b, (v.dir + side * (far / body.radius).tan()).normalize());
+        s.world.set_block(at, steel);
+        at
+    };
+    let (inside, outside) = (put(e.flow * 0.4), put(v.reach + 3.0));
+    // (she may have come down in this very area)
+    s.clients[0].vent = None;
+    let mut run = |t: f64, secs: usize| {
+        s.set_clock(t);
+        s.tick();
+        // (the worlds went on in their orbits with the clock)
+        let at = &s.world.bodies[b];
+        s.clients[0].phys.pos = at.centre + v.dir * (at.height(v.dir) + 40.0);
+        (0..secs * 20).for_each(|_| s.tick());
+        let said: Vec<String> = drain(&c).into_iter().filter_map(|m| if let ToClient::Chat(l) = m { Some(l) } else { None }).collect();
+        (said, s.world.vent_now(b, k).unwrap().1, s.world.block(inside), s.world.block(outside), s.world.bodies[b].melts().iter().filter(|m| m.dir == v.dir).count(), s.world.bodies[b].scars().iter().filter(|p| v.far(p.dir, body.radius) < v.reach).count())
+    };
+    let quiet = run(e.start - WARN_S - 5.0, 2);
+    assert!(quiet.0.iter().any(|l| l.starts_with("Vent area")), "{quiet:?}");
+    assert_eq!((quiet.1, quiet.2, quiet.3), (Phase::Quiet, steel, steel));
+    let stirs = run(e.start - WARN_S + 1.0, 2);
+    assert!(stirs.1 == Phase::Stirs && stirs.0.iter().any(|l| l.contains("erupts in 29")), "{stirs:?}");
+    let first = run(e.start + 1.0, 2);
+    assert_eq!((first.1, first.4), (Phase::Erupts(1), 1), "{first:?}");
+    let full = run(e.start + LASTS_S - 4.0, 6);
+    assert!(full.2 != steel && full.3 == steel && full.4 == 1 && full.5 == 0, "{full:?}");
+    let fallen = run(e.start + LASTS_S + engine::vents::FALLS_S - 1.0, 4);
+    assert!(fallen.1 == Phase::Fallen && fallen.3 == steel && fallen.5 == 1, "{fallen:?}");
+}
+
+/// Where the crust's root peels off the ground goes down in steps, what stands there with it, then lava floods what sank; the land round
+/// its marked area stays as it was.
+#[test]
+fn the_crust_sinks_away_in_its_area_alone() {
+    use engine::vents::{DROPS, LASTS_S, SPREADS};
+    let (mut s, c) = on_venus(None);
+    s.clients[0].creative = true;
+    let b = engine::bodies::find("venus").unwrap();
+    let body = s.world.bodies[b].clone();
+    let (k, v) = s.world.vents(b).iter().copied().enumerate().find(|(_, v)| v.sinks).expect("a highland's edge");
+    let e = v.eruption(body.map().unwrap().seed as u64, k, 5.0 * v.every());
+    let round = |far: f64| (v.dir + v.dir.any_orthonormal_vector() * (far / body.radius).tan()).normalize();
+    let (mid, off) = (body.height(v.dir), body.height(round(v.reach + 4.0)));
+    let steel = BLOCKS.id("steel");
+    let built = s.world.air_over_ground(b, round(v.reach * 0.5));
+    s.world.set_block(built, steel);
+    s.set_clock(e.start - 3.0);
+    (0..5 * 20).for_each(|_| s.tick());
+    let one = mid - s.world.bodies[b].height(v.dir);
+    assert!(one > 1.0, "down {one}");
+    for n in 2..=SPREADS {
+        s.set_clock(e.start + LASTS_S * (n as f64 - 0.9) / SPREADS as f64);
+        (0..2 * 20).for_each(|_| s.tick());
+    }
+    let now = &s.world.bodies[b];
+    let down = mid - now.height(v.dir);
+    assert!((down - one * DROPS as f64).abs() < 0.1 && now.height(round(v.reach + 4.0)) == off, "down {down}, {one} a step");
+    assert!(now.melts().iter().any(|m| m.dir == v.dir && m.reach < v.reach) && s.world.block(built) != steel);
+    let told = drain(&c).into_iter().filter(|m| matches!(m, ToClient::Scars(v) if v.len() == 1)).count();
+    assert!(told >= DROPS as usize, "{told}");
+}
