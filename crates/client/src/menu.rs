@@ -1519,6 +1519,7 @@ impl App {
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
             (self.bench, self.furnace, self.chest, self.store, self.lack) = (None, None, None, None, Vec::new());
+            self.store_aboard = None;
             self.cutter = None;
             self.recipe_view.close();
             self.search_on = false;

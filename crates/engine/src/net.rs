@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0035;
+pub const PROTOCOL: u32 = 0x7A_0036;
 
 impl ToServer {
     /// This build's first message.
@@ -413,8 +413,9 @@ pub enum ToClient {
     /// Single cells of rigid bodies set, in order (ADR 0616, a yard in orbit): the body, the cell in the box it had then, the block.
     Cells(Vec<(u32, [i32; 3], u16)>),
     /// The chest kept under this cell opened for this player (ADR 0616, a yard's store), and where the block that opens it stands: its window
-    /// opens, until the player is out of reach of there.
-    Opened(Block, [f64; 3]),
+    /// opens, until the player is out of reach of there. With `aboard` it is a chest or a workbench of a ship in flight ([draft]): the ship's body
+    /// and the block, `by` in the body's cells.
+    Opened { at: Block, by: [f64; 3], aboard: Option<(u32, u16)> },
     /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
@@ -435,8 +436,10 @@ pub enum ToClient {
     Airship { body: u32, burn: u8, turned: bool },
     /// What the dials show (ADR 0615, `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone.
     Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
-    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it. Last variant.
+    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it.
     Alarm([f64; 3]),
+    /// Where the ship this player walks about in is on its way to (a `Goal`'s code) and the seconds left ([draft]), once a second. Last variant.
+    Voyage { to: u16, eta: f32 },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -672,7 +675,8 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
         ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
-        ToClient::Opened(at, p) => ok(at) && p.iter().all(|x| x.is_finite()),
+        ToClient::Opened { at, by, .. } => ok(at) && by.iter().all(|x| x.is_finite()),
+        ToClient::Voyage { eta, .. } => eta.is_finite(),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),

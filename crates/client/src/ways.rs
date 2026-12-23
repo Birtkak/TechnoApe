@@ -111,18 +111,18 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
     }
 }
 
-/// The one thing its pilot has to know now, or else the keys: `map` opens the worlds, `still` matches speed.
-fn advice(h: &Helm, map: &str, jump: &str, still: &str) -> (String, [f32; 4]) {
+/// The one thing its pilot has to know now, or else the keys: `map` opens the worlds, `still` matches speed, `down` gets up on the way.
+fn advice(h: &Helm, map: &str, jump: &str, still: &str, down: &str) -> (String, [f32; 4]) {
     let share = if h.tank > 0.0 { h.fuel / h.tank } else { 0.0 };
     if by_hand(h) && h.climb < -FAST && h.high < NEAR_M {
         return (format!("Falling fast: hold {jump}"), RED);
     }
+    if h.eta > 0.0 {
+        // (between two bodies nothing can be asked of it: time to look round)
+        return (format!("{down}: get up and walk about"), GREY);
+    }
     if share < LOW && h.dock == Dock::Away {
         return (match h.pad { Pad::Off if h.orbit => "Low fuel: back to the yard", Pad::Off => "Low fuel: land", _ => "Low fuel: fill up" }.into(), RED);
-    }
-    if h.eta > 0.0 {
-        // (between two bodies nothing can be asked of it)
-        return (String::new(), GREY);
     }
     // (over the air, what its engines off would do: the one thing a pilot in space must know)
     if let Some(o) = h.path.filter(|_| by_hand(h)) {
@@ -140,14 +140,15 @@ fn advice(h: &Helm, map: &str, jump: &str, still: &str) -> (String, [f32; 4]) {
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
 /// to a pilot who flies by hand, who needs them.
-pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> String, map: &str, jump: &str, still: &str) {
+pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> String, keys: [&str; 4]) {
     let state = doing(h, here, name);
     let right = match (h.eta > 0.0, by_hand(h)) {
         (true, _) => clock(h.eta),
         (_, true) => format!("{}  {:.0} m/s", if h.high >= 10_000.0 { format!("{:.0} km up", h.high / 1000.0) } else { format!("{:.0} m up", h.high.max(0.0)) }, h.speed),
         _ => String::new(),
     };
-    let (line, colour) = advice(h, map, jump, still);
+    let [map, jump, still, down] = keys;
+    let (line, colour) = advice(h, map, jump, still, down);
     let w = (hud::text_width(&state) + hud::text_width(&right) + 60.0).max(hud::text_width(&line) + 28.0).max(STRIP_W).min(p.w - 8.0);
     let (x, y) = (((p.w - w) / 2.0).round(), STRIP_Y);
     let tall = LINE * if line.is_empty() { 1.0 } else { 2.0 } + 30.0;
@@ -161,6 +162,21 @@ pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> S
     p.rect(bx, by, x + w - 14.0 - bx, 6.0, [0.14, 0.17, 0.22, 0.95], 0);
     p.rect(bx, by, (x + w - 14.0 - bx) * share, 6.0, c, 0);
     p.text(x + 14.0, by + 14.0, &line, colour);
+}
+
+/// Where a ship goes and how long yet, for who walks about in it: one line where its pilot's strip stands.
+pub(crate) fn voyage(p: &mut Paint, to: u16, eta: f32, name: impl Fn(u16) -> String) {
+    let state = match Goal::of(to) {
+        Goal::Body(b) => format!("Flying to {}", name(b)),
+        Goal::Station => "Flying to the station".into(),
+        Goal::Via(b) => format!("Flying to the station, then {}", name(b)),
+    };
+    let right = clock(eta.max(0.0));
+    let w = (hud::text_width(&state) + hud::text_width(&right) + 60.0).min(p.w - 8.0);
+    let x = ((p.w - w) / 2.0).round();
+    hud::glass(p, x, STRIP_Y, w, LINE + 12.0);
+    p.text(x + 14.0, STRIP_Y + 6.0, &state, WHITE);
+    p.text(x + w - 14.0 - hud::text_width(&right), STRIP_Y + 6.0, &right, CYAN);
 }
 
 /// What an airship does, the one thing its pilot has to know now and whether that is a warning, `jump` and `sink` its keys' names.
@@ -248,7 +264,7 @@ impl App {
         if let Some(b) = &h.bag {
             return float_strip(p, h, b, &key("{jump}"), &key("{down}"));
         }
-        strip(p, h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize), &key("{map}"), &key("{jump}"), &key("{match_speed}"));
+        strip(p, h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize), [&key("{map}"), &key("{jump}"), &key("{match_speed}"), &key("{down}")]);
     }
 }
 
@@ -281,17 +297,17 @@ mod tests {
         assert_eq!(say(Helm { to: Some(STATION), yard: true, ..helm() }), "Flying to the yard");
     }
 
-    /// One line of advice: a fall first, then the fuel; between two bodies none; else the key.
+    /// One line of advice: a fall first, then the fuel; between two bodies how to get up; else the key.
     #[test]
     fn the_strip_warns_only_when_it_matters() {
-        let say = |h: Helm| advice(&h, "M", "Space", "X").0;
+        let say = |h: Helm| advice(&h, "M", "Space", "X", "Shift").0;
         assert_eq!(say(helm()), "M: pick a world   X: match speed");
         assert_eq!(say(Helm { beside: Some(Beside::Ground), ..helm() }), "M: pick a world   X: let go");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, fuel: 10.0, ..helm() }), "Falling fast: hold Space");
         assert_eq!(say(Helm { climb: -30.0, high: 200.0, landing: true, ..helm() }), "M: pick a world", "the computer lands it");
         assert_eq!(say(Helm { fuel: 10.0, ..helm() }), "Low fuel: land");
         assert_eq!(say(Helm { fuel: 10.0, pad: Pad::Stands, ..helm() }), "Low fuel: fill up");
-        assert_eq!(say(Helm { to: Some(1), eta: 90.0, ..helm() }), "");
+        assert_eq!(say(Helm { to: Some(1), eta: 90.0, fuel: 10.0, ..helm() }), "Shift: get up and walk about");
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside");
         let path = |lacks: f32, high: f32| Some(engine::ship::Path { low: 2000.0, high, round: 300.0, lacks });
         assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
@@ -322,15 +338,16 @@ mod tests {
         }
     }
 
-    /// Every world has its picture, and the strip stays over the lift-off's count at every size of the screen.
+    /// Every world has its picture, and the strip stays small at every size of the screen.
     #[test]
     fn every_world_has_a_picture_and_the_strip_fits() {
         let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pictures/worlds"));
         assert!(std::iter::once("station").chain(engine::bodies::BODIES.iter().map(|b| b.name.as_str())).all(|n| Pic::read(dir, n).is_some()), "a picture for every body: tools/world-pictures.py");
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
             let mut p = Paint::new(w, h);
-            strip(&mut p, &Helm { to: Some(Goal::Via(2).code()), eta: 200.0, ..helm() }, "Terra", name, "M", "Space", "X");
-            assert!(p.out.iter().all(|r| 1.0 - r.xy[1] * 1.0 <= 2.0 && (1.0 - r.xy[1]) / 2.0 * h <= 160.0), "the strip stays over the count");
+            strip(&mut p, &Helm { to: Some(Goal::Via(2).code()), eta: 200.0, ..helm() }, "Terra", name, ["M", "Space", "X", "Left Shift"]);
+            voyage(&mut p, Goal::Via(2).code(), 700.0, name);
+            assert!(p.out.iter().all(|r| 1.0 - r.xy[1] * 1.0 <= 2.0 && (1.0 - r.xy[1]) / 2.0 * h <= 170.0), "the strip stays small");
         }
     }
 }

@@ -1758,7 +1758,11 @@ impl App {
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
         if let Some(p) = self.store {
-            return store_left(p, self.me.pos);
+            // (one aboard goes with its ship, and with the ship landed it is shut)
+            return match self.store_aboard {
+                Some((id, _)) => self.world.rigid.get(id).is_none_or(|b| store_left(b.to_world(p), self.me.pos)),
+                None => store_left(p, self.me.pos),
+            };
         }
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) && !self.ore_cart_at(b) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
@@ -2571,6 +2575,7 @@ impl App {
         let title = match self.screen() {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
+            _ if self.store_aboard.is_some() => self.store_aboard.and_then(|a| BLOCKS.get(a.1)).map_or("CHEST".into(), |d| d.name.to_uppercase()),
             _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };

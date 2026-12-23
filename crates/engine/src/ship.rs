@@ -537,6 +537,12 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
     cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
 }
 
+/// The cell the things in cell `c` of a flying ship, body `id`, are named by on the wire ([draft]): in a layer of the first body where nothing
+/// is ever built.
+pub fn aboard_cell(w: &crate::world::World, id: u32, c: IVec3) -> crate::world::Block {
+    crate::world::Block { body: 0, face: 0, pos: IVec3::new(c.x + 64 * c.y, c.z + 64 * (id % 64) as i32, w.bodies[0].layers - 2) }
+}
+
 /// Where a ship over `LOW` goes with its engines off: its low and its high point over the datum, m (the high one infinite when it is too fast
 /// to come round again), the seconds of one time round, and the sideways speed it lacks to stay up, m/s (0 or less: it stays).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]

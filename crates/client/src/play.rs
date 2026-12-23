@@ -1343,7 +1343,7 @@ impl App {
             // (a nav table aboard, ADR 0614)
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| d.window.as_deref() == Some("map"))) => self.act("map"),
             // (and a hole a meteoroid made in its hull, `dangers`)
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && self.rigid.get(&id).is_some_and(|s| s.yard) && (d.window.as_deref() == Some("chest") || engine::recipes::RECIPES.furnace(d.id).is_some()) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && (self.rigid.get(&id).is_some_and(|s| s.yard) && engine::recipes::RECIPES.furnace(d.id).is_some() || self.world.rigid.decks.contains(&id) && matches!(d.window.as_deref(), Some("chest" | "workbench"))) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
@@ -3622,6 +3622,12 @@ impl App {
         if self.helm.is_some() && !title {
             let mut p = hud::Paint::new(lw, lh);
             self.strip_draw(&mut p);
+            rects.extend(p.out);
+        } else if let Some((to, eta, told)) = self.voyage.filter(|v| v.2.elapsed().as_secs() < 3 && !title) {
+            // (who walks about on a trip sees how long yet)
+            let mut p = hud::Paint::new(lw, lh);
+            let name = |b: u16| self.world.rows.get(b as usize).map_or("?".to_string(), |r| r.name.clone());
+            crate::ways::voyage(&mut p, to, eta - told.elapsed().as_secs_f32(), name);
             rects.extend(p.out);
         }
         if !title {

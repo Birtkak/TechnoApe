@@ -420,10 +420,15 @@ impl App {
                     crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
                 }
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
-                Recv::Msg(ToClient::Opened(at, by)) => {
+                Recv::Msg(ToClient::Voyage { to, eta }) => self.voyage = Some((to, eta, Instant::now())),
+                Recv::Msg(ToClient::Opened { at, by, aboard }) => {
                     if self.menu.is_none() {
-                        self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
-                        self.store = Some(by.into());
+                        if aboard.is_some_and(|a| BLOCKS.get(a.1).is_some_and(|d| d.window.as_deref() == Some("workbench"))) {
+                            self.bench = Some(at);
+                        } else {
+                            self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
+                        }
+                        (self.store, self.store_aboard) = (Some(by.into()), aboard);
                         self.lifted = None;
                         self.set_menu(Some(crate::menu::Menu::Inventory));
                     }

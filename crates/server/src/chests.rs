@@ -4,7 +4,52 @@ use super::*;
 impl Server {
     /// Whether feet at `at`'s reach the chest there: a block that exists, a chest's window (or an ore cart on its rail), within `BENCH_REACH`.
     pub(super) fn reaches_chest(&self, at: Block, feet: DVec3) -> bool {
+        if let Some((k, c)) = self.aboard_at(at, feet) {
+            return self.window_aboard(k, c) == Some("chest");
+        }
         self.reaches_store(at, feet) || self.exists(at) && self.chest_at(at) && self.world.block_centre(at).distance(feet) <= items::BENCH_REACH
+    }
+
+    /// The flying ship and its cell that `b` names (`ship::aboard_cell`), within reach of feet at `feet`.
+    pub(super) fn aboard_at(&self, b: Block, feet: DVec3) -> Option<(usize, glam::IVec3)> {
+        if (b.body, b.face) != (0, 0) || b.pos.z != self.world.bodies[0].layers - 2 {
+            return None;
+        }
+        let c = glam::IVec3::new(b.pos.x % 64, b.pos.x / 64, b.pos.y % 64);
+        self.ships.iter().enumerate().find(|(_, s)| {
+            engine::ship::aboard_cell(&self.world, s.body, c) == b && self.world.rigid.get(s.body).is_some_and(|r| r.to_world(c.as_dvec3() + 0.5).distance(feet) <= items::BENCH_REACH)
+        }).map(|(k, _)| (k, c))
+    }
+
+    /// The window of the block in cell `c` of ship `k`.
+    pub(super) fn window_aboard(&self, k: usize, c: glam::IVec3) -> Option<&'static str> {
+        let m = self.world.rigid.get(self.ships[k].body)?.cell(c);
+        BLOCKS.get(m)?.window.as_deref()
+    }
+
+    /// The slots of the chest client `i` names by `b`, one in the world or one aboard.
+    pub(super) fn chest_slots(&self, i: usize, b: Block) -> Vec<Slot> {
+        let held = match self.aboard_at(b, self.clients[i].phys.pos) {
+            Some((k, c)) => self.ships[k].chests.iter().find(|x| x.0 == c).map(|x| &x.1),
+            None => self.chests.get(&key(b)),
+        };
+        held.cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS])
+    }
+
+    /// Those slots as they are now. (An empty chest is kept by nothing: its block alone.)
+    pub(super) fn set_chest_slots(&mut self, i: usize, b: Block, slots: Vec<Slot>) {
+        let empty = slots.iter().all(Option::is_none);
+        if let Some((k, c)) = self.aboard_at(b, self.clients[i].phys.pos) {
+            let chests = &mut self.ships[k].chests;
+            chests.retain(|x| x.0 != c);
+            if !empty {
+                chests.push((c, slots));
+            }
+        } else if empty {
+            self.chests.remove(&key(b));
+        } else {
+            self.chests.insert(key(b), slots);
+        }
     }
 
     /// Whether the slots kept at `b` are a sign's text or a dial's rule, no things (`signs::is_text`).
@@ -51,7 +96,7 @@ impl Server {
                 (self.clients[i].chest, self.clients[i].sent_chest) = (None, None);
                 continue;
             }
-            let slots = self.chests.get(&key(b)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS]);
+            let slots = self.chest_slots(i, b);
             let c = &mut self.clients[i];
             // (a battery pack charging in a bench is sent again when its whole kilojoules change, not each joule: the review)
             let kj = |v: &[Slot]| -> Vec<Slot> { v.iter().map(|s| s.map(|s| Stack { payload: if items::charge_left(s).is_some() { s.payload / 1000 } else { s.payload }, ..s })).collect() };

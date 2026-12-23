@@ -157,6 +157,35 @@ fn the_autopilot_flies_to_luna_and_lands() {
                 println!("{t} s: {:.0} m up over {}, {:.0} m/s, fuel {:.0}, {:?}", s.world.altitude(s.clients[0].phys.pos), s.world.nearest(s.clients[0].phys.pos), k.flight.v.length(), k.flight.fuel, k.to);
             }
         }
+        if t == 100.0 {
+            // on the way its pilot gets up with the crouch key, walks to the chest, takes a plate out of it and puts it back in another slot
+            l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
+            run(&mut s, 0.2);
+            l[0].send(ToServer::Input(Input::default()));
+            run(&mut s, 2.0);
+            let id = s.ships[0].body;
+            assert!(s.ships[0].cross.is_some() && s.ships[0].pilot.is_none() && s.clients[0].seat.is_none() && s.clients[0].phys.on_ground, "up on its feet");
+            let r = s.world.rigid.get(id).unwrap();
+            let c = r.cells.iter().position(|m| *m == BLOCKS.id("chest")).unwrap() as i32;
+            let c = IVec3::new(c % r.dims.x, c / r.dims.x % r.dims.y, c / r.dims.x / r.dims.y);
+            drain(&l[0]);
+            l[0].send(ToServer::Touch { id, at: c.to_array() });
+            run(&mut s, 0.2);
+            let told = drain(&l[0]);
+            let at = told.iter().find_map(|m| if let ToClient::Opened { at, aboard: Some((b, _)), .. } = m { (*b == id).then_some(*at) } else { None }).expect("it opens");
+            assert!(told.iter().all(|m| engine::net::fits(&s.world, m)));
+            let slots = |v: &[ToClient]| v.iter().rev().find_map(|m| if let ToClient::Chest { slots, .. } = m { Some(slots.clone()) } else { None });
+            assert_eq!(slots(&told).unwrap()[3].unwrap().n, 7);
+            let feet = s.clients[0].phys.pos;
+            assert!(s.items(0, (Holder::Chest(at), 3), (Holder::Ape, 0), 7) && s.ships[0].chests.is_empty());
+            assert!(s.items(0, (Holder::Ape, 0), (Holder::Chest(at), 5), 7));
+            assert_eq!(s.ships[0].chests[0].1[5].unwrap().n, 7);
+            run(&mut s, 1.5);
+            let told = drain(&l[0]);
+            assert_eq!(slots(&told).unwrap()[5].unwrap().n, 7);
+            assert!(told.iter().any(|m| matches!(m, ToClient::Voyage { to, eta } if *to == luna as u16 && *eta > 10.0)), "how long yet");
+            assert!(feet.distance(s.clients[0].phys.pos) > 1000.0, "all the while it flies");
+        }
         if t == 60.0 {
             let back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
             assert_eq!(back.ships, s.ships_file());
@@ -233,6 +262,21 @@ fn a_ship_over_the_air_stays_in_orbit() {
     assert_eq!(s.ships[0].flight.fuel, fuel);
     start(&mut s, 0.5);
     let lacks = s.path(s.world.rigid.get(s.ships[0].body).unwrap().pos, s.ships[0].flight.v).unwrap();
+    // (its pilot up from the seat, it goes on round; nobody aboard, it comes down)
+    start(&mut s, 1.0);
+    run(&mut s, 0.1);
+    let id = s.ships[0].body;
+    l.send(ToServer::Touch { id, at: s.ships[0].helm.to_array() });
+    run(&mut s, 60.0);
+    assert!(s.ships[0].pilot.is_none() && !s.ships[0].landing && s.ships[0].flight.fuel == fuel, "{:?}", chat(&l));
+    let h = s.world.altitude(s.clients[0].phys.pos);
+    assert!((1950.0..2050.0).contains(&h), "{h}");
+    s.clients[0].spectator = true;
+    run(&mut s, 2.0);
+    assert!(s.ships[0].landing || s.ships[0].cross.is_some());
+    (s.clients[0].spectator, s.ships[0].landing, s.ships[0].cross) = (false, false, None);
+    s.sit_helm(0, 0);
+    start(&mut s, 0.5);
     assert!(!lacks.stays() && (150.0..200.0).contains(&lacks.lacks), "{lacks:?}");
     run(&mut s, 10.0);
     let h = s.world.altitude(s.clients[0].phys.pos);
