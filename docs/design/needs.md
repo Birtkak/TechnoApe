@@ -76,7 +76,7 @@ one bar to keep full.
 - So survival cannot yet live on Luna, and that is the point: the pressure suit (EV) is the air need in a
   bottle, the sealed habitat (IV) is the same need as a room. Until suits exist, a survival ape that
   flies up dies of it; creative has no needs at all.
-- Thin air on high mountains is not modelled (a default: one more rule for little play).
+- The chat says so when the air grows thin, and when it grows deadly. Every mountain stands in whole air.
 
 ## Each new place brings a need back
 

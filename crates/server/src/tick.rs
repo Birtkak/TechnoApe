@@ -1827,6 +1827,9 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
     }
+    if let Some(line) = c.air.thin(&harms).filter(|_| c.vitals.dead.is_none()) {
+        c.link.send(ToClient::Chat(line.into()));
+    }
     if c.vitals.breathe_air(&mut c.air, &harms, name) {
         deaths.extend(c.vitals.dead.clone());
     }
