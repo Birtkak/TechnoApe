@@ -76,7 +76,7 @@ impl Server {
         if let Some(c) = self.ships[k].hurts.coming {
             if !watched {
                 self.ships[k].hurts.coming = None;
-                self.tell_aboard(&self.ships[k], "Someone aboard left the game: the meteoroid passes by.");
+                self.tell_aboard(&self.ships[k], "Someone logged off: the meteoroid passes by.");
             } else if c.left > self.dt {
                 self.ships[k].hurts.coming = Some(Coming { left: c.left - self.dt, ..c });
             } else {
@@ -97,7 +97,7 @@ impl Server {
         let n = dg::side(out, s.nose);
         self.ships[k].hurts.coming = Some(Coming { m: d.0, left: d.1, aim, side: n, at });
         let side = dg::SIDES[n as usize];
-        self.tell_aboard(&self.ships[k], &format!("Meteoroid! It strikes the ship's {side} in {:.0} s. Get away from there, shut the doors between, and have a hull patch or a space suit ready.", d.1));
+        self.tell_aboard(&self.ships[k], &format!("Meteoroid! It strikes the {side} in {:.0} s: get away from there and shut the doors.", d.1));
         self.tell_dangers(k, None);
     }
 
@@ -111,7 +111,7 @@ impl Server {
         let mid = b.to_world(at.as_dvec3() + 0.5);
         let holed = block != *dg::SHIELD_ID && engine::pipes::FACES.iter().any(|d| s.cabin.contains(&(at + *d)));
         if !holed {
-            let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up: no harm done.".into() } else { format!("The meteoroid struck the {name} outside the cabin: no air lost.") };
+            let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up.".into() } else { format!("The meteoroid hit the {name} outside the cabin: no leak.") };
             self.tell_aboard(s, &line);
             return Some(at);
         }
@@ -119,7 +119,7 @@ impl Server {
             self.ships[k].hurts.holes.insert(at.to_array());
         }
         self.ships[k].hurts.short = false;
-        self.tell_aboard(&self.ships[k], &format!("The meteoroid went through the {name}: air leaks out! Use a hull patch on the hole, or shut a door on it."));
+        self.tell_aboard(&self.ships[k], &format!("The {name} has a hole and leaks air: use a hull patch on it, or shut a door."));
         // (who stands there is hurt, and lives; only those aboard were warned)
         let riders = &self.ships[k].riders;
         for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(mid) < DANGERS.meteoroid.near_m) {
@@ -192,7 +192,7 @@ impl Server {
             return true;
         }
         if !has {
-            c.link.send(ToClient::Chat("Air leaks out here. It takes a hull patch: two rubber and a hull panel make four.".into()));
+            c.link.send(ToClient::Chat("An air leak: it takes a hull patch (rubber and a hull panel).".into()));
             return true;
         }
         if !c.creative && items::take(&mut c.slots, *dg::PATCH_ID, 1) {
@@ -249,7 +249,7 @@ impl Server {
         }
         let short = matches!(air, dg::Air::Lasts(t) if t < 60.0) && !s.hurts.short;
         if short {
-            self.tell_aboard(s, "Life support: under a minute of oxygen left at this leak! Patch the hull, or put a space suit on.");
+            self.tell_aboard(s, "Oxygen for under a minute: patch the hull or put a space suit on.");
         }
         let h = &mut self.ships[k].hurts;
         h.short |= short;
@@ -262,25 +262,26 @@ impl Server {
             c.link.send(ToClient::Danger(None));
         }
         if !s.hurts.holes.is_empty() {
-            self.tell_aboard(s, "On the ground the holes in the hull are closed again.");
+            self.tell_aboard(s, "Landed: the hull is whole again.");
         }
     }
 
-    /// What the autopilot adds before a trip of `secs` seconds: a solar storm on now or told of, or one a weather satellite sees come on the way.
-    pub(super) fn storm_ahead(&self, secs: f64) -> String {
+    /// What a pilot is told of a trip of `secs` seconds, `say`, and after it a solar storm on now or told of, or one a weather satellite sees
+    /// come on the way.
+    pub(super) fn storm_ahead(&self, say: String, secs: f64) -> String {
         use engine::radiation::{storm, storm_start, Storm};
         let t = self.world.time;
         let when = match storm(self.seed, t) {
-            Storm::On(_) => "is on now".to_string(),
-            Storm::Warn(s) => format!("comes in {s:.0} s"),
+            Storm::On(_) => "now".to_string(),
+            Storm::Warn(s) => format!("in {s:.0} s"),
             // (the clock of the storms runs with the world's, the trip's in seconds)
             Storm::Calm if self.weather_watch() => match (0..).map(|k| storm_start(self.seed, k)).find(|s| *s > t).map(|s| s - t) {
-                Some(s) if s < secs => format!("comes on the way, in {:.0} minutes", (s / 60.0).max(1.0)),
-                _ => return String::new(),
+                Some(s) if s < secs => format!("in {:.0} min", (s / 60.0).max(1.0)),
+                _ => return say,
             },
-            Storm::Calm => return String::new(),
+            Storm::Calm => return say,
         };
-        format!(" Careful: a solar storm {when}. Wait it out on the ground, or shelter between full tanks.")
+        format!("{say}{}Solar storm {when}.", if say.is_empty() { "" } else { " " })
     }
 
     /// The holes of the ships in flight as saved and hashed.

@@ -21,7 +21,7 @@ pub(crate) fn felt_live(world: &World, skies: skies::Skies, pos: DVec3) -> Optio
 
 /// Where to go in a solar storm, aboard a ship or on the ground.
 fn storm_cover(ship: bool) -> &'static str {
-    if ship { "get where full tanks or two walls stand between you and space, and watch your dose" } else { "get under rock, 2 m or more" }
+    if ship { "hide between full tanks or two walls" } else { "get under rock, 2 m or more" }
 }
 
 impl Server {
@@ -213,6 +213,8 @@ impl Server {
                 told_cable: None,
                 told_gauge: None,
                 screen: None,
+                factory: None,
+                factory_told: 0,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -258,6 +260,7 @@ impl Server {
                 aboard: None,
                 aired: false,
                 helm_used: 0,
+                fire_said: 0,
                 busy_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -568,6 +571,7 @@ impl Server {
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
+                    Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
@@ -840,6 +844,7 @@ impl Server {
         self.drivers();
         self.tell_cables();
         self.tell_screens();
+        self.factory();
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);

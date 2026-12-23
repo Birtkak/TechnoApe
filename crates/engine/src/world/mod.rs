@@ -16,6 +16,8 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
 mod body;
 mod heights;
+mod monolith;
+pub use monolith::{Monolith, WIDE as MONOLITH_WIDE};
 pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
 pub use ceiling::Ceiling;
@@ -128,7 +130,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = MERCURY;
+pub const GENERATION: u8 = MONOLITH;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -172,6 +174,8 @@ pub const NESTED_WATER: u8 = 33;
 pub const VENUS: u8 = 34;
 /// The generation Mercury came in (`data/bodies.toml`): the ground of every other body as generation 34 left it.
 pub const MERCURY: u8 = 35;
+/// The generation of the monolith on the home (`monolith`): every body's ground as at `MERCURY` but where it stands.
+pub const MONOLITH: u8 = 36;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -469,6 +473,8 @@ pub struct Body {
     ore_z: Vec<(f64, f64)>,
     /// The column heights of chunk footprints, shared by every consumer (ADR 0025, E).
     tiles: HeightCache,
+    /// The home's tower (`monolith`), from `MONOLITH` on.
+    pub monolith: Option<Monolith>,
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each
     /// (`Body::add_scar`), in every height made after; and whether each is dry (`Body::scar_dry`).
     scars: std::sync::RwLock<Vec<(Scar, bool)>>,
@@ -914,6 +920,14 @@ pub const AIR_TOP_M: f64 = 1500.0;
 pub fn air_left(high: f64) -> f64 {
     let k = ((AIR_TOP_M - high) / 300.0).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
+}
+
+impl World {
+    /// The share of the air there is for smoke to hang in and dust to drift in, 0 to 1, `r` m from the middle of body `b`: `air_left`, 0 on a
+    /// body without air. A thin air (Mars's) counts as one: its dust blows.
+    pub fn air_share(&self, b: usize, r: f64) -> f64 {
+        if self.bodies[b].air || self.gases.get(b).is_some_and(|g| g.is_some()) { air_left(r - self.bodies[b].radius) } else { 0.0 }
+    }
 }
 
 pub struct World {

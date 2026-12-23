@@ -398,7 +398,8 @@ impl World {
         if body.blaze() <= 0.0 {
             return false;
         }
-        let first = body.first_air(body.col_height(b.face, b.pos.x, b.pos.y));
+        // (a niche in the monolith's side is open)
+        let first = body.first_air(body.rock_top(b.face, b.pos.x, b.pos.y, body.col_height(b.face, b.pos.x, b.pos.y)));
         b.pos.z + SAFE_M <= first && (b.pos.z + 1..=first).any(|z| BLOCKS.solid(self.block(Block { pos: IVec3::new(b.pos.x, b.pos.y, z), ..b })))
     }
 

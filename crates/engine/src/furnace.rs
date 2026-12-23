@@ -38,6 +38,27 @@ fn bare(f: &FurnaceDef) -> bool {
     f.open || crate::boiler::formed(f.block)
 }
 
+/// Why a furnace with no work whole does not work (`Furnace::stuck`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Stuck {
+    /// Nothing in its input slots.
+    Empty,
+    /// The same item in two input slots, which no work takes.
+    Twice,
+    /// No work it can run takes these together.
+    Apart,
+    /// This lies in an input slot and no work it can run takes it.
+    Alien(u16),
+    /// This one is only partly full (a bucket) or partly used.
+    Part(u16),
+    /// A cast's metal with no mould.
+    Mould,
+    /// So many more of each needed.
+    Short(Vec<(u16, u16)>),
+    /// Everything is there; what comes out has no room.
+    Full,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Furnace {
     pub slots: Vec<Slot>,
@@ -168,13 +189,51 @@ impl Furnace {
     /// else in the input slots; a work of one input runs only with the others empty), for a cast its mould there (ADR
     /// 0323: the mould is the shape), and room for every output, each in its own out slot (`OUTS`, [draft]).
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
+        self.ready(f, r).find(|w| self.blocks(w).is_none())
+    }
+
+    /// The works its slots hold everything for, whether or not what they give has room.
+    fn ready<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots[k]).collect();
-        self.runnable(f, r).find(|w| {
-            held.len() == w.inputs().count()
-                && w.inputs().all(|(item, n)| held.iter().any(|s| feeds(w, *s, item) && s.n >= n))
-                && w.mould.is_none_or(|m| self.slots[MOULD].is_some_and(|s| s.item == m))
-                && w.outputs().zip(OUTS).all(|(o, k)| room(self.slots[k], o))
+        let mould = self.slots[MOULD].map(|s| s.item);
+        self.runnable(f, r).filter(move |w| {
+            held.len() == w.inputs().count() && w.inputs().all(|(item, n)| held.iter().any(|s| feeds(w, *s, item) && s.n >= n)) && w.mould.is_none_or(|m| mould == Some(m))
         })
+    }
+
+    /// What lies in an out slot that work `w` needs room in; None: it has room for all it gives.
+    fn blocks(&self, w: &Work) -> Option<u16> {
+        w.outputs().zip(OUTS).find(|(o, k)| !room(self.slots[*k], *o)).map(|(o, k)| self.slots[k].map_or(o.0, |s| s.item))
+    }
+
+    /// What has no room to come out (the factory overview): what lies in the way of a work it holds everything for, else a full slot of
+    /// something it makes. Asked of one that `wants` nothing.
+    pub fn full(&self, f: &FurnaceDef, r: &Recipes) -> Option<u16> {
+        let made = |w: &Work| w.outputs().zip(OUTS).any(|(o, k)| self.slots[k].is_some_and(|s| s.item == o.0));
+        self.ready(f, r).find_map(|w| self.blocks(w)).or_else(|| self.runnable(f, r).filter(|w| made(w)).find_map(|w| self.blocks(w)))
+    }
+
+    /// What its next fuel would leave, when that has no room (a reactor full of spent rods): it does not light.
+    pub fn choked_by(&self, f: &FurnaceDef, r: &Recipes) -> Option<u16> {
+        let l = self.slots[FUEL].and_then(|s| f.fuel(r, s.item)?.leaves)?;
+        (!self.burning() && !room(self.slots[OUT], (l, 1))).then_some(l)
+    }
+
+    /// How hot its fire can get it, C: the fuel burning now, else the next, blown by `blast` of its bellows' full rate.
+    pub fn reaches(&self, f: &FurnaceDef, r: &Recipes, blast: f32) -> f32 {
+        let fire = if self.burning() { self.flame } else { self.slots[FUEL].and_then(|s| f.fuel(r, s.item)).map_or(0.0, |x| x.heat) };
+        (fire + f.blast.map_or(0.0, |b| b.1 * blast.clamp(0.0, 1.0))).min(self.top(f))
+    }
+
+    /// The heat it settles at by wire or sun at share `drive`, C.
+    pub fn settles(&self, f: &FurnaceDef, drive: f32) -> f32 {
+        AIR_C + (self.top(f) - AIR_C) * drive.clamp(0.0, 1.0)
+    }
+
+    /// What it waits for, where that is one thing: an assembler's recipe, what a work it holds a part of lacks, or its only work's input.
+    pub fn short_of(&self, f: &FurnaceDef, r: &Recipes) -> Option<u16> {
+        let begun = INS.iter().any(|&k| self.slots[k].is_some());
+        (f.assembles || begun || self.runnable(f, r).nth(1).is_none()).then(|| self.lacks(f, r).first().map(|l| l.0)).flatten()
     }
 
     /// What an assembler still needs for one make of its recipe: each input it holds too few of, and how many a make takes. (Of a
@@ -183,6 +242,36 @@ impl Furnace {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
         let w = self.runnable(f, r).find(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).or(self.runnable(f, r).next());
         w.map_or(Vec::new(), |w| w.inputs().filter(|p| !held.iter().any(|&h| feeds(w, h, p.0) && h.n >= p.1)).collect())
+    }
+
+    /// What keeps it from working while `wants` finds no work whole: for its window, so a player knows what to do next.
+    pub fn stuck(&self, f: &FurnaceDef, r: &Recipes) -> Stuck {
+        let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
+        if held.is_empty() {
+            return Stuck::Empty;
+        }
+        if (1..held.len()).any(|i| held[..i].iter().any(|h| h.item == held[i].item)) {
+            return Stuck::Twice;
+        }
+        // (a container a work gave back empty where it stood, a bucket not full, or meat in a fire a crucible went into)
+        if let Some(s) = held.iter().find(|&&h| !self.runnable(f, r).any(|w| w.inputs().any(|p| feeds(w, h, p.0)))) {
+            let part = self.runnable(f, r).any(|w| w.inputs().any(|p| p.0 == s.item));
+            return if part { Stuck::Part(s.item) } else { Stuck::Alien(s.item) };
+        }
+        let fit: Vec<&Work> = self.runnable(f, r).filter(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).collect();
+        let short = |w: &Work| -> Vec<(u16, u16)> {
+            w.inputs().map(|(i, n)| (i, n.saturating_sub(held.iter().find(|h| feeds(w, **h, i)).map_or(0, |h| h.n)))).filter(|p| p.1 > 0).collect()
+        };
+        let mould = self.slots.get(MOULD).copied().flatten().map(|s| s.item);
+        if mould.is_none() && fit.iter().any(|w| w.mould.is_some()) {
+            return Stuck::Mould;
+        }
+        // (the work the fewest things are missing of, the first of those)
+        match fit.into_iter().filter(|w| w.mould.is_none_or(|m| mould == Some(m))).map(short).min_by_key(Vec::len) {
+            None => Stuck::Apart,
+            Some(s) if s.is_empty() => Stuck::Full,
+            Some(s) => Stuck::Short(s),
+        }
     }
 
     /// What a belt may still bring an assembler: of each part of its recipe up to `AHEAD` makes' worth, less what it holds and what is on its
@@ -316,7 +405,7 @@ impl Furnace {
         }
         if f.powered {
             // (no fire: its power's share of the way from the air's heat to its top)
-            let to = AIR_C + (self.top(f) - AIR_C) * drive.clamp(0.0, 1.0);
+            let to = self.settles(f, drive);
             self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
         } else if self.burning() {
             let to = (self.flame + blown).min(self.top(f));
@@ -408,6 +497,41 @@ mod tests {
 
     fn id(n: &str) -> u16 {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
+    }
+
+    /// The window's words for a machine that stands still: a full Out slot and too few of an input both read "Nothing to work" in a
+    /// furnace, and both "Out is full" in a machine.
+    #[test]
+    fn a_furnace_says_what_keeps_it_from_working() {
+        let def = |n: &str| RECIPES.furnace(crate::blocks::BLOCKS.id(n)).unwrap_or_else(|| panic!("no furnace {n}"));
+        let with = |v: &[(usize, &str, u16)]| {
+            let mut f = Furnace::default();
+            for &(k, n, c) in v {
+                f.slots[k] = Some(Stack::new(id(n), c));
+            }
+            f
+        };
+        let (fire, bloomery) = (def("campfire"), def("bloomery"));
+        let is = |f: &Furnace, d: &FurnaceDef| {
+            assert!(f.wants(d, &RECIPES).is_none(), "{f:?} works");
+            f.stuck(d, &RECIPES)
+        };
+        assert_eq!(is(&with(&[]), bloomery), Stuck::Empty);
+        assert_eq!(is(&with(&[(IN, "iron pebble", 3)]), bloomery), Stuck::Short(vec![(id("iron pebble"), 1)]));
+        let full = ITEMS.stack(id("iron ingot"));
+        assert_eq!(is(&with(&[(IN, "bog iron", 1), (OUT, "iron ingot", full)]), bloomery), Stuck::Full);
+        assert_eq!(is(&with(&[(IN, "iron pebble", 4), (IN2, "iron pebble", 4)]), bloomery), Stuck::Twice);
+        assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper ingot", 5)]), fire), Stuck::Mould);
+        assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper gravel", 1), (IN2, "tin gravel", 1)]), fire), Stuck::Apart);
+        // (the crucible went in over the meat; a bucket the reactor gave back)
+        assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "raw meat", 1)]), fire), Stuck::Alien(id("raw meat")));
+        assert_eq!(is(&with(&[(IN, "bucket", 1)]), def("chemical reactor")), Stuck::Alien(id("bucket")));
+        let mut half = with(&[(IN, "water bucket", 1)]);
+        half.slots[IN].as_mut().unwrap().payload = 1;
+        assert_eq!(is(&half, def("chemical reactor")), Stuck::Part(id("water bucket")));
+        // (a machine on a shaft the same way)
+        let drawer = def("wire drawer");
+        assert_eq!(is(&with(&[(IN, "copper plate", 1), (OUT, "stick", 1)]), drawer), Stuck::Full);
     }
 
     /// ADR 0414: a fuel is an energy, and a fire burns it at its own power: a stick lasts its joules over the fire's watts, so

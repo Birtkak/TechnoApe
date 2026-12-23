@@ -828,7 +828,8 @@ impl App {
             if let Some(k) = self.side_under(&self.menu_boxes).filter(|_| self.menu == Some(Menu::Waypoints)) {
                 return self.hide_waypoint(k);
             }
-            if self.menu == Some(Menu::Globe) && !back {
+            // (a press on the Factory view's panel is not one on the globe behind it)
+            if self.menu == Some(Menu::Globe) && !back && !self.factory_under() {
                 self.globe_press();
             }
             return;
@@ -1002,7 +1003,7 @@ impl App {
                     let at = self.me.pos;
                     let body = self.world.frame_at(at);
                     if body == engine::world::INERTIAL {
-                        self.note("no waypoints out in space yet: stand on a body".into());
+                        self.note("No waypoints out in space yet: land somewhere first".into());
                     } else {
                         let n = self.waypoints.len();
                         self.drop_waypoint(body, at - self.world.bodies[body].centre);

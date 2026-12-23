@@ -42,6 +42,7 @@ pub mod drone;
 pub mod edit;
 pub mod fire;
 pub mod events;
+pub mod factory;
 pub mod farm;
 pub mod herds;
 pub mod hydro;

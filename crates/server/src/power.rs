@@ -163,6 +163,16 @@ impl Power {
         self.shares.get(&k).copied().unwrap_or(0.0)
     }
 
+    /// The share of its power the machine at cell k got at the last step; None: it wanted none then.
+    pub fn shares_at(&self, k: PileKey) -> Option<f32> {
+        self.shares.get(&k).copied()
+    }
+
+    /// Each network's reading at its last step, with its body.
+    pub fn readings(&self) -> impl Iterator<Item = (u16, &power::Reading)> {
+        self.nets.iter().flatten().filter_map(|n| Some((n.cells.first()?.body, &n.reading)))
+    }
+
     /// The cells of the machines at work.
     pub fn working(&self) -> impl Iterator<Item = PileKey> + '_ {
         self.shares.iter().filter(|s| *s.1 > 0.0).map(|s| *s.0)

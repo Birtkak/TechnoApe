@@ -1626,13 +1626,19 @@ pub fn ground_tag(p: &mut Paint, name: &str, a: f32) {
 }
 
 /// A first-hour hint (tips.rs): one line on the HUD's glass under the compass, centred, `a` its opacity.
-pub fn tip(p: &mut Paint, line: &str, a: f32) {
+pub fn tip(p: &mut Paint, line: &str, a: f32, low: bool) {
     let px = SMALL;
-    let tw = line.chars().count() as f32 * ADV * px;
-    let (x, y, h) = (((p.w - tw) / 2.0 - 14.0).max(0.0), 60.0, 40.0);
+    // (`low`: a window is open, whose title it would cover: at the foot of the screen, no wider than the window)
+    let cols = (p.w - 48.0).min(if low { 600.0 } else { f32::MAX }) / (ADV * px);
+    let lines = wrap(line, cols as usize);
+    let tw = lines.iter().map(|l| text_width(l)).fold(0.0, f32::max);
+    let h = lines.len() as f32 * 18.0 + if low { 12.0 } else { 22.0 };
+    let (x, y) = (((p.w - tw) / 2.0 - 14.0).max(0.0), if low { p.h - h - 4.0 } else { 60.0 });
     let start = p.out.len();
     glass(p, x, y, tw + 28.0, h);
-    p.text_px(x + 14.0, y + (h - 8.0 * px) / 2.0, line, [1.0, 0.93, 0.7, 1.0], px);
+    for (k, l) in lines.iter().enumerate() {
+        p.text_px(x + 14.0, y + (h - lines.len() as f32 * 18.0) / 2.0 + 1.0 + k as f32 * 18.0, l, [1.0, 0.93, 0.7, 1.0], px);
+    }
     for r in &mut p.out[start..] {
         r.colour[3] *= a.clamp(0.0, 1.0);
     }

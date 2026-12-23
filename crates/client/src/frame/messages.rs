@@ -411,6 +411,7 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
+                Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
                 // what this player charted before, kept by the server (bugs/2026-11-30_20-01-19)
@@ -424,7 +425,7 @@ impl App {
                     let new = self.book.news(&v);
                     if let Some(k) = self.book.latest(&new) {
                         self.book.fresh = Some((k, Instant::now()));
-                        self.audio.play("ui.pick", None, 1.0, 1.0, false);
+                        self.audio.play("ui.done", None, 1.0, 1.0, false);
                     }
                 }
                 // (the air over lava the near gas warmed, ADR 0257)

@@ -73,7 +73,15 @@ impl Ceiling {
             }
             levels.push((e, v));
         }
-        Ceiling { levels }
+        let c = Ceiling { levels };
+        if let Some(m) = &b.monolith {
+            // (its columns a footprint to spare on each side: a coarse cell of it is wider)
+            let w = 64;
+            for (x, y) in (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x * w, y * w))) {
+                c.raise(m.face, 0, (m.i + x).div_euclid(CS), (m.j + y).div_euclid(CS), top(m.top));
+            }
+        }
+        c
     }
 
     fn at(&self, face: u8, level: u8, x: i32, y: i32) -> Option<&AtomicI32> {

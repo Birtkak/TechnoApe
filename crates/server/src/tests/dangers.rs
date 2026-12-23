@@ -109,7 +109,7 @@ fn a_meteoroid_is_told_leaks_and_is_patched() {
     let touch = ToServer::Touch { id: s.ships[0].body, at: hole.to_array() };
     l[1].send(touch.clone());
     run(&mut s, 0.5);
-    assert!(chat(&l[1]).iter().any(|t| t.contains("It takes a hull patch")) && s.ships[0].hurts.holes.len() == 1);
+    assert!(chat(&l[1]).iter().any(|t| t.contains("it takes a hull patch")) && s.ships[0].hurts.holes.len() == 1);
     s.clients[1].slots[4] = Some(Stack::new(*dg::PATCH_ID, 2));
     l[1].send(touch);
     run(&mut s, 1.5);
@@ -156,12 +156,12 @@ fn an_unpatched_leak_empties_the_tank() {
     assert!((240.0..400.0).contains(&secs), "some five minutes on a tank: {secs}");
     run(&mut s, secs - 70.0);
     let said = chat(&l[0]);
-    assert!(s.clients[0].aired && !said.iter().any(|t| t.contains("under a minute")), "{} {:?} {} kg {said:?}", s.clients[0].aired, s.clients[0].vitals, oxygen(&s));
+    assert!(s.clients[0].aired && !said.iter().any(|t| t.contains("Oxygen for under a minute")), "{} {:?} {} kg {said:?}", s.clients[0].aired, s.clients[0].vitals, oxygen(&s));
     run(&mut s, 60.0);
-    assert!(s.clients[0].aired && chat(&l[0]).iter().filter(|t| t.contains("under a minute")).count() == 1);
+    assert!(s.clients[0].aired && chat(&l[0]).iter().filter(|t| t.contains("Oxygen for under a minute")).count() == 1);
     s.clients[0].creative = true;
     run(&mut s, 15.0);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("no oxygen in it")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("life support needs an oxygen tank")));
 }
 
 /// Someone aboard logged off: what was coming misses, the crossing's own never come, and a leak waits for them.
@@ -265,7 +265,7 @@ fn a_storm_comes_through_the_hull() {
     let start = engine::radiation::storm_start(s.seed, 0);
     let warn = engine::radiation::RAD.warn_s;
     let clock = |s: &mut Server, t: f64| s.tick0 = ((t * TICK_HZ).round() as u64).wrapping_sub(s.tick);
-    assert_eq!(s.storm_ahead(300.0), "", "the autopilot has nothing to add in the calm");
+    assert_eq!(s.storm_ahead("One way.".into(), 300.0), "One way.", "the autopilot has nothing to add in the calm");
     clock(&mut s, start - warn - 1.0);
     run(&mut s, 3.0);
     let said = chat(&l[0]);
@@ -273,7 +273,8 @@ fn a_storm_comes_through_the_hull() {
     clock(&mut s, start - 0.5);
     run(&mut s, 3.0);
     assert!(chat(&l[0]).iter().any(|t| t.contains("The solar storm is here")));
-    assert!(s.storm_ahead(300.0).contains("a solar storm is on now"), "{}", s.storm_ahead(300.0));
+    assert_eq!(s.storm_ahead("One way.".into(), 300.0), "One way. Solar storm now.");
+    assert_eq!(s.storm_ahead(String::new(), 300.0), "Solar storm now.");
     let on = s.clients[0].rad_rate;
     let secs = engine::radiation::RAD.hours * engine::sky::DAY / 24.0;
     let b = s.world.rigid.get(s.ships[0].body).unwrap();

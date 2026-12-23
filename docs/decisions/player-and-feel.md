@@ -907,7 +907,7 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
 - Tab completes a command: `engine::net::complete` lists the words that can stand at the cursor (commands, options,
   block names); once the list shows, arrows pick from it. A server test runs every line the list can build [0023].
 - The soak sends a chat line or a command now and then, so they run under the replay check [0023].
-- Esc menu (play): the game darkens under "Paused": Back to game, Settings, Waypoints, Main menu, Quit game; the pointer is free
+- Esc menu (play): the game darkens under "Menu" (it does not pause): Back to game, Settings, Waypoints, Main menu, Quit game; the pointer is free
   and the world runs on. Left click goes to the next value, right click to the one before; each change applies at once
   and is written to `settings.txt` (`settings=` names another). Only play reads it. A new size remakes the surface, depth,
   capture buffer and bounce light's targets (`App::resize`) [0023, 0028]. Arrows change values on the settings pages
@@ -1369,6 +1369,20 @@ From the developer's report bugs/2026-12-20_12-22-26: "add a waypoint menu where
   your feet. The list sorts when it opens, not while it is open, and clears the map's picked waypoint since its
   index changed. Left or right on the keyboard's row hides or shows it. Data and file format unchanged.
 - Not built: groups, sorting by name, sharing one in chat, waypoints kept for a remote server.
+
+### The map's Factory view: what is made, and which machines stand still and why (ADR 0592, 2026-12-23)
+The production overview is a view of the map, not a screen of its own (the developer's call, 2026-12-23: the map is one screen with many
+uses): the tab `Factory`, or P, which opens the map on it close to the player. Beside the globe: how many of the body's machines work; those
+that stand still in rows by reason (no power, too little, no shaft, no fuel, unlit, too cold a fire, no water, no input, full, no recipe, too hot, no vacuum, wrong air,
+no sun, nothing left to dig), the most machines first, five at most; and what is made and used a minute, the most first, as many as fit
+(no list scrolls: numbers by the hundred are what the developer calls clunky). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.
+- Counted: what furnaces, machines, drills, quarries, borers and harvesters make and use. Not hand crafting, building, launches, or fluids in pipes.
+- A minute is the last one, but for an item of which under 50 moved in five minutes, which shows the five minutes' average.
+- A machine out of input, fuel or room counts as at work for 10 s after it last made something. A fire furnace out of ore shows for 5 minutes, then it is a hand's.
+- The server counts always (a hash an item made) and looks the machines over only for a player with the view open, once a second.
+- PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
+- Belts are not listed: one without power shows at the machines it feeds.
+Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
 
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round

@@ -375,7 +375,8 @@ fn disc_cols(world: &World, bi: usize, up: DVec3, rho: f64) -> Vec<(Block, f64)>
             let col = Block { body: mid.body, face: f as u8, pos: IVec3::new(i, j, mid.pos.z) };
             let d = (world.block_centre(col) - body.centre).normalize();
             let r = d.dot(up).clamp(-1.0, 1.0).acos() * body.radius;
-            if r < rho {
+            // (the monolith's columns are no ground to melt or to pour on)
+            if r < rho && !body.in_monolith(col.face, i, j) {
                 out.push((col, r));
             }
         }
@@ -407,7 +408,7 @@ pub fn scar_ejecta(world: &World, hit: Block, s: &Strike, dir: DVec3, radius: f6
         let top = world.air_over_ground(hit.body as usize, q);
         let ground = Block { pos: top.pos - IVec3::Z, ..top };
         let m = world.block(ground);
-        if !BLOCKS.solid(m) {
+        if !BLOCKS.solid(m) || world.closed_floor(ground) {
             continue;
         }
         let housen = 0.55 * (g * radius).sqrt() * (x.max(s.size / 2.0) / radius).powf(-1.0 / MU);

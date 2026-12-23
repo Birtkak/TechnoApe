@@ -26,7 +26,8 @@ impl App {
                 // (the sun under this horizon, not `day`, which an eclipse dims too)
                 self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1,
                 self.dead.is_some(),
-                self.menu == Some(Menu::Inventory),
+                // (not a chest's, a fire's or a workbench's window: the line is about the inventory's own grid)
+                self.menu == Some(Menu::Inventory) && self.screen() == crate::inventory::Screen::Inventory,
             ];
             let seen = self.settings.get(S::HintsSeen) as u32;
             if let Some(k) = crate::tips::first_new(seen, now_true) {
@@ -92,7 +93,7 @@ impl App {
                 let b = w.block_at(p.pos);
                 let body = &w.bodies[b.body as usize];
                 self.ambience.arid = engine::clutter::climate(body, b.face, b.pos.x, b.pos.y).map_or(0.0, |[heat, wet]| crate::ambience::arid(heat, wet));
-                let depth = (body.first_air(body.col_height(b.face, b.pos.x, b.pos.y)) - b.pos.z) as f64;
+                let depth = (body.first_air(body.rock_top(b.face, b.pos.x, b.pos.y, body.col_height(b.face, b.pos.x, b.pos.y))) - b.pos.z) as f64;
                 let covered = (1..=24).any(|k| solid(p.pos + p.up * k as f64));
                 self.ambience.cave = crate::ambience::cave(depth, covered, room);
             }
@@ -141,6 +142,9 @@ impl App {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);
         }
         self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
+        // the monolith hums, and never stops (docs/design/lore.md)
+        let off = if title || cf != 0 { f64::INFINITY } else { self.world.monolith_off(p.pos) };
+        self.audio.hold("monolith.hum", crate::ambience::monolith(off, day, air));
         // a hurt ape hears its heart, louder the worse (2026-11-28)
         let hurt = if title || self.creative || self.spectator || self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) };
         self.audio.hold("heartbeat", hurt as f32);
