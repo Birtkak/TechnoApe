@@ -10,6 +10,8 @@ const LIST_S: f32 = 15.0;
 /// How long "LIFT-OFF" and a stopped count stay, s.
 const OFF_S: f32 = 6.0;
 const STOP_S: f32 = 4.0;
+/// A number of the count stays this long if the next does not come (a slow frame, a slow link), s.
+const COUNT_S: f32 = 3.0;
 /// The list's text breaks at this many characters.
 const COLS: usize = 44;
 /// The roar is whole within this of the engines, m, and falls as the distance past it.
@@ -85,14 +87,14 @@ impl LiftOff {
     fn draw(&self, p: &mut Paint, now: Instant, jump: &str, down: &str) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
         if let Some((v, _)) = self.list.as_ref().filter(|l| since(&l.1) < LIST_S) {
-            let counting = matches!(&self.shown, Some((_, Shown::Count(_), t)) if since(t) < 2.0);
+            let counting = matches!(&self.shown, Some((_, Shown::Count(_), t)) if since(t) < COUNT_S);
             list(p, v, counting, jump, down);
         }
         let Some((_, s, t)) = &self.shown else { return };
         let t = since(t);
         match s {
-            // (each number large as it comes, then down to its size; a second without news and it is gone)
-            Shown::Count(n) if t < 1.5 => {
+            // (each number large as it comes, then down to its size; some seconds without news and it is gone)
+            Shown::Count(n) if t < COUNT_S => {
                 let lit = *n <= LIT_S;
                 let px = (8.0 + 5.0 * (1.0 - t * 5.0).max(0.0)).round() * if lit { 1.25 } else { 1.0 };
                 let mid = p.h * 0.3;
@@ -130,7 +132,7 @@ fn list(p: &mut Paint, v: &[Check], counting: bool, jump: &str, down: &str) {
     } else if counting {
         (format!("Counting down. {down}: stop"), AMBER)
     } else {
-        (format!("ALL GO. {jump}, or a world's number: start"), GREEN)
+        (format!("GO FOR LIFT-OFF. {jump}, or a world's number: start"), GREEN)
     };
     let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let mark = hud::text_width("CHECK ");

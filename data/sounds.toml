@@ -1669,6 +1669,7 @@ layer = [
   { wave = "sine", freq = [880, 880], attack = 0.004, decay = 0.16 },
   { wave = "triangle", freq = [1760, 1760], attack = 0.004, decay = 0.08, gain = 0.25 },
 ]
+chain = [{ lowpass = 6000 }]
 
 [[sound]]
 name = "count.go"
@@ -1678,6 +1679,7 @@ layer = [
   { wave = "sine", freq = [1320, 1320], attack = 0.005, decay = 0.9 },
   { wave = "triangle", freq = [660, 660], attack = 0.005, decay = 0.9, gain = 0.5 },
 ]
+chain = [{ lowpass = 6000 }]
 
 [[sound]]
 name = "count.stop"
@@ -1687,6 +1689,7 @@ layer = [
   { wave = "triangle", freq = [330, 330], attack = 0.004, decay = 0.18 },
   { wave = "triangle", freq = [247, 247], attack = 0.004, decay = 0.4, delay = 0.2 },
 ]
+chain = [{ lowpass = 6000 }]
 
 [[sound]]
 name = "ship.engine"
