@@ -5,13 +5,13 @@
 
 ## One-liner
 A first-person survival and automation game on small spherical planets of 1 m blocks: walk around a planet,
-dig into it, build factories on it, and fly up to orbit and over to its moon without a loading screen.
+dig into it, build factories on it, and fly up to orbit and on to its moon and the other planets without a loading screen.
 
 ## The idea
 - **Planets you can hold in your head.** Terra is 4 km in radius (ADR 0021): you can walk around it in under
   two hours, see its curve, and reach space by climbing. One planet and its moon first, **Terra** and **Luna** (ADR 0026: each simulated once when the world is
-  made, `worldgen.md`); a solar system later
-  (ADR 0001).
+  made, `worldgen.md`); by 2026-12-23 a small solar system to land on: Mars, Venus, Mercury and Callisto, and Jupiter to circle
+  (ADR 0565 to 0570).
 - **Building and automation with depth.** Minecraft-style building; machines, conveyors, pipes and power with
   depth: multi-stage processing, real choices, factories that grow. Content is designed fresh for
   planets (ADR 0002).
@@ -30,6 +30,10 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
 - **Mid and late game:** land on a new body, place a newly unlocked machine, build spaceships.
 - **Ships are built, not picked:** the hull is ordinary blocks in any shape and size; engines, life support, hatches
   and the like are models of several sizes that plug into it.
+- **Travel is a big part of the game, and fun:** minutes, not hours; no launch windows and no sums for the player; flown by hand or by itself, with clear words
+  about what a trip needs. Cargo flies unmanned (ADR 0563, 0572).
+- **Past the ships:** the space elevator as a sink for a big factory, then a Dyson swarm. Nothing goes faster than light before the way to the third
+  star system, the full endgame.
 
 ## Pillars
 1. **The planet is real.** One continuous sphere (cube-sphere grid, ADR 0003) with radial gravity: every
@@ -73,24 +77,24 @@ dig into it, build factories on it, and fly up to orbit and over to its moon wit
     be shot to Luna).
   - **No megaprojects for now** (the developer, 2026-11-30, ADR 0301): whether a milestone gets a
     planet-scale build is decided at that milestone. Decided for one, between spaceships and a Dyson swarm
-    (2026-12-22): the space elevator, [draft], in `../decisions/items-and-crafting.md`.
+    (2026-12-22): the space elevator, built as a draft (ADR 0577), in `../decisions/items-and-crafting.md`.
   - **Planet size is a parameter:** 4 km as standard (the default again, 2026-11-30), 8 km for the huge one
     (ADR 0021).
 - **Ages (the developer, 2026-11-30 and 2026-12-17, ADR 0301 and 0482; `progression.md`):** **you are an ape** that starts with bare
   hands. Four ages are tracked: **Steam** (flint, fire, copper, then steam and cogs), **Electric** (it ends at
-  the Compute Box), **Compute** and **Space** (it begins with the rocket); no hours per age, the pace is
-  found by playing; after Luna the rest is decided then. **Electricity is one logic** (ADR 0303): no voltage tiers. **Released steam
+  the Compute Box), **Compute** and **Space** (it begins with the rocket); no hours per age but about 20 to
+  the stretch between the first rocket and Luna (ADR 0553), the pace is found by playing; after the space elevator the rest is decided then. **Electricity is one logic** (ADR 0303): no voltage tiers. **Released steam
   returns as rain.** Late in the game a **whole planet can be mined out and drained** (ADR 0009).
 - The planet's air (ADR 0010, detail in `progression.md` and `reactive-world.md`): a **water cycle, weather, pollution and
   radiation** run for the whole planet, not only around players.
 
 ## Open design questions (decide when they become relevant)
-- What comes after Luna (ADR 0301).
+- What the Dyson swarm is and gives, and what the two other star systems hold.
 - Decided in ADR 0027: Terra has animals and hostile creatures. (The journal is open from the start, ADR
   0302; it no longer fills in by doing and seeing.) (The 8 cube corners were to hold something made; dropped by ADR 0136.) What the hostile
   creatures are is open (`open-questions.md`).
 - **The story** (`lore.md`, 2026-11-16): the Indigenti's swarm binds the first ape to touch its monument;
   three systems (Sol, Alpha Centauri, the Indigenti's star) and a fuel ladder of chemical, fusion and
-  antimatter. The ending is left open on purpose; all of it lies after Luna and is not planned yet.
+  antimatter (the first two are in the game). The ending is left open on purpose; the story itself is not built or planned yet.
 - How fast needs drain, and what death costs (proposed in `needs.md`); how the ape carries (`items.md`).
 - Magic or wands: dropped for now, may return later.

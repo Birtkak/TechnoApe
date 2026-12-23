@@ -1,7 +1,8 @@
 # Finding ore: every metal has its own tell
 
 - **Status:** research and proposal, 2026-11-30, asked for by the developer: fun mechanics, the real ways
-  deposits are found, and something of our own. Nothing here is built or decided. Written from what is known
+  deposits are found, and something of our own. Not built as written; since then came the prospecting drill (ADR 0478), the
+  gravimeter (0511) and the survey satellite (0563). Written from what is known
   of real exploration and of other games, not from a fresh search of sources.
 - Builds on: ADR 0063 (ore bodies), 0095 (halos), 0138 (samples, the strike), 0242 (the strike's bearing),
   `ore-budget.md` ("finding a body is an event").

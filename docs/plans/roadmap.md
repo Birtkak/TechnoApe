@@ -3,9 +3,9 @@
 Direction: ADR 0001 (planets first), 0002 (our own Rust + wgpu engine and what it does), 0003 (cube-sphere
 grid), 0004 (frame budget), 0005 (platforms), 0006 (client/server split). Read those first.
 
-Brought up to date 2026-11-30 (it stood at 2026-11-23 before). This file says what is done, what is in work
+Brought up to date 2026-12-23 (it stood at 2026-11-30 before). This file says what is done, what is in work
 and what comes next, in order. How work is
-done: features first, speed in batches (ADR 0096, CLAUDE.md principle 14); the debt is `docs/perf-debt.md`.
+done: features first, speed in batches (ADR 0096, CLAUDE.md principle 12); the debt is `docs/perf-debt.md`.
 The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space; ADR 0482).
 
 ## Done
@@ -119,17 +119,43 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
     bake and the 8 km planet on 10 m cells (0292, 0293), the crash catcher and real text fields (2026-11-30),
     optimisation batches.
 
-## In work (2026-11-30)
-The bug round of the 2026-11-30 reports, in lanes that share no area:
-- **Hand and items:** six reports; with it **drinking folded into food** and the water pouch removed (the
-  developer, 2026-11-30: buckets stay).
-- **World look:** river walls, shore foam, the bucket's water, far land.
-- **Climate, plants, water and fire:** polar heat, plants under time warp, fire that needs oxygen and warms
-  the air; then **the calendar** (a 25-minute day, a 36-day year), Luna brought in, faster plants and the
-  4 km Terra as the default again (`reactive-world.md`, "Three clocks and the calendar").
-- **Tools, models and sounds.**
-- **A prototype:** a waterfall as a stored band (`prototypes/fall-band/`, measured 2026-11-30: 0.06 ms a
-  step for a 12 m fall; to be built as `reactive-world.md` stage 2).
+- **2026-12-01 to 12-16**, all merged to main:
+  - **Machines on shafts and the whole Steam Age** (`steam-age.md`, every line ticked): the water wheel and crusher (0374), the
+    portable boiler (0384), sawmill, trip hammer and gearbox (0398, 0399), the bellows and blast furnace to steel, the steel multiblock boiler
+    (0429, 0430), pipes with water and steam (0418, 0425), rails and carts, steam worn on the back, armour (0480), the first circuit.
+  - **Power by wire** (`power.md`): fuel by its energy, cable networks with loss, heat and melting (0438 to 0443), rubber (0412).
+  - **Impacts and the sky:** the real air of each body (0333, 0334), radiation and solar storms (0364), Luna's own resources (0365,
+    0366), meteorites as bodies up to planet killers (0340, 0345, 0404), molten metals (0363).
+  - **Building and decorating** (0419, 0422), the BlockCutter (0420), the quest-book journal (0403 to 0411), the ponder screen (0453).
+  - **Loading, speed and stability** (0463): incremental saves (0466), the freeze watchdog (0467), the water's work budget (0468), faster bakes.
+- **2026-12-17 to 12-21**, all merged to main:
+  - **The Electric age to the Compute Box** (`electric-age.md`, every line ticked; 0482 to 0526): electric machines, the ore line, chemistry,
+    the aluminium smelter, silicon to chips, cooling, vacuum and the clean room, the machine shop, battery tools, transformers and pole
+    lines, the windmill, the geothermal well, oil and its refinery, the gravimeter, the hydrogen balloon, lifts, the Compute Box's power screen.
+  - **Graphics:** the picture rebuilt over frames, TAA, FSR 3 and DLSS, light levels (0537, 0545, 0546), sun shadows kept between frames (0548).
+- **2026-12-22 to 12-23**, all merged to main (the space part was built in one night, and its numbers are drafts the developer has not judged):
+  - **Looks and sound:** every block at 32 px a metre (0551), decoration, armour and hand tools redrawn (0552, 0558), machines in one
+    look (0547), 17 more recordings (0560). **Farming:** all-season crops, wheat, corn, turnip, pumpkin and bread (0549, 0557).
+  - **A factory that scales:** the assembler (0555), belts with items on two lanes run by one cable (0556, 0559), the quarry, tunnel
+    borer, bucket elevator, silo and automatic switch (0574), rails by wire (0575), big power up to a 1.5 MW uranium reactor (0573).
+  - **The Compute age's rocket parts** (0562, `rocket-parts.md`): ten batch machines and thirty parts.
+  - **Orbit** (0563, 0578): the launch gantry, satellites, the Luna probe, supply pods, a space station to live in, cargo routes.
+  - **Spaceships of blocks** (0572): flown by hand or by themselves, small and large engines, life support, an airlock hatch, a fusion engine.
+  - **Worlds to live on:** Luna's helium-3, thorium, fusion, titanium, mass driver, rooms with air and the Lunar Armour (0561); Mars (0565); Venus with
+    live air (0567); Mercury (0568 to 0570). Venus and Mercury are in new worlds only.
+  - **Across worlds:** the camera drone (0566, 0579), far factories that run from the server's start (0571), flying robots (0576), the
+    **space elevator** in five stages (0577), and one journal path through it all (0564).
+
+## In work (2026-12-23)
+- **Ships that look like spacecraft**, and engine plumes with force (the developer, 2026-12-23: the ready-made ships' shapes are not realistic, the
+  plumes have no impact).
+- **Venus's haze:** far hills lost in orange haze, a dim overcast sky, dense fog inside the clouds (the developer, 2026-12-23).
+- **Ready, not merged:** small piles of dropped stacks that come to rest instead of trembling (pull request 20).
+
+## Built, not yet seen working in the game
+Their tests pass; nobody has watched them run as of 2026-12-23. The first things to look at:
+the elevator's cabin ride, the camera drone in flight, a mass driver's shot, a dust storm on Mars, and a whole trip to
+another planet with the larger ships (the fusion ship has flown to Luna). Nobody has played the way from bare hands to the first rocket either, so "about 20 hours" is an estimate.
 
 ## Graphics settings and DLSS: still to do (2026-12-22)
 The new graphics settings, DLSS, the credits page and the splash are merged (ADR 0545, 0546). Left:
@@ -148,40 +174,44 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
    `dlss-sdk`, `vulkan-sdk` and `llvm` stay.
 
 ## Next
-The order of 2026-11-30 (the developer; ADR 0301):
-1. The bug lanes above, merged and gated.
-2. **The first machines and the shaft** (`crafting.md`, `networks.md`): one line that turns ore into ingots
-   with no ape touching it.
-3. **The Steam Age from bare hands to its end** (the list being built: `steam-age.md`), played start to end by a bot script (times per step, to know them; no hours are aimed at, ADR 0482) and by the developer in an evening.
-4. **Finding ore:** the pan, the prospecting pickaxe, the core drill and its survey (`prospecting.md`,
-   `core-drill.md`).
-5. **An optimisation batch** down `docs/perf-debt.md` (the game ran at 12.2 ms p99 against 8.3 in play).
-6. **The Electric age's start:** a generator, wires (one logic, ADR 0303), the first electric machines. Its first part, decided
-   on 2026-12-09 (ADR 0414), is the list `power.md`: fuel by energy, pipes, multiblocks in data, the steel boiler, wires.
-7. **Space:** the jetpack and the climb to orbit with the attitude ball (`navigation.md` part 4), then Luna.
+1. **Finish what is in work**, and look at the list above in the running game.
+2. **The developer judges the night's choices**, and the numbers follow. The largest: the pace and costs from the Electric age to
+   the elevator (`rocket-parts.md`, `electric-to-space.md`, ADR 0564), Venus and Mercury's trip times, a kerosene ship that can land on Venus and not
+   leave, the Lunar Armour's limits, and whether the elevator is the right sink.
+3. **A playthrough** from bare hands to the first rocket, by a bot and by the developer: is it near 20 hours (ADR 0553)?
+4. **An optimisation batch** down `docs/perf-debt.md`: `sim`'s GPU time is over its baseline, and the forest seen from low above is the
+   dearest view.
+5. **The home server's update,** when the developer asks. First its backup must also copy what stands beside the save (`<save>.space`
+   holds the satellites, the station and the routes).
 
-Beside these, where no area is shared: **the reactive world's stages** (`reactive-world.md`: the sea rises
-with its water, waterfalls on rivers, burning reaches the air, a body's mass is counted, terraforming).
+**Still open from the plan of 2026-11-30**, agreed then and not built:
+- **Finding ore:** the pan, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). The prospecting drill, the gravimeter and the
+  survey satellite are built and do part of it.
+- **The reactive world** (`reactive-world.md`): a sea that rises with its water, waterfalls on rivers, smog from what burns, a
+  body's mass counted, terraforming. Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
+- **The calendar:** a 25-minute day and a 36-day year (today a day is 30 minutes and the year follows Kepler's law).
 
-**How a day goes** (the developer plays only in the evening): by day, GIFs and shots for taste calls and a
-bot that plays from bare hands and times each step; each evening `build/` is handed over stable, played by a
-bot first, with a short note of what is new, what to try and what is known broken.
+**Proposed, not decided:** danger in space (solar storms that matter to ships, meteor hits, hull leaks); ships that dock at the space
+station to refuel; machines that work aboard a ship or station.
 
-**Parked until a call:** blasting (`mining.md`); blueprints (ADR 0017); felled trees and living plants (W7);
-sea caves and coastal cliffs; soil; glaciers and the ice sheet's thickness; vents and their rocks; the other
-bodies' detail; the telescope; what the hostile creatures are (waits on the story, `lore.md`).
+**Parked until a call:** blasting (`mining.md`); felled trees and living plants (W7); sea caves and coastal cliffs; soil; glaciers and the
+ice sheet's thickness; vents and their rocks; Jupiter's real gas; what the hostile creatures are (waits on the story, `lore.md`).
 
-**Dropped:** megaprojects (ADR 0301: decided per milestone); fine cells and chiselling, voltage tiers, AI
-players except as play-testing bots (ADR 0303); the tiers LV to Exotic (ADR 0301).
+**Dropped:** a megaproject for every age (ADR 0301: decided per milestone; the space elevator is the one so far, ADR 0577); fine cells and
+chiselling, voltage tiers but the pole line's, AI players except as play-testing bots (ADR 0303); the tiers LV to Exotic (ADR 0301); tides (ADR 0540).
 
 ## Later
 - **On the material ledger** (opened by W4's ores, exact through every dig and build as the water's is):
   world miners that remove whole chunks; a planet scanner that tells how much copper a body still holds.
   A finite sea whose level follows its water is `reactive-world.md` stage 1.
-- **Radiation** (ore, reactors, waste; unshielded space and Luna) with the Space age (ADR 0010).
-- **Builds in free space** (a ring around Luna) need their own grid, as ships do: a body's grid ends at its
-  build headroom (ADR 0021).
-- **After Luna** (open, ADR 0301): the story's fuel ladder and two more systems (`lore.md`).
+- **Radiation's other half** (ADR 0010): waste and fallout that travel with wind and rain. Space, solar storms, shielding and a working
+  reactor's dose are built (ADR 0364, 0573).
+- **Builds in free space** (a ring around Luna) past what ships and the space station do, which are rigid bodies (ADR 0563, 0572): a
+  body's grid ends at its build headroom (ADR 0021).
+- **The developer's direction past the elevator** (2026-12-22): a **Dyson swarm**, then **antimatter**, the last rung of the fuel ladder:
+  Mars in 3 minutes, Jupiter in 6, a future Neptune in 12 (30 on fusion). *Proposal:* the swarm is built of Mercury's materials and makes the antimatter.
+- **Two more star systems** (`lore.md`): Alpha Centauri, then the Indigenti's star. Nothing goes faster than light before the way to
+  that third system, which is the full endgame (the developer, 2026-12-22).
 
 Keep open from now on (ADR 0009): a whole planet can be mined out and drained late in the game, so no world
 data or save format may assume the core is never dug or that water is a fixed amount.
@@ -189,7 +219,7 @@ data or save format may assume the core is never dug or that water is a fixed am
 ## The Studio, beside all of the above
 Our own program in which the developer makes the game's textures, voxel models, effects, sounds, maps, trees
 and structures (ADR 0044; `docs/design/studio.md`, `studio-tools.md`). Built and in use;
-its rounds are tool-tier work (CLAUDE.md principle 13).
+its rounds are tool-tier work.
 
 ## The benchmark
 The engine keeps one benchmark as its performance check, so numbers stay comparable over time.
@@ -202,11 +232,11 @@ The engine keeps one benchmark as its performance check, so numbers stay compara
   2. `fly`: at 20 m altitude, 60 m/s around the equator.
   3. `orbit`: from the ground straight up, across to Luna, land, back, with no load screen.
   4. `edit`: 2000 block changes a second within 10 m.
-  5. `sim`: `stand`'s view while the server carries 50 bots (ADR 0025 S).
+  5. `sim`: `stand`'s view while the server carries 4 bots (50 until ADR 0554).
   6. `fx`: `fx_n=` particles kept alive (ADR 0031).
 - **Output:** one JSON line per run (frame times, the frame thread's stages, GPU stages, mesh job time, RAM,
   VRAM, `missing_chunks_max`, `budget_ok`), plus filmstrips of `fly` and `orbit`.
-- **Targets:** ADR 0004 in every run, `missing_chunks_max == 0` in `fly`; stretch: `stand` at 800 fps.
+- **Targets:** ADR 0004's budget as ADR 0554 sets it (p99 12.5 ms) in every run, `missing_chunks_max == 0` in `fly`; stretch: `stand` at 800 fps.
 - **Two tools:** `bash tools/bench.sh` is the full series (about 8 min; results in `docs/benchmarks.md`);
   the gate's speed guard holds quick runs to `tests/perf/baseline.json` (re-measured 2026-11-12 on a quiet
   PC after W3b to W6).

@@ -5,7 +5,9 @@
   [`progression.md`](design/progression.md) (the ages). One file per system; each opens with its status.
 - **[`decisions/`](decisions/)**: what holds today, one file per topic, every entry dated and numbered.
   "ADR NNNN" anywhere is looked up in [`INDEX.md`](decisions/INDEX.md); `archive/` keeps the old one-file records.
-- **[`plans/`](plans/)**: what is being built next: [`roadmap.md`](plans/roadmap.md) and a list per age or round.
+- **[`plans/`](plans/)**: what is being built next: [`roadmap.md`](plans/roadmap.md) (done, in work, next, later) and a list per age or round:
+  [steam](plans/steam-age.md), [power](plans/power.md), [electric](plans/electric-age.md), [electric to space](plans/electric-to-space.md),
+  [rocket parts](plans/rocket-parts.md).
 - **[`research/`](research/)**: what other games and papers do, written up before a round of work.
 - [`simulation.md`](simulation.md): how the world is simulated, for readers new to the project.
 - [`playing.md`](playing.md): keys, chat commands and scripted input.
