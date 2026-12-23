@@ -9162,3 +9162,44 @@ metal = 0.3
 colour = [0.29, 0.32, 0.37]
 colour2 = [0.85, 0.66, 0.16]
 pattern = "plain"
+
+# The monolith (docs/design/lore.md, `world::monolith`): generated on the home alone, and nothing digs it (`World::closed_floor`).
+# Its seams give the cinematic's light. `afar`: metal and light in one, for the far chunks' cells as wide as itself.
+[[block]]
+id = 3420
+name = "monolith"
+hardness = 60.0
+tool = "pick"
+grade = 4
+later = true
+sound = "metal"
+colour = [0.085, 0.095, 0.115]
+colour2 = [0.05, 0.055, 0.07]
+colour3 = [0.13, 0.145, 0.17]
+pattern = "tiles"
+size = 8
+amount = 0.3
+metal = 0.1
+
+[[block]]
+id = 3421
+name = "monolith seam"
+hardness = 60.0
+tool = "pick"
+grade = 4
+later = true
+sound = "metal"
+colour = [0.62, 0.93, 1.0]
+light = [0.65, 1.8, 2.2]
+joins = true
+
+[[block]]
+id = 3422
+name = "monolith afar"
+hardness = 60.0
+tool = "pick"
+grade = 4
+later = true
+sound = "metal"
+colour = [0.13, 0.17, 0.2]
+light = [0.03, 0.08, 0.1]

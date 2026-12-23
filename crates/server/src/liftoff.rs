@@ -103,12 +103,12 @@ fn fuel(c: &Craft, fuel: f64) -> Check {
 fn balance(t: &engine::trim::Trim, nose: DVec3) -> Check {
     let n = t.side.iter().filter(|n| **n > 0.0).count();
     let side = match n {
-        0 => "it turns and brakes slowly without side thrusters",
+        0 => "no side thrusters: it turns slowly",
         4 => "side thrusters on every side",
         _ => "side thrusters, but not on every side",
     };
     match t.heavy(nose) {
-        Some(at) => Check::new("Balance", Go::Care, format!("too heavy on the {at}: it handles at {:.0} %. Move weight to the other side, or an engine to the {at}", t.even * 100.0)),
+        Some(at) => Check::new("Balance", Go::Care, format!("too heavy on the {at}: move an engine there")),
         None => Check::new("Balance", Go::Go, format!("even; {side}")),
     }
 }

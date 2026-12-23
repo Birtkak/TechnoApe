@@ -157,7 +157,7 @@ of `data/bodies.toml`; worlds made before load without her, unchanged. No save o
   its battery, about 20 minutes. Claude's choice, the developer may change it.
 - **Her sky** (`murk.wgsl`, `frame.rs` `murky`, `murk_colour`; amended 2026-12-23): the developer, on the first picture: "shouldn't
   it be super foggy". The haze took 450 m to a third where the horizon is 115 m off, so it was not seen. Now, under an air over
-  10 bar: an orange haze, a third left at 65 m, thinning upwards by a third every 75 m (under a roof a quarter of it); a dim
+  10 bar: an orange haze, a third left at 65 m, thinning upwards to a third every 75 m from the country round the camera (`murk_foot`: high ground is as foggy as low; under a roof a quarter of it); a dim
   mottled overcast with only a broad glow for the sun; a closed cloud deck from 420 to 700 m over the datum, a whiteout inside,
   cream from above and from orbit, black sky and stars over it. The real deck hangs at 48 to 70 km and the real air near the ground is
   clearer than this: the look won. Night keeps a dim ember glow (460 C ground), since it lasts more than a day of play. `murk=0`: off.
@@ -753,7 +753,8 @@ of it again, and the autopilot says so before the trip, but flies.
   speed only when flown by hand. The map key opens "Where to?": the station and every body as a picture, under it the minutes or what is missing, the
   whole story for the one pointed at. One click goes (`crates/client/src/ways.rs`). It is a page of the map, not a screen beside it (the developer the same day: "our map
   will be a screen with lots of usecases"): the same key, a button to the globe and one back. The server answers `ToServer::Ways` with a `ship::Way` for each, from the same
-  reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
+  reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. Its words are few (the developer: "too much text keep it concise"):
+  `short` is the minutes or the reason, `say` at most 40 letters of what else matters, often nothing. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
 - **A pad can fuel the ship by itself** (0584; the developer's yes, 2026-12-23; the details are Claude's): the `fuel loader` is a chest that touches the edge
   of a launch pad and pours one canister or fusion cell every quarter second into the tanks standing over that pad, by the same rule as a
   hand (`Server::pour`). Belts and chutes put only fuel into 12 of its 18 slots and draw only empties, so one belt loop refills them. It needs no power.
@@ -807,7 +808,7 @@ The developer's call (2026-12-23), of the proposals for flight: the ship check, 
 - Mirror building (`engine::mirror`, `ToServer::Mirror`): an upright plane along the look through the aimed block or beside it. The server places the other half after the first, by the same rules and
   paid the same, up to 64 blocks from where the plane was set, beyond the player's own reach. A row with `diagonal` (a hull's corners) turns as one that lies between two ways. Placing only, and no cut pieces.
 - Saved ships are the robots' drawn plans: a building plan used on a cockpit draws the ship, its first corner under the cockpit. A ghost filled in by hand takes the ghost's turn.
-- Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, `ToServer::Mirror`, PROTOCOL 0x7A_0031. No save change.
+- Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, `ToServer::Mirror`, PROTOCOL 0x7A_0033. No save change.
 Claude's defaults, for the developer to judge: every number here.
 
 ### Dials you place read the same on a wall and aboard [draft, 2026-12-23]

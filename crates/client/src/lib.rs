@@ -17,6 +17,7 @@ mod devtools;
 mod dials;
 mod boot;
 pub mod frame;
+mod factory;
 pub mod fx;
 mod gi;
 mod ground;
@@ -284,6 +285,7 @@ impl ApplicationHandler for App {
                             // Tab switches what the globe shows (ADR 0241)
                             KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
+                            c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Factory) => self.act("factory"),
                             c if !repeat && matches!(self.menu, Some(Menu::Globe | Menu::Ways)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
                             KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
@@ -1265,6 +1267,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         book: Default::default(),
         guide: Default::default(),
         globe,
+        factory: Default::default(),
         waypoint_file,
         waypoints_back: Menu::Pause,
         waypoint_from_list: false,

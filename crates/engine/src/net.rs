@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0032;
+pub const PROTOCOL: u32 = 0x7A_0033;
 
 impl ToServer {
     /// This build's first message.
@@ -181,6 +181,9 @@ pub enum ToServer {
     Bound(Option<u16>),
     /// The pilot looks at where the ship can go ([0590]): answered by `ToClient::Ways`.
     Ways,
+    /// The factory overview opened (ADR 0592, `factory`) on a body, or the nearest (None); closed: `open` false. Answered by `Factory` at
+    /// once and once a second while open.
+    Factory { open: bool, body: Option<u16> },
     /// The pilot asks its computer to stop the ship beside what it looks at ([draft], `ship::Beside`), or to let go of it.
     Match,
     /// The plane this player builds on both sides of ([draft]), or none any more. Last variant.
@@ -410,6 +413,8 @@ pub enum ToClient {
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
     /// bodies.
     Ways(Vec<crate::ship::Way>),
+    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`).
+    Factory(crate::factory::Overview),
     /// What the dials show ([draft], `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone.
     Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
     /// A dial's alarm rings at this place ([draft], `dials::Rule`), told each second it does to those who hear it. Last variant.
@@ -647,6 +652,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
+        ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,

@@ -520,7 +520,7 @@ pub struct Way {
     /// Its `Goal`'s code.
     pub to: u16,
     pub can: Can,
-    /// A word or two under its picture, and all there is to say of it: what a pilot reads on the way there, or what is missing.
+    /// The minutes there, or why not, in a word or two; and what else matters, a few words, often none.
     pub short: String,
     pub say: String,
 }

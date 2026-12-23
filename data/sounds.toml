@@ -1715,3 +1715,20 @@ layer = [
   { wave = "noise", freq = [900, 900], q = 0.6, gain = 0.22 },
 ]
 chain = [{ drive = 3.0 }, { tremolo = 11.0, depth = 0.25 }, { lowpass = 2600 }]
+
+# the monolith's voice, held near it: two high notes a hair apart that beat slowly against each other, and a drone under them
+[[sound]]
+name = "monolith.hum"
+bus = "world"
+gain = 0.3
+loop = 8.0
+width = 0.6
+layer = [
+  { wave = "sine", freq = [55, 55], gain = 1.0 },
+  { wave = "sine", freq = [55.5, 55.5], gain = 0.7 },
+  { wave = "sine", freq = [110, 110], gain = 0.25 },
+  { wave = "sine", freq = [1318.5, 1318.5], gain = 0.1 },
+  { wave = "sine", freq = [1323, 1323], gain = 0.1 },
+  { wave = "sine", freq = [1975.5, 1975.5], gain = 0.03 },
+]
+chain = [{ tremolo = 0.25, depth = 0.35 }, { reverb = 0.8, damping = 0.4, mix = 0.35 }]

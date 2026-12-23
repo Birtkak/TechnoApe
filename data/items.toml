@@ -27,6 +27,7 @@ hidden = [
     "turnip sprout", "young turnip", "grown turnip", "ripe turnip",
     "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin",
     "cut block", "balloon envelope", "balloon basket", "rocket engine", "rocket stage", "rocket nose",
+    "monolith", "monolith seam", "monolith afar",
 ]
 
 [tabs]

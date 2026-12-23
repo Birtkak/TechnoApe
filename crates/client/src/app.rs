@@ -467,6 +467,8 @@ pub(crate) struct App {
     pub(crate) guide: crate::guide::State,
     /// The globe map (M, ADR 0077).
     pub(crate) globe: crate::globe::State,
+    /// The map's Factory view (ADR 0592, factory.rs).
+    pub(crate) factory: crate::factory::State,
     /// What the keys page's search holds (bugs/2026-11-11_13-13-42); a new page starts it empty.
     pub(crate) key_query: String,
     /// When the open menu page came up, and the row lit and since when: the menu's short motion.

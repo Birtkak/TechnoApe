@@ -227,7 +227,7 @@ impl Server {
         let line = if matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Store { .. })) {
             format!("it closes when the {what} behind it is down to 20 %, and opens at 90 %")
         } else if engine::dials::of(m).is_some() {
-            format!("it closes while the rule of the {what} behind it holds: use that to pick one")
+            format!("it follows the rule of the {what} behind it")
         } else if RECIPES.furnace(m).is_none() && !self.chest_at(back) {
             "it hangs on nothing: put its back against a chest, a silo, a machine or a battery".into()
         } else if let Some(s) = set {

@@ -134,9 +134,14 @@ impl Server {
         }
         let used = self.used(b)?;
         // (dry: it boiled nothing in the last second for want of water, ADR 0430)
-        let dry = self.boilers.boiled.get(&key(b)).is_some_and(|&(n, could, _)| n == 0 && could > 0);
+        let dry = self.boiler_dry(key(b));
         let (top, rise) = boiler::climbs(f.heat, used, dry, boiler::safe(&self.world, b), def.rise, boiler::burst(&self.world, b));
         Some(FurnaceDef { top, rise, ..def.clone() })
+    }
+
+    /// Whether the boiler at `k` boiled nothing in the last second for want of water.
+    pub(super) fn boiler_dry(&self, k: PileKey) -> bool {
+        self.boilers.boiled.get(&k).is_some_and(|&(n, could, _)| n == 0 && could > 0)
     }
 
     /// The share of its best power the shaft of the engine at `b` takes now: its torque falls evenly with its speed `x`, so 4 x (1 - x).

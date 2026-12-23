@@ -520,7 +520,7 @@ fn life_support_keeps_the_cabin_in_flight() {
     assert_eq!(wall, BLOCKS.id("ship hull"));
     body.set_cell(hole, AIR);
     run(&mut s, 1.5);
-    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("The cabin is open")));
+    assert!(!s.clients[0].aired && chat(&l[0]).iter().any(|t| t.contains("the cabin is open")));
     s.world.rigid.get_mut(id).unwrap().set_cell(hole, wall);
     run(&mut s, 1.5);
     assert!(s.clients[0].aired);
@@ -684,7 +684,7 @@ fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block
     l.send(ToServer::Bound(Some(luna as u16)));
     s.tick();
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("no map of Luna")) && s.ships[0].to.is_none(), "{lines:?}");
+    assert!(lines.iter().any(|t| t.contains("Luna: No map yet")) && s.ships[0].to.is_none(), "{lines:?}");
     s.space.kept.probe = Some(s.world.block_at(s.world.bodies[luna].centre + DVec3::Z * s.world.bodies[luna].radius));
     l.send(ToServer::Use(helm));
     s.tick();
@@ -698,9 +698,9 @@ fn to_luna_and_back(build: impl Fn(&mut Server, &Link<ToServer, ToClient>, Block
         l.send(ToServer::Bound(Some(to as u16)));
         s.tick();
         let lines = chat(&l);
-        assert!(lines.iter().any(|t| t.contains("Autopilot: to")), "told to take {more}, {lines:?}");
-        more = lines.iter().find_map(|t| t.split("take ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
-        assert!(more > 0.0 || lines.iter().any(|t| t.contains("enough to come back")), "{lines:?}");
+        assert!(s.ships[0].to.is_some() && lines.iter().any(|t| t.starts_with(&s.world.rows[to].name)), "told to take {more}, {lines:?}");
+        more = lines.iter().find_map(|t| t.split("bring ").nth(1)?.split(' ').next()?.parse::<f64>().ok()).unwrap_or(0.0);
+        assert!(more > 0.0 || !lines.iter().any(|t| t.contains("One way")), "{lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 900.0 {
             run(&mut s, 1.0);
@@ -755,7 +755,7 @@ fn a_fusion_ship_comes_back_from_venus() {
         l.send(ToServer::Bound(Some(to as u16)));
         s.tick();
         let lines = chat(&l);
-        assert!(lines.iter().any(|t| t.contains("enough to come back too")) || to == 0 && s.ships[0].to.is_some(), "{lines:?}");
+        assert!(s.ships[0].to.is_some() && (to == 0 || !lines.iter().any(|t| t.contains("One way"))), "{lines:?}");
         let mut t = 0.0;
         while !s.ships.is_empty() && t < 1500.0 {
             run(&mut s, 1.0);
@@ -901,7 +901,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     let kerosene = |s: &Server| s.space.kept.fuel.get("chemical").copied().unwrap_or(0.0);
     s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     let lines = fly_to(&mut s, &l, helm, 0.85, ship::STATION);
-    assert!(lines.iter().any(|t| t.contains("to the space station, about 2 minutes") && t.contains("80.0 t")), "{lines:?}");
+    assert!(lines.iter().any(|t| t == "Space station: 2 min."), "{lines:?}");
     let mut t = 0.0;
     while s.ships[0].dock != Dock::Full && t < 300.0 {
         run(&mut s, 1.0);
@@ -945,7 +945,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     let burnt = 80_000.0 - kerosene(&s);
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("tanks are full")), "{lines:?}");
+    assert!(lines.iter().any(|t| t.contains("tanks full")), "{lines:?}");
     assert!(lines.iter().any(|t| t.starts_with("Lift-off!") && t.contains("left Terra for the space station")), "{lines:?}");
     // a foot on the stick does not cast it off
     l.send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
@@ -995,13 +995,13 @@ fn a_trip_too_long_for_the_tanks_stops_at_the_station() {
     let (mut s, l, helm, _) = by_station("ship");
     let venus = s.world.rows.iter().position(|r| r.name == "Venus").unwrap();
     let lines = fly_to(&mut s, &l, helm, 1.0, venus as u16);
-    assert!(lines.iter().any(|t| t.contains("Not enough fuel to reach Venus") && t.contains("launch a fuel tanker")), "{lines:?}");
+    assert!(lines.iter().any(|t| t == "Venus: Stop has no fuel. Launch a fuel tanker."), "{lines:?}");
     s.space.kept.fuel.insert("chemical".into(), 80_000.0);
     run(&mut s, 0.5);
     l.send(ToServer::Bound(Some(venus as u16)));
     s.tick();
     let lines = chat(&l);
-    assert!(lines.iter().any(|t| t.contains("to Venus") && t.contains("stop at the space station")), "{lines:?}");
+    assert!(lines.iter().any(|t| t.contains("Venus:") && t.contains("one stop")), "{lines:?}");
     let (mut t, mut docked) = (0.0, false);
     while !s.ships.is_empty() && t < 2000.0 {
         run(&mut s, 1.0);
@@ -1042,7 +1042,7 @@ fn a_docked_ship_waits_for_its_pilot() {
 fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     let (mut s, l, helm, _) = by_station("ship");
     let lines = fly_to(&mut s, &l, helm, 0.65, ship::STATION);
-    assert!(s.ships[0].to.is_none() && lines.iter().any(|t| t.contains("could not come back down")), "{lines:?}");
+    assert!(s.ships[0].to.is_none() && lines.iter().any(|t| t.contains("No fuel there")), "{lines:?}");
     s.space.kept.fuel.insert("chemical".into(), 12_000.0);
     run(&mut s, 0.5);
     l.send(ToServer::Bound(Some(ship::STATION)));
@@ -1057,7 +1057,7 @@ fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     run(&mut s, 100.0);
     run(&mut s, 1.0);
     let lines = chat(&l);
-    assert!(s.ships[0].dock == Dock::Dry && lines.iter().any(|t| t.contains("tanks are empty") && t.contains("propellant canister")), "{lines:?}");
+    assert!(s.ships[0].dock == Dock::Dry && lines.iter().any(|t| t.contains("No fuel for this ship here") && t.contains("fuel tanker")), "{lines:?}");
     assert_eq!(s.hatch_ship(), Some(0));
     let fuel = std::mem::replace(&mut s.ships[0].flight.fuel, 10.0);
     assert_eq!(s.hatch_ship(), None);
@@ -1305,4 +1305,47 @@ fn a_ship_is_saved_on_a_plan_and_built_again_on_another_pad() {
     l[0].send(ToServer::Use(again));
     s.tick();
     assert_eq!((s.ships.len(), s.clients[0].seat.is_some()), (1, true), "{:?}", chat(&l[0]));
+}
+
+/// The developer, of the map's text: "too much text keep it concise". What a pilot is told of each world is a few words, on the pad, short of
+/// fuel and docked; the time and the reason stand in the label.
+#[test]
+fn a_pilot_is_told_of_a_world_in_a_few_words() {
+    let (mut s, l, helm, _) = by_station("ship");
+    let ways = |s: &mut Server, l: &Link<ToServer, ToClient>| {
+        run(s, 1.0);
+        drain(l);
+        l.send(ToServer::Ways);
+        s.tick();
+        let list = drain(l).into_iter().find_map(|m| if let ToClient::Ways(w) = m { Some(w) } else { None }).expect("an answer");
+        for w in &list {
+            println!("{:?} {} | {}", w.can, w.short, w.say);
+            assert!(w.short.len() <= 18 && w.say.len() <= 40, "{w:?}");
+        }
+        list
+    };
+    let lines = fly_to(&mut s, &l, helm, 0.3, ship::STATION);
+    println!("{lines:?}");
+    ways(&mut s, &l);
+    s.space.kept.fuel.insert(ship::CHEMICAL.into(), 80_000.0);
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    // (a way there and back with fuel to spare is its minutes and no more)
+    assert_eq!(ways(&mut s, &l)[0].say, "");
+    s.space.kept.fuel.insert(ship::CHEMICAL.into(), 12_300.0);
+    assert_eq!(ways(&mut s, &l)[0].say, "Only 12.3 t of fuel there.");
+    s.space.kept.fuel.clear();
+    assert_eq!(ways(&mut s, &l)[0].say, "No fuel for this ship there.");
+    s.space.kept.fuel.insert(ship::CHEMICAL.into(), 80_000.0);
+    l.send(ToServer::Bound(Some(ship::STATION)));
+    let mut t = 0;
+    while s.ships[0].dock != Dock::Full && t < 300 {
+        run(&mut s, 1.0);
+        t += 1;
+    }
+    assert!(s.ships[0].dock == Dock::Full, "docked");
+    assert!(chat(&l).iter().filter(|c| !c.contains("Mission control") && !c.contains("Lift-off")).all(|c| c.len() <= 80));
+    ways(&mut s, &l);
+    l.send(ToServer::Bound(Some(0)));
+    s.tick();
+    assert!(chat(&l).iter().any(|c| c == "Landing on Terra."));
 }

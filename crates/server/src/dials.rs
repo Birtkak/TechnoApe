@@ -50,8 +50,8 @@ pub(super) fn next(m: u16, d: Dial, n: u8) -> (Option<Vec<Slot>>, String) {
     });
     let name = ITEMS.name(engine::edit::turned_of(m));
     (slots, match dials::rule(d, n) {
-        Some(r) => format!("{name}: {}. Use it again for another rule.", r.words(d)),
-        None => format!("{name}: it only shows. Use it again for a rule."),
+        Some(r) => format!("{name}: {}. Use again: next.", r.words(d)),
+        None => format!("{name}: no rule. Use again: next."),
     })
 }
 

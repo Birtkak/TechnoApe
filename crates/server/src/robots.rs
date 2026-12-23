@@ -889,7 +889,7 @@ impl Server {
         if !said.starts_with("Drawn") {
             return said;
         }
-        format!("The ship is saved on the plan: {}. Use it on a launch pad: the ship stands there as a ghost, its cockpit over that block, to fill in by hand or by robots.", listed(need))
+        format!("The ship is saved on the plan: {}. Use the plan on a launch pad.", listed(need))
     }
 
     /// What client i has not on them of the blocks `need`, in words.
@@ -898,7 +898,7 @@ impl Server {
             *n = n.saturating_sub(items::count(&self.clients[i].slots, *item));
         }
         need.retain(|_, n| *n > 0);
-        if need.is_empty() { String::new() } else { format!(" To build it by hand you still need {}.", listed(need)) }
+        if need.is_empty() { String::new() } else { format!(" By hand you still need {}.", listed(need)) }
     }
 
     /// What is built in cells `built` drawn on the plan in client i's slot `k`, its first corner at `from`.
