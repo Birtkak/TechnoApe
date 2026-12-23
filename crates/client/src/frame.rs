@@ -593,7 +593,7 @@ impl App {
         let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 2], |(foot, top)| {
             let at = |v: DVec3| (cams[0].1 * (v - cams[0].0)).as_vec3();
             // (gone 40 km off, where the tower is a line)
-            let strength = (0.42 - 0.27 * day.clamp(0.0, 1.0)) * (1.0 - self.world.monolith_off(p.pos) as f32 / 40_000.0).max(0.0);
+            let strength = (0.42 - 0.18 * day.clamp(0.0, 1.0)) * (1.0 - self.world.monolith_off(p.pos) as f32 / 40_000.0).max(0.0);
             [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array()]
         });
         // the far bodies as points, the giant's disc (step 6a)
