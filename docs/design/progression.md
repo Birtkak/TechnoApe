@@ -14,7 +14,9 @@
 About 20 hours in, the player is between the first rocket flight and Luna; the other ages have no set hours. The
 first of each machine is made by hand; after that the factory scales. Built on 22 and 23 December, in this order: assemblers (ADR 0555), belts as runs of
 items (0556), rocket parts that cost far more than first machines (0562), then rockets and ships (0563, 0572). Each launch
-uses fuel and parts, and each new body holds something home does not. Whether the first rocket really lands near hour 20 has not been played.
+uses fuel and parts, and each new body holds something home does not. Not played yet, but worked out
+(2026-12-23, `cargo run -p engine --example pace`): 9 to 13 hours of pure work to the first rocket and 14 to 20 to Luna for one who knows every recipe and
+place; reading, searching, planning and building belts come on top. The bot plays the Steam Age to the first circuit in 2.2 hours.
 
 ## The spine
 You are an ape with bare hands on a small, finite planet. The **Steam Age** takes you from flint and fire

@@ -282,7 +282,7 @@ name = "bloomery"
 age = "steam"
 title = "Bloomery"
 question = "Red-brown stone that no log fire will give up. Hotter, then?"
-text = "Build it from clay and loose stone. Light it with charcoal, not logs, and put in bog iron, hematite rubble or 4 iron pebbles."
+text = "Build it from clay and loose stone. Light it with charcoal, not logs, and put in bog iron, hematite rubble or 4 iron pebbles. It works one at a time: build two or three."
 noticed_by = ["look:block:bog iron", "look:block:hematite", "have:iron pebble", "have:bog iron"]
 known_by = ["have:bloomery"]
 points_at = ["iron-tools", "glass", "rails-carts"]
@@ -413,7 +413,7 @@ name = "blast-furnace"
 age = "steam"
 title = "Blast furnace and steel"
 question = "Iron will not melt in a bloomery. A harder wind?"
-text = "Add driven bellows to a bloomery shell. Bake coal in a bloomery for coke; coke and iron ingots make steel at 1540 C."
+text = "Add driven bellows to a bloomery shell. Bake coal in a bloomery for coke; coke and iron ingots make steel at 1540 C, one ingot in 12 seconds. Let it run while you do something else."
 known_by = ["have:blast furnace", "have:steel ingot", "have:coke"]
 points_at = ["steel-tools", "steel-boiler"]
 group = "metal"
@@ -638,9 +638,10 @@ name = "crusher"
 age = "steam"
 title = "The crusher"
 question = "Can a stone give more metal than a fire gets out of it?"
-text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots."
+text = "Drive a crusher with a shaft. It turns 3 ore rubble into 4 crushed ore, which smelts into more ingots. Battery acid is made of crushed galena later on."
 known_by = ["have:crusher"]
 group = "machines"
+main = true
 at = [5, 9]
 
 [[entry]]
@@ -1178,16 +1179,28 @@ group = "power"
 at = [0, 6]
 
 [[entry]]
+name = "induction-furnace"
+age = "compute"
+title = "Induction furnace"
+question = "Can the wire itself melt the metal?"
+text = "Build 17 bus casings round its interface and give it 60 kW by bus bar. It makes 32 steel from 32 iron and 8 coke in 40 seconds, with no bellows, and melts 32 concentrate at a time. Build it first: every machine after it takes steel by the hundred."
+known_by = ["have:induction furnace interface"]
+points_at = ["batch-shaping", "duralumin"]
+group = "metal"
+main = true
+at = [0, 1]
+
+[[entry]]
 name = "batch-shaping"
 age = "compute"
 title = "Metal by the batch"
 question = "A hammer makes one plate. What makes eight?"
 text = "The hydraulic press makes 8 plates in 4 seconds (8000 W). The extruder turns 8 ingots into 16 wires or tubes (6000 W). Duralumin can only be shaped in these two."
 known_by = ["have:hydraulic press", "have:extruder"]
-points_at = ["induction-furnace", "duralumin"]
+points_at = ["duralumin"]
 group = "machines"
 main = true
-at = [0, 1]
+at = [1, 2]
 
 [[entry]]
 name = "batch-ore"
@@ -1196,21 +1209,9 @@ title = "Ore by the batch"
 question = "A rocket eats more metal than a crusher feeds."
 text = "Wire a ball mill (9000 W): 12 rubble to 16 crushed in 10 s. A flotation cell (5000 W) floats 16 crushed into 32 concentrate, as a centrifuge does, eight times as fast."
 known_by = ["have:ball mill", "have:flotation cell"]
-points_at = ["induction-furnace"]
+points_at = ["batch-shaping"]
 group = "machines"
 at = [0, 3]
-
-[[entry]]
-name = "induction-furnace"
-age = "compute"
-title = "Induction furnace"
-question = "Can the wire itself melt the metal?"
-text = "Build 17 bus casings round its interface and give it 60 kW by bus bar. It melts 32 concentrate at a time, and makes 32 steel from 32 iron and 8 coke with no bellows."
-known_by = ["have:induction furnace interface"]
-points_at = ["duralumin"]
-group = "metal"
-main = true
-at = [1, 2]
 
 [[entry]]
 name = "electrolyser"
@@ -1461,7 +1462,7 @@ name = "spaceship"
 age = "space"
 title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
-text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 35 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
+text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 38 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
 known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
 points_at = ["luna-landing", "space-dangers"]
 group = "space"
