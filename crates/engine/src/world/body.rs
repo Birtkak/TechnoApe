@@ -32,7 +32,7 @@ impl Body {
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
         let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
         let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
-        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
+        Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, lean: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), jets: Default::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
     /// gives its map to, its noise made again of its seed `seed`. Only for a body not yet on a map (its land is none).
@@ -49,6 +49,7 @@ impl Body {
             ore_tiles: FxMap::default(),
             ore_z: Vec::new(),
             tiles: HeightCache::default(),
+            jets: Default::default(),
             scars: Default::default(),
             melts: Default::default(),
             baked: None,
@@ -190,6 +191,9 @@ impl Body {
         if laps {
             eprintln!("[world]   {}: its ores: {:.2} s", self.name, t.elapsed().as_secs_f64());
         }
+        let mut jets = crate::geysers::of_map(&map);
+        jets.iter_mut().for_each(|j| j.foot = self.height(j.mouth));
+        self.jets = jets.into();
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
         self.tiles.plants.lock().unwrap().clear();

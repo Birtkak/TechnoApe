@@ -11897,3 +11897,23 @@ ramp = "monolith glow"
 name = "monolith glow light"
 rgb = "#8ceaff"
 ramp = "monolith glow"
+
+[[colour]]
+name = "pink frost dark"
+rgb = "#d8b0a8"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost shade"
+rgb = "#e2beb4"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost"
+rgb = "#eac9be"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost light"
+rgb = "#f0d5cb"
+ramp = "pink frost"

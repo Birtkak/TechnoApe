@@ -76,7 +76,7 @@ machines = [
     "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator", "quarry", "tunnel borer", "bucket elevator", "silo", "automatic switch", "electric rail", "station rail",
     "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod", "docking hatch", "crystal solar panel", "landing pad",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
-    "solar furnace", "solar dish",
+    "solar furnace", "solar dish", "geyser turbine", "ammonia radiator",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
