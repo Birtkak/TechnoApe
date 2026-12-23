@@ -1,0 +1,31 @@
+# A draft elevator mast far (Claude's, listed in data/drafts.txt): the tower far off: dark, a lighter line up each side. Painted boxes at 8 px a
+# metre, drawn at four times their size (crates/client/src/tethers.rs).
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [12.0, 0.0, 14.5]
+size = [8, 8, 3]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 14.5]
+size = [8, 8, 3]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 14.5]
+size = [8, 8, 3]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [12.0, 0.0, 14.5]
+size = [8, 8, 3]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]

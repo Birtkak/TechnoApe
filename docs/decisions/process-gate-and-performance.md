@@ -10,7 +10,7 @@ optimisation batches, features-first and sharing the PC. What holds today. Numbe
   settings, not a second budget [0004].
 - **Features first, speed in batches** (2026-11-13): while features are added or changed, do not optimise them; measure
   once, write the cost in `docs/perf-debt.md`, merge. An optimisation batch later works the list down until the budget
-  holds again [0096]. (CLAUDE.md principle 14.)
+  holds again [0096]. (CLAUDE.md principle 12.)
 - **Never deferred to a batch:** a stalled frame thread, a crash, a leak, a failing soak, or a frame so slow the game
   cannot be judged by playing (about 20 ms p99) [0096].
 - **Benchmark series must be short:** 25-30 minute series are too long; the default series is half length, 3 reps, the

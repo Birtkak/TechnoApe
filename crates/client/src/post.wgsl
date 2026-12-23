@@ -46,6 +46,10 @@ struct Post {
     was_vp: mat4x4f,
     was_move: vec4f,
     jit: vec4f,
+    // the air of a world whose cloud never opens (murk.wgsl, frame.rs `murk_post`): its centre from the camera and its datum's
+    // radius; the turn from the camera's frame to its own; the haze's colour at the camera and how much it takes a metre at the
+    // ground (0: there is none); the deck's foot and top over the datum, the haze's scale height, m, and the clock
+    murk: array<vec4f, 4>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -370,7 +374,8 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         // far ground fades into the air (ADR 0030). shortcut: by distance alone, so a long tunnel fades
         // too; the air's own grid (W3) will know where air is lit
         var flat = c;
-        if (u.air.w > 0.0 && round(textureLoad(albedo_t, px, 0).a * 255.0) == u.amb.w) {
+        let murky = u.murk[2].w > 0.0 && length(u.murk[0].xyz) < u.murk[0].w + u.murk[3].y;
+        if (u.air.w > 0.0 && !murky && round(textureLoad(albedo_t, px, 0).a * 255.0) == u.amb.w) {
             flat = mix(c, u.air.rgb, 1.0 - exp(-gb.w * u.air.w));
         }
         // the scattered air (ADR 0342): what any body's ground lets through the planet's air, and the air's own light
@@ -380,6 +385,10 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
         } else {
             c = flat;
         }
+    }
+    if (u.murk[2].w > 0.0) {
+        let m = murk_look(normalize(point_at(px, 1.0)), gb.w);
+        c = c * m.a + m.rgb;
     }
     if (u.amb.y != 0.0) {
         // under water (ADR 0071): the light dims and turns blue with distance; past what is drawn, the fog

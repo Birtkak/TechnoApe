@@ -208,6 +208,36 @@ fn a_deck_under_way_carries_its_stacks() {
     assert!(got.iter().all(|&(n, (aboard, a, b))| aboard * 10 >= n * 8 && a == 0 && b == 0), "(stacks, (aboard, hanging, after)): {got:?}");
 }
 
+/// A deck of 7 x 7 stone at rest on a quay of stone at `at`: its id, up, and how it is turned.
+fn moored(s: &mut Server, at: Block) -> (u32, DVec3, glam::DQuat) {
+    let quay = Block { pos: at.pos + glam::IVec3::Z * 4, ..at };
+    for (x, y) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
+        s.world.set_block(Block { pos: quay.pos + glam::IVec3::new(x, y, 0), ..quay }, BLOCKS.id("stone"));
+    }
+    let up = phys::up(&s.world, s.world.block_centre(quay));
+    let (turn, _) = engine::rigid::cell_turn(&s.world, quay);
+    let deck = s.world.rigid.spawn(glam::IVec3::new(7, 7, 1), vec![BLOCKS.id("stone"); 49], s.world.block_centre(quay) + up * 1.05, turn, false);
+    settle(s, 3.0);
+    (deck, up, turn)
+}
+
+/// A crash's 30 stacks let go on a deck buzzed on for a minute in one drop of ten: each that fell asleep was woken by a
+/// neighbour rocking on the spot. (These four, a micrometre apart, took 55 s and over a minute.)
+#[test]
+fn a_small_pile_comes_to_rest() {
+    let rest = |v: i32| {
+        let (mut s, _links, at) = spot();
+        let (deck, up, _) = moored(&mut s, at);
+        let all = some(&mut s, 30);
+        let deck_at = s.world.rigid.get(deck).unwrap().pos;
+        s.let_go(deck_at + up * (1.0 + v as f64 * 1e-6), DVec3::ZERO, all, (0, 0), 0);
+        settle(&mut s, 12.0);
+        (v, s.world.rigid.awake(), hanging(&s), s.world.rigid.list.len())
+    };
+    let got: Vec<_> = std::thread::scope(|sc| [30, 34, 35, 39].map(|v| sc.spawn(move || rest(v))).map(|h| h.join().unwrap()).to_vec());
+    assert!(got.iter().all(|g| (g.1, g.2) == (0, 0) && g.3 > 10), "(drop, awake, hanging, bodies): {got:?}");
+}
+
 /// A small pile, solved and never poured, asleep when what is under it goes: the ship it lies on sets off, or its lower
 /// stacks are taken. None stays in the air.
 #[test]
@@ -215,15 +245,7 @@ fn a_small_pile_asleep_wakes_when_its_floor_goes() {
     let mut got = Vec::new();
     for ship in [true, false] {
         let (mut s, links, at) = spot();
-        // (moored on a quay of stone)
-        let quay = Block { pos: at.pos + glam::IVec3::Z * 4, ..at };
-        for (x, y) in (-2..=2).flat_map(|x| (-2..=2).map(move |y| (x, y))) {
-            s.world.set_block(Block { pos: quay.pos + glam::IVec3::new(x, y, 0), ..quay }, BLOCKS.id("stone"));
-        }
-        let up = phys::up(&s.world, s.world.block_centre(quay));
-        let (turn, _) = engine::rigid::cell_turn(&s.world, quay);
-        let deck = s.world.rigid.spawn(glam::IVec3::new(7, 7, 1), vec![BLOCKS.id("stone"); 49], s.world.block_centre(quay) + up * 1.05, turn, false);
-        settle(&mut s, 3.0);
+        let (deck, up, turn) = moored(&mut s, at);
         let all = some(&mut s, 30);
         let deck_at = s.world.rigid.get(deck).unwrap().pos;
         s.let_go(deck_at + up, DVec3::ZERO, all, (0, 0), 0);
@@ -240,17 +262,23 @@ fn a_small_pile_asleep_wakes_when_its_floor_goes() {
             got.push((ship, hanging(&s)));
             s.world.rigid.remove(deck);
         } else {
-            // (so few lie side by side: one is laid on another by hand)
-            let ids: Vec<u32> = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).map(|b| b.id).collect();
-            let (p, rot) = s.world.rigid.get(ids[0]).map(|b| (b.pos + up * 0.26, b.rot)).unwrap();
-            let b = s.world.rigid.get_mut(ids[1]).unwrap();
-            (b.pos, b.rot) = (p, rot);
-            settle(&mut s, 1.0);
-            assert!(s.world.rigid.get(ids[1]).unwrap().pos.distance(p) < 0.05, "it lies on the other");
+            // (so few lie side by side: two more are laid on each other, clear of the pile's, which could prop them; a
+            // little askew, as two alike just over each other sink half way in)
+            let on = s.world.rigid.get(deck).unwrap().clone();
+            let l = s.world.rigid.list.iter().find_map(|b| b.loose).unwrap();
+            let high = l.size.z;
+            let at = |d: DVec3, n: f64| on.pos + on.rot * (d * (2.0 + 0.03 * n) + DVec3::Z * (0.5 + high * (n + 0.5)));
+            let clear = |d: &DVec3| s.world.rigid.list.iter().filter(|b| b.loose.is_some()).all(|b| b.pos.distance(at(*d, 0.0)) > 0.8);
+            let d = [DVec3::X, -DVec3::X, DVec3::Y, -DVec3::Y].into_iter().find(clear).expect("a clear side of the deck");
+            let ids = [0.0, 1.0].map(|n| s.world.rigid.spawn_loose(l, at(d, n), on.rot * glam::DQuat::from_rotation_z(0.3 * n), DVec3::ZERO, DVec3::ZERO));
+            let p = at(d, 1.0);
+            settle(&mut s, 3.0);
+            let b = s.world.rigid.get(ids[1]).unwrap();
+            assert!(b.asleep && b.pos.distance(p) < 0.05, "it lies asleep on the other, {:.3} m off", b.pos.distance(p));
             s.world.rigid.remove(ids[0]);
             settle(&mut s, 2.0);
             let fell = (p - s.world.rigid.get(ids[1]).unwrap().pos).dot(up);
-            assert!(fell > 0.2, "what lay on the one taken fell {fell:.2} m");
+            assert!((fell - high).abs() < 0.03, "what lay on the one taken fell {fell:.2} of {high:.2} m");
         }
         settle(&mut s, 12.0);
         got.push((ship, hanging(&s) + s.world.rigid.awake()));
