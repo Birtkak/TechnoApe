@@ -119,6 +119,7 @@ impl Server {
             pours: Vec::new(),
             water_skipped: 0,
             air_ready: false,
+            airs_told: false,
             save_owed: false,
             water_bytes: 0,
             tiles: FxMap::default(),
