@@ -333,7 +333,9 @@ impl crate::app::App {
         let on = self.me.on_ground && !self.flying;
         let b = self.world.block_at(eye.pos);
         // Breath, shiver, pant need air: alive, head up; felt temp is ground glow airless, water under water.
-        let breathes = self.world.bodies[b.body as usize].air && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
+        let c = self.world.bodies[b.body as usize].centre;
+        let air = self.world.bodies[b.body as usize].air && self.world.air_share(b.body as usize, (eye.pos - c).length()) > 0.5;
+        let breathes = air && !self.spectator && self.dead.is_none() && crate::frame::eye_fog(&self.world, eye.pos) == 0.0;
         let felt = self.sensed.felt.map(|f| f.temp).filter(|_| breathes);
         let scale = self.settings.get(crate::settings::S::HeadBob) / 100.0;
         self.body.breathless = !breathes;
@@ -351,7 +353,6 @@ impl crate::app::App {
         let cold = felt.is_some_and(|c| c < BREATH_SEEN);
         if (cold && self.breath_in <= 0.0) || (cold && pant.exhale) {
             self.breath_in = breath_every(ground);
-            let c = self.world.bodies[b.body as usize].centre;
             let mouth = eye.pos - up * 0.18 + eye.fwd * 0.55;
             let m = self.world.block_at(mouth);
             // (not into a wall the face is against)

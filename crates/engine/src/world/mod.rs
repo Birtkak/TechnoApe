@@ -916,6 +916,14 @@ pub fn air_left(high: f64) -> f64 {
     k * k * (3.0 - 2.0 * k)
 }
 
+impl World {
+    /// The share of the air there is for smoke to hang in and dust to drift in, 0 to 1, `r` m from the middle of body `b`: `air_left`, 0 on a
+    /// body without air. A thin air (Mars's) counts as one: its dust blows.
+    pub fn air_share(&self, b: usize, r: f64) -> f64 {
+        if self.bodies[b].air || self.gases.get(b).is_some_and(|g| g.is_some()) { air_left(r - self.bodies[b].radius) } else { 0.0 }
+    }
+}
+
 pub struct World {
     pub bodies: Arc<Vec<Arc<Body>>>,
     /// The rows its bodies were built of (`bodies::of` the generation's, a test's).

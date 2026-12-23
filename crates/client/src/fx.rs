@@ -197,6 +197,17 @@ pub struct Row {
     pub then_i: Option<u16>,
 }
 
+impl Row {
+    /// Whether air is what holds it up: smoke, steam and dust, not what glows, burns or falls by itself.
+    fn floats(&self) -> bool {
+        self.drag > 0.0 && self.gravity <= 0.1 && self.glow == 0.0 && self.look == Look::Square
+    }
+}
+
+/// How fast gas let out where there is no air flies apart, m/s for each metre of its puff, and how many times sooner it is gone.
+const BURSTS: f32 = 12.0;
+const THINS: f32 = 5.0;
+
 /// Several rows played and stopped as one (fire = flames + embers + smoke).
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -1562,18 +1573,30 @@ impl Fx {
         while i < self.pool.len() {
             let q = &mut self.pool[i];
             let r = &rows[q.row as usize];
+            // (how much air is gone: none slows gas or dust there, nor carries it: gas flies straight apart and is gone, dust falls as a stone does)
+            // shortcut: a sealed room's air on an airless body is not told to the client, so steam in one is let out as outside it
+            let thin = if r.floats() { 1.0 - world.air_share(q.body as usize, q.p.length() as f64) as f32 } else { 0.0 };
+            let gas = r.gravity == 0.0;
+            if thin > 0.0 && gas {
+                if q.age == 0.0 {
+                    q.v += seed_axis(q.a) * (BURSTS * q.size * thin);
+                }
+                q.age += dt * (THINS - 1.0) * thin;
+            }
             q.age += dt;
             if !q.rest && q.age < q.life {
                 let up = q.p.normalize();
                 let air = if q.body == 0 { self.wind } else { Vec3::ZERO };
-                q.v += (up * (-g0 * r.gravity) + (air * r.wind - q.v) * r.drag) * dt;
+                let pull = if gas { 0.0 } else { r.gravity + (1.0 - r.gravity) * thin };
+                let pull = if thin > 0.0 { pull } else { r.gravity };
+                q.v += (up * (-g0 * pull) + (air * r.wind - q.v) * r.drag * (1.0 - thin)) * dt;
                 // (the rows before ADR 0050 push nothing: their motion stays exactly as it was)
                 if let Some(f) = fields.get(q.row as usize).and_then(|f| f.as_deref()) {
-                    q.v += (q.push + field_push(q.p, clock, r.noise.as_ref().unwrap(), f)) * dt;
+                    q.v += (q.push + field_push(q.p, clock, r.noise.as_ref().unwrap(), f)) * (1.0 - thin) * dt;
                 } else if let Some(n) = r.noise.as_ref().filter(|n| n.map.is_none()) {
-                    q.v += (q.push + noise_at(q.p, clock, n) * n.strength) * dt;
+                    q.v += (q.push + noise_at(q.p, clock, n) * n.strength) * (1.0 - thin) * dt;
                 } else if q.push != Vec3::ZERO {
-                    q.v += q.push * dt;
+                    q.v += q.push * (1.0 - thin) * dt;
                 }
                 let was = q.p;
                 q.p += q.v * dt;
@@ -2231,6 +2254,29 @@ mod tests {
         }
     }
 
+    /// Over the air a puff of steam flies straight apart and is soon gone, and dust falls as fast as a stone; in the air both hang.
+    #[test]
+    fn nothing_billows_or_hangs_where_there_is_no_air() {
+        let w = world();
+        let up = w.block_centre(surface(&w)) - w.bodies[0].centre;
+        let run = |name: &str, high: f64, secs: f32| {
+            let p = w.bodies[0].centre + up.normalize() * (w.bodies[0].radius + high);
+            let mut fx = Fx::new(true, 4096, 1.0, 7);
+            fx.play(id(name), &At::point(0, p, glam::DVec3::ZERO, 0.0));
+            for _ in 0..(secs / 0.05) as usize {
+                fx.step(&w, 0.05);
+            }
+            let c = (p - w.bodies[0].centre).as_vec3();
+            let n = fx.pool.len() as f32;
+            (fx.pool.len(), fx.pool.iter().map(|q| (q.p - c).dot(c.normalize())).sum::<f32>() / n.max(1.0), fx.pool.iter().map(|q| (q.p - c).length()).fold(0.0, f32::max))
+        };
+        let space = engine::world::AIR_TOP_M + 100.0;
+        assert!(run("steam chuff", 1000.0, 1.0).0 > 0 && run("steam chuff", space, 0.6).0 == 0, "gone in half a second");
+        assert!(run("steam chuff", space, 0.15).2 > 1.5 * run("steam chuff", 1000.0, 0.15).2, "it flies apart");
+        // (half g t², t 0.7 s: 2.4 m)
+        assert!(run("dust", 1000.0, 0.7).1 > -0.3 && run("dust", space, 0.7).1 < -1.8, "dust falls");
+    }
+
     /// Gas is blended over the frame: it lies last, far to near, and what a full buffer cuts is the farthest of it.
     #[test]
     fn gas_lies_last_far_to_near() {
@@ -2879,7 +2925,8 @@ mod tests {
     /// a fire's flames and smoke over two seconds, hashed, as the code before it made them.
     #[test]
     fn a_noise_row_without_a_map_moves_exactly_as_before() {
-        let w = world();
+        // (a planet large enough for the place below to lie in its air)
+        let w = World::new(1536, 64, 1);
         let at = At::point(0, DVec3::new(0.0, 2000.0, 0.0), DVec3::ZERO, 0.0);
         let rows = "[[effect]]\nname='t flames'\nrate=45\nstart='box'\nbox=[0.4,0.05,0.4]\nspeed=[0.0,0.15]\nup=0.4\ngravity=0.0\nrise=1.2\ndrag=1.5\nlife=[0.45,0.8]\nsize=[0.1,0.2]\nlook='square'\ncolour=[1,0.5,0]\nnoise={ strength=2.5, scale=0.3, speed=1.5 }\nspin=2.0\n\n[[effect]]\nname='t smoke'\nrate=6\nstart='box'\nbox=[0.3,0.1,0.3]\nspeed=[0.05,0.2]\nup=0.6\ngravity=0.0\nrise=0.25\nspread=0.08\ndrag=0.5\nlife=[2.5,4.0]\nsize=[0.1,0.18]\nlook='square'\ncolour=[0.3,0.3,0.3]\nnoise={ strength=0.8, scale=0.8 }\n";
         let mut got = Vec::new();
