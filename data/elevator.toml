@@ -21,10 +21,12 @@ escape = 1.35
 # The stages in order. `load`: kg the ribbon carries at once, which sets the spools it takes together with the body it stands on;
 # `reach`: "sync" (drops pods anywhere on its own body) or "escape" (slings them to other bodies too); `stacks`: what a pod takes;
 # `yard`: how long a ship its yard in orbit has room for, m (40 wide and 32 high at every stage);
+# `cranes`: the blocks a second its cranes put down of a ship on a saved plan;
 # `every`: seconds between two; `watts`: the most it draws; `parts`: what it takes beside the spools.
 [[stage]]
 name = "seed ribbon"
 yard = 64
+cranes = 4
 load = 200.0
 reach = "sync"
 stacks = 2
@@ -35,6 +37,7 @@ parts = [["tether deployer", 1], ["climber car", 1]]
 [[stage]]
 name = "long ribbon"
 yard = 96
+cranes = 6
 load = 600.0
 reach = "escape"
 stacks = 4
@@ -45,6 +48,7 @@ parts = [["climber car", 2], ["titanium plate", 256]]
 [[stage]]
 name = "full ribbon"
 yard = 128
+cranes = 8
 load = 1200.0
 reach = "escape"
 stacks = 8
@@ -55,6 +59,7 @@ parts = [["climber car", 4], ["superconducting tape", 256], ["compute box", 2]]
 [[stage]]
 name = "twin ribbon"
 yard = 160
+cranes = 12
 load = 2400.0
 reach = "escape"
 stacks = 8
@@ -65,6 +70,7 @@ parts = [["climber car", 8], ["superconducting tape", 512], ["titanium plate", 1
 [[stage]]
 name = "great ribbon"
 yard = 200
+cranes = 16
 load = 4800.0
 reach = "escape"
 stacks = 8

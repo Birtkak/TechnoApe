@@ -245,16 +245,21 @@ impl App {
         let (robots, robot_cubes) = self.robots_shown();
         lying.extend(robots);
         let (laid_out, laid_cubes) = self.robot_plans();
+        // and the ships the yards' cranes build
+        let (at_yards, loads, ships) = self.slips_shown();
+        lying.extend(at_yards);
         self.models.piles = lying;
         self.models.planned = wanted.into_iter().chain(laid_out).collect();
         self.fx.lay(still);
         self.fx.lay(cubes);
         self.fx.lay(things);
         self.fx.lay(robot_cubes);
+        self.fx.lay(loads);
         // (after what is solid, before the shadows: seen through, drawn over the finished frame)
-        self.fx.ghosts = want_cubes.len() + laid_cubes.len();
+        self.fx.ghosts = want_cubes.len() + laid_cubes.len() + ships.len();
         self.fx.lay(want_cubes);
         self.fx.lay(laid_cubes);
+        self.fx.lay(ships);
         // this player's prints (ADR 0266) are contact shadows too
         let mut shades = shades;
         shades.extend(self.prints.shades(self.start.elapsed().as_secs_f64()));

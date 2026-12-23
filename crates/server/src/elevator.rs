@@ -65,6 +65,10 @@ pub(super) struct Elevators {
     pub(super) rides: Vec<Ride>,
     /// The yards in orbit, by their anchor (`yard`).
     pub(super) yards: BTreeMap<PileKey, crate::yard::Yard>,
+    /// What their cranes build (`cranes`).
+    pub(super) cranes: BTreeMap<PileKey, crate::cranes::Cranes>,
+    /// The ships of plans each yard remembers.
+    pub(super) slips: BTreeMap<PileKey, Vec<crate::cranes::Slip>>,
     /// The pods each has sent since the server started, and what the clients were last told of the tethers.
     sent: BTreeMap<PileKey, u32>,
     told: Vec<tether::Hung>,
@@ -394,9 +398,12 @@ impl Server {
             if up && (pad.pos.x, pad.pos.y, pad.face, pad.body) != (b.pos.x, b.pos.y, b.face, b.body) {
                 continue;
             }
-            let Some(slots) = self.chests.get(&p) else { continue };
+            // (one with nothing in it asks for nothing, but what a yard's cranes need)
+            let bare = [None; items::CHEST_SLOTS];
+            let Some(slots) = self.chests.get(&p).map(|v| &v[..]).or(up.then_some(&bare[..])) else { continue };
             let (mut load, mut stacks) = (Vec::new(), 0.0);
-            for (like, more) in asks(slots) {
+            let asked = asks(slots);
+            for (like, more) in if up { self.cranes_ask(k, slots, asked) } else { asked } {
                 // (less what is on its way there)
                 let coming: u32 = self.lifters.pods.iter().filter(|q| q.0 == pad).flat_map(|q| &q.2).filter(|s| s.item == like.item && s.payload == like.payload).map(|s| s.n as u32).sum();
                 // (its own next pod is not cargo)
