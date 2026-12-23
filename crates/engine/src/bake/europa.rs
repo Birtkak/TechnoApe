@@ -10,7 +10,7 @@
 //!
 //! Under the chaos the sea is within reach (`data/caves.toml` "ice sea", `SEA`).
 use crate::same::Same;
-use super::jovian::{line, noise, round, smooth, way, Patches, Stats, Work};
+use super::jovian::{line, noise, round, smooth, way, Patches, Stats, Work, TRIES};
 use super::luna;
 use super::{Map, Stage};
 use glam::DVec3;
@@ -148,7 +148,11 @@ fn chaos(w: &mut Work) {
     // rafts some 40 m across
     let count = (4.0 * PI * r * r / (42.0 * 42.0)) as usize;
     let mut fields: Vec<(DVec3, f64)> = Vec::new();
-    while fields.len() < FIELDS {
+    // (as many as find room: a test's small world holds few)
+    for _ in 0..TRIES {
+        if fields.len() == FIELDS {
+            break;
+        }
         let c = w.rng.dir();
         let size = if fields.is_empty() { 260.0 } else { w.rng.range(110.0, 190.0) };
         if fields.iter().all(|f| (f.0 - c).length() * r > f.1 + size + 60.0) {
@@ -227,12 +231,13 @@ fn impacts(w: &mut Work) {
         w.mark(CLEAN, c, 0.5 * d);
     });
     // the ringed one: the hole closed again, flat; the shell broke round it in circles
-    let c = loop {
-        let c = w.rng.dir();
+    let mut c = w.rng.dir();
+    for _ in 0..TRIES {
         if w.stats.of(CHAOS).all(|f| (f.c - c).length() * r > f.size + 260.0) {
-            break c;
+            break;
         }
-    };
+        c = w.rng.dir();
+    }
     let rad = 70.0;
     w.dab(c, 3.9 * rad, |_, dist, h, kind| {
         let x = dist / rad;

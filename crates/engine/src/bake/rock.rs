@@ -34,17 +34,21 @@ pub const MARS_CAPS: u8 = 13;
 pub const VENUS_PLAINS: u8 = 14;
 pub const VENUS_TESSERA: u8 = 15;
 pub const VENUS_SHIELDS: u8 = 16;
-/// Mercury's, the last five rows, read from its map's kinds (`super::mercury::province`): the old crust; the lava
+/// Mercury's, five rows, read from its map's kinds (`super::mercury::province`): the old crust; the lava
 /// plains; ground dark with graphite; the bright hollows; and the ground opposite its giant basin.
-pub const MERCURY_CRUST: u8 = OWN.len() as u8 - 5;
+pub const MERCURY_CRUST: u8 = VENUS_SHIELDS + 1;
 pub const MERCURY_PLAIN: u8 = MERCURY_CRUST + 1;
 pub const MERCURY_DARK: u8 = MERCURY_CRUST + 2;
 pub const MERCURY_HOLLOWS: u8 = MERCURY_CRUST + 3;
 pub const MERCURY_JUMBLED: u8 = MERCURY_CRUST + 4;
+/// Callisto's, in worlds of generation `world::PLANETS` on (`super::icy::province`, `Body::rock_field`): her old dirty ice, and the floors of
+/// the basins that lie in rings, where the ice holds the iron of what fell.
+pub const CALLISTO_ICE: u8 = MERCURY_JUMBLED + 1;
+pub const CALLISTO_RINGED: u8 = MERCURY_JUMBLED + 2;
 /// The rows of `data/rocks.toml`, in id order: Terra's (`SHIELD` .. `OCEAN`, what `provinces` lays), then Luna's
-/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's, then Venus's (`super::venus::province`), then Mercury's;
+/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's, then Venus's (`super::venus::province`), then Mercury's, then Callisto's;
 /// then those of `super::crusts`' worlds (`NAMES`).
-pub const OWN: [&str; 22] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "lava plains", "tessera highland", "shield volcano", "mercury crust", "mercury plains", "graphite terrain", "hollow field", "jumbled terrain"];
+pub const OWN: [&str; 24] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "lava plains", "tessera highland", "shield volcano", "mercury crust", "mercury plains", "graphite terrain", "hollow field", "jumbled terrain", "dirty ice", "ringed basin"];
 
 const COUNT: usize = {
     let (mut k, mut n) = (0, OWN.len());
@@ -80,6 +84,7 @@ pub fn planet_of(province: u8) -> Option<&'static str> {
         MARS_CRUST..=MARS_CAPS => Some("Mars"),
         VENUS_PLAINS..=VENUS_SHIELDS => Some("Venus"),
         MERCURY_CRUST..=MERCURY_JUMBLED => Some("Mercury"),
+        CALLISTO_ICE..=CALLISTO_RINGED => Some("Callisto"),
         p => CRUSTS.iter().find(|c| c.rocks().contains(&(p as usize))).map(|c| c.body),
     }
 }

@@ -338,11 +338,12 @@ pub fn rock_colour(k: usize) -> [f32; 3] {
     ROCK.get(k).copied().or_else(|| engine::bake::crusts::CRUSTS.iter().find(|c| c.rocks().contains(&k)).map(|c| c.provinces[k - c.rocks().start].1)).unwrap_or(NONE)
 }
 /// The rock provinces (`bake::rock::OWN`, in id order).
-pub const ROCK: [[f32; 3]; 22] =
+pub const ROCK: [[f32; 3]; 24] =
     [[200.0, 120.0, 120.0], [210.0, 190.0, 130.0], [150.0, 110.0, 180.0], [220.0, 110.0, 60.0], [90.0, 170.0, 90.0], [50.0, 70.0, 130.0], [215.0, 215.0, 205.0], [70.0, 70.0, 80.0], [190.0, 150.0, 60.0],
      [175.0, 95.0, 65.0], [215.0, 140.0, 90.0], [85.0, 60.0, 60.0], [235.0, 215.0, 180.0], [225.0, 235.0, 245.0],
      [150.0, 90.0, 50.0], [215.0, 165.0, 105.0], [95.0, 60.0, 45.0],
-     [150.0, 135.0, 115.0], [190.0, 165.0, 130.0], [55.0, 55.0, 65.0], [150.0, 200.0, 235.0], [170.0, 95.0, 75.0]];
+     [150.0, 135.0, 115.0], [190.0, 165.0, 130.0], [55.0, 55.0, 65.0], [150.0, 200.0, 235.0], [170.0, 95.0, 75.0],
+     [120.0, 108.0, 96.0], [205.0, 200.0, 190.0]];
 /// Melted ground on an airless body's heat map, past `DUST_HEAT`'s end, by its stage (`engine::world::Melt::stage`; the blocks'
 /// `radiates`): a cold one is the dust's again.
 pub const MELT_HEAT: [(&str, [f32; 3]); 2] = [("magma 1100 C", [255.0, 240.0, 180.0]), ("crust 500 C", [245.0, 130.0, 30.0])];

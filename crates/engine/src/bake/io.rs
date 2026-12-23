@@ -126,8 +126,12 @@ fn volcanism(w: &mut Work) -> Vec<Volcano> {
     let bare: Vec<(DVec3, f64)> = w.stats.of(MOUNTAIN).map(|f| (f.c, f.size)).collect();
     // where the pits lie: clear of the mountains and of each other, the greatest away from the poles
     let mut pits: Vec<(DVec3, f64)> = Vec::new();
+    // (as many as find room in `TRIES` throws: a test's small world holds few)
     let mut gap = 330.0;
-    while pits.len() < PATERAE {
+    for _ in 0..super::jovian::TRIES {
+        if pits.len() == PATERAE {
+            break;
+        }
         let c = w.rng.dir();
         let rad = if pits.is_empty() { 135.0 } else { w.rng.range(34.0, 72.0) };
         gap = (gap - 0.02f64).max(150.0);

@@ -377,3 +377,16 @@ depth = [5.0, 14.0]
 provinces = ["old dark ice"]
 host = "old dark ice"
 appended = true
+
+# Callisto (worlds of generation 38 on): the iron of what struck her ringed basins out, in lumps under their pale floors. Iron from the sky holds
+# thousands of times the iridium a crust does.
+[[kind]]
+name = "shocked iron lump"
+block = "shocked iron"
+gives = "iridium"
+shape = "lump"
+count = 70
+blocks = 260
+depth = [8.0, 26.0]
+provinces = ["ringed basin"]
+appended = true

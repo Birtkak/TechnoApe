@@ -203,15 +203,22 @@ impl Body {
     pub fn flat(&self) -> bool {
         self.map().is_some_and(|m| m.flat)
     }
+    /// Whether it is Callisto of a world of generation `PLANETS` on, whose ice holds ore (`bake::icy::province`): her older worlds are ice
+    /// alone, and so are the other moons her bake makes.
+    fn ringed(&self, m: &Map) -> bool {
+        self.gen >= super::PLANETS && crate::bake::icy::is(m.version) && self.name == "Callisto"
+    }
     /// Whether `rock_at` answers a province here: a map with a rock layer, Luna's (0165-bake-stages), Mars's or Mercury's. Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version) || crate::bake::mercury::is(m.version) || crate::bake::crusts::of(m.version).is_some_and(|c| !c.provinces.is_empty()))
+        self.map().is_some_and(|m| self.ringed(m) || !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version) || crate::bake::mercury::is(m.version) || crate::bake::crusts::of(m.version).is_some_and(|c| !c.provinces.is_empty()))
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock`): a mineral or cave kind is made
     /// only on the body its provinces are of.
     pub fn rock_body(&self) -> usize {
         match self.map() {
             Some(m) if crate::bake::luna::is(m.version) => crate::bodies::moon(&BODIES).unwrap_or(0),
+            // (more than one moon bakes on Callisto's ice)
+            Some(m) if crate::bake::icy::is(m.version) => BODIES.iter().position(|r| r.name == self.name).unwrap_or(0),
             // shortcut: the first row whose bake makes a map of this version; a second such row needs its index in the body
             Some(m) if m.version > crate::bake::VERSION => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.makes(m.version))).unwrap_or(0),
             _ => 0,
@@ -966,7 +973,7 @@ impl Body {
     /// `rock_at` from the column's `map_point` (a body that has rock).
     pub(super) fn rock_from(&self, b: &Baked, face: usize, i: f64, j: f64, d: DVec3, (_, _, mx, my): (f64, f64, f64, f64)) -> Rock {
         let s = b.map.m as f64 / self.n as f64;
-        let Some(p) = b.map.rock(face, mx, my) else { return Rock::NONE };
+        let Some(p) = b.map.rock(face, mx, my).or_else(|| self.ringed(&b.map).then(|| crate::bake::icy::province(b.map.biome(face, mx, my)))) else { return Rock::NONE };
         let [amp, width] = ROCKS.provinces[p as usize].fold;
         let q = d * (self.radius / width as f64);
         let wave = b.fold.get_noise_3d(q.x as f32, q.y as f32, q.z as f32);

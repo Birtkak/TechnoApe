@@ -177,6 +177,9 @@ pub(super) fn line(c: DVec3, head: DVec3, len: f64, step: f64, r: f64, mut turn:
     out
 }
 
+/// Places tried for what must keep clear of what lies there already, at most: on a real moon a few hundred do.
+pub(super) const TRIES: usize = 20_000;
+
 /// The ground cut into patches: each point belongs to its nearest of some middles strewn over the sphere.
 pub(super) struct Patches {
     pub c: Vec<DVec3>,
@@ -220,4 +223,81 @@ impl Patches {
 pub(super) fn round(count: usize, rng: &mut Rng) -> Vec<f64> {
     let start = rng.range(0.0, TAU);
     (0..count).map(|k| start + (k as f64 + rng.range(-0.3, 0.3)) / count as f64 * TAU).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::world::{World, GENERATION};
+    use glam::DVec3;
+
+    /// The newest world with the maps of Jupiter's four great moons, each at its row's size, and where they stand in its bodies.
+    pub(crate) fn moons() -> (World, [usize; 4]) {
+        let rows = crate::bodies::of(GENERATION);
+        let at = ["Io", "Europa", "Ganymede", "Callisto"].map(|n| rows.iter().position(|r| r.name == n).unwrap());
+        // (the others without their maps, at their size: it sets the distances, the pull and the fields)
+        let list = rows.iter().enumerate().map(|(i, r)| if at.contains(&i) { (r.n, r.bake.as_ref().map(|b| b.get(1, r.n))) } else { (r.n, None) }).collect();
+        (World::of(rows, list, 1, 0.0, GENERATION), at)
+    }
+
+    /// Each moon in the world has what it is flown to for, and its giant over it as the real ones have: Io lakes of lava and the hardest belts,
+    /// Europa a sea under thin ice with chimneys on its floor, Ganymede heavy ice and a field of its own, Callisto iridium in her ringed basins
+    /// and hardly a belt left.
+    #[test]
+    fn jupiters_moons_hold_what_they_are_flown_to_for() {
+        let (w, at) = moons();
+        let kind = |o: &crate::ore::OreBody| crate::ore::MINERALS.kinds[o.kind as usize].gives.as_str();
+        let (mut belts, mut flux) = (Vec::new(), Vec::new());
+        for (&i, gives) in at.iter().zip([None, Some("europium"), Some("deuterium"), Some("iridium")]) {
+            let b = &w.bodies[i];
+            let up = b.centre + DVec3::Z * (b.radius + 2.0);
+            belts.push(crate::radiation::belts(&w, up) * crate::sky::DAY);
+            flux.push(crate::radiation::flux(&w, up));
+            eprintln!("{}: {} columns, field {:.2}, pull {:.3}, belts {:.0} mSv a day, flux {:.3}, {} ores, {} caves of {:?}, {} volcanoes", b.name, b.n, w.field(i), b.interior.surface_g, belts.last().unwrap(), flux.last().unwrap(), b.ores.len(), b.caves.len(), b.caves.iter().map(|c| crate::caves::CAVES.kinds.get(c.kind as usize).map_or("the bake's own tube", |k| k.name.as_str())).collect::<std::collections::BTreeSet<_>>(), b.map().unwrap().volcanoes.len());
+            assert!(b.ores.iter().all(|o| Some(kind(o)) == gives) && gives.is_some() == (b.ores.len() >= 5), "{}: {} ores", b.name, b.ores.len());
+        }
+        assert!((6000.0..10000.0).contains(&belts[0]) && (0.1..0.3).contains(&(belts[1] / belts[0])) && belts[2] < 0.03 * belts[0] && belts[3] < 10.0, "{belts:?}");
+        assert!((0.85..=1.0).contains(&flux[0]) && (0.2..0.4).contains(&flux[1]) && (0.05..0.15).contains(&flux[2]) && flux[3] < 0.05, "{flux:?}");
+        assert!(w.field(at[2]) > 0.05 && w.field(at[0]) + w.field(at[1]) + w.field(at[3]) < 0.02, "Ganymede's own field alone");
+        // Io's lakes: lava stands in the live pits, and hot rock lies nowhere else near the ground
+        let io = &w.bodies[at[0]];
+        let lakes = io.map().unwrap().volcanoes.iter().filter(|v| {
+            let (c, m) = (v.cell as usize, io.map().unwrap().m as usize);
+            let at = |x: usize| (x as f64 + 0.5) * io.n as f64 / m as f64;
+            let (i, j) = io.unwarp_col(at(c % m), at(c / m % m));
+            !io.lava_col((c / m / m) as u8, i as i32, j as i32).is_empty()
+        }).count();
+        eprintln!("Io: {lakes} lakes");
+        assert!(lakes >= 4, "{lakes} lakes");
+        // Europa's halls: under thin ice, full of water that is no ice though the ground is at -160 C, warm on their floors
+        let eu = &w.bodies[at[1]];
+        assert!(eu.caves.len() >= 40, "{} halls", eu.caves.len());
+        let mut roofs = Vec::new();
+        for c in &eu.caves {
+            let (f, i, j) = (c.face, c.at.x as i32, c.at.y as i32);
+            let run = eu.ground_water_col(f, i, j);
+            assert!(!run.is_empty() && run.iter().any(|r| r.2 > 0), "a dry hall: {c:?} {run:?}");
+            let top = c.at.z + c.h;
+            roofs.push(eu.ground_r(f as usize, c.at.x, c.at.y) - eu.layer_r(top));
+            let t = eu.heat(f, i, j, c.at.z).unwrap();
+            assert!((0.0..8.0).contains(&t), "its water at {t} C");
+        }
+        roofs.sort_by(f64::total_cmp);
+        let cold = eu.heat(eu.caves[0].face, eu.caves[0].at.x as i32, eu.caves[0].at.y as i32, eu.layer_of(eu.ground_r(eu.caves[0].face as usize, eu.caves[0].at.x, eu.caves[0].at.y) - 1.0)).unwrap();
+        eprintln!("Europa: the ice over its halls {:.1} / {:.1} / {:.1} m, the ground {cold:.0} C", roofs[0], roofs[roofs.len() / 2], roofs[roofs.len() - 1]);
+        assert!(roofs[0] > 5.0 && roofs[roofs.len() / 2] < 25.0 && cold < -80.0, "{roofs:?} {cold}");
+    }
+
+    /// Callisto's ice holds ore in the newest worlds alone, and none of the other moons her bake makes has it: older worlds keep their ground.
+    #[test]
+    fn callistos_older_worlds_and_her_like_stay_ice_alone() {
+        use crate::world::{PLANETS, SAME_MATHS};
+        for (gen, name, has) in [(PLANETS, "Callisto", true), (SAME_MATHS, "Callisto", false), (PLANETS, "Rhea", false)] {
+            let rows = crate::bodies::of(gen);
+            let me = rows.iter().position(|r| r.name == name).unwrap();
+            let map = rows[me].bake.as_ref().unwrap().get(1, 256);
+            let list = rows.iter().enumerate().map(|(i, _)| if i == me { (256, Some(map.clone())) } else { ([1536, 416, 64][i.min(2)], None) }).collect();
+            let b = World::of(rows, list, 1, 0.0, gen).bodies[me].clone();
+            assert_eq!((b.rock_field(), b.col_rock(0, 100, 100).province != crate::rock::Rock::NONE.province, !b.ores.is_empty()), (has, has, has), "{name} of {gen}");
+        }
+    }
 }

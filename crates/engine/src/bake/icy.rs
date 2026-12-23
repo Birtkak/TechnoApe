@@ -152,6 +152,11 @@ fn kind_of(k: u8) -> u8 {
     }
 }
 
+/// The rock province (`rock::OWN`) under kind `k` on Callisto: a ringed basin's under its pale floor, dirty ice under the rest.
+pub fn province(k: u8) -> u8 {
+    if k == PALIMPSEST { super::rock::CALLISTO_RINGED } else { super::rock::CALLISTO_ICE }
+}
+
 /// The map of what the stages made, and what they measured.
 fn finish(w: Work, mut stats: Stats) -> (Map, Stats) {
     let Work { seed, n, mut land, craters, t0, .. } = w;

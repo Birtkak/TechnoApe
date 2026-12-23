@@ -32,6 +32,7 @@ mod oil;
 mod cooling;
 mod luna;
 mod mars;
+mod jupiter;
 mod mercury;
 mod wind;
 mod leaves;

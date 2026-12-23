@@ -118,3 +118,9 @@ gives = "deuterium"
 name = "Heavy ice"
 colour = [0.68, 0.62, 1.0]
 from = 16
+
+[[ore]]
+gives = "iridium"
+name = "Iridium"
+colour = [0.92, 0.90, 1.0]
+from = 16

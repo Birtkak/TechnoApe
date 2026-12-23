@@ -299,6 +299,25 @@ fold = [10.0, 160.0]
 heat = 0.05
 caves = "none"
 
+# Callisto's, in worlds of generation 38 on: ice and dust to the bottom of the crust.
+[[province]]
+name = "dirty ice"
+about = "Callisto's old crust: ice full of dust, as it came together. No heat ever sorted it."
+body = "Callisto"
+layers = [["dusty ice", 66.0], ["ice", 0.0]]
+fold = [4.0, 300.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "ringed basin"
+about = "The pale floor of a basin in rings. What struck here broke through the ice, and its iron is still in it."
+body = "Callisto"
+layers = [["dusty ice", 48.0], ["ice", 0.0]]
+fold = [3.0, 200.0]
+heat = 0.02
+caves = "none"
+
 # Io's (crates/engine/src/bake/io.rs `province`), read from its map's kinds. What its giant's tide melts comes up again and again: lava hotter than
 # any Terra has had for billions of years (komatiite, rich in magnesium), and sulfur, which the vents throw and the cold lays down.
 [[province]]
@@ -316,7 +335,7 @@ about = "Io's great pits and the black flows that run out of them. The lava unde
 body = "Io"
 layers = [["ropy lava", 52.0], ["komatiite", 60.0], ["peridotite", 0.0]]
 fold = [2.0, 300.0]
-heat = 1.2
+heat = 1.0
 caves = "none"
 
 [[province]]
