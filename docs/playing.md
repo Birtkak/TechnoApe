@@ -684,6 +684,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - The contents are rows of `data/starts.toml`. A machine that a new main journal page is about is stood in later camps by itself.
   Check: `cargo test -p engine starts::`, `cargo test -p server starts::`. Off-screen: `acts="1:say:/start compute"`.
 
+### The huge factory ([draft])
+
+- F10, "Start: A huge factory", or `/start factory`: a working factory from ore to launch on 146 by 124 blocks, 163 machines, made from the recipes
+  (`engine::megafactory`), so a new price or speed in the data makes another one. `/start factory 2` is twice as much work, 0.1 to 3 go.
+- You stand on a lookout over the pits; a stair goes down to the avenue through the middle. Every hall has a sign with what it makes.
+- It needs a big, fairly even piece of land within 480 m and levels it: hills up to 32 blocks high are cut and filled.
+- Its stores are full at the start, so all of it runs at once. The pits last about an hour. Goods no belt or robot can bring yet (oil, chips,
+  graphite, solder) come out of full silos.
+- Its speed: `technoape-server factory=1` (the gate-and-perf skill). On screen: `acts="1:say:/start factory"`.
+
 ## Watching the bot play the Steam Age
 
 `crates/bot/examples/playthrough.rs` plays from bare hands by the survival rules and prints each milestone's game time. From the repository's folder, once the

@@ -41,6 +41,10 @@ fn best(s: &mut Server, of: &[Block], secs: u32) -> Vec<f32> {
 #[test]
 fn every_start_gives_its_gear_ticks_the_journal_and_stands_the_player_in_its_camp() {
     for st in STARTS.iter() {
+        if st.factory.is_some() {
+            // (no room for it on this small world: the next test)
+            continue;
+        }
         let (mut s, l, said) = started(&st.name);
         assert!(said.contains(&st.title), "{}: {said}", st.name);
         let c = &s.clients[0];
@@ -64,6 +68,29 @@ fn every_start_gives_its_gear_ticks_the_journal_and_stands_the_player_in_its_cam
             assert_eq!(cells(&s, "steel boiler").len(), 1, "the first camp still stands");
         }
     }
+}
+
+/// The huge factory, a small one here, works from the first minute: every multiblock forms, robots fly, a rocket goes up, and nothing falls beside a
+/// full chest or station.
+#[test]
+fn the_factory_flies_robots_and_launches_a_rocket() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, engine::world::FLAT), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let said = say(&mut s, &l, "/start factory 0.2");
+    assert!(!s.bots.stations_none(), "{said}");
+    let mut most = 0;
+    for _ in 0..30 {
+        wait(&mut s, 1.0);
+        most = most.max(s.bots.flying());
+    }
+    let unformed = s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| d.name.ends_with(" interface"))).count();
+    let loose = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).count();
+    println!("{most} robots at the most, {} launched", s.space.kept.launched);
+    assert!(unformed == 0 && loose == 0 && most > 20 && s.space.kept.launched >= 1, "{unformed} unformed, {loose} loose, {most} robots, {} launched", s.space.kept.launched);
 }
 
 /// Every multiblock of a camp forms, and machines from each of its rows given work get their power from its generators, which light themselves.

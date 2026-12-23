@@ -158,6 +158,7 @@ impl Server {
             piles: BTreeMap::new(),
             piles_changed: Vec::new(),
             item_made: BTreeMap::new(),
+            worked: None,
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
             taken_changed: Vec::new(),

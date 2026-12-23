@@ -13,6 +13,7 @@
 # `like`: another start whose machines, pieces, loads, floor and cable it has too, where it gives none itself.
 # `pads`: a square of launch pads that wide behind the camp. `structure`: a ship of data/structures stood there instead, on its own pads.
 # `loader`: what lies in the fuel loader that stands at the edge of those pads.
+# `factory`: no camp but the huge factory of crates/engine/src/megafactory.rs, at so many times its goals; `/start factory 2` stands twice it.
 # `probe`: a probe of the player's lands on that body in the first seconds.
 
 [[start]]
@@ -211,3 +212,14 @@ things = [["propellant canister", 256]]
 [[start.chest]]
 label = "For Luna"
 things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
+
+[[start]]
+name = "factory"
+title = "A huge factory, from ore to launch"
+about = "You stand on its lookout. Pits, mills and furnaces lie in front, the parts' halls behind them, and the launch pads at the far end, where a rocket goes up a few times a minute. Belts carry the ore and the bulk, robots the parts."
+done_to = "spaceship"
+without = ["*"]
+factory = 1.0
+wear = ["composite helmet", "leather chestpiece", "leather pants", "composite boots", "composite chestplate", "composite leggings", "frame pack"]
+hand = [["electric drill", 1], ["steel hammer", 1], ["battery pack", 1], ["torch", 64], ["copper wrench", 1], ["cooked meat", 32]]
+pack = [["battery pack", 2], ["multimeter", 1]]

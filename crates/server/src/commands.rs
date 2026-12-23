@@ -1320,7 +1320,7 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 format!("gave {n} {}: {held} held{more}", ITEMS.name(id))
             }
             // a playtest from an age on ([draft], `starts`)
-            Some("start") => self.start_at(i, w.get(1).copied().unwrap_or(""), changed),
+            Some("start") => self.start_at(i, &w[1..].join(" "), changed),
             Some("grow") => {
                 let name = w[1..].join(" ");
                 self.grow_command(i, &name, changed)

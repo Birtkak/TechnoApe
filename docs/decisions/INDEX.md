@@ -595,3 +595,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0585 | The air ends 1,500 m up for ships and balloons, so a ship over it stays in orbit | [bodies-and-orbits.md](bodies-and-orbits.md) - The air ends 1,500 m up for ships too | in force |
 | 0586 | Lift-off: a ship on the ground shows a checklist, counts 10 s (5 after its first flight) and everyone is told of a first flight or a trip | [bodies-and-orbits.md](bodies-and-orbits.md) - Lift-off is a moment | in force |
 | 0587 | Fuel tanks that touch are one tank, of any size and shape, drawn, filled and dug as one | [bodies-and-orbits.md](bodies-and-orbits.md) - Fuel tanks that touch are one tank | in force |
+| draft | `/start factory` stands a huge factory made from the recipes, from ore to launch, to walk through and to measure by (`factory=1`) | [process-gate-and-performance.md](process-gate-and-performance.md) - A huge factory to judge size and measure by | in force |

@@ -18,13 +18,17 @@ const FILL: i32 = 8;
 const PROBE_S: f64 = 20.0;
 /// How near a build the camp may stand, cells: its cable joins none beside it.
 const APART: i32 = 2;
+/// A camp longer than this either way (the huge factory) is looked for further off, in wider steps, over fewer columns.
+const LARGE: i32 = 80;
 /// The changed cells about a camp's places, by column tile of 8 x 8.
 type Built = HashMap<(i32, i32), Vec<IVec3>>;
 
 impl Server {
     /// The camp's corner cell (its floor's top) near `near`: the most level ground that is dry, that nobody has changed and where nobody
     /// else stands; None where all is sea, cliffs or built on.
-    fn camp_site(&self, near: Block, size: [i32; 2], me: usize) -> Option<Block> {
+    fn camp_site(&self, near: Block, camp: &Camp, me: usize) -> Option<Block> {
+        let size = camp.size;
+        let (far, step, grid) = if size[0].max(size[1]) > LARGE { (3 * FAR, 3 * STEP, 8) } else { (FAR, STEP, 4) };
         let w = &self.world;
         let b = &w.bodies[near.body as usize];
         let mut tops: HashMap<(i32, i32), Option<i32>> = HashMap::new();
@@ -36,12 +40,12 @@ impl Server {
                 (b.water_at(near.face, i, j).is_none_or(|v| v.0 <= z as f64)).then_some(z)
             })
         };
-        let samples: Vec<(i32, i32)> = (0..=size[0] / 4).flat_map(|x| (0..=size[1] / 4).map(move |y| (x * 4, y * 4))).collect();
+        let samples: Vec<(i32, i32)> = (0..=size[0] / grid).flat_map(|x| (0..=size[1] / grid).map(move |y| (x * grid, y * grid))).collect();
         // (snapped, so the places share their samples)
-        let (i0, j0) = (near.pos.x.div_euclid(4) * 4 - size[0] / 8 * 4, near.pos.y.div_euclid(4) * 4 - size[1] / 8 * 4);
-        let mut offs: Vec<(i32, i32)> = (-FAR / STEP..=FAR / STEP).flat_map(|x| (-FAR / STEP..=FAR / STEP).map(move |y| (x * STEP, y * STEP))).collect();
+        let (i0, j0) = (near.pos.x.div_euclid(grid) * grid - size[0] / (2 * grid) * grid, near.pos.y.div_euclid(grid) * grid - size[1] / (2 * grid) * grid);
+        let mut offs: Vec<(i32, i32)> = (-far / step..=far / step).flat_map(|x| (-far / step..=far / step).map(move |y| (x * step, y * step))).collect();
         offs.sort_by_key(|(x, y)| x * x + y * y);
-        let reach = IVec3::new(FAR + size[0] + 16, FAR + size[1] + 16, 1 << 20);
+        let reach = IVec3::new(far + size[0] + 16, far + size[1] + 16, 1 << 20);
         let mut built = Built::new();
         for (k, m) in w.edits.iter().filter(|(k, _)| k.body == near.body && k.face == near.face) {
             if ((k.pos * engine::world::CS - near.pos).abs() - reach).max_element() <= engine::world::CS {
@@ -67,7 +71,7 @@ impl Server {
             }
         }
         best.sort_by_key(|b| b.0);
-        best.into_iter().take_while(|b| b.0 <= FILL).map(|b| b.1).find(|b| self.camp_free(*b, size, me, &built))
+        best.into_iter().take_while(|b| b.0 <= FILL.max(camp.rough)).map(|b| b.1).find(|b| self.camp_free(*b, size, me, &built))
     }
 
     /// Whether nobody has changed a block that `pitch` would, or one right beside it, with the camp's corner `at`, and no other player is there.
@@ -94,7 +98,7 @@ impl Server {
                     }
                 }
                 put.insert((x, y, -1), camp.floor);
-                for z in (1 - FILL..-1).rev() {
+                for z in (1 - FILL.max(camp.rough)..-1).rev() {
                     if BLOCKS.solid(self.world.block(cell(IVec3::new(x, y, z)))) {
                         break;
                     }
@@ -124,6 +128,12 @@ impl Server {
         for (d, slots) in &camp.loads {
             self.furnaces.entry(key(cell(*d))).or_default().slots = slots.clone();
         }
+        for (d, set) in &camp.choices {
+            self.furnaces.entry(key(cell(*d))).or_default().choice = Some(set.clone());
+        }
+        for d in &camp.stations {
+            self.bots.fill_store(key(cell(*d)));
+        }
         for (d, text) in &camp.signs {
             let slots = engine::signs::slots(BLOCKS.id("wooden sign"), &engine::signs::lines(text));
             self.chests.insert(key(cell(*d)), slots.into_iter().chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect());
@@ -133,6 +143,8 @@ impl Server {
 
     /// `/start <name>` of client `i`: its answer.
     pub(super) fn start_at(&mut self, i: usize, name: &str, changed: &mut Vec<(Block, u16)>) -> String {
+        // (`/start factory 2`: twice the factory)
+        let (name, size) = name.trim().split_once(' ').map_or((name.trim(), None), |(n, k)| (n, k.trim().parse::<f64>().ok()));
         let Some(s): Option<&Start> = engine::starts::named(name) else {
             let rows: Vec<String> = STARTS.iter().map(|s| format!("  /start {:<9} {}", s.name, s.title)).collect();
             return format!("a playtest from an age on, in a camp near you with its gear and machines:\n{}", rows.join("\n"));
@@ -147,20 +159,25 @@ impl Server {
         let on = self.world.frame_at(here) == 0 && up.length() - terra.radius - terra.height(up.normalize_or(DVec3::Y)) < 200.0;
         let near = self.world.block_at(if on { here } else { self.spawn() });
         let had: Vec<Stack> = self.clients[i].slots.iter().flatten().copied().collect();
-        let camp = s.camp(&had);
+        let camp = match (s.factory, size) {
+            (Some(_), Some(k)) => engine::megafactory::build(k.clamp(0.1, 3.0), &had),
+            _ => s.camp(&had),
+        };
         let at = if camp.size[0] > 0 {
-            let Some(at) = self.camp_site(near, camp.size, i) else {
-                return format!("no level, dry and unbuilt ground of {} by {} blocks within {FAR} m: go to open land and try again", camp.size[0], camp.size[1]);
+            let Some(at) = self.camp_site(near, &camp, i) else {
+                return format!("no level, dry and unbuilt ground of {} by {} blocks near by: go to open land and try again", camp.size[0], camp.size[1]);
             };
             self.pitch(at, &camp, changed);
             Some(at)
         } else {
             None
         };
-        for st in s.slots.iter().flatten().chain(camp.loads.iter().flat_map(|l| l.1.iter().flatten())).chain(s.chests.iter().flat_map(|c| &c.1)).chain(&s.loader) {
-            *self.item_made.entry(st.item).or_default() += st.n as i64;
+        // (all that lies in the camp is new but what the player had)
+        let new = s.slots.iter().chain(camp.loads.iter().chain(&camp.chests).flat_map(|l| &l.1)).flatten().map(|st| (st, 1));
+        for (st, way) in new.chain(had.iter().filter(|_| at.is_some()).map(|st| (st, -1))) {
+            *self.item_made.entry(st.item).or_default() += way * st.n as i64;
             if let Some((engine::fluids::WATER, units, _)) = ITEMS.held_fluid(*st) {
-                self.made += units;
+                self.made += way * units;
             }
         }
         self.tell_dig(i, None);

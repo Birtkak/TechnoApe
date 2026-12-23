@@ -12,6 +12,7 @@ extern crate engine;
 pub mod report;
 pub mod save;
 pub mod soak;
+pub mod factory_run;
 
 use engine::net::{local, Link, Player, Recv, ToClient, ToServer, REACH, TICK_HZ};
 use engine::blocks::{AIR, BLOCKS};
@@ -655,6 +656,8 @@ pub struct Server {
     /// Of each item, what digs, places, creative's grid and /give made since the start (or what was held at
     /// the load): the items' ledger (`item_ledger`).
     item_made: BTreeMap<u16, i64>,
+    /// What the machines made since it was set, counted only then (`factory_run`).
+    worked: Option<BTreeMap<u16, u64>>,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
     /// "fire" a furnace's burnt fuel and its melts' slag, "worn" a tool's wear, "chips" knapping, "eaten" food.
     matter_out: BTreeMap<&'static str, f64>,
