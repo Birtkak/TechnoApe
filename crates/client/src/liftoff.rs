@@ -100,7 +100,7 @@ impl LiftOff {
                 let px = (12.0 + 6.0 * (1.0 - t * 5.0).max(0.0)).round() * if lit { 1.25 } else { 1.0 };
                 let mid = p.h * 0.32;
                 centred(p, mid - 5.0 * px, &n.to_string(), if lit { AMBER } else { WHITE }, px.floor());
-                centred(p, mid + 84.0, if lit { "Engines lit" } else { "Lift-off in" }, if lit { AMBER } else { WHITE }, 2.0);
+                centred(p, mid + 84.0, if lit { "Engines lit" } else { "seconds to lift-off" }, if lit { AMBER } else { WHITE }, 2.0);
             }
             Shown::Stopped(why) if t < STOP_S => {
                 let c = |c: [f32; 4]| [c[0], c[1], c[2], (STOP_S - t).min(1.0)];
