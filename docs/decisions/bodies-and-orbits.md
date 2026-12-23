@@ -685,7 +685,7 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
 - **A launch is a chest filled and closed.** The launch gantry holds a carrier rocket, propellant canisters and a payload; under open sky, with
   nobody at its window, it counts ten seconds and goes. So a belt can feed it. Mission control names what is missing. Nothing is aimed.
 - **Payloads** are rows of `data/satellites.toml`: survey (ore on everyone's map), mapping (uncovers the map), weather (where meteorites
-  land, the next solar storm), relay (radio between planets: nothing asks for it yet, `Server::relayed` says whether one is up), power (15 kW a satellite to a rectenna on its side of the planet), a luna probe (surveys its landing ground,
+  land, the next solar storm), relay (takes camera drones from 400 m to 1200, [0579]), power (15 kW a satellite to a rectenna on its side of the planet), a luna probe (surveys its landing ground,
   sends samples home, stays as a beacon), a supply pod (nine stacks to the beacon). Satellites run out of fuel, so launches go on.
 - **The space station** (`server::station`) is one rigid build, held by the solver's leave at the height where an orbit takes as long as a turn of
   the planet, so it does not move in the world's own frame and can be walked in, dug and built on with what rigid bodies had already. Modules
