@@ -454,10 +454,20 @@ impl App {
         out
     }
 
+    /// Whether you fly the ship `p`.
+    fn globe_mine(&self, p: &engine::ship::Place) -> bool {
+        self.globe.others.iter().any(|o| o.id == self.globe.id && o.name == p.pilot)
+    }
+
     /// The list's row of a ship or the station.
     fn globe_place(&self, p: &engine::ship::Place) -> Row {
         let rel = glam::IVec3::from_array(p.at).as_dvec3();
-        let (name, icon) = if p.what == What::Station { (STATION_NAME.to_string(), 1) } else { (if p.pilot.is_empty() { "Ship".into() } else { format!("Ship, {}", p.pilot) }, 0) };
+        let (name, icon) = match p.pilot.as_str() {
+            _ if p.what == What::Station => (STATION_NAME.to_string(), 1),
+            "" => ("Ship".into(), 0),
+            _ if self.globe_mine(p) => ("Your ship".into(), 0),
+            name => (format!("Ship, {name}"), 0),
+        };
         let note = match p.what {
             What::Flies => "flying".into(),
             What::Docked => "docked".into(),
@@ -564,7 +574,7 @@ impl App {
                     What::Flies => format!("Flying, nearest to {on}."),
                     _ => format!("Standing on {on}."),
                 };
-                let who = if p.pilot.is_empty() { "Nobody is flying it.".into() } else { format!("{} is at the helm.", p.pilot) };
+                let who = if p.pilot.is_empty() { "Nobody is flying it.".into() } else if self.globe_mine(p) { "You are at the helm.".into() } else { format!("{} is at the helm.", p.pilot) };
                 let acts = if p.what == What::Stands { vec![act(Act::Mark, "Make a waypoint")] } else { Vec::new() };
                 Some(Card { title: "Ship".into(), lines: vec![(does, WHITE), (who, WHITE), (there, GREY)], acts, pic: None })
             }
@@ -1020,7 +1030,7 @@ impl App {
                 }
                 p.rect(x - 9.0, y - 9.0, 18.0, 18.0, [0.0, 0.0, 0.0, 0.7], 0);
                 hud::icon(p, x, y, 8.0, 3, [1.0, 0.85, 0.2, 1.0]);
-                p.text_px(x + 12.0, y + 6.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
+                p.text_px(x + 12.0, y + 11.0, "you", [1.0, 0.85, 0.2, 0.95], hud::SMALL);
             }
         }
         if sys {

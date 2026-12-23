@@ -143,7 +143,9 @@ pub struct Sheet {
 }
 
 /// The list's and the card's widths, their edge off the screen's and their top; a row's height; a key's.
-const LIST_W: f32 = 336.0;
+/// The list's width, and in a window narrower than `ROOMY`, where the keys along the top need the room.
+const LIST_W: [f32; 2] = [388.0, 336.0];
+const ROOMY: f32 = 1200.0;
 const CARD_W: f32 = 344.0;
 const EDGE: f32 = 12.0;
 const TOP: f32 = 58.0;
@@ -183,7 +185,8 @@ pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
         y += KEY + GAP;
     }
     // (the ores between the list and the card)
-    let (left, right) = (EDGE + LIST_W + 12.0, lw - EDGE - CARD_W - 12.0);
+    let list_w = LIST_W[(lw < ROOMY) as usize];
+    let (left, right) = (EDGE + list_w + 12.0, lw - EDGE - CARD_W - 12.0);
     let mut x = left;
     for (k, o) in s.ores.iter().enumerate() {
         let w = hud::text_width(o) + 48.0;
@@ -199,13 +202,13 @@ pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
     let n = s.rows.len().min(most);
     let first = s.scroll.min(s.rows.len() - n);
     out.rows = first..first + n;
-    out.list = [EDGE, TOP, LIST_W, n as f32 * ROW + 12.0];
+    out.list = [EDGE, TOP, list_w, n as f32 * ROW + 12.0];
     for (k, r) in s.rows[out.rows.clone()].iter().enumerate() {
-        out.keys.push(Key { what: Button::Go(r.pick), words: r.name.clone(), at: [EDGE + 4.0, TOP + 6.0 + k as f32 * ROW, LIST_W - 8.0, ROW] });
+        out.keys.push(Key { what: Button::Go(r.pick), words: r.name.clone(), at: [EDGE + 4.0, TOP + 6.0 + k as f32 * ROW, list_w - 8.0, ROW] });
     }
     let here = 28.0 + 28.0 + hud::text_width(HERE);
     out.keys.push(Key { what: Button::Here, words: HERE.into(), at: [EDGE, lh - FOOT - KEY, here, KEY] });
-    out.keys.push(Key { what: Button::Close, words: CLOSE.into(), at: [EDGE + here + GAP, lh - FOOT - KEY, LIST_W - here - GAP, KEY] });
+    out.keys.push(Key { what: Button::Close, words: CLOSE.into(), at: [EDGE + here + GAP, lh - FOOT - KEY, list_w - here - GAP, KEY] });
     let Some(c) = &s.card else { return out };
     // the card: its title, its picture where there is room, its words, its keys; what does not fit of the words is left out
     let (cx, cols) = (lw - EDGE - CARD_W, ((CARD_W - 28.0) / (hud::ADV * PX)) as usize);
