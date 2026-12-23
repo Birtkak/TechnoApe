@@ -248,6 +248,8 @@ pub struct Ambience {
     pub felt_at: f64,
     /// seconds to the next cave drip
     drip_next: f64,
+    /// Whether the head is in a ship's shut cabin, and when that is looked at again, seconds.
+    pub cabin: (f64, bool),
     /// steps taken with a lantern in hand (`rattle`)
     steps: u32,
     /// Last look (`near`), cave depth (`cave`), aridity (`arid`), time taken (seconds), longest take (microseconds).

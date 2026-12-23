@@ -260,6 +260,8 @@ pub(crate) struct App {
     pub(crate) hook: Option<Block>,
     /// The view (F5, ADR 0208): 0 first person, 1 third person from behind, 2 from the front.
     pub(crate) person: u8,
+    /// The `person` before the player sat at a helm, for when it gets up.
+    pub(crate) before_helm: Option<u8>,
     /// Other players as rosters tell them, by id (ADR 0209); and this player's total metres walked on ground.
     pub(crate) seen: std::collections::BTreeMap<u32, crate::looks::Seen>,
     pub(crate) strode: f64,

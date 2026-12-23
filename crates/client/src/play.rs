@@ -373,19 +373,43 @@ pub(crate) fn pile_aimed(world: &World, piles: &std::collections::HashMap<Block,
 /// The boxes a block with a model of its own is drawn in, in the cell of a one-cell shape (bugs/2026-12-06_15-05-21:
 /// the outline of an aimed coal torch was its whole cell, fifteen times the torch): a BlockCutter's piece its shape's
 /// boxes (`piece_boxes`), any other model its bounds at rest, the cell's own box past them (bugs/2026-12-09_19-17-37: a
-/// piece's and a decoration's outline did not fit it). None for a multi-cell shape or a model that is its cell's box.
-fn drawn_box(world: &World, models: &crate::models::Models, s: &Shape) -> Option<Vec<[glam::Vec3; 2]>> {
+/// piece's and a decoration's outline did not fit it), with the cell whose model it is (`drawn_by`). None for a multi-cell shape or a model that is its cell's box.
+fn drawn_box(world: &World, models: &crate::models::Models, s: &Shape) -> Option<(Block, Vec<[glam::Vec3; 2]>)> {
     if s.min != s.max {
         return None;
     }
     let b = Block { body: s.body, face: s.face, pos: s.min };
+    let b = drawn_by(world, models, b).unwrap_or(b);
     let id = world.models.get(&b).copied()?;
     if let Some(boxes) = piece_boxes(world, id) {
-        return Some(boxes);
+        return Some((b, boxes));
     }
-    let [lo, hi] = models.bounds(BLOCKS.get(id)?.model.as_deref()?)?;
+    let [lo, hi] = model_box(world, models, b)?;
     // (within a twentieth of the cell's own on every side: the cell's box)
-    (lo.abs().max_element().max((hi - glam::Vec3::ONE).abs().max_element()) > 0.05).then(|| vec![[lo, hi]])
+    (lo.abs().max_element().max((hi - glam::Vec3::ONE).abs().max_element()) > 0.05).then(|| (b, vec![[lo, hi]]))
+}
+
+/// The bounds of the model block `b` is drawn as, in its cell's metres.
+fn model_box(world: &World, models: &crate::models::Models, b: Block) -> Option<[glam::Vec3; 2]> {
+    models.bounds(BLOCKS.get(world.models.get(&b).copied()?)?.model.as_deref()?)
+}
+
+/// The cell whose model draws the machine of many blocks that `b` is a piece of (bugs/2026-12-23_19-45-26: a chip fab's outline was the
+/// speck its body's cells are drawn as); None for a block drawn by its own model.
+fn drawn_by(world: &World, models: &crate::models::Models, b: Block) -> Option<Block> {
+    let big = |h: &Block| model_box(world, models, *h).is_some_and(|[lo, hi]| (hi - lo).max_element() > 1.6);
+    if BLOCKS.get(world.block(b)).is_none_or(|d| d.name != "chip fab body") {
+        return engine::multiblocks::of(world, b).filter(|h| *h != b && big(h));
+    }
+    let fab = BLOCKS.id("chip fab");
+    let cells = (-4..=0).flat_map(|z| (-4..=4).flat_map(move |y| (-4..=4).map(move |x| glam::IVec3::new(x, y, z))));
+    cells.map(|d| Block { pos: b.pos + d, ..b }).filter(|h| world.models.get(h) == Some(&fab)).find(|h| {
+        let [o, sx, sy, sz] = crate::models::cell_axes(world, *h);
+        let d = world.block_centre(b) - o;
+        let at = glam::DVec3::new(d.dot(sx) / sx.length_squared(), d.dot(sy) / sy.length_squared(), d.dot(sz) / sz.length_squared()).as_vec3();
+        let at = crate::models::lean(world, *h).inverse().transform_point3(at);
+        model_box(world, models, *h).is_some_and(|[lo, hi]| at.cmpge(lo).all() && at.cmple(hi).all())
+    })
 }
 
 /// A BlockCutter's piece's boxes in its cell (ADR 0420): its shape turned as it lies, in small cubes of a sixteenth;
@@ -922,7 +946,9 @@ fn f3_shows_a_few_rows_of_its_many() {
 /// thing that is no block, no tool, no food and no crop's seed (bugs/2026-11-29_15-24-53: those are eaten or planted).
 pub(crate) fn puts_down(st: engine::items::Stack) -> bool {
     let food = engine::items::ITEMS.get(st.item).is_some_and(|d| d.feeds > 0 || d.crop.is_some());
-    BLOCKS.get(st.item).is_none() && engine::items::tool(Some(st)).is_none() && !food
+    // (nor what a line is strung with: used on a transformer it lay on the ground beside it, bugs/2026-12-23_20-30-47)
+    let wire = [engine::power::COIL, "copper wire"].iter().any(|n| engine::items::ITEMS.named(n) == Some(st.item));
+    BLOCKS.get(st.item).is_none() && engine::items::tool(Some(st)).is_none() && !food && !wire
 }
 
 #[test]
@@ -934,6 +960,7 @@ fn food_and_seeds_are_not_put_down() {
     for n in ["potato", "carrot", "wheat grain", "bread", "berries", "raw meat", "cooked meat"] {
         assert!(!puts_down(st(n)), "{n}");
     }
+    assert!(!puts_down(st("line coil")) && !puts_down(st("copper wire")));
 }
 
 #[test]
@@ -1962,6 +1989,12 @@ impl App {
             (9, &mut c.name, engine::cut::NAME, any)
         } else if self.search_on && self.menu == Some(Menu::Inventory) {
             (3, &mut self.inv_query, 24, any)
+        } else if self.search_on && self.menu == Some(Menu::Book) {
+            self.book.found_from = 0;
+            (10, &mut self.book.find, 24, any)
+        } else if self.search_on && self.menu == Some(Menu::Guide) {
+            self.guide.scroll = 0.0;
+            (11, &mut self.guide.find, 24, any)
         } else {
             return;
         };
@@ -3553,7 +3586,7 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || line.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
+        if body.is_some() || line.is_some() || self.ghost_body || self.hammer || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
             self.ghost_mirror = self.mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
@@ -3562,8 +3595,12 @@ impl App {
                 (Some((b, hit)), _) => hud::body_ghost(&self.world, b, hit, colour),
                 (None, Some((b, th))) => hud::thing_ghost(&self.world, &gpu.still, b, &th, crate::settings::outline_colour(&self.settings)),
                 (None, None) if pile.is_some() => pile.map(|b| hud::slab(&self.world, b, 0.4, crate::settings::outline_colour(&self.settings))).unwrap_or_default(),
+                // (with the build hammer the aimed block is outlined too: the box of what it would place, before it, read as the block's
+                // own, off its model, bugs/2026-12-23_19-53-04)
                 (None, None) => ghost
-                    .map(|(s, c)| {
+                    .into_iter()
+                    .chain(self.aim.filter(|_| self.hammer && self.held.is_none()).map(|(hit, _)| (Shape::one(hit), colour)))
+                    .flat_map(|(s, c)| {
                         // a block with snow in eighths on it: the outline is the snow's (ADR 0189)
                         let over = Block { body: s.body, face: s.face, pos: s.min + glam::IVec3::Z };
                         match self.world.snow.seen.get(&World::col(over)).filter(|l| s.min == s.max && l.z == over.pos.z) {
@@ -3571,12 +3608,12 @@ impl App {
                             // a block drawn as a model smaller than its cell (a torch, a shaft): the outline is the
                             // model's box, not the cell's (bugs/2026-12-06_15-05-21)
                             None => match drawn_box(&self.world, &self.models, &s) {
-                                Some(boxes) => boxes.into_iter().flat_map(|bounds| hud::model_ghost(&self.world, Block { body: s.body, face: s.face, pos: s.min }, bounds, c)).collect(),
+                                Some((b, boxes)) => boxes.into_iter().flat_map(|bounds| hud::model_ghost(&self.world, b, bounds, c)).collect(),
                                 None => hud::ghost(&self.world, &s, c),
                             },
                         }
                     })
-                    .unwrap_or_default(),
+                    .collect(),
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
             verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));

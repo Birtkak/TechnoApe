@@ -427,7 +427,7 @@ impl App {
             .map(|i| ((x - self.world.pose(i, wt).centre).length() - self.world.bodies[i].radius, i))
             .fold((f64::MAX, 0), |a, b| if b.0 < a.0 { b } else { a });
         let air = engine::world::air_left(over_air) as f32;
-        let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
+        let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, eye.pos, cf, day, air, over_air);
         let air = sky_left(over_air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);
         // The thin dusty air of a world of dust storms (Mars): `air` for the picture alone, from here on; what the ear, the lungs and

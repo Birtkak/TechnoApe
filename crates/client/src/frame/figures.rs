@@ -207,8 +207,13 @@ impl App {
             let (feet, fwd, speed) = s.at(now);
             s.strode += speed * dt;
             let body = self.world.frame_at(feet);
-            let (Some(b), Some(cam)) = (self.world.bodies.get(body), cams.get(body)) else { continue };
-            if feet.distance(cam.0) > 128.0 {
+            // (between two bodies, in the frame of none: from the camera itself)
+            let cam = match cams.get(body) {
+                Some(c) => c.0,
+                None if cf == body => p.pos,
+                None => continue,
+            };
+            if feet.distance(cam) > 128.0 {
                 continue;
             }
             use engine::net::Mover;
@@ -223,9 +228,9 @@ impl App {
                 id: o.id,
                 look: look(o.id, &o.name),
                 body,
-                at: feet - cam.0,
+                at: feet - cam,
                 fwd,
-                up: (feet - b.centre).normalize_or(DVec3::Z),
+                up: self.world.up_at(feet),
                 clip,
                 t,
                 pass: crate::proxy::holder(&proxies, o.id) as u32,
