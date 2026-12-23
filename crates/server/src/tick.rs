@@ -78,7 +78,7 @@ impl Server {
             landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
-        self.skies_tick();
+        let landed_of = self.skies_tick();
         lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
@@ -108,6 +108,7 @@ impl Server {
             }
             if self.air_ready {
                 self.log(Ev::AirReady);
+                self.log(Ev::AirsReady);
             }
             self.log(Ev::Sim { cap: self.water_cap as u64, reach: self.sim_reach });
             // (only a server that gives no one admin by default: a recording without it is all admins)
@@ -118,6 +119,9 @@ impl Server {
         // (after the head: a loaded save's job due at once lands at tick 0)
         for tick in landed {
             self.log(Ev::Air { tick });
+        }
+        for body in landed_of {
+            self.log(Ev::AirOf { tick: self.tick, body });
         }
         // the player list changed this tick (a join, a name, a leave): it is sent only then
         lap.mark("bodies_in");
