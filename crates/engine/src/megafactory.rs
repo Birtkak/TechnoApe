@@ -400,8 +400,9 @@ fn silos(plan: &Plan) -> Piece {
             let mut slots = vec![None; CHEST_SLOTS];
             slots[0] = Some(Stack { n: 8192, ..Stack::new(it, 1) });
             p.chests.push((IVec3::new(1, y, 0), slots));
-            p.run(2, y, i.belt[EAST]);
-            p.gives(3, y, it);
+            // (a tile for the funnel out of the silo and one for the funnel into the chest)
+            p.along(2, 4, y);
+            p.gives(4, y, it);
             (0..2).for_each(|x| p.put(x, y, -1, i.cable));
             if y > 0 {
                 (y - 2..=y).for_each(|y| p.put(0, y, -1, i.cable));
@@ -459,6 +460,14 @@ fn reactor_row(m: u16, n: i32) -> Piece {
         }
     }
     p
+}
+
+/// The funnels (ADR 0613) `cells` need: over each belt's start behind a chest or silo one that takes out, over its end before one that puts in.
+fn funnels(cells: &[(IVec3, u16)]) -> Vec<(IVec3, u16)> {
+    let at: HashMap<IVec3, u16> = cells.iter().copied().collect();
+    let stores = |d: IVec3| at.get(&d).is_some_and(|m| crate::belt::stores(*m));
+    let ends = cells.iter().filter_map(|&(b, m)| Some((b, crate::belt::runs(m)?))).flat_map(|(b, d)| [(b, -d, false), (b, d, true)]);
+    ends.filter(|(b, back, _)| stores(*b + *back)).map(|(b, back, fills)| (b + IVec3::Z, crate::belt::funnel_block(back, fills))).collect()
 }
 
 /// The factory at `size` times its goals, as a camp the server stands.
@@ -631,6 +640,7 @@ pub fn build(size: f64, kept: &[Stack]) -> Camp {
     for k in 0..DECK - 1 {
         c.cells.extend((mid - 1..=mid + 1).flat_map(|y| (0..DECK - 1 - k).map(move |z| (IVec3::new(5 + k, y, z), steel))));
     }
+    c.cells.extend(funnels(&c.cells));
     // (what the player had, on the deck beside them)
     for (k, v) in kept.chunks(CHEST_SLOTS).enumerate() {
         let at = IVec3::new(1 + k as i32 / 7, mid - 3 + k as i32 % 7, DECK);

@@ -1848,7 +1848,7 @@ title = "Oldhamite"
 question = "Bright pits with no rim. Something is missing from the ground."
 text = "The pale hollows of Mercury lie over oldhamite, 6 to 14 m down. Smelt 2 rubble in a solar furnace on Mercury at 1650 C: 2 samarium and 4 cobalt. A regolith harvester on the hollows works too: 16 hollow dust give 1 samarium and 2 cobalt, and the dust hardly ends."
 known_by = ["have:oldhamite", "have:oldhamite rubble", "have:samarium", "have:cobalt", "have:hollow dust"]
-points_at = ["samarium-cobalt-magnet", "sun-engine"]
+points_at = ["samarium-cobalt-magnet", "solar-dish"]
 group = "metal"
 
 [[entry]]
@@ -1864,13 +1864,14 @@ known_by = ["have:samarium-cobalt magnet"]
 group = "metal"
 
 [[entry]]
-name = "sun-engine"
+name = "solar-dish"
+was = "sun-engine"
 at = [17, 4]
 age = "space"
-title = "Sun engine"
+title = "Solar dish"
 question = "Your solar panels cook here. What likes the heat?"
-text = "Silicon loses four fifths of its power in Mercury's heat. Bake oldhamite rubble with 4 hollow dust into sulfide ceramic, and build a sun engine with it: 9 kW on Mercury, 1.4 kW at home. The night is long: store some, or build on both sides of the planet."
-known_by = ["have:sun engine", "have:sulfide ceramic"]
+text = "Silicon loses four fifths of its power in Mercury's heat. Bake oldhamite rubble with 4 hollow dust into sulfide ceramic, and build a solar dish with it: 9 kW on Mercury, 1.4 kW at home. The night is long: store some, or build on both sides of the planet."
+known_by = ["have:solar dish", "have:sulfide ceramic"]
 group = "power"
 
 [[entry]]

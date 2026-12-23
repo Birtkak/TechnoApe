@@ -7942,11 +7942,13 @@ colour = [0.36, 0.37, 0.4]
 colour2 = [0.7, 0.76, 0.82]
 pattern = "plain"
 
-# The sun engine ([draft]): a dish with a sulfide ceramic at its focus that makes current of the heat (data/power.toml).
+# The solar dish ([draft]): a dish with a sulfide ceramic at its focus that makes current of the heat (data/power.toml); named "sun engine"
+# until 2026-12-23.
 [[block]]
 id = 2921
-name = "sun engine"
-model = "sun engine"
+name = "solar dish"
+was = ["sun engine"]
+model = "solar dish"
 hardness = 3.0
 tool = "pick"
 loose = true

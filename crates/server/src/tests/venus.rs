@@ -68,3 +68,35 @@ fn venus_kills_all_but_a_hard_suit() {
     assert!(end.is_none() && s.clients[0].vitals.health == vitals::MAX, "{end:?}");
     assert!((suit.air_s - left.0 - 60.0).abs() < 2.0 && left.1 < suit.battery_j - 15_000.0, "{left:?}");
 }
+
+/// The tick never waits for her air's job either (bugs/2026-12-23_20-08-35-freeze-server-tick: 13 s for one): each lands
+/// on the first tick it is back by, recorded (`Ev::AirOf`), and the replay lands it there too.
+#[test]
+fn her_air_is_never_waited_for_and_replays_to_the_same_hash() {
+    let (tx, rx) = channel();
+    let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
+    s.air_ready = true;
+    let rec = std::env::temp_dir().join(format!("technoape-test-{}-venus-air.rec", std::process::id()));
+    s.record(&rec).unwrap();
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    c.send(ToServer::Chat("/creative".into()));
+    c.send(ToServer::Chat("/goto venus".into()));
+    let lands = loop {
+        s.tick();
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        if s.tick.is_multiple_of(100) {
+            let n = crate::read_recording(&rec).unwrap().iter().filter(|e| matches!(e, Ev::AirOf { .. })).count();
+            if n >= 2 || s.tick > 600 * TICK_HZ as u64 {
+                break n;
+            }
+        }
+    };
+    assert!(lands >= 2, "{lands} jobs landed");
+    let r = replay(&rec, None).unwrap();
+    std::fs::remove_file(&rec).unwrap();
+    assert_eq!(r.diverged, None);
+    let seen = |s: &Server| (s.hash(), s.airs.iter().map(|a| (a.0, a.1.view().hash)).collect::<Vec<_>>());
+    assert_eq!(seen(&r.server), seen(&s));
+}
