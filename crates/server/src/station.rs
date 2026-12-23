@@ -218,7 +218,10 @@ impl Server {
             return;
         };
         r.asleep = true;
-        let ship = self.hatch_ship();
+        let docked = self.hatch_ship();
+        if self.ships.iter().all(|s| s.dock == engine::ship::Dock::Away) {
+            self.space.visiting.clear();
+        }
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
             let id = c.player.id;
@@ -226,6 +229,7 @@ impl Server {
                 self.space.hatch.remove(&id);
                 continue;
             }
+            let ship = docked.filter(|k| self.came_by(i, *k));
             let n = self.space.hatch.entry(id).or_insert(0);
             *n += 1;
             let line = match *n {
@@ -233,6 +237,8 @@ impl Server {
                 1 => format!("Capsule home in {HATCH_S} s: step off the hatch to stay"),
                 n if n > HATCH_S => {
                     self.space.hatch.remove(&id);
+                    let name = self.clients[i].player.name.clone();
+                    self.space.visiting.remove(&name);
                     if let Some(k) = ship {
                         self.step_back(i, k);
                         self.clients[i].link.send(ToClient::Chat("Aboard the ship".into()));

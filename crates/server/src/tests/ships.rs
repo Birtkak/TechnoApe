@@ -749,6 +749,10 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     }
     let c = &s.clients[0];
     let off = c.phys.pos.distance(s.world.block_centre(gantry));
+    // the next one does not come down on it, though the ground is as level
+    let r = 8.0;
+    let spots = [s.way_down(0, at, r, true), s.way_down(0, at, r, false)].map(|d| s.world.bodies[0].centre + (d - s.world.bodies[0].centre).normalize() * s.world.bodies[0].radius);
+    assert!(spots[0].distance(c.phys.pos) > 30.0 && spots[0].distance(s.world.block_centre(gantry)) < 500.0, "{} m from the ship", spots[0].distance(c.phys.pos));
     println!("home in {t} s, {off:.0} m from the gantry, {:.0} kg left: {:?}", s.tanks.values().sum::<f64>(), chat(&l));
     assert!(s.ships.is_empty() && t < 180.0 && off < 400.0 && s.tanks.values().sum::<f64>() > 0.0);
     assert!(c.vitals.dead.is_none() && c.vitals.health == engine::vitals::MAX);
@@ -777,6 +781,29 @@ fn a_trip_too_long_for_the_tanks_stops_at_the_station() {
     println!("{t} s, {:.0} kg left: {:?}", s.tanks.values().sum::<f64>(), chat(&l));
     assert!(docked && s.ships.is_empty() && s.world.nearest(s.clients[0].phys.pos) == mars && t < 1600.0);
     assert!(s.tanks.values().sum::<f64>() > 0.0 && s.clients[0].vitals.dead.is_none());
+}
+
+/// Its pilot in the station, a ship that was to go on when full waits; one who came by capsule is not led into it by the hatch.
+#[test]
+fn a_docked_ship_waits_for_its_pilot() {
+    let (mut s, l, helm, _) = by_station("ship");
+    s.space.kept.fuel.insert("chemical".into(), 32_000.0);
+    fly_to(&mut s, &l, helm, 1.0, ship::STATION);
+    let mut t = 0;
+    while s.ships[0].dock != Dock::Filling && t < 300 {
+        run(&mut s, 0.5);
+        t += 1;
+    }
+    let mars = s.world.rows.iter().position(|r| r.name == "Mars").unwrap() as u16;
+    l.send(ToServer::Bound(Some(mars)));
+    run(&mut s, 0.5);
+    assert_eq!(s.ships[0].to, Some(ship::Goal::Via(mars).code()), "{:?}", chat(&l));
+    l.send(ToServer::Bound(Some(ship::STATION)));
+    run(&mut s, 30.0);
+    assert!(s.ships[0].dock == Dock::Full && s.ships[0].cross.is_none(), "it waits: {:?}", chat(&l));
+    assert!(s.came_by(0, 0));
+    s.clients[0].player.name = "another".into();
+    assert!(!s.came_by(0, 0), "a crew capsule brought this one");
 }
 
 /// With the station gone from under it, on the way or docked, a ship comes down by itself; a second ship is told the berth is taken; docked at

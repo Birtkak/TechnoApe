@@ -632,7 +632,7 @@ impl Server {
             let stop = stop.map(|(over, at)| (over, at, self.cost_up(&s.craft, mass, p, over, at))).filter(|x| have >= x.2 && trip(&self.world, &b.cells, x.0, t).is_some());
             if let Some((over, at, up)) = stop.filter(|x| x.0 == here || trip(&self.world, &b.cells, here, x.0).is_some()) {
                 let left = mass * (-up / 1.2 / ve).exp() - s.craft.dry;
-                if over == t || reaches(topped(left), at) {
+                if reaches(topped(left), at) {
                     (s.to, s.landing) = (Some(Goal::Via(t as u16).code()), false);
                     let on = if over == t { ship::hop(kind) } else { trip(&self.world, &b.cells, over, t).unwrap_or(0.0) };
                     let first = if over == here { 0.0 } else { trip(&self.world, &b.cells, here, over).unwrap_or(0.0) };
@@ -663,7 +663,9 @@ impl Server {
     fn step_over(&mut self, i: usize, k: usize) {
         let line = match self.aboard() {
             Some((to, look)) => {
-                self.ships[k].pilot = None;
+                // (it waits for its pilot, wherever it was to go on to)
+                (self.ships[k].pilot, self.ships[k].to) = (None, Some(ship::STATION));
+                self.space.visiting.insert(self.clients[i].player.name.clone());
                 self.put(i, to, look);
                 let c = &mut self.clients[i];
                 (c.seat, c.rides) = (None, false);
@@ -673,6 +675,13 @@ impl Server {
             None => "The station's docking hatch is gone: there is no way in",
         };
         self.clients[i].link.send(ToClient::Chat(line.into()));
+    }
+
+    /// Whether the station's hatch leads client i into the ship docked there: one who came out of it. After a restart nobody is known to have:
+    /// then whoever stands there, when the ship is empty.
+    pub(super) fn came_by(&self, i: usize, k: usize) -> bool {
+        let (v, s) = (&self.space.visiting, &self.ships[k]);
+        v.contains(&self.clients[i].player.name) || v.is_empty() && s.pilot.is_none() && s.riders.is_empty()
     }
 
     /// The docked ship the station's hatch leads to: one that has the propellant to land, or it is no way home.
@@ -744,11 +753,11 @@ impl Server {
         }
     }
 
-    /// Where a ship comes down from the station over body `b`, `ship::CLEAR` up: over the levellest dry ground some 150 m from the launch gantry
-    /// it was built from; without a station, or over a body it is not at, right under `p`.
-    fn way_down(&self, b: usize, p: DVec3) -> DVec3 {
+    /// Where a ship comes down from the station over body `b`, `ship::CLEAR` up: over level dry ground 150 m or more from the launch gantry (100 m farther counts as a metre rougher)
+    /// it was built from, with nothing built there; for a ship `r` big that comes from anywhere but the station (`from_it`) right under `p`.
+    pub(super) fn way_down(&self, b: usize, p: DVec3, r: f64, from_it: bool) -> DVec3 {
         let body = &self.world.bodies[b];
-        let g = self.space.kept.station.as_ref().filter(|s| s.gantry.body as usize == b).map(|s| self.world.block_centre(s.gantry));
+        let g = self.space.kept.station.as_ref().filter(|s| from_it && s.gantry.body as usize == b).map(|s| self.world.block_centre(s.gantry));
         let d = g.map_or(p - body.centre, |g| {
             let up = (g - body.centre).normalize();
             let (e, f) = up.any_orthonormal_pair();
@@ -756,15 +765,26 @@ impl Server {
                 let d = (up * body.radius + e * x + f * y).normalize();
                 (d, body.height(d))
             };
-            let places = (0..24).map(|k| (k as f64 * std::f64::consts::TAU / 12.0, if k < 12 { 150.0 } else { 220.0 }));
-            let rough = |(a, r): (f64, f64)| {
-                let (x, y) = (r * a.cos(), r * a.sin());
+            let places = (0..60).map(|k| (k as f64 * std::f64::consts::TAU / 12.0, 150.0 + 70.0 * (k / 12) as f64));
+            // (a base, or the ship that came down before: a look every other metre through where its hull would stand)
+            let n = (r / 2.0).ceil() as i32 + 1;
+            let built = |x: f64, y: f64| {
+                let at = |i: i32, j: i32| ground(x + 2.0 * i as f64, y + 2.0 * j as f64);
+                (-n..=n).flat_map(|i| (-n..=n).map(move |j| (i, j))).any(|(i, j)| {
+                    let (d, h) = at(i, j);
+                    (0..=2 * n).any(|z| self.world.edit(self.world.block_at(body.centre + d * (h + 0.5 + 2.0 * z as f64))).is_some_and(|m| m != AIR))
+                })
+            };
+            let rough = |(a, out): (f64, f64)| {
+                let (x, y) = (out * a.cos(), out * a.sin());
                 let h: Vec<f64> = [(0.0, 0.0), (8.0, 0.0), (-8.0, 0.0), (0.0, 8.0), (0.0, -8.0)].iter().map(|(i, j)| ground(x + i, y + j).1).collect();
                 let d = ground(x, y).0;
                 let wet = self.world.fluid_surface(body.centre + d * (h[0] + 0.5)).is_some();
-                (d, h.iter().copied().fold(f64::MIN, f64::max) - h.iter().copied().fold(f64::MAX, f64::min) + if wet { 1000.0 } else { 0.0 })
+                (d, h.iter().copied().fold(f64::MIN, f64::max) - h.iter().copied().fold(f64::MAX, f64::min) + if wet { 1000.0 } else { 0.0 } + out * 0.01)
             };
-            places.map(rough).min_by(|a, b| a.1.total_cmp(&b.1)).map_or(up, |x| x.0)
+            let mut all: Vec<(DVec3, f64, (f64, f64))> = places.map(|q| { let (d, h) = rough(q); (d, h, (q.1 * q.0.cos(), q.1 * q.0.sin())) }).collect();
+            all.sort_by(|a, b| a.1.total_cmp(&b.1));
+            all.iter().find(|x| !built(x.2 .0, x.2 .1)).or(all.first()).map_or(up, |x| x.0)
         });
         body.centre + d.normalize_or(DVec3::Z) * (body.radius + ship::CLEAR)
     }
@@ -1053,7 +1073,10 @@ impl Server {
         let up_there = goal.filter(|g| g.docks()).and_then(|_| self.berth(r)).filter(|b| b.0 == near && high >= ship::CLEAR);
         if up_there.is_some() || s.landing && !world.bodies[near].gas && high > FAR_UP && world.frame_at(p) == near {
             let off = world.to_inertial(p) - world.pose(near, world.time).centre;
-            s.spot = up_there.is_none().then(|| self.way_down(near, p));
+            s.spot = up_there.is_none().then(|| {
+                let from_it = self.berth(r).is_some_and(|b| b.1.distance(p) < 2000.0);
+                self.way_down(near, p, r, from_it)
+            });
             s.cross = Some(Crossing { from: near as u16, to: near as u16, off, gone: 0.0, all: ship::hop(kind_of(&body.cells)) });
             return 0.0;
         }
@@ -1165,7 +1188,9 @@ impl Server {
             world.to_inertial(at)
         } else {
             // (a save keeps no spot: the same one again)
-            let spot = *s.spot.get_or_insert_with(|| self.way_down(c.from as usize, body.pos));
+            let r = body.reach();
+            let from_it = self.berth(r).is_some_and(|b| b.0 == c.from as usize && (b.1.distance(world.bodies[b.0].centre) - c.off.length()).abs() < 2000.0);
+            let spot = *s.spot.get_or_insert_with(|| self.way_down(c.from as usize, body.pos, r, from_it));
             world.to_inertial(spot)
         };
         let at = |t: f64| if hop { c.round(t, world.pose(c.from as usize, world.time).centre, end, docks) } else { c.at(t, world.pose(c.from as usize, world.time).centre, world.pose(c.to as usize, world.time).centre, world.bodies[c.to as usize].radius) };

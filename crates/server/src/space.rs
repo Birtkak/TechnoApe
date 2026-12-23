@@ -161,6 +161,8 @@ pub(super) struct Space {
     /// The riders of crew capsules under way: player, rocket, and where they stood; and who stands on the station's hatch, for how many seconds.
     pub(super) riding: Vec<(u32, u32, DVec3)>,
     pub(super) hatch: HashMap<u32, u32>,
+    /// Who stepped into the station from the ship docked there, by name: its hatch leads them back to it.
+    pub(super) visiting: BTreeSet<String>,
     /// The share of a satellite's beam each rectenna gets.
     beams: HashMap<PileKey, f64>,
     /// Whether the bodies a save kept of rockets were cleared away.
