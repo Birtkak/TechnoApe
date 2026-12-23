@@ -1,6 +1,7 @@
 //! Stage 9 of `docs/design/worldgen.md`, its map part (W4, ADR 0063): each cell's rock province, from what
 //! the plates did there. The rocks a column holds under its soil come from the province's layers in
 //! `data/rocks.toml` (`crate::rock`).
+use super::crusts::CRUSTS;
 use super::grid::Grid;
 use super::land::{at, dijkstra, noise, Params, Tectonics};
 
@@ -35,23 +36,51 @@ pub const VENUS_TESSERA: u8 = 15;
 pub const VENUS_SHIELDS: u8 = 16;
 /// Mercury's, the last five rows, read from its map's kinds (`super::mercury::province`): the old crust; the lava
 /// plains; ground dark with graphite; the bright hollows; and the ground opposite its giant basin.
-pub const MERCURY_CRUST: u8 = NAMES.len() as u8 - 5;
+pub const MERCURY_CRUST: u8 = OWN.len() as u8 - 5;
 pub const MERCURY_PLAIN: u8 = MERCURY_CRUST + 1;
 pub const MERCURY_DARK: u8 = MERCURY_CRUST + 2;
 pub const MERCURY_HOLLOWS: u8 = MERCURY_CRUST + 3;
 pub const MERCURY_JUMBLED: u8 = MERCURY_CRUST + 4;
 /// The rows of `data/rocks.toml`, in id order: Terra's (`SHIELD` .. `OCEAN`, what `provinces` lays), then Luna's
-/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's, then Venus's (`super::venus::province`), then Mercury's.
-pub const NAMES: [&str; 22] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "lava plains", "tessera highland", "shield volcano", "mercury crust", "mercury plains", "graphite terrain", "hollow field", "jumbled terrain"];
+/// (`LUNA_HIGHLAND` .. `LUNA_KREEP`, read from her map's kinds, `super::luna::province`), then Mars's, then Venus's (`super::venus::province`), then Mercury's;
+/// then those of `super::crusts`' worlds (`NAMES`).
+pub const OWN: [&str; 22] = ["shield", "basin", "folded belt", "volcanic arc", "rift", "ocean floor", "highland crust", "mare", "kreep terrane", "cratered crust", "northern plains", "volcanic rise", "dry lakes", "polar layers", "lava plains", "tessera highland", "shield volcano", "mercury crust", "mercury plains", "graphite terrain", "hollow field", "jumbled terrain"];
 
-/// The planet, by its bodies.toml name, whose own a province is. None: the home's (to OCEAN) or her moon's. The next
-/// planet with rock of its own adds its range here.
+const COUNT: usize = {
+    let (mut k, mut n) = (0, OWN.len());
+    while k < CRUSTS.len() {
+        n += CRUSTS[k].provinces.len();
+        k += 1;
+    }
+    n
+};
+/// Every row of `data/rocks.toml` in id order: `OWN`, then the crusts' of the table.
+pub const NAMES: [&str; COUNT] = {
+    let mut out = [""; COUNT];
+    let mut n = 0;
+    while n < OWN.len() {
+        out[n] = OWN[n];
+        n += 1;
+    }
+    let mut k = 0;
+    while k < CRUSTS.len() {
+        let mut j = 0;
+        while j < CRUSTS[k].provinces.len() {
+            out[n] = CRUSTS[k].provinces[j].0;
+            (n, j) = (n + 1, j + 1);
+        }
+        k += 1;
+    }
+    out
+};
+
+/// The body, by its bodies.toml name, whose own a province is. None: the home's (to OCEAN) or her moon's.
 pub fn planet_of(province: u8) -> Option<&'static str> {
     match province {
         MARS_CRUST..=MARS_CAPS => Some("Mars"),
         VENUS_PLAINS..=VENUS_SHIELDS => Some("Venus"),
         MERCURY_CRUST..=MERCURY_JUMBLED => Some("Mercury"),
-        _ => None,
+        p => CRUSTS.iter().find(|c| c.rocks().contains(&(p as usize))).map(|c| c.body),
     }
 }
 
