@@ -4932,12 +4932,6 @@ key = { R = "radiator panel", W = "wiring harness", C = "fusion engine core", G 
 out = ["fusion ship engine interface", 1]
 
 [[recipe]]
-name = "tank plate"
-grid = ["SS"]
-key = { S = "tank section" }
-out = ["tank plate", 9]
-
-[[recipe]]
 name = "ship life support"
 grid = ["PFP", "PLP", "PWP"]
 key = { P = "hull panel", F = "air filter", L = "life support unit", W = "wiring harness" }
@@ -5020,7 +5014,7 @@ name = "build fuel tanks"
 machine = "rocket works"
 in = ["tank section", 4]
 with = [["propellant valve", 4], ["wiring harness", 4]]
-out = ["fuel tank", 4]
+out = ["fuel tank", 8]
 heat = 20
 seconds = 40
 
@@ -5038,12 +5032,3 @@ with = [["propellant valve", 4], ["guidance unit", 1]]
 out = ["large ship engine interface", 1]
 heat = 20
 seconds = 120
-
-[[melt]]
-name = "build large fuel tank"
-machine = "rocket works"
-in = ["tank section", 1]
-with = [["propellant valve", 4], ["welded plate", 4]]
-out = ["large fuel tank interface", 1]
-heat = 20
-seconds = 60
