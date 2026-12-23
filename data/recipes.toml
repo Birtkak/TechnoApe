@@ -2413,7 +2413,7 @@ out = ["catwalk", 4]
 [[recipe]]
 name = "hazard plate"
 grid = ["IC"]
-key = { I = "iron ingot", C = "coal" }
+key = { I = "iron ingot", C = "coal lump" }
 out = ["hazard plate", 2]
 
 [[recipe]]
@@ -4092,7 +4092,7 @@ machine = "cryocooler"
 [[recipe]]
 name = "launch gantry"
 grid = ["S S", "SMS", "PPP"]
-key = { S = "steel", M = "electric motor", P = "steel plate" }
+key = { S = "steel ingot", M = "electric motor", P = "steel plate" }
 out = ["launch gantry", 1]
 
 # The dials (ADR 0615): copper, glass and what each feels with.
@@ -4226,7 +4226,7 @@ out = ["crystal solar panel", 1]
 [[recipe]]
 name = "landing pad"
 grid = ["LWL", "SCS", "PPP"]
-key = { L = "landing strut", W = "wiring harness", S = "steel", C = "circuit board", P = "steel plate" }
+key = { L = "landing strut", W = "wiring harness", S = "steel ingot", C = "circuit board", P = "steel plate" }
 out = ["landing pad", 1]
 
 [[recipe]]
@@ -4587,7 +4587,7 @@ out = ["ship hull corner", 2]
 [[recipe]]
 name = "dark ship hull"
 grid = ["HH", "HC"]
-key = { H = "ship hull", C = "coal" }
+key = { H = "ship hull", C = "coal lump" }
 out = ["dark ship hull", 3]
 
 [[recipe]]
@@ -5093,7 +5093,7 @@ seconds = 40
 [[recipe]]
 name = "fuel loader"
 grid = ["PVP", "SMS", "PWP"]
-key = { P = "steel plate", V = "propellant valve", S = "steel", M = "drive unit", W = "wiring harness" }
+key = { P = "steel plate", V = "propellant valve", S = "steel ingot", M = "drive unit", W = "wiring harness" }
 out = ["fuel loader", 1]
 
 [[melt]]
