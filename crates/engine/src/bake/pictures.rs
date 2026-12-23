@@ -134,6 +134,16 @@ impl View {
 pub fn mercury(map: &Map, mid: DVec3, prefix: &str) -> Vec<String> {
     use super::mercury::{FIRST, KINDS};
     let kind: [[u8; 3]; 9] = [[142, 132, 122], [176, 162, 142], [200, 168, 132], [70, 68, 74], [170, 215, 255], [225, 222, 215], [205, 90, 55], [120, 100, 92], [120, 160, 255]];
+    kinds(map, mid, FIRST, &KINDS, &kind, prefix)
+}
+
+/// The one picture of a crust of the table (`bake::crusts`), as `mercury`'s, its spawn in the middle.
+pub fn crust(map: &Map, c: &super::crusts::Crust, prefix: &str) -> Vec<String> {
+    let (names, kind): (Vec<&str>, Vec<[u8; 3]>) = c.kinds.iter().copied().unzip();
+    kinds(map, DVec3::from_array(map.spawn), super::crusts::first(c.version), &names, &kind, prefix)
+}
+
+fn kinds(map: &Map, mid: DVec3, first: u8, names: &[&str], kind: &[[u8; 3]], prefix: &str) -> Vec<String> {
     let (w, h, legend) = (2400usize, 1200usize, 130usize);
     let (g, v) = (Grid::bare(map.m as usize, 1.0), View { w, h, lon0: mid.y.atan2_same(mid.x) });
     let e = 1.0 / map.m as f64 * FRAC_PI_2;
@@ -149,10 +159,10 @@ pub fn mercury(map: &Map, mid: DVec3, prefix: &str) -> Vec<String> {
         let (dx, dy) = (height(d + ea * e) - height(d - ea * e), height(d + no * e) - height(d - no * e));
         let light = (0.6 + 1.3 * (dx - dy) / (2.0 * e * map.radius()) as f32).clamp(0.0, 1.2);
         let (f, x, y) = g.locate_xy(d);
-        *px = kind[(map.biome(f, x, y) - FIRST) as usize].map(|c| (c as f32 * (0.2 + 0.9 * light)).min(255.0) as u8);
+        *px = kind[(map.biome(f, x, y) - first) as usize].map(|c| (c as f32 * (0.2 + 0.9 * light)).min(255.0) as u8);
     });
     img.text(12, h + 10, &format!("SEED {} N {} KINDS OF GROUND", map.seed, map.n), 3, [235, 235, 235]);
-    for (i, name) in KINDS.iter().enumerate() {
+    for (i, name) in names.iter().enumerate() {
         let (x, y) = (12 + (i % 5) * 470, h + 40 + (i / 5) * 40);
         img.rect(x, y, 28, 28, kind[i]);
         img.text(x + 38, y + 6, name, 3, [235, 235, 235]);
