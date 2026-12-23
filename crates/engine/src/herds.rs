@@ -40,6 +40,9 @@ pub enum Mind {
     Charge,
 }
 
+/// The `act` of a bird in the air, after the last `Mind`.
+pub const FLYING: u8 = 6;
+
 /// A hurt animal's state (ADR 0211): health taken, the tick last hit, the tick it may bite again.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Default)]
 pub struct Wound {
@@ -128,6 +131,9 @@ pub struct Kind {
     /// The item `meat` is ("raw meat" unless the row names another) and whether it swims (`swim_spot`).
     pub meat_item: String,
     pub swims: bool,
+    /// Whether it takes wing (`fly`) and sits on deep water (`float`).
+    pub flies: bool,
+    pub floats: bool,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -136,7 +142,8 @@ pub struct Row {
     pub creature: String,
     #[serde(default)]
     pub biomes: Vec<String>,
-    /// School in water of at least `SWIM_DEPTH`, any biome; a site on such water rolls the water rows only.
+    /// In water of at least `SWIM_DEPTH`: a school in it, or birds that float on it. A site on such water rolls the water
+    /// rows only; one that names biomes is only for the water there (a reef), one that names none for any.
     #[serde(default)]
     pub water: bool,
     /// The chance a site of one of its biomes holds this herd.
@@ -156,9 +163,9 @@ pub type Site = (u8, i32, i32);
 
 pub struct Herds {
     pub kinds: Vec<Kind>,
-    /// Per biome id, (kind, share, size) in order; `in_water` the water rows.
+    /// Per biome id, (kind, share, size) in order; `in_water` the water rows, each with its biomes (none: any).
     by_biome: Vec<Vec<(u16, f32, [u32; 2])>>,
-    in_water: Vec<(u16, f32, [u32; 2])>,
+    in_water: Vec<(u16, f32, [u32; 2], Vec<usize>)>,
     seed: i32,
     /// The kept delta: every met site's herd (an empty one too, so it is not made again), and the next id.
     pub sites: BTreeMap<Site, Herd>,
@@ -195,7 +202,7 @@ impl Herds {
     /// creature or biome, a share outside 0..1, a size out of order or over 12.
     pub fn parse(creatures: &str, herds: &str, seed: i32) -> Result<Herds, String> {
         let rows = crate::creatures::rows(creatures)?;
-        let kinds: Vec<Kind> = rows.iter().map(|c| Kind { name: c.name.clone(), walk: c.walk_speed as f64, run: c.run_speed as f64, scale: c.scale as f64, health: c.health, meat: c.meat, bite: c.bite, hunts: c.hunts as f64, meat_item: if c.meat_item.is_empty() { "raw meat".into() } else { c.meat_item.clone() }, swims: c.swims }).collect();
+        let kinds: Vec<Kind> = rows.iter().map(|c| Kind { name: c.name.clone(), walk: c.walk_speed as f64, run: c.run_speed as f64, scale: c.scale as f64, health: c.health, meat: c.meat, bite: c.bite, hunts: c.hunts as f64, meat_item: if c.meat_item.is_empty() { "raw meat".into() } else { c.meat_item.clone() }, swims: c.swims, flies: c.flies, floats: c.floats }).collect();
         let f: File = toml::from_str(herds).map_err(|e| format!("data/herds.toml: {e}"))?;
         let names = &crate::biomes::ROWS.biomes;
         let mut by_biome = vec![Vec::new(); names.len()];
@@ -205,18 +212,14 @@ impl Herds {
             if !(0.0..=1.0).contains(&r.share) || r.size[0] == 0 || r.size[0] > r.size[1] || r.size[1] > 12 {
                 return Err(format!("data/herds.toml: herd '{}': share 0..1 and size [lo, hi] with 1 <= lo <= hi <= 12", r.creature));
             }
-            if r.water != kinds[k].swims {
-                return Err(format!("data/herds.toml: herd '{}': a water herd is of a creature that swims, a land herd of one that does not", r.creature));
+            if if r.water { !kinds[k].swims && !kinds[k].floats } else { kinds[k].swims } {
+                return Err(format!("data/herds.toml: herd '{}': a water herd is of a creature that swims or floats, a land herd of one that does not swim", r.creature));
             }
+            let at = r.biomes.iter().map(|b| names.iter().position(|n| &n.name == b).ok_or(format!("data/herds.toml: herd '{}': no biome '{b}'", r.creature))).collect::<Result<Vec<usize>, String>>()?;
             if r.water {
-                if !r.biomes.is_empty() {
-                    return Err(format!("data/herds.toml: herd '{}': a water herd names no biomes", r.creature));
-                }
-                in_water.push((k as u16, r.share, r.size));
-            }
-            for b in &r.biomes {
-                let i = names.iter().position(|n| &n.name == b).ok_or(format!("data/herds.toml: herd '{}': no biome '{b}'", r.creature))?;
-                by_biome[i].push((k as u16, r.share, r.size));
+                in_water.push((k as u16, r.share, r.size, at));
+            } else {
+                at.iter().for_each(|&i| by_biome[i].push((k as u16, r.share, r.size)));
             }
         }
         Ok(Herds { kinds, by_biome, in_water, seed, sites: BTreeMap::new(), live: BTreeSet::new(), next: 1, awake: 0, clock: 0, wounds: BTreeMap::new() })
@@ -255,8 +258,8 @@ impl Herds {
         let biome = b.biome_at(s.0 as usize, i, j, d).unwrap_or(crate::bake::life::GRASSLAND) as usize;
         // Land herd as before (on water: the shore); a site with none on deep water rolls water rows (ADR 0299).
         let land: &[(u16, f32, [u32; 2])] = self.by_biome.get(biome).map_or(&[], |r| r.as_slice());
-        let water: &[(u16, f32, [u32; 2])] = if swim_spot(world, d).is_some() { &self.in_water } else { &[] };
-        for (rows, salt) in [(land, 0), (water, 100)] {
+        let water: Vec<(u16, f32, [u32; 2])> = if swim_spot(world, d).is_some() { self.in_water.iter().filter(|r| r.3.is_empty() || r.3.contains(&biome)).map(|r| (r.0, r.1, r.2)).collect() } else { Vec::new() };
+        for (rows, salt) in [(land, 0), (&water[..], 100)] {
             if !herd.animals.is_empty() {
                 break;
             }
@@ -355,7 +358,7 @@ impl Herds {
                 if think(world, a, kind, herd.home, players, prey, sun, centre, seed, tick) {
                     dead.push(a.id);
                 } else if dt > 0.0 {
-                    move_on(world, a, kind, dt, tick);
+                    move_on(world, a, kind, herd.home, dt, tick);
                 }
                 if was != Mind::Flee && a.mind == Mind::Flee {
                     fright.push((a.p.pos, a.go, a.kind));
@@ -423,6 +426,11 @@ impl Herds {
         self.all().find(|a| a.id == id)
     }
 
+    /// What a client is told animal `a` does (`net::Animal::act`): its mind's number, or `FLYING` in the air.
+    pub fn act(&self, a: &Animal) -> u8 {
+        if self.kinds.get(a.kind as usize).is_some_and(|k| k.flies) && !a.p.on_ground && a.p.vel.length() > 0.1 { FLYING } else { a.mind as u8 }
+    }
+
     /// Animal `a`'s body as a sphere, for aiming and reach: its centre and radius (m).
     pub fn body(&self, world: &World, a: &Animal) -> (DVec3, f64) {
         let s = self.kinds.get(a.kind as usize).map_or(1.0, |k| k.scale);
@@ -471,7 +479,7 @@ impl Herds {
     /// hot ground (`hot`), or for no such kind; a fish only in deep water (`swim_spot`).
     pub fn add(&mut self, world: &World, kind: &str, d: DVec3, fwd: DVec3, tick: u64) -> Option<u32> {
         let k = self.kinds.iter().position(|k| k.name == kind)? as u16;
-        let feet = if self.kinds[k as usize].swims { place(world, &self.kinds[k as usize], d)? } else { stand(world, d).filter(|_| !hot(world, d))? };
+        let feet = if self.kinds[k as usize].swims || self.kinds[k as usize].floats { place(world, &self.kinds[k as usize], d)? } else { stand(world, d).filter(|_| !hot(world, d))? };
         let b = &world.bodies[0];
         self.wake(world, feet, tick);
         let s = Herds::site_of(world, feet - b.centre);
@@ -604,10 +612,16 @@ pub fn swim_spot(world: &World, d: DVec3) -> Option<DVec3> {
     (water >= SWIM_DEPTH).then(|| b.centre + d * (floor + water * 0.45))
 }
 
-/// An animal of `kind` at `d`: deep water for a swimmer (clear of the bank), else `stand_clear`.
+/// Water deeper than this (m) is not walked through: a floater sits on it, its feet this far under the top.
+const WADE: f64 = 0.7;
+const DRAUGHT: f64 = 0.15;
+
+/// An animal of `kind` at `d`: deep water for a swimmer (clear of the bank), the top of it for a floater, else `stand_clear`.
 fn place(world: &World, kind: &Kind, d: DVec3) -> Option<DVec3> {
     if kind.swims {
         swim_spot(world, d).filter(|&feet| !phys::blocked(world, feet))
+    } else if let Some(feet) = Some(ground_at(world, d)).filter(|g| kind.floats && g.1 > WADE).map(|g| world.bodies[0].centre + d * (g.0 + g.1 - DRAUGHT)) {
+        Some(feet).filter(|&feet| !phys::blocked(world, feet))
     } else {
         stand_clear(world, d)
     }
@@ -631,7 +645,7 @@ pub fn safe(world: &World, feet: DVec3, dir: DVec3, look: f64) -> bool {
     let d = (feet + dir * look - b.centre).normalize();
     let (floor, water) = ground_at(world, d);
     let on_hot = b.hot_ground(up).is_some();
-    (here - floor <= 2.5 || on_hot) && floor - here <= 1.05 && water <= 0.7 && !world.lava_at(b.centre + d * (floor + 0.05)) && (on_hot || b.hot_ground(d).is_none())
+    (here - floor <= 2.5 || on_hot) && floor - here <= 1.05 && water <= WADE && !world.lava_at(b.centre + d * (floor + 0.05)) && (on_hot || b.hot_ground(d).is_none())
 }
 
 /// The heading `angle` radians about `up` from `fwd`.
@@ -804,7 +818,77 @@ fn swim(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
     }
 }
 
-fn move_on(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
+/// How high over the ground or water a scared bird climbs (m); one out for a turn stays under it. How fast it climbs and
+/// comes down, m/s.
+const SCARED_UP: f64 = 9.0;
+const CLIMB: f64 = 3.0;
+const SINK: f64 = 2.0;
+/// With ground this near under it a bird is not flying but landing or hopping up a block: its feet and gravity do it.
+const LANDING: f64 = 1.5;
+
+/// Whether a bird means to be in the air: scared, and one wander in three (told by the tick it ends, so it holds for all of it).
+fn on_wing(a: &Animal) -> bool {
+    a.mind == Mind::Flee || (a.mind == Mind::Wander && h64(&[a.id as u64, a.until, 11]).is_multiple_of(3))
+}
+
+/// A bird in the air: no gravity. On the wing it climbs to its height over the ground and flies along its heading, turning
+/// where something stands ahead; else it glides down, over deep water (one that does not float) or lava home first.
+fn fly(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, dt: f64, tick: u64) {
+    let b = &world.bodies[0];
+    let (d, r) = ((a.p.pos - b.centre).normalize(), (a.p.pos - b.centre).length());
+    let (floor, water) = ground_at(world, d);
+    let (up, wing) = (floor + water, on_wing(a));
+    let no_landing = (water > WADE && !kind.floats) || world.lava_at(b.centre + d * (floor + 0.05)) || b.hot_ground(d).is_some();
+    let high = if a.mind == Mind::Flee { SCARED_UP } else { 4.0 + (a.id % 4) as f64 };
+    let climb = if wing || no_landing { ((up + high - r) / dt).clamp(-SINK, CLIMB) } else { -SINK };
+    let speed = kind.run * if a.mind == Mind::Flee { 1.0 } else if wing || no_landing { 0.7 } else { 0.5 };
+    if no_landing && !wing && (home - a.p.pos).reject_from(d).length() > 4.0 {
+        a.go = phys::tangent(home - a.p.pos, d, a.p.fwd);
+    }
+    let look = 1.0 + speed * 0.4;
+    let clear = steer(a, d, tick, |at, dir| !phys::blocked(world, at + dir * look));
+    let go = phys::tangent(a.go, d, a.p.fwd);
+    let at = |ahead: f64, rise: f64| b.centre + (a.p.pos + go * ahead - b.centre).normalize() * (r + rise);
+    let (ahead, rise) = (if clear { speed * dt } else { 0.0 }, climb * dt);
+    if kind.floats && climb < 0.0 && water > WADE && r + rise <= up - DRAUGHT {
+        // down on the water
+        (a.p.pos, a.p.vel, a.p.up, a.p.on_ground, a.p.fwd) = (b.centre + d * (up - DRAUGHT), DVec3::ZERO, d, true, go);
+        return;
+    }
+    // what is in its way it slides along or over; shut in on every side it holds
+    let to = [at(ahead, rise), at(0.0, rise), at(ahead, 0.0)].into_iter().find(|&to| !phys::blocked(world, to)).unwrap_or(a.p.pos);
+    a.p.vel = (to - a.p.pos) / dt;
+    (a.p.pos, a.p.up, a.p.on_ground, a.p.fwd) = (to, d, false, go);
+}
+
+/// A floater on water too deep to wade: it sits at the top of it and paddles along its heading, turning at the shore. False
+/// on land, which it walks.
+fn float(world: &World, a: &mut Animal, speed: f64, dt: f64, tick: u64) -> bool {
+    let b = &world.bodies[0];
+    let deep = |at: DVec3| Some(ground_at(world, (at - b.centre).normalize())).filter(|g| g.1 > WADE).map(|g| g.0 + g.1 - DRAUGHT);
+    let Some(top) = deep(a.p.pos).filter(|top| (a.p.pos - b.centre).length() < top + 0.5) else { return false };
+    let d = (a.p.pos - b.centre).normalize();
+    let clear = speed > 0.0 && steer(a, d, tick, |at, dir| deep(at + dir * 1.5).is_some());
+    if speed > 0.0 && !clear {
+        (a.mind, a.until) = (Mind::Stand, tick + 40);
+    }
+    let go = phys::tangent(a.go, d, a.p.fwd);
+    let mut to = b.centre + (a.p.pos + go * if clear { speed * dt } else { 0.0 } - b.centre).normalize() * top;
+    if deep(to).is_none() || phys::blocked(world, to) {
+        to = b.centre + d * top;
+        if phys::blocked(world, to) {
+            to = a.p.pos;
+        }
+    }
+    a.p.vel = DVec3::ZERO;
+    (a.p.pos, a.p.up, a.p.on_ground) = (to, d, true);
+    if clear {
+        a.p.fwd = go;
+    }
+    true
+}
+
+fn move_on(world: &World, a: &mut Animal, kind: &Kind, home: DVec3, dt: f64, tick: u64) {
     if kind.swims {
         return swim(world, a, kind, dt, tick);
     }
@@ -823,12 +907,23 @@ fn move_on(world: &World, a: &mut Animal, kind: &Kind, dt: f64, tick: u64) {
         }
         return;
     }
+    let landing = kind.flies && !a.p.on_ground;
+    if kind.flies && (on_wing(a) || (landing && !phys::blocked(world, a.p.pos - up * LANDING))) {
+        return fly(world, a, kind, home, dt, tick);
+    }
     let speed = match a.mind {
         Mind::Wander => kind.walk,
         Mind::Charge if a.go == DVec3::ZERO => 0.0,
         Mind::Flee | Mind::Charge => kind.run,
         _ => 0.0,
     };
+    if kind.floats && (speed > 0.0 || !a.p.on_ground || (tick + a.id as u64).is_multiple_of(20)) && float(world, a, speed, dt, tick) {
+        return;
+    }
+    if landing && a.p.vel.dot(up) < -SINK {
+        // its wings hold it as it comes down
+        a.p.vel += up * (-SINK - a.p.vel.dot(up));
+    }
     if speed == 0.0 {
         // at rest on the ground: no physics, but once a second, so the ground dug away lets it fall
         if a.p.on_ground && a.p.vel.reject_from(up).length() < 1e-3 && !(tick + a.id as u64).is_multiple_of(20) {
@@ -869,6 +964,12 @@ mod tests {
     /// A tick at noon at the spawn (the clock's 0 is 9 am there): the sky's time is set to it.
     fn noon(w: &mut World) {
         w.time = 1800.0 * 3.0 / 24.0;
+    }
+
+    /// Whether `a` is one that is never on or in deep water.
+    fn on_land(h: &Herds, a: &Animal) -> bool {
+        let k = &h.kinds[a.kind as usize];
+        !k.swims && !k.floats
     }
 
     /// ADR 0134: changed files reload speeds, keep animals; a file taking away or moving a kind is refused.
@@ -926,7 +1027,7 @@ mod tests {
         assert_eq!(a.to_bytes(), b.to_bytes(), "the same seed, the same herds");
         let n = a.all().count();
         assert!(n >= 3, "25 sites near the spawn hold some animals: {n}");
-        for x in a.all().filter(|x| !a.kinds[x.kind as usize].swims) {
+        for x in a.all().filter(|x| on_land(&a, x)) {
             let c = w.block_at(x.p.pos + phys::up(&w, x.p.pos) * 0.3);
             assert_eq!(w.block(c), crate::blocks::AIR, "animal {} stands in air", x.id);
             assert!(w.water_surface(x.p.pos + phys::up(&w, x.p.pos) * 0.1).is_none());
@@ -1000,7 +1101,7 @@ mod tests {
         let moved = h.all().filter(|a| (a.p.pos - left[&a.id]).length() > 1.0).count();
         assert!(moved * 4 >= left.len() * 3, "most drifted in five minutes: {moved} of {}", left.len());
         for herd in h.sites.values() {
-            for a in herd.animals.iter().filter(|a| !h.kinds[a.kind as usize].swims) {
+            for a in herd.animals.iter().filter(|a| on_land(&h, a)) {
                 assert!((a.p.pos - herd.home).length() < LEASH + 3.0, "animal {} drifted {:.1} m from home", a.id, (a.p.pos - herd.home).length());
                 let up = phys::up(&w, a.p.pos);
                 assert_eq!(w.block(w.block_at(a.p.pos + up * 0.3)), crate::blocks::AIR, "animal {} stands in air", a.id);
@@ -1658,7 +1759,7 @@ mod tests {
         }
         let moved = h.all().filter(|a| start.get(&a.id).is_some_and(|s| (a.p.pos - *s).length() > 1.0)).count();
         assert!(moved * 2 >= start.len(), "most swam in a minute: {moved} of {}", start.len());
-        assert!(h.all().filter(|a| a.kind != fish).all(|a| w.water_surface(a.p.pos + phys::up(&w, a.p.pos) * 0.1).is_none()), "no land animal in the water");
+        assert!(h.all().filter(|a| on_land(&h, a)).all(|a| w.water_surface(a.p.pos + phys::up(&w, a.p.pos) * 0.1).is_none()), "no land animal in the water");
         // one asked for on land is refused, one in deep water is made
         assert_eq!(h.add(&w, "fish", (spawn(&w) - b.centre).normalize(), DVec3::X, 1200), None);
         assert!(h.add(&w, "fish", spots[0], DVec3::X, 1200).is_some());
@@ -1714,7 +1815,7 @@ mod tests {
         assert!(tried > 0, "a deep spot with a start beside the raised bed");
     }
 
-    /// A water herd names no biomes and a creature that swims; a land herd one that does not.
+    /// A water herd is of a creature that swims or floats, a land herd of one that does not swim.
     #[test]
     fn a_water_herd_is_of_swimmers() {
         let c = include_str!("../../../data/creatures.toml");
@@ -1734,10 +1835,118 @@ size = [1, 2]
         assert!(bad("[[herd]]
 creature = \"fish\"
 water = true
-biomes = [\"grassland\"]
+biomes = [\"moon\"]
 share = 0.5
 size = [1, 2]
-").contains("biomes"));
+").contains("moon"));
+    }
+
+    /// The shares of a biome's herds, and of the water's in each biome, leave a site at most full; and every biome of Terra's land
+    /// has an animal of its own.
+    #[test]
+    fn no_biome_is_over_full_and_every_land_has_animals() {
+        let h = herds();
+        for (b, row) in h.by_biome.iter().enumerate() {
+            let name = &crate::biomes::ROWS.biomes[b].name;
+            let water: f32 = h.in_water.iter().filter(|r| r.3.is_empty() || r.3.contains(&b)).map(|r| r.1).sum();
+            let land: f32 = row.iter().map(|r| r.1).sum();
+            assert!(land <= 1.0001 && water <= 1.0001, "{name}: land {land}, water {water}");
+        }
+        for name in ["ice", "tundra", "cold forest", "temperate forest", "grassland", "dry scrub", "desert", "savanna", "rain forest", "wetland", "alpine", "beach", "bog", "swamp", "mangrove", "dry forest", "steppe", "temperate rain forest", "forest tundra", "montane forest", "oasis", "salt marsh"] {
+            let b = crate::biomes::ROWS.biomes.iter().position(|n| n.name == name).unwrap();
+            assert!(!h.by_biome[b].is_empty(), "{name} has no animals");
+        }
+    }
+
+    /// Herds with only the animals the test puts there.
+    fn empty() -> Herds {
+        Herds::parse(include_str!("../../../data/creatures.toml"), "", 1337).unwrap()
+    }
+
+    /// The birds (2026-12-23): one run at takes wing, climbs over the player's head, and is down on its feet again after.
+    #[test]
+    fn a_scared_bird_flies_up_and_comes_down_again() {
+        let mut w = world();
+        noon(&mut w);
+        let b = w.bodies[0].clone();
+        let d = b.spawn;
+        for kind in ["robin", "gull", "duck", "parrot", "heron"] {
+            let mut h = empty();
+            let id = h.add(&w, kind, d, DVec3::X, 0).unwrap();
+            let me = h.find(id).unwrap().p.pos;
+            for t in 0..60 {
+                h.tick(&w, &[(me, DVec3::ZERO)], t, 0.05);
+            }
+            let start = h.find(id).unwrap().p.pos;
+            let side = d.any_orthonormal_vector();
+            let over = |p: DVec3| {
+                let (floor, water) = ground_at(&w, (p - b.centre).normalize());
+                (p - b.centre).length() - floor - water
+            };
+            let (mut top, mut last) = (0.0f64, start);
+            for t in 60..1000 {
+                // five metres off, coming at it for the first second
+                let run = if t < 80 { side * 5.0 } else { DVec3::ZERO };
+                h.tick(&w, &[(start - side * 5.0, run)], t, 0.05);
+                let a = h.find(id).unwrap();
+                assert!(!phys::blocked(&w, a.p.pos), "{kind} inside a block at tick {t}");
+                assert!((a.p.pos - last).length() < 0.7, "{kind} jumped {:.2} m in a tick", (a.p.pos - last).length());
+                last = a.p.pos;
+                top = top.max(over(a.p.pos));
+                if t == 100 {
+                    assert_eq!(h.act(a), FLYING, "{kind} is seen flying");
+                }
+            }
+            assert!(top > 5.0 && top < SCARED_UP + 3.0, "{kind} climbed {top:.1} m");
+            // seen at rest within a minute: every flight ends on the ground, the water or a tree
+            let down = (1000..2200).any(|t| {
+                h.tick(&w, &[(start, DVec3::ZERO)], t, 0.05);
+                h.find(id).unwrap().p.on_ground
+            });
+            assert!(down, "{kind} never came down");
+        }
+    }
+
+    /// A duck sits on deep water, its feet a little under the top, day and night; a robin put there is refused, and one
+    /// left in the air over it does not come down on it.
+    #[test]
+    fn a_duck_floats_and_a_robin_keeps_off_the_water() {
+        let mut w = world();
+        noon(&mut w);
+        let b = w.bodies[0].clone();
+        // (the deep water nearest the spawn, where it is noon)
+        let d = deep(&w).into_iter().max_by(|x, y| x.dot(b.spawn).total_cmp(&y.dot(b.spawn))).unwrap();
+        let top = |p: DVec3| {
+            let (floor, water) = ground_at(&w, (p - b.centre).normalize());
+            (floor + water, water)
+        };
+        let mut h = empty();
+        assert_eq!(h.add(&w, "robin", d, DVec3::X, 0), None);
+        let id = h.add(&w, "duck", d, DVec3::X, 0).unwrap();
+        let start = h.find(id).unwrap().p.pos;
+        let (mut afloat, mut far) = (0, 0.0f64);
+        for t in 0..2400 {
+            h.tick(&w, &[(start, DVec3::ZERO)], t, 0.05);
+            let a = h.find(id).unwrap();
+            far = far.max((a.p.pos - start).length());
+            let (r, (surface, water)) = ((a.p.pos - b.centre).length(), top(a.p.pos));
+            if a.p.on_ground && water > WADE {
+                afloat += 1;
+                assert!((r - surface + DRAUGHT).abs() < 0.05, "at tick {t} it sits {:.2} m over the water", r - surface);
+            }
+            assert!(water <= WADE || r > surface - DRAUGHT - 0.05, "under water at tick {t}");
+        }
+        assert!(afloat > 600 && far > 1.0, "afloat {afloat} ticks of 2400, {far:.1} m from its start");
+        // a robin in the air over the water
+        let kind = h.kinds.iter().position(|k| k.name == "robin").unwrap();
+        let at = b.centre + d * (top(b.centre + d).0 + 4.0);
+        let mut a = Animal { id: 1, kind: kind as u16, p: Player::at(at, DVec3::X), mind: Mind::Stand, until: u64::MAX, go: DVec3::X, call: 0 };
+        let home = spawn(&w);
+        for t in 0..600 {
+            move_on(&w, &mut a, &h.kinds[kind], home, 0.05, t);
+            let (surface, water) = top(a.p.pos);
+            assert!(water <= WADE || (a.p.pos - b.centre).length() > surface + 1.0, "the robin is down on the water at tick {t}");
+        }
     }
 
 }

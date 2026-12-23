@@ -133,6 +133,19 @@ pub struct Creature {
     /// It lives under water and swims there (`herds::swim_spot`), never walks: a fish.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub swims: bool,
+    /// It takes wing (`herds`, "Birds"): scared, and now and then for a few seconds. Its `wings` lie folded on the ground
+    /// and spread in the clip `fly`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flies: bool,
+    /// It sits on deep water as on land and paddles there: a duck, a gull.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub floats: bool,
+    /// It goes in hops, its legs all together, its body this many voxels up in each: a frog. 0: it steps.
+    #[serde(default, skip_serializing_if = "none")]
+    pub hop: f32,
+    /// Wing beats a second in the air.
+    #[serde(default, skip_serializing_if = "none")]
+    pub beat: f32,
 }
 
 /// A row without ADR 0211's numbers is written without them, so a saved file keeps its bytes.
@@ -151,7 +164,7 @@ fn is_arm_swing(v: &f32) -> bool {
 }
 
 /// Every number's range, for the checks and the Studio's sliders: (name, min, max, unit, group).
-pub const RANGES: [(&str, f32, f32, &str, &str); 16] = [
+pub const RANGES: [(&str, f32, f32, &str, &str); 18] = [
     ("scale", 0.25, 4.0, "x", "Body"),
     ("walk_speed", 0.1, 10.0, "m/s", "Body"),
     ("run_speed", 0.1, 25.0, "m/s", "Body"),
@@ -168,6 +181,8 @@ pub const RANGES: [(&str, f32, f32, &str, &str); 16] = [
     ("run_lean", 0.0, 40.0, "deg", "Body"),
     ("twist", 0.0, 30.0, "deg", "Body"),
     ("roll", 0.0, 20.0, "deg", "Body"),
+    ("hop", 0.0, 8.0, "voxels", "Gait"),
+    ("beat", 0.0, 12.0, "/s", "Gait"),
 ];
 
 /// Keys a cycle of the walk has (and one more, the first again, so it loops without a jump).
@@ -192,6 +207,8 @@ impl Creature {
             "run_lean" => self.run_lean,
             "twist" => self.twist,
             "roll" => self.roll,
+            "hop" => self.hop,
+            "beat" => self.beat,
             _ => 0.0,
         }
     }
@@ -213,6 +230,8 @@ impl Creature {
             "run_lean" => self.run_lean = v,
             "twist" => self.twist = v,
             "roll" => self.roll = v,
+            "hop" => self.hop = v,
+            "beat" => self.beat = v,
             _ => {}
         }
     }
@@ -224,6 +243,9 @@ impl Creature {
             if !(lo..=hi).contains(&v) {
                 return Err(format!("{n} = {v} is outside {lo}..{hi}"));
             }
+        }
+        if self.flies && (self.wings.len() != 2 || self.beat <= 0.0) {
+            return Err("one that flies has two wings and a beat over 0".into());
         }
         if self.run_speed < self.walk_speed {
             return Err(format!("run_speed {} is below walk_speed {}", self.run_speed, self.walk_speed));
@@ -338,7 +360,11 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
     // a snake: each part of its spine turns on the one before, a third of a cycle behind it, so a wave runs down
     let chain = if matches!(c.plan, Plan::Snake | Plan::Fish) { spine(m) } else { Vec::new() };
     let wave_parts: Vec<(&str, f32)> = chain.iter().skip(1).enumerate().map(|(k, p)| (*p, -(k as f32) / 3.0)).collect();
-    if c.wings.len() == 2 {
+    if c.hop > 0.0 {
+        // a hopper's legs push off and reach together
+        swings.iter_mut().for_each(|s| s.1 = 0.0);
+    }
+    if c.wings.len() == 2 && !c.flies {
         // the wings beat about the body's length, mirrored, twice a cycle
         // (at two beats a cycle, half a beat is a quarter cycle: 0.5 would put both wings in step)
         swings.extend([(c.wings[0].as_str(), 0.0, 2, amp * 0.5), (c.wings[1].as_str(), 0.25, 2, amp * 0.5)]);
@@ -410,7 +436,9 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         // the body lowest where the legs reach furthest (a quarter and three quarters in), so the feet stay down
         if let Some(b) = body(m).filter(|b| !swings.iter().any(|s| s.0 == *b) && c.plan != Plan::Snake) {
             let wave = 0.5 * (1.0 - (f * 2.0 * std::f32::consts::TAU).cos_same());
-            let dip = if runs { c.bob * 1.5 * wave } else { -c.bob * wave };
+            // (a hop: up while the legs go forward, down on its feet for the rest of the cycle)
+            let up = (-(f * std::f32::consts::TAU).cos_same()).max(0.0);
+            let dip = if c.hop > 0.0 { c.hop * up } else if runs { c.bob * 1.5 * wave } else { -c.bob * wave };
             key.push(Key { part: b.into(), t, shift: [0.0, dip, 0.0], turn: own, ease: Ease::Linear });
         }
     }
@@ -464,11 +492,15 @@ fn cycle(c: &Creature, speed: f32) -> Option<f32> {
 }
 
 /// The clips a creature has beside its walk and idle, made from its row as they are.
-pub const ACTS: [&str; 3] = ["turn", "eat", "hurt"];
+pub const ACTS: [&str; 4] = ["turn", "eat", "hurt", "fly"];
+
+/// How far a flier's wings beat each way, degrees.
+const BEAT: f32 = 38.0;
 
 /// One of [`ACTS`] by name (any other: the idle). `turn`: stepping on the spot at walking pace, smaller swing, no dip.
 /// `eat`: head down and nodding (the body, for one without a head), over 1.6 s, going round. `hurt`: a flinch of 0.35
-/// s, body up and back, head thrown back, ending at rest; it does not go round.
+/// s, body up and back, head thrown back, ending at rest; it does not go round. `fly`: the wings, folded along the body at
+/// rest, spread out sideways and beating `beat` times a second, the legs drawn back (the idle, for one without wings).
 pub fn act(m: &Model, c: &Creature, name: &str) -> Clip {
     let tau = std::f32::consts::TAU;
     let body = body(m).filter(|b| !c.legs.iter().any(|l| l == b));
@@ -507,6 +539,25 @@ pub fn act(m: &Model, c: &Creature, name: &str) -> Clip {
             }
             (0.35, false)
         }
+        "fly" if c.wings.len() == 2 && c.beat > 0.0 => {
+            let length = 1.0 / c.beat;
+            for i in 0..=KEYS {
+                let f = i as f32 / KEYS as f32;
+                let up = (f * tau).cos_same();
+                let mut put = |part: &str, shift: [f32; 3], turn: [f32; 3]| key.push(Key { part: part.into(), t: f * length, shift, turn, ease: Ease::Linear });
+                // a folded wing points back, its height up its side: laid flat about x, then swung out about z
+                for (w, side) in c.wings.iter().zip([-1.0, 1.0]) {
+                    put(w, [0.0; 3], [90.0, 0.0, side * (90.0 - 8.0 - BEAT * up)]);
+                }
+                c.legs.iter().for_each(|l| put(l, [0.0; 3], [70.0, 0.0, 0.0]));
+                // the body rides up on the downstroke
+                if let Some(p) = body {
+                    put(p, [0.0, -0.25 * (f * tau).sin_same(), 0.0], [0.0; 3]);
+                }
+            }
+            (length, true)
+        }
+        "fly" => return Clip { name: "fly".into(), ..idle(m, c) },
         _ => return idle(m, c),
     };
     snap(&mut key, length);
@@ -1032,6 +1083,57 @@ head = \"head\"
         assert!(steps(&c, 0.0).is_empty(), "standing: no steps");
         c.step_sound.clear();
         assert!(steps(&c, 1.0).is_empty(), "no step sound: no events");
+    }
+
+    /// The shipped rows and their models.
+    fn shipped(name: &str) -> (Model, Creature) {
+        let p = Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let c = rows(include_str!("../../../data/creatures.toml")).unwrap().into_iter().find(|c| c.name == name).unwrap();
+        let m = Model::parse(name, &std::fs::read_to_string(format!("../../data/models/{}.toml", c.model)).unwrap(), &p).unwrap();
+        (m, c)
+    }
+
+    /// The birds (2026-12-23): on the ground the wings do not move; in the air each points out to its own side and beats,
+    /// both up and down together.
+    #[test]
+    fn a_birds_wings_are_folded_on_the_ground_and_spread_in_the_air() {
+        for name in ["gull", "duck", "robin", "parrot", "heron"] {
+            let (mut m, c) = shipped(name);
+            assert!(walk(&m, &c, c.walk_speed).key.iter().all(|k| !c.wings.contains(&k.part)), "{name}: folded as it walks");
+            m.clips = vec![act(&m, &c, "fly")];
+            let length = m.clips[0].length;
+            // the tip of each wing from its shoulder, metres, at a time
+            let tip = |t: f32, w: usize| {
+                let i = m.parts.iter().position(|p| p.name == c.wings[w]).unwrap();
+                let (part, pose) = (&m.parts[i], m.pose(Some("fly"), t));
+                let b = &part.boxes[0];
+                let at = Vec3::from(b.at) + Vec3::new(b.size[0] as f32 * 0.5, b.size[1] as f32 * 0.5, 0.0);
+                pose[i].transform_point3(at / 4.0) - pose[i].transform_point3(Vec3::from(part.pivot))
+            };
+            for (w, side) in [(0, 1.0), (1, -1.0)] {
+                let (up, down) = (tip(0.0, w), tip(length * 0.5, w));
+                assert!(up.x * side > 0.1 && down.x * side > 0.1, "{name}: wing {w} out to its side: {up}, {down}");
+                assert!(up.y > 0.1 && down.y < -0.05, "{name}: wing {w} beats: {up}, {down}");
+            }
+            assert!((tip(0.0, 0).y - tip(0.0, 1).y).abs() < 0.01, "{name}: both together");
+        }
+        let (_, gull) = shipped("gull");
+        let e = Creature { beat: 0.0, ..gull }.check(Some(&shipped("gull").0), &|_| true).unwrap_err();
+        assert!(e.contains("beat"), "{e}");
+    }
+
+    /// A frog's body is up by its `hop` once a cycle, never under its stand, and its legs swing together.
+    #[test]
+    fn a_hopper_leaves_the_ground_on_all_its_legs() {
+        let (m, c) = shipped("frog");
+        let clip = walk(&m, &c, c.walk_speed);
+        let ys: Vec<f32> = (0..=64).map(|i| sample(&clip, "body", clip.length * i as f32 / 64.0).0.y).collect();
+        assert!(ys.iter().all(|y| *y >= 0.0) && ys.iter().fold(0.0f32, |a, b| a.max(*b)) > c.hop * 0.9, "{ys:?}");
+        assert!(ys.iter().filter(|y| **y < 0.01).count() >= 30, "half of it on its feet");
+        for t in [0.1, 0.3, 0.6] {
+            let turns: Vec<f32> = c.legs.iter().map(|l| sample(&clip, l, clip.length * t).1.x).collect();
+            assert!(turns.iter().all(|x| (x - turns[0]).abs() < 1e-3), "{turns:?}");
+        }
     }
 
     #[test]
