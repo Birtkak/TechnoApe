@@ -142,7 +142,7 @@ bit curved in front of them [...] now u cannot see anything they are holding and
   `net::Player::wear`'s fifth place is now the pack or the steam gear (`items::seen_worn`), no new `PROTOCOL`; a client of before
   draws a steam tank for it. Not drawn on one lying in bed.
 - **The arms hang bent**: four more numbers of a `data/creatures.toml` row, `arm_ahead`, `arm_out`, `elbow_bend` (degrees) and
-  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 3, 3, 34 and 0.3 (first 4, 9, 44: "the arm placement on the
+  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 12 (from a body that leans 9), 3, 34 and 0.2 (first 4, 9, 44: "the arm placement on the
   models look weird", the developer the same day). The shoulder sits half a pixel inside the body's side in all 21 looks, and the
   elbow turns near the arm's back edge, so it opens no gap there.
 - **A hand that holds something** is carried before the body, its arm along the side as an empty one's, and keeps a fifth of the
@@ -151,6 +151,23 @@ bit curved in front of them [...] now u cannot see anything they are holding and
   the arm; a bucket hangs; a lump or a block lies on the palm (`in_fist`). A strike brings arm and tool ahead and down.
 - **Blocks without a model** are now seen in others' hands and one's own from outside, as their cube: the nearest 16 kinds within 48 m.
 Open: a corpse has no pack; the shadow is still of an ape with straight arms and no pack.
+
+### Apes true to life, and how they move (ADR 0605, 2026-12-23)
+The developer (F9, 2026-12-23): "Improve all ape models and animations actually". Shown three directions drawn and moving, they
+chose "A: True to life" over big-headed characters and shaggy coats of loose locks (twice the boxes).
+- **The looks** are drawn by `tools/paint_figures.py` (written anew; the old one was not in the repo): 43 to 49 painted boxes an ape,
+  some turned, on the same ten parts. A chimp's ears and bare brow, a silverback's grey back and crest, an orangutan's cheek
+  pads, beard and long arm hair, a mandrill's mane and ridged nose; hands with fingers and a thumb, feet with a big toe to
+  the side. The plain `ape` stays as it was: the stand-in for a look this client lacks, and the shadow's boxes.
+- **The motion**: four more numbers of a creature's row. `lean` and `run_lean` tip the body ahead over its hips, `twist` turns the
+  shoulders against the legs, `roll` rocks it over the foot it stands on; legs and head stay upright under it (degrees; the
+  ape's 9, 9, 7 and 5; none for the animals). The row's `run_lean` counts from a run by the row's own walking speed, 1.1 m/s, so a
+  player's walk and sprint both lean 18. Standing, the weight goes from foot to foot.
+- **Off the ground** (not flying, not swimming) a figure draws its knees up and its arms out (`creatures::air`, `looks::AIR`).
+- **From clip to clip** a figure passes in 0.18 s, joint by joint (`models.rs` `Gait`, `between`), where it jumped; a change broken
+  off goes on from the pose it had come to.
+- A pack's straps follow a sloping back and chest (`straps`).
+Open: one that sits still stands on its seat, as before; the shadow is still the plain ape's.
 
 ### The ground answers the feet: prints, kicked grains, ripples [0266, 2026-11-27]
 The developer (2026-11-27) asked for more feedback from the world; "Ground reacts" second. At each of this player's

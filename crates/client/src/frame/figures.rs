@@ -183,14 +183,14 @@ impl App {
             let feet = eye.pos - eye.up * self.eye_h();
             let speed = (self.me.vel - eye.up * self.me.vel.dot(eye.up)).length();
             let wet = self.world.fluid_surface(feet + eye.up * (phys::HEIGHT * 0.5)).is_some();
-            let state = if self.flying { Mover::FLYING } else { 0 } | if self.me.on_ground && !self.flying { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
+            let state = if self.flying { Mover::FLYING } else { 0 } | if !self.flying && (self.me.on_ground || crate::looks::held_up(&self.world, feet)) { Mover::GROUND } else { 0 } | if wet { Mover::SWIMMING } else { 0 };
             let (clip, t, lean) = crate::looks::clip_at(speed, state, self.strode, clock);
             let held = self.inv.get(self.slot).copied().flatten().map(|s| crate::models::stack_name(s).into_owned());
             let pitch = eye.fwd.dot(eye.up).clamp(-1.0, 1.0).asin() as f32;
             // lain on a bed: on its back along it (the developer, 2026-11-28)
-            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
-                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
-                None => ((feet, eye.fwd), lean, pitch),
+            let ((feet, fwd), clip, lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, eye.fwd), clip, lean, pitch),
             };
             // (this player's own hurt: its health, and its flinch from when it last fell, ADR 0229)
             let max = engine::vitals::MAX;
@@ -211,10 +211,13 @@ impl App {
             if feet.distance(cam.0) > 128.0 {
                 continue;
             }
-            let (clip, t, lean) = crate::looks::clip_at(speed, s.state, s.strode, clock + o.id as f64 * 0.37);
-            let ((feet, fwd), lean, pitch) = match crate::looks::lain(&self.world, feet) {
-                Some(l) => (l, crate::looks::LIE_LEAN, 0.0),
-                None => ((feet, fwd), lean, s.pitch),
+            use engine::net::Mover;
+            let aloft = s.state & (Mover::GROUND | Mover::FLYING | Mover::SWIMMING) == 0;
+            let state = s.state | if aloft && crate::looks::held_up(&self.world, feet) { Mover::GROUND } else { 0 };
+            let (clip, t, lean) = crate::looks::clip_at(speed, state, s.strode, clock + o.id as f64 * 0.37);
+            let ((feet, fwd), clip, lean, pitch) = match crate::looks::lain(&self.world, feet) {
+                Some(l) => (l, crate::looks::LIE, crate::looks::LIE_LEAN, 0.0),
+                None => ((feet, fwd), clip, lean, s.pitch),
             };
             figures.push(crate::models::Figure {
                 id: o.id,

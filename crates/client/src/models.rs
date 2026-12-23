@@ -839,27 +839,50 @@ fn straps(model: &engine::models::Model, add: &mut Vec<(usize, engine::models::B
     let boxes: Vec<Bx> = model.parts[pi].boxes.iter().chain(add.iter().filter(|a| a.0 == pi).map(|a| &a.1)).cloned().collect();
     let (w, tall) = (b.size[0] as f32, b.size[1] as f32);
     // the furthest any box reaches along `ax` (up or ahead) within a strap's width and `lo..hi` on the other axis
+    // (a turned box by the points of its faces, a pixel apart)
+    let points: Vec<Vec3> = boxes.iter().filter(|q| q.turn != [0.0; 3]).flat_map(|q| {
+        let (m, s) = (q.frame(), q.size);
+        let on = |v: u32, n: u32| v == 0 || v == n;
+        (0..=s[0]).flat_map(move |x| (0..=s[1]).flat_map(move |y| (0..=s[2]).map(move |z| [x, y, z]))).filter(move |p| on(p[0], s[0]) || on(p[1], s[1]) || on(p[2], s[2])).map(move |p| m.transform_point3(Vec3::from(p.map(|v| v as f32))) * BOX_PX)
+    }).collect();
     let reach = |x: f32, ax: usize, lo: f32, hi: f32| {
         let o = 3 - ax;
-        let there = |q: &&Bx| q.at[0] < x + 2.0 && q.at[0] + q.size[0] as f32 > x && q.at[o] < hi && q.at[o] + q.size[o] as f32 > lo;
-        boxes.iter().filter(there).map(|q| q.at[ax] + q.size[ax] as f32).fold(f32::MIN, f32::max)
+        let there = |q: &&Bx| q.turn == [0.0; 3] && q.at[0] < x + 2.0 && q.at[0] + q.size[0] as f32 > x && q.at[o] < hi && q.at[o] + q.size[o] as f32 > lo;
+        let level = boxes.iter().filter(there).map(|q| q.at[ax] + q.size[ax] as f32).fold(f32::MIN, f32::max);
+        points.iter().filter(|p| p.x >= x && p.x <= x + 2.0 && p[o] >= lo && p[o] <= hi).map(|p| p[ax]).fold(level, f32::max)
     };
+    let sloped = !points.is_empty();
     let strap = [96, 62, 38];
     let mut put = |at: [f32; 3], size: [u32; 3], c: [u8; 3], s: usize| add.push((pi, Bx { at, size, turn: [0.0; 3], uv: [0, 0] }, c, s));
     for x in [b.at[0] + (w * 0.14).round(), b.at[0] + w - (w * 0.14).round() - 2.0] {
         // down the chest in three lengths, the middle one with its buckle
-        let len = (tall * 0.24).round().max(2.0);
-        for i in 0..3 {
+        // (on a sloping chest in shorter ones)
+        let (len, n) = if sloped { (2.0, (tall * 0.36).round() as usize) } else { ((tall * 0.24).round().max(2.0), 3) };
+        for i in 0..n {
             let y = b.at[1] + tall - len * (i + 1) as f32;
             let z = reach(x, 2, y, y + len).max(b.at[2]) - 0.35;
             put([x, y, z], [2, len as u32, 1], strap, STRAP);
-            if i == 1 {
+            if i == n / 2 {
                 put([x - 0.5, y + 0.6, z + 0.45], [3, 2, 1], [200, 150, 58], BRASS);
             }
         }
         // and over the shoulder, back to the pack
         let top = reach(x, 1, b.at[2], b.at[2] + b.size[2] as f32).max(b.at[1] + tall);
-        put([x, top - 0.35, b.at[2] - 0.4], [2, 1, b.size[2] + 1], strap, STRAP);
+        if !sloped {
+            put([x, top - 0.35, b.at[2] - 0.4], [2, 1, b.size[2] + 1], strap, STRAP);
+            continue;
+        }
+        // (a sloping shoulder: step by step up its front, over it and down its back)
+        let (mut z, mut was) = (b.at[2] - 3.0, None::<f32>);
+        while z < b.at[2] + b.size[2] as f32 + 4.0 {
+            let up = reach(x, 1, z, z + 1.0);
+            if up > b.at[1] + tall * 0.6 {
+                let low = was.map_or(up, |w| w.min(up)) - 0.6;
+                put([x, low, z], [2, ((up - low) + 0.6).ceil() as u32, 1], strap, STRAP);
+                was = Some(up);
+            }
+            z += 1.0;
+        }
     }
 }
 
@@ -1645,6 +1668,63 @@ struct Act {
     crouch: f32,
     /// Something in its right and its left hand: that arm carries it before the body and hardly swings.
     hold: [bool; 2],
+    /// The pose it comes from, of its model's clips by their places: `Gait`.
+    from: Option<Fade<usize>>,
+}
+
+/// What a figure still shows of the clips it played before, oldest first: each its clip, time, and share over the ones before it;
+/// and how much of them all is left (1 to 0).
+type Fade<C> = ([Option<(C, f32, f32)>; 3], f32);
+
+/// Which clip a figure plays, its time last frame, since when, and what it played before: one runs into the other over
+/// `EASE_S`, and one broken off on its way goes on from the pose it had come to.
+struct Gait {
+    clip: &'static str,
+    t: f32,
+    at: f64,
+    past: [Option<(&'static str, f32, f32)>; 3],
+}
+const EASE_S: f64 = 0.18;
+
+impl Gait {
+    /// The clip's own share at `now`, 1 once it is all there is.
+    fn share(&self, now: f64) -> f32 {
+        let k = (now - self.at) / EASE_S;
+        if (0.0..1.0).contains(&k) && self.past.iter().any(Option::is_some) { (k * k * (3.0 - 2.0 * k)) as f32 } else { 1.0 }
+    }
+
+    /// The frame at `now` finds the figure at `t` of `clip`: what is left of the clips before.
+    fn step(&mut self, clip: &'static str, t: f32, now: f64) -> Option<Fade<&'static str>> {
+        let share = self.share(now);
+        if share >= 1.0 {
+            self.past = [None; 3];
+        }
+        if self.clip != clip {
+            self.past = [self.past[1], self.past[2], Some((self.clip, self.t, share))];
+            (self.at, self.clip) = (now, clip);
+        }
+        self.t = t;
+        self.past[2].map(|_| (self.past, 1.0 - self.share(now)))
+    }
+}
+
+/// `poses` with share `k` of pose `b` in them: joint by joint, so no limb shrinks on its way.
+fn between(m: &Model, poses: &mut [Mat4], b: &[Mat4], k: f32) {
+    let own = |p: &[Mat4], i: usize| m.up[i].map_or(p[i], |u| p[u].inverse() * p[i]);
+    let locals: Vec<Mat4> = (0..poses.len())
+        .map(|i| {
+            let pivot = Vec3::from(m.parts[i].pivot);
+            let [x, y] = [own(poses, i), own(b, i)];
+            let ((s, q, _), (_, r, _)) = (x.to_scale_rotation_translation(), y.to_scale_rotation_translation());
+            Mat4::from_scale_rotation_translation(s, q.slerp(r, k), x.transform_point3(pivot).lerp(y.transform_point3(pivot), k)) * Mat4::from_translation(-pivot)
+        })
+        .collect();
+    // (a parent may stand after its child in a file)
+    let mut done = vec![false; poses.len()];
+    while let Some(i) = (0..poses.len()).find(|&i| !done[i] && m.up[i].is_none_or(|u| done[u])) {
+        poses[i] = m.up[i].map_or(Mat4::IDENTITY, |u| poses[u]) * locals[i];
+        done[i] = true;
+    }
 }
 
 /// A carrying arm: the upper arm ahead and the elbow bent (degrees) at rest, then at a swing's peak; how far the arm hangs
@@ -1678,6 +1758,17 @@ fn carry(m: &Model, poses: &mut [Mat4], a: &Act) {
     }
 }
 
+/// The end of a figure's right hand in its arm's voxels at rest: under the middle of its forearm's first box.
+fn hand_foot(m: &Model) -> Vec3 {
+    let find = |n: &str| m.parts.iter().position(|p| p.name == n);
+    let Some((a, f)) = find(ARM).zip(find(FORE)) else { return Vec3::new(0.5, 0.0, 1.0) };
+    let (p, rest) = (&m.parts[f], m.pose(None, 0.0));
+    let Some(b) = p.boxes.first() else { return Vec3::new(0.5, 0.0, 1.0) };
+    let of = |k: usize| (b.at[k] + b.size[k] as f32 * 0.5) / BOX_PX;
+    let foot = p.boxes.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min) / BOX_PX;
+    rest[a].inverse().transform_point3(rest[f].transform_point3(Vec3::new(of(0), foot, of(2))))
+}
+
 /// A figure's fist in its pose: the middle of its hand, x to its left, y out of the thumb's side of the fist (up, the forearm
 /// level), z along the forearm to the fingers; in metres of the frame `whole` puts the pose in.
 fn fist(m: &Model, pose: &[Mat4], whole: Mat4, part: usize) -> Mat4 {
@@ -1694,6 +1785,18 @@ fn fist(m: &Model, pose: &[Mat4], whole: Mat4, part: usize) -> Mat4 {
 fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
     let Act { pitch, look, crouch, .. } = *a;
     let swing = if a.hold[0] { 0.0 } else { a.swing };
+    if let Some((past, left)) = a.from {
+        let was = past.iter().flatten().fold(None, |was: Option<Vec<Mat4>>, &(c, t, share)| {
+            let mut own = m.pose(Some(&m.clips[c].name), t);
+            if let Some(b) = was {
+                between(m, &mut own, &b, 1.0 - share);
+            }
+            Some(own)
+        });
+        if let Some(b) = was {
+            between(m, poses, &b, left);
+        }
+    }
     carry(m, poses, a);
     let mut turn = |i: Option<usize>, r: Mat4| {
         if let Some(i) = i {
@@ -1717,6 +1820,9 @@ fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
     if crouch != 0.0 {
         let Some(root) = m.up.iter().position(|u| u.is_none()) else { return };
         let hip = poses[root].transform_point3(Vec3::from(m.parts[root].pivot));
+        // (as far over as it goes, less what the clip leans already)
+        let tip = poses[root].y_axis;
+        let crouch = crouch * (1.0 - tip.z.atan2(tip.y) / CROUCH_LEAN).clamp(0.0, 1.0);
         let lean = Mat4::from_translation(hip) * Mat4::from_rotation_x(crouch) * Mat4::from_translation(-hip);
         let on_leg = |mut i: usize| loop {
             if m.parts[i].name.starts_with("leg") {
@@ -1747,8 +1853,8 @@ fn animal_clips(list: &mut [Loaded], text: &str) {
                 continue;
             }
             let (v, run) = (engine::phys::WALK as f32, (engine::phys::WALK * engine::phys::SPRINT) as f32);
-            let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::walk(&l.model, &c, v), engine::creatures::walk(&l.model, &c, run), engine::creatures::act(&l.model, &c, "hurt")];
-            for (k, n) in clips.iter_mut().zip([crate::looks::IDLE, crate::looks::WALK, crate::looks::RUN, crate::looks::HURT]) {
+            let mut clips = vec![engine::creatures::idle(&l.model, &c), engine::creatures::walk(&l.model, &c, v), engine::creatures::walk(&l.model, &c, run), engine::creatures::act(&l.model, &c, "hurt"), engine::creatures::air(&l.model, &c), engine::creatures::idle(&l.model, &engine::creatures::Creature { lean: 0.0, roll: 0.0, ..c.clone() })];
+            for (k, n) in clips.iter_mut().zip([crate::looks::IDLE, crate::looks::WALK, crate::looks::RUN, crate::looks::HURT, crate::looks::AIR, crate::looks::LIE]) {
                 k.name = n.into();
             }
             l.model.clips.retain(|k| !k.name.starts_with("p."));
@@ -1828,6 +1934,8 @@ pub struct Models {
     bores: std::collections::HashMap<Block, Seen>,
     /// The players' figures this frame (ADR 0209), and this player's look: its bare arm's model.
     pub figures: Vec<Figure>,
+    /// What each figure played last, by its player (`Gait`).
+    gaits: std::collections::BTreeMap<u32, Gait>,
     /// The grapple guns' ropes this frame (ADR 0402): the body, and from where to where, in its frame.
     pub ropes: Vec<(usize, DVec3, DVec3)>,
     /// The power poles' lines this frame ([draft]): the body, and each straight piece of a sagging span from where to where, in its frame.
@@ -1958,6 +2066,7 @@ impl Models {
             slosh: Slosh::default(),
             bores: Default::default(),
             figures: Vec::new(),
+            gaits: Default::default(),
             ropes: Vec::new(),
             tethers: Default::default(),
             lines: Vec::new(),
@@ -2656,6 +2765,7 @@ impl Models {
         // (by model and place in its instances: the shadows' body to pass, the head's pitch, the arm's swing)
         // the things held this frame, for their flames: key (`hand_fx`), model, frame in the camera's, body
         let mut flames: Vec<(u64, usize, Mat4, usize)> = Vec::new();
+        self.gaits.retain(|id, _| self.figures.iter().any(|g| g.id == *id));
         for g in &self.figures {
             let Some(m) = by_name(&g.look).or_else(|| by_name(FIGURE)) else { continue };
             let l = &self.list[m].0;
@@ -2668,14 +2778,16 @@ impl Models {
             let mid = Vec3::Y * (engine::phys::HEIGHT as f32 * 0.5);
             let whole = f.as_mat4() * Mat4::from_translation(mid) * Mat4::from_rotation_x(g.lean) * Mat4::from_translation(-mid) * fit;
             // just hurt: its flinch (ADR 0229)
-            let (clip, gt) = match l.model.clips.iter().position(|k| k.name == crate::looks::HURT) {
-                Some(h) if g.since < FLINCH_S => (Some(h), g.since as f64),
-                _ => (l.model.clips.iter().position(|k| k.name == g.clip), g.t),
-            };
+            let find = |n: &str| l.model.clips.iter().position(|k| k.name == n);
+            let (name, gt) = if g.since < FLINCH_S && find(crate::looks::HURT).is_some() { (crate::looks::HURT, g.since as f64) } else { (g.clip, g.t) };
+            let clip = find(name);
+            // from one clip into the next, no jump between them
+            let gait = self.gaits.entry(g.id).or_insert(Gait { clip: name, t: gt as f32, at: t, past: [None; 3] });
+            let from = gait.step(name, gt as f32, t).map(|(past, left)| (past.map(|p| p.and_then(|(n, t, k)| Some((find(n)?, t, k)))), left));
             // what it holds, when a model has its name or it is a block's cube: in its right hand, the offhand's in its left (ADR 0321)
             let in_hand = |n: &Option<String>| n.as_deref().and_then(|n| drawn(&self.list, n).or_else(|| drawn(&self.list, &format!("{HELD}{n}"))));
             let holds = [in_hand(&g.item), in_hand(&g.off)];
-            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, hold: holds.map(|h| h.is_some()) };
+            let act = Act { pass: g.pass, pitch: g.pitch, swing: g.swing, look: g.look_side, crouch: g.crouch, hold: holds.map(|h| h.is_some()), from };
             tweaks.insert((m, inst[m].len()), act);
             flashes.insert((m, inst[m].len()), flash(g.since));
             inst[m].push((clip, gt, whole, g.body as u32, 1.0));
@@ -2885,10 +2997,9 @@ impl Models {
                         let v = engine::models::VOXEL as f64;
                         let ax = up.cross(way).normalize();
                         let az = ax.cross(way);
-                        // (the middle of its forearm there, wherever its shoulder sits)
-                        let parts = &self.list[m].0.model.parts;
-                        let mid = parts.iter().find(|p| p.name == FORE).and_then(|p| p.boxes.first()).map_or(0.5, |b| (b.at[0] + b.size[0] as f32 * 0.5) / BOX_PX);
-                        let o = hand_at - (ax * mid as f64 + az) * v;
+                        // (its hand's end there, wherever its shoulder sits)
+                        let end = hand_foot(&self.list[m].0.model).as_dvec3();
+                        let o = hand_at - (ax * end.x + way * end.y + az * end.z) * v;
                         let x = DMat4::from_cols((ax * v).extend(0.0), (way * v).extend(0.0), (az * v).extend(0.0), o.extend(1.0));
                         let rest = self.list[m].0.model.pose(None, 0.0)[a].as_dmat4();
                         let turn = eye_turn * pose_of(k, &h, fwd, right, up, mouth, hand_at);
@@ -4330,10 +4441,16 @@ want {want:?}");
         Mat4::from_cols(Vec4::from(p.x[0]), Vec4::from(p.x[1]), Vec4::from(p.x[2]), Vec4::W).transpose() * l.boxes[b].1.inverse()
     }
 
-    /// The hand's end of the arm (first layer's middle, ape.toml's arm_r box, hand at y = 0) in the camera's frame.
+    /// The hand's end in the camera's frame, from the forearm as it is drawn: under the middle of its first box, at its lowest box's foot.
     fn hand_end(m: &Models) -> DVec3 {
-        let fore = m.list.iter().find_map(|l| l.0.model.parts.iter().find(|p| p.name == FORE)).unwrap();
-        arm_voxels(m, 0).transform_point3(Vec3::new((fore.boxes[0].at[0] + fore.boxes[0].size[0] as f32 * 0.5) / BOX_PX, 0.0, 1.0)).as_dvec3()
+        let l = &m.list.iter().find(|l| l.0.model.parts.iter().any(|p| p.name == FORE)).unwrap().0;
+        let f = l.model.parts.iter().position(|p| p.name == FORE).unwrap();
+        let first = l.model.parts.len() + l.boxes.iter().position(|b| b.0 == f).unwrap();
+        let k = m.pieces.iter().position(|p| (p.q0 / 1000) as usize == first).unwrap();
+        let b = &l.model.parts[f].boxes;
+        let mid = |k: usize| (b[0].at[k] + b[0].size[k] as f32 * 0.5) / BOX_PX;
+        let foot = b.iter().map(|b| b.at[1]).fold(f32::MAX, f32::min) / BOX_PX;
+        arm_voxels(m, k).transform_point3(Vec3::new(mid(0), foot, mid(2))).as_dvec3()
     }
 
     /// ADR 0115: with nothing in hand only the ape's own right arm is drawn, low right, ahead of the eye. ADR 0116: the
@@ -4973,6 +5090,22 @@ want {want:?}");
         assert!(all.pictures[1].is_some());
     }
 
+    /// A hat covers a head alike on both sides, not one cheek pad of the two.
+    #[test]
+    fn a_hat_covers_both_sides_of_a_head() {
+        for look in ["ape chimp brown", "ape gorilla black", "ape orangutan ginger", "ape mandrill blue"] {
+            let base = shipped(look);
+            let boxes = |l: &Loaded| l.model.parts.iter().find(|p| p.name == "head").unwrap().boxes.clone();
+            let n = boxes(&base).len();
+            for hat in ["fibre cap", "steel helmet"] {
+                let id = engine::items::ITEMS.named(hat).unwrap();
+                let on = boxes(&dress(&base, [id, 0, 0, 0, 0]).unwrap());
+                let turned: Vec<f32> = on[n..].iter().filter(|b| b.turn[1] != 0.0 || b.turn[2] != 0.0).map(|b| b.turn[1] + b.turn[2]).collect();
+                assert!(turned.iter().sum::<f32>().abs() < 1e-3, "{look}, {hat}: covers turned boxes of one side, {turned:?}");
+            }
+        }
+    }
+
     /// ADR 0116: a painted box on a part the walk moves (the deer's front leg) is drawn by that part's pose at
     /// each time, not by its rest: what stays fixed between two times is only the cell's frame.
     #[test]
@@ -5215,6 +5348,40 @@ mod figure_tests {
         }
     }
 
+    /// A figure going from one clip into another passes between them: no limb jumps in a frame, none shrinks, and it is there in time.
+    #[test]
+    fn one_clip_runs_into_the_next() {
+        let mut m = drawn_figures(&["ape gorilla black"], vec![one("ape gorilla black", 0.0, [0; 5], None)]);
+        let w = World::new(768, 256, 1);
+        let places = |m: &mut Models, clip: &'static str, now: f64| {
+            m.figures[0].clip = clip;
+            let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
+            m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, (w.bodies[0].centre + DVec3::Y * 1e4, DVec3::X, DVec3::Y), now, None, &[], &mut fx, &mut audio);
+            m.pieces.iter().map(|p| Mat4::from_cols(glam::Vec4::from(p.x[0]), glam::Vec4::from(p.x[1]), glam::Vec4::from(p.x[2]), glam::Vec4::W).transpose()).collect::<Vec<_>>()
+        };
+        let far = |a: &[Mat4], b: &[Mat4]| a.iter().zip(b).map(|(a, b)| a.w_axis.distance(b.w_axis)).fold(0.0, f32::max);
+        let idle = places(&mut m, crate::looks::IDLE, 1.0);
+        let steps: Vec<Vec<Mat4>> = (0..=16).map(|k| places(&mut m, crate::looks::AIR, 1.0 + k as f64 / 80.0)).collect();
+        let whole = far(&idle, steps.last().unwrap());
+        assert!(whole > 0.1 && far(&idle, &steps[0]) < 1e-3, "it starts where it stood, {whole} m to go");
+        for (a, b) in steps.iter().zip(&steps[1..]) {
+            assert!(far(a, b) < whole * 0.35, "a jump of {} m", far(a, b));
+            assert!(a.iter().zip(&idle).all(|(a, i)| (a.x_axis.length() / i.x_axis.length() - 1.0).abs() < 1e-3), "a limb shrinks");
+        }
+        assert!(far(&steps[15], &steps[16]) < 1e-6, "there after {EASE_S} s");
+        // broken off on the way, it goes on from the pose it had: a stumble of one frame is hardly seen, a landing in mid change no jump
+        for (from, air) in [(3.0, 1), (4.0, 8)] {
+            let mut was = places(&mut m, crate::looks::IDLE, from);
+            let mut most = 0.0f32;
+            for k in 1..40 {
+                let now = places(&mut m, if k <= air { crate::looks::AIR } else { crate::looks::IDLE }, from + k as f64 / 80.0);
+                most = most.max(far(&was, &now));
+                was = now;
+            }
+            assert!(most < whole * 0.2, "{air} frames off the ground: a jump of {most} m of {whole}");
+        }
+    }
+
     /// Others' blocks are asked for near ones first, each once; and packs share one dressed look.
     #[test]
     fn others_blocks_are_drawn_and_packs_share_a_look() {
@@ -5238,6 +5405,10 @@ mod figure_tests {
             let at: Vec<Vec3> = (0..12).map(|k| { let [a, b] = span(&drawn_figures(&["ape chimp brown", "torch"], vec![Figure { clip, t: k as f64 * 0.05, ..one("ape chimp brown", 0.0, [0; 5], Some("torch")) }]), 1); (a + b) * 0.5 }).collect();
             let far = at.iter().flat_map(|a| at.iter().map(move |b| (a.z - b.z).abs())).fold(0.0, f32::max);
             assert!(far < 0.2 && far > 0.005, "{clip}: it goes {far} m back and forth");
+            // carried by the world's level, not the leaning body's
+            let still = { let [a, b] = span(&drawn_figures(&["ape chimp brown", "torch"], vec![one("ape chimp brown", 0.0, [0; 5], Some("torch"))]), 1); (a + b) * 0.5 };
+            let sunk = still.y - at.iter().map(|a| a.y).sum::<f32>() / at.len() as f32;
+            assert!(sunk < 0.05, "{clip}: it hangs {sunk} m lower than standing");
         }
     }
 }
