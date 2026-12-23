@@ -342,7 +342,8 @@ fn chat_colour(line: &str) -> [f32; 3] {
     } else if line.starts_with("> ") {
         [0.62, 0.62, 0.62]
     } else {
-        [1.0, 0.9, 0.55]
+        // (an ore a strike found, in its own colour)
+        engine::ore::line_colour(line).unwrap_or([1.0, 0.9, 0.55])
     }
 }
 

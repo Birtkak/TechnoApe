@@ -250,7 +250,7 @@ impl Server {
         // (in creative too, bugs/2026-12-23_14-36-46: `Client::tool` is survival's only)
         let c = &self.clients[i];
         if let Some(range) = items::tool_at(&c.slots, c.hand as usize).and_then(|t| t.prospects()) {
-            return self.prospect(i, at, range);
+            return self.prospect(i, at, range, "");
         }
         // a knife on a standing rubber tree's log taps its latex (the developer, 2026-12-09)
         if self.clients[i].tool().is_some_and(|t| t.kind.as_deref() == Some("knife")) && BLOCKS.get(self.world.block(at)).is_some_and(|d| d.name == "rubber log") {
@@ -366,10 +366,19 @@ impl Server {
         }
     }
 
+    /// Client i strikes block `at` with the prospecting tool in hand set to `ore` (`ToServer::Seek`); no such tool or ore: nothing.
+    pub(super) fn seek(&mut self, i: usize, at: Block, ore: &str) {
+        let c = &self.clients[i];
+        let range = items::tool_at(&c.slots, c.hand as usize).and_then(|t| t.prospects());
+        if let Some(range) = range.filter(|_| self.exists(at) && engine::ore::SOUGHT.iter().any(|s| s.gives == ore)) {
+            self.prospect(i, at, range, ore);
+        }
+    }
+
     /// Client i strikes the prospecting tool in hand on block `at` (ADR 0138): alive, within reach, hard rock there
     /// (`items::hard_rock`), at most one per `items::PROSPECT_WAIT_S`. Costs a use (not in creative); only that player is answered, with
-    /// what `ore::prospect` hears within `range`.
-    fn prospect(&mut self, i: usize, at: Block, range: f64) {
+    /// what `ore::prospect` hears from the feet within `ore::FAR` times `range`, of `ore` alone unless empty.
+    fn prospect(&mut self, i: usize, at: Block, range: f64, ore: &str) {
         let wait = (items::PROSPECT_WAIT_S * TICK_HZ).round() as u64;
         let feet = self.clients[i].phys.pos;
         let rock = self.valid_shape(&Shape::one(at), AIR, feet) && BLOCKS.get(self.world.block(at)).is_some_and(items::hard_rock);
@@ -377,8 +386,8 @@ impl Server {
         if !rock || c.vitals.dead.is_some() || c.prospected.is_some_and(|t| tick < t + wait) {
             return;
         }
-        let (heard, way) = engine::ore::prospect(&self.world, at, range, &self.ore_open);
-        let far = engine::ore::prospect_far(&self.world, at, range, &heard);
+        let reach = engine::ore::FAR * range;
+        let finds = engine::ore::prospect(&self.world, at.body, feet - self.world.bodies[at.body as usize].centre, reach, ore, &self.ore_open);
         let c = &mut self.clients[i];
         let k = c.hand as usize;
         let worn = c.slots[k].map_or(AIR, |s| s.item);
@@ -391,7 +400,7 @@ impl Server {
             }
         }
         (c.prospected, c.inv_dirty, c.swing) = (Some(tick), true, c.swing.wrapping_add(1));
-        c.link.send(ToClient::Prospect(heard, way, far));
+        c.link.send(ToClient::Prospect { ore: ore.to_string(), reach: reach as u32, finds });
     }
 
     /// Client i taps the rubber log `at` with the knife in hand: alive, within reach, at most once per

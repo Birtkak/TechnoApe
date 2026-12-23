@@ -620,9 +620,9 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     let strike = |s: &mut Server| {
         l.send(ToServer::Strike(cell));
         s.tick();
-        drain(&l).into_iter().filter_map(|m| if let ToClient::Prospect(v, ..) = m { Some(v) } else { None }).collect::<Vec<_>>()
+        drain(&l).into_iter().filter_map(|m| if let ToClient::Prospect { finds, .. } = m { Some(finds.iter().map(|f| f.ore.clone()).collect::<Vec<_>>()) } else { None }).collect::<Vec<_>>()
     };
-    let lead = vec![("lead".to_string(), 2u8)];
+    let lead = vec!["lead".to_string()];
     assert_eq!(strike(&mut s), vec![lead.clone()]);
     wait(&mut s, 0.5);
     assert!(strike(&mut s).is_empty(), "a second strike within the second is not answered");
@@ -636,15 +636,27 @@ fn a_prospecting_strike_hears_the_ore_below_and_costs_a_use() {
     s.world.set_block(cell, BLOCKS.id("granite"));
     s.world.ore_left = Some(vec![s.ore_open[0] / 2 - 1]);
     wait(&mut s, 1.1);
-    assert_eq!(strike(&mut s), vec![vec![("lead".to_string(), 1u8)]], "over half mined: a band weaker");
+    assert_eq!(strike(&mut s), vec![vec!["lead".to_string()]], "half mined it is still found");
+    // set to one ore: that alone, with the reach it was sought in; an unknown one is no strike
+    let seek = |s: &mut Server, ore: &str| {
+        wait(s, 1.1);
+        l.send(ToServer::Seek(cell, ore.into()));
+        s.tick();
+        drain(&l).into_iter().filter_map(|m| if let ToClient::Prospect { ore, reach, finds } = m { Some((ore, reach, finds.iter().map(|f| f.text()).collect::<Vec<_>>())) } else { None }).collect::<Vec<_>>()
+    };
+    let found = seek(&mut s, "lead");
+    assert!(found.len() == 1 && found[0].0 == "lead" && found[0].1 == 1280 && found[0].2.len() == 1 && found[0].2[0].ends_with("m DOWN"), "{found:?}");
+    assert_eq!(seek(&mut s, "iron"), vec![("iron".to_string(), 1280, vec![])]);
+    assert!(seek(&mut s, "cheese").is_empty());
     s.world.ore_left = Some(vec![0]);
     wait(&mut s, 1.1);
-    assert_eq!(strike(&mut s), vec![vec![]], "dug out: the rock rings empty");
+    assert_eq!(strike(&mut s), vec![Vec::<String>::new()], "dug out: the rock rings empty");
     l.send(ToServer::Creative(true));
     wait(&mut s, 1.1);
     // (bugs/2026-12-23_14-36-46)
-    assert_eq!(strike(&mut s), vec![vec![]], "creative prospects too");
-    assert_eq!(left(&s), Some(uses - 4), "at no use of the pick's");
+    assert_eq!(strike(&mut s), vec![Vec::<String>::new()], "creative prospects too");
+    assert_eq!(seek(&mut s, "lead"), vec![("lead".to_string(), 1280, vec![])], "for one ore as well");
+    assert_eq!(left(&s), Some(uses - 6), "at no use of the pick's");
     assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
 }
 

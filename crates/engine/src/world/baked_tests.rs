@@ -1799,11 +1799,11 @@ fn only_copper_is_placed_near_the_spawn() {
     assert_ne!(kinds(&["copper"], &a), kinds(&["copper"], &b), "copper moves with the spawn");
 }
 
-/// A strike's far ring points at iron on dry land though a body under a lake lies nearer, and at that one when there is no other
+/// A strike points at iron on dry land though a body under a lake lies nearer, and at that one when there is no other
 /// (the developer's playtest, 2026-12-23).
 #[test]
 fn a_strike_points_past_ore_in_a_lake_bed() {
-    use crate::ore::{bearing, prospect_far, OreBody, MINERALS};
+    use crate::ore::{prospect, OreBody, MINERALS};
     let mut w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
     let b = &w.bodies[0];
     let deep = |f: u8, i: i32, j: i32| b.water_at(f, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(f, i, j));
@@ -1811,16 +1811,57 @@ fn a_strike_points_past_ore_in_a_lake_bed() {
     let (f, i, j) = (0..6u8).flat_map(|f| (100..b.n - 100).step_by(8).flat_map(move |i| (100..b.n - 100).step_by(8).map(move |j| (f, i, j)))).find(|&(f, i, j)| !deep(f, i, j) && deep(f, i + 40, j) && !deep(f, i - 80, j)).expect("a shore");
     let kind = MINERALS.kinds.iter().position(|k| k.name == "bog iron").unwrap() as u16;
     let bog = |i: i32| OreBody { kind, face: f, at: DVec3::new(i as f64 + 0.5, j as f64 + 0.5, 0.75), a: 5.0, b: 5.0, h: 0.75, angle: 0.0 };
-    let at = Block { body: 0, face: f, pos: IVec3::new(i, j, b.first_air(b.col_height(f, i, j)) - 1) };
-    let p = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(at.pos.z as f64 + 0.5);
+    let feet = b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(b.first_air(b.col_height(f, i, j)) as f64);
     let (wet, dry) = (bog(i + 40), bog(i - 80));
-    let way = |o: &OreBody| bearing(p, o.middle(b), 2).unwrap().sector;
-    let (to_wet, to_dry) = (way(&wet), way(&dry));
-    assert_ne!(to_wet, to_dry);
+    let told = |w: &World| prospect(w, 0, feet, 1280.0, "iron", &[]).iter().map(|f| (f.wet, f.way.unwrap().1)).collect::<Vec<_>>();
     w.body_mut(0).set_ores(vec![wet, dry]);
-    assert_eq!(prospect_far(&w, at, 16.0, &[]).iter().map(|f| f.1.sector).collect::<Vec<_>>(), [to_dry]);
+    let v = told(&w);
+    assert!(v.len() == 1 && !v[0].0 && (60..100).contains(&v[0].1), "{v:?}");
     w.body_mut(0).set_ores(vec![wet]);
-    assert_eq!(prospect_far(&w, at, 16.0, &[]).iter().map(|f| f.1.sector).collect::<Vec<_>>(), [to_wet]);
+    let v = told(&w);
+    assert!(v.len() == 1 && v[0].0 && (30..50).contains(&v[0].1), "{v:?}");
+}
+
+/// A deep vein is found by a few strikes (the developer, 2026-12-23: "how are we supposed to find deeper veins without searching for
+/// a hour"): from the start a flint pick set to one ore, walking as far as told and striking again, stands over it, and digging as
+/// deep as told meets the ore. By the compass mark (the exact way) three strikes do; by the word alone ("EAST", up to 22 degrees off)
+/// some more.
+#[test]
+fn a_few_strikes_lead_onto_a_deep_vein() {
+    use crate::ore::{prospect, FAR, MINERALS};
+    let w = World::with_grid(1536, 32, 5, Some(MAP_1536.clone()), None, 0.0, GENERATION);
+    let b = &w.bodies[0];
+    let ground = |d: DVec3| {
+        let (f, i, j) = b.locate(d);
+        let (i, j) = (i as i32, j as i32);
+        b.dir(f, i as f64 + 0.5, j as f64 + 0.5) * b.layer_r(b.first_air(b.col_height(f as u8, i, j)) as f64)
+    };
+    let mut found = 0;
+    for ore in ["iron", "coal", "lead", "gold"] {
+        for (by_word, most) in [(false, 3), (true, 9)] {
+            let mut feet = ground(b.spawn);
+            let deep = |feet: DVec3| prospect(&w, 0, feet, FAR * 16.0, ore, &[]).into_iter().max_by_key(|f| f.down);
+            let Some(mut f) = deep(feet).filter(|f| f.down > 5) else { continue };
+            let mut strikes = 1;
+            while let Some((deg, m)) = f.way {
+                assert!(strikes < most, "{ore}: still {} after {strikes} strikes, by word {by_word}", f.text());
+                let deg = if by_word { ((deg as f64 / 45.0).round() * 45.0).to_radians() } else { (deg as f64).to_radians() };
+                let up = feet.normalize();
+                let east = DVec3::Z.cross(up).normalize();
+                let way = up.cross(east) * deg.cos() + east * deg.sin();
+                let th = m as f64 / feet.length();
+                feet = ground(up * th.cos() + way * th.sin());
+                f = deep(feet).unwrap();
+                strikes += 1;
+            }
+            let at = w.block_at(b.centre + feet * (1.0 - (f.down as f64 - 0.5) / feet.length()));
+            let id = w.block(at);
+            assert!(MINERALS.kinds.iter().any(|k| k.gives == ore && k.block == id), "{ore}: {} but {:?} there", f.text(), BLOCKS.get(id).map(|d| &d.name));
+            eprintln!("{ore}, by word {by_word}: {strikes} strikes, then {}", f.text());
+            found += 1;
+        }
+    }
+    assert!(found >= 4, "only {found} searches had a deep vein in reach");
 }
 
 /// Water on rock by the geotherm (generation 11), 4 km planet: an eighth of a block poured at a shaft's foot under a
