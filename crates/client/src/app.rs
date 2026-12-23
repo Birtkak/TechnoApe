@@ -226,6 +226,11 @@ pub(crate) struct App {
     /// How loud the airships' burners are where this player is, 0 to 1.
     pub(crate) blaze: f32,
     pub(crate) blades_at: std::time::Instant,
+    pub(crate) shipcheck: crate::shipcheck::Drawn,
+    pub(crate) landing: crate::landing::Landing,
+    /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
+    pub(crate) mirror: Option<engine::mirror::Mirror>,
+    pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,

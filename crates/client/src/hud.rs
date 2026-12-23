@@ -1531,6 +1531,27 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     out
 }
 
+/// The plane of a mirror (ADR 0614, `engine::mirror`): a frame and a few lines up it, 8 blocks either way of where it was set and up.
+pub fn mirror_ghost(world: &World, m: &engine::mirror::Mirror) -> Vec<GhostVert> {
+    const HALF: i32 = 8;
+    let at = grid_point(world, m.at.body, m.at.face);
+    let a = m.axis.min(1) as usize;
+    let n = world.bodies[m.at.body as usize].n;
+    // (through the middle of a block: halfway between its two sides)
+    let point = |along: i32, up: i32| {
+        let mut p = m.at.pos;
+        p[1 - a] = (p[1 - a] + along).clamp(0, n);
+        p.z = (p.z + up).max(0);
+        let mut q = p;
+        q[a] += 1;
+        let [p, q] = [if m.between { q } else { p }, q].map(|p| glam::Vec3::from_array(at(p)));
+        GhostVert { pos: ((p + q) / 2.0).to_array(), body: crate::gpu::gpu_body(m.at.body) as u32, colour: [80, 220, 255, 255] }
+    };
+    let up = (-HALF..=HALF + 1).step_by(4).chain([HALF + 1]).map(|x| [point(x, 0), point(x, 2 * HALF)]);
+    let along = [0, HALF, 2 * HALF].map(|z| [point(-HALF, z), point(HALF + 1, z)]);
+    up.chain(along).flatten().collect()
+}
+
 /// The outline of pole line `a`-`b` ([draft], aimed at): four lines along each of its pieces, a hand's width round it.
 pub fn line_ghost(world: &World, a: engine::world::Block, b: engine::world::Block, colour: [u8; 4]) -> Vec<GhostVert> {
     let centre = world.bodies[a.body as usize].centre;

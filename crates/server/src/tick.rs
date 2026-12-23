@@ -181,6 +181,9 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            if let Some(dials) = self.dials_told() {
+                link.send(dials);
+            }
             if !self.pipes.told.is_empty() {
                 link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3, s.4, s.5)).collect()));
             }
@@ -261,6 +264,7 @@ impl Server {
                 aired: false,
                 helm_used: 0,
                 fire_said: 0,
+                mirror: None,
                 busy_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -456,7 +460,12 @@ impl Server {
                             c.player.pos = c.phys.pos.to_array();
                             c.player.fwd = c.phys.fwd.as_vec3().to_array();
                         }
+                        let before = changed.len();
                         let ok = self.edit(i, &shape, material, put, &mut changed);
+                        // (one that put nothing down, where something stands, has no other half)
+                        if ok && material != AIR && changed.len() > before {
+                            self.mirrored(i, &shape, material, &mut changed);
+                        }
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         // the dig is done: its hold ends, and the others' cracks with it
@@ -573,6 +582,8 @@ impl Server {
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
+                    Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
+                    Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
@@ -855,6 +866,8 @@ impl Server {
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);
+        self.note_dials(&changed);
+        self.read_dials(&mut changed);
         self.note_shafts(&changed);
         self.fit_funnels(&mut changed);
         self.note_chutes(&changed);

@@ -184,6 +184,7 @@ impl Server {
             drills: Default::default(),
             drones: Default::default(),
             ins: Default::default(),
+            dials: Default::default(),
             oil: Default::default(),
             cool: Default::default(),
             mills: Vec::new(),
@@ -318,6 +319,7 @@ impl Server {
         s.note_pipes(&save.edits);
         // the works ([draft]): the rock the wells cooled, and the tanks of the liquefiers still standing
         s.restore_works(&save.edits, &save.works);
+        s.note_dials(&save.edits);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
         s.old_ends = save.old_ends.iter().map(|o| (key(o.0), o.1)).collect();

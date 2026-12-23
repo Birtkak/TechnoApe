@@ -61,7 +61,33 @@ impl Server {
     /// Client `i` digs or places `shape`: all of it or none. False when the shape fails `valid_shape`, a
     /// survival dig was not held for its time, or a survival player cannot pay for every block it places.
     pub(super) fn edit(&mut self, i: usize, shape: &Shape, m: u16, put: Option<u16>, changed: &mut Vec<(Block, u16)>) -> bool {
-        if self.clients[i].vitals.dead.is_some() || !self.valid_shape(shape, m, DVec3::from_array(self.clients[i].player.pos)) {
+        self.edit_from(i, shape, m, put, DVec3::from_array(self.clients[i].player.pos), changed)
+    }
+
+    /// The other half of `shape`, just placed of `m` by client i, when it builds in a mirror (ADR 0614): paid for as the first, and as far off as the
+    /// mirror reaches.
+    pub(super) fn mirrored(&mut self, i: usize, shape: &Shape, m: u16, changed: &mut Vec<(Block, u16)>) {
+        let Some(mirror) = self.clients[i].mirror else { return };
+        let Some(other) = mirror.shape(shape).filter(|s| s.fits(&self.world)) else { return };
+        let first = Block { body: shape.body, face: shape.face, pos: shape.min };
+        // shortcut: a cut piece's other half is another piece, which the one in hand does not pay for
+        if engine::cut::is(m) {
+            if !self.clients[i].busy(self.tick, 40) {
+                self.clients[i].link.send(ToClient::Chat("Mirror: cut pieces go down on one side only.".into()));
+            }
+            return;
+        }
+        let put = (shape.min == shape.max).then(|| mirror.block(self.world.block(first)));
+        let from = self.world.block_centre(Block { pos: (other.min + other.max) / 2, ..first });
+        let short = !self.clients[i].creative && items::count(&self.clients[i].slots, m) < (other.size().x * other.size().y * other.size().z) as u32;
+        if !self.edit_from(i, &other, m, put, from, changed) && short && !self.clients[i].busy(self.tick, 40) {
+            self.clients[i].link.send(ToClient::Chat("Mirror: no more of it for the other side.".into()));
+        }
+    }
+
+    /// `edit` reached from point `from`.
+    fn edit_from(&mut self, i: usize, shape: &Shape, m: u16, put: Option<u16>, from: DVec3, changed: &mut Vec<(Block, u16)>) -> bool {
+        if self.clients[i].vitals.dead.is_some() || !self.valid_shape(shape, m, from) {
             return false;
         }
         // a dig of one cell with snow in eighths on it takes the snow, not the block (ADR 0189)
@@ -220,6 +246,11 @@ impl Server {
                 self.world.set_block(b, m);
                 changed.push((b, m));
                 self.events.push(Event::Edit { at: b, was, now: m, by: Some(id) });
+            }
+        }
+        if m != AIR {
+            for &(b, _) in &cells {
+                self.bots.filled(key(b), self.world.block(b));
             }
         }
         for (b, m) in halves {
@@ -575,6 +606,10 @@ impl Server {
             self.use_lift(i, car, at);
             return;
         }
+        // a dial (ADR 0614): the next rule it keeps
+        if self.use_dial(i, at) {
+            return;
+        }
         // the gravimeter ([draft]): its reading where it stands, to who used it
         let name = BLOCKS.get(self.world.block(at)).map(|d| d.name.as_str());
         if name == Some(engine::gravimeter::NAME) {
@@ -658,7 +693,7 @@ impl Server {
         if let Some(to) = BLOCKS.get(self.world.block(at)).and_then(|d| d.opens) {
             let c = &self.clients[i];
             if c.vitals.dead.is_none() && self.world.block_centre(at).distance(c.phys.pos) <= items::BENCH_REACH {
-                self.swing(i, at, to, changed);
+                self.swing(Some(i), at, to, changed);
             }
             return;
         }
@@ -706,9 +741,9 @@ impl Server {
         }
     }
 
-    /// Client i swings the door at `at` (ADR 0213): it becomes `to`, its twin, and its other half its own; a door
-    /// that would close on a player stays open.
-    fn swing(&mut self, i: usize, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) {
+    /// Client i (or a dial's rule, none) swings the door at `at` (ADR 0213): it becomes `to`, its twin, and its other half its own; a door
+    /// that would close on a player stays open, and this is false.
+    pub(super) fn swing(&mut self, i: Option<usize>, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) -> bool {
         // it and its other half (a wooden door's top or bottom, ADR 0215), each into its own twin
         let from = self.world.block(at);
         let mut cells = vec![(at, from, to)];
@@ -720,14 +755,15 @@ impl Server {
         }
         let (world, clients) = (&self.world, &self.clients);
         if cells.iter().any(|&(b, _, to)| BLOCKS.solid(to) && clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b))) {
-            return;
+            return false;
         }
-        let id = self.clients[i].player.id;
+        let by = i.map(|i| self.clients[i].player.id);
         for (b, from, to) in cells {
             self.world.set_block(b, to);
             changed.push((b, to));
-            self.events.push(Event::Edit { at: b, was: from, now: to, by: Some(id) });
+            self.events.push(Event::Edit { at: b, was: from, now: to, by });
         }
+        true
     }
 
     /// Whether client i's workbench is open: it used one that is still there and within `BENCH_REACH`.

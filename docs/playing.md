@@ -603,6 +603,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   ball bearings from a steel ingot; `["GBG"]` (gravel, bitumen) lays 3 `asphalt`, walked on 1.3 times as fast. `/give oil_derrick`,
   `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket` or `/give steel bucket of oil`. Check: `cargo test -p server tests::oil`,
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
+- Mirror building (ADR 0614): look at the block in the middle of what you build, along its length, and press N: what you place on one side also goes down on the other, turned as in a
+  mirror and paid for from your pack. N again puts the middle between two blocks (for an even width), and once more turns it off. The plane is drawn, and the other half's ghost
+  shows before you place. Digging takes one side only, and pieces of the BlockCutter go down on one side only. Check: `cargo test -p server a_mirror`, `cargo test -p engine mirror::`.
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
@@ -610,9 +613,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
   The engines light at 3 and it climbs to 30 m by itself; the down key, or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
+  The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (the worlds its fuel takes it to, with or without the way back), and beside it stands a
+  drawing of the ship from behind and from the side, with an arrow for every engine and a yellow mark at the middle of its weight.
   In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
-  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **The map key (M) opens the map in its Travel view**: beside the station and every world
+  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **X matches speed**: look at another ship or
+  the station (within 3 km) and the ship goes as that goes, look anywhere else and it stands still over the ground; X again, or a new push on the stick, lets go. Under 300 m
+  the landing view at the right shows the ground under the ship from straight above, its footprint green where it stands even and red where it does not.
+  Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
+  slides by leaning only. A side thruster (2 from the rocket works) pushes away from its nozzle, which faces you as you place it; put one on every side. **The map key (M) opens the map in its Travel view**: beside the station and every world
   stands how long it takes or what is missing; a click on one gives its card with `Fly here`, and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
   Mars 20). It says how many canisters to take along for the way back. `Call it off` on the same world gives you the helm back, `Fly here` on the world you are over lands it. The strip at the top
   says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
@@ -646,6 +655,14 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `airship propeller`s looking the way the wheel looks, with an `airship engine` (coal) or an electric motor and batteries: forward and back push it, left and right turn it. A
   `hydrogen valve` with a hydrogen tank floats it for no fuel; any fire aboard then sets it alight. To try it: `/start airship`. Breaking the wheel lets the bag's hydrogen go. Numbers in `data/airships.toml`.
   Check: `cargo test -p server tests::airships`, `cargo test -p engine airship::`.
+- Dials you place (ADR 0615): `gauge` (how full), `height dial`, `speed dial`, `air dial`, `horizon ball` and `nav table`, for a ship, an airship or a wall at home. A dial faces you as you
+  place it. On a wall the gauge reads what it hangs on (a ship's tanks, a pipe or tank of a liquid, a battery, a chest), the speed dial the wind, the air dial the room of a habitat air unit or
+  the open air; look at one for its number. Aboard they show the ship's own fuel, height, speed and the oxygen left, the same for everyone, and red is low. The height dial ends at
+  1,500 m, where the air does, with more room for the last 100 m; each quarter of the speed dial is ten times as fast as the one before. The ball's blue half stays up. The nav table shows a globe of
+  the world you fly to, and the place button on it opens the map.
+  **A dial can act**: the place button on it (no block in hand; aboard in flight too) goes through its rules and back to none. Gauge: alarm under 20 %, under 50 %, or when full; air: alarm, or shut the doors beside
+  it, under 20 %; height: alarm under 100 m, shut the doors beside it over 1,400 m, or open them under that; speed: alarm over 20 or 100 m/s. The alarm rings six seconds and says why to all within 48 m.
+  An `automatic switch` hanging on a dial is closed while its rule holds, for a lamp or a pump. Check: `cargo test -p server tests::dials`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,
   `autoclave` and `cryocooler` make blades, composites and liquid oxygen, and the `industrial assembler` is an assembler at four times
@@ -707,8 +724,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Carrying: robots take from **supply chests** and **storage chests** and fill **request chests**. A request chest's top row says what it
   wants: one item there asks for a full stack, two for two. Belts, chutes and robots leave that row alone.
 - Building: with a **building plan** in hand, the place button on two corners draws what is built between them (at most 48 blocks a side,
-  4096 blocks); the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
-  robots take the blocks from the chests. A **clearing plan** on two corners marks what is to go, and again unmarks it.
+  4096 blocks); used on a ship's cockpit it saves the whole ship on its pad at once, and says how many of each block it takes; the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
+  robots take the blocks from the chests, or fill the ghosts in by hand: each block goes down turned as its ghost, and the plan says what you still need. A **clearing plan** on two corners marks what is to go, and again unmarks it.
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 

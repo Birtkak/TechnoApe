@@ -311,7 +311,7 @@ impl Rigid {
         true
     }
 
-    /// Where a ray from `eye` along unit `dir` first meets a solid block of the body within `reach` metres: the
+    /// Where a ray from `eye` along unit `dir` first meets a solid block of the body (or one the hand uses, a dial or an open door) within `reach` metres: the
     /// distance, that cell and the cell before it (the face it came through), by a walk along the grid.
     pub fn aim(&self, eye: DVec3, dir: DVec3, reach: f64) -> Option<(f64, IVec3, IVec3)> {
         let sh = self.shape.as_ref()?;
@@ -328,9 +328,10 @@ impl Rigid {
         };
         let mut t = DVec3::new(next(0), next(1), next(2));
         let delta = DVec3::new(1.0 / d.x.abs(), 1.0 / d.y.abs(), 1.0 / d.z.abs());
+        let used = |m: u16| BLOCKS.get(m).is_some_and(|d| d.dial.is_some() || d.opens.is_some());
         let (mut before, mut at) = (c, 0.0);
         while at <= reach {
-            if self.solid(c) {
+            if self.solid(c) || used(self.cell(c)) {
                 return Some((at, c, before));
             }
             before = c;

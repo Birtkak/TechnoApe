@@ -836,6 +836,36 @@ Solar storms, meteoroids and hull leaks, "but always with a warning, and never w
   without wire. Landing closes the holes for nothing.
 - Saved: the holes, behind bit 9 of the flags. On the wire: `ToClient::Danger`.
 
+### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
+The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
+- `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to
+  half. The computer always keeps it upright: a lopsided ship never spins, and it lifts, climbs, burns and reaches as any other. So no ship built before falls out of the sky.
+- Forward a ship pushes with all its engines have left. Braking and sliding by hand it only leans, 8 m/s2, and turns at 0.45 rad/s. The `side thruster` (ids 3450 to 3453, 100 kN, 120 kg, on
+  the ship's own propellant and at no cost of its own) adds its push to the way it points, and turns the ship faster. With more than 40 m/s to shed, and whenever it lands
+  itself, a ship swings its engines round and brakes with all of them, as before.
+- On the pad the checklist says "Balance" and "Reach", never no go, and a drawing shows the weight and an arrow for every engine (`client::shipcheck`).
+- Match speed (`ToServer::Match`, `ship::Beside`): the server finds what the pilot looks at, within 3 km and 0.15 rad of the middle of the view or anywhere on a big one near by, and the computer
+  holds that thing's velocity; nothing there: it stands still over the ground, which takes propellant. A new push on the stick, a trip or an empty seat ends it. Not saved.
+- The landing view (`engine::landing`, `client::landing`): under 300 m, the columns under the ship from above, even when they differ by 2 layers at most. The client looks at them itself,
+  0.4 ms of looking a frame at the most.
+- Mirror building (`engine::mirror`, `ToServer::Mirror`): an upright plane along the look through the aimed block or beside it. The server places the other half after the first, by the same rules and
+  paid the same, up to 64 blocks from where the plane was set, beyond the player's own reach. A row with `diagonal` (a hull's corners) turns as one that lies between two ways. Placing only, and no cut pieces.
+- Saved ships are the robots' drawn plans: a building plan used on a cockpit draws the ship, its first corner under the cockpit. A ghost filled in by hand takes the ghost's turn.
+- Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, `ToServer::Mirror`, PROTOCOL 0x7A_0033. No save change.
+Claude's defaults, for the developer to judge: every number here.
+
+### Dials you place read the same on a wall and aboard (ADR 0615, 2026-12-23)
+
+The developer said yes to dials with real needles as blocks, for a ship, an airship and a factory wall. A block's `dial` (data/blocks.toml) says what it shows (`engine::dials::Kind`). The server
+reads the numbers (`server::dials`) and tells everyone as they change (`ToClient::Dials`): of a thing in flight one `Reading` that knows nothing of ships, four times a second and only with a dial aboard; of a
+dial on a wall its one number, once a second. Nothing is saved: it is read anew. The client turns the needle, and keeps the horizon ball level from the pose it draws.
+
+- The gauge (783), decoration till now, is the first of them: it has a recipe and a page in the journal, and reads whatever it hangs on, so one block does for a tank, a pipe, a battery and a chest.
+- Height goes by its square root to 1,500 m, speed by tens to 10 km/s: one dial has to do for a landing and for a trip to Mars.
+- The air dial aboard shows the oxygen left in the life support while the cabin holds its air, and else whether the air outside can be breathed.
+- A dial can keep one rule out of a few of its kind (`dials::rules`): ring, or open or shut the doors that touch it. No wires and no numbers to type; what wants a wire hangs an automatic switch on the dial. The
+  rule is kept as a sign's text is, so the save has no new format and it flies along with a ship. It acts as its number passes the mark, never on what already held at a load or a landing.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's

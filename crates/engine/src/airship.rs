@@ -428,7 +428,7 @@ mod tests {
     }
 
     fn low(h: f64) -> Around {
-        Around { g: DVec3::Z * -19.62, up: DVec3::Z, high: h, ground: h, rho: 1.225, wind: DVec3::ZERO, round: false }
+        Around { g: DVec3::Z * -19.62, up: DVec3::Z, high: h, ground: h, rho: 1.225, wind: DVec3::ZERO, round: false, rot: glam::DQuat::IDENTITY }
     }
     fn rig() -> Rig {
         Rig { bag: Bag { volume: 441.0, leaks: 0.0 }, kg: 34e3, heats: 2e6, valves: 0, props: 0, pushes: 0.0 }

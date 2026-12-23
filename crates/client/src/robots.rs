@@ -52,6 +52,9 @@ impl Laid {
             }
         }
     }
+    fn get(&self, b: Block) -> Option<u16> {
+        self.0.get(&Self::chunk(b))?.get(&b).copied()
+    }
     /// The cells within `PILE_DRAWN` of `me`, the nearest chunk's first.
     fn near<'a>(&'a self, w: &'a World, me: DVec3) -> impl Iterator<Item = (Block, u16)> + 'a {
         let mut chunks: Vec<_> = self.0.iter().map(|c| (w.block_centre(*c.0).distance(me), c.1)).filter(|c| c.0 <= PILE_DRAWN + CHUNK_M).collect();
@@ -97,7 +100,7 @@ impl Robots {
             let (name, _, half) = model(robots::item_of(s.kind));
             if half.is_some() {
                 // (its face, the model's -z, along the flight, which is the x axis)
-                lying.push(Lying { name, item: true, tool: false, body: s.from.body, p, axes, turn: -std::f32::consts::FRAC_PI_2, fit: FLOWN, joined: None });
+                lying.push(Lying { name, item: true, tool: false, body: s.from.body, p, axes, turn: -std::f32::consts::FRAC_PI_2, fit: FLOWN, joined: None, shows: None });
             }
             if s.holds == 0 {
                 continue;
@@ -105,7 +108,7 @@ impl Robots {
             let under = (p - up * CARRIED_M as f64).as_vec3();
             let (name, is_item, half) = model(s.holds);
             match half {
-                Some(half) => lying.push(Lying { name, item: is_item, tool: false, body: s.from.body, p: under.as_dvec3(), axes, turn: 0.0, fit: (CARRIED_M * 0.5 / half).min(1.0), joined: None }),
+                Some(half) => lying.push(Lying { name, item: is_item, tool: false, body: s.from.body, p: under.as_dvec3(), axes, turn: 0.0, fit: (CARRIED_M * 0.5 / half).min(1.0), joined: None, shows: None }),
                 None => {
                     let info = fx::block_bits(engine::items::ITEMS.look(s.holds)) | fx::look_bits(fx::Look::Debris as u32) | crate::rigid::BODY_BIT;
                     cubes.push(FxGpu { p: under.to_array(), size: CARRIED_M * 0.7, info, angle: 0.0, a: fx::pack_dir(axes[0]), b: s.id, body: fx::slot_word(s.from.body) });
@@ -140,6 +143,11 @@ impl App {
         let near = self.robots.plans.near(w, me).filter(|(b, m)| *m != AIR && w.block(*b) == AIR);
         let set: Vec<(Block, u16, Holds)> = near.take(GHOSTS).map(|(b, m)| (b, m, Holds::Nothing)).collect();
         crate::piles::planned(w, &set, &|n| models.lying_scale(n))
+    }
+
+    /// The block laid out at `b`, when `m` is what goes there: it goes down turned as its ghost.
+    pub(crate) fn plan_at(&self, b: Block, m: u16) -> Option<u16> {
+        self.robots.plans.get(b).filter(|w| *w != AIR && engine::edit::turns_into(m, *w))
     }
 
     /// The block the plan in hand would be used on.

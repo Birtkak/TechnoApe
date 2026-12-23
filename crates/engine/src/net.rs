@@ -187,6 +187,10 @@ pub enum ToServer {
     Factory { open: bool, body: Option<u16> },
     /// `Strike` with a prospecting tool set to one element (`ore::SOUGHT`): the answer is about that ore alone.
     Seek(Block, String),
+    /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
+    Match,
+    /// The plane this player builds on both sides of (ADR 0614), or none any more. Last variant.
+    Mirror(Option<crate::mirror::Mirror>),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -422,8 +426,12 @@ pub enum ToClient {
     /// What ails the ship this player is aboard (ADR 0610, `dangers::Told`), once a second while anything does; none once nothing does.
     Danger(Option<crate::dangers::Told>),
     /// How the airship of body `body` runs (ADR 0612, `airship`): how hard its burner burns, in eighths (0 to 8), and whether its propellers turn. To
-    /// everyone, when it changes and every two seconds. Last variant.
+    /// everyone, when it changes and every two seconds.
     Airship { body: u32, burn: u8, turned: bool },
+    /// What the dials show (ADR 0615, `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone.
+    Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
+    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it. Last variant.
+    Alarm([f64; 3]),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -654,10 +662,12 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
         ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
+        ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
+        ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
         ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),

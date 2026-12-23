@@ -49,6 +49,7 @@ mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
+mod dials;
 mod diggers;
 mod drills;
 mod drones;
@@ -479,6 +480,8 @@ struct Client {
     helm_used: u64,
     /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.
     fire_said: u64,
+    /// The plane this player builds on both sides of (ADR 0614, `mirror`; not saved).
+    mirror: Option<engine::mirror::Mirror>,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
@@ -746,6 +749,7 @@ pub struct Server {
     /// The weather stations, drill heads, well heads and air liquefiers ([draft], `instruments`): the rock's heat the wells took and the
     /// liquefiers' tanks kept beside the save as `<save>.works`.
     ins: instruments::Instruments,
+    dials: dials::Dials,
     /// The oil derricks' fields ([draft], `oil`): found again from the blocks, not saved.
     oil: oil::Derricks,
     /// The machines' casings' heat, the vacuum pumps' pressure, the cooling towers and the chip fabs' air ([draft], `cooling`).
