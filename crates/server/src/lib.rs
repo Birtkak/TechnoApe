@@ -63,6 +63,7 @@ mod elevator;
 mod balloons;
 mod dangers;
 mod ships;
+mod sites;
 mod places;
 mod airships;
 mod liftoff;
@@ -776,6 +777,8 @@ pub struct Server {
     balloons: Vec<balloons::Balloon>,
     /// The ships in flight ([draft], `ships`), the propellant in each tank that stands, kg, and the cockpits of ships that have flown.
     ships: Vec<ships::Ship>,
+    /// Where a ship in flight is to come down, by its body (`sites`).
+    sites: BTreeMap<u32, sites::Site>,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
     /// The ships and the station as every client was last told them (`places`).

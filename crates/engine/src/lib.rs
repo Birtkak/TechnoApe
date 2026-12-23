@@ -89,6 +89,7 @@ pub mod rigid;
 pub mod robots;
 pub mod rock;
 pub mod signs;
+pub mod site;
 pub mod starts;
 pub mod same;
 pub mod sky;

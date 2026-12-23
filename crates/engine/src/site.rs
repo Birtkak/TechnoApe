@@ -1,0 +1,200 @@
+//! Even ground for a ship near a place picked on the map ([draft], the developer, 2026-12-23): looked for from there outwards, a few columns at a
+//! time, by the map that shows it and by the server that brings the ship down there. Both take the same ground, so both find the same place.
+use crate::landing::{spot, top, Spot, Top};
+use crate::world::World;
+use glam::{DVec3, IVec2};
+use std::collections::HashMap;
+use std::time::{Duration, Instant};
+
+/// How far from the place picked even ground is looked for, m, and how far apart the places looked at are.
+pub const ROUND: i32 = 48;
+const STEP: i32 = 2;
+/// The room left round a hull, m: it comes down turned any way.
+const ROOM: f64 = 1.0;
+/// The widest hull a place is looked for, as the distance from its middle, m.
+pub const WIDEST: f64 = 64.0;
+
+/// The columns a hull covers however it is turned, its farthest `reach` m from its middle: a disc, the rim first, where a slope shows soonest.
+fn disc(reach: f64) -> Vec<IVec2> {
+    let r = reach.clamp(0.0, WIDEST) + ROOM;
+    let n = r.ceil() as i32;
+    let mut all: Vec<IVec2> = (-n..=n).flat_map(|x| (-n..=n).map(move |y| IVec2::new(x, y))).filter(|c| c.as_dvec2().length() <= r).collect();
+    all.sort_by_key(|c| -c.length_squared());
+    all
+}
+
+/// How far from its middle a hull of `dims` cells stands out sideways, however it is turned, m.
+pub fn reach(dims: glam::IVec3) -> f64 {
+    dims.truncate().as_dvec2().length() / 2.0
+}
+
+/// A look round a place on body `body` for ground even enough for a hull.
+#[derive(Clone, Debug)]
+pub struct Search {
+    body: usize,
+    /// The place picked, and the level round it, as directions from the body's middle.
+    dir: DVec3,
+    e: DVec3,
+    f: DVec3,
+    foot: Vec<IVec2>,
+    /// The places still to look at, the nearest last.
+    left: Vec<IVec2>,
+    /// How far the look at the last of them is: columns of `foot`, and what they had.
+    at: usize,
+    seen: Vec<Top>,
+    tops: HashMap<IVec2, Top>,
+    /// What the place picked itself is, and where the ship is to stand.
+    first: Option<Spot>,
+    found: Option<(DVec3, Spot)>,
+}
+
+impl Search {
+    /// Round `dir` from body `body`'s middle, for a hull that stands out `reach` m from its own.
+    pub fn new(body: usize, dir: DVec3, reach: f64) -> Search {
+        let dir = dir.normalize_or(DVec3::Z);
+        let (e, f) = dir.any_orthonormal_pair();
+        let n = ROUND / STEP;
+        let mut left: Vec<IVec2> = (-n..=n).flat_map(|x| (-n..=n).map(move |y| IVec2::new(x, y) * STEP)).filter(|c| c.length_squared() <= ROUND * ROUND).collect();
+        left.sort_by_key(|c| (-c.length_squared(), c.x, c.y));
+        Search { body, dir, e, f, foot: disc(reach), left, at: 0, seen: Vec::new(), tops: HashMap::new(), first: None, found: None }
+    }
+
+    pub fn body(&self) -> usize {
+        self.body
+    }
+
+    /// `c` metres aside from the place picked, as a direction from the body's middle.
+    fn way(&self, world: &World, c: IVec2) -> DVec3 {
+        (self.dir * world.bodies[self.body].radius + self.e * c.x as f64 + self.f * c.y as f64).normalize()
+    }
+
+    /// Where the ship is to stand, as a direction from the body's middle, and what the ground is there: the nearest even place, or the one picked where
+    /// there is none. None: still looking.
+    pub fn found(&self) -> Option<(DVec3, Spot)> {
+        self.found
+    }
+
+    /// Looks on for `budget`, on a body whose ground is in; the answer once it has one.
+    pub fn step(&mut self, world: &World, budget: Duration) -> Option<(DVec3, Spot)> {
+        let t0 = Instant::now();
+        while self.found.is_none() {
+            let Some(&c) = self.left.last() else {
+                // (nothing even round here)
+                self.found = Some((self.dir, self.first.unwrap_or(Spot::Even)));
+                break;
+            };
+            while self.at < self.foot.len() {
+                let k = c + self.foot[self.at];
+                let t = match self.tops.get(&k) {
+                    Some(t) => *t,
+                    None => {
+                        let d = self.way(world, k);
+                        let b = &world.bodies[self.body];
+                        // (from over the clouds: nothing built stands higher)
+                        let t = top(world, b.centre + d * (b.radius + crate::world::AMP + crate::world::BUILD_HEADROOM));
+                        self.tops.insert(k, t);
+                        t
+                    }
+                };
+                self.seen.push(t);
+                self.at += 1;
+                // (the place picked is looked at whole: what is wrong with it is said)
+                if self.first.is_some() && self.at % 8 == 0 && spot(self.seen.iter().copied()) != Spot::Even {
+                    break;
+                }
+                if t0.elapsed() > budget {
+                    return None;
+                }
+            }
+            let s = spot(self.seen.drain(..));
+            self.first.get_or_insert(s);
+            if s == Spot::Even {
+                self.found = Some((self.way(world, c), s));
+            }
+            self.at = 0;
+            self.left.pop();
+        }
+        self.found
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::blocks::BLOCKS;
+    use crate::world::Block;
+    use glam::IVec3;
+
+    /// A level floor of 41 m a side far over the ground, its middle a direction from the body's: and `at` its cells.
+    fn floor(w: &mut World) -> (DVec3, impl Fn(i32, i32, i32) -> Block) {
+        let c = w.block_at(w.bodies[0].spawn_point());
+        let g = w.bodies[0].first_air(w.column_height(c)) + 20;
+        let at = move |x: i32, y: i32, z: i32| Block { pos: IVec3::new(c.pos.x + x, c.pos.y + y, g + z), ..c };
+        for x in -20..=20 {
+            for y in -20..=20 {
+                w.set_block(at(x, y, 0), BLOCKS.id("stone"));
+            }
+        }
+        ((w.block_centre(at(0, 0, 0)) - w.bodies[0].centre).normalize(), at)
+    }
+
+    fn look(w: &World, dir: DVec3, reach: f64) -> (DVec3, Spot) {
+        Search::new(0, dir, reach).step(w, Duration::from_secs(60)).expect("it looks until it knows")
+    }
+
+    /// On a level floor the place is the one picked; with a tower on it the ship stands beside the tower, as near as its hull has room; and what a
+    /// search says does not hang on how much of it is done at a time.
+    #[test]
+    fn a_ship_stands_on_the_nearest_even_ground() {
+        let mut w = World::new(12288, 256, 1);
+        let (dir, at) = floor(&mut w);
+        let m = |d: DVec3| d.distance(dir) * w.bodies[0].radius;
+        let (d, s) = look(&w, dir, 4.0);
+        assert!(s == Spot::Even && m(d) < 0.01, "{s:?} {}", m(d));
+        for z in 1..12 {
+            w.set_block(at(1, 0, z), BLOCKS.id("stone"));
+        }
+        let (d, s) = look(&w, dir, 4.0);
+        let m = d.distance(dir) * w.bodies[0].radius;
+        assert!(s == Spot::Even && (4.0..8.0).contains(&m), "{s:?} {m}");
+        let mut slow = Search::new(0, dir, 4.0);
+        let mut n = 0;
+        while slow.step(&w, Duration::ZERO).is_none() {
+            n += 1;
+            assert!(n < 1_000_000);
+        }
+        assert_eq!((slow.found(), n > 10), (Some((d, s)), true));
+    }
+
+    /// Where nothing round is even the place picked stands, and what is wrong with it is said.
+    #[test]
+    fn a_place_without_even_ground_says_so() {
+        let mut w = World::new(12288, 256, 1);
+        let (dir, at) = floor(&mut w);
+        for x in (-20..=20).step_by(4) {
+            for y in (-20..=20).step_by(4) {
+                for z in 1..6 {
+                    w.set_block(at(x, y, z), BLOCKS.id("stone"));
+                }
+            }
+        }
+        // (a hull as wide as the floor, which stands 20 m over the land round it)
+        let (d, s) = look(&w, dir, 30.0);
+        assert!(d.distance(dir) < 1e-12 && matches!(s, Spot::Uneven(n) if n >= 5), "{s:?}");
+    }
+
+    /// What a search costs where there is nothing to find.
+    #[test]
+    #[ignore = "a measurement"]
+    fn cost_of_a_search() {
+        let w = World::new(12288, 256, 1);
+        for k in 0..12 {
+            let a = k as f64;
+            let dir = DVec3::new(a.cos(), a.sin(), (a * 0.7).sin()).normalize();
+            let t = Instant::now();
+            let mut s = Search::new(0, dir, 12.0);
+            let f = s.step(&w, Duration::from_secs(99)).unwrap();
+            println!("{:?}, {:.0} m off, {} columns, {:.1} ms", f.1, f.0.distance(dir) * w.bodies[0].radius, s.tops.len(), t.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+}

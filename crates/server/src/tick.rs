@@ -584,7 +584,11 @@ impl Server {
                     Recv::Msg(ToServer::Craft { recipe, n }) => self.craft(i, &recipe, n),
                     Recv::Msg(ToServer::Use(at)) => self.use_block(i, at, &mut changed),
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
-                    Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
+                    Recv::Msg(ToServer::Bound(to)) => {
+                        self.forget_site(i);
+                        self.bound(i, to);
+                    }
+                    Recv::Msg(ToServer::Land { body, dir }) => self.land_at(i, body, dir),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
                     Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
@@ -759,6 +763,7 @@ impl Server {
         // the balloons fly by their own lift, and are not stepped by the solver either ([draft])
         self.balloons(&mut changed);
         // nor the spaceships ([draft])
+        self.sites();
         self.ships(&mut changed);
         self.cool_airships();
         // nor the yards in orbit, which stand still (ADR 0616)

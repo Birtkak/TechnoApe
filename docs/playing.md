@@ -623,7 +623,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
   slides by leaning only. A side thruster (2 from the rocket works) pushes away from its nozzle, which faces you as you place it; put one on every side. **The map key (M) opens the map in its Travel view**: beside the station and every world
   stands how long it takes or what is missing; a click on one gives its card with `Fly here`, and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
-  Mars 20). It says how many canisters to take along for the way back. `Call it off` on the same world gives you the helm back, `Fly here` on the world you are over lands it. The strip at the top
+  Mars 20). It says how many canisters to take along for the way back. `Call it off` on the same world gives you the helm back, `Fly here` on the world you are over lands it. A click on the ground there picks a landing spot, on this world or another: zoom in, click, `Land here`; it comes
+  down on the nearest even ground, shown green (home, waypoints and other ships have `Land here` on their cards too). The strip at the top
   says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,

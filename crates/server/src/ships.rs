@@ -136,7 +136,7 @@ pub(super) struct Ship {
     pub(super) cross: Option<Crossing>,
     /// Whether it is docked at the station, and where a way down ends (neither saved: found anew).
     pub(super) dock: Dock,
-    spot: Option<DVec3>,
+    pub(super) spot: Option<DVec3>,
     /// Whether it has left the ground since it was gathered: only then, or with nobody at the helm, it settles.
     pub(super) flew: bool,
     /// Told that something over it holds it, once a flight.

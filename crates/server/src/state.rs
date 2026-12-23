@@ -209,6 +209,7 @@ impl Server {
             space: Default::default(),
             balloons: Vec::new(),
             ships: Vec::new(),
+            sites: BTreeMap::new(),
             bags: BTreeMap::new(),
             moored: BTreeMap::new(),
             tanks: BTreeMap::new(),

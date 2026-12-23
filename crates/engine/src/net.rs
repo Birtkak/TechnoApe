@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0035;
+pub const PROTOCOL: u32 = 0x7A_0036;
 
 impl ToServer {
     /// This build's first message.
@@ -189,8 +189,10 @@ pub enum ToServer {
     Seek(Block, String),
     /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
     Match,
-    /// The plane this player builds on both sides of (ADR 0614), or none any more. Last variant.
+    /// The plane this player builds on both sides of (ADR 0614), or none any more.
     Mirror(Option<crate::mirror::Mirror>),
+    /// The pilot picks the place where the autopilot comes down ([draft], `site`): on a body by its row, `dir` from its middle. Last variant.
+    Land { body: u16, dir: [f64; 3] },
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.

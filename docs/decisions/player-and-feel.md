@@ -1147,7 +1147,21 @@ view of the map or a card on it, not a screen of their own.
 - From the map things are looked at, not worked, for now; a relay satellite may open that later.
 - Words, boxes, drawing and clicks still have one order (0476): `places::sheet` makes the keys, and the rest goes by them.
 
-Still to come: mission control, cargo routes and a landing spot picked on the globe.
+Still to come: mission control and cargo routes.
+
+### A landing spot is picked on the map ([draft], 2026-12-23)
+
+One of the later steps the developer said yes to ("all of them"). At a ship's helm a click on the ground in the Travel view is a place to land, on the
+world the ship is at or another; home, a waypoint and a standing ship have the same key on their cards.
+
+- **The ship comes down on the nearest even ground**, looked for within 48 m of the click (`engine::site`): nobody can click a level square metre from
+  orbit. The map looks as the server does and shows the place found as a disc as wide as the hull turned any way, green, amber on water, red with how
+  uneven it is. Where nothing is even it lands where it was told to. On a world whose ground is not in yet the look is done on arrival.
+- **The trip is the autopilot's own**; then a hop goes round to the place and straight down (`server::sites`). A hop costs what throwing the ship
+  there takes, and braking it again where there is no air. Without the fuel for it the ship lands where it is and says so.
+- Only land on the player's own map can be picked in survival, as with waypoints.
+- Another place can be picked on the way. A hand on the stick, another trip or calling it off drops it. A save does not keep it (a limit, not a choice).
+- `ToServer::Land`, PROTOCOL 0x7A_0036. Claude's picks, not judged yet: 48 m, the hop's 20 to 100 s.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
