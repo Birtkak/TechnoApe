@@ -164,7 +164,7 @@ pub fn edge_glow(p: &mut Paint, rgb: [f32; 3], a: f32) {
 /// The places and the colours their names are written in: Terra a deeper green (2026-11-28: "a bit darker"), Luna a light grey, Mars rust, Venus a sulphur yellow (the developer, 2026-12-23), greener than Sol's,
 /// Mercury a warm grey, Sol yellow.
 /// shortcut: a table here; a colour per row of data/bodies.toml when there are more bodies than these.
-pub const PLACES: [(&str, [f32; 3]); 6] = [("Terra", [0.30, 0.68, 0.33]), ("Luna", [0.82, 0.84, 0.88]), ("Mars", [0.93, 0.48, 0.30]), ("Venus", [0.88, 0.93, 0.30]), ("Mercury", [0.74, 0.68, 0.60]), ("Sol", [1.0, 0.85, 0.25])];
+pub const PLACES: [(&str, [f32; 3]); 14] = [("Terra", [0.30, 0.68, 0.33]), ("Luna", [0.82, 0.84, 0.88]), ("Mars", [0.93, 0.48, 0.30]), ("Venus", [0.88, 0.93, 0.30]), ("Mercury", [0.74, 0.68, 0.60]), ("Sol", [1.0, 0.85, 0.25]), ("Uranus", [0.62, 0.90, 0.93]), ("Miranda", [0.60, 0.88, 0.80]), ("Ariel", [0.80, 0.86, 0.90]), ("Umbriel", [0.60, 0.60, 0.64]), ("Titania", [0.84, 0.74, 0.66]), ("Oberon", [0.80, 0.62, 0.52]), ("Neptune", [0.40, 0.58, 1.0]), ("Triton", [0.95, 0.76, 0.72])];
 
 /// For each character of `s`, the colour of the place whose name it is part of: whole words, any case
 /// ("Terra's" and "LUNA" count, "solid" does not).

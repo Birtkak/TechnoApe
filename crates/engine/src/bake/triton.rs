@@ -27,7 +27,7 @@ const MELON: u8 = 0;
 const PLAIN: u8 = 1;
 const CAP: u8 = 2;
 const STREAK: u8 = 3;
-const MOUTH: u8 = 4;
+pub const MOUTH: u8 = 4;
 const DOUBLE: u8 = 5;
 
 /// How far north the cap reaches, as the sine of the latitude.

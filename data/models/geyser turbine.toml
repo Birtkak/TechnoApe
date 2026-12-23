@@ -1,0 +1,58 @@
+# geyser turbine (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a skirt over the geyser's mouth, a drum of slanted vanes, a copper ring and an open fan on top
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 0.0, 2.0]
+size = [28, 5, 28]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [5.0, 5.0, 5.0]
+size = [22, 13, 22]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [3.0, 18.0, 3.0]
+size = [26, 3, 26]
+uv = [0, 68]
+
+[[part.boxes]]
+at = [8.0, 21.0, 8.0]
+size = [16, 4, 16]
+uv = [0, 97]
+
+[[part.boxes]]
+at = [2.5, 4.5, 2.5]
+size = [3, 14, 3]
+uv = [0, 117]
+
+[[part.boxes]]
+at = [26.5, 4.5, 2.5]
+size = [3, 14, 3]
+uv = [0, 117]
+
+[[part.boxes]]
+at = [2.5, 4.5, 26.5]
+size = [3, 14, 3]
+uv = [0, 117]
+
+[[part.boxes]]
+at = [26.5, 4.5, 26.5]
+size = [3, 14, 3]
+uv = [0, 117]
+
+[[part.boxes]]
+at = [13.0, 21.0, 2.0]
+size = [6, 4, 6]
+uv = [0, 134]
+
+[[part.boxes]]
+at = [13.0, 21.0, 24.0]
+size = [6, 4, 6]
+uv = [0, 134]

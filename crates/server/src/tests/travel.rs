@@ -105,7 +105,7 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     tx.send(sv).unwrap();
     s.tick();
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
-    assert_eq!((welcome.0.len(), welcome.1), (7, engine::world::GENERATION));
+    assert_eq!((welcome.0.len(), welcome.1), (ALL, engine::world::GENERATION));
     assert_eq!(welcome.0[3], (256 * 11, None), "the giant: its columns' worth of radius and no map");
     assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
@@ -125,9 +125,9 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     s.tick();
     assert_eq!(s.world.edit_count, 0);
     let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (engine::world::GENERATION, 7, (256 * 11, None)));
+    assert_eq!((save.gen, save.bodies.len(), save.bodies[3]), (engine::world::GENERATION, ALL, (256 * 11, None)));
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.world.bodies.len(), 7);
+    assert_eq!(back.world.bodies.len(), ALL);
     for p in &save.players {
         let at = glam::DVec3::from_array(p.pos);
         assert_eq!(back.world.frame_at(at), 3, "{}", p.name);
@@ -211,9 +211,9 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     c.send(ToServer::Input(Input::default()));
     s.tick();
     let welcome = drain(&c).into_iter().find_map(|m| if let ToClient::Welcome { bodies, gen, .. } = m { Some((bodies, gen)) } else { None }).unwrap();
-    assert_eq!((welcome.0.len(), welcome.1), (7, engine::world::GENERATION));
+    assert_eq!((welcome.0.len(), welcome.1), (ALL, engine::world::GENERATION));
     assert_eq!((welcome.0[4].0, welcome.0[4].1), (64, s.world.map_hash(4)));
-    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(7, engine::world::GENERATION).is_ok());
+    assert!(welcome.0[4].1.is_some() && engine::bodies::known_bodies(ALL, engine::world::GENERATION).is_ok());
     c.send(ToServer::Chat("/goto callisto".into()));
     s.tick();
     let got = drain(&c);
@@ -235,9 +235,9 @@ fn goto_callisto_waits_for_its_ground_and_leaves_the_player_on_it() {
     // (as Mars's test: stood just over its ground, not in it; with no input sent the player is not stepped down)
     assert!(w.frame_at(me.pos) == 4 && over.abs() < 3.0 && !phys::inside(w, &me), "{over} m over its ground");
     let save = s.snapshot();
-    assert_eq!((save.gen, save.bodies.len()), (engine::world::GENERATION, 7));
+    assert_eq!((save.gen, save.bodies.len()), (engine::world::GENERATION, ALL));
     let back = Server::from_save(Save::from_bytes(&save.to_bytes()).unwrap(), channel().1);
-    assert_eq!(back.world.bodies.len(), 7);
+    assert_eq!(back.world.bodies.len(), ALL);
     assert!(save.players.iter().all(|p| back.world.frame_at(glam::DVec3::from_array(p.pos)) == 4));
     assert_eq!(engine::bodies::find("callisto"), Some(4));
 }
@@ -594,5 +594,70 @@ fn what_mars_costs_loaded() {
         let wheels: Vec<(Block, f64)> = cells.iter().step_by(10).map(|c| (*c, 9.0e6)).collect();
         s.restore_charges(&wheels);
         ticks(&mut s, what);
+    }
+}
+
+/// How many bodies a new world has.
+const ALL: usize = 37;
+
+/// Every world of the solar system is reached: `/goto` its name brings its ground in and stands the player on it, or on its cloud
+/// tops, in its own frame.
+#[test]
+fn goto_reaches_every_world() {
+    let (tx, rx) = channel();
+    visit(Server::baked_warp(768, 224, 3, 0.0, engine::world::GENERATION, rx), tx, |_, _, _| {});
+}
+
+/// A jump on every world at its true size comes down on it again, soon enough to play on (the smallest rocks' `pull`).
+#[test]
+fn a_jump_on_every_world_comes_down_again() {
+    let n = engine::bodies::NEW_TERRA;
+    let (tx, rx) = channel();
+    let s = Server::with_world(World::with_grid(n, engine::bodies::moon_columns(n), 3, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    visit(s, tx, |s, c, i| {
+        let name = s.world.bodies[i].name.clone();
+        let far = |s: &Server| (s.clients[0].phys.pos - s.world.bodies[i].centre).length();
+        let (from, mut most, mut ticks) = (far(s), 0.0f64, 0);
+        while !s.clients[0].phys.on_ground || ticks < 10 {
+            c.send(ToServer::Input(Input { jump: ticks == 0, ..Input::default() }));
+            s.tick();
+            (ticks, most) = (ticks + 1, most.max(far(s) - from));
+            assert!(s.world.frame_at(s.clients[0].phys.pos) == i, "{name}: a jump left it");
+            assert!(ticks < 30 * engine::net::TICK_HZ as usize, "{name}: still {:.0} m up after 30 s", far(s) - from);
+        }
+        println!("{name}: {:.0} m in radius, a jump of {most:.1} m, {:.1} s", s.world.bodies[i].radius, ticks as f64 / engine::net::TICK_HZ);
+        assert!((0.1..35.0).contains(&most), "{name}: a jump of {most} m");
+    });
+}
+
+/// Sends one player to every body of `s` in turn and, once it stands there, does `then` with the body's number.
+fn visit(mut s: Server, tx: std::sync::mpsc::Sender<Link<ToClient, ToServer>>, then: impl Fn(&mut Server, &Link<ToServer, ToClient>, usize)) {
+    assert_eq!(s.world.bodies.len(), ALL);
+    let (c, sv) = local();
+    tx.send(sv).unwrap();
+    c.send(ToServer::Input(Input::default()));
+    c.send(ToServer::Chat("/playmode creative".into()));
+    s.tick();
+    for i in 1..ALL {
+        let name = s.world.bodies[i].name.clone();
+        c.send(ToServer::Chat(format!("/goto {}", name.to_lowercase())));
+        let t0 = std::time::Instant::now();
+        s.tick();
+        while !s.world.loaded(i) || s.world.frame_at(s.clients[0].phys.pos) != i {
+            assert!(t0.elapsed().as_secs() < 60, "{name} never came in: {:?}", drain(&c));
+            s.tick();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        for _ in 0..200 {
+            c.send(ToServer::Input(Input::default()));
+            s.tick();
+            if s.clients[0].phys.on_ground {
+                break;
+            }
+        }
+        let me = &s.clients[0].phys;
+        assert!(me.on_ground && !phys::inside(&s.world, me), "{name}: {:?} {:?}", me.pos - s.world.bodies[i].centre, me.vel);
+        then(&mut s, &c, i);
+        drain(&c);
     }
 }

@@ -5223,3 +5223,17 @@ name = "wings"
 grid = ["PAP", "PLP", "P P"]
 key = { P = "plastic", A = "aluminium plate", L = ["leather", "rubber"] }
 out = ["wings", 1]
+
+# The machines of Neptune's and Uranus's moons ([draft]): a steam turbine in titanium, which stays tough at -235 C, on the magnets that need
+# no current; and a radiator with Miranda's ammonia sealed in it.
+[[recipe]]
+name = "geyser turbine"
+grid = ["TCT", "MSM", "TCT"]
+key = { T = "titanium plate", C = "copper pipe", M = "samarium-cobalt magnet", S = "steam turbine" }
+out = ["geyser turbine", 1]
+
+[[recipe]]
+name = "ammonia radiator"
+grid = ["AAA", "CIC", "AAA"]
+key = { A = "aluminium plate", C = "copper pipe", I = "ammonia ice" }
+out = ["ammonia radiator", 2]

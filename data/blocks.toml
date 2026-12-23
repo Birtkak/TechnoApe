@@ -9631,3 +9631,35 @@ sound = "metal"
 colour = [0.70, 0.80, 0.88]
 colour2 = [0.36, 0.44, 0.52]
 pattern = "bricks"
+
+# The geyser turbine ([draft], ids 3810 on are the machines of Neptune's and Uranus's moons): set in a geyser's mouth it turns by the gas,
+# day and night (`server::geysers`).
+[[block]]
+id = 3810
+name = "geyser turbine"
+model = "geyser turbine"
+tip = ["Set it in the mouth of a geyser: 200 kW, day and night", "Turbines on one geyser share its gas"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.46, 0.49, 0.53]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "frame"
+metal = 0.5
+
+# The ammonia radiator ([draft]): ammonia sealed in a finned pipe boils where it is hot and rains back where it is cold, so it carries off
+# a machine's heat with no water and no pump (`server::cooling`).
+[[block]]
+id = 3811
+name = "ammonia radiator"
+model = "ammonia radiator"
+tip = ["Set it against a hot machine: cools it with no water, in vacuum too", "Each one on a machine's side cools it more"]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.59, 0.82, 0.75]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "rings"
+metal = 0.5
