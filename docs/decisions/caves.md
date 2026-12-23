@@ -284,6 +284,7 @@ Claude's choice, for the developer to judge in the game.
   rock at the water's height, so it lies at rest as generated: nothing is stored and nothing stepped until somebody digs
   into it, then it runs as any water. Not fed by the ground water, so one bailed out stays empty. This is the exception to
   "caves made dry" (0461). The caves themselves are as the generation before left them, to the bit.
+  The wind's waves are kept off their surface (`water::CAVE`), but not yet off one woken by a dig near a coast.
 - Not done: a lake across a face's seam, drips that fall and sound, life in the lakes, underground rivers.
 
 ## Cost

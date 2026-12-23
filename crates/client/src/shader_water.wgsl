@@ -230,7 +230,10 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
         // its level over the chunk's base in 1/4096 cell (engine world/water.rs `river_quads`, FINE), or a sloped
         // column's at this corner, from the quad after it
         let sloped = !metal && (lo >> 31u) == 1u;
-        var fine = q.y;
+        // (water in a cave, world/water.rs `CAVE`: no wind blows on it)
+        // (a level under the chunk's base is negative: its two top bits are set)
+        let cave = !metal && !sloped && (q.y >> 30u) == 1u;
+        var fine = select(q.y, q.y & 0x3fffffffu, cave);
         let corner = u32(cu[k]) + 2u * u32(cv[k]);
         if (sloped) {
             let hs = quads[vi / 4u + 1u];
@@ -239,12 +242,13 @@ fn vs_sea(@builtin(vertex_index) vi: u32, @builtin(instance_index) inst: u32) ->
             fine += (((lo >> 12u) & 63u) * 4096u) - 8192u;
         }
         var layer = f32(c.base.z) + f32(bitcast<i32>(fine)) / 4096.0 * s;
-        if (!metal) {
+        if (!metal && !cave) {
             // the wind sea's height (ADR 0255), in layers at its surface; a river's too, which runs into the lake
             layer += sea_wave(bi, c.info & 7u, gp, layer, g.water.x, apart).x / (b.r0 * exp(layer * b.lnq) * b.lnq);
         }
         var o = wout(bi, f.up, layer, f.up, select(0u, select(2u, 6u, (lo >> 31u) == 1u), metal));
         if (metal) { o.flow = vec4f(LAVA_LIGHT, 0.0); }
+        if (cave) { o.side |= 128u; }
         o.grid = vec3f(gp, layer);
         o.face = c.info & 7u;
         if (sloped) {
@@ -524,7 +528,7 @@ fn fs_water(i: WOut) -> @location(0) vec4f {
     let speed = length(i.gflow);
     // stored water (`vs_water`) and a river (`vs_sea`): its flow changes from place to place (and from tick to tick)
     let stored = (i.side & 16u) != 0u;
-    if (!fall && (speed == 0.0 || stored)) {
+    if (!fall && (speed == 0.0 || stored) && (i.side & 128u) == 0u) {
         // the wind sea's slope (ADR 0255), its bands finer than a few pixels left out
         var fsv = array<vec3f, 6>(vec3f(0., 1., 0.), vec3f(0., 0., 1.), vec3f(0., 0., 1.), vec3f(1., 0., 0.), vec3f(1., 0., 0.), vec3f(0., 1., 0.));
         var ftv = array<vec3f, 6>(vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.), vec3f(0., 0., 1.), vec3f(0., 1., 0.), vec3f(1., 0., 0.));

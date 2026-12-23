@@ -869,3 +869,25 @@ fn a_crater_over_a_lake_drains_all_of_it() {
     w.add_scar(0, Scar { dir, radius: 60.0, depth: 20.0, rim: 0.0 });
     assert_eq!(wet(&w), 0, "of {}", lake.len());
 }
+
+/// The mesh lays each lake's surface once, at its level, marked as a cave's (no wind's waves on it).
+#[test]
+fn a_caves_lake_is_drawn_at_its_level() {
+    let w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, CAVE_LAKES);
+    let b = &w.bodies[0];
+    let all: std::collections::BTreeSet<_> = b.pool_columns().collect();
+    let &(f, i, j, _, level) = all.iter().next().unwrap();
+    let key = Key { body: 0, face: f, level: 0, pos: IVec3::new(i, j, level - 1).div_euclid(IVec3::splat(CS)) };
+    let mut laid = std::collections::BTreeSet::new();
+    for [lo, hi] in cave_quads(b, key, &[], &generate_raw(b, key, &[])) {
+        assert_eq!((lo >> 28, hi >> 30), (5, 1), "a cave's");
+        let at = (hi & !super::water::CAVE) as i64 + key.pos.z as i64 * CS as i64 * U;
+        for (x, y) in (0..=(lo >> 18 & 31)).flat_map(|x| (0..=(lo >> 23 & 31)).map(move |y| (x, y))) {
+            let c = (key.pos.x * CS + (lo & 63) as i32 + x as i32, key.pos.y * CS + (lo >> 6 & 63) as i32 + y as i32);
+            assert_eq!(Some(at), b.pool(f, c.0, c.1).map(|p| p.1 as i64 * U - U / 8));
+            assert!(laid.insert(c), "laid twice: {c:?}");
+        }
+    }
+    let here = all.iter().filter(|p| p.0 == f && Key { body: 0, face: f, level: 0, pos: IVec3::new(p.1, p.2, p.4 - 1).div_euclid(IVec3::splat(CS)) } == key).count();
+    assert_eq!(laid.len(), here);
+}
