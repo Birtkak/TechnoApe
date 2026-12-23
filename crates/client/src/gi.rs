@@ -44,6 +44,8 @@ struct Post {
     murk: [[f32; 4]; 5],
     /// The monolith's light in the air round it (post.wgsl `aura`).
     aura: [[f32; 4]; 4],
+    /// The air of a gas planet (deep.wgsl).
+    deep: crate::deep::Gpu,
     /// The jets of the nearest world's geysers (plume.wgsl).
     jets: Jets,
 }
@@ -329,7 +331,7 @@ impl Gi {
 
         let post = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("post"),
-            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("plume.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
+            source: wgpu::ShaderSource::Wgsl(concat!(include_str!("post.wgsl"), include_str!("murk.wgsl"), include_str!("deep.wgsl"), include_str!("plume.wgsl"), include_str!("clouds.wgsl"), include_str!("atmo.wgsl")).into()),
         });
         let texture = |binding, visibility| wgpu::BindGroupLayoutEntry {
             binding,
@@ -442,11 +444,11 @@ impl Gi {
                     ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false },
                     count: None,
                 },
-                wgpu::BindGroupLayoutEntry { binding: 10, visibility: fs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                wgpu::BindGroupLayoutEntry { binding: 10, visibility: fcs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
                 // the air's table (gpu.rs `AirTable`): its light, its depth and their sampler
                 wgpu::BindGroupLayoutEntry { binding: 11, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 12, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
-                wgpu::BindGroupLayoutEntry { binding: 14, visibility: fs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 14, visibility: fcs, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D3, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 13, visibility: fcs, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
             ],
         });
@@ -716,7 +718,7 @@ impl Gi {
     /// After the terrain pass: trace, gather over frames, smooth. `cam` is the camera in frame `cf`'s
     /// coordinates; a change of frame or a jump drops the history. `still` averages without a limit.
     /// `stamp(enc, k)` writes the timer after the trace (0) and after `temporal` (1) (ADR 0025).
-    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 5], aura: [[f32; 4]; 4], jets: Jets, stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
+    pub fn record(&mut self, queue: &wgpu::Queue, enc: &mut wgpu::CommandEncoder, vp: Mat4, cam: DVec3, cf: usize, still: bool, movers: &[Mover], jit: [f32; 2], tune: (bool, [f32; 4], [f32; 4], [f32; 4]), clouds: [[f32; 4]; 9], atmo: [[f32; 4]; 2], murk: [[f32; 4]; 5], aura: [[f32; 4]; 4], deep: crate::deep::Gpu, jets: Jets, stamp: &mut dyn FnMut(&mut wgpu::CommandEncoder, usize)) {
         let p = (self.frame % 2) as usize;
         let (prev_vp, delta, reset) = match self.prev {
             Some((pvp, pcam, pcf)) if pcf == cf && (cam - pcam).length() < 20.0 => (pvp, (cam - pcam).as_vec3(), 0.0),
@@ -766,6 +768,7 @@ impl Gi {
                 jit: [jit[0], jit[1], was_jit[0], was_jit[1]],
                 murk,
                 aura,
+                deep,
                 jets,
             };
             queue.write_buffer(u, 0, bytemuck::bytes_of(&post));

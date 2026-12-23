@@ -243,11 +243,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   holds 120 bar and cools you about 20 minutes, until its battery is flat. `metal frost` on her highest peaks washes to lead
   concentrate or roasts at 700 C to `bismuth ingot`, 2 of which and a copper ingot bake to 4 superconducting tape. `/give hard suit`.
   Check: `cargo test -p server venus -- --nocapture`; `cargo test -p engine venus_air_cost -- --ignored --nocapture` prices her gas.
-- Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` stands you on its cloud tops on
-  the day side, 2.5 times Terra's pull. Gas has no blocks: nothing digs or places there, and the cloud tops hold
-  you as a floor (the dive under them is not built). Fly up and round it as anywhere; its pull reaches 7.5 Mm.
+- Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` puts you 300 m over its clouds on the day side,
+  2.5 times Terra's pull, and you fall in. Gas has no blocks: nothing digs or places there. The air carries you round with it; it has no
+  oxygen, and it gets denser and hotter until it kills you, bare in some 20 s, a hard suit after five minutes and some 4 km. A ship
+  flies down to 10 bar, some 1.2 km, and out again (Down key, Jump). What you drop is lost.
   `run=stand body=3 eye=50000 look=jupiter` films it from 50 km over its cloud tops (`eye=` is the height over
-  them). F3 lists it as "gas" under Size and "Feet in" says the cloud tops hold you. `report=1` gives every body's
+  them; under 0 is in the clouds; `deep=0` leaves its air undrawn). F3 lists it as "gas" under Size, and "Feet in" gives the pressure, heat and wind. `report=1` gives every body's
   `gas`, `masses` (of Terra's) and `soi_m` under `interior`.
 - Callisto, the giant's icy moon (generation 7; the name is a working one): `/goto callisto` waits for its ground
   ("going to Callisto: its ground is loading") and stands you on it. Its pull is light (1.85 m/s^2, a third of
