@@ -37,7 +37,7 @@ biomes = ["temperate forest", "cold forest", "montane forest", "forest tundra", 
 share = 0.12
 size = [2, 3]
 
-# More animals (2026-12-23), out of what the rows above leave empty, so every herd made before is made as it was. A kind may have
+# More animals (2026-12-23), out of what the rows above leave empty, so a land herd made before is made as it was. A kind may have
 # more than one row: another share in another land.
 [[herd]]
 creature = "goat"

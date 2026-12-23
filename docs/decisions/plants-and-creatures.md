@@ -735,14 +735,16 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
   tortoise (desert, dry scrub), penguin (ice), frog (wet lands, rain forest), crab (beach, mangrove, salt marsh), gull (coasts), duck
   (wet lands, lakes), robin (mild and cold forests, grassland), parrot (rain forest, dry forest, mangrove), heron (wet lands), reef fish
   (warm reef). Every land biome has animals now; ice, desert, beach, bog, mangrove and salt marsh had none.
-- **The new rows stand after the old ones**, so a site that made a herd before makes the same one; they fill sites that were empty. No
-  generation gate: sites already met keep what they hold, as with fish. A kind may have more than one row (another share elsewhere); a
+- **The new rows stand after the old ones**, so a site that made a land herd before makes the same one; they fill sites that were empty. (On
+  deep water a floater never takes the land roll, so fish keep theirs; but crabs, frogs or herons that find a shore beside it stand there
+  instead of the fish.) No generation gate: sites already met keep what they hold, as with fish. A kind may have more than one row (another share elsewhere); a
   biome's shares add up to at most 1 (tested).
 - **A water row may name biomes** (amends 0299): then it is only for the water there (ducks on inland water, gulls on the shelf, reef
   fish on the reef); it takes a creature that `swims` or `floats`.
 - **Birds** (`flies`, `beat`; `herds::fly`): scared, and in one wander of three, a bird takes wing: no gravity, up at 3 m/s to 9 m over the
   ground (4 to 7 m for a wander), along its heading, turning where a block stands ahead; then it glides down at 2 m/s and lands on what
-  is under it, a tree's crown too, but never on deep water unless it `floats`, nor on lava. The same minds as every animal: no new state
+  is under it, a tree's crown too, but never on deep water unless it `floats`, nor on lava:
+  there it goes home first, over a cliff if need be (so a land bird's home is always land). The same minds as every animal: no new state
   in the save. On the wire a bird in the air has the `act` `herds::FLYING` (6, after the minds).
 - **Floating** (`floats`; `herds::float`): on water over 0.7 m deep it sits at the top and paddles, turning at the shore.
 - **The walk rig**: `hop` (frog, robin: all legs together, the body up by that many voxels once a cycle), and the clip `fly` (wings folded
@@ -753,7 +755,7 @@ Open: a hard landing or a thump as a noise; a calmer kind (a boar) that only loo
   `data/sounds.toml`; the robin uses `bird`, the reindeer `deer.call`; nobody has heard them yet. Meat is raw meat (reef fish: raw fish);
   frog, robin and parrot leave nothing.
 - `/spawn <creature> live` reached only the client's preview, which refused it; it goes to the server now, two-word names too.
-- Open: birds that perch on purpose, nests and eggs, flocks that fly in a shape, recorded voices, ducks that walk from land into
+- Open: a frozen sea counts as water (a robin crosses the ice, a penguin herd is on land ice only), birds that perch on purpose, nests and eggs, flocks that fly in a shape, recorded voices, ducks that walk from land into
   the water without flying, a tortoise that hides instead of walking off, a collision box per kind (all have the ape's).
 
 ### Leaf decay [0413, 2026-12-09]

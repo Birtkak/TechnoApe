@@ -54,7 +54,7 @@ not on deep water. One that `floats` (duck, gull) sits on deep water and paddles
 ## Spawning: `data/herds.toml`
 One row per herd kind: the creature, the biomes it lives in, its share of a site (the chance a site of that
 biome holds it) and its size. A creature may have more than one row; a `water` row may name biomes, and is then only for the water there. The noise land (no map, tests) counts as grassland. Never under the sea or in a
-lake: an animal whose spot is water is not made.
+lake: an animal whose spot is water is not made, unless it swims or floats.
 
 ## On the wire
 - `ToClient::Kinds(names)` once on join: the creature names, by index.
