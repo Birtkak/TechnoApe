@@ -1111,6 +1111,16 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
 - **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
   does. `/goto monolith` (creative) goes to its foot.
 
+## The moons of Uranus and Neptune
+
+### Six crusts in the table, each after the real moon [draft, 2026-12-23]
+In `bake::crusts`, map versions 801 to 851, rows of `data/bodies.toml` naming them by `crust`. Triton (801, `bake::triton`): melon skin in
+the west, plains with stepped frozen lakes in the east, double ridges, a pink nitrogen cap in the south with 14 geysers, each a pit of
+7 m radius at the head of a soot streak 110 to 230 m long. Miranda (811, `bake::miranda`): three coronae of banded ridges and a cliff
+that falls more than 300 m, the highest there is. Ariel (821): bright, cut by canyons. Umbriel (831): dark and old, one bright ring.
+Titania (841): one great rift. Oberon (851): the oldest, dark crater floors, a tall peak (`bake::outer`).
+Block ids 3800 to 3805. No ruins or probes: such places wait for the lore.
+
 ## No longer holds
 
 - Replaced by 0470 (generations before 27 and Terra's maps 1 to 17 dropped), the "Versions on disk" lines that read:
