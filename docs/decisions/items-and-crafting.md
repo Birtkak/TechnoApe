@@ -2060,7 +2060,8 @@ and those placed green or red by whether they can be right.
   face, front to the player who places it, and turns four ways; every other piece may be any machine's. The steel boiler's is the middle
   of its front's bottom row, so it goes down first, on the ground: `steel boiler interface`, which was the `steel firebox`. The machine's
   fire, window and engine are in its cell.
-- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, solid, 0.8 of its size, in a blue outline; a
+- **The plan** (`multiblocks::plan`, `site`): every empty cell holds the block it wants, seen through (solid until 2026-12-23, when the
+  developer asked for "more see through"; `GHOST_A`, 40 %), 0.8 of its size, in a blue outline; a
   block that fits is outlined green, anything else red, the ground too. It shows for an interface in hand where a click would put it,
   for a placed one looked at, and with one of its pieces in hand within 16 m of it.
 - The place button on an interface still to build opens its guide, with no block in hand; on a formed one, its window, whatever is in hand. The other cells
@@ -3002,6 +3003,8 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
 - A cargo robot's rotors take Mercury's `samarium-cobalt magnet`.
 - Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
+- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight, a block on four square
+  pods), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
 
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it

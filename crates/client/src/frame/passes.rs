@@ -313,7 +313,7 @@ impl App {
             });
             rp.set_bind_group(0, &gpu.bind, &[]);
             rp.set_pipeline(&gpu.fx_pipeline);
-            rp.draw(0..36, 0..self.fx_n - self.shade_n);
+            rp.draw(0..36, 0..self.fx_n - self.shade_n - self.plan_n);
             if self.shade_n > 0 {
                 rp.set_pipeline(&gpu.shade_pipeline);
                 rp.draw(0..6, self.fx_n - self.shade_n..self.fx_n);
@@ -481,7 +481,7 @@ impl App {
         sc_cut!(4);
         // from over the clouds: no water or glass is shaded where they hide it whole (not with anything drawn after that
         // tests this depth: the gas, its cells, the outline); `clouds_hide=0` shades it all
-        if !under && clouds_seen && clouds_half && gas.is_empty() && self.gas_n == 0 && self.ghost_n == 0 && self.args.get("clouds_hide", 1) == 1 {
+        if !under && clouds_seen && clouds_half && gas.is_empty() && self.gas_n == 0 && self.ghost_n == 0 && self.plan_n == 0 && self.models.ghosts.is_empty() && self.args.get("clouds_hide", 1) == 1 {
             gi.clouds_hide(&mut rp);
             rp.set_bind_group(0, &gpu.bind, &[]);
         }
@@ -497,6 +497,22 @@ impl App {
             sky(&mut rp);
         }
         sc_cut!(6);
+        // the blocks still to place, seen through ([draft]): both kinds' depth, then both their colours, so the nearest shows alone
+        for k in 0..2 {
+            if self.plan_n > 0 {
+                rp.set_pipeline(&gpu.plan_pipelines[0][k]);
+                rp.draw(0..36, self.fx_n - self.shade_n - self.plan_n..self.fx_n - self.shade_n);
+            }
+            if !self.models.ghosts.is_empty() {
+                rp.set_pipeline(&gpu.plan_pipelines[1][k]);
+                rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
+                for d in &self.models.ghosts {
+                    for q in (0..d.quads).step_by(QUAD_INDEX as usize) {
+                        rp.draw_indexed(0..(d.quads - q).min(QUAD_INDEX) * 6, q as i32 * 4, d.first..d.first + d.count);
+                    }
+                }
+            }
+        }
         // Gas billows, seen through (ADR 0397): over clouds; earlier ones light themselves (`cs_puff`).
         if !gas.is_empty() {
             gi.gas(&mut rp, false, gas);
