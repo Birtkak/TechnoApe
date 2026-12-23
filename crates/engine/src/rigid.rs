@@ -1651,8 +1651,9 @@ impl Bodies {
     }
 
     /// The ship `p` is in or on ([draft]): within its box, a block of it under the feet.
+    /// The smallest, where a ship stands on another.
     pub fn deck(&self, p: DVec3) -> Option<&Rigid> {
-        self.decks.iter().filter_map(|id| self.get(*id)).find(|b| b.aboard(b.to_local(p)))
+        self.decks.iter().filter_map(|id| self.get(*id)).filter(|b| b.aboard(b.to_local(p))).min_by_key(|b| b.cells.len())
     }
 
     /// Cell `c` of body `id` set to `m`, told as that one cell (`ToClient::Cells`); false where `Rigid::set_cell` is.

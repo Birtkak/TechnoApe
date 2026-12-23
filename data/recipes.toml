@@ -5160,3 +5160,9 @@ name = "hydrogen valve"
 grid = ["PVP", "TRT", "PVP"]
 key = { P = "copper plate", V = "copper pipe", T = "pressure tank", R = "rubber" }
 out = ["hydrogen valve", 1]
+
+[[recipe]]
+name = "docking clamp"
+grid = ["HMH", "SCS", "SSS"]
+key = { H = "hull panel", M = "electric motor", C = "circuit board", S = "steel plate" }
+out = ["docking clamp", 1]

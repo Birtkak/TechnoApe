@@ -36,6 +36,11 @@ const ORBITS: [f32; 3] = [0.75, 0.87, 1.0];
 const STATION_NAME: &str = "Space station";
 const TOP_DOWN: &str = "Rock, from the top down";
 
+/// The goal that a huge ship on the map is, by its place's number (`server::places`: a ship that flies is its body's, over bit 40).
+fn big_ship(id: u64) -> Option<u16> {
+    (id >> 40 == 1).then(|| Goal::host(id as u32).code())
+}
+
 /// Who found it, and whether it is still there.
 fn found_by(f: &Finding) -> String {
     format!("Found by {}{}", f.by, if f.mined { ", mined out" } else { "" })
@@ -206,6 +211,9 @@ impl App {
             }
             self.globe_view(View::Travel);
             self.globe.picked = h.to.map(Goal::of).map(|g| g.body().map_or(Pick::Place(STATION_ID), |b| Pick::World(b as usize)));
+            if let Some(id) = h.to.and_then(|t| self.globe.places.iter().map(|p| p.id).find(|id| big_ship(*id) == Some(t))) {
+                self.globe.picked = Some(Pick::Place(id));
+            }
         } else {
             // (the view from before the helm, or the last one while there still is one)
             let v = self.globe.before.take().unwrap_or(self.globe.page);
@@ -502,6 +510,7 @@ impl App {
         let rel = glam::IVec3::from_array(p.at).as_dvec3();
         let (name, icon) = match p.pilot.as_str() {
             _ if p.what == What::Station => (STATION_NAME.to_string(), 1),
+            _ if big_ship(p.id).is_some_and(|t| self.globe_way(t).is_some()) => ("Big ship".into(), 0),
             "" => ("Ship".into(), 0),
             _ if self.globe_mine(p) => ("Your ship".into(), 0),
             name => (format!("Ship, {name}"), 0),
@@ -571,9 +580,16 @@ impl App {
             };
             rows.push(Row { pick: Pick::World(b), name, note, icon: None, depth, at: None });
             // (the station is always listed: a ship may go there from any world)
-            let things = if b == g.body { self.globe_things(b) } else { g.places.iter().filter(|p| p.id == STATION_ID && !self.yarded() && p.body as usize == b && g.page == View::Travel).map(|p| self.globe_place(p)).collect() };
+            // (and at a helm the big ships it may dock on)
+            let docks = |id: u64| id == STATION_ID && !self.yarded() || big_ship(id).is_some_and(|t| self.globe_way(t).is_some());
+            let things = if b == g.body { self.globe_things(b) } else { g.places.iter().filter(|p| docks(p.id) && p.body as usize == b && g.page == View::Travel).map(|p| self.globe_place(p)).collect() };
             rows.extend(things.into_iter().map(|r| {
-                let note = Some(r.pick).filter(|p| *p == Pick::Place(STATION_ID)).and_then(|_| self.globe_note(STATION)).unwrap_or(r.note);
+                let to = match r.pick {
+                    Pick::Place(STATION_ID) => Some(STATION),
+                    Pick::Place(id) => big_ship(id),
+                    _ => None,
+                };
+                let note = to.filter(|_| g.page == View::Travel).and_then(|t| self.globe_note(t)).unwrap_or(r.note);
                 Row { depth: depth + 1, note, ..r }
             }));
         }
@@ -626,6 +642,11 @@ impl App {
                     lines.push(line(Sign::Ape, p.pilot.clone(), WHITE));
                 }
                 lines.push(line(Sign::Do, there, GREY));
+                if let Some(to) = big_ship(id).filter(|t| self.globe_way(*t).is_some()) {
+                    let (more, acts) = self.globe_trip(to, "");
+                    lines.extend(more);
+                    return Some(Card { title: "Big ship".into(), lines, acts, pic: None });
+                }
                 let acts = if p.what == What::Stands { vec![act(Act::Mark, "Make a waypoint")] } else { Vec::new() };
                 Some(Card { title: if self.globe_mine(p) { "Your ship" } else { "Ship" }.into(), lines, acts, pic: None })
             }

@@ -80,7 +80,7 @@ machines = [
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
-    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad", "machine works interface",
+    "space elevator interface", "anchor footing", "elevator desk", "elevator cabin", "pod pad", "machine works interface", "docking clamp",
 ]
 
 [[item]]

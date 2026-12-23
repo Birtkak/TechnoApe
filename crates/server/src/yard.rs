@@ -509,6 +509,9 @@ impl Server {
         let b = self.world.rigid.get(s.body).cloned().ok_or(GONE)?;
         let y = self.lifters.yards.get(&key(m.at)).map(|y| y.body).ok_or(GONE)?;
         let to = self.slip(m, &b).ok_or(GONE)?;
+        if self.carries(s.body) {
+            return Err("Ships stand on its docking clamps: fly them off first.");
+        }
         let r = self.world.rigid.get_mut(y).ok_or(GONE)?;
         if s.dock == Dock::Away || to.distance(b.pos) > 0.05 || b.rot.angle_between(r.rot) > 0.01 {
             return Err("It is still coming to rest in its berth: wait a moment.");

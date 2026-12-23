@@ -3159,3 +3159,16 @@ The developer: "bots going around and placing and transporting stuff" in the yar
 Rejected: ghosts in the world's grid as on the ground (a yard's cells are its body's, not the grid's); real robots flying there (stations stand only in the grid, 0564, and 32
 robots' flights a second would be sent for a look).
 Open: the cranes drawn over the berth go on to and fro by the clock, not to the block they set.
+
+### Small ships stand on huge ones (ADR [number at merge], 2026-12-24)
+Huge ships stay in orbit (the developer, 2026-12-23), so without this their crew could not get down: the small ship had to fly to every world by itself, on its own tanks. `server::carried`.
+- **A `docking clamp`** (id 3315) on the hull is the place, one ship each; any number, up to 32 looked at. Only a ship too big to land carries, only one that lands is carried.
+- **Picked on the map like the station**, not flown by hand: `Goal::Host`, a third kind of goal, holds the last 14 bits of the huge ship's body number, over the bodies' and under the station's.
+  The autopilot's ways to the station serve here too, with a place that moves.
+- **Held, not simulated:** a ship on a clamp has no flight of its own. Each tick it is put where the huge one is, cells in line, nose to nose, so it cannot shake loose at any speed or in a
+  crossing. It weighs nothing for the huge one's engines, and passes through what is there on its last metres.
+- **Fuel** comes out of the huge ship's tanks for the same kind of engines, down to a quarter, then out of its chests: one tanker fills the fleet.
+- **It leaves by a jump or by picking another goal**, never between two worlds: one on its way off as the huge ship sets out comes down again and stays, its goal dropped. While that ship is on its way its own
+  tanks fill nobody. Who stands on the small ship is taken along by that one alone.
+- Saved behind flag bit 4, a new tail; the wire changes with the goal's new code only.
+Rejected: a hangar inside the hull (a door 6 m wide to fly through by hand, and blocks round a moving ship to hit); one body made of the two (65,000 cells copied at each landing).
