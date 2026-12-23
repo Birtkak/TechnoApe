@@ -617,22 +617,12 @@ pub fn march_steps(chord: f64, width: usize) -> usize {
 
 /// A column's key on the map: its body, face and column.
 pub type Column = (u16, u8, i32, i32);
-/// The edited columns are kept by tiles of `TILE` x `TILE` columns (its body, face and tile), so the screen's
-/// share of them is found without walking the rest (`State::visible`).
-pub type Tile = (u16, u8, i32, i32);
-pub const TILE: i32 = 64;
-fn tile_of(k: Column) -> Tile {
-    (k.0, k.1, k.2.div_euclid(TILE), k.3.div_euclid(TILE))
-}
-
 /// A picture a worker made: its body, the mode and the air's stamp it was made in, its texels and relief, its height range.
 struct Made {
     b: usize,
     mode: Mode,
     stamp: f64,
     pic: (Vec<u32>, f64),
-    /// The picture's heights (each texel's top byte), worked out on the worker: 8 M texels on a planet.
-    heights: Vec<u8>,
     range: (f32, f32),
     map: std::sync::Arc<Map>,
 }
@@ -660,9 +650,9 @@ pub struct State {
     pub maps: Vec<Option<std::sync::Arc<Map>>>,
     /// Each body's whole air and liquids as the server last told them (`ToClient::Totals`, ADR 0333).
     pub totals: Vec<engine::atmos::Totals>,
-    /// Each body's heights as its picture has them (the top byte, `lift`) and its relief, for the marks to sit on
-    /// the ground the shader draws.
-    pub heights: Vec<Vec<u8>>,
+    /// Each body's picture as its worker made it, without the edits (`stain`), and its relief: its heights (the top
+    /// byte, `lift`) are for the marks to sit on the ground the shader draws.
+    pub bare: Vec<Vec<u32>>,
     pub relief: Vec<f64>,
     /// What was seen of each body with a picture.
     pub seen: Vec<Option<Seen>>,
@@ -698,9 +688,12 @@ pub struct State {
     /// Every player the server lists, with where they are (`ToClient::Players`), and this player's id in it.
     pub others: Vec<engine::net::Player>,
     pub id: u32,
-    /// The columns an edit changed (`top`) by tile, and those touched since, with the highest layer touched; and
+    /// The columns an edit changed (`top`), each with the colour it counts in its texel's mark (0..255), and those touched since, with the highest layer touched; and
     /// by body those touched while the body was not loaded, worked out when it is.
-    pub tops: std::collections::BTreeMap<Tile, std::collections::BTreeMap<(i32, i32), Top>>,
+    pub tops: std::collections::BTreeMap<Column, (Top, [u8; 3])>,
+    /// The picture's texels with edits in them, by body and texel; and those to be put on the GPU again (`stained`).
+    marks: std::collections::BTreeMap<(usize, usize), Mark>,
+    stale_marks: std::collections::BTreeSet<(usize, usize)>,
     pub touched: std::collections::BTreeMap<Column, i32>,
     pub waiting: Vec<std::collections::BTreeMap<Column, i32>>,
     /// Each body's most relief (`relief_max`).
@@ -739,7 +732,7 @@ impl State {
             range: vec![(0.0, 0.0); n],
             maps: vec![None; n],
             totals: Vec::new(),
-            heights: vec![Vec::new(); n],
+            bare: vec![Vec::new(); n],
             relief: vec![0.0; n],
             seen,
             dirty: (true, false),
@@ -761,6 +754,8 @@ impl State {
             others: Vec::new(),
             id: 0,
             tops: Default::default(),
+            marks: Default::default(),
+            stale_marks: Default::default(),
             touched: Default::default(),
             waiting: vec![Default::default(); n],
             caps: rows.iter().map(|r| relief_max(&r.name)).collect(),
@@ -830,8 +825,7 @@ impl State {
                     Ok(pool) => pool.install(|| picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref(), &scars)),
                     Err(_) => picture(&map, zero, size, cap, mode, sky.as_deref(), dust.as_ref(), &scars),
                 };
-                let heights = pic.0.iter().map(|t| (t >> 24) as u8).collect();
-                let _ = tx.send(Made { b, mode, stamp, pic, heights, range: height_range(&map), map });
+                let _ = tx.send(Made { b, mode, stamp, pic, range: height_range(&map), map });
             }
         });
     }
@@ -839,7 +833,7 @@ impl State {
     /// marches it (`lift`, `march_steps`), so a click is where the mark under it is drawn; None off the globe.
     pub fn pick(&self, b: usize, v: &View, x: f64, y: f64) -> Option<DVec3> {
         let zero = self.zeros[b];
-        let rel = match (self.slots.get(b).copied().flatten(), self.heights.get(b).is_some_and(|h| !h.is_empty())) {
+        let rel = match (self.slots.get(b).copied().flatten(), self.bare.get(b).is_some_and(|h| !h.is_empty())) {
             (Some(s), true) if self.relief[b] > 0.0 => (self.relief[b], s.pic_size.0),
             _ => return v.pick(x, y, zero),
         };
@@ -872,21 +866,30 @@ impl State {
         }
         Some(at(below).normalize())
     }
-    /// A finished picture, if one came: its body and texels.
-    pub fn take(&mut self) -> Option<(usize, Vec<u32>)> {
-        let Made { b, mode, stamp, pic: (p, relief), heights, range, map } = self.pictures.1.try_recv().ok()?;
+    /// A finished picture, if one came: its body (its texels: `shown`).
+    pub fn take(&mut self) -> Option<usize> {
+        let Made { b, mode, stamp, pic: (p, relief), range, map } = self.pictures.1.try_recv().ok()?;
         self.maps[b] = Some(map);
-        (self.got[b], self.relief[b], self.heights[b]) = (true, relief, heights);
+        (self.got[b], self.relief[b], self.bare[b]) = (true, relief, p);
         (self.busy[b], self.drawn[b], self.range[b]) = (false, (mode, stamp), range);
-        Some((b, p))
+        Some(b)
+    }
+    /// Hands `f` body b's picture as it is to be on the GPU: a terrain one with its edits, put in and taken out again.
+    pub fn shown(&mut self, b: usize, f: impl FnOnce(&[u32])) {
+        let marks = if self.drawn[b].0 == Mode::Terrain { self.marks.range((b, 0)..(b + 1, 0)).map(|m| m.0 .1).collect() } else { Vec::new() };
+        let mut put: Vec<(usize, u32)> = marks.into_iter().filter_map(|k| Some((k, self.stain(b, k)?))).collect();
+        let pic = &mut self.bare[b];
+        put.iter_mut().for_each(|(k, t)| std::mem::swap(&mut pic[*k], t));
+        f(pic);
+        put.iter_mut().for_each(|(k, t)| std::mem::swap(&mut pic[*k], t));
     }
     /// How far out the ground in direction `d` stands on body b's globe, a share of its radius (`lift`; 1 before
     /// its picture came): where a mark sits.
     pub fn lift(&self, b: usize, d: DVec3) -> f64 {
-        match (self.slots.get(b).copied().flatten(), self.heights.get(b).filter(|h| !h.is_empty())) {
+        match (self.slots.get(b).copied().flatten(), self.bare.get(b).filter(|h| !h.is_empty())) {
             (Some(s), Some(h)) => {
                 let (lat, lon) = crate::nav::geo(d.normalize(), self.zeros[b]);
-                lift((h[texel(lat, lon, s.pic_size)] as u32) << 24, self.relief[b])
+                lift(h[texel(lat, lon, s.pic_size)], self.relief[b])
             }
             _ => 1.0,
         }
@@ -959,64 +962,87 @@ impl State {
                 continue;
             }
             let from = self.top_of(k).map_or(z, |t| t.z.max(z));
-            match top(w, Block { body, face, pos: glam::IVec3::new(i, j, from) }) {
-                Some(t) => {
-                    self.tops.entry(tile_of(k)).or_default().insert((i, j), t);
-                }
-                None => {
-                    if let Some(tile) = self.tops.get_mut(&tile_of(k)) {
-                        tile.remove(&(i, j));
-                        if tile.is_empty() {
-                            self.tops.remove(&tile_of(k));
-                        }
-                    }
-                }
-            }
+            let new = top(w, Block { body, face, pos: glam::IVec3::new(i, j, from) });
+            self.set_top(k, new);
         }
     }
     /// Column k's top as edits left it, if they changed it.
     pub fn top_of(&self, k: Column) -> Option<&Top> {
-        self.tops.get(&tile_of(k))?.get(&(k.2, k.3))
+        self.tops.get(&k).map(|t| &t.0)
+    }
+    /// Column k's top is now `new` (None: generation's own again), and counts so in its texel's mark.
+    fn set_top(&mut self, k: Column, new: Option<Top>) {
+        let new = new.map(|t| (t, top_colour(&t).map(|v| (v * 255.0) as u8)));
+        let old = match new {
+            Some(t) => self.tops.insert(k, t),
+            None => self.tops.remove(&k),
+        };
+        let b = k.0 as usize;
+        let Some(size) = self.slots.get(b).copied().flatten().map(|s| s.pic_size) else { return };
+        for (t, on) in old.iter().map(|t| (t, false)).chain(new.iter().map(|t| (t, true))) {
+            let (lat, lon) = crate::nav::geo(t.0.dir, self.zeros[b]);
+            let at = (b, texel(lat, lon, size));
+            self.marks.entry(at).or_default().count(t.1, on);
+            self.stale_marks.insert(at);
+        }
     }
     /// How many columns edits changed.
     #[cfg(test)]
     pub fn edited(&self) -> usize {
-        self.tops.values().map(|t| t.len()).sum()
+        self.tops.len()
     }
-    /// Edited columns of body b that may be on screen (w x h) of view v, at most `cap`: those of the tiles its ground
-    /// falls in, found from a grid of points on it and its rim (tile margin round), so a frame's work is the screen's.
-    pub fn visible(&self, b: usize, body: &engine::world::Body, v: &View, (w, h): (f64, f64), cap: usize) -> Vec<Top> {
-        const S: usize = 16;
-        let zero = self.zeros[b];
-        let mut boxes: [Option<[i32; 4]>; 6] = [None; 6];
-        let grid = (0..=S * S + 2 * S).map(|k| (w * (k % (S + 1)) as f64 / S as f64, h * (k / (S + 1)) as f64 / S as f64));
-        let rim = (0..64).map(|k| {
-            let a = k as f64 / 64.0 * 2.0 * PI;
-            (v.cx + v.r * 0.999 * a.cos(), v.cy + v.r * 0.999 * a.sin())
-        });
-        for (x, y) in grid.chain(rim.filter(|&(x, y)| x >= 0.0 && y >= 0.0 && x <= w && y <= h)) {
-            let Some(d) = v.pick(x, y, zero) else { continue };
-            let (f, i, j) = body.locate(d);
-            let (ti, tj) = ((i / TILE as f64).floor() as i32, (j / TILE as f64).floor() as i32);
-            let bx = boxes[f].get_or_insert([ti, tj, ti, tj]);
-            *bx = [bx[0].min(ti), bx[1].min(tj), bx[2].max(ti), bx[3].max(tj)];
-        }
-        let mut out = Vec::new();
-        // shortcut: a face whose corner pokes in between the points (under a tile's margin) is missed; more points if one is
-        for (f, bx) in boxes.iter().enumerate() {
-            let Some([i0, j0, i1, j1]) = *bx else { continue };
-            for ti in i0 - 1..=i1 + 1 {
-                for tile in self.tops.range((b as u16, f as u8, ti, j0 - 1)..=(b as u16, f as u8, ti, j1 + 1)).map(|e| e.1) {
-                    for t in tile.values() {
-                        if out.len() >= cap {
-                            return out;
-                        }
-                        out.push(*t);
-                    }
-                }
+    /// The texels whose edits changed since the last call, as they are to be on the GPU: body, texel, and its word.
+    /// A body with no picture yet, or one of another mode, takes its marks with its next terrain picture (`take`).
+    pub fn stained(&mut self) -> Vec<(usize, usize, u32)> {
+        let all = std::mem::take(&mut self.stale_marks);
+        let shown = all.iter().copied().filter(|&(b, _)| self.got[b] && self.drawn[b].0 == Mode::Terrain);
+        let out: Vec<_> = shown.filter_map(|(b, k)| Some((b, k, self.stain(b, k)?))).collect();
+        for at in all {
+            if self.marks.get(&at).is_some_and(|m| m.n == 0) {
+                self.marks.remove(&at);
             }
         }
         out
+    }
+    /// Texel k of body b's terrain picture with its edits mixed in.
+    fn stain(&self, b: usize, k: usize) -> Option<u32> {
+        let (size, bare) = (self.slots[b]?.pic_size, *self.bare[b].get(k)?);
+        let Some(m) = self.marks.get(&(b, k)) else { return Some(bare) };
+        // the columns, a metre each and 4 n round, that a texel of this latitude holds
+        let wide = 4.0 * self.maps[b].as_ref()?.n as f64 / size.0 as f64;
+        let holds = (wide * wide * texel_geo(k % size.0, k / size.0, size).0.to_radians().cos()).max(1.0);
+        Some(m.over(bare, m.n as f64 / holds))
+    }
+}
+
+/// The edits in one texel of the picture: how many columns, and their colours' sum (0..255 each).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct Mark {
+    n: u32,
+    sum: [u32; 3],
+}
+
+/// The share of a texel's columns edited from which it shows, and from which it is all in the edits' colour: a felled
+/// tree or a few holes leave the map as it was, a house or a pit that fills two fifths of the texel is all seen.
+const MARK_FROM: f64 = 0.06;
+const MARK_FULL: f64 = 0.4;
+
+impl Mark {
+    fn count(&mut self, c: [u8; 3], on: bool) {
+        let step = |v: &mut u32, by: u32| *v = if on { *v + by } else { *v - by };
+        step(&mut self.n, 1);
+        for (s, c) in self.sum.iter_mut().zip(c) {
+            step(s, c as u32);
+        }
+    }
+    /// The texel `bare` with these edits on `share` of it: their mean colour mixed in, its height kept.
+    fn over(&self, bare: u32, share: f64) -> u32 {
+        if self.n == 0 || share < MARK_FROM {
+            return bare;
+        }
+        let k = (share / MARK_FULL).min(1.0) as f32;
+        let ground = [0, 8, 16].map(|s| (bare >> s & 0xff) as f32);
+        pack([0, 1, 2].map(|i| ground[i] + (self.sum[i] as f32 / self.n as f32 - ground[i]) * k), bare >> 24)
     }
 }
 
@@ -1060,10 +1086,6 @@ pub fn top_colour(t: &Top) -> [f32; 3] {
     let k = if t.dz > 0 { (1.0 + 0.06 * t.dz as f32).min(1.6) } else { (1.0 + 0.1 * t.dz as f32).max(0.3) };
     c.map(|v| (v * k).min(1.0))
 }
-
-/// From how many pixels a metre the edits show on the globe: a block a UI pixel at the least (zoom 9 on Terra at
-/// a 1080 high screen), drawn `PX` wide at the least.
-pub const EDITS_FROM: f64 = 1.0;
 
 /// The least on-screen radius of a body in the system view, pixels.
 pub const MIN_PX: f64 = 4.0;
@@ -1676,7 +1698,7 @@ mod tests {
         assert!(!g.stale(b, 0.0), "not asked again while one is on a worker");
         // the picture begun before the scar comes in
         let map = std::sync::Arc::new(Map::empty());
-        g.pictures.0.send(Made { b, mode: Mode::Terrain, stamp: 0.0, pic: (Vec::new(), 0.1), heights: g.heights[b].clone(), range: (0.0, 1.0), map }).unwrap();
+        g.pictures.0.send(Made { b, mode: Mode::Terrain, stamp: 0.0, pic: (g.bare[b].clone(), 0.1), range: (0.0, 1.0), map }).unwrap();
         assert!(g.take().is_some());
         assert!(g.stale(b, 0.0), "made again, with the scar");
     }
@@ -1686,7 +1708,7 @@ mod tests {
         let rows = &engine::bodies::BODIES;
         let mut g = State::new(rows, vec![-DVec3::X; rows.len()], None);
         let size = g.slots[b].unwrap().pic_size;
-        (g.heights[b], g.relief[b], g.got[b]) = (vec![height; size.0 * size.1], relief, true);
+        (g.bare[b], g.relief[b], g.got[b]) = (vec![(height as u32) << 24; size.0 * size.1], relief, true);
         g
     }
 
@@ -1718,7 +1740,7 @@ mod tests {
         let (lat, lon) = crate::nav::geo((f * 1.4f64.cos() + e * 1.4f64.sin()).normalize(), zero);
         let ridge = texel(lat, lon, size);
         for k in [ridge - size.0, ridge, ridge + size.0] {
-            g.heights[0][k] = 255;
+            g.bare[0][k] = 255 << 24;
         }
         let (rlat, rlon) = texel_geo(ridge % size.0, ridge / size.0, size);
         let dl = 360.0 / size.0 as f64;
@@ -1733,76 +1755,47 @@ mod tests {
         assert!(march_steps(0.44, 1024) >= 143 && march_steps(0.0, 1024) == 8);
     }
 
-    /// The edited columns a frame draws are those the screen holds, `cap` at the most, whatever was ever built:
-    /// 100k columns over the whole body, a close view finds the few under it and every one of them.
+    /// Report 2026-12-23 ("the way the map shows edited blocks is very ugly"): edits are part of the picture, a texel at
+    /// a time in the ground's own grid and light. One lone block leaves no dot, a dug patch tints its texel, a wide
+    /// pit is all in its colour, the heights stay, and put back it is the ground again.
     #[test]
-    fn the_edits_drawn_are_the_screens_and_bounded() {
-        let w = world_at(0.0);
-        let body = &w.bodies[0];
+    fn edits_are_mixed_into_the_pictures_own_texels() {
         let rows = &engine::bodies::BODIES;
         let mut g = State::new(rows, vec![-DVec3::X; rows.len()], None);
-        let n = body.n;
-        let step = ((6.0 * (n as f64).powi(2) / 100_000.0).sqrt()).floor() as i32;
-        let mut all = 0;
-        for f in 0..6u8 {
-            for i in (0..n).step_by(step as usize) {
-                for j in (0..n).step_by(step as usize) {
-                    let dir = body.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5);
-                    g.tops.entry(tile_of((0, f, i, j))).or_default().insert((i, j), Top { block: 1, z: 1, dz: 1, dir });
-                    all += 1;
-                }
+        let size = g.slots[0].unwrap().pic_size;
+        let green = pack([60.0, 140.0, 50.0], 77);
+        // a world whose texels at the equator are 10 m wide: 100 columns
+        let map = std::sync::Arc::new(Map { n: (size.0 * 10 / 4) as i32, ..Map::empty() });
+        g.pictures.0.send(Made { b: 0, mode: Mode::Terrain, stamp: 0.0, pic: (vec![green; size.0 * size.1], 0.0), range: (0.0, 1.0), map }).unwrap();
+        assert_eq!(g.take(), Some(0));
+        let k = size.1 / 2 * size.0 + 5;
+        let (lat, lon) = texel_geo(5, size.1 / 2, size);
+        let t = Top { block: engine::blocks::BLOCKS.id("stone"), z: 1, dz: 0, dir: dir(lat, lon, g.zeros[0]) };
+        let dig = |g: &mut State, upto: i32, to: Option<Top>| {
+            for j in 0..upto {
+                g.set_top((0, 0, 0, j), to);
             }
-        }
-        assert!(all >= 100_000, "{all}");
-        let (sw, sh) = (1920.0, 1080.0);
-        let rel = body.spawn_point() - body.centre;
-        let (lat, lon) = crate::nav::geo(rel, g.zeros[0]);
-        let v = View { cx: sw / 2.0, cy: sh / 2.0, r: fit(sh) * ZOOM_MAX, lat, lon };
-        let t = std::time::Instant::now();
-        let got = g.visible(0, body, &v, (sw, sh), 8000);
-        let took = t.elapsed();
-        let want: Vec<DVec3> = g.tops.values().flat_map(|t| t.values()).map(|t| t.dir).filter(|&d| v.project(d, g.zeros[0]).is_some_and(|(x, y)| x >= 0.0 && y >= 0.0 && x <= sw && y <= sh)).collect();
-        assert!(!want.is_empty(), "some are on the screen");
-        for d in &want {
-            assert!(got.iter().any(|t| t.dir == *d), "a column on the screen is missed");
-        }
-        assert!(got.len() < all / 20, "{} of {all}: the screen's share", got.len());
-        // the whole globe: as many as the cap, never all
-        let whole = View { r: fit(sh), ..v };
-        assert_eq!(g.visible(0, body, &whole, (sw, sh), 8000).len(), 8000);
-        assert!(took.as_secs_f64() < 0.02, "{took:?} a frame (a debug build)");
-    }
-
-    /// A big meteorite's crater and blanket (bugs/2026-11-30_19-42-26, 20-21-00): some 25,000 edited columns under a
-    /// close view are every one drawn, not the first tiles up to a cap with the rest cut off along tile edges.
-    #[test]
-    fn a_crater_on_the_screen_is_drawn_whole() {
-        let w = world_at(0.0);
-        let body = &w.bodies[0];
-        let rows = &engine::bodies::BODIES;
-        let mut g = State::new(rows, vec![-DVec3::X; rows.len()], None);
-        let rel = body.spawn_point() - body.centre;
-        let (f, ci, cj) = body.locate(rel.normalize());
-        let (ci, cj) = (ci as i32, cj as i32);
-        for i in ci - 90..=ci + 90 {
-            for j in cj - 90..=cj + 90 {
-                if (i - ci).pow(2) + (j - cj).pow(2) <= 90 * 90 {
-                    let dir = body.dir(f, i as f64 + 0.5, j as f64 + 0.5);
-                    g.tops.entry(tile_of((0, f as u8, i, j))).or_default().insert((i, j), Top { block: 1, z: 1, dz: -3, dir });
-                }
-            }
-        }
-        let all = g.edited();
-        assert!(all > 25_000, "{all}");
-        let (sw, sh) = (1920.0, 1080.0);
-        let (lat, lon) = crate::nav::geo(rel, g.zeros[0]);
-        // the 180 m across the screen's height
-        let v = View { cx: sw / 2.0, cy: sh / 2.0, r: sh / 180.0 * body.radius, lat, lon };
-        let got = g.visible(0, body, &v, (sw, sh), crate::globe_ui::EDITS_MAX);
-        let on = |d: DVec3| v.project(d, g.zeros[0]).is_some_and(|(x, y)| x >= 0.0 && y >= 0.0 && x <= sw && y <= sh);
-        let want = g.tops.values().flat_map(|t| t.values()).filter(|t| on(t.dir)).count();
-        assert!(want > 20_000, "{want} on the screen");
-        assert_eq!(got.iter().filter(|t| on(t.dir)).count(), want, "every column on the screen drawn");
+            let got = g.stained();
+            assert!(got.iter().all(|&(b, at, _)| (b, at) == (0, k)), "only its own texel: {got:?}");
+            got[0].2
+        };
+        assert_eq!(dig(&mut g, 1, Some(t)), green, "a lone block is no dot on the map");
+        let some = dig(&mut g, 20, Some(t));
+        let all = dig(&mut g, 100, Some(t));
+        let [stone, mid, ground] = [all, some, green].map(|c| (c >> 8 & 0xff) as i32);
+        assert_eq!(all & 0xff_ffff, pack(top_colour(&t).map(|v| (v * 255.0).floor()), 1) & 0xff_ffff, "a wide pit is all its colour");
+        assert!((mid - (stone + ground) / 2).abs() <= 1, "a fifth dug is half way: {stone} {mid} {ground}");
+        assert_eq!((some >> 24, all >> 24), (77, 77), "the ground's height stays");
+        // the whole picture as it goes to the GPU has it, the kept one does not
+        g.shown(0, |p| assert_eq!((p[k], p[k + 1]), (all, green)));
+        assert_eq!(g.bare[0][k], green);
+        // another mode's picture is left alone, and nothing is told twice
+        assert!(g.stained().is_empty());
+        g.drawn[0].0 = Mode::Heat;
+        g.shown(0, |p| assert_eq!(p[k], green));
+        g.drawn[0].0 = Mode::Terrain;
+        assert_eq!(dig(&mut g, 100, None), green, "put back, it is the ground again");
+        assert!(g.marks.is_empty() && g.stained().is_empty());
     }
 
     /// An edit on a body not in on this client is kept and shown once the body loads.

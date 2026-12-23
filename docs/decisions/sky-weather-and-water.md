@@ -1184,11 +1184,9 @@ didn't update when you build or mine", "add it so the server holds them".
   they happen, so the client has the world's edits wherever they are; the map takes them from there and needs no
   message of its own. Each edited column is worked out again on the frame thread, 64 a frame at most (its top
   block from the touched layer down, how far over or under the generated ground; over the ground only an edited
-  cell counts, so a trunk left of a felled tree is no build): drawn in its block's colour,
-  brighter the higher built (to 1.6), darker the deeper dug (to 0.3), from 1 px a metre (zoom 9 on Terra at a 1080
-  screen), a block at least 3 px wide; survival's only on charted land. The columns are kept in tiles of 64 x 64,
-  and a frame draws only those of the tiles the screen's ground falls in (a 16 x 16 grid of points and the rim
-  picked on the globe), 8000 at most, so a save's 100k edited columns cost the screen's share, not a walk of all.
+  cell counts, so a trunk left of a felled tree is no build): its block's colour,
+  brighter the higher built (to 1.6), darker the deeper dug (to 0.3), mixed into the picture's own texels (Edits are
+  part of the map's picture, below).
   An edit on a body not loaded on the client waits and is worked out when the body loads.
 - **Players** (the developer, 2026-11-24: "also add player(s) locations"). `ToClient::Players` already lists every
   player with where they are, once a second and on each join and leave, so no message was added. On a globe each
@@ -1210,6 +1208,15 @@ repeat what `Edits` already sends every client); a 3D tilted camera (the top-dow
 sphere mesh in a pass of its own (a new pipeline for what one rectangle's ray march does).
 Open: Jupiter's bands on its ball; a lazy body whose bake of the world's hash cannot be made keeps "drawing the
 map..." on its globe.
+
+### Edits are part of the map's picture (ADR 0597, 2026-12-23)
+The developer: "The way the map shows edited blocks is very ugly". Each edited column was a flat square of its
+block's colour laid over the globe from 1 px a metre: ragged brown specks a metre wide on ground drawn in 12 m texels,
+without the globe's light. Now the edits are mixed into the terrain picture itself (`State::stain`): a texel takes the mean
+colour of its edited columns by the share of it they fill, none under 6 % (a felled tree, a few holes), all of it from
+40 %. So they lie in the ground's own grid, light and relief, show at every zoom, and are hidden on uncharted land by the
+same test as the rest. Only the texels of the columns worked out this frame are written again (64 at most).
+Given up: single blocks and a building's outline at the deepest zoom; a finer picture round the player would bring them back.
 
 ### The map's view modes [0241, 2026-11-26]
 The developer: "add more view modes to the map, like heat, wind, height etc." The globe shows one of six modes
