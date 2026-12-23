@@ -213,7 +213,7 @@ fn a_station_is_built_visited_and_grows_crystals() {
     load(&mut s, "station module");
     due(&mut s);
     let r = s.world.rigid.get(st.id).unwrap().clone();
-    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(13, 13, 5)));
+    assert_eq!((s.space.kept.station.as_ref().unwrap().modules, r.dims), (2, glam::IVec3::new(18, 37, 9)));
     assert!(r.cells.contains(&BLOCKS.id("planks")) && r.cells.iter().filter(|m| **m == BLOCKS.id("white steel")).count() > wall);
     assert!(r.to_world(DVec3::new(3.5, 6.5, 1.0)).distance(was) < 1e-6, "it did not shift");
     // a survival ape beside the gantry rides up
@@ -244,7 +244,7 @@ fn a_station_is_built_visited_and_grows_crystals() {
     back.space.kept = kept;
     assert_eq!(back.in_station(feet), Some((true, false)));
     // the hatch
-    s.put(0, r.to_world(DVec3::new(2.5, 6.5, 1.02)), DVec3::X);
+    s.put(0, r.to_world(DVec3::new(7.5, 18.5, 1.02)), DVec3::X);
     secs(&mut s, 8);
     assert!(s.clients[0].phys.pos.distance(g) < 15.0 && !s.clients[0].aired, "home, {:.0} m off", s.clients[0].phys.pos.distance(g));
     // the lab

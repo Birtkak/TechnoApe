@@ -720,11 +720,22 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
         t += 1.0;
         assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
     }
-    let (over, at) = s.berth(s.world.rigid.get(s.ships[0].body).unwrap().reach()).unwrap();
+    let hull = s.world.rigid.get(s.ships[0].body).unwrap().clone();
+    let crate::ships::Berth { over, at, .. } = s.berth(&s.ships[0], &hull).unwrap();
     let ship = &s.ships[0];
     println!("docked and full after {t} s, {:.0} m up: {:.0} kg aboard, {:.0} left", s.world.altitude(at), ship.flight.fuel, kerosene(&s));
     assert!((90.0..180.0).contains(&t) && over == 0, "{t} s: {:?}", chat(&l));
-    assert!(s.world.rigid.get(ship.body).unwrap().pos.distance(at) < 0.1);
+    assert!(hull.pos.distance(at) < 0.1);
+    // (the developer, 2026-12-23: "it says docked at the space station but i only see a ship hanging in space")
+    let st = s.world.rigid.get(s.space.kept.station.as_ref().unwrap().id).unwrap();
+    let (mut touch, mut inside) = (0, 0);
+    for c in &ship.shell {
+        let near = |d: f64| st.solid(st.to_local(hull.to_world(*c) + st.rot * DVec3::X * d).floor().as_ivec3());
+        touch += near(1.0) as usize;
+        inside += near(0.0) as usize;
+    }
+    assert!(touch > 0 && inside == 0, "its hull is against the station's tunnel ({touch}) and not in it ({inside})");
+    assert!((hull.rot * ship.nose).dot(st.rot * DVec3::X) > 0.999, "its nose is to the station");
     let burnt = 32_000.0 - kerosene(&s);
     assert!(burnt > 0.15 * ship.craft.tank && burnt < ship.craft.tank, "what it was short of and what the climb burnt: {burnt}");
     let lines = chat(&l);
@@ -748,7 +759,7 @@ fn a_ship_docks_at_the_station_fills_up_and_comes_home() {
     assert!(s.in_station(feet).is_some_and(|x| x.0) && s.clients[0].seat.is_none() && s.clients[0].aired, "{:?}", chat(&l));
     assert_eq!((s.ships[0].dock, s.ships[0].pilot), (Dock::Full, None), "it waits");
     let id = s.space.kept.station.as_ref().unwrap().id;
-    let hatch = s.world.rigid.get(id).unwrap().to_world(DVec3::new(1.5, 6.5, 1.02));
+    let hatch = s.world.rigid.get(id).unwrap().to_world(DVec3::new(6.5, 18.5, 1.02));
     s.put(0, hatch, DVec3::X);
     run(&mut s, 8.0);
     assert!(s.ships[0].pilot.is_some() && s.clients[0].seat.is_some(), "{:?}", chat(&l));
@@ -864,7 +875,7 @@ fn what_the_station_gains() {
         fly_to(&mut s, &l, helm, 1.0, 0);
         let sh = &s.ships[0];
         let b = s.world.rigid.get(sh.body).unwrap();
-        let (_, at) = s.berth(b.reach()).unwrap();
+        let at = s.berth(sh, b).unwrap().at;
         let c = &sh.craft;
         let full = c.dry + c.tank;
         println!("== {kind}: dry {:.0} tank {:.0} reach {:.0}; station {:.0} m up; cost up {:.0}, home from it {:.0}", c.dry, c.tank, ship::reach(c, c.tank), s.world.altitude(at), s.cost_up(c, full, b.pos, 0, at), s.cost(c, full, at, 0));

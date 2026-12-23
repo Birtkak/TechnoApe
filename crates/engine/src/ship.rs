@@ -463,6 +463,25 @@ pub fn shell(b: &Rigid) -> Vec<DVec3> {
     cells.filter(|&c| b.solid(c) && [IVec3::X, IVec3::Y, IVec3::Z].iter().any(|&a| !b.solid(c + a) || !b.solid(c - a))).map(|c| c.as_dvec3() + 0.5).collect()
 }
 
+/// One place a ship's pilot could fly to, as its helm's screen of worlds shows it (`net::ToClient::Ways`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Way {
+    /// Its `Goal`'s code.
+    pub to: u16,
+    pub can: Can,
+    /// A word or two under its picture, and all there is to say of it: what a pilot reads on the way there, or what is missing.
+    pub short: String,
+    pub say: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Can {
+    Go,
+    /// The ship is there.
+    Here,
+    No,
+}
+
 /// What the helm's instruments tell its pilot (`net::ToClient::Helm`): the ship's body and the seat in its cells, its propellant and tanks, kg,
 /// height, climb and speed, m and m/s, its full thrust over its weight here (0 to 99), and the throttle, percent.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
