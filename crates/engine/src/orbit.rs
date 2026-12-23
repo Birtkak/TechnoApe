@@ -210,6 +210,9 @@ fn parse(text: &str, items: &Items) -> Result<(Vec<Payload>, Vec<Far>), String> 
         if !ok {
             return Err(format!("{who}: fuel over 0, days over 0 or none, a height with polar, a trip with luna and station, a swath with survey and map, watts with power"));
         }
+        if r.brief.is_empty() && matches!(r.orbit, Way::Polar | Way::Still) {
+            return Err(format!("{who}: what stays in orbit has a brief, for the map's card"));
+        }
         rows.push(Payload { item, name: r.item, kind: r.kind, fuel: r.fuel, way: r.orbit, height: r.height, days: r.days, swath: r.swath, watts: r.watts, trip: r.trip, does: r.does, brief: r.brief });
     }
     for (k, p) in f.planet.iter().enumerate() {

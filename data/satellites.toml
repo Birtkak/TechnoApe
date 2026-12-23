@@ -5,6 +5,7 @@
 # time), "still" (over one place on the equator, going round as the planet turns) "luna" (a trip to the moon, or to where mission control set the gantry) or "station" (to the space station; both take `trip` seconds of the world's clock).
 # `height`: over the ground, m (polar). `days`: how long it works before its tanks are empty and it burns up, in the game's days
 # (none: it does not come down). `swath`: how far to either side of its track it sees, m. `watts`: what a power satellite beams down.
+# `does`: what it does, for its guide. `brief`: the same on the map's card, 40 letters at the most; what stays in orbit has one.
 # All numbers are taste defaults.
 
 [[payload]]

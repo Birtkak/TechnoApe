@@ -61,7 +61,7 @@ the views along the top (Land, Travel, Ore, Weather, Factory), the list of world
 card of the thing picked at the right, with only what can be done to it. The wheel goes from a base to the planet
 to all planets.
 - A ship's map key opens it in Travel: how long to each world, or what is missing, and Fly here.
-- To come: the factory's overview as a view (what is made, what stands still), mission control and cargo routes, a
+- To come: mission control and cargo routes, a
   landing spot picked on the globe, looking through a camera drone. Machines are only looked at from the map until
   a relay satellite is up.
 

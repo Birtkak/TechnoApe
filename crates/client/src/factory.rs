@@ -269,8 +269,8 @@ impl App {
         }
     }
 
-    /// The machines that stand still on the globe, the marked one named, and the panel beside it.
-    pub(crate) fn factory_draw(&self, p: &mut Paint, lw: f32, lh: f32, season: (f64, f64)) {
+    /// The machines that stand still on the globe, the marked one named: under the page's list and panel.
+    pub(crate) fn factory_spots(&self, p: &mut Paint, lw: f32, lh: f32) {
         let (g, b) = (&self.globe, self.globe.body);
         let body = &self.world.bodies[b];
         let at = |rel: glam::DVec3| g.at(b, &g.view, rel).map(|(x, y)| (x as f32, y as f32)).filter(|&(x, y)| x > 0.0 && y > 0.0 && x < lw && y < lh);
@@ -287,6 +287,12 @@ impl App {
             p.rect(x + 16.0, y - 9.0, hud::text_width(&m.name) + 8.0, 20.0, [0.0, 0.0, 0.0, 0.7], 0);
             p.text(x + 20.0, y - 7.0, &m.name, INK);
         }
+    }
+
+    /// The panel beside the globe.
+    pub(crate) fn factory_draw(&self, p: &mut Paint, lw: f32, lh: f32, season: (f64, f64)) {
+        let (b, o) = (self.globe.body, self.factory_told());
+        let body = &self.world.bodies[b];
         let l = self.factory_layout(lw, lh);
         let (px, py) = self.pointer;
         let lit = l.stuck.iter().position(|r| px >= r[0] && px < r[0] + r[2] && py >= r[1] && py < r[1] + r[3]);

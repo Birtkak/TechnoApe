@@ -132,15 +132,37 @@ pub(crate) fn line(sign: Sign, text: impl Into<String>, ink: [f32; 4]) -> Line {
 #[cfg(test)]
 pub(crate) const BRIEF: usize = 40;
 
-/// What the card says of a trip: its time, or why there is none, then only what else matters (`Way::say`, a line each).
+/// Whether a way there is takes time; one that does not says in `short` what is done instead ("Land here").
+fn timed(way: &Way) -> bool {
+    way.short.starts_with(|c: char| c.is_ascii_digit())
+}
+
+/// The words of the key that goes way `way`.
+pub(crate) fn go(way: &Way) -> &str {
+    if timed(way) { "Fly here" } else { &way.short }
+}
+
+/// What the card says of a trip: its time (what is no trip stands on the key), or why there is none, then only what else matters
+/// (`Way::say`, a line each).
 pub(crate) fn trip(way: &Way) -> Vec<Line> {
-    let (first, rest) = match way.can {
-        Can::Go => ((Sign::Time, GREEN), (Sign::Fuel, WHITE)),
-        Can::Here => ((Sign::Spot, GREY), (Sign::Do, WHITE)),
-        Can::No => ((Sign::Warn, AMBER), (Sign::Do, WHITE)),
+    let first = match way.can {
+        Can::Go => (Sign::Time, GREEN),
+        Can::Here => (Sign::Spot, GREY),
+        Can::No => (Sign::Warn, AMBER),
+    };
+    let rest = |l: &str| match l {
+        l if ground(l) => (Sign::Warn, AMBER),
+        l if way.can == Can::Go && l.starts_with("One way") => (Sign::Fuel, WHITE),
+        _ => (Sign::Do, WHITE),
     };
     let more = way.say.lines().map(|l| l.trim().trim_end_matches('.')).filter(|l| !l.is_empty());
-    std::iter::once(line(first.0, way.short.as_str(), first.1)).chain(more.map(|l| line(rest.0, l, rest.1))).collect()
+    let head = (way.can != Can::Go || timed(way)).then(|| line(first.0, way.short.as_str(), first.1));
+    head.into_iter().chain(more.map(|l| line(rest(l).0, l, rest(l).1))).collect()
+}
+
+/// Whether a line says already that a world has no ground.
+pub(crate) fn ground(l: &str) -> bool {
+    l.to_lowercase().contains("no ground")
 }
 
 /// The card of what is picked.
@@ -435,6 +457,13 @@ mod tests {
         assert_eq!(trip(&way(Can::Go, "5 min", "One way: bring 24 canisters to return."))[1], line(Sign::Fuel, "One way: bring 24 canisters to return", WHITE));
         let no = trip(&way(Can::No, "Too little fuel", "Fuel for 60 % of the way.\nFill the tanks."));
         assert_eq!(no.iter().map(|l| (l.sign, l.text.as_str())).collect::<Vec<_>>(), [(Sign::Warn, "Too little fuel"), (Sign::Do, "Fuel for 60 % of the way"), (Sign::Do, "Fill the tanks")]);
+        // (what is no trip stands on the key alone, and a line has the sign of what it says)
+        let aboard = way(Can::Go, "Step inside", "The yellow hatch brings you back.");
+        assert_eq!((trip(&aboard), go(&aboard)), (vec![line(Sign::Do, "The yellow hatch brings you back", WHITE)], "Step inside"));
+        let land = way(Can::Go, "Land here", "");
+        assert_eq!((trip(&land), go(&land)), (Vec::new(), "Land here"));
+        let gas = way(Can::Go, "30 min", "Circles only: no ground.");
+        assert_eq!((trip(&gas)[1].sign, ground(&trip(&gas)[1].text), go(&gas)), (Sign::Warn, true, "Fly here"));
         assert!(LINES.iter().all(|l| l.len() <= BRIEF));
         for p in engine::orbit::PAYLOADS.iter() {
             assert!(p.brief.len() <= BRIEF, "{}", p.name);

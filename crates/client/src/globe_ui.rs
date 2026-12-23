@@ -173,7 +173,7 @@ impl App {
         (self.globe.picked, self.globe.list) = (None, 0);
         if let Some(h) = self.helm {
             if self.globe.page != View::Travel {
-                self.globe.before = Some(self.globe.page);
+                self.globe.before.get_or_insert(self.globe.page);
             }
             self.globe_view(View::Travel);
             self.globe.picked = h.to.map(Goal::of).map(|g| g.body().map_or(Pick::Place(STATION_ID), |b| Pick::World(b as usize)));
@@ -548,7 +548,7 @@ impl App {
         // (the legend is at most this high: three rows of provinces)
         let foot = if g.mode.picture() == globe::Mode::Terrain { 0.0 } else { 210.0 };
         let panel = self.factory_on().then(|| self.factory_layout(self.ui_size().0, self.ui_size().1)).map(|l| (l.frame, l.stuck));
-        Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card(), panel, foot }
+        Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card().filter(|_| g.page != View::Factory), panel, foot }
     }
 
     /// The card of what is picked; at a helm with nothing picked, what to do.
@@ -565,7 +565,7 @@ impl App {
                 if w.frame_at(self.me.pos) == b && self.helm.is_none() {
                     lines = vec![line(Sign::Spot, "You are here", GREY)];
                 }
-                if body.gas {
+                if body.gas && !lines.iter().any(|l| places::ground(&l.text)) {
                     lines.push(line(Sign::Warn, "No ground to land on", AMBER));
                 }
                 lines.extend(self.globe_air(b));
@@ -637,11 +637,10 @@ impl App {
         if let Some(s) = self.globe_busy() {
             return (s, Vec::new());
         }
-        let docked = self.helm.is_some_and(|h| h.dock != Dock::Away) && to == STATION;
         match self.globe_way(to) {
             None => (vec![line(Sign::Time, "...", GREY)], Vec::new()),
             Some((_, true)) => (vec![line(Sign::Do, "On the way", hud::CYAN)], vec![(Act::Stop, "Call it off".into())]),
-            Some((v, _)) if v.can == Can::Go => (places::trip(v), vec![(Act::Fly(to), if docked { "Step inside" } else { "Fly here" }.into())]),
+            Some((v, _)) if v.can == Can::Go => (places::trip(v), vec![(Act::Fly(to), places::go(v).into())]),
             Some((v, _)) => (places::trip(v), Vec::new()),
         }
     }
@@ -1097,10 +1096,13 @@ impl App {
             Button::View(v) => v == g.page,
             Button::Mode(m) => m == g.mode,
             Button::Ore(k) => g.ore.as_ref() == ores.get(k).map(|o| &o.0),
-            Button::Go(pick) => g.picked.map_or(pick == Pick::World(b), |p| p == pick),
+            Button::Go(pick) => g.picked.filter(|_| g.page != View::Factory).map_or(pick == Pick::World(b), |p| p == pick),
             _ => false,
         };
         let ore = |k: usize| ores.get(k).and_then(|o| BLOCKS.get(o.1)).map_or([0.5; 3], |d| d.colour);
+        if self.factory_on() {
+            self.factory_spots(p, lw, lh);
+        }
         places::draw(p, &shown, &sheet, self.pointer, on, ore, |p, k, x, y, px| {
             if let Some(Some(pic)) = self.ways.pics.get(k) {
                 pic.draw(p, x, y, px);
