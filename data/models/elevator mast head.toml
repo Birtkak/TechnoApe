@@ -1,0 +1,286 @@
+# A draft elevator mast head (Claude's, listed in data/drafts.txt): the drums the claw holds: a bright steel band, lit panes and two slender booms. Painted boxes at 8 px a
+# metre, drawn at four times their size (crates/client/src/tethers.rs).
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [-1.0, 0.0, 9.0]
+size = [34, 11, 14]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [-1.0, 0.05, 9.0]
+size = [34, 11, 14]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [-1.0, 0.1, 9.0]
+size = [34, 11, 14]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [-1.0, 0.15, 9.0]
+size = [34, 11, 14]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [-3.0, 11.15, 8.0]
+size = [38, 3, 16]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [-3.0, 11.2, 8.0]
+size = [38, 3, 16]
+turn = [0.0, 45.0, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [-3.0, 11.25, 8.0]
+size = [38, 3, 16]
+turn = [0.0, 90.0, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [-3.0, 11.3, 8.0]
+size = [38, 3, 16]
+turn = [0.0, 135.0, 0.0]
+uv = [96, 0]
+
+[[part.boxes]]
+at = [1.0, 14.3, 10.0]
+size = [30, 13, 12]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [1.0, 14.35, 10.0]
+size = [30, 13, 12]
+turn = [0.0, 45.0, 0.0]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [1.0, 14.4, 10.0]
+size = [30, 13, 12]
+turn = [0.0, 90.0, 0.0]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [1.0, 14.45, 10.0]
+size = [30, 13, 12]
+turn = [0.0, 135.0, 0.0]
+uv = [204, 0]
+
+[[part.boxes]]
+at = [-1.0, 27.45, 9.0]
+size = [34, 10, 14]
+uv = [288, 0]
+
+[[part.boxes]]
+at = [-1.0, 27.5, 9.0]
+size = [34, 10, 14]
+turn = [0.0, 45.0, 0.0]
+uv = [288, 0]
+
+[[part.boxes]]
+at = [-1.0, 27.55, 9.0]
+size = [34, 10, 14]
+turn = [0.0, 90.0, 0.0]
+uv = [288, 0]
+
+[[part.boxes]]
+at = [-1.0, 27.6, 9.0]
+size = [34, 10, 14]
+turn = [0.0, 135.0, 0.0]
+uv = [288, 0]
+
+[[part.boxes]]
+at = [-2.5, 37.6, 8.5]
+size = [37, 3, 15]
+uv = [384, 0]
+
+[[part.boxes]]
+at = [-2.5, 37.65, 8.5]
+size = [37, 3, 15]
+turn = [0.0, 45.0, 0.0]
+uv = [384, 0]
+
+[[part.boxes]]
+at = [-2.5, 37.7, 8.5]
+size = [37, 3, 15]
+turn = [0.0, 90.0, 0.0]
+uv = [384, 0]
+
+[[part.boxes]]
+at = [-2.5, 37.75, 8.5]
+size = [37, 3, 15]
+turn = [0.0, 135.0, 0.0]
+uv = [384, 0]
+
+[[part.boxes]]
+at = [1.0, 40.75, 10.0]
+size = [30, 28, 12]
+uv = [488, 0]
+
+[[part.boxes]]
+at = [1.0, 40.8, 10.0]
+size = [30, 28, 12]
+turn = [0.0, 45.0, 0.0]
+uv = [488, 0]
+
+[[part.boxes]]
+at = [1.0, 40.85, 10.0]
+size = [30, 28, 12]
+turn = [0.0, 90.0, 0.0]
+uv = [488, 0]
+
+[[part.boxes]]
+at = [1.0, 40.9, 10.0]
+size = [30, 28, 12]
+turn = [0.0, 135.0, 0.0]
+uv = [488, 0]
+
+[[part.boxes]]
+at = [-2.5, 68.9, 8.5]
+size = [37, 9, 15]
+uv = [572, 0]
+
+[[part.boxes]]
+at = [-2.5, 68.95, 8.5]
+size = [37, 9, 15]
+turn = [0.0, 45.0, 0.0]
+uv = [572, 0]
+
+[[part.boxes]]
+at = [-2.5, 69.0, 8.5]
+size = [37, 9, 15]
+turn = [0.0, 90.0, 0.0]
+uv = [572, 0]
+
+[[part.boxes]]
+at = [-2.5, 69.05, 8.5]
+size = [37, 9, 15]
+turn = [0.0, 135.0, 0.0]
+uv = [572, 0]
+
+[[part.boxes]]
+at = [-4.0, 78.3, 7.5]
+size = [40, 2, 17]
+uv = [676, 0]
+
+[[part.boxes]]
+at = [-4.0, 78.35, 7.5]
+size = [40, 2, 17]
+turn = [0.0, 45.0, 0.0]
+uv = [676, 0]
+
+[[part.boxes]]
+at = [-4.0, 78.4, 7.5]
+size = [40, 2, 17]
+turn = [0.0, 90.0, 0.0]
+uv = [676, 0]
+
+[[part.boxes]]
+at = [-4.0, 78.45, 7.5]
+size = [40, 2, 17]
+turn = [0.0, 135.0, 0.0]
+uv = [676, 0]
+
+[[part.boxes]]
+at = [-1.0, 80.7, 9.0]
+size = [34, 7, 14]
+uv = [790, 0]
+
+[[part.boxes]]
+at = [-1.0, 80.75, 9.0]
+size = [34, 7, 14]
+turn = [0.0, 45.0, 0.0]
+uv = [790, 0]
+
+[[part.boxes]]
+at = [-1.0, 80.8, 9.0]
+size = [34, 7, 14]
+turn = [0.0, 90.0, 0.0]
+uv = [790, 0]
+
+[[part.boxes]]
+at = [-1.0, 80.85, 9.0]
+size = [34, 7, 14]
+turn = [0.0, 135.0, 0.0]
+uv = [790, 0]
+
+[[part.boxes]]
+at = [47.5, 49.0, 15.0]
+size = [2, 33, 2]
+turn = [0.0, 0.0, -70.46]
+uv = [918, 0]
+
+[[part.boxes]]
+at = [46.5, 54.62, 15.0]
+size = [2, 29, 2]
+turn = [0.0, 0.0, -81.66]
+uv = [926, 0]
+
+[[part.boxes]]
+at = [68.0, 64.0, 15.0]
+size = [2, 17, 2]
+turn = [0.0, 0.0, -72.65]
+uv = [934, 0]
+
+[[part.boxes]]
+at = [-17.5, 49.0, 15.0]
+size = [2, 33, 2]
+turn = [0.0, 0.0, 70.46]
+uv = [918, 0]
+
+[[part.boxes]]
+at = [-16.5, 54.62, 15.0]
+size = [2, 29, 2]
+turn = [0.0, 0.0, 81.66]
+uv = [926, 0]
+
+[[part.boxes]]
+at = [-38.0, 64.0, 15.0]
+size = [2, 17, 2]
+turn = [0.0, 0.0, 72.65]
+uv = [934, 0]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [30.8, 45.52, 12.5]
+size = [1, 19, 7]
+uv = [886, 0]
+
+[[part.boxes]]
+at = [12.5, 45.52, 30.8]
+size = [7, 19, 1]
+uv = [902, 0]
+
+[[part.boxes]]
+at = [0.2, 45.52, 12.5]
+size = [1, 19, 7]
+uv = [886, 0]
+
+[[part.boxes]]
+at = [12.5, 45.52, 0.2]
+size = [7, 19, 1]
+uv = [902, 0]
+
+[[part.boxes]]
+at = [76.0, 74.5, 15.0]
+size = [2, 2, 2]
+uv = [942, 0]
+
+[[part.boxes]]
+at = [-46.0, 74.5, 15.0]
+size = [2, 2, 2]
+uv = [942, 0]

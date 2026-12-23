@@ -3019,5 +3019,9 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
 - **The cabin** takes a rider to the balance height and back; one who leaves on the way is saved on the ground.
 - A save keeps it behind flag bit 10, a new tail after the robots'; older saves load.
 - **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
-  (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
+  (`ToClient::Tethers`); the client works out the rest.
+- **Its look** ([number at merge, 2026-12-23], the developer's two reference pictures; it replaces the bare ribbon first drawn): a claw of four
+  jointed orange arms on the anchor's corners holds a dark eight sided tower, 2.75 m thick, round the ribbon; collars and side cables every 12 m, lit
+  drums and two booms at the claw's head. Each stage adds a ring station, bigger the higher it hangs, so all are seen from the ground; one more
+  hangs where the cabin stops. Whole pieces are drawn within 144 m of the eye, plain ones past that. Looks only: the arms and the tower are not solid.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.
