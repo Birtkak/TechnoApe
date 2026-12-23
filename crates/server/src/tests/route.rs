@@ -194,7 +194,7 @@ fn the_first_hour_can_be_played_as_the_journal_tells_it() {
     p.craft("portable boiler", 1);
 }
 
-/// A spark that lights nothing says why, once: no fuel, nothing to work on in a closed fire, no tinder.
+/// A spark that lights nothing says why, once: no fuel, nothing to work on in a closed fire, too little of it, no room for what it makes, no tinder.
 #[test]
 fn a_spark_that_lights_nothing_says_what_is_missing() {
     let mut p = Player::new();
@@ -220,7 +220,18 @@ fn a_spark_that_lights_nothing_says_what_is_missing() {
     p.lay_in(at, "oak log", 2, FUEL);
     let said = strike(&mut p);
     assert!(said.len() == 1 && said[0].starts_with("Nothing to heat"), "{said:?}");
+    // (sand alone makes no glass; then iron with glass still in its out slot)
+    p.found("sand", 1);
+    p.lay_in(at, "sand", 1, IN);
+    drain(&p.l[0]);
+    let said = strike(&mut p);
+    assert!(said.len() == 1 && said[0].starts_with("It can't work on this"), "{said:?}");
+    let f = p.s.furnaces.get_mut(&key(at)).unwrap();
+    (f.slots[IN], f.slots[OUT]) = (None, Some(Stack { item: id("glass"), n: 1, payload: 0 }));
     p.lay_in(at, "bog iron", 1, IN);
+    let said = strike(&mut p);
+    assert!(said.len() == 1 && said[0].starts_with("It is full"), "{said:?}");
+    p.s.furnaces.get_mut(&key(at)).unwrap().slots[OUT] = None;
     let said = strike(&mut p);
     assert!(said.len() == 1 && said[0].starts_with("No tinder"), "{said:?}");
     p.craft("tinder", 1);

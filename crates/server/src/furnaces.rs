@@ -79,7 +79,13 @@ impl Server {
         let need = if f.slots[engine::furnace::FUEL].is_none() {
             Some("Nothing to burn: put wood or charcoal in the fuel slot first.")
         } else if !def.open && f.wants(def, &RECIPES).is_none() {
-            Some("Nothing to heat: put something it can work on in it first.")
+            Some(if f.full(def, &RECIPES).is_some() {
+                "It is full: take out what is done first."
+            } else if engine::furnace::INS.iter().any(|&k| f.slots[k].is_some()) {
+                "It can't work on this: something is missing, or there is too little of it."
+            } else {
+                "Nothing to heat: put something it can work on in it first."
+            })
         } else if !in_fire && items::count(&c.slots, tinder) == 0 {
             Some("No tinder: lay 2 plant fibre side by side in the crafting grid.")
         } else {
