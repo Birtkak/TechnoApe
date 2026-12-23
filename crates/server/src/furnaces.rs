@@ -64,14 +64,29 @@ impl Server {
             return;
         }
         if super::fire::furnace_breath(&self.world, &self.world.ground(), &self.gas, at) < engine::fire::MIN_O2 {
-            self.clients[i].link.send(ToClient::Chat("It will not catch: too little oxygen here".into()));
+            self.no_fire(i, "It will not catch: too little oxygen here.");
             return;
         }
         let f = self.furnaces.entry(key(at)).or_default();
         // (a spark tool's own spark needs no tinder: it is used as if one lay in the fuel)
         let sparks = items::tool(c.slots.get(c.hand as usize).copied().flatten()).is_some_and(|t| t.sparks());
         let in_fire = sparks || f.slots[engine::furnace::FUEL].is_some_and(|s| s.item == tinder);
-        if !in_fire && items::count(&c.slots, tinder) == 0 {
+        // (a fire that burns or is still hot needs no spark)
+        if f.lit() {
+            return;
+        }
+        // (why it would not catch, in the order a player puts it right)
+        let need = if f.slots[engine::furnace::FUEL].is_none() {
+            Some("Nothing to burn: put wood or charcoal in the fuel slot first.")
+        } else if !def.open && f.wants(def, &RECIPES).is_none() {
+            Some("Nothing to heat: put something it can work on in it first.")
+        } else if !in_fire && items::count(&c.slots, tinder) == 0 {
+            Some("No tinder: lay 2 plant fibre side by side in the crafting grid.")
+        } else {
+            None
+        };
+        if let Some(why) = need {
+            self.no_fire(i, why);
             return;
         }
         let mut moved = Vec::new();
@@ -101,6 +116,15 @@ impl Server {
             self.events.push(Event::Worn { item: worn, by: c.player.id });
         }
         (c.inv_dirty, c.swing) = (true, c.swing.wrapping_add(1));
+    }
+
+    /// Tells player `i` why their spark lit nothing, once in three seconds at most.
+    fn no_fire(&mut self, i: usize, why: &str) {
+        let c = &mut self.clients[i];
+        if c.fire_said == 0 || self.tick >= c.fire_said + 3 * TICK_HZ as u64 {
+            c.fire_said = self.tick.max(1);
+            c.link.send(ToClient::Chat(why.into()));
+        }
     }
 
     /// What the sun reaches in the solar furnace at `b` (`FurnaceDef::sun_share`; 0 in shadow), looked at again every second.

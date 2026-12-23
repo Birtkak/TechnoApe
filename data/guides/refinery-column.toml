@@ -21,7 +21,7 @@ text = "With the last section on it forms. Wire 30 kW into any section; it heats
 place = [
     { at = [1, 0, 1], block = "refinery column" },
     { at = [1, 1, 1], to = [1, 5, 1], block = "column tray" },
-    { at = [0, 3, 1], block = "copper cable" },
+    { at = [0, 3, 1], block = "bus bar" },
 ]
 state = [{ at = [1, 0, 1], state = "working" }]
 callout = [{ at = [0, 3, 1], text = "30 kW" }]

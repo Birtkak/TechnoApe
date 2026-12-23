@@ -1285,11 +1285,11 @@ mod tests {
         assert!(items.contains(&item("malachite")) && items.contains(&item("copper nugget")), "what to look for: {items:?}");
         assert_eq!(items.len(), 5, "what it makes, its recipe's nugget, and three things to look for, each once: {items:?}");
         let leads: Vec<&Vec<usize>> = parts.iter().filter_map(|x| if let Part::Leads(v) = x { Some(v) } else { None }).collect();
-        assert_eq!(leads, [&JOURNAL.entries[k("copper")].points_at], "every lead, and nothing leads to copper");
+        assert_eq!(leads, [&JOURNAL.entries[k("copper")].points_at, &vec![k("crucible")]], "every lead on, and what leads to copper");
         b.select(k("crucible"));
         let parts = b.parts(&l, &gs);
         assert!(parts.contains(&Part::Ponder { guide: "crucible".into(), title: gs.named("crucible").unwrap().title.clone() }), "{parts:?}");
-        assert!(parts.contains(&Part::Label("COMES FROM")) && parts.contains(&Part::Leads(vec![k("clay"), k("copper")])), "{parts:?}");
+        assert!(parts.contains(&Part::Label("COMES FROM")) && parts.contains(&Part::Leads(vec![k("clay")])), "{parts:?}");
         // a recipe's page: the item it makes, as a slot
         b.select(k("recipe:workbench"));
         assert_eq!(b.tab, ages().iter().position(|a| *a == "recipes").unwrap(), "on the recipes' tab");
@@ -1321,7 +1321,7 @@ mod tests {
         };
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Items(_)), SLOT)), Some(Target::Item(item("crucible"))));
         assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Ponder { .. }), 0.0)), Some(Target::Ponder("crucible".into())));
-        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("clay-mould"))));
+        assert_eq!(b.hit(&l, &gs, spot(&b, &|x| matches!(x, Part::Leads(_)), NODE)), Some(Target::Entry(k("copper"))), "the first it leads to");
     }
 
     /// Journal key on an item: its entry (by what makes, shows or seeks it), else its recipe page.
@@ -1382,11 +1382,12 @@ mod tests {
         let s = layout(640.0, 360.0);
         b.go(&s, k("chest"));
         assert!(b.pans(&s).0 > 0.0 && b.nodes(&s).iter().any(|n| n.1 == k("chest") && within(n.0, s.field)));
-        // the page: copper's fits at 1280 x 720 and stays; on the small screen it scrolls to its end
-        b.select(k("copper"));
+        // the page: tin's fits at 1280 x 720 and stays; on the small screen copper's scrolls to its end
+        b.select(k("tin"));
         let on_page = (l.body[0] + 5.0, l.body[1] + 5.0);
         b.scroll(&l, &gs, on_page, 5);
         assert_eq!(b.placed(&l, &gs).2, 0.0, "a page that fits stays");
+        b.select(k("copper"));
         let on_page = (s.body[0] + 5.0, s.body[1] + 5.0);
         b.scroll(&s, &gs, on_page, 10_000);
         let (placed, total, scroll) = b.placed(&s, &gs);
