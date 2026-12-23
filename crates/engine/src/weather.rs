@@ -109,6 +109,12 @@ pub struct Here {
     pub wind: [f32; 2],
 }
 
+/// The threads every live air steps on, apart from the process's own pool: that one builds terrain, its queue is long and in the
+/// client its threads give way to every other program. A step waited its turn there while the server's tick waited for the step
+/// (13 s on Venus with the PC busy, 2026-12-23).
+static POOL: std::sync::LazyLock<rayon::ThreadPool> =
+    std::sync::LazyLock::new(|| rayon::ThreadPoolBuilder::new().num_threads(2).thread_name(|k| format!("air {k}")).build().expect("the air's threads"));
+
 /// What a client draws of one air column (ADR 0076), a byte each: cloud cover (0 to 1 as 0 to 255), rain (the root of
 /// its share of `RAIN_TOP`), wind east and north (`WIND_STEP` m/s a step, signed), lying snow (mm over `SNOW_TOP`),
 /// surface air at sea level (C + 128), and dust's optical depth (`dust_byte`, ADR 0339; `encode` leaves it 0).
@@ -594,18 +600,20 @@ impl Weather {
                 let t0 = std::time::Instant::now();
                 let n = sim.air.n;
                 let (mut runoff, mut rain) = (vec![0u32; n], vec![0u64; n]);
-                for _ in 0..steps {
-                    let Sim { air, land } = &mut *sim;
-                    let sea = air.sea;
-                    air.step(DT);
-                    for c in 0..n {
-                        runoff[c] = runoff[c].saturating_add(air.runoff[c]);
-                        rain[c] += air.fell[c] as u64;
+                POOL.install(|| {
+                    for _ in 0..steps {
+                        let Sim { air, land } = &mut *sim;
+                        let sea = air.sea;
+                        air.step(DT);
+                        for c in 0..n {
+                            runoff[c] = runoff[c].saturating_add(air.runoff[c]);
+                            rain[c] += air.fell[c] as u64;
+                        }
+                        if let Some(l) = land {
+                            l.step(air, sea, DT as f64);
+                        }
                     }
-                    if let Some(l) = land {
-                        l.step(air, sea, DT as f64);
-                    }
-                }
+                });
                 let view = View { ms: t0.elapsed().as_secs_f32() * 1000.0, ledger: sim.ledger(), ..View::of(&sim.air, runoff, &rain, steps) };
                 let _ = done.send((sim, view));
             })
@@ -721,6 +729,43 @@ mod tests {
 
     fn climate() -> Climate {
         crate::bake::shared(5, 256).climate.clone().expect("a baked map keeps its climate")
+    }
+
+    /// The air's step comes back while every thread of the process's own pool is taken (the client's terrain): it used to wait behind
+    /// them, and the server's tick for it.
+    #[test]
+    fn a_step_never_waits_for_the_terrains_threads() {
+        // (over `ONE_THREAD_BELOW` columns: a small grid never used the pool)
+        let (m, r) = (320, 1700.0);
+        let fine = Grid::new(m, r);
+        let c = Climate::thin(r, &fine, &vec![0.0; fine.n()]);
+        assert!(c.theta.len() >= crate::bake::air::ONE_THREAD_BELOW);
+        let mut w = Weather::elsewhere(&c, crate::sky::YEAR, crate::sky::DAY, 0.0).unwrap();
+        let (hold, held) = std::sync::mpsc::channel::<()>();
+        let held = std::sync::Arc::new(Mutex::new(held));
+        let threads = rayon::current_num_threads();
+        let (up, ups) = channel();
+        for _ in 0..threads {
+            let (held, up) = (held.clone(), up.clone());
+            rayon::spawn(move || {
+                let _ = up.send(());
+                let _ = held.lock().unwrap().recv();
+            });
+        }
+        (0..threads).for_each(|_| ups.recv().unwrap());
+        w.tick(0, 10.0);
+        let t0 = std::time::Instant::now();
+        let back = loop {
+            if matches!(w.job.lock().unwrap().as_ref(), Some(Job::Busy { back, .. }) if back.try_recv().is_ok()) {
+                break true;
+            }
+            if t0.elapsed().as_secs() >= 20 {
+                break false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        };
+        drop(hold);
+        assert!(back, "the step waited for threads that others hold");
     }
 
     /// Steam lofted (`loft_vapour`) is counted in the ledger; the air it leaves yields more cloud and rain.
