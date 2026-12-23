@@ -335,12 +335,12 @@ fn the_flint_pick_digs_faster_takes_more_and_wears_out() {
     assert!(dig(&mut s, cell, n) && s.world.block(cell) == AIR);
     assert_eq!(piled(&s, copper), 0, "copper wants grade 2");
     assert_eq!(used(&s), Some(3));
-    // the last use: gone, leaving its stick, and the ledger knows
+    // the last use: gone, leaving its twig, and the ledger knows
     s.clients[0].slots[0].as_mut().unwrap().payload = t.uses as u64 - 1;
     s.world.set_block(cell, BLOCKS.id("stone"));
     let n = edit::dig_time_with(&s.world, &one, Some(&t)) * 1.1;
     assert!(dig(&mut s, cell, n));
-    assert_eq!(s.clients[0].slots[0], Some(Stack::new(ITEMS.named("stick").unwrap(), 1)), "worn away to its stick");
+    assert_eq!(s.clients[0].slots[0], Some(Stack::new(ITEMS.named("twig").unwrap(), 1)), "worn away to its twig");
     assert!(s.item_ledger().iter().all(|x| x.0 != axe), "{:?}", s.item_ledger());
     // the wear is an event, once, at the last use (ADR 0149: the client's snap plays from it)
     let worn: Vec<&Event> = seen.iter().filter(|e| matches!(e, Event::Worn { .. })).collect();

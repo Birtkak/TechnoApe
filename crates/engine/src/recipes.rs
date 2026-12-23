@@ -386,8 +386,8 @@ pub fn density_of(id: u16) -> f64 {
 }
 
 /// Every item's mass (lane C): a block's cell's (unless a recipe makes it), an item's row's; grid and cast outputs
-/// weigh what they take (a kept tool not), a full bucket its bucket. So grids and casts keep matter exactly; melts and
-/// worn tools may only lose it. A grid output may name its own mass when grids make each other; the check holds every
+/// weigh what they take (a kept tool not), a full bucket its bucket. So grids and casts keep matter exactly; melts,
+/// worn tools and grids that keep a tool (a saw's dust) may only lose it. A grid output may name its own mass when grids make each other; the check holds every
 /// grid recipe to what it takes.
 fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collections::HashMap<u16, f64>, String> {
     let mut m: std::collections::HashMap<u16, f64> = crate::blocks::BLOCKS.placeable().map(|d| (d.id, density(d))).collect();
@@ -444,7 +444,9 @@ fn masses(items: &Items, rows: &[Recipe], works: &[Work]) -> Result<std::collect
     // (an item weighing nothing known is refused by the shipped data's test, so a few rows parse alone)
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.max(b);
     for r in rows {
-        if takes(&m, r)?.zip(m.get(&r.out.0)).is_some_and(|(w, o)| !close(w, o * r.out.1 as f64)) {
+        // (a tool that stays cuts: what it cuts away is dust)
+        let cuts = r.kept.contains(&true);
+        if takes(&m, r)?.zip(m.get(&r.out.0)).map(|(w, o)| (w, o * r.out.1 as f64)).is_some_and(|(w, o)| !close(w, o) && !(cuts && o < w)) {
             return Err(format!("recipe '{}': its {} of '{}' weigh other than what it takes", r.name, r.out.1, items.name(r.out.0)));
         }
     }
@@ -948,14 +950,46 @@ mod tests {
         for (tool, head) in ["copper", "bronze"].into_iter().flat_map(|m| tools.clone().map(move |(t, h)| (format!("{m} {t}"), format!("{m} {h}")))) {
             let (tool, head) = (tool.as_str(), head.as_str());
             let r = RECIPES.named(&tool.replace(' ', "_")).unwrap_or_else(|| panic!("no recipe {tool}"));
-            assert_eq!((r.w, r.h, r.cells.clone(), r.out), (1, 2, vec![Some(vec![id(head)]), Some(vec![id("stick")])], (id(tool), 1)));
+            assert_eq!((r.w, r.h, r.cells.clone(), r.out), (1, 2, vec![Some(vec![id(head)]), Some(vec![id("twig"), id("stick")])], (id(tool), 1)));
             assert!(!r.bench() && RECIPES.making(id(tool)) == Some(r));
         }
         let b = RECIPES.named("workbench").unwrap();
         assert_eq!((b.w, b.h, b.out, b.bench()), (2, 2, (id("workbench"), 1), false));
         assert!(b.cells[..2].iter().all(|c| c.as_deref() == Some(&[id("flint")][..])), "two flint on top (ADR 0213)");
         assert!(b.cells[2..].iter().all(|c| c.as_ref().is_some_and(|any| any.contains(&id("log")) && any.contains(&id("oak log")))));
-        assert!(RECIPES.making(id("stick")).is_none());
+        assert!(RECIPES.making(id("twig")).is_none());
+    }
+
+    /// The developer, 2026-12-23: what lies on the ground is a twig, and a saw over planks cuts sticks. Whatever takes one
+    /// takes the other and none names one alone, so nobody waits for a saw and no twig is left without a use. Four sticks
+    /// a plank by hand as in the sawmill, and all the sticks of a log burn no longer than the log.
+    #[test]
+    fn twigs_do_for_sticks_and_a_saw_cuts_sticks_from_planks() {
+        let (twig, stick, planks, saw) = (id("twig"), id("stick"), id("planks"), id("copper saw"));
+        let mut takes = 0;
+        for r in &RECIPES.rows {
+            for any in r.cells.iter().flatten().filter(|c| c.contains(&twig) || c.contains(&stick)) {
+                assert!(any.contains(&twig) && any.contains(&stick), "{}: takes only one of the two", r.name);
+                takes += 1;
+            }
+        }
+        assert!(takes > 60, "{takes} cells");
+        let mut s = items::ape();
+        s[CRAFT_AT] = Some(Stack::new(saw, 1));
+        s[CRAFT_AT + 3] = Some(Stack::new(planks, 16));
+        let r = RECIPES.matched(&s, false).expect("a saw over planks, in the pack's own grid").clone();
+        assert_eq!(make(&mut s, &r, 16), (16, vec![planks; 16], vec![]));
+        assert_eq!((items::count(&s, stick), s[CRAFT_AT].map(|t| t.payload)), (64, Some(16)), "a full stack for 16 uses of the saw");
+        let mill = RECIPES.works_of(Some(crate::blocks::BLOCKS.id("sawmill"))).find(|w| w.input == (planks, 1)).expect("the sawmill's too");
+        assert_eq!(mill.out, r.out);
+        let (log, heat) = (RECIPES.named("planks").unwrap().out.1 * r.out.1, |i| RECIPES.fuel(i).unwrap().energy);
+        assert!(heat(stick) * log as f64 <= heat(id("oak log")), "{log} sticks of a log burn longer than it");
+        // only a grid that cuts may weigh less than it takes, and only this one does
+        let light: Vec<&str> = RECIPES.rows.iter().filter(|r| {
+            let took: f64 = r.cells.iter().zip(&r.kept).filter(|(_, k)| !**k).filter_map(|(c, _)| Some(mass(c.as_ref()?[0]))).sum();
+            mass(r.out.0) * (r.out.1 as f64) < took * (1.0 - 1e-6)
+        }).map(|r| r.name.as_str()).collect();
+        assert_eq!(light, ["sticks"], "sawdust");
     }
 
     #[test]

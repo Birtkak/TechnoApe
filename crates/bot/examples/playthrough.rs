@@ -154,7 +154,7 @@ const LOGS: &[&str] = &["log", "oak log", "birch log", "pine log", "willow log"]
 
 fn raw(item: &str) -> Option<Raw> {
     Some(match item {
-        "flint" | "stick" | "loose stone" | "plant fibre" | "berries" => Raw::Thing,
+        "flint" | "twig" | "loose stone" | "plant fibre" | "berries" => Raw::Thing,
         "log" => Raw::Dug(LOGS),
         "clay" => Raw::Dug(&["clay"]),
         "sand" => Raw::Dug(&["sand"]),
@@ -1221,7 +1221,7 @@ type Stage = (&'static str, f64, fn(&mut Run) -> Res);
 const STAGES: &[Stage] = &[
     ("workbench", 5.0, |r| {
         r.gather("flint", 12)?;
-        r.gather("stick", 8)?;
+        r.gather("twig", 8)?;
         r.gather("plant fibre", 8)?;
         r.station("workbench").map(|_| ())
     }),

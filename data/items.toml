@@ -104,10 +104,17 @@ look = "log"
 
 # The first age's pick-ups (ADR 0082): they lie on the ground as clutter (data/clutter.toml) and are taken by hand.
 [[item]]
-name = "stick"
-tip = ["A wooden shaft for tools and crafting"]
+name = "twig"
+tip = ["Picked up under trees", "yellow: Does for a stick in every recipe"]
 mass = 0.5
 look = "log"
+
+# Sawn from planks, not found (data/recipes.toml): as heavy as a twig, since a recipe takes either.
+[[item]]
+name = "stick"
+tip = ["Sawn from planks with a copper saw", "yellow: Makes tools, ladders and more"]
+mass = 0.5
+look = "planks"
 
 [[item]]
 name = "loose stone"
@@ -120,7 +127,7 @@ name = "flint"
 mass = 1.0
 stack = 16
 look = "slate"
-tip = ["A hard stone that breaks to a sharp edge", "yellow: Bound on a stick at the workbench it makes the flint tools"]
+tip = ["A hard stone that breaks to a sharp edge", "yellow: Bound on a twig at the workbench it makes the flint tools"]
 
 # Tools (ADR 0110, items.md "Tools"): `tool` is the kind (axe, pick, shovel, hammer, knife, saw, fire or hoe;
 # a tool digs faster only the blocks that name its kind) and `head` its material, a [[material]] row whose numbers it digs by: `speed` (dig time is
@@ -129,7 +136,7 @@ tip = ["A hard stone that breaks to a sharp edge", "yellow: Bound on a stick at 
 # costs one, at none it is gone and leaves its `leaves`, or nothing). A tool stacks by one. Copper's hafted
 # tools are at the end of the file.
 # Hafted flint (ADR 0213): a flint bound to a stick with plant fibre at the workbench, one kind each; a worn
-# one leaves its stick. The first tools (the hand axe, every kind at once, is gone: ADR 0331).
+# one leaves its twig. The first tools (the hand axe, every kind at once, is gone: ADR 0331).
 [[material]]
 name = "hafted flint"
 speed = 3.0
@@ -146,7 +153,7 @@ stack = 1
 look = "slate"
 tool = "pick"
 head = "hafted flint"
-leaves = "stick"
+leaves = "twig"
 
 [[item]]
 name = "flint axe"
@@ -155,7 +162,7 @@ stack = 1
 look = "slate"
 tool = "axe"
 head = "hafted flint"
-leaves = "stick"
+leaves = "twig"
 
 [[item]]
 name = "flint shovel"
@@ -164,7 +171,7 @@ stack = 1
 look = "slate"
 tool = "shovel"
 head = "hafted flint"
-leaves = "stick"
+leaves = "twig"
 
 [[item]]
 name = "flint knife"
@@ -173,7 +180,7 @@ stack = 1
 look = "slate"
 tool = "knife"
 head = "hafted flint"
-leaves = "stick"
+leaves = "twig"
 
 # Foods (ADR 0210): `feeds` is the hunger points one fills (20 is full, a day standing); the place
 # button with one in hand eats it. Raw forage feeds little (needs.md "Food").
@@ -412,31 +419,31 @@ tip = ["purple: Dev tool", "yellow: Hold a mouse button to heat what it points a
 
 [[item]]
 name = "copper pick head"
-tip = ["Cast pick part; combine with a stick to make a copper pick"]
+tip = ["Cast pick part; combine with a twig or stick to make a copper pick"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper axe head"
-tip = ["Cast axe part; combine with a stick to make a copper axe"]
+tip = ["Cast axe part; combine with a twig or stick to make a copper axe"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper shovel head"
-tip = ["Cast shovel part; combine with a stick to make a copper shovel"]
+tip = ["Cast shovel part; combine with a twig or stick to make a copper shovel"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper knife blade"
-tip = ["Cast knife part; combine with a stick to make a copper knife"]
+tip = ["Cast knife part; combine with a twig or stick to make a copper knife"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "copper hammer head"
-tip = ["Cast hammer part; combine with a stick to make a copper hammer"]
+tip = ["Cast hammer part; combine with a twig or stick to make a copper hammer"]
 stack = 1
 look = "copper"
 
@@ -497,7 +504,7 @@ leaves = "stick"
 # the hammer); at the grid it stays in its cell and cuts a log into planks, worn a use a cut.
 [[item]]
 name = "copper saw blade"
-tip = ["Cast saw part; combine with a stick to make a copper saw"]
+tip = ["Cast saw part; combine with a twig or stick to make a copper saw"]
 stack = 1
 look = "copper"
 
@@ -536,31 +543,31 @@ look = "copper"
 
 [[item]]
 name = "bronze pick head"
-tip = ["Cast pick part; combine with a stick to make a bronze pick"]
+tip = ["Cast pick part; combine with a twig or stick to make a bronze pick"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze axe head"
-tip = ["Cast axe part; combine with a stick to make a bronze axe"]
+tip = ["Cast axe part; combine with a twig or stick to make a bronze axe"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze shovel head"
-tip = ["Cast shovel part; combine with a stick to make a bronze shovel"]
+tip = ["Cast shovel part; combine with a twig or stick to make a bronze shovel"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze knife blade"
-tip = ["Cast knife part; combine with a stick to make a bronze knife"]
+tip = ["Cast knife part; combine with a twig or stick to make a bronze knife"]
 stack = 1
 look = "copper"
 
 [[item]]
 name = "bronze hammer head"
-tip = ["Cast hammer part; combine with a stick to make a bronze hammer"]
+tip = ["Cast hammer part; combine with a twig or stick to make a bronze hammer"]
 stack = 1
 look = "copper"
 
@@ -891,12 +898,12 @@ stack = 1
 look = "slate"
 tool = "hoe"
 head = "hafted flint"
-leaves = "stick"
+leaves = "twig"
 tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "copper hoe head"
-tip = ["Cast hoe part; combine with a stick to make a copper hoe"]
+tip = ["Cast hoe part; combine with a twig or stick to make a copper hoe"]
 stack = 1
 look = "copper"
 
@@ -911,7 +918,7 @@ tip = ["yellow: Use it on dirt or grass to till farmland"]
 
 [[item]]
 name = "bronze hoe head"
-tip = ["Cast hoe part; combine with a stick to make a bronze hoe"]
+tip = ["Cast hoe part; combine with a twig or stick to make a bronze hoe"]
 stack = 1
 look = "copper"
 
