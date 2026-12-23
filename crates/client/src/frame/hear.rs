@@ -26,7 +26,8 @@ impl App {
                 // (the sun under this horizon, not `day`, which an eclipse dims too)
                 self.world.up_at(p.pos).dot(sun_at.normalize()) < -0.1,
                 self.dead.is_some(),
-                self.menu == Some(Menu::Inventory),
+                // (not a chest's, a fire's or a workbench's window: the line is about the inventory's own grid)
+                self.menu == Some(Menu::Inventory) && self.screen() == crate::inventory::Screen::Inventory,
             ];
             let seen = self.settings.get(S::HintsSeen) as u32;
             if let Some(k) = crate::tips::first_new(seen, now_true) {

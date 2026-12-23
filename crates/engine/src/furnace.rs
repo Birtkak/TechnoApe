@@ -38,6 +38,23 @@ fn bare(f: &FurnaceDef) -> bool {
     f.open || crate::boiler::formed(f.block)
 }
 
+/// Why a furnace with no work whole does not work (`Furnace::stuck`).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Stuck {
+    /// Nothing in its input slots.
+    Empty,
+    /// The same item in two input slots, which no work takes.
+    Twice,
+    /// No work it can run takes these together.
+    Apart,
+    /// A cast's metal with no mould.
+    Mould,
+    /// So many more of each needed.
+    Short(Vec<(u16, u16)>),
+    /// Everything is there; what comes out has no room.
+    Full,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 pub struct Furnace {
     pub slots: Vec<Slot>,
@@ -183,6 +200,31 @@ impl Furnace {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
         let w = self.runnable(f, r).find(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).or(self.runnable(f, r).next());
         w.map_or(Vec::new(), |w| w.inputs().filter(|p| !held.iter().any(|&h| feeds(w, h, p.0) && h.n >= p.1)).collect())
+    }
+
+    /// What keeps it from working while `wants` finds no work whole: for its window, so a player knows what to do next.
+    pub fn stuck(&self, f: &FurnaceDef, r: &Recipes) -> Stuck {
+        let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots.get(k).copied().flatten()).collect();
+        if held.is_empty() {
+            return Stuck::Empty;
+        }
+        if (1..held.len()).any(|i| held[..i].iter().any(|h| h.item == held[i].item)) {
+            return Stuck::Twice;
+        }
+        let fit: Vec<&Work> = self.runnable(f, r).filter(|w| held.iter().all(|&h| w.inputs().any(|p| feeds(w, h, p.0)))).collect();
+        let short = |w: &Work| -> Vec<(u16, u16)> {
+            w.inputs().map(|(i, n)| (i, n.saturating_sub(held.iter().find(|h| feeds(w, **h, i)).map_or(0, |h| h.n)))).filter(|p| p.1 > 0).collect()
+        };
+        let mould = self.slots.get(MOULD).copied().flatten().map(|s| s.item);
+        if mould.is_none() && fit.iter().any(|w| w.mould.is_some()) {
+            return Stuck::Mould;
+        }
+        // (the work the fewest things are missing of, the first of those)
+        match fit.into_iter().filter(|w| w.mould.is_none_or(|m| mould == Some(m))).map(short).min_by_key(Vec::len) {
+            None => Stuck::Apart,
+            Some(s) if s.is_empty() => Stuck::Full,
+            Some(s) => Stuck::Short(s),
+        }
     }
 
     /// What a belt may still bring an assembler: of each part of its recipe up to `AHEAD` makes' worth, less what it holds and what is on its
@@ -408,6 +450,35 @@ mod tests {
 
     fn id(n: &str) -> u16 {
         ITEMS.named(n).unwrap_or_else(|| panic!("no item {n}"))
+    }
+
+    /// The window's words for a machine that stands still: a full Out slot and too few of an input both read "Nothing to work" in a
+    /// furnace, and both "Out is full" in a machine.
+    #[test]
+    fn a_furnace_says_what_keeps_it_from_working() {
+        let def = |n: &str| RECIPES.furnace(crate::blocks::BLOCKS.id(n)).unwrap_or_else(|| panic!("no furnace {n}"));
+        let with = |v: &[(usize, &str, u16)]| {
+            let mut f = Furnace::default();
+            for &(k, n, c) in v {
+                f.slots[k] = Some(Stack::new(id(n), c));
+            }
+            f
+        };
+        let (fire, bloomery) = (def("campfire"), def("bloomery"));
+        let is = |f: &Furnace, d: &FurnaceDef| {
+            assert!(f.wants(d, &RECIPES).is_none(), "{f:?} works");
+            f.stuck(d, &RECIPES)
+        };
+        assert_eq!(is(&with(&[]), bloomery), Stuck::Empty);
+        assert_eq!(is(&with(&[(IN, "iron pebble", 3)]), bloomery), Stuck::Short(vec![(id("iron pebble"), 1)]));
+        let full = ITEMS.stack(id("iron ingot"));
+        assert_eq!(is(&with(&[(IN, "bog iron", 1), (OUT, "iron ingot", full)]), bloomery), Stuck::Full);
+        assert_eq!(is(&with(&[(IN, "iron pebble", 4), (IN2, "iron pebble", 4)]), bloomery), Stuck::Twice);
+        assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper ingot", 5)]), fire), Stuck::Mould);
+        assert_eq!(is(&with(&[(CRUCIBLE, "crucible", 1), (IN, "copper gravel", 1), (IN2, "tin gravel", 1)]), fire), Stuck::Apart);
+        // (a machine on a shaft the same way)
+        let drawer = def("wire drawer");
+        assert_eq!(is(&with(&[(IN, "copper plate", 1), (OUT, "stick", 1)]), drawer), Stuck::Full);
     }
 
     /// ADR 0414: a fuel is an energy, and a fire burns it at its own power: a stick lasts its joules over the fire's watts, so

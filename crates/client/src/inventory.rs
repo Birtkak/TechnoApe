@@ -328,28 +328,34 @@ fn top(screen: Screen, x: f32, y: f32, l: &mut Layout) -> (f32, f32) {
         Screen::Furnace(b, pot, (ins, outs)) => {
             use engine::furnace::{CRUCIBLE, FUEL, IN, IN2, IN3, IN4, IN5, IN6, MOULD, OUT, OUT2, OUT3};
             l.craft = [x, y0, CRAFT_W, 3.0 * step - GAP];
-            l.out = [x + CRAFT_W - SIZE, y0, SIZE, SIZE];
-            // the two inputs side by side, the arrow to the out slot; the fuel under them; the crucible under the out
-            // and the mould under it (the second input and the mould only with a crucible in: ADR 0324)
+            // (three inputs side by side leave the arrow no room)
+            l.out = [x + CRAFT_W - SIZE + if ins >= 3 { 30.0 } else { 0.0 }, y0, SIZE, SIZE];
+            // the two inputs side by side, the arrow to the out slot; the fuel under them; the crucible right of the out
+            // and the mould under it, beside the fuel (the second input and the mould only with a crucible in: ADR 0324).
+            // The row between them is free for the line that says what the machine does or lacks.
             let full = pot == Pot::Full;
-            for (k, at, shown) in [(IN, [x, y0], pot != Pot::Steel), (IN2, [x + step, y0], full || matches!(pot, Pot::Two | Pot::DrivenTwo)), (CRUCIBLE, [l.out[0], y0 + step], !matches!(pot, Pot::None | Pot::Driven | Pot::DrivenTwo | Pot::Two | Pot::Steel)), (MOULD, [l.out[0], y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], !matches!(pot, Pot::Driven | Pot::DrivenTwo)), (OUT, [l.out[0], l.out[1]], pot != Pot::Steel),
-                // ([draft] several inputs and outputs: the third input beside the second, the second and third out under the
-                // first, where a machine shows no crucible or mould. shortcut: a crucible's fire with several outputs would
-                // lay them over those; none has any)
+            let pots = !matches!(pot, Pot::None | Pot::Driven | Pot::DrivenTwo | Pot::Two | Pot::Steel);
+            // (clear of Out by its heading, wider than the slot)
+            let pot_x = l.out[0] + SIZE + 34.0;
+            for (k, at, shown) in [(IN, [x, y0], pot != Pot::Steel), (IN2, [x + step, y0], full || matches!(pot, Pot::Two | Pot::DrivenTwo)), (CRUCIBLE, [pot_x, y0], pots), (MOULD, [pot_x, y0 + 2.0 * step], full), (FUEL, [x, y0 + 2.0 * step], !matches!(pot, Pot::Driven | Pot::DrivenTwo)), (OUT, [l.out[0], l.out[1]], pot != Pot::Steel),
+                // ([draft] several inputs and outputs: the third input beside the second, the second and third out right of
+                // the first, where a machine shows no crucible. shortcut: a crucible's fire with several outputs would
+                // lay them over it; none has any)
                 (IN3, [x + 2.0 * step, y0], ins >= 3),
                 // (an assembler's fourth to sixth under the first three)
                 (IN4, [x, y0 + step], ins >= 4),
                 (IN5, [x + step, y0 + step], ins >= 5),
                 (IN6, [x + 2.0 * step, y0 + step], ins >= 6),
-                (OUT2, [l.out[0], y0 + step], outs >= 2),
-                (OUT3, [l.out[0], y0 + 2.0 * step], outs >= 3)] {
+                (OUT2, [l.out[0] + step, y0], outs >= 2),
+                (OUT3, [l.out[0] + 2.0 * step, y0], outs >= 3)] {
                 if shown {
                     l.spots.push((Holder::Furnace(b), k as u16, [at[0], at[1], SIZE, SIZE]));
                 }
             }
-            l.heat = [x, y0 + 3.0 * step - GAP + 14.0, CRAFT_W, 10.0];
+            let w = if pots { pot_x + SIZE + 44.0 } else { l.out[0] + SIZE + (outs.max(1) - 1) as f32 * step } - x;
+            l.heat = [x, y0 + 3.0 * step - GAP + 14.0, w, 10.0];
             // and the mould's cast's line under it (ADR 0323: the mould is the shape, nothing to choose)
-            (CRAFT_W, l.heat[1] + 40.0 - y)
+            (w, l.heat[1] + 40.0 - y)
         }
         Screen::Chest(b) => {
             l.craft = [x, y0, COLS as f32 * step - GAP, (items::CHEST_SLOTS / COLS) as f32 * step - GAP];
@@ -1192,14 +1198,58 @@ fn a_fire_that_mixes_two_shows_both_inputs() {
     }
 }
 
+/// A machine window's words for what keeps it from working (`Furnace::stuck`); none when nothing is in it. Short: a line is some 32
+/// letters.
+fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
+    use engine::furnace::Stuck;
+    Some(match s {
+        Stuck::Empty => return None,
+        Stuck::Twice => "Put it all in one slot".into(),
+        Stuck::Apart => "These do not go together".into(),
+        Stuck::Mould => "Put in a mould".into(),
+        Stuck::Short(v) => v.first().map_or(String::new(), |&(i, n)| format!("Add {n} {}", ITEMS.name(i))),
+        Stuck::Full => "Out is full: empty it".into(),
+    })
+}
+
 /// The heading over a furnace's inputs: how many go in together.
 fn in_head(two: bool, three: bool, mould: bool) -> &'static str {
     // ("In (three to mix)" would run into Out's heading)
     match (two, three, mould) {
         (_, true, _) => "In (three)",
-        (true, _, true) => "In (two to alloy)",
-        (true, _, false) => "In (two to mix)",
+        (true, _, true) => "In (two)",
+        (true, _, false) => "In (two)",
         _ => "In",
+    }
+}
+
+/// Every machine's window, empty and with a crucible in it: its headings ("CRUCIBLE" was hidden under the Out slot) and the
+/// line that says what it does lie over no slot and over no other heading.
+#[test]
+fn a_machine_windows_words_are_clear_of_its_slots() {
+    use engine::furnace::{Furnace, CRUCIBLE, FUEL, IN, IN2, IN3, MOULD, OUT};
+    let b = Block { body: 0, face: 0, pos: glam::IVec3::ZERO };
+    let over = |a: [f32; 4], b: [f32; 4]| a[0] < b[0] + b[2] && b[0] < a[0] + a[2] && a[1] < b[1] + b[3] && b[1] < a[1] + a[3];
+    for d in &RECIPES.furnaces {
+        let mut full = Furnace::default();
+        full.slots[CRUCIBLE] = d.crucible.map(|c| Stack::new(c.0, 1));
+        for f in [Furnace::default(), full] {
+            let l = layout(1280.0, 720.0, Screen::Furnace(b, pot(d, &f), more(d, &f)), (&[], 0), (&[], 0, 8), &[], items::ROWS_AT, None);
+            let spot = |k: usize| l.spots.iter().find(|s| matches!(s.0, Holder::Furnace(_)) && s.1 as usize == k).map(|s| s.2);
+            let name = engine::blocks::BLOCKS.get(d.block).map_or("?", |x| x.name.as_str());
+            let ins = in_head(spot(IN2).is_some(), spot(IN3).is_some(), spot(MOULD).is_some());
+            let heads = [(IN, if d.assembles { "In" } else { ins }), (OUT, "Out"), (FUEL, "Fuel"), (CRUCIBLE, "Crucible"), (MOULD, "Mould")];
+            let mut words: Vec<[f32; 4]> = heads.iter().filter_map(|(k, h)| spot(*k).map(|s| [s[0], s[1] - 18.0, hud::text_width(h), 14.0])).collect();
+            // (an assembler's line is under its second row of inputs)
+            if let Some(i) = spot(IN).filter(|_| !d.assembles) {
+                words.push([i[0], i[1] + SIZE + 8.0, hud::text_width("Put it all in one slot"), 16.0]);
+            }
+            for (k, w) in words.iter().enumerate() {
+                assert!(l.spots.iter().all(|s| !over(s.2, *w)), "{name}: words {k} over a slot");
+                assert!(words[..k].iter().all(|o| !over(*o, *w)), "{name}: words {k} over others");
+                assert!(w[0] + w[2] <= l.panel[0] + l.panel[2], "{name}: words {k} off the window");
+            }
+        }
     }
 }
 
@@ -2788,7 +2838,9 @@ impl App {
         }
         if l.favs.is_empty() {
             let cols = ((f[2] - 2.0 * FPAD) / (hud::ADV * small)) as usize;
-            for (k, s) in wrap("A over an item adds it", cols.max(3)).iter().enumerate() {
+            // (a dock one item wide has no room for a word)
+            let how = if cols >= 9 { "Point at an item and press A to keep it here" } else { "" };
+            for (k, s) in wrap(how, cols.max(3)).iter().enumerate() {
                 p.text_px(x, TITLE_H + 4.0 + k as f32 * TEXT_LH, s, [0.55, 0.62, 0.7, 0.6], small);
             }
         }
@@ -3180,7 +3232,7 @@ impl App {
             let done = want.map_or(0.0, |w| (f.work / w.secs).clamp(0.0, 1.0));
             p.rect(ax, ay - 2.0, aw * done, 4.0, [0.85, 0.75, 0.5, 0.95], 0);
             let (doing, c) = match (want, turns) {
-                (Some(w), false) if sun => (format!("{:.0} C of the {:.0} it needs", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
+                (Some(w), false) if sun => (format!("{:.0} °C, needs {:.0} °C", f.heat, w.heat), [1.0, 0.7, 0.35, 1.0]),
                 (Some(_), true) => (format!("Working {:.0} %", done * 100.0), [0.55, 0.9, 0.5, 1.0]),
                 (Some(_), false) => (match (by_wire(def), engine::shaft::SHAFTS.of(def.block).is_some()) {
                     (true, true) => "Needs a turning shaft or power by wire",
@@ -3189,9 +3241,10 @@ impl App {
                 }.to_string(), [1.0, 0.55, 0.45, 1.0]),
                 (None, _) if def.assembles && f.choice.is_none() => ("No recipe chosen".to_string(), [1.0, 0.7, 0.35, 1.0]),
                 (None, _) if def.assembles && !f.lacks(def, &RECIPES).is_empty() => ("Waits for its parts".to_string(), [1.0, 0.7, 0.35, 1.0]),
-                // (what went in is something it works, so only the Out slot holds it up)
-                (None, _) if f.slots[IN].or(f.slots[IN2]).is_some() => ("Out is full".to_string(), [1.0, 0.55, 0.45, 1.0]),
-                (None, _) => ("Nothing to work".to_string(), dim),
+                (None, _) => match stuck_text(&f.stuck(def, &RECIPES)) {
+                    Some(t) => (t, [1.0, 0.55, 0.45, 1.0]),
+                    None => ("Nothing to work".to_string(), dim),
+                },
             };
             if def.assembles {
                 // (under the second row of inputs; how its recipe is chosen, or which it makes)
@@ -3240,6 +3293,9 @@ impl App {
         });
         // what its fire burns at by itself, the next fuel's when it is out
         let flame = if f.burning() { Some(f.flame) } else { f.slots[FUEL].and_then(|s| RECIPES.fuel(s.item)).map(|x| x.heat) };
+        let stuck = stuck_text(&f.stuck(def, &RECIPES)).filter(|_| want.is_none() && !def.generates && !boiler);
+        // cold and out, with something to burn for: an open fire's warmth, or a work (`Furnace::kindle`)
+        let unlit = !def.generates && !f.lit() && (want.is_some() || def.open && stuck.is_none());
         let doing = match want {
             _ if steel == Some(None) => "No intake: no water".into(),
             _ if steel.is_some() => format!("Water {} %", steel.flatten().unwrap_or(0)),
@@ -3250,21 +3306,24 @@ impl App {
             Some(w) if flame.is_some_and(|h| w.heat > h + def.blast.map_or(0.0, |b| b.1)) => "Needs hotter fuel".into(),
             // hotter than its fuel burns by itself: a blast furnace with no bellows turning beside it (ADR 0399)
             Some(w) if flame.is_some_and(|h| w.heat > h) && !blown => "Needs turning bellows".into(),
-            Some(w) => format!("Needs {:.0} °C", w.heat),
+            _ if unlit && f.slots[FUEL].is_none() => "Put in fuel".into(),
+            _ if unlit => "Light it with a bow drill".into(),
+            Some(w) => format!("Heating to {:.0} °C", w.heat),
             // a metal with no crucible in a fire that takes one (ADR 0324)
             None if def.crucible.is_some() && !f.crucible(def) && f.slots[IN].is_some_and(|s| RECIPES.works.iter().any(|w| w.crucible && w.input.0 == s.item)) => "Put in a crucible".into(),
-            None if f.slots[MOULD].is_none() && f.slots[IN].or(f.slots[IN2]).is_some_and(|s| RECIPES.works.iter().any(|w| w.mould.is_some() && w.input.0 == s.item)) => "Put in a mould".into(),
             None if def.generates && f.burning() => format!("Hot enough for {:.0} % of its power", f.gives(def) * 100.0),
             None if def.generates && f.slots[FUEL].is_some() => "Starts when its network needs power".into(),
             None if def.generates => "Put in fuel".into(),
-            None => "Nothing to work".into(),
+            None => stuck.clone().unwrap_or("Nothing to work".into()),
         };
         // under the in and mould slots: beside the arrow it ran over the out slot and the window's edge
         // working: green; too cold for the work: red
         let doing_c = match want {
             _ if steel.is_some() => if water > 0.0 { [0.55, 0.9, 0.5, 1.0] } else { [1.0, 0.55, 0.45, 1.0] },
             Some(w) if f.heat >= w.heat => [0.55, 0.9, 0.5, 1.0],
+            Some(w) if f.burning() && flame.is_some_and(|h| w.heat <= h + def.blast.map_or(0.0, |b| b.1)) && (blown || flame.is_some_and(|h| w.heat <= h)) => [1.0, 0.7, 0.35, 1.0],
             Some(_) => [1.0, 0.55, 0.45, 1.0],
+            None if stuck.is_some() => [1.0, 0.55, 0.45, 1.0],
             None => dim,
         };
         p.text_px(i[0], i[1] + SIZE + 8.0, &doing, doing_c, small);
@@ -3278,7 +3337,7 @@ impl App {
             (false, _, false) => faint,
         };
         p.text_px(u[0] + SIZE + 14.0, u[1] + 6.0, &fire, fire_c, small);
-        p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), glow_colour(f.heat), small);
+        p.text_px(u[0] + SIZE + 14.0, u[1] + 26.0, &format!("{:.0} °C", f.heat), if f.lit() { glow_colour(f.heat) } else { faint }, small);
         // the heat's bar, marked at what the work needs
         let h = l.heat;
         // a steel boiler: which of its fire, its water and its demand holds it back, under its heat (ADR 0430)
