@@ -413,7 +413,7 @@ pub struct Body {
     pub air: bool,
     /// A gas body (its row's `kind`, step 6a): no blocks. Its grid's numbers are only its radius's; every cell
     /// is air and takes no edit (`World::block`, `set_block`), its surface is its cloud tops (`height`), nothing
-    /// streams it, and the cloud tops hold a player (phys `blocked`).
+    /// streams it, and under its cloud tops is air (deep.rs) down to `World::gas_floor`.
     pub gas: bool,
     /// An icy body (its row's `kind`): its core is rock, not metal (`rock`'s floor).
     pub icy: bool,

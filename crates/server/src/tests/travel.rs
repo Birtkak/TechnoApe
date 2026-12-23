@@ -52,10 +52,9 @@ fn goto_a_place_stands_creative_on_the_ground_there() {
     assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("gone to ") && t.ends_with("on Terra"))));
 }
 
-/// Step 6a: what is laid on the giant (a death's pile, a throw, a dug block's drop) rests at the cloud tops where its
-/// player stands, not up to FALL layers under them for ever; a bucket is not poured there (nothing holds water).
+/// What is let go in the giant's air sinks out of sight and is gone, and a dead player is told; nothing is poured there.
 #[test]
-fn a_death_on_the_giant_leaves_its_pile_on_the_cloud_tops_and_no_water_is_poured() {
+fn a_death_in_the_giants_air_takes_its_things_down() {
     let (tx, rx) = channel();
     let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let (l, sv) = local();
@@ -68,22 +67,22 @@ fn a_death_on_the_giant_leaves_its_pile_on_the_cloud_tops_and_no_water_is_poured
     for _ in 0..60 {
         s.tick();
     }
-    let feet = s.clients[0].phys.pos;
-    assert_eq!(s.world.frame_at(feet), 3);
+    assert_eq!(s.world.frame_at(s.clients[0].phys.pos), 3);
     l.send(ToServer::Chat("/give oak_log 5".into()));
     l.send(ToServer::Chat("/hurt 40".into()));
     s.tick();
     assert!(s.clients[0].vitals.dead.is_some(), "dead");
     l.send(ToServer::Respawn);
     s.tick();
-    // (its loose stacks given time to come to rest, ADR 0341)
-    wait(&mut s, 3.0);
-    let at = s.world.rigid.list.iter().find(|b| b.loose.is_some() && s.world.block_at(b.pos).body == 3).expect("a pile on the giant").pos;
-    // within a pick-up of a player standing on the cloud tops over it
-    let j = &s.world.bodies[3];
-    let tops = j.centre + (at - j.centre).normalize() * j.radius;
-    assert!(at.distance(tops) < 1.0 && at.distance(tops) < PICK, "the pile lies at the cloud tops: {} m from them", at.distance(tops));
-    // the bucket: a creative pour at the feet is refused, no water is made
+    let pile = |s: &Server| s.world.rigid.list.iter().find_map(|b| b.loose.and(s.world.deep_at(b.pos))).map(|a| a.over);
+    let from = pile(&s).expect("a pile in the giant's air");
+    wait(&mut s, 2.0);
+    assert!(pile(&s).unwrap() < from - 20.0, "it sinks: {from} to {:?}", pile(&s));
+    drain(&l);
+    wait(&mut s, 80.0);
+    assert_eq!(pile(&s), None);
+    assert!(drain(&l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("sank into Jupiter"))));
+    assert_eq!(s.item_ledger(), [], "what sank is booked as gone");
     l.send(ToServer::Chat("/playmode creative".into()));
     l.send(ToServer::Chat("/goto jupiter".into()));
     s.tick();
@@ -94,11 +93,10 @@ fn a_death_on_the_giant_leaves_its_pile_on_the_cloud_tops_and_no_water_is_poured
     assert_eq!(s.made, made);
 }
 
-/// Step 6a: a world of generation 6 welcomes with four bodies; /goto jupiter stands the player on the giant's cloud
-/// tops (they hold it: the dive is not built), in its frame, out of every block; nothing can be dug or placed there;
-/// the save keeps the giant as columns and no map, and loads again with the player where it was.
+/// A new world welcomes with the giant; /goto jupiter lets the player go over its clouds, in its frame, and it sinks into them; nothing
+/// can be dug or placed there; the save keeps the giant as columns and no map, and loads again with the player where it was.
 #[test]
-fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
+fn goto_jupiter_sinks_into_its_clouds_and_saves() {
     let (tx, rx) = channel();
     let mut s = Server::baked_warp(256, 64, 3, 0.0, engine::world::GENERATION, rx);
     let (c, sv) = local();
@@ -110,16 +108,17 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
     assert!(engine::bodies::known_bodies(welcome.0.len(), welcome.1).is_ok());
     c.send(ToServer::Chat("/goto jupiter".into()));
     c.send(ToServer::Input(Input::default())); // walking, so the server steps the fall
-    for _ in 0..120 {
-        s.tick();
-    }
+    let over = |s: &Server| s.world.deep_at(s.clients[0].phys.pos).unwrap().over;
+    s.tick();
+    let first = over(&s);
+    wait(&mut s, 2.0);
     let got = drain(&c);
     assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t == "gone to Jupiter")), "{got:?}");
-    let (w, me) = (&s.world, s.clients[0].phys);
-    let j = &w.bodies[3];
-    let over = (me.pos - j.centre).length() - j.radius;
-    assert!(w.frame_at(me.pos) == 3 && (0.0..2.0).contains(&over) && me.on_ground, "{over} m over the cloud tops");
-    assert!(!phys::inside(w, &s.clients[0].phys));
+    assert!((250.0..310.0).contains(&first) && over(&s) < first - 50.0 && !s.clients[0].phys.on_ground, "{first} to {}", over(&s));
+    wait(&mut s, 10.0);
+    assert!(over(&s) < 0.0, "in the clouds: {}", over(&s));
+    let got = drain(&c);
+    assert!(got.iter().any(|m| matches!(m, ToClient::Chat(t) if t.starts_with("Clouds of ammonia ice"))));
     // nothing to dig or place: /place under the feet does nothing
     c.send(ToServer::Chat("/place stone".into()));
     s.tick();
@@ -133,6 +132,36 @@ fn goto_jupiter_stands_on_the_cloud_tops_and_saves() {
         assert_eq!(back.world.frame_at(at), 3, "{}", p.name);
         assert!(!phys::blocked(&back.world, at));
     }
+}
+
+/// How long the giant's air leaves an ape: bare some seconds, in a space suit until it is crushed at what the suit holds, in a hard suit
+/// far deeper.
+#[test]
+fn a_suit_says_how_deep_an_ape_gets() {
+    let mut deep = Vec::new();
+    for suit in [None, Some("space suit"), Some("hard suit")] {
+        let (tx, rx) = channel();
+        let mut s = Server::with_world(World::with_grid(6144, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+        let (l, sv) = local();
+        tx.send(sv).unwrap();
+        l.send(ToServer::hello("ape".into()));
+        s.tick();
+        l.send(ToServer::Chat("/goto jupiter".into()));
+        l.send(ToServer::Chat("/playmode survival".into()));
+        l.send(ToServer::Input(Input::default()));
+        s.clients[0].slots[engine::items::WEAR_AT + 1] = suit.map(|n| Stack::new(ITEMS.named(n).unwrap(), 1));
+        let (mut t, mut last) = (0.0, 0.0);
+        while s.clients[0].vitals.dead.is_none() && t < 600.0 {
+            wait(&mut s, 0.5);
+            t += 0.5;
+            last = s.world.deep_at(s.clients[0].phys.pos).map_or(0.0, |a| a.pa / 1e5);
+        }
+        println!("{suit:?}: {t} s, {last:.1} bar, {:?}; {:?}", s.clients[0].vitals.dead, drain(&l).iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect::<Vec<_>>());
+        deep.push((t, last));
+    }
+    assert!(deep[0].0 < 30.0 && deep[0].1 < 3.0, "{deep:?}");
+    assert!((40.0..200.0).contains(&deep[1].0) && deep[1].1 < 40.0, "{deep:?}");
+    assert!(deep[2].0 > 1.5 * deep[1].0 && (40.0..140.0).contains(&deep[2].1), "{deep:?}");
 }
 
 /// Step 6b: on a new server Mars is a stub (its hash in the welcome, no map). `/goto mars` says its ground is loading;

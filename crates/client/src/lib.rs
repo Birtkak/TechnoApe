@@ -16,6 +16,7 @@ mod console;
 mod devtools;
 mod dials;
 mod boot;
+mod deep;
 pub mod frame;
 mod factory;
 pub mod fx;
@@ -1208,6 +1209,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         air: Some(wind_arg).filter(|w| *w > 0.0).map(|w| engine::weather::Here { temp: 15.0, wind: [w, 0.0], ..Default::default() }),
         sky: Default::default(),
         fall: Default::default(),
+        deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),
         health_min: engine::vitals::MAX,

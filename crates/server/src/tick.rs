@@ -266,6 +266,7 @@ impl Server {
                 rides: false,
                 aboard: None,
                 aired: false,
+                deep: None,
                 helm_used: 0,
                 fire_said: 0,
                 mirror: None,
@@ -796,6 +797,7 @@ impl Server {
         // lava bombs cool as they fly, and one at rest still hot splashes (`bombs_step`), before debris settles
         self.bombs = self.bombs_step(&mut rigid);
         rigid.list.extend(aloft);
+        self.sunk(&mut rigid);
         // a body that moved this tick: awake as it began, woken in it by a strike, or asleep on a deck under way
         let moving: Vec<u32> = rigid.list.iter().filter(|b| !b.asleep || was.contains(&b.id) || rigid.carried.contains(&b.id)).map(|b| b.id).collect();
         lap.mark("r_bombs");
@@ -1644,6 +1646,34 @@ impl Server {
         }
     }
 
+    /// Once a second: what sank out of sight in a gas planet's air is gone, and whoever's last things were in it is told.
+    fn sunk(&mut self, rigid: &mut engine::rigid::Bodies) {
+        if !self.tick.is_multiple_of(TICK_HZ as u64) {
+            return;
+        }
+        let w = &self.world;
+        let gone: Vec<(u32, engine::rigid::Loose, u16)> = rigid
+            .list
+            .iter()
+            .filter_map(|b| Some((b, b.loose?, w.deep_at(b.pos)?)))
+            // (half way to its floor on a small giant)
+            .filter(|(_, _, a)| a.over < -engine::deep::LOST_M.min(0.5 * (w.bodies[a.body].radius - w.gas_floor(a.body))))
+            .map(|(b, l, a)| (b.id, l, a.body as u16))
+            .collect();
+        let mut told: Vec<u64> = Vec::new();
+        for (id, engine::rigid::Loose { stack, mark, .. }, body) in gone {
+            rigid.remove(id);
+            *self.item_made.entry(stack.item).or_default() -= stack.n as i64;
+            *self.matter_out.entry("sank").or_default() += engine::recipes::mass(stack.item) * stack.n as f64;
+            if mark != 0 && !told.contains(&mark) {
+                told.push(mark);
+                if let Some(c) = self.clients.iter().find(|c| super::piles::mark_of(&c.player.name) == mark) {
+                    c.link.send(ToClient::Chat(format!("What you carried sank into {}: it is gone", self.world.bodies[body as usize].name)));
+                }
+            }
+        }
+    }
+
     /// A moving body carries the players standing on it and pushes those it moves into (bugs/2026-11-26_14-51-04:
     /// players step first, so they'd slide off): each moves by the body's motion at its feet, `near` (client, body,
     /// feet, look before its step), unless ground blocks it. shortcut: one body's motion moves a player a tick, the
@@ -1736,6 +1766,18 @@ fn queued_step(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, warp: 
     true
 }
 
+/// What a player sinking in a gas planet's air is told, once each (`was`: what it was told last): the cloud it comes into, and that its
+/// suit is near the pressure it `holds`.
+fn deeper(was: &mut Option<(Option<usize>, bool)>, world: &World, air: &engine::deep::Here, holds: Option<f64>) -> Vec<String> {
+    let Some(deep) = world.rows.get(air.body).and_then(|r| r.deep.as_ref()) else { return Vec::new() };
+    let (last, creaked) = was.unwrap_or_default();
+    let deck = deep.deck_at(-air.over);
+    let strained = holds.is_some_and(|h| air.pa > 0.7 * h);
+    *was = Some((deck.or(last), strained));
+    let cloud = deck.filter(|_| deck != last).map(|k| format!("Clouds of {}: {:.0} bar, {:.0} C", deep.deck[k].name, (air.pa / 1e5).max(1.0), air.t));
+    cloud.into_iter().chain((strained && !creaked).then(|| "Your suit creaks: it does not hold much more".into())).collect()
+}
+
 /// The step's input with the flight `c` may make: any in creative, else what a suit's drive gives, its helium-3 burnt
 /// (`items::flown`).
 fn drive(c: &mut Client, world: &World, inp: Input) -> Input {
@@ -1804,7 +1846,7 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         Some(vitals::Choke::Buried)
     } else if world.water_surface(eye).is_some() {
         Some(vitals::Choke::Water)
-    } else if world.over_air(eye) > engine::world::AIR_TOP_M {
+    } else if world.over_air(eye) > engine::world::AIR_TOP_M && world.deep_at(eye).is_none() {
         Some(vitals::Choke::Space)
     } else {
         None
@@ -1836,6 +1878,18 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
         let dry = world.fluid_surface(eye).is_none();
         c.air.hot = if dry { vitals::scald(t, pa * molar / (8.314 * (t + 273.15).max(1.0))) } else { None };
         c.air.seen = (pa, mix, smoke);
+        // (a gas planet's air is all its own, deep.rs)
+        if let Some(air) = world.deep_at(eye) {
+            c.air.hot = vitals::scald(air.t, air.rho);
+            c.air.seen = (air.pa, [0.0; 4], 0.0);
+            let bare = !c.aired && c.aboard.is_none();
+            let holds = items::suit_worn(&c.slots).filter(|_| bare).map(|s| s.1.holds);
+            for line in deeper(&mut c.deep, world, &air, holds) {
+                c.link.send(ToClient::Chat(line));
+            }
+        } else {
+            c.deep = None;
+        }
     }
     c.air.age += 1;
     let (pa, mix, smoke) = c.air.seen;

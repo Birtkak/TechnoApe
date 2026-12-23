@@ -870,7 +870,7 @@ impl Server {
             at = self.world.block_at(self.spawn());
         }
         let layers = self.world.bodies[at.body as usize].layers;
-        // a gas body's floor is its cloud tops' cell, where a player stands (step 6a), never under it
+        // (a gas body whose air is not real holds them on its cloud tops)
         at.pos.z = at.pos.z.max(self.pile_floor(at.body));
         while at.pos.z + 1 < layers && BLOCKS.solid(self.world.block(at)) {
             at.pos.z += 1;
@@ -950,10 +950,10 @@ impl Server {
         }
     }
 
-    /// The lowest layer a pile lies in on `body`: a gas body's cloud tops' cell, where a player stands (step 6a).
+    /// The lowest layer a pile lies in on `body`: the cloud tops' cell of a gas body whose air is not real (deep.rs), where a player stands (step 6a).
     fn pile_floor(&self, body: u16) -> i32 {
         let b = &self.world.bodies[body as usize];
-        if b.gas { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
+        if b.gas && self.world.rows[body as usize].deep.is_none() { b.layer_of(b.radius + 0.01) as i32 } else { 0 }
     }
 
     /// Every living player takes what its slots fit from piles within `PICK` of its feet, players then piles, in order
