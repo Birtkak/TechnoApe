@@ -9,6 +9,7 @@
 //!   not bit-equal across machines. Heat is not a conserved ledger.
 //! - **Rayon only maps cells to values;** every cell reads the old state, so the result does not depend on
 //!   the thread count.
+use crate::same::{exps, Same};
 use super::grid as cube;
 use super::lanes::{D4, F4};
 
@@ -501,7 +502,7 @@ fn heat_over(t0: f32, th: &[f32], thick: &[f32]) -> [f32; LAYERS] {
 }
 
 fn sat_g(p: &Params, t: f32) -> f32 {
-    p.sat0 * (p.sat_k * t.clamp(-60.0, 50.0)).exp()
+    p.sat0 * (p.sat_k * t.clamp(-60.0, 50.0)).exp_same()
 }
 
 /// `sat_g` of `N` temperatures side by side.
@@ -514,60 +515,6 @@ fn sats<const N: usize>(p: &Params, t: [f32; N]) -> [f32; N] {
     exps(x).map(|e| p.sat0 * e)
 }
 
-/// `f32::exp` of `N` numbers up to about 80 either way, to the bit of the Windows C library's (2^(j/64) from a table
-/// times a cubic, in f64; `the_exps_side_by_side_are_the_librarys` tries every f32): most of the rain's sweep.
-/// Elsewhere the library's own, as glibc rounds a few otherwise and a map keeps its hash.
-#[cfg(not(windows))]
-#[inline(always)]
-fn exps<const N: usize>(x: [f32; N]) -> [f32; N] {
-    x.map(f32::exp)
-}
-#[cfg(windows)]
-#[inline(always)]
-fn exps<const N: usize>(x: [f32; N]) -> [f32; N] {
-    // 2^(j / 64), the bits of the nearest f64: written out, as a library's powf may be a bit off in another build and
-    // give a seed another map
-    const POWERS: [u64; 64] = [
-        0x3ff0000000000000, 0x3ff02c9a3e778061, 0x3ff059b0d3158574, 0x3ff0874518759bc8,
-        0x3ff0b5586cf9890f, 0x3ff0e3ec32d3d1a2, 0x3ff11301d0125b51, 0x3ff1429aaea92de0,
-        0x3ff172b83c7d517b, 0x3ff1a35beb6fcb75, 0x3ff1d4873168b9aa, 0x3ff2063b88628cd6,
-        0x3ff2387a6e756238, 0x3ff26b4565e27cdd, 0x3ff29e9df51fdee1, 0x3ff2d285a6e4030b,
-        0x3ff306fe0a31b715, 0x3ff33c08b26416ff, 0x3ff371a7373aa9cb, 0x3ff3a7db34e59ff7,
-        0x3ff3dea64c123422, 0x3ff4160a21f72e2a, 0x3ff44e086061892d, 0x3ff486a2b5c13cd0,
-        0x3ff4bfdad5362a27, 0x3ff4f9b2769d2ca7, 0x3ff5342b569d4f82, 0x3ff56f4736b527da,
-        0x3ff5ab07dd485429, 0x3ff5e76f15ad2148, 0x3ff6247eb03a5585, 0x3ff6623882552225,
-        0x3ff6a09e667f3bcd, 0x3ff6dfb23c651a2f, 0x3ff71f75e8ec5f74, 0x3ff75feb564267c9,
-        0x3ff7a11473eb0187, 0x3ff7e2f336cf4e62, 0x3ff82589994cce13, 0x3ff868d99b4492ed,
-        0x3ff8ace5422aa0db, 0x3ff8f1ae99157736, 0x3ff93737b0cdc5e5, 0x3ff97d829fde4e50,
-        0x3ff9c49182a3f090, 0x3ffa0c667b5de565, 0x3ffa5503b23e255d, 0x3ffa9e6b5579fdbf,
-        0x3ffae89f995ad3ad, 0x3ffb33a2b84f15fb, 0x3ffb7f76f2fb5e47, 0x3ffbcc1e904bc1d2,
-        0x3ffc199bdd85529c, 0x3ffc67f12e57d14b, 0x3ffcb720dcef9069, 0x3ffd072d4a07897c,
-        0x3ffd5818dcfba487, 0x3ffda9e603db3285, 0x3ffdfc97337b9b5f, 0x3ffe502ee78b3ff6,
-        0x3ffea4afa2a490da, 0x3ffefa1bee615a27, 0x3fff50765b6e4540, 0x3fffa7c1819e90d8,
-    ];
-    // (the lowest bits of a number near 1.5 * 2^52 are its whole part)
-    const WHOLE: f64 = 6755399441055744.0;
-    let (mut poly, mut n) = ([0f64; N], [0u64; N]);
-    for i in 0..N {
-        let x = x[i] as f64;
-        let k = x * (64.0 / std::f64::consts::LN_2) + WHOLE;
-        n[i] = k.to_bits();
-        let r = x - (k - WHOLE) * (std::f64::consts::LN_2 / 64.0);
-        poly[i] = r + r * r * (0.5 + r * (1.0 / 6.0));
-    }
-    let mut t = [0f64; N];
-    for i in 0..N {
-        t[i] = f64::from_bits(POWERS[(n[i] & 63) as usize]);
-    }
-    let mut out = [0f32; N];
-    for i in 0..N {
-        // times 2^(n / 64), laid on the exponent
-        let t = f64::from_bits(t[i].to_bits().wrapping_add((n[i] >> 6) << 52));
-        out[i] = (t + t * poly[i]) as f32;
-    }
-    out
-}
-
 impl Air {
     /// `m` columns per face edge on a body of radius `r`; `ground` and `water` per column.
     pub fn new(m: usize, r: f64, ground: Vec<f32>, water: Vec<f32>, p: Params) -> Air {
@@ -575,7 +522,7 @@ impl Air {
         let n = g.n();
         assert_eq!(ground.len(), n);
         let dir: Vec<DVec3> = (0..n as u32).map(|c| g.d(c)).collect();
-        let lat: Vec<f32> = dir.iter().map(|d| d.z.clamp(-1.0, 1.0).asin() as f32).collect();
+        let lat: Vec<f32> = dir.iter().map(|d| d.z.clamp(-1.0, 1.0).asin_same() as f32).collect();
         let area: Vec<f32> = (0..n as u32).map(|c| g.area(c)).collect();
         // the four neighbours, past a seam the cell the extended face's point falls in; each edge keeps its
         // shared boundary (two cell corners on the sphere), so the faces of a column close exactly
@@ -631,7 +578,7 @@ impl Air {
                     along = -along;
                 }
                 let (e, nn) = east_north(mid);
-                let phi = mid.z.asin();
+                let phi = mid.z.asin_same();
                 let width = ((p1 - p0).length() * r) as f32;
                 let mut gate = [1f32; LAYERS];
                 let (ga, gb) = (ground[a as usize].max(0.0), ground[b as usize].max(0.0));
@@ -659,7 +606,7 @@ impl Air {
             }
         }
         // a first guess: the ground at its daily-mean balance at the equinox
-        let tg: Vec<f32> = (0..n).map(|c| balance(&p, lat[c].sin_cos(), water[c], 0.0, 0.0)).collect();
+        let tg: Vec<f32> = (0..n).map(|c| balance(&p, lat[c].sin_cos_same(), water[c], 0.0, 0.0)).collect();
         let mut theta = vec![0f32; n * LAYERS];
         let mut vap = vec![0u32; n * LAYERS];
         for c in 0..n {
@@ -683,8 +630,8 @@ impl Air {
         let drag: Vec<f64> = (0..n)
             .map(|c| {
                 let (h0, w) = (thick[c * LAYERS] as f64, water[c] as f64);
-                let z0 = ((p.z0_sea as f64).ln() * w + (p.z0_land as f64).ln() * (1.0 - w)).exp();
-                (0.4 / (0.5 * h0 / z0).max(1.5).ln()).powi(2)
+                let z0 = ((p.z0_sea as f64).ln_same() * w + (p.z0_land as f64).ln_same() * (1.0 - w)).exp_same();
+                (0.4 / (0.5 * h0 / z0).max(1.5).ln_same()).powi_same(2)
             })
             .collect();
         let mut sides = Vec::with_capacity(adj.len());
@@ -702,7 +649,7 @@ impl Air {
             n,
             r,
             dir,
-            lat_sc: lat.iter().map(|l| l.sin_cos()).collect(),
+            lat_sc: lat.iter().map(|l| l.sin_cos_same()).collect(),
             lat_at,
             lat_first,
             lat,
@@ -807,7 +754,7 @@ impl Air {
         if let Some(w) = self.turn_round {
             // (another planet's sun, on her equator)
             let a = w * self.t;
-            return DVec3::new(a.cos(), a.sin(), 0.0);
+            return DVec3::new(a.cos_same(), a.sin_same(), 0.0);
         }
         let sky = crate::sky::Sky::bare(self.tilt, self.year);
         sky.sun_dir(self.hold.map_or(self.t, |y| y + self.t.rem_euclid(DAY)))
@@ -896,7 +843,7 @@ impl Air {
     /// exp(-`tau`) of the column with dirt `dirt`: 1 without dust (exp(-0) to the bit), which spares the bake's air
     /// an exp a column a step.
     fn dimmed(&self, c: usize, dirt: &[u32]) -> f32 {
-        if dirt.iter().all(|&x| x == 0) { 1.0 } else { (-self.tau_of(c, dirt)).exp() }
+        if dirt.iter().all(|&x| x == 0) { 1.0 } else { (-self.tau_of(c, dirt)).exp_same() }
     }
     /// `tau` with the column's dirt given.
     fn tau_of(&self, c: usize, dirt: &[u32]) -> f32 {
@@ -926,7 +873,7 @@ impl Air {
         let near = (0..self.n).max_by(|&a, &b| self.dir[a].dot(at).total_cmp(&self.dir[b].dot(at))).unwrap_or(0);
         let mut w: Vec<(usize, f64)> = (0..self.n)
             .filter_map(|c| {
-                let d = self.r * self.dir[c].dot(at).clamp(-1.0, 1.0).acos();
+                let d = self.r * self.dir[c].dot(at).clamp(-1.0, 1.0).acos_same();
                 (d < reach_m).then(|| (c, 1.0 - d / reach_m))
             })
             .collect();
@@ -1438,7 +1385,7 @@ impl Air {
     fn turn(&mut self, dt: f32) {
         if self.rot.0 != dt {
             let f = |c: usize| 2.0 * self.p.spin as f64 * self.dir[c].z;
-            self.rot = (dt, (0..self.n).map(|c| ((f(c) * dt as f64).cos(), (f(c) * dt as f64).sin())).collect());
+            self.rot = (dt, (0..self.n).map(|c| ((f(c) * dt as f64).cos_same(), (f(c) * dt as f64).sin_same())).collect());
         }
     }
 
@@ -1557,7 +1504,7 @@ impl Air {
             let cap = w * p.cap_sea + (1.0 - w) * p.cap_land;
             let vl = &me.vol[c * LAYERS..c * LAYERS + LAYERS];
             // (the dust's dimming as `sun_ground`'s, held over the jump)
-            let clear = (-me.tau(c)).exp();
+            let clear = (-me.tau(c)).exp_same();
             let heat = |sd: &mut dyn Iterator<Item = f32>, laid: f32| {
                 let (mut g, mut t) = (*tg, [th[0], th[1], th[2], th[3]]);
                 for sd in sd {
@@ -1601,14 +1548,14 @@ impl Air {
         let (edges, theta) = (&self.edges, &self.theta);
         let r = (dt * p.wind_relax).min(1.0);
         let sd = self.season();
-        let dec = sd.asin();
+        let dec = sd.asin_same();
         self.wind.par_chunks_mut(LAYERS).zip(edges.par_iter()).for_each(|(w, e)| {
             let d = theta[e.b as usize * LAYERS] - theta[e.a as usize * LAYERS];
             // trades, westerlies, polar easterlies, moved toward the sun (none at the poles) and harder in
             // winter; toward the equator in the tropics, poleward in the middle latitudes, back aloft
-            let phi = e.phi - p.season_shift * dec * e.phi.cos();
-            let s = 1.0 - p.season_wind * e.phi.sin() * sd;
-            let (cu, sv) = (-(3.0 * phi).cos() * s * e.east, -(6.0 * phi).sin() * s * e.north);
+            let phi = e.phi - p.season_shift * dec * e.phi.cos_same();
+            let s = 1.0 - p.season_wind * e.phi.sin_same() * sd;
+            let (cu, sv) = (-(3.0 * phi).cos_same() * s * e.east, -(6.0 * phi).sin_same() * s * e.north);
             for k in 0..LAYERS {
                 let breeze = match k {
                     0 => p.thermal * d,
@@ -2136,7 +2083,7 @@ fn on<R: Send>(pool: &Option<rayon::ThreadPool>, f: impl FnOnce() -> R + Send) -
 impl Air {
     /// A pool of one thread for a grid of fewer than `ONE_THREAD_BELOW` columns.
     fn one_thread(&self) -> Option<rayon::ThreadPool> {
-        (self.n < ONE_THREAD_BELOW).then(|| rayon::ThreadPoolBuilder::new().num_threads(1).build().expect("a pool of one thread"))
+        (self.n < ONE_THREAD_BELOW).then(|| crate::same::pool(1))
     }
     /// `k` steps of `dt` seconds (`step`), a small grid's on one thread.
     pub fn steps(&mut self, k: usize, dt: f32) {
@@ -2168,8 +2115,8 @@ fn balance_of(p: &Params, s: f32, water: f32, ice: f32) -> f32 {
 fn day_sun(p: &Params, (sl, cl): (f32, f32), sd: f32) -> f32 {
     let cd = (1.0 - sd * sd).max(0.0).sqrt();
     // the sun's hour angle at sunset: 0 in polar night, PI in polar day
-    let h0 = (-(sl * sd) / (cl * cd).max(1e-6)).clamp(-1.0, 1.0).acos();
-    p.s0 / std::f32::consts::PI * (h0 * sl * sd + cl * cd * h0.sin())
+    let h0 = (-(sl * sd) / (cl * cd).max(1e-6)).clamp(-1.0, 1.0).acos_same();
+    p.s0 / std::f32::consts::PI * (h0 * sl * sd + cl * cd * h0.sin_same())
 }
 
 /// `exchange` of four columns side by side where the mask `on` is set, over the layers' water and dirt `w`.
@@ -2251,23 +2198,6 @@ mod tests {
         });
         let bits = |a: &Air| (a.theta.iter().chain(&a.tg).chain(&a.wind).map(|v| v.to_bits()).collect::<Vec<_>>(), a.vap.clone(), a.cloud.clone(), a.soil.clone(), a.snow.clone(), a.sea);
         assert!(bits(&one) == bits(&pool), "one thread's steps differ from the pool's");
-    }
-
-    /// `exps` is `f32::exp` to the bit over all the saturation asks (|x| under 4.5): some of it here, every f32 with EXP_ALL=1
-    /// (2 billion, seconds on the play profile).
-    #[cfg(windows)]
-    #[test]
-    fn the_exps_side_by_side_are_the_librarys() {
-        let step = if std::env::var_os("EXP_ALL").is_some() { 1 } else { 1009 };
-        let off: usize = (0..=4.5f32.to_bits() / 4)
-            .into_par_iter()
-            .filter(|i| i % step == 0)
-            .map(|i| {
-                let x: [f32; 8] = std::array::from_fn(|k| f32::from_bits((i * 4 + k as u32 % 4) | ((k as u32 / 4) << 31)));
-                exps(x).iter().zip(x).filter(|(e, x)| e.to_bits() != x.exp().to_bits()).count()
-            })
-            .sum();
-        assert_eq!(off, 0, "of them differ");
     }
 
     /// The fused step of the forces' wind (`step_forces`) is the step pass by pass (`step_by_passes`) to the bit: on
@@ -2494,8 +2424,8 @@ mod tests {
         assert!(dusty > 0 && dusty < a.n, "{dusty} of {} columns dusty", a.n);
         for c in 0..a.n {
             let d = &a.dirt[c * LAYERS..c * LAYERS + LAYERS];
-            assert_eq!(a.dimmed(c, d).to_bits(), (-a.tau_of(c, d)).exp().to_bits(), "column {c}");
-            let (s, k) = a.lat[c].sin_cos();
+            assert_eq!(a.dimmed(c, d).to_bits(), (-a.tau_of(c, d)).exp_same().to_bits(), "column {c}");
+            let (s, k) = a.lat[c].sin_cos_same();
             assert_eq!((a.lat_sc[c].0.to_bits(), a.lat_sc[c].1.to_bits()), (s.to_bits(), k.to_bits()), "column {c}");
         }
     }

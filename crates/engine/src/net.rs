@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0033;
+pub const PROTOCOL: u32 = 0x7A_0035;
 
 impl ToServer {
     /// This build's first message.
@@ -126,7 +126,8 @@ pub enum ToServer {
     Close,
     /// The grid recipe the assembler at `at` makes (`Recipes::assembly`'s name), or none ([draft]; it was a furnace's cast, ADR 0141):
     /// alive, within `items::BENCH_REACH`, an assembler there. Answered by its `Furnace`, and the slots of what it gave back.
-    /// None on mission control ([draft], the satellites): its gantry's next destination. Answered by its `Screen`.
+    /// None on mission control (ADR 0611, the satellites): its gantry's next destination; one of `orbit::KNOBS`: its satellites' orbit, one step on.
+    /// Answered by its `Screen`, an orbit by `Satellites` too, with the one planned (`orbit::PLANNED`).
     Choose { at: Block, cast: Option<String> },
     /// Eat food in hand (ADR 0210): alive, survival, a `feeds` item, not full. Answered by `Vitals`, `Inventory`.
     Eat,
@@ -186,6 +187,10 @@ pub enum ToServer {
     Factory { open: bool, body: Option<u16> },
     /// `Strike` with a prospecting tool set to one element (`ore::SOUGHT`): the answer is about that ore alone.
     Seek(Block, String),
+    /// The pilot asks its computer to stop the ship beside what it looks at (ADR 0614, `ship::Beside`), or to let go of it.
+    Match,
+    /// The plane this player builds on both sides of (ADR 0614), or none any more. Last variant.
+    Mirror(Option<crate::mirror::Mirror>),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -300,7 +305,7 @@ pub enum ToClient {
     /// every entry known (draft ADR journal-open), and nothing after.
     Journal(Vec<(String, crate::journal::State)>),
     /// Snow, and ice and rock short of a block, in eighths (ADR 0189, `snow::Seen`): showing columns on join, then
-    /// changed ones, once a second. Last variant.
+    /// changed ones, once a second.
     Layers(Vec<(crate::liquid::Col, Option<crate::snow::Seen>)>),
     /// Cells whose edit is gone, generation's again (ADR 0189: snow packed over a clutter plant melted or dug,
     /// the plant back): sent after the tick's `Edits`. Last of the variants, as `Layers`.
@@ -405,13 +410,33 @@ pub enum ToClient {
     Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
     /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed.
     Tethers(Vec<crate::tether::Hung>),
+    /// Single cells of rigid bodies set, in order (ADR 0616, a yard in orbit): the body, the cell in the box it had then, the block.
+    Cells(Vec<(u32, [i32; 3], u16)>),
+    /// The chest kept under this cell opened for this player (ADR 0616, a yard's store), and where the block that opens it stands: its window
+    /// opens, until the player is out of reach of there.
+    Opened(Block, [f64; 3]),
     /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
     /// bodies.
     Ways(Vec<crate::ship::Way>),
-    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`). Last variant.
+    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`).
     Factory(crate::factory::Overview),
+    /// The cells near the player of the rooms a habitat air unit keeps breathable (`World::rooms`), once a second while there is any gas or room
+    /// and once empty after: a torch burns there.
+    Rooms(Vec<Block>),
+    /// The ships and the space station, for the map (ADR 0608, `ship::Place`): once it has its name, and whenever one of them moved, looked at
+    /// once a second.
+    Places(Vec<crate::ship::Place>),
+    /// What ails the ship this player is aboard (ADR 0610, `dangers::Told`), once a second while anything does; none once nothing does.
+    Danger(Option<crate::dangers::Told>),
+    /// How the airship of body `body` runs (ADR 0612, `airship`): how hard its burner burns, in eighths (0 to 8), and whether its propellers turn. To
+    /// everyone, when it changes and every two seconds.
+    Airship { body: u32, burn: u8, turned: bool },
+    /// What the dials show (ADR 0615, `dials`), as it changes: of each thing that flies by its rigid body, and of each dial on a wall; none: gone.
+    Dials { ships: Vec<(u32, Option<crate::dials::Reading>)>, walls: Vec<(Block, Option<(f32, u8)>)> },
+    /// A dial's alarm rings at this place (ADR 0615, `dials::Rule`), told each second it does to those who hear it. Last variant.
+    Alarm([f64; 3]),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -640,13 +665,20 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
-        ToClient::Unedit(v) => v.iter().all(ok),
+        ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
+        ToClient::Dials { ships, walls } => ships.iter().all(|s| s.1.is_none_or(|r| r.fits())) && walls.iter().all(|(b, v)| ok(b) && v.is_none_or(|v| v.0.is_finite())),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
+        // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
+        ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
+        ToClient::Opened(at, p) => ok(at) && p.iter().all(|x| x.is_finite()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
-        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
+        ToClient::Alarm(p) => p.iter().all(|x| x.is_finite()),
+        ToClient::Danger(d) => d.as_ref().is_none_or(|d| d.fits()),
+        ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) | ToClient::Airship { .. } => true,
+        ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {
@@ -904,6 +936,8 @@ pub const HELP: &[&str] = &[
     "                       at rest, a build stays a body",
     "  /fall                the clock to a second before the next",
     "                       meteorite that falls by itself",
+    "  /shiphit             a meteoroid at the ship you fly in,",
+    "                       told ahead as any is",
     "  /meteor [ahead] [size a meteorite (ADR 0226) at the",
     "    speed angle]       crosshair, or 60 m ahead: 1.9 m of",
     "                       iron at 1000 m/s, 30 degrees up",
@@ -917,6 +951,7 @@ pub const HELP: &[&str] = &[
     "                       chamber to bursting: it erupts",
     "  /ignite [r]          sets alight what burns within r m",
     "                       of you (1 to 16; 3 if left out)",
+    "  /elevator [1-5]     creative: a space elevator of that stage, and you in its yard",
     "  /robots [cancel]    the flying robots and their work (or drop all planned work)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
@@ -1184,6 +1219,7 @@ mod tests {
                 ToClient::Piles(vec![(b, Vec::new())]),
                 ToClient::Marks { death: None, home: Some(b) },
                 ToClient::Fires(vec![(b, true)]),
+                ToClient::Rooms(vec![b]),
                 ToClient::Digging { id: 1, at: Some((Shape::one(b), 0.0, 0.0)) },
                 ToClient::Events(vec![crate::events::Event::Fall { from: b, to: good, block: 1 }]),
             ] {
@@ -1373,9 +1409,9 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "shiphit", "meteor", "dust", "erupt", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
-        assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
+        assert_eq!(c("/e"), (1, vec!["erupt".to_string(), "elevator".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
         assert_eq!(c("/g"), (1, vec!["give".to_string(), "grow".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));

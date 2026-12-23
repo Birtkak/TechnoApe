@@ -841,7 +841,7 @@ moves by `engine::balloon`: a zero-pressure envelope of 240 m3, 150 kg dry, 80 k
 the air's density from the world's isothermal column (`phases::pressure`, its datum's temperature) at the weather's temperature at that
 height; the hydrogen swells until the envelope is full and the overflow leaves by the neck, so it climbs to where a full envelope weighs
 what it carries and levels off: 609 m on a standard air (88 kPa, 1.08 kg/m3), reached at 625 m in the test, some 5 m/s up off
-the ground; in the world's own colder air (its lapse, `bake::air::Params::cool`) higher: 964 m in a filmed run on the 4 km Terra (81 kPa, -11 C), then sinking at 1 m/s. The envelope is sized for that: the ape's breath ends at 1,500 m (`AIR_TOP_M`, needs.md), so the ceiling, its ballast let
+the ground; in the world's own colder air (its lapse, `bake::air::Params::cool`) higher: 964 m in a filmed run on the 4 km Terra (81 kPa, -11 C), then sinking at 1 m/s (before the air thinned from 800 m up, which lowers it somewhat). The envelope is sized for that: the air is deadly from about 1,100 m (needs.md), so the ceiling, its ballast let
 go too, stays under it (a 500 m3 one levelled at 3.5 km and its rider choked at 1.5). What it let go past the ceiling is lift lost: it then
 sinks slowly (1 m/s) until ballast is let go (forward key, 1 kg/s), as a real one does. Back vents hydrogen at the crown (0.4 kg/s); emptied, it comes down under its cloth at under 8 m/s. It is dragged by
 the air (a sphere's drag) towards the weather's wind there. Its box tells the rider every 5 s: height, pressure, temperature, air
@@ -850,7 +850,7 @@ Terra (radius 3.9 km) its horizon is 2.9 km off and bends round you. Age: Electr
 higher than the air holds it.
 Alternatives rejected: the column in a pull falling as the distance squared (truer over these small planets, but it holds
 far more air high up than the body's air's mass is reckoned with, `Atmos::new`, and on the 4 km Terra it never thins enough: the
-balloon would leave for space); a hot-air balloon (a burner's fuel, a lower ceiling: hydrogen is what the electrolyser already makes); a seat
+balloon would leave for space); a hot-air balloon (built since as an airship of blocks, "Airships built of blocks" below); a seat
 moved with no body (nobody would see the balloon); the solver stepping it (it would have to learn buoyancy in air for one body).
 Every cell of it, envelope and basket, meets the land: a move that would put one in a solid block is tried upright only, then level
 only, else held (a roof over its crown holds it under; `a_balloon_under_a_roof_stays_under_it`). It drifts with the air grid's wind
@@ -1216,7 +1216,7 @@ developer's absence, all `[draft]`:
 - Her first machine is the `solar furnace`: no fuel, wire or air, only open sky. Its heat is what 110 suns balance there
   (Stefan-Boltzmann), so it makes 970 C at home and on Luna and 1720 C on Mercury, and the works at 1650 C run nowhere else. No rule names Mercury.
 - Silicon panels lose 0.45 % a degree over 60 C: nothing changes at home, on Luna or on Mars; at Mercury a panel gives about what it gives at home. The
-  `sun engine` (4 m2, a quarter made current, needs the ceramic) does not lose: 9 kW there, 1.4 kW at home.
+  `solar dish` (4 m2, a quarter made current, needs the ceramic) does not lose: 9 kW there, 1.4 kW at home.
 - Her danger is her day. The `mirror suit` (a space suit in aluminium with a cooler) lasts a quarter of an hour at noon and most of an hour by night, on its
   battery; the space suit still lets heat through.
 Nothing new is saved or sent. Block ids 2900 to 2999 are Mercury's. Alternatives rejected: a rule that names the body (no fakes); a boiler run by mirrors
@@ -1604,7 +1604,7 @@ Family 6, things the world moves, and factory dressing (2026-12-09, ids 774 to 7
 own, read by the client alone (nothing on the wire, nothing saved): a state `vane` is held at the clip time that
 turns the part into the wind's bearing at its cell (`models::bearing`), with a gust's wobble; `wind` (family 4's)
 also swings the chimes, whose clip's events ring them, so they ring with the wind's pace; `over fire` plays (a
-chimney cap's smoke) while a flame not under water or a cell in a working state is under it, down through at
+chimney cap's smoke) while a flame that is not out or a cell in a working state is under it, down through at
 most six cells of air and models, a plain solid block ending the flue (`models::over_fire`); `placed` turns the
 fan, trembles the gauge's needle and swings the clock, which ticks. (The sundial was taken out, 0422.) The clock shows no time and the gauge no pressure: looks only.
 
@@ -1982,6 +1982,23 @@ is wired at one place. Replaces 0402's belts turned by a shaft line.
 An existing world's shaft-driven belts stand until a cable or a dynamo reaches them.
 Alternatives rejected: a motor block a line needs (one more thing to place, what the developer asked to be rid of); belts that draw only
 when loaded (a line's draw would jump about). Open: belts up a slope, underground belts.
+
+### A funnel joins a chest and a belt (ADR 0613, 2026-12-23)
+The developer's call: a chest beside a belt must not empty itself; some hopper or funnel pulls things out or puts them in. All else here is
+a taste default.
+- What only stores (`belt::stores`: chest, supply, request and storage chest, fridge, silo) gives nothing to a belt and takes nothing off it
+  by itself. Machines, sorters, chutes, carts, the bucket elevator, pads and gantries are as they were.
+- One item, `funnel`, two blocks: `funnel` (3480 to 3483, out of the chest) and `funnel in` (3484 to 3487, into it); the place button with an
+  empty hand turns one into the other. Its turn is the way to the chest. No power. `["PCP", " P "]`, 3 planks and a copper ingot, makes 2.
+- It stands on a belt, its back to a chest at its own level or the belt's, or in line between chest and belt. Over a passing belt
+  `funnel` fills the lane on its side, and `funnel in` takes what passes and lets go on what does not fit. A belt keeps its full pace.
+  Between two holders with no belt it passes 2 items a second, as a chute does.
+- Laid by hand it finds the chest and its way itself: out where the belt starts, in where it ends.
+- An older save (before version 29) remembers each belt end it had at a store and works it as before; a funnel is stood over it, free, as
+  soon as the cell above is empty, so no factory stops. Not carried over: belts at chests aboard a ship in flight when that save was made,
+  and robots' plans drawn before; those take a funnel set by hand.
+Alternatives rejected: a funnel with a window and a list to pick by (the sorter does that); power (it comes with the first belts).
+Replaces: 0556's "what reaches the last belt goes into the holder there" where that holder only stores.
 
 ### Belts carry items on two lanes, not loose stacks [0556, 2026-12-22]
 The developer's call: the factory part feels like Factorio's, so belts must carry far more and cost less than bodies do. Replaces the
@@ -2864,6 +2881,7 @@ With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 M
 
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
+- 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).
 - 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that
   pass it: single items on two lanes, a sorter with nothing set splits (0556).
 - 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and
@@ -3077,4 +3095,48 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
   jointed orange arms on the anchor's corners holds a dark eight sided tower, 2.75 m thick, round the ribbon; collars and side cables every 12 m, lit
   drums and two booms at the claw's head. Each stage adds a ring station, bigger the higher it hangs, so all are seen from the ground; one more
   hangs where the cabin stops. Whole pieces are drawn within 144 m of the eye, plain ones past that. Looks only: the arms and the tower are not solid.
-Open: things in orbit do not use it yet; pods falling to a pad are not drawn.
+  Lamps along the arms, the tower and the rings show it at night (2026-12-23, [draft]): they glow by themselves and light nothing round them, so they
+  cost no lamp and leave no hard line on the ground.
+Open: pods falling to a pad are not drawn. What it is for: the shipyard entry below.
+
+### Airships built of blocks (ADR 0612, 2026-12-23)
+The developer likes how the Minecraft mod Create: Aeronautics does its balloon, and asked for one of our own after it. An airship is a
+ship (0572): blocks joined to an `airship wheel`, one body in the air, blocks again where it lands. What it asks more is in `data/airships.toml`,
+`engine::airship` and `server::airships`. It needs no launch pad, no count and has no autopilot.
+- **The bag is any shape** of whole solid blocks, cloth being the light one (20 kg): a space closed at its top and sides over a `balloon burner`. A cell is inside when
+  at least four of its five ways out (not down) meet a wall. A few holes leak (one in the top as three); holes over 8 % of its walls and it holds nothing.
+  Cloth joins cloth corner to corner too, so a round bag's steps are one piece; everything else joins by its faces.
+- **Hot air lifts 100 kg/m3 where real air lifts 0.3** (a taste default, put to the developer and not yet answered; one number to change). A plank block
+  weighs 600 kg, so with the real figure a deck of twenty would need a balloon 44 m across. It thins with the air as real lift does. What a ship is
+  made of wood now weighs as wood: it was taken for stone.
+- **The pilot asks for up, down or neither**, never a heat: the burner holds the bag as hot as that takes, on wood, charcoal or coal. With no fuel or a
+  torn bag it sinks at 5 m/s at most, under what hurts.
+- **It goes with the wind of its height.** `airship propeller`s that look along its nose push and turn it, driven by an `airship engine` (coal, two each) or an
+  electric motor off the batteries aboard. It stays level; nothing about where a part stands tips it.
+- **Nobody at the wheel:** it hangs while someone is aboard and comes down when nobody is.
+- **Hydrogen** (a `hydrogen valve` and tanks for the burner) lifts 130 kg/m3 and burns no fuel, but a burner or steam engine at work under it sets it alight: the gas is
+  gone and a twentieth of the cloth.
+- **When:** the first one just before the steam engine (plant fibre, copper, a campfire), propellers at the portable boiler. The 0510 balloon stays as it is.
+- What it touches when it lands is remembered and stays behind when it leaves. Saved after the elevators' tail, flag bit 8.
+Open: machines and fires aboard stand still in flight, as in every ship; a first airship built on a floor of a player's own takes that floor along.
+
+### The space elevator is a shipyard in orbit (ADR 0616, 2026-12-23)
+The developer: goods for the same planet hardly need it; it is "what u need to get started making huge spaceships or stations", and, asked, "yes, huge
+ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` holds the rules, `yard` in `data/elevator.toml` the lengths.
+- **The yard** hangs at the balance height, 12 m from the ribbon: a rigid body that never moves, with a porch (desk, cabin door, store) and a berth 40 m wide,
+  32 high and 64, 96, 128, 160 or 200 long by the stage. Its own blocks cannot be dug. It replaces the bare ring drawn there.
+- **Its look** (the developer: "make the shipyard look pretty"): in the elevator's style, jointed orange arms along both sides of the berth with cranes going
+  over it, a control tower, a hub on the elevator's tower with solar wings. Models the client places from the yard's frame (`client::yards`): nothing on
+  the wire or in the save, nothing solid, clear of the berth and but for struts of the 7 m that are built on. The floor is titanium plates with striped lines.
+- **The store** is a pod pad's chest: it keeps one of each thing and asks its elevator for more. Building in the yard takes from it before the pack.
+  A thing too heavy for one trip goes up in parts, over as many trips' time.
+- **Blocks are built on a body one cell at a time** (`ToClient::Cells`), as sending the whole of it took 344 kB at 90,000 blocks. Multiblocks form there.
+- **A cockpit makes a ship** of all that touches it, however big: it is cut out of the yard and docks where it was built. Without one it stays, a station.
+- **Too big to land** (over 4,096 blocks or 63 m): it circles, in air no lower than 10 km, and no autopilot brings it down. It goes back to its own yard,
+  fills up from the store, and is set down as blocks to be changed. What its chests held is kept.
+- Yards, and ships over 4,096 blocks or 64 m, have no contact points: they hold who walks on them and touch nothing else.
+- A station is built up to 7 m round the frame, so that the yard's box always has room for the longest berth. Anchors stand 64 m apart, as their yards do not
+  overlap then. Docked, a ship's life support takes a full oxygen tank out of the store; what a chest of a ship set down held goes there when it is used.
+- Saved behind flag bit 6, a new tail; older saves load, and an elevator in one gets its yard at the first tick.
+Rejected: ships built on the ground and lifted whole (the solver, and 0563's limits); a yard on the moving end past the balance height (it is flung outward).
+Open: a small ship carried by a huge one, which is the way down to a world; a second frame; robots that build from a plan there; two huge ships meeting.

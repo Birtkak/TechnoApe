@@ -1,7 +1,7 @@
 # What the blocks of a spaceship do aboard ([draft]; schema and checks in crates/engine/src/ship.rs, flown by crates/server/src/ships.rs).
 # `block`: a block of blocks.toml, whichever way it is turned. `kg`: what it weighs aboard (left out: its cell of what it is made of, a
 # fifth of that for a block with a model). `helm`: the seat the ship is flown from. `thrust` N and `exhaust` m/s: an engine's, of kind `engine`; it burns
-# thrust / exhaust kg a second. `fuel`: the kg of propellant a tank holds, kerosene and oxygen unless `engine` says of what kind. `air`: it keeps the air aboard fit to breathe.
+# thrust / exhaust kg a second. `fuel`: the kg of propellant a tank holds, kerosene and oxygen unless `engine` says of what kind. `side` N: a side thruster's push the way it points. `air`: it keeps the air aboard fit to breathe.
 # The engines are real kerosene and oxygen ones: 1 m the Merlin 1D (845 kN, 282 s at sea level, 470 kg), 3 m the F-1.
 
 # How long the autopilot's trips take, minutes from lift-off to landing, for each kind of engine to each body it reaches (the developer,
@@ -34,6 +34,12 @@ engine = "chemical"
 thrust = 845e3
 exhaust = 2770
 kg = 470
+
+# As the SuperDraco (71 kN), a size up; on the ship's own propellant, whatever that is.
+[[part]]
+block = "side thruster"
+side = 100e3
+kg = 120
 
 [[part]]
 block = "ship life support"
@@ -123,3 +129,45 @@ kg = 80000
 [[depot]]
 engine = "fusion"
 kg = 648
+
+# An airship's (ADR 0612, data/airships.toml): cloth weighs next to nothing, and the wheel is a helm that asks for a bag, not for engines.
+[[part]]
+block = "airship wheel"
+helm = true
+kg = 60
+
+[[part]]
+block = "balloon cloth"
+kg = 20
+
+[[part]]
+block = "red balloon cloth"
+kg = 20
+
+[[part]]
+block = "black balloon cloth"
+kg = 20
+
+[[part]]
+block = "green balloon cloth"
+kg = 20
+
+[[part]]
+block = "orange balloon cloth"
+kg = 20
+
+[[part]]
+block = "balloon burner"
+kg = 150
+
+[[part]]
+block = "airship engine"
+kg = 900
+
+[[part]]
+block = "airship propeller"
+kg = 120
+
+[[part]]
+block = "hydrogen valve"
+kg = 150

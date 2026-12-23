@@ -1,5 +1,6 @@
 //! Terrain: bodies on the equi-angular cube-sphere grid (ADR 0003), generated from the seed, plus a sparse
 //! edit map. A block is (face, column i, column j, layer); layers are geometric shells, so blocks stay cubic.
+use crate::same::Same;
 use crate::bake::{life, Map};
 use crate::biomes::{REACH, ROWS, SPACING, TALLEST};
 use crate::blocks::{AIR, BLOCKS};
@@ -114,7 +115,7 @@ pub fn deep_layers(n: i32) -> i32 {
     }
     // layers thin with depth: whole ones down to DEEP
     let old = radius - CRUST;
-    (-(1.0 - (DEEP - CRUST) / old).ln() / (1.0 + BLOCK / radius).ln()).ceil() as i32
+    (-(1.0 - (DEEP - CRUST) / old).ln_same() / (1.0 + BLOCK / radius).ln_same()).ceil() as i32
 }
 
 /// The layers of the mantle (ADR 0152, step 1) under the crust's `DEEP` m on a body of `n` columns per face edge
@@ -130,7 +131,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = MONOLITH;
+pub const GENERATION: u8 = SAME_MATHS;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -176,6 +177,9 @@ pub const VENUS: u8 = 34;
 pub const MERCURY: u8 = 35;
 /// The generation of the monolith on the home (`monolith`): every body's ground as at `MERCURY` but where it stands.
 pub const MONOLITH: u8 = 36;
+/// The generation of maths that rounds the same on every system (`crate::same`): a seed's maps are the same bytes on Windows
+/// and Linux (Terra's version 25, every other body's next one). Earlier worlds keep the maps their own system's maths baked.
+pub const SAME_MATHS: u8 = 37;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -218,9 +222,9 @@ pub fn mantle_layers(n: i32, core: f64) -> i32 {
         return 0;
     }
     let radius = n as f64 * BLOCK / (2.0 * PI / 3.0).sqrt();
-    let lnq = (1.0 + BLOCK / radius).ln();
-    let floor = (radius - CRUST) * (-lnq * deep as f64).exp();
-    ((floor / (radius * core)).ln() / lnq / MANTLE_STEP as f64).round() as i32 * MANTLE_STEP
+    let lnq = (1.0 + BLOCK / radius).ln_same();
+    let floor = (radius - CRUST) * (-lnq * deep as f64).exp_same();
+    ((floor / (radius * core)).ln_same() / lnq / MANTLE_STEP as f64).round() as i32 * MANTLE_STEP
 }
 
 /// FxHash-style hasher for the maps keyed by chunks and cells: SipHash cost a third of the streamer's selection
@@ -330,7 +334,7 @@ impl Cave {
     }
     /// The layers [lo, hi) of column (i, j) it hollows, at layer 0 and up: the cells whose middle lies inside it.
     pub fn span(&self, i: i32, j: i32) -> Option<(i32, i32)> {
-        let d2 = (i as f64 + 0.5 - self.at.x).powi(2) + (j as f64 + 0.5 - self.at.y).powi(2);
+        let d2 = (i as f64 + 0.5 - self.at.x).powi_same(2) + (j as f64 + 0.5 - self.at.y).powi_same(2);
         if d2 >= self.r * self.r {
             return None;
         }
@@ -562,6 +566,15 @@ pub struct HeightTile {
     pub max: f32,
 }
 
+/// A chunk's columns as generation shows them from above (`Body::roofs`), `HeightTile`'s P x P with its padding: the
+/// highest block's layer and what it is, the plants with the ground, and of its own CS x CS columns the generated water's top as
+/// a layer coordinate (`f32::MIN`: none).
+pub struct Roofs {
+    pub z: [i32; P * P],
+    pub block: [u16; P * P],
+    pub water: [f32; CS as usize * CS as usize],
+}
+
 /// An impact's scar on a body's land (ADR 0351): a crater too wide to dig in blocks, made by reshaping the ground's
 /// height, a simple crater's form: a paraboloid bowl `depth` deep to the rim `rim` over the old ground at `radius`
 /// m from the middle (unit direction `dir` from the body's centre), the rim's blanket falling off as the cube of the
@@ -579,9 +592,9 @@ impl Scar {
     pub fn offset(&self, s: f64) -> f64 {
         let r = self.radius.max(1.0);
         if s < r {
-            -self.depth + (self.depth + self.rim) * (s / r).powi(2)
+            -self.depth + (self.depth + self.rim) * (s / r).powi_same(2)
         } else if s < 3.0 * r {
-            self.rim * ((r / s).powi(3) - 1.0 / 27.0) * 27.0 / 26.0
+            self.rim * ((r / s).powi_same(3) - 1.0 / 27.0) * 27.0 / 26.0
         } else {
             0.0
         }
@@ -699,7 +712,7 @@ impl Melt {
     }
     /// Whether unit direction `d` of a body `radius` m in radius lies on it.
     pub fn over(&self, d: DVec3, radius: f64) -> bool {
-        d.dot(self.dir).clamp(-1.0, 1.0).acos() * radius < self.reach
+        d.dot(self.dir).clamp(-1.0, 1.0).acos_same() * radius < self.reach
     }
     /// The stage it has cooled to at world time `t`; never hotter than it was (`/time` set back).
     pub fn stage_at(&self, t: f64, radius: f64) -> u8 {
@@ -780,7 +793,7 @@ fn lattice(n: usize) -> impl Iterator<Item = DVec3> {
     (0..n).map(move |k| {
         let y = 1.0 - 2.0 * (k as f64 + 0.5) / n as f64;
         let r = (1.0 - y * y).sqrt();
-        DVec3::new(r * (ga * k as f64).cos(), y, r * (ga * k as f64).sin())
+        DVec3::new(r * (ga * k as f64).cos_same(), y, r * (ga * k as f64).sin_same())
     })
 }
 
@@ -917,10 +930,13 @@ pub const INERTIAL: usize = usize::MAX;
 /// Where the air ends, metres over a body with air (needs.md "Breath": 1,500 m, where the sky thins to none):
 /// above it the ape cannot breathe (`World::over_air`).
 pub const AIR_TOP_M: f64 = 1500.0;
-/// The share of the air's own density and pressure still there `high` m over a body's datum: all of it up to where balloons float, none from
-/// `AIR_TOP_M` on, so what goes round a body over that is never slowed. (The real air thins over 8 km; these planets are a thousandth of theirs.)
+/// Up to where the air is whole, over every mountain; from there it thins to none at `AIR_TOP_M`.
+pub const AIR_WHOLE_M: f64 = 800.0;
+/// The share of the air's own density and pressure still there `high` m over a body's datum, one curve for all that breathes, burns, floats, falls
+/// or drifts: none from `AIR_TOP_M` on, so what goes round a body over that is never slowed. (The real air thins over 8 km; these planets are a
+/// thousandth of theirs.)
 pub fn air_left(high: f64) -> f64 {
-    let k = ((AIR_TOP_M - high) / 300.0).clamp(0.0, 1.0);
+    let k = ((AIR_TOP_M - high) / (AIR_TOP_M - AIR_WHOLE_M)).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
 }
 
@@ -968,8 +984,8 @@ pub struct World {
     /// The air warmer than at rest near this client, C (ADR 0257: `ToClient::WarmAir`, the near gas over lava): what
     /// the felt temperature and the look-at panel read for the air in those cells.
     pub warm_air: FxMap<Block, f32>,
-    /// The cells of the sealed rooms a habitat air unit keeps breathable ([draft], the server's `luna`; empty on a client, which is told their
-    /// air's heat as `warm_air`).
+    /// The cells of the sealed rooms a habitat air unit keeps breathable ([draft], the server's `luna`; a client is told those near it,
+    /// and their air's heat as `warm_air`).
     pub rooms: std::collections::HashSet<Block>,
     /// The blocks the dev heat gun has warmed near this client, K over the place's rest (`ToClient::DevHot`): what the
     /// look-at panel adds to their temperature. Empty on the server, whose heat is `Server::dev_heat`.
@@ -979,6 +995,8 @@ pub struct World {
     /// Each copper pipe's fill, percent, pressure and steam pressure (ADR 0425), hundredths of a bar, as the server told it (`ToClient::Pipes`,
     /// ADR 0418), with its water's heat, what moves through it and its liquid ([draft]); an empty one is not kept.
     pub told_pipes: FxMap<Block, (u8, u16, u16, i16, [i8; 3], u8)>,
+    /// What the dials show, as the server told it (ADR 0615, `ToClient::Dials`).
+    pub told_dials: crate::dials::Told,
     /// Each steel boiler's water and demand, percent of its full power, by its heart, as the server told it (`ToClient::Boilers`, ADR
     /// 0430); one at full power is not kept.
     pub told_boilers: FxMap<Block, (u8, u8)>,

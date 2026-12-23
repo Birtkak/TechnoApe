@@ -1,4 +1,4 @@
-# A draft sun engine (Claude's, listed in data/drafts.txt): a blocks model, ADR 0374. Painted
+# A draft solar dish (Claude's, listed in data/drafts.txt): a blocks model, ADR 0374. Painted
 # boxes at 32 px a metre (a mirror dish on a post, a ceramic hot end at its focus).
 colours = ["iron-nickel"]
 

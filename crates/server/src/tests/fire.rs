@@ -215,6 +215,21 @@ fn a_campfire_needs_oxygen_to_light_and_to_burn() {
     assert!(s.gas.closes(), "the gas's ledger");
 }
 
+/// Nothing burns over Terra's air (it did, by its oxygen's share, however thin), but in a room a habitat air unit keeps it does, there too.
+#[test]
+fn a_fire_burns_by_the_oxygen_there_is_and_in_a_kept_room_over_the_air() {
+    let (mut s, _links) = server_with(1);
+    let b = s.world.bodies[0].clone();
+    let at = |m: f64| Block { body: 0, face: 2, pos: IVec3::new(40, 40, b.layer_of(b.radius + m) as i32) };
+    let o2 = |s: &Server, m: f64| (crate::fire::breath(&s.world, &s.gas, at(m)), crate::fire::furnace_breath(&s.world, &s.world.ground(), &s.gas, at(m)));
+    let burns = |(a, b): (f64, f64)| (a >= fire::MIN_O2, b >= fire::MIN_O2);
+    assert_eq!([600.0, 1200.0, 1450.0, 2500.0].map(|m| burns(o2(&s, m))), [(true, true), (false, false), (false, false), (false, false)]);
+    s.world.rooms.insert(at(2500.0));
+    assert_eq!(burns(o2(&s, 2500.0)), (true, true), "in a room with air");
+    let beside = Block { pos: at(2500.0).pos + IVec3::X, ..at(2500.0) };
+    assert!(crate::fire::breath(&s.world, &s.gas, beside) >= fire::MIN_O2, "a fire standing in the room's edge");
+}
+
 /// Review of S11: a campfire breathes at its own heat release (40 kW, data/recipes.toml, ADR 0471), not a spreading
 /// fire's 500 kW: in a sealed hut of 4 x 4 x 3 m of air it burns on for five minutes (its air lasts tens of them).
 #[test]

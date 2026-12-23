@@ -1,6 +1,7 @@
 //! Stages 5 to 8 of `docs/design/worldgen.md` on a finished land bake: climate from the air model run
 //! to a steady day (`prototypes/air`, ADR 0010), water on land (discharge down the drainage, wetlands),
 //! soil, and the biome from a Whittaker table plus soil, height and distance to water.
+use crate::same::Same;
 use super::land::{at, noise, upsample, Bake};
 use super::grid::{Grid, NONE};
 use rayon::prelude::*;
@@ -591,7 +592,7 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
             let d = g.d(c as u32);
             let tt = temp[c] + p.blend_t * at(&nt, d, f);
             // the year's mean as the ice counts it (ADR 0107)
-            let lat = d.z.clamp(-1.0, 1.0).asin().to_degrees().abs() as f32;
+            let lat = d.z.clamp(-1.0, 1.0).asin_same().to_degrees().abs() as f32;
             let cold = tt - p.polar_k * ((lat - p.polar_from) / (90.0 - p.polar_from)).max(0.0);
             if b.ocean[c] {
                 if cold < p.t_sea_ice {
@@ -606,7 +607,7 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
                     SHELF
                 };
             }
-            let rr = rain[c] * (p.blend_rain * at(&nr, d, f)).exp();
+            let rr = rain[c] * (p.blend_rain * at(&nr, d, f)).exp_same();
             let h = b.h[c];
             if p.more && cold >= p.t_ice {
                 return more_biome(p, tt, rr, h, sl[c], soil[c], wet[c], to_sea[c], to_river[c]);
@@ -636,7 +637,7 @@ pub fn life_of(b: &Bake, seed: u64, p: &LifeParams, y: Year) -> Life {
     if std::env::var("LIFEDBG").is_ok() {
         // the year's mean air by latitude, land and sea apart, and the ice's share (ADR 0107)
         for lo in (0..90).step_by(10) {
-            let band = |sea: bool| -> Vec<usize> { (0..n).filter(|&c| b.ocean[c] == sea && !lake[c] && (lo as f64..lo as f64 + 10.0).contains(&g.d(c as u32).z.clamp(-1.0, 1.0).asin().to_degrees().abs())).collect() };
+            let band = |sea: bool| -> Vec<usize> { (0..n).filter(|&c| b.ocean[c] == sea && !lake[c] && (lo as f64..lo as f64 + 10.0).contains(&g.d(c as u32).z.clamp(-1.0, 1.0).asin_same().to_degrees().abs())).collect() };
             for sea in [false, true] {
                 let cs = band(sea);
                 let mut tv: Vec<f32> = cs.iter().map(|&c| temp[c]).collect();

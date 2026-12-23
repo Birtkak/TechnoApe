@@ -4,6 +4,7 @@
 //! pressure toward its own floor and leaks back when it stops. A chip fab makes good chips by how few particles its air holds: a
 //! sealed room with air filters holds a clean room's few, the open air its dust and smog.
 //! Steady temperatures and pressures are the real ones; how fast they come is a play time (`C_CASE`, `PUMP_S`).
+use crate::same::Same;
 use serde::{Deserialize, Serialize};
 
 /// The share of a machine's draw its casing must shed as heat (the rest leaves in its work and its product). A default waiting on play.
@@ -76,9 +77,9 @@ pub fn casing(t: f64, air: f64, waste: f64, water: &[f64], dt: f64) -> (f64, Vec
 pub fn pump(pa: f64, air: f64, share: f64, dt: f64) -> f64 {
     if share > 0.0 {
         let floor = PUMP_FLOOR.min(air);
-        floor + (pa - floor) * (-PUMP_S * share * dt).exp()
+        floor + (pa - floor) * (-PUMP_S * share * dt).exp_same()
     } else {
-        air - (air - pa) * (-LEAK * dt).exp()
+        air - (air - pa) * (-LEAK * dt).exp_same()
     }
 }
 
@@ -111,7 +112,7 @@ pub fn good(n: f64) -> f64 {
 
 /// The ISO 14644 class of air of `n` particles of 0.5 um and more per m3 (class N allows 10^N x 0.0352), 1 at least.
 pub fn iso(n: f64) -> f64 {
-    (n / 0.0352).log10().max(1.0)
+    (n / 0.0352).log10_same().max(1.0)
 }
 
 /// A cooling tower's second: of `units` of water at `t` C in air at `air` C, the units boiled off and the J taken from the rest, its water

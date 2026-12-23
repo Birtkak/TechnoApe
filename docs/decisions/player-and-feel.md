@@ -142,7 +142,7 @@ bit curved in front of them [...] now u cannot see anything they are holding and
   `net::Player::wear`'s fifth place is now the pack or the steam gear (`items::seen_worn`), no new `PROTOCOL`; a client of before
   draws a steam tank for it. Not drawn on one lying in bed.
 - **The arms hang bent**: four more numbers of a `data/creatures.toml` row, `arm_ahead`, `arm_out`, `elbow_bend` (degrees) and
-  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 3, 3, 34 and 0.3 (first 4, 9, 44: "the arm placement on the
+  `arm_swing` (of the legs' swing; 0.8 when left out). The ape's: 12 (from a body that leans 9), 3, 34 and 0.2 (first 4, 9, 44: "the arm placement on the
   models look weird", the developer the same day). The shoulder sits half a pixel inside the body's side in all 21 looks, and the
   elbow turns near the arm's back edge, so it opens no gap there.
 - **A hand that holds something** is carried before the body, its arm along the side as an empty one's, and keeps a fifth of the
@@ -151,6 +151,23 @@ bit curved in front of them [...] now u cannot see anything they are holding and
   the arm; a bucket hangs; a lump or a block lies on the palm (`in_fist`). A strike brings arm and tool ahead and down.
 - **Blocks without a model** are now seen in others' hands and one's own from outside, as their cube: the nearest 16 kinds within 48 m.
 Open: a corpse has no pack; the shadow is still of an ape with straight arms and no pack.
+
+### Apes true to life, and how they move (ADR 0605, 2026-12-23)
+The developer (F9, 2026-12-23): "Improve all ape models and animations actually". Shown three directions drawn and moving, they
+chose "A: True to life" over big-headed characters and shaggy coats of loose locks (twice the boxes).
+- **The looks** are drawn by `tools/paint_figures.py` (written anew; the old one was not in the repo): 43 to 49 painted boxes an ape,
+  some turned, on the same ten parts. A chimp's ears and bare brow, a silverback's grey back and crest, an orangutan's cheek
+  pads, beard and long arm hair, a mandrill's mane and ridged nose; hands with fingers and a thumb, feet with a big toe to
+  the side. The plain `ape` stays as it was: the stand-in for a look this client lacks, and the shadow's boxes.
+- **The motion**: four more numbers of a creature's row. `lean` and `run_lean` tip the body ahead over its hips, `twist` turns the
+  shoulders against the legs, `roll` rocks it over the foot it stands on; legs and head stay upright under it (degrees; the
+  ape's 9, 9, 7 and 5; none for the animals). The row's `run_lean` counts from a run by the row's own walking speed, 1.1 m/s, so a
+  player's walk and sprint both lean 18. Standing, the weight goes from foot to foot.
+- **Off the ground** (not flying, not swimming) a figure draws its knees up and its arms out (`creatures::air`, `looks::AIR`).
+- **From clip to clip** a figure passes in 0.18 s, joint by joint (`models.rs` `Gait`, `between`), where it jumped; a change broken
+  off goes on from the pose it had come to.
+- A pack's straps follow a sloping back and chest (`straps`).
+Open: one that sits still stands on its seat, as before; the shadow is still the plain ape's.
 
 ### The ground answers the feet: prints, kicked grains, ripples [0266, 2026-11-27]
 The developer (2026-11-27) asked for more feedback from the world; "Ground reacts" second. At each of this player's
@@ -1083,7 +1100,7 @@ click on the map it will make one with the new create settings ... if its a exis
   columns and the right click that removed one are gone; the map writes each one's distance beside its name instead.
   Survival still makes one only on charted land (ADR 0077). The map shows a hidden waypoint faint, else nothing could show
   it again.
-- **The page's buttons have one order** (`globe::button`) that their words, boxes, drawing and clicks go by: a button
+- **The page's buttons have one order** (`places::sheet` since One map) that their words, boxes, drawing and clicks go by: a button
   added to three of the four made every open of the map a crash.
 - **What is in hand keeps its light.** The bounce light's history followed the ground behind a held thing, so old light
   slid over it at every step. The G-buffer's distance gives its last bit to say "in hand" (`gb_pack`, `fs_model`), and
@@ -1104,7 +1121,33 @@ click on the map it will make one with the new create settings ... if its a exis
 Replaces 0458's list and Hide/Show rows, 0030's N, 0077's click and right click, 0402's two-block pump and 0421's steel drum.
 
 Amended by 0533: the list is back as the waypoint menu, opened from the map and the pause menu; the map still makes
-one and edits them, and the list adds New waypoint here (at your feet).
+one and edits them, and the list adds New waypoint here (at your feet). And by One map (below): Edit and Delete stand on the
+waypoint's card, and the map's own list has the waypoints in place of the key to the menu.
+
+### One map for all that is far away (ADR 0608, 2026-12-23)
+
+The developer: "our map will be a screen with lots of usecases so the players doesn't need 10 million interfaces", and yes to "all of them" of the
+proposals made from it. The rule: what is far away is on the map, what stands before you is clicked in the world. New overviews and pickers are a
+view of the map or a card on it, not a screen of their own.
+
+- **Three parts, always in the same place** (`crates/client/src/places.rs`): the views along the top, the list of worlds and places at the left, and
+  at the right the card of the one thing picked. The globe is between them; a click on a mark there and on its row in the list do the same.
+- **A view is what you look for**, not a kind of picture: Land, Travel, Ore, Weather, Factory. The six pictures of ADR 0241 are under the view they belong to.
+  Each view lists only its own things; the finds are on the globe in Land too. A new player has no Travel view until there is something to travel with or to.
+- **A card says what a thing is and has only the keys that do something to it.** Waypoints get Edit, Hide and Delete there (Edit and Delete stood on the
+  globe under the mark, the Waypoints key at the left; the waypoint menu is still in the pause menu).
+- **Travel replaces the "Where to?" page** a ship's map key opened for some hours: each world has its minutes or what is missing in the list, its card the
+  picture and Fly here.
+- **A card says a thing in a few words** (the developer, of a card that told a trip in three sentences: "too much text keep it concise"): each line one
+  fact of at most 40 letters behind a little sign (a clock, a canister, a warning), and only when it matters: nothing on air that is fit to breathe, or
+  while a suit is worn. How flying works is not explained there.
+- **Everyone's map knows every ship and the station** (`ToClient::Places`, once a second when one moved; PROTOCOL 0x7A_0032): the ground they stand on may not be
+  loaded for a client. A ship is on it once it has flown or somebody sat down in it; until then it is only blocks.
+- The mouse works the map; at a helm the number keys still pick a world without it (the page's arrow keys went with it).
+- From the map things are looked at, not worked, for now; a relay satellite may open that later.
+- Words, boxes, drawing and clicks still have one order (0476): `places::sheet` makes the keys, and the rest goes by them.
+
+Still to come: mission control, cargo routes and a landing spot picked on the globe.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
@@ -1377,7 +1420,7 @@ headings, stats and hints of the inventory.
 
 From the developer's report bugs/2026-12-20_12-22-26: "add a waypoint menu where u can interact with all ur waypoints".
 
-- **The waypoint menu.** The map's Waypoints button (under Mark my position) and Pause's Waypoints row open the same
+- **The waypoint menu.** Pause's Waypoints row (and, until One map, a button of the map) opens the same
   page: every waypoint, nearest first, each with its icon in its colour, name, distance and body, and a Hide/Show
   button beside it. New waypoint here makes one at your feet (in space it says so, as Mark my position) and opens its
   page with its name being typed; a click on a row opens that waypoint's page; a right click or Delete removes it;
@@ -1390,7 +1433,7 @@ From the developer's report bugs/2026-12-20_12-22-26: "add a waypoint menu where
 
 ### The map's Factory view: what is made, and which machines stand still and why (ADR 0592, 2026-12-23)
 The production overview is a view of the map, not a screen of its own (the developer's call, 2026-12-23: the map is one screen with many
-uses): the tab `Factory`, or P, which opens the map on it close to the player. Beside the globe: how many of the body's machines work; those
+uses): the view `Factory`, or P, which opens the map on it close to the player. Beside the globe: how many of the body's machines work; those
 that stand still in rows by reason (no power, too little, no shaft, no fuel, unlit, too cold a fire, no water, no input, full, no recipe, too hot, no vacuum, wrong air,
 no sun, nothing left to dig), the most machines first, five at most; and what is made and used a minute, the most first, as many as fit
 (no list scrolls: numbers by the hundred are what the developer calls clunky). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.

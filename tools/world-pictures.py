@@ -1,4 +1,4 @@
-"""The little pictures of the worlds on a ship's "Where to?" screen: data/pictures/worlds/<body>.png and station.png.
+"""The little pictures of the worlds on the map's Travel view: data/pictures/worlds/<body>.png and station.png.
 
 64 x 64 pixels, a ball lit from the upper left in a few flat steps of colour, its ground from noise on the ball itself.
 Run from the repo's root: python3 tools/world-pictures.py

@@ -348,6 +348,6 @@ session replays to the same world, checked by a state hash. The gate's soak runs
 server, replays the result, saves, loads and demands the same hash back. Saves hold only what differs from the
 seed.
 
-**Coming:** caves and ore are made with the platform's maths functions, so a Linux server and a Windows client
-could in principle differ by a rounding step. A hash check exists to catch it, but it has not been proven
-across platforms. Depth: [`decisions/multiplayer-saves-and-data.md`](decisions/multiplayer-saves-and-data.md).
+One seed makes the same world on Windows and Linux: maps, caves, ore and blocks come from maths that rounds the same
+everywhere (`engine::same`), held by a test. Worlds from before generation 37 keep the map they were made on, which only the
+kind of system that made it can bake again. Depth: [`decisions/multiplayer-saves-and-data.md`](decisions/multiplayer-saves-and-data.md).

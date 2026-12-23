@@ -134,7 +134,7 @@ pub(super) struct Robots {
     air: BTreeMap<u32, Robot>,
     next: u32,
     /// The cells laid out, and the plans drawn on items, by number.
-    plans: BTreeMap<PileKey, Want>,
+    pub(super) plans: BTreeMap<PileKey, Want>,
     drawn: BTreeMap<u64, Plan>,
     /// Each player's first corner, and whether to clear.
     corner: BTreeMap<u32, (Block, Tool)>,
@@ -191,9 +191,15 @@ impl Robots {
         self.stations.get(&k).is_some_and(|j| *j <= STORE - watts)
     }
 
-    fn unplan(&mut self, k: PileKey) {
+    pub(super) fn unplan(&mut self, k: PileKey) {
         if self.plans.remove(&k).is_some() {
             self.laid.push(k);
+        }
+    }
+    /// Block `now` put at `k` by hand: what was laid out there is done.
+    pub(super) fn filled(&mut self, k: PileKey, now: u16) {
+        if self.plans.get(&k).is_some_and(|w| w.block == robots::planned(now)) {
+            self.unplan(k);
         }
     }
     fn plan(&mut self, k: PileKey, w: Want) {
@@ -241,6 +247,16 @@ impl Free {
     fn none(&self) -> bool {
         self.flying.is_empty() && self.docked.iter().all(|d| d.2 == 0)
     }
+}
+
+/// So many of each item, the most first: "35 ship hull, 23 fuel tank and 2 other kinds".
+fn listed(need: BTreeMap<u16, u32>) -> String {
+    const KINDS: usize = 8;
+    let mut v: Vec<(u16, u32)> = need.into_iter().collect();
+    v.sort_by_key(|n| std::cmp::Reverse(n.1));
+    let more = v.len().saturating_sub(KINDS);
+    let said: Vec<String> = v.iter().take(KINDS).map(|(item, n)| format!("{n} {}", ITEMS.name(*item))).collect();
+    said.join(", ") + &if more > 0 { format!(" and {more} other kinds") } else { String::new() }
 }
 
 impl Server {
@@ -477,7 +493,7 @@ impl Server {
                         *self.item_made.entry(item).or_default() -= 1;
                         self.robot_sets(b, w.block, changed);
                         if let (Some(c), Some(true)) = (&w.choice, RECIPES.furnace(w.block).map(|d| d.assembles)) {
-                            self.furnaces.entry(key(b)).or_default().choice = Some(c.clone()).filter(|c| RECIPES.assembly.contains_key(c));
+                            self.furnaces.entry(key(b)).or_default().choice = Some(RECIPES.choice_now(c.clone())).filter(|c| RECIPES.assembly.contains_key(c));
                         }
                     }
                 }
@@ -846,7 +862,11 @@ impl Server {
         let c = &self.clients[i];
         let (id, look) = (c.player.id, edit::look_turn(&self.world, at, c.phys.fwd) as u8);
         let line = if tool == Tool::Lay {
-            self.lay_out(at, held.payload, look)
+            let (line, laid) = self.lay_plan(at, held.payload, look);
+            // (what a builder without robots goes and gets)
+            line + &if self.clients[i].creative { String::new() } else { self.still_needs(i, laid) }
+        } else if tool == Tool::Draw && engine::ship::is_helm(self.world.block(at)) && self.bots.corner.get(&id).is_none_or(|c| c.1 != tool) {
+            self.draw_ship(i, k, at, look)
         } else {
             match self.bots.corner.remove(&id).filter(|c| c.1 == tool && (c.0.body, c.0.face) == (at.body, at.face)) {
                 None => {
@@ -884,8 +904,43 @@ impl Server {
     }
 
     fn draw_plan(&mut self, i: usize, k: usize, from: Block, lo: glam::IVec3, hi: glam::IVec3, look: u8) -> String {
+        self.draw_cells(i, k, from, self.built_in(from, lo, hi), look)
+    }
+
+    /// The whole ship the cockpit at `at` is of (ADR 0614), on the plan in client i's slot `k`; laid out, its cockpit stands over the block used.
+    fn draw_ship(&mut self, i: usize, k: usize, at: Block, look: u8) -> String {
+        let hull = match self.hull(at) {
+            Ok(h) => h,
+            Err(e) => return format!("Cockpit: {e}"),
+        };
+        let cell = |o: glam::IVec3| Block { pos: at.pos + o, ..at };
+        let low = hull.iter().map(|o| o.z).min().unwrap_or(0);
+        let mut built: Vec<_> = hull.iter().map(|o| (cell(*o), self.world.block(cell(*o)))).collect();
+        built.sort_by_key(|c| c.0.pos.z);
+        let mut need = BTreeMap::new();
+        for (_, m) in built.iter().filter(|c| robots::holds(c.1)) {
+            *need.entry(robots::made_of(robots::planned(*m))).or_insert(0u32) += 1;
+        }
+        let said = self.draw_cells(i, k, cell(glam::IVec3::Z * low), built, look);
+        if !said.starts_with("Drawn") {
+            return said;
+        }
+        format!("The ship is saved on the plan: {}. Use the plan on a launch pad.", listed(need))
+    }
+
+    /// What client i has not on them of the blocks `need`, in words.
+    fn still_needs(&self, i: usize, mut need: BTreeMap<u16, u32>) -> String {
+        for (item, n) in &mut need {
+            *n = n.saturating_sub(items::count(&self.clients[i].slots, *item));
+        }
+        need.retain(|_, n| *n > 0);
+        if need.is_empty() { String::new() } else { format!(" By hand you still need {}.", listed(need)) }
+    }
+
+    /// What is built in cells `built` drawn on the plan in client i's slot `k`, its first corner at `from`.
+    fn draw_cells(&mut self, i: usize, k: usize, from: Block, built: Vec<(Block, u16)>, look: u8) -> String {
         let choice = |b: Block| self.furnaces.get(&key(b)).and_then(|f| f.choice.clone());
-        let cells: Vec<_> = self.built_in(from, lo, hi).into_iter().filter(|c| robots::holds(c.1)).map(|(b, m)| ((b.pos - from.pos).to_array(), Want { block: robots::planned(m), choice: choice(b) })).collect();
+        let cells: Vec<_> = built.into_iter().filter(|c| robots::holds(c.1)).map(|(b, m)| ((b.pos - from.pos).to_array(), Want { block: robots::planned(m), choice: choice(b) })).collect();
         if cells.is_empty() {
             return "Nothing built between those corners.".into();
         }
@@ -936,9 +991,16 @@ impl Server {
         if had + n <= LAID { Ok(()) } else { Err(format!("Too much is laid out already: {had} blocks wait for robots, at most {LAID}.")) }
     }
 
-    /// Plan `id` laid out with its first corner on top of `at`, turned with the look; all of it laid out there already: taken back.
+    #[cfg(test)]
     pub(super) fn lay_out(&mut self, at: Block, id: u64, look: u8) -> String {
-        let Some(plan) = self.bots.drawn.get(&id).cloned() else { return "Nothing is drawn on this plan.".into() };
+        self.lay_plan(at, id, look).0
+    }
+
+    /// Plan `id` laid out with its first corner on top of `at`, turned with the look; all of it laid out there already: taken back. What is told, and the
+    /// items the cells laid out take.
+    fn lay_plan(&mut self, at: Block, id: u64, look: u8) -> (String, BTreeMap<u16, u32>) {
+        let none = BTreeMap::new();
+        let Some(plan) = self.bots.drawn.get(&id).cloned() else { return ("Nothing is drawn on this plan.".into(), none) };
         let turn = (4 + look % 4 - plan.look % 4) % 4;
         let mut twins: HashMap<u16, u16> = HashMap::new();
         let (mut cells, mut taken) = (Vec::new(), 0);
@@ -953,15 +1015,19 @@ impl Server {
         }
         let in_the_way = if taken > 0 { format!(" {taken} left out: something stands there.") } else { String::new() };
         if cells.is_empty() {
-            return format!("Nothing to build here.{in_the_way}");
+            return (format!("Nothing to build here.{in_the_way}"), none);
         }
         if cells.iter().all(|(k, w)| self.bots.plans.get(k).is_some_and(|p| p.block == w.block)) {
             cells.iter().for_each(|c| self.bots.unplan(c.0));
-            return format!("Taken back: {} blocks.", cells.len());
+            return (format!("Taken back: {} blocks.", cells.len()), none);
         }
         let n = cells.len();
         if let Err(why) = self.laid_room(n) {
-            return why;
+            return (why, none);
+        }
+        let mut need = none;
+        for (_, w) in &cells {
+            *need.entry(robots::made_of(w.block)).or_insert(0) += 1;
         }
         self.robot_nets();
         let near = cells.iter().filter(|c| self.net_of(unkey(c.0)).is_some()).count();
@@ -969,7 +1035,7 @@ impl Server {
             self.bots.plan(k, w);
         }
         let reach = if near < n { format!(" {} are out of reach of a robot station.", n - near) } else { String::new() };
-        format!("Laid out: {n} blocks.{in_the_way}{reach}")
+        (format!("Laid out: {n} blocks.{in_the_way}{reach}"), need)
     }
 
     /// What is built from `lo` to `hi` marked to go, and what is laid out there taken back; all of it marked already: unmarked.

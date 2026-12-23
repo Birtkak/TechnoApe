@@ -11,6 +11,7 @@
 //! - **Grounded** (`grounded`): a rod is, when a path of conductors (rods, metal blocks, wires) leads from it to an
 //!   unedited, solid cell that does not burn: the ground. A rod on a wooden roof with no conductor down to the soil is
 //!   not, and is struck as any tall thing is.
+use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::weather::{decode, Cell};
 use crate::world::{fnv, Block, Key, World, CS, FNV0};
@@ -51,7 +52,7 @@ pub fn chance(rain: f32) -> f64 {
     if rain < LIGHT {
         return 0.0;
     }
-    STRIKE * ((rain / STORM) as f64).powi(2).min(MOST)
+    STRIKE * ((rain / STORM) as f64).powi_same(2).min(MOST)
 }
 
 /// The strikes of the columns round unit direction `d` (`within` columns of its own each way) in world time
@@ -169,7 +170,7 @@ pub fn target(w: &World, land: Block, players: &[DVec3]) -> Option<Hit> {
         let v = p - mid;
         (v - up * v.dot(up)).length()
     };
-    let score = |p: DVec3| (p - body.centre).length() - across(p).powi(2) / (2.0 * SPHERE);
+    let score = |p: DVec3| (p - body.centre).length() - across(p).powi_same(2) / (2.0 * SPHERE);
     let (i0, j0) = (land.pos.x, land.pos.y);
     let (lo, hi) = (IVec3::new((i0 - REACH).max(0), (j0 - REACH).max(0), (land.pos.z - 64).max(0)), IVec3::new((i0 + REACH).min(n - 1), (j0 + REACH).min(n - 1), land.pos.z + 128));
     let mut cands: Vec<(f64, Hit)> = Vec::new();

@@ -243,6 +243,13 @@ pub(crate) fn looked(w: &World, look: edit::Look, live: Option<f64>) -> Looked {
             if let Some(g) = gauge {
                 note += &gauge_note(&g);
             }
+            // a dial (ADR 0614): its number in words
+            if let Some((k, v)) = engine::dials::of(m).zip(w.told_dials.walls.get(&b)) {
+                note += &engine::dials::words(k, v.0);
+                if let Some(r) = engine::dials::rule(k, v.1) {
+                    note += &format!(", {}", r.words(k));
+                }
+            }
             // a crop (ADR 0285): how far it has grown, the air it grows in and its best seasons
             if let Some((_, stage, c)) = engine::farm::crop_of(m) {
                 note += &if stage + 1 == c.stages.len() { "Ripe, ".to_string() } else { format!("Stage {}/{}, ", stage + 1, c.stages.len()) };
@@ -1319,21 +1326,24 @@ impl App {
             // a rigid body aimed at (bugs/2026-11-26_14-51-04): the dig button breaks its block, the place button
             // puts the block in hand on it; the server judges both and sends the body again
             // (survival's break is held for the block's dig time: `body_dig_step`)
-            // at a ship's helm ([draft]): the place button lets go of it, the map key shows where it can fly (`ways`), and a number
+            // at a ship's helm (ADR 0608): the place button lets go of it, the map key shows where it can fly (`globe_ui`), and a number
             // picks a body without it; the number again flies by hand
             "R" if self.helm.is_some() => {
                 let h = self.helm.unwrap();
                 self.link.send(ToServer::Touch { id: h.body, at: DVec3::from_array(h.seat).floor().as_ivec3().to_array() });
             }
             "L" if self.helm.is_some() => {}
-            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.helm.is_some() => {
+            "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" if self.goes_places() => {
                 let to = a.parse::<u16>().unwrap() - 1;
                 if (to as usize) < self.world.bodies.len() {
                     let again = self.helm.unwrap().to.is_some_and(|t| engine::ship::Goal::of(t).body() == Some(to));
                     self.link.send(ToServer::Bound((!again).then_some(to)));
                 }
             }
-            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some())) => {
+            // (a nav table aboard, ADR 0614)
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| d.window.as_deref() == Some("map"))) => self.act("map"),
+            // (and a hole a meteoroid made in its hull, `dangers`)
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && self.rigid.get(&id).is_some_and(|s| s.yard) && (d.window.as_deref() == Some("chest") || engine::recipes::RECIPES.furnace(d.id).is_some()) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });
                 self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
@@ -1558,6 +1568,28 @@ impl App {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
                 self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
             }
+            // mirror building: through the aimed block, then between it and the next, then off
+            "mirror" if self.menu.is_none() && !self.texting() && self.helm.is_none() => {
+                let say = match (self.mirror, self.aim) {
+                    (None, None) => "Mirror: look at the block in the middle of what you build",
+                    (None, Some((hit, _))) => {
+                        self.mirror = Some(engine::mirror::Mirror::along(hit, edit::look_turn(&self.world, hit, self.me.fwd)));
+                        "Mirror on: its middle is that block. Again: between two blocks"
+                    }
+                    (Some(m), _) if !m.between => {
+                        self.mirror = Some(engine::mirror::Mirror { between: true, ..m });
+                        "Mirror on: its middle is between two blocks. Again: off"
+                    }
+                    _ => {
+                        self.mirror = None;
+                        "Mirror off"
+                    }
+                };
+                self.note(say.into());
+                self.link.send(ToServer::Mirror(self.mirror));
+            }
+            // at a ship's helm: stand still beside what is looked at (the server finds what)
+            "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
@@ -1746,7 +1778,7 @@ impl App {
                 Some(Menu::Waypoints) => Some(self.waypoints_back),
                 Some(Menu::Waypoint(_)) => Some(self.waypoint_back()),
                 Some(Menu::Pick(j, _)) => Some(Menu::Waypoint(j)),
-                Some(Menu::Playtest) | Some(Menu::Globe) | Some(Menu::Ways) => None,
+                Some(Menu::Playtest) | Some(Menu::Globe) => None,
                 Some(Menu::Dead) => Some(Menu::Dead),
                 Some(Menu::Lost) => Some(Menu::Lost),
             }),
@@ -3117,7 +3149,8 @@ impl App {
         // is told which (a bed's head comes in its answer).
         let item = m;
         let side = self.aim.filter(|(hit, before)| before.pos == s.min && hit.face == before.face && hit != before).map(|(hit, before)| before.pos - hit.pos);
-        let m = if let Some(t) = turned { t } else if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
+        let laid = if dig || s.min != s.max { None } else { self.plan_at(Block { body: s.body, face: s.face, pos: s.min }, m) };
+        let m = if let Some(t) = turned.or(laid) { t } else if !dig && s.min == s.max { edit::facing(&self.world, Block { body: s.body, face: s.face, pos: s.min }, m, self.me.fwd, side) } else { m };
         let me = &self.me;
         let olds = edit::changes(&self.world, s, m, |c| phys::holds(&self.world, me, c));
         let (seq, cells) = self.pred.edit(&mut self.world, s, m, !self.creative, |w, c| phys::holds(w, me, c));
@@ -3328,7 +3361,7 @@ impl App {
         match BLOCKS.get(id).filter(|_| was != now) {
             Some(d) => {
                 // a torch placed catches with a whoosh over its place sound (ADR 0447)
-                if crate::ambience::lit(was, now) {
+                if crate::ambience::lit(was, now) && !self.world.flame_out(b) {
                     self.audio.play("torch.light", Some(self.world.block_centre(b)), 1.0, 1.0, touch);
                 }
                 self.audio.play(&format!("{what}.{}", d.sound), Some(self.world.block_centre(b)), 1.0, 1.0, touch)
@@ -3502,7 +3535,13 @@ impl App {
         // a pick-up a click would take, nothing held: the white outline is on the thing (ADR 0144)
         let thing = self.aim_thing.filter(|_| self.held.is_none() || still);
         let ghost = ghost.filter(|_| thing.is_none());
-        let plan = self.build_plan();
+        let mut plan = self.build_plan();
+        // the mirror's other half of what a place would put down
+        if let (Some(m), Some((hit, before)), Some(item)) = (self.mirror, self.aim, self.slot_block(self.slot).filter(|_| !self.hammer)) {
+            let side = (hit != before && hit.face == before.face).then(|| before.pos - hit.pos);
+            let other = m.shape(&Shape::one(before)).map(|s| Block { pos: s.min, ..before }).filter(|b| self.world.block(*b) == AIR);
+            plan.extend(other.map(|b| (b, m.block(self.plan_at(before, item).unwrap_or_else(|| edit::facing(&self.world, before, item, self.me.fwd, side))), engine::multiblocks::Holds::Nothing)));
+        }
         let gpu = self.gpu.as_ref().unwrap();
         // a rigid body's aimed block (bugs/2026-11-26_14-51-04): drawn each frame, the body may move
         let body = self.aim_body.and_then(|(id, _, hit, _)| self.world.rigid.get(id).map(|b| (b, hit)));
@@ -3514,7 +3553,8 @@ impl App {
             _ => None,
         });
         let slots = crate::gpu::SLOTS_MOVED.load(std::sync::atomic::Ordering::Relaxed);
-        if body.is_some() || line.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan {
+        if body.is_some() || line.is_some() || self.ghost_body || ghost != self.ghost_of || thing != self.ghost_thing || pile != self.ghost_pile || slots != self.ghost_slots || plan != self.ghost_plan || self.mirror != self.ghost_mirror {
+            self.ghost_mirror = self.mirror;
             (self.ghost_pile, self.ghost_slots) = (pile, slots);
             let colour = crate::settings::outline_colour(&self.settings);
             let mut verts = match (body, thing) {
@@ -3539,6 +3579,7 @@ impl App {
                     .unwrap_or_default(),
             };
             verts.extend(plan.iter().flat_map(|(b, _, holds)| hud::ghost(&self.world, &Shape::one(*b), plan_colour(*holds))));
+            verts.extend(self.mirror.iter().flat_map(|m| hud::mirror_ghost(&self.world, m)));
             verts.truncate(hud::GHOST_MAX);
             gpu.queue.write_buffer(&gpu.ghost_buf, 0, bytemuck::cast_slice(&verts));
             (self.ghost_n, self.ghost_of, self.ghost_thing, self.ghost_body, self.ghost_plan) = (verts.len() as u32, ghost, thing, body.is_some() || line.is_some(), plan);
@@ -3586,6 +3627,13 @@ impl App {
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
+            self.shipcheck_draw(&mut p);
+            self.landing_draw(&mut p);
+            rects.extend(p.out);
+        }
+        if let Some((d, at)) = self.danger.as_ref().filter(|_| !title) {
+            let mut p = hud::Paint::new(lw, lh);
+            hud::danger(&mut p, d, at.elapsed().as_secs_f32(), self.start.elapsed().as_secs_f32(), self.helm.is_some());
             rects.extend(p.out);
         }
         if !title && !self.creative && !self.spectator {
@@ -3717,6 +3765,14 @@ impl App {
             let cam_up = if fwd.cross(p.up).length() < 1e-4 { DVec3::Z } else { p.up };
             let proj = glam::camera::rh::proj::directx::perspective_infinite_reverse((self.fov() as f32).to_radians(), w() as f32 / h() as f32, 0.1);
             let vp = proj * glam::camera::rh::view::look_to_mat4(Vec3::ZERO, fwd.as_vec3(), cam_up.as_vec3());
+            // the holes in the hull of the ship one is in, and where the next comes (ADR 0610, `dangers`), marked through what stands before them
+            for (cell, p, coming) in self.holes_seen() {
+                let clip = vp * (p - eye).as_vec3().extend(1.0);
+                if clip.w > 0.01 {
+                    let aimed = self.aim_body.is_some_and(|a| a.2 == cell);
+                    hud::hole_tag(&mut paint, ((clip.x / clip.w * 0.5 + 0.5) * lw, (0.5 - clip.y / clip.w * 0.5) * lh), p.distance(eye) as f32, aimed, coming);
+                }
+            }
             // the other players' names over their heads, within 64 m, through walls (bugs/2026-11-30_19-46-46)
             let now = Instant::now();
             for o in self.globe.others.iter().filter(|o| o.id != self.globe.id && Some(o.id) != self.watched_id() && !o.name.is_empty()) {
@@ -3732,7 +3788,7 @@ impl App {
             }
             // the satellites and the space station crossing the sky ([draft]): points of light, a name by the one looked at
             let station = engine::blocks::BLOCKS.id("docking hatch");
-            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
+            let up_there = self.globe.sats.iter().filter(|s| s.orbit.body as usize == on && s.id != engine::orbit::PLANNED).map(|s| (s.orbit.at(&self.world, self.world.time), engine::orbit::of(s.kind).name.as_str(), 2.0f32));
             let builds = self.rigid.values().filter(|s| s.body.cells.contains(&station)).map(|s| (s.pose(now).0, "space station", 4.0));
             for (at, name, px) in up_there.chain(builds) {
                 let to = at - eye;
@@ -3917,15 +3973,6 @@ impl App {
         self.minimap_draw(&mut paint, p.fwd);
         if self.menu == Some(Menu::Globe) {
             self.menu_boxes = self.globe_draw(&mut paint, lw, lh, p.fwd, season);
-        } else if self.menu == Some(Menu::Ways) {
-            let (boxes, lit) = self.ways_draw(&mut paint);
-            if self.lit.0 != lit {
-                self.lit = (lit, Instant::now());
-                if lit.is_some() {
-                    self.audio.play("ui.hover", None, 1.0, 1.0, false);
-                }
-            }
-            self.menu_boxes = boxes;
         } else if self.menu == Some(Menu::Inventory) {
             // a soft tick as the pointer comes onto a slot, an item or a button, as the menus' rows (2026-11-28)
             let under = self.inv_under();
@@ -3993,7 +4040,7 @@ impl App {
                 Menu::Waypoints => ("Waypoints", crate::menu::WAY_HINT),
                 Menu::Waypoint(_) => ("Waypoint", whereabouts.as_str()),
                 Menu::Pick(_, row) => (["Colour", "Icon", "Shown"][row.clamp(nav::COLOUR_ROW, nav::VIEW_ROW) - 1], "Click to select. Esc or Back cancels."),
-                Menu::Globe | Menu::Ways => ("", ""),
+                Menu::Globe => ("", ""),
                 Menu::Playtest => ("Playtest", "Set-ups to look at: the clock and you move there. F10 or Esc closes it."),
                 Menu::Pause => ("Menu", "The game goes on while this is open. Esc goes back."),
                 Menu::Page(_) => unreachable!(),
@@ -4047,7 +4094,8 @@ impl App {
                 hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
-                hud::screen(&mut paint, &hud::screen_sections(r));
+                let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
+                self.dock_scroll = self.dock_scroll.min(hud::screen(&mut paint, &hud::screen_sections(r), left, self.dock_scroll));
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;
@@ -4266,7 +4314,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into(), "shiphit".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));

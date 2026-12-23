@@ -1,4 +1,5 @@
 //! The sea's and rivers' quads of a chunk and the chunks water stands in.
+use crate::same::Same;
 use super::*;
 
 /// Generation's water is drawn at least this far (layers) over a floor right under it, as the client's stored
@@ -286,7 +287,7 @@ fn river_corner(at: [Option<(f64, f64)>; 4], own: f64, s: f64) -> (f64, f64, u32
         (a, b) => a.or(b).unwrap_or(0.0),
     };
     let d = [mean(fall(0, 1), fall(2, 3)), mean(fall(0, 2), fall(1, 3))];
-    let g = d[0].hypot(d[1]);
+    let g = d[0].hypot_same(d[1]);
     let speed = if g < 0.002 { 0.0 } else { (60.0 * g).min(0.5 + 30.0 * g).min(3.0) };
     let q = |v: f64| ((-v / g.max(1e-9) * speed * 7.0 / 3.0).round() as i32 & 15) as u32;
     let flow = q(d[0]) | q(d[1]) << 4;

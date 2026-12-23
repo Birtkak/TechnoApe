@@ -1,6 +1,7 @@
 //! The air and the rock read and worked ([draft]): the weather station's reading and its forecast, the geothermal well's draw on
 //! the rock under it, the air liquefier's split of the planet's air and a cold liquid's boil-off. The numbers alone; the server keeps
 //! their state (`server::instruments`) and a screen or the machine's own panel shows them (`power::Reading::panels`).
+use crate::same::Same;
 use crate::interior::{HEAT_PACE, LIGHT};
 use crate::liquid::U;
 use crate::sky::DAY;
@@ -22,7 +23,7 @@ pub struct Sheet {
     pub title: u8,
     pub rows: Vec<(String, u8)>,
 }
-pub const SHEETS: [&str; 5] = ["Launch gantry", "In orbit", "Trips", "Space weather", "What a rocket can carry"];
+pub const SHEETS: [&str; 6] = ["Launch gantry", "In orbit", "Trips", "Space weather", "What a rocket can carry", "Orbit for the next satellite"];
 
 impl Panel {
     /// Whether a panel off the wire is one a server makes: every number finite.
@@ -124,7 +125,7 @@ pub fn draw(rock: f64) -> f64 {
 /// The heat that warms the well's cube of rock a kelvin, J/K: its volume times rock's (data/thermal.toml), over the world's `LIGHT`
 /// (ADR 0361: every block stores that many times less heat than real, so the heat of the world runs that much quicker).
 pub fn rock_capacity() -> f64 {
-    (REACH as f64).powi(3) * crate::thermal::THERMAL.of(crate::blocks::BLOCKS.id("stone")).1 / LIGHT
+    (REACH as f64).powi_same(3) * crate::thermal::THERMAL.of(crate::blocks::BLOCKS.id("stone")).1 / LIGHT
 }
 
 /// The rock of a cube at `rest` C that has lost `taken` J, C.
@@ -135,13 +136,13 @@ pub fn rock_now(rest: f64, taken: f64) -> f64 {
 /// The conductance from a worked cube of rock to the rock around it, W/K at the world's pace: a sphere of the cube's volume in rock
 /// without end (4 pi k r), at the stone's conductivity (data/thermal.toml: basalt and granite's 2-3 W/(m K)), sped as every block's heat.
 pub fn rock_conductance() -> f64 {
-    let r = (3.0 * (REACH as f64).powi(3) / (4.0 * std::f64::consts::PI)).cbrt();
+    let r = (3.0 * (REACH as f64).powi_same(3) / (4.0 * std::f64::consts::PI)).cbrt_same();
     4.0 * std::f64::consts::PI * crate::thermal::THERMAL.of(crate::blocks::BLOCKS.id("stone")).0 * r * HEAT_PACE
 }
 
 /// What a cube that had lost `taken` J still lacks after `secs` s of the rock around it warming it back.
 pub fn recovered(taken: f64, secs: f64) -> f64 {
-    taken * (-rock_conductance() * secs / rock_capacity()).exp()
+    taken * (-rock_conductance() * secs / rock_capacity()).exp_same()
 }
 
 /// Days until a well drawing `heat` W, on rock at `rock` C that rested at `rest` C, gives half of that: it keeps drawing what it

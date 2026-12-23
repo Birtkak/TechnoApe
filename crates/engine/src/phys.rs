@@ -5,6 +5,7 @@
 //! Collision is in grid space: the player's box is `WIDTH` x `WIDTH` x `HEIGHT` in nominal blocks, aligned with
 //! the columns and layers of the face under the feet, and it overlaps a cell or it does not. The answer depends
 //! on the position alone (not the look, not the way there), so a position the physics accepts stays free.
+use crate::same::{self, Same};
 use crate::blocks::BLOCKS;
 use crate::world::{Block, World, BLOCK};
 use glam::{DQuat, DVec3};
@@ -172,12 +173,12 @@ fn held(world: &World, p: &Player, flying: bool, s: f64) -> bool {
 /// hold where the pull is weak, or has not righted the body yet. Else the pitch is the head's.
 pub fn free(world: &World, p: &Player, flying: bool) -> bool {
     let (gu, s) = pull(world, p.pos);
-    !held(world, p, flying, s) && (s < FREE_G || p.body_up(gu).angle_between(gu) > FREE_TILT)
+    !held(world, p, flying, s) && (s < FREE_G || same::angle(p.body_up(gu), gu) > FREE_TILT)
 }
 
 /// `v` turned about `axis` by `a` radians.
 fn turned(axis: DVec3, a: f64, v: DVec3) -> DVec3 {
-    DQuat::from_axis_angle(axis, a) * v
+    same::turn(axis, a) * v
 }
 
 /// `v` without its component along `up`, unit length; `fallback` when nothing is left.
@@ -407,7 +408,7 @@ fn ground_seen(world: &World, pos: DVec3, mut seen: Option<&mut Vec<(Block, bool
 /// points 0.3 m apart across, 0.45 m up: a turned edge may poke between by a few cm.
 pub fn in_a_body(world: &World, pos: DVec3) -> bool {
     // (a loose stack, ADR 0341, is walked through and over: it is taken by walking to it, and never bars the way)
-    let mut near = world.rigid.list.iter().filter(|b| b.loose.is_none() && b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi(2))).peekable();
+    let mut near = world.rigid.list.iter().filter(|b| b.loose.is_none() && b.shape.as_ref().is_some_and(|s| (b.pos - pos).length_squared() < (s.radius + HEIGHT + 1.0).powi_same(2))).peekable();
     if near.peek().is_none() {
         return false;
     }
@@ -417,11 +418,16 @@ pub fn in_a_body(world: &World, pos: DVec3) -> bool {
 
 /// Whether the box at `pos`, standing along `up`, overlaps a solid block of body `b` (`in_a_body`).
 pub fn box_in(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3) -> bool {
+    box_meets(b, pos, up, |c| b.solid(c))
+}
+
+/// Whether the box at `pos`, standing along `up`, reaches a cell of body `b` that `on` picks.
+pub fn box_meets(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3, on: impl Fn(glam::IVec3) -> bool) -> bool {
     let a = up.any_orthonormal_vector();
     let (a, c, e) = (a * (WIDTH * 0.5 - 1e-3), up.cross(a) * (WIDTH * 0.5 - 1e-3), 1e-3);
     (0..5).any(|k| {
         let h = up * (e + (HEIGHT - 2.0 * e) * k as f64 / 4.0);
-        (-1..=1).any(|i| (-1..=1).any(|j| b.solid(b.to_local(pos + h + a * i as f64 + c * j as f64).floor().as_ivec3())))
+        (-1..=1).any(|i| (-1..=1).any(|j| on(b.to_local(pos + h + a * i as f64 + c * j as f64).floor().as_ivec3())))
     })
 }
 
@@ -718,7 +724,7 @@ pub fn ghost(world: &World, p: &mut Player, inp: &Input, dt: f64) {
         fwd = turned(up, inp.turn as f64, fwd);
     }
     let right = fwd.cross(up).normalize();
-    let ahead = fwd * (inp.pitch as f64).cos() + up * (inp.pitch as f64).sin();
+    let ahead = fwd * (inp.pitch as f64).cos_same() + up * (inp.pitch as f64).sin_same();
     let mv = DVec3::new(inp.mv[1].clamp(-1.0, 1.0) as f64, 0.0, inp.mv[0].clamp(-1.0, 1.0) as f64);
     let vert = inp.jump as i32 as f64 - inp.down as i32 as f64;
     let speed = if inp.fly > 0.0 { (inp.fly as f64).min(FLY_MAX) } else { GHOST_FLY };
@@ -924,8 +930,8 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     // near a body), then turned, tilted and rolled as the input says
     let look = DVec3::new(inp.fwd[0] as f64, inp.fwd[1] as f64, inp.fwd[2] as f64);
     let (mut bu, mut fwd) = (p.body_up(up), if look.is_finite() && look != DVec3::ZERO { look } else { p.fwd });
-    let rate = if held(world, p, flying, pull) { HOLD } else { RIGHT * (pull / G).powi(2) };
-    let a = bu.angle_between(up);
+    let rate = if held(world, p, flying, pull) { HOLD } else { RIGHT * (pull / G).powi_same(2) };
+    let a = same::angle(bu, up);
     if a <= rate * dt {
         fwd = turned(bu.cross(up).normalize_or(fwd), a, fwd);
         bu = up;
@@ -975,7 +981,7 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
     let swimming = !p.on_ground && p.vel.length() > SWIM_SLOW + 0.5;
     let stroke = !flying && swims && inp.sprint && mv.z > 0.0 && sub > if swimming { STROKE_SUB - 0.1 } else { STROKE_SUB };
     let submerged = !flying && swims && under(deep, p.vel.dot(up));
-    let look = fwd * (inp.pitch as f64).cos() + up * (inp.pitch as f64).sin();
+    let look = fwd * (inp.pitch as f64).cos_same() + up * (inp.pitch as f64).sin_same();
     // (on the ground only: Shift in the air keeps the air move whole; on a ladder it is the way down)
     let crouch = crouches(inp, sub) && p.on_ground && hook.is_none();
     let ladder = !flying && on_ladder(world, p.pos);

@@ -3,6 +3,7 @@
 //! generation keeps there. One temperature field: the far rock's (`Body::heat` as before) plus
 //! `(T_chamber - T_far) * R / r` round the chamber and the same round the conduit; where it is over lava's freeze
 //! point inside those hollows the cell holds lava at rest, a formula as the untouched sea is.
+use crate::same::Same;
 use super::*;
 use crate::bake::volcano::Volcano;
 
@@ -73,7 +74,7 @@ impl Body {
                 let reach = rc.ceil() as i32 + 3;
                 let mut rim = f64::INFINITY;
                 for (i, j) in (i0 - reach..=i0 + reach).flat_map(|i| (j0 - reach..=j0 + reach).map(move |j| (i, j))) {
-                    let d = (i as f64 + 0.5 - ci).hypot(j as f64 + 0.5 - cj);
+                    let d = (i as f64 + 0.5 - ci).hypot_same(j as f64 + 0.5 - cj);
                     if (rc..rc + 1.5).contains(&d) {
                         let h = self.col_height(face, i, j);
                         rim = rim.min(h);
@@ -95,7 +96,7 @@ impl Body {
                     let r = rc.ceil() as i32 + 1;
                     lake_cols = (i0 - r..=i0 + r)
                         .flat_map(|i| (j0 - r..=j0 + r).map(move |j| (i, j)))
-                        .filter(|&(i, j)| (i as f64 + 0.5 - ci).hypot(j as f64 + 0.5 - cj) < rc && self.first_air(self.col_height(face, i, j)) < l)
+                        .filter(|&(i, j)| (i as f64 + 0.5 - ci).hypot_same(j as f64 + 0.5 - cj) < rc && self.first_air(self.col_height(face, i, j)) < l)
                         .collect();
                     lake_cols.sort_unstable();
                     let cell = ((2 * r + 1) as f64 / LAKE_LAMPS as f64).ceil() as i32;
@@ -117,7 +118,7 @@ impl Body {
     /// A live volcano's hollows, as caves (`set_caves` carves them): its chamber, a ball, and its conduit, a ball a
     /// layer from the chamber's middle up to the lake's surface (so every column within its radius is hollow all the
     /// way). None for a dead one: its chamber is cold rock.
-    pub(super) fn crater_caves(&self, c: &Crater) -> Vec<Cave> {
+    pub(crate) fn crater_caves(&self, c: &Crater) -> Vec<Cave> {
         let Some(lake) = c.lake else { return Vec::new() };
         let mid = self.layer_of(c.chamber.length());
         let mut out = vec![Cave::ball(c.face, DVec3::new(c.at.0, c.at.1, mid), c.v.chamber_r as f64)];
@@ -145,7 +146,7 @@ impl Body {
     }
     /// Whether column (face, i, j) is on a live volcano's bare upper cone (`BARE`).
     pub(super) fn bare_cone(&self, face: u8, i: i32, j: i32) -> bool {
-        self.craters().iter().any(|c| c.heat > 0.0 && c.face == face && (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) < BARE * c.v.crater as f64)
+        self.craters().iter().any(|c| c.heat > 0.0 && c.face == face && (i as f64 + 0.5 - c.at.0).hypot_same(j as f64 + 0.5 - c.at.1) < BARE * c.v.crater as f64)
     }
     /// The live volcano whose hot ground direction d is on (ADR 0205, hot ground): its crater and its bare upper cone, within `BARE` crater radii of its middle in metres on the
     /// ground (by direction, so the same on the conformal grid and over a face's seam); None elsewhere. No animal is made, stands or walks there (`herds`).
@@ -167,7 +168,7 @@ impl Body {
     }
     /// Whether column (face, i, j) lies within `reach` columns of a volcano's crater (no plant grows there).
     pub(super) fn in_crater(&self, face: u8, i: i32, j: i32, reach: i32) -> bool {
-        self.craters().iter().any(|c| c.face == face && (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) < c.v.crater as f64 + reach as f64 + 1.0)
+        self.craters().iter().any(|c| c.face == face && (i as f64 + 0.5 - c.at.0).hypot_same(j as f64 + 0.5 - c.at.1) < c.v.crater as f64 + reach as f64 + 1.0)
     }
     /// The heat a fluid at layer z of column (face, i, j) rests at, C (`liquid::Ground::heat`): where generation keeps
     /// lava (`lava_col`), its volcano's chamber heat, which by the formula holds it there liquid (the lake's lava
@@ -178,7 +179,7 @@ impl Body {
     }
     /// `rest_heat` at several layers of one column, its column's part asked once (`Body::heats`).
     pub fn rest_heats<const N: usize>(&self, face: u8, i: i32, j: i32, zs: [f64; N]) -> [f32; N] {
-        let d = |c: &Crater| (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1);
+        let d = |c: &Crater| (i as f64 + 0.5 - c.at.0).hypot_same(j as f64 + 0.5 - c.at.1);
         let lava = self.craters().iter().find(|c| c.face == face && c.lake.is_some() && d(c) < c.v.crater.max(c.v.chamber_r) as f64 + 1.0).map(|c| (c.heat, self.lava_col(face, i, j)));
         let rock = self.heats(face, i, j, zs);
         std::array::from_fn(|k| {
@@ -196,7 +197,7 @@ impl Body {
     /// there: water in the bowl, its air and its rock stay `rest_heat`'s (`felt`, the water's phases; the review).
     pub fn fluid_heat(&self, face: u8, i: i32, j: i32, z: f64) -> f32 {
         let bowl = self.craters().iter().find(|c| {
-            c.face == face && c.lake.is_some_and(|l| z < (l as f64 + c.v.depth as f64)) && (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1) < c.v.crater as f64
+            c.face == face && c.lake.is_some_and(|l| z < (l as f64 + c.v.depth as f64)) && (i as f64 + 0.5 - c.at.0).hypot_same(j as f64 + 0.5 - c.at.1) < c.v.crater as f64
         });
         match bowl {
             Some(c) if z >= self.first_air(self.col_height(face, i, j)) as f64 => c.heat,
@@ -223,7 +224,7 @@ impl Body {
     /// hollow is full and holds the lake's head under pressure (`liquid::K`); an open one holds lava up to the lake's
     /// level.
     pub fn lava_col(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
-        let d = |c: &Crater| (i as f64 + 0.5 - c.at.0).hypot(j as f64 + 0.5 - c.at.1);
+        let d = |c: &Crater| (i as f64 + 0.5 - c.at.0).hypot_same(j as f64 + 0.5 - c.at.1);
         let Some(c) = self.craters().iter().find(|c| c.face == face && c.lake.is_some() && d(c) < c.v.crater.max(c.v.chamber_r) as f64 + 1.0) else { return Vec::new() };
         let (kind, freeze) = lava();
         let molten = |z: f64| self.heat(face, i, j, z).is_some_and(|t| t > freeze);
@@ -294,7 +295,7 @@ impl World {
         let b = &self.bodies[0];
         let c = b.craters().get(k).filter(|c| c.lake.is_some())?;
         let e = ROCKS.provinces.get(crate::bake::rock::ARC as usize)?.eruption?;
-        let v = 4.0 / 3.0 * std::f64::consts::PI * (c.v.chamber_r as f64).powi(3) * U as f64;
+        let v = 4.0 / 3.0 * std::f64::consts::PI * (c.v.chamber_r as f64).powi_same(3) * U as f64;
         let holds = v * e.plug as f64 / e.bulk as f64;
         // a chamber of no volume is none (its pressure would be 0 / 0)
         if holds <= 0.0 {
@@ -391,8 +392,8 @@ impl World {
                 let r = |s: u32| ((h >> s) & 0xffff) as f64 / 65535.0;
                 let r2 = |s: u32| ((h2 >> s) & 0xffff) as f64 / 65535.0;
                 let (tilt, turn) = (r(0) * 0.6, r(16) * std::f64::consts::TAU);
-                let side = s1 * turn.cos() + s2 * turn.sin();
-                let d = up * tilt.cos() + side * tilt.sin();
+                let side = s1 * turn.cos_same() + s2 * turn.sin_same();
+                let d = up * tilt.cos_same() + side * tilt.sin_same();
                 // each a step further out its own way (1.5 m apart), so a second's bombs never start in each other: bodies
                 // started overlapping are parted at great cost (24 at one point held a tick 61 ms)
                 crate::impact::Thrown { block, pos: from + side * (1.5 + 1.5 * n as f64), v: d * (25.0 + 20.0 * r(32)), w: (s1 * (r2(0) - 0.5) + s2 * (r2(16) - 0.5)) * 6.0 }

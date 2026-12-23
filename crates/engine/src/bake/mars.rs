@@ -20,6 +20,7 @@
 //! crust's from 201): per 4 m cell the height and the kind (`KINDS`, after Luna's), the valleys' beds and the tubes'
 //! balls, kept under `file`'s name. Nothing reads where a player lands: the map's `spawn` is picked after the last
 //! stage.
+use crate::same::Same;
 use super::grid::Grid;
 use super::land::{self, Rng};
 use super::luna::{self, Crater, Land};
@@ -35,10 +36,12 @@ use std::sync::{Arc, LazyLock, Mutex, Weak};
 use std::time::Instant;
 
 /// Changes whenever this bake makes other ground or bytes: 200 + its own version.
-pub const VERSION: u32 = 202;
+pub const VERSION: u32 = 203;
+/// Its maps before `world::SAME_MATHS`: the same bake with the system's own maths (`super::old`).
+pub const BEFORE_SAME: u32 = 202;
 /// Whether `version` is a map of a planet's crust.
 pub fn is(version: u32) -> bool {
-    version == VERSION
+    version == VERSION || version == BEFORE_SAME
 }
 
 /// The kinds, after Luna's (rows of `data/biomes.toml` to come, with the run that puts the planet in the world).
@@ -143,12 +146,12 @@ pub(super) fn smooth(a: f64, b: f64, x: f64) -> f64 {
     t * t * (3.0 - 2.0 * t)
 }
 pub(super) fn angle(a: DVec3, b: DVec3) -> f64 {
-    a.dot(b).clamp(-1.0, 1.0).acos()
+    a.dot(b).clamp(-1.0, 1.0).acos_same()
 }
 /// The point `s` radians from `c` toward the tangent direction `u`.
 pub(super) fn toward(c: DVec3, u: DVec3, s: f64) -> DVec3 {
     let u = (u - c * u.dot(c)).normalize();
-    (c * s.cos() + u * s.sin()).normalize()
+    (c * s.cos_same() + u * s.sin_same()).normalize()
 }
 /// The local east and north at `c` (+z the pole).
 pub(super) fn east(c: DVec3) -> DVec3 {
@@ -188,7 +191,7 @@ impl Work {
     /// Every cell within `a` radians of `c`, with its angle.
     pub(super) fn each(land: &Land, c: DVec3, a: f64, mut f: impl FnMut(usize, f64)) {
         let r = land.r;
-        land.cap(c, 2.0 * (0.5 * a.min(PI)).sin() * r * 1.0001, |cell, dist| f(cell, 2.0 * (dist / (2.0 * r)).min(1.0).asin()));
+        land.cap(c, 2.0 * (0.5 * a.min(PI)).sin_same() * r * 1.0001, |cell, dist| f(cell, 2.0 * (dist / (2.0 * r)).min(1.0).asin_same()));
     }
 }
 
@@ -240,7 +243,7 @@ pub fn crust(seed: i32, n: i32) -> Work {
     let r = n as f64 / (2.0 * PI / 3.0).sqrt();
     let mut rng = Rng::new(seed as u32 as u64 ^ 0x4d61_7273);
     let north = (DVec3::Z + rng.dir() * 0.45).normalize();
-    let theta0 = (1.0 - 2.0 * SHARE).acos();
+    let theta0 = (1.0 - 2.0 * SHARE).acos_same();
     let (lobes, rough, region) = (luna::noise(seed, 0x31, 1.0 / 900.0, 3), luna::noise(seed, 0x32, 1.0 / 180.0, 4), luna::noise(seed, 0x33, 1.0 / 1200.0, 2));
     let g = Grid::new(m, r);
     let cells: Vec<(f32, bool)> = (0..g.n() as u32)
@@ -325,7 +328,7 @@ pub fn volcanism(w: &mut Work) {
     let c = (0..64)
         .map(|k| {
             let phi = phi0 + k as f64 / 64.0 * TAU;
-            (north * a.cos() + (e1 * phi.cos() + e2 * phi.sin()) * a.sin()).normalize()
+            (north * a.cos_same() + (e1 * phi.cos_same() + e2 * phi.sin_same()) * a.sin_same()).normalize()
         })
         .min_by(|p, q| score(*p).total_cmp(&score(*q)))
         .unwrap();
@@ -333,7 +336,7 @@ pub fn volcanism(w: &mut Work) {
     let (wrinkle, lobe) = (luna::noise(seed, 0x41, 1.0 / 40.0, 2), luna::noise(seed, 0x42, 1.0 / 500.0, 2));
     let dome = |d: DVec3| {
         let x = angle(d, c) / RB;
-        if x < 1.0 { HB * (1.0 - x * x).powi(2) } else { 0.0 }
+        if x < 1.0 { HB * (1.0 - x * x).powi_same(2) } else { 0.0 }
     };
     // the bulge rises and lava floods its low ground: craters older than it drown, high rims stand out
     let (mut h, mut kind) = (std::mem::take(&mut land.h), std::mem::take(&mut land.kind));
@@ -357,10 +360,10 @@ pub fn volcanism(w: &mut Work) {
     // the shields: three in a row across the bulge (north-east to south-west), and the giant past its north-west edge
     let (ea, no) = (east(c), northward(c));
     let turn = rng.range(-0.3, 0.3);
-    let ne = (no + ea).normalize() * turn.cos() + (no - ea).normalize() * turn.sin();
+    let ne = (no + ea).normalize() * turn.cos_same() + (no - ea).normalize() * turn.sin_same();
     let mut plan: Vec<(DVec3, f64, Option<f32>)> = [-0.24, 0.0, 0.24].iter().map(|&s| (toward(c, ne, s + rng.range(-0.03, 0.03)), rng.range(0.13, 0.16), None)).collect();
     let tw = rng.range(-0.25, 0.25);
-    let nw = (no - ea).normalize() * tw.cos() + (no + ea).normalize() * tw.sin();
+    let nw = (no - ea).normalize() * tw.cos_same() + (no + ea).normalize() * tw.sin_same();
     plan.push((toward(c, nw, RB * rng.range(0.9, 1.05)), 0.3, Some(TOP - rng.range(0.0, 12.0) as f32)));
     // (the domes: lobes of a few hundred metres on the outline, flow tongues of 90 m on it and down the flanks)
     let (outline, tongue) = (luna::noise(seed, 0x43, 1.0 / 320.0, 2), luna::noise(seed, 0x44, 1.0 / 90.0, 2));
@@ -369,12 +372,12 @@ pub fn volcanism(w: &mut Work) {
         // wide and gently flanked (the giant's a little less so)
         let rad = rad * if giant { 1.25 } else { 1.35 };
         let (e3, n3) = (east(sc), northward(sc));
-        let base = (0..16).map(|k| land.h[land.g.locate(toward(sc, e3 * (k as f64 / 16.0 * TAU).cos() + n3 * (k as f64 / 16.0 * TAU).sin(), rad)) as usize]).sum::<f32>() / 16.0;
+        let base = (0..16).map(|k| land.h[land.g.locate(toward(sc, e3 * (k as f64 / 16.0 * TAU).cos_same() + n3 * (k as f64 / 16.0 * TAU).sin_same(), rad)) as usize]).sum::<f32>() / 16.0;
         let summit = top.unwrap_or(base + rng.range(150.0, 190.0) as f32) as f64;
         let (rc, scarp): (f64, f64) = if giant { (0.13, 35.0) } else { (0.1, 0.0) };
         // the flank's height over its foot at x of the way out: flat on top, steepest two
         // thirds out, level where it meets the plain
-        let flank = |x: f64| (1.0 - x.powf(1.6)).max(0.0).powf(1.4);
+        let flank = |x: f64| (1.0 - x.powf_same(1.6)).max(0.0).powf_same(1.4);
         let hh = (summit - base as f64 - scarp) / flank(rc);
         let cd = 0.07 * hh;
         // the giant's caldera is two, nested
@@ -415,7 +418,7 @@ pub fn volcanism(w: &mut Work) {
         let rad = sh.radius / r;
         for _ in 0..if sh.giant { 5 } else { 2 } {
             let w0 = rng.range(0.0, TAU);
-            let out = east(sh.c) * w0.cos() + northward(sh.c) * w0.sin();
+            let out = east(sh.c) * w0.cos_same() + northward(sh.c) * w0.sin_same();
             let mut d = toward(sh.c, out, rad * rng.range(0.18, 0.3));
             let mut head = out;
             let rt = rng.range(4.0, 6.5);
@@ -439,7 +442,7 @@ pub fn volcanism(w: &mut Work) {
                 head = (head - d * head.dot(d)).normalize() * 0.8 + radial.normalize_or(head) * 0.2;
                 head = (head - d * head.dot(d)).normalize();
                 let tn = rng.range(-0.25, 0.25);
-                head = (head * tn.cos() + d.cross(head) * tn.sin()).normalize();
+                head = (head * tn.cos_same() + d.cross(head) * tn.sin_same()).normalize();
                 d = (d + head * (1.2 * rt / r)).normalize();
             }
             stats.tubes += any as usize;
@@ -451,10 +454,10 @@ pub fn volcanism(w: &mut Work) {
     let ac = *theta0 + 0.24;
     let az = |d: DVec3| {
         let q = d - north * d.dot(north);
-        q.dot(e2).atan2(q.dot(e1))
+        q.dot(e2).atan2_same(q.dot(e1))
     };
     let giant = stats.shields.last().unwrap().c;
-    let on = |phi: f64, da: f64| (north * (ac + da).cos() + (e1 * phi.cos() + e2 * phi.sin()) * (ac + da).sin()).normalize();
+    let on = |phi: f64, da: f64| (north * (ac + da).cos_same() + (e1 * phi.cos_same() + e2 * phi.sin_same()) * (ac + da).sin_same()).normalize();
     let sgn = if angle(on(az(c) + 0.3, 0.0), giant) > angle(on(az(c) - 0.3, 0.0), giant) { 1.0 } else { -1.0 };
     let len = rng.range(0.9, 1.05);
     let meander = luna::noise(seed, 0x43, 1.0 / 400.0, 2);
@@ -462,8 +465,8 @@ pub fn volcanism(w: &mut Work) {
     let axis: Vec<DVec3> = (0..=steps)
         .map(|k| {
             let arc = 0.3 + len * k as f64 / steps as f64;
-            let p = on(az(c) + sgn * arc / ac.sin(), 0.0);
-            on(az(c) + sgn * arc / ac.sin(), 0.04 * at(&meander, p * r) as f64)
+            let p = on(az(c) + sgn * arc / ac.sin_same(), 0.0);
+            on(az(c) + sgn * arc / ac.sin_same(), 0.04 * at(&meander, p * r) as f64)
         })
         .collect();
     // each cell's nearest point of the troughs, as a share of their half width there, and how far along
@@ -479,11 +482,11 @@ pub fn volcanism(w: &mut Work) {
     };
     for (k, &p) in axis.iter().enumerate() {
         let s = k as f64 / steps as f64;
-        let wm = 35.0 + 65.0 * (PI * s).sin().powf(0.8);
+        let wm = 35.0 + 65.0 * (PI * s).sin_same().powf_same(0.8);
         put(land, p, s, wm);
         // a second trough beside the first along its middle, on the highland side
         if (0.35..0.75).contains(&s) {
-            put(land, toward(p, -north, 0.045 + 0.02 * (PI * (s - 0.35) / 0.4).sin()), s, 0.55 * wm);
+            put(land, toward(p, -north, 0.045 + 0.02 * (PI * (s - 0.35) / 0.4).sin_same()), s, 0.55 * wm);
         }
     }
     for (&cell, &(q, s)) in &near {
@@ -546,7 +549,7 @@ pub fn erosion(w: &mut Work) {
                 head = (head - d * head.dot(d)).normalize() * 0.97 + tl.normalize_or(head) * 0.03;
                 head = (head - d * head.dot(d)).normalize();
                 let tn = rng.range(-0.08, 0.08);
-                head = (head * tn.cos() + d.cross(head) * tn.sin()).normalize();
+                head = (head * tn.cos_same() + d.cross(head) * tn.sin_same()).normalize();
                 d = (d + head * (2.0 / r)).normalize();
                 path.push(d);
                 let cell = land.g.locate(d) as usize;
@@ -647,7 +650,7 @@ pub fn erosion(w: &mut Work) {
     }
     // 3. the valleys carved, deeper and wider downstream, the bed falling all the way: from the springs down, a bed
     // never higher than the one above it, so a rim in the way is cut through
-    let depth = |a: f32| (1.2 * (a / A_VALLEY).powf(0.3)).min(7.0);
+    let depth = |a: f32| (1.2 * (a / A_VALLEY).powf_same(0.3)).min(7.0);
     let mut bed: Vec<f32> = (0..n).map(|c| if valley[c] { land.h[c] - depth(dr.area[c]) } else { f32::INFINITY }).collect();
     for &c in dr.order.iter().rev() {
         let (c, to) = (c as usize, dr.recv[c as usize] as usize);
@@ -673,7 +676,7 @@ pub fn erosion(w: &mut Work) {
     // 4. the deltas: fans where the big valleys met standing water
     for &(c, area) in &fans {
         let hm = land.h[c];
-        let rho = (25.0 + 20.0 * (area / (4.0 * A_VALLEY)).powf(0.35)).min(90.0) as f64;
+        let rho = (25.0 + 20.0 * (area / (4.0 * A_VALLEY)).powf_same(0.35)).min(90.0) as f64;
         let (mut h, mut kind) = (std::mem::take(&mut land.h), std::mem::take(&mut land.kind));
         Work::each(land, land.g.d(c as u32), rho / r, |cell, ang| {
             if dr.ocean[cell] || kind[cell] == SEDIMENT {
@@ -709,7 +712,7 @@ pub fn ice(w: &mut Work) {
             // the layers, as terraces on its slopes
             t += ((t / 3.0).round() * 3.0 - t) * 0.5;
             // the spiral troughs the wind cut
-            let u = (d.dot(e2).atan2(d.dot(e1)) / TAU * 3.0 + x * 1.5).rem_euclid(1.0);
+            let u = (d.dot(e2).atan2_same(d.dot(e1)) / TAU * 3.0 + x * 1.5).rem_euclid(1.0);
             if (0.25..0.95).contains(&x) && u < 0.08 {
                 t -= 6.0 * (1.0 - (u / 0.04 - 1.0).abs());
             }
@@ -773,14 +776,21 @@ impl Work {
 /// Where a planet's crust map is kept: row name, hash of what its stages read (list and age), and version, so another
 /// list, row or bake code is another file. Icy bodies' maps (`bake::icy`) follow the same rule under their own version.
 pub fn file(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> PathBuf {
+    file_v(stages, seed, n, p, version(p))
+}
+/// `file` for a world of generation `gen`.
+pub fn file_at(stages: &[Stage], seed: i32, n: i32, p: &Planet, gen: u8) -> PathBuf {
+    file_v(stages, seed, n, p, version_at(p, gen))
+}
+fn file_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> PathBuf {
     // every input the bake reads: an icy body's ice also reads the sun's height (a planet's tag as before)
-    let key = match p.icy.or(p.airless) {
+    let key = match p.icy.or(p.airless).map(|high| if v == version(p) { high } else { p.was }) {
         Some(high) => format!("{stages:?} {:?} {:016x}", p.age, high.to_bits()),
         None => format!("{stages:?} {:?}", p.age),
     };
     let tag = crate::world::fnv(crate::world::FNV0, key.as_bytes()) as u32;
     let name: String = p.name.chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();
-    PathBuf::from(super::DIR).join(format!("seed-{seed}-planet-{n}-{name}-{tag:08x}-v{}.map", version(p)))
+    PathBuf::from(super::DIR).join(format!("seed-{seed}-planet-{n}-{name}-{tag:08x}-v{v}.map"))
 }
 
 /// The map version a named bake makes: a planet's crust's, one's under thick air (`bake::venus`), an icy body's (`bake::icy`) or an airless planet's
@@ -793,30 +803,67 @@ pub fn version(p: &Planet) -> u32 {
         _ => VERSION,
     }
 }
+/// `version` for a world of generation `gen`: before `world::SAME_MATHS` the map its system's own maths baked, numbered
+/// one less (each bake's `BEFORE_SAME`).
+fn version_at(p: &Planet, gen: u8) -> u32 {
+    if gen >= crate::world::SAME_MATHS { version(p) } else { before(p) }
+}
+/// Whether `v` is the version of this planet's maps, now or before.
+pub fn makes(p: &Planet, v: u32) -> bool {
+    v == version(p) || v == before(p)
+}
+fn before(p: &Planet) -> u32 {
+    version(p) - 1
+}
 
 /// Maps of planets' crusts in memory, by file.
 static KEPT: LazyLock<Mutex<HashMap<PathBuf, Weak<Map>>>> = LazyLock::new(Mutex::default);
 
 /// The planet's map of (seed, n): from memory, from its file, else baked now and kept.
 pub fn get(stages: &[Stage], seed: i32, n: i32, p: &Planet) -> Arc<Map> {
-    let path = file(stages, seed, n, p);
-    if let Some(m) = KEPT.lock().unwrap().get(&path).and_then(Weak::upgrade) {
+    get_v(stages, seed, n, p, version(p))
+}
+/// `get` for a world of generation `gen`.
+pub fn get_at(stages: &[Stage], seed: i32, n: i32, p: &Planet, gen: u8) -> Arc<Map> {
+    get_v(stages, seed, n, p, version_at(p, gen))
+}
+fn get_v(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> Arc<Map> {
+    if let Some(m) = kept(stages, seed, n, p, v) {
         return m;
     }
-    match std::fs::read(&path).ok().and_then(|b| Map::from_bytes(&b).ok()).filter(|m| m.version == version(p) && m.seed == seed && m.n == n) {
-        Some(m) => remember(path, m),
-        None => match (p.icy, p.airless) {
-            (Some(high), _) => keep(stages, seed, n, p, super::icy::run(stages, seed, n, high).0),
-            (None, Some(high)) => keep(stages, seed, n, p, super::mercury::run(stages, seed, n, p.age, high).0),
-            (None, None) if p.hot => keep(stages, seed, n, p, super::venus::run(stages, seed, n, p.age).0),
-            (None, None) => keep(stages, seed, n, p, run(stages, seed, n, p.age).0),
-        },
+    let bake = |p: &Planet| match (p.icy, p.airless) {
+        (Some(high), _) => super::icy::run(stages, seed, n, high).0,
+        (None, Some(high)) => super::mercury::run(stages, seed, n, p.age, high).0,
+        (None, None) if p.hot => super::venus::run(stages, seed, n, p.age).0,
+        (None, None) => run(stages, seed, n, p.age).0,
+    };
+    if v == version(p) {
+        return keep(stages, seed, n, p, bake(p));
     }
+    let old = super::old_map(v, || bake(&Planet { icy: p.icy.map(|_| p.was), airless: p.airless.map(|_| p.was), ..p.clone() }));
+    keep(stages, seed, n, p, old)
+}
+
+/// The kept map of version `v` of a planet, from memory or its file.
+fn kept(stages: &[Stage], seed: i32, n: i32, p: &Planet, v: u32) -> Option<Arc<Map>> {
+    let path = file_v(stages, seed, n, p, v);
+    if let Some(m) = KEPT.lock().unwrap().get(&path).and_then(Weak::upgrade) {
+        return Some(m);
+    }
+    let m = std::fs::read(&path).ok().and_then(|b| Map::from_bytes(&b).ok()).filter(|m| m.version == v && m.seed == seed && m.n == n)?;
+    Some(remember(path, m))
+}
+
+/// The planet's map a save names by `hash`: kept, or baked now, of this version or the one before; None if neither is it.
+pub fn for_hash(stages: &[Stage], seed: i32, n: i32, p: &Planet, hash: u64) -> Option<Arc<Map>> {
+    let versions = [version(p), before(p)];
+    let is = |m: &Arc<Map>| m.hash == hash;
+    versions.iter().find_map(|&v| kept(stages, seed, n, p, v).filter(is)).or_else(|| versions.iter().find_map(|&v| Some(get_v(stages, seed, n, p, v)).filter(is)))
 }
 
 /// Keeps a planet's map in memory and in its file.
 pub fn keep(stages: &[Stage], seed: i32, n: i32, p: &Planet, map: Map) -> Arc<Map> {
-    let path = file(stages, seed, n, p);
+    let path = file_v(stages, seed, n, p, map.version);
     super::write(&path, &map);
     remember(path, map)
 }
@@ -824,22 +871,14 @@ pub fn keep(stages: &[Stage], seed: i32, n: i32, p: &Planet, map: Map) -> Arc<Ma
 /// The kept planet's map (memory or its file, never baked here) of (seed, n) with this hash, of any row that
 /// bakes a planet's crust: what `bake::find` gives a client before it asks the server for a map.
 pub fn find(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
-    planets().find_map(|(s, p)| {
-        let path = file(s, seed, n, p);
-        let kept = KEPT.lock().unwrap().get(&path).and_then(Weak::upgrade);
-        match kept {
-            Some(m) => Some(m),
-            None => Some(remember(path.clone(), std::fs::read(&path).ok().and_then(|b| Map::from_bytes(&b).ok()).filter(|m| m.version == version(p) && m.seed == seed && m.n == n)?)),
-        }
-        .filter(|m| m.hash == hash)
-    })
+    planets().find_map(|(s, p)| [version(p), before(p)].into_iter().find_map(|v| kept(s, seed, n, p, v).filter(|m| m.hash == hash)))
 }
 
 /// Keeps a planet's (or an icy body's) map that came from a server (`bake::keep`) under its row's name.
 /// shortcut: the first row whose bake makes the map's version (one planet's crust, Mars, one under thick air, Venus, one icy body
 /// and one airless planet, Mercury); a second of any needs the map to name its row.
 pub fn keep_any(map: Map) -> Arc<Map> {
-    let (s, p) = planets().find(|(_, p)| version(p) == map.version).expect("a planet's map, so a row that bakes one");
+    let (s, p) = planets().find(|(_, p)| makes(p, map.version)).expect("a planet's map, so a row that bakes one");
     keep(s, map.seed, map.n, p, map)
 }
 
@@ -935,7 +974,7 @@ mod tests {
     }
 
     fn planet() -> Planet {
-        Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, hot: false }
+        Planet { name: "Mars".into(), age: 1.0, icy: None, airless: None, was: 0.0, hot: false }
     }
 
     /// The bake is the same twice and reads back from its bytes, kept under its own name: read back from that file if
@@ -952,7 +991,7 @@ mod tests {
         odd.biome[0] = HIGHLAND - 1;
         assert!(Map::from_bytes(&odd.to_bytes()).is_err(), "a kind outside a planet's crust's is refused");
         let path = file(&MARS, seed, n, &planet());
-        assert_eq!(path.file_name().unwrap().to_str().unwrap(), format!("seed--4242-planet-832-mars-{:08x}-v202.map", crate::world::fnv(crate::world::FNV0, b"[Crust, Impacts, Volcanism, Erosion, Ice] 1.0") as u32));
+        assert_eq!(path.file_name().unwrap().to_str().unwrap(), format!("seed--4242-planet-832-mars-{:08x}-v203.map", crate::world::fnv(crate::world::FNV0, b"[Crust, Impacts, Volcanism, Erosion, Ice] 1.0") as u32));
         assert_ne!(path, file(&MARS[..4], seed, n, &planet()), "another list, another file");
         assert_ne!(path, file(&MARS, seed, n, &Planet { age: 0.5, ..planet() }), "another age, another file");
         assert!(![super::super::file(seed, n), luna::file(seed, n)].contains(&path));
@@ -1052,9 +1091,12 @@ mod tests {
     /// Mars's map bytes as `bakemap=` makes them (seed 1 at n 832 and its full 3328).
     #[test]
     fn the_map_is_as_it_was_baked() {
-        for (n, want) in [(832, 0xce7efbbff65382b5u64), (3328, 0xf3a6fe913216e273)] {
+        for (n, want, before) in [(832, 0x300b8eac7b988218u64, 0xce7efbbff65382b5u64), (3328, 0xe49112a2de7b5163, 0xf3a6fe913216e273)] {
             let m = &shared(1, n).0;
             assert_eq!(m.hash, want, "n {n}: {:016x}", m.hash);
+            // (the map of a world from before `world::SAME_MATHS`, baked back)
+            let old = get_at(&MARS, 1, n, &planet(), crate::world::SAME_MATHS - 1);
+            assert_eq!((old.version, old.hash), (BEFORE_SAME, before), "n {n} before: {:016x}", old.hash);
         }
     }
 

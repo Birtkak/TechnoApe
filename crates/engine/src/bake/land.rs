@@ -1,6 +1,7 @@
 //! Stages 1 to 4 of `docs/design/worldgen.md`: plates, their boundaries and uplift, uplift against
 //! stream-power erosion, sea level, the river network and lakes. Deterministic from the seed: every
 //! sum and every queue runs in a fixed order; rayon only maps cells to values one by one.
+use crate::same::Same;
 use super::grid::{Grid, NONE};
 use fastnoise_lite::{FastNoiseLite, FractalType, NoiseType};
 use glam::DVec3;
@@ -342,7 +343,7 @@ pub fn plates(g: &Grid, seed: u64, p: &Params) -> (Vec<u8>, Vec<bool>, Vec<Plate
                 f64::INFINITY
             } else {
                 // strongly uneven going: coasts with bays and peninsulas, not discs
-                d * (2.2 * at(&blob, g.d(o), 2.5) as f64).exp()
+                d * (2.2 * at(&blob, g.d(o), 2.5) as f64).exp_same()
             }
         });
         let mut cells: Vec<u32> = (0..g.n() as u32).filter(|&c| cost[c as usize].is_finite()).collect();
@@ -433,7 +434,7 @@ pub fn tectonics(g: &Grid, seed: u64, p: &Params) -> Tectonics {
         let mut v = 0.0;
         if near[c] != NONE {
             let (a, w, off) = what[near[c] as usize];
-            v += a * (-((dist[c] as f64 - off) / w).powi(2)).exp();
+            v += a * (-((dist[c] as f64 - off) / w).powi_same(2)).exp_same();
         }
         let nz = at(&base, d, 6.0) as f64;
         if cont[c] {
@@ -449,7 +450,7 @@ pub fn tectonics(g: &Grid, seed: u64, p: &Params) -> Tectonics {
             }
         }
         for (s, a) in &spots {
-            v += a * (-(d.dot(*s).clamp(-1., 1.).acos() * r / (p.arc_w * r * 0.5)).powi(2)).exp();
+            v += a * (-(d.dot(*s).clamp(-1., 1.).acos_same() * r / (p.arc_w * r * 0.5)).powi_same(2)).exp_same();
         }
         *u = (v * p.uplift as f64) as f32;
         // continental crust stands high, oceanic deepens away from the ridges (cooling with age)
@@ -496,7 +497,7 @@ fn isles(g: &Grid, seed: u64, cont: &[bool], vel: &impl Fn(u32) -> DVec3, uplift
             }
             cones.push((at, size));
             let a = rng.range(ISLE_STEP.0, ISLE_STEP.1) * ISLE_R * size;
-            (at, t) = ((at * a.cos() + t * a.sin()).normalize(), (t * a.cos() - at * a.sin()).normalize());
+            (at, t) = ((at * a.cos_same() + t * a.sin_same()).normalize(), (t * a.cos_same() - at * a.sin_same()).normalize());
             size *= 0.85;
         }
     }
@@ -507,7 +508,7 @@ fn isles(g: &Grid, seed: u64, cont: &[bool], vel: &impl Fn(u32) -> DVec3, uplift
         let d = g.d(c as u32);
         let bend = 1.0 + 0.45 * at(&shape, d, 1.4 / ISLE_R) as f64;
         for &(s, size) in &cones {
-            let b = (-(d.dot(s).clamp(-1.0, 1.0).acos() / (ISLE_R * size * bend)).powi(2)).exp();
+            let b = (-(d.dot(s).clamp(-1.0, 1.0).acos_same() / (ISLE_R * size * bend)).powi_same(2)).exp_same();
             if b > 1e-3 {
                 // the cone's top stands over the shelf's height on a continent's coast; its uplift a hotspot's
                 *h = h.max((*h as f64 + b * (40.0 * size - *h as f64)) as f32);
@@ -1373,7 +1374,7 @@ pub(super) fn erode_step(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, dt: f32
             }
             let r = d.recv[c] as usize;
             let base = if d.ocean[r] { sea } else { let hr = unsafe { hs.get(r) }; if d.lake(r, hr) { d.lvl[r] } else { hr } };
-            let f = dt * p.k * d.area[c].powf(p.m_exp) / g.dist(c as u32, r as u32);
+            let f = dt * p.k * d.area[c].powf_same(p.m_exp) / g.dist(c as u32, r as u32);
             unsafe { hs.set(c, ((hc + dt * u[c]) + f * base) / (1.0 + f)) };
         }
     });
@@ -1388,7 +1389,7 @@ pub(super) fn erode_step(g: &Grid, h: &mut [f32], u: &[f32], p: &Params, dt: f32
         let (nb, k) = g.neigh(c as u32);
         let (mut s, mut wsum) = (0.0, 0.0);
         for &o in &nb[..k] {
-            let l2 = g.dist(c as u32, o).powi(2);
+            let l2 = g.dist(c as u32, o).powi_same(2);
             s += (if d.ocean[o as usize] { sea.max(snap[o as usize]) } else { snap[o as usize] } - snap[c]) / l2;
             wsum += 1.0 / l2;
         }
@@ -1410,7 +1411,7 @@ pub fn upsample_at(gc: &Grid, d: [f32; 3], k: u32, v: &[f32]) -> f32 {
     let (mut sum, mut wsum) = (0.0f32, 0.0f32);
     for o in std::iter::once(k).chain(gc.around(k)) {
         let e = gc.dir[o as usize];
-        let dist = ((d[0] - e[0]).powi(2) + (d[1] - e[1]).powi(2) + (d[2] - e[2]).powi(2)).sqrt() * gc.r as f32;
+        let dist = ((d[0] - e[0]).powi_same(2) + (d[1] - e[1]).powi_same(2) + (d[2] - e[2]).powi_same(2)).sqrt() * gc.r as f32;
         let w = (1.0 - dist / s).max(0.0);
         sum += w * v[o as usize];
         wsum += w;
@@ -1594,7 +1595,7 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
     let sc_at = |c: usize, v: f32| match v >= sea {
         true if p.isles && !continental[c] => {
             let (x, k) = ((v - sea) * scale.0, 0.5 * isle_cap);
-            if x <= k { x } else { k + (isle_cap - k) * ((x - k) / (isle_cap - k)).tanh() }
+            if x <= k { x } else { k + (isle_cap - k) * ((x - k) / (isle_cap - k)).tanh_same() }
         }
         true => (v - sea) * scale.0,
         false => (v - sea) * scale.1,
@@ -1678,7 +1679,7 @@ pub fn erosion(c: Crust, planet_n: u32, seed: u64, p: &Params) -> Bake {
 fn rise(gc: &Grid, gf: &Grid, hm: &[f32], ocean: &[bool], order: &[u32], recv: &[u32], lakes: &[Vec<u32>], p: &Params, top: f32) -> Vec<f32> {
     // a step of averaging with the four neighbours spreads by 0.4 cells squared: so many steps blur over the radius
     let cell = p.cell_m * p.coarse as f64;
-    let steps = (2.5 * (p.rise.1 / cell).powi(2)).ceil() as usize;
+    let steps = (2.5 * (p.rise.1 / cell).powi_same(2)).ceil() as usize;
     // the land's height and the land itself (1 on land, 0 on the sea), blurred together
     // (gathered from the fine cells: the coarse erosion's heights do not stand on the fine sea's level)
     let mut sum = vec![[0f32; 3]; gc.n()];

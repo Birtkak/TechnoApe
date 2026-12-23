@@ -37,9 +37,9 @@ pub fn read(slots: &[Slot]) -> [String; LINES] {
     lines(&text.join("|"))
 }
 
-/// Whether a stack is a piece of a sign's text, not a thing: a sign's item with a payload.
+/// Whether a stack is a piece of a sign's text (or a dial's rule, `dials::Rule`, kept the same way), not a thing: a sign's item with a payload.
 pub fn is_text(s: &Stack) -> bool {
-    s.payload != 0 && BLOCKS.get(s.item).is_some_and(|d| d.sign.is_some())
+    s.payload != 0 && BLOCKS.get(s.item).is_some_and(|d| d.sign.is_some() || d.dial.is_some())
 }
 
 #[cfg(test)]

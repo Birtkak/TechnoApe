@@ -25,7 +25,7 @@ pub(super) struct Stop {
 impl Server {
     /// Whether the cell `b` holds a chest's slots: a chest, a silo, or a rail with an ore cart on it.
     pub(super) fn chest_at(&self, b: Block) -> bool {
-        BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) || crate::goods::is_silo(self.world.block(b)) || self.carts.iter().any(|c| c.ore && c.at == b)
+        BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("chest")) || crate::goods::is_silo(self.world.block(b)) || self.carts.iter().any(|c| c.ore && c.at == b) || self.is_store(b)
     }
 
     /// The rails of this tick's edits turned to meet the ones beside them, edits too.

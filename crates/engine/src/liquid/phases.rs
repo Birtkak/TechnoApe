@@ -21,6 +21,7 @@
 //!
 //! One ledger: `froze[water]` is the units turned to ice blocks less those melted back, so `counted + vapour + froze` of
 //! water changes only by water carried in or out (a bucket, creative), never by a change of phase.
+use crate::same::Same;
 use super::*;
 
 /// One standard atmosphere, Pa.
@@ -40,13 +41,13 @@ const ROCK_LAYER: f64 = 0.5;
 /// Heat transfer between a surface at about `t` C and the air and sky, W/(m^2 K): free convection (`H_AIR`, none in
 /// no air) and radiation at emissivity `e`, linearised (4 e sigma T^3: about 5 at 15 C).
 pub fn h_air(t: f64, e: f64, air: bool) -> f64 {
-    4.0 * e * SIGMA * (t + T0K).max(0.0).powi(3) + if air { H_AIR } else { 0.0 }
+    4.0 * e * SIGMA * (t + T0K).max(0.0).powi_same(3) + if air { H_AIR } else { 0.0 }
 }
 
 /// A body's air's pressure `over` m over its datum at `t` C under a pull of `g`, Pa: its row's at the datum and the
 /// isothermal scale height R T / (M g) of its own mix (4.2 km on Terra at 19.62 m/s^2; ADR 0244).
 pub fn pressure(air: &crate::bodies::Gases, over: f64, t: f64, g: f64) -> f64 {
-    air.pa * (-over.max(0.0) * air.molar * g / (R_GAS * (t + T0K).max(1.0))).exp()
+    air.pa * (-over.max(0.0) * air.molar * g / (R_GAS * (t + T0K).max(1.0))).exp_same()
 }
 
 /// A substance's numbers for its phases, from its row (`data/fluids.toml`), per unit (`U` a block).
@@ -87,7 +88,7 @@ impl Phases {
         }
         let mu = row.density as f64 / U as f64;
         let (tf, tt, pt, molar) = (f.at as f64, f.at as f64 + T0K, h.triple as f64, h.molar as f64);
-        let lv_r = (ATM / pt).ln() / (1.0 / tt - 1.0 / (b.at as f64 + T0K));
+        let lv_r = (ATM / pt).ln_same() / (1.0 / tt - 1.0 / (b.at as f64 + T0K));
         // the world's heat (`interior::HEAT_PACE`, `LIGHT`): conductivities and the air's terms paced, the heats stored a
         // `LIGHT`th; the vapour curves keep the real latent heat (where it boils is the real place's)
         let (ki, e) = (h.solid_conduct as f64 * HEAT_PACE, h.emissivity as f64);
@@ -115,7 +116,7 @@ impl Phases {
     }
     /// Its vapour's saturation pressure at `t` C over its liquid or its solid, Pa (Clausius-Clapeyron).
     pub fn p_sat(&self, t: f64, solid: bool) -> f64 {
-        self.pt * (-(if solid { self.ls_r } else { self.lv_r }) * (1.0 / (t + T0K) - 1.0 / self.tt)).exp()
+        self.pt * (-(if solid { self.ls_r } else { self.lv_r }) * (1.0 / (t + T0K) - 1.0 / self.tt)).exp_same()
     }
     /// Where it leaves for its gas at pressure `p` Pa, C: its boiling point over the triple point's pressure, its
     /// sublimation point under it (no liquid there), absolute zero in no air.
@@ -124,7 +125,7 @@ impl Phases {
             return -T0K;
         }
         let a = if p >= self.pt { self.lv_r } else { self.ls_r };
-        1.0 / (1.0 / self.tt - (p / self.pt).ln() / a) - T0K
+        1.0 / (1.0 / self.tt - (p / self.pt).ln_same() / a) - T0K
     }
     /// `h_air` of its surface, the world's (at `HEAT_PACE`).
     pub fn h(&self, t: f64, p: f64) -> f64 {
@@ -595,7 +596,7 @@ impl Liquids {
                 }
             }
             let (m, v) = self.ice[&(c, z)];
-            let s = ((U as f64 - m).max(0.5) / U as f64).cbrt();
+            let s = ((U as f64 - m).max(0.5) / U as f64).cbrt_same();
             let area = open as f64 * s * s;
             // the sun on its top where its top is open (Luna's ice dug out into her day)
             if g.gaps(c).iter().any(|&(f, t)| f <= z + 1 && z + 1 < t) {

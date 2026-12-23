@@ -1254,6 +1254,13 @@ grid = ["P P", "P P"]
 key = { P = "planks" }
 out = ["chute", 2]
 
+# The funnel (ADR 0613), between a chest and a belt: as cheap as the chute, copper for its throat.
+[[recipe]]
+name = "funnel"
+grid = ["PCP", " P "]
+key = { P = "planks", C = "copper ingot" }
+out = ["funnel", 2]
+
 # The gearbox and the sawmill (ADR 0398): a copper frame and wheels round crossed shafts; a plank table
 # with a cast saw blade on a shaft. At a workbench.
 [[recipe]]
@@ -2390,7 +2397,7 @@ out = ["catwalk", 4]
 [[recipe]]
 name = "hazard plate"
 grid = ["IC"]
-key = { I = "iron ingot", C = "coal" }
+key = { I = "iron ingot", C = "coal lump" }
 out = ["hazard plate", 2]
 
 [[recipe]]
@@ -4067,8 +4074,45 @@ machine = "cryocooler"
 [[recipe]]
 name = "launch gantry"
 grid = ["S S", "SMS", "PPP"]
-key = { S = "steel", M = "electric motor", P = "steel plate" }
+key = { S = "steel ingot", M = "electric motor", P = "steel plate" }
 out = ["launch gantry", 1]
+
+# The dials (ADR 0615): copper, glass and what each feels with.
+[[recipe]]
+name = "gauge"
+grid = [" G ", "CPC", " C "]
+key = { G = "glass pane", C = "copper ingot", P = "copper pipe" }
+out = ["gauge", 2]
+
+[[recipe]]
+name = "height dial"
+grid = [" G ", "CSC", " C "]
+key = { G = "glass pane", C = "copper ingot", S = "steel plate" }
+out = ["height dial", 2]
+
+[[recipe]]
+name = "speed dial"
+grid = [" G ", "CWC", " C "]
+key = { G = "glass pane", C = "copper ingot", W = "copper wire" }
+out = ["speed dial", 2]
+
+[[recipe]]
+name = "air dial"
+grid = [" G ", "CTC", " C "]
+key = { G = "glass pane", C = "copper ingot", T = "glass" }
+out = ["air dial", 2]
+
+[[recipe]]
+name = "horizon ball"
+grid = [" C ", "CYC", " S "]
+key = { C = "copper ingot", Y = "gyroscope", S = "steel plate" }
+out = ["horizon ball", 1]
+
+[[recipe]]
+name = "nav table"
+grid = ["GXG", "SBS", "S S"]
+key = { G = "glass pane", X = "screen", S = "steel plate", B = "circuit board" }
+out = ["nav table", 1]
 
 [[recipe]]
 name = "mission control"
@@ -4164,7 +4208,7 @@ out = ["crystal solar panel", 1]
 [[recipe]]
 name = "landing pad"
 grid = ["LWL", "SCS", "PPP"]
-key = { L = "landing strut", W = "wiring harness", S = "steel", C = "circuit board", P = "steel plate" }
+key = { L = "landing strut", W = "wiring harness", S = "steel ingot", C = "circuit board", P = "steel plate" }
 out = ["landing pad", 1]
 
 [[recipe]]
@@ -4443,10 +4487,10 @@ heat = 1150
 seconds = 20
 
 [[recipe]]
-name = "sun engine"
+name = "solar dish"
 grid = ["ACA", "CMC", "STS"]
 key = { A = "aluminium plate", C = "sulfide ceramic", M = "samarium-cobalt magnet", S = "steel plate", T = "electric motor" }
-out = ["sun engine", 1]
+out = ["solar dish", 1]
 
 # Mercury's dark ground is a tenth graphite: crushed, it gives it up, for rocket nozzles and seals.
 [[melt]]
@@ -4525,7 +4569,7 @@ out = ["ship hull corner", 2]
 [[recipe]]
 name = "dark ship hull"
 grid = ["HH", "HC"]
-key = { H = "ship hull", C = "coal" }
+key = { H = "ship hull", C = "coal lump" }
 out = ["dark ship hull", 3]
 
 [[recipe]]
@@ -4932,12 +4976,6 @@ key = { R = "radiator panel", W = "wiring harness", C = "fusion engine core", G 
 out = ["fusion ship engine interface", 1]
 
 [[recipe]]
-name = "tank plate"
-grid = ["SS"]
-key = { S = "tank section" }
-out = ["tank plate", 9]
-
-[[recipe]]
 name = "ship life support"
 grid = ["PFP", "PLP", "PWP"]
 key = { P = "hull panel", F = "air filter", L = "life support unit", W = "wiring harness" }
@@ -5007,6 +5045,15 @@ heat = 20
 seconds = 60
 
 [[melt]]
+name = "build side thruster"
+machine = "rocket works"
+in = ["combustion chamber", 1]
+with = [["propellant valve", 1], ["wiring harness", 1]]
+out = ["side thruster", 2]
+heat = 20
+seconds = 30
+
+[[melt]]
 name = "build cockpit"
 machine = "rocket works"
 in = ["guidance unit", 1]
@@ -5020,14 +5067,14 @@ name = "build fuel tanks"
 machine = "rocket works"
 in = ["tank section", 4]
 with = [["propellant valve", 4], ["wiring harness", 4]]
-out = ["fuel tank", 4]
+out = ["fuel tank", 8]
 heat = 20
 seconds = 40
 
 [[recipe]]
 name = "fuel loader"
 grid = ["PVP", "SMS", "PWP"]
-key = { P = "steel plate", V = "propellant valve", S = "steel", M = "drive unit", W = "wiring harness" }
+key = { P = "steel plate", V = "propellant valve", S = "steel ingot", M = "drive unit", W = "wiring harness" }
 out = ["fuel loader", 1]
 
 [[melt]]
@@ -5039,11 +5086,77 @@ out = ["large ship engine interface", 1]
 heat = 20
 seconds = 120
 
-[[melt]]
-name = "build large fuel tank"
-machine = "rocket works"
-in = ["tank section", 1]
-with = [["propellant valve", 4], ["welded plate", 4]]
-out = ["large fuel tank interface", 1]
-heat = 20
-seconds = 60
+# The dangers of space ([draft], data/dangers.toml).
+[[recipe]]
+name = "hull patch"
+grid = ["R", "P", "R"]
+key = { R = "rubber", P = "hull panel" }
+out = ["hull patch", 4]
+
+[[recipe]]
+name = "meteor shield"
+grid = ["PFP"]
+key = { P = "duralumin plate", F = "carbon fibre" }
+out = ["meteor shield", 4]
+
+# The airship (ADR 0612, data/airships.toml): cloth of plant fibre, dyed eight at a time, and what goes on the deck. The burner and the wheel need
+# no more than copper; propellers wait for the steam engine.
+[[recipe]]
+name = "balloon cloth"
+grid = ["FFF", "F F", "FFF"]
+key = { F = "plant fibre" }
+out = ["balloon cloth", 24]
+
+[[recipe]]
+name = "red balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "berries" }
+out = ["red balloon cloth", 8]
+
+[[recipe]]
+name = "black balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "charcoal" }
+out = ["black balloon cloth", 8]
+
+[[recipe]]
+name = "green balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "copper nugget" }
+out = ["green balloon cloth", 8]
+
+[[recipe]]
+name = "orange balloon cloth"
+grid = ["CCC", "CDC", "CCC"]
+key = { C = "balloon cloth", D = "clay" }
+out = ["orange balloon cloth", 8]
+
+[[recipe]]
+name = "airship wheel"
+grid = ["SCS", "CSC", "PPP"]
+key = { S = ["twig", "stick"], C = "copper ingot", P = "planks" }
+out = ["airship wheel", 1]
+
+[[recipe]]
+name = "balloon burner"
+grid = ["P P", "PFP", " P "]
+key = { P = "copper plate", F = "campfire" }
+out = ["balloon burner", 1]
+
+[[recipe]]
+name = "airship propeller"
+grid = [" P ", "PCS", " P "]
+key = { P = "planks", C = "bronze cog", S = "wooden shaft" }
+out = ["airship propeller", 1]
+
+[[recipe]]
+name = "airship engine"
+grid = ["CPC", "PBP", "PSP"]
+key = { C = "bronze cog", P = "copper plate", B = "portable boiler", S = "wooden shaft" }
+out = ["airship engine", 1]
+
+[[recipe]]
+name = "hydrogen valve"
+grid = ["PVP", "TRT", "PVP"]
+key = { P = "copper plate", V = "copper pipe", T = "pressure tank", R = "rubber" }
+out = ["hydrogen valve", 1]

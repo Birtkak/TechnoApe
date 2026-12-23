@@ -83,6 +83,8 @@ class Kit:
         self.rnd = random.Random(zlib.crc32(name.encode()))
         # the part the boxes drawn from here on are of: "body", or "when ..." (crates/client/src/models.rs `WHEN`)
         self.part, self.parts = "body", []
+        # the point a moving part turns about, in pixels (32 a metre)
+        self.hinge = {}
 
     def box(self, at, size, ramp, i, rust=0.0, turn=None, **marks):
         """`marks`: a side's painter by name (front -z, back +z, left -x, right +x, top, foot), `side` the four round it, `every` all six."""
@@ -136,7 +138,8 @@ class Kit:
         last = None
         for (at, size, turn, net), part in sorted(zip(self.boxes, self.parts), key=lambda b: self.parts.index(b[1])):
             if part != last:
-                out += ["", "[[part]]", f'name = "{part}"', "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
+                pivot = [f"pivot = {[round(v / 4, 4) for v in self.hinge[part]]}"] if part in self.hinge else []
+                out += ["", "[[part]]", f'name = "{part}"', *pivot, "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
                 last = part
             sheet.paste(net, uv[alike(net)])
             out += ["", "[[part.boxes]]", f"at = [{', '.join(str(round(float(v), 3)) for v in at)}]", f"size = {list(size)}"]
@@ -503,6 +506,63 @@ def auto(on):
     return draw
 
 
+def funnel(fills):
+    """Its back (+z) to the chest: wide where things go in, narrow where they come out, a yellow arrow on its sides and top that points the way.
+    On a belt it stands low on it ("link-y"); in line with one, on a post, its throat at the belt's top."""
+    wood = "bench wood rich"
+
+    def arrow(along):
+        """`along`: the side's pixels run towards +z from its left."""
+        def paint(f):
+            f.frame(wood, 2, 1, False)
+            right = along == fills
+            mid = f.h // 2
+            for x in range(3, f.w - 3):
+                f.rect(x, mid - 1, 1, 2, "acid rich", 5)
+            for q in range(4):
+                x = f.w - 3 - q if right else 2 + q
+                f.rect(x, mid - 1 - q, 1, 2 + 2 * q, "acid rich", 5)
+        return paint
+
+    def down(f):
+        f.frame(wood, 2, 1, False)
+        f.rect(f.w // 2 - 1, 3, 2, f.h - 6, "acid rich", 5)
+        for q in range(4):  # (the top's rows run from -z)
+            y = f.h - 3 - q if fills else 2 + q
+            f.rect(f.w // 2 - 1 - q, y, 2 + 2 * q, 1, "acid rich", 5)
+
+    def hole(f):
+        f.frame(COPPER, 3, 2, False)
+        f.rect(2, 2, f.w - 4, f.h - 4, DARK, 0)
+
+    def throat(k, y, line):
+        # the steps from the front (-z) to the back: (z, depth, width, height)
+        steps = [(1, 7, 26, 21), (8, 7, 20, 17), (15, 7, 14, 13), (22, 6, 10, 10)] if fills else [(4, 6, 10, 10), (10, 7, 14, 13), (17, 7, 20, 17), (24, 5, 26, 21)]
+        for q, (z, d, w, h) in enumerate(steps):
+            # (in line the top is the belt's, so the steps hang from it)
+            foot = y + (21 - h if line else 0)
+            k.box((16 - w / 2, foot, z), (w, h, d), COPPER, 3 - q % 2, 0, front=hole if q == 0 else (lambda f: None))
+        k.box((5, y - 0.15, 27.5) if fills else (2, y - 0.2, 28.4), (22, 18, 4) if fills else (28, 23, 3), wood, 3, back=lambda f: f.rect(5, 4, f.w - 10, f.h - 8, DARK, 0))
+
+    def draw(k):
+        k.part = "link-y"
+        throat(k, 1, False)
+        for x in (0.6, 29.4):
+            k.box((x, 0, 4), (2, 10, 25), wood, 3, left=arrow(True), right=arrow(False))
+        k.box((11, 21.6, 5), (10, 1, 22), wood, 3, top=down)
+        k.box((14.5, 9, 9 if not fills else 20), (3, 13, 3), wood, 2)
+        k.part = "when -y !+z"  # (over to a chest a block lower)
+        k.box((8, -7, 31), (16, 14, 9), COPPER, 2)
+        k.part = "open-y"
+        throat(k, 10, True)
+        for x in (0.6, 29.4):
+            k.box((x, 0, 4), (2, 12, 25), wood, 3, left=arrow(True), right=arrow(False))
+        k.box((2, 0.1, 6), (28, 3, 4), wood, 2)
+        k.box((2, 0.1, 22), (28, 3, 4), wood, 2)
+        k.box((11, 31.05, 5), (10, 1, 22), wood, 3, top=down)
+    return draw
+
+
 def track(stop):
     """A rail that runs by wire: a cart goes to +z, where the arrows point."""
     def arrow(f):
@@ -673,7 +733,221 @@ def loader(k):
     lamp(k, 5, 15, 8.4, "glaze green rich", 4)
 
 
+def airwheel(k):
+    # (its pilot looks to +z, as a cockpit's)
+    wood, brass = "oak wood rich", "bronze rich"
+    planked = lambda f: f.seams(6, wood, 1)
+    k.box((2, 0, 2), (28, 3, 28), wood, 2, top=planked)
+    # the seat: a bench with a back and a red cushion
+    k.box((7, 3, 4), (18, 6, 11), wood, 3, side=planked)
+    k.box((8, 9, 5), (16, 2, 10), "red petal rich", 2)
+    k.box((7, 9, 2), (18, 15, 3), wood, 3, back=planked)
+    k.box((9, 12, 4.4), (14, 10, 1), "red petal rich", 2)
+    # the post, the drum and the wheel with its eight handles
+    k.box((14, 4.9, 23.3), (4, 11, 4), wood, 2)
+    k.box((11, 3, 22), (10, 2, 7), brass, 3)
+    k.drum((16, 18, 21), (6, 5), "z", brass, 3, 3)
+    for q in range(4):
+        k.box((5, 17.2, 20 + q * 0.02), (22, 2, 2), wood, 4, turn=(0.0, 0.0, 45.0 * q) if q else None)
+    for q in range(8):
+        a = math.radians(45 * q + 22.5)
+        k.box((16 + 8.2 * math.cos(a) - 3.5, 18.2 + 8.2 * math.sin(a) - 1, 19.9), (7, 2, 2), wood, 3, turn=(0.0, 0.0, 45.0 * q + 112.5))
+    # a dial and a lantern
+    k.box((23, 3, 25), (2, 15, 2), brass, 2)
+    k.drum((24, 20, 24), (2, 7), "z", brass, 4, 3, back=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, "straw rich", 5))
+
+
+def burner(k):
+    k.box((3, 0, 3), (26, 3, 26), DARK, 2)
+    k.box((5, 3, 5), (22, 12, 22), "copper", 2, 0.05, side=lambda f: (f.frame("copper", 3, 2), f.rect(5, 4, 12, 6, DARK, 1), f.rect(6, 6, 10, 3, "ember rich", 4), f.rect(8, 7, 6, 2, "ember rich", 6)))
+    k.box((4, 15, 4), (24, 2, 24), "bronze rich", 2, top=lambda f: (f.rect(3, 3, f.w - 6, f.h - 6, DARK, 1), f.rect(6, 6, f.w - 12, f.h - 12, "ember rich", 3)))
+    # four horns round the flame, a ring over them
+    for x, z in ((5, 5), (24, 5), (5, 24), (24, 24)):
+        k.box((x, 17, z), (3, 9, 3), "bronze rich", 3)
+    for at, size in (((4, 25, 4), (24, 2, 3)), ((4, 25, 25), (24, 2, 3)), ((4.02, 25.02, 7), (3, 2, 18)), ((25.02, 25.02, 7), (3, 2, 18))):
+        k.box(at, size, "bronze rich", 4)
+    k.drum((16, 16.5, 16), (4, 12), "y", "ember rich", 4, 4)
+    k.drum((16, 20, 16), (5, 7), "y", "ember rich", 6, 4)
+
+
+def valve(k):
+    k.box((3, 0, 3), (26, 3, 26), DARK, 2)
+    for x in (10, 22):
+        k.drum((x, 3, 16), (18, 10), "y", "indigo rich", 3, 4, side=lambda f: f.rect(0, 5, f.w, 2, "alumina rich", 5))
+        k.drum((x, 20.8, 16), (3, 4), "y", "bronze rich", 3, 3)
+    k.box((7.7, 22.5, 14.8), (17, 3, 3), "copper", 3)
+    k.drum((16, 24, 16), (8, 7), "y", "bronze rich", 3, 4)
+    k.drum((16, 21, 12), (2, 8), "z", "red petal rich", 3, 4)
+
+
+def airengine(k):
+    k.box((1, 0, 1), (30, 4, 30), DARK, 2, side=lambda f: f.seams(6, DARK, 0))
+    # the boiler lying down, its firebox and stack, a cylinder and a flywheel
+    k.drum((5, 13, 11), (22, 15), "x", IRON, 3, 4, 0.03)
+    for x in (9, 16, 23):
+        k.drum((x, 13, 11), (1, 16), "x", "bronze rich", 3, 4)
+    k.box((2, 4, 4), (6, 15, 14), IRON, 2, 0.04, left=lambda f: (f.rect(3, 6, 8, 6, DARK, 1), f.rect(4, 8, 6, 3, "ember rich", 5)))
+    k.box((22.6, 18, 9), (4, 13, 4), IRON, 1, 0.05)
+    k.box((21.6, 29, 8), (6, 3, 6), DARK, 2)
+    k.box((4, 4, 21), (12, 8, 7), "bronze rich", 2)
+    k.box((16, 7, 23), (9, 2, 2), STEEL, 4)
+    k.drum((26, 13, 23), (3, 17), "x", "red petal rich", 2, 4)
+    dial(k, 12, 20, 6)
+
+
+def blades(k, at=(16, 16)):
+    """The propeller's own four blades, 2.6 m across, and its brass cap."""
+    x, y = at
+    for q in range(4):
+        a = math.radians(90 * q)
+        for r, w in ((9, 6), (21, 8), (33, 7)):
+            cx, cy = x + r * math.cos(a), y + r * math.sin(a)
+            k.box((cx - 6, cy - w / 2, 14.4), (12, w, 2), "oak wood rich", 3 if r < 30 else 2, turn=(18.0, 0.0, 90.0 * q))
+    k.drum((x, y, 12), (6, 8), "z", "bronze rich", 3, 4)
+
+
+def mount(k):
+    k.box((10, 0, 9), (12, 3, 16), DARK, 2)
+    k.box((13, 3, 14), (6, 9, 8), IRON, 2, 0.04)
+    k.drum((16, 16, 13), (13, 11), "z", IRON, 3, 4, 0.03)
+    k.drum((16, 16, 25.5), (2, 8), "z", "bronze rich", 2, 4)
+
+
+def propeller(k):
+    mount(k)
+    blades(k)
+
+
+def spinning(k):
+    # (lies with its axle up, as `rigid::modelled` turns it)
+    for q in range(4):
+        a = math.radians(90 * q)
+        for r, w in ((9, 6), (21, 8), (33, 7)):
+            cx, cz = 16 + r * math.cos(a), 16 + r * math.sin(a)
+            k.box((cx - 6, 15, cz - w / 2), (12, 2, w), "oak wood rich", 3 if r < 30 else 2, turn=(18.0, -90.0 * q, 0.0))
+    k.drum((16, 13, 16), (6, 8), "y", "bronze rich", 3, 4)
+
+
+def weave(ramp, i):
+    """Cloth on the outside of a bag: a clean plain weave, a lighter fold or two, a seam along two edges."""
+    def draw(f):
+        for y in range(32):
+            for x in range(32):
+                fold = math.sin((x + 0.6 * y) * math.tau / 32) + 0.5 * math.sin((2 * x - y) * math.tau / 32)
+                k = i + (fold > 0.9) - ((x + y) % 2 == 0 and f.rnd.random() < 0.35) + (f.rnd.random() < 0.05)
+                f.set(x, y, ramp, k)
+        for q in range(32):
+            f.set(q, 31, ramp, i - 2)
+            f.set(31, q, ramp, i - 2)
+            if q % 4 < 2:
+                f.set(q, 29, ramp, i + 2)
+                f.set(29, q, ramp, i + 2)
+    return draw
+
+
+def thruster(k):
+    """Its bell to the front, its plate to the back: placed on a hull it looks at who placed it."""
+    k.box((3, 3, 28), (26, 26, 4), STEEL, 2, 0.03, every=frame(STEEL, 3))
+    k.box((8, 8, 17), (16, 16, 11), IRON, 3, 0.03, side=lambda f: f.seams(5, IRON, 1))
+    for x, y in ((9, 25), (21, 25), (9, 5), (21, 5)):
+        k.box((x, y, 19), (2, 2, 10), COPPER, 3)
+    for z, long, wide in ((14, 4, 8), (10, 4, 12), (6, 4, 16), (2, 4, 19)):
+        k.drum((16, 16, z), (long, wide), "z", DARK if wide > 8 else COPPER, 3, 4, front=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, "ember rich", 1))
+    dial(k, 12, 24, 20)
+
+
+def disc(sign, red=0, arc="red petal rich"):
+    """A round pale face with a dark rim, ten ticks from lower left round to lower right, the first `red` of them in `arc`, and a sign under its middle."""
+    def paint(f):
+        c = f.w / 2
+        for y in range(f.h):
+            for x in range(f.w):
+                r = math.hypot(x + 0.5 - c, y + 0.5 - c)
+                f.px[y][x] = None
+                if r < c:
+                    f.set(x, y, "coal lump rich" if r > c - 1.1 else "glint rich", 1 if r > c - 1.1 else 5)
+        for k in range(61):
+            a = math.radians(-135 + 4.5 * k)
+            for r in (c - 2.2, c - 3.1) if k < 6 * red else (c - 2.2, c - 3.2, c - 4.0) if k % 6 == 0 else ():
+                f.set(int(c + math.sin(a) * r), int(c - math.cos(a) * r), arc if k < 6 * red else "coal lump rich", 3 if k < 6 * red else 1)
+        for y, row in enumerate(sign):
+            for x, p in enumerate(row):
+                if p != ".":
+                    f.set(f.w // 2 - len(row) // 2 + x, f.h - 7 + y, {"#": "coal lump rich", "b": "blue lamp", "g": "grass"}[p], 2)
+    return paint
+
+
+BLANK = dict.fromkeys(("back", "left", "right", "top", "foot"), lambda f: setattr(f, "px", [[None] * f.w for _ in range(f.h)]))
+
+
+def wall_dial(sign, red, ring):
+    """A round dial in a steel case, its back to the wall; the needle is the game's to turn (crates/client/src/models.rs `Hand`)."""
+    def draw(k):
+        k.drum((16, 16, 27), (5, 28), "z", ring, 3, 4)
+        k.drum((16, 16, 26), (4, 25), "z", DARK, 2, 4)
+        k.box((4, 4, 25.4), (24, 24, 1), "glint rich", 5, front=disc(sign, red), **BLANK)
+        k.part = "needle"
+        k.hinge["needle"] = (16, 16, 25)
+        k.box((15.5, 14, 24.6), (1, 11, 1), "red petal rich", 3)
+        k.box((14.5, 14.5, 24.2), (3, 3, 1), DARK, 2)
+    return draw
+
+
+def ball(k, at, r, of):
+    """A round thing of drums laid on each other, `of(h)` the ramp and shade at the height `h`, -1 to 1."""
+    n = 2 * round(r / 2)
+    step = 2 * r / n
+    for q in range(n):
+        h = -1 + (2 * q + 1) / n
+        wide = max(3, round(2 * r * math.sqrt(1 - h * h)))
+        k.drum((at[0], at[1] + h * r - step / 2, at[2]), (round(step), wide), "y", *of(h), 3)
+
+
+def horizon(k):
+    k.drum((16, 0, 16), (2, 18), "y", STEEL, 2, 4)
+    for x in (3.5, 26.5):
+        k.box((x, 1, 14.5), (2, 14, 3), STEEL, 3)
+    k.box((5.5, 1.5, 15), (21, 2, 2), STEEL, 2)
+    for q in range(8):
+        a = math.radians(45 * q)
+        k.box((16 + math.sin(a) * 12 - 5, 14, 16 + math.cos(a) * 12 - 1), (10, 2, 2), "bronze rich", 3, turn=(0, 45 * q, 0))
+    k.part = "ball"
+    k.hinge["ball"] = (16, 15, 16)
+    ball(k, (16, 15, 16), 9, lambda h: ("mandrill blue rich", 4) if h > 0 else ("dirt", 2))
+
+
+WORLDS = {"terra": lambda h: ("limestone", 4) if abs(h) > 0.8 else ("grass", 1) if -0.2 < h < 0.5 else ("mandrill blue rich", 3), "luna": lambda h: ("regolith", 3), "mars": lambda h: ("terracotta rich", 3),
+          "jupiter": lambda h: ("sandstone", 3) if int(h * 6 + 9) % 2 else ("terracotta rich", 4), "callisto": lambda h: ("shale", 1), "venus": lambda h: ("yellow petal rich", 4), "mercury": lambda h: ("granite", 1), "station": lambda h: (STEEL, 4)}
+
+
+def nav_table(k):
+    for x in (3, 25):
+        for z in (3, 25):
+            k.box((x, 0, z), (4, 12, 4), DARK, 2)
+    k.box((1, 12, 1), (30, 4, 30), STEEL, 2, 0.03, side=frame(STEEL, 2, 1))
+    grid = lambda f: [f.rect(x, y, 1, 1, "blue lamp", 3 if x % 5 == 0 or y % 5 == 0 else 0) for x in range(f.w) for y in range(f.h)]
+    k.box((3, 15.4, 3), (26, 1, 26), "blue lamp", 0, top=grid)
+    for name, of in WORLDS.items():
+        k.part = f"globe {name}"
+        k.hinge[k.part] = (16, 24, 16)
+        ball(k, (16, 24, 16), 6, of)
+
+
 MODELS = {
+    "airship wheel": ("a bench with red cushions behind a ship's wheel, a lantern at its side", airwheel),
+    "balloon burner": ("a copper firebox in a brass frame, a flame in its horns", burner),
+    "airship engine": ("a small boiler lying down, its firebox lit, a cylinder and a red flywheel", airengine),
+    "airship propeller": ("four wooden blades wider than their block, on an iron gearbox", propeller),
+    "airship propeller mount": ("the same without its blades, while they turn", mount),
+    "airship blades": ("the blades alone, their axle up", spinning),
+    "hydrogen valve": ("two blue bottles and a red wheel on a brass spout", valve),
+    "gauge": ("a round dial in a copper case, a drop on its face, its low end red", wall_dial(["..#..", ".###.", ".###."], 2, COPPER)),
+    "height dial": ("a round dial in a steel case, a hill on its face", wall_dial(["..#..", ".###.", "#####"], 1, STEEL)),
+    "speed dial": ("a round dial in a bronze case, two arrowheads on its face", wall_dial(["#.#..", ".#.#.", "#.#.."], 0, "bronze rich")),
+    "air dial": ("a round dial in a green case, three bubbles on its face, its low end red", wall_dial(["bb...", "bb.b.", "..b.b"], 2, "verdigris rich")),
+    "horizon ball": ("a ball half blue, half brown in a bronze ring on a stand", horizon),
+    "nav table": ("a steel table with a lit chart, a globe over it: one for each world, the game shows the one it goes to", nav_table),
+    "side thruster": ("a small bell lying on its side on a steel plate, four copper feed pipes", thruster),
     "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
     "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
@@ -693,6 +967,8 @@ MODELS = {
     "fuel tanker": ("a white tank with an orange band, an engine under it and a docking collar on top", tanker),
     "automatic switch": ("a pale box with a lamp of each colour and a dark tray for what it counts, its green lit", auto(True)),
     "automatic switch off": ("the same with its red lit", auto(False)),
+    "funnel": ("a copper throat on plank sides, wide at the chest and narrow over the belt, yellow arrows from the chest", funnel(False)),
+    "funnel in": ("the same the other way: its wide mouth to the belt, its neck in the chest", funnel(True)),
     "electric rail": ("steel rails on iron sleepers, three copper coils between them", track(False)),
     "station rail": ("the same with a dark plate of yellow arrows and a lamp post on each side", track(True)),
     "diesel generator": ("a yellow set on skids: an iron engine with four heads, a grille, an exhaust, a red tank", diesel),
@@ -790,6 +1066,11 @@ def bolts(f):
 
 # Walls: 32 px, the same on every side.
 TEXTURES = {
+    "balloon cloth": weave("cord rich", 6),
+    "red balloon cloth": weave("red petal rich", 2),
+    "black balloon cloth": weave("chip rich", 2),
+    "green balloon cloth": weave("glaze green rich", 3),
+    "orange balloon cloth": weave("terracotta rich", 4),
     "plant casing": panel(IRON, 3, 0.03, cross),
     "steam plant wall": panel(IRON, 3, 0.03, pipes),
     "reactor casing": panel(LEAD, 2, 0.0, bolts),

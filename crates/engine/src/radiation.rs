@@ -3,6 +3,7 @@
 //! times a play scale) cut by the mass along the way to the sky: blocks by their density along a few rays up, the
 //! body's air as its column, and a body's magnetic field (ADR 0185's `World::field`). Solar storms are a schedule of
 //! the seed and the world's clock alone, on every body at once; a field turns them away and air soaks them up.
+use crate::same::Same;
 use crate::blocks::{Def, BLOCKS};
 use crate::world::World;
 use glam::DVec3;
@@ -84,7 +85,7 @@ pub fn shade(world: &World, eye: DVec3, up: DVec3) -> [f64; 2] {
     for k in 0..RAYS {
         let cz = 1.0 - (k as f64 + 0.5) / RAYS as f64;
         let (sz, phi) = ((1.0 - cz * cz).sqrt(), k as f64 * 2.399_963);
-        let dir = up * cz + (a * phi.cos() + b * phi.sin()) * sz;
+        let dir = up * cz + (a * phi.cos_same() + b * phi.sin_same()) * sz;
         let mut gcm2 = 0.0;
         let mut s = STEP * 0.5;
         while s < REACH && gcm2 < 20.0 * p.gcr_gcm2 {
@@ -92,8 +93,8 @@ pub fn shade(world: &World, eye: DVec3, up: DVec3) -> [f64; 2] {
             gcm2 += BLOCKS.get(id).map_or(0.0, density) * STEP * 100.0;
             s += STEP;
         }
-        out[0] += (-gcm2 / p.gcr_gcm2).exp() / RAYS as f64;
-        out[1] += (-gcm2 / p.storm_gcm2).exp() / RAYS as f64;
+        out[0] += (-gcm2 / p.gcr_gcm2).exp_same() / RAYS as f64;
+        out[1] += (-gcm2 / p.storm_gcm2).exp_same() / RAYS as f64;
     }
     out
 }
@@ -121,14 +122,14 @@ pub fn reactor(world: &World, eye: DVec3, b: crate::world::Block) -> f64 {
         gcm2 += BLOCKS.get(world.block(c)).map_or(0.0, density) * STEP * 100.0;
         s += STEP;
     }
-    REACTOR_MSV / d.max(1.0).powi(2) * (-gcm2 / REACTOR_GCM2).exp()
+    REACTOR_MSV / d.max(1.0).powi_same(2) * (-gcm2 / REACTOR_GCM2).exp_same()
 }
 
 /// The sky's own shares for each source over a body: its air's column `air_gcm2` (the pressure over g), and its
 /// field (`World::field`, Terra's 1) turning away `field_gcr` of the cosmic rays and all of a storm.
 pub fn sky(air_gcm2: f64, field: f64) -> [f64; 2] {
     let (p, f) = (&*RAD, field.clamp(0.0, 1.0));
-    [(-air_gcm2 / p.gcr_gcm2).exp() * (1.0 - p.field_gcr * f), (-air_gcm2 / p.storm_gcm2).exp() * (1.0 - f)]
+    [(-air_gcm2 / p.gcr_gcm2).exp_same() * (1.0 - p.field_gcr * f), (-air_gcm2 / p.storm_gcm2).exp_same() * (1.0 - f)]
 }
 
 /// The dose rate, mSv a second of the world's clock, at shares `through` (`shade` times `sky`) with a storm on or
@@ -136,7 +137,7 @@ pub fn sky(air_gcm2: f64, field: f64) -> [f64; 2] {
 pub fn rate(through: [f64; 2], storm: bool, worn: f64) -> f64 {
     let (p, worn) = (&*RAD, worn.max(0.0));
     let open = p.surface_msv_day * p.play / crate::sky::DAY;
-    open * (through[0] * (-worn / p.gcr_gcm2).exp() + if storm { p.storm * through[1] * (-worn / p.storm_gcm2).exp() } else { 0.0 })
+    open * (through[0] * (-worn / p.gcr_gcm2).exp_same() + if storm { p.storm * through[1] * (-worn / p.storm_gcm2).exp_same() } else { 0.0 })
 }
 
 /// Where the storms stand at time `t` (s of the world's clock).
@@ -187,8 +188,8 @@ pub struct Dose {
 impl Dose {
     /// `dt` seconds at `rate` mSv/s: it builds, and the body repairs `fade_day` of it a game day.
     pub fn step(&mut self, rate: f64, dt: f64) {
-        let k = -(1.0 - RAD.fade_day).ln() / crate::sky::DAY;
-        self.msv = (self.msv + rate * dt) * (-k * dt).exp();
+        let k = -(1.0 - RAD.fade_day).ln_same() / crate::sky::DAY;
+        self.msv = (self.msv + rate * dt) * (-k * dt).exp_same();
     }
 }
 

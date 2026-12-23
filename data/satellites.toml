@@ -3,8 +3,10 @@
 # `item`: the payload (data/items.toml). `kind`: what it does up there (`orbit::Does`).
 # `fuel`: propellant canisters its launch burns. `orbit`: "polar" (over both poles while the planet turns under it, so it passes everything in
 # time), "still" (over one place on the equator, going round as the planet turns) "luna" (a trip to the moon, or to where mission control set the gantry) or "station" (to the space station; both take `trip` seconds of the world's clock).
-# `height`: over the ground, m (polar). `days`: how long it works before its tanks are empty and it burns up, in the game's days
+# `height`: over the ground, m (polar; over 1,500 m, where air ends). Mission control can choose another orbit for any satellite: from higher it sees
+# a wider strip in less detail. `days`: how long it works before its tanks are empty and it burns up, in the game's days
 # (none: it does not come down). `swath`: how far to either side of its track it sees, m. `watts`: what a power satellite beams down.
+# `does`: what it does, for its guide. `brief`: the same on the map's card, 40 letters at the most; what stays in orbit has one.
 # All numbers are taste defaults.
 
 [[payload]]
@@ -12,20 +14,22 @@ item = "survey satellite"
 kind = "survey"
 fuel = 8
 orbit = "polar"
-height = 900.0
+height = 1800.0
 days = 8.0
 swath = 350.0
 does = "Finds ore bodies near the surface and marks them on everyone's map as it passes over"
+brief = "Marks ore on the map"
 
 [[payload]]
 item = "mapping satellite"
 kind = "map"
 fuel = 8
 orbit = "polar"
-height = 1500.0
+height = 2400.0
 days = 8.0
 swath = 900.0
 does = "Uncovers everyone's map along its track"
+brief = "Uncovers the map"
 
 [[payload]]
 item = "weather satellite"
@@ -34,6 +38,7 @@ fuel = 10
 orbit = "still"
 days = 16.0
 does = "Warns of meteorites and says where they land, and of solar storms"
+brief = "Warns of meteorites and storms"
 
 [[payload]]
 item = "power satellite"
@@ -43,6 +48,7 @@ orbit = "still"
 days = 16.0
 watts = 15000.0
 does = "Beams 15 kW day and night to a rectenna on its side of the planet"
+brief = "Beams 15 kW to a rectenna"
 
 [[payload]]
 item = "relay satellite"
@@ -51,6 +57,7 @@ fuel = 12
 orbit = "still"
 days = 16.0
 does = "Carries pictures and radio: camera drones on this planet fly out to 1200 m"
+brief = "Camera drones fly farther"
 
 [[payload]]
 item = "luna probe"

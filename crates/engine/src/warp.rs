@@ -4,6 +4,7 @@
 //! 193 x 193 points of (da, db), bilinear between them, made and checked in `prototypes/square-blocks`
 //! (`warp_table.py`, from `conformal_face.npy`). It is symmetric under the square's 8 symmetries and has da = 0 on
 //! a = +-1 (db = 0 on b = +-1), so two faces lay a shared edge on the same points.
+use crate::same::Same;
 
 use std::sync::LazyLock;
 
@@ -74,7 +75,7 @@ pub fn stretch() -> f64 {
                 for (a, b) in [(c[0], c[1]), (c[2], c[3])].into_iter().flat_map(|a| [(c[0], c[2]), (c[1], c[3])].map(|b| (a, b))) {
                     let (p, q, r, s) = (1.0 + d(a.0, a.1, 0), d(b.0, b.1, 0), d(a.0, a.1, 1), 1.0 + d(b.0, b.1, 1));
                     let (e, f, g, i) = ((p + s) / 2.0, (p - s) / 2.0, (r + q) / 2.0, (r - q) / 2.0);
-                    most = most.max(e.hypot(i) + f.hypot(g));
+                    most = most.max(e.hypot_same(i) + f.hypot_same(g));
                 }
             }
         }

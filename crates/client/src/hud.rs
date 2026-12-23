@@ -492,14 +492,66 @@ fn section(p: &mut Paint, x: f32, y: f32, w: f32, s: &Section, px: f32) {
     }
 }
 
-/// A screen's panel ([draft]): its sections in one column at the right edge, clear of the menu's title and Back.
-pub fn screen(p: &mut Paint, list: &[Section]) {
-    let w = panels_size(list, PX).0;
-    let (x, mut y) = ((p.w - w - 24.0).max(6.0), (p.h * 0.1).floor());
-    for s in list {
-        section(p, x, y, w, s, PX);
-        y += section_size(s, PX).1 + 8.0;
+/// The room a screen's panel keeps free under it, clear of the hotbar, with the line that says there is more.
+const SCREEN_FOOT: f32 = 76.0;
+
+/// A screen's panel (ADR 0611): its sections in one column at the right edge, from section `first` on, none left of
+/// `left` (where the menu's buttons end): a row too long for that goes on in the next line, a section too tall
+/// says how many of its rows are left out. Where not all of them fit it says so under them; gives the furthest `first` worth
+/// scrolling to, the one that still shows the last section.
+pub fn screen(p: &mut Paint, list: &[Section], left: f32, first: usize) -> usize {
+    let glyph = ADV * PX;
+    let line = 10.0 * PX + 2.0;
+    let top = (p.h * 0.1).floor();
+    let room = p.h - SCREEN_FOOT - top;
+    let list: Vec<Section> = list
+        .iter()
+        .map(|s| {
+            let label_w = s.rows.iter().map(|r| r.0.len()).max().unwrap_or(0) + 2;
+            let cols = (((p.w - 24.0 - left - 20.0) / glyph) as usize).saturating_sub(label_w).max(16);
+            let mut rows: Vec<(&'static str, String, u8)> = Vec::new();
+            for (label, value, tone) in &s.rows {
+                if value.chars().count() <= cols {
+                    rows.push((*label, value.clone(), *tone));
+                    continue;
+                }
+                rows.extend(crate::book::wrap(value, cols).into_iter().enumerate().map(|(k, l)| if k == 0 { (*label, l, *tone) } else { ("", format!("  {l}"), *tone) }));
+            }
+            let graph = if s.graph.is_some() { GRAPH_H + 10.0 } else { 0.0 };
+            let most = (((room - 10.0 - graph) / line) as usize).saturating_sub(1).max(1);
+            if rows.len() > most {
+                let over = rows.len() - most + 1;
+                rows.truncate(most - 1);
+                rows.push(("", format!("and {over} more"), 0));
+            }
+            Section { title: s.title, rows, graph: s.graph.clone() }
+        })
+        .collect();
+    let high = |s: &Section| section_size(s, PX).1 + 8.0;
+    let mut most = list.len();
+    let mut sum = 0.0;
+    while most > 0 && sum + high(&list[most - 1]) <= room + 8.0 {
+        most -= 1;
+        sum += high(&list[most]);
     }
+    let first = first.min(most);
+    let w = panels_size(&list, PX).0;
+    let x = (p.w - w - 24.0).max(6.0);
+    let (mut y, mut shown) = (top, first);
+    for s in &list[first..] {
+        if y + high(s) > top + room + 8.0 {
+            break;
+        }
+        section(p, x, y, w, s, PX);
+        y += high(s);
+        shown += 1;
+    }
+    if most > 0 {
+        let after = list.len() - shown;
+        let t = if after > 0 { format!("The wheel shows {after} more") } else { "The wheel goes back up".into() };
+        p.text_px(p.w - 24.0 - text_width(&t), y + 2.0, &t, [0.62, 0.72, 0.82, 1.0], PX);
+    }
+    most
 }
 
 /// W as a screen shows it: watts under 10 kW, kilowatts over.
@@ -1479,6 +1531,27 @@ pub fn ghost(world: &World, s: &Shape, colour: [u8; 4]) -> Vec<GhostVert> {
     out
 }
 
+/// The plane of a mirror (ADR 0614, `engine::mirror`): a frame and a few lines up it, 8 blocks either way of where it was set and up.
+pub fn mirror_ghost(world: &World, m: &engine::mirror::Mirror) -> Vec<GhostVert> {
+    const HALF: i32 = 8;
+    let at = grid_point(world, m.at.body, m.at.face);
+    let a = m.axis.min(1) as usize;
+    let n = world.bodies[m.at.body as usize].n;
+    // (through the middle of a block: halfway between its two sides)
+    let point = |along: i32, up: i32| {
+        let mut p = m.at.pos;
+        p[1 - a] = (p[1 - a] + along).clamp(0, n);
+        p.z = (p.z + up).max(0);
+        let mut q = p;
+        q[a] += 1;
+        let [p, q] = [if m.between { q } else { p }, q].map(|p| glam::Vec3::from_array(at(p)));
+        GhostVert { pos: ((p + q) / 2.0).to_array(), body: crate::gpu::gpu_body(m.at.body) as u32, colour: [80, 220, 255, 255] }
+    };
+    let up = (-HALF..=HALF + 1).step_by(4).chain([HALF + 1]).map(|x| [point(x, 0), point(x, 2 * HALF)]);
+    let along = [0, HALF, 2 * HALF].map(|z| [point(-HALF, z), point(HALF + 1, z)]);
+    up.chain(along).flatten().collect()
+}
+
 /// The outline of pole line `a`-`b` ([draft], aimed at): four lines along each of its pieces, a hand's width round it.
 pub fn line_ghost(world: &World, a: engine::world::Block, b: engine::world::Block, colour: [u8; 4]) -> Vec<GhostVert> {
     let centre = world.bodies[a.body as usize].centre;
@@ -2088,6 +2161,57 @@ pub fn core(p: &mut Paint, tenths: i16, since: f32, t: f32) {
             }
         }
     }
+}
+
+/// What ails the ship one is aboard (ADR 0610, `dangers::Told`), top middle, under the pilot's strip when one sits there: a meteoroid on its
+/// way with its side and its seconds, `ago` s since they were told; the holes, and how long the oxygen lasts.
+pub fn danger(p: &mut Paint, d: &engine::dangers::Told, ago: f32, t: f32, helm: bool) {
+    let mut lines = Vec::new();
+    if let Some((side, secs, _)) = d.coming {
+        lines.push((format!("METEOROID: strikes the {}, {:.0} s", engine::dangers::SIDES[side as usize % 6], (secs - ago).max(0.0).ceil()), [1.0, 0.72, 0.25]));
+    }
+    if !d.holes.is_empty() {
+        let n = d.holes.len();
+        let holes = if n == 1 { "AIR LEAK: 1 hole in the hull".to_string() } else { format!("AIR LEAK: {n} holes in the hull") };
+        let left = match d.air {
+            engine::dangers::Air::Lasts(s) => {
+                let s = (s - ago).max(0.0) as u32;
+                format!("oxygen for {}:{:02}", s / 60, s % 60)
+            }
+            engine::dangers::Air::Shut => "shut off from the cabin".into(),
+            engine::dangers::Air::Gone => "NO OXYGEN: space suit on".into(),
+            engine::dangers::Air::Waits => "waiting for who logged off".into(),
+        };
+        lines.push((format!("{holes}, {left}"), [1.0, 0.42, 0.32]));
+        lines.push(("Use a hull patch on it".to_string(), [0.85, 0.88, 0.92]));
+    }
+    if lines.is_empty() {
+        return;
+    }
+    let w = lines.iter().map(|l| text_width(&l.0)).fold(0.0, f32::max) + 24.0;
+    let (x, y) = (((p.w - w) / 2.0).round(), if helm { crate::ways::UNDER_STRIP } else { 92.0 });
+    let h = LINE * lines.len() as f32 + 16.0;
+    p.rect(x, y, w, h, [0.10, 0.03, 0.03, 0.72], 0);
+    // (its edge beats once a second)
+    let beat = 0.45 + 0.45 * (t * std::f32::consts::TAU).cos().max(0.0);
+    p.rect(x, y, 4.0, h, [lines[0].1[0], lines[0].1[1], lines[0].1[2], beat], 0);
+    for (k, (line, c)) in lines.iter().enumerate() {
+        p.text(x + 12.0, y + 8.0 + LINE * k as f32, line, [c[0], c[1], c[2], 1.0]);
+    }
+}
+
+/// A hole in the hull `far` m off, or the place a meteoroid is `coming` to, marked at `at` on the screen; brighter when aimed at.
+pub fn hole_tag(p: &mut Paint, at: (f32, f32), far: f32, aimed: bool, coming: bool) {
+    let s = if coming { format!("strikes here, {far:.0} m") } else if aimed { "air leak: patch it".to_string() } else { format!("air leak {far:.0} m") };
+    let (x, y) = (at.0.round(), at.1.round());
+    let [r, g, b] = if coming { [1.0, 0.72, 0.25] } else { [1.0, 0.42, 0.32] };
+    let c = [r, g, b, if aimed { 1.0 } else { 0.8 }];
+    for (dx, dy, w, h) in [(-13.0, -13.0, 26.0, 2.0), (-13.0, 11.0, 26.0, 2.0), (-13.0, -13.0, 2.0, 26.0), (11.0, -13.0, 2.0, 26.0)] {
+        p.rect(x + dx, y + dy, w, h, c, 0);
+    }
+    let w = text_width(&s);
+    p.rect(x - w / 2.0 - 5.0, y + 17.0, w + 10.0, LINE + 6.0, [0.0, 0.0, 0.0, 0.5], 0);
+    p.text((x - w / 2.0).round(), y + 20.0, &s, c);
 }
 
 /// The radiation readout beside the core's sign (`ToClient::Radiation`): the dose, mSv, and the rate, mSv a game

@@ -1,4 +1,5 @@
 //! World: its bodies, the ore ledger, frames of reference and gravity.
+use crate::same::Same;
 use super::*;
 
 impl World {
@@ -97,10 +98,10 @@ impl World {
         let big_g = crate::interior::constant(rows[0].makeup_at(gen), r0);
         let home_mass = Interior::new(rows[0].makeup_at(gen), r0, 0.0, None).mass;
         sky.sun_mass = if real {
-            rows[0].sun_density.unwrap_or(crate::bodies::SUN_DENSITY) * 4.0 / 3.0 * std::f64::consts::PI * sky.sun_radius.powi(3)
+            rows[0].sun_density.unwrap_or(crate::bodies::SUN_DENSITY) * 4.0 / 3.0 * std::f64::consts::PI * sky.sun_radius.powi_same(3)
         } else {
             // what Kepler's law needs for the hand-set year
-            (std::f64::consts::TAU / sky.year).powi(2) * sky.sun_dist.powi(3) / big_g - home_mass
+            (std::f64::consts::TAU / sky.year).powi_same(2) * sky.sun_dist.powi_same(3) / big_g - home_mass
         };
         let mut bodies: Vec<Arc<Body>> = Vec::with_capacity(rows.len());
         let mut lazy = vec![None; rows.len()];
@@ -152,6 +153,7 @@ impl World {
             dev_hot: Default::default(),
             told_heat: Default::default(),
             told_pipes: Default::default(),
+            told_dials: Default::default(),
             told_boilers: Default::default(),
             told_cable: None,
             told_gauge: None,
@@ -357,14 +359,14 @@ impl World {
             return b.orbit * 0.25;
         }
         if b.parent != INERTIAL {
-            return (b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf(0.4)).min(b.orbit * 0.25);
+            return (b.orbit * (b.interior.mass / self.bodies[b.parent].interior.mass).powf_same(0.4)).min(b.orbit * 0.25);
         }
         let home = self.sky.moon_orbit * 0.6;
         if i == 0 {
             return home;
         }
         let h = &self.bodies[0];
-        home.max(home * b.orbit / h.orbit * (b.interior.mass / h.interior.mass).powf(0.4))
+        home.max(home * b.orbit / h.orbit * (b.interior.mass / h.interior.mass).powf_same(0.4))
     }
     /// Frame `f`'s pose at time t: its coordinates to the inertial frame. A body is on its analytic orbit, posed on its
     /// parent's pose down the rows (0163-n-bodies): the home by the sky, a moon on its circle around its parent, one that
@@ -382,7 +384,7 @@ impl World {
     pub fn local_hour(&self, f: usize, t: f64, up: DVec3) -> f64 {
         let p = self.pose(f, t);
         let s = p.rot.inverse() * (self.sky.sun(t) - p.centre);
-        let ha = (s.x * up.y - s.y * up.x).atan2(s.x * up.x + s.y * up.y);
+        let ha = (s.x * up.y - s.y * up.x).atan2_same(s.x * up.x + s.y * up.y);
         (12.0 + ha / std::f64::consts::TAU * 24.0).rem_euclid(24.0)
     }
     /// The first time from t on when `local_hour` there shows `hour` (to a few seconds): a body's sun day is its own
@@ -549,6 +551,18 @@ impl World {
         }
         (p - self.nominal(f)).normalize_or(DVec3::Y)
     }
+    /// The body p is at and where it is from that body's centre, in its frame: the one whose frame p is in; between them the one whose ground is
+    /// nearest where they really are now (`nearest` compares shared coordinates, which mean nothing out there).
+    pub fn whereabouts(&self, p: DVec3) -> (usize, DVec3) {
+        let f = self.frame_at(p);
+        if f != INERTIAL {
+            return (f, p - self.bodies[f].centre);
+        }
+        let x = self.to_inertial(p);
+        let far = |i: usize| (x - self.pose(i, self.time).centre).length() - self.bodies[i].radius;
+        let i = (0..self.bodies.len()).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(0);
+        (i, self.from_inertial(i, x) - self.bodies[i].centre)
+    }
     pub fn nearest(&self, p: DVec3) -> usize {
         let mut best = 0;
         let mut bd = f64::MAX;
@@ -567,6 +581,12 @@ impl World {
 /// `at`, its orbit, month and spin reckoned against `bodies`, those before it; with its `Lazy` when it comes later.
 #[allow(clippy::too_many_arguments)]
 fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[Arc<Body>], sky: &Sky, seed: i32, warp: f64, gen: u8) -> (Arc<Body>, Option<Lazy>) {
+    let make = || make_body_now(rows, i, n, map, at, bodies, sky, seed, warp, gen);
+    if gen < SAME_MATHS { crate::bake::old(make) } else { make() }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn make_body_now(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[Arc<Body>], sky: &Sky, seed: i32, warp: f64, gen: u8) -> (Arc<Body>, Option<Lazy>) {
     let row = &rows[i];
     let moon = crate::bodies::moon(rows).expect("the home has a moon (bodies::parse)");
     let real = gen >= REAL;
@@ -574,7 +594,7 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
     let first = bodies.first().map(|b| &b.interior);
     let r0 = bodies.first().map_or(Body::radius_of(n), |b| b.radius);
     let big_g = crate::interior::constant(rows[0].makeup_at(gen), r0);
-    let kepler = |a: f64, mass: f64| crate::sky::period_in(std::f64::consts::TAU * (a.powi(3) / (big_g * mass)).sqrt(), crate::sky::REPEAT);
+    let kepler = |a: f64, mass: f64| crate::sky::period_in(std::f64::consts::TAU * (a.powi_same(3) / (big_g * mass)).sqrt(), crate::sky::REPEAT);
     let repeat = if real { crate::sky::REPEAT } else { crate::sky::PERIOD };
     let mut b = Body::new(at, n, seed + i as i32);
     (b.name, b.air, b.ground, b.warp, b.gas, b.icy) = (row.name.clone(), row.air, row.ground, warp, row.gas(), row.makeup.kind == crate::bodies::Kind::Icy);
@@ -592,12 +612,12 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
             let mine = q(r, (k, min));
             b.orbit = r * mine;
             let luna = q(bodies[0].radius, rows[moon].orbit.expect("a moon has an orbit (bodies::parse)"));
-            let dens = |b: &Body| b.interior.mass / b.radius.powi(3);
+            let dens = |b: &Body| b.interior.mass / b.radius.powi_same(3);
             b.period = if real {
                 // (real gravity: sidereal, the two masses about each other)
                 kepler(b.orbit, bodies[p].interior.mass + own)
             } else {
-                crate::sky::period(if i == moon { crate::sky::MONTH } else { crate::sky::MONTH * (mine / luna).powf(1.5) * (dens(&bodies[0]) / dens(&bodies[p])).sqrt() })
+                crate::sky::period(if i == moon { crate::sky::MONTH } else { crate::sky::MONTH * (mine / luna).powf_same(1.5) * (dens(&bodies[0]) / dens(&bodies[p])).sqrt() })
             };
             Some(b.period)
         }
@@ -606,12 +626,12 @@ fn make_body(rows: &[Row], i: usize, n: i32, map: Source, at: DVec3, bodies: &[A
             b.period = if real {
                 // (one that turns in step with its year: an even count of years, so its half turns repeat with the sky)
                 let a = b.orbit;
-                let year = std::f64::consts::TAU * (a.powi(3) / (big_g * (sky.sun_mass + own))).sqrt();
+                let year = std::f64::consts::TAU * (a.powi_same(3) / (big_g * (sky.sun_mass + own))).sqrt();
                 if row.turns.is_some() { crate::sky::period_in(year, crate::sky::REPEAT / 2.0) } else { kepler(a, sky.sun_mass + own) }
             } else if i == 0 {
                 crate::sky::YEAR
             } else {
-                crate::sky::period(crate::sky::YEAR * (b.orbit / bodies[0].orbit).powf(1.5))
+                crate::sky::period(crate::sky::YEAR * (b.orbit / bodies[0].orbit).powf_same(1.5))
             };
             None
         }
@@ -646,6 +666,14 @@ impl Body {
     /// The body on its row's ground: the map given (a plates bake's or an airless crust's), else its seed's noise
     /// (the continents where the row says so). `World::of`'s last step, and a lazy body's `loader`'s.
     pub(crate) fn on(self, row: &Row, map: Option<Arc<Map>>, seed: i32) -> Body {
+        // (an older world's spawn, caves and ores as its own system's maths laid them)
+        if self.gen < SAME_MATHS && map.is_some() && !crate::same::is_system() {
+            let mut b = crate::bake::old(|| self.on(row, map, seed));
+            // (heights asked on the way go: play works each out itself, so a server that walked the caves and a client that
+            // read them agree)
+            b.tiles = HeightCache::default();
+            return b;
+        }
         match (map, &row.bake, row.generator) {
             (Some(m), Some(_), _) if row.home && self.gen >= MONOLITH => self.with_map(m).with_monolith(),
             (Some(m), Some(_), _) => self.with_map(m),

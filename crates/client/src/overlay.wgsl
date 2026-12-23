@@ -123,7 +123,22 @@ fn globe_kw(v: vec3f, w: u32) -> u32 {
 // How far out the ground in direction v stands, a share of the radius (globe.rs `lift`: the texel's top byte).
 fn globe_lift(v: vec3f) -> f32 {
     let rel = gf(27u);
-    return 1.0 - rel + rel * (f32(globe[globe[24u] + globe_k(v)] >> 24u) - 1.0) / 254.0;
+    let own = 1.0 - rel + rel * (f32(globe[globe[24u] + globe_k(v)] >> 24u) - 1.0) / 254.0;
+    // (laid flat as the map goes over to blocks, globe.rs `State::lift`)
+    return mix(own, 1.0, gf(7u));
+}
+
+// The map's blocks (sharp.rs): the colour of the block column in direction v, w 0 where its chunk is not in. From word 15
+// a directory of 64 x 64 places a face names each chunk's slot (its low 11 bits, 0 none) and which of the chunks that
+// share the place it is; after it the slots, 32 x 32 columns each.
+fn sharp_at(v: vec3f) -> vec4f {
+    let half_n = gf(19u);
+    let at = tx_grid_of(v, TxGrid(0.78539816 / half_n, half_n, 1.0, 1.0, gf(30u)));
+    let ij = vec2u(clamp(at.g.xy, vec2f(0.0), vec2f(2.0 * half_n - 1.0)));
+    let t = ij / 32u;
+    let e = globe[globe[15u] + at.face * 4096u + (t.y & 63u) * 64u + (t.x & 63u)];
+    if (e == 0u || ((e >> 11u) & 1023u) != t.x / 64u || (e >> 21u) != t.y / 64u) { return vec4f(0.0); }
+    return unpack4x8unorm(globe[globe[15u] + 24576u + ((e & 2047u) - 1u) * 1024u + (ij.y & 31u) * 32u + (ij.x & 31u)]);
 }
 
 // One pixel of the globe, a small copy of the body (ADR 0201, "The map zooms out to the system"): every px x px block
@@ -156,8 +171,11 @@ fn globe_px(frag: vec2f) -> vec4f {
     // two steps a texel of the picture, so a one-texel ridge at the limb is never stepped over (globe.rs `march_steps`)
     // (the minimap, globe.rs `FLAT`, is looked at from straight above: no march, the picture's texels as they lie)
     let flat = gf(29u) > 0.5;
-    if (flat) { hit = true; }
-    if (!flat) {
+    let share = gf(7u);
+    // (all blocks: the relief lies flat, so the ray meets the globe's sphere at once)
+    let level = !flat && share >= 1.0;
+    if (flat || level) { hit = true; }
+    if (!hit) {
     let steps = i32(clamp(ceil((t0 - t1) * f32(globe[25u]) / 3.14159265), 8.0, 768.0));
     for (var i = 0; i <= steps; i++) {
         let t = t0 + (t1 - t0) * f32(i) / f32(steps);
@@ -173,7 +191,7 @@ fn globe_px(frag: vec2f) -> vec4f {
     // (a ray that reaches the lowest ground's sphere meets it there: the sea's level, which rounding can miss)
     if (!hit && s >= inner) { discard; }
     if (!hit) { below = t1; above = t1; }
-    for (var i = 0; i < 6 && !flat; i++) {
+    for (var i = 0; i < 6 && !flat && !level; i++) {
         let t = 0.5 * (above + below);
         let x = e * p.x + n * p.y + d * t;
         if (length(x) <= globe_lift(normalize(x))) { below = t; } else { above = t; }
@@ -188,6 +206,9 @@ fn globe_px(frag: vec2f) -> vec4f {
     let km = globe_kw(v, globe[28u]);
     if (gf(21u) < 0.5 && ((globe[mask + km / 32u] >> (km % 32u)) & 1u) == 0u) {
         rgb = vec3f(0.32, 0.30, 0.27);
+    } else if (share > 0.0) {
+        let c = sharp_at(v);
+        rgb = mix(rgb, c.rgb, share * c.w);
     }
     // the ground's slope from its neighbours a texel and a half away, east-west and north-south
     var te = cross(vec3f(0.0, 0.0, 1.0), v);
@@ -198,9 +219,10 @@ fn globe_px(frag: vec2f) -> vec4f {
     let dn = (globe_lift(normalize(v + tn * st)) - globe_lift(normalize(v - tn * st))) / (2.0 * st);
     // (the slopes steepened three times for the light, so a range reads at globe size; the picture's own shade from
     // the north-west stays under it)
-    let nrm = normalize(v - (te * de + tn * dn) * 3.0);
+    // (blocks have their own shade, and are lit as by day: a base is read at night too)
+    let nrm = normalize(v - (te * de + tn * dn) * 3.0 * (1.0 - share));
     // the day side by the terminator (soft over about 6 degrees), the slopes by the sun on them; the night a dim blue
-    let day = clamp(dot(v, sun) / 0.1 + 0.5, 0.0, 1.0) * (0.45 + 0.7 * clamp(dot(nrm, sun), 0.0, 1.0));
+    let day = mix(clamp(dot(v, sun) / 0.1 + 0.5, 0.0, 1.0) * (0.45 + 0.7 * clamp(dot(nrm, sun), 0.0, 1.0)), 1.0, share);
     rgb *= vec3f(0.22, 0.25, 0.36) + vec3f(0.78, 0.75, 0.64) * day;
     // a thin rim of sky where the light grazes the air
     if (gf(20u) > 0.5) {
@@ -211,7 +233,7 @@ fn globe_px(frag: vec2f) -> vec4f {
     let wide = degrees(px / r) * 0.6;
     let near = abs(fract(vec2f(lat, lon) / 30.0 + 0.5) - 0.5) * 30.0;
     if (!flat && (near.x < wide || (near.y < wide / max(cos(radians(lat)), 0.05) && abs(lat) < 80.0))) {
-        rgb = rgb * 0.75 + vec3f(0.2);
+        rgb = mix(rgb * 0.75 + vec3f(0.2), rgb, share);
     }
     return vec4f(rgb, 1.0);
 }

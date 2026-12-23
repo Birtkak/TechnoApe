@@ -884,6 +884,8 @@ impl Items {
     pub fn named(&self, name: &str) -> Option<u16> {
         let name = &name.replace('_', " ");
         BLOCKS.placeable().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id).or_else(|| self.defs.iter().find(|d| d.name.eq_ignore_ascii_case(name)).map(|d| d.id))
+            // (a block's name before a rename: a favourites file or a command may still say it)
+            .or_else(|| BLOCKS.placeable().find(|d| d.was.iter().any(|w| w.eq_ignore_ascii_case(name))).map(|d| d.id))
     }
 
     pub fn stack(&self, id: u16) -> u16 {
@@ -1300,7 +1302,7 @@ mod tests {
         // what is left out is a state of something that is in: it drops that, or is a crop growing from what is planted
         // (and the cells of a balloon in flight, the [draft] hydrogen balloon: it packs whole into its block; and the monolith, which nobody can take)
         let out: Vec<&str> = all.iter().filter(|i| !tabbed.contains(i)).filter(|&&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())).map(|&i| ITEMS.name(i)).collect();
-        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "gauge", "balloon envelope", "balloon basket", "wheat sprout", "young wheat", "grown wheat", "ripe wheat", "corn sprout", "young corn", "grown corn", "ripe corn", "turnip sprout", "young turnip", "grown turnip", "ripe turnip", "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin", "rocket engine", "rocket stage", "rocket nose", "monolith", "monolith seam", "monolith afar", "monolith inlay"]);
+        assert_eq!(out, ["potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "ripe carrot", "dead crop", "cut block", "balloon envelope", "balloon basket", "wheat sprout", "young wheat", "grown wheat", "ripe wheat", "corn sprout", "young corn", "grown corn", "ripe corn", "turnip sprout", "young turnip", "grown turnip", "ripe turnip", "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin", "large fuel tank interface", "tank plate", "rocket engine", "rocket stage", "rocket nose", "monolith", "monolith seam", "monolith afar", "monolith inlay"]);
         assert!(tabbed.iter().all(|&i| BLOCKS.get(i).is_none_or(|d| d.drops.is_none())), "a state of a block listed beside it");
         // one wooden door in the lists (bug 2026-11-25_20-00-42): its open twin and its top half are not
         let door: Vec<&str> = tabbed.iter().map(|&i| ITEMS.name(i)).filter(|n| n.ends_with(" door")).collect();

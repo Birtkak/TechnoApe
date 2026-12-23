@@ -3,6 +3,7 @@
 //! The items it carries are no bodies but places along it (`Belts`): two lanes, one item every `GAP`. The server and its clients step them
 //! alike; only what is put on, taken off or let past a sorter is told, and every so often all that is near.
 //! shortcut: on the belt's own face of the planet; a rigid body is carried by what touches the top only.
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::items::Stack;
 use crate::power::{Does, MACHINES};
@@ -63,6 +64,61 @@ pub fn holder(m: u16) -> bool {
     crate::recipes::RECIPES.furnace(m).is_some() || BLOCKS.get(m).is_some_and(|d| d.window.as_deref() == Some("chest"))
 }
 
+/// Whether block `m` only stores what is put in it: a chest of any kind, a fridge, a silo. A belt neither takes from one nor gives to one by itself,
+/// a funnel does (the developer, 2026-12-23); a machine beside a belt still takes and gives.
+pub fn stores(m: u16) -> bool {
+    static IDS: LazyLock<Vec<u16>> = LazyLock::new(|| ["chest", "supply chest", "request chest", "storage chest", "fridge", "silo"].map(|n| BLOCKS.id(n)).to_vec());
+    IDS.contains(&m)
+}
+
+/// A funnel (ADR 0613): it stands on a belt, or in line with one, its back to a holder.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Funnel {
+    /// The grid step to the holder it serves.
+    pub back: IVec3,
+    /// It puts what the belt brings into the holder; else it takes out of it onto the belt.
+    pub fills: bool,
+}
+
+/// The funnel block `m` is; None for any other.
+pub fn funnel(m: u16) -> Option<Funnel> {
+    static IDS: LazyLock<Vec<(u16, Funnel)>> = LazyLock::new(|| {
+        let of = |n: &str, fills: bool| {
+            let base = BLOCKS.id(n);
+            let rows = BLOCKS.placeable().filter(move |d| d.faces == Some(base));
+            rows.map(move |d| (d.id, Funnel { back: turn_step(d.turn as usize), fills })).collect::<Vec<_>>()
+        };
+        [of("funnel", false), of("funnel in", true)].concat()
+    });
+    IDS.iter().find(|f| f.0 == m).map(|f| f.1)
+}
+
+fn turn_step(t: usize) -> IVec3 {
+    let t = crate::edit::TURNS[t];
+    IVec3::new(t[0], t[1], 0)
+}
+
+/// The block of the funnel with its back towards `back`.
+pub fn funnel_block(back: IVec3, fills: bool) -> u16 {
+    let base = BLOCKS.id(if fills { "funnel in" } else { "funnel" });
+    BLOCKS.placeable().find(|d| d.faces == Some(base) && turn_step(d.turn as usize) == back).map_or(base, |d| d.id)
+}
+
+/// The funnel that goes down in cell `b` against the side `side` of the block clicked, for a look nearest `look` (`edit::TURNS`): its back to the
+/// holder clicked, else to one beside it (on a belt also one at the belt's level), the one ahead first; and filling it where the belt runs there.
+pub fn lay_funnel(world: &World, b: Block, look: usize, side: Option<IVec3>) -> u16 {
+    let at = |d: IVec3| world.block(Block { pos: b.pos + d, ..b });
+    let under = runs(at(-IVec3::Z));
+    let holds = |d: IVec3| {
+        let m = at(d);
+        holder(m) || stores(m) || crate::multiblocks::formed(m).is_some()
+    };
+    let serves = |k: &IVec3| holds(*k) || under.is_some() && holds(*k - IVec3::Z);
+    let clicked = side.filter(|s| s.z == 0).map(|s| -s);
+    let back = clicked.into_iter().chain([0, 2, 1, 3].map(|k| turn_step((look + k) % 4))).find(serves).unwrap_or(turn_step(look));
+    funnel_block(back, under.or_else(|| runs(at(-back))) == Some(back))
+}
+
 /// How far point `p` is along the belt at `b`, and how far off its middle, each 0..1 over the cell (the middle 0.5).
 pub fn along(world: &World, b: Block, step: IVec3, p: DVec3) -> (f64, f64) {
     let g = world.grid_at(p).2 - b.pos.as_dvec3() - 0.5;
@@ -112,7 +168,7 @@ pub fn touched(world: &World, p: DVec3, n: DVec3) -> DVec3 {
 /// m from one item of a lane to the next, middle to middle: eight a metre on the two lanes, so 8 a second at 1 m/s and 16 at `MOST`.
 pub const GAP: f32 = 0.25;
 /// Where the last belt's items stop, and where a sorter looks at them.
-const END: f32 = 0.9;
+pub const END: f32 = 0.9;
 pub const GATE: f32 = 0.5;
 /// A lane's way off the belt's middle, cells.
 const LANE: f32 = 0.2;
@@ -197,7 +253,7 @@ pub fn spot(lane: usize, i: &Item) -> (f32, f32) {
     if i.from == 0 {
         return (i.s, off);
     }
-    let (f, (sin, cos)) = (i.from as f32, (i.s.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2).sin_cos());
+    let (f, (sin, cos)) = (i.from as f32, (i.s.clamp(0.0, 1.0) * std::f32::consts::FRAC_PI_2).sin_cos_same());
     let start = 0.5 + off * f;
     (start + (1.0 - start) * sin, off + (0.5 * f - off) * cos)
 }
@@ -212,9 +268,14 @@ impl Belts {
         self.cells.values().flatten().flatten().map(|i| i.stack)
     }
 
+    /// Whether an item may be put on a lane of `b` at `s`.
+    pub fn room(&self, b: Block, lane: usize, s: f32) -> bool {
+        self.cells.get(&b).is_none_or(|c| c[lane].iter().all(|x| (x.s - s).abs() >= GAP - 1e-3))
+    }
+
     /// Puts `i` on a lane of `b` at its place, if nothing lies within `GAP` of it there.
     pub fn put(&mut self, b: Block, lane: usize, i: Item) -> bool {
-        if self.cells.get(&b).is_some_and(|c| c[lane].iter().any(|x| (x.s - i.s).abs() < GAP - 1e-3)) {
+        if !self.room(b, lane, i.s) {
             return false;
         }
         let l = &mut self.cells.entry(b).or_default()[lane];
@@ -403,6 +464,33 @@ mod tests {
         let mut w = w;
         w.turning = still;
         assert!(b.step(&w, 0.05).is_empty());
+    }
+
+    /// A funnel put down finds its chest and its way: over a belt's start it takes out, over its end it puts in, whichever way one looks; a chest
+    /// clicked is its own; away from any it goes by the look. Its item goes down as either, and joins what it stands on and at.
+    #[test]
+    fn a_funnel_finds_its_chest_and_its_way() {
+        let (mut w, at) = belts(&[(1, 0, "conveyor"), (2, 0, "conveyor"), (6, 0, "conveyor")]);
+        let id = |n: &str| BLOCKS.id(n);
+        for b in [at(0, 0), at(3, 0), at(8, 0)] {
+            w.set_block(b, id("chest"));
+        }
+        let over = |b: Block| Block { pos: b.pos + IVec3::Z, ..b };
+        for look in 0..4 {
+            assert_eq!(lay_funnel(&w, over(at(1, 0)), look, Some(IVec3::Z)), id("funnel 2"), "over the start");
+            assert_eq!(lay_funnel(&w, over(at(2, 0)), look, Some(IVec3::Z)), id("funnel in"), "over the end");
+            // in line, the belt running into it
+            assert_eq!(lay_funnel(&w, at(7, 0), look, None), id("funnel in"));
+            assert_eq!(lay_funnel(&w, at(4, 0), look, Some(IVec3::X)), id("funnel 2"), "the chest clicked");
+        }
+        assert_eq!(lay_funnel(&w, at(0, 5), 1, None), id("funnel 1"));
+        assert_eq!((funnel(id("funnel 3")), funnel(id("funnel in 1")).map(|f| f.fills)), (Some(Funnel { back: -IVec3::Y, fills: false }), Some(true)));
+        let item = id("funnel");
+        assert!(crate::edit::turns_into(item, id("funnel in 3")) && crate::edit::turns_into(item, id("funnel 1")) && !crate::edit::turns_into(id("switch"), id("switch off")));
+        assert_eq!((crate::robots::made_of(id("funnel in 2")), crate::robots::turned(id("funnel in"), 1)), (item, id("funnel in 1")));
+        let joined = |m: &str, n: &str, d: IVec3| crate::links::linked(id(m), id(n), d);
+        assert!(joined("funnel", "conveyor 1", -IVec3::Z) && joined("funnel 2", "chest", -IVec3::X) && !joined("funnel", "chest", -IVec3::X) && !joined("funnel", "stone", IVec3::X));
+        assert!(["chest", "silo", "fridge", "request chest"].iter().all(|n| stores(id(n))) && !stores(id("crusher")) && !stores(id("launch gantry")) && !stores(id("fuel loader")));
     }
 
     /// Two belts that meet head on over a third fill a lane each, so neither starves the other.

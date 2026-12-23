@@ -99,6 +99,31 @@ fn fuel(c: &Craft, fuel: f64) -> Check {
     }
 }
 
+/// How its weight stands over its engines: never in the way of a flight.
+fn balance(t: &engine::trim::Trim, nose: DVec3) -> Check {
+    let n = t.side.iter().filter(|n| **n > 0.0).count();
+    let side = match n {
+        0 => "no side thrusters: it turns slowly",
+        4 => "side thrusters on every side",
+        _ => "side thrusters, but not on every side",
+    };
+    match t.heavy(nose) {
+        Some(at) => Check::new("Balance", Go::Care, format!("too heavy on the {at}: move an engine there")),
+        None => Check::new("Balance", Go::Go, format!("even; {side}")),
+    }
+}
+
+/// The worlds its fuel takes it to: there and back, and there alone.
+fn reach((back, there): (Vec<&str>, Vec<&str>)) -> Check {
+    let way = |v: &[&str]| names(v);
+    match (back.is_empty(), there.is_empty()) {
+        (true, true) => Check::new("Reach", Go::Care, "no other world on this much fuel"),
+        (false, true) => Check::new("Reach", Go::Go, format!("{} and back", way(&back))),
+        (true, false) => Check::new("Reach", Go::Care, format!("{}, but not back", way(&there))),
+        (false, false) => Check::new("Reach", Go::Go, format!("{} and back; {}, but not back", way(&back), way(&there))),
+    }
+}
+
 /// "Anna", "Anna and Ben", "Anna, Ben and Cas".
 fn names(v: &[&str]) -> String {
     match v {
@@ -113,7 +138,11 @@ impl Server {
     /// the first thing.
     pub(super) fn tell_faults(&self, i: usize, at: Block, why: &str) {
         let mut list = vec![Check::new("Ship", Go::No, why)];
-        if let Ok(steps) = self.hull(at) {
+        if engine::airship::is_wheel(self.world.block(at)) {
+            let found = self.hull(at).map(|steps| self.airship_faults(at, &steps)).unwrap_or_default();
+            // (what is wrong may be none of these: two seats, a pipe that would spill)
+            list = if found.iter().any(|c| c.go == Go::No) { found } else { list.into_iter().chain(found).collect() };
+        } else if let Ok(steps) = self.hull(at) {
             let cells: Vec<Block> = steps.iter().map(|o| Block { pos: at.pos + *o, ..at }).collect();
             let craft = Craft::of(&cells.iter().map(|b| self.world.block(*b)).collect::<Vec<_>>());
             let has = if self.clients[i].creative { craft.tank } else { cells.iter().filter_map(|b| self.tanks.get(&key(*b))).sum::<f64>().min(craft.tank) };
@@ -154,6 +183,8 @@ impl Server {
             Check::new("Destination", Go::Go, s.to.map_or("none picked: you fly it yourself, or pick a world with the map key".into(), |t| self.goal(t))),
             engines(&s.craft, s.flight.fuel, world.gravity(body.pos).length()),
             fuel(&s.craft, s.flight.fuel),
+            balance(&s.craft.trim, s.nose()),
+            reach(self.reaches(s, body, here)),
         ];
         // (a trip with someone aboard who would not live through it is off)
         let bare = crew.iter().any(|c| !c.creative && !items::suit_worn(&c.slots).is_some_and(|(k, w)| c.slots[k].is_some_and(|st| items::suit_left(&w, st.payload).0 > 0.0)));

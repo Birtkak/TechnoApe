@@ -51,7 +51,7 @@ and coarser.** The strike stays as the close-in tool.
 | iron | **the compass lies**: a lodestone makes a compass; it swings near magnetite and banded iron | iron | the HUD compass, already there, becomes an instrument; nobody does this |
 | steam | **the core drill**: a hand-cranked, then steam drill takes a core 30 to 200 m down; the core is an item whose picture is the layers | coal seams, deep copper, all deep bodies | proof before sinking a shaft; cores can be kept, traded, shown |
 | Electric | **the counter** (clicks) and **the thumper** (a charge and three listeners draw a section on a slate) | uranium; layers and voids | sound as the read-out |
-| Space | **the survey satellite**: paints what bare ground shows, only under its track, on the map's Rock mode | surface kinds, planet-wide | real orbits decide what is seen: inclination is a choice |
+| Space | **the survey satellite**: paints what bare ground shows, only under its track, on the map's Rock mode | surface kinds, planet-wide | real orbits decide what is seen: inclination is a choice (built: `playing.md`, Orbits) |
 | Luna | **read the craters**: ejecta rays carry samples of what the impact dug up; deeper craters, deeper rock | Luna's ores | no rivers or plants there, so the method changes with the world |
 
 What makes it fun: the tells chain (a stained stream, pan up it, strike at the top, core to be sure), each

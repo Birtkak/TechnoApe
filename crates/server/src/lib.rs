@@ -12,6 +12,7 @@ extern crate engine;
 pub mod report;
 pub mod save;
 pub mod soak;
+pub mod factory_run;
 
 use engine::net::{local, Link, Player, Recv, ToClient, ToServer, REACH, TICK_HZ};
 use engine::blocks::{AIR, BLOCKS};
@@ -48,6 +49,7 @@ mod shafts;
 mod boilers;
 mod pipes;
 mod carts;
+mod dials;
 mod diggers;
 mod drills;
 mod drones;
@@ -59,7 +61,10 @@ mod lifts;
 mod luna;
 mod elevator;
 mod balloons;
+mod dangers;
 mod ships;
+mod places;
+mod airships;
 mod liftoff;
 mod loader;
 mod chutes;
@@ -77,6 +82,7 @@ mod devtools;
 mod skyfall;
 mod space;
 mod station;
+mod yard;
 mod starts;
 mod lightning;
 pub use replay::*;
@@ -121,6 +127,10 @@ pub enum Ev {
     Atmos(Vec<u8>),
     /// First tick: water's cap and sim distance (ADR 0468, `Server::water_cap`, `sim_reach`); else all steps.
     Sim { cap: u64, reach: f64 },
+    /// First tick, with `AirReady`: the other bodies' air jobs too land where `AirOf` says, not at their due tick.
+    AirsReady,
+    /// As `Air`, for body `body`'s air (`Server::airs`).
+    AirOf { tick: u64, body: u16 },
 }
 
 /// Generation from args: `flat=1` (`world::FLAT`), else `gen=` (-1: not), else the newest. Before `world::OLDEST` (ADR 0470) or newer than this build: stops with words.
@@ -420,6 +430,8 @@ struct Client {
     glow: f64,
     shade: [f64; 2],
     sky: [f64; 2],
+    /// Aboard a ship in flight (ADR 0610, `dangers`): `shade` is what the ship leaves, and it counts in its own air too.
+    in_hull: bool,
     rad_rate: f64,
     /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
     crust: Option<(Block, u32)>,
@@ -473,6 +485,8 @@ struct Client {
     helm_used: u64,
     /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.
     fire_said: u64,
+    /// The plane this player builds on both sides of (ADR 0614, `mirror`; not saved).
+    mirror: Option<engine::mirror::Mirror>,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
@@ -594,6 +608,8 @@ pub struct Server {
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,
+    /// A replay's: the other bodies' air jobs land at the recording's ticks (`Ev::AirOf`).
+    airs_told: bool,
     /// An autosave due and not yet taken (put off while the air's job is out, `air_ready`).
     save_owed: bool,
     /// Wind sea of each body with seas or lakes under air (ADR 0255; `water::seas`). shortcut: not saved.
@@ -661,6 +677,8 @@ pub struct Server {
     /// Of each item, what digs, places, creative's grid and /give made since the start (or what was held at
     /// the load): the items' ledger (`item_ledger`).
     item_made: BTreeMap<u16, i64>,
+    /// What the machines made since it was set, counted only then (`factory_run`).
+    worked: Option<BTreeMap<u16, u64>>,
     /// What the machines make and use a minute (ADR 0592, `factory`).
     factory: factory::Factory,
     /// The kg that left the items since the start (or the load), by what took it (lane C's matter, `matter`):
@@ -694,6 +712,11 @@ pub struct Server {
     /// The belts that start at a holder, looked for twice a second (`conveyors`); the sorters with no filter that send the next item aside; and
     /// whether the last look told anything lying on belts.
     loaders: Vec<chutes::Loader>,
+    /// Every funnel, by its cell, found as the crops are; those that take off a belt, looked for with the loaders; and the belts' ends of a save of
+    /// before funnels that still wait for theirs (saved).
+    funnels: BTreeSet<PileKey>,
+    takers: Vec<chutes::Taker>,
+    old_ends: chutes::OldEnds,
     split: BTreeSet<PileKey>,
     belts_told: bool,
     /// The flying robots, their stations and plans (`robots::Robots`, [draft]).
@@ -733,6 +756,7 @@ pub struct Server {
     /// The weather stations, drill heads, well heads and air liquefiers ([draft], `instruments`): the rock's heat the wells took and the
     /// liquefiers' tanks kept beside the save as `<save>.works`.
     ins: instruments::Instruments,
+    dials: dials::Dials,
     /// The oil derricks' fields ([draft], `oil`): found again from the blocks, not saved.
     oil: oil::Derricks,
     /// The machines' casings' heat, the vacuum pumps' pressure, the cooling towers and the chip fabs' air ([draft], `cooling`).
@@ -754,6 +778,11 @@ pub struct Server {
     ships: Vec<ships::Ship>,
     tanks: BTreeMap<PileKey, f64>,
     flown: BTreeSet<PileKey>,
+    /// The ships and the station as every client was last told them (`places`).
+    places_sent: Vec<engine::ship::Place>,
+    /// The bags of the airships among them (ADR 0612, `airships`), by body, and of those that stand as blocks, by their wheel.
+    bags: BTreeMap<u32, airships::Aloft>,
+    moored: BTreeMap<PileKey, airships::Moor>,
     /// The fuel loaders and the tanks that stand ([draft], `loader`).
     fuelling: loader::Fuelling,
     /// The gravimeters' kept columns, and the reads asked and not yet answered (player, instrument), the first

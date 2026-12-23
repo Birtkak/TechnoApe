@@ -1,8 +1,9 @@
-//! The map's Factory view (ADR 0592, `engine::factory`; P, or its tab): beside the globe, how many machines work, which stand still and why, and
+//! The map's Factory view (ADR 0592, `engine::factory`; P, or its key along the map's top): beside the globe, how many machines work, which stand still and why, and
 //! what is made and used a minute; on it, the machines that stand still. A click on a row shows its nearest machine and marks it in the world.
 use crate::hud::{self, Paint};
 use crate::menu::Menu;
 use crate::nav::{self, Waypoint};
+use crate::places::View;
 use crate::{globe, App};
 use engine::blocks::BLOCKS;
 use engine::factory::{Overview, Rate, Stuck, Why};
@@ -216,12 +217,12 @@ impl App {
     /// P: the map on the factory view, close in on where the player is; again: closed.
     pub(crate) fn toggle_factory(&mut self) {
         match self.menu {
-            Some(Menu::Globe) if self.globe.mode == globe::Mode::Factory => self.set_menu(None),
-            Some(Menu::Globe) => self.globe.mode = globe::Mode::Factory,
+            Some(Menu::Globe) if self.globe.page == View::Factory => self.set_menu(None),
+            Some(Menu::Globe) => self.globe_view(View::Factory),
             None => {
                 self.act("map");
                 if self.menu == Some(Menu::Globe) {
-                    self.globe.mode = globe::Mode::Factory;
+                    self.globe_view(View::Factory);
                     self.globe.zoom = self.factory_zoom();
                 }
             }
@@ -232,7 +233,7 @@ impl App {
     /// The zoom at which the shown body is `CLOSE` pixels a metre.
     fn factory_zoom(&self) -> f64 {
         let (lw, lh) = self.ui_size();
-        (CLOSE * self.world.bodies[self.globe.body].radius / globe::fit(lw.min(lh) as f64)).clamp(1.0, globe::ZOOM_MAX)
+        (CLOSE * self.world.bodies[self.globe.body].radius / globe::fit(lw.min(lh) as f64)).clamp(1.0, self.globe_most())
     }
 
     /// The overview of the body shown, once told.
@@ -268,15 +269,8 @@ impl App {
         }
     }
 
-    /// Whether the pointer is on the panel.
-    pub(crate) fn factory_under(&self) -> bool {
-        let ((lw, lh), (x, y)) = (self.ui_size(), self.pointer);
-        let f = frame(lw, lh);
-        self.factory_on() && x >= f[0] && x < f[0] + f[2] && y >= f[1] && y < f[1] + f[3]
-    }
-
-    /// The machines that stand still on the globe, the marked one named, and the panel beside it.
-    pub(crate) fn factory_draw(&self, p: &mut Paint, lw: f32, lh: f32, season: (f64, f64)) {
+    /// The machines that stand still on the globe, the marked one named: under the page's list and panel.
+    pub(crate) fn factory_spots(&self, p: &mut Paint, lw: f32, lh: f32) {
         let (g, b) = (&self.globe, self.globe.body);
         let body = &self.world.bodies[b];
         let at = |rel: glam::DVec3| g.at(b, &g.view, rel).map(|(x, y)| (x as f32, y as f32)).filter(|&(x, y)| x > 0.0 && y > 0.0 && x < lw && y < lh);
@@ -293,6 +287,12 @@ impl App {
             p.rect(x + 16.0, y - 9.0, hud::text_width(&m.name) + 8.0, 20.0, [0.0, 0.0, 0.0, 0.7], 0);
             p.text(x + 20.0, y - 7.0, &m.name, INK);
         }
+    }
+
+    /// The panel beside the globe.
+    pub(crate) fn factory_draw(&self, p: &mut Paint, lw: f32, lh: f32, season: (f64, f64)) {
+        let (b, o) = (self.globe.body, self.factory_told());
+        let body = &self.world.bodies[b];
         let l = self.factory_layout(lw, lh);
         let (px, py) = self.pointer;
         let lit = l.stuck.iter().position(|r| px >= r[0] && px < r[0] + r[2] && py >= r[1] && py < r[1] + r[3]);

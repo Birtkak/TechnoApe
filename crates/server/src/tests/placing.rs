@@ -576,3 +576,53 @@ fn a_player_coming_back_where_someone_built_since_stands_free() {
     assert!((now - left).dot(up) > 1.9 && (now - left).reject_from(up).length() < 0.5, "on top of it: {now:?} from {left:?}");
     assert_eq!(DVec3::from_array(s.clients[1].player.pos), now, "the others are told the same place");
 }
+
+/// Mirror building: what a survival player places goes down on the other side too, turned as a mirror shows it and paid for; with nothing left for
+/// the other side the first stands alone and the player is told; on the plane and with the mirror off there is one.
+#[test]
+fn a_mirror_places_the_other_side_too() {
+    let (mut s, links) = server_with(1);
+    let l = &links[0];
+    let (_, air) = on_land(&s);
+    let at = |x: i32, y: i32| Block { pos: air.pos + glam::IVec3::new(x, y, 4), ..air };
+    let slope = |k: u8| if k == 0 { BLOCKS.id("ship hull slope") } else { BLOCKS.id(&format!("ship hull slope {k}")) };
+    let stand = s.world.block_centre(at(-3, 0));
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (stand, stand.to_array());
+    l.send(ToServer::Chat("/give ship_hull_slope 6".into()));
+    s.tick();
+    drain(l);
+    let left = |s: &Server| items::count(&s.clients[0].slots, slope(0));
+    assert_eq!(left(&s), 6);
+    let place = |s: &mut Server, seq: u32, b: Block, k: u8| {
+        l.send(ToServer::Edit { seq, shape: Shape::one(b), material: slope(0), put: Some(slope(k)) });
+        s.tick();
+        assert!(drain(l).contains(&ToClient::Done { seq, ok: true }), "{seq}");
+    };
+    l.send(ToServer::Mirror(Some(engine::mirror::Mirror::along(at(0, 0), 0))));
+    place(&mut s, 1, at(1, 2), 1);
+    assert_eq!((s.world.block(at(1, 2)), s.world.block(at(1, -2)), left(&s)), (slope(1), slope(3), 4));
+    place(&mut s, 2, at(1, 0), 0);
+    assert_eq!(left(&s), 3, "one on the plane");
+    // (where something stands nothing goes down, on neither side)
+    s.world.set_block(at(5, 2), BLOCKS.id("stone"));
+    l.send(ToServer::Edit { seq: 9, shape: Shape::one(at(5, 2)), material: slope(0), put: None });
+    s.tick();
+    drain(l);
+    assert_eq!((s.world.block(at(5, -2)), left(&s)), (AIR, 3));
+    place(&mut s, 3, at(2, 1), 0);
+    assert_eq!((s.world.block(at(2, -1)), left(&s)), (slope(0), 1));
+    // (a second's wait between two words of the server)
+    for _ in 0..60 {
+        s.tick();
+    }
+    l.send(ToServer::Edit { seq: 4, shape: Shape::one(at(3, 1)), material: slope(0), put: None });
+    s.tick();
+    let got = drain(l);
+    assert!(chats(&got).iter().any(|t| t.starts_with("Mirror: no more")), "{got:?}");
+    assert_eq!((s.world.block(at(3, -1)), left(&s)), (AIR, 0));
+    assert!(s.item_ledger().is_empty(), "{:?}", s.item_ledger());
+    l.send(ToServer::Mirror(None));
+    l.send(ToServer::Creative(true));
+    place(&mut s, 5, at(4, 1), 0);
+    assert_eq!(s.world.block(at(4, -1)), AIR);
+}

@@ -1,0 +1,39 @@
+# hull patch (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# a hull plate bolted on a rubber pad
+colours = ["hematite"]
+item = 0.5
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.0, 0.0, 7.0]
+size = [18, 1, 18]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [9.0, 1.0, 9.0]
+size = [14, 1, 14]
+uv = [0, 19]
+
+[[part.boxes]]
+at = [10.0, 2.0, 10.0]
+size = [2, 1, 2]
+uv = [58, 19]
+
+[[part.boxes]]
+at = [20.0, 2.0, 10.0]
+size = [2, 1, 2]
+uv = [58, 19]
+
+[[part.boxes]]
+at = [10.0, 2.0, 20.0]
+size = [2, 1, 2]
+uv = [58, 19]
+
+[[part.boxes]]
+at = [20.0, 2.0, 20.0]
+size = [2, 1, 2]
+uv = [58, 19]

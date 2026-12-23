@@ -1708,6 +1708,18 @@ layer = [
 ]
 chain = [{ highpass = 120 }]
 
+# a dial's alarm (ADR 0615, `dials::Rule`), once a second while it rings: two notes, high and low
+[[sound]]
+name = "dial.alarm"
+bus = "world"
+gain = 0.4
+reach = 48
+layer = [
+  { wave = "triangle", freq = [988, 988], attack = 0.004, decay = 0.28 },
+  { wave = "triangle", freq = [740, 740], attack = 0.004, decay = 0.34, delay = 0.3 },
+]
+chain = [{ lowpass = 5000 }]
+
 # a ship's lift-off ([0586], 2026-12-23): the count's tick (higher once the engines are lit), the long note as it leaves, the low
 # double note of a stopped count or a red line on the checklist, and its engines' roar, held by how near they are (`liftoff::roar`)
 [[sound]]
@@ -1769,3 +1781,42 @@ layer = [
   { wave = "sine", freq = [1975.5, 1975.5], gain = 0.03 },
 ]
 chain = [{ tremolo = 0.25, depth = 0.35 }, { reverb = 0.8, damping = 0.4, mix = 0.35 }]
+
+# the dangers of space (ADR 0610): a ship's alarm, two soft notes, and the hiss of its air out by a hole (taste defaults)
+[[sound]]
+name = "ship.alarm"
+bus = "world"
+reach = 40
+gain = 0.35
+layer = [
+  { wave = "sine", freq = [740, 740], attack = 0.01, decay = 0.12 },
+  { wave = "sine", freq = [590, 590], attack = 0.01, decay = 0.18, delay = 0.16 },
+]
+chain = [{ lowpass = 2500 }]
+
+[[sound]]
+name = "ship.leak"
+bus = "world"
+reach = 24
+gain = 0.22
+variants = 3
+pitch = 0.05
+layer = [
+  { wave = "noise", freq = [4200, 3800], q = 0.7, attack = 0.15, decay = 0.9 },
+  { wave = "noise", freq = [900, 800], q = 0.8, attack = 0.2, decay = 0.8, gain = 0.3 },
+]
+chain = [{ highpass = 300 }]
+
+# An airship's burner (ADR 0612): a gas flame's rush, higher and softer than an engine's.
+[[sound]]
+name = "airship.burner"
+bus = "world"
+loop = 5.0
+gain = 0.5
+reach = 1
+layer = [
+  { wave = "noise", freq = [240, 240], q = 0.6, gain = 0.8 },
+  { wave = "noise", freq = [650, 650], q = 0.7, gain = 0.6 },
+  { wave = "noise", freq = [1800, 1800], q = 0.6, gain = 0.15 },
+]
+chain = [{ lowpass = 3000 }]

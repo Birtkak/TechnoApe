@@ -18,6 +18,13 @@ pub const FLAT: usize = 29;
 pub const TEXELS_A_FRAME: usize = 1 << 20;
 /// Seconds between two pictures made again in play for the ground's scars (`State::back_to_terrain`).
 const SCARS_S: u64 = 10;
+/// The head's words of the map's blocks (`State::blocks`): the pixels' size, how much of the map is blocks and its relief flat,
+/// where they start, half the body's columns a face edge and its grid's warp.
+const PIXEL: usize = 3;
+const SHARE: usize = 7;
+const BLOCKS_AT: usize = 15;
+const HALF_N: usize = 19;
+const WARP: usize = 30;
 /// u32s of the buffer's head: the view (`View::head`).
 pub const HEAD: usize = 32;
 
@@ -49,7 +56,7 @@ pub fn size_of(row: &engine::bodies::Row) -> Option<(usize, usize)> {
 }
 
 /// Where each row's picture and seen bits lie in the buffer: the head, every mask in row order (one run, written at
-/// once), then every picture in row order; and the length of the head and the masks, u32s: the buffer begins so and
+/// once), the map's blocks (`sharp`), then every picture in row order; and the length of the head and the masks, u32s: the buffer begins so and
 /// grows to each picture as it comes (`Gpu::globe_room`; all of them are 84 MB, Terra's and Luna's 42).
 pub fn layout(rows: &[engine::bodies::Row]) -> (Vec<Option<Slot>>, usize) {
     let sizes: Vec<Option<(usize, usize)>> = rows.iter().map(size_of).collect();
@@ -59,6 +66,7 @@ pub fn layout(rows: &[engine::bodies::Row]) -> (Vec<Option<Slot>>, usize) {
         at - n
     };
     let masks: Vec<usize> = sizes.iter().map(|s| take(s.map_or(0, |(w, h)| w * h / 32))).collect();
+    take(crate::sharp::LEN);
     let least = take(0);
     let slots = sizes.iter().zip(masks).map(|(s, mask)| s.map(|size| Slot { pic: take(size.0 * size.1 * DETAIL * DETAIL), size, pic_size: (size.0 * DETAIL, size.1 * DETAIL), mask })).collect();
     (slots, least)
@@ -192,7 +200,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     let lake: std::collections::HashSet<u32> = map.lakes.iter().map(|l| l.0).collect();
     // an airless crust's map (Luna's, Mars's): its kinds' colours and relief below the datum too
     let venus = engine::bake::venus::is(map.version);
-    let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), map.version == engine::bake::icy::VERSION);
+    let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), engine::bake::icy::is(map.version));
     // the ground's height a texel, the sea's level over a sea: its span over the body's radius (the columns, a metre
     // each, 4 n round) is how far the globe's surface stands out (`RELIEF`)
     let ground: Vec<f32> = height.iter().zip(&dry).map(|(&z, &dry)| if luna || dry { z } else { z.max(0.0) }).collect();
@@ -219,7 +227,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
                 ICY[(map.biome[c].saturating_sub(engine::bake::icy::PLAIN) as usize).min(3)].map(f32::from)
             } else if venus {
                 VENUS[(map.biome[c].saturating_sub(engine::bake::venus::PLAIN) as usize).min(7)].map(f32::from)
-            } else if map.version == engine::bake::mercury::VERSION {
+            } else if engine::bake::mercury::is(map.version) {
                 MERCURY[(map.biome[c].saturating_sub(engine::bake::mercury::FIRST) as usize).min(8)].map(f32::from)
             } else if mars {
                 MARS[(map.biome[c].saturating_sub(engine::bake::mars::HIGHLAND) as usize).min(10)].map(f32::from)
@@ -271,47 +279,8 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     (out, relief)
 }
 
-/// A map-page button: bodies (by `order`), `WORDS`, the modes' tabs, the body's found ores (`State::ores`, ADR 0475),
-/// then those under what's picked: a waypoint's two (`PICKED`, ADR 0476) or a finding's one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Button {
-    Body(usize),
-    Back,
-    Here,
-    Waypoints,
-    Tab(Mode),
-    Ore(usize),
-    /// A row of machines that stand still, in the ores' place in the Factory view.
-    Stuck(usize),
-    Edit,
-    Delete,
-    Mined,
-}
-/// The buttons under the bodies', and the picked waypoint's, in `button`'s order.
-pub const WORDS: [&str; 3] = ["Back to game", "Mark my position", "Waypoints"];
-pub const PICKED: [&str; 2] = ["Edit", "Delete"];
-
-/// Button `k` of a page of `bodies` bodies and `ores` ores, `found` when a finding is picked: the one order its words, its
-/// boxes, its drawing and its click go by.
-pub fn button(k: usize, bodies: usize, ores: usize, found: bool) -> Option<Button> {
-    Some(match k.checked_sub(bodies) {
-        None => Button::Body(k),
-        Some(0) => Button::Back,
-        Some(1) => Button::Here,
-        Some(2) => Button::Waypoints,
-        Some(t) => match t - WORDS.len() {
-            t if t < Mode::ALL.len() => Button::Tab(Mode::ALL[t]),
-            t => match t - Mode::ALL.len() {
-                t if t < ores => Button::Ore(t),
-                t if found => *[Button::Mined].get(t - ores)?,
-                t => *[Button::Edit, Button::Delete].get(t - ores)?,
-            },
-        },
-    })
-}
-
 /// What the globe's picture shows (ADR 0241, "The map's view modes"): the ground as it looks, or one field of the
-/// bake or the air painted over the same relief. Tab or the tabs on the map's page switch it.
+/// bake or the air painted over the same relief. The keys under a view of the map (`places::View`) switch it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Mode {
     #[default]
@@ -326,9 +295,6 @@ pub enum Mode {
 }
 impl Mode {
     pub const ALL: [Mode; 7] = [Mode::Terrain, Mode::Height, Mode::Heat, Mode::Wind, Mode::Rain, Mode::Rock, Mode::Factory];
-    pub fn next(self) -> Mode {
-        Mode::ALL[(self as usize + 1) % Mode::ALL.len()]
-    }
     pub fn name(self) -> &'static str {
         ["Terrain", "Height", "Heat", "Wind", "Rain", "Rock", "Factory"][self as usize]
     }
@@ -455,7 +421,7 @@ pub fn rock_at(map: &Map, c: usize) -> Option<u8> {
     if engine::bake::venus::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::venus::province(k));
     }
-    if map.version == engine::bake::mercury::VERSION {
+    if engine::bake::mercury::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::mercury::province(k));
     }
     map.rock.get(c).copied()
@@ -672,20 +638,26 @@ pub struct State {
     /// When and where the last marking was.
     pub marked: Option<(std::time::Instant, DVec3)>,
     pub view: View,
-    /// How close: 1 is the whole globe of the focused body, up to `ZOOM_MAX` closer; under 1 the system around
+    /// How close: 1 is the whole globe of the focused body, up to `most` closer; under 1 the system around
     /// it (`system`), down to `least`.
     pub zoom: f64,
     /// The focused body.
     pub body: usize,
     /// Where a press on the globe began, and whether it has moved since (a drag, not a click).
     pub drag: Option<((f32, f32), bool)>,
-    /// The waypoint picked by a click, and where (UI pixels) and when the last click was (a second there soon after is
-    /// a double click).
-    pub picked: Option<usize>,
+    /// What the map is looked at for, the first row of its list shown, the thing picked by a click, and where (UI pixels) and when the last
+    /// click was (a second there soon after is a double click).
+    pub page: crate::places::View,
+    pub list: usize,
+    /// The wheel's part of a row over the list, and the view there was before a ship's helm opened Travel.
+    pub wheel: f64,
+    pub before: Option<crate::places::View>,
+    pub picked: Option<crate::places::Pick>,
     pub clicked: Option<((f32, f32), std::time::Instant)>,
-    /// What the server's prospecting drills found (ADR 0475), the one picked by a click, and the only ore shown (None: all).
+    /// What the server's prospecting drills found (ADR 0475), and the only ore shown (`ore`; None: all).
     pub findings: Vec<Finding>,
-    pub finding: Option<Block>,
+    /// The ships and the station as the server last told them (ADR 0608, `ToClient::Places`).
+    pub places: Vec<engine::ship::Place>,
     /// The satellites up as the server last told them ([draft], `ToClient::Satellites`); where each is follows from the clock.
     pub sats: Vec<engine::orbit::Sat>,
     /// The second the mapping satellites last marked the map.
@@ -702,6 +674,15 @@ pub struct State {
     /// The columns an edit changed (`top`), each with the colour it counts in its texel's mark (0..255), and those touched since, with the highest layer touched; and
     /// by body those touched while the body was not loaded, worked out when it is.
     pub tops: std::collections::BTreeMap<Column, (Top, [u8; 3])>,
+    /// The highest block of each column where it is not generation's (`roof`), any block at all: what the map shows of it as
+    /// blocks (`sharp`), and those blocks.
+    pub cuts: std::collections::BTreeMap<Column, (i32, u16)>,
+    pub sharp: crate::sharp::Sharp,
+    /// Where those blocks lie in the buffer (`layout`).
+    pub sharp_at: usize,
+    /// How far the focused globe's relief is laid flat for its blocks, 0 to 1 (`blocks`): in the relief the squares would be torn
+    /// apart where one texel of the picture stands higher than the next.
+    pub flat: f64,
     /// The picture's texels with edits in them, by body and texel; and those to be put on the GPU again (`stained`).
     marks: std::collections::BTreeMap<(usize, usize), Mark>,
     stale_marks: std::collections::BTreeSet<(usize, usize)>,
@@ -715,7 +696,7 @@ impl State {
     /// A map of `rows`' bodies with these meridians, what was seen read from `file` (one mask after another in
     /// row order, so a file of Terra's and Luna's from before reads as it did). Pictures start in `ask`.
     pub fn new(rows: &[engine::bodies::Row], zeros: Vec<DVec3>, file: Option<String>) -> State {
-        let slots = layout(rows).0;
+        let (slots, least) = layout(rows);
         let bytes = file.as_deref().and_then(|f| std::fs::read(f).ok()).unwrap_or_default();
         let mut at = 0;
         let seen = slots
@@ -754,12 +735,16 @@ impl State {
             zoom: 1.0,
             body: 0,
             drag: None,
+            page: Default::default(),
+            list: 0,
+            wheel: 0.0,
+            before: None,
             picked: None,
             clicked: None,
+            places: Vec::new(),
             findings: Vec::new(),
             sats: Vec::new(),
             passed: 0.0,
-            finding: None,
             ore: None,
             file,
             zeros,
@@ -767,6 +752,10 @@ impl State {
             others: Vec::new(),
             id: 0,
             tops: Default::default(),
+            cuts: Default::default(),
+            sharp: Default::default(),
+            sharp_at: least - crate::sharp::LEN,
+            flat: 0.0,
             marks: Default::default(),
             stale_marks: Default::default(),
             touched: Default::default(),
@@ -817,6 +806,7 @@ impl State {
         if let (Some(s), Some(new)) = (self.scars.get_mut(b), self.scars_new.get_mut(b)) {
             *s = Scars { list, melts, radius };
             *new = true;
+            self.sharp.ground_changed(b);
         }
     }
     /// Makes body b's picture again in the mode shown (`stale`), from its map and the air's columns then.
@@ -923,8 +913,36 @@ impl State {
         put.iter_mut().for_each(|(k, t)| std::mem::swap(&mut pic[*k], t));
     }
     /// How far out the ground in direction `d` stands on body b's globe, a share of its radius (`lift`; 1 before
-    /// its picture came): where a mark sits.
+    /// its picture came), laid flat as far as `flat` says: where a mark sits.
     pub fn lift(&self, b: usize, d: DVec3) -> f64 {
+        let own = self.ground(b, d);
+        own + (1.0 - own) * self.flat
+    }
+    /// The map's blocks (`sharp`) in a window on view v of body b, as much of them as its scale shows: `head` told of them, the
+    /// chunks in sight kept coming, and those that came handed to `write` with their place in the buffer.
+    pub fn blocks(&mut self, w: &World, b: usize, v: &View, window: [f64; 4], head: &mut [u32; HEAD], mut write: impl FnMut(usize, &[u32])) {
+        let body = &w.bodies[b];
+        // (over a picture of the ground alone, not over its ores or its weather)
+        let there = w.loaded(b) && !body.gas && self.ready(b, Mode::Terrain);
+        // (the minimap is blocks alone: it has one scale, and `FLAT` in its head)
+        let close = if head[FLAT] != 0 { 1.0 } else { crate::sharp::share(v.r / body.radius) };
+        self.flat = if there { close } else { 0.0 };
+        if self.flat > 0.0 {
+            let up = dir(v.lat, v.lon, self.zeros[b]);
+            let season = if b == 0 { engine::sky::season_at(up, w.time, w.sky.year) } else { (0.0, 0.0) };
+            self.sharp.look(b, body, v, self.zeros[b], window, season);
+            let from = self.sharp_at;
+            self.sharp.send(crate::sharp::A_FRAME, &self.cuts, |at, d| write(from + at, d));
+            // (from the coarse map's pixels to single ones as the blocks come in)
+            let px = f32::from_bits(head[PIXEL]);
+            head[PIXEL] = (px + (1.0 - px) * self.flat as f32).to_bits();
+        }
+        head[SHARE] = (self.flat as f32).to_bits();
+        head[BLOCKS_AT] = self.sharp_at as u32;
+        head[HALF_N] = (body.n as f32 * 0.5).to_bits();
+        head[WARP] = (body.warp as f32).to_bits();
+    }
+    fn ground(&self, b: usize, d: DVec3) -> f64 {
         match (self.slots.get(b).copied().flatten(), self.bare.get(b).filter(|h| !h.is_empty())) {
             (Some(s), Some(h)) => {
                 let (lat, lon) = crate::nav::geo(d.normalize(), self.zeros[b]);
@@ -1003,6 +1021,15 @@ impl State {
             let from = self.top_of(k).map_or(z, |t| t.z.max(z));
             let new = top(w, Block { body, face, pos: glam::IVec3::new(i, j, from) });
             self.set_top(k, new);
+            let from = self.cuts.get(&k).map_or(z, |c| c.0.max(z)).max(from);
+            let new = roof(w, Block { body, face, pos: glam::IVec3::new(i, j, from) });
+            if self.cuts.get(&k).copied() != new {
+                match new {
+                    Some(c) => self.cuts.insert(k, c),
+                    None => self.cuts.remove(&k),
+                };
+                self.sharp.touch(k);
+            }
         }
     }
     /// Column k's top as edits left it, if they changed it.
@@ -1117,6 +1144,36 @@ pub fn top(w: &World, b: Block) -> Option<Top> {
         c.pos.z -= 1;
     }
     None
+}
+
+/// Column `b`'s highest block where digging and building made it another than generation's, walking down from layer `b.pos.z`:
+/// its layer and what it is, a rail and a torch too. What was built or dug goes over a tree that hangs there; a felled tree's
+/// column shows what is left of it, else the ground.
+pub fn roof(w: &World, b: Block) -> Option<(i32, u16)> {
+    let body = &w.bodies[b.body as usize];
+    if body.gas || !w.loaded(b.body as usize) {
+        return None;
+    }
+    let h = w.column_height(b);
+    let ground = (body.layer_of(h) - 0.5).floor() as i32;
+    let at = |z: i32| Block { pos: glam::IVec3::new(b.pos.x, b.pos.y, z), ..b };
+    let air = engine::blocks::AIR;
+    for z in (ground + 1..=b.pos.z).rev() {
+        if let Some(m) = w.edit(at(z)).filter(|m| *m != air) {
+            return Some((z, m));
+        }
+    }
+    // the ground's highest block now and as generated (in a cave's mouth its floor)
+    let highest = |of: &dyn Fn(i32) -> u16| (0..=ground).rev().map(|z| (z, of(z))).find(|c| c.1 != air);
+    let (now, own) = (highest(&|z| w.block(at(z))), highest(&|z| w.generated_under(at(z), h)));
+    if now != own {
+        return now;
+    }
+    // only plants were cut here, if anything: the highest left, else the ground
+    let plants = body.col_plants(b.face, b.pos.x, b.pos.y);
+    let left = plants.iter().rev().find(|p| p.0 > ground && w.edit(at(p.0)).is_none()).copied();
+    let was = plants.last().filter(|p| p.0 > ground).copied();
+    if left != was { left.or(own) } else { None }
 }
 
 /// The colour a column's top shows in: its block's, brighter the higher it was built, darker the deeper dug.
@@ -1373,8 +1430,12 @@ pub fn liquid_lines(l: &[(u8, f64)]) -> Vec<String> {
         .collect()
 }
 
-/// How far the wheel zooms: from the whole globe to 64 times closer.
-pub const ZOOM_MAX: f64 = 64.0;
+/// How far the wheel zooms on a body of this radius on a screen `h` on its shorter side: from the whole globe to where each block is
+/// `sharp::CLOSEST` pixels, 64 times closer at the least.
+pub fn most(radius: f64, h: f64) -> f64 {
+    (crate::sharp::CLOSEST * radius / fit(h)).max(ZOOM_MAX)
+}
+const ZOOM_MAX: f64 = 64.0;
 
 #[cfg(test)]
 mod tests {
@@ -1515,10 +1576,10 @@ mod tests {
         }
         let (t, l) = (slots[0].unwrap(), slots[1].unwrap());
         let masks: usize = slots.iter().flatten().map(|s| s.size.0 * s.size.1 / 32).sum();
-        assert_eq!((t.pic, t.size, l.pic, l.size), (32 + masks, (1024, 512), 32 + masks + 4096 * 2048, (512, 256)), "Terra's and Luna's masks the size they were");
+        assert_eq!((t.pic, t.size, l.pic, l.size), (32 + masks + crate::sharp::LEN, (1024, 512), 32 + masks + crate::sharp::LEN + 4096 * 2048, (512, 256)), "Terra's and Luna's masks the size they were");
         assert_eq!((t.pic_size, l.pic_size), ((4096, 2048), (2048, 1024)), "the pictures DETAIL times finer");
         assert_eq!((t.mask, l.mask), (HEAD, HEAD + 1024 * 512 / 32), "the masks before every picture");
-        assert_eq!(len, HEAD + masks, "the buffer begins without a picture");
+        assert_eq!(len, HEAD + masks + crate::sharp::LEN, "the buffer begins without a picture");
         let mut at = len;
         for s in slots.iter().flatten() {
             assert_eq!(s.pic, at, "each picture after the last: the buffer grows to it and keeps those before");
@@ -1892,6 +1953,60 @@ mod tests {
         assert_eq!(g.top_of((2, ground.face, ground.pos.x, ground.pos.y)).map(|t| t.dz), Some(3), "the tower, once Mars is in");
     }
 
+    /// What a column shows of itself as a block of the map: what was built on it, the floor of a hole, under a felled tree the
+    /// ground, over a tunnel nothing new; and what was undone is generation's again.
+    #[test]
+    fn a_columns_block_on_the_map_is_its_highest() {
+        let mut w = World::baked(1536, engine::bodies::moon_columns(1536), 7);
+        let mut g = State::new(&engine::bodies::BODIES, vec![-DVec3::X; w.bodies.len()], None);
+        let spawn = w.air_over_ground(0, w.bodies[0].spawn_point().normalize());
+        let (x, y) = (spawn.pos.x.div_euclid(32), spawn.pos.y.div_euclid(32));
+        let roofs = w.bodies[0].roofs(spawn.face, x, y);
+        // every column of the spawn's chunk by its highest block: (its cell, what it is)
+        let tops: Vec<(Block, u16)> = (0..32 * 32)
+            .map(|k| {
+                let (u, v) = (k % 32, k / 32);
+                let at = (u + 1 + (v + 1) * 34) as usize;
+                (Block { pos: glam::IVec3::new(x * 32 + u, y * 32 + v, roofs.z[at]), ..spawn }, roofs.block[at])
+            })
+            .collect();
+        let col = |b: Block| (b.body, b.face, b.pos.x, b.pos.y);
+        let up = |b: Block, k: i32| Block { pos: b.pos + glam::IVec3::Z * k, ..b };
+        let floor = |w: &World, b: Block| (w.bodies[0].layer_of(w.column_height(b)) - 0.5).floor() as i32;
+        let (torch, air) = (engine::blocks::BLOCKS.id("torch"), engine::blocks::AIR);
+        let set = |g: &mut State, w: &mut World, b: Block, m: u16| {
+            w.set_block(b, m);
+            g.touch(b);
+            g.refresh(w, 64);
+            g.cuts.get(&col(b)).copied()
+        };
+        let bare = tops.iter().find(|t| t.0.pos.z == floor(&w, t.0)).expect("open ground").0;
+        assert_eq!(set(&mut g, &mut w, up(bare, 1), torch), Some((bare.pos.z + 1, torch)), "a torch too");
+        assert_eq!(set(&mut g, &mut w, up(bare, 1), air), None, "taken away again");
+        assert_eq!(set(&mut g, &mut w, up(bare, -3), air), None, "a tunnel under it shows nothing");
+        let hole = set(&mut g, &mut w, bare, air).expect("a hole");
+        assert_eq!(hole, (bare.pos.z - 1, w.block(up(bare, -1))));
+        let tree = tops.iter().find(|t| t.0.pos.z > floor(&w, t.0)).expect("a plant").0;
+        let ground = floor(&w, tree);
+        for z in ground + 1..=tree.pos.z {
+            set(&mut g, &mut w, Block { pos: tree.pos.with_z(z), ..tree }, air);
+        }
+        let under = Block { pos: tree.pos.with_z(ground), ..tree };
+        assert_eq!(g.cuts.get(&col(tree)), Some(&(ground, w.block(under))), "the ground under a felled tree");
+        // in a cave's open mouth the highest is its floor: dug deeper, and floored over
+        let body = w.bodies[0].clone();
+        let mouth = |c: &engine::world::Cave| {
+            let b = Block { body: 0, face: c.face, pos: glam::IVec3::new(c.at.x as i32, c.at.y as i32, 0) };
+            let r = body.roofs(b.face, b.pos.x >> 5, b.pos.y >> 5);
+            let z = r.z[((b.pos.x & 31) + 1 + ((b.pos.y & 31) + 1) * 34) as usize];
+            (z < floor(&w, b)).then_some(Block { pos: b.pos.with_z(z), ..b })
+        };
+        let cave = body.caves.iter().find_map(mouth).expect("a cave's mouth");
+        assert_eq!(set(&mut g, &mut w, up(cave, 1), torch), Some((cave.pos.z + 1, torch)), "on a cave's floor");
+        assert_eq!(set(&mut g, &mut w, up(cave, 1), air), None);
+        assert_eq!(set(&mut g, &mut w, cave, air).map(|c| c.0), Some(cave.pos.z - 1), "dug deeper");
+    }
+
     /// What building and digging changed shows on the map: a tower and a pit near the spawn are touched, worked
     /// out and read as their top blocks, over and under the ground; undone, they are gone from it.
     #[test]
@@ -2074,15 +2189,6 @@ mod tests {
         assert_eq!(ramp(&r, 5.0), [50.0, 100.0, 25.0]);
         assert_eq!(ramp(&r, -3.0), [0.0; 3]);
         assert_eq!(ramp(&r, 99.0), [100.0, 200.0, 50.0]);
-        // bugs/2026-12-16_18-30-58-crash: every button there is has its meaning, the last tab the last mode
-        let n = 5 + WORDS.len() + Mode::ALL.len();
-        assert_eq!((button(4, 5, 0, false), button(5, 5, 0, false), button(6, 5, 0, false), button(7, 5, 0, false)), (Some(Button::Body(4)), Some(Button::Back), Some(Button::Here), Some(Button::Waypoints)));
-        assert_eq!((button(8, 5, 0, false), button(n - 1, 5, 0, false)), (Some(Button::Tab(Mode::Terrain)), Some(Button::Tab(Mode::Factory))));
-        assert_eq!((button(n, 5, 0, false), button(n + 1, 5, 0, false), button(n + 2, 5, 0, false)), (Some(Button::Edit), Some(Button::Delete), None));
-        // two ores found on the body, and a finding picked in place of a waypoint (ADR 0475)
-        assert_eq!((button(n + 1, 5, 2, false), button(n + 2, 5, 2, false), button(n + 4, 5, 2, false)), (Some(Button::Ore(1)), Some(Button::Edit), None));
-        assert_eq!((button(n + 2, 5, 2, true), button(n + 3, 5, 2, true)), (Some(Button::Mined), None));
-        assert_eq!(Mode::ALL.iter().map(|m| m.next()).collect::<Vec<_>>()[6], Mode::Terrain, "Tab comes round");
     }
 
     /// ADR 0475: a finding told again replaces its own; the map kept to one ore shows only the holes that met it, in its colour, and a body

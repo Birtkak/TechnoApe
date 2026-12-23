@@ -1625,6 +1625,11 @@ fn a_stack_lifted_from_a_station_leaves_it_at_once() {
     assert_eq!(rests(Holder::Chest(at), 0, &inv), None, "no room: as before");
 }
 
+/// Whether a player whose feet are at `me` is out of reach of the block at `p` that opened a yard's store, as the server has it.
+pub(crate) fn store_left(p: glam::DVec3, me: glam::DVec3) -> bool {
+    p.distance(me) > items::BENCH_REACH
+}
+
 impl App {
     /// The items creative's grid shows on the open tab: a tab's own, or every one whose name holds the search. On
     /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
@@ -1699,13 +1704,14 @@ impl App {
         let on_top = before.pos == hit.pos + glam::IVec3::Z && (before.face, before.body) == (hit.face, hit.body);
         // (a clutch with a block in hand takes the place on any side: the line runs on from it, ADR 0402)
         let clutch = |d: &engine::blocks::Def| [Some(d.id), d.opens].into_iter().flatten().any(|m| engine::shaft::SHAFTS.of(m).is_some());
-        let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d)));
+        // (and a funnel: with a belt or a chest in hand that goes against it)
+        let door = |d: &engine::blocks::Def| d.opens.is_some() && !(block_in_hand && (on_top || clutch(d) || engine::belt::funnel(d.id).is_some()));
         // (a lift's shaft aimed into, its car elsewhere: the place button calls the car, [draft])
         let shaft = (!held && self.world.block_centre(before).distance(self.me.pos) <= items::BENCH_REACH && engine::phys::lift_car(&self.world, before).is_some_and(|c| c != before)).then_some(before);
         // (a power pole with the line coil or a pick in hand: strung or taken down, [draft])
         let held = self.inv.get(self.slot).copied().flatten();
         let stringing = held.is_some_and(|s| engine::items::ITEMS.named(engine::power::COIL) == Some(s.item) || engine::items::tool(Some(s)).is_some_and(|t| t.kind.as_deref() == Some("pick")));
-        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| stringing && engine::power::is_pole(d.id) || d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand))).then_some(hit).or(shaft)
+        (near && BLOCKS.get(self.world.block(hit)).is_some_and(|d| stringing && engine::power::is_pole(d.id) || d.window.is_some() || plan(d.id) || door(d) || !d.shows.is_empty() || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) && !block_in_hand || d.seat && !(on_top && block_in_hand) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()) && !block_in_hand)).then_some(hit).or(shaft)
     }
 
     /// The bed aimed at that the place button would claim with the hand empty (draft death's cost; the server
@@ -1726,10 +1732,14 @@ impl App {
         if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("telescope")) {
             return self.mount_use(b);
         }
+        // (a nav table, ADR 0614)
+        if BLOCKS.get(self.world.block(b)).is_some_and(|d| d.window.as_deref() == Some("map")) {
+            return self.act("map");
+        }
         self.link.send(ToServer::Use(b));
         // a door swings (ADR 0213): the server's edit shows it, no window opens; a chair is sat on, the server's
         // `Seat` says so (ADR 0216; on a bed it opens the sleep panel too); a drill's page opens on its answer (ADR 0475)
-        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| engine::power::is_pole(d.id) || d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) || !d.shows.is_empty() || matches!(d.window.as_deref(), Some("drill" | "screen" | "drone"))) {
+        if self.world.block(b) == engine::blocks::AIR || BLOCKS.get(self.world.block(b)).is_some_and(|d| engine::power::is_pole(d.id) || d.opens.is_some() || d.seat || engine::phys::is_lift(d.id) || engine::phys::used_bare(d.id) || !d.shows.is_empty() || d.dial.is_some() || matches!(d.window.as_deref(), Some("drill" | "screen" | "drone"))) {
             return;
         }
         if RECIPES.furnace(self.world.block(b)).is_some() {
@@ -1747,6 +1757,9 @@ impl App {
 
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
+        if let Some(p) = self.store {
+            return store_left(p, self.me.pos);
+        }
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) && !self.ore_cart_at(b) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
 
@@ -2558,6 +2571,7 @@ impl App {
         let title = match self.screen() {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
+            _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
         p.text_px(px0 + PAD + 14.0, py0 + 13.0, &title, [1.0; 4], hud::PX * 1.5);

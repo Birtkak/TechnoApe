@@ -1,7 +1,7 @@
 # Conveyors and chutes (ADR 0453; the belt ADR 0402; numbers docs/playing.md). A conveyor at turn 0 runs along +z.
-title = "Conveyor, chute"
+title = "Belts and funnels"
 group = "Machines"
-of = ["conveyor", "chute"]
+of = ["conveyor", "chute", "funnel"]
 size = [4, 3, 6]
 floor = "grass"
 
@@ -31,6 +31,11 @@ state = [
 callout = [{ at = [2, 0, 2], text = "one cable" }]
 
 [[step]]
-text = "Feed items from a chest at the start; collect them at the end. Belts carry you too."
-place = [{ at = [1, 0, 5], block = "chest" }]
-callout = [{ at = [1, 0, 0], text = "from here" }, { at = [1, 0, 5], text = "to here" }]
+text = "A belt takes nothing from a chest by itself. Set a funnel on the belt beside the chest: its wide end takes, its narrow end gives."
+place = [{ at = [1, 1, 1], block = "funnel 2" }]
+callout = [{ at = [1, 1, 1], text = "out of the chest" }]
+
+[[step]]
+text = "At the end another funnel fills the next chest. Use a funnel to turn its way round. Machines need none."
+place = [{ at = [1, 0, 5], block = "chest" }, { at = [1, 1, 4], block = "funnel in" }]
+callout = [{ at = [1, 1, 4], text = "into the chest" }]

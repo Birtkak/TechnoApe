@@ -31,9 +31,18 @@ fn breathes(w: &World, b: Block) -> impl Iterator<Item = (engine::liquid::Col, i
     std::iter::once(b).chain(fire::beside(w, b).collect::<Vec<_>>()).map(move |c| (World::col(c), c.pos.z, porous(c)))
 }
 
-/// The most oxygen, by moles, in the air cell b draws on (`breathes`): the near gas's where it holds a cell, else the air
-/// at rest's; 0 where none is open or the body has no air.
+/// Terra's oxygen where cell b is in a kept room (`World::in_room`).
+// shortcut: a fire takes no oxygen from the unit's tanks, until fires indoors out there are worth counting
+fn in_room(w: &World, b: Block) -> Option<f64> {
+    w.in_room(b).then_some(0.21)
+}
+
+/// The most oxygen (`Gas::o2_share`) in the air cell b draws on (`breathes`): a kept room's, the near gas's where it holds a cell, else the air
+/// at rest's; 0 where none is open or there is no air.
 pub(super) fn breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
+    if let Some(o2) = in_room(w, b) {
+        return o2;
+    }
     let g = w.ground();
     breathes(w, b).filter_map(|(c, z, p)| gas.o2_share(&g, c, z, p)).fold(0.0, f64::max)
 }
@@ -42,15 +51,14 @@ pub(super) fn breath(w: &World, gas: &engine::gas::Gas, b: Block) -> f64 {
 /// furnace packed in among others or in a wall) the air at rest of its place, as its chimney and draught bring it
 /// (the review of S11: such a furnace choked on an old save and could never be lit again); 0 on a body without air.
 pub(super) fn furnace_breath(w: &World, g: &engine::world::Solid, gas: &engine::gas::Gas, b: Block) -> f64 {
+    if let Some(o2) = in_room(w, b) {
+        return o2;
+    }
     let shares: Vec<f64> = breathes(w, b).filter_map(|(c, z, p)| gas.o2_share(g, c, z, p)).collect();
     if !shares.is_empty() {
         return shares.into_iter().fold(0.0, f64::max);
     }
-    use engine::gas::{moles, MU_PER_KG, O2, SPECIES};
-    engine::gas::amb(g, World::col(b), b.pos.z).map_or(0.0, |a| {
-        let all = moles(&a.m);
-        if all > 0.0 { a.m[O2] as f64 / MU_PER_KG as f64 / SPECIES[O2].molar / all } else { 0.0 }
-    })
+    engine::gas::amb(g, World::col(b), b.pos.z).map_or(0.0, |a| a.o2())
 }
 
 /// A fire of `hrr` W in cell b breathes a tick's oxygen out of the near gas, by Thornton's rule, shared by the open

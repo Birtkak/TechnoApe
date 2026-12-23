@@ -43,6 +43,7 @@ opt-level = 2
 # and every dependency (wgpu, png, the decoders): built once into the cache, the Studio's launch 23 s -> ?
 [profile.test.package."*"]
 opt-level = 2
-# (optimised with the test profile's debug info, LLVM fails on libm: "Missing .seh_endepilogue", 2026-12-15)
+# (at 2, LLVM fails on libm for Windows: "Missing .seh_endepilogue" in acoshf, 2026-12-15; at 3 it does not, and the bake asks it
+# for its maths)
 [profile.test.package.libm]
-opt-level = 0
+opt-level = 3

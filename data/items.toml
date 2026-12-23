@@ -18,9 +18,9 @@
 # listed (a test refuses one left under nature). An item not listed: tools if it has a `tool`, food if it `feeds`,
 # gear if it is worn or carried on the body (clothes, armour, packs, suits, tanks to breathe or fly by), else
 # materials. `hidden`: blocks in no list, states of something that is: a crop's stages (its item is
-# planted), the bare shape the blockcutter gives its material.
+# planted), things no longer made that old saves still hold, the bare shape the blockcutter gives its material.
 hidden = [
-    "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot", "gauge",
+    "potato sprout", "young potato", "grown potato", "ripe potato", "carrot sprout", "young carrot", "grown carrot",
     "ripe carrot", "dead crop",
     "wheat sprout", "young wheat", "grown wheat", "ripe wheat",
     "corn sprout", "young corn", "grown corn", "ripe corn",
@@ -28,6 +28,7 @@ hidden = [
     "pumpkin sprout", "young pumpkin", "grown pumpkin", "ripe pumpkin",
     "cut block", "balloon envelope", "balloon basket", "rocket engine", "rocket stage", "rocket nose",
     "monolith", "monolith seam", "monolith afar", "monolith inlay",
+    "large fuel tank interface", "tank plate",
 ]
 
 [tabs]
@@ -51,6 +52,7 @@ building = [
     "wooden trapdoor", "iron hatch", "ladder", "iron ladder", "catwalk", "wooden fence", "wattle fence", "palisade",
     "stone wall", "copper railing", "iron railing", "wooden gate", "wattle gate", "chimney", "chimney cap", "awning",
     "hazard plate", "lightning rod", "sintered regolith", "titanium plating",
+    "balloon cloth", "red balloon cloth", "black balloon cloth", "green balloon cloth", "orange balloon cloth",
 ]
 decoration = [
     "chair", "stool", "bench", "armchair", "table", "side table", "bookshelf", "rug", "bed", "fibre bedroll",
@@ -60,13 +62,13 @@ decoration = [
 ]
 lights = ["electric lamp"]
 machines = [
-    "launch pad", "fuel loader", "cockpit", "ship engine", "fuel tank", "ship hull", "ship hull slope", "ship hull overhang", "ship hull edge", "ship hull corner", "dark ship hull", "dark ship hull edge", "landing leg", "landing foot", "ship nose", "large ship nose", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "large fuel tank interface", "tank plate", "ship life support", "airlock hatch",
+    "launch pad", "fuel loader", "cockpit", "ship engine", "side thruster", "gauge", "height dial", "speed dial", "air dial", "horizon ball", "nav table", "fuel tank", "ship hull", "ship hull slope", "ship hull overhang", "ship hull edge", "ship hull corner", "dark ship hull", "dark ship hull edge", "landing leg", "landing foot", "ship nose", "large ship nose", "ship window", "large ship engine interface", "fusion ship engine interface", "engine frame", "ship life support", "meteor shield", "airlock hatch",
     "workbench", "blockcutter", "campfire", "crucible", "bloomery", "bellows", "blast furnace", "water wheel",
     "wooden shaft", "gearbox", "clutch", "step gear", "flywheel", "crusher", "sawmill", "trip hammer", "wire drawer",
-    "chute", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
+    "chute", "funnel", "conveyor", "portable boiler", "boiler casing", "steel boiler interface", "safety valve", "boiler intake", "shaft outlet", "generator", "steam turbine", "vent fan", "windmill bearing", "windmill blade", "windmill hub", "white steel",
     "pump", "electric pump", "vacuum pump", "copper pipe", "lagged pipe", "pressure tank", "prospecting drill", "rail", "driven rail", "gravity rail", "dynamo",
     "bare wire", "copper cable", "thick cable", "refined cable", "bus bar", "solar panel", "solar tracker", "electric flywheel", "electrolyser",
-    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon",
+    "electric furnace", "electric motor", "sorter", "mining drill", "switch", "circuit breaker", "transformer", "wooden power pole", "steel power pole", "electric heater", "lift", "gravimeter", "balloon", "airship wheel", "balloon burner", "airship engine", "airship propeller", "hydrogen valve",
     "lead-acid battery", "nickel-iron battery", "ore washer", "centrifuge", "arc furnace interface", "crystal puller", "chip fab", "compute box", "screen", "chemical reactor", "floodlight", "fridge", "electric oven",
     "weather station", "drill head", "well head", "air liquefier", "arc welder", "welded boiler casing", "welded pressure tank", "lathe",
     "milling machine", "steel shaft", "assembler", "robot station", "supply chest", "request chest", "storage chest", "bus casing", "aluminium smelter interface", "radiator", "cooling tower interface", "tower slat", "air filter", "charging bench",
@@ -74,7 +76,7 @@ machines = [
     "diesel generator", "steam plant interface", "uranium reactor interface", "battery rack", "grid transformer", "radioisotope generator", "quarry", "tunnel borer", "bucket elevator", "silo", "automatic switch", "electric rail", "station rail",
     "launch gantry", "mission control", "rectenna", "luna probe lander", "landed pod", "docking hatch", "crystal solar panel", "landing pad",
     "regolith harvester", "helium extractor", "shielded casing", "thorium reactor interface", "fusion casing", "fusion reactor interface", "superconducting cable",
-    "solar furnace", "sun engine",
+    "solar furnace", "solar dish",
     "hydraulic press", "extruder", "machining centre", "autoclave", "industrial assembler",
     "cryocooler", "ball mill", "flotation cell", "induction furnace interface", "rocket works interface", "works casing",
     "sabatier reactor interface", "air intake", "habitat air unit", "drone dock", "drone console", "driver coil", "mass driver interface", "cargo catcher",
@@ -2277,7 +2279,7 @@ name = "sulfide ceramic"
 mass = 0.5
 density = 2600
 look = "copper"
-tip = ["Hot on one side and cold on the other, it gives a current", "gold: The heart of a sun engine"]
+tip = ["Hot on one side and cold on the other, it gives a current", "gold: The heart of a solar dish"]
 
 # The space suit under a skin of aluminium, a cooler and a battery in it: `cooler` W a kelvin felt over 28 C. Mercury's noon empties
 # it in about a quarter of an hour, her night in about an hour (taste defaults).
@@ -2432,7 +2434,7 @@ tip = ["Builds, clears and repairs from plans", "yellow: Put it in a wired robot
 name = "building plan"
 stack = 16
 look = "blue lamp"
-tip = ["Copies what stands between two corners", "yellow: Place button on one corner, then on the opposite one"]
+tip = ["Copies what stands between two corners, or a whole ship", "yellow: Place button on one corner, then on the opposite one; on a cockpit: the ship"]
 
 [[item]]
 name = "drawn plan"
@@ -2498,3 +2500,11 @@ mass = 918
 stack = 16
 look = "copper"
 tip = ["Starts, stops and watches a machine", "yellow: Made in the machine works"]
+
+# The dangers of space (ADR 0610, data/dangers.toml).
+[[item]]
+name = "hull patch"
+mass = 1.25
+stack = 16
+look = "aluminium"
+tip = ["Closes a hole a meteoroid made in a ship", "yellow: Place button on the hole, from inside", "yellow: A robot station aboard with a builder robot does it by itself"]

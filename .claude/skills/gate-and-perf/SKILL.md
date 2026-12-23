@@ -33,6 +33,10 @@ One sccache serves every worktree (configured in the cargo home's `config.toml`,
 ## Soak, replay, ground report
 - Soak: `technoape-server soak=1 bots=50 minutes=10 seed=1`. A failure prints its repro line and writes
   `out/soak-fail.rec`.
+- Factory: `technoape-server factory=1 size=1 warm=5 minutes=5` stands `/start factory` on flat ground, always the same one, and prints one JSON
+  line: the tick and its parts, memory, bytes sent to a player, robots in the air, launches, and each step's [made, planned] a minute. `size=3` has
+  some 1,000 robots in the air (the late game's goal). A step far under its plan is a jam: `look=1` or `look=<step>` says why. Frames on the PC:
+  `run=play save=0 gen=33 acts="1:say:/start factory" seconds=60`.
 - Record: a dedicated server records to `out/rec/` only with `record=1` (or `record=file`).
 - Replay: `technoape-server replay=file until=tick` replays headless and dumps the players.
 - Ground report (ADR 0063): `technoape-server report=1 seed= planet=` prints provinces, caves, heat, every

@@ -1,6 +1,7 @@
 //! Exact bounds on a baked body's ground, for asking whether it stands over or under a height without making it: the
 //! map's spline bounds it but for its detail, whose noise is the dear part. Whoever asks keeps the exact answer
 //! (`ground_r`) where the bounds leave it open, so nothing made from them differs by a bit.
+use crate::same::Same;
 use super::*;
 use rayon::prelude::*;
 
@@ -105,7 +106,7 @@ impl Body {
             }
         }
         // the coast's cliff: `cliff` raises only where the map's blur over `CLIFF_BLUR` is under `CLIFF_LAND`
-        let blur = (CLIFF_BLUR * s).log2().round().max(0.0) as usize;
+        let blur = (CLIFF_BLUR * s).log2_same().round().max(0.0) as usize;
         let side = m.div_ceil(BLOCK);
         // a block's: lowest, highest, its steepest slope (metres a cell), the most its ground is over and under the spline
         const NONE: [f32; 5] = [f32::NEG_INFINITY, f32::INFINITY, f32::INFINITY, f32::INFINITY, f32::INFINITY];
@@ -147,7 +148,7 @@ impl Body {
                 }
             }
             let (up, down) = ((up + SLACK) as f32, (down + SLACK) as f32);
-            [h0 - down, h1 + up, g(x0, x1).hypot(g(y0, y1)), up, down]
+            [h0 - down, h1 + up, g(x0, x1).hypot_same(g(y0, y1)), up, down]
         };
         let calm = |f: usize, i: usize, j: usize| -> bool {
             if i < 1 || j < 1 || i + 2 >= m || j + 2 >= m {
@@ -239,8 +240,8 @@ impl Body {
             let (lo, hi, rise) = all.at(self, f, i, j);
             // a place of the walk, and one it looks at from there
             let (t, d, t2, d2) = (r(2) * std::f64::consts::TAU, r(3) * far, r(4) * std::f64::consts::TAU, r(5) * up);
-            let (x, y) = (i + d * t.cos(), j + d * t.sin());
-            let (x2, y2) = (x + d2 * t2.cos(), y + d2 * t2.sin());
+            let (x, y) = (i + d * t.cos_same(), j + d * t.sin_same());
+            let (x2, y2) = (x + d2 * t2.cos_same(), y + d2 * t2.sin_same());
             let (a, c) = (self.ground_r(f, x, y) - sea, self.ground_r(f, x2, y2) - sea);
             assert!(a >= lo && c >= lo && a <= hi && c <= hi && c - a <= rise, "face {f} ({x}, {y}): {a} and {c} of {lo} to {hi}, rise {rise}");
             point(f, x, y) as usize

@@ -1,6 +1,7 @@
 //! Peaceful animals in the world (ADR 0083, `docs/design/creatures.md`): herds that are a pure function of the
 //! seed per site of `SITE` x `SITE` columns until a player comes near, then simulated by the server with the
 //! player's own physics, and kept (the delta) once met.
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::phys::{self, Input, Player};
 use crate::world::{fnv, World, FNV0};
@@ -270,9 +271,9 @@ impl Herds {
             let (e1, e2) = (d.any_orthonormal_vector(), d.cross(d.any_orthonormal_vector()));
             for k in 0..n as u64 {
                 let (a, r) = (unit(h64(&[hs, 10 + salt + k])) * std::f64::consts::TAU, 1.0 + 5.0 * unit(h64(&[hs, 30 + salt + k])));
-                let dk = (d * b.height(d) + (e1 * a.cos() + e2 * a.sin()) * r).normalize();
+                let dk = (d * b.height(d) + (e1 * a.cos_same() + e2 * a.sin_same()) * r).normalize();
                 if let Some(feet) = place(world, &self.kinds[kind as usize], dk) {
-                    let fwd = phys::tangent(e1 * (a + 1.0).cos() + e2 * (a + 1.0).sin(), dk, e1);
+                    let fwd = phys::tangent(e1 * (a + 1.0).cos_same() + e2 * (a + 1.0).sin_same(), dk, e1);
                     herd.animals.push(Animal { id: *next, kind, p: Player::at(feet, fwd), mind: Mind::Stand, until: tick + 20 + k * 7, go: fwd, call: 0 });
                     *next += 1;
                 }
@@ -549,7 +550,7 @@ fn drift(world: &World, h: &mut Herd, kinds: &[Kind], seed: u64, tick: u64) {
         for k in 0..4 {
             let r = |n: u64| unit(h64(&[seed, a.id as u64, tick, 40 + k * 4 + n]));
             let (ang, rad) = (r(0) * std::f64::consts::TAU, LEASH * r(1).sqrt());
-            let spot = h.home + (e1 * ang.cos() + e2 * ang.sin()) * rad;
+            let spot = h.home + (e1 * ang.cos_same() + e2 * ang.sin_same()) * rad;
             let way = spot - a.p.pos;
             let to = a.p.pos + way * (reach / way.length().max(1e-9)).min(1.0);
             let d = (to - b.centre).normalize();
@@ -635,7 +636,7 @@ pub fn safe(world: &World, feet: DVec3, dir: DVec3, look: f64) -> bool {
 
 /// The heading `angle` radians about `up` from `fwd`.
 fn turn(fwd: DVec3, up: DVec3, angle: f64) -> DVec3 {
-    glam::DQuat::from_axis_angle(up, angle) * fwd
+    crate::same::turn(up, angle) * fwd
 }
 
 /// The longest a scare's flight lasts, ticks (`think`: 80 + 0..=40).

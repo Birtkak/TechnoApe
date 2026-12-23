@@ -1,4 +1,4 @@
-//! [draft] Mercury's machines: the solar furnace (`furnaces::sun_drive`) and the sun engine.
+//! [draft] Mercury's machines: the solar furnace (`furnaces::sun_drive`) and the solar dish.
 use super::power::machines_at;
 use super::*;
 use engine::furnace::{Furnace, IN};

@@ -442,7 +442,7 @@ impl Server {
                 // (ρ = p M / (R T): the pressure the weather station reads at that height)
                 let rho = match self.world.gases.get(b.body as usize).copied().flatten() {
                     Some(g) => {
-                        let pa = engine::liquid::phases::pressure(&g, over, here.temp as f64, self.world.gravity(self.world.block_centre(b)).length());
+                        let pa = engine::liquid::phases::pressure(&g, over, here.temp as f64, self.world.gravity(self.world.block_centre(b)).length()) * engine::world::air_left(over + sea - b0.radius);
                         pa * g.molar / (8.314 * (here.temp as f64 + 273.15))
                     }
                     None => RHO0,

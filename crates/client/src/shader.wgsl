@@ -565,11 +565,21 @@ fn texels_under(i: VOut, dx: vec3f, dy: vec3f) -> vec3f {
     // (a fine painting's texels are half as wide, ADR 0090)
     let texels = select(TEXELS, 2.0 * TEXELS, ((face_paint(quad_id(i.mat), i.dir) >> 14u) & 1u) == 1u);
     let k = smoothstep(0.35, 0.75, texels * max(length(dx), length(dy)));
-    if (k == 0.0) { return ground_tint(i, terrain_texel(i).rgb); }
-    // (where they are all the same, one: a coarse level's leaves have one colour, and far grass the meadow's)
     let info = looks[quad_id(i.mat)].info;
-    if (((info >> 25u) & 1u) == 1u && ((chunks[i.ci].info >> 3u) & 31u) > 0u) { return terrain_texel(i).rgb; }
-    // (and under a far wood, which hides half of the ground or more, `canopy_mix`)
+    // a coarse level's leaves: their one colour in patches of a quarter cell, darker and lighter (from afar a painting is
+    // no more than that), and the one colour where a patch is smaller than a pixel, or it would shimmer
+    // (under `k`: with dx and dy first read inside a branch, an RTX 3070 lost the trees' shadows on the ground)
+    let c = chunks[i.ci];
+    let level = (c.info >> 3u) & 31u;
+    if (((info >> 25u) & 1u) == 1u && level > 0u) {
+        let out = axis(i.dir / 2u) * select(0.5, -0.5, (i.dir & 1u) == 1u);
+        let tone = mix(0.65, 1.35, hash(vec3i(floor(i.local * 4.0 - out)) + (c.base >> vec3u(level)) * 4));
+        let fade = select(smoothstep(0.75, 1.5, 4.0 * max(length(dx), length(dy))), 1.0, (g.opt.x & 4u) != 0u);
+        return terrain_texel(i).rgb * mix(tone, 1.0, fade);
+    }
+    if (k == 0.0) { return ground_tint(i, terrain_texel(i).rgb); }
+    // (where they are all the same, one: far grass has the meadow's colour, so has the
+    // ground under a far wood, which hides half of it or more, `canopy_mix`)
     if (((chunks[i.ci].info >> 3u) & 31u) > 0u && (i.mat >> 24u) != 0u && ((i.mat >> 20u) & 15u) >= 8u) { return ground_tint(i, terrain_texel(i).rgb); }
     if (i.dir == 4u && (info & 255u) == GRASS && length(i.rel) > max(300.0, still_far())) {
         let c = terrain_texel(i).rgb;

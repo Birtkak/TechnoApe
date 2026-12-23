@@ -782,7 +782,7 @@ impl Server {
         let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
         let verb = w.first().map(|s| s.to_lowercase());
         // a spectator acts on nothing (ADR 0202): no blocks, no structures, nothing given
-        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "grow" | "sign" | "windmill")) {
+        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "elevator" | "grow" | "sign" | "windmill")) {
             return "a spectator changes nothing: /playmode survival or creative first".into();
         }
         match verb.as_deref() {
@@ -1160,6 +1160,18 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.fall_asker = Some(self.clients[i].player.id);
                 "the clock is a second before the next meteorite fall".into()
             }
+            Some("shiphit") => {
+                // the dangers of space, to be tried (ADR 0610, `dangers`): one at the ship the asker is aboard, at its warning's time
+                let c = &self.clients[i];
+                if !c.creative && !c.spectator {
+                    return "/shiphit is a playtest's: /playmode creative first".into();
+                }
+                let Some(k) = self.ships.iter().position(|s| s.riders.contains_key(&c.player.name) && !s.launch.stands()) else { return "you are in no ship in flight".into() };
+                let seed = self.tick0.wrapping_add(self.tick).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+                let warn = engine::dangers::DANGERS.meteoroid.warn_s;
+                self.meteoroid_comes(k, (engine::dangers::Meteoroid { at: 0.0, seed }, warn));
+                format!("a meteoroid is on its way: {warn:.0} s")
+            }
             Some("strike") => {
                 // lightning ([draft]) on the ground `m` metres ahead (40 if left out): what it meets, as a storm's would
                 let c = &self.clients[i];
@@ -1333,7 +1345,8 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 format!("gave {n} {}: {held} held{more}", ITEMS.name(id))
             }
             // a playtest from an age on ([draft], `starts`)
-            Some("start") => self.start_at(i, w.get(1).copied().unwrap_or(""), changed),
+            Some("start") => self.start_at(i, &w[1..].join(" "), changed),
+            Some("elevator") => self.elevator_command(i, w.get(1).copied(), changed),
             Some("grow") => {
                 let name = w[1..].join(" ");
                 self.grow_command(i, &name, changed)

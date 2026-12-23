@@ -247,9 +247,10 @@ layers = [
 guide = [
     "Put an elevator desk and an elevator cabin in place of two footings: the desk says what the next stage takes.",
     "Bring it that by belt through any wall, or {act} its interface and put it in by hand. The first stage takes over a hundred tether spools, a tether deployer and a climber car.",
-    "Once the first ribbon hangs, ride the cabin to orbit, or send cargo: place a pod pad anywhere and put one of each thing you want in it.",
-    "Then put those things and cargo pods in the anchor, and bring it power. It lifts what the pads ask for.",
-    "Each stage lifts more, faster. From the second on, its far end slings pods to pads on other worlds.",
+    "Once the first ribbon hangs, bring it power, put on a space suit and ride the cabin up: a yard hangs in orbit, where ships too big for the ground are built.",
+    "Put one of each block you build with in the yard's store and the rest in the anchor: its climbers keep the store filled. What you place there comes out of it.",
+    "Put a cockpit on what you built and use it: it is a ship. A huge one never lands: a small ship takes you down. Pick Shipyard on its map screen to go back, fill up and set it down again.",
+    "Each stage lifts more, faster, and makes the yard longer: 64 m, then 96, 128, 160 and 200. From the second on it also slings cargo pods to pod pads on other worlds.",
 ]
 
 [multiblock.key]
@@ -275,6 +276,7 @@ guide = [
 H = { placed = "large ship engine interface", formed = "large ship engine" }
 C = { placed = "engine frame", formed = "large ship engine frame" }
 
+# No longer made (0586: fuel tanks join into any size): it stands for those of older saves.
 [[multiblock]]
 name = "large fuel tank"
 heart = "H"

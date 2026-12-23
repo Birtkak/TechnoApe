@@ -47,7 +47,7 @@ pub(super) fn fuel_in(s: &Slot) -> bool {
 }
 
 /// `s` put into `slots` whole, or not at all.
-fn stow(slots: &[Slot], mut s: Stack) -> Option<Vec<Slot>> {
+pub(super) fn stow(slots: &[Slot], mut s: Stack) -> Option<Vec<Slot>> {
     let (mut new, full) = (slots.to_vec(), ITEMS.stack(s.item));
     for o in new.iter_mut().flatten().filter(|o| o.item == s.item && o.payload == s.payload) {
         let d = s.n.min(full.saturating_sub(o.n));

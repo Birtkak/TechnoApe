@@ -2,6 +2,7 @@
 //! lines, and the bed each line cuts into the ground. A bed only falls from spring to sea: its banks are the
 //! lowest ground upstream of each cell, its depth and width grow with the area drained. The beds are dry
 //! until the rivers hold water (W5).
+use crate::same::Same;
 use super::grid::{AX, NONE};
 use super::Map;
 use crate::world::fold;
@@ -27,7 +28,7 @@ pub const BANK: f32 = 6.0;
 
 /// Half-width of a river draining `area` m^2 on maps of version 17 and older: 1 m to 6 m.
 pub fn half_width(area: f32) -> f32 {
-    (area / A0).powf(0.4).clamp(1.0, 6.0)
+    (area / A0).powf_same(0.4).clamp(1.0, 6.0)
 }
 
 /// First Terra map whose rivers widen with what they drain (ADR 0295, developer 2026-11-29): a spring 1 block, 1 km^2
@@ -37,7 +38,7 @@ pub const WIDE: u32 = 18;
 /// Half the width of a river that drains `area` m^2 on a map of `version`.
 pub fn half_width_at(area: f32, version: u32) -> f32 {
     if (WIDE..100).contains(&version) {
-        (area / A0).powf(0.56).clamp(1.0, 20.0)
+        (area / A0).powf_same(0.56).clamp(1.0, 20.0)
     } else {
         half_width(area)
     }
@@ -155,7 +156,7 @@ pub struct Lines {
 pub(crate) fn dir(m: u32, f: usize, x: f64, y: f64) -> DVec3 {
     let (h, th) = (m as f64 * 0.5, FRAC_PI_2 / m as f64);
     let [n, s, t] = AX[f].map(DVec3::from_array);
-    (n + s * ((x - h) * th).tan() + t * ((y - h) * th).tan()).normalize()
+    (n + s * ((x - h) * th).tan_same() + t * ((y - h) * th).tan_same()).normalize()
 }
 /// The face of a direction and its cell coordinates there (`Grid::locate_xy`).
 fn locate(m: u32, d: DVec3) -> (usize, f64, f64) {
@@ -163,7 +164,7 @@ fn locate(m: u32, d: DVec3) -> (usize, f64, f64) {
     let f = if a.x >= a.y && a.x >= a.z { (d.x < 0.0) as usize } else if a.y >= a.z { 2 + (d.y < 0.0) as usize } else { 4 + (d.z < 0.0) as usize };
     let [n, s, t] = AX[f].map(DVec3::from_array);
     let dn = d.dot(n);
-    let col = |w: f64| ((w / dn).atan() / FRAC_PI_2 * 2.0 + 1.0) * 0.5 * m as f64;
+    let col = |w: f64| ((w / dn).atan_same() / FRAC_PI_2 * 2.0 + 1.0) * 0.5 * m as f64;
     (f, col(d.dot(s)), col(d.dot(t)))
 }
 
@@ -336,7 +337,7 @@ impl Lines {
             let z = if d <= flat {
                 bed
             } else if d < hw {
-                bed + deep * ((d - flat) / (hw - flat)).powi(2)
+                bed + deep * ((d - flat) / (hw - flat)).powi_same(2)
             } else {
                 bed + deep + (d - hw)
             };
@@ -358,7 +359,7 @@ fn water(map: &Map, segs: &mut [Seg], level: &HashMap<u32, f32>) {
     per.sort_by(f32::total_cmp);
     let mid = per.get(per.len() / 2).copied().unwrap_or(0.0);
     let fill = |r: &Reach, depth: f32| {
-        let f = if mid > 0.0 { depth * (FILL * (r.flow / r.area / mid).powf(FILL_POW)).min(FILL_MAX) } else { 0.0 };
+        let f = if mid > 0.0 { depth * (FILL * (r.flow / r.area / mid).powf_same(FILL_POW)).min(FILL_MAX) } else { 0.0 };
         if f < FILL_MIN { 0.0 } else { f }
     };
     for k in 0..segs.len() {
@@ -368,7 +369,7 @@ fn water(map: &Map, segs: &mut [Seg], level: &HashMap<u32, f32>) {
         g.fill = [fill(v, g.depth[0]), fill(end, g.depth[1])];
         let len = (g.b - g.a).length().max(1e-3) as f32;
         let slope = ((g.bed[0] - g.bed[1]) / len).max(0.0);
-        let q = |f: f32, hw: f32| (f.powf(2.0 / 3.0) * slope.sqrt() / MANNING).clamp(V_MIN, V_MAX) * 2.0 * hw * f;
+        let q = |f: f32, hw: f32| (f.powf_same(2.0 / 3.0) * slope.sqrt() / MANNING).clamp(V_MIN, V_MAX) * 2.0 * hw * f;
         g.q = [q(g.fill[0], g.hw[0]), q(g.fill[1], g.hw[1])];
     }
     // the list is downstream first: each segment's next has its level already

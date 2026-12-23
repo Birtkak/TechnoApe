@@ -5,6 +5,7 @@
 //! The real Earth's asks 48 MJ/kg of a ribbon, over ten times what steel bears; this Terra, 1500 times smaller with a day of half an
 //! hour, asks some 66 kJ/kg, which steel wire holds twice over.
 //! shortcut: the tether is a straight line out from its foot, though off the equator a real one hangs in a bow towards it.
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::items::ITEMS;
 use crate::world::{Block, World, INERTIAL};
@@ -30,6 +31,7 @@ struct RawStage {
     reach: Reach,
     stacks: usize,
     every: f64,
+    yard: i32,
     watts: f64,
     parts: Vec<(String, u32)>,
 }
@@ -60,7 +62,18 @@ pub struct Stage {
     pub every: f64,
     pub watts: f64,
     pub parts: Vec<(u16, u32)>,
+    /// How long the ships are that its yard has room for, m.
+    pub yard: i32,
 }
+
+/// How wide and how high the ships are that a yard has room for, m.
+pub const YARD_WIDE: i32 = 40;
+pub const YARD_HIGH: i32 = 32;
+/// The steel floor before the berth, blocks along, the yard's whole width (the berth's and a lit rail on both sides), and how far the porch is
+/// from the elevator's ribbon, m.
+pub const YARD_PORCH: i32 = 7;
+pub const YARD_ACROSS: i32 = YARD_WIDE + 2;
+pub const YARD_OFF: f64 = 12.0;
 
 #[derive(Clone, Debug)]
 pub struct Rules {
@@ -83,14 +96,14 @@ impl Rules {
         if !over.iter().all(|x| x.is_finite() && *x > 0.0) || r.efficiency > 1.0 || r.latitude > 45.0 {
             return Err("every number is over 0, the efficiency at most 1, the latitude at most 45".into());
         }
-        if !(1.0 < r.sync && 2f64.powf(1.0 / 3.0) < r.escape && r.sync < r.escape && r.escape < 3.0) {
+        if !(1.0 < r.sync && 2f64.powf_same(1.0 / 3.0) < r.escape && r.sync < r.escape && r.escape < 3.0) {
             return Err("sync is over 1, escape over 1.26 (where a thing let go escapes) and under 3".into());
         }
         let item = |n: &str| ITEMS.named(n).ok_or(format!("no item '{n}'"));
         let mut stages: Vec<Stage> = Vec::new();
         for s in r.stage {
             let who = |e: &str| format!("stage '{}': {e}", s.name);
-            let ok = [s.load, s.every, s.watts].iter().all(|x| x.is_finite() && *x > 0.0) && (1..=crate::items::CHEST_SLOTS).contains(&s.stacks);
+            let ok = [s.load, s.every, s.watts].iter().all(|x| x.is_finite() && *x > 0.0) && (8..=200).contains(&s.yard) && (1..=crate::items::CHEST_SLOTS).contains(&s.stacks);
             if !ok || s.parts.iter().any(|p| p.1 == 0) {
                 return Err(who("its load, seconds, watts, stacks and parts are over 0, a pod of a chest's slots at most"));
             }
@@ -98,7 +111,7 @@ impl Rules {
                 return Err(who("it carries more than the one before and reaches as far"));
             }
             let parts = s.parts.iter().map(|(n, k)| Ok((item(n)?, *k))).collect::<Result<Vec<_>, String>>().map_err(|e| who(&e))?;
-            stages.push(Stage { name: s.name, load: s.load, reach: s.reach, stacks: s.stacks, every: s.every, watts: s.watts, parts });
+            stages.push(Stage { name: s.name, load: s.load, reach: s.reach, stacks: s.stacks, every: s.every, watts: s.watts, parts, yard: s.yard });
         }
         if stages.is_empty() {
             return Err("no stage".into());
@@ -156,9 +169,9 @@ impl Tether {
         } else {
             // (locked to its planet: the planet's pull less the fall round it, 3 GM / D3 a metre)
             let p = &w.bodies[b.parent];
-            3.0 * p.interior.surface_g * p.radius * p.radius / b.orbit.powi(3)
+            3.0 * p.interior.surface_g * p.radius * p.radius / b.orbit.powi_same(3)
         };
-        let balance = if out > 0.0 { (gm / out).cbrt() } else { f64::INFINITY };
+        let balance = if out > 0.0 { (gm / out).cbrt_same() } else { f64::INFINITY };
         if balance <= b.radius * 1.05 {
             return Err(format!("{} spins too fast to stand on", b.name));
         }
@@ -189,7 +202,7 @@ impl Tether {
     pub fn ribbon(&self, rules: &Rules, load: f64, r: Reach) -> f64 {
         let h = self.length(rules, r) / STEPS as f64;
         let foot = load * self.g / rules.bears;
-        (0..STEPS).map(|k| (self.energy(self.radius + (k as f64 + 0.5) * h) / rules.bears).exp() * h).sum::<f64>() * foot
+        (0..STEPS).map(|k| (self.energy(self.radius + (k as f64 + 0.5) * h) / rules.bears).exp_same() * h).sum::<f64>() * foot
     }
 }
 
@@ -208,7 +221,7 @@ pub fn off(w: &World, i: usize, up: DVec3) -> (f64, DVec3) {
         None => DVec3::new(up.x, up.y, 0.0).normalize_or(DVec3::X),
     };
     let way = (to - up * to.dot(up)).normalize_or_zero();
-    (up.dot(to).clamp(-1.0, 1.0).acos().to_degrees(), way)
+    (up.dot(to).clamp(-1.0, 1.0).acos_same().to_degrees(), way)
 }
 
 /// A climber's speed on the ribbon, and the cabin's at its fastest, m/s.
@@ -250,6 +263,21 @@ pub fn roof(w: &World, b: Block) -> (DVec3, DVec3, DVec3) {
     (at + up * 1.5, up, side.reject_from(up).normalize_or(up.any_orthonormal_vector()))
 }
 
+/// Where a yard is, in its body's frame: the middle of its porch's edge, the way along its berth and the way out of the body.
+#[derive(Clone, Copy, Debug)]
+pub struct Yard {
+    pub middle: DVec3,
+    pub along: DVec3,
+    pub up: DVec3,
+}
+
+/// The yard of the elevator whose anchor's heart is at `b`, at the balance height `balance` from the body's middle.
+pub fn yard(w: &World, b: Block, balance: f64) -> Yard {
+    let (foot, up, _) = roof(w, b);
+    let along = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+    Yard { middle: foot + up * (balance - foot.distance(w.bodies[b.body as usize].centre)) + along * YARD_OFF, along, up }
+}
+
 /// The least a tower is drawn wide, as a share of how far off it is: about a pixel, so it does not break up into dots.
 const SEEN: f64 = 0.0015;
 
@@ -263,7 +291,7 @@ pub fn pieces(long: f64, wide: f64, high: f64, side: f64) -> Vec<(f64, f64, f64)
         step *= 2.0;
     }
     cuts.sort_by(f64::total_cmp);
-    cuts.windows(2).map(|w| (w[0], w[1], wide.max(SEEN * side.hypot((w[0] + w[1]) * 0.5 - high)))).collect()
+    cuts.windows(2).map(|w| (w[0], w[1], wide.max(SEEN * side.hypot_same((w[0] + w[1]) * 0.5 - high)))).collect()
 }
 
 /// Whether `m` is a formed elevator's heart.

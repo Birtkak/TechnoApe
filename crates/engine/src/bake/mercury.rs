@@ -14,6 +14,7 @@
 //! What the game keeps is a `bake::Map` of `VERSION` (an airless planet's from 501): per 4 m cell the height and the
 //! kind (`KINDS`), under `mars::file`'s name. Its rock provinces are its kinds' (`province`), as Luna's are; its lava
 //! tubes are `data/caves.toml`'s, not the map's.
+use crate::same::Same;
 use super::grid::Grid;
 use super::land::Rng;
 use super::luna::{self, Crater, Land};
@@ -25,7 +26,13 @@ use std::f64::consts::{PI, TAU};
 use std::time::Instant;
 
 /// Changes whenever this bake makes other ground or bytes: 500 + its own version.
-pub const VERSION: u32 = 501;
+pub const VERSION: u32 = 502;
+/// Its maps before `world::SAME_MATHS`: the same bake with the system's own maths (`super::old`).
+pub const BEFORE_SAME: u32 = 501;
+/// Whether `version` is a map of an airless planet's crust.
+pub fn is(version: u32) -> bool {
+    version == VERSION || version == BEFORE_SAME
+}
 
 /// The first of its kinds' rows in `data/biomes.toml`; the rest follow in `KINDS`' order.
 pub const FIRST: u8 = super::venus::PLAIN + super::venus::KINDS.len() as u8;
@@ -100,11 +107,11 @@ impl Scarp {
     pub fn front(&self, s: f64) -> DVec3 {
         let (e1, e2) = self.axes();
         let a = self.az + s * self.span;
-        (self.c * self.bow.cos() + (e1 * a.cos() + e2 * a.sin()) * self.bow.sin()).normalize()
+        (self.c * self.bow.cos_same() + (e1 * a.cos_same() + e2 * a.sin_same()) * self.bow.sin_same()).normalize()
     }
     /// Its length, m, on a planet of radius r.
     pub fn length(&self, r: f64) -> f64 {
-        2.0 * self.span * self.bow.sin() * r
+        2.0 * self.span * self.bow.sin_same() * r
     }
 }
 
@@ -133,7 +140,7 @@ fn at(n: &FastNoiseLite, p: DVec3) -> f64 {
 /// Every cell within `a` radians of `c`, with its angle.
 fn each(land: &Land, c: DVec3, a: f64, mut f: impl FnMut(usize, f64)) {
     let r = land.r;
-    land.cap(c, 2.0 * (0.5 * a.min(PI)).sin() * r * 1.0001, |cell, dist| f(cell, 2.0 * (dist / (2.0 * r)).min(1.0).asin()));
+    land.cap(c, 2.0 * (0.5 * a.min(PI)).sin_same() * r * 1.0001, |cell, dist| f(cell, 2.0 * (dist / (2.0 * r)).min(1.0).asin_same()));
 }
 
 struct Work {
@@ -339,7 +346,7 @@ fn scarps(w: &mut Work) {
         let (e1, e2) = s.axes();
         each(land, s.c, s.bow * 1.15, |cell, a| {
             let d = g.d(cell as u32);
-            let da = (d.dot(e2).atan2(d.dot(e1)) - s.az + TAU * 1.5).rem_euclid(TAU) - PI;
+            let da = (d.dot(e2).atan2_same(d.dot(e1)) - s.az + TAU * 1.5).rem_euclid(TAU) - PI;
             let along = da.abs() / s.span;
             if along >= 1.0 {
                 return;
@@ -377,7 +384,7 @@ fn young(w: &mut Work) {
                 kind[cell] = DARK;
             } else if !rays.is_empty() {
                 let v = d - c;
-                let phi = v.dot(e2).atan2(v.dot(e1));
+                let phi = v.dot(e2).atan2_same(v.dot(e1));
                 let on = x < 1.4 || rays.iter().any(|&(a, len)| ((phi - a + TAU * 1.5).rem_euclid(TAU) - PI).abs() < 0.03 + 0.16 / x && x < 3.0 + 6.0 * len);
                 if on {
                     kind[cell] = RAYS;
@@ -395,7 +402,7 @@ fn young(w: &mut Work) {
         let (e1, e2) = (c.any_orthonormal_vector(), c.cross(c.any_orthonormal_vector()));
         for _ in 0..5 + (d / 9.0) as usize {
             let (a, out) = (rng.range(0.0, TAU), 0.5 * d * rng.f().sqrt() * 1.05);
-            let at_ = (c + (e1 * a.cos() + e2 * a.sin()) * (out / r)).normalize();
+            let at_ = (c + (e1 * a.cos_same() + e2 * a.sin_same()) * (out / r)).normalize();
             let (rad, dep) = (rng.range(8.0, 17.0), rng.range(2.5, 5.0));
             let floor = land.h[land.g.locate(at_) as usize] - dep as f32;
             let (mut h, mut kind) = (std::mem::take(&mut land.h), std::mem::take(&mut land.kind));
@@ -425,7 +432,7 @@ fn vents(w: &mut Work) {
     let turn = rng.range(0.0, TAU);
     for k in 0..VENTS {
         let (a, out) = (turn + (k as f64 + rng.range(-0.3, 0.3)) / VENTS as f64 * TAU, 0.5 * d / r * rng.range(0.82, 1.2));
-        let v = (c * out.cos() + (e1 * a.cos() + e2 * a.sin()) * out.sin()).normalize();
+        let v = (c * out.cos_same() + (e1 * a.cos_same() + e2 * a.sin_same()) * out.sin_same()).normalize();
         let (pit, reach, dep) = (rng.range(16.0, 30.0), rng.range(80.0, 150.0), rng.range(10.0, 20.0));
         let (mut h, mut kind) = (std::mem::take(&mut land.h), std::mem::take(&mut land.kind));
         let g = &land.g;

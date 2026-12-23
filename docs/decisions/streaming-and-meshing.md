@@ -161,7 +161,7 @@ and 2 is its own blocks:
   hit on such a cell throws back the same mix (shader_light.wgsl).
 - **At levels 1 and 2 a tree is its own blocks, counted** (replacing [0100]'s raised canopy there): the ground keeps its height and block, and the tile lists (`HeightTile::plants`, which `generate`
   already stamps into a chunk's cells at any level) the 2 m or 4 m cells that are half full or more of the
-  level-0 trees' wood and leaves over their columns, or a quarter full of wood, each as what it holds most of. So
+  level-0 trees' wood and leaves over their columns, or a quarter full of wood, each as what it holds most of (more of a crown counts since 2026-12-23, see below). So
   a crown hangs over air, a trunk alone is a cell at 2 m and none at 4 m (only a trunk of 2 x 2 is one), and a
   column a trunk stands in whose cells are all thinner keeps its fullest cell of leaves; under a trunk's cell its
   foot's cell is wood too, however thin; a cutout block that is its own trunk (a reed) counts as leaves. The trees keep their
@@ -178,9 +178,16 @@ ground where the 16 m cell holding it is half under crowns (built with its test,
 3,000 of 1.4 million pixels changed, the level starts too far out at the default detail; taken out).
 Replaces: 0100's raised canopy at levels 1 and 2; 0305's leaves in the ground's place from level 3 (its flat canopy
 stays).
+Amended 2026-12-23 (bug 2026-12-23_14-26-43, "tree also ugly lod"): a spruce's tiers are one or two blocks thick, so
+half a cell was seldom full: at 2 m it was a bare pole banded with wood, at 4 m cubes in the air. Now a 2 m cell also
+counts with leaves in two of its four columns (a willow's strand hangs in one), and a cell with a trunk in it from a sixteenth, always as leaves; at 2 m a trunk's foot
+(three blocks of wood in its column) is also put under leaves. The trees are 1.59 and 1.65 of their volume. A far cell's leaves take their one colour in
+patches of a quarter cell, 0.65 to 1.35 of it (`texels_under`), as mottled as the painting is from there, and
+even where a patch is smaller than a pixel. A spruce of the 4 m level is still a square column, with little taper. Cost:
+docs/perf-debt.md.
 Open: the tile cache has no key for the argument, so a setting must drop the tiles; one patch a cell and
-none under a canopy; a plant topped by something else than leaves (a cactus) has no far colour; a far leaf cell is
-one flat colour (no painting, no holes), and where the 4 m level meets the flat 8 m one a forest still loses its
+none under a canopy; a plant topped by something else than leaves (a cactus) has no far colour; a far leaf cell has
+no holes, and where the 4 m level meets the flat 8 m one a forest still loses its
 thickness; the counted trees' job time (docs/perf-debt.md).
 
 ## Builds seen from afar

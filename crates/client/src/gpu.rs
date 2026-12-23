@@ -199,8 +199,9 @@ pub(crate) const GPU_STAGES: [&str; 9] = ["rt", "gbuffer", "fx", "trace", "tempo
 /// The frame thread's stretches, back to back: together they are the frame (ADR 0025).
 pub(crate) const CPU_STAGES: [&str; 16] =
     ["pose", "msgs", "edits", "apply", "select", "dispatch", "table", "fx", "acquire", "rt", "encode", "submit", "post", "present", "tail", "between"];
-/// The particles the GPU holds (ADR 0031): the largest pool, "many".
-pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS;
+/// The particles the GPU holds (ADR 0031): the largest pool, "many", and the cubes of the rigid bodies near, as many as a yard in orbit with
+/// the largest ship in it shows (ADR 0616; 48 bytes each).
+pub(crate) const MAX_FX: usize = crate::fx::CAP[2] + crate::fx::CRACKS + (1 << 17);
 /// The most bodies the GPU holds (WGSL `MAX_BODIES`, the size of `bodies` and `far` in shader_vertex.wgsl; a body
 /// rides 8 bits of a chunk's, a G-buffer's and a water quad's word, a word of its own a particle's, fx.rs `slot_word`): a
 /// stated limit (step 6b, was 4, then 16). A world may hold more (`engine::bodies::MAX`, 1024: ADR 0355): the
@@ -343,6 +344,11 @@ pub(crate) fn gather_lamps(w: &World, cams: &[DVec3]) -> Vec<(u16, DVec3, [f32; 
     let mut out: Vec<(f64, u16, DVec3, [f32; 3])> = w
         .lights
         .iter()
+        // (a torch, candle or fireplace without oxygen stands there unlit: only those in reach asked)
+        .filter(|(b, _)| {
+            let far = || (w.block_centre(**b) - cams[b.body as usize]).length() >= LAMP_REACH;
+            !w.models.get(*b).and_then(|m| engine::blocks::BLOCKS.get(*m)).is_some_and(|d| d.flame) || !far() && !w.flame_out(**b)
+        })
         .map(|(b, l)| (b.body, w.block_centre(*b), *l))
         .chain(w.fluid_lamps(cams, LAMP_REACH))
         .filter_map(|(bi, x, l)| {
@@ -369,10 +375,10 @@ pub(crate) fn cap_lamps<'a>(all: impl Iterator<Item = &'a (u16, DVec3, [f32; 3])
 
 /// The lamp of the block in hand (bug 2026-11-13_14-31-01): a block that gives light lights the world from the
 /// hand, 0.4 m ahead of the eye and 0.3 m under it, as `cap_lamps` takes it (body `cf`, world place, light).
-/// A flame (a torch, ADR 0117) under water there is out: none.
+/// A flame (a torch, ADR 0117) that is out there (`World::held_flame_out`: water, no oxygen) gives none.
 pub(crate) fn held_lamp(world: &World, d: Option<&engine::blocks::Def>, cf: u16, eye: DVec3, fwd: DVec3, up: DVec3) -> Option<(u16, DVec3, [f32; 3])> {
     let at = eye + fwd * 0.4 - up * 0.3;
-    d.filter(|d| d.light != [0.0; 3] && !(d.flame && world.water_surface(at).is_some())).map(|d| (cf, at, d.light))
+    d.filter(|d| d.light != [0.0; 3] && !(d.flame && world.held_flame_out(at))).map(|d| (cf, at, d.light))
 }
 
 /// Lamps other players hold (ADR 0117): from each roster entry (`net::Player::hand`, once a second), at its hand as
@@ -466,6 +472,24 @@ mod lamp_tests {
         assert!(w.water_surface(eye + fwd * 0.4 - d * 0.3).is_some(), "the hand is under water");
         assert!(held_lamp(&w, b.get(b.id("torch")), 0, eye, fwd, d).is_none(), "the torch is out");
         assert!(held_lamp(&w, b.get(b.id("lamp")), 0, eye, fwd, d).is_some(), "the lamp is lit");
+    }
+
+    /// A torch standing over the air gives no light, a lamp there does; in a kept room the torch does too, and a torch held there.
+    #[test]
+    fn a_placed_torch_without_oxygen_is_dark() {
+        let b = &engine::blocks::BLOCKS;
+        let mut w = World::new(768, 256, 1);
+        let r = w.bodies[0].radius + 1200.0;
+        let at = w.block_at(w.bodies[0].centre + DVec3::Z * r);
+        let lamp = engine::world::Block { pos: at.pos + glam::IVec3::X * 3, ..at };
+        w.set_block(at, b.id("torch"));
+        w.set_block(lamp, b.id("lamp"));
+        let eye = w.block_centre(at);
+        let cams = vec![eye; w.bodies.len()];
+        let lit = |w: &World| (gather_lamps(w, &cams).len(), held_lamp(w, b.get(b.id("torch")), 0, eye, DVec3::X, DVec3::Z).is_some());
+        assert_eq!(lit(&w), (1, false));
+        w.rooms.insert(at);
+        assert_eq!(lit(&w), (2, true));
     }
 
     /// ADR 0117: another player's held torch is a lamp in this client's list, at its hand; this player's own
@@ -1683,7 +1707,7 @@ impl Gpu {
 
 /// A painted block's faces' means by look row (`looks_of`'s rows: season * IDS + id), empty until the textures load.
 pub(crate) static SHOWN: std::sync::RwLock<Vec<Option<[[f32; 3]; 2]>>> = std::sync::RwLock::new(Vec::new());
-const IDS: usize = engine::blocks::IDS;
+pub(crate) const IDS: usize = engine::blocks::IDS;
 
 /// A painted block's top and side (their first variants) as `hud::cube` draws them, by block id.
 /// Counts the textures' reloads: what a kept look (`hud::Looks`) was made from.
@@ -1737,6 +1761,13 @@ fn a_fine_face_halved_keeps_its_quarters_in_place_and_its_holes() {
     assert_eq!(halve(&q)[8 * 16 + 8], [150, 25, 0, 255], "two of four: there");
     q[3][17] = [0; 4];
     assert_eq!(halve(&q)[8 * 16 + 8], [0; 4], "one of four: a hole");
+}
+
+/// The overlay's shader: with the font, and the light's own way from a point to its block column for the map's blocks.
+fn overlay_wgsl() -> String {
+    let light = include_str!("shader_light.wgsl");
+    let (a, b) = (light.find("// ---- the light's texels").expect("its start"), light.find("// ---- end of the light's texels").expect("its end"));
+    include_str!("overlay.wgsl").to_string() + &light[a..b] + &hud::font_wgsl()
 }
 
 /// A block as the hotbar's cubes draw it in season `sn` where the player stands (`season_here`): top colour, side
@@ -2468,7 +2499,7 @@ impl Gpu {
         });
         let overlay = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("overlay"),
-            source: wgpu::ShaderSource::Wgsl((include_str!("overlay.wgsl").to_string() + &hud::font_wgsl()).into()),
+            source: wgpu::ShaderSource::Wgsl(overlay_wgsl().into()),
         });
         // drawn over everything: no depth test, no depth write, blended
         let over = |label, vs, fs, buffer: wgpu::VertexBufferLayout, topology| {

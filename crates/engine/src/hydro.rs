@@ -9,6 +9,7 @@
 //!
 //! Built in `prototypes/water-cycle` (its README has the measured numbers); its pace is the air's, about 48 times
 //! real, so the bake's rivers are its rest (ADR 0236 stage 3, the developer's call of 2026-11-26).
+use crate::same::Same;
 use crate::bake::air::{Air, LAYERS};
 use crate::bake::grid::Grid;
 use crate::bake::Map;
@@ -190,7 +191,7 @@ impl Land {
                 lake.rest = lake.vol(lake.spill);
                 // at the bake's rest a lake with an outlet stands over its spill by the weir head that passes its
                 // outlet's baked flow (Q = WEIR B H^1.5), so a lake stored running is handed that head (`own`)
-                let head = outlet[l].map_or(0.0, |o| (q_out[l] as f64 / (WEIR * o.1)).max(0.0).powf(2.0 / 3.0));
+                let head = outlet[l].map_or(0.0, |o| (q_out[l] as f64 / (WEIR * o.1)).max(0.0).powf_same(2.0 / 3.0));
                 lake.v = lake.vol(lake.spill + head);
                 lake
             })
@@ -322,7 +323,7 @@ impl Land {
                 (BASE * per_s * TAU_GROUND * U) as i64
             })
             .collect();
-        let frac = tau.iter().map(|&t| 1.0 - (-DT_RIVER / t).exp()).collect();
+        let frac = tau.iter().map(|&t| 1.0 - (-DT_RIVER / t).exp_same()).collect();
         let owned = vec![false; nr + nl];
         let s_rest = s.clone();
         Land { s_rest, s, tau, to, q_rest: map.rivers.iter().map(|r| r.flow).collect(), channel, lakes, ground, split, lake_share, out: vec![0; nr], counted: 0.0, pit_share, pending: vec![0; nr], owned, to_stored: Default::default(), frac }
@@ -480,10 +481,10 @@ impl Land {
                     return 0.0;
                 }
                 let t = (air.tg[c] - p.lapse * air.ground[c].max(0.0)).clamp(-60.0, 50.0);
-                let sat = p.sat0 as f64 * (p.sat_k * t).exp() as f64 * p.tops[0] as f64 * air.area[c] as f64 / (1.0e6 / 4096.0);
+                let sat = p.sat0 as f64 * (p.sat_k * t).exp_same() as f64 * p.tops[0] as f64 * air.area[c] as f64 / (1.0e6 / 4096.0);
                 let deficit = (sat - air.vap[c * LAYERS] as f64).max(0.0);
                 let (e, nn) = air.surface_wind(c);
-                deficit * (1.0 + p.evap_wind as f64 * (e as f64).hypot(nn as f64)) * air.water[c] as f64
+                deficit * (1.0 + p.evap_wind as f64 * (e as f64).hypot_same(nn as f64)) * air.water[c] as f64
             })
             .collect();
         let wsum: f64 = weight.iter().sum::<f64>().max(1e-30);
@@ -510,7 +511,7 @@ impl Land {
             }
         }
         // the runoff: BASE of it recharges the ground water, the rest and the ground's recession run to the channels
-        let fg = 1.0 - (-dt / TAU_GROUND).exp();
+        let fg = 1.0 - (-dt / TAU_GROUND).exp_same();
         for c in 0..n {
             let r = air.runoff[c] as i64;
             air.sea -= r;
@@ -539,7 +540,7 @@ impl Land {
                     continue;
                 }
                 let h = lake.level(lake.v) - lake.spill;
-                let q = WEIR * b * h.max(0.0).powf(1.5);
+                let q = WEIR * b * h.max(0.0).powf_same(1.5);
                 let x = ((q * DT_RIVER * U) as i64).min(over);
                 self.lakes[l].v -= x;
                 self.give(air, to, x);

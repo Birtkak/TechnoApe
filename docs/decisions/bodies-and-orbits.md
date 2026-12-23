@@ -706,6 +706,24 @@ windows or delta-v; nobody waits for real hours. Which satellites, and every num
   probe and the gantries' destinations, after the rest; 1 and 2 still read). The destination button is `ToServer::Choose` with no name.
 - Not done: satellites are not recorded in replays.
 
+### Orbits of any shape, picked at mission control (ADR 0611, 2026-12-23)
+
+The developer: what is in orbit needs the sideways speed for it, and orbits come in different shapes and paths, "if you want to scan a planet"; a
+satellite on a stable orbit may be worked out by a formula instead of simulated. So:
+- `orbit::Orbit` is an ellipse with the body in a focus: half its long axis, how stretched, the way to its low point, the time it is there. Where it is
+  comes from Kepler's equation by the clock. A test lets a thing fall round from every kind and finds it within 5 m after a round.
+  `Orbit::through` gives the orbit of whatever has a place and a speed.
+- Mission control sets a gantry's `Shape`: low point, high point, tilt, and which end is over the launch site. Five are ready-made, each part can be
+  stepped. None set: the payload's own path, as before. A launch leaves eastward, over the gantry or as near as the tilt goes.
+- What a shape changes (Claude's numbers): the strip a satellite sees widens with height up to the horizon; the least ore body a survey satellite makes out
+  grows as fast; the canisters go by the speed the orbit takes (`orbit::effort`), up to about a third more. A power satellite works while it is over the horizon.
+- Every orbit is over the air (1,800 m at the least on a body with air, 600 m on one without). Survey and mapping satellites went at 900 and 1,500 m;
+  they go at 1,800 and 2,400 m now, and one in a save is lifted.
+- A ship's helm shows `ship::Path`: its low and high point, or the sideways speed it lacks. The landing computer brakes only a fall that does not clear the ground.
+- **Formats:** PROTOCOL 0x7A_0030. `<save>.space` version 5: orbits carry `ecc`, the shapes come last; older ones still read. The buttons are `ToServer::Choose`
+  with a name of `orbit::KNOBS`; the planned orbit is a satellite of id 0 told to whoever set it.
+- The station stays on its orbit over one place: it is a build in the world's own frame.
+
 ### Spaceships built of blocks, and how long a trip takes [0572, 2026-12-22]
 
 The developer's calls: a ship is flown by hand or by itself; nobody works out a transfer window or a delta-v, or waits hours or a Mars year;
@@ -750,9 +768,8 @@ of it again, and the autopilot says so before the trip, but flies.
   A station from before keeps its shape; ships dock at its end wall, and modules added to it have the wings.
 - **A pilot sees what matters now, and picks a world by its picture** ([0590, 2026-12-23]; the developer: the cockpit was "a bit clunky with all the numbers and
   planets listed there"). In flight one strip: what the ship does, the time left, the fuel as a bar, and one line that warns or names the map key; height and
-  speed only when flown by hand. The map key opens "Where to?": the station and every body as a picture, under it the minutes or what is missing, the
-  whole story for the one pointed at. One click goes (`crates/client/src/ways.rs`). It is a page of the map, not a screen beside it (the developer the same day: "our map
-  will be a screen with lots of usecases"): the same key, a button to the globe and one back. The server answers `ToServer::Ways` with a `ship::Way` for each, from the same
+  speed only when flown by hand. The map key opens the map in its Travel view (player-and-feel.md, One map; for some hours it was a page of its own, "Where to?"): beside each world the
+  minutes or what is missing, and on its card the picture, what else matters and Fly here. The server answers `ToServer::Ways` with a `ship::Way` for each, from the same
   reckoning the autopilot flies by, so the screen cannot promise what the ship refuses. Its words are few (the developer: "too much text keep it concise"):
   `short` is the minutes or the reason, `say` at most 40 letters of what else matters, often nothing. PROTOCOL 0x7A_0030. The pictures are drawn by `tools/world-pictures.py`.
 - **A pad can fuel the ship by itself** (0584; the developer's yes, 2026-12-23; the details are Claude's): the `fuel loader` is a chest that touches the edge
@@ -763,19 +780,31 @@ of it again, and the autopilot says so before the trip, but flies.
   tank"; the details are Claude's), in any size and shape. Blocks and saves stay as they were: each block is still 1,000 kg and 60 kg of shell. Joined ones are drawn as
   one from the tanks at their six sides alone (`engine::links`, model parts named `when ...`), standing and in flight: a drum where one stands alone, rounded
   corners and flat walls for more, rims only where the whole ends. Fuel is filled lowest block first; a block dug out leaves its fuel to the rest as far
-  as that has room. The large 3 x 3 x 3 tank still works, fills with the tanks it touches, and is not drawn as one with them.
+  as that has room. There is one kind of tank (the developer's
+  call, 2026-12-23): the large 3 x 3 x 3 one is made no more, those in older saves still work and fill with the tanks they touch, and the rocket works makes
+  eight blocks of four tank sections instead of four (27 blocks cost some 190 raw things, were 371; the large tank was 74). Open: whether that is cheap enough for a large ship.
 - The look (2026-12-23, the developer: "the shape and look of the ships is not really realistic and the plume for the engines is not impactfull"):
   hulls are octagons under a one-model nose cone, with dark heat shields, legs or fins, and a ladder to the hatch, instead of boxes. An engine's fire is
   a stream of glowing cubes 20 bell radii long, laid by the client each frame (it is not particles, so it has no gap at any speed), one lamp a ship, smoke
-  behind it and a bank of it over the ground. In Venus's air and in space it looks as on Terra (a real plume spreads in vacuum): Claude's pick, open.
+  behind it and a bank of it over the ground. In Venus's air it looks as on Terra: Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
 The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and
-pressure go from their real value at 1,200 m to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends, the sky is
-black and the flight computer lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
+pressure go from their real value to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends and the flight computer
+lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
 4 minutes. A balloon's usual ceiling on Terra lies below that; one in very cold air, or on Venus, now stops just under 1,500 m.
+One curve for all that needs air (0604, 2026-12-23, the developer: "have atmospheres be an gradient"): `air_left` is whole up to `AIR_WHOLE_M`,
+800 m, over every mountain, and falls smoothly to none at 1,500 m. By it go the drag and lift of ships and balloons, the pressure water boils
+at (so open water over 1,500 m boils off, as on Luna), the oxygen, sound, smoke and dust. Breathing goes by the oxygen's own pressure
+(`vitals::gas_level`): hard from about 900 m, deadly from about 1,100 m. The sky's picture has its own, longer fade (rendering-and-lighting.md).
+A fire, a burning machine and a light with a flame need 0.14 atmospheres of oxygen (`fire::MIN_O2`), so they go out about 1,000 m up, on Luna
+and on Mars; in a room a habitat air unit keeps they burn anywhere. A torch, candle, sconce, chandelier or fireplace without oxygen stays where
+it is, dark, and burns again as air comes (`World::flame_out`, asked by the client, which is told the kept rooms
+near it, `ToClient::Rooms`, and stored nowhere; as under water). PROTOCOL 0x7A_0034.
+Shortcuts: a fire takes no oxygen from the unit's tanks; a shut room whose oxygen a fire used up puts out the fire, not its torches; a torch
+held on a ship's open deck in space burns.
 Open: a stretched orbit that comes down fast makes the landing computer brake though it would miss the ground.
 Free flight turns the velocity by the frame's spin (half before a step, half after) instead of adding it as a push, which had lowered a
 2 km orbit by some 190 m in half an hour; now it keeps its height within 20 m.
@@ -792,6 +821,50 @@ The developer's call (2026-12-23): lift-off with a mission control checklist, a 
   its first flight.
 - Formats: `ToClient::LiftOff`, last variant, PROTOCOL 0x7A_002F. No save change.
 Claude's defaults, for the developer to judge: the lengths of the count, the 30 m, the block over the ship and the missing air as no go.
+
+### Dangers on a ship's crossing (ADR 0610, 2026-12-23)
+Solar storms, meteoroids and hull leaks, "but always with a warning, and never while you're logged off" (the developer, 2026-12-23).
+- Meteoroids are a schedule of the seed and the crossing (`engine::dangers::met`), told 30 s ahead with the side, the place marked;
+  none on the way between a planet and its station. One strikes the first block of the hull on
+  its way. Only a hole in the wall of the cabin the life support keeps matters: it draws oxygen, and with the tank empty the air is gone as ever.
+- "Never while you're logged off": nothing strikes or leaks unless everyone aboard is in the game and someone is (`Server::watched`). One on its way
+  as somebody leaves misses. So a ship on autopilot with its owner logged off arrives as it left.
+- Shelter is mass: aboard a ship in flight the cosmic rays and storms come through what its blocks weigh all round (`dangers::shade`), tanks with their
+  propellant, in place of 0364's upward rays; the cabin's air no longer stops them there (a landed ship, one still on its pad and Luna's rooms: as before).
+- Kept out: damage to engines, tanks or cargo, and any blow that kills. A trip is never lost to luck, only to doing nothing for minutes.
+- Mine, open to change (data/dangers.toml): how often, 2.5 kg/s a hole, 12 s a robot, a storm four times Luna's out there. A robot station works aboard
+  without wire. Landing closes the holes for nothing.
+- Saved: the holes, behind bit 9 of the flags. On the wire: `ToClient::Danger`.
+
+### Engines count where they stand, mildly, and the pilot sees it on the pad (ADR 0614, 2026-12-23)
+The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
+- `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to
+  half. The computer always keeps it upright: a lopsided ship never spins, and it lifts, climbs, burns and reaches as any other. So no ship built before falls out of the sky.
+- Forward a ship pushes with all its engines have left. Braking and sliding by hand it only leans, 8 m/s2, and turns at 0.45 rad/s. The `side thruster` (ids 3450 to 3453, 100 kN, 120 kg, on
+  the ship's own propellant and at no cost of its own) adds its push to the way it points, and turns the ship faster. With more than 40 m/s to shed, and whenever it lands
+  itself, a ship swings its engines round and brakes with all of them, as before.
+- On the pad the checklist says "Balance" and "Reach", never no go, and a drawing shows the weight and an arrow for every engine (`client::shipcheck`).
+- Match speed (`ToServer::Match`, `ship::Beside`): the server finds what the pilot looks at, within 3 km and 0.15 rad of the middle of the view or anywhere on a big one near by, and the computer
+  holds that thing's velocity; nothing there: it stands still over the ground, which takes propellant. A new push on the stick, a trip or an empty seat ends it. Not saved.
+- The landing view (`engine::landing`, `client::landing`): under 300 m, the columns under the ship from above, even when they differ by 2 layers at most. The client looks at them itself,
+  0.4 ms of looking a frame at the most.
+- Mirror building (`engine::mirror`, `ToServer::Mirror`): an upright plane along the look through the aimed block or beside it. The server places the other half after the first, by the same rules and
+  paid the same, up to 64 blocks from where the plane was set, beyond the player's own reach. A row with `diagonal` (a hull's corners) turns as one that lies between two ways. Placing only, and no cut pieces.
+- Saved ships are the robots' drawn plans: a building plan used on a cockpit draws the ship, its first corner under the cockpit. A ghost filled in by hand takes the ghost's turn.
+- Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, `ToServer::Mirror`, PROTOCOL 0x7A_0033. No save change.
+Claude's defaults, for the developer to judge: every number here.
+
+### Dials you place read the same on a wall and aboard (ADR 0615, 2026-12-23)
+
+The developer said yes to dials with real needles as blocks, for a ship, an airship and a factory wall. A block's `dial` (data/blocks.toml) says what it shows (`engine::dials::Kind`). The server
+reads the numbers (`server::dials`) and tells everyone as they change (`ToClient::Dials`): of a thing in flight one `Reading` that knows nothing of ships, four times a second and only with a dial aboard; of a
+dial on a wall its one number, once a second. Nothing is saved: it is read anew. The client turns the needle, and keeps the horizon ball level from the pose it draws.
+
+- The gauge (783), decoration till now, is the first of them: it has a recipe and a page in the journal, and reads whatever it hangs on, so one block does for a tank, a pipe, a battery and a chest.
+- Height goes by its square root to 1,500 m, speed by tens to 10 km/s: one dial has to do for a landing and for a trip to Mars.
+- The air dial aboard shows the oxygen left in the life support while the cabin holds its air, and else whether the air outside can be breathed.
+- A dial can keep one rule out of a few of its kind (`dials::rules`): ring, or open or shut the doors that touch it. No wires and no numbers to type; what wants a wire hangs an automatic switch on the dial. The
+  rule is kept as a sign's text is, so the save has no new format and it flies along with a ship. It acts as its number passes the mark, never on what already held at a load or a landing.
 
 ## No longer holds
 

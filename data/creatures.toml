@@ -10,18 +10,22 @@ legs = ["leg_l", "leg_r"]
 arms = ["arm_l", "arm_r"]
 knees = ["shin_l", "shin_r"]
 elbows = ["fore_l", "fore_r"]
-arm_ahead = 3.0
+arm_ahead = 12.0
 arm_out = 3.0
 elbow_bend = 34.0
-arm_swing = 0.3
+arm_swing = 0.2
+lean = 9.0
+run_lean = 9.0
+twist = 7.0
+roll = 5.0
 head = "head"
 tail = ""
 wings = []
 step_sound = "step.grass"
 voice = "base.chirp"
-swing = 25.0
-bob = 0.3
-sway = 4.0
+swing = 24.0
+bob = 0.35
+sway = 3.0
 wag = 0.0
 
 [[creature]]

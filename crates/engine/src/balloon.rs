@@ -7,11 +7,12 @@
 //! slack envelope's lift no longer changes with height, so a balloon that went past it sinks slowly until ballast is let go, as
 //! a real one does. Venting at the crown lets gas out and it sinks. It is dragged by the air (a sphere's drag on its relative
 //! speed), so it drifts with the wind.
+use crate::same::Same;
 use crate::bodies::Gases;
 use glam::DVec3;
 
 /// The envelope's volume full, m3 (a sphere about 7.7 m across): sized so a full one levels off under where the ape can
-/// breathe (`world::AIR_TOP_M`), its ballast let go too.
+/// breathe (hard from some 900 m, deadly from some 1,100), its ballast let go too.
 pub const ENVELOPE: f64 = 240.0;
 /// The envelope, its net and the basket, kg.
 pub const DRY: f64 = 150.0;
@@ -85,7 +86,7 @@ impl Flight {
         let force = g * m - g * (air.rho * v);
         let rel = self.v - air.wind;
         // (slack or full, its cloth is the envelope's across: emptied, it comes down under it as under a parachute)
-        let area = std::f64::consts::PI * (3.0 * ENVELOPE / (4.0 * std::f64::consts::PI)).powf(2.0 / 3.0);
+        let area = std::f64::consts::PI * (3.0 * ENVELOPE / (4.0 * std::f64::consts::PI)).powf_same(2.0 / 3.0);
         let drag = -rel * (0.5 * air.rho * CD * area * rel.length());
         // semi-implicit in the drag (a light balloon in a gust would overshoot): its share of the speed
         let inert = m + ADDED * air.rho * v;

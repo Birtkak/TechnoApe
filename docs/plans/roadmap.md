@@ -146,17 +146,35 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
   - **Physics:** small piles of dropped stacks come to rest instead of trembling (pull request 20).
   - **Across worlds:** the camera drone (0566, 0579), far factories that run from the server's start (0571), flying robots (0576), the
     **space elevator** in five stages (0577), and one journal path through it all (0564).
+- **2026-12-23, from the morning to the evening**, all merged to main:
+  - **Lift-off and flight:** the ready-made ships redrawn and plumes with force; the first ship's guide, the fuel loader (0584), joined fuel tanks (0587),
+    a checklist, a countdown and a word to everyone (0586), docking and refuelling at the station (0588, 0589), one cockpit strip and "Where to?"
+    (0590), an end to the air at 1,500 m so a ship stays in low orbit (0585), a sky that fades out with height.
+  - **The way there:** the machine works (0580), rocket fuel from oil alone and a probe before the autopilot flies to Luna (0581), forty journal pages in plain words, a
+    machine's window that says what it lacks, twigs and sawn sticks (0594), choosing the ore to prospect for (0595, 0600).
+  - **The world:** the Monolith in new worlds, generation 36 on (0591, 0593, 0601), the Milky Way, Venus's haze, the elevator's clawed base and tower.
+  - **Map and HUD:** the Factory view (0592), edits in the map's picture (0597), a minimap (0598), settings by the names players know.
+  - **Playtesting:** `/start` and F10 at any age (0583), F9 as one report form (0582). The first playtest's reports 1 to 19 are fixed (0596, 0599, 0603).
+  - **Speed:** plants keep their sun shadows between frames, models draw their depth before the land.
 
 ## In work (2026-12-23)
-- **Ships that look like spacecraft**, and engine plumes with force (the developer, 2026-12-23: the ready-made ships' shapes are not realistic, the
-  plumes have no impact).
-- **Venus's haze:** far hills lost in orange haze, a dim overcast sky, dense fog inside the clouds (the developer, 2026-12-23).
-- **The space elevator's look** (pull request 24): a great clawed base and a thick tower that grows with its stages.
+Written on branches, each waiting for its check on the PC and its merge (pull request in brackets); one that fails its check stays out. New content was held back until the
+developer had played up to lift-off (2026-12-23, 11:04); the same evening they asked for everything to be finished and merged.
+- **Danger in space** (37): meteoroids, hull leaks and patches, solar storms aboard. Always with a warning, never while someone aboard is logged off.
+- **Building and flying ships** (49): ship check, match speed, landing view, mirror, saved ships, dials.
+- **Airships** (45): a bag of cloth over a burner, a deck of blocks under it.
+- **The map as one screen** (47) and **satellites on orbits of any shape** (46).
+- **Funnels** (50): a chest feeds or takes from a belt only through one. Raises the save version.
+- **New ape models and movement** (61).
+- **Thinning air** (64): breath, fires, torches, sound and drag follow the height.
+- **One seed, one world on Windows and Linux** (55), generation 37 on.
+- **Scale:** a huge test factory, `/start factory` (54); a thousand robots in a fifth of the frame time (36). **The elevator's lights at night** (27).
+- Being worked on without a pull request yet: a shipyard in orbit, and better-looking trees far away.
 
 ## Built, not yet seen working in the game
-Their tests pass; nobody has watched them run as of 2026-12-23. The first things to look at:
-the elevator's cabin ride, the camera drone in flight, a mass driver's shot, a dust storm on Mars, and a whole trip to
-another planet with the larger ships (the fusion ship has flown to Luna). Nobody has played the way from bare hands to the first rocket either, so "about 20 hours" is an estimate.
+Their tests pass; nobody has watched them run as of the evening of 2026-12-23. The first things to look at:
+docking at the space station, the camera drone in flight, a mass driver's shot, a dust storm on Mars, and a whole trip to
+another planet (ships have been watched flying to Luna). Nobody has played the way from bare hands to the first rocket either, so "about 20 hours" is an estimate.
 
 ## Graphics settings and DLSS: still to do (2026-12-22)
 The new graphics settings, DLSS, the credits page and the splash are merged (ADR 0545, 0546). Left:
@@ -176,21 +194,18 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
 
 ## Next
 1. **Finish what is in work**, and look at the list above in the running game.
-2. **Ships refuel at the space station** for longer trips (the developer, 2026-12-23). Ships have no use for the station today.
-3. **Danger in space** (the developer, 2026-12-23): solar storms that matter to ships, meteor hits, hull leaks. *Proposal:* always with a warning, and
-   never while the player is logged off.
-4. **The developer judges the night's choices**, and the numbers follow. The largest: the pace and costs from the Electric age to
+2. **The developer judges the night's choices**, and the numbers follow. The largest: the pace and costs from the Electric age to
    the elevator (`rocket-parts.md`, `electric-to-space.md`, ADR 0564), Venus and Mercury's trip times, a kerosene ship that can land on Venus and not
    leave, the Lunar Armour's limits, and whether the elevator is the right sink.
-5. **A playthrough** from bare hands to the first rocket, by a bot and by the developer: is it near 20 hours (ADR 0553)?
-6. **An optimisation batch** down `docs/perf-debt.md`: `sim`'s GPU time is over its baseline, and the forest seen from low above is the
+3. **A playthrough** from bare hands to the first rocket, by a bot and by the developer: is it near 20 hours (ADR 0553)?
+4. **An optimisation batch** down `docs/perf-debt.md`: `sim`'s GPU time is over its baseline, and the forest seen from low above is the
    dearest view.
-7. **The home server's update,** when the developer asks. First check that the installed backup is `deploy/backup.sh`'s, which
+5. **The home server's update,** when the developer asks. First check that the installed backup is `deploy/backup.sh`'s, which
    takes the files beside the save too: `<save>.space` holds the satellites, the station and the routes.
 
 **Still open from the plan of 2026-11-30**, agreed then and not built:
-- **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). The prospecting drill, the gravimeter and the
-  survey satellite are built and do part of it.
+- **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). A pick or hammer set to one ore (ADR 0600), the prospecting drill, the
+  gravimeter and the survey satellite are built and do part of it.
 - **The reactive world** (`reactive-world.md`): a sea that rises with its water, waterfalls on rivers, smog from what burns, a
   body's mass counted, terraforming. Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
 - **The calendar:** a 25-minute day and a 36-day year (today a day is 30 minutes and the year follows Kepler's law).
@@ -210,6 +225,14 @@ chiselling, voltage tiers but the pole line's, AI players except as play-testing
 - **On the material ledger** (opened by W4's ores, exact through every dig and build as the water's is):
   world miners that remove whole chunks; a planet scanner that tells how much copper a body still holds.
   A finite sea whose level follows its water is `reactive-world.md` stage 1.
+- **A Linux client** (the developer, 2026-12-23: "in the future"). The world, the server and the bots run there already. A trial
+  copy of the client built, started and drew a world on Linux on a software graphics driver, so the renderer (wgpu on Vulkan), sound
+  and input need no rewrite. What is left:
+  the `windows` crate as a Windows-only dependency, with Linux versions of what uses it (memory, VRAM and process checks in `sys.rs`,
+  the console in `console.rs`, the loading window in `boot.rs`); the clipboard (`textedit.rs`); the updater's file names and the
+  server's second download (`update.rs`); the watchdog's thread stacks; DLSS switched off or its Linux library added; the
+  Studio's Windows calls; a package players can start; and a test on a real Linux PC with a graphics card, speed included.
+  Until then new code that calls Windows goes behind `cfg(windows)`.
 - **Radiation's other half** (ADR 0010): waste and fallout that travel with wind and rain. Space, solar storms, shielding and a working
   reactor's dose are built (ADR 0364, 0573).
 - **Builds in free space** (a ring around Luna) past what ships and the space station do, which are rigid bodies (ADR 0563, 0572): a

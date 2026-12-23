@@ -1,6 +1,7 @@
 //! The steel boiler (ADR 0402), the first machine built of many blocks: its shape is its row of data/multiblocks.toml (ADR 0429),
 //! formed and parted by `multiblocks`; here is what is its own. Its heat over `STEAM` is its pressure: steam made and not used
 //! raises it, and at `BURST` it bursts, unless one of its casings is a safety valve.
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::multiblocks;
 use crate::world::{Block, World};
@@ -101,12 +102,12 @@ pub fn boils_fed(cold: i64, feed: i64) -> i64 {
 
 /// The pressure of steam at `t` C, bar (water's vapour pressure by the old engineers' fourth power, within a tenth from 100 to 220 C).
 pub fn bar(t: f32) -> f32 {
-    (t.max(0.0) / 100.0).powi(4)
+    (t.max(0.0) / 100.0).powi_same(4)
 }
 
 /// The heat of steam at `bar`, C: `bar`'s other way.
 pub fn heat_of(bar: f32) -> f32 {
-    100.0 * bar.max(0.0).powf(0.25)
+    100.0 * bar.max(0.0).powf_same(0.25)
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
-# gauge (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
-# a round dial in a bronze case on a copper pipe, a red cock under it
-colours = ["hematite"]
+# gauge (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a round dial in a copper case, a drop on its face, its low end red
+colours = []
 
 [[part]]
 name = "body"
@@ -8,238 +8,68 @@ box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.0, 0.0, 28.5]
-size = [2, 10, 3]
+at = [2.0, 10.0, 27.0]
+size = [28, 12, 5]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [2.0, 10.0, 27.015]
+size = [28, 12, 5]
+turn = [0.0, 0.0, 45.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [2.0, 10.0, 27.03]
+size = [28, 12, 5]
+turn = [0.0, 0.0, 90.0]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [2.0, 10.0, 27.045]
+size = [28, 12, 5]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.0]
+size = [25, 10, 4]
+uv = [66, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.015]
+size = [25, 10, 4]
+turn = [0.0, 0.0, 45.0]
+uv = [124, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.03]
+size = [25, 10, 4]
+turn = [0.0, 0.0, 90.0]
+uv = [182, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.045]
+size = [25, 10, 4]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [4.0, 4.0, 25.4]
+size = [24, 24, 1]
 uv = [0, 0]
-
-[[part.boxes]]
-at = [15.0, 0.015, 28.5]
-size = [2, 10, 3]
-turn = [0.0, 60.0, 0.0]
-uv = [10, 0]
-
-[[part.boxes]]
-at = [15.0, 0.03, 28.5]
-size = [2, 10, 3]
-turn = [0.0, 120.0, 0.0]
-uv = [20, 0]
-
-[[part.boxes]]
-at = [15.03, 8.4, 27.5]
-size = [2, 2, 5]
-uv = [0, 13]
-
-[[part.boxes]]
-at = [15.0, 8.415, 27.5]
-size = [2, 2, 5]
-turn = [0.0, 45.0, 0.0]
-uv = [14, 13]
-
-[[part.boxes]]
-at = [15.0, 8.43, 27.5]
-size = [2, 2, 5]
-turn = [0.0, 90.0, 0.0]
-uv = [28, 13]
-
-[[part.boxes]]
-at = [15.0, 8.445, 27.5]
-size = [2, 2, 5]
-turn = [0.0, 135.0, 0.0]
-uv = [42, 13]
-
-[[part.boxes]]
-at = [14.0, 3.0, 28.6]
-size = [4, 3, 3]
-uv = [56, 13]
-
-[[part.boxes]]
-at = [15.5, 4.0, 26.8]
-size = [1, 1, 2]
-uv = [0, 20]
-
-[[part.boxes]]
-at = [13.5, 3.5, 25.9]
-size = [5, 2, 1]
-uv = [6, 20]
-
-[[part.boxes]]
-at = [13.5, 3.5, 25.915]
-size = [5, 2, 1]
-turn = [0.0, 0.0, 45.0]
-uv = [18, 20]
-
-[[part.boxes]]
-at = [13.5, 3.5, 25.93]
-size = [5, 2, 1]
-turn = [0.0, 0.0, 90.0]
-uv = [30, 20]
-
-[[part.boxes]]
-at = [13.5, 3.5, 25.945]
-size = [5, 2, 1]
-turn = [0.0, 0.0, 135.0]
-uv = [42, 20]
-
-[[part.boxes]]
-at = [9.5, 15.0, 28.7]
-size = [13, 3, 3]
-uv = [70, 13]
-
-[[part.boxes]]
-at = [9.5, 15.0, 28.715]
-size = [13, 3, 3]
-turn = [0.0, 0.0, 25.714]
-uv = [0, 23]
-
-[[part.boxes]]
-at = [9.5, 15.0, 28.73]
-size = [13, 3, 3]
-turn = [0.0, 0.0, 51.429]
-uv = [32, 23]
-
-[[part.boxes]]
-at = [9.5, 15.0, 28.745]
-size = [13, 3, 3]
-turn = [0.0, 0.0, 77.143]
-uv = [64, 23]
-
-[[part.boxes]]
-at = [9.5, 15.0, 28.76]
-size = [13, 3, 3]
-turn = [0.0, 0.0, 102.857]
-uv = [96, 23]
-
-[[part.boxes]]
-at = [9.5, 15.0, 28.775]
-size = [13, 3, 3]
-turn = [0.0, 0.0, 128.571]
-uv = [0, 29]
-
-[[part.boxes]]
-at = [9.5, 15.0, 28.79]
-size = [13, 3, 3]
-turn = [0.0, 0.0, 154.286]
-uv = [32, 29]
-
-[[part.boxes]]
-at = [8.5, 15.03, 28.5]
-size = [15, 3, 1]
-uv = [64, 29]
-
-[[part.boxes]]
-at = [8.5, 15.0, 28.515]
-size = [15, 3, 1]
-turn = [0.0, 0.0, 22.5]
-uv = [96, 29]
-
-[[part.boxes]]
-at = [8.5, 15.0, 28.53]
-size = [15, 3, 1]
-turn = [0.0, 0.0, 45.0]
-uv = [0, 35]
-
-[[part.boxes]]
-at = [8.5, 15.0, 28.545]
-size = [15, 3, 1]
-turn = [0.0, 0.0, 67.5]
-uv = [32, 35]
-
-[[part.boxes]]
-at = [8.5, 15.0, 28.56]
-size = [15, 3, 1]
-turn = [0.0, 0.0, 90.0]
-uv = [64, 35]
-
-[[part.boxes]]
-at = [8.5, 15.0, 28.575]
-size = [15, 3, 1]
-turn = [0.0, 0.0, 112.5]
-uv = [96, 35]
-
-[[part.boxes]]
-at = [8.5, 15.0, 28.59]
-size = [15, 3, 1]
-turn = [0.0, 0.0, 135.0]
-uv = [0, 39]
-
-[[part.boxes]]
-at = [8.5, 15.0, 28.605]
-size = [15, 3, 1]
-turn = [0.0, 0.0, 157.5]
-uv = [32, 39]
-
-[[part.boxes]]
-at = [10.5, 14.97, 28.4]
-size = [11, 3, 1]
-uv = [102, 13]
-
-[[part.boxes]]
-at = [10.5, 15.0, 28.415]
-size = [11, 3, 1]
-turn = [0.0, 0.0, 30.0]
-uv = [64, 39]
-
-[[part.boxes]]
-at = [10.5, 15.0, 28.43]
-size = [11, 3, 1]
-turn = [0.0, 0.0, 60.0]
-uv = [88, 39]
-
-[[part.boxes]]
-at = [10.47, 15.0, 28.445]
-size = [11, 3, 1]
-turn = [0.0, 0.0, 90.0]
-uv = [0, 43]
-
-[[part.boxes]]
-at = [10.5, 15.0, 28.46]
-size = [11, 3, 1]
-turn = [0.0, 0.0, 120.0]
-uv = [24, 43]
-
-[[part.boxes]]
-at = [10.5, 15.0, 28.475]
-size = [11, 3, 1]
-turn = [0.0, 0.0, 150.0]
-uv = [48, 43]
-
-[[part.boxes]]
-at = [10.53, 11.0, 28.2]
-size = [11, 11, 1]
-uv = [30, 0]
 
 [[part]]
 name = "needle"
-parent = "body"
-at = [0, 0, 0]
-pivot = [4.0, 4.125, 7.0]
+pivot = [4.0, 4.0, 6.25]
 box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [15.5, 15.2, 27.4]
-size = [1, 6, 1]
-uv = [0, 47]
+at = [15.5, 14.0, 24.6]
+size = [1, 11, 1]
+uv = [58, 42]
 
 [[part.boxes]]
-at = [15.0, 15.5, 27.1]
-size = [2, 2, 1]
-uv = [54, 20]
-
-[[clip]]
-name = "tremble"
-length = 3.0
-loop = true
-key = [
-  { part = "needle", t = 0.000, turn = [0.0, 0.0, 20.0] },
-  { part = "needle", t = 0.400, turn = [0.0, 0.0, 26.0] },
-  { part = "needle", t = 0.900, turn = [0.0, 0.0, 17.0] },
-  { part = "needle", t = 1.500, turn = [0.0, 0.0, 24.0] },
-  { part = "needle", t = 2.100, turn = [0.0, 0.0, 14.0] },
-  { part = "needle", t = 2.600, turn = [0.0, 0.0, 23.0] },
-  { part = "needle", t = 3.000, turn = [0.0, 0.0, 20.0] },
-]
-
-[[state]]
-name = "placed"
-clip = "tremble"
+at = [14.5, 14.5, 24.2]
+size = [3, 3, 1]
+uv = [62, 42]

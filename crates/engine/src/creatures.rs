@@ -3,6 +3,7 @@
 //! wings, its sounds and its gait numbers. `walk` and `idle` make ordinary model clips from those, so a walk is
 //! never keyed by hand. No GPU and no world: the Studio, the client's stand runs and later the server's creatures
 //! call the same code. Nothing spawns creatures yet.
+use crate::same::Same;
 use crate::models::{Clip, Ease, Event, Key, Model};
 use serde::{Deserialize, Serialize};
 
@@ -80,6 +81,18 @@ pub struct Creature {
     /// How far the arms swing in the walk, of how far the legs do.
     #[serde(default = "arm_swing", skip_serializing_if = "is_arm_swing")]
     pub arm_swing: f32,
+    /// How far the body leans ahead over its hips, standing and walking, degrees; its legs stay upright, its head level.
+    #[serde(default, skip_serializing_if = "none")]
+    pub lean: f32,
+    /// How much further it leans at its run, degrees.
+    #[serde(default, skip_serializing_if = "none")]
+    pub run_lean: f32,
+    /// How far the shoulders turn against the legs in a stride, degrees.
+    #[serde(default, skip_serializing_if = "none")]
+    pub twist: f32,
+    /// How far the body rolls over the foot it stands on, degrees.
+    #[serde(default, skip_serializing_if = "none")]
+    pub roll: f32,
     /// "" for none.
     #[serde(default)]
     pub head: String,
@@ -138,7 +151,7 @@ fn is_arm_swing(v: &f32) -> bool {
 }
 
 /// Every number's range, for the checks and the Studio's sliders: (name, min, max, unit, group).
-pub const RANGES: [(&str, f32, f32, &str, &str); 12] = [
+pub const RANGES: [(&str, f32, f32, &str, &str); 16] = [
     ("scale", 0.25, 4.0, "x", "Body"),
     ("walk_speed", 0.1, 10.0, "m/s", "Body"),
     ("run_speed", 0.1, 25.0, "m/s", "Body"),
@@ -151,6 +164,10 @@ pub const RANGES: [(&str, f32, f32, &str, &str); 12] = [
     ("arm_out", 0.0, 45.0, "deg", "Arms"),
     ("elbow_bend", 0.0, 120.0, "deg", "Arms"),
     ("arm_swing", 0.0, 2.0, "x", "Arms"),
+    ("lean", 0.0, 40.0, "deg", "Body"),
+    ("run_lean", 0.0, 40.0, "deg", "Body"),
+    ("twist", 0.0, 30.0, "deg", "Body"),
+    ("roll", 0.0, 20.0, "deg", "Body"),
 ];
 
 /// Keys a cycle of the walk has (and one more, the first again, so it loops without a jump).
@@ -171,6 +188,10 @@ impl Creature {
             "arm_out" => self.arm_out,
             "elbow_bend" => self.elbow_bend,
             "arm_swing" => self.arm_swing,
+            "lean" => self.lean,
+            "run_lean" => self.run_lean,
+            "twist" => self.twist,
+            "roll" => self.roll,
             _ => 0.0,
         }
     }
@@ -188,6 +209,10 @@ impl Creature {
             "arm_out" => self.arm_out = v,
             "elbow_bend" => self.elbow_bend = v,
             "arm_swing" => self.arm_swing = v,
+            "lean" => self.lean = v,
+            "run_lean" => self.run_lean = v,
+            "twist" => self.twist = v,
+            "roll" => self.roll = v,
             _ => {}
         }
     }
@@ -336,15 +361,23 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
     for i in 0..=KEYS {
         let f = i as f32 / KEYS as f32;
         let t = f * length;
-        let wave = |phase: f32, beats: f32| ((f + phase) * beats * std::f32::consts::TAU).sin();
+        let wave = |phase: f32, beats: f32| ((f + phase) * beats * std::f32::consts::TAU).sin_same();
         let turn = |part: &str, axis: usize, deg: f32, key: &mut Vec<Key>| {
             let mut r = [0.0; 3];
             r[axis] = deg;
             key.push(Key { part: part.into(), t, shift: [0.0; 3], turn: r, ease: Ease::Linear });
         };
+        let own = body_turn(c, if runs { 1.0 } else { 0.0 }, f);
         for &(p, phase, axis, a) in &swings {
             let beats = if axis == 2 { 2.0 } else { 1.0 };
-            turn(p, axis, a * wave(phase, beats), &mut key);
+            if own == [0.0; 3] {
+                turn(p, axis, a * wave(phase, beats), &mut key);
+            } else {
+                // (hung from a body that leans and turns, a leg swings as from one that does not)
+                let mut r = own.map(|v| -v);
+                r[axis] += a * wave(phase, beats);
+                key.push(Key { part: p.into(), t, shift: [0.0; 3], turn: r, ease: Ease::Linear });
+            }
         }
         for (k, p) in c.arms.iter().enumerate().filter(|_| c.arms.len() == 2) {
             // against its own side's leg
@@ -354,13 +387,13 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         }
         // the leg's turn is a sin(cycle + phase), its foot swinging forward while that falls: a cos under 0
         for &(p, phase) in &knees {
-            let k = (-((f + phase) * std::f32::consts::TAU).cos()).max(0.0);
+            let k = (-((f + phase) * std::f32::consts::TAU).cos_same()).max(0.0);
             turn(p, 0, fold * k * k, &mut key);
         }
         if c.elbows.len() == 2 && c.arms.len() == 2 {
             for (p, phase) in [(c.elbows[0].as_str(), 0.5), (c.elbows[1].as_str(), 0.0)] {
                 // bent the most as its arm swings forward
-                turn(p, 0, elbow * (1.0 + give * (-((f + phase) * std::f32::consts::TAU).cos()).max(0.0)), &mut key);
+                turn(p, 0, elbow * (1.0 + give * (-((f + phase) * std::f32::consts::TAU).cos_same()).max(0.0)), &mut key);
             }
         }
         for &(p, phase) in &wave_parts {
@@ -369,20 +402,26 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         // the head and the tail of a snake are its spine's: the wave has them
         let free = |p: &String| !p.is_empty() && !chain.contains(&p.as_str());
         if free(&c.head) {
-            turn(&c.head, 1, c.sway * wave(0.25, 1.0), &mut key);
+            key.push(Key { part: c.head.clone(), t, shift: [0.0; 3], turn: [-own[0], c.sway * wave(0.25, 1.0) - own[1], -own[2]], ease: Ease::Linear });
         }
         if free(&c.tail) {
             turn(&c.tail, 1, c.wag * wave(0.75, 1.0), &mut key);
         }
         // the body lowest where the legs reach furthest (a quarter and three quarters in), so the feet stay down
         if let Some(b) = body(m).filter(|b| !swings.iter().any(|s| s.0 == *b) && c.plan != Plan::Snake) {
-            let wave = 0.5 * (1.0 - (f * 2.0 * std::f32::consts::TAU).cos());
+            let wave = 0.5 * (1.0 - (f * 2.0 * std::f32::consts::TAU).cos_same());
             let dip = if runs { c.bob * 1.5 * wave } else { -c.bob * wave };
-            key.push(Key { part: b.into(), t, shift: [0.0, dip, 0.0], turn: [0.0; 3], ease: Ease::Linear });
+            key.push(Key { part: b.into(), t, shift: [0.0, dip, 0.0], turn: own, ease: Ease::Linear });
         }
     }
     snap(&mut key, length);
     Clip { name: "walk".into(), length, looping: true, key }
+}
+
+/// How the body turns at `f` of a stride, degrees: ahead by its lean, its shoulders against the legs, over the foot it stands on.
+fn body_turn(c: &Creature, run: f32, f: f32) -> [f32; 3] {
+    let a = f * std::f32::consts::TAU;
+    [c.lean + c.run_lean * run, -c.twist * a.sin_same(), -c.roll * a.cos_same()]
 }
 
 /// How arm `k` (0 left, 1 right) hangs at rest, its turn in degrees.
@@ -415,7 +454,7 @@ pub fn steps(c: &Creature, speed: f32) -> Vec<Event> {
 /// the 0.6), so a run takes longer strides rather than only quicker ones (the developer, 2026-11-27: the walk and the
 /// run "too quick"; a player's ape at 4.3 m/s took 9.6 steps a second, now 4.2).
 fn step_at(c: &Creature, speed: f32) -> f32 {
-    if c.walk_speed > 0.0 { c.step * (speed / c.walk_speed).powf(0.6) } else { c.step }
+    if c.walk_speed > 0.0 { c.step * (speed / c.walk_speed).powf_same(0.6) } else { c.step }
 }
 
 /// A walk cycle's length at `speed`, None for the idle (see `walk`): two steps over the ground they cover.
@@ -446,9 +485,9 @@ pub fn act(m: &Model, c: &Creature, name: &str) -> Clip {
                 let f = i as f32 / KEYS as f32;
                 hang_arms(c, f * 1.6, &mut key);
                 // down for the whole clip but its ends, three nods while down
-                let down = (1.0 - (f * tau).cos()) * 0.5;
+                let down = (1.0 - (f * tau).cos_same()) * 0.5;
                 if let Some(p) = part(true) {
-                    key.push(Key { part: p.into(), t: f * 1.6, shift: [0.0; 3], turn: [down * (35.0 + 8.0 * (f * 3.0 * tau).sin()), 0.0, 0.0], ease: Ease::Linear });
+                    key.push(Key { part: p.into(), t: f * 1.6, shift: [0.0; 3], turn: [down * (35.0 + 8.0 * (f * 3.0 * tau).sin_same()), 0.0, 0.0], ease: Ease::Linear });
                 }
             }
             (1.6, true)
@@ -456,12 +495,14 @@ pub fn act(m: &Model, c: &Creature, name: &str) -> Clip {
         "hurt" => {
             for (f, a) in [(0.0, 0.0), (0.25, 1.0), (0.6, 0.35), (1.0, 0.0)] {
                 hang_arms(c, f * 0.35, &mut key);
+                // (its legs upright under a body that leans)
+                c.legs.iter().filter(|_| c.lean > 0.0).for_each(|l| key.push(Key { part: l.clone(), t: f * 0.35, shift: [0.0; 3], turn: [-c.lean, 0.0, 0.0], ease: Ease::Smooth }));
                 if let Some(p) = body {
-                    key.push(Key { part: p.into(), t: f * 0.35, shift: [0.0, a * 0.6, -a * 0.8], turn: [0.0; 3], ease: Ease::Smooth });
+                    key.push(Key { part: p.into(), t: f * 0.35, shift: [0.0, a * 0.6, -a * 0.8], turn: [c.lean, 0.0, 0.0], ease: Ease::Smooth });
                 }
                 // a head that is the body (a snake's first part) has its key already
                 if !c.head.is_empty() && Some(c.head.as_str()) != body {
-                    key.push(Key { part: c.head.clone(), t: f * 0.35, shift: [0.0; 3], turn: [-a * 25.0, 0.0, 0.0], ease: Ease::Smooth });
+                    key.push(Key { part: c.head.clone(), t: f * 0.35, shift: [0.0; 3], turn: [-a * 25.0 - c.lean, 0.0, 0.0], ease: Ease::Smooth });
                 }
             }
             (0.35, false)
@@ -470,6 +511,25 @@ pub fn act(m: &Model, c: &Creature, name: &str) -> Clip {
     };
     snap(&mut key, length);
     Clip { name: name.into(), length, looping, key }
+}
+
+/// Off the ground: a biped's knees drawn up, one further than the other, its arms out for balance. One pose, breathing.
+pub fn air(m: &Model, c: &Creature) -> Clip {
+    let mut clip = Clip { name: "air".into(), ..idle(m, c) };
+    if c.plan != Plan::Biped || c.legs.len() != 2 {
+        return clip;
+    }
+    clip.key.retain(|k| [&c.legs, &c.knees, &c.arms].iter().all(|l| !l.contains(&k.part)));
+    for (i, (up, fold)) in [(34.0, 52.0), (14.0, 40.0)].into_iter().enumerate() {
+        if let Some(p) = c.arms.get(i) {
+            let [x, y, z] = arm_rest(c, i);
+            clip.key.push(Key { part: p.clone(), t: 0.0, shift: [0.0; 3], turn: [x - 14.0, y, z + [16.0, -16.0][i]], ease: Ease::Linear });
+        }
+        let mut put = |part: Option<&String>, deg: f32| clip.key.extend(part.map(|p| Key { part: p.clone(), t: 0.0, shift: [0.0; 3], turn: [deg, 0.0, 0.0], ease: Ease::Linear }));
+        put(c.legs.get(i), -up - c.lean);
+        put(c.knees.get(i), fold);
+    }
+    clip
 }
 
 /// A snake's spine: the longest chain of parts from a root down, each the child of the one before (the first
@@ -495,17 +555,22 @@ pub fn idle(m: &Model, c: &Creature) -> Clip {
     for i in 0..=KEYS {
         let f = i as f32 / KEYS as f32;
         let t = f * length;
-        let wave = |phase: f32| ((f + phase) * std::f32::consts::TAU).sin();
+        let wave = |phase: f32| ((f + phase) * std::f32::consts::TAU).sin_same();
         hang_arms(c, t, &mut key);
+        // (the weight goes from foot to foot, the chest up with a breath)
+        let own = [c.lean - 0.12 * c.lean * wave(0.75), 0.0, c.roll * 0.3 * wave(0.0)];
+        if own != [0.0; 3] {
+            c.legs.iter().for_each(|l| key.push(Key { part: l.clone(), t, shift: [0.0; 3], turn: own.map(|v| -v), ease: Ease::Linear }));
+        }
         if !c.head.is_empty() {
-            key.push(Key { part: c.head.clone(), t, shift: [0.0; 3], turn: [0.0, c.sway * 0.4 * wave(0.0), 0.0], ease: Ease::Linear });
+            key.push(Key { part: c.head.clone(), t, shift: [0.0; 3], turn: [-own[0], c.sway * 0.4 * wave(0.0), -own[2]], ease: Ease::Linear });
         }
         if !c.tail.is_empty() {
             key.push(Key { part: c.tail.clone(), t, shift: [0.0; 3], turn: [0.0, c.wag * 0.3 * wave(0.5), 0.0], ease: Ease::Linear });
         }
         if let Some(b) = body(m).filter(|b| !c.legs.iter().any(|l| l == b)) {
-            let breathe = c.bob * 0.15 * (1.0 - (f * std::f32::consts::TAU).cos());
-            key.push(Key { part: b.into(), t, shift: [0.0, breathe, 0.0], turn: [0.0; 3], ease: Ease::Linear });
+            let breathe = c.bob * 0.15 * (1.0 - (f * std::f32::consts::TAU).cos_same());
+            key.push(Key { part: b.into(), t, shift: [0.0, breathe, 0.0], turn: own, ease: Ease::Linear });
         }
     }
     snap(&mut key, length);
@@ -811,16 +876,17 @@ head = \"head\"
             m.clips = clips.to_vec();
             let part = |n: &str| m.parts.iter().position(|p| p.name == n).unwrap();
             let rest = m.pose(None, 0.0);
-            // a box's reach to the sides, metres
-            let sides = |i: usize| m.parts[i].boxes.iter().map(|b| [0.0, b.size[0] as f32].map(|x| (rest[i] * b.frame()).transform_point3(glam::Vec3::X * x).x)).next_back().unwrap();
-            let trunk = (rest[part("body")] * m.parts[part("body")].boxes[0].frame()).transform_point3(glam::Vec3::ZERO).x;
-            let far = trunk + m.parts[part("body")].boxes[0].size[0] as f32 * crate::models::PIXEL;
-            assert!(sides(part("arm_l"))[0] < far && sides(part("arm_r"))[1] > trunk, "{look}: a gap at the shoulder");
+            // how far a part's level boxes reach to the sides, metres
+            let sides = |i: usize| m.parts[i].boxes.iter().filter(|b| b.turn[1] == 0.0 && b.turn[2] == 0.0).map(|b| [0.0, b.size[0] as f32].map(|x| (rest[i] * b.frame()).transform_point3(glam::Vec3::X * x).x)).fold([f32::MAX, f32::MIN], |a, b| [a[0].min(b[0]), a[1].max(b[1])]);
+            let trunk = sides(part("body"));
+            assert!(sides(part("arm_l"))[0] < trunk[1] && sides(part("arm_r"))[1] > trunk[0], "{look}: a gap at the shoulder");
             for k in &m.clips {
                 for t in (0..=16).map(|i| k.length * i as f32 / 16.0) {
                     let pose = m.pose(Some(&k.name), t);
+                    // (as the body stands: it rolls and turns in a stride, its arms with it)
+                    let body = pose[part("body")].inverse();
                     for (arm, fore) in [("arm_l", "fore_l"), ("arm_r", "fore_r")] {
-                        let down = |i: usize| -pose[i].y_axis.truncate().normalize();
+                        let down = |i: usize| -(body * pose[i]).y_axis.truncate().normalize();
                         let (a, f) = (down(part(arm)), down(part(fore)));
                         assert!(a.x.abs() < 0.07, "{look} {}: the {arm} stands out sideways, {a}", k.name);
                         assert!(f.x.abs() < 0.07 && f.z > a.z + 0.3, "{look} {}: the {fore} bends ahead, {f}", k.name);
@@ -828,6 +894,37 @@ head = \"head\"
                 }
             }
         }
+    }
+
+    /// A leaning, rolling body leaves its feet and its gaze be: the legs swing as under one that does not, the head stays level, and
+    /// the shoulders turn against the legs.
+    #[test]
+    fn a_leaning_body_keeps_its_legs_and_head_upright() {
+        let m = model(&[("body", ""), ("head", "body"), ("arm_l", "body"), ("arm_r", "body"), ("leg_l", "body"), ("leg_r", "body")]);
+        let text = row("biped", "\"leg_l\", \"leg_r\"", "arms = [\"arm_l\", \"arm_r\"]\nhead = \"head\"\n").replace("model = \"boar\"", "model = \"ape\"").replace("sway = 10.0", "sway = 0.0");
+        let plain = parse("c.toml", &text, &|n| (n == "ape").then(|| m.clone()), &|_| true).unwrap().remove(0);
+        let c = Creature { lean: 9.0, run_lean: 9.0, twist: 9.0, roll: 5.0, ..plain.clone() };
+        let turned = |clip: Clip, p: &str, t: f32| {
+            let mut n = m.clone();
+            n.clips = vec![clip];
+            n.pose(Some(&n.clips[0].name), t)[m.parts.iter().position(|q| q.name == p).unwrap()].to_scale_rotation_translation().1
+        };
+        for v in [1.2, 3.5] {
+            let (a, b) = (walk(&m, &plain, v), walk(&m, &c, v));
+            for t in (0..16).map(|i| a.length * i as f32 / 16.0) {
+                for p in ["leg_l", "leg_r", "head"] {
+                    let off = turned(a.clone(), p, t).angle_between(turned(b.clone(), p, t)).to_degrees();
+                    assert!(off < 3.5, "{p} at {v} m/s: {off} degrees off");
+                }
+            }
+            let lean = sample(&b, "body", 0.0).1.x;
+            assert_eq!(lean, if v > 2.0 { 18.0 } else { 9.0 });
+            // a quarter in, the left leg is back: the left shoulder comes ahead
+            let quarter = b.length / 4.0;
+            assert!(sample(&b, "leg_l", quarter).1.x > 0.0 && sample(&b, "body", quarter).1.y < -8.0);
+        }
+        // off the ground the knees come up, by a body that leans or not
+        assert!(sample(&air(&m, &c), "leg_l", 0.0).1.x < -30.0 && sample(&air(&m, &c), "arm_l", 0.0).1.z > 10.0);
     }
 
     #[test]

@@ -5,6 +5,7 @@
 //! once a year, and spins about its body +z, which leans TILT from the ecliptic's +z toward the sun's place at
 //! a quarter year (ADR 0055, seasons): world time 0 is the northern spring equinox. The moon circles the planet. A body's pose maps its own frame (its grid at its nominal centre, as
 //! `world::Body` has it) to the inertial frame.
+use crate::same::{turn_x, turn_z, Same};
 use glam::{DQuat, DVec3};
 use std::f64::consts::TAU;
 
@@ -113,8 +114,8 @@ impl Sky {
     pub fn new(planet_radius: f64, moon_radius: f64, orbit: f64, sun: f64) -> Sky {
         let (moon_orbit, sun_dist) = (planet_radius * orbit, planet_radius * sun);
         assert!(moon_radius < moon_orbit - planet_radius, "the moon touches or holds the planet's ground");
-        let moon_seen = (moon_radius / (moon_orbit - planet_radius)).asin();
-        let sun_radius = (sun_dist - planet_radius) * (SUN_UNDER_MOON * moon_seen).sin();
+        let moon_seen = (moon_radius / (moon_orbit - planet_radius)).asin_same();
+        let sun_radius = (sun_dist - planet_radius) * (SUN_UNDER_MOON * moon_seen).sin_same();
         Sky { planet_radius, moon_radius, moon_orbit, sun_dist, sun_radius, tilt: TILT, year: YEAR, month: MONTH, against: YEAR, repeat: PERIOD, sun_mass: 0.0 }
     }
     /// This sky under real gravity (`world::REAL`): the home's `year` and its moon's sidereal `month` by Kepler's
@@ -136,8 +137,8 @@ impl Sky {
         let a = TAU * t / self.year;
         let spin = SPIN0 + TAU * t * (1.0 / DAY + 1.0 / self.year);
         // the axis leans toward +y, where the sun stands from the planet a quarter year on: the northern summer
-        let rot = DQuat::from_rotation_z(spin);
-        Pose { centre: -DVec3::new(a.cos(), a.sin(), 0.0) * self.sun_dist, rot: if self.tilt == 0.0 { rot } else { DQuat::from_rotation_x(-self.tilt) * rot } }
+        let rot = turn_z(spin);
+        Pose { centre: -DVec3::new(a.cos_same(), a.sin_same(), 0.0) * self.sun_dist, rot: if self.tilt == 0.0 { rot } else { turn_x(-self.tilt) * rot } }
     }
     /// The direction to the sun in the planet's body frame (its +z the spin axis, north).
     pub fn sun_dir(&self, t: f64) -> DVec3 {
@@ -147,13 +148,13 @@ impl Sky {
     /// The sun's declination: its angle north of the planet's equator, radians; +tilt at the northern summer
     /// solstice (a quarter year after world time 0), -tilt at the winter one.
     pub fn declination(&self, t: f64) -> f64 {
-        self.sun_dir(t).z.clamp(-1.0, 1.0).asin()
+        self.sun_dir(t).z.clamp(-1.0, 1.0).asin_same()
     }
     /// The sun's hour angle at the place `up` (body frame): 0 at its local noon, growing a turn a day, a
     /// quarter turn (PI / 2) at 18:00 local; -PI..PI.
     pub fn hour_angle(&self, t: f64, up: DVec3) -> f64 {
         let s = self.sun_dir(t);
-        (s.x * up.y - s.y * up.x).atan2(s.x * up.x + s.y * up.y)
+        (s.x * up.y - s.y * up.x).atan2_same(s.x * up.x + s.y * up.y)
     }
     /// The moon: on its inclined circle once a sidereal month, the same face (its body -x) to the planet.
     pub fn moon(&self, t: f64) -> Pose {
@@ -164,7 +165,7 @@ impl Sky {
     pub fn circle(&self, around: DVec3, radius: f64, month: f64, t: f64) -> Pose {
         let t = t.rem_euclid(self.repeat);
         let u = MOON0 + TAU * t * (1.0 / month + 1.0 / self.against);
-        let (s, c, si, ci) = (u.sin(), u.cos(), INCLINATION.sin(), INCLINATION.cos());
+        let (s, c, si, ci) = (u.sin_same(), u.cos_same(), INCLINATION.sin_same(), INCLINATION.cos_same());
         let e1 = DVec3::new(c, s * ci, s * si);
         let e2 = DVec3::new(-s, c * ci, c * si);
         let rot = DQuat::from_mat3(&glam::DMat3::from_cols(e1, e2, e1.cross(e2)));
@@ -175,8 +176,8 @@ impl Sky {
     pub fn round_sun(&self, dist: f64, year: f64, day: f64, t: f64) -> Pose {
         let t = t.rem_euclid(self.repeat);
         let a = TAU * t / year;
-        let rot = if day != 0.0 { DQuat::from_rotation_z(TAU * t / day) } else { DQuat::IDENTITY };
-        Pose { centre: -DVec3::new(a.cos(), a.sin(), 0.0) * dist, rot }
+        let rot = if day != 0.0 { turn_z(TAU * t / day) } else { DQuat::IDENTITY };
+        Pose { centre: -DVec3::new(a.cos_same(), a.sin_same(), 0.0) * dist, rot }
     }
     /// The share of the sun's disc the moon hides, seen from inertial point p: 0 none, 1 total.
     pub fn eclipse(&self, t: f64, p: DVec3) -> f64 {
@@ -186,8 +187,8 @@ impl Sky {
     /// over the planet (`eclipse`), or the planet over the moon (a lunar eclipse, which dims the moonlight).
     pub fn covered(&self, t: f64, p: DVec3, c: DVec3, r: f64) -> f64 {
         let (s, m) = (self.sun(t) - p, c - p);
-        let (rs, rm) = ((self.sun_radius / s.length()).asin(), (r / m.length()).min(1.0).asin());
-        let d = s.cross(m).length().atan2(s.dot(m));
+        let (rs, rm) = ((self.sun_radius / s.length()).asin_same(), (r / m.length()).min(1.0).asin_same());
+        let d = s.cross(m).length().atan2_same(s.dot(m));
         if d >= rs + rm {
             return 0.0;
         }
@@ -195,10 +196,10 @@ impl Sky {
             return 1.0;
         }
         if d <= rs - rm {
-            return (rm / rs).powi(2);
+            return (rm / rs).powi_same(2);
         }
         // two discs in the small-angle plane: the lens they share
-        let lens = |a: f64, b: f64| a * a * ((d * d + a * a - b * b) / (2.0 * d * a)).clamp(-1.0, 1.0).acos();
+        let lens = |a: f64, b: f64| a * a * ((d * d + a * a - b * b) / (2.0 * d * a)).clamp(-1.0, 1.0).acos_same();
         let k = ((-d + rs + rm) * (d + rs - rm) * (d - rs + rm) * (d + rs + rm)).max(0.0).sqrt() * 0.5;
         ((lens(rs, rm) + lens(rm, rs) - k) / (std::f64::consts::PI * rs * rs)).clamp(0.0, 1.0)
     }
@@ -207,7 +208,7 @@ impl Sky {
 /// How long the sun's centre stays up in a day at latitude `lat` when its declination is `decl` (radians):
 /// seconds, 0 to DAY; DAY / 2 on the equator or at an equinox.
 pub fn day_length(lat: f64, decl: f64) -> f64 {
-    (-lat.tan() * decl.tan()).clamp(-1.0, 1.0).acos() / std::f64::consts::PI * DAY
+    (-lat.tan_same() * decl.tan_same()).clamp(-1.0, 1.0).acos_same() / std::f64::consts::PI * DAY
 }
 
 /// The season names `/time set` takes: 0 the northern spring equinox, 1 its summer solstice, 2 autumn, 3 winter.
@@ -270,7 +271,7 @@ pub fn season_lag(sea: f64, year: f64) -> f64 {
     let (c, e) = (MIXED_M * SEA_RHO_C / LIGHT, crate::liquid::effusivity());
     let sea = sea.clamp(0.0, 1.0);
     let ground = (1.0 - sea) * e * (w / 2.0).sqrt();
-    (sea * w * c + ground).atan2(b + ground) / w
+    (sea * w * c + ground).atan2_same(b + ground) / w
 }
 
 /// The air's temperature at the ground, C: the place's yearly mean `mean` and its day's swing `swing` (K,
@@ -280,7 +281,7 @@ pub fn season_lag(sea: f64, year: f64) -> f64 {
 /// shortcut: no live air (W3's air grid in play will replace the season and day terms with its own surface layer);
 /// the season's swing is `SEASON_K` everywhere, though the same answer damps it at sea (B / |B + i w C|, to a tenth).
 pub fn temperature(mean: f64, swing: f64, lat: f64, decl: f64, hour: f64) -> f64 {
-    mean + SEASON_K * lat.sin() * decl.sin() + swing / 2.0 * (hour - WARMEST).cos()
+    mean + SEASON_K * lat.sin_same() * decl.sin_same() + swing / 2.0 * (hour - WARMEST).cos_same()
 }
 
 /// A biome's yearly mean temperature, C, and its day's swing, K: the middle of the band the bake chose it by
@@ -326,9 +327,9 @@ pub const AURORA_MIN: f64 = 0.02;
 /// sin²(20°) / field, at most the equator, where the two ovals meet. 70° latitude at 1, 57° at 0.4, 40° at 0.2,
 /// the equator under 0.117. Brightness the root of the field over AURORA_MIN: 1 at 1, 0 at and under AURORA_MIN.
 pub fn aurora(field: f64) -> Aurora {
-    let s2 = (AURORA_COLAT.sin().powi(2) / field.max(1e-9)).min(1.0);
+    let s2 = (AURORA_COLAT.sin_same().powi_same(2) / field.max(1e-9)).min(1.0);
     let bright = ((field - AURORA_MIN).max(0.0) / (1.0 - AURORA_MIN)).sqrt();
-    Aurora { colat: s2.sqrt().asin(), bright }
+    Aurora { colat: s2.sqrt().asin_same(), bright }
 }
 
 /// A point's brightness at the light `POINT_F0` (the giant at opposition from Terra, about 5.5e-10 of the
@@ -347,8 +348,8 @@ pub const HAND_HI: f64 = 4.0;
 /// `HAND_HI` pixels (`disc_share`), so no frame jumps.
 pub fn point_light(radius: f64, dist: f64, sun: f64, phase: f64, px: f64, dark: f64) -> f64 {
     let lit = ((1.0 + phase.clamp(-1.0, 1.0)) * 0.5).max(0.0);
-    let flux = (radius / dist).powi(2) * lit * sun * sun;
-    (POINT_K * (flux / POINT_F0).powf(0.4)).min(POINT_MAX) * (1.0 - disc_share(radius, dist, px)) * dark.clamp(0.0, 1.0)
+    let flux = (radius / dist).powi_same(2) * lit * sun * sun;
+    (POINT_K * (flux / POINT_F0).powf_same(0.4)).min(POINT_MAX) * (1.0 - disc_share(radius, dist, px)) * dark.clamp(0.0, 1.0)
 }
 
 /// How much of a body is drawn as its disc rather than its point (`point_light`): 0 under `HAND_LO` pixels
@@ -725,7 +726,7 @@ mod tests {
         let s = Sky { tilt: 0.0, ..sky() };
         for t in [0.0, 225.0, 1234.5, YEAR / 3.0, 0.7 * PERIOD] {
             let u = t.rem_euclid(PERIOD);
-            let old = DQuat::from_rotation_z(SPIN0 + TAU * u * (1.0 / DAY + 1.0 / YEAR));
+            let old = turn_z(SPIN0 + TAU * u * (1.0 / DAY + 1.0 / YEAR));
             assert_eq!(s.planet(t).rot, old);
             assert_eq!(s.declination(t), 0.0);
         }

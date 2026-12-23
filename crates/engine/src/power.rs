@@ -8,6 +8,7 @@
 //! a pole line's 11 kV, joined to the 240 V cables only through a transformer, its loss its copper's referred to 240 V.
 //! shortcut: no overloads, no network across a face seam of the grid; both when wires are a game of their own
 //! (progression.md "Power, quite real").
+use crate::same::Same;
 use crate::blocks::{Registry, BLOCKS};
 use crate::world::{Block, World};
 use glam::{DVec3, IVec3};
@@ -173,7 +174,7 @@ pub struct Machine {
     pub reach: Option<f64>,
     /// A dynamo that gives its watts always, turned by nothing ([draft], the radioisotope generator).
     pub steady: bool,
-    /// A panel that loses nothing by its own heat (the sun engine, [draft]); silicon does (`heat_share`).
+    /// A panel that loses nothing by its own heat (the solar dish, [draft]); silicon does (`heat_share`).
     pub heatproof: bool,
 }
 
@@ -181,7 +182,7 @@ pub struct Machine {
 /// glows it away from both sides, and loses 0.45 % a degree. Rated at the 60 C one in Terra's orbit runs at, so nothing changes there or
 /// farther out; near the sun it cooks (some 240 C and a fifth left at Mercury).
 pub fn heat_share(sun: f64) -> f64 {
-    let t = (sun.max(0.0) * 0.8 / (2.0 * 0.9 * crate::world::SIGMA)).powf(0.25) - 273.15;
+    let t = (sun.max(0.0) * 0.8 / (2.0 * 0.9 * crate::world::SIGMA)).powf_same(0.25) - 273.15;
     (1.0 - 0.0045 * (t - 60.0).max(0.0)).clamp(0.0, 1.0)
 }
 
@@ -281,7 +282,7 @@ impl Machines {
                     // (a high line's resistance referred to 240 V: the same power is VOLTS / HIGH_VOLTS the current)
                     let (tier, by) = match (r.high, r.steps) {
                         (false, false) => (Tier::Low, 1.0),
-                        (true, false) => (Tier::High, (VOLTS / HIGH_VOLTS).powi(2)),
+                        (true, false) => (Tier::High, (VOLTS / HIGH_VOLTS).powi_same(2)),
                         (false, true) => (Tier::Steps, 1.0),
                         (true, true) => return Err(format!("{who}: high or steps, not both")),
                     };
@@ -369,7 +370,7 @@ pub fn sun_at(w: &World, bi: usize, t: f64) -> (DVec3, f64) {
     let (pose, sun) = (w.pose(bi, t), w.sky.sun(t));
     let to = pose.rot.inverse() * (sun - pose.centre);
     // (less what a dust storm over the body takes of it)
-    let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi(2) * crate::duststorm::light(w, bi, t);
+    let flux = crate::world::S0 * ((w.pose(0, t).centre - sun).length() / to.length()).powi_same(2) * crate::duststorm::light(w, bi, t);
     (to.normalize(), flux)
 }
 
@@ -542,7 +543,7 @@ impl Edge {
     /// Power lost carrying `flow` W: current squared times resistance, the current capped at the limit (a fixed voltage
     /// would book more than the supply; overheating is a later rule).
     pub fn loss(&self, flow: f64) -> f64 {
-        (flow.abs().min(self.carries) / VOLTS).powi(2) * self.ohm
+        (flow.abs().min(self.carries) / VOLTS).powi_same(2) * self.ohm
     }
 }
 
@@ -1457,15 +1458,15 @@ mod tests {
     }
 
     /// Silicon gives all it is rated for in Terra's sun and cooks near the sun, so at Mercury (6.7 times the light) a panel is hardly
-    /// better than at home; the sun engine takes all of it.
+    /// better than at home; the solar dish takes all of it.
     #[test]
-    fn silicon_cooks_near_the_sun_and_the_sun_engine_does_not() {
+    fn silicon_cooks_near_the_sun_and_the_solar_dish_does_not() {
         let of = |n: &str| MACHINES.of(BLOCKS.id(n)).unwrap();
         let (home, near) = (crate::world::S0, crate::world::S0 / 0.387f64.powi(2));
         let gain = |n: &str| of(n).watts(near, 1.0, true) / of(n).watts(home, 1.0, true);
         assert!(heat_share(home) == 1.0 && heat_share(0.0) == 1.0 && (0.1..0.3).contains(&heat_share(near)), "{}", heat_share(near));
         assert!((0.7..1.6).contains(&gain("solar tracker")), "{}", gain("solar tracker"));
-        assert!((gain("sun engine") - 6.68).abs() < 0.05, "{}", gain("sun engine"));
-        assert!((8000.0..10_000.0).contains(&of("sun engine").watts(near, 0.1, true)), "it turns to the sun");
+        assert!((gain("solar dish") - 6.68).abs() < 0.05, "{}", gain("solar dish"));
+        assert!((8000.0..10_000.0).contains(&of("solar dish").watts(near, 0.1, true)), "it turns to the sun");
     }
 }

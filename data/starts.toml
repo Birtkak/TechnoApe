@@ -13,6 +13,7 @@
 # `like`: another start whose machines, pieces, loads, floor and cable it has too, where it gives none itself.
 # `pads`: a square of launch pads that wide behind the camp. `structure`: a ship of data/structures stood there instead, on its own pads.
 # `loader`: what lies in the fuel loader that stands at the edge of those pads.
+# `factory`: no camp but the huge factory of crates/engine/src/megafactory.rs, at so many times its goals; `/start factory 2` stands twice it.
 # `probe`: a probe of the player's lands on that body in the first seconds.
 
 [[start]]
@@ -39,6 +40,24 @@ things = [["copper ingot", 128], ["tin ingot", 32], ["bronze ingot", 64], ["iron
 [[start.chest]]
 label = "Building"
 things = [["oak log", 64], ["planks", 128], ["stick", 64], ["loose stone", 64], ["clay", 64], ["glass", 32], ["plant fibre", 64], ["hide", 16], ["leather", 32], ["crucible", 2], ["pick head mould", 1], ["axe head mould", 1], ["saw blade mould", 1], ["hammer head mould", 1], ["chest", 4], ["torch", 64]]
+
+[[start]]
+name = "airship"
+title = "Steam Age: your first airship"
+about = "The chests hold all a first airship takes, cloth in four colours too, and propellers with the engine that turns them. Hold G on the airship wheel in your bag: its page builds one step by step."
+like = "iron"
+done_to = "portable-boiler"
+wear = ["leather cap", "leather chestpiece", "leather pants", "leather boots", "hide pack"]
+hand = [["airship wheel", 1], ["balloon burner", 1], ["planks", 64], ["balloon cloth", 64], ["wooden fence", 16], ["charcoal", 64], ["iron axe", 1], ["cooked meat", 16]]
+pack = [["balloon cloth", 256]]
+
+[[start.chest]]
+label = "Airship"
+things = [["balloon cloth", 256], ["red balloon cloth", 128], ["black balloon cloth", 64], ["green balloon cloth", 64], ["orange balloon cloth", 64], ["balloon burner", 2], ["planks", 64]]
+
+[[start.chest]]
+label = "Propellers"
+things = [["airship propeller", 4], ["airship engine", 2], ["coal lump", 128], ["charcoal", 64]]
 
 [[start]]
 name = "electric"
@@ -107,7 +126,7 @@ things = [["sulfuric acid", 32], ["alumina", 128], ["cryolite", 16], ["quartz", 
 
 [[start.chest]]
 label = "Building"
-things = [["mining drill", 2], ["bus casing", 128], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["diesel generator", 3], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
+things = [["mining drill", 2], ["bus casing", 128], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["funnel", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["diesel generator", 3], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
 
 [[start]]
 name = "space"
@@ -154,7 +173,7 @@ things = [["sulfuric acid", 32], ["alumina", 64], ["cryolite", 16], ["quartz", 6
 
 [[start.chest]]
 label = "Building"
-things = [["mining drill", 2], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
+things = [["mining drill", 2], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["funnel", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
 
 [[start]]
 name = "ship"
@@ -175,7 +194,7 @@ things = [["cockpit", 1], ["ship engine", 8], ["fuel tank", 32], ["ship hull", 1
 
 [[start.chest]]
 label = "Large ship"
-things = [["large ship engine interface", 2], ["engine frame", 52], ["large fuel tank interface", 2], ["tank plate", 52], ["ship hull", 128]]
+things = [["large ship engine interface", 2], ["engine frame", 52], ["fuel tank", 54], ["ship hull", 128]]
 
 [[start.chest]]
 label = "Propellant"
@@ -211,3 +230,14 @@ things = [["propellant canister", 256]]
 [[start.chest]]
 label = "For Luna"
 things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
+
+[[start]]
+name = "factory"
+title = "A huge factory, from ore to launch"
+about = "You stand on its lookout. Pits, mills and furnaces lie in front, the parts' halls behind them, and the launch pads at the far end, where a rocket goes up a few times a minute. Belts carry the ore and the bulk, robots the parts."
+done_to = "spaceship"
+without = ["*"]
+factory = 1.0
+wear = ["composite helmet", "leather chestpiece", "leather pants", "composite boots", "composite chestplate", "composite leggings", "frame pack"]
+hand = [["electric drill", 1], ["steel hammer", 1], ["battery pack", 1], ["torch", 64], ["copper wrench", 1], ["cooked meat", 32]]
+pack = [["battery pack", 2], ["multimeter", 1]]

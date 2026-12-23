@@ -14,6 +14,7 @@ mod book;
 mod clip;
 mod console;
 mod devtools;
+mod dials;
 mod boot;
 pub mod frame;
 mod factory;
@@ -47,6 +48,7 @@ mod nav;
 mod sights;
 mod rt;
 mod settings;
+mod sharp;
 mod settings_ui;
 pub mod sprite;
 mod sunkeep;
@@ -57,7 +59,10 @@ mod report;
 mod telescope;
 mod drone;
 mod tethers;
+mod landing;
 mod liftoff;
+mod shipcheck;
+mod yards;
 mod tips;
 mod textedit;
 mod update;
@@ -69,6 +74,7 @@ mod view;
 mod water;
 #[cfg(test)]
 mod ui_fit;
+mod places;
 mod ways;
 mod weather;
 
@@ -284,7 +290,7 @@ impl ApplicationHandler for App {
                             KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
                             c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Factory) => self.act("factory"),
-                            c if !repeat && matches!(self.menu, Some(Menu::Globe | Menu::Ways)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
+                            c if !repeat && matches!(self.menu, Some(Menu::Globe)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
                             KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
                             c if !repeat && self.menu == Some(Menu::Book) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Journal) => self.act("journal"),
@@ -338,7 +344,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
-                self.act(&format!("globe:zoom:{}", 1.25f64.powf(y)));
+                self.globe_wheel(y);
             }
             WindowEvent::Resized(size) if (self.run == "play" && self.onscreen) || self.run == "view" => self.resize(size.width, size.height),
             WindowEvent::Focused(f) => {
@@ -498,6 +504,9 @@ pub fn main() {
     // workers below normal priority can never preempt the frame thread (speed-lever spike, ADR 0012)
     let low = args.get("low_workers", 1) == 1;
     LOW_WORKERS.store(low, std::sync::atomic::Ordering::Relaxed);
+    if low {
+        let _ = engine::same::THREAD_START.set(sys::below_normal);
+    }
     rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("worker {i}")).start_handler(move |_| if low { sys::below_normal() }).build_global().unwrap();
     // one window for the whole program (ADR 0073): the title menu and every world are sessions on one event loop,
     // each starting the next in the same window (a fresh process per world swapped windows, bug 2026-11-11_17-37-12)
@@ -1091,7 +1100,18 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat: None,
         seat_told: None,
         helm: None,
+        danger: None,
+        hull_struck: None,
+        leak_at: Instant::now(),
+        danger_beep: 0,
         ways: Default::default(),
+        airships: Default::default(),
+        blaze: 0.0,
+        blades_at: std::time::Instant::now(),
+        shipcheck: Default::default(),
+        landing: Default::default(),
+        mirror: None,
+        ghost_mirror: None,
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),
@@ -1169,6 +1189,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bench: None,
         furnace: None,
         chest: None,
+        store: None,
         drill: None,
         screen: None,
         cutter: None,

@@ -357,14 +357,28 @@ pub fn other_half(world: &World, b: Block, m: u16) -> Option<(Block, u16)> {
     ((0..n).contains(&p.pos.x) && (0..n).contains(&p.pos.y) && p.pos.z >= 0).then_some((p, want))
 }
 
+/// What a place of `m` puts in a cell of a rigid body for a player looking along `fwd` in its cells: the twin of `m` turned the way nearest
+/// the look, as `facing`'s for a block with twins of its own, a bed or a ladder; anything else itself.
+pub fn facing_aboard(m: u16, fwd: glam::DVec3) -> u16 {
+    let k = (0..4).max_by(|a, b| { let d = |t: usize| TURNS[t][0] as f64 * fwd.x + TURNS[t][1] as f64 * fwd.y; d(*a).total_cmp(&d(*b)) }).unwrap_or(0);
+    let twin = |t: usize| BLOCKS.placeable().find(|d| d.faces == Some(m) && d.turn as usize == t);
+    if BLOCKS.get(m).is_some_and(|d| d.faces == Some(m)) {
+        return twin(k).or_else(|| twin(k % 2)).map_or(m, |d| d.id);
+    }
+    BLOCKS.placeable().find(|d| d.drops == Some(m) && (d.lie && d.above.is_some() || d.climb) && d.turn as usize == k).map_or(m, |d| d.id)
+}
+
 /// What a place of `m` puts in cell `b` for a player looking along `fwd` (level) who clicked the side `side` of the block
 /// next to it (a grid step out of that block, None for a place on no block): the bed item a bed's foot turned the
 /// grid's way nearest the look, its head to go one cell on (Minecraft's); a ladder its row turned that way, facing the
 /// wall ahead (ADR 0307); a log along the side clicked, upright on a top or an underside (Minecraft's, its `lays`
 /// twins); a wheel or a shaft out of the side clicked, on a top or an underside along the look, or upright on a gearbox or an upright
-/// shaft there; a step gear its fast end away from what it is put on; a conveyor running and a rail lying along the look; anything else itself.
+/// shaft there; a funnel its back to the holder it stands at (`belt::lay_funnel`); a step gear its fast end away from what it is put on; a conveyor running and a rail lying along the look; anything else itself.
 pub fn facing(world: &World, b: Block, m: u16, fwd: glam::DVec3, side: Option<IVec3>) -> u16 {
     let k = look_turn(world, b, fwd);
+    if crate::belt::funnel(m).is_some() {
+        return crate::belt::lay_funnel(world, b, k, side);
+    }
     // a row with turned twins of its own (ADR 0419): the one facing the look, of four, or of two (a gate lies along i or j)
     if BLOCKS.get(m).is_some_and(|d| d.faces == Some(m)) {
         let twin = |t: usize| BLOCKS.placeable().find(|d| d.faces == Some(m) && d.turn as usize == t);
@@ -434,7 +448,8 @@ fn upright_shaft(m: u16) -> bool {
 pub fn turns_into(m: u16, put: u16) -> bool {
     let (base, two_cells) = (turned_of(m), BLOCKS.placeable().any(|d| d.drops == Some(put) && d.lie && d.above.is_some() && d.faces.is_none()));
     // (a turn of the item's own row, ADR 0419: never its open twin, which only a swing makes)
-    BLOCKS.get(put).is_some_and(|d| d.faces.is_none_or(|f| f == base)) && turned_of(put) == base && !two_cells
+    // (nor is a funnel's other way an open twin: it goes down either way)
+    BLOCKS.get(put).is_some_and(|d| d.faces.is_none_or(|f| f == base) || crate::belt::funnel(put).is_some()) && turned_of(put) == base && !two_cells
 }
 
 /// Whether `was` going to `now` is a door swinging (ADR 0213): `now` is the twin `was` opens into.

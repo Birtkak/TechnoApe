@@ -213,7 +213,24 @@ pub(crate) struct App {
     /// The ship this player flies ([draft]): its instruments as last told; and the body it stands or sits in, moving, with when it last
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
+    /// What ails the ship this player is aboard, as last told, and when (`ToClient::Danger`, ADR 0610).
+    pub(crate) danger: Option<(engine::dangers::Told, Instant)>,
+    /// The cell of its hull struck last, and when.
+    pub(crate) hull_struck: Option<(IVec3, Instant)>,
+    /// When the leaks last hissed, and the seconds of a meteoroid's warning last beeped.
+    pub(crate) leak_at: Instant,
+    pub(crate) danger_beep: u32,
     pub(crate) ways: crate::ways::Ways,
+    /// The airships near as the server last told them (`ToClient::Airship`), and how far round their propellers are.
+    pub(crate) airships: std::collections::BTreeMap<u32, crate::rigid::Runs>,
+    /// How loud the airships' burners are where this player is, 0 to 1.
+    pub(crate) blaze: f32,
+    pub(crate) blades_at: std::time::Instant,
+    pub(crate) shipcheck: crate::shipcheck::Drawn,
+    pub(crate) landing: crate::landing::Landing,
+    /// The plane this player builds on both sides of (ADR 0614), and the one whose lines are drawn.
+    pub(crate) mirror: Option<engine::mirror::Mirror>,
+    pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
@@ -287,6 +304,7 @@ pub(crate) struct App {
     pub(crate) inv_query: String,
     pub(crate) inv_scroll: usize,
     /// Creative's recipe viewer: its rows scrolled apart from the grid's (bugs/2026-11-25_20-03-16).
+    /// On a screen's page: the first of its sections shown (`hud::screen`).
     pub(crate) dock_scroll: usize,
     /// The open chat's wheel turned short of a line, lines (a touchpad's pixel steps).
     pub(crate) chat_wheel: f64,
@@ -301,6 +319,8 @@ pub(crate) struct App {
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
+    pub(crate) store: Option<glam::DVec3>,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The screen whose panel is open and its last reading ([draft], `ToClient::Screen`).

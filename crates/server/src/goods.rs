@@ -113,7 +113,7 @@ impl Server {
                 slots[0] = (h.n > taken).then_some(Stack { n: h.n - taken, ..h });
                 None
             }
-            _ => Some("the silo is empty: use a stack of anything on it, or run a belt into it".to_string()),
+            _ => Some("the silo is empty: use a stack of anything on it, or run a belt and a funnel into it".to_string()),
         };
         let line = line.unwrap_or_else(|| slots[0].map_or("the silo is empty".into(), |s| format!("in the silo: {} {}, room for {}", s.n, ITEMS.name(s.item), SILO - s.n)));
         c.inv_dirty = true;
@@ -145,9 +145,12 @@ impl Server {
 
     /// Whether the automatic switch at `b`, closed or not (`on`), is closed now: hanging on a battery, closed from a fifth of its charge until nine
     /// tenths; on a holder, open once it is full (or has as many stacks as are in the switch of the thing set) until half of that is gone. On
-    /// nothing it stays as it is.
+    /// nothing it stays as it is. On a dial with a rule (ADR 0615, `dials`) it is closed while that holds.
     fn auto_wants(&self, b: Block, on: bool) -> bool {
         let back = self.auto_back(b);
+        if let Some(holds) = self.dial_holds(back) {
+            return holds;
+        }
         if let Some(Kind::Store { capacity, .. }) = MACHINES.of(self.world.block(back)).map(|r| r.kind) {
             let share = self.elec.stored.get(&key(back)).copied().unwrap_or(0.0) / capacity;
             return if on { share < HIGH } else { share <= LOW };
@@ -223,6 +226,8 @@ impl Server {
         let what = named(m);
         let line = if matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Store { .. })) {
             format!("it closes when the {what} behind it is down to 20 %, and opens at 90 %")
+        } else if engine::dials::of(m).is_some() {
+            format!("it follows the rule of the {what} behind it")
         } else if RECIPES.furnace(m).is_none() && !self.chest_at(back) {
             "it hangs on nothing: put its back against a chest, a silo, a machine or a battery".into()
         } else if let Some(s) = set {

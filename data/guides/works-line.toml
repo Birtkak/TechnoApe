@@ -19,6 +19,7 @@ text = "Set an assembler on reduction gears: 4 cut gears, 4 ball bearings and a 
 place = [
     { at = [1, 0, 9], block = "chest" },
     { at = [1, 0, 8], block = "conveyor 2" },
+    { at = [1, 1, 8], block = "funnel" },
     { at = [1, 0, 7], block = "assembler" },
     { at = [1, 0, 4], to = [1, 0, 6], block = "conveyor 2" },
 ]
@@ -26,7 +27,7 @@ callout = [{ at = [1, 0, 7], from = ["4 cut gear", "4 ball bearing", "true shaft
 
 [[step]]
 text = "Bring electric motors and steel plates on a second belt. Any wall of the works takes them."
-place = [{ at = [3, 0, 7], block = "chest" }, { at = [3, 0, 4], to = [3, 0, 6], block = "conveyor 2" }]
+place = [{ at = [3, 0, 7], block = "chest" }, { at = [3, 0, 4], to = [3, 0, 6], block = "conveyor 2" }, { at = [3, 1, 6], block = "funnel" }]
 callout = [{ at = [3, 0, 7], text = "motors, steel plates" }]
 
 [[step]]
@@ -36,6 +37,7 @@ place = [
     { at = [2, 0, 3], block = "machine works 2" },
     { at = [4, 0, 2], to = [5, 0, 2], block = "conveyor 1" },
     { at = [6, 0, 2], block = "chest" },
+    { at = [5, 1, 2], block = "funnel in 1" },
 ]
 callout = [{ at = [2, 1, 2], from = ["4 reduction gear", "8 electric motor", "64 steel plate"], to = ["drive unit"] }]
 

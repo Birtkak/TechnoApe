@@ -1,0 +1,75 @@
+# air dial (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a round dial in a green case, three bubbles on its face, its low end red
+colours = []
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [2.0, 10.0, 27.0]
+size = [28, 12, 5]
+uv = [50, 0]
+
+[[part.boxes]]
+at = [2.0, 10.0, 27.015]
+size = [28, 12, 5]
+turn = [0.0, 0.0, 45.0]
+uv = [116, 0]
+
+[[part.boxes]]
+at = [2.0, 10.0, 27.03]
+size = [28, 12, 5]
+turn = [0.0, 0.0, 90.0]
+uv = [182, 0]
+
+[[part.boxes]]
+at = [2.0, 10.0, 27.045]
+size = [28, 12, 5]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.0]
+size = [25, 10, 4]
+uv = [66, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.015]
+size = [25, 10, 4]
+turn = [0.0, 0.0, 45.0]
+uv = [124, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.03]
+size = [25, 10, 4]
+turn = [0.0, 0.0, 90.0]
+uv = [182, 25]
+
+[[part.boxes]]
+at = [3.5, 11.0, 26.045]
+size = [25, 10, 4]
+turn = [0.0, 0.0, 135.0]
+uv = [0, 42]
+
+[[part.boxes]]
+at = [4.0, 4.0, 25.4]
+size = [24, 24, 1]
+uv = [0, 0]
+
+[[part]]
+name = "needle"
+pivot = [4.0, 4.0, 6.25]
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.5, 14.0, 24.6]
+size = [1, 11, 1]
+uv = [58, 42]
+
+[[part.boxes]]
+at = [14.5, 14.5, 24.2]
+size = [3, 3, 1]
+uv = [62, 42]

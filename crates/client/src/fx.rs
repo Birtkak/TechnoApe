@@ -2273,10 +2273,10 @@ mod tests {
             (fx.pool.len(), fx.pool.iter().map(|q| (q.p - c).dot(c.normalize())).sum::<f32>() / n.max(1.0), fx.pool.iter().map(|q| (q.p - c).length()).fold(0.0, f32::max))
         };
         let space = engine::world::AIR_TOP_M + 100.0;
-        assert!(run("steam chuff", 1000.0, 1.0).0 > 0 && run("steam chuff", space, 0.6).0 == 0, "gone in half a second");
-        assert!(run("steam chuff", space, 0.15).2 > 1.5 * run("steam chuff", 1000.0, 0.15).2, "it flies apart");
+        assert!(run("steam chuff", 600.0, 1.0).0 > 0 && run("steam chuff", space, 0.6).0 == 0, "gone in half a second");
+        assert!(run("steam chuff", space, 0.15).2 > 1.5 * run("steam chuff", 600.0, 0.15).2, "it flies apart");
         // (half g t², t 0.7 s: 2.4 m)
-        assert!(run("dust", 1000.0, 0.7).1 > -0.3 && run("dust", space, 0.7).1 < -1.8, "dust falls");
+        assert!(run("dust", 600.0, 0.7).1 > -0.3 && run("dust", space, 0.7).1 < -1.8, "dust falls");
     }
 
     /// What an engine blows off the ground of a body without air rushes out over it and is gone: none of it settles round the pad.
@@ -2945,8 +2945,8 @@ mod tests {
     /// a fire's flames and smoke over two seconds, hashed, as the code before it made them.
     #[test]
     fn a_noise_row_without_a_map_moves_exactly_as_before() {
-        // (a planet large enough for the place below to lie in its air)
-        let w = World::new(1536, 64, 1);
+        // (a planet large enough for the place below to lie in its whole air)
+        let w = World::new(2048, 64, 1);
         let at = At::point(0, DVec3::new(0.0, 2000.0, 0.0), DVec3::ZERO, 0.0);
         let rows = "[[effect]]\nname='t flames'\nrate=45\nstart='box'\nbox=[0.4,0.05,0.4]\nspeed=[0.0,0.15]\nup=0.4\ngravity=0.0\nrise=1.2\ndrag=1.5\nlife=[0.45,0.8]\nsize=[0.1,0.2]\nlook='square'\ncolour=[1,0.5,0]\nnoise={ strength=2.5, scale=0.3, speed=1.5 }\nspin=2.0\n\n[[effect]]\nname='t smoke'\nrate=6\nstart='box'\nbox=[0.3,0.1,0.3]\nspeed=[0.05,0.2]\nup=0.6\ngravity=0.0\nrise=0.25\nspread=0.08\ndrag=0.5\nlife=[2.5,4.0]\nsize=[0.1,0.18]\nlook='square'\ncolour=[0.3,0.3,0.3]\nnoise={ strength=0.8, scale=0.8 }\n";
         let mut got = Vec::new();

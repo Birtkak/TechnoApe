@@ -2,6 +2,7 @@
 //! makes a small picture which tiles and may loop. Read, checked and worked out on the CPU, each
 //! node's picture kept. Every generator lies on a lattice that wraps at the
 //! picture's edge and, when it moves, along time too, so every map tiles and every animated map loops.
+use crate::same::Same;
 use crate::palette::Palette;
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -405,7 +406,7 @@ impl Graph {
                 match n.word("shape") {
                     "across" => make(&|x, _| tri(x)),
                     "down" => make(&|_, y| tri(y)),
-                    _ => make(&|x, y| 1.0 - ((x * r).fract() - 0.5).hypot((y * r).fract() - 0.5) / 0.5f32.hypot(0.5)),
+                    _ => make(&|x, y| 1.0 - ((x * r).fract() - 0.5).hypot_same((y * r).fract() - 0.5) / 0.5f32.hypot_same(0.5)),
                 }
             }
             "shape" => {
@@ -414,7 +415,7 @@ impl Graph {
                 make(&|x, y| {
                     let (fu, fv) = ((x * r).fract() - 0.5, (y * r).fract() - 0.5);
                     match shape {
-                        "disc" => fill(fu.hypot(fv) - size * 0.5),
+                        "disc" => fill(fu.hypot_same(fv) - size * 0.5),
                         "square" => fill(fu.abs().max(fv.abs()) - size * 0.5),
                         "stripes" => fill(fu.abs() - size * 0.5),
                         "checker" => (((x * r * 2.0) as i32 + (y * r * 2.0) as i32) & 1) as f32,
@@ -511,13 +512,13 @@ impl Graph {
                     if k == "slope" { [-gx, -gy, 0.0] } else { [gy, -gx, 0.0] }
                 }).collect()
             }
-            "length" => each(&inp(0), &|p| [p[0].hypot(p[1]); 3]),
+            "length" => each(&inp(0), &|p| [p[0].hypot_same(p[1]); 3]),
             _ => inp(0).into_owned(),
         };
         if self.kinds[i] == Dir {
             // the whole field scaled so its strongest push is 1: a clamp of x and y apart would bend the
             // pushes and give curl sinks
-            let top = px.iter().map(|c| c[0].hypot(c[1])).fold(1.0, f32::max);
+            let top = px.iter().map(|c| c[0].hypot_same(c[1])).fold(1.0, f32::max);
             return px.into_iter().map(|c| [c[0] / top, c[1] / top, 0.0]).collect();
         }
         px.into_iter().map(|c| c.map(|x| x.clamp(0.0, 1.0))).collect()
@@ -643,9 +644,9 @@ fn cells(seed: u32, scale: i32, speed: f32, mode: &str, x: f32, y: f32, t: f32) 
             let (gx, gy) = (ix + dx, iy + dy);
             let h = hash(seed, gx.rem_euclid(scale), gy.rem_euclid(scale), 0);
             let a = TAU * (t * speed + unit(hash(h, 1, 0, 0))).fract();
-            let px = gx as f32 + 0.5 + 0.3 * (2.0 * unit(h) - 1.0) + 0.15 * a.cos();
-            let py = gy as f32 + 0.5 + 0.3 * (2.0 * unit(hash(h, 2, 0, 0)) - 1.0) + 0.15 * a.sin();
-            let d = (cx - px).hypot(cy - py);
+            let px = gx as f32 + 0.5 + 0.3 * (2.0 * unit(h) - 1.0) + 0.15 * a.cos_same();
+            let py = gy as f32 + 0.5 + 0.3 * (2.0 * unit(hash(h, 2, 0, 0)) - 1.0) + 0.15 * a.sin_same();
+            let d = (cx - px).hypot_same(cy - py);
             if d < d1 {
                 (d2, d1, id) = (d1, d, h);
             } else if d < d2 {

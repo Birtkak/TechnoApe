@@ -17,10 +17,13 @@ impl Server {
     /// Client i chooses what the assembler at `at` makes (`ToServer::Choose`): alive, reaching it, and a recipe it knows (or none).
     /// What lies in it that the new recipe does not take, and what it made, goes to the player as far as there is room.
     pub(super) fn choose(&mut self, i: usize, at: Block, recipe: Option<String>) {
-        // (mission control: its gantry's next destination)
+        // (mission control: its gantry's next destination, or its satellites' orbit)
         if self.exists(at) && crate::space::is_control(self.world.block(at)) {
             if !self.clients[i].busy(self.tick, 4) {
-                self.next_course(i, at);
+                match recipe {
+                    Some(knob) => self.turn_knob(i, at, &knob),
+                    None => self.next_course(i, at),
+                }
             }
             return;
         }
@@ -218,6 +221,9 @@ impl Server {
             self.factory.note(self.tick, k, &moved);
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
+                if let Some(w) = self.worked.as_mut().filter(|_| d > 0) {
+                    *w.entry(item).or_default() += d as u64;
+                }
                 // what burnt and the melts' slag leave the items (lane C's matter)
                 *self.matter_out.entry("fire").or_default() -= d as f64 * engine::recipes::mass(item);
             }

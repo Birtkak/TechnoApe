@@ -1,4 +1,5 @@
 //! Body: column heights and plants, layers, directions, height tiles and chunk bounds.
+use crate::same::Same;
 use super::*;
 
 /// From this level of far chunks up (8 m cells) a forest's canopy is its ground's top block, not a raised column:
@@ -409,7 +410,7 @@ impl Body {
     }
     /// Radius of layer coordinate l (l = 3.5 is the middle of layer 3).
     pub fn layer_r(&self, l: f64) -> f64 {
-        self.r0 * (l * self.lnq).exp()
+        self.r0 * (l * self.lnq).exp_same()
     }
     /// The lattice, in cells, that a chunk of `level` merges its quads inside and the renderer places its vertices
     /// on (ADR 0025 I2): 8, halved while a lattice cell's sag off the sphere, (n cell)^2 / 8R, would pass half a
@@ -419,7 +420,7 @@ impl Body {
         let cell = self.radius * std::f64::consts::FRAC_PI_2 / self.n as f64 * (1u64 << level) as f64;
         let near = 2.0 * CS as f64 * cell;
         let mut n = 8;
-        while n > 1 && (n as f64 * cell).powi(2) / (8.0 * self.radius) > 0.5 * 1.1e-3 * near {
+        while n > 1 && (n as f64 * cell).powi_same(2) / (8.0 * self.radius) > 0.5 * 1.1e-3 * near {
             n /= 2;
         }
         n
@@ -430,7 +431,7 @@ impl Body {
         Some((p - self.centre).length() - self.layer_r(self.sea?))
     }
     pub fn layer_of(&self, r: f64) -> f64 {
-        (r / self.r0).ln() / self.lnq
+        (r / self.r0).ln_same() / self.lnq
     }
     /// Unit direction of grid point (i, j) on a face, in columns (i = 3.5 is the middle of column 3).
     pub fn dir(&self, face: usize, i: f64, j: f64) -> DVec3 {
@@ -456,7 +457,7 @@ impl Body {
         let (a, b) = ((i - h) / h, (j - h) / h);
         let (v, d) = crate::warp::at(a, b);
         let w = self.warp;
-        let (x, y) = (((a + w * v[0]) * std::f64::consts::FRAC_PI_4).tan(), ((b + w * v[1]) * std::f64::consts::FRAC_PI_4).tan());
+        let (x, y) = (((a + w * v[0]) * std::f64::consts::FRAC_PI_4).tan_same(), ((b + w * v[1]) * std::f64::consts::FRAC_PI_4).tan_same());
         let (xx, yy) = (1.0 + x * x, 1.0 + y * y);
         // `dir` is (1, x, y) made a unit: its slope's length for tangents that go dx, dy
         let k = std::f64::consts::FRAC_PI_4 / h / (xx + y * y);
@@ -477,7 +478,7 @@ impl Body {
     pub(super) fn col_tan(&self, i: f64) -> f64 {
         let th = FRAC_PI_2 / self.n as f64;
         let h = self.n as f64 * 0.5;
-        ((i - h) * th).tan()
+        ((i - h) * th).tan_same()
     }
     /// The walk's ceiling over every chunk footprint (ADR 0344), made on the first call (a streamer's start).
     pub fn ceiling(&self) -> &Ceiling {
@@ -534,6 +535,55 @@ impl Body {
         drop(m);
         drop(gone);
         tile
+    }
+    /// What generation shows of a chunk's columns from above (ADR 0609, the map's blocks): from its height tile when the stream
+    /// has it, else from one made here and not kept, so a look at the map throws out none of the stream's. A worker's.
+    pub fn roofs(&self, face: u8, x: i32, y: i32) -> Roofs {
+        let t = self.tile_if_built(face, 0, x, y).unwrap_or_else(|| Arc::new(self.build_tile(face as usize, 0, x, y)));
+        let mut out = Roofs { z: [0; P * P], block: [AIR; P * P], water: [f32::MIN; CS as usize * CS as usize] };
+        for k in 0..P * P {
+            let (i, j) = (x * CS - 1 + (k % P) as i32, y * CS - 1 + (k / P) as i32);
+            let (h, g) = (t.h[k], &t.g[k]);
+            let mut z = self.first_air(h) - 1;
+            let own = (0..self.n).contains(&i) && (0..self.n).contains(&j);
+            // (a cave's mouth: its floor. A padding column past the face's seam is the next face's, told by its height alone)
+            while let Some(&(lo, _)) = self.col_caves(face, i, j).iter().find(|c| own && (c.0..c.1).contains(&z)) {
+                z = lo - 1;
+            }
+            // (the monolith's top, down past what is carved from its edge)
+            let mut tower = own.then(|| self.monolith_at(face, IVec3::new(i, j, z))).flatten();
+            while tower == Some(AIR) {
+                z -= 1;
+                tower = self.monolith_at(face, IVec3::new(i, j, z));
+            }
+            let r = self.layer_r(z as f64 + 0.5);
+            let ore = own.then(|| self.ore_at(face, i, j, z, h)).flatten();
+            let m = match ore {
+                _ if tower.is_some() => tower.unwrap_or(AIR),
+                Some(o) => self.ore_block(o),
+                None if z < 0 => g[2],
+                None if h - r >= 4.0 => match self.halo_at(face, i, j, z).filter(|_| own) {
+                    Some((o, at)) => self.halo_block(o, at),
+                    None => self.rock(t.rock[k], r as f32, g[2]),
+                },
+                None => material(h - r, g),
+            };
+            (out.z[k], out.block[k]) = (z, m);
+        }
+        // (by column, then layer: a column's last is its highest)
+        for &(k, z, m) in &t.plants {
+            let k = k as usize;
+            if z > out.z[k] {
+                (out.z[k], out.block[k]) = (z, m);
+            }
+        }
+        for (k, w) in out.water.iter_mut().enumerate() {
+            let (u, v) = (k as i32 % CS, k as i32 / CS);
+            // (as `open_water`: the sea's level is told under dry land too, where a pit is dry)
+            let over = self.first_air(t.h[(u + 1) as usize + (v + 1) as usize * P]) as f64;
+            *w = self.water_at(face, x * CS + u, y * CS + v).filter(|w| w.0 > over).map_or(f32::MIN, |w| w.0 as f32);
+        }
+        out
     }
     pub(super) fn build_tile(&self, face: usize, level: u8, x: i32, y: i32) -> HeightTile {
         self.build_tile_as(face, level, x, y, FAR_COVER.load(std::sync::atomic::Ordering::Relaxed))
@@ -656,11 +706,12 @@ impl Body {
                         if counted {
                             // Far colour's spike: a tree in a 2 m or 4 m cell is its own blocks, counted: the level-0
                             // trees' wood and leaves over the cell's columns, by layer of the larger cells. A cell half
-                            // full or more is a cell of what it holds most of, so a crown hangs over air and keeps its
+                            // full or more (`full`) is a cell of what it holds most of, so a crown hangs over air and keeps its
                             // volume. A trunk alone is a cell at 2 m and none at 4 m. A column a trunk stands in whose
                             // cells are all thinner keeps its fullest of leaves. The ground keeps its height;
                             // `generate` stamps `plants` into the chunks.
-                            let mut cells: Vec<(i32, [u16; 2], [u16; 2])> = Vec::new();
+                            // (layer, how many leaves and wood, the last of each, the columns that hold leaves)
+                            let mut cells: Vec<(i32, [u16; 2], [u16; 2], u16)> = Vec::new();
                             for k in 0..q * q {
                                 match trees {
                                     Some((laid, x, y)) => laid.over(x + k % q, y + k / q, &mut over),
@@ -675,21 +726,32 @@ impl Body {
                                     }
                                     let zc = z.div_euclid(q);
                                     let at = cells.iter().position(|c| c.0 == zc).unwrap_or_else(|| {
-                                        cells.push((zc, [0; 2], [0; 2]));
+                                        cells.push((zc, [0; 2], [0; 2], 0));
                                         cells.len() - 1
                                     });
                                     cells[at].1[wood as usize] += 1;
                                     cells[at].2[wood as usize] = m;
+                                    cells[at].3 |= (leaf as u16) << k;
                                 }
                             }
                             // (half full of anything, or a quarter of wood: a trunk of one block through a 2 m cell)
-                            let full = |n: [u16; 2]| (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4;
-                            let thin = !cells.iter().any(|c| full(c.1)) && cells.iter().map(|c| c.1[1]).sum::<u16>() >= 2;
+                            // or leaves round a trunk, a sixteenth of it, and at 2 m leaves in two of its four columns (a
+                            // willow's strand hangs in one, and is none): a spruce's tiers are thin, and it was a bare pole
+                            // at 2 m and cubes in the air at 4 m
+                            let crown = |n: [u16; 2]| n[1] as i32 >= q / 2 && n[0] as i32 * 16 >= q * q * q;
+                            let full = |c: &(i32, [u16; 2], [u16; 2], u16)| {
+                                let n = c.1;
+                                crown(n) || q == 2 && c.3.count_ones() >= 2 || (n[0] + n[1]) as i32 >= q * q * q / 2 || n[1] as i32 >= q * q * q / 4
+                            };
+                            let woods: u16 = cells.iter().map(|c| c.1[1]).sum();
+                            let thin = !cells.iter().any(full) && woods >= 2;
                             let fullest = cells.iter().filter(|c| thin && c.1[0] > 0).max_by_key(|c| (c.1[0], c.0)).map(|c| c.0);
                             cells.sort_unstable_by_key(|c| c.0);
-                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c.1) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c.1) && c.1[1] > c.1[0]) as usize])).collect();
-                            // a trunk's foot: its lowest block in a cell it does not fill, or the trunk stands over the ground
-                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.contains(&(c.0 + 1, c.2[1]))).map(|c| (c.0, c.2[1])).collect();
+                            let mut put: Vec<(i32, u16)> = cells.iter().filter(|c| full(c) || fullest == Some(c.0)).map(|c| (c.0, c.2[(full(c) && !crown(c.1) && c.1[1] > c.1[0]) as usize])).collect();
+                            // a trunk's foot: its lowest block in a cell it does not fill, or the trunk stands over the ground (at
+                            // 2 m under leaves too: a trunk by its three blocks or more in the column, not a limb's end)
+                            let low = cells.iter().find(|c| c.1[1] > 0 && q == 2 && woods >= 3).map(|c| c.0);
+                            let feet: Vec<(i32, u16)> = cells.iter().filter(|c| c.1[1] > 0 && !put.iter().any(|p| p.0 == c.0) && put.iter().any(|p| p.0 == c.0 + 1 && (low == Some(c.0) || p.1 == c.2[1]))).map(|c| (c.0, c.2[1])).collect();
                             put.extend(feet);
                             put.sort_unstable();
                             for (zc, m) in put {
@@ -824,7 +886,7 @@ impl Body {
     /// Metres from `p` down to the highest place a block can be (the top of the build headroom): above
     /// zero there is nothing but air around, whatever was built or however deep the sea is under it.
     pub fn over_top(&self, p: DVec3) -> f64 {
-        (p - self.centre).length() - self.r0 * (self.layers as f64 * self.lnq).exp()
+        (p - self.centre).length() - self.r0 * (self.layers as f64 * self.lnq).exp_same()
     }
     /// Surface radius along unit direction d.
     pub fn height(&self, d: DVec3) -> f64 {

@@ -182,14 +182,17 @@ impl App {
                 Recv::Msg(ToClient::Helm(h)) => {
                     if h.is_none() && self.helm.is_some() {
                         self.liftoff.left_helm();
-                        if self.menu == Some(crate::menu::Menu::Ways) {
-                            self.set_menu(None);
-                        }
+                        self.ways.list.clear();
                     }
                     self.helm = h;
                 }
                 Recv::Msg(ToClient::Ways(v)) => self.ways.list = v,
+                Recv::Msg(ToClient::Airship { body, burn, turned }) => {
+                    let r = self.airships.entry(body).or_default();
+                    (r.burn, r.turned) = (burn.min(8) as f32 / 8.0, turned);
+                }
                 Recv::Msg(ToClient::LiftOff(t)) => self.told_liftoff(t),
+                Recv::Msg(ToClient::Danger(d)) => self.endangered(d),
                 Recv::Msg(ToClient::Spectator(on)) => (self.spectator, self.flying) = (on, on || self.flying && self.creative),
                 Recv::Msg(ToClient::Inventory { creative, mut slots, water }) => {
                     (self.creative, self.bucket_water) = (creative, water);
@@ -411,6 +414,20 @@ impl App {
                     }
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
+                Recv::Msg(ToClient::Places(v)) => self.globe.places = v,
+                // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
+                Recv::Msg(ToClient::Cells(v)) => {
+                    crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
+                }
+                // a yard's store (ADR 0616): its chest's window, which stands in no cell here
+                Recv::Msg(ToClient::Opened(at, by)) => {
+                    if self.menu.is_none() {
+                        self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
+                        self.store = Some(by.into());
+                        self.lifted = None;
+                        self.set_menu(Some(crate::menu::Menu::Inventory));
+                    }
+                }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),
@@ -436,13 +453,14 @@ impl App {
                 }
                 // (the air over lava the near gas warmed, ADR 0257)
                 Recv::Msg(ToClient::WarmAir(v)) => self.world.warm_air = v.into_iter().collect(),
+                Recv::Msg(ToClient::Rooms(v)) => self.world.rooms = v.into_iter().collect(),
                 Recv::Msg(ToClient::DevHot(v)) => self.world.dev_hot = v.into_iter().collect(),
                 // shafts and what they drive set turning or standing (the first machines): drawn working while they turn
                 Recv::Msg(ToClient::Carts { seen, gone }) => self.told_carts(seen, gone),
                 Recv::Msg(ToClient::Drone(t)) => self.told_drone(t),
                 Recv::Msg(ToClient::Drones(v)) => self.told_drones(v),
                 // the flying robots ([draft])
-                Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(seen, gone, plans),
+                Recv::Msg(ToClient::Robots { seen, gone, plans }) => self.robots.told(&self.world, seen, gone, plans),
                 Recv::Msg(ToClient::Turning(v)) => {
                     for (b, pace) in v {
                         if pace > 0 {
@@ -462,6 +480,20 @@ impl App {
                 }
                 // the near gas's cells for the 3D gas overlay (ADR 0337)
                 Recv::Msg(ToClient::Gas(v)) => (self.gas_cells, self.gas_dirty) = (v, true),
+                // a dial's alarm (ADR 0614)
+                Recv::Msg(ToClient::Alarm(p)) => {
+                    self.audio.play("dial.alarm", Some(DVec3::from_array(p)), 1.0, 1.0, false);
+                }
+                // the dials' numbers (ADR 0615)
+                Recv::Msg(ToClient::Dials { ships, walls }) => {
+                    let told = &mut self.world.told_dials;
+                    for (b, r) in ships {
+                        match r { Some(r) => told.ships.insert(b, r), None => told.ships.remove(&b) };
+                    }
+                    for (b, v) in walls {
+                        match v { Some(v) => told.walls.insert(b, v), None => told.walls.remove(&b) };
+                    }
+                }
                 // the pipes' water (ADR 0418): what the look-at panel reads for a pipe
                 Recv::Msg(ToClient::Pipes(v)) => {
                     let valve = engine::blocks::BLOCKS.id("safety valve");

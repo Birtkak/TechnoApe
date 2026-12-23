@@ -113,6 +113,16 @@ server is not measured.
   within 16.7 ms and 0 corrections are allowed. Landing jerk is reported, not gated [0018].
 - New controls get an `act` for `acts=` scripts [0018].
 
+### A huge factory to judge size and measure by (ADR 0607, 2026-12-23)
+The developer asked for it: "for future performance testing", and to see if the size feels right ("I want to feel an impact of huge factories").
+`/start factory` stands a factory that turns ore into rockets and launches them, and `technoape-server factory=1` measures the same one. It is
+not laid out by hand: the recipes say how many machines each step takes (`engine::megafactory::plan`) and each step becomes a piece of floor,
+so it stays right as prices and speeds change, and the plan answers how big a sensible factory is. Against: it looks more regular than a
+player's. A camp drawn by hand was not chosen: one changed price would jam it. Faults it showed were mended with it: a sorter goes on serving its side when the
+line past it is full; belts put in a gantry a share of each thing (two rockets and payloads, 64 canisters, a pod's nine stacks), so none crowds out the rest; a robot
+goes home to a station of its network with room; a quarry
+waits for room for all a block gives; robots share out what is short between request chests.
+
 ### The freeze watchdog [0467, 2026-12-15]
 A loop that stops beating writes `bugs/<UTC time>-freeze/freeze.md` (`engine::watchdog`), as a panic writes
 `-crash/`: the client's frame (`watchdog=` s late, 5 by default), the server's tick (the dedicated server's
@@ -185,9 +195,8 @@ nvenc); waiting for each frame's readback (the frame thread stood still 7.3 s an
 ### The full gate in 10 minutes; tests built optimised [0464, 2026-12-15]
 The developer's call: the full gate takes about 10 minutes; longer is slow or redundant testing to fix, not
 to wait out (it had grown to 30). Every test is built at opt-level 2, the workspace's crates and their
-dependencies (`[profile.test.package."*"]`; libm stays at 0, which LLVM fails to build optimised with the test
-profile's debug info). Floats give the same bits at any opt-level, so only speed changes: alone, the client's
-tests went from 630 to 26 s, a Studio launch from 23.5 to 5.6 s. `bake::for_hash` bakes each map version of a
+dependencies (`[profile.test.package."*"]`; libm is at 3, as LLVM fails to build it at 2).
+Floats give the same bits at any opt-level, so only speed changes: alone, the client's tests went from 630 to 26 s, a Studio launch from 23.5 to 5.6 s. `bake::for_hash` bakes each map version of a
 (seed, n) once a process and skips a version whose hash is known to be another (the test of every version
 baked 126 maps for 22: 619 s, now 98).
 Alternatives rejected: keeping the tests' bakes on disk (a bake changed without a new version would test stale maps).
@@ -213,11 +222,9 @@ Alternatives rejected: keeping the tests' bakes on disk (a bake changed without 
   installs Rust 1.99.1 if missing and runs their tests (4 cores, 15 GB: 6.5 min of build once, then 19 min, 15 of them the
   engine's). The Stop hook only builds them there. The client is Windows only (the `windows` crate, used without a
   `cfg`), and with it the Studio, `tools/partest.py` (`--workspace`) and the gate [2026-12-22].
-- **A map made on Linux differs from Windows'** (seed 77140 at 256 columns, map versions 20 and 21, and the caves of seed 7
-  at 1536): the platform's maths functions round otherwise, and not only `exp` (with Windows' `exps` table in
-  `bake/air.rs` built on Linux too, the hashes still differ). So never accept a hash or a baseline from Linux; the tests
-  that pin a Windows build's numbers check them on Windows only. Open: maths that rounds the same everywhere
-  (`bake-and-landforms.md`, `caves.md`) [2026-12-22].
+- **Hashes from Linux:** a new world's (generation 37 on) are the same on both systems and may be accepted from either
+  (`bake-and-landforms.md`, "The same world on every system"). An older map's hash, a perf baseline or a view baseline never comes
+  from Linux; tests that pin an old map's Windows numbers check them on Windows only [2026-12-22, draft 2026-12-23].
 - The Stop hook's test run takes no slot (it must not wait past its time limit); shortcut: give it a slot if tests time
   out again [0096].
 - Speed numbers taken while a `job` runs are worthless: only `measure` and `quiet` runs are kept [0096].

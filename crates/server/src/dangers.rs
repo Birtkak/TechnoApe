@@ -1,0 +1,301 @@
+//! Server: the dangers of a ship's crossing (ADR 0610, `engine::dangers` and data/dangers.toml have the schedule and the numbers). A meteoroid
+//! is told ahead with the side it comes to, and holes the first block of the hull it meets: in the cabin's own wall it leaks the life
+//! support's oxygen until it is patched, by hand or by a builder robot aboard; a meteor shield, or any wall outside the cabin's, takes it.
+//! A solar storm reaches those aboard through what the ship weighs round them.
+//! Nothing of it comes to a ship while anyone aboard is logged off, nor to one that flies with nobody (`watched`): what was on its way
+//! then misses, and what leaks waits.
+//! shortcut: down on the ground the holes are closed for nothing; carry them in the grid's blocks when landed ships should need repairs.
+use super::*;
+use crate::ships::Ship;
+use engine::dangers::{self as dg, Told, DANGERS};
+use engine::ship;
+use glam::IVec3;
+
+/// What ails a ship in flight.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Hurts {
+    /// The cells of its hull with a hole (saved).
+    pub(super) holes: BTreeSet<[i32; 3]>,
+    /// The meteoroid on its way.
+    /// shortcut: not saved, nor is a robot's work on a hole: one on its way at a restart misses.
+    coming: Option<Coming>,
+    /// The players told of its hurts, so told once more when there are none, or they are no longer aboard.
+    told: BTreeSet<u32>,
+    /// Seconds a robot has worked on a hole.
+    mending: f64,
+    /// Told that the oxygen runs out within a minute.
+    short: bool,
+}
+
+/// A meteoroid on its way: the seconds until it strikes, the place it is aimed at, and the side and the cell it was told for.
+#[derive(Clone, Copy, Debug)]
+struct Coming {
+    m: dg::Meteoroid,
+    left: f64,
+    aim: DVec3,
+    side: u8,
+    at: IVec3,
+}
+
+/// The holes of the ships in flight as saved, by body.
+pub type HolesFile = Vec<(u32, Vec<[i32; 3]>)>;
+
+/// Of the storm a player aboard ship at `eye` gets, and of the cosmic rays: the shares through the ship, and whether it is out between
+/// bodies. None: not in a ship in flight; one that still stands on its pad is on the ground as its blocks were.
+pub(super) fn aboard(ships: &[Ship], world: &World, eye: DVec3) -> Option<([f64; 2], bool)> {
+    ships.iter().filter(|s| !s.launch.stands()).find_map(|s| {
+        let b = world.rigid.get(s.body)?;
+        let p = b.to_local(eye);
+        b.aboard(p).then(|| (dg::shade(b, p, if s.craft.tank > 0.0 { s.flight.fuel / s.craft.tank } else { 0.0 }), s.cross.is_some_and(|c| c.from != c.to)))
+    })
+}
+
+impl Server {
+    /// Whether everyone aboard ship `s` is in the game, and someone is. (One with no name can't come back to it, so isn't waited for.)
+    fn watched(&self, s: &Ship) -> bool {
+        let here = |n: &String| self.clients.iter().any(|c| c.player.name == *n);
+        s.riders.keys().any(here) && s.riders.keys().all(|n| n.is_empty() || here(n))
+    }
+
+    /// Ship k's dangers a tick on.
+    pub(super) fn endanger(&mut self, k: usize) {
+        let s = &self.ships[k];
+        if s.cross.is_none() && s.hurts.coming.is_none() && s.hurts.holes.is_empty() && s.hurts.told.is_empty() {
+            return;
+        }
+        let watched = self.watched(s);
+        // one whose warning is due now
+        let due = s.cross.filter(|_| watched && s.hurts.coming.is_none()).and_then(|c| {
+            let warn = DANGERS.meteoroid.warn_s;
+            dg::met(self.seed, &c).find(|m| (c.gone - self.dt..c.gone).contains(&(m.at - warn))).map(|m| (m, warn))
+        });
+        if let Some(d) = due {
+            self.meteoroid_comes(k, d);
+        }
+        let mut struck = None;
+        if let Some(c) = self.ships[k].hurts.coming {
+            if !watched {
+                self.ships[k].hurts.coming = None;
+                self.tell_aboard(&self.ships[k], "Someone logged off: the meteoroid passes by.");
+            } else if c.left > self.dt {
+                self.ships[k].hurts.coming = Some(Coming { left: c.left - self.dt, ..c });
+            } else {
+                self.ships[k].hurts.coming = None;
+                struck = self.strike_ship(k, &c);
+            }
+        }
+        self.mend(k);
+        if struck.is_some() || self.tick.is_multiple_of(TICK_HZ as u64) {
+            self.tell_dangers(k, struck);
+        }
+    }
+
+    /// Meteoroid `d` sent at ship k, and those aboard told.
+    pub(super) fn meteoroid_comes(&mut self, k: usize, d: (dg::Meteoroid, f64)) {
+        let s = &self.ships[k];
+        let Some((aim, (at, out))) = self.world.rigid.get(s.body).zip(d.0.aim(&s.shell)).and_then(|(b, aim)| Some((aim, d.0.struck(b, aim)?))) else { return };
+        let n = dg::side(out, s.nose);
+        self.ships[k].hurts.coming = Some(Coming { m: d.0, left: d.1, aim, side: n, at });
+        let side = dg::SIDES[n as usize];
+        self.tell_aboard(&self.ships[k], &format!("Meteoroid! It strikes the {side} in {:.0} s: get away from there and shut the doors.", d.1));
+        self.tell_dangers(k, None);
+    }
+
+    /// It strikes: the cell it meets.
+    fn strike_ship(&mut self, k: usize, c: &Coming) -> Option<IVec3> {
+        let s = &self.ships[k];
+        let b = self.world.rigid.get(s.body)?;
+        let (at, _) = c.m.struck(b, c.aim)?;
+        let block = b.cell(at);
+        let name = BLOCKS.get(block).map_or("hull", |d| d.name.as_str()).to_string();
+        let mid = b.to_world(at.as_dvec3() + 0.5);
+        let holed = block != *dg::SHIELD_ID && engine::pipes::FACES.iter().any(|d| s.cabin.contains(&(at + *d)));
+        if !holed {
+            let line = if block == *dg::SHIELD_ID { "The meteor shield broke the meteoroid up.".into() } else { format!("The meteoroid hit the {name} outside the cabin: no leak.") };
+            self.tell_aboard(s, &line);
+            return Some(at);
+        }
+        if s.hurts.holes.len() < DANGERS.leak.most {
+            self.ships[k].hurts.holes.insert(at.to_array());
+        }
+        self.ships[k].hurts.short = false;
+        self.tell_aboard(&self.ships[k], &format!("The {name} has a hole and leaks air: use a hull patch on it, or shut a door."));
+        // (who stands there is hurt, and lives; only those aboard were warned)
+        let riders = &self.ships[k].riders;
+        for c in self.clients.iter_mut().filter(|c| riders.contains_key(&c.player.name) && !c.creative && !c.spectator && c.vitals.dead.is_none() && c.phys.pos.distance(mid) < DANGERS.meteoroid.near_m) {
+            let most = c.vitals.health.saturating_sub(1).min(DANGERS.meteoroid.hurts);
+            c.vitals.hurt(most, String::new);
+        }
+        Some(at)
+    }
+
+    /// The oxygen ship `s` loses this second by the holes in the walls of `cells`, kg.
+    pub(super) fn leaks(&self, s: &Ship, cells: &std::collections::HashSet<IVec3>) -> f64 {
+        if s.hurts.holes.is_empty() || !self.watched(s) {
+            return 0.0;
+        }
+        s.hurts.holes.iter().filter(|h| engine::pipes::FACES.iter().any(|d| cells.contains(&(IVec3::from_array(**h) + *d)))).count() as f64 * DANGERS.leak.kg_s
+    }
+
+    /// A builder robot in a robot station aboard ship k, with a hull patch in any chest there, patches its holes one by one.
+    fn mend(&mut self, k: usize) {
+        let s = &self.ships[k];
+        let Some(&hole) = s.hurts.holes.first() else { return };
+        let Some(b) = self.world.rigid.get(s.body) else { return };
+        let builder = engine::robots::item_of(engine::robots::Kind::Builder);
+        let robot = s.chests.iter().any(|c| engine::robots::is_station(b.cell(c.0)) && items::count(&c.1, builder) > 0);
+        let Some(chest) = s.chests.iter().position(|c| items::count(&c.1, *dg::PATCH_ID) > 0).filter(|_| robot) else {
+            self.ships[k].hurts.mending = 0.0;
+            return;
+        };
+        let s = &mut self.ships[k];
+        s.hurts.mending += self.dt;
+        if s.hurts.mending >= DANGERS.leak.robot_s && items::take(&mut s.chests[chest].1, *dg::PATCH_ID, 1) {
+            s.hurts.mending = 0.0;
+            self.used_patch();
+            self.close_hole(k, hole, "A builder robot");
+        }
+    }
+
+    /// A patch used up, for the ledgers.
+    fn used_patch(&mut self) {
+        *self.item_made.entry(*dg::PATCH_ID).or_default() -= 1;
+        *self.matter_out.entry("ships").or_default() += engine::recipes::mass(*dg::PATCH_ID);
+    }
+
+    fn close_hole(&mut self, k: usize, hole: [i32; 3], who: &str) {
+        self.ships[k].hurts.holes.remove(&hole);
+        self.ships[k].hurts.short = false;
+        let more = match self.ships[k].hurts.holes.len() {
+            0 => "the hull is whole again".to_string(),
+            1 => "one more to go".into(),
+            n => format!("{n} more to go"),
+        };
+        self.tell_aboard(&self.ships[k], &format!("{who} patched a hole: {more}."));
+        self.tell_dangers(k, None);
+    }
+
+    /// Client i's place button on cell `at` of ship k: a hole there is patched. True when that is all the press did: a door or a cockpit with a
+    /// hole works as ever for one with no patch, and so does the seat one sits in.
+    pub(super) fn patch(&mut self, i: usize, k: usize, at: IVec3) -> bool {
+        let (hole, s) = (at.to_array(), &self.ships[k]);
+        if !s.hurts.holes.contains(&hole) || self.clients[i].seat.is_some() {
+            return false;
+        }
+        let m = self.world.rigid.get(s.body).map_or(0, |b| b.cell(at));
+        let c = &mut self.clients[i];
+        let has = c.creative || items::count(&c.slots, *dg::PATCH_ID) > 0;
+        if !has && (ship::is_helm(m) || BLOCKS.get(m).is_some_and(|d| d.opens.is_some())) {
+            return false;
+        }
+        if c.busy(self.tick, 4) {
+            return true;
+        }
+        if !has {
+            c.link.send(ToClient::Chat("An air leak: it takes a hull patch (rubber and a hull panel).".into()));
+            return true;
+        }
+        if !c.creative && items::take(&mut c.slots, *dg::PATCH_ID, 1) {
+            c.inv_dirty = true;
+            self.used_patch();
+        }
+        let who = self.clients[i].player.name.clone();
+        self.close_hole(k, hole, if who.is_empty() { "You" } else { &who });
+        true
+    }
+
+    /// How the air of holed ship `s` stands: the least any of its leaking cabins has left, each by the life supports that stand in it.
+    fn air_left(&self, s: &Ship) -> dg::Air {
+        let Some(b) = self.world.rigid.get(s.body).filter(|_| self.watched(s)) else { return dg::Air::Waits };
+        let mut cabins: Vec<(std::collections::HashSet<IVec3>, f64)> = Vec::new();
+        for (at, slots) in s.chests.iter().filter(|c| ship::is_air(b.cell(c.0))) {
+            let kg = luna::oxygen(slots).max(0.0);
+            match cabins.iter_mut().find(|c| engine::pipes::FACES.iter().any(|d| c.0.contains(&(*at + *d)))) {
+                Some(c) => c.1 += kg,
+                None => cabins.push((ship::cabin(b, *at, luna::ROOM_MAX), kg)),
+            }
+        }
+        let least = cabins.iter().map(|(cells, kg)| (kg, self.leaks(s, cells))).filter(|c| c.1 > 0.0).map(|(kg, lost)| kg / lost).fold(f64::INFINITY, f64::min);
+        match least {
+            t if t < 1.0 => dg::Air::Gone,
+            t if t.is_finite() => dg::Air::Lasts(t as f32),
+            _ => dg::Air::Shut,
+        }
+    }
+
+    /// Those aboard ship k told how it stands, while anything ails it, and once after; and who left it, that it is theirs no more.
+    fn tell_dangers(&mut self, k: usize, struck: Option<IVec3>) {
+        let s = &self.ships[k];
+        let any = !s.hurts.holes.is_empty() || s.hurts.coming.is_some() || struck.is_some();
+        if !any && s.hurts.told.is_empty() {
+            return;
+        }
+        let air = if s.hurts.holes.is_empty() { dg::Air::Shut } else { self.air_left(s) };
+        let told = Told {
+            body: s.body,
+            holes: s.hurts.holes.iter().copied().collect(),
+            coming: s.hurts.coming.map(|c| (c.side, c.left as f32, c.at.to_array())),
+            struck: struck.map(|c| c.to_array()),
+            air,
+        };
+        let mut now = BTreeSet::new();
+        for c in &self.clients {
+            if any && s.riders.contains_key(&c.player.name) {
+                c.link.send(ToClient::Danger(Some(told.clone())));
+                now.insert(c.player.id);
+            } else if s.hurts.told.contains(&c.player.id) {
+                c.link.send(ToClient::Danger(None));
+            }
+        }
+        let short = matches!(air, dg::Air::Lasts(t) if t < 60.0) && !s.hurts.short;
+        if short {
+            self.tell_aboard(s, "Oxygen for under a minute: patch the hull or put a space suit on.");
+        }
+        let h = &mut self.ships[k].hurts;
+        h.short |= short;
+        h.told = now;
+    }
+
+    /// Ship `s` comes to rest as blocks: its holes closed, and those aboard told nothing ails it any more.
+    pub(super) fn healed(&self, s: &Ship) {
+        for c in self.clients.iter().filter(|c| s.hurts.told.contains(&c.player.id)) {
+            c.link.send(ToClient::Danger(None));
+        }
+        if !s.hurts.holes.is_empty() {
+            self.tell_aboard(s, "Landed: the hull is whole again.");
+        }
+    }
+
+    /// What a pilot is told of a trip of `secs` seconds, `say`, and after it a solar storm on now or told of, or one a weather satellite sees
+    /// come on the way.
+    pub(super) fn storm_ahead(&self, say: String, secs: f64) -> String {
+        use engine::radiation::{storm, storm_start, Storm};
+        let t = self.world.time;
+        let when = match storm(self.seed, t) {
+            Storm::On(_) => "now".to_string(),
+            Storm::Warn(s) => format!("in {s:.0} s"),
+            // (the clock of the storms runs with the world's, the trip's in seconds)
+            Storm::Calm if self.weather_watch() => match (0..).map(|k| storm_start(self.seed, k)).find(|s| *s > t).map(|s| s - t) {
+                Some(s) if s < secs => format!("in {:.0} min", (s / 60.0).max(1.0)),
+                _ => return say,
+            },
+            Storm::Calm => return say,
+        };
+        format!("{say}{}Solar storm {when}.", if say.is_empty() { "" } else { " " })
+    }
+
+    /// The holes of the ships in flight as saved and hashed.
+    pub(super) fn holes_file(&self) -> HolesFile {
+        self.ships.iter().filter(|s| !s.hurts.holes.is_empty()).map(|s| (s.body, s.hurts.holes.iter().copied().collect())).collect()
+    }
+
+    /// The holes of a save put back, where the hull still has a block.
+    pub(super) fn load_holes(&mut self, f: &HolesFile) {
+        for (body, holes) in f {
+            let Some(b) = self.world.rigid.get(*body) else { continue };
+            if let Some(s) = self.ships.iter_mut().find(|s| s.body == *body) {
+                s.hurts.holes = holes.iter().filter(|h| b.solid(IVec3::from_array(**h))).take(DANGERS.leak.most).copied().collect();
+            }
+        }
+    }
+}

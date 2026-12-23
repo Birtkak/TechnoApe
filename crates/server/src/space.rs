@@ -6,7 +6,7 @@
 //! Kept beside the save as `<save>.space`. shortcut: not recorded, as the prospecting drills are not.
 use super::*;
 use engine::instruments::{Panel, Sheet};
-use engine::orbit::{self, Does, Orbit, Payload, Sat, Way};
+use engine::orbit::{self, Does, Orbit, Payload, Sat, Shape, Way};
 use engine::radiation;
 use engine::recipes::mass;
 use glam::{DQuat, IVec3};
@@ -63,14 +63,26 @@ pub(super) struct Kept {
     pub(super) bound: BTreeMap<PileKey, u16>,
     /// What the station's tanks hold for ships, kg, by the kind of engine that burns it.
     pub(super) fuel: BTreeMap<String, f64>,
+    /// The orbit mission control set for a gantry's satellites; one without gives each its own.
+    pub(super) shapes: BTreeMap<PileKey, Shape>,
 }
 
 /// A stack in the file by its item's name: item ids move when rows are added.
 type Named = (String, u16, u64);
 /// `Kept` as the file holds it, after a byte that is its version.
-type KeptFile = (Vec<Sat>, u32, Vec<(Does, Block, u16, f64, Vec<Named>)>, Option<Block>, Vec<(u16, u32)>, u32);
-/// 1: without the station; 2: it after the rest; 3: the other bodies' probes and the gantries' destinations after that; 4: the station's fuel last.
-const VERSION: u8 = 4;
+type KeptFile = File<Sat>;
+type File<S> = (Vec<S>, u32, Vec<(Does, Block, u16, f64, Vec<Named>)>, Option<Block>, Vec<(u16, u32)>, u32);
+/// 1: without the station; 2: it after the rest; 3: the other bodies' probes and the gantries' destinations after that; 4: the station's fuel;
+/// 5: orbits may be stretched, and the gantries' orbits last.
+const VERSION: u8 = 5;
+/// A satellite before version 5, on a circle: (id, kind, (body, r, period, from, toward, t0), up, until).
+type Round = (u32, Does, (u16, f64, f64, DVec3, DVec3, f64), f64, f64);
+
+/// A file of before version 5 as one of today.
+fn rounds(f: File<Round>) -> KeptFile {
+    let sat = |(id, kind, (body, r, period, from, toward, t0), up, until): Round| Sat { id, kind, orbit: Orbit { body, r, period, from, toward, t0, ecc: 0.0 }, up, until };
+    (f.0.into_iter().map(sat).collect(), f.1, f.2, f.3, f.4, f.5)
+}
 /// What version 3 adds: (`probes`, `bound`).
 type Far = (Vec<Block>, Vec<(Block, u16)>);
 
@@ -81,21 +93,24 @@ impl Kept {
         let file: KeptFile = (self.sats.clone(), self.next, flights, self.probe, self.told.iter().copied().collect(), self.launched);
         let mut b = vec![VERSION];
         let far: Far = (self.probes.values().copied().collect(), self.bound.iter().map(|(k, i)| (unkey(*k), *i)).collect());
-        b.extend(postcard::to_allocvec(&(file, &self.station, far, &self.fuel)).expect("the satellites serialise"));
+        let shapes: Vec<(Block, Shape)> = self.shapes.iter().map(|(k, s)| (unkey(*k), *s)).collect();
+        b.extend(postcard::to_allocvec(&(file, &self.station, far, &self.fuel, shapes)).expect("the satellites serialise"));
         b
     }
     pub(super) fn from_bytes(b: &[u8]) -> Result<Kept, String> {
-        let (f, station, (probes, bound), fuel): (KeptFile, _, Far, _) = match b.split_first() {
-            Some((1, b)) => (postcard::from_bytes(b).map_err(|e| e.to_string())?, None, Far::default(), BTreeMap::new()),
-            Some((2, b)) => postcard::from_bytes(b).map(|(f, s)| (f, s, Far::default(), BTreeMap::new())).map_err(|e| e.to_string())?,
-            Some((3, b)) => postcard::from_bytes(b).map(|(f, s, far)| (f, s, far, BTreeMap::new())).map_err(|e| e.to_string())?,
-            Some((&VERSION, b)) => postcard::from_bytes(b).map_err(|e| e.to_string())?,
+        let bad = |e: postcard::Error| e.to_string();
+        let (f, station, (probes, bound), fuel, shapes): (KeptFile, _, Far, BTreeMap<String, f64>, Vec<(Block, Shape)>) = match b.split_first() {
+            Some((1, b)) => (rounds(postcard::from_bytes(b).map_err(bad)?), None, Far::default(), BTreeMap::new(), Vec::new()),
+            Some((2, b)) => postcard::from_bytes(b).map(|(f, s)| (rounds(f), s, Far::default(), BTreeMap::new(), Vec::new())).map_err(bad)?,
+            Some((3, b)) => postcard::from_bytes(b).map(|(f, s, far)| (rounds(f), s, far, BTreeMap::new(), Vec::new())).map_err(bad)?,
+            Some((4, b)) => postcard::from_bytes(b).map(|(f, s, far, fuel)| (rounds(f), s, far, fuel, Vec::new())).map_err(bad)?,
+            Some((&VERSION, b)) => postcard::from_bytes(b).map_err(bad)?,
             _ => return Err("the satellites' file is of another version".into()),
         };
         // (an item this build has no more is left out)
         let stack = |(name, n, payload): Named| ITEMS.named(&name).map(|item| Stack { payload, ..Stack::new(item, n) });
         let flights = f.2.into_iter().map(|(kind, gantry, to, lands, c)| Flight { kind, gantry, to, lands, cargo: c.into_iter().filter_map(stack).collect() }).collect();
-        Ok(Kept { sats: f.0, next: f.1, flights, probe: f.3, told: f.4.into_iter().collect(), launched: f.5, station, probes: probes.into_iter().map(|b| (b.body, b)).collect(), bound: bound.into_iter().map(|(b, i)| (key(b), i)).collect(), fuel })
+        Ok(Kept { sats: f.0, next: f.1, flights, probe: f.3, told: f.4.into_iter().collect(), launched: f.5, station, probes: probes.into_iter().map(|b| (b.body, b)).collect(), bound: bound.into_iter().map(|(b, i)| (key(b), i)).collect(), fuel, shapes: shapes.into_iter().map(|(b, s)| (key(b), s)).collect() })
     }
 }
 
@@ -106,10 +121,19 @@ impl Kept {
         let n = w.bodies.len();
         let on = |b: &Block| w.bodies.get(b.body as usize).is_some_and(|o| b.face < 6 && (0..o.n).contains(&b.pos.x) && (0..o.n).contains(&b.pos.y) && (0..o.layers).contains(&b.pos.z));
         let ground = |i: u16| w.bodies.get(i as usize).is_some_and(|b| !b.gas);
-        self.sats.retain(|s| {
-            let o = &s.orbit;
-            (o.body as usize) < n && o.r.is_finite() && o.r > 0.0 && o.period.is_finite() && o.period > 0.0 && o.t0.is_finite() && o.from.is_normalized() && o.toward.is_normalized() && s.up.is_finite() && !s.until.is_nan()
-        });
+        self.sats.retain(|s| (s.orbit.body as usize) < n && s.orbit.whole() && s.up.is_finite() && !s.until.is_nan());
+        // (one from when they flew in the air is lifted over it, on the path it had)
+        for s in &mut self.sats {
+            let (i, up) = (s.orbit.body as usize, orbit::of(s.kind).height);
+            if up > 0.0 && s.orbit.ends(w).0 < orbit::heights(w, i)[0] - 1.0 {
+                let r = w.bodies[i].radius + up;
+                s.orbit = Orbit { r, period: std::f64::consts::TAU * (r.powi(3) / orbit::mu(w, i)).sqrt(), ecc: 0.0, ..s.orbit };
+            }
+        }
+        self.shapes.retain(|k, s| on(&unkey(*k)) && [s.low, s.high, s.tilt].iter().all(|v| v.is_finite()));
+        for (k, s) in &mut self.shapes {
+            *s = s.fit(w, unkey(*k).body as usize);
+        }
         self.flights.retain(|f| on(&f.gantry));
         for f in &mut self.flights {
             if !ground(f.to) {
@@ -141,6 +165,8 @@ struct Rising {
     from: DVec3,
     rot: DQuat,
     secs: f64,
+    /// Which way it leans over, to the orbit it goes to.
+    way: DVec3,
 }
 
 #[derive(Default)]
@@ -234,8 +260,14 @@ fn over(b: Block, k: i32) -> Block {
 impl Server {
     /// The gantries and rectennas the edits add or take (`changed`, or a save's edits).
     pub(super) fn note_space(&mut self, changed: &[(Block, u16)]) {
+        let mut gone = false;
         for &(b, m) in changed {
             let k = key(b);
+            // (a gantry built where another stood starts with nothing set)
+            if !named(m, "launch gantry") {
+                self.space.kept.bound.remove(&k);
+                gone |= self.space.kept.shapes.remove(&k).is_some();
+            }
             for (set, name) in [(&mut self.space.gantries, "launch gantry"), (&mut self.space.rectennas, "rectenna"), (&mut self.space.pads, "landing pad")] {
                 if named(m, name) {
                     set.insert(k);
@@ -243,6 +275,10 @@ impl Server {
                     set.remove(&k);
                 }
             }
+        }
+        // (the path planned for it goes from the map)
+        if gone {
+            self.tell_satellites(None);
         }
     }
 
@@ -260,7 +296,7 @@ impl Server {
     pub(super) fn space(&mut self, changed: &mut Vec<(Block, u16)>) {
         if !std::mem::replace(&mut self.space.fresh, true) {
             let engines = [BLOCKS.id("rocket engine"), BLOCKS.id("rocket engine lit")];
-            for id in self.world.rigid.list.iter().filter(|b| b.cells.iter().any(|c| engines.contains(c))).map(|b| b.id).collect::<Vec<_>>() {
+            for id in self.world.rigid.list.iter().filter(|b| b.cells.iter().any(|c| engines.contains(c)) && !self.is_yard(b.id) && !self.ships.iter().any(|s| s.body == b.id)).map(|b| b.id).collect::<Vec<_>>() {
                 self.world.rigid.remove(id);
             }
         }
@@ -549,17 +585,19 @@ impl Server {
         }
         let body = self.stand(b, true, p.kind == Does::Crew);
         let r = self.world.rigid.get(body).expect("just stood");
-        self.space.rising.push(Rising { body, from: r.pos, rot: r.rot, secs: 0.0 });
+        let (from, rot) = (r.pos, r.rot);
+        let mut way = DVec3::Z.cross(phys::up(&self.world, from)).try_normalize().unwrap_or(DVec3::X);
         self.events.push(Event::Burst { at: over(b, 1) });
 
-        let (now, i, at) = (self.world.time, b.body as usize, self.world.block_centre(b));
+        let now = self.world.time;
         self.space.kept.launched += 1;
         let line = match p.way {
             Way::Polar | Way::Still => {
-                // (a body that turns too slowly for a still one: high over its poles instead)
-                let o = if p.way == Way::Still { Orbit::still(&self.world, i, at, now) } else { None };
-                let height = if p.height > 0.0 { p.height } else { self.world.bodies[i].radius };
-                let o = o.unwrap_or_else(|| Orbit::polar(&self.world, i, at, height, now));
+                let o = self.orbit_of(b, p);
+                let up = phys::up(&self.world, from);
+                // (against the stars: one that stands over a place moves too)
+                let go = self.world.pose(b.body as usize, now).rot.inverse() * (o.rel(now + 1.0) - o.rel(now));
+                way = go.reject_from(up).try_normalize().unwrap_or(way);
                 let kept = &mut self.space.kept;
                 kept.next += 1;
                 kept.sats.push(Sat { id: kept.next, kind: p.kind, orbit: o, up: now, until: p.days.map_or(f64::INFINITY, |d| now + d * engine::sky::DAY) });
@@ -567,7 +605,10 @@ impl Server {
                 format!("Lift-off: the {} is on its way to orbit", p.name)
             }
             Way::Station if p.kind == Does::Crew => {
-                let Some(i) = self.boarder(b) else { return };
+                let Some(i) = self.boarder(b) else {
+                    self.space.rising.push(Rising { body, from, rot, secs: 0.0, way });
+                    return;
+                };
                 let c = &self.clients[i];
                 self.space.riding.push((c.player.id, body, c.phys.pos));
                 format!("Lift-off: {} is on the way to the space station", if c.player.name.is_empty() { "a player" } else { &c.player.name })
@@ -585,6 +626,7 @@ impl Server {
                 format!("Lift-off: the {} reaches {} in {}", self.called(p, to), self.world.bodies[to as usize].name, span(trip))
             }
         };
+        self.space.rising.push(Rising { body, from, rot, secs: 0.0, way });
         // (a cargo route's launches are heard by those near alone)
         if p.kind == Does::Supply && self.pad_on(self.bound_for(b)).is_some() {
             self.near(b, &line);
@@ -626,13 +668,130 @@ impl Server {
     }
 
     /// Where payload `p` goes from the gantry at `b`, its seconds and its canisters: a satellite's and the station's are its row's.
-    fn course(&self, b: Block, p: &Payload) -> (u16, f64, u16) {
+    pub(super) fn course(&self, b: Block, p: &Payload) -> (u16, f64, u16) {
+        if matches!(p.way, Way::Polar | Way::Still) {
+            // (a higher or lower orbit than its own asks more or less of the rocket)
+            let i = b.body as usize;
+            let share = orbit::effort(&self.world, i, self.orbit_of(b, p).r) / orbit::effort(&self.world, i, self.own_orbit(b, p).r).max(1.0);
+            return (b.body, p.trip, (p.fuel as f64 * share - 1e-6).ceil().max(1.0) as u16);
+        }
         if p.way != Way::Luna {
             return (b.body, p.trip, p.fuel);
         }
         let to = self.bound_for(b);
         let (trip, fuel) = self.leg(p, b.body, to).unwrap_or((p.trip, p.fuel));
         (to, trip, fuel)
+    }
+
+    /// The orbit payload `p` goes to from the gantry at `b` when nothing else is set: over the poles at its height, or over one place.
+    fn own_orbit(&self, b: Block, p: &Payload) -> Orbit {
+        let (i, at, now) = (b.body as usize, self.world.block_centre(b), self.world.time);
+        // (a body that turns too slowly for a still one: high over its poles instead)
+        let o = if p.way == Way::Still { Orbit::still(&self.world, i, at, now) } else { None };
+        let height = if p.height > 0.0 { p.height } else { self.world.bodies[i].radius };
+        o.unwrap_or_else(|| Orbit::polar(&self.world, i, at, height, now))
+    }
+
+    /// The orbit payload `p` goes to when it is launched from the gantry at `b` now.
+    fn orbit_of(&self, b: Block, p: &Payload) -> Orbit {
+        match self.space.kept.shapes.get(&key(b)) {
+            Some(s) => Orbit::shaped(&self.world, b.body as usize, self.world.block_centre(b), *s, self.world.time),
+            None => self.own_orbit(b, p),
+        }
+    }
+
+    /// The satellite lying in the gantry at `b`.
+    fn loaded_sat(&self, b: Block) -> Option<&'static Payload> {
+        let slots = self.chests.get(&key(b))?;
+        slots.iter().flatten().find_map(|s| orbit::payload(s.item)).filter(|p| matches!(p.way, Way::Polar | Way::Still))
+    }
+
+    /// Client `i` changes the orbit for the satellites of mission control's gantry (`ToServer::Choose`, `orbit::KNOBS`): the next ready-made
+    /// path, or a step of one height or the tilt. It sees what that gives, and the path on its map.
+    pub(super) fn turn_knob(&mut self, i: usize, b: Block, knob: &str) {
+        let Some(g) = self.gantry_for(i, b) else { return };
+        let (w, n) = (&self.world, g.body as usize);
+        let now = self.space.kept.shapes.get(&key(g)).copied();
+        let from = now.unwrap_or(orbit::SHAPES[0].1).fit(w, n);
+        // (round and round: past the last comes the first)
+        let step = |v: &[f64], x: f64| v[v.iter().position(|a| *a > x + 1e-6).unwrap_or(0)];
+        let all = orbit::heights(w, n);
+        let next = match knob {
+            "path" => {
+                let at = now.and_then(|s| orbit::SHAPES.iter().position(|o| Some(o.0) == s.name(w, n)));
+                let k = if now.is_none() { 0 } else { at.map_or(orbit::SHAPES.len(), |k| k + 1) };
+                orbit::SHAPES.get(k).map(|s| s.1.fit(w, n))
+            }
+            "low" => {
+                let low = step(&all, from.low);
+                Some(Shape { low, high: from.high.max(low), ..from })
+            }
+            "high" => Some(Shape { high: step(&all, from.high).max(from.low), ..from }),
+            "tilt" => Some(Shape { tilt: step(&orbit::TILTS, from.tilt), ..from }),
+            "linger" => Some(Shape { linger: !from.linger, ..from }),
+            _ => return,
+        };
+        match next {
+            Some(s) => self.space.kept.shapes.insert(key(g), s),
+            None => self.space.kept.shapes.remove(&key(g)),
+        };
+        self.space.count.remove(&key(g));
+        let reading = self.screen_reading(b);
+        let c = &self.clients[i];
+        c.link.send(ToClient::Screen { at: b, open: false, reading });
+        let mut sats = self.space.kept.sats.clone();
+        let plan = self.loaded_sat(g).or_else(|| next.map(|_| orbit::of(Does::Survey)));
+        sats.extend(plan.map(|p| Sat { id: orbit::PLANNED, kind: p.kind, orbit: self.orbit_of(g, p), up: self.world.time, until: f64::INFINITY }));
+        c.link.send(ToClient::Satellites(sats));
+    }
+
+    /// What the orbit set for the gantry at `g` is and gives, for mission control's panel.
+    fn orbit_rows(&self, g: Block) -> Vec<(String, u8)> {
+        let (w, i) = (&self.world, g.body as usize);
+        let (sat, set) = (self.loaded_sat(g), self.space.kept.shapes.get(&key(g)));
+        let path = set.map_or("the satellite's own", |s| s.name(w, i).unwrap_or("your own"));
+        let mut rows = vec![(format!("Path: {path}"), 1)];
+        if sat.is_none() && set.is_none() {
+            rows.push(("Load a satellite to see where it goes, or pick a path".into(), 0));
+            return rows;
+        }
+        let p = sat.unwrap_or(orbit::of(Does::Survey));
+        let o = self.orbit_of(g, p);
+        let (low, high) = o.ends(w);
+        let radius = w.bodies[i].radius;
+        let axis = w.pose(i, w.time).rot * DVec3::Z;
+        let tilt = o.from.cross(o.toward).dot(axis).clamp(-1.0, 1.0).acos().to_degrees();
+        rows.push(if high - low < 1.0 { (format!("Height {low:.0} m all the way, tilt {tilt:.0} degrees"), 0) } else { (format!("Low point {low:.0} m, high point {high:.0} m, tilt {tilt:.0} degrees"), 0) });
+        let half = o.period / 2.0;
+        let fast = o.speed(w, o.t0);
+        rows.push((if high - low < 1.0 { format!("Once round in {}, at {fast:.0} m/s", span(o.period)) } else { format!("Once round in {}: {fast:.0} m/s at the low point, {:.0} at the high one", span(o.period), o.speed(w, o.t0 + half)) }, 0));
+        if let Some(s) = set.filter(|_| high - low >= 1.0) {
+            rows.push((if s.linger { "Slowest and longest over this side" } else { "Lowest and fastest over this side" }.into(), 0));
+        }
+        let still = set.is_none() && p.way == Way::Still && tilt < 1.0;
+        if still {
+            rows.push(("Stands over one place on the equator, as the planet turns".into(), 0));
+        } else {
+            let (north, south) = o.reach(w, |h| if p.swath > 0.0 { p.sees(h, radius) } else { 0.0 });
+            let share = (north.sin() + south.sin()) * 50.0;
+            rows.push((if p.swath > 0.0 { format!("Can see {share:.0} % of the ground, {:.0} degrees north to {:.0} south", north.to_degrees(), south.to_degrees()) } else { format!("Passes over the ground up to {tilt:.0} degrees north and south") }, if share > 99.0 { 1 } else { 0 }));
+        }
+        if p.swath > 0.0 {
+            let strip = |h: f64| 2.0 * p.sees(h, radius) * radius;
+            rows.push((if high - low < 1.0 { format!("Its strip is {:.0} m wide", strip(low)) } else { format!("Its strip is {:.0} m wide at the low point, {:.0} m at the high one", strip(low), strip(high)) }, 0));
+        }
+        if p.kind == Does::Survey {
+            let least = |h: f64| p.makes_out(h, SEEN_BLOCKS);
+            rows.push((if high - low < 1.0 { format!("Makes out ore bodies of {} blocks and up", least(low)) } else { format!("Makes out ore bodies of {} blocks and up at the low point, {} at the high one", least(low), least(high)) }, 0));
+        }
+        if p.kind == Does::Power {
+            // (over the next ten rounds, as the ground turns under it)
+            let (c, at) = (w.bodies[i].centre, w.block_centre(g));
+            let n = 200;
+            let up = (0..n).filter(|k| orbit::height_over(c, at, o.at(w, w.time + *k as f64 / n as f64 * o.period * 10.0)) > LOW).count();
+            rows.push((format!("Over the gantry's horizon {} % of the time", up * 100 / n), if up * 2 > n { 1 } else { 2 }));
+        }
+        rows
     }
 
     /// What payload `p` is called on its way to body `to`: a probe is named after where it goes.
@@ -653,13 +812,16 @@ impl Server {
         self.space.gantries.iter().map(|k| unkey(*k)).filter(|g| g.body == b.body && far(g) < CONTROL_M).min_by(|x, y| far(x).total_cmp(&far(y)))
     }
 
+    /// The gantry client `i` can set at mission control at `b`: alive, beside it, and it is lit.
+    fn gantry_for(&self, i: usize, b: Block) -> Option<Block> {
+        let c = &self.clients[i];
+        let out = c.vitals.dead.is_some() || c.spectator || self.world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH || self.elec.share(key(b)) <= 0.0;
+        if out { None } else { self.its_gantry(b) }
+    }
+
     /// Client `i` sets the gantry of mission control at `b` to the next body its rocket reaches (`ToServer::Choose`, no name), and sees it.
     pub(super) fn next_course(&mut self, i: usize, b: Block) {
-        let c = &self.clients[i];
-        if c.vitals.dead.is_some() || c.spectator || self.world.block_centre(b).distance(c.phys.pos) > items::BENCH_REACH || self.elec.share(key(b)) <= 0.0 {
-            return;
-        }
-        let Some(g) = self.its_gantry(b) else { return };
+        let Some(g) = self.gantry_for(i, b) else { return };
         let (n, was) = (self.world.bodies.len() as u16, self.bound_for(g));
         let p = orbit::of(Does::Supply);
         let Some(to) = (1..=n).map(|k| (was + k) % n).find(|to| self.leg(p, g.body, *to).is_some()) else { return };
@@ -673,7 +835,7 @@ impl Server {
         self.clients[i].link.send(ToClient::Screen { at: b, open: false, reading });
     }
 
-    /// The rockets seen climbing, a tick on: straight up, then leaning east.
+    /// The rockets seen climbing, a tick on: straight up, then leaning the way they go round.
     fn climb(&mut self) {
         let dt = 1.0 / TICK_HZ;
         for mut r in std::mem::take(&mut self.space.rising) {
@@ -684,12 +846,11 @@ impl Server {
             }
             let c = self.world.bodies[self.world.nearest(r.from)].centre;
             let up = (r.from - c).normalize();
-            let east = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
             let lean = (r.secs - LEAN_AT).max(0.0);
             let (v_up, v_east) = (CLIMB * r.secs, CLIMB * 0.6 * lean);
             let Some(b) = self.world.rigid.get_mut(r.body) else { continue };
-            b.pos = r.from + up * (0.5 * CLIMB * r.secs * r.secs) + east * (0.3 * CLIMB * lean * lean);
-            b.v = up * v_up + east * v_east;
+            b.pos = r.from + up * (0.5 * CLIMB * r.secs * r.secs) + r.way * (0.3 * CLIMB * lean * lean);
+            b.v = up * v_up + r.way * v_east;
             b.rot = (DQuat::from_rotation_arc(up, b.v.normalize_or(up)) * r.rot).normalize();
             (b.w, b.asleep, b.idle) = (DVec3::ZERO, false, 0.0);
             self.space.rising.push(r);
@@ -894,10 +1055,11 @@ impl Server {
         for s in self.space.kept.sats.iter().filter(|s| s.kind == Does::Survey) {
             let i = s.orbit.body as usize;
             let b = &self.world.bodies[i];
-            let d = (s.orbit.at(&self.world, t) - b.centre).normalize();
-            let far = (p.swath / b.radius).cos();
+            let rel = s.orbit.at(&self.world, t) - b.centre;
+            let (d, high) = (rel.normalize(), rel.length() - b.radius);
+            let (far, least) = (p.sees(high, b.radius).cos(), p.makes_out(high, SEEN_BLOCKS));
             for (k, o) in b.ores.iter().enumerate() {
-                let big = engine::ore::MINERALS.kinds[o.kind as usize].blocks >= SEEN_BLOCKS;
+                let big = engine::ore::MINERALS.kinds[o.kind as usize].blocks >= least;
                 if big && o.middle(b).normalize().dot(d) > far && !self.space.kept.told.contains(&(i as u16, k as u32)) {
                     found.push((i as u16, k as u32));
                 }
@@ -981,6 +1143,9 @@ impl Server {
             },
         }
         sheets.push(Sheet { title: 0, rows });
+        if let Some(g) = near {
+            sheets.push(Sheet { title: 5, rows: self.orbit_rows(g) });
+        }
         let now = self.world.time;
         let kept = &self.space.kept;
         let station = self.outpost(b.body).map(|s| {
@@ -992,8 +1157,10 @@ impl Server {
             .iter()
             .map(|s| {
                 let left = s.until - now;
+                let (low, high) = s.orbit.ends(&self.world);
+                let path = if high - low < 1.0 { format!("{low:.0} m up") } else { format!("{low:.0} to {high:.0} m up") };
                 let day = if left.is_finite() { format!(", {} left", span(left)) } else { String::new() };
-                (format!("{}{day}", orbit::of(s.kind).name), if left < 900.0 { 2 } else { 1 })
+                (format!("{}, {path}{day}", orbit::of(s.kind).name), if left < 900.0 { 2 } else { 1 })
             })
             .collect();
         rows.truncate(12);
@@ -1032,7 +1199,7 @@ impl Server {
             sheets.push(Sheet { title: 3, rows: self.space_weather() });
         }
         if near.is_some_and(|g| matches!(self.ready(g), Ready::Lacks(None, _))) {
-            sheets.push(Sheet { title: 4, rows: orbit::PAYLOADS.iter().map(|p| (format!("{}: {} propellant canisters", p.name, p.fuel), 0)).collect() });
+            sheets.push(Sheet { title: 4, rows: orbit::PAYLOADS.iter().map(|p| (format!("{}: {} propellant canisters", p.name, near.map_or(p.fuel, |g| if matches!(p.way, Way::Polar | Way::Still) { self.course(g, p).2 } else { p.fuel })), 0)).collect() });
         }
         Ok(Panel::Space(sheets))
     }

@@ -123,13 +123,44 @@ pub struct Seen {
 impl Seen {
     /// Where the robot is `since` seconds after it was told: it hangs over its goal once there.
     pub fn at(&self, world: &World, since: f64) -> DVec3 {
+        world.bodies[self.from.body as usize].centre + Flight::of(world, self).at(since)
+    }
+}
+
+/// What of a flight stays the same all the way, from its body's centre: the ends' places cost most of a robot's, and a client asks for
+/// a thousand of them a frame.
+pub struct Flight {
+    ends: [DVec3; 2],
+    /// From end to end, m.
+    pub far: f64,
+    /// Seconds in the air, and those gone when it was told.
+    fly: f64,
+    went: f64,
+    id: u32,
+}
+
+impl Flight {
+    pub fn of(world: &World, s: &Seen) -> Flight {
+        let c = world.bodies[s.from.body as usize].centre;
+        let ends = [s.from, s.to].map(|b| world.block_centre(b) - c);
         // (the end of the flight is the handling: it hangs there)
-        let fly = (self.secs as f64 - HANDLE_S).max(1e-3);
-        let share = ((self.went as f64 + since) / fly).clamp(0.0, 1.0);
-        let (p, way) = (at(world, self.from, self.to, share), world.block_centre(self.to) - world.block_centre(self.from));
-        let up = (p - world.bodies[self.from.body as usize].centre).normalize();
-        let (side, high) = lane(self.id, way.length() * share, way.length() * (1.0 - share));
-        p + up.cross(way).normalize_or_zero() * side + up * high
+        Flight { ends, far: ends[0].distance(ends[1]), fly: (s.secs as f64 - HANDLE_S).max(1e-3), went: s.went as f64, id: s.id }
+    }
+    /// The way from its start to its goal.
+    pub fn way(&self) -> DVec3 {
+        self.ends[1] - self.ends[0]
+    }
+    /// How far `p` is at least from all of the flight, m: neither the arc nor the lanes stray further than this from the line.
+    pub fn off(&self, p: DVec3) -> f64 {
+        ((self.ends[0] + self.ends[1]) * 0.5).distance(p) - self.far * 0.5 - (OVER + 6.0 + 2.0 * LANE_M + self.far * 0.15)
+    }
+    /// Where the robot is `since` seconds after it was told, from the body's centre.
+    pub fn at(&self, since: f64) -> DVec3 {
+        let share = ((self.went + since) / self.fly).clamp(0.0, 1.0);
+        let p = arc(self.ends[0], self.ends[1], share);
+        let up = p.normalize();
+        let (side, high) = lane(self.id, self.far * share, self.far * (1.0 - share));
+        p + up.cross(self.way()).normalize_or_zero() * side + up * high
     }
 }
 
@@ -155,10 +186,14 @@ const OVER: f64 = 0.9;
 /// The place `share` of the way from cell `a` to cell `b` of one body: on an arc over the ground between them.
 pub fn at(world: &World, a: Block, b: Block, share: f64) -> DVec3 {
     let c = world.bodies[a.body as usize].centre;
-    let (p, q) = (world.block_centre(a) - c, world.block_centre(b) - c);
+    c + arc(world.block_centre(a) - c, world.block_centre(b) - c, share)
+}
+
+/// `at` between two places from the body's centre, and from there.
+fn arc(p: DVec3, q: DVec3, share: f64) -> DVec3 {
     let way = p.lerp(q, share).normalize_or(p.normalize());
     let rise = (1.0 + p.distance(q) * 0.08).min(6.0) * (4.0 * share * (1.0 - share)).max(0.0).sqrt();
-    c + way * (p.length() + (q.length() - p.length()) * share + OVER + rise)
+    way * (p.length() + (q.length() - p.length()) * share + OVER + rise)
 }
 
 /// The item block `m` is built of, and that a robot gets back for it.
@@ -174,7 +209,7 @@ pub fn planned(m: u16) -> u16 {
 }
 
 /// The twin of `like` that lies turned `turn` (of two turns, that or its opposite), else `like`.
-fn twin(base: u16, like: u16, turn: u8) -> u16 {
+pub fn twin(base: u16, like: u16, turn: u8) -> u16 {
     let Some(l) = BLOCKS.get(like) else { return like };
     let find = |t: u8| BLOCKS.placeable().find(|d| d.turn == t && d.lays == l.lays && d.model == l.model && turned_of(d.id) == base).map(|d| d.id);
     find(turn).or_else(|| find(turn % 2)).unwrap_or(like)
@@ -183,12 +218,13 @@ fn twin(base: u16, like: u16, turn: u8) -> u16 {
 /// Block `m` turned `k` quarters with the plan it is on.
 pub fn turned(m: u16, k: u8) -> u16 {
     let Some(d) = BLOCKS.get(m).filter(|_| !k.is_multiple_of(4)) else { return m };
+    if has_turns(m) { twin(turned_of(m), m, (d.turn + k) % 4) } else { m }
+}
+
+/// Whether block `m` has turned twins (a block with none, and an upright log or shaft among its lying twins, has not).
+pub fn has_turns(m: u16) -> bool {
     let base = turned_of(m);
-    // (a block with no turns, and an upright log or shaft among its lying twins, stays)
-    if !BLOCKS.placeable().any(|o| o.id != m && o.lays == d.lays && o.model == d.model && turned_of(o.id) == base) {
-        return m;
-    }
-    twin(base, m, (d.turn + k) % 4)
+    BLOCKS.get(m).is_some_and(|d| BLOCKS.placeable().any(|o| o.id != m && o.lays == d.lays && o.model == d.model && turned_of(o.id) == base))
 }
 
 /// A place in a plan turned `k` quarters about its first corner.
@@ -258,5 +294,22 @@ mod tests {
         // (the ends stay over the cells)
         let s = seen(5);
         assert!(s.at(&w, 0.0).distance(at(&w, s.from, to, 0.0)) < 1e-6 && s.at(&w, 9.0).distance(at(&w, s.from, to, 1.0)) < 1e-6);
+    }
+
+    /// What `Flight::off` says is so all along flights short and long: a client leaves out what it says is out of sight.
+    #[test]
+    fn a_flight_is_never_nearer_than_off_says() {
+        let w = World::new(256, 32, 1);
+        let c = w.bodies[0].centre;
+        let a = w.block_at(c + DVec3::Z * w.bodies[0].radius);
+        for (id, d) in [(0, IVec3::new(3, 0, 0)), (5, IVec3::new(20, 5, 3)), (3, IVec3::new(60, -50, -8)), (4, IVec3::new(0, 90, 0))] {
+            let s = Seen { id, kind: Kind::Cargo, from: a, to: Block { pos: a.pos + d, ..a }, secs: 10.0, went: 0.0, holds: 0 };
+            let f = Flight::of(&w, &s);
+            for eye in [DVec3::X, DVec3::Y, DVec3::Z, -DVec3::Z, DVec3::ONE].map(|v| w.block_centre(a) - c + v * 70.0) {
+                for k in 0..=50 {
+                    assert!(f.at(k as f64 * 0.2).distance(eye) >= f.off(eye), "{d} at {k}");
+                }
+            }
+        }
     }
 }

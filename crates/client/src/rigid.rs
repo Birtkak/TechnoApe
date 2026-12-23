@@ -19,8 +19,7 @@ const ROCKET_DRAWN: f64 = 2500.0;
 
 /// How far off body `s` is drawn, m.
 fn drawn(s: &Seen) -> f64 {
-    let nose = engine::blocks::BLOCKS.id("rocket nose");
-    if s.body.cells.iter().any(|m| *m == nose || engine::ship::is_helm(*m)) { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
+    if s.far { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
 }
 /// A block of a body drawn turned by the body (shader_sky_fx.wgsl `vs_fx`, `fx_colour`).
 pub(crate) const BODY_BIT: u32 = 1 << 14;
@@ -36,6 +35,73 @@ pub(crate) struct Seen {
     scales: std::cell::OnceCell<Vec<Option<f32>>>,
     was: (DVec3, DQuat),
     at: Instant,
+    /// An airship (ADR 0612), and how far round its propellers are, radians.
+    floats: bool,
+    spin: f32,
+    /// Looked for once, as its cells come or change (a yard has 290,000): whether it is a rocket or a ship, whether it is a yard in orbit, and
+    /// its trail (`lay_rigid`).
+    far: bool,
+    pub yard: bool,
+    trail: Option<&'static str>,
+}
+
+type Model = (IVec3, &'static str, [DVec3; 3], f32, u8);
+const SIDES: [IVec3; 6] = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z];
+
+/// Cell `c` of `body` as drawn: its block, and the model it is drawn as; None: nothing, or closed in all round.
+fn look(body: &Rigid, c: IVec3) -> Option<(u16, Option<Model>)> {
+    let m = body.cell(c);
+    if m == engine::blocks::AIR || !SIDES.iter().any(|&d| !engine::blocks::BLOCKS.opaque(body.cell(c + d))) {
+        return None;
+    }
+    let model = engine::blocks::BLOCKS.get(m).and_then(|d| Some((d, d.model.as_deref()?))).map(|(d, name)| {
+        // (the body's own cells are the grid's where it was built: x along i, z up; a blade in a row its piece of one blade)
+        match engine::links::blade(m, |o| body.cell(c + o)) {
+            Some((piece, along)) => {
+                let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
+                (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
+            }
+            None => (c, if engine::airship::AIRSHIPS.of(m).is_some_and(|p| p.pushes > 0.0) { MOUNT } else { name }, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
+        }
+    });
+    Some((m, model))
+}
+
+/// `v` added to the `models` of a body, a propeller's blades behind it, about its axle, the way it looks (ADR 0612); its place among them.
+fn lay(models: &mut Vec<Model>, m: u16, v: Model) -> usize {
+    let (c, mount) = (v.0, v.1 == MOUNT);
+    models.push(v);
+    if let Some(d) = engine::blocks::BLOCKS.get(m).filter(|_| mount) {
+        let l = if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y };
+        models.push((c, BLADES, [l, DVec3::Z, l.cross(DVec3::Z)], 0.0, 0));
+        return models.len() - 2;
+    }
+    models.len() - 1
+}
+
+/// The blades of an airship's propeller, drawn on their own while its body flies, and what stays of the propeller's model without them.
+const BLADES: &str = "airship blades";
+const MOUNT: &str = "airship propeller mount";
+/// How fast they turn, rad/s, and the seconds they take to come up to it or to a stop.
+const SPIN: f32 = 11.0;
+const SPIN_UP_S: f32 = 1.5;
+
+/// How an airship runs, as the server tells it (`ToClient::Airship`): how hard its burner burns, whether its propellers are driven, and how fast
+/// and how far round they are.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Runs {
+    pub burn: f32,
+    pub turned: bool,
+    rate: f32,
+    spin: f32,
+}
+
+impl Runs {
+    fn on(&mut self, dt: f32) {
+        let to = if self.turned { SPIN } else { 0.0 };
+        self.rate += (to - self.rate).clamp(-SPIN * dt / SPIN_UP_S, SPIN * dt / SPIN_UP_S);
+        self.spin = (self.spin + self.rate * dt) % std::f32::consts::TAU;
+    }
 }
 
 impl Seen {
@@ -46,28 +112,55 @@ impl Seen {
             for y in 0..body.dims.y {
                 for x in 0..body.dims.x {
                     let c = IVec3::new(x, y, z);
-                    let m = body.cell(c);
-                    let open = [IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y, IVec3::Z, IVec3::NEG_Z].iter().any(|&d| !engine::blocks::BLOCKS.opaque(body.cell(c + d)));
-                    if m == engine::blocks::AIR || !open {
-                        continue;
-                    }
-                    let look = engine::blocks::BLOCKS.get(m).and_then(|d| Some((d, d.model.as_deref()?)));
-                    let slot = look.map(|(d, name)| {
-                        // (the body's own cells are the grid's where it was built: x along i, z up; a blade in a row its piece of one blade)
-                        models.push(match engine::links::blade(m, |o| body.cell(c + o)) {
-                            Some((piece, along)) => {
-                                let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
-                                (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
-                            }
-                            None => (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (engine::links::turn(m, |o| body.cell(c + o)) as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
-                        });
-                        models.len() - 1
-                    });
+                    let Some((m, model)) = look(&body, c) else { continue };
+                    let slot = model.map(|v| lay(&mut models, m, v));
                     shell.push((c, m, slot));
                 }
             }
         }
-        Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now }
+        let mut s = Seen { was: (body.pos, body.rot), shell, models, scales: Default::default(), body, at: now, far: false, yard: false, trail: None, floats: false, spin: 0.0 };
+        s.note();
+        s
+    }
+
+    /// What its blocks as a whole say of it.
+    fn note(&mut self) {
+        let [nose, hot, lit, desk] = ["rocket nose", "lava bomb", "rocket engine lit", "elevator control desk"].map(|n| engine::blocks::BLOCKS.id(n));
+        let cells = &self.body.cells;
+        self.far = cells.iter().any(|m| *m == nose || engine::ship::is_helm(*m));
+        self.floats = cells.iter().any(|m| engine::airship::is_wheel(*m));
+        self.yard = cells.contains(&desk);
+        self.trail = if cells.contains(&hot) { Some("lava bomb") } else if cells.contains(&lit) { Some("rocket exhaust") } else { None };
+    }
+
+    /// Cells `set`, as `body` has them set already: only the cells round them are looked at again, unless the box grew. (What a cell is drawn as
+    /// asks its neighbours and no further: `look`.)
+    fn set(&mut self, body: &Rigid, set: &[IVec3], now: Instant) {
+        if body.dims != self.body.dims {
+            *self = Seen::new(body.clone(), now);
+            return;
+        }
+        let near: std::collections::HashSet<IVec3> = set.iter().flat_map(|c| SIDES.iter().map(move |d| *c + *d).chain([*c])).collect();
+        self.body = body.clone();
+        self.was = (body.pos, body.rot);
+        self.shell.retain(|s| !near.contains(&s.0));
+        let had = self.models.len();
+        self.models.retain(|m| !near.contains(&m.0));
+        let gone = self.models.len() < had;
+        for c in near {
+            let Some((m, model)) = look(body, c) else { continue };
+            let slot = model.map(|v| lay(&mut self.models, m, v));
+            self.shell.push((c, m, slot));
+        }
+        if gone {
+            // (the places in the list of those that stayed moved up)
+            let place: std::collections::HashMap<IVec3, usize> = self.models.iter().enumerate().filter(|m| m.1.1 != BLADES).map(|(k, m)| (m.0, k)).collect();
+            self.shell.iter_mut().filter(|s| s.2.is_some()).for_each(|s| s.2 = place.get(&s.0).copied());
+        }
+        if gone || self.models.len() > had {
+            self.scales = Default::default();
+        }
+        self.note();
     }
 
     /// Each of its models' scale (`scale`, the renderer's by name), looked up once; again while it finds none, for the models load after one joins.
@@ -108,6 +201,31 @@ pub(crate) fn take(world: &World, seen: &mut BTreeMap<u32, Seen>, m: ToClient, n
     }
     for id in gone {
         seen.remove(&id);
+    }
+}
+
+/// `ToClient::Cells` taken in, in the physics' copies and as drawn: the cells of one body that keep its box with one look at its shape.
+pub(crate) fn set(world: &mut World, seen: &mut BTreeMap<u32, Seen>, told: &[(u32, [i32; 3], u16)], now: Instant) {
+    for of in told.chunk_by(|a, b| a.0 == b.0) {
+        let Some(b) = world.rigid.get_mut(of[0].0) else { continue };
+        let inside = |b: &Rigid, c: IVec3| c.cmpge(IVec3::ZERO).all() && c.cmplt(b.dims).all();
+        let mut rest = of;
+        while !rest.is_empty() {
+            let n = rest.iter().take_while(|c| inside(b, c.1.into())).count();
+            let mut set: Vec<IVec3> = rest[..n].iter().map(|c| c.1.into()).collect();
+            if n > 0 {
+                b.set_cells(rest[..n].iter().map(|c| (c.1.into(), c.2)));
+            } else {
+                let c = IVec3::from_array(rest[0].1);
+                if b.set_cell(c, rest[0].2) {
+                    set.push(c - c.min(IVec3::ZERO));
+                }
+            }
+            if let Some(s) = seen.get_mut(&b.id).filter(|_| !set.is_empty()) {
+                s.set(b, &set, now);
+            }
+            rest = &rest[n.max(1)..];
+        }
     }
 }
 
@@ -164,6 +282,61 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
     out
 }
 
+/// How many bits a hole draws in at a time, and a strike throws; how far off a hole the air is seen to move, m; how long a strike's fly, s.
+const DRAWN_IN: u32 = 14;
+const THROWN: u32 = 40;
+const REACH: f64 = 1.6;
+const THROWN_S: f64 = 1.2;
+
+/// The air's way out of ship `s` by its `holes`, seen by the dust that goes with it, and the splinters of the cell `struck` so many seconds
+/// ago, flying in: small bits told as the ship's blocks are (`cubes`), at `t` seconds of the clock. (No particles of `fx`: those move in
+/// the frame of a planet, which a ship leaves by kilometres a second.)
+fn hole_bits(world: &World, s: &Seen, me: DVec3, now: Instant, holes: &[IVec3], struck: Option<(IVec3, f64)>, t: f64) -> Vec<FxGpu> {
+    let (pos, rot) = s.pose(now);
+    let (bi, pos, rot) = on_body(world, pos, rot);
+    let (from, eye_or_slot) = far_out(world, me).filter(|f| f.0 == bi).map_or((DVec3::ZERO, fx::slot_word(bi as u16)), |f| (f.1, EYE_SLOT as u32));
+    let centre = world.bodies[bi].centre + from;
+    let com = s.body.shape.as_ref().expect("made in Seen::new").com;
+    let (dust, metal) = (engine::blocks::BLOCKS.id("snow"), engine::blocks::BLOCKS.id("ship hull"));
+    let rnd = |k: u32, c: IVec3| {
+        let h = (k.wrapping_mul(0x9e37_79b9) ^ (c.x as u32) ^ (c.y as u32).rotate_left(10) ^ (c.z as u32).rotate_left(20)).wrapping_mul(0x85eb_ca6b);
+        ((h ^ h >> 15).wrapping_mul(0xc2b2_ae35) >> 8) as f64 / (1u32 << 24) as f64
+    };
+    // (the way in from a hole: its side with no block before it, the nearest to the ship's middle)
+    let inward = |c: IVec3| {
+        let to = com - (c.as_dvec3() + 0.5);
+        engine::pipes::FACES.iter().filter(|d| !s.body.solid(c + **d)).map(|d| d.as_dvec3()).max_by(|a, b| a.dot(to).total_cmp(&b.dot(to)))
+    };
+    let mut out = Vec::new();
+    let mut bit = |c: IVec3, k: u32, off: DVec3, size: f64, look: u16| {
+        let p = pos + rot * (c.as_dvec3() + 0.5 + off - com) - centre;
+        let info = fx::block_bits(look) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+        let turn = t * 3.0 + k as f64;
+        out.push(FxGpu { p: p.as_vec3().to_array(), size: size as f32, info, angle: (turn % std::f64::consts::TAU) as f32, a: fx::pack_dir(rot.mul_vec3(DVec3::ONE.normalize()).as_vec3()), b: k, body: eye_or_slot });
+    };
+    let spread = |k: u32, c: IVec3, d: DVec3| {
+        let v = DVec3::new(rnd(k, c), rnd(k + 1000, c), rnd(k + 2000, c)) * 2.0 - 1.0;
+        v - d * v.dot(d)
+    };
+    for &c in holes {
+        let Some(d) = inward(c) else { continue };
+        for k in 0..DRAWN_IN {
+            // (each comes in quicker the nearer it is, over and over)
+            let left = 1.0 - (t * 1.5 + rnd(k + 3000, c)).fract().powi(2);
+            bit(c, k, d * (0.5 + REACH * left) + spread(k, c, d) * 0.7 * left, 0.02 + 0.03 * left, dust);
+        }
+    }
+    if let Some((c, ago)) = struck.filter(|s| s.1 < THROWN_S) {
+        if let Some(d) = inward(c) {
+            for k in 0..THROWN {
+                let v = d * (1.0 + 4.0 * rnd(k + 3000, c)) + spread(k, c, d) * 2.0;
+                bit(c, k, d * 0.5 + v * ago, 0.09 * (1.0 - ago / THROWN_S), metal);
+            }
+        }
+    }
+    out
+}
+
 /// The blocks of the bodies near `me` that have a model (a windmill's blades and hub), as their model in a pile's place (`scale`: the
 /// scale a model of that name lies at, None for one not drawn), turned with the body: a blade in a row as its piece of one joined blade
 /// (`models::blade_piece`), the rest as placed. The rest of a body's blocks are `cubes`.
@@ -180,9 +353,13 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
         for (&(c, name, axes, turn, on), sc) in s.models.iter().zip(s.scales(scale).iter()) {
             let Some(sc) = sc else { continue };
+            let turn = if name == BLADES { s.spin } else { turn };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
-            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on) });
+            // (the model's x and z there: its cell's, turned about its up)
+            let across = |a: f32| { let (s, k) = (turn as f64 + a as f64).sin_cos(); axes[1] * k - axes[1].cross(axes[0]) * s };
+            let shows = crate::dials::aboard(world, s.body.id, c, s.body.cell(c), world.up_at(pos), [across(0.0), axes[0], across(-std::f32::consts::FRAC_PI_2)]);
+            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on), shows });
         }
     }
     out
@@ -215,7 +392,7 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (if tool { TOOL_LIES_M } else { LIES_M } * 0.5 / half).min(LARGER);
-            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit, joined: None });
+            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit, joined: None, shows: None });
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
@@ -250,7 +427,7 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
             let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());
             if let Some(half) = footprint(&name, is_item, tool) {
                 let fit = (BELTED_M * 0.5 / half).min(LARGER);
-                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit, joined: None });
+                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit, joined: None, shows: None });
                 continue;
             }
             let size = BELTED_M * 0.75;
@@ -269,20 +446,24 @@ impl App {
         let models = &self.models;
         let cubes = cubes(&self.world, &self.rigid, self.view_at(), now, &|n| models.lying_scale(n));
         self.fx.lay(cubes);
+        if let Some((d, _)) = &self.danger {
+            let holes: Vec<IVec3> = if self.leaking() { d.holes.iter().map(|h| IVec3::from_array(*h)).collect() } else { Vec::new() };
+            let struck = self.hull_struck.map(|(c, at)| (c, now.saturating_duration_since(at).as_secs_f64()));
+            let bits = self.rigid.get(&d.body).map(|s| hole_bits(&self.world, s, self.view_at(), now, &holes, struck, self.start.elapsed().as_secs_f64()));
+            self.fx.lay(bits.into_iter().flatten());
+        }
         // a hot lava bomb glows and trails smoke (data/effects.toml `lava bomb`) until it cools or is gone, and a climbing rocket has its
         // flame and trail (`rocket exhaust`, [draft]) from its lit engine, a cell under its middle at its foot
-        let (hot, lit) = (engine::blocks::BLOCKS.id("lava bomb"), engine::blocks::BLOCKS.id("rocket engine lit"));
-        let trails = |s: &Seen| if s.body.cells.contains(&hot) { Some("lava bomb") } else if s.body.cells.contains(&lit) { Some("rocket exhaust") } else { None };
         let (rigid, fx) = (&self.rigid, &mut self.fx);
         self.bomb_fx.retain(|id, h| {
-            let keep = rigid.get(id).is_some_and(|s| trails(s).is_some());
+            let keep = rigid.get(id).is_some_and(|s| s.trail.is_some());
             if !keep {
                 fx.stop(*h);
             }
             keep
         });
         for s in self.rigid.values() {
-            let Some(name) = trails(s) else { continue };
+            let Some(name) = s.trail else { continue };
             let (pos, rot) = s.pose(now);
             let rocket = name == "rocket exhaust";
             let pos = if rocket { pos - rot * DVec3::Z * (s.body.dims.z as f64 / 2.0 + 0.8) } else { pos };
@@ -304,12 +485,67 @@ impl App {
             }
         }
         self.exhaust(now);
+        self.leaks(now);
+    }
+
+    /// What ails the ship this player is aboard, as told: a strike heard and seen where it came through.
+    pub(crate) fn endangered(&mut self, d: Option<engine::dangers::Told>) {
+        if let Some((d, c)) = d.as_ref().and_then(|d| Some((d, d.struck?))) {
+            self.audio.play("boiler.burst", None, 1.0, 0.8, true);
+            self.audio.play("dig.metal", None, 1.0, 0.6, true);
+            self.hull_struck = Some((IVec3::from_array(c), Instant::now()));
+        }
+        // (none on its way any more: the next one told is heard again)
+        if d.as_ref().is_none_or(|d| d.coming.is_none()) {
+            self.danger_beep = 0;
+        }
+        self.danger = d.map(|d| (d, Instant::now()));
+    }
+
+    /// Whether cell `c` of body `id` is one with a hole in it.
+    pub(crate) fn holed(&self, id: u32, c: IVec3) -> bool {
+        self.danger.as_ref().is_some_and(|(d, _)| d.body == id && d.holes.contains(&c.to_array()))
+    }
+
+    /// The holes in the hull this player is aboard and the cell a meteoroid is on its way to (true), and where the middle of each is.
+    pub(crate) fn holes_seen(&self) -> Vec<(IVec3, DVec3, bool)> {
+        let Some((d, _)) = &self.danger else { return Vec::new() };
+        let Some(b) = self.world.rigid.get(d.body) else { return Vec::new() };
+        d.holes.iter().map(|h| (*h, false)).chain(d.coming.map(|c| (c.2, true))).map(|(h, coming)| (IVec3::from_array(h), coming)).map(|(c, coming)| (c, b.to_world(c.as_dvec3() + 0.5), coming)).collect()
+    }
+
+    /// The hiss of the cabin's air at its holes, once a second; and a beep for each of a meteoroid's last ten seconds, and one as it is told.
+    fn leaks(&mut self, now: Instant) {
+        let Some((d, at)) = &self.danger else { return };
+        let left = d.coming.map_or(0, |c| (c.1 - at.elapsed().as_secs_f32()).max(0.0).ceil() as u32);
+        if left != self.danger_beep {
+            if left > 0 && (left <= 10 || self.danger_beep == 0) {
+                self.audio.play("ship.alarm", None, 1.0, 1.0, true);
+            }
+            self.danger_beep = left;
+        }
+        if self.leaking() && self.leak_at.elapsed().as_secs_f32() >= 1.0 {
+            self.leak_at = now;
+            self.audio.play("ship.leak", None, 1.0, 1.0, true);
+        }
+    }
+
+    /// Whether the cabin this player is told of loses air now.
+    fn leaking(&self) -> bool {
+        self.danger.as_ref().is_some_and(|d| matches!(d.0.air, engine::dangers::Air::Lasts(_)))
     }
 
     /// The fire under the engines of the ships in flight ([draft]) and the smoke and dust it blows about: this player's own by its throttle,
     /// another's while it moves (its throttle is not told); none on the long glide between bodies.
     fn exhaust(&mut self, now: Instant) {
-        self.liftoff.roar = 0.0;
+        (self.liftoff.roar, self.blaze) = (0.0, 0.0);
+        let dt = std::mem::replace(&mut self.blades_at, now);
+        let dt = now.duration_since(dt).as_secs_f32().min(0.1);
+        let rigid = &mut self.rigid;
+        self.airships.retain(|id, r| {
+            r.on(dt);
+            rigid.get_mut(id).map(|s| s.spin = r.spin).is_some()
+        });
         if self.world.rigid.decks.is_empty() {
             return;
         }
@@ -327,6 +563,29 @@ impl App {
         self.smoking = 0;
         for s in self.world.rigid.decks.iter().filter_map(|id| self.rigid.get(id)) {
             let (pos, rot) = s.pose(now);
+            // (an airship's fire goes up into its bag)
+            if s.floats {
+                let burn = self.airships.get(&s.body.id).map_or(0.0, |r| r.burn);
+                let off = pos.distance(self.view_at());
+                if burn > 0.0 && off < drawn(s) {
+                    self.blaze = self.blaze.max((0.3 + 0.7 * burn) * (BLAZE_M / off.max(BLAZE_M)) as f32);
+                    let (bi, pos, rot) = on_body(&self.world, pos, rot);
+                    let from = far_from.filter(|f| f.0 == bi);
+                    let origin = self.world.bodies[bi].centre + from.map_or(DVec3::ZERO, |f| f.1);
+                    let com = s.body.shape.as_ref().expect("made in Seen::new").com;
+                    let row = self.fx.set.rows.iter().find(|r| r.name == "exhaust flame");
+                    let mut lamps = Vec::new();
+                    for (c, ..) in s.shell.iter().filter(|c| engine::airship::AIRSHIPS.of(c.1).is_some_and(|p| p.heats > 0.0)) {
+                        let p = pos + rot * (c.as_dvec3() + DVec3::new(0.5, 0.5, 0.75) - com);
+                        let Some(row) = row else { continue };
+                        fire.extend(plume(BURNER_R, 0.35 + 0.65 * burn, f32::INFINITY, 1.0, t, c.x as u32 * 31 + c.y as u32).map(|f| Flame { at: -f.at, ..f }).map(|f| f.cube(row, p, rot, origin, from.map_or(fx::slot_word(bi as u16), |_| EYE_SLOT as u32))));
+                        let glow = fx::gradient_at(&row.grad, 0.4).map(|x| x * LIT * BURNER_R * (0.4 + burn));
+                        lamps.push((bi as u16, p + rot * DVec3::Z, glow));
+                    }
+                    lamps.into_iter().for_each(|l| self.fx.lamp(l));
+                }
+                continue;
+            }
             let v = (s.body.pos - s.was.0) * engine::net::TICK_HZ;
             // (how hard they burn, 0 to 1: a hovering ship's fire is shorter)
             let burn = match self.helm.filter(|h| h.body == s.body.id) {
@@ -376,19 +635,7 @@ impl App {
                 near = near.min(open);
                 let Some(row) = self.fx.set.rows.iter().find(|r| r.name == kind.0) else { continue };
                 for f in plume(kind.1, burn, open, air, t, c.x as u32 * 31 + c.y as u32) {
-                    let turn = rot * DQuat::from_rotation_z(f.turn as f64);
-                    let (axis, angle) = turn.to_axis_angle();
-                    let col = fx::gradient_at(&row.grad, f.age).map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u32);
-                    let glow = ((row.glow * (1.0 - 0.6 * f.age) * 32.0) as u32).min(255);
-                    fire.push(FxGpu {
-                        p: (p + rot * f.at.as_dvec3() - body.centre - from).as_vec3().to_array(),
-                        size: f.size,
-                        info: fx::look_bits(fx::Look::Square as u32) | (fx::Face::Tumble as u32) << 16 | BODY_BIT | glow << 24,
-                        angle: angle as f32,
-                        a: fx::pack_dir(axis.as_vec3()),
-                        b: col[0] | col[1] << 8 | col[2] << 16 | 255 << 24,
-                        body: eye_or_slot,
-                    });
+                    fire.push(f.cube(row, p, rot, body.centre + from, eye_or_slot));
                 }
             }
             if n == 0.0 {
@@ -425,6 +672,9 @@ impl App {
     }
 }
 
+/// An airship's burner: its mouth's radius, m, and how near it is heard whole, m.
+const BURNER_R: f32 = 0.13;
+const BLAZE_M: f64 = 6.0;
 /// How long an engine's fire is, by its bell's radius.
 const PLUME: f64 = 20.0;
 /// Seconds between two puffs of a ship's smoke.
@@ -440,6 +690,24 @@ struct Flame {
     size: f32,
     turn: f32,
     age: f32,
+}
+
+impl Flame {
+    /// It drawn in the colours of `row`: of a fire at `p` turned `rot`, its place told from `origin` on slot `body`.
+    fn cube(&self, row: &fx::Row, p: DVec3, rot: DQuat, origin: DVec3, body: u32) -> FxGpu {
+        let (axis, angle) = (rot * DQuat::from_rotation_z(self.turn as f64)).to_axis_angle();
+        let col = fx::gradient_at(&row.grad, self.age).map(|x| (x.clamp(0.0, 1.0) * 255.0).round() as u32);
+        let glow = ((row.glow * (1.0 - 0.6 * self.age) * 32.0) as u32).min(255);
+        FxGpu {
+            p: (p + rot * self.at.as_dvec3() - origin).as_vec3().to_array(),
+            size: self.size,
+            info: fx::look_bits(fx::Look::Square as u32) | (fx::Face::Tumble as u32) << 16 | BODY_BIT | glow << 24,
+            angle: angle as f32,
+            a: fx::pack_dir(axis.as_vec3()),
+            b: col[0] | col[1] << 8 | col[2] << 16 | 255 << 24,
+            body,
+        }
+    }
 }
 
 /// The fire of an engine whose bell is `r` m in radius, burning `burn` (0 to 1) of its thrust, at time `t` s, the ground `open` m under it: a stream of cubes that swells and pinches as a rocket's
@@ -478,6 +746,34 @@ fn plume(r: f32, burn: f32, open: f32, air: f32, t: f32, seed: u32) -> impl Iter
 mod tests {
     use super::*;
 
+    /// A holed ship's bits stay by the hole on its inner side however fast it goes; none after the strike is over with no hole.
+    #[test]
+    fn a_holes_bits_go_with_the_ship() {
+        let w = World::new(6144, 256, 1);
+        let mut bodies = engine::rigid::Bodies::default();
+        let hull = engine::blocks::BLOCKS.id("ship hull");
+        let cells = (0..125).map(|k| if [k % 5, k / 5 % 5, k / 25].iter().any(|x| *x == 0 || *x == 4) { hull } else { engine::blocks::AIR }).collect();
+        let at = w.bodies[0].centre + w.bodies[0].spawn * 60_000.0;
+        let id = bodies.spawn(IVec3::splat(5), cells, at, DQuat::IDENTITY, false);
+        let now = Instant::now();
+        let mut s = Seen::new(bodies.get(id).unwrap().clone(), now);
+        s.was.0 -= DVec3::X * 400.0;
+        let hole = IVec3::new(0, 2, 2);
+        for ms in [0u64, 20, 50, 3000] {
+            let then = now + std::time::Duration::from_millis(ms);
+            let (pos, _) = s.pose(then);
+            let bits = hole_bits(&w, &s, pos, then, &[hole], Some((hole, 0.1)), ms as f64 / 1000.0);
+            assert_eq!(bits.len() as u32, DRAWN_IN + THROWN);
+            for b in &bits {
+                assert_eq!(b.body, EYE_SLOT as u32);
+                // (from the ship's middle, 2 m in from the hole's)
+                let p = glam::Vec3::from(b.p);
+                assert!((-1.6..0.7).contains(&p.x) && p.y.abs() < 1.5 && p.z.abs() < 1.5, "{p} at {ms} ms");
+            }
+        }
+        assert!(hole_bits(&w, &s, at, now, &[], Some((hole, THROWN_S + 0.1)), 9.0).is_empty());
+    }
+
     /// An engine's fire is one stream without a gap, thins to its end, and lies along the ground it meets.
     #[test]
     fn a_plume_is_whole_and_does_not_go_into_the_ground() {
@@ -508,6 +804,30 @@ mod tests {
         assert!((step - 0.01).abs() < 1e-4, "{step}");
         assert!(far_out(&w, w.bodies[0].centre + DVec3::Z * (w.bodies[0].radius + 100.0)).is_none(), "on the ground as ever");
         assert!(w.from_inertial(bi, x).distance(p) < 1e-3, "frame {f}, drawn on {bi}");
+    }
+
+    /// A cell set in a big build is drawn as a build made with it: the cells it hides or opens too.
+    #[test]
+    fn a_cell_set_is_drawn_as_a_body_made_with_it() {
+        let hull = engine::blocks::BLOCKS.id("ship hull");
+        let mut w = World::new(256, 32, 1);
+        let id = w.rigid.spawn(IVec3::splat(4), vec![hull; 64], DVec3::Z * 9.0, DQuat::IDENTITY, false);
+        let cock = engine::blocks::BLOCKS.id("cockpit");
+        w.rigid.get_mut(id).unwrap().shape();
+        let now = Instant::now();
+        let mut seen = BTreeMap::from([(id, Seen::new(w.rigid.get(id).unwrap().clone(), now))]);
+        let (tank, chest) = (engine::blocks::BLOCKS.id("fuel tank"), engine::blocks::BLOCKS.id("chest"));
+        let told: [&[([i32; 3], u16)]; 8] = [&[([3, 0, 3], tank), ([3, 1, 3], tank), ([0, 3, 3], chest)], &[([3, 2, 3], tank), ([0, 3, 3], 0)], &[([3, 1, 3], 0)], &[([1, 1, 3], 0), ([1, 1, 2], 0)], &[([1, 1, 3], hull), ([-1, 0, 0], hull), ([0, 0, 0], 0)], &[([2, 2, 2], 0)], &[([2, 2, 2], cock)], &[([3, 3, 3], 0), ([2, 2, 2], 0)]];
+        for set_ in told {
+            let v: Vec<_> = set_.iter().map(|(c, m)| (id, *c, *m)).collect();
+            set(&mut w, &mut seen, &v, now);
+            let sorted = |s: &Seen| {
+                let mut v: Vec<_> = s.shell.iter().map(|c| (c.0.to_array(), c.1, c.2.map(|k| format!("{:?}", s.models[k])))).collect();
+                v.sort();
+                (v, s.models.len(), s.far)
+            };
+            assert_eq!(sorted(&seen[&id]), sorted(&Seen::new(w.rigid.get(id).unwrap().clone(), now)), "{set_:?}");
+        }
     }
 
     #[test]

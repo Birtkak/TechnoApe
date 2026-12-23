@@ -1620,8 +1620,8 @@ data/models/hard suit.toml
 data/models/hard suit.png
 data/models/solar furnace.toml
 data/models/solar furnace.png
-data/models/sun engine.toml
-data/models/sun engine.png
+data/models/solar dish.toml
+data/models/solar dish.png
 data/models/samarium.toml
 data/models/samarium.png
 data/models/cobalt.toml
@@ -1801,6 +1801,7 @@ data/models/open airlock hatch top.png
 data/textures/bismuth.png
 data/models/fusion ship engine.toml
 data/models/fusion ship engine.png
+=======
 data/models/ship hull slope.toml
 data/models/ship hull slope.png
 data/models/ship hull overhang.toml
@@ -1833,7 +1834,63 @@ data/models/drive unit.png
 data/models/control unit.toml
 data/models/control unit.png
 data/textures/machine works wall.png
+data/models/yard rib.toml
+data/models/yard rib.png
+data/models/yard bay.toml
+data/models/yard bay.png
+data/models/yard gangway.toml
+data/models/yard gangway.png
+data/models/yard crane.toml
+data/models/yard crane.png
+data/models/yard trolley.toml
+data/models/yard trolley.png
+data/models/yard tower.toml
+data/models/yard tower.png
+data/models/yard hub.toml
+data/models/yard hub.png
+data/models/yard brace.toml
+data/models/yard brace.png
+data/models/yard wing.toml
+data/models/yard wing.png
 data/models/fuel tanker.toml
 data/models/fuel tanker.png
 data/models/fuel loader.toml
 data/models/fuel loader.png
+data/textures/meteor shield.png
+data/models/hull patch.toml
+data/models/hull patch.png
+data/models/airship wheel.toml
+data/models/airship wheel.png
+data/models/balloon burner.toml
+data/models/balloon burner.png
+data/models/airship engine.toml
+data/models/airship engine.png
+data/models/airship propeller.toml
+data/models/airship propeller.png
+data/models/airship propeller mount.toml
+data/models/airship propeller mount.png
+data/models/airship blades.toml
+data/models/airship blades.png
+data/models/hydrogen valve.toml
+data/models/hydrogen valve.png
+data/textures/balloon cloth.png
+data/textures/red balloon cloth.png
+data/textures/black balloon cloth.png
+data/textures/green balloon cloth.png
+data/textures/orange balloon cloth.png
+data/models/funnel.toml
+data/models/funnel.png
+data/models/funnel in.toml
+data/models/funnel in.png
+data/models/side thruster.toml
+data/models/side thruster.png
+data/models/height dial.toml
+data/models/height dial.png
+data/models/speed dial.toml
+data/models/speed dial.png
+data/models/air dial.toml
+data/models/air dial.png
+data/models/horizon ball.toml
+data/models/horizon ball.png
+data/models/nav table.toml
+data/models/nav table.png

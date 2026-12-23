@@ -74,8 +74,8 @@ pub(super) fn is_habitat(m: u16) -> bool {
 /// `kg` of oxygen drawn from the tanks in `slots`, a tank drawn dry its empty one; false, and nothing drawn, when they hold less. The items
 /// that went and came, for the ledger.
 pub(super) fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>> {
-    let holds = |s: &Slot| s.and_then(|t| Some(ITEMS.get(t.item)?.breathes?.1 - t.payload as f64 / 1000.0)).unwrap_or(0.0);
-    if slots.iter().map(holds).sum::<f64>() < kg {
+    let holds = |s: &Slot| oxygen(std::slice::from_ref(s));
+    if oxygen(slots) < kg {
         return None;
     }
     let (mut left, mut moved) = (kg, Vec::new());
@@ -93,6 +93,24 @@ pub(super) fn draw_oxygen(slots: &mut [Slot], kg: f64) -> Option<Vec<(u16, i64)>
         });
     }
     Some(moved)
+}
+
+/// The oxygen in the tanks in `slots`, kg.
+pub(super) fn oxygen(slots: &[Slot]) -> f64 {
+    slots.iter().flatten().filter_map(|t| Some(ITEMS.get(t.item)?.breathes?.1 - t.payload as f64 / 1000.0)).sum()
+}
+
+/// The share of their oxygen the tanks in `chests` still hold, an empty one counted.
+pub(super) fn oxygen_share<'a>(chests: impl Iterator<Item = &'a Vec<Slot>>) -> f32 {
+    let (mut has, mut most) = (0.0, 0.0);
+    for t in chests.flatten().flatten() {
+        if let Some((_, kg)) = ITEMS.get(t.item).and_then(|d| d.breathes) {
+            (has, most) = (has + (kg - t.payload as f64 / 1000.0).max(0.0), most + kg);
+        } else if let Some(kg) = ITEMS.all().filter_map(|i| ITEMS.get(i)?.breathes).find(|b| b.0 == t.item).map(|b| b.1) {
+            most += kg;
+        }
+    }
+    if most > 0.0 { ((has / most * 100.0).round() / 100.0) as f32 } else { 0.0 }
 }
 
 /// Whether any tank in `slots` holds oxygen.

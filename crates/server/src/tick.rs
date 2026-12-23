@@ -19,6 +19,11 @@ pub(crate) fn felt_live(world: &World, skies: skies::Skies, pos: DVec3) -> Optio
     skies.of(k).filter(|_| rel.length() > 0.0).map(|w| w.here(rel.normalize(), b.over_sea(pos).unwrap_or(0.0)).temp as f64)
 }
 
+/// Where to go in a solar storm, aboard a ship or on the ground.
+fn storm_cover(ship: bool) -> &'static str {
+    if ship { "hide between full tanks or two walls" } else { "get under rock, 2 m or more" }
+}
+
 impl Server {
     /// Player i's radiation dose rate now, mSv a second (`radiation::rate`; 0 while creative, spectator or dead).
     pub fn dose_rate(&self, i: usize) -> f64 {
@@ -60,7 +65,7 @@ impl Server {
             landed = std::mem::take(&mut w.landed);
             self.send_sky();
         }
-        self.skies_tick();
+        let landed_of = self.skies_tick();
         lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
@@ -90,6 +95,7 @@ impl Server {
             }
             if self.air_ready {
                 self.log(Ev::AirReady);
+                self.log(Ev::AirsReady);
             }
             self.log(Ev::Sim { cap: self.water_cap as u64, reach: self.sim_reach });
             // (only a server that gives no one admin by default: a recording without it is all admins)
@@ -100,6 +106,9 @@ impl Server {
         // (after the head: a loaded save's job due at once lands at tick 0)
         for tick in landed {
             self.log(Ev::Air { tick });
+        }
+        for body in landed_of {
+            self.log(Ev::AirOf { tick: self.tick, body });
         }
         // the player list changed this tick (a join, a name, a leave): it is sent only then
         lap.mark("bodies_in");
@@ -176,6 +185,9 @@ impl Server {
             if !self.heats.is_empty() {
                 link.send(ToClient::Heats(self.heats.iter().map(|(k, h)| (unkey(*k), *h)).collect()));
             }
+            if let Some(dials) = self.dials_told() {
+                link.send(dials);
+            }
             if !self.pipes.told.is_empty() {
                 link.send(ToClient::Pipes(self.pipes.told.iter().map(|(k, s)| (unkey(*k), s.0, s.1, s.2, s.3, s.4, s.5)).collect()));
             }
@@ -227,6 +239,7 @@ impl Server {
                 dose: Default::default(),
                 shade: [0.0; 2],
                 sky: [0.0; 2],
+                in_hull: false,
                 rad_rate: 0.0,
                 glow: 0.0,
                 crust: None,
@@ -255,6 +268,7 @@ impl Server {
                 aired: false,
                 helm_used: 0,
                 fire_said: 0,
+                mirror: None,
                 busy_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -389,6 +403,7 @@ impl Server {
                         // the pole lines strung ([draft])
                         self.clients[i].link.send(ToClient::Spans(self.span_list()));
                         self.tell_satellites(Some(i));
+                        self.clients[i].link.send(ToClient::Places(self.places_sent.clone()));
                         self.tell_tethers(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
@@ -449,7 +464,12 @@ impl Server {
                             c.player.pos = c.phys.pos.to_array();
                             c.player.fwd = c.phys.fwd.as_vec3().to_array();
                         }
+                        let before = changed.len();
                         let ok = self.edit(i, &shape, material, put, &mut changed);
+                        // (one that put nothing down, where something stands, has no other half)
+                        if ok && material != AIR && changed.len() > before {
+                            self.mirrored(i, &shape, material, &mut changed);
+                        }
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         // the dig is done: its hold ends, and the others' cracks with it
@@ -566,6 +586,8 @@ impl Server {
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
+                    Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
+                    Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
@@ -738,6 +760,9 @@ impl Server {
         self.balloons(&mut changed);
         // nor the spaceships ([draft])
         self.ships(&mut changed);
+        self.cool_airships();
+        // nor the yards in orbit, which stand still (ADR 0616)
+        self.yards();
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])
@@ -748,7 +773,7 @@ impl Server {
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id)).collect();
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id) || self.is_yard(b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -847,10 +872,14 @@ impl Server {
         lap.mark("power");
         self.note_pipes(&changed);
         self.note_instruments(&changed);
+        self.note_dials(&changed);
+        self.read_dials(&mut changed);
         self.note_shafts(&changed);
+        self.fit_funnels(&mut changed);
         self.note_chutes(&changed);
         self.note_space(&changed);
         self.note_ships(&changed);
+        self.places_step();
         self.note_loaders(&changed);
         self.note_drones(&changed);
         self.drones();
@@ -1312,16 +1341,32 @@ impl Server {
                     let air = engine::liquid::Ground::air(&g, col, at.pos.z as f64 + 0.5).1 / engine::liquid::Ground::g(&g, col.body()).max(1e-3) / 10.0;
                     c.shade = radiation::shade(&self.world, eye, up);
                     c.glow = reactors.iter().map(|b| radiation::reactor(&self.world, eye, *b)).sum();
+                    let was = c.sky[1] > 0.01;
                     c.sky = radiation::sky(air, self.world.field(self.world.nearest(eye)));
+                    // (in a ship in flight what it weighs shields, and out between bodies nothing else does: `dangers`)
+                    let hull = crate::dangers::aboard(&self.ships, &self.world, eye);
+                    c.in_hull = hull.is_some();
+                    if let Some((left, out)) = hull {
+                        c.shade = if out { left } else { [c.shade[0] * left[0], c.shade[1] * left[1]] };
+                        c.sky = if out { [1.0, engine::dangers::DANGERS.storm.space] } else { c.sky };
+                    }
+                    // (come out to where the storm bites, it is told anew)
+                    if let Some((on, secs)) = told.filter(|_| !was && c.sky[1] > 0.01 && !changed) {
+                        c.link.send(ToClient::Chat(if on { format!("A solar storm is on out here, {secs} s left: {}", storm_cover(c.in_hull)) } else { format!("A solar storm comes out here in {secs} s: {}", storm_cover(c.in_hull)) }));
+                    }
                 }
                 c.rad_rate = radiation::rate([c.shade[0] * c.sky[0], c.shade[1] * c.sky[1]], phase == 2, 0.0);
-                if c.aired {
+                if c.aired && !c.in_hull {
                     c.rad_rate = 0.0;
                 }
                 c.rad_rate += c.glow;
                 let storm = told.filter(|_| c.sky[1] > 0.01);
                 if let Some(line) = line.as_ref().filter(|_| c.sky[1] > 0.01) {
-                    c.link.send(ToClient::Chat(line.clone()));
+                    c.link.send(ToClient::Chat(match (phase, told) {
+                        (1, Some((_, secs))) if c.in_hull => format!("A solar storm reaches the ship in {secs} s: {}", storm_cover(true)),
+                        (2, _) if c.in_hull => format!("The solar storm is here: {}", storm_cover(true)),
+                        _ => line.clone(),
+                    }));
                 }
                 let shown = ((c.dose.msv * 10.0).round() as u32, (c.rad_rate * hour * 10.0).round() as u32, storm);
                 // about once a second while it changes (the players spread over it), at once on a change of phase
@@ -1575,6 +1620,12 @@ impl Server {
     /// an unnamed one's things laid where it stood. Bodies' news to every client (ADR 0226): those made since last tick
     /// whole, poses of those awake as the tick began (one asleep sends where it stopped), ids of those gone.
     fn send_rigid(&mut self, moving: &[u32]) {
+        let cells: Vec<(u32, [i32; 3], u16)> = self.world.rigid.take_cells().into_iter().map(|(id, c, m)| (id, c.to_array(), m)).collect();
+        if !cells.is_empty() {
+            for c in &self.clients {
+                c.link.send(ToClient::Cells(cells.clone()));
+            }
+        }
         let (born, gone) = self.world.rigid.take_news();
         let full: Vec<engine::rigid::Rigid> = born.iter().filter_map(|id| self.world.rigid.get(*id).cloned()).collect();
         let poses: Vec<(u32, [f64; 3], [f64; 4])> = moving
@@ -1826,6 +1877,9 @@ fn live(c: &mut Client, world: &mut World, gas: &engine::gas::Gas, before: &phys
     }
     if c.vitals.smother(&mut c.breath, under, name) {
         deaths.extend(c.vitals.dead.clone());
+    }
+    if let Some(line) = c.air.thin(&harms).filter(|_| c.vitals.dead.is_none()) {
+        c.link.send(ToClient::Chat(line.into()));
     }
     if c.vitals.breathe_air(&mut c.air, &harms, name) {
         deaths.extend(c.vitals.dead.clone());

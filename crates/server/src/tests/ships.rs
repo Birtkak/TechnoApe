@@ -97,7 +97,8 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert!(s.clients[0].phys.pos.distance(p) > 15.0);
     assert!(s.clients[0].phys.pos.distance(s.clients[1].phys.pos) < 3.5);
     l[0].send(ToServer::Input(Input::default()));
-    run(&mut s, 6.0);
+    // (without side thrusters it brakes by leaning alone)
+    run(&mut s, 8.0);
     assert!(s.ships[0].flight.v.length() < 0.5, "let go it hovers: {}", s.ships[0].flight.v);
     l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
     let mut t = 0.0;
@@ -218,10 +219,88 @@ fn a_ship_over_the_air_stays_in_orbit() {
     }
     assert_eq!(s.ships[0].flight.fuel, fuel);
     assert!(far > 7.0, "{far:.1} times round");
+    // stretched, up to 9 km and down again at over 100 m/s: the landing computer leaves it alone, and the helm says so
+    start(&mut s, 1.17);
+    let mut most = 0.0f64;
+    for k in 1..=150 {
+        run(&mut s, 5.0);
+        let h = s.world.altitude(s.clients[0].phys.pos);
+        most = most.max(h);
+        assert!(h > 1950.0, "{k}: {h:.0} m");
+    }
+    let told = drain(&l).into_iter().filter_map(|m| if let ToClient::Helm(Some(h)) = m { h.path } else { None }).last().expect("over the air it says where it goes");
+    assert!(most > 7000.0 && told.stays() && (told.low - 2000.0).abs() < 60.0 && (told.high - most as f32).abs() < 150.0, "{most:.0} {told:?}");
+    assert_eq!(s.ships[0].flight.fuel, fuel);
     start(&mut s, 0.5);
+    let lacks = s.path(s.world.rigid.get(s.ships[0].body).unwrap().pos, s.ships[0].flight.v).unwrap();
+    assert!(!lacks.stays() && (150.0..200.0).contains(&lacks.lacks), "{lacks:?}");
     run(&mut s, 10.0);
     let h = s.world.altitude(s.clients[0].phys.pos);
     assert!(h < 1700.0, "half the speed does not hold it up: {h:.0} m");
+}
+
+/// Match speed: looking at another ship it goes as that one goes; looking at nothing, or asked with the other gone, it stands still over the
+/// ground; asked again, a new hand on the stick or a trip lets go.
+#[test]
+fn a_ship_stops_beside_what_its_pilot_looks_at() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    l[0].send(ToServer::Match);
+    s.tick();
+    assert!(s.ships[0].beside().is_none(), "not on the pad");
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 0.5);
+    l[0].send(ToServer::Input(Input::default()));
+    run(&mut s, 25.0);
+    let c = s.world.bodies[0].centre;
+    let up = (s.clients[0].phys.pos - c).normalize();
+    let ahead = up.any_orthonormal_vector();
+    let p = c + up * (s.world.bodies[0].radius + 3000.0);
+    let mine = s.ships[0].body;
+    s.world.rigid.get_mut(mine).unwrap().pos = p;
+    s.ships[0].flight.v = ahead * -60.0;
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    // another ship 300 m ahead, passing at 50 m/s
+    let v = ahead.cross(up) * 50.0;
+    let (dims, cells) = { let b = s.world.rigid.get(mine).unwrap(); (b.dims, b.cells.clone()) };
+    let other = s.world.rigid.spawn(dims, cells, p + ahead * 300.0, glam::DQuat::IDENTITY, false);
+    let mut o = s.ships[0].clone();
+    (o.body, o.pilot, o.flight.v) = (other, None, v);
+    s.ships.push(o);
+    // (the stick held as it is asked does not end it)
+    l[0].send(ToServer::Input(Input { mv: [1.0, 0.0], fwd: ahead.as_vec3().to_array(), ..Default::default() }));
+    s.tick();
+    l[0].send(ToServer::Match);
+    s.tick();
+    assert_eq!(s.ships[0].beside(), Some(ship::Beside::Ship));
+    l[0].send(ToServer::Input(Input { fwd: ahead.as_vec3().to_array(), ..Default::default() }));
+    run(&mut s, 25.0);
+    let (a, b) = (s.ships[0].flight.v, s.ships[1].flight.v);
+    println!("{a:.2} beside {b:.2}");
+    assert!(b.length() > 30.0 && a.distance(b) < 1.0, "{a} beside {b}");
+    // the other gone, it is let go, and asked again it stands still over the ground
+    s.world.rigid.list.retain(|b| b.id != other);
+    run(&mut s, 0.1);
+    assert_eq!(s.ships[0].beside(), None);
+    l[0].send(ToServer::Match);
+    run(&mut s, 15.0);
+    assert_eq!(s.ships[0].beside(), Some(ship::Beside::Ground));
+    assert!(s.ships[0].flight.v.length() < 0.5, "{}", s.ships[0].flight.v);
+    let at = s.world.rigid.get(mine).unwrap().pos;
+    run(&mut s, 5.0);
+    assert!(s.world.rigid.get(mine).unwrap().pos.distance(at) < 3.0);
+    // asked again it lets go, whatever it was beside, and a new hand on the stick ends it
+    l[0].send(ToServer::Match);
+    s.tick();
+    assert_eq!(s.ships[0].beside(), None);
+    l[0].send(ToServer::Match);
+    run(&mut s, 0.2);
+    assert!(s.ships[0].beside().is_some());
+    l[0].send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
+    run(&mut s, 0.2);
+    assert_eq!(s.ships[0].beside(), None);
 }
 
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
@@ -1008,6 +1087,19 @@ fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     assert!(s.ships.is_empty() && s.clients[0].vitals.dead.is_none() && s.world.nearest(s.clients[0].phys.pos) == 0);
 }
 
+/// The ready-made ships stand even over their engines: they lose nothing of their handling.
+#[test]
+fn the_ready_made_ships_stand_even() {
+    for kind in ["ship", "large-ship", "fusion-ship"] {
+        let (mut s, l, helm, _) = by_station(kind);
+        l.send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1, "{kind}: {:?}", chat(&l));
+        let t = s.ships[0].craft.trim;
+        assert!(t.even > 0.999, "{kind}: {t:?}");
+    }
+}
+
 /// What a fuel stop saves the ready-made ships: the change of speed each trip asks, from the ground and from the station.
 #[test]
 #[ignore]
@@ -1056,6 +1148,7 @@ fn belts_fuel_the_ship_on_the_pad() {
     let (from, loader, to) = (o(8, 0, -1), o(5, 0, -1), o(5, 3, -1));
     s.note_loaders(&tanks.map(|t| (t, BLOCKS.id("fuel tank"))));
     stand(&mut s, &[(from, "chest"), (o(7, 0, -1), "conveyor 2"), (o(6, 0, -1), "conveyor 2"), (loader, "fuel loader"), (o(5, 1, -1), "conveyor 1"), (o(5, 2, -1), "conveyor 1"), (to, "chest")]);
+    super::funnels::fit(&mut s, &[from, o(7, 0, -1), o(5, 2, -1), to]);
     put_in(&mut s, from, 0, "propellant canister", 16);
     put_in(&mut s, from, 1, "propellant canister", 8);
     chat(&l[0]);
@@ -1165,6 +1258,118 @@ fn cost_of_loaders() {
             println!("full {full}, {n} loaders: p50 {:.3} ms, p90 {:.3}, max {:.3}", v[100], v[180], v[199]);
         }
     }
+}
+
+/// Everyone's map is told of the station and every ship, whoever they are: one that stands where it landed, one with a pilot, in flight and
+/// back; nothing while nothing moves; and one who joins later is told them all.
+#[test]
+fn the_map_is_told_of_the_ships_and_the_station() {
+    use engine::ship::What;
+    let (mut s, l, helm, _) = by_station("ship");
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Places(v) = m { Some(v) } else { None }).last();
+    let kinds = |v: &[ship::Place]| v.iter().map(|p| (p.what, p.pilot.clone())).collect::<Vec<_>>();
+    run(&mut s, 1.1);
+    let v = told(&l).expect("the station is told");
+    assert_eq!(kinds(&v), [(What::Station, String::new())], "a ship nobody has flown is blocks yet");
+    s.flown.insert(key(helm));
+    run(&mut s, 1.1);
+    let v = told(&l).expect("a ship that has landed is told");
+    assert_eq!(kinds(&v), [(What::Station, String::new()), (What::Stands, String::new())]);
+    let at = glam::IVec3::from_array(v[1].at).as_dvec3() + s.world.bodies[0].centre;
+    assert!(v[1].body == 0 && at.distance(s.world.block_centre(helm)) < 1.0);
+    run(&mut s, 2.1);
+    assert_eq!(told(&l), None, "nothing moved");
+    s.clients[0].player.name = "ape".into();
+    l.send(ToServer::Use(helm));
+    s.tick();
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    run(&mut s, 1.1);
+    assert_eq!(kinds(&told(&l).unwrap())[1..], [(What::Stands, "ape".to_string())], "on its pad, one ship and not two");
+    l.send(ToServer::Bound(Some(ship::STATION)));
+    run(&mut s, 25.0);
+    let v = told(&l).unwrap();
+    assert_eq!(kinds(&v)[1..], [(What::Flies, "ape".to_string())]);
+    assert!(v.iter().map(|p| p.id).collect::<std::collections::HashSet<_>>().len() == 2);
+}
+
+/// A ship between two worlds is told at the world really nearest it, not by coordinates that mean nothing out there.
+#[test]
+fn a_ship_between_worlds_is_nearest_the_right_one() {
+    let (s, _l) = server_with(0);
+    let w = &s.world;
+    let mars = w.rows.iter().position(|r| r.name == "Mars").unwrap();
+    let (a, b) = (w.pose(0, w.time).centre, w.pose(mars, w.time).centre);
+    for (share, want) in [(0.35, 0), (0.65, mars)] {
+        let (p, f) = w.locate(a.lerp(b, share));
+        assert_eq!(f, engine::world::INERTIAL, "out of every body's reach");
+        let (body, rel) = w.whereabouts(p);
+        assert!(body == want || w.bodies[body].parent == want, "{share} of the way: {}", w.rows[body].name);
+        assert!((rel.length() - (w.to_inertial(p) - w.pose(body, w.time).centre).length()).abs() < 1.0);
+    }
+    let p = w.bodies[mars].centre + DVec3::X * (w.bodies[mars].radius + 5.0);
+    assert_eq!(w.whereabouts(p), (mars, p - w.bodies[mars].centre));
+}
+
+/// A building plan used on a cockpit saves the whole ship: laid out on another pad its ghost stands there with every block, says what is missing, and
+/// filled in by hand in the ghost's own turns it flies.
+#[test]
+fn a_ship_is_saved_on_a_plan_and_built_again_on_another_pad() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    // (a block that turns, and one the plan has to turn with it)
+    let slope = Block { pos: helm.pos + IVec3::new(0, 0, 3), ..helm };
+    s.world.set_block(slope, BLOCKS.id("ship hull slope 1"));
+    let n = s.hull(helm).unwrap().len();
+    s.clients[0].slots[0] = Some(Stack::new(ITEMS.named("building plan").unwrap(), 1));
+    s.clients[0].hand = 0;
+    l[0].send(ToServer::Strike(helm));
+    s.tick();
+    let said = chat(&l[0]);
+    assert!(said.iter().any(|t| t.starts_with("The ship is saved") && t.contains("ship hull") && t.contains("1 cockpit")), "{said:?}");
+    let plan = s.clients[0].slots[0].unwrap();
+    assert_eq!(ITEMS.name(plan.item), "drawn plan");
+    // another pad, as high, 12 blocks on
+    let pad = |x: i32, y: i32| Block { pos: helm.pos + IVec3::new(12 + x, y, -3), ..helm };
+    for x in -5..=5 {
+        for y in -5..=5 {
+            s.world.set_block(pad(x, y), BLOCKS.id("launch pad"));
+        }
+    }
+    let stand = s.world.block_centre(Block { pos: pad(-4, -4).pos + IVec3::Z, ..helm });
+    (s.clients[0].phys.pos, s.clients[0].player.pos, s.clients[0].creative) = (stand, stand.to_array(), false);
+    wait(&mut s, 1.0);
+    drain(&l[0]);
+    // (a quarter turn from the look it was drawn with: the ship turns with it)
+    let turn = |s: &Server| engine::edit::look_turn(&s.world, pad(0, 0), s.clients[0].phys.fwd);
+    let was = turn(&s);
+    let up = phys::up(&s.world, stand);
+    s.clients[0].phys.fwd = up.cross(s.clients[0].phys.fwd).normalize();
+    let quarter = (4 + turn(&s) - was) % 4;
+    assert!(quarter % 2 == 1);
+    l[0].send(ToServer::Strike(pad(0, 0)));
+    s.tick();
+    let said = chat(&l[0]);
+    assert!(said.iter().any(|t| t.starts_with(&format!("Laid out: {n} blocks.")) && t.contains("you still need") && t.contains("ship hull")), "{said:?}");
+    assert_eq!(s.bots.plans.len(), n);
+    s.clients[0].creative = true;
+    let mut want: Vec<_> = s.bots.plans.iter().map(|(k, w)| (unkey(*k), w.block)).collect();
+    want.sort_by_key(|w| w.0.pos.z);
+    for (seq, (b, w)) in want.iter().enumerate() {
+        let up = s.world.block_centre(*b);
+        s.clients[0].player.pos = up.to_array();
+        assert!(s.edit(0, &Shape::one(*b), engine::robots::made_of(*w), Some(*w), &mut Vec::new()), "{seq}: {}", BLOCKS.get(*w).unwrap().name);
+    }
+    assert!(s.bots.plans.is_empty(), "every ghost filled: {}", s.bots.plans.len());
+    let again = want.iter().find(|w| engine::ship::is_helm(w.1)).unwrap().0;
+    assert_eq!(s.hull(again).unwrap().len(), n);
+    assert_eq!(want.iter().filter(|w| w.1 == engine::robots::turned(BLOCKS.id("ship hull slope 1"), quarter as u8)).count(), 1, "its slope turned with it");
+    // and it is a ship: its cockpit takes the pilot
+    let beside = s.world.block_centre(again);
+    (s.clients[0].phys.pos, s.clients[0].player.pos) = (beside, beside.to_array());
+    wait(&mut s, 1.0);
+    l[0].send(ToServer::Use(again));
+    s.tick();
+    assert_eq!((s.ships.len(), s.clients[0].seat.is_some()), (1, true), "{:?}", chat(&l[0]));
 }
 
 /// The developer, of the map's text: "too much text keep it concise". What a pilot is told of each world is a few words, on the pad, short of

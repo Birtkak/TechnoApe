@@ -8,6 +8,7 @@
 //! and gives its torque and inertia through it; a ring of gears that cannot agree is jammed.
 //! shortcut: networks are found again by a flood after an edit (as `power`'s are), not the shared graph of
 //! networks.md; no network across a face seam; it never turns backwards.
+use crate::same::Same;
 use crate::blocks::{Registry, BLOCKS};
 use crate::world::Block;
 use glam::IVec3;
@@ -254,7 +255,7 @@ pub fn stream(q: f64, fall: f64) -> (f64, f64) {
     if !(q > 0.0) {
         return (0.0, 0.0);
     }
-    let h = (q * MANNING_N / fall.abs().max(MIN_FALL).sqrt()).powf(0.6);
+    let h = (q * MANNING_N / fall.abs().max(MIN_FALL).sqrt()).powf_same(0.6);
     (q / h, h)
 }
 
@@ -366,16 +367,16 @@ pub fn shares(omega: f64, next: f64, parts: &[(&Part, Now, f64)], l: &Ledger, dt
 /// clip was made. `parts`: each one's ratio and its level before. One choice for the whole network, so a part that joins turns with it, kept until
 /// the speed is well past the half way to the next, so a line near it does not waver.
 pub fn levels(omega: f64, parts: &[(f64, u8)]) -> Vec<u8> {
-    let x = (omega / CLIP).log2() + LEVEL1 as f64;
+    let x = (omega / CLIP).log2_same() + LEVEL1 as f64;
     // (an end of the scale tells nothing of the line's speed)
-    let was = parts.iter().find(|p| p.0 > 0.0 && (2..LEVELS).contains(&p.1)).map(|p| p.1 as f64 - p.0.log2());
+    let was = parts.iter().find(|p| p.0 > 0.0 && (2..LEVELS).contains(&p.1)).map(|p| p.1 as f64 - p.0.log2_same());
     let base = was.filter(|k| (x - k).abs() < 0.7).unwrap_or(x.round());
-    parts.iter().map(|&(r, _)| if omega * r < SHOWN { 0 } else { (base + r.log2()).round().clamp(1.0, LEVELS as f64) as u8 }).collect()
+    parts.iter().map(|&(r, _)| if omega * r < SHOWN { 0 } else { (base + r.log2_same()).round().clamp(1.0, LEVELS as f64) as u8 }).collect()
 }
 
 /// The share of its clip's speed level `l` plays at.
 pub fn pace(l: u8) -> f64 {
-    if l == 0 { 0.0 } else { 2f64.powi(l as i32 - LEVEL1 as i32) }
+    if l == 0 { 0.0 } else { 2f64.powi_same(l as i32 - LEVEL1 as i32) }
 }
 
 /// The speed a part is drawn turning at, rad/s, or faster; the one a clip is drawn at its own pace for (most machines' full rate).

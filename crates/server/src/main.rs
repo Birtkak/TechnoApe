@@ -9,6 +9,9 @@
 //!   tick; `only=3,7` runs just those bots, `ticks=` overrides `minutes=`, `record=` keeps the run's recording.
 //!   A failure is shrunk to the fewest bots, recorded to `out/soak-fail.rec` and printed with its repro line.
 //! - `report=1 seed=1337 planet=6144` prints what the ground holds (`report.rs`).
+//! - `factory=1 size=1 minutes=5` stands the huge factory of `/start factory` on flat ground, runs it `warm=5` minutes and measures the next
+//!   `minutes`: the tick and its parts, memory, bytes sent to a player, robots in the air, and what each step made against its plan. `look=1`
+//!   says how it stands before that, `look=wiring harness` all about one step.
 //! - `replay=file until=tick` runs a recording again and reports the first checkpoint that disagrees.
 //! - `bakemap=data/bodies.toml body=Mars seed=1` bakes a planet's map and writes its pictures.
 // (prints that outlive their reader)
@@ -46,6 +49,20 @@ fn main() {
     }
     if args.contains_key("soak") {
         return run_soak(&args);
+    }
+    if args.contains_key("factory") {
+        let get = |k: &str, d: f64| args.get(k).and_then(|v| v.parse().ok()).unwrap_or(d);
+        println!("{}", server::factory_run::run(&server::factory_run::Run {
+            size: get("size", 1.0),
+            warm: get("warm", 5.0),
+            minutes: get("minutes", 5.0),
+            players: get("players", 1.0) as usize,
+            planet: num("planet", 1536),
+            seed: num("seed", 1),
+            gen: server::gen_arg(num("gen", -1), num("flat", 1)),
+            look: args.get("look").cloned(),
+        }));
+        return;
     }
     if let Some(path) = args.get("replay") {
         return run_replay(path, args.get("until").and_then(|v| v.parse().ok()));

@@ -119,6 +119,7 @@ impl Server {
             pours: Vec::new(),
             water_skipped: 0,
             air_ready: false,
+            airs_told: false,
             save_owed: false,
             water_bytes: 0,
             tiles: FxMap::default(),
@@ -158,6 +159,7 @@ impl Server {
             piles: BTreeMap::new(),
             piles_changed: Vec::new(),
             item_made: BTreeMap::new(),
+            worked: None,
             factory: Default::default(),
             matter_out: BTreeMap::new(),
             taken: BTreeMap::new(),
@@ -172,6 +174,9 @@ impl Server {
             shafts: Default::default(),
             chutes: BTreeSet::new(),
             loaders: Vec::new(),
+            funnels: BTreeSet::new(),
+            takers: Vec::new(),
+            old_ends: Default::default(),
             split: BTreeSet::new(),
             belts_told: false,
             bots: Default::default(),
@@ -180,6 +185,7 @@ impl Server {
             drills: Default::default(),
             drones: Default::default(),
             ins: Default::default(),
+            dials: Default::default(),
             oil: Default::default(),
             cool: Default::default(),
             mills: Vec::new(),
@@ -203,8 +209,11 @@ impl Server {
             space: Default::default(),
             balloons: Vec::new(),
             ships: Vec::new(),
+            bags: BTreeMap::new(),
+            moored: BTreeMap::new(),
             tanks: BTreeMap::new(),
             flown: BTreeSet::new(),
+            places_sent: Vec::new(),
             fuelling: Default::default(),
             grav: Default::default(),
             grav_wait: Default::default(),
@@ -311,8 +320,13 @@ impl Server {
         s.note_pipes(&save.edits);
         // the works ([draft]): the rock the wells cooled, and the tanks of the liquefiers still standing
         s.restore_works(&save.edits, &save.works);
+        s.note_dials(&save.edits);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
+        s.old_ends = save.old_ends.iter().map(|o| (key(o.0), o.1)).collect();
+        if save.version < 29 {
+            s.find_old_ends(&save.edits);
+        }
         s.note_space(&save.edits);
         s.note_loaders(&save.edits);
         s.note_drones(&save.edits);
@@ -436,6 +450,9 @@ impl Server {
         // balloons in flight: a ridden one hangs where it was for its rider to come back aboard
         s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight, ridden)| balloons::Balloon::saved(body, flight, ridden)).collect();
         s.load_ships(&save.ships);
+        s.load_holes(&save.holes);
+        s.load_airships(&save.airships);
+        s.load_yards(&save.yards);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -636,8 +653,12 @@ impl Server {
             works: self.works_file(),
             balloons: self.balloons_file(),
             ships: self.ships_file(),
+            holes: self.holes_file(),
+            airships: self.airships_file(),
             spans: self.span_list(),
             elevators: self.elevators_file(),
+            old_ends: self.old_ends.iter().map(|o| (unkey(o.0), o.1)).collect(),
+            yards: self.yards_file(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -776,12 +797,25 @@ impl Server {
         if ships != Default::default() {
             h = fnv(h, &postcard::to_allocvec(&ships).unwrap());
         }
+        let holes = self.holes_file();
+        if !holes.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&holes).unwrap());
+        }
         // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
         let works = self.works_file();
         if works != crate::save::Works::default() {
             h = fnv(h, &postcard::to_allocvec(&works).unwrap());
         }
+        // the bags of the airships (ADR 0612), alike
+        let bags = self.airships_file();
+        if bags != Default::default() {
+            h = fnv(h, &postcard::to_allocvec(&bags).unwrap());
+        }
         // the space elevators and their pods ([draft]), alike
+        let yards = self.yards_file();
+        if yards != crate::yard::YardsFile::default() {
+            h = fnv(h, &postcard::to_allocvec(&yards).unwrap());
+        }
         let lifters = self.elevators_file();
         if lifters != crate::elevator::Saves::default() {
             h = fnv(h, &postcard::to_allocvec(&lifters).unwrap());

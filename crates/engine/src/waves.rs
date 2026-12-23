@@ -8,6 +8,7 @@
 //! cell breaks it to BREAK of its depth. Land and sea ice hold none; the shore takes what runs onto it, and a lake's
 //! waves never cross into water standing at another level.
 //! Deterministic: the same steps of the same wind give the same sea, at any dt.
+use crate::same::Same;
 use crate::world::Body;
 use glam::DVec3;
 
@@ -140,7 +141,7 @@ impl Waves {
     /// 255), the direction in 256ths of a turn from the face's +i toward its +j.
     pub fn sent(&self, k: usize) -> [u8; 3] {
         let q = |v: f64| v.round().clamp(0.0, 255.0) as u8;
-        let a = self.d[k].dot(self.to[k][3]).atan2(self.d[k].dot(self.to[k][1]));
+        let a = self.d[k].dot(self.to[k][3]).atan2_same(self.d[k].dot(self.to[k][1]));
         [q(self.hs(k) / 0.04), q(self.period(k) / 0.1), (a / std::f64::consts::TAU * 256.0).round().rem_euclid(256.0) as u8]
     }
 
@@ -169,13 +170,13 @@ impl Waves {
         for k in 0..n {
             let (w, rho_air) = air(k);
             let u = w.length();
-            let e_pm = (PM_HS * u * u / self.g).powi(2);
+            let e_pm = (PM_HS * u * u / self.g).powi_same(2);
             // the growth time: GROW U / g for water under Earth's air, longer as the air is thinner or the liquid denser
             let rate = if rho_air > 0.0 { self.g * RATIO * rho_air / (GROW * u.max(SWELL_U) * self.rho) } else { 0.0 };
             let e = self.e[k];
             let next = if rate > 0.0 {
                 let target = (e_pm - toll / rate).max(0.0);
-                target + (e - target) * (-dt * rate).exp()
+                target + (e - target) * (-dt * rate).exp_same()
             } else {
                 (e - toll * dt).max(0.0)
             };
@@ -220,7 +221,7 @@ impl Waves {
         }
         // depth-induced breaking
         for k in 0..n {
-            self.e[k] = self.e[k].min((BREAK * self.depth[k]).powi(2));
+            self.e[k] = self.e[k].min((BREAK * self.depth[k]).powi_same(2));
         }
     }
 }

@@ -9,6 +9,7 @@
 //! - **Under a time warp it keeps up to `MAX_STEPS` steps a second;** further behind, its clock jumps to the
 //!   world's and the weather in between is skipped.
 //! - It starts from the map's climate, the grid as the bake's year left it at world time 0, or from a save.
+use crate::same::Same;
 use crate::bake::air::{Air, State, LAYERS};
 use crate::bake::grid::Grid;
 use crate::bake::Climate;
@@ -128,10 +129,10 @@ pub fn encode(cover: f32, rain: f32, wind: [f32; 2], snow: f32, temp: f32) -> Ce
 /// and 255 is about 1000 (`dust_tau` back).
 pub fn dust_byte(tau: f32) -> u8 {
     // (NaN and below 0: none)
-    ((tau.max(0.0) + 1.0).log2() * 25.5).round().clamp(0.0, 255.0) as u8
+    ((tau.max(0.0) + 1.0).log2_same() * 25.5).round().clamp(0.0, 255.0) as u8
 }
 pub fn dust_tau(b: u8) -> f32 {
-    (b as f32 / 25.5).exp2() - 1.0
+    (b as f32 / 25.5).exp2_same() - 1.0
 }
 /// (cover 0..1, rain mm/h, wind east and north m/s, snow 0..1 of `SNOW_TOP`, temperature C)
 pub fn decode(c: Cell) -> (f32, f32, [f32; 2], f32, f32) {
@@ -174,7 +175,7 @@ impl Force {
     }
     pub const NAMES: &'static str = "clear, cloudy, rain, storm, windy, snow, auto, or a cover 0 to 1";
     fn wind(&self, w: [f32; 2]) -> [f32; 2] {
-        let s = w[0].hypot(w[1]);
+        let s = w[0].hypot_same(w[1]);
         if s >= self.wind {
             w
         } else if s > 0.01 {

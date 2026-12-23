@@ -5164,7 +5164,8 @@ pattern = "plain"
 [[block]]
 id = 783
 name = "gauge"
-decor = true
+dial = "fuel"
+tip = ["How full the thing it hangs on is: a tank, a pipe, a battery, a chest", "Aboard it shows the fuel left"]
 model = "gauge"
 see = "cutout"
 solid = false
@@ -7941,11 +7942,13 @@ colour = [0.36, 0.37, 0.4]
 colour2 = [0.7, 0.76, 0.82]
 pattern = "plain"
 
-# The sun engine ([draft]): a dish with a sulfide ceramic at its focus that makes current of the heat (data/power.toml).
+# The solar dish ([draft]): a dish with a sulfide ceramic at its focus that makes current of the heat (data/power.toml); named "sun engine"
+# until 2026-12-23.
 [[block]]
 id = 2921
-name = "sun engine"
-model = "sun engine"
+name = "solar dish"
+was = ["sun engine"]
+model = "solar dish"
 hardness = 3.0
 tool = "pick"
 loose = true
@@ -8073,7 +8076,7 @@ metal = 0.5
 [[block]]
 id = 2306
 name = "fuel tank"
-density = 26
+density = 13
 model = "fuel tank"
 hardness = 4.0
 tool = "pick"
@@ -8084,6 +8087,100 @@ colour = [0.88, 0.89, 0.90]
 colour2 = [0.60, 0.62, 0.65]
 pattern = "frame"
 metal = 0.3
+
+# A side thruster (ADR 0614, crates/engine/src/trim.rs): its bell faces who places it, and it pushes the ship the other way.
+[[block]]
+id = 3450
+name = "side thruster"
+density = 45
+model = "side thruster"
+turns = [3451, 3452, 3453]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["100 kN sideways: a ship brakes, slides and turns faster", "Pushes away from its bell: put one on each side"]
+colour = [0.35, 0.33, 0.32]
+colour2 = [0.70, 0.44, 0.26]
+pattern = "frame"
+metal = 0.5
+
+# The dials (ADR 0615, crates/engine/src/dials.rs): each with a needle that moves, on a wall or aboard. The fuel dial is the gauge (783).
+[[block]]
+id = 3454
+name = "height dial"
+model = "height dial"
+see = "cutout"
+solid = false
+turns = [3455, 3456, 3457]
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "height"
+tip = ["How high it hangs over the sea; aboard, how high you fly"]
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 3458
+name = "speed dial"
+model = "speed dial"
+see = "cutout"
+solid = false
+turns = [3459, 3460, 3461]
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "speed"
+tip = ["How fast you fly; on a wall it shows the wind"]
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+[[block]]
+id = 3462
+name = "air dial"
+model = "air dial"
+see = "cutout"
+solid = false
+turns = [3463, 3464, 3465]
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "air"
+tip = ["The air left to breathe: of the room it hangs in, or of your ship"]
+colour = [0.42, 0.42, 0.44]
+pattern = "plain"
+
+# A ball in a ring: the ball stays level, so aboard it shows how far the ship leans.
+[[block]]
+id = 3466
+name = "horizon ball"
+model = "horizon ball"
+see = "cutout"
+solid = false
+hardness = 0.6
+loose = true
+sound = "metal"
+dial = "level"
+tip = ["Blue is up: the ball stays level while your ship leans"]
+colour = [0.24, 0.42, 0.62]
+pattern = "plain"
+
+# A table with a globe of the world the ship is bound for; standing on the ground, of the one it stands on. It opens the map.
+[[block]]
+id = 3467
+name = "nav table"
+model = "nav table"
+see = "cutout"
+hardness = 2.0
+tool = "pick"
+loose = true
+sound = "metal"
+dial = "globe"
+window = "map"
+tip = ["Shows a globe of the world you are flying to", "yellow: Place button opens the map"]
+colour = [0.35, 0.36, 0.40]
+pattern = "plain"
 
 # A hull's own block: two thin sheets on a honeycomb, light as real spacecraft walls are for their size. Any other block flies too, only heavier.
 [[block]]
@@ -8153,6 +8250,7 @@ id = 2337
 name = "ship hull edge"
 model = "ship hull edge"
 turns = [2338, 2339, 2340]
+diagonal = true
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -8169,6 +8267,7 @@ id = 2341
 name = "ship hull corner"
 model = "ship hull corner"
 turns = [2342, 2343, 2344]
+diagonal = true
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -8199,6 +8298,7 @@ id = 2346
 name = "dark ship hull edge"
 model = "dark ship hull edge"
 turns = [2347, 2348, 2349]
+diagonal = true
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -8511,7 +8611,7 @@ id = 3037
 name = "silo"
 model = "silo"
 shows = [[0.5, 1.0, 0.5, 0.45]]
-tip = ["8192 of one thing", "Belts, chutes and elevators fill and empty it", "Use a stack on it to put it in, anything else to take one"]
+tip = ["8192 of one thing", "Funnels, chutes and elevators fill and empty it", "Use a stack on it to put it in, anything else to take one"]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -8864,6 +8964,7 @@ metal = 0.4
 [[block]]
 id = 2315
 name = "tank plate"
+density = 4
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -9136,3 +9237,200 @@ later = true
 sound = "metal"
 colour = [0.045, 0.05, 0.065]
 metal = 0.04
+
+# The dangers of space (ADR 0610, ids 3500 to 3599; data/dangers.toml, crates/engine/src/dangers.rs): a plate set outside a ship's hull breaks
+# up what strikes it, as the bumpers of real spacecraft do.
+[[block]]
+id = 3500
+name = "meteor shield"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 60.0
+tip = ["Set it outside a ship's hull: 60 kg", "Stops a meteoroid and takes no hole", "yellow: Any wall outside the cabin's own does, but heavier"]
+colour = [0.72, 0.66, 0.50]
+colour2 = [0.46, 0.42, 0.34]
+pattern = "tiles"
+metal = 0.0
+
+# Airships (ADR 0612, `engine::airship`; ids 3440 to 3449 and 3470 to 3475): the cloth of the bag, a whole block that holds hot air in, the
+# wheel it is flown from and what drives it. What each does aboard is data/airships.toml's.
+
+[[block]]
+id = 3440
+name = "balloon cloth"
+tip = ["Build a bag of it, closed at the top and sides, open below", "A balloon burner under it makes it lift"]
+density = 20
+burns = 10.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.86, 0.80, 0.66]
+colour2 = [0.70, 0.62, 0.46]
+pattern = "weave"
+
+[[block]]
+id = 3441
+name = "airship wheel"
+model = "airship wheel"
+turns = [3442, 3443, 3444]
+tip = ["The seat an airship is flown from", "Use it to take off; needs a bag of cloth and a fire under it, all joined"]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.50, 0.35, 0.20]
+colour2 = [0.70, 0.50, 0.22]
+pattern = "plain"
+
+[[block]]
+id = 3445
+name = "balloon burner"
+model = "balloon burner"
+window = "chest"
+tip = ["Stands under the opening of a bag of cloth and heats its air", "Burns wood, charcoal or coal", "One heats a bag of some 1,000 m3"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.62, 0.36, 0.22]
+colour2 = [0.90, 0.55, 0.20]
+pattern = "plain"
+metal = 0.3
+
+[[block]]
+id = 3446
+name = "airship engine"
+model = "airship engine"
+window = "chest"
+tip = ["A steam engine for the deck: turns two airship propellers", "Burns wood, charcoal or coal"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.26, 0.26, 0.28]
+colour2 = [0.62, 0.44, 0.20]
+pattern = "plain"
+metal = 0.3
+
+[[block]]
+id = 3447
+name = "airship propeller"
+model = "airship propeller"
+turns = [3448, 3449, 3474]
+tip = ["Pushes an airship along its nose: place it looking the way the wheel looks", "An airship engine or an electric motor aboard turns it"]
+hardness = 2.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.52, 0.36, 0.20]
+colour2 = [0.62, 0.44, 0.20]
+pattern = "plain"
+
+[[block]]
+id = 3475
+name = "hydrogen valve"
+model = "hydrogen valve"
+window = "chest"
+tip = ["Fills the bag over it from hydrogen tanks: no fuel to stay up", "red: Keep every fire off the deck"]
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.30, 0.45, 0.62]
+colour2 = [0.80, 0.82, 0.84]
+pattern = "plain"
+metal = 0.3
+
+[[block]]
+id = 3470
+name = "red balloon cloth"
+density = 20
+burns = 10.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.66, 0.15, 0.13]
+colour2 = [0.42, 0.08, 0.08]
+pattern = "weave"
+
+[[block]]
+id = 3471
+name = "black balloon cloth"
+density = 20
+burns = 10.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.16, 0.16, 0.18]
+colour2 = [0.08, 0.08, 0.09]
+pattern = "weave"
+
+[[block]]
+id = 3472
+name = "green balloon cloth"
+density = 20
+burns = 10.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.20, 0.44, 0.28]
+colour2 = [0.12, 0.28, 0.18]
+pattern = "weave"
+
+[[block]]
+id = 3473
+name = "orange balloon cloth"
+density = 20
+burns = 10.0
+catches = 0.2
+hardness = 0.4
+tool = "axe"
+loose = true
+sound = "grass"
+colour = [0.72, 0.36, 0.18]
+colour2 = [0.48, 0.22, 0.11]
+pattern = "weave"
+
+# The funnel (ADR 0613; the developer, 2026-12-23: a chest beside a belt should not give and take by itself): planks and copper, wide where things
+# go in and narrow where they come out. It stands on a belt, or in line with one, its back to a chest, a silo or a machine (crates/server/src/chutes.rs);
+# placed, it finds the holder and the way by itself (`belt::lay_funnel`), and the place button turns the way round.
+
+[[block]]
+id = 3480
+name = "funnel"
+model = "funnel"
+tip = ["Takes things out of a chest onto a belt, or off a belt into it", "Set it on a belt beside the chest, or between the two", "Use it to turn the way round"]
+turns = [3481, 3482, 3483]
+opens = "funnel in"
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.80, 0.46, 0.27]
+pattern = "frame"
+
+[[block]]
+id = 3484
+name = "funnel in"
+model = "funnel in"
+turns = [3485, 3486, 3487]
+opens = "funnel"
+drops = "funnel"
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.80, 0.46, 0.27]
+pattern = "frame"

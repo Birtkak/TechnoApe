@@ -83,11 +83,11 @@ ppppppppppp
 .....r.....
 ...NdddM...
 ..N_kkk_M..
-.N__kKk__M.
+.N__kkk__M.
 .d__kkk__d.
 .d_______d.
 .d__kkk__d.
-.O__kKk__J.
+.O__kkk__J.
 ..O_kkk_J..
 ...OdddJ...
 ...........
@@ -122,11 +122,24 @@ ppppppppppp
 .....r.....
 ...Ahhh9...
 ..A_kkk_9..
-.A__kKk__9.
+.A__kkk__9.
 .h__kkk__h.
 .h_______h.
 .h__kkk__h.
-.B__kKk__8.
+.B__kkk__8.
+..B_kkk_8..
+...Bhhh8...
+...........
+
+...........
+.....r.....
+...Ahhh9...
+..A_kkk_9..
+.A__kkk__9.
+.h__kkk__h.
+.h_______h.
+.h__kkk__h.
+.B__kkk__8.
 ..B_kkk_8..
 ...Bhhh8...
 ...........
@@ -161,19 +174,6 @@ ppppppppppp
 .....r.....
 ...Ahhh9...
 ..A_kkk_9..
-.A__kKk__9.
-.h__kkk__h.
-.h_______h.
-.h__kkk__h.
-.B__kKk__8.
-..B_kkk_8..
-...Bhhh8...
-...........
-
-...........
-.....r.....
-...Ahhh9...
-..A_kkk_9..
 .A__kkk__9.
 .h__kkk__h.
 .h_______h.
@@ -200,11 +200,11 @@ ppppppppppp
 .....r.....
 ...Ahhh9...
 ..A_kkk_9..
-.A__kKk__9.
+.A__kkk__9.
 .h__kkk__h.
 .h_______h.
 .h__kkk__h.
-.B__kKk__8.
+.B__kkk__8.
 ..B_kkk_8..
 ...Bhhh8...
 ...........
@@ -322,7 +322,6 @@ B = "ship hull edge 3"
 D = "airlock hatch"
 G = "large ship engine interface"
 J = "dark ship hull edge"
-K = "large fuel tank interface"
 L = "landing leg"
 M = "dark ship hull edge 1"
 N = "dark ship hull edge 2"
@@ -335,7 +334,7 @@ d = "dark ship hull"
 f = "landing foot"
 g = "engine frame"
 h = "ship hull"
-k = "tank plate"
+k = "fuel tank"
 l = "lamp"
 m = "large ship nose"
 p = "launch pad"

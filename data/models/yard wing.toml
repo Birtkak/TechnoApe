@@ -1,0 +1,128 @@
+# A draft yard wing (Claude's, listed in data/drafts.txt): a boom with four pairs of solar panels, out from the hub. Painted boxes at 8 px a
+# metre, drawn at four times their size (crates/client/src/yards.rs).
+colours = ["iron-nickel"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [72.0, -89.0, 11.0]
+size = [240, 10, 10]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [304.0, -87.5, 12.5]
+size = [224, 7, 7]
+uv = [500, 0]
+
+[[part.boxes]]
+at = [153.5, -92.0, 6.5]
+size = [13, 16, 19]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [114.0, -85.0, -132.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [158.0, -86.5, -133.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part.boxes]]
+at = [114.0, -85.0, 28.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [158.0, -86.5, 26.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part.boxes]]
+at = [257.5, -92.0, 6.5]
+size = [13, 16, 19]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [218.0, -85.0, -132.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [262.0, -86.5, -133.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part.boxes]]
+at = [218.0, -85.0, 28.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [262.0, -86.5, 26.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part.boxes]]
+at = [361.5, -92.0, 6.5]
+size = [13, 16, 19]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [322.0, -85.0, -132.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [366.0, -86.5, -133.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part.boxes]]
+at = [322.0, -85.0, 28.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [366.0, -86.5, 26.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part.boxes]]
+at = [465.5, -92.0, 6.5]
+size = [13, 16, 19]
+uv = [0, 20]
+
+[[part.boxes]]
+at = [426.0, -85.0, -132.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [470.0, -86.5, -133.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part.boxes]]
+at = [426.0, -85.0, 28.0]
+size = [92, 2, 136]
+uv = [64, 20]
+
+[[part.boxes]]
+at = [470.0, -86.5, 26.5]
+size = [4, 5, 139]
+uv = [520, 20]
+
+[[part]]
+name = "glow"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [528.8, -88.0, 12.0]
+size = [8, 8, 8]
+uv = [806, 20]
