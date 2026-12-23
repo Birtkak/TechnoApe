@@ -915,6 +915,12 @@ pub const INERTIAL: usize = usize::MAX;
 /// Where the air ends, metres over a body with air (needs.md "Breath": 1,500 m, where the sky thins to none):
 /// above it the ape cannot breathe (`World::over_air`).
 pub const AIR_TOP_M: f64 = 1500.0;
+/// The share of the air's own density and pressure still there `high` m over a body's datum: all of it up to where balloons float, none from
+/// `AIR_TOP_M` on, so what goes round a body over that is never slowed. (The real air thins over 8 km; these planets are a thousandth of theirs.)
+pub fn air_left(high: f64) -> f64 {
+    let k = ((AIR_TOP_M - high) / 300.0).clamp(0.0, 1.0);
+    k * k * (3.0 - 2.0 * k)
+}
 
 pub struct World {
     pub bodies: Arc<Vec<Arc<Body>>>,

@@ -424,7 +424,7 @@ impl Server {
     }
 
     /// A line to every player within sight of `b`.
-    fn near(&self, b: Block, line: &str) {
+    pub(super) fn near(&self, b: Block, line: &str) {
         let at = self.world.block_centre(b);
         for c in self.clients.iter().filter(|c| c.phys.pos.distance(at) < 200.0) {
             c.link.send(ToClient::Chat(line.into()));
@@ -621,6 +621,15 @@ impl Server {
             b.rot = (DQuat::from_rotation_arc(up, b.v.normalize_or(up)) * r.rot).normalize();
             (b.w, b.asleep, b.idle) = (DVec3::ZERO, false, 0.0);
             self.space.rising.push(r);
+        }
+    }
+
+    /// A probe on its way to body `to` that lands in `secs` seconds, as if launched from `gantry` ([draft], a playtest's `/start`); none
+    /// when one stands there.
+    pub(super) fn send_probe(&mut self, gantry: Block, to: u16, secs: f64) {
+        if self.beacon(to).is_none() {
+            let lands = self.world.time + secs;
+            self.space.kept.flights.push(Flight { kind: Does::Probe, gantry, to, lands, cargo: Vec::new() });
         }
     }
 

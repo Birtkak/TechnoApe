@@ -424,6 +424,10 @@ impl Book {
 
     /// Applies `ToClient::Journal`: ticks known entries, returns newly done ones; done tracked ones are untracked.
     pub fn take(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
+        // (an entry open again: a playtest's /start of an earlier age)
+        for k in v.iter().filter(|(_, s)| *s != engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)) {
+            self.done.remove(&k);
+        }
         let known = v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n));
         let new: Vec<usize> = known.filter(|k| self.done.insert(*k)).collect();
         if self.pin.is_some_and(|k| self.done.contains(&k)) {
@@ -432,13 +436,22 @@ impl Book {
         new
     }
 
+    /// Of entries done at once, the one the card shows: the one that leads to the goal, else the last of the main path, else the last (a
+    /// playtest's /start ticks whole ages); recipes are none.
+    pub fn latest(&self, new: &[usize]) -> Option<usize> {
+        let (es, goal) = (&JOURNAL.entries, self.goal());
+        let told = || new.iter().copied().filter(|&k| es[k].age != "recipes");
+        told().filter(|&k| goal.is_some_and(|g| es[k].points_at.contains(&g))).last().or_else(|| told().filter(|&k| es[k].main).last()).or_else(|| told().last())
+    }
+
     /// `take` (play): join's first message is no news; else new done entries; an age ender starts the [draft] pop-up.
     pub fn news(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
         let new = self.take(v);
         if !std::mem::replace(&mut self.joined, true) {
             return Vec::new();
         }
-        if let Some(&k) = new.iter().find(|&&k| JOURNAL.entries[k].age_over.is_some()) {
+        // (the last of them: a /start past several ages says the one that begins)
+        if let Some(&k) = new.iter().rfind(|&&k| JOURNAL.entries[k].age_over.is_some()) {
             self.over = Some((k, std::time::Instant::now()));
         }
         new
@@ -1522,6 +1535,21 @@ mod tests {
         assert!(loaded.news(&circuit).is_empty() && loaded.over.is_none(), "a load's ticks are no news");
         assert!(loaded.done.contains(&k("circuit")));
         assert!(loaded.news(&[("compute-box".to_string(), State::Known)]) == [k("compute-box")] && loaded.over.map(|o| o.0) == Some(k("compute-box")));
+    }
+
+    /// After each start of `data/starts.toml` the card shows a page that leads to the goal, not the first it ticked.
+    #[test]
+    fn a_start_past_several_pages_tells_the_last() {
+        for s in engine::starts::STARTS.iter().filter(|s| !s.done.is_empty()) {
+            let mut b = Book::default();
+            b.done.extend(&s.done);
+            let (k, g) = (b.latest(&s.done).unwrap(), b.goal().unwrap());
+            println!("{}: {} -> {}", s.name, JOURNAL.entries[k].name, JOURNAL.entries[g].name);
+            assert!(k != JOURNAL.index("flint").unwrap() && JOURNAL.entries[k].main, "{}", s.name);
+        }
+        let b = Book::default();
+        assert_eq!(b.latest(&[k("chest")]), Some(k("chest")), "one done in play is the one");
+        assert_eq!(b.latest(&[k("recipe:workbench")]), None);
     }
 
     /// Map marks done, next, later entries; no-lead recipes tab: neither next nor later. Later ones get a veil.

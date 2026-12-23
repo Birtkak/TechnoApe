@@ -100,7 +100,7 @@ pub struct Step {
 }
 
 /// The groups of the guides' list, in its order.
-pub const GROUPS: [&str; 5] = ["Basics", "Fire and metal", "Machines", "Steam", "Electricity"];
+pub const GROUPS: [&str; 6] = ["Basics", "Fire and metal", "Machines", "Steam", "Electricity", "Space"];
 
 pub struct Guide {
     /// Its file's name: `/guide <name>`.
