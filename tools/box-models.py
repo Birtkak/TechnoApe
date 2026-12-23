@@ -463,13 +463,17 @@ def tank(k):
     white, rim = "glint rich", "boiler casing"
     sides = {0: "+x", 4: "-z", 8: "-x", 12: "+z"}
 
-    def plain(ramp, i, seen, seam=False, lit=False):
+    def plain(ramp, i, seen, seam=False, lit=False, lid=None):
         # one colour, so its pixels are drawn as one rectangle; `seen` its painted sides, the rest left out
         def of(side):
             def paint(f):
-                for y in range(f.h):
-                    for x in range(f.w):
-                        f.set(x, y, ramp, i + (lit and y == 0) - (lit and y == f.h - 1) - (seam and y == f.h - 1)) if side in seen else f.px[y].__setitem__(x, None)
+                if side not in seen:
+                    f.px = [[None] * f.w for _ in range(f.h)]
+                    return
+                f.rect(0, 0, f.w, f.h, *(lid if lid and side == "top" else (ramp, i)))
+                if side not in ("top", "foot"):
+                    f.rect(0, f.h - 1, f.w, 1, ramp, i - (lit or seam))
+                    f.rect(0, 0, f.w, 1, ramp, i + lit)
             return paint
         return {s: of(s) for s in ("front", "back", "left", "right", "top", "foot")}
 
@@ -496,16 +500,16 @@ def tank(k):
 
     ring(0, 32, 14.6, white, 5, [], "", seam=True)
     ring(-0.06, 3, 15.6, rim, 3, ["top", "foot"], " !-y", lit=True)
-    ring(29.0, 3, 15.6, rim, 3, ["top", "foot"], " !+y", lit=True)
+    ring(29.06, 3, 15.6, rim, 3, ["top", "foot"], " !+y", lit=True, lid=(white, 5))
     # its level glass and valve, once on each long side: at the end of the wall, its foot at the tank's foot
     for near, a, b, side in ((0, "-z", "+x", "front"), (1, "+z", "-x", "back")):
         z = lambda d, deep: d if not near else 32 - d - deep
         x = lambda v, w: v if not near else 32 - v - w
-        for y, h, when in ((8, 15, ""), (23, 9, " +y"), (0, 8, " -y")):
+        for y, h, when, glass in ((10, 11, "", True), (21, 11, " +y", True), (0, 10, " -y", True), (21, 2, " !+y", False), (8, 2, " !-y", False)):
             k.part = f"when !{a} !{b}{when}"
-            k.box((x(13.5, 5), y, z(0.7, 1)), (5, h, 1), rim, 3, **plain(rim, 3, ["front", "back", "left", "right", "top", "foot"]))
-            top, foot = (0 if when == " +y" else 2 if not when else 0), (2 if not when else 0)
-            k.box((x(15, 2), y + foot + 0.01, z(0.2, 1)), (2, h - top - foot, 1), "ember rich", 5, **plain("ember rich", 5, [side, "left", "right"]))
+            k.box((x(13.5, 5), y, z(0.7, 1)), (5, h, 1), rim, 3, **plain(rim, 3, [side, "left", "right", *(() if glass else ("top", "foot"))]))
+            if glass:
+                k.box((x(15, 2), y + 0.01, z(0.2, 1)), (2, h, 1), "ember rich", 5, **plain("ember rich", 5, [side, "left", "right", "top"]))
         k.part = f"when !{a} !{b} !-y"
         k.box((x(21.2, 3), 4.6, z(0.9, 1)), (3, 3, 1), "red petal rich", 4)
     k.part = "body"
