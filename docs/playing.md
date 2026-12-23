@@ -603,7 +603,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one. The
   `fusion ship engine` is as large (its interface in 26 `engine frame`s, 12 MN), holds its own 27 `fusion cell`s and flies on no ship with kerosene aboard:
   Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Jupiter and Callisto 15 (over Jupiter the ship circles). `/structure fusion-ship`.
-- Dangers in space ([draft], `data/dangers.toml`): on a ship's crossing a meteoroid may come (about one in every second trip to Luna, two or three on
+- Dangers in space ([draft], `data/dangers.toml`): on a ship's crossing a meteoroid may come (none on the way to a space station; about one in every second trip to Luna, two or three on
   a chemical trip to Mars). You are told 30 s ahead which side it strikes, and the place is marked. Through the cabin's wall it makes a hole that loses 2.5 kg of oxygen a
   second from the life support (a full tank lasts some five minutes) and takes 2 hearts from who stands beside it, never the last. The place button on
   the hole with a `hull patch` (`["R", "P", "R"]`: rubber, hull panel; makes 4) closes it; a `robot station` aboard with a `builder robot` in it does it by itself

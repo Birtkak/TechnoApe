@@ -92,7 +92,8 @@ pub struct Meteoroid {
 pub fn met(seed: i32, c: &Crossing) -> impl Iterator<Item = Meteoroid> {
     let m = &DANGERS.meteoroid;
     let own = c.off.to_array().iter().fold(seed as u32 as u64 ^ (c.from as u64) << 40 ^ (c.to as u64) << 52, |h, x| mix(h ^ x.to_bits()).wrapping_add(0x9e37_79b9_7f4a_7c15));
-    let all = c.all;
+    // (the way up to a station or down from it stays by its planet: too short for one, however long it takes)
+    let all = if c.from == c.to { 0.0 } else { c.all };
     // (each in the part of its slot that leaves the last one's strike before its own warning)
     (0..(all / m.every_s).ceil().max(0.0) as u64).filter_map(move |k| {
         let h = mix(own ^ k.wrapping_mul(0x9e37_79b9_7f4a_7c15));
@@ -235,6 +236,12 @@ mod tests {
         println!("mean of a trip: {:.2} to Luna, {:.2} to Mars", n[0] as f64 / 400.0, n[1] as f64 / 400.0);
         assert!((80..320).contains(&n[0]) && n[1] > 3 * n[0], "{n:?}");
         assert_ne!(met(7, &crossing(1125.0, 1.0)).collect::<Vec<_>>(), met(8, &crossing(1125.0, 1.0)).collect::<Vec<_>>());
+    }
+
+    /// The way up to a station and down again is a crossing from a body to itself: nothing comes on it, however long.
+    #[test]
+    fn none_comes_on_the_way_to_a_station() {
+        assert!((0..50).all(|x| met(7, &Crossing { to: 0, ..crossing(4000.0, x as f64) }).next().is_none()));
     }
 
     fn boxed(n: i32, wall: impl Fn(IVec3) -> u16) -> Rigid {

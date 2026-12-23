@@ -36,7 +36,7 @@ pub(super) fn aboard(ships: &[Ship], world: &World, eye: DVec3) -> Option<([f64;
     ships.iter().find_map(|s| {
         let b = world.rigid.get(s.body)?;
         let p = b.to_local(eye);
-        b.aboard(p).then(|| (dg::shade(b, p, if s.craft.tank > 0.0 { s.flight.fuel / s.craft.tank } else { 0.0 }), s.cross.is_some()))
+        b.aboard(p).then(|| (dg::shade(b, p, if s.craft.tank > 0.0 { s.flight.fuel / s.craft.tank } else { 0.0 }), s.cross.is_some_and(|c| c.from != c.to)))
     })
 }
 

@@ -747,7 +747,8 @@ of it again, and the autopilot says so before the trip, but flies.
 
 ### Dangers on a ship's crossing [draft, 2026-12-23]
 Solar storms, meteoroids and hull leaks, "but always with a warning, and never while you're logged off" (the developer, 2026-12-23).
-- Meteoroids are a schedule of the seed and the crossing (`engine::dangers::met`), told 30 s ahead with the side, the place marked. One strikes the first block of the hull on
+- Meteoroids are a schedule of the seed and the crossing (`engine::dangers::met`), told 30 s ahead with the side, the place marked;
+  none on the way between a planet and its station. One strikes the first block of the hull on
   its way. Only a hole in the wall of the cabin the life support keeps matters: it draws oxygen, and with the tank empty the air is gone as ever.
 - "Never while you're logged off": nothing strikes or leaks unless everyone aboard is in the game and someone is (`Server::watched`). One on its way
   as somebody leaves misses. So a ship on autopilot with its owner logged off arrives as it left.
