@@ -758,6 +758,11 @@ of it again, and the autopilot says so before the trip, but flies.
   of a launch pad and pours one canister or fusion cell every quarter second into the tanks standing over that pad, by the same rule as a
   hand (`Server::pour`). Belts and chutes put only fuel into 12 of its 18 slots and draw only empties, so one belt loop refills them. It needs no power.
   Two ships on one pad are filled as one. Nothing new is saved: it is a chest and the tanks' propellant.
+- **Fuel tanks that touch are one tank** (0587; the developer's call, 2026-12-23: "the more you place to another one, they connect into a bigger
+  tank"; the details are Claude's), in any size and shape. Blocks and saves stay as they were: each block is still 1,000 kg and 60 kg of shell. Joined ones are drawn as
+  one from the tanks at their six sides alone (`engine::links`, model parts named `when ...`), standing and in flight: a drum where one stands alone, rounded
+  corners and flat walls for more, rims only where the whole ends. Fuel is filled lowest block first; a block dug out leaves its fuel to the rest as far
+  as that has room. The large 3 x 3 x 3 tank still works, fills with the tanks it touches, and is not drawn as one with them.
 - The look (2026-12-23, the developer: "the shape and look of the ships is not really realistic and the plume for the engines is not impactfull"):
   hulls are octagons under a one-model nose cone, with dark heat shields, legs or fins, and a ladder to the hatch, instead of boxes. An engine's fire is
   a stream of glowing cubes 20 bell radii long, laid by the client each frame (it is not particles, so it has no gap at any speed), one lamp a ship, smoke

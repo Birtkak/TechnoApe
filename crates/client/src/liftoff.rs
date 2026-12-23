@@ -1,4 +1,4 @@
-//! A ship's lift-off on this screen ([draft], `engine::liftoff`): the pilot's checklist down the left, the count large in the middle for everyone near,
+//! A ship's lift-off on this screen ([0586], `engine::liftoff`): the pilot's checklist down the left, the count large in the middle for everyone near,
 //! "LIFT-OFF" with who left for where, the ticks of the count, and how hard the engines nearby roar and shake the view.
 use crate::app::App;
 use crate::hud::{self, Paint, LINE};

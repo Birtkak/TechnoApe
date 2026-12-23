@@ -1659,7 +1659,7 @@ layer = [
 ]
 chain = [{ highpass = 120 }]
 
-# a ship's lift-off ([draft], 2026-12-23): the count's tick (higher once the engines are lit), the long note as it leaves, the low
+# a ship's lift-off ([0586], 2026-12-23): the count's tick (higher once the engines are lit), the long note as it leaves, the low
 # double note of a stopped count or a red line on the checklist, and its engines' roar, held by how near they are (`liftoff::roar`)
 [[sound]]
 name = "count.tick"

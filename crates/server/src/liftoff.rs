@@ -1,4 +1,4 @@
-//! Server: a ship's lift-off ([draft], the developer, 2026-12-23: "make it a real moment"). A ship gathered on the ground (`ships::gather`) is held there:
+//! Server: a ship's lift-off ([0586], the developer, 2026-12-23: "make it a real moment"). A ship gathered on the ground (`ships::gather`) is held there:
 //! its pilot reads a pre-flight checklist, and jump or a world picked for the autopilot starts the count, if no line of it says no. The
 //! down key, the pick taken back or a line gone wrong stops it. At the end the ship leaves by itself, the pilot flies on from
 //! `CLEAR_M` up, and everyone on the server is told of a first flight or a trip to another body.

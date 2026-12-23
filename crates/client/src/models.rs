@@ -55,26 +55,29 @@ pub struct Loaded {
     /// Its pictures for the inventory (ADR 0113): a slot's, and the ape's large one (`FIGURE` only).
     pub pictures: [Option<crate::sprite::Sprite>; 2],
     /// Its quads at rest, made the first time a guide's diorama draws it (`guide::model_quads`).
-    pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)>>,
+    pub rest: std::sync::OnceLock<Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u16)>>,
     /// A player's look's painting, kept to dress it (`dress`, ADR 0300); none for every other model.
     pub paint: Option<std::sync::Arc<engine::models::Painting>>,
     /// The connected looks: for each of `quads`, the side (a bit of `LINKS`) that must be joined for it to be drawn, or
-    /// with `OPEN` must not be (`shows`); 0 always drawn (a missing entry too).
-    pub links: Vec<u8>,
+    /// with `OPEN` must not be (`shows`), or several sides at once (`WHEN`); 0 always drawn (a missing entry too).
+    pub links: Vec<u16>,
 }
 
 /// Connected sides (`engine::links`): a part named so and its children draw only while the neighbour on that side (at
 /// turn 0) is joined, bit 1 << its place; `open` instead of `link` draws only while not joined (`OPEN`).
 pub const LINKS: [(&str, [i32; 3]); 6] = [("link+x", [1, 0, 0]), ("link-x", [-1, 0, 0]), ("link+z", [0, 0, 1]), ("link-z", [0, 0, -1]), ("link+y", [0, 1, 0]), ("link-y", [0, -1, 0])];
 /// On a side's bit of `Loaded::links`: drawn while that side is not joined (a chute's funnel, its spout).
-pub const OPEN: u8 = 1 << 7;
+pub const OPEN: u16 = 1 << 7;
 /// On a side's bit of `Loaded::links`: drawn at a run's end, when that side is open and its opposite is joined (a
 /// cable's terminal), so a line is one strap and only its ends differ.
-pub const END: u8 = 1 << 6;
+pub const END: u16 = 1 << 6;
 
 /// In `Loaded::links`, a pipe's shapes: k under 3 draws only while joined along axis k of `RUNS` (part `run x`); 3
 /// draws while not joined (`hub`: corner, T, cross); 4 + k also where side k of `LINKS` is not joined (`hub+x`).
-pub const RUN: u8 = OPEN | END;
+pub const RUN: u16 = OPEN | END;
+/// In `Loaded::links`, what waits for several sides at once (a fuel tank's walls and corners): bits 0 to 5 those of `LINKS` that must all
+/// be joined, bits 6 to 11 those that must all not be. Its part is named `when`, then `+x` for a joined side and `!+x` for an open one.
+pub const WHEN: u16 = 1 << 15;
 /// The sides of a straight run along x, z and y.
 const RUNS: [u8; 3] = [0b11, 0b1100, 0b11_0000];
 
@@ -89,12 +92,16 @@ pub fn run_on(id: u16, on: u8) -> u8 {
 }
 
 /// Whether what waits for `side` (`Loaded::links`) is drawn with the sides `joined`.
-pub fn shows(side: u8, joined: u8) -> bool {
+pub fn shows(side: u16, joined: u8) -> bool {
+    let joined = joined as u16;
     if side == 0 {
         return true;
     }
+    if side & WHEN != 0 {
+        return joined & side & 0x3f == side & 0x3f && joined & side >> 6 & 0x3f == 0;
+    }
     if side & RUN == RUN {
-        let run = RUNS.iter().position(|r| *r == joined);
+        let run = RUNS.iter().position(|r| *r as u16 == joined);
         return match side & 0x3f {
             3 => run.is_none(),
             k if k < 3 => run == Some(k as usize),
@@ -126,11 +133,17 @@ fn alone(name: &str) -> u8 {
 }
 
 /// The side part `i` of `m` waits for: its own name's or its nearest parent's of `LINKS` (with `OPEN` for an `open`), else 0.
-fn link_of(m: &Model, mut i: usize) -> u8 {
+fn link_of(m: &Model, mut i: usize) -> u16 {
     loop {
         let name = &m.parts[i].name;
+        if let Some(sides) = name.strip_prefix("when ") {
+            return sides.split(' ').fold(WHEN, |on, s| {
+                let k = LINKS.iter().position(|(n, _)| n.strip_prefix("link") == Some(s.trim_start_matches('!')));
+                k.map_or(on, |k| on | 1 << (k + 6 * s.starts_with('!') as usize))
+            });
+        }
         if let Some(k) = ["run x", "run z", "run y", "hub"].iter().position(|n| name == n) {
-            return RUN | k as u8;
+            return RUN | k as u16;
         }
         for (k, (n, _)) in LINKS.iter().enumerate() {
             if name == n {
@@ -143,7 +156,7 @@ fn link_of(m: &Model, mut i: usize) -> u8 {
                 return 1 << k | END;
             }
             if name.strip_prefix("hub").is_some_and(|s| n.strip_prefix("link") == Some(s)) {
-                return RUN | (4 + k as u8);
+                return RUN | (4 + k as u16);
             }
         }
         match m.up[i] {
@@ -162,8 +175,12 @@ pub(crate) fn side_step(turn: u8, k: usize) -> glam::IVec3 {
 /// Sides (`LINKS` bits) of block `id`'s model in cell `b` with a joined neighbour (`engine::links::linked`), turned
 /// onto the grid (`engine::links::turn`); only edits ask, never over a face's edge.
 pub fn linked_sides(world: &World, b: Block, id: u16) -> u8 {
-    let next = |d| world.edit(Block { pos: b.pos + d, ..b }).unwrap_or(engine::blocks::AIR);
-    let turn = engine::links::turn(id, next);
+    joined_sides(id, |d| world.edit(Block { pos: b.pos + d, ..b }).unwrap_or(engine::blocks::AIR))
+}
+
+/// `linked_sides` of block `id` among any neighbours: `next`, the block a grid step away.
+pub fn joined_sides(id: u16, next: impl Fn(glam::IVec3) -> u16) -> u8 {
+    let turn = engine::links::turn(id, &next);
     let mut on = 0;
     for k in 0..LINKS.len() {
         let d = side_step(turn, k);
@@ -290,9 +307,11 @@ impl Loaded {
     }
 
     /// A painted item (clutter, flint tool): painted boxes in one rigid part, held, laid and pictured by its bounds
-    /// (ADR 0114); a multi-part figure (creature, furnace) is placed by its cell, as a voxel model (ADR 0116).
+    /// (ADR 0114); a multi-part figure (creature, furnace) is placed by its cell, as a voxel model (ADR 0116). A fuel tank is one: its parts,
+    /// all `when ...`, are the pieces of one drum.
     pub fn painted_item(&self) -> bool {
-        !self.boxes.is_empty() && self.model.parts.iter().filter(|p| p.name != WATER && p.name != GLOW).count() == 1
+        let parts = || self.model.parts.iter().filter(|p| p.name != WATER && p.name != GLOW);
+        !self.boxes.is_empty() && (parts().count() == 1 || parts().all(|p| p.name.starts_with("when ")))
     }
 
     /// A model meshed: its parts' voxels, then its painted boxes from `paint` (its `.png`; none, no boxes drawn).
@@ -2709,6 +2728,9 @@ impl Models {
         };
         for p in &self.piles {
             let Some((m, x)) = laid(&self.list, p) else { continue };
+            if let Some(on) = p.joined {
+                joined.insert((m, inst[m].len()), on);
+            }
             inst[m].push((idle(m), t, x, p.body as u32, 1.0));
         }
         for (m, list) in inst.iter().enumerate() {
@@ -2739,7 +2761,15 @@ impl Models {
             };
             let owner = |pi: usize| l.boxes.get(pi.wrapping_sub(l.model.parts.len())).map_or(pi, |b| b.0);
             // a model past the pieces' room is not drawn at all, never in part
-            if self.pieces.len() + list.len() * parts.iter().filter(|p| p.1 > 0).count() > MAX_PIECES {
+            // (the sides each is joined on; and what it draws so, counted: a tank has 170 parts and boxes and shows a few)
+            let sides: Vec<u8> = (0..list.len()).map(|k| joined.get(&(m, k)).copied().unwrap_or(alone(&l.name))).collect();
+            let shown = |pi: usize, k: usize| shows(l.links.get(pi).copied().unwrap_or(0), sides[k]);
+            let mut each = [None; 64];
+            let mut count = |k: usize| {
+                let on = sides[k];
+                *each[on as usize & 63].get_or_insert_with(|| parts.iter().enumerate().filter(|(pi, p)| p.1 > 0 && shows(l.links.get(*pi).copied().unwrap_or(0), on)).count())
+            };
+            if self.pieces.len() + (0..list.len()).map(&mut count).sum::<usize>() > MAX_PIECES {
                 continue;
             }
             // each one's scale about its cell's floor centre (a creature's in its cells only, never in hand or as a particle)
@@ -2763,7 +2793,7 @@ impl Models {
                     }
                     // (a box drawn with another's piece, `lay`, needs none)
                     let n = p.len();
-                    p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
+                    p.extend(l.boxes.iter().enumerate().map(|(b, (part, f))| if parts.get(n + b).is_some_and(|at| at.1 > 0) && shown(n + b, k) { p[*part] * *f } else { Mat4::ZERO }).collect::<Vec<_>>());
                     // the tool in hand worn back as it is used (first person)
                     if held == Some((m, k)) {
                         let n = p.len() - l.boxes.len();
@@ -2793,9 +2823,8 @@ impl Models {
                 let first = self.pieces.len() as u32;
                 let fire = l.model.parts.get(owner(pi)).is_some_and(|p| p.name == FIRE);
                 let lit = fire || l.model.parts.get(owner(pi)).is_some_and(|p| p.name == GLOW);
-                let (side, alone) = (l.links.get(pi).copied().unwrap_or(0), alone(&l.name));
                 for (k, (_, _, x, body, s)) in list.iter().enumerate() {
-                    if !shows(side, joined.get(&(m, k)).copied().unwrap_or(alone)) || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
+                    if !shown(pi, k) || fire && !alight.get(&(m, k)).is_some_and(|a| a.0) {
                         continue;
                     }
                     let r = (*x * sc(*s) * poses[k][pi]).transpose();
@@ -3076,6 +3105,23 @@ mod tests {
         assert!(blade_piece(b0, |_| engine::blocks::AIR).is_none() && blade_piece(id("granite"), |_| b0).is_none());
     }
 
+    /// A fuel tank is drawn round where it stands alone, one flat wall along a side others join, and four plain quarters within a tank; its rims show
+    /// where the whole tank ends.
+    #[test]
+    fn a_tank_among_tanks_is_drawn_as_one() {
+        let pal = engine::palette::Palette::parse(include_str!("../../../data/palette.toml")).unwrap();
+        let m = Model::parse("fuel tank", &include_str!("../../../data/models/fuel tank.toml").replace("\r\n", "\n"), &pal).unwrap();
+        // its painted boxes seen with the sides `on` joined: (height, whether it is a slanted one)
+        let seen = |on: u8| (0..m.parts.len()).filter(|&i| shows(link_of(&m, i), on)).flat_map(|i| m.parts[i].boxes.iter().map(|b| (b.size, b.turn[1] % 90.0 != 0.0))).collect::<Vec<_>>();
+        let (walls, slanted) = (|on| seen(on).iter().filter(|b| b.0[1] == 32).count(), |on| seen(on).iter().filter(|b| b.1).count());
+        assert_eq!((walls(0), slanted(0)), (16, 36), "a drum in two rims");
+        assert_eq!((walls(0b11_0000), slanted(0b11_0000)), (16, 12), "a length of a drum, no rims");
+        // joined at +x: the round of the far side, two flat quarters
+        assert_eq!((walls(0b1), slanted(0b1)), (3 + 6 + 2, 18));
+        assert_eq!(slanted(0b1111), 0);
+        assert!((0..63).all(|on| walls(on) > 0) && walls(63) == 4);
+    }
+
     /// A cable's terminal waits for an open end of a run: its own side open, the opposite side joined.
     /// [draft] Every bucket's model is a vessel, so its slot picture looks into its mouth where its fluid shows: the steel
     /// bucket's full models ("steel bucket of water", part-filled "... 2") too, which are no item rows (a shot showed them
@@ -3090,7 +3136,8 @@ mod tests {
 
     #[test]
     fn a_cable_terminal_shows_only_at_an_open_end() {
-        let (px, nx) = (1 << 0, 1 << 1);
+        let (px, nx) = (1u16 << 0, 1u16 << 1);
+        let shows = |side: u16, on: u16| shows(side, on as u8);
         assert!(shows(px | END, nx), "open +x after a joined -x: its terminal");
         assert!(!shows(px | END, 0), "nothing joins it: no run to end");
         assert!(!shows(px | END, px), "the +x side itself joined: no terminal");
@@ -3457,7 +3504,7 @@ mod tests {
         m.list = vec![(l, parts)];
         if pile {
             let at = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-            m.piles = vec![crate::piles::Lying { name: "boar".into(), item: true, tool: false, body: 0, p: at.p.as_dvec3(), axes: at.axes, turn: 0.3, fit: 1.0 }];
+            m.piles = vec![crate::piles::Lying { name: "boar".into(), item: true, tool: false, body: 0, p: at.p.as_dvec3(), axes: at.axes, turn: 0.3, fit: 1.0, joined: None }];
         }
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
@@ -3863,7 +3910,7 @@ voxels = \"a\"
         let quads: Vec<[u32; 4]> = l.quads.concat();
         m.list = vec![(l, parts.clone())];
         let floor = crate::fx::At::floor_of(&w, w.air_over_ground(0, b.spawn));
-        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p.as_dvec3(), axes: floor.axes, turn: 0.7, fit }];
+        m.piles = vec![crate::piles::Lying { name: "flint axe".into(), item: true, tool, body: 0, p: floor.p.as_dvec3(), axes: floor.axes, turn: 0.7, fit, joined: None }];
         let (mut fx, mut audio) = (crate::fx::Fx::new(true, 64, 1.0, 1), crate::audio::Audio::new());
         let eye = (b.centre + b.spawn * (b.height(b.spawn) + 2.0), DVec3::X, b.spawn);
         m.frame(&w, &vec![(DVec3::ZERO, DMat3::IDENTITY); w.bodies.len()], 0, eye, 0.0, None, &[], &mut fx, &mut audio);
