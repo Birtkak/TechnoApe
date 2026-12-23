@@ -2475,7 +2475,7 @@ name = "drive unit"
 mass = 318.5
 stack = 16
 look = "steel"
-tip = ["Two motors and a reduction gear in one housing", "yellow: Made in the machine works"]
+tip = ["Motors and reduction gears in one steel housing", "yellow: Made in the machine works"]
 
 [[item]]
 name = "control unit"
