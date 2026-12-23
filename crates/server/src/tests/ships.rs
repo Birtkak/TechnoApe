@@ -171,7 +171,7 @@ fn the_autopilot_flies_to_luna_and_lands() {
 }
 
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
-/// its charge; a dead pilot's helm is let go and the ship lands; a tank dug up takes its propellant with it.
+/// its charge; a dead pilot's helm is let go and the ship lands; a tank that stands alone takes its propellant with it.
 #[test]
 fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     let (tx, rx) = channel();
@@ -236,6 +236,37 @@ fn a_ship_keeps_its_people_and_its_charge_and_lands_without_its_pilot() {
     s.note_ships(&[(at, AIR)]);
     assert!(!s.tanks.contains_key(&tank));
     drop(bob);
+}
+
+/// Tanks that touch are one tank (the developer, 2026-12-23): its fuel lies at its bottom, and a block dug out of it leaves its fuel to the rest,
+/// as far as that has room.
+#[test]
+fn tanks_that_touch_hold_as_one() {
+    let (mut s, _l) = server_with(1);
+    let (_, air) = on_land(&s);
+    let b = |x: i32, y: i32, z: i32| Block { pos: air.pos + IVec3::new(x, y, 12 + z), ..air };
+    let tank = BLOCKS.id("fuel tank");
+    // an L of two storeys, six blocks
+    let cells: Vec<Block> = (0..2).flat_map(|z| [b(0, 0, z), b(1, 0, z), b(0, 1, z)]).collect();
+    for c in &cells {
+        s.world.set_block(*c, tank);
+    }
+    s.clients[0].phys.pos = s.world.block_centre(b(1, 1, 0));
+    let can = ITEMS.named("propellant canister").unwrap();
+    (s.clients[0].slots[0], s.clients[0].hand) = (Some(Stack::new(can, 16)), 0);
+    s.fill_tank(0, b(1, 0, 1));
+    let has = |s: &Server, c: Block| s.tanks.get(&key(c)).copied().unwrap_or(0.0);
+    assert_eq!(cells.iter().map(|c| has(&s, *c)).collect::<Vec<_>>(), [1000.0, 1000.0, 1000.0, 1000.0, 0.0, 0.0], "the lowest first");
+    let mut dig = |c: Block| {
+        s.world.set_block(c, AIR);
+        s.note_ships(&[(c, AIR)]);
+        s.tanks.values().sum::<f64>()
+    };
+    assert_eq!(dig(b(0, 1, 0)), 4000.0, "the rest of the tank takes it");
+    assert_eq!(dig(b(0, 1, 1)), 4000.0);
+    assert_eq!(dig(b(0, 0, 1)), 3000.0, "three blocks hold no more");
+    assert_eq!(dig(b(0, 0, 0)), 2000.0);
+    assert_eq!((dig(b(1, 0, 0)), dig(b(1, 0, 1))), (1000.0, 0.0), "the last one takes its own with it");
 }
 
 /// A large engine and a large tank form out of their pieces, tanks that touch fill as one from a stack, and the ship they lift stands on

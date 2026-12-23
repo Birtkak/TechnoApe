@@ -81,6 +81,8 @@ class Kit:
     def __init__(self, name, what):
         self.name, self.what, self.boxes, self.item, self.away = name, what, [], None, False
         self.rnd = random.Random(zlib.crc32(name.encode()))
+        # the part the boxes drawn from here on are of: "body", or "when ..." (crates/client/src/models.rs `WHEN`)
+        self.part, self.parts = "body", []
 
     def box(self, at, size, ramp, i, rust=0.0, turn=None, **marks):
         """`marks`: a side's painter by name (front -z, back +z, left -x, right +x, top, foot), `side` the four round it, `every` all six."""
@@ -97,8 +99,9 @@ class Kit:
                     marks[k](f)
             for y in range(h):
                 for x in range(w):
-                    net.putpixel((u + x, v + y), f.px[y][x] + (255,))
+                    net.putpixel((u + x, v + y), f.px[y][x] + (255,) if f.px[y][x] else (0, 0, 0, 0))
         self.boxes.append((at, size, turn, net))
+        self.parts.append(self.part)
 
     def drum(self, at, size, axis, ramp, i, n=4, rust=0.0, **marks):
         """A round thing: `n` slabs turned about `axis` (x, y or z) through one middle. `size`: its length on the axis, its width across."""
@@ -118,21 +121,28 @@ class Kit:
     def write(self):
         x = y = row = 0
         place = []
-        for (_, _, _, net) in sorted(self.boxes, key=lambda b: -b[3].height):
+        # (boxes painted alike share their place)
+        alike = lambda net: (net.size, net.tobytes())
+        nets = {alike(b[3]): b[3] for b in self.boxes}
+        for net in sorted(nets.values(), key=lambda n: -n.height):
             if x + net.width > 256:
                 x, y, row = 0, y + row, 0
-            place.append((id(net), x, y))
+            place.append((alike(net), x, y))
             x, row = x + net.width, max(row, net.height)
         uv = {k: (a, b) for k, a, b in place}
         sheet = Image.new("RGBA", (256, y + row), (0, 0, 0, 0))
         out = [f"# {self.name} (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:", f"# {self.what}",
-               "colours = []", *([f"item = {self.item}"] if self.item else []), "", "[[part]]", 'name = "body"', "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
-        for at, size, turn, net in self.boxes:
-            sheet.paste(net, uv[id(net)])
+               "colours = []", *([f"item = {self.item}"] if self.item else [])]
+        last = None
+        for (at, size, turn, net), part in sorted(zip(self.boxes, self.parts), key=lambda b: self.parts.index(b[1])):
+            if part != last:
+                out += ["", "[[part]]", f'name = "{part}"', "box = [1, 1, 1]", 'voxels = "."', *(["pivot = [4.0, 4.0, 4.0]", "turn = [0.0, 180.0, 0.0]"] if self.away else [])]
+                last = part
+            sheet.paste(net, uv[alike(net)])
             out += ["", "[[part.boxes]]", f"at = [{', '.join(str(round(float(v), 3)) for v in at)}]", f"size = {list(size)}"]
             if turn:
                 out.append(f"turn = [{', '.join(str(round(v, 3)) for v in turn)}]")
-            out.append(f"uv = {list(uv[id(net)])}")
+            out.append(f"uv = {list(uv[alike(net)])}")
         base = ROOT / "data/models" / self.name
         base.with_suffix(".toml").write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
         sheet.save(base.with_suffix(".png"))
@@ -447,7 +457,62 @@ def plutonium(k):
     k.drum((16, 8.8, 16), (1, 6), "y", "ember rich", 6, 3)
 
 
+def tank(k):
+    """One block of a fuel tank of any size and shape: each quarter of it is a quarter of a drum where both its sides are open, a flat wall where one
+    is, and what shows of its rims, glass and valve only where the whole tank ends. Drawn inside its cell, its faces inside the tank left out."""
+    white, rim = "glint rich", "boiler casing"
+    sides = {0: "+x", 4: "-z", 8: "-x", 12: "+z"}
+
+    def plain(ramp, i, seen, seam=False, lit=False):
+        # one colour, so its pixels are drawn as one rectangle; `seen` its painted sides, the rest left out
+        def of(side):
+            def paint(f):
+                for y in range(f.h):
+                    for x in range(f.w):
+                        f.set(x, y, ramp, i + (lit and y == 0) - (lit and y == f.h - 1) - (seam and y == f.h - 1)) if side in seen else f.px[y].__setitem__(x, None)
+            return paint
+        return {s: of(s) for s in ("front", "back", "left", "right", "top", "foot")}
+
+    def ring(y, h, r, ramp, i, seen, when, **how):
+        """A slice of the tank `h` high from `y`, its wall `r` from the middle."""
+        ends = [s for s in ("top", "foot") if s in seen]
+        for q in range(16):
+            a = math.radians(22.5 * q)
+            # (a flat side's facet lies a hair inside the wall it is part of)
+            m = r - 7.5 - (0.03 if q % 4 == 0 else 0.0)
+            k.part = f"when !{sides[q]}" if q % 4 == 0 else f"when !{sides[q // 4 * 4]} !{sides[(q // 4 * 4 + 4) % 16]}"
+            k.part += when
+            k.box((16 + m * math.cos(a) - 7.5, y + (q % 8) * 0.004, 16 - m * math.sin(a) - 3), (15, h, 6), ramp, i, turn=[0.0, 22.5 * q, 0.0] if q else None, **plain(ramp, i, ["right", *ends], **how))
+        for x in (0, 1):
+            for z in (0, 1):
+                sx, sz = "-+"[x] + "x", "-+"[z] + "z"
+                out = [("left", "right")[x], ("front", "back")[z]]
+                for ox, oz in ((1, 0), (0, 1), (0, 0)):
+                    # (its corner: at the wall on an open side, at the cell's edge on a joined one)
+                    at = lambda s, o: (16 - r if o else 0) if s == 0 else (r if o else 16)
+                    k.part = f"when {'!' * ox}{sx} {'!' * oz}{sz}{when}"
+                    seen_here = [s for s, o in zip(out, (ox, oz)) if o or not (ox or oz)]
+                    k.box((at(x, ox), y + 0.036, at(z, oz)), (16, h, 16), ramp, i, **plain(ramp, i, seen_here + ["top", "foot"], **how))
+
+    ring(0, 32, 14.6, white, 5, [], "", seam=True)
+    ring(-0.06, 3, 15.6, rim, 3, ["top", "foot"], " !-y", lit=True)
+    ring(29.0, 3, 15.6, rim, 3, ["top", "foot"], " !+y", lit=True)
+    # its level glass and valve, once on each long side: at the end of the wall, its foot at the tank's foot
+    for near, a, b, side in ((0, "-z", "+x", "front"), (1, "+z", "-x", "back")):
+        z = lambda d, deep: d if not near else 32 - d - deep
+        x = lambda v, w: v if not near else 32 - v - w
+        for y, h, when in ((8, 15, ""), (23, 9, " +y"), (0, 8, " -y")):
+            k.part = f"when !{a} !{b}{when}"
+            k.box((x(13.5, 5), y, z(0.7, 1)), (5, h, 1), rim, 3, **plain(rim, 3, ["front", "back", "left", "right", "top", "foot"]))
+            top, foot = (0 if when == " +y" else 2 if not when else 0), (2 if not when else 0)
+            k.box((x(15, 2), y + foot + 0.01, z(0.2, 1)), (2, h - top - foot, 1), "ember rich", 5, **plain("ember rich", 5, [side, "left", "right"]))
+        k.part = f"when !{a} !{b} !-y"
+        k.box((x(21.2, 3), 4.6, z(0.9, 1)), (3, 3, 1), "red petal rich", 4)
+    k.part = "body"
+
+
 MODELS = {
+    "fuel tank": ("a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners", tank),
     "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
     "yellowcake": ("a heap of yellow powder", heap("yellow petal rich", 4)),
     "enriched uranium": ("a dark button, green on top", button),

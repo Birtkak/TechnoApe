@@ -30,8 +30,8 @@ pub(crate) struct Seen {
     /// The cells with an open side, the only ones drawn, and which of `models` each is.
     shell: Vec<(IVec3, u16, Option<usize>)>,
     /// The cells drawn as their block's model (a windmill's blades and hub), worked out once: the cell, the model's name, its axes in the
-    /// body's frame (along its up, its x, its y) and its turn about its up.
-    models: Vec<(IVec3, &'static str, [DVec3; 3], f32)>,
+    /// body's frame (along its up, its x, its y), its turn about its up and the sides it is joined on.
+    models: Vec<(IVec3, &'static str, [DVec3; 3], f32, u8)>,
     /// Each of `models`' scale as the renderer draws it (None: no such model, drawn as a cube), looked up on the first frame drawn.
     scales: std::cell::OnceCell<Vec<Option<f32>>>,
     was: (DVec3, DQuat),
@@ -57,9 +57,9 @@ impl Seen {
                         models.push(match engine::links::blade(m, |o| body.cell(c + o)) {
                             Some((piece, along)) => {
                                 let (l, thin) = (along.as_dvec3(), if d.turn % 2 == 0 { DVec3::X } else { DVec3::Y });
-                                (c, piece.model(), [l, l.cross(thin), thin], 0.0)
+                                (c, piece.model(), [l, l.cross(thin), thin], 0.0, 0)
                             }
-                            None => (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2),
+                            None => (c, name, [DVec3::Z, DVec3::X, DVec3::Y], (d.turn as f32 + 1.0) * std::f32::consts::FRAC_PI_2, crate::models::joined_sides(m, |o| body.cell(c + o))),
                         });
                         models.len() - 1
                     });
@@ -171,11 +171,11 @@ pub(crate) fn modelled(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now
         let (bi, pos, rot) = on_body(world, pos, rot);
         let centre = world.bodies[bi].centre;
         let com = s.body.shape.as_ref().expect("made in Seen::new").com;
-        for (&(c, name, axes, turn), sc) in s.models.iter().zip(s.scales(scale)) {
+        for (&(c, name, axes, turn, on), sc) in s.models.iter().zip(s.scales(scale)) {
             let Some(sc) = sc else { continue };
             let axes = axes.map(|a| rot * a);
             let p = pos + rot * (c.as_dvec3() + 0.5 - com) - axes[0] * 0.5 - centre;
-            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc });
+            out.push(crate::piles::Lying { name: name.into(), item: false, tool: false, body: bi as u16, p, axes: axes.map(|a| a.as_vec3()), turn, fit: 1.0 / sc, joined: Some(on) });
         }
     }
     out
@@ -208,7 +208,7 @@ pub(crate) fn loose(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
             let up = rot * DVec3::Z;
             let floor = pos - up * (l.size.z * 0.5);
             let fit = (if tool { TOOL_LIES_M } else { LIES_M } * 0.5 / half).min(LARGER);
-            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit });
+            models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: bi as u16, p: floor - centre, axes: [up.as_vec3(), (rot * DVec3::X).as_vec3(), (rot * DVec3::Y).as_vec3()], turn: 0.0, fit, joined: None });
             continue;
         }
         let (axis, angle) = rot.to_axis_angle();
@@ -243,7 +243,7 @@ pub(crate) fn belted(world: &World, me: DVec3, footprint: &dyn Fn(&str, bool, bo
             let (is_item, tool) = (item >= engine::items::ITEM_BASE, engine::items::tool(Some(i.stack)).is_some());
             if let Some(half) = footprint(&name, is_item, tool) {
                 let fit = (BELTED_M * 0.5 / half).min(LARGER);
-                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit });
+                models.push(crate::piles::Lying { name: name.to_string().into(), item: is_item, tool, body: b.body, p, axes: [up.as_vec3(), fwd.as_vec3(), left.as_vec3()], turn: 0.0, fit, joined: None });
                 continue;
             }
             let size = BELTED_M * 0.75;

@@ -1,189 +1,878 @@
-# fuel tank (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
-# a white cylinder between two riveted rims, a level glass and a valve at either side
-colours = ["hematite"]
+# fuel tank (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a white drum in steel rims with a level glass and a valve; tanks side by side draw as one, rounded at its corners
+colours = []
 
 [[part]]
-name = "body"
+name = "when !+x"
 box = [1, 1, 1]
 voxels = "."
 
 [[part.boxes]]
-at = [13.0, 2.5, 1.5]
-size = [6, 27, 29]
+at = [15.57, 0.0, 13.0]
+size = [15, 32, 6]
+uv = [0, 96]
+
+[[part]]
+name = "when !+x !-z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.06, 0.004, 10.283]
+size = [15, 32, 6]
+turn = [0.0, 22.5, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [13.52, 0.008, 7.98]
+size = [15, 32, 6]
+turn = [0.0, 45.0, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [11.217, 0.012, 6.44]
+size = [15, 32, 6]
+turn = [0.0, 67.5, 0.0]
+uv = [0, 96]
+
+[[part]]
+name = "when !-z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.5, 0.016, 5.93]
+size = [15, 32, 6]
+turn = [0.0, 90.0, 0.0]
+uv = [0, 96]
+
+[[part]]
+name = "when !-z !-x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [5.783, 0.02, 6.44]
+size = [15, 32, 6]
+turn = [0.0, 112.5, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [3.48, 0.024, 7.98]
+size = [15, 32, 6]
+turn = [0.0, 135.0, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [1.94, 0.028, 10.283]
+size = [15, 32, 6]
+turn = [0.0, 157.5, 0.0]
+uv = [0, 96]
+
+[[part]]
+name = "when !-x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.43, 0.0, 13.0]
+size = [15, 32, 6]
+turn = [0.0, 180.0, 0.0]
+uv = [0, 96]
+
+[[part]]
+name = "when !-x !+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.94, 0.004, 15.717]
+size = [15, 32, 6]
+turn = [0.0, 202.5, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [3.48, 0.008, 18.02]
+size = [15, 32, 6]
+turn = [0.0, 225.0, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [5.783, 0.012, 19.56]
+size = [15, 32, 6]
+turn = [0.0, 247.5, 0.0]
+uv = [0, 96]
+
+[[part]]
+name = "when !+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.5, 0.016, 20.07]
+size = [15, 32, 6]
+turn = [0.0, 270.0, 0.0]
+uv = [0, 96]
+
+[[part]]
+name = "when !+z !+x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.217, 0.02, 19.56]
+size = [15, 32, 6]
+turn = [0.0, 292.5, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [13.52, 0.024, 18.02]
+size = [15, 32, 6]
+turn = [0.0, 315.0, 0.0]
+uv = [0, 96]
+
+[[part.boxes]]
+at = [15.06, 0.028, 15.717]
+size = [15, 32, 6]
+turn = [0.0, 337.5, 0.0]
+uv = [0, 96]
+
+[[part]]
+name = "when !-x -z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.4, 0.036, 0.0]
+size = [16, 32, 16]
 uv = [0, 0]
 
+[[part]]
+name = "when -x !-z"
+box = [1, 1, 1]
+voxels = "."
+
 [[part.boxes]]
-at = [13.0, 2.515, 1.5]
-size = [6, 27, 29]
+at = [0.0, 0.036, 1.4]
+size = [16, 32, 16]
+uv = [64, 0]
+
+[[part]]
+name = "when -x -z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.036, 0.0]
+size = [16, 32, 16]
+uv = [128, 0]
+
+[[part]]
+name = "when !-x +z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [1.4, 0.036, 16.0]
+size = [16, 32, 16]
+uv = [0, 0]
+
+[[part]]
+name = "when -x !+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.036, 14.6]
+size = [16, 32, 16]
+uv = [192, 0]
+
+[[part]]
+name = "when -x +z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.036, 16.0]
+size = [16, 32, 16]
+uv = [0, 48]
+
+[[part]]
+name = "when !+x -z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.6, 0.036, 0.0]
+size = [16, 32, 16]
+uv = [64, 48]
+
+[[part]]
+name = "when +x !-z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 0.036, 1.4]
+size = [16, 32, 16]
+uv = [64, 0]
+
+[[part]]
+name = "when +x -z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 0.036, 0.0]
+size = [16, 32, 16]
+uv = [128, 48]
+
+[[part]]
+name = "when !+x +z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [14.6, 0.036, 16.0]
+size = [16, 32, 16]
+uv = [64, 48]
+
+[[part]]
+name = "when +x !+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 0.036, 14.6]
+size = [16, 32, 16]
+uv = [192, 0]
+
+[[part]]
+name = "when +x +z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 0.036, 16.0]
+size = [16, 32, 16]
+uv = [192, 48]
+
+[[part]]
+name = "when !+x !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.57, -0.06, 13.0]
+size = [15, 3, 6]
+uv = [112, 153]
+
+[[part]]
+name = "when !+x !-z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.983, -0.056, 9.9]
+size = [15, 3, 6]
 turn = [0.0, 22.5, 0.0]
-uv = [70, 0]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.0, 2.53, 1.5]
-size = [6, 27, 29]
+at = [14.228, -0.052, 7.272]
+size = [15, 3, 6]
 turn = [0.0, 45.0, 0.0]
-uv = [140, 0]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.0, 2.545, 1.5]
-size = [6, 27, 29]
+at = [11.6, -0.048, 5.517]
+size = [15, 3, 6]
 turn = [0.0, 67.5, 0.0]
-uv = [0, 56]
+uv = [112, 153]
+
+[[part]]
+name = "when !-z !-y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.0, 2.56, 1.5]
-size = [6, 27, 29]
+at = [8.5, -0.044, 4.93]
+size = [15, 3, 6]
 turn = [0.0, 90.0, 0.0]
-uv = [70, 56]
+uv = [112, 153]
+
+[[part]]
+name = "when !-z !-x !-y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.0, 2.575, 1.5]
-size = [6, 27, 29]
+at = [5.4, -0.04, 5.517]
+size = [15, 3, 6]
 turn = [0.0, 112.5, 0.0]
-uv = [140, 56]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.0, 2.59, 1.5]
-size = [6, 27, 29]
+at = [2.772, -0.036, 7.272]
+size = [15, 3, 6]
 turn = [0.0, 135.0, 0.0]
-uv = [0, 112]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.0, 2.605, 1.5]
-size = [6, 27, 29]
+at = [1.017, -0.032, 9.9]
+size = [15, 3, 6]
 turn = [0.0, 157.5, 0.0]
-uv = [70, 112]
+uv = [112, 153]
+
+[[part]]
+name = "when !-x !-y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.03, 0.7, 1.0]
-size = [6, 3, 30]
-uv = [0, 168]
+at = [0.43, -0.06, 13.0]
+size = [15, 3, 6]
+turn = [0.0, 180.0, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !-x !+z !-y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.028, 0.715, 0.989]
-size = [6, 3, 30]
+at = [1.017, -0.056, 16.1]
+size = [15, 3, 6]
+turn = [0.0, 202.5, 0.0]
+uv = [112, 153]
+
+[[part.boxes]]
+at = [2.772, -0.052, 18.728]
+size = [15, 3, 6]
+turn = [0.0, 225.0, 0.0]
+uv = [112, 153]
+
+[[part.boxes]]
+at = [5.4, -0.048, 20.483]
+size = [15, 3, 6]
+turn = [0.0, 247.5, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !+z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.5, -0.044, 21.07]
+size = [15, 3, 6]
+turn = [0.0, 270.0, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !+z !+x !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.6, -0.04, 20.483]
+size = [15, 3, 6]
+turn = [0.0, 292.5, 0.0]
+uv = [112, 153]
+
+[[part.boxes]]
+at = [14.228, -0.036, 18.728]
+size = [15, 3, 6]
+turn = [0.0, 315.0, 0.0]
+uv = [112, 153]
+
+[[part.boxes]]
+at = [15.983, -0.032, 16.1]
+size = [15, 3, 6]
+turn = [0.0, 337.5, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !-x -z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.4, -0.024, 0.0]
+size = [16, 3, 16]
+uv = [42, 96]
+
+[[part]]
+name = "when -x !-z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -0.024, 0.4]
+size = [16, 3, 16]
+uv = [106, 96]
+
+[[part]]
+name = "when -x -z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -0.024, 0.0]
+size = [16, 3, 16]
+uv = [170, 96]
+
+[[part]]
+name = "when !-x +z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.4, -0.024, 16.0]
+size = [16, 3, 16]
+uv = [42, 96]
+
+[[part]]
+name = "when -x !+z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -0.024, 15.6]
+size = [16, 3, 16]
+uv = [0, 134]
+
+[[part]]
+name = "when -x +z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, -0.024, 16.0]
+size = [16, 3, 16]
+uv = [64, 134]
+
+[[part]]
+name = "when !+x -z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.6, -0.024, 0.0]
+size = [16, 3, 16]
+uv = [128, 134]
+
+[[part]]
+name = "when +x !-z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, -0.024, 0.4]
+size = [16, 3, 16]
+uv = [106, 96]
+
+[[part]]
+name = "when +x -z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, -0.024, 0.0]
+size = [16, 3, 16]
+uv = [192, 134]
+
+[[part]]
+name = "when !+x +z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.6, -0.024, 16.0]
+size = [16, 3, 16]
+uv = [128, 134]
+
+[[part]]
+name = "when +x !+z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, -0.024, 15.6]
+size = [16, 3, 16]
+uv = [0, 134]
+
+[[part]]
+name = "when +x +z !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, -0.024, 16.0]
+size = [16, 3, 16]
+uv = [0, 153]
+
+[[part]]
+name = "when !+x !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.57, 29.0, 13.0]
+size = [15, 3, 6]
+uv = [112, 153]
+
+[[part]]
+name = "when !+x !-z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.983, 29.004, 9.9]
+size = [15, 3, 6]
 turn = [0.0, 22.5, 0.0]
-uv = [0, 168]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.021, 0.73, 0.979]
-size = [6, 3, 30]
+at = [14.228, 29.008, 7.272]
+size = [15, 3, 6]
 turn = [0.0, 45.0, 0.0]
-uv = [0, 168]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.011, 0.745, 0.972]
-size = [6, 3, 30]
+at = [11.6, 29.012, 5.517]
+size = [15, 3, 6]
 turn = [0.0, 67.5, 0.0]
-uv = [0, 168]
+uv = [112, 153]
+
+[[part]]
+name = "when !-z !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.0, 0.76, 0.97]
-size = [6, 3, 30]
+at = [8.5, 29.016, 4.93]
+size = [15, 3, 6]
 turn = [0.0, 90.0, 0.0]
-uv = [0, 168]
+uv = [112, 153]
+
+[[part]]
+name = "when !-z !-x !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [12.989, 0.775, 0.972]
-size = [6, 3, 30]
+at = [5.4, 29.02, 5.517]
+size = [15, 3, 6]
 turn = [0.0, 112.5, 0.0]
-uv = [0, 168]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [12.979, 0.79, 0.979]
-size = [6, 3, 30]
+at = [2.772, 29.024, 7.272]
+size = [15, 3, 6]
 turn = [0.0, 135.0, 0.0]
-uv = [0, 168]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [12.972, 0.805, 0.989]
-size = [6, 3, 30]
+at = [1.017, 29.028, 9.9]
+size = [15, 3, 6]
 turn = [0.0, 157.5, 0.0]
-uv = [0, 168]
+uv = [112, 153]
+
+[[part]]
+name = "when !-x !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.03, 28.3, 1.0]
-size = [6, 3, 30]
-uv = [0, 168]
+at = [0.43, 29.0, 13.0]
+size = [15, 3, 6]
+turn = [0.0, 180.0, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !-x !+z !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.028, 28.315, 0.989]
-size = [6, 3, 30]
-turn = [0.0, 22.5, 0.0]
-uv = [0, 168]
+at = [1.017, 29.004, 16.1]
+size = [15, 3, 6]
+turn = [0.0, 202.5, 0.0]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.021, 28.33, 0.979]
-size = [6, 3, 30]
-turn = [0.0, 45.0, 0.0]
-uv = [0, 168]
+at = [2.772, 29.008, 18.728]
+size = [15, 3, 6]
+turn = [0.0, 225.0, 0.0]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [13.011, 28.345, 0.972]
-size = [6, 3, 30]
-turn = [0.0, 67.5, 0.0]
-uv = [0, 168]
+at = [5.4, 29.012, 20.483]
+size = [15, 3, 6]
+turn = [0.0, 247.5, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !+z !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.0, 28.36, 0.97]
-size = [6, 3, 30]
-turn = [0.0, 90.0, 0.0]
-uv = [0, 168]
+at = [8.5, 29.016, 21.07]
+size = [15, 3, 6]
+turn = [0.0, 270.0, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !+z !+x !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [12.989, 28.375, 0.972]
-size = [6, 3, 30]
-turn = [0.0, 112.5, 0.0]
-uv = [0, 168]
+at = [11.6, 29.02, 20.483]
+size = [15, 3, 6]
+turn = [0.0, 292.5, 0.0]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [12.979, 28.39, 0.979]
-size = [6, 3, 30]
-turn = [0.0, 135.0, 0.0]
-uv = [0, 168]
+at = [14.228, 29.024, 18.728]
+size = [15, 3, 6]
+turn = [0.0, 315.0, 0.0]
+uv = [112, 153]
 
 [[part.boxes]]
-at = [12.972, 28.405, 0.989]
-size = [6, 3, 30]
-turn = [0.0, 157.5, 0.0]
-uv = [0, 168]
+at = [15.983, 29.028, 16.1]
+size = [15, 3, 6]
+turn = [0.0, 337.5, 0.0]
+uv = [112, 153]
+
+[[part]]
+name = "when !-x -z !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [6.0, 0.02, 6.0]
-size = [20, 1, 20]
-uv = [0, 201]
+at = [0.4, 29.036, 0.0]
+size = [16, 3, 16]
+uv = [42, 96]
+
+[[part]]
+name = "when -x !-z !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [6.0, 31.0, 6.0]
-size = [20, 1, 20]
-uv = [80, 201]
+at = [0.0, 29.036, 0.4]
+size = [16, 3, 16]
+uv = [106, 96]
+
+[[part]]
+name = "when -x -z !+y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.4, 8.0, 0.6]
+at = [0.0, 29.036, 0.0]
+size = [16, 3, 16]
+uv = [170, 96]
+
+[[part]]
+name = "when !-x +z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.4, 29.036, 16.0]
+size = [16, 3, 16]
+uv = [42, 96]
+
+[[part]]
+name = "when -x !+z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 29.036, 15.6]
+size = [16, 3, 16]
+uv = [0, 134]
+
+[[part]]
+name = "when -x +z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 29.036, 16.0]
+size = [16, 3, 16]
+uv = [64, 134]
+
+[[part]]
+name = "when !+x -z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.6, 29.036, 0.0]
+size = [16, 3, 16]
+uv = [128, 134]
+
+[[part]]
+name = "when +x !-z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 29.036, 0.4]
+size = [16, 3, 16]
+uv = [106, 96]
+
+[[part]]
+name = "when +x -z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 29.036, 0.0]
+size = [16, 3, 16]
+uv = [192, 134]
+
+[[part]]
+name = "when !+x +z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [15.6, 29.036, 16.0]
+size = [16, 3, 16]
+uv = [128, 134]
+
+[[part]]
+name = "when +x !+z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 29.036, 15.6]
+size = [16, 3, 16]
+uv = [0, 134]
+
+[[part]]
+name = "when +x +z !+y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [16.0, 29.036, 16.0]
+size = [16, 3, 16]
+uv = [0, 153]
+
+[[part]]
+name = "when !-z !+x"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.5, 8.0, 0.7]
 size = [5, 15, 1]
-uv = [160, 201]
+uv = [64, 153]
 
 [[part.boxes]]
-at = [15.0, 9.6, 0.1]
-size = [2, 12, 1]
-uv = [0, 222]
+at = [15.0, 10.01, 0.2]
+size = [2, 11, 1]
+uv = [76, 153]
+
+[[part]]
+name = "when !-z !+x +y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [21.2, 4.4, 1.0]
+at = [13.5, 23.0, 0.7]
+size = [5, 9, 1]
+uv = [88, 153]
+
+[[part.boxes]]
+at = [15.0, 23.01, 0.2]
+size = [2, 9, 1]
+uv = [100, 153]
+
+[[part]]
+name = "when !-z !+x -y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.5, 0.0, 0.7]
+size = [5, 8, 1]
+uv = [154, 153]
+
+[[part.boxes]]
+at = [15.0, 0.01, 0.2]
+size = [2, 8, 1]
+uv = [166, 153]
+
+[[part]]
+name = "when !-z !+x !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [21.2, 4.6, 0.9]
 size = [3, 3, 1]
-uv = [0, 235]
+uv = [178, 153]
+
+[[part]]
+name = "when !+z !-x"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [13.4, 8.0, 30.2]
+at = [13.5, 8.0, 30.3]
 size = [5, 15, 1]
-uv = [160, 201]
+uv = [64, 153]
 
 [[part.boxes]]
-at = [15.0, 9.6, 30.7]
-size = [2, 12, 1]
-uv = [0, 222]
+at = [15.0, 10.01, 30.8]
+size = [2, 11, 1]
+uv = [82, 153]
+
+[[part]]
+name = "when !+z !-x +y"
+box = [1, 1, 1]
+voxels = "."
 
 [[part.boxes]]
-at = [21.2, 4.4, 29.8]
+at = [13.5, 23.0, 30.3]
+size = [5, 9, 1]
+uv = [88, 153]
+
+[[part.boxes]]
+at = [15.0, 23.01, 30.8]
+size = [2, 9, 1]
+uv = [106, 153]
+
+[[part]]
+name = "when !+z !-x -y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [13.5, 0.0, 30.3]
+size = [5, 8, 1]
+uv = [154, 153]
+
+[[part.boxes]]
+at = [15.0, 0.01, 30.8]
+size = [2, 8, 1]
+uv = [172, 153]
+
+[[part]]
+name = "when !+z !-x !-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [7.8, 4.6, 30.1]
 size = [3, 3, 1]
-uv = [0, 235]
+uv = [186, 153]
