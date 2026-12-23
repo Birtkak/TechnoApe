@@ -7,8 +7,8 @@ impl Server {
     /// The ships and the station now, in an order that stays.
     pub(super) fn places(&self) -> Vec<Place> {
         let place = |id: u64, what: What, p: DVec3, pilot: String| {
-            let body = self.world.nearest(p);
-            Place { id, what, body: body as u16, at: (p - self.world.bodies[body].centre).round().as_ivec3().to_array(), pilot }
+            let (body, rel) = self.world.whereabouts(p);
+            Place { id, what, body: body as u16, at: rel.round().as_ivec3().to_array(), pilot }
         };
         let mut v = Vec::new();
         if let Some(b) = self.space.kept.station.as_ref().and_then(|s| self.world.rigid.get(s.id)) {
@@ -16,7 +16,9 @@ impl Server {
         }
         for s in &self.ships {
             let Some(b) = self.world.rigid.get(s.body) else { continue };
-            let what = if s.dock != Dock::Away { What::Docked } else if s.launch.stands() { What::Stands } else { What::Flies };
+            // (one that landed where it cannot settle into blocks stands there too)
+            let down = s.launch.stands() || s.still > 0.0 && s.to.is_none() && s.cross.is_none();
+            let what = if s.dock != Dock::Away { What::Docked } else if down { What::Stands } else { What::Flies };
             let pilot = s.pilot.and_then(|p| self.clients.iter().find(|c| c.player.id == p)).map_or(String::new(), |c| c.player.name.clone());
             v.push(place(1 << 40 | s.body as u64, what, b.pos, pilot));
         }

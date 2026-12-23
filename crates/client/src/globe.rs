@@ -634,6 +634,9 @@ pub struct State {
     /// click was (a second there soon after is a double click).
     pub page: crate::places::View,
     pub list: usize,
+    /// The wheel's part of a row over the list, and the view there was before a ship's helm opened Travel.
+    pub wheel: f64,
+    pub before: Option<crate::places::View>,
     pub picked: Option<crate::places::Pick>,
     pub clicked: Option<((f32, f32), std::time::Instant)>,
     /// What the server's prospecting drills found (ADR 0475), and the only ore shown (`ore`; None: all).
@@ -705,6 +708,8 @@ impl State {
             drag: None,
             page: Default::default(),
             list: 0,
+            wheel: 0.0,
+            before: None,
             picked: None,
             clicked: None,
             places: Vec::new(),

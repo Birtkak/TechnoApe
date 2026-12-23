@@ -1178,7 +1178,7 @@ didn't update when you build or mine", "add it so the server holds them".
   "drawing the map..." meanwhile); the head names the focused one's place, so the shader reads any. A body with no
   picture (a gas body) is a plain ball in its colour. The buffer is 5.4 MB (was 2.7). `<save>.seen`
   holds the masks one after another in row order, so a file from before reads as it did.
-- **Buttons.** One per body, a moon indented under its planet (`globe::order`), then Back; each goes to its
+- **Buttons.** One per body, a moon indented under its planet (`globe::order`), now rows of the map's list (player-and-feel.md, One map); each goes to its
   body's globe at zoom 1 from any zoom. `acts=`: `globe:zoomto:<z>` (0 the whole system), `globe:focus:<body>`.
 - **Edits.** The server already holds every edit (its save) and sends all of them to every client on join and as
   they happen, so the client has the world's edits wherever they are; the map takes them from there and needs no
@@ -1213,7 +1213,7 @@ map..." on its globe.
 
 ### The map's view modes [0241, 2026-11-26]
 The developer: "add more view modes to the map, like heat, wind, height etc." The globe shows one of six modes
-(`globe::Mode`), switched by Tab on the map's page, a row of tabs along its top, or `acts=` `globe:mode` (the next) and
+(`globe::Mode`), switched by the keys under the view they belong to (player-and-feel.md, One map; Tab goes to the next view) or `acts=`
 `globe:mode:<name>`; each but Terrain has a legend with its units in the page's lower right.
 - **Terrain**: the picture of 0077 and 0201, unchanged. **Height**: the ground over the sea level, the sea pale to
   dark by its depth to the body's deepest, the land green to tan to brown to white at its highest (`height_stops`,

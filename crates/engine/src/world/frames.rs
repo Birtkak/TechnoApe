@@ -549,6 +549,18 @@ impl World {
         }
         (p - self.nominal(f)).normalize_or(DVec3::Y)
     }
+    /// The body p is at and where it is from that body's centre, in its frame: the one whose frame p is in; between them the one whose ground is
+    /// nearest where they really are now (`nearest` compares shared coordinates, which mean nothing out there).
+    pub fn whereabouts(&self, p: DVec3) -> (usize, DVec3) {
+        let f = self.frame_at(p);
+        if f != INERTIAL {
+            return (f, p - self.bodies[f].centre);
+        }
+        let x = self.to_inertial(p);
+        let far = |i: usize| (x - self.pose(i, self.time).centre).length() - self.bodies[i].radius;
+        let i = (0..self.bodies.len()).min_by(|a, b| far(*a).total_cmp(&far(*b))).unwrap_or(0);
+        (i, self.from_inertial(i, x) - self.bodies[i].centre)
+    }
     pub fn nearest(&self, p: DVec3) -> usize {
         let mut best = 0;
         let mut bd = f64::MAX;

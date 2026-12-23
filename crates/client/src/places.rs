@@ -50,7 +50,7 @@ impl View {
 pub enum Pick {
     World(usize),
     You,
-    /// The game's own marks (`App::marks`): home, the last death.
+    /// The game's own marks (`App::marks`) by their colour: home, or the last death (`nav::DEATH_K`).
     Mark(usize),
     Waypoint(usize),
     Finding(Block),
@@ -138,6 +138,8 @@ pub struct Sheet {
     pub card: Option<[f32; 4]>,
     pub lines: Vec<(String, [f32; 4], f32)>,
     pub pic: Option<(f32, f32, f32)>,
+    /// Not all of the card's words fit it.
+    pub cut: bool,
 }
 
 /// The list's and the card's widths, their edge off the screen's and their top; a row's height; a key's.
@@ -211,7 +213,12 @@ pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
     let head = 14.0 + 7.0 * PX + 14.0;
     let room = (lh - s.foot.max(FOOT) - TOP - head - keys - 14.0).max(STEP);
     let words: Vec<(String, [f32; 4])> = c.lines.iter().flat_map(|(l, ink)| hud::wrap(l, cols).into_iter().map(|t| (t, *ink))).collect();
-    let words: Vec<_> = words.into_iter().take((room / STEP) as usize).collect();
+    let fit = (room / STEP) as usize;
+    out.cut = words.len() > fit;
+    let mut words: Vec<_> = words.into_iter().take(fit).collect();
+    if let Some(l) = words.last_mut().filter(|_| out.cut) {
+        l.0 = l.0.chars().take(cols - 3).chain(" ..".chars()).collect();
+    }
     let tall = words.len() as f32 * STEP;
     let px = ((room - tall - 12.0) / 64.0).floor().min(3.0);
     let side = if c.pic.is_some() && px >= 1.0 { 64.0 * px + 12.0 } else { 0.0 };
@@ -325,7 +332,7 @@ mod tests {
         let say = "To Mercury, about 25 minutes, with a stop at the space station: the tanks alone do not reach, so it fills up there and goes on by itself. Full tanks would not bring it back from there: it needs more tanks for that, or a lighter hull.";
         let card = card.then(|| Card { title: "Mercury".into(), lines: vec![(say.into(), WHITE), ("There is no air: wear a suit.".into(), RED)], acts: vec![(Act::Fly(6), "Fly here".into()), (Act::Mark, "Make a waypoint".into())], pic: Some(1) });
         let ores = if view == View::Ore { ["copper", "iron", "tin", "lead", "gold", "uranium"].map(String::from).to_vec() } else { vec![] };
-        Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, foot: 0.0 }
+        Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, foot: if view.modes()[0] == Mode::Terrain { 0.0 } else { 210.0 } }
     }
 
     #[test]
@@ -359,7 +366,8 @@ mod tests {
                 if card {
                     let c = sh.card.unwrap();
                     assert!(c[1] + c[3] <= h - FOOT + 0.1, "{at}: the card ends at {}", c[1] + c[3]);
-                    assert!(sh.lines.last().unwrap().0.ends_with("suit."), "{at}: {:?}", sh.lines.last());
+                    // (over a legend a card may have to leave words out, and says so)
+                    assert!(sh.lines.last().unwrap().0.ends_with(if sh.cut { ".." } else { "suit." }) && (!sh.cut || s.foot > 0.0), "{at}: {:?}", sh.lines.last());
                     assert!(sh.keys.iter().filter(|k| matches!(k.what, Button::Act(_))).all(|k| within(c, (k.at[0], k.at[1])) && k.at[1] + k.at[3] <= c[1] + c[3]));
                 }
                 let mut p = Paint::new(w, h);
