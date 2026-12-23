@@ -633,3 +633,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0623 | Every world has its own calm track, a score in data/music.toml the game plays itself | [effects-and-sound.md](effects-and-sound.md) - Every world has its own track, a score the game plays itself | in force |
 | 0624 | Each place has its own sounds; where there is no air they come through the ground | [effects-and-sound.md](effects-and-sound.md) - Each place has its own sounds, through the ground where there is no air | in force |
 | 0625 | Waving, pointing and sitting are seen by the others, and a photo mode saves a picture without the interface; neither changes the world | [player-and-feel.md](player-and-feel.md) - Emotes and photo mode | in force |
+| 0626 | A yard's cranes build ships from plans, out of its store, which asks for what they lack; saved behind bit 5 | [items-and-crafting.md](items-and-crafting.md) - A yard's cranes build ships from plans | in force |

@@ -282,6 +282,19 @@ pub(crate) fn cubes(world: &World, seen: &BTreeMap<u32, Seen>, me: DVec3, now: I
     out
 }
 
+/// A cube of a block's look on a body at `pos` turned `rot`: its place from the body's middle, the block, its size and its seed. (As `cubes`' are.)
+pub(crate) fn cube_at(world: &World, eye: DVec3, pos: DVec3, rot: DQuat) -> impl Fn(DVec3, u16, f32, u32) -> FxGpu {
+    let (bi, pos, rot) = on_body(world, pos, rot);
+    let (from, slot) = far_out(world, eye).filter(|f| f.0 == bi).map_or((DVec3::ZERO, fx::slot_word(bi as u16)), |f| (f.1, EYE_SLOT as u32));
+    let centre = world.bodies[bi].centre + from;
+    let (axis, angle) = rot.to_axis_angle();
+    let a = fx::pack_dir(axis.as_vec3());
+    move |p, m, size, seed| {
+        let info = fx::block_bits(m) | fx::look_bits(fx::Look::Debris as u32) | BODY_BIT;
+        FxGpu { p: (pos + rot * p - centre).as_vec3().to_array(), size, info, angle: angle as f32, a, b: seed, body: slot }
+    }
+}
+
 /// How many bits a hole draws in at a time, and a strike throws; how far off a hole the air is seen to move, m; how long a strike's fly, s.
 const DRAWN_IN: u32 = 14;
 const THROWN: u32 = 40;

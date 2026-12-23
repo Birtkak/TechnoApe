@@ -1337,6 +1337,17 @@ impl App {
             }
             // (a nav table aboard, ADR 0614)
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| d.window.as_deref() == Some("map"))) => self.act("map"),
+            // a building plan in hand used on a yard in orbit (ADR 0626): on a cockpit it draws the ship, on the berth its cranes build it
+            "R" if self.yard_plan().is_some() => {
+                let (id, hit) = self.yard_plan().unwrap();
+                if self.hand_sent != Some(self.slot) {
+                    self.link.send(ToServer::Hand(self.slot as u8));
+                    self.hand_sent = Some(self.slot);
+                }
+                self.link.send(ToServer::Touch { id, at: hit.to_array() });
+                self.swung(self.start.elapsed().as_secs_f64(), engine::hand::Swing::Place);
+                self.audio.play("ui.pick", None, 1.0, 1.0, false);
+            }
             // (and a hole a meteoroid made in its hull, `dangers`)
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.holed(id, hit) || self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || engine::airship::is_fed(d.id) || engine::ship::is_yards(d.id) || !self.shift && self.rigid.get(&id).is_some_and(|s| s.yard) && (d.window.as_deref() == Some("chest") || engine::recipes::RECIPES.furnace(d.id).is_some()) || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();

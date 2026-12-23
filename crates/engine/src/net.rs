@@ -459,8 +459,11 @@ pub enum ToClient {
     /// The air of the body this player's map shows (`ToServer::FarSky`), every column at world time `t`: once it is worked out,
     /// and at every step of its grid.
     FarSky { body: u16, t: f64, air: Vec<crate::weather::Column> },
-    /// The vents that never erupt (`World::quiet`): all on join, and all again when a body's are judged. Last variant.
+    /// The vents that never erupt (`World::quiet`): all on join, and all again when a body's are judged.
     QuietVents(Vec<(u16, Vec<[f64; 3]>)>),
+    /// The ship the cranes of the yard `body` build (ADR 0626, `server::cranes`): the box of blocks it is to be, x first, then y, `AIR` where
+    /// nothing goes; `lo` its first cell from the yard's corner. No cells: they build nothing. To everyone as it changes. Last variant.
+    Slipway { body: u32, lo: [i32; 3], dims: [i32; 3], cells: Vec<u16> },
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -698,6 +701,12 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
         ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
+        ToClient::Slipway { lo, dims, cells, .. } => {
+            let d = glam::IVec3::from_array(*dims);
+            lo.iter().all(|x| x.abs() < 1 << 12)
+                && (cells.is_empty() || d.cmpgt(glam::IVec3::ZERO).all() && d.x.max(d.y).max(d.z) <= 200 && cells.len() == (d.x * d.y * d.z) as usize)
+                && cells.iter().all(|m| *m == 0 || crate::blocks::BLOCKS.get(*m).is_some())
+        }
         ToClient::Opened(at, p) => ok(at) && p.iter().all(|x| x.is_finite()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),

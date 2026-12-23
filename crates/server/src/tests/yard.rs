@@ -75,6 +75,144 @@ fn build(s: &mut Server, id: u32, long: i32, wide: i32, high: i32) -> IVec3 {
     helm
 }
 
+/// A ship saved off its cockpit with a building plan is built again by the cranes beside it: out of the store, what that lacks brought up by the
+/// elevator, no more of it than the plan takes; told whole and then cell by cell; kept in a save; and the copy flies.
+#[test]
+fn the_cranes_build_a_ship_from_a_plan() {
+    use engine::robots;
+    let (mut s, l, at, id) = in_orbit();
+    let k = key(at);
+    let helm = build(&mut s, id, 24, 9, 6);
+    let r = s.world.rigid.get(id).unwrap().clone();
+    let ship: Vec<u16> = crate::yard::joined(&r, IVec3::ZERO, 64, helm).into_iter().map(|c| r.cell(c)).collect();
+    // drawn: all of it, by its cockpit
+    let blank = ITEMS.named("building plan").unwrap();
+    s.clients[0].creative = false;
+    s.clients[0].hand = 0;
+    s.clients[0].slots[0] = Some(Stack::new(blank, 1));
+    s.clients[0].phys.pos = r.to_world(helm.as_dvec3() + DVec3::new(0.5, 0.5, 2.0));
+    drain(&l);
+    s.touch(0, id, helm);
+    let said = chat(&l);
+    assert!(said.iter().any(|t| t.starts_with("The ship is saved")), "{said:?}");
+    let plan = s.clients[0].slots[0].unwrap();
+    assert_eq!(robots::tool(plan), Some(robots::Tool::Lay));
+    assert_eq!(s.bots.drawn[&plan.payload].cells.len(), ship.len());
+    // a hole in it is made good where it stands
+    let gone: Vec<(IVec3, u16)> = (7..12).map(|x| (IVec3::new(x, 5, 9), AIR)).collect();
+    assert!(gone.iter().all(|c| r.cell(c.0) == BLOCKS.id("ship hull")));
+    s.world.rigid.set_cells(id, &gone);
+    s.clients[0].creative = true;
+    s.lay_in_yard(0, k, plan.payload, 0, 20).unwrap();
+    run(&mut s, 3.0);
+    assert!(s.world.rigid.get(id).unwrap().cells == r.cells && s.cranes_left(k).is_none());
+    s.clients[0].creative = false;
+    // no room for a second beside it pointed at the same place: it goes where there is
+    run(&mut s, 0.3);
+    s.clients[0].phys.pos = r.to_world(DVec3::new(20.0, 20.5, 14.0));
+    s.clients[0].phys.fwd = r.rot * DVec3::X;
+    s.clients[0].busy_to = 0;
+    drain(&l);
+    let floor = IVec3::new(20, 20, 0);
+    s.clients[0].phys.pos = r.to_world(floor.as_dvec3() + DVec3::new(0.5, 0.5, 1.02));
+    s.touch(0, id, floor);
+    let got = drain(&l);
+    let said: Vec<String> = got.iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t.clone()) } else { None }).collect();
+    assert!(said.iter().any(|t| t.starts_with("The cranes build this ship") && t.contains("Put this in the elevator's hold")), "{said:?}");
+    let told = got.iter().find_map(|m| if let ToClient::Slipway { body, dims, cells, .. } = m { Some((*body, *dims, cells.iter().filter(|m| **m != AIR).count())) } else { None });
+    assert_eq!(told, Some((id, [24, 9, 9], ship.len())));
+    // nothing in the store: nothing is built, and they say so once
+    run(&mut s, 12.0);
+    assert_eq!(chat(&l).iter().filter(|t| t.starts_with("The cranes wait")).count(), 1);
+    // what it takes put in the hold comes up unasked, and no more of it
+    let mut need: BTreeMap<u16, u16> = BTreeMap::new();
+    for m in &ship {
+        *need.entry(robots::made_of(robots::planned(*m))).or_default() += 1;
+    }
+    for (item, n) in &need {
+        s.fill(at, Stack::new(*item, 5));
+        s.fill(at, Stack::new(*item, *n));
+    }
+    s.fill(at, stack("cargo pod", 40));
+    let before = s.world.rigid.get(id).unwrap().cells.iter().filter(|m| **m != AIR).count();
+    // (kept in a save on the way)
+    let bytes = s.snapshot().to_bytes();
+    let back = Server::from_save(Save::from_bytes(&bytes).unwrap(), channel().1);
+    assert_eq!(back.cranes_file(), s.cranes_file());
+    assert!(back.cranes_left(k) == Some(ship.len()));
+    for _ in 0..4000 {
+        s.lifters.list.get_mut(&k).unwrap().charge = 1e13;
+        run(&mut s, 1.0);
+        if s.cranes_left(k).is_none() {
+            break;
+        }
+    }
+    let said = chat(&l);
+    assert!(said.iter().any(|t| t.starts_with("The cranes have built the ship")), "{said:?} {:?} hold {:?} pods {:?} store {:?} need {need:?}", s.cranes_left(k), s.chests[&k].iter().flatten().collect::<Vec<_>>(), s.lifters.pods, s.chests.iter().filter(|c| *c.0 != k).collect::<Vec<_>>());
+    let r = s.world.rigid.get(id).unwrap().clone();
+    assert_eq!(r.cells.iter().filter(|m| **m != AIR).count(), before + ship.len());
+    let store = s.chests[&key(Block { pos: IVec3::new(at.pos.x, at.pos.y, s.world.bodies[0].layers - 1), ..at })].clone();
+    assert!(store.iter().flatten().all(|x| x.item == blank || !need.contains_key(&x.item)), "nothing over: {store:?}");
+    // and it is a ship: whole engines, one cockpit, off it goes
+    let new = (0..r.cells.len() as i32).map(|j| IVec3::new(j % r.dims.x, j / r.dims.x % r.dims.y, j / (r.dims.x * r.dims.y))).find(|c| ship::is_helm(r.cell(*c)) && *c != helm).unwrap();
+    s.clients[0].creative = true;
+    s.clients[0].slots[0] = None;
+    s.clients[0].phys.pos = r.to_world(new.as_dvec3() + DVec3::new(0.5, 0.5, 2.0));
+    s.clients[0].helm_used = 0;
+    s.touch(0, id, new);
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+}
+
+/// Two ships of one plan stand apart, so each is taken out alone; a wrong block in the way is told; a yard full of other things still gets what the
+/// plan takes; and a plan or a save that makes no sense builds nothing.
+#[test]
+fn the_cranes_keep_ships_apart_and_refuse_what_makes_no_ship() {
+    use crate::cranes::Slip;
+    use crate::robots::{Plan, Want};
+    let (mut s, l, at, id) = in_orbit();
+    let k = key(at);
+    let hull = BLOCKS.id("ship hull");
+    let want = |m: u16| Want { block: m, choice: None };
+    let bar: Vec<_> = (0..12).map(|x| ([x, 0, 0], want(if x == 5 { BLOCKS.id("cockpit") } else { hull }))).collect();
+    s.bots.drawn.insert(1, Plan { cells: bar, look: 0 });
+    s.bots.drawn.insert(2, Plan { cells: vec![([0, 0, 0], want(*ship::PAD_ID))], look: 0 });
+    assert_eq!(s.lay_in_yard(0, k, 2, 0, 30).unwrap_err(), "There is nothing to build of this plan.");
+    for _ in 0..2 {
+        s.lay_in_yard(0, k, 1, 0, 30).unwrap();
+        run(&mut s, 6.0);
+        assert_eq!(s.cranes_left(k), None);
+    }
+    let r = s.world.rigid.get(id).unwrap().clone();
+    let helms: Vec<IVec3> = (0..r.cells.len() as i32).map(|j| IVec3::new(j % r.dims.x, j / r.dims.x % r.dims.y, j / (r.dims.x * r.dims.y))).filter(|c| ship::is_helm(r.cell(*c))).collect();
+    assert_eq!(helms.len(), 2);
+    assert!(helms.iter().all(|h| crate::yard::joined(&r, IVec3::ZERO, 64, *h).len() == 12));
+    // its nose gone and another block there: told, not built over
+    let nose = helms[0] + IVec3::new(6, 0, 0);
+    s.world.rigid.set_cells(id, &[(nose, BLOCKS.id("steel")), (nose - IVec3::X, AIR)]);
+    drain(&l);
+    s.lay_in_yard(0, k, 1, 0, helms[0].x).unwrap();
+    run(&mut s, 2.0);
+    let said = chat(&l);
+    assert!(said.iter().any(|t| t.contains("11 blocks. 1 are left out")), "{said:?}");
+    // the store's slots are the plan's while the cranes build
+    let other: Vec<Slot> = (0..items::CHEST_SLOTS).map(|j| (j < 6).then(|| Stack::new(BLOCKS.id("steel") + j as u16, 1))).collect();
+    s.clients[0].creative = false;
+    s.lay_in_yard(0, k, 1, 0, 60).unwrap();
+    let asked = other.iter().flatten().map(|x| (*x, 256)).collect();
+    let ask = s.cranes_ask(k, &other, asked);
+    assert!(ask.iter().filter(|x| other.iter().flatten().any(|o| o.item == x.0.item)).all(|x| x.1 < ITEMS.stack(x.0.item) as u32));
+    assert!(ask.iter().any(|x| x.0.item == hull && x.1 == 11), "{ask:?}");
+    s.stop_cranes(k);
+    // a damaged save's places are let be
+    let slip = Slip { plan: 1, turn: 9, at: IVec3::new(20, 20, 5), free: true, on: true };
+    let far = [IVec3::splat(i32::MIN), IVec3::new(60, 39, 30), IVec3::new(20, 20, 0), IVec3::new(500, 20, 5)];
+    s.lifters.slips.clear();
+    s.load_cranes(&vec![(at, far.map(|at| Slip { at, turn: 0, ..slip }).to_vec())]);
+    assert!(s.cranes_left(k).is_none() && s.cranes_file().is_empty());
+    s.load_cranes(&vec![(at, vec![Slip { plan: 77, ..slip }, slip])]);
+    assert_eq!((s.cranes_left(k), s.cranes_file().len()), (Some(12), 1));
+}
+
 /// The plates in the longest berth's floor: all but its two striped edges and the 13 striped lines across it.
 const FLOOR_5: usize = 200 * 40 - 2 * 200 - 13 * 38;
 
@@ -379,6 +517,25 @@ fn cost_of_a_yard() {
     let t = std::time::Instant::now();
     (0..100).for_each(|_| s.tick());
     println!("a tick with it standing: {:.2} ms", ms(t) / 100.0);
+    // (its upper half gone, and the cranes at it)
+    s.clients[0].slots[0] = Some(Stack::new(ITEMS.named("building plan").unwrap(), 1));
+    s.clients[0].creative = true;
+    s.clients[0].hand = 0;
+    let k = key(at);
+    let t = std::time::Instant::now();
+    println!("{}, drawn in {:.1} ms", s.draw_in_yard(0, 0, k, helm, 0), ms(t));
+    let plan = s.clients[0].slots[0].unwrap().payload;
+    let whole = s.world.rigid.get(id).unwrap().cells.clone();
+    let r = s.world.rigid.get(id).unwrap();
+    let off: Vec<(IVec3, u16)> = (0..r.cells.len() as i32).map(|j| IVec3::new(j % r.dims.x, j / r.dims.x % r.dims.y, j / (r.dims.x * r.dims.y))).filter(|c| c.z > 16 && r.cell(*c) != AIR).map(|c| (c, AIR)).collect();
+    s.world.rigid.set_cells(id, &off);
+    let t = std::time::Instant::now();
+    println!("{:?}, laid out in {:.1} ms", s.lay_in_yard(0, k, plan, 0, 100), ms(t));
+    let t = std::time::Instant::now();
+    (0..100).for_each(|_| s.tick());
+    println!("a tick with the cranes at work: {:.2} ms", ms(t) / 100.0);
+    s.stop_cranes(k);
+    s.world.rigid.get_mut(id).unwrap().cells = whole;
     let t = std::time::Instant::now();
     s.touch(0, id, helm);
     println!("taken out: {:.1} ms", ms(t));

@@ -810,6 +810,11 @@ ordinary and `play` builds have no hooks at all.
 - Use a cockpit in the yard and all that holds on to it is a ship, docked where it was built. Jump casts off. What has no cockpit stays: a
   station. A ship too big for the ground (over 4,096 blocks, or over 63 m) never lands: from the "Where to?" screen (`M`) it flies into orbit round another body, or back to its yard.
 - Docked at its yard a ship fills its tanks from the store (canisters or fusion cells). "Shipyard" on that screen then sets it down as blocks, to repair it or build it bigger.
+- **Build a ship from a plan** (ADR 0626): use a `building plan` on a cockpit in the berth and the whole ship is saved on it, up to 65,536 blocks. Use the drawn
+  plan on the berth and the cranes build that ship across the middle of it, where there is room nearest to where you point: you see the finished ship through, and robots bring
+  its blocks from the store. What the store lacks comes up by itself once it lies in the elevator's hold; the chat and the control desk say what that is. The cranes put down 4 blocks
+  a second at the first stage and 16 at the last, and one more for each `builder robot` in the yard's store (32 at most). Pointed at a ship that lost blocks, its plan makes it
+  whole again. A drawn plan used on the control desk stops the cranes. A ship saved on the ground can be built in the yard too, and in creative it costs nothing.
 - Beside the berth you can build a station up to 7 m out from the frame. A ship's life support takes full oxygen tanks out of the store when docked. Once
   a ship is set down, use its chests to empty them into the store.
 - Heavy things (a machine of several tonnes) go up in parts: the climber takes longer over them.

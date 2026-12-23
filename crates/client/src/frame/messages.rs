@@ -420,7 +420,10 @@ impl App {
                 // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
                 Recv::Msg(ToClient::Cells(v)) => {
                     crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
+                    self.slips.set(&self.world, &v, Instant::now());
                 }
+                // the ship a yard's cranes build (ADR 0626)
+                Recv::Msg(ToClient::Slipway { body, lo, dims, cells }) => self.slips.told(body, lo, dims, cells),
                 // a yard's store (ADR 0616): its chest's window, which stands in no cell here
                 Recv::Msg(ToClient::Opened(at, by)) => {
                     if self.menu.is_none() {

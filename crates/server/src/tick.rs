@@ -413,6 +413,7 @@ impl Server {
                         self.tell_satellites(Some(i));
                         self.clients[i].link.send(ToClient::Places(self.places_sent.clone()));
                         self.tell_tethers(i);
+                        self.tell_cranes(i);
                         // no admin plays survival (lane C, roles)
                         self.demote(i);
                         let line = format!("{} joined", self.clients[i].player.name);
@@ -774,6 +775,7 @@ impl Server {
         self.cool_airships();
         // nor the yards in orbit, which stand still (ADR 0616)
         self.yards();
+        self.cranes();
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])

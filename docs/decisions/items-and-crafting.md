@@ -3139,4 +3139,23 @@ ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` hol
   overlap then. Docked, a ship's life support takes a full oxygen tank out of the store; what a chest of a ship set down held goes there when it is used.
 - Saved behind flag bit 6, a new tail; older saves load, and an elevator in one gets its yard at the first tick.
 Rejected: ships built on the ground and lifted whole (the solver, and 0563's limits); a yard on the moving end past the balance height (it is flung outward).
-Open: a small ship carried by a huge one, which is the way down to a world; a second frame; robots that build from a plan there; two huge ships meeting.
+Open: a small ship carried by a huge one, which is the way down to a world; a second frame; two huge ships meeting. (Robots that build from a plan: the entry below.)
+
+### A yard's cranes build ships from plans (ADR 0626, 2026-12-24)
+The developer: "bots going around and placing and transporting stuff" in the yard, and plans for whole ships (0614). `server::cranes` holds the rules, `cranes` in
+`data/elevator.toml` the speed.
+- **The same two plans as on the ground.** A building plan used on a cockpit over the berth draws its ship, up to 65,536 blocks (4,096 on the ground); a drawn plan used on the
+  berth has the cranes build it. One plan at a time in a yard.
+- **The place is found, not aimed:** across the middle, as near to where the player points as there is room, turned so that it fits, a row of cells free on both sides (what touches is one
+  ship), and past the place of a ship that is out where that can be. Pointed at a ship of the same plan that stands there with blocks gone, it makes that one whole: a yard
+  remembers its last 16 ships of plans, and nine in ten of the blocks there have to be the plan's.
+- **Out of the yard's store**, from the lowest block up, 4 to 16 a second by the stage and one more for each builder robot lying in the store. The store asks the elevator by
+  itself for what the plan takes and no more; nobody puts one of each thing in it for that. One of each kind that lay there before stays; other kinds take no new slots meanwhile.
+- **A ship cannot be taken out while the cranes are at it**; they wait while a ship lies docked in their way, and never put a block in somebody.
+- **What is drawn:** the ship still to come seen through (`ToClient::Slipway`, once, whole; then the cells as they are set), and robots with their loads, which are the client's own:
+  the server moves none, so a yard at work costs no more than its cells.
+- Saved behind flag bit 5, a new tail: which plan, where, how it is turned. What is left to build is worked out again.
+- All drawn plans together hold 524,288 blocks (262,144 before), as eight of the biggest ships fill it.
+Rejected: ghosts in the world's grid as on the ground (a yard's cells are its body's, not the grid's); real robots flying there (stations stand only in the grid, 0564, and 32
+robots' flights a second would be sent for a look).
+Open: the cranes drawn over the berth go on to and fro by the clock, not to the block they set.

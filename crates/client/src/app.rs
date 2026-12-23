@@ -247,6 +247,8 @@ pub(crate) struct App {
     pub(crate) jetted: Vec<u32>,
     /// The carts on the rails (ADR 0402, `carts`) by id, and the one looked at.
     pub(crate) robots: crate::robots::Robots,
+    /// The ships the yards' cranes build.
+    pub(crate) slips: crate::cranes::Slips,
     pub(crate) carts: std::collections::BTreeMap<u32, crate::carts::Seen>,
     pub(crate) aim_cart: Option<u32>,
     /// Carts told of before the rail they are on: tried again each frame.
