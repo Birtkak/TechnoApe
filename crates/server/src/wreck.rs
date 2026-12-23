@@ -53,7 +53,7 @@ impl Server {
         let wide = dry.map_or(0.0, |h| self.dent(h, kg, knock, ways, changed));
         self.events.push(Event::Crash { at, speed: knock as f32, fuel: if ship_kind(&body) == engine::ship::CHEMICAL { fuel as f32 } else { 0.0 } });
         // a door or a bed is one thing in two blocks: it comes out whole, or its halves would each be dug up as one
-        for (c, item) in unhinged(&mut body) {
+        for (c, item) in unhinged(&mut body, s.flip) {
             *self.item_made.entry(item).or_default() += 1;
             self.let_go(body.to_world(c.as_dvec3() + 0.5) + up, DVec3::ZERO, vec![Stack::new(item, 1)], (0, 0), 0);
         }
@@ -164,16 +164,19 @@ impl Server {
 }
 
 /// The doors and beds of `body` taken out of it: where each was, and the one item it is.
-fn unhinged(body: &mut Rigid) -> Vec<(IVec3, u16)> {
+fn unhinged(body: &mut Rigid, flip: bool) -> Vec<(IVec3, u16)> {
     let d = body.dims;
     let cell = |k: usize| IVec3::new(k as i32 % d.x, k as i32 / d.x % d.y, k as i32 / (d.x * d.y));
     let mut out = Vec::new();
     for k in 0..body.cells.len() {
         let c = cell(k);
         let Some((row, above)) = BLOCKS.get(body.cells[k]).and_then(|r| Some((r, r.above?))) else { continue };
-        // (a bed's other half lies beside it, whichever way the ship's cells run)
-        let sides: &[IVec3] = if row.lie { &[IVec3::X, IVec3::NEG_X, IVec3::Y, IVec3::NEG_Y] } else { &[IVec3::Z] };
-        let Some(o) = sides.iter().map(|s| c + *s).find(|o| body.cell(*o) == above) else { continue };
+        // (a bed's head lies along its turn, mirrored where the grid the ship left ran against its cells)
+        let [x, y] = engine::edit::TURNS[row.turn as usize];
+        let o = c + if row.lie { IVec3::new(x, if flip { -y } else { y }, 0) } else { IVec3::Z };
+        if body.cell(o) != above {
+            continue;
+        }
         out.push((c, row.drops.unwrap_or(row.id)));
         body.cells[k] = AIR;
         body.cells[((o.z * d.y + o.y) * d.x + o.x) as usize] = AIR;
@@ -188,6 +191,23 @@ fn ship_kind(b: &Rigid) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Two beds in a line come out as two beds, and nothing of them is left.
+    #[test]
+    fn beds_in_a_line_come_out_whole() {
+        for (turn, flip) in [("", false), (" 1", false), (" 1", true), (" 2", false), (" 3", false), (" 3", true)] {
+            let (foot, head) = (BLOCKS.id(&format!("bed foot{turn}")), BLOCKS.id(&format!("bed head{turn}")));
+            let [x, y] = engine::edit::TURNS[BLOCKS.get(foot).unwrap().turn as usize];
+            let back = x + if flip { -y } else { y } < 0;
+            let row = if back { [head, foot, head, foot] } else { [foot, head, foot, head] };
+            let dims = if x != 0 { IVec3::new(4, 1, 1) } else { IVec3::new(1, 4, 1) };
+            let mut all = engine::rigid::Bodies::default();
+            all.spawn(dims, row.to_vec(), DVec3::ZERO, glam::DQuat::IDENTITY, false);
+            let mut b = all.list.remove(0);
+            let out = unhinged(&mut b, flip);
+            assert_eq!((out.len(), b.cells.iter().filter(|m| **m != AIR).count()), (2, 0), "{turn} {flip}");
+        }
+    }
 
     /// The hole grows with the speed and the weight, is small at a slow crash, wider in dirt than in stone, and never past `WIDEST`.
     #[test]

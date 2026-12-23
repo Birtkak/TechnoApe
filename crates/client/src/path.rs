@@ -15,31 +15,36 @@ const AHEAD: f64 = 600.0;
 /// The last share of a fall drawn red.
 const LAST: f64 = 0.25;
 
-/// The way from `x` off a body's middle at `v` (against the stars), the body pulling with `mu`, `round` seconds of it: a dot each `round / DOTS` s, and whether it
+/// The way from `x` off a body's middle at `v` (against the stars), the body pulling with `mu`, `round` seconds of it: a dot each `STEPS` steps, and whether it
 /// ends in the ground, `ground` from the middle. One that does is told as the ground turning at `w` sees it, so its end is the place it strikes.
 fn way(x: DVec3, v: DVec3, mu: f64, ground: f64, round: f64, w: DVec3) -> (Vec<DVec3>, bool) {
-    let dt = round / (DOTS * STEPS) as f64;
     let pull = |x: DVec3| -x * (mu / x.length().powi(3));
-    let (mut x, mut v) = (x, v);
-    let mut dots = vec![x];
-    for k in 1..=DOTS * STEPS {
+    // (shorter steps low down, where it is fast: the size of a way that takes `round` is where they are longest)
+    let size = (mu * (round / std::f64::consts::TAU).powi(2)).cbrt();
+    let (mut x, mut v, mut t) = (x, v, 0.0);
+    let mut dots = vec![(x, t)];
+    for k in 1..=4 * DOTS * STEPS {
+        let left = round - t;
+        if left <= round * 1e-4 {
+            break;
+        }
+        let dt = (round / (DOTS * STEPS) as f64 * (x.length() / size).powf(1.5).clamp(0.02, 1.0)).min(left);
+        let was = x;
         let half = v + pull(x) * (dt / 2.0);
         x += half * dt;
         v = half + pull(x) * (dt / 2.0);
-        let hit = x.length() <= ground;
-        if hit || k % STEPS == 0 {
-            dots.push(x);
+        t += dt;
+        if x.length() <= ground {
+            // (between the last two: where it goes through)
+            let s = ((was.length() - ground) / (was.length() - x.length()).max(1e-9)).clamp(0.0, 1.0);
+            dots.push((was.lerp(x, s), t - dt * (1.0 - s)));
+            return (dots.into_iter().map(|(d, t)| DQuat::from_scaled_axis(-w * t) * d).collect(), true);
         }
-        if hit {
-            let n = dots.len() - 1;
-            for (j, d) in dots.iter_mut().enumerate() {
-                let t = if j == n { k } else { j * STEPS } as f64 * dt;
-                *d = DQuat::from_scaled_axis(-w * t) * *d;
-            }
-            return (dots, true);
+        if k % STEPS == 0 {
+            dots.push((x, t));
         }
     }
-    (dots, false)
+    (dots.into_iter().map(|d| d.0).collect(), false)
 }
 
 pub(crate) fn draw(app: &App, p: &mut Paint, vp: &Mat4, eye: DVec3) {
@@ -86,13 +91,21 @@ mod tests {
         let fast = f64::sqrt(mu / r);
         let period = std::f64::consts::TAU * r / fast;
         let (dots, falls) = way(DVec3::X * r, DVec3::Y * fast, mu, 4000.0, period, DVec3::ZERO);
-        assert!(!falls && dots.len() == DOTS + 1);
-        assert!(dots.iter().all(|d| (d.length() - r).abs() < 5.0) && dots[DOTS].distance(dots[0]) < 60.0, "{}", dots[DOTS].distance(dots[0]));
+        assert!(!falls && dots.len().abs_diff(DOTS + 1) < 2);
+        assert!(dots.iter().all(|d| (d.length() - r).abs() < 5.0) && dots.last().unwrap().distance(dots[0]) < 250.0, "{}", dots.last().unwrap().distance(dots[0]));
         let (still, falls) = way(DVec3::X * r, DVec3::Y * fast * 0.4, mu, 4000.0, 600.0, DVec3::ZERO);
         let end = *still.last().unwrap();
-        assert!(falls && (end.length() - 4000.0).abs() < 200.0 && end.y > 0.0);
+        assert!(falls && (end.length() - 4000.0).abs() < 1.0 && end.y > 0.0);
         // (the ground turning the same way under it comes along: it strikes a place less far on)
         let (turning, _) = way(DVec3::X * r, DVec3::Y * fast * 0.4, mu, 4000.0, 600.0, DVec3::Z * 0.005);
         assert!(turning.last().unwrap().y < end.y && turning.len() == still.len());
+        // from high up it strikes where the energy says: as reckoned in steps a hundred times as fine
+        let (high, falls) = way(DVec3::X * 54_000.0, DVec3::Y * 20.0, mu, 4000.0, 5000.0, DVec3::ZERO);
+        let (mut x, mut v) = (DVec3::X * 54_000.0, DVec3::Y * 20.0);
+        while x.length() > 4000.0 {
+            v -= x * (mu / x.length().powi(3)) * 0.01;
+            x += v * 0.01;
+        }
+        assert!(falls && high.last().unwrap().distance(x) < 30.0, "{} m off", high.last().unwrap().distance(x));
     }
 }

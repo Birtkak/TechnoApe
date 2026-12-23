@@ -128,7 +128,7 @@ pub(super) struct Ship {
     /// Its cockpit's cell and the way its nose points, in its own cells, and whether the grid it left ran against them (`cell_turn`).
     pub(super) helm: IVec3,
     pub(super) nose: DVec3,
-    flip: bool,
+    pub(super) flip: bool,
     pub(super) chests: Vec<(IVec3, Vec<Slot>)>,
     pub(super) furnaces: Vec<(IVec3, engine::furnace::Furnace)>,
     /// The charge of its batteries, J.
@@ -140,9 +140,9 @@ pub(super) struct Ship {
     pub(super) landing: bool,
     /// On its way between two bodies, or up to the space station and down again.
     pub(super) cross: Option<Crossing>,
-    /// Whether it is docked at the station, and where a way down ends (neither saved: found anew).
+    /// Whether it is docked at the station, and where a way down ends (neither saved: found anew; the map's pick sets it to None to have its new `aim` found).
     pub(super) dock: Dock,
-    spot: Option<DVec3>,
+    pub(super) spot: Option<DVec3>,
     /// The landing place its pilot picked (`bound_at`): the body, and the way to it from the body's middle in the body's own frame.
     pub(super) aim: Option<(u16, DVec3)>,
     /// Whether it has left the ground since it was gathered: only then, or with nobody at the helm, it settles.
@@ -308,6 +308,14 @@ pub(super) fn trip(world: &World, cells: &[u16], a: usize, b: usize) -> Option<f
 /// The kind of engine a ship of the blocks `cells` flies on (it has one: `gather`).
 pub(super) fn kind_of(cells: &[u16]) -> &'static str {
     cells.iter().filter_map(|m| SHIPS.of(*m)).find(|p| p.thrust > 0.0).map_or(ship::CHEMICAL, |p| p.engine.as_str())
+}
+
+/// What the pilot is told of the way to `to`.
+fn way(to: u16, plan: Result<Plan, Not>) -> Way {
+    match plan {
+        Ok(p) => Way { to, can: Can::Go, short: p.short, say: p.say },
+        Err(n) => Way { to, can: Can::No, short: n.short, say: n.say },
+    }
 }
 
 /// What a ship's station is called: its own yard or the space station.
@@ -851,7 +859,7 @@ impl Server {
                 let plan = self.world.rigid.get(s.body).map(|b| self.to_body(&s, b, t as usize, dir, self.clients[i].creative));
                 // (a trip refused leaves the one it is on)
                 if plan.as_ref().is_some_and(|p| p.is_ok()) {
-                    s.aim = dir.map(|d| (t, d));
+                    s.aim = dir.filter(|_| !self.world.bodies[t as usize].gas && !s.craft.orbit).map(|d| (t, d));
                 }
                 plan.map_or(String::new(), |plan| s.bind(&self.world.rows[t as usize].name, plan))
             }
@@ -1007,6 +1015,8 @@ impl Server {
         // (a ship too big for the ground circles as over a giant)
         let (gas, y) = (self.world.bodies[t].gas || s.craft.orbit, s.yard);
         let docked = s.dock != Dock::Away;
+        // (what circles comes down nowhere)
+        let dir = dir.filter(|_| !gas);
         if t == here && s.craft.orbit {
             return Err(Not::new("Too big to land", "It stays in orbit."));
         }
@@ -1123,10 +1133,6 @@ impl Server {
         let s = &self.ships[k];
         let Some(b) = self.world.rigid.get(s.body) else { return };
         let (p, creative) = (b.pos, self.clients[i].creative);
-        let way = |to: u16, plan: Result<Plan, Not>| match plan {
-            Ok(p) => Way { to, can: Can::Go, short: p.short, say: p.say },
-            Err(n) => Way { to, can: Can::No, short: n.short, say: n.say },
-        };
         let mut ways = Vec::new();
         if s.cross.is_none() {
             let docked = |short: &str, say: &str| Way { to: ship::STATION, can: Can::Go, short: short.into(), say: say.into() };
@@ -1145,12 +1151,22 @@ impl Server {
         self.clients[i].link.send(ToClient::Ways(ways));
     }
 
+    /// Whether the ship client i flies can land on body `to` at the place `dir` from its middle (as `bound_at`), as `ways` says it of a body; None: it flies none, or an
+    /// airship, or is on its way between two worlds.
+    #[allow(dead_code, reason = "the map's landing spots ask it")]
+    pub(super) fn way_at(&self, i: usize, to: u16, dir: DVec3) -> Option<Way> {
+        let id = self.clients[i].player.id;
+        let s = self.ships.iter().find(|s| s.pilot == Some(id) && s.cross.is_none() && !self.bags.contains_key(&s.body))?;
+        let dir = dir.try_normalize().filter(|_| (to as usize) < self.world.bodies.len())?;
+        Some(way(to, self.to_body(s, self.world.rigid.get(s.body)?, to as usize, Some(dir), self.clients[i].creative)))
+    }
+
     /// Client i out of docked ship k's seat into the space station.
     fn step_over(&mut self, i: usize, k: usize) {
         let line = match self.aboard() {
             Some((to, look)) => {
                 // (it waits for its pilot, wherever it was to go on to)
-                (self.ships[k].pilot, self.ships[k].to) = (None, Some(ship::STATION));
+                (self.ships[k].pilot, self.ships[k].to, self.ships[k].aim) = (None, Some(ship::STATION), None);
                 self.space.visiting.insert(self.clients[i].player.name.clone());
                 self.put(i, to, look);
                 let c = &mut self.clients[i];
@@ -1669,6 +1685,10 @@ impl Server {
                 c.link.send(ToClient::Chat("Autopilot off: you fly.".into()));
             }
         }
+        // (the place it was to land on goes with its trip, whoever ended that)
+        if s.to.is_none() && !s.landing {
+            s.aim = None;
+        }
         // so does flying by hand with an empty seat or a trip
         if pilot.is_none() || s.to.is_some() || s.landing {
             s.steer = None;
@@ -1916,7 +1936,11 @@ impl Server {
         // (from higher up less: the station's gain)
         let from = c.off.length().max(r + ship::CLEAR);
         let cost = if hop && !docks {
-            let thrown = s.aim.filter(|_| from < r + FAR_UP).map_or(0.0, |_| ship::throw(g, r, c.off.angle_between(end - world.pose(c.from as usize, world.time).centre)) * if self.thick(c.from as usize) { 1.0 } else { 2.0 });
+            let thrown = s.aim.filter(|_| from < r + FAR_UP).map_or(0.0, |_| {
+                // (over the ground, as it was reckoned: the ground has turned since it left)
+                let (then, now) = (world.pose(c.from as usize, world.time - c.gone), world.pose(c.from as usize, world.time));
+                ship::throw(g, r, (then.rot.inverse() * c.off).angle_between(now.rot.inverse() * (end - now.centre)))
+            } * if self.thick(c.from as usize) { 1.0 } else { 2.0 });
             self.fall_cost(c.from as usize, from) + thrown
         } else if hop { ship::lift(g, r, from, end.distance(world.pose(c.from as usize, world.time).centre)) } else { ship::escape(g, r, from) + ship::away(gt, rt) };
         let dv = cost * (c.burnt(now) - c.burnt(was));

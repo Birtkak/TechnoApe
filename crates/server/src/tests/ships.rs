@@ -1246,11 +1246,13 @@ fn a_ship_lands_on_the_place_its_pilot_picked() {
     // (nearly empty: refused, and nothing is remembered)
     let tank = s.ships[0].craft.tank;
     s.ships[0].flight.fuel = tank * 0.01;
+    assert_eq!(s.way_at(0, 0, place).map(|w| w.short), Some("Too little fuel".to_string()));
     s.bound_at(0, 0, place);
     assert!(s.ships[0].aim.is_none() && s.ships[0].to.is_none(), "{:?}", chat(&l));
     s.ships[0].flight.fuel = tank;
     // (one ask every few ticks is taken)
     run(&mut s, 0.2);
+    assert_eq!(s.way_at(0, 0, place).map(|w| (w.to, w.can)), Some((0, engine::ship::Can::Go)));
     s.bound_at(0, 0, place);
     assert_eq!((s.ships[0].to, s.ships[0].aim), (Some(0), Some((0, place))), "{:?}", chat(&l));
     // another trip forgets it
@@ -1284,6 +1286,11 @@ fn a_ship_lands_on_the_place_its_pilot_picked() {
         at
     };
     ends(&mut back, 0, place);
+    // (its pilot takes it back by getting up and sitting down: the place is forgotten, it does not fly back there later)
+    let mut free = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    (free.ships[0].cross, free.ships[0].to, free.ships[0].landing) = (None, None, false);
+    run(&mut free, 0.2);
+    assert_eq!(free.ships[0].aim, None);
     let helm = ends(&mut s, 0, place);
     // on to a place on Luna, a quarter round from where trips end
     s.clients[0].creative = true;

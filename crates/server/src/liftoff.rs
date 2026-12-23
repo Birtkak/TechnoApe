@@ -282,7 +282,7 @@ impl Server {
             no
         };
         if let Some(why) = stop {
-            (s.launch.phase, s.to) = (Phase::Held, None);
+            (s.launch.phase, s.to, s.aim) = (Phase::Held, None, None);
             if std::mem::take(&mut s.launch.loud) {
                 self.say(format!("Mission control: the countdown is stopped, {why}"));
             }
@@ -354,7 +354,7 @@ pub(super) fn leave(s: &mut Ship, stick: Option<ship::Stick>, high: f64, dt: f64
     let Phase::Rising { from, secs } = s.launch.phase else { return stick };
     let let_go = stick.is_none_or(|k| k.rise < 0.0) && s.to.is_none();
     if !s.flew && (let_go || secs > STUCK_S) {
-        (s.launch.phase, s.launch.jumped, s.to) = (Phase::Held, true, None);
+        (s.launch.phase, s.launch.jumped, s.to, s.aim) = (Phase::Held, true, None, None);
         return stick;
     }
     if high - from > CLEAR_M || let_go || s.landing || s.flight.fuel <= 0.0 {

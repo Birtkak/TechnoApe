@@ -46,6 +46,12 @@ const SLEEP_V: f64 = 0.05;
 /// Debris of more blocks than `HEAVY` comes to rest sooner, m/s: a wreck's hulls lean on each other and creak for a minute, and lie as blocks after.
 const SLEEP_HEAVY: f64 = 0.6;
 const HEAVY: usize = 64;
+
+/// The speed under which heavy debris counts as at rest where the pull is `g`, m/s: less where that is weak, or a piece thrown up would fall asleep in the air at the
+/// top of its way.
+fn calm(g: f64) -> f64 {
+    SLEEP_HEAVY.min(0.2 * g).max(SLEEP_V)
+}
 /// Debris touches with at most about this many points ([draft], `breakup`): eight hulls of 2,000 each held the tick half a second.
 const ROUGH: usize = 240;
 const SLEEP_T: f64 = 0.5;
@@ -932,7 +938,7 @@ impl Bodies {
             if b.asleep || held.iter().any(|h| h.0 == i) {
                 continue;
             }
-            let still = if b.debris && b.sh().count > HEAVY { SLEEP_HEAVY } else { SLEEP_V };
+            let still = if b.debris && b.sh().count > HEAVY { calm(world.gravity(b.pos).length()) } else { SLEEP_V };
             let slow = b.v.length() < still && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < still;
             let on_the_spot = b.pos.distance(b.rest.0) < CREEP && crate::same::angle_turned(b.rot, b.rest.1) < CREEP_TURN;
             if slow || on_the_spot {
@@ -1572,7 +1578,9 @@ impl Bodies {
                 // (a stack may be in those blocks now)
                 self.settled = false;
             } else {
-                b.debris = false;
+                // (its points are no longer thinned, as when it is loaded)
+                (b.debris, b.shape) = (false, None);
+                b.shape();
                 keep.push(b);
             }
         }
@@ -1827,7 +1835,7 @@ mod tests {
                 if b.asleep || held.iter().any(|h| h.0 == i) {
                     continue;
                 }
-                let still = if b.debris && b.sh().count > HEAVY { SLEEP_HEAVY } else { SLEEP_V };
+                let still = if b.debris && b.sh().count > HEAVY { calm(world.gravity(b.pos).length()) } else { SLEEP_V };
             let slow = b.v.length() < still && b.w.length() * b.sh().radius.max(if b.loose.is_some() { 0.0 } else { 0.5 }) < still;
                 let on_the_spot = b.pos.distance(b.rest.0) < CREEP && b.rot.angle_between(b.rest.1) < CREEP_TURN;
                 if slow || on_the_spot {
@@ -2053,6 +2061,15 @@ mod tests {
             }
         }
         (w, Block { pos: base.pos + IVec3::Z, ..base })
+    }
+
+    /// Heavy debris is never at rest at the top of its way: it is over the speed for rest again before it would sleep, on Terra, Luna and lighter bodies.
+    #[test]
+    fn debris_does_not_sleep_in_the_air() {
+        for g in [0.5, 1.6, 2.4, 3.7, 9.8, 25.0] {
+            assert!(2.0 * calm(g) / g < SLEEP_T, "{g}");
+        }
+        assert_eq!(calm(9.8), SLEEP_HEAVY);
     }
 
     /// A cell set (bugs/2026-11-26_14-51-04): a break and a place outside the box keep every other block where it is,
