@@ -438,6 +438,7 @@ impl Server {
         // balloons in flight: a ridden one hangs where it was for its rider to come back aboard
         s.balloons = save.balloons.iter().filter(|b| s.world.rigid.get(b.0).is_some()).map(|&(body, flight, ridden)| balloons::Balloon::saved(body, flight, ridden)).collect();
         s.load_ships(&save.ships);
+        s.load_holes(&save.holes);
         // ejecta flying when it was saved fly on by gravity (ADR 0350 review: the solver would let them through the
         // ground), and those the water slowed sink on (ADR 0396); a lava bomb keeps to the solver
         let bomb = engine::blocks::BLOCKS.id("lava bomb");
@@ -638,6 +639,7 @@ impl Server {
             works: self.works_file(),
             balloons: self.balloons_file(),
             ships: self.ships_file(),
+            holes: self.holes_file(),
             spans: self.span_list(),
             elevators: self.elevators_file(),
             cooling: self.cooling_file(),
@@ -777,6 +779,10 @@ impl Server {
         let ships = self.ships_file();
         if ships != Default::default() {
             h = fnv(h, &postcard::to_allocvec(&ships).unwrap());
+        }
+        let holes = self.holes_file();
+        if !holes.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&holes).unwrap());
         }
         // the works ([draft]): the rock the wells cooled, the liquefiers' tanks; a world without any keeps its hashes
         let works = self.works_file();

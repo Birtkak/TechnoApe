@@ -130,6 +130,8 @@ pub(super) struct Ship {
     pub(super) cabin: HashSet<IVec3>,
     pub(super) airs: Option<Airs>,
     pub(super) launch: liftoff::Launch,
+    /// What space did to it (ADR 0610, `dangers`).
+    pub(super) hurts: dangers::Hurts,
 }
 
 impl Ship {
@@ -431,7 +433,7 @@ impl Server {
         craft.area = ship::area(body);
         let shell = ship::shell(body);
         let bow = bow(&shell, nose);
-        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None, launch: liftoff::Launch::held(first) });
+        self.ships.push(Ship { body: id, pilot: None, flight: Flight { fuel, ..Default::default() }, craft, shell, bow, asked: 0, helm, nose, flip, chests, furnaces, charge, riders: BTreeMap::new(), to: None, landing: false, cross: None, dock: Dock::Away, spot: None, flew: false, still: 0.0, told: false, held: false, cabin, airs: None, launch: liftoff::Launch::held(first), hurts: Default::default() });
         Ok(self.ships.len() - 1)
     }
 
@@ -484,6 +486,10 @@ impl Server {
         if c.vitals.dead.is_some() || c.spectator || mid.distance(c.phys.pos) > items::BENCH_REACH {
             return;
         }
+        if self.patch(i, k, at) {
+            return;
+        }
+        let (c, Some(body)) = (&self.clients[i], self.world.rigid.get(id)) else { return };
         let (me, m) = (c.player.id, body.cell(at));
         if ship::is_helm(m) {
             match self.ships[k].pilot {
@@ -715,7 +721,7 @@ impl Server {
         let topped = |left: f64| if creative { s.craft.tank } else { s.craft.tank.min(left.max(0.0) + self.stored(kind)) };
         let reaches = |fuel: f64, from: DVec3| ship::reach(&s.craft, fuel) >= self.cost(&s.craft, s.craft.dry + fuel, from, t);
         if docked && s.flight.fuel < s.craft.tank - 1.0 && s.dock == Dock::Filling && reaches(topped(s.flight.fuel), p) {
-            return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: about(time), say: "Leaves when the tanks are full.".into() });
+            return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: about(time), say: self.storm_ahead("Leaves when the tanks are full.".into(), time + 75.0) });
         }
         // what the autopilot will ask for the way back, against what a trip of `need` m/s begun at `mass` leaves, a little on the safe side
         let ground = self.world.bodies[t].centre + DVec3::Z * self.world.bodies[t].radius;
@@ -742,9 +748,10 @@ impl Server {
                 if reaches(topped(left), at) {
                     let on = if over == t { ship::hop(kind) } else { trip(&self.world, &b.cells, over, t).unwrap_or(0.0) };
                     let first = if over == here { 0.0 } else { trip(&self.world, &b.cells, here, over).unwrap_or(0.0) };
-                    let time = about(first + ship::hop(kind) + FILL_S + on);
+                    let secs = first + ship::hop(kind) + FILL_S + on;
+                    let time = about(secs);
                     let say = if over == t { String::new() } else { back(leaves(s.craft.dry + topped(left), self.cost(&s.craft, s.craft.dry + topped(left), at, t))) };
-                    return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: format!("{time}, one stop"), say });
+                    return Ok(Plan { to: Some(Goal::Via(t as u16).code()), landing: false, short: format!("{time}, one stop"), say: self.storm_ahead(say, secs + 75.0) });
                 }
                 if reaches(s.craft.tank, at) {
                     return Err(Not::new("Stop has no fuel", bring(kind)));
@@ -762,7 +769,7 @@ impl Server {
         if gas && left < want {
             return Err(Not::new("Too little fuel", if want <= s.craft.tank && s.flight.fuel < s.craft.tank * 0.98 { "No way back. Fill the tanks." } else { "No way back: too few tanks." }));
         }
-        Ok(Plan { to: Some(t as u16), landing: false, short: about(time), say: if gas { "Circles only: no ground.".into() } else { back(left) } })
+        Ok(Plan { to: Some(t as u16), landing: false, short: about(time), say: self.storm_ahead(if gas { "Circles only: no ground.".into() } else { back(left) }, time + 75.0) })
     }
 
     /// Where the ship client i flies can go, told to its pilot (`ToServer::Ways`): the space station, then every body.
@@ -896,7 +903,7 @@ impl Server {
     }
 
     /// A line to everyone aboard ship `s`.
-    fn tell_aboard(&self, s: &Ship, line: &str) {
+    pub(super) fn tell_aboard(&self, s: &Ship, line: &str) {
         for c in self.clients.iter().filter(|c| s.pilot == Some(c.player.id) || s.riders.contains_key(&c.player.name)) {
             c.link.send(ToClient::Chat(line.into()));
         }
@@ -1053,7 +1060,9 @@ impl Server {
         let mut k = 0;
         while k < self.ships.len() {
             let Some(at) = self.world.rigid.list.iter().position(|b| b.id == self.ships[k].body) else {
-                let s = self.ships.swap_remove(k);
+                let mut s = self.ships.swap_remove(k);
+                s.hurts.holes.clear();
+                self.healed(&s);
                 self.let_go_helm(s.pilot);
                 continue;
             };
@@ -1111,6 +1120,7 @@ impl Server {
                 self.ships[k].still = self.dt;
             }
             self.air_ship(k);
+            self.endanger(k);
             self.tell_helm(k);
             k += 1;
         }
@@ -1144,7 +1154,7 @@ impl Server {
             }
             let inside = self.clients.iter().filter(|c| c.vitals.dead.is_none() && !c.creative && !c.spectator && breathes(body, &cells, c.phys.pos)).count();
             let new = if full { 0 } else { cells.difference(&was).count() };
-            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 };
+            let kg = new as f64 * luna::FILL_KG + if breath { inside as f64 * luna::BREATH_KG * luna::BREATH_S as f64 } else { 0.0 } + self.leaks(&self.ships[k], &cells);
             let Some(moved) = luna::draw_oxygen(slots, kg) else {
                 airs = if airs == Airs::Good { airs } else { Airs::Dry };
                 continue;
@@ -1469,6 +1479,7 @@ impl Server {
         // who stands in it stands where they stood in the grid's
         let riders: Vec<(usize, DVec3)> = self.clients.iter().enumerate().filter(|(_, c)| !c.spectator && c.seat.is_none()).map(|(i, c)| (i, body.to_local(c.phys.pos))).filter(|(_, l)| l.cmpge(DVec3::splat(-0.5)).all() && l.cmple(body.dims.as_dvec3() + 2.0).all()).collect();
         let pilot = s.pilot.and_then(|p| self.clients.iter().position(|c| c.player.id == p));
+        self.healed(&s);
         self.world.rigid.remove(s.body);
         self.world.rigid.decks.retain(|d| *d != s.body);
         self.ships.remove(k);
@@ -1603,7 +1614,7 @@ impl Server {
             let flight = Flight { fuel: s.flight.fuel.clamp(0.0, craft.tank), ..s.flight };
             let shell = ship::shell(b);
             let bow = bow(&shell, s.nose);
-            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, dock: Dock::Away, spot: None, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default() });
+            self.ships.push(Ship { body: s.body, pilot: None, flight, craft, shell, bow, asked: 0, helm, nose: s.nose, flip: s.flip, chests: s.chests.clone(), furnaces: s.furnaces.clone(), charge: s.charge.clone(), riders: s.riders.clone(), to: s.to, landing: s.landing || s.to.is_none(), cross: s.cross, dock: Dock::Away, spot: None, flew: true, still: 0.0, told: false, held: false, cabin: HashSet::new(), airs: Some(Airs::Good), launch: Default::default(), hurts: Default::default() });
         }
     }
 }

@@ -60,6 +60,7 @@ mod lifts;
 mod luna;
 mod elevator;
 mod balloons;
+mod dangers;
 mod ships;
 mod places;
 mod liftoff;
@@ -422,6 +423,8 @@ struct Client {
     glow: f64,
     shade: [f64; 2],
     sky: [f64; 2],
+    /// Aboard a ship in flight (ADR 0610, `dangers`): `shade` is what the ship leaves, and it counts in its own air too.
+    in_hull: bool,
     rad_rate: f64,
     /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
     crust: Option<(Block, u32)>,

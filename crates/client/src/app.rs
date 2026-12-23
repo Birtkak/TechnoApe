@@ -213,6 +213,13 @@ pub(crate) struct App {
     /// The ship this player flies ([draft]): its instruments as last told; and the body it stands or sits in, moving, with when it last
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
+    /// What ails the ship this player is aboard, as last told, and when (`ToClient::Danger`, ADR 0610).
+    pub(crate) danger: Option<(engine::dangers::Told, Instant)>,
+    /// The cell of its hull struck last, and when.
+    pub(crate) hull_struck: Option<(IVec3, Instant)>,
+    /// When the leaks last hissed, and the seconds of a meteoroid's warning last beeped.
+    pub(crate) leak_at: Instant,
+    pub(crate) danger_beep: u32,
     pub(crate) ways: crate::ways::Ways,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).

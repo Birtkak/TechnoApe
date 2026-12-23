@@ -9137,3 +9137,19 @@ later = true
 sound = "metal"
 colour = [0.045, 0.05, 0.065]
 metal = 0.04
+
+# The dangers of space (ADR 0610, ids 3500 to 3599; data/dangers.toml, crates/engine/src/dangers.rs): a plate set outside a ship's hull breaks
+# up what strikes it, as the bumpers of real spacecraft do.
+[[block]]
+id = 3500
+name = "meteor shield"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+density = 60.0
+tip = ["Set it outside a ship's hull: 60 kg", "Stops a meteoroid and takes no hole", "yellow: Any wall outside the cabin's own does, but heavier"]
+colour = [0.72, 0.66, 0.50]
+colour2 = [0.46, 0.42, 0.34]
+pattern = "tiles"
+metal = 0.0

@@ -1769,3 +1769,28 @@ layer = [
   { wave = "sine", freq = [1975.5, 1975.5], gain = 0.03 },
 ]
 chain = [{ tremolo = 0.25, depth = 0.35 }, { reverb = 0.8, damping = 0.4, mix = 0.35 }]
+
+# the dangers of space (ADR 0610): a ship's alarm, two soft notes, and the hiss of its air out by a hole (taste defaults)
+[[sound]]
+name = "ship.alarm"
+bus = "world"
+reach = 40
+gain = 0.35
+layer = [
+  { wave = "sine", freq = [740, 740], attack = 0.01, decay = 0.12 },
+  { wave = "sine", freq = [590, 590], attack = 0.01, decay = 0.18, delay = 0.16 },
+]
+chain = [{ lowpass = 2500 }]
+
+[[sound]]
+name = "ship.leak"
+bus = "world"
+reach = 24
+gain = 0.22
+variants = 3
+pitch = 0.05
+layer = [
+  { wave = "noise", freq = [4200, 3800], q = 0.7, attack = 0.15, decay = 0.9 },
+  { wave = "noise", freq = [900, 800], q = 0.8, attack = 0.2, decay = 0.8, gain = 0.3 },
+]
+chain = [{ highpass = 300 }]

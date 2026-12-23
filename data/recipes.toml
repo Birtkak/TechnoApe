@@ -5032,3 +5032,16 @@ with = [["propellant valve", 4], ["guidance unit", 1]]
 out = ["large ship engine interface", 1]
 heat = 20
 seconds = 120
+
+# The dangers of space ([draft], data/dangers.toml).
+[[recipe]]
+name = "hull patch"
+grid = ["R", "P", "R"]
+key = { R = "rubber", P = "hull panel" }
+out = ["hull patch", 4]
+
+[[recipe]]
+name = "meteor shield"
+grid = ["PFP"]
+key = { P = "duralumin plate", F = "carbon fibre" }
+out = ["meteor shield", 4]

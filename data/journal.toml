@@ -1439,10 +1439,21 @@ title = "A ship of your own"
 question = "The rocket flies without you. What would carry you, and all you bring?"
 text = "The rocket works builds the engine, the cockpit and the fuel tanks. Start small: its Ponder page builds a ship with you that reaches Luna and comes home, with a cockpit, 1 engine, 23 tanks and 35 hull on launch pads. Fill it with 92 propellant canisters. Sit in the cockpit, press the map key (M), pick Luna, press Fly here and hold on."
 known_by = ["have:cockpit", "have:ship engine", "have:fuel tank"]
-points_at = ["luna-landing"]
+points_at = ["luna-landing", "space-dangers"]
 group = "space"
 main = true
 at = [3, 3]
+
+[[entry]]
+name = "space-dangers"
+age = "space"
+title = "Dangers on the way"
+question = "Out here a grain of rock is faster than any bullet. What stands between you and it?"
+text = "A meteoroid is told 30 seconds ahead, with the side it strikes. A hole in the cabin leaks its oxygen: use a hull patch on it, or keep a robot station aboard with a builder robot and patches. Meteor shields outside the hull take the blow. In a solar storm, wait between full tanks or behind two walls."
+known_by = ["have:hull patch", "have:meteor shield"]
+bring = [["hull patch", 4], ["space suit", 1], ["oxygen tank", 1]]
+group = "space"
+at = [3, 4]
 
 [[entry]]
 name = "luna-landing"

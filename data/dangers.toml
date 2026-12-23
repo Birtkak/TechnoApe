@@ -1,0 +1,25 @@
+# The dangers of a crossing between bodies (ADR 0610; schema and checks in crates/engine/src/dangers.rs, worked by
+# crates/server/src/dangers.rs). Every number is a taste default, the developer may change it. Each danger is told ahead, and none
+# comes to a ship that someone aboard has logged off from, or that flies with nobody.
+
+# Meteoroids: in each `every_s` seconds of a crossing one comes with chance `chance`, told `warn_s` seconds ahead, never in the first or
+# last `quiet_s` seconds. It takes `hurts` health (of 20) from who stands within `near_m` of where it comes through, but never the last of it.
+[meteoroid]
+every_s = 240.0
+chance = 0.6
+warn_s = 30.0
+quiet_s = 20.0
+hurts = 4
+near_m = 2.5
+
+# A hole in the cabin's wall: `kg_s` of oxygen a second go out by it, drawn from the life support's tanks (800 kg each: some five
+# minutes on one tank). `most`: the holes a ship has at once. `robot_s`: how long a builder robot aboard takes to patch one.
+[leak]
+kg_s = 2.5
+most = 6
+robot_s = 12.0
+
+# A solar storm out between the bodies is `space` times what it is on an airless ground (data/radiation.toml): nothing under you
+# shields half the sky.
+[storm]
+space = 4.0
