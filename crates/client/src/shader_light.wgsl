@@ -274,8 +274,11 @@ fn sk_find(p: vec3f, sd: vec3f) -> u32 {
 // pixels it is shaded with; `loose`: a pixel over 1 cm wide, some 10 m off, where a neighbour's will do. (The order moves on after each round, or a block could keep
 // pace with something crossing the screen.)
 fn sk_ask(gs: vec3f, f: u32, at: vec3f, block: u32, loose: bool) {
+    sk_ask_tag(sk_hash(gs, f), at, block, loose);
+}
+fn sk_ask_tag(tag: u32, at: vec3f, block: u32, loose: bool) {
     if (g.sk.x == 0u) { return; }
-    sk_tag = sk_hash(gs, f);
+    sk_tag = tag;
     sk_at = at;
     sk_loose = loose;
     let round = g.sk.w / g.sk.x;

@@ -238,7 +238,11 @@ fn fs_still_depth(i: VOut) -> GOut {
     return GOut(vec4f(0.0), vec4f(0.0), vec2u(0u));
 }
 
+// the kept sun shadow a plant's pixel asks for (`sk_ask_tag`): its plane, in the top 8 bits. Always loose: a plant
+// sways, so any answer of the same plane within two pixels will do. 0: none (a model)
+var<private> still_tag: u32 = 0u;
 @fragment
+@early_depth_test(force)
 fn fs_still(i: VOut) -> GOut {
     let f = sfaces[i.dir];
     let plant = (f.flags & PLANT) != 0u;
@@ -268,7 +272,10 @@ fn fs_still(i: VOut) -> GOut {
         // the planes facing the sun lighter, those edge-on to it darker, so a tuft has a sun side
         var j = i;
         j.ao = 1.0;
-        return terrain_lit(j, col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao), -1.0);
+        still_tag = (tl_hash(vec4u(bitcast<vec3u>(c.base), cell | ((c.info & 7u) << 12u) | (i.dir << 15u))) << 24u) | 1u;
+        let o = terrain_lit(j, col * mix(0.42, 1.0, clamp(up * 1.3, 0.0, 1.0)) * mix(0.82, 1.0, turn) * mix(0.8, 1.08, i.ao), -1.0);
+        sk_keep(i.clip, still_tag);
+        return o;
     }
     return terrain_lit(i, t.rgb, -1.0);
 }
