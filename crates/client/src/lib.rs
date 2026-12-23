@@ -34,6 +34,7 @@ mod inventory;
 pub use hud::font_cells;
 mod maker;
 mod menu;
+mod minimap;
 pub mod models;
 mod piles;
 mod ragdoll;

@@ -12,6 +12,12 @@ use std::f64::consts::PI;
 
 /// The UI rectangle's glyph that the shader draws the globe into.
 pub const GLYPH: u32 = 200;
+/// The head's word that is 1.0 for the minimap: seen from straight above, no march and no lines (overlay.wgsl).
+pub const FLAT: usize = 29;
+/// Texels of a new picture handed to the GPU a frame while the map is not open: 4 MB, a planet's 32 MB in 8 frames.
+pub const TEXELS_A_FRAME: usize = 1 << 20;
+/// Seconds between two pictures made again in play for the ground's scars (`State::back_to_terrain`).
+const SCARS_S: u64 = 10;
 /// u32s of the buffer's head: the view (`View::head`).
 pub const HEAD: usize = 32;
 
@@ -636,6 +642,11 @@ pub struct State {
     pictures: (std::sync::mpsc::Sender<Made>, std::sync::mpsc::Receiver<Made>),
     pub asked: Vec<bool>,
     pub got: Vec<bool>,
+    /// The bodies whose picture is still on its way to the GPU, each with the texel it goes on from (`shown`) and whether
+    /// it goes over one of the same mode, so that the minimap can stay.
+    uploads: std::collections::BTreeMap<usize, (usize, bool)>,
+    /// When a picture was last made again for the minimap.
+    remade: Option<std::time::Instant>,
     /// What the map shows (`Mode`); per body the mode and the air's stamp its picture in the buffer was made in, whether
     /// one is on a worker now, and its ground's lowest and highest (`height_range`) for the legend.
     pub mode: Mode,
@@ -724,6 +735,8 @@ impl State {
             pictures: std::sync::mpsc::channel(),
             asked: vec![false; n],
             got: vec![false; n],
+            uploads: Default::default(),
+            remade: None,
             mode: Mode::Terrain,
             drawn: vec![(Mode::Terrain, 0.0); n],
             scars: vec![Scars::default(); n],
@@ -811,6 +824,18 @@ impl State {
         let mode = self.mode.picture();
         self.make(b, mode, sky, dust, if mode.live() { stamp } else { 0.0 }, move || Some(map));
     }
+    /// Makes body b's picture again as terrain for the minimap, when the map was left in another mode or the ground has
+    /// new scars; those at most once in `SCARS_S`, as a cooling melt tells of itself often.
+    pub fn back_to_terrain(&mut self, b: usize) {
+        let other = self.drawn[b].0 != Mode::Terrain;
+        let due = self.scars_new[b] && self.remade.is_none_or(|t| t.elapsed().as_secs() >= SCARS_S);
+        if self.got[b] && !self.busy[b] && (other || due) {
+            if let Some(map) = self.maps[b].clone() {
+                self.remade = Some(std::time::Instant::now());
+                self.make(b, Mode::Terrain, None, None, 0.0, move || Some(map));
+            }
+        }
+    }
     fn make(&mut self, b: usize, mode: Mode, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {
         let Some(Some(slot)) = self.slots.get(b) else { return };
         let (size, zero, cap, tx) = (slot.pic_size, self.zeros[b], self.caps[b], self.pictures.0.clone());
@@ -870,17 +895,31 @@ impl State {
     pub fn take(&mut self) -> Option<usize> {
         let Made { b, mode, stamp, pic: (p, relief), range, map } = self.pictures.1.try_recv().ok()?;
         self.maps[b] = Some(map);
+        // (over one of its own mode it goes unseen: the ground is where it was)
+        self.uploads.insert(b, (0, self.ready(b, mode)));
         (self.got[b], self.relief[b], self.bare[b]) = (true, relief, p);
         (self.busy[b], self.drawn[b], self.range[b]) = (false, (mode, stamp), range);
         Some(b)
     }
-    /// Hands `f` body b's picture as it is to be on the GPU: a terrain one with its edits, put in and taken out again.
-    pub fn shown(&mut self, b: usize, f: impl FnOnce(&[u32])) {
-        let marks = if self.drawn[b].0 == Mode::Terrain { self.marks.range((b, 0)..(b + 1, 0)).map(|m| m.0 .1).collect() } else { Vec::new() };
+    /// Whether body b's picture on the GPU is in this mode, all of it.
+    pub fn ready(&self, b: usize, mode: Mode) -> bool {
+        self.got.get(b).is_some_and(|g| *g) && self.drawn[b].0 == mode && self.uploads.get(&b).is_none_or(|u| u.1)
+    }
+    /// Hands `f` the next texels, at most `n`, of a picture that is to go to the GPU: its body, the first one's place, and
+    /// the texels, a terrain picture's with its edits (put in and taken out again).
+    pub fn shown(&mut self, n: usize, f: impl FnOnce(usize, usize, &[u32])) {
+        let Some((&b, &(from, seen))) = self.uploads.first_key_value() else { return };
+        let to = from.saturating_add(n).min(self.bare[b].len());
+        if to == self.bare[b].len() {
+            self.uploads.remove(&b);
+        } else {
+            self.uploads.insert(b, (to, seen));
+        }
+        let marks = if self.drawn[b].0 == Mode::Terrain { self.marks.range((b, from)..(b, to)).map(|m| m.0 .1).collect() } else { Vec::new() };
         let mut put: Vec<(usize, u32)> = marks.into_iter().filter_map(|k| Some((k, self.stain(b, k)?))).collect();
         let pic = &mut self.bare[b];
         put.iter_mut().for_each(|(k, t)| std::mem::swap(&mut pic[*k], t));
-        f(pic);
+        f(b, from, &pic[from..to]);
         put.iter_mut().for_each(|(k, t)| std::mem::swap(&mut pic[*k], t));
     }
     /// How far out the ground in direction `d` stands on body b's globe, a share of its radius (`lift`; 1 before
@@ -1703,6 +1742,27 @@ mod tests {
         assert!(g.stale(b, 0.0), "made again, with the scar");
     }
 
+    /// The minimap's picture is made again in play when the map was left in another mode, or a scar came; the scars'
+    /// not again at once.
+    #[test]
+    fn the_minimaps_picture_is_made_again_in_play() {
+        let b = 1;
+        let mut g = level(b, 100, 0.1);
+        g.maps[b] = Some(std::sync::Arc::new(Map { version: engine::bake::VERSION, n: 64, m: 8, h: vec![50.0; 6 * 64], biome: vec![4; 6 * 64], ..Map::empty() }));
+        g.back_to_terrain(b);
+        assert!(!g.busy[b], "nothing to make");
+        g.set_scars(b, vec![engine::impact::scar(DVec3::Y, 30.0)], Vec::new(), 40.0);
+        g.back_to_terrain(b);
+        assert!(g.busy[b] && !g.scars_new[b], "with the scar");
+        g.busy[b] = false;
+        g.set_scars(b, Vec::new(), Vec::new(), 40.0);
+        g.back_to_terrain(b);
+        assert!(!g.busy[b], "a melt that tells of itself every second waits its turn");
+        g.drawn[b].0 = Mode::Heat;
+        g.back_to_terrain(b);
+        assert!(g.busy[b], "another mode's never waits");
+    }
+
     /// A State with body b's picture of one height everywhere (`height`, 1..=255) and `relief`.
     fn level(b: usize, height: u8, relief: f64) -> State {
         let rows = &engine::bodies::BODIES;
@@ -1787,12 +1847,19 @@ mod tests {
         assert!((mid - (stone + ground) / 2).abs() <= 1, "a fifth dug is half way: {stone} {mid} {ground}");
         assert_eq!((some >> 24, all >> 24), (77, 77), "the ground's height stays");
         // the whole picture as it goes to the GPU has it, the kept one does not
-        g.shown(0, |p| assert_eq!((p[k], p[k + 1]), (all, green)));
+        // (in parts, the second one with the edit)
+        assert!(!g.ready(0, Mode::Terrain));
+        g.shown(k, |b, from, p| assert!((b, from, p.len()) == (0, 0, k) && p.iter().all(|&t| t == green)));
+        assert!(!g.ready(0, Mode::Terrain));
+        g.shown(usize::MAX, |b, from, p| assert_eq!((b, from, p[0], p[1], p.len()), (0, k, all, green, size.0 * size.1 - k)));
+        assert!(g.ready(0, Mode::Terrain) && !g.ready(0, Mode::Heat));
+        g.shown(1, |_, _, _| panic!("nothing is left to go"));
         assert_eq!(g.bare[0][k], green);
         // another mode's picture is left alone, and nothing is told twice
         assert!(g.stained().is_empty());
         g.drawn[0].0 = Mode::Heat;
-        g.shown(0, |p| assert_eq!(p[k], green));
+        g.uploads.insert(0, (0, false));
+        g.shown(usize::MAX, |_, _, p| assert_eq!(p[k], green));
         g.drawn[0].0 = Mode::Terrain;
         assert_eq!(dig(&mut g, 100, None), green, "put back, it is the ground again");
         assert!(g.marks.is_empty() && g.stained().is_empty());
