@@ -1,19 +1,16 @@
 //! The monolith (`docs/design/lore.md`): one tower a kilometre tall a few kilometres from the start, generated from the seed and
 //! stored nowhere. It is ground of its own: its columns' heights are its top (`Body::height_at`), so physics, water, weather and
 //! the far chunks take it as they take a cliff, and its blocks are its own down to the grid's floor. Nothing digs or edits it
-//! (`World::closed_floor`).
-use crate::same::Same;
+//! (`World::closed_floor`). Its sides are carved (`face`): cells of air under its columns' heights, as a cave's are.
+mod face;
+
 use super::*;
+use crate::same::Same;
+use face::{Face, Skin};
 
 /// How tall it is over the ground at its middle and how wide, m: a sixteenth by 220 of the cinematic's.
 pub const TALL: f64 = 1000.0;
 pub const WIDE: f64 = 72.0;
-/// The lit seam down the middle of each side, half its width in columns; the lit bands round it, one every so many metres, how
-/// thick, and every third.
-const SEAM: f64 = 2.0;
-const BAND_M: f64 = 1000.0 / 12.0;
-const BAND: f64 = 2.0;
-const THICK: f64 = 6.0;
 /// The least height over its foot a ring of its columns is made for, m.
 const LEAST_M: f64 = 24.0;
 /// How many columns round it blocks may be built as high as its top.
@@ -31,6 +28,7 @@ const GRID: i32 = 64;
 
 static HULL: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("monolith"));
 static LIT: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("monolith seam"));
+static INLAY: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("monolith inlay"));
 static AFAR: std::sync::LazyLock<u16> = std::sync::LazyLock::new(|| BLOCKS.id("monolith afar"));
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -46,6 +44,11 @@ pub struct Monolith {
     low: i32,
     /// Half its width in columns at a radius of 1 m: columns widen with the radius, so it takes fewer the higher.
     half: f64,
+    /// Its foot's layer, the first storey's over it (a multiple of 16, so the coarse levels' cells fit its signs), and the layer
+    /// coordinate of its top (`face::Face`).
+    zfoot: i32,
+    zbase: i32,
+    ztop: f64,
 }
 
 impl Monolith {
@@ -68,25 +71,51 @@ impl Monolith {
         // (a ring of columns that ends just over the ground would be a trench on a slope: left out)
         (h > self.foot + LEAST_M).then_some(h)
     }
-    /// The block its cell (i, j, z) of `level` is, z's middle at radius r (a cell `height` holds).
-    fn block(&self, i: i32, j: i32, r: f64, level: u8) -> u16 {
+    /// How many cells of `level` in from its sides across i and across j a cell (i, j) of its is, at radius r.
+    fn deep_in(&self, i: i32, j: i32, r: f64, level: u8) -> (i32, i32) {
+        // how many a side's half is wide there
+        let w = self.wide(r, level);
+        let one = |v: i32| w - 1 - if v < 0 { -v - 1 } else { v };
+        // (its middle is a corner of cells at every level under `FAR`)
+        (one(i - (self.i >> level)), one(j - (self.j >> level)))
+    }
+    fn wide(&self, r: f64, level: u8) -> i32 {
+        ((self.half / r).min(self.half / (self.foot + LEAST_M)) / (1i32 << level) as f64 + 0.5).floor() as i32
+    }
+    /// The block its cell (i, j, z) of `level` is, z's middle at radius r (a cell `height` holds): AIR where it is carved away.
+    fn block(&self, i: i32, j: i32, z: i32, r: f64, level: u8) -> u16 {
         if level >= FAR {
             return *AFAR;
         }
-        let s = (1i32 << level) as f64;
-        let mid = |v: i32, c: i32| (v as f64 + 0.5) * s - c as f64;
-        let (x, y) = (mid(i, self.i), mid(j, self.j));
-        // (one cell of the coarse levels, not the two that touch the middle)
-        let seam = |v: f64| if level < 2 { v.abs() < SEAM } else { (0.0..s).contains(&v) };
-        let up = r - self.foot;
-        let k = (up / BAND_M).round();
-        let third = k % 3.0 == 0.0;
-        let thick = if third { THICK } else { BAND };
-        // (a thin band is less than a cell from level 2 on: only the thick ones are drawn there)
-        let band = k >= 1.0 && (level < 2 || third) && (up - k * BAND_M).abs() < (thick * 0.5).max(s * 0.5) || self.top - r < BAND.max(s);
-        // its inside is all metal, and nobody sees it
-        let shell = x.abs().max(y.abs()) + 2.0 * s >= self.half / r;
-        if shell && up > -s && (seam(x) || seam(y) || band) { *LIT } else { *HULL }
+        let s = 1i32 << level;
+        let (x, y) = (i - (self.i >> level), j - (self.j >> level));
+        let (w, (kx, ky)) = (self.wide(r, level), self.deep_in(i, j, r, level));
+        let last = (self.ztop / s as f64 - 0.5).floor() as i32;
+        if kx.min(ky) > face::DEEP {
+            // its inside is all metal, and nobody sees it but on its top
+            return if z == last && level < 3 && face::roof(x * s + s / 2, y * s + s / 2) { *LIT } else { *HULL };
+        }
+        // (its head keeps them: over a corner open to its foot the snow would lie on nothing)
+        if z * s >= self.zbase && (last - z) * s >= face::HEAD && face::off_corner(kx, ky, level) {
+            return AIR;
+        }
+        let mut skin = Skin::Hull;
+        for (k, u, side) in [(kx, y, (x < 0) as i32), (ky, x, 2 + (y < 0) as i32)] {
+            if k > face::DEEP {
+                continue;
+            }
+            let (deep, shows) = Face { side, foot: self.zfoot, base: self.zbase, top: self.ztop }.at(u, z, level, w);
+            match k.cmp(&(deep >> level)) {
+                std::cmp::Ordering::Less => return AIR,
+                std::cmp::Ordering::Equal if skin != Skin::Lit => skin = shows,
+                _ => {}
+            }
+        }
+        match skin {
+            Skin::Hull => *HULL,
+            Skin::Inlay => *INLAY,
+            Skin::Lit => *LIT,
+        }
     }
 }
 
@@ -95,12 +124,12 @@ impl Body {
     pub(super) fn monolith_height(&self, face: usize, i: f64, j: f64, level: u8) -> Option<f64> {
         self.monolith.as_ref()?.height(face, i, j, level)
     }
-    /// The monolith's block at layer z of level-0 column (face, i, j); None where it is not.
+    /// The monolith's block at layer z of level-0 column (face, i, j), AIR where its side is carved away; None where it is not.
     pub fn monolith_at(&self, face: u8, p: IVec3) -> Option<u16> {
         let m = self.monolith.as_ref()?;
         let h = m.height(face as usize, p.x as f64 + 0.5, p.y as f64 + 0.5, 0)?;
         let r = self.layer_r(p.z as f64 + 0.5);
-        (r <= h).then(|| m.block(p.x, p.y, r, 0))
+        (r <= h).then(|| m.block(p.x, p.y, p.z, r, 0))
     }
     /// The rock's own top in a column whose surface is at radius `h`: under the monolith the ground it stands on.
     pub fn rock_top(&self, face: u8, i: i32, j: i32, h: f64) -> f64 {
@@ -132,9 +161,14 @@ impl Body {
             m.face == k.face && at(b.x, m.i, w) && at(b.y, m.j, w) && self.layer_r((b.z - s) as f64) < m.top
         })
     }
-    /// The monolith's blocks over a chunk's generated cells: each that is ground in a column of its.
-    pub(super) fn put_monolith(&self, k: Key, cells: &mut [u16; P * P * P]) {
-        let Some(m) = self.monolith.filter(|_| self.monolith_in(k)) else { return };
+    /// Whether chunk `k`'s padded cells may hold some of it that is carved: air under the height of its columns.
+    pub(super) fn carved_in(&self, k: Key) -> bool {
+        self.monolith.is_some_and(|m| (k.pos.z + 1) * CS + 1 > m.zfoot >> k.level) && self.monolith_in(k)
+    }
+    /// The monolith's blocks over a chunk's generated cells: each that is ground in a column of its. Whether some became air.
+    pub(super) fn put_monolith(&self, k: Key, cells: &mut [u16; P * P * P]) -> bool {
+        let Some(m) = self.monolith.filter(|_| self.monolith_in(k)) else { return false };
+        let mut carved = false;
         let s = (1i32 << k.level) as f64;
         let c0 = k.pos * CS - 1;
         for (y, x) in (0..P).flat_map(|y| (0..P).map(move |x| (y, x))) {
@@ -145,8 +179,30 @@ impl Body {
             for z in 0..P {
                 let c = &mut cells[pidx(x, y, z)];
                 if *c != 0 {
-                    *c = m.block(i, j, self.layer_r((c0.z as f64 + z as f64 + 0.5) * s), k.level);
+                    let z = c0.z + z as i32;
+                    *c = m.block(i, j, z, self.layer_r((z as f64 + 0.5) * s), k.level);
+                    carved |= *c == 0;
                 }
+            }
+        }
+        carved
+    }
+    /// The chunk's own ends along the monolith's sides (after `skirt`): the next chunk may be of another level, whose cells are cut
+    /// less or more, and a wall has no air over it for a skirt. The padding near its sides becomes air, so they are drawn.
+    pub fn monolith_ends(&self, k: Key, cells: &mut [u16; P * P * P]) {
+        let Some(m) = self.monolith.filter(|_| k.level < FAR && self.carved_in(k)) else { return };
+        let s = 1i32 << k.level;
+        let c0 = k.pos * CS - 1;
+        for (z, y, x) in (0..P).flat_map(|z| (0..P).flat_map(move |y| (0..P).map(move |x| (z, y, x)))) {
+            let pad = [x, y, z].iter().any(|&v| v == 0 || v == P - 1);
+            let (i, j) = (c0.x + x as i32, c0.y + y as i32);
+            let mid = |v: i32| (v as f64 + 0.5) * s as f64;
+            if !pad || cells[pidx(x, y, z)] == 0 || m.height(k.face as usize, mid(i), mid(j), k.level).is_none() {
+                continue;
+            }
+            let (kx, ky) = m.deep_in(i, j, self.layer_r(mid(c0.z + z as i32)), k.level);
+            if kx.min(ky) * s <= face::DEEP + s && (c0.z + z as i32) * s >= m.zfoot {
+                cells[pidx(x, y, z)] = 0;
             }
         }
     }
@@ -165,7 +221,8 @@ impl Body {
     fn monolith_on(mut self, (face, i, j): (u8, i32, i32)) -> Self {
         let foot = self.ground_r(face as usize, i as f64 + 0.5, j as f64 + 0.5);
         let half = WIDE * 0.5 * self.radius / self.col_m(face as usize, i as f64, j as f64);
-        let m = Monolith { face, i, j, foot, top: foot + TALL, low: self.layers, half };
+        let zfoot = self.layer_of(foot).floor() as i32;
+        let m = Monolith { face, i, j, foot, top: foot + TALL, low: self.layers, half, zfoot, zbase: (zfoot + face::PLINTH + 15) & !15, ztop: self.layer_of(foot + TALL) };
         let w = half / foot + 4.0;
         let mut caves = std::mem::take(&mut self.caves);
         caves.retain(|c| c.face != face || (c.at.x - i as f64).abs().max((c.at.y - j as f64).abs()) > w + c.r);
@@ -235,6 +292,13 @@ impl World {
             let up = b.dir(m.face as usize, m.i as f64, m.j as f64);
             (q.dot(up) > 0.0 && q.reject_from(up).length() < WIDE + reach).then(|| q.length() - m.top)
         })
+    }
+    /// The middle of the home's monolith at its foot and at its top.
+    pub fn monolith_line(&self) -> Option<(DVec3, DVec3)> {
+        let b = &self.bodies[0];
+        let m = b.monolith?;
+        let up = b.dir(m.face as usize, m.i as f64, m.j as f64);
+        Some((b.centre + up * m.foot, b.centre + up * m.top))
     }
     /// How far `p` is from the home's monolith, m, to its nearest side or its top; infinite where there is none.
     pub fn monolith_off(&self, p: DVec3) -> f64 {
@@ -307,11 +371,12 @@ mod tests {
             let on: Vec<i32> = (m.i - 60..m.i + 60).filter(|&i| b.monolith_at(m.face, IVec3::new(i, m.j, z)).is_some()).collect();
             let wide = (b.dir(m.face as usize, on[0] as f64, m.j as f64) - b.dir(m.face as usize, (on[on.len() - 1] + 1) as f64, m.j as f64)).length() * b.layer_r(z as f64);
             assert!((wide - WIDE).abs() < 3.5, "{wide} m wide at {up} m");
-            // its middle column's face is lit, a corner's is not
-            let at = |i: i32, j: i32| w.block(Block { body: 0, face: m.face, pos: IVec3::new(i, j, z) });
-            assert_eq!((at(on[0], m.j), at(on[0], m.j + 12)), (*LIT, *HULL), "{up}");
-            assert_eq!(at(on[0] - 1, m.j), AIR);
+            assert_eq!(w.block(Block { body: 0, face: m.face, pos: IVec3::new(on[0] - 1, m.j, z) }), AIR);
         }
+        // its roof is whole: every column's height has its block, the stepped corners' too
+        let z = m.ztop.round() as i32 - 1;
+        let roof = (-60..60).flat_map(|i| (-60..60).map(move |j| IVec3::new(m.i + i, m.j + j, z))).filter_map(|p| b.monolith_at(m.face, p));
+        assert!(roof.map(|b| (b != AIR) as i32).inspect(|&ok| assert_eq!(ok, 1)).sum::<i32>() > 100);
     }
 
     /// The mesher's chunks hold the blocks the physics asks, near its foot, up its side and at its top; and each coarser level shows it.
@@ -320,7 +385,7 @@ mod tests {
         let w = tower();
         let b = &w.bodies[0];
         let m = b.monolith.unwrap();
-        for up in [-20.0, 0.0, 500.0, 998.0] {
+        for up in [-20.0, 0.0, 40.0, 120.0, 200.0, 500.0, 998.0] {
             let z = b.layer_of(m.foot + up) as i32;
             for (di, dj) in [(-40, 0), (30, 30), (0, 0)] {
                 let k = Block { body: 0, face: m.face, pos: IVec3::new(m.i + di, m.j + dj, z) }.chunk();
@@ -343,6 +408,75 @@ mod tests {
             assert!(c.iter().any(|m| [*HULL, *LIT, *AFAR].contains(m)), "level {level}");
             assert!(b.ceiling().layer(k.face, level, k.pos.x, k.pos.y) > z, "the walk goes up to it at level {level}");
         }
+        // a chunk of its side draws its own ends: the next level's cells are cut otherwise
+        let edge = m.i - (m.half / m.foot) as i32 + 1;
+        for level in 0..3 {
+            let z = m.zbase + 2 * face::STOREY + 40;
+            let k = Key { body: 0, face: m.face, level, pos: IVec3::new(edge, m.j + 8, z).div_euclid(IVec3::splat(CS << level)) };
+            let Gen::Cells(mut c) = generate_raw(b, k, &[]) else { panic!("level {level} shows nothing") };
+            let was = c.clone();
+            b.monolith_ends(k, &mut c);
+            let mut opened = 0;
+            for (i, (now, was)) in c.iter().zip(was.iter()).enumerate() {
+                let pad = [i % P, i / P % P, i / P / P].iter().any(|&v| v == 0 || v == P - 1);
+                assert!(now == was || pad && *now == 0, "level {level}");
+                opened += (now != was) as i32;
+            }
+            assert!(opened > 10, "level {level}: {opened}");
+        }
+    }
+
+    /// Its sides are carved, never deeper than a player's few steps, and a cut cell is air to the physics and yet closed to every edit.
+    #[test]
+    fn its_sides_are_cut_and_the_cuts_are_closed() {
+        let mut w = tower();
+        let m = w.bodies[0].monolith.unwrap();
+        let (mut cut, mut lit, mut inlay) = ([0; face::DEEP as usize + 1], 0, 0);
+        for z in m.zfoot..m.zbase + 3 * face::STOREY {
+            let on: Vec<i32> = (m.i - 60..m.i).filter(|&i| w.bodies[0].monolith_at(m.face, IVec3::new(i, m.j, z)).is_some()).collect();
+            for j in m.j - 20..m.j + 20 {
+                let at = |k: i32| Block { body: 0, face: m.face, pos: IVec3::new(on[0] + k, j, z) };
+                let deep = (0..=face::DEEP + 1).find(|&k| w.block(at(k)) != AIR).expect("a wall behind the cut");
+                cut[deep as usize] += 1;
+                lit += (w.block(at(deep)) == *LIT) as i32;
+                inlay += (w.block(at(deep)) == *INLAY) as i32;
+                for k in 0..=face::DEEP {
+                    let b = at(k);
+                    assert_eq!(w.generated_solid_under(b, w.column_height(b)), k >= deep, "{b:?}");
+                    assert!(w.closed_floor(b));
+                }
+            }
+        }
+        assert!(cut.iter().all(|&n| n > 500), "cut {cut:?}");
+        assert!(lit > 1500 && inlay > 1500, "{lit} lit, {inlay} dark");
+        let z = m.zbase + 40;
+        let edge = (m.i - 60..m.i).find(|&i| w.bodies[0].monolith_at(m.face, IVec3::new(i, m.j, z)).is_some()).unwrap();
+        let b = Block { body: 0, face: m.face, pos: IVec3::new(edge, m.j, z) };
+        assert_eq!(w.block(b), AIR);
+        w.set_block(b, BLOCKS.id("stone"));
+        assert_ne!(w.block(b), BLOCKS.id("stone"));
+    }
+
+    /// A great sign reads the same from a kilometre off as from its foot, each side has its own, and no sign is blank or drawn twice.
+    #[test]
+    fn its_signs_read_from_afar() {
+        let f = |side: i32| Face { side, foot: 100, base: 128, top: 1100.0 };
+        let big = |side: i32, level: u8| -> Vec<bool> {
+            let s = 1 << level;
+            (128 + 88..128 + 152).step_by(8).flat_map(|z| (-24..24).step_by(8).map(move |u| (u, z))).map(|(u, z)| f(side).at((u + 4) / s - ((u + 4) % s < 0) as i32, (z + 4) / s, level, 36 / s).1 == Skin::Lit).collect()
+        };
+        for side in 0..4 {
+            let near = big(side, 0);
+            assert!((12..40).contains(&near.iter().filter(|x| **x).count()), "side {side}");
+            for level in 1..4 {
+                assert_eq!(big(side, level), near, "side {side} at level {level}");
+            }
+            assert!((0..side).all(|o| big(o, 0) != near));
+            // and at the start, 2.5 km off, something of it still shows
+            let far = (128 / 16 + 5..128 / 16 + 10).flat_map(|z| (-2..2).map(move |u| (u, z))).filter(|&(u, z)| f(side).at(u, z, 4, 2).1 == Skin::Lit).count();
+            assert!((3..18).contains(&far), "{far}");
+        }
+        assert!(face::signs_differ());
     }
 
     fn b_layer(w: &World, r: f64) -> i32 {

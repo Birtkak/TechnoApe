@@ -18,7 +18,7 @@ use std::sync::Arc;
 mod body;
 mod heights;
 mod monolith;
-pub use monolith::Monolith;
+pub use monolith::{Monolith, WIDE as MONOLITH_WIDE};
 pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
 pub use ceiling::Ceiling;
@@ -924,6 +924,14 @@ pub const AIR_TOP_M: f64 = 1500.0;
 pub fn air_left(high: f64) -> f64 {
     let k = ((AIR_TOP_M - high) / 300.0).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
+}
+
+impl World {
+    /// The share of the air there is for smoke to hang in and dust to drift in, 0 to 1, `r` m from the middle of body `b`: `air_left`, 0 on a
+    /// body without air. A thin air (Mars's) counts as one: its dust blows.
+    pub fn air_share(&self, b: usize, r: f64) -> f64 {
+        if self.bodies[b].air || self.gases.get(b).is_some_and(|g| g.is_some()) { air_left(r - self.bodies[b].radius) } else { 0.0 }
+    }
 }
 
 pub struct World {

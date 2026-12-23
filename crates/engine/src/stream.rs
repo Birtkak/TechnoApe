@@ -1267,6 +1267,7 @@ impl Streamer {
                     // (78 KB a chunk: only for those who read it, the slopes and joining blocks, which are always placed)
                     let raw = (crate::fall::SLOPES_AND_SLIDES || edits.iter().any(|e| crate::blocks::BLOCKS.joins(e.1))).then(|| c.clone());
                     skirt(c);
+                    body.monolith_ends(k, c);
                     raw
                 }
                 _ => None,

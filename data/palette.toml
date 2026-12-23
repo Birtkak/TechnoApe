@@ -11877,3 +11877,23 @@ ramp = "tin gravel fine"
 name = "tin gravel fine 6"
 rgb = "#aca198"
 ramp = "tin gravel fine"
+
+[[colour]]
+name = "monolith glow dark"
+rgb = "#0c6f9c"
+ramp = "monolith glow"
+
+[[colour]]
+name = "monolith glow shade"
+rgb = "#1298c6"
+ramp = "monolith glow"
+
+[[colour]]
+name = "monolith glow"
+rgb = "#20bfe8"
+ramp = "monolith glow"
+
+[[colour]]
+name = "monolith glow light"
+rgb = "#8ceaff"
+ramp = "monolith glow"

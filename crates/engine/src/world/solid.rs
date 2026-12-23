@@ -53,7 +53,7 @@ impl<'a> Solid<'a> {
     pub(super) fn air_at(&self, a: &Air, c: Col, z: f64) -> (f64, f64) {
         let (t, p) = self.open_air(a, c, z);
         let b = &self.bodies[c.body() as usize];
-        let under = b.col_height(c.face(), c.i(), c.j()) - b.layer_r(z);
+        let under = b.rock_top(c.face(), c.i(), c.j(), b.col_height(c.face(), c.i(), c.j())) - b.layer_r(z);
         if !b.air || under <= 0.0 {
             return (t, p);
         }

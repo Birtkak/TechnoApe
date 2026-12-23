@@ -967,7 +967,7 @@ fn terrain_lit(i: VOut, col_in: vec3f, fpx: f32) -> GOut {
     o.gbuf = gb_pack(n, length(i.rel));
     if (((look.info >> 24u) & 1u) == 1u) {
         // it gives light: it shows its own, and takes none from around
-        o.direct = vec4f(col * 1.15, 1.0);
+        o.direct = vec4f(col * 1.15 * f32((look.info >> 30u) + 1u), 1.0);
         o.albedo = vec4f(0.0, 0.0, 0.0, gb_alpha(body));
         return o;
     }

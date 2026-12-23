@@ -1077,6 +1077,24 @@ ADR 0591, 2026-12-23. The developer: "let's also add THE MONOLITH as described i
   changes one, and it can't be entered.
 - **From far off** a cell is wider than a seam: the coarse levels keep one cell of seam and the thick bands, and from 32 m cells on
   one faintly lit block (`monolith afar`) stands for all of it.
+- **Carved sides** (ADR 0593, 2026-12-23, `world/monolith/face.rs`). The developer: "Make the obelisk more detailed and 3d /
+  inscribe symbols in it and the glow brighter". Each side is cut up to 3 columns deep: storeys of 80 layers with a ledge and a
+  lit band between them, ribs beside the seam, stepped corners, and plates at their own depths with gaps, slats and slits of
+  light. Every third storey is one great sign 48 columns wide, five of them, so no two sides match at the same height; the
+  others have signs of 20 columns here and there, the first storey and the plinth lines of small ones.
+  The signs were drawn for this and are nobody's script; they stand for what the lore tells (what fell, what watches, the
+  tower, the waking, the wait), and no text of the game says so.
+  - It is cut **into** the tower and never stands out: outline, top, site and `Body::height_at` are as before, so a world of
+    generation 36 made before this gets it, and nothing built beside the tower is in its way. A cut cell is generated AIR
+    (`Body::monolith_at`), as a cave's, and `closed_floor` keeps it closed to building.
+  - Cells of 1 and 2 m are cut; from 4 m on the sides are flat and only what is lit shows. The great signs keep every square
+    down to cells of 8 m (1.6 km off on the 8 km planet), and a rough shape at 16 m (the start).
+  - The chunks near its sides draw their own ends (`Body::monolith_ends`), as a wall has no air over it for a skirt and the next
+    level is cut otherwise.
+- **Its glow** (ADR 0593): a block's `glow` in `blocks.toml` (1 to 4) is how many times brighter than its colour it shows, so it holds
+  against daylight and haze; the seam has 3. Round the tower the composite adds its light in the air (post.wgsl `aura`), by
+  how near a view ray passes its middle line: no samples, no pass, stronger by night. `aura=0` leaves it out. Not chosen: a
+  bloom over the whole picture, which every lamp and the sun would take part in.
 - **Cost** (`docs/perf-debt.md`): 0.3 s when a world is made, and next to nothing in the far view.
 - **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
   does. `/goto monolith` (creative) goes to its foot.

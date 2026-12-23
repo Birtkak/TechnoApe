@@ -14,5 +14,6 @@ COPY deploy/web.py /web.py
 # saves/ (the world, its bake) lands in the volume
 WORKDIR /data
 VOLUME /data
-ENV SEED=1337 PLANET=6144 PORT=7777 WEB_PORT=7780
+# (for a new world alone: a save carries its own)
+ENV SEED=10 PLANET=12288 PORT=7777 WEB_PORT=7780
 ENTRYPOINT ["/bin/sh", "-c", "exec python3 /web.py technoape-server listen=0.0.0.0:$PORT seed=$SEED planet=$PLANET \"$@\"", "--"]

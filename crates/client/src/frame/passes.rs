@@ -16,6 +16,7 @@ pub(super) struct Scene<'a> {
     pub cl: [[f32; 4]; 9],
     pub atmo: [[f32; 4]; 2],
     pub murk: [[f32; 4]; 5],
+    pub aura: [[f32; 4]; 2],
     pub clouds_on: bool,
     pub clouds_seen: bool,
     pub aurora_on: bool,
@@ -194,6 +195,24 @@ impl App {
         // the crowns' fluff (ADR 0090); `fluff=0` leaves it out to measure it
         let fluff = self.args.get("fluff", 1) == 1;
         let prepass = self.args.get("prepass", 1) == 1;
+        // the models (ADR 0047): one draw per part, one instance per piece
+        let models = |rp: &mut wgpu::RenderPass, pl: &wgpu::RenderPipeline| {
+            if self.models.draws.is_empty() {
+                return;
+            }
+            rp.set_pipeline(pl);
+            rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
+            for d in &self.models.draws {
+                for q in (0..d.quads).step_by(QUAD_INDEX as usize) {
+                    rp.draw_indexed(0..(d.quads - q).min(QUAD_INDEX) * 6, q as i32 * 4, d.first..d.first + d.count);
+                }
+            }
+        };
+        // (their depth before the land's: the land behind a hall of machines or a ship's cabin is never lit; `models_first=0` after it)
+        let models_first = prepass && self.args.get("models_first", 1) == 1;
+        if models_first {
+            models(&mut rp, &gpu.model_depth_pipeline);
+        }
         if bare {
             // (the land is still there for the light: only its picture is left out)
         } else {
@@ -298,19 +317,14 @@ impl App {
             each(&mut rp, &gpu.still_pipeline, IND_STILL, &still_args);
             cut!(10);
         }
-        // the models (ADR 0047): one draw per part, one instance per piece
-        if !self.models.draws.is_empty() {
-            // (`prepass=0`: the old single pass, every covered face lit)
-            let (both, one) = ([&gpu.model_depth_pipeline, &gpu.model_pipeline], [&gpu.model_pipeline_one]);
-            for pl in if prepass { &both[..] } else { &one[..] } {
-                rp.set_pipeline(pl);
-                rp.set_index_buffer(gpu.quad_index.slice(..), wgpu::IndexFormat::Uint32);
-                for d in &self.models.draws {
-                    for q in (0..d.quads).step_by(QUAD_INDEX as usize) {
-                        rp.draw_indexed(0..(d.quads - q).min(QUAD_INDEX) * 6, q as i32 * 4, d.first..d.first + d.count);
-                    }
-                }
+        // (`prepass=0`: the old single pass, every covered face lit)
+        if prepass {
+            if !models_first {
+                models(&mut rp, &gpu.model_depth_pipeline);
             }
+            models(&mut rp, &gpu.model_pipeline);
+        } else {
+            models(&mut rp, &gpu.model_pipeline_one);
         }
         drop(rp);
         stamp(enc, 2);
@@ -343,7 +357,7 @@ impl App {
             gi.gas_lit(&gpu.queue, enc, &gpu.bind, vfog, tune.2, flash, gas.clone());
         }
         stamp(enc, 3);
-        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, &mut |e, k| stamp(e, 4 + k));
+        gi.record(&gpu.queue, enc, vp, p.pos, cf, self.shot.is_some(), s.movers, jit, tune, cl, atmo, s.murk, s.aura, &mut |e, k| stamp(e, 4 + k));
         if let Some(f) = vfog {
             gi.fog_march(&gpu.queue, enc, f, &gpu.bind);
         }
