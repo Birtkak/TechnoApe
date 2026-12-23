@@ -168,13 +168,51 @@ impl Furnace {
     /// else in the input slots; a work of one input runs only with the others empty), for a cast its mould there (ADR
     /// 0323: the mould is the shape), and room for every output, each in its own out slot (`OUTS`, [draft]).
     pub fn wants<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> Option<&'a Work> {
+        self.ready(f, r).find(|w| self.blocks(w).is_none())
+    }
+
+    /// The works its slots hold everything for, whether or not what they give has room.
+    fn ready<'a>(&self, f: &FurnaceDef, r: &'a Recipes) -> impl Iterator<Item = &'a Work> {
         let held: Vec<Stack> = INS.iter().filter_map(|&k| self.slots[k]).collect();
-        self.runnable(f, r).find(|w| {
-            held.len() == w.inputs().count()
-                && w.inputs().all(|(item, n)| held.iter().any(|s| feeds(w, *s, item) && s.n >= n))
-                && w.mould.is_none_or(|m| self.slots[MOULD].is_some_and(|s| s.item == m))
-                && w.outputs().zip(OUTS).all(|(o, k)| room(self.slots[k], o))
+        let mould = self.slots[MOULD].map(|s| s.item);
+        self.runnable(f, r).filter(move |w| {
+            held.len() == w.inputs().count() && w.inputs().all(|(item, n)| held.iter().any(|s| feeds(w, *s, item) && s.n >= n)) && w.mould.is_none_or(|m| mould == Some(m))
         })
+    }
+
+    /// What lies in an out slot that work `w` needs room in; None: it has room for all it gives.
+    fn blocks(&self, w: &Work) -> Option<u16> {
+        w.outputs().zip(OUTS).find(|(o, k)| !room(self.slots[*k], *o)).map(|(o, k)| self.slots[k].map_or(o.0, |s| s.item))
+    }
+
+    /// What has no room to come out (the factory overview): what lies in the way of a work it holds everything for, else a full slot of
+    /// something it makes. Asked of one that `wants` nothing.
+    pub fn full(&self, f: &FurnaceDef, r: &Recipes) -> Option<u16> {
+        let made = |w: &Work| w.outputs().zip(OUTS).any(|(o, k)| self.slots[k].is_some_and(|s| s.item == o.0));
+        self.ready(f, r).find_map(|w| self.blocks(w)).or_else(|| self.runnable(f, r).filter(|w| made(w)).find_map(|w| self.blocks(w)))
+    }
+
+    /// What its next fuel would leave, when that has no room (a reactor full of spent rods): it does not light.
+    pub fn choked_by(&self, f: &FurnaceDef, r: &Recipes) -> Option<u16> {
+        let l = self.slots[FUEL].and_then(|s| f.fuel(r, s.item)?.leaves)?;
+        (!self.burning() && !room(self.slots[OUT], (l, 1))).then_some(l)
+    }
+
+    /// How hot its fire can get it, C: the fuel burning now, else the next, blown by `blast` of its bellows' full rate.
+    pub fn reaches(&self, f: &FurnaceDef, r: &Recipes, blast: f32) -> f32 {
+        let fire = if self.burning() { self.flame } else { self.slots[FUEL].and_then(|s| f.fuel(r, s.item)).map_or(0.0, |x| x.heat) };
+        (fire + f.blast.map_or(0.0, |b| b.1 * blast.clamp(0.0, 1.0))).min(self.top(f))
+    }
+
+    /// The heat it settles at by wire or sun at share `drive`, C.
+    pub fn settles(&self, f: &FurnaceDef, drive: f32) -> f32 {
+        AIR_C + (self.top(f) - AIR_C) * drive.clamp(0.0, 1.0)
+    }
+
+    /// What it waits for, where that is one thing: an assembler's recipe, what a work it holds a part of lacks, or its only work's input.
+    pub fn short_of(&self, f: &FurnaceDef, r: &Recipes) -> Option<u16> {
+        let begun = INS.iter().any(|&k| self.slots[k].is_some());
+        (f.assembles || begun || self.runnable(f, r).nth(1).is_none()).then(|| self.lacks(f, r).first().map(|l| l.0)).flatten()
     }
 
     /// What an assembler still needs for one make of its recipe: each input it holds too few of, and how many a make takes. (Of a
@@ -316,7 +354,7 @@ impl Furnace {
         }
         if f.powered {
             // (no fire: its power's share of the way from the air's heat to its top)
-            let to = AIR_C + (self.top(f) - AIR_C) * drive.clamp(0.0, 1.0);
+            let to = self.settles(f, drive);
             self.heat = if self.heat < to { (self.heat + f.rise * dt).min(to) } else { (self.heat - f.fall * dt).max(to) };
         } else if self.burning() {
             let to = (self.flame + blown).min(self.top(f));

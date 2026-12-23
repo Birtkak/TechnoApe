@@ -1,0 +1,262 @@
+//! Server: the factory overview (ADR 0592, `engine::factory`): what the machines make and use is counted as they work, a hash a thing made; the
+//! machines are looked over, once a second a body, only while a player has the overview open there.
+use super::*;
+use engine::factory::{Count, Overview, Stuck, Why, BUCKET_S, ROWS, SLOW, SPOTS};
+use engine::furnace::{Furnace, FUEL};
+use engine::power::{Kind, MACHINES};
+use engine::recipes::RECIPES;
+
+/// A machine that finished something this many seconds ago or less is at work though it stands now: a line's gaps are no trouble.
+const LULL_S: u64 = 10;
+/// How long a fire that ran dry is still waited for: a furnace a hand fed once is not a line that stopped.
+const FED_S: u64 = 300;
+/// Ticks at least between two answers to one player.
+const ANSWER: u64 = 10;
+
+/// What the server keeps for the overview; not saved.
+#[derive(Default)]
+pub(super) struct Factory {
+    count: Count,
+    /// Each machine that made something in the last `FED_S`, and its last tick.
+    done: HashMap<PileKey, u64>,
+}
+
+impl Factory {
+    /// The machine at `at` made or used `moved` at tick `now`.
+    pub fn note(&mut self, now: u64, at: PileKey, moved: &[(u16, i64)]) {
+        for &(item, n) in moved {
+            self.count.add(at.0, item, n);
+        }
+        if moved.iter().any(|m| m.1 > 0) {
+            self.done.insert(at, now);
+        }
+    }
+
+    fn since(&self, now: u64, at: PileKey) -> Option<u64> {
+        self.done.get(&at).map(|t| now.saturating_sub(*t) / TICK_HZ as u64)
+    }
+}
+
+/// How a machine does: at work, or not and why, with what it waits for or has no room for (0: none known).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Does {
+    Works,
+    Waits(Why, u16),
+}
+
+/// Whether machine `m` of a network can be on the list: one that makes, burns to make power, or works by wire. Not a belt: a line of a
+/// thousand is no thousand machines, and one without power shows at the machines it feeds.
+fn counted(m: u16) -> bool {
+    RECIPES.furnace(m).is_some_and(|d| !d.open) || matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. })) && engine::belt::runs(m).is_none()
+}
+
+impl Server {
+    /// Client i opens the overview on a body, or the nearest; or closes it.
+    pub(super) fn see_factory(&mut self, i: usize, open: bool, body: Option<u16>) {
+        let body = body.filter(|b| (*b as usize) < self.world.bodies.len());
+        self.clients[i].factory = open.then_some(body);
+        if open && self.tick >= self.clients[i].factory_told + ANSWER {
+            self.tell_factory(i, &mut HashMap::new());
+        }
+    }
+
+    /// The count's next bucket when it is time, and every open overview told once a second. After `power`, whose shares it reads.
+    pub(super) fn factory(&mut self) {
+        let hz = TICK_HZ as u64;
+        if self.tick.is_multiple_of(hz * BUCKET_S as u64) {
+            self.factory.count.turn();
+            let now = self.tick;
+            self.factory.done.retain(|_, t| now.saturating_sub(*t) <= FED_S * hz);
+        }
+        if self.tick.is_multiple_of(hz) {
+            let mut seen = HashMap::new();
+            for i in 0..self.clients.len() {
+                self.tell_factory(i, &mut seen);
+            }
+        }
+    }
+
+    /// Client i's overview, if it is open, sent; `seen`: the bodies looked over already.
+    fn tell_factory(&mut self, i: usize, seen: &mut HashMap<u16, Vec<(Block, Does)>>) {
+        let c = &self.clients[i];
+        let Some(body) = c.factory else { return };
+        let near = c.phys.pos;
+        let body = body.unwrap_or_else(|| self.world.nearest(near) as u16);
+        let all = seen.entry(body).or_insert_with(|| self.look_over(body));
+        let mut o = Overview { body, machines: all.len() as u32, rates: self.factory.count.rates(body), asleep: !self.world.loaded(body as usize), ..Default::default() };
+        o.drawn = self.elec.readings().filter(|r| r.0 == body).map(|r| r.1.drawn).sum();
+        let mut spots: Vec<(f64, (Block, Why))> = Vec::new();
+        let mut stuck: HashMap<(Why, u16, u16), (Stuck, f64)> = HashMap::new();
+        for &(at, does) in all.iter() {
+            let Does::Waits(why, item) = does else {
+                o.working += 1;
+                continue;
+            };
+            let m = self.world.block(at);
+            let machine = BLOCKS.get(m).map_or(m, |d| d.upright());
+            let far = self.world.block_centre(at).distance(near);
+            spots.push((far, (at, why)));
+            let s = stuck.entry((why, item, if why.shared() { 0 } else { machine })).or_insert((Stuck { machine, why, item, n: 0, at }, far));
+            s.0.n += 1;
+            if s.0.machine != machine {
+                s.0.machine = 0;
+            }
+            if far < s.1 {
+                (s.0.at, s.1) = (at, far);
+            }
+        }
+        o.stuck = stuck.into_values().map(|s| s.0).collect();
+        o.stuck.sort_by_key(|s| (std::cmp::Reverse(s.n), s.why, s.machine, s.item));
+        o.stuck.truncate(ROWS);
+        if spots.len() > SPOTS {
+            spots.select_nth_unstable_by(SPOTS, |a, b| a.0.total_cmp(&b.0));
+            spots.truncate(SPOTS);
+        }
+        o.spots = spots.into_iter().map(|s| s.1).collect();
+        self.clients[i].factory_told = self.tick;
+        self.clients[i].link.send(ToClient::Factory(o));
+    }
+
+    /// Every machine of `body` and how it does.
+    pub(super) fn look_over(&self, body: u16) -> Vec<(Block, Does)> {
+        if !self.world.loaded(body as usize) {
+            return Vec::new();
+        }
+        let (lo, hi) = ((body, 0, i32::MIN, i32::MIN, i32::MIN), (body, u8::MAX, i32::MAX, i32::MAX, i32::MAX));
+        // (cables and belts are machines of the network too, by the thousand: their row says so without a look at the world)
+        let mut keys: Vec<PileKey> = self.elec.machines.range(lo..=hi).filter(|m| counted(*m.1)).map(|m| *m.0).collect();
+        keys.extend(self.furnaces.range(lo..=hi).map(|f| *f.0));
+        keys.extend(self.shafts.cells().chain(self.factory.done.keys().copied()).filter(|k| k.0 == body));
+        keys.sort_unstable();
+        keys.dedup();
+        keys.into_iter().map(unkey).filter_map(|b| Some((b, self.does(b)?))).collect()
+    }
+
+    /// How the machine at `b` does; None for a block that is none, or one with nothing asked of it.
+    fn does(&self, b: Block) -> Option<Does> {
+        use Does::{Waits, Works};
+        let (k, m) = (key(b), self.world.block(b));
+        let since = self.factory.since(self.tick, k);
+        let lull = |w: Does| if since.is_some_and(|s| s <= LULL_S) { Works } else { w };
+        // (none yet: it began to want power since the last step)
+        let share = self.elec.shares_at(k);
+        let powered = |s: Option<f32>| match s {
+            // (one a shaft could turn as well, with no cable at it, is a shaft's)
+            Some(s) if s <= 0.0 && engine::shaft::SHAFTS.of(m).is_some() && !self.wired(b) => Waits(Why::NoShaft, 0),
+            Some(s) if s <= 0.0 => Waits(Why::NoPower, 0),
+            Some(s) if s < SLOW => Waits(Why::Slow, 0),
+            _ => Works,
+        };
+        let Some(def) = RECIPES.furnace(m) else {
+            // what digs: its holder behind it full, nothing left, or its power
+            let dug = |next: Option<u16>| match next {
+                None => Waits(Why::Done, 0),
+                Some(item) if !self.room_for(self.down_chutes(self.behind(b)), item) => lull(Waits(Why::Full, item)),
+                Some(_) => powered(share),
+            };
+            // (one still looking its cells over has nothing to dig, unless it just did)
+            let looks = |next: Option<Option<u16>>| match next {
+                Some(next) => dug(next),
+                None => lull(Waits(Why::Done, 0)),
+            };
+            return if drills::mine_way(m).is_some() {
+                Some(dug(self.mine_ahead(b).map(|c| drills::mined(c.1).0)))
+            } else if diggers::is_digger(m) {
+                Some(looks(self.dig_ahead(b)))
+            } else if luna::is_harvester(m) {
+                Some(looks(self.strip_ahead(b)))
+            } else if oil::is_derrick(m) {
+                Some(match () {
+                    _ if self.crude(k) > oil::TANK - 1.0 => Waits(Why::Full, 0),
+                    _ if !self.derrick_works(b) => Waits(Why::Done, 0),
+                    _ => powered(share),
+                })
+            } else {
+                // any other by wire, while something is asked of it
+                share.filter(|_| counted(m)).map(|s| powered(Some(s)))
+            };
+        };
+        if def.open {
+            return None;
+        }
+        let none = Furnace::default();
+        let f = self.furnaces.get(&k).unwrap_or(&none);
+        let speed = engine::cooling::speed(self.cool.heat.get(&k).copied().unwrap_or(0.0)) as f32;
+        if def.generates || luna::is_reactor(m) {
+            if let Some(i) = f.choked_by(def, &RECIPES).filter(|_| def.generates) {
+                return Some(Waits(Why::Full, i));
+            }
+            let fuelled = if def.generates { f.burning() || f.slots[FUEL].is_some() } else { f.wants(def, &RECIPES).is_some() };
+            return Some(match () {
+                _ if fuelled && speed < 0.5 => Waits(Why::Hot, 0),
+                _ if fuelled => Works,
+                _ => f.full(def, &RECIPES).map_or(Waits(Why::NoFuel, 0), |i| Waits(Why::Full, i)),
+            });
+        }
+        let fired = !def.driven && !def.powered;
+        // (a steel boiler's work is its steam: lit, with water in its inlets)
+        if fired && engine::boiler::formed(def.block) {
+            return Some(if f.burning() && self.boiler_dry(k) { Waits(Why::NoWater, 0) } else if f.burning() { Works } else if f.slots[FUEL].is_some() { Waits(Why::NotLit, 0) } else { Waits(Why::NoFuel, 0) });
+        }
+        let Some(w) = f.wants(def, &RECIPES) else {
+            if let Some(i) = f.full(def, &RECIPES) {
+                return Some(lull(Waits(Why::Full, i)));
+            }
+            if def.assembles && f.choice.is_none() {
+                return Some(Waits(Why::NoRecipe, 0));
+            }
+            // (a vacuum pump at rest serves none; a cold fire no line feeds is a hand's; what it gave last may lie there still)
+            if cooling::is_pump(m) || fired && since.is_none() {
+                return self.pump_serves(b).then(|| powered(self.net_share(b, m)));
+            }
+            return Some(lull(Waits(Why::NoInput, f.short_of(def, &RECIPES).unwrap_or(0))));
+        };
+        if fired {
+            if f.slots[FUEL].is_some() && f.reaches(def, &RECIPES, self.shafts.blast(&self.world, def, b)) < w.heat {
+                return Some(Waits(Why::Cold, 0));
+            }
+            return Some(if f.lit() && (f.burning() || f.slots[FUEL].is_some()) { Works } else if f.slots[FUEL].is_some() { Waits(Why::NotLit, 0) } else { lull(Waits(Why::NoFuel, 0)) });
+        }
+        let mix = self.world.gases.get(b.body as usize).copied().flatten().or(self.world.rows[b.body as usize].gases).map(|a| a.mix);
+        if !w.air.is_empty() && !w.breathes(mix) {
+            return Some(Waits(Why::WrongAir, 0));
+        }
+        if def.suns > 0.0 {
+            return Some(if self.suns.get(&k).is_some_and(|s| f.settles(def, s.1) < w.heat) { Waits(Why::NoSun, 0) } else { Works });
+        }
+        if speed < 0.5 {
+            return Some(Waits(Why::Hot, 0));
+        }
+        if self.drawn_share(b, m) <= 0.0 {
+            return Some(Waits(Why::NoVacuum, 0));
+        }
+        if self.shafts.drive(k) > 0.0 {
+            return Some(Works);
+        }
+        if !matches!(MACHINES.of(m).map(|r| r.kind), Some(Kind::Use { .. })) {
+            return Some(Waits(Why::NoShaft, 0));
+        }
+        // (its network's share, not what its own heat or air takes off)
+        let net = self.net_share(b, m);
+        let does = powered(net);
+        // a melt the heat never gets to is no work, however near: short of power, or slowed by its own casing
+        if let (Works, Some(s), true) = (does, share, def.powered) {
+            if f.settles(def, s) < w.heat {
+                return Some(Waits(if net.is_some_and(|n| n > 0.98) { Why::Hot } else { Why::Slow }, 0));
+            }
+        }
+        Some(does)
+    }
+
+    /// The share of what it asked that the network of the machine at `b` gave at the last step; None: it asked nothing.
+    fn net_share(&self, b: Block, m: u16) -> Option<f32> {
+        let own = self.drawn_share(b, m);
+        self.elec.shares_at(key(b))?;
+        Some(if own > 0.0 { (self.cool.drawn.get(&key(b)).copied().unwrap_or(0.0) / own) as f32 } else { 1.0 })
+    }
+
+    /// Whether a cable or another machine touches the machine at `b`.
+    fn wired(&self, b: Block) -> bool {
+        engine::pipes::FACES.iter().any(|d| self.elec.machines.contains_key(&key(Block { pos: b.pos + *d, ..b })))
+    }
+}

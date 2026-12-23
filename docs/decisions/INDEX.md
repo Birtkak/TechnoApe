@@ -599,3 +599,4 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0589 | The space station has long solar wings and a lit docking tunnel, and a docked ship touches it | [bodies-and-orbits.md](bodies-and-orbits.md) - The station looks like one, and a ship is seen to be docked | in force |
 | 0590 | In flight one strip says what matters; the map key opens a page of the map with every world as a picture, answered by the server | [bodies-and-orbits.md](bodies-and-orbits.md) - A pilot sees what matters now, and picks a world by its picture | in force |
 | 0591 | The monolith: 1,000 m tall and 72 m wide, 2 to 3 km from the start of worlds of generation 36 on; it is ground nothing can dig | [bake-and-landforms.md](bake-and-landforms.md) - The monolith | in force |
+| 0592 | The map has a Factory view (P): what is made and used a minute, and which machines stand still and why | [player-and-feel.md](player-and-feel.md) - The map's Factory view | in force |
