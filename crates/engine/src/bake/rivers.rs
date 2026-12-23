@@ -57,6 +57,22 @@ pub fn depth(area: f32) -> f32 {
     0.6 + 0.4 * half_width(area)
 }
 
+/// First Terra map whose steep rivers fall (`falls`); bodies' own versions are 100 and over.
+pub const FALLS: u32 = 26;
+/// A river that comes down this many metres or more within `FALL_RUN` segments does it in one fall, at the run's upper end; the
+/// rest of the run lies flat in the gorge under it, as a real fall eats its way upstream. A segment that comes down `FALL_LEAST`
+/// by itself falls too (a side stream into such a gorge).
+const FALL_DROP: f32 = 5.0;
+const FALL_LEAST: f32 = 3.0;
+const FALL_RUN: usize = 5;
+/// The most one run is made to fall, m, and the least a segment comes down to be of it.
+const FALL_MOST: f32 = 40.0;
+const FALL_STEP: f32 = 0.8;
+/// How a gorge's bed still comes down, m a segment.
+const GORGE: f32 = 0.05;
+/// Where along its segment the lip stands.
+const LIP: f32 = 0.4;
+
 /// One line from a river cell's centre to the next cell's: points in metres from the planet's centre, and
 /// at each end the bed (metres over the sea), the depth and the half width.
 #[derive(Clone, Copy, Debug)]
@@ -76,6 +92,10 @@ pub struct Seg {
     pub q: [f32; 2],
     pub reach: u32,
     pub lake: bool,
+    /// Where along it the river falls (`LIP`): its first end's bed and level hold up to there, its second's from there on. Over 1: it
+    /// does not. And how much deeper the pool under the fall is than the river, m.
+    pub lip: f32,
+    pub pool: f32,
 }
 
 /// A reach (rivers.md): the segments from a spring, confluence or lake outlet to the next, or to a lake.
@@ -112,6 +132,28 @@ impl Seg {
         let t = ((p - self.a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
         (t as f32, (p - (self.a + ab * t)).length() as f32)
     }
+    /// Its bed and depth at `t` along it: a line between its ends, or a step at its lip and a pool under that.
+    fn bed_at(&self, t: f32) -> (f32, f32) {
+        let deep = self.depth[0] + (self.depth[1] - self.depth[0]) * t;
+        if self.lip > 1.0 {
+            return (self.bed[0] + (self.bed[1] - self.bed[0]) * t, deep);
+        }
+        if t <= self.lip {
+            return (self.bed[0], deep);
+        }
+        let s = (t - self.lip) / (1.0 - self.lip);
+        // (deepest a third of the way, level with the bed where the segment ends)
+        let pool = self.pool * (3.0 * s).min(1.5 * (1.0 - s)).clamp(0.0, 1.0);
+        (self.bed[1] - pool, deep + pool)
+    }
+    /// Its water's level at `t` along it.
+    fn level_at(&self, t: f32) -> f32 {
+        if self.lip > 1.0 { self.wl[0] + (self.wl[1] - self.wl[0]) * t } else { self.wl[(t > self.lip) as usize] }
+    }
+    /// How far it falls at its lip, water to water, m; 0 where it does not.
+    pub fn falls(&self) -> f32 {
+        if self.lip > 1.0 { 0.0 } else { self.wl[0] - self.wl[1] }
+    }
     /// The lowest its cut may be within `wide` m of p, and the highest its channel may hold the ground up there
     /// (`Lines::cut_of`); None where it cuts nothing.
     pub fn least_cut(&self, p: DVec3, wide: f64) -> Option<(f32, f32)> {
@@ -120,9 +162,9 @@ impl Seg {
         if self.lake || d >= hw + BANK {
             return None;
         }
-        let (bed, top) = (self.bed[0].min(self.bed[1]), self.bed[0].max(self.bed[1]));
+        let (bed, top) = (self.bed[0].min(self.bed[1]) - self.pool, self.bed[0].max(self.bed[1]));
         // (over the bank it is the bed, the least depth and how far past the widest channel)
-        Some(if d >= hw { (bed + self.depth[0].min(self.depth[1]) + d - hw, f32::NEG_INFINITY) } else { (bed, top) })
+        Some(if d >= hw { (bed + self.pool + self.depth[0].min(self.depth[1]) + d - hw, f32::NEG_INFINITY) } else { (bed, top) })
     }
 }
 
@@ -219,6 +261,9 @@ impl Lines {
                 }
             }
         }
+        if (FALLS..100).contains(&map.version) {
+            falls(map, &node, &level, &mut s);
+        }
         let segs: Vec<Seg> = map
             .rivers
             .par_iter()
@@ -232,10 +277,11 @@ impl Lines {
                 };
                 let (d1, w1) = (depth_at(area, map.version), half_width_at(area, map.version));
                 let lake = level.contains_key(&v.cell);
-                Seg { a: centre(v.cell), b: centre(v.to), bed: [s[k] - d0, bank - d1], depth: [d0, d1], hw: [w0, w1], next, wl: [0.0; 2], fill: [0.0; 2], q: [0.0; 2], reach: NONE, lake }
+                Seg { a: centre(v.cell), b: centre(v.to), bed: [s[k] - d0, bank - d1], depth: [d0, d1], hw: [w0, w1], next, wl: [0.0; 2], fill: [0.0; 2], q: [0.0; 2], reach: NONE, lake, lip: 2.0, pool: 0.0 }
             })
             .collect();
         let mut segs = segs;
+        lips(map, &mut segs);
         water(map, &mut segs, &level);
         let (reaches, lake_reach) = reaches(map, &mut segs, &lake_of, lake_level.len());
         // where each segment's cut may reach: the cells around three points along it
@@ -317,21 +363,37 @@ impl Lines {
         &self.at[from..to]
     }
     /// Cut at p (metres from centre, in map cell c) of `segs`, leaving out rivers narrower than `col_m`.
-    pub fn cut_of(&self, segs: impl Iterator<Item = u32>, p: DVec3, col_m: f32) -> Option<Cut> {
+    pub fn cut_of(&self, segs: impl Iterator<Item = u32> + Clone, p: DVec3, col_m: f32) -> Option<Cut> {
         let mut cut = f32::INFINITY;
         let (mut best, mut floor) = (f32::INFINITY, f32::NEG_INFINITY);
-        for k in segs {
+        // over a fall's lip the river under it cuts nothing: the round end of its bed would take the lip away
+        let (mut gone, mut n) = ([NONE; 4 * FALL_RUN], 0);
+        for f in segs.clone() {
+            let g = &self.segs[f as usize];
+            if g.lip <= 1.0 && {
+                let (t, d) = g.nearest(p);
+                t <= g.lip && d < g.hw[0] + BANK
+            } {
+                let mut k = g.next;
+                for _ in 0..FALL_RUN {
+                    if k != NONE && n < gone.len() {
+                        (gone[n], n) = (k, n + 1);
+                        k = self.segs[k as usize].next;
+                    }
+                }
+            }
+        }
+        for k in segs.clone() {
             let g = &self.segs[k as usize];
             if g.lake {
                 continue;
             }
             let (t, d) = g.nearest(p);
             let hw = g.hw[0] + (g.hw[1] - g.hw[0]) * t;
-            if 2.0 * hw < col_m || d >= hw + BANK {
+            if gone[..n].contains(&k) || 2.0 * hw < col_m || d >= hw + BANK {
                 continue;
             }
-            let bed = g.bed[0] + (g.bed[1] - g.bed[0]) * t;
-            let deep = g.depth[0] + (g.depth[1] - g.depth[0]) * t;
+            let (bed, deep) = g.bed_at(t);
             // a flat bottom (wider than a column's half diagonal), a rounded side up to the bank, the bank
             let flat = 0.8 * hw;
             let z = if d <= flat {
@@ -348,6 +410,56 @@ impl Lines {
             }
         }
         cut.is_finite().then_some(Cut { cut, floor })
+    }
+}
+
+/// Gathers each steep run of a river into one drop (`FALL_DROP`): the banks `s` of the river cells under its uppermost are lowered to
+/// its foot's. Downstream first, so a side stream finds the gorge it comes out over. A lake's outlet and shore stay as they are.
+fn falls(map: &Map, node: &crate::world::FxMap<u32, usize>, level: &HashMap<u32, f32>, s: &mut [f32]) {
+    let n = map.rivers.len();
+    let lake = |k: usize| level.contains_key(&map.rivers[k].cell);
+    // each cell's largest feeder, and whether a lake runs into it
+    let (mut main, mut spilt) = (vec![usize::MAX; n], vec![false; n]);
+    for k in 0..n {
+        if let Some(&j) = node.get(&map.rivers[k].to).filter(|&&j| j < k) {
+            spilt[j] |= lake(k);
+            if main[j] == usize::MAX || map.rivers[main[j]].area < map.rivers[k].area {
+                main[j] = k;
+            }
+        }
+    }
+    let mut in_run = vec![false; n];
+    for j in 0..n {
+        if in_run[j] {
+            continue;
+        }
+        // up from its foot at j, while it stays steep
+        let (mut run, mut k) = (Vec::new(), j);
+        while run.len() < FALL_RUN {
+            let up = main[k];
+            if up == usize::MAX || lake(up) || s[up] - s[k] < FALL_STEP || s[up] - s[j] > FALL_MOST {
+                break;
+            }
+            run.push(up);
+            if spilt[up] {
+                break;
+            }
+            k = up;
+        }
+        let Some(&top) = run.last().filter(|&&t| s[t] - s[j] >= FALL_DROP) else { continue };
+        for (i, &k) in run.iter().enumerate().filter(|x| *x.1 != top) {
+            (s[k], in_run[k]) = (s[j] + GORGE * (i + 1) as f32, true);
+        }
+    }
+}
+
+/// Marks where the rivers fall (`Seg::lip`), and the pool under each.
+fn lips(map: &Map, segs: &mut [Seg]) {
+    if !(FALLS..100).contains(&map.version) {
+        return;
+    }
+    for g in segs.iter_mut().filter(|g| !g.lake && g.next != NONE && g.bed[0] - g.bed[1] >= FALL_LEAST) {
+        (g.lip, g.pool) = (LIP, (0.5 + 0.12 * (g.bed[0] - g.bed[1])).min(3.0));
     }
 }
 
@@ -368,7 +480,8 @@ fn water(map: &Map, segs: &mut [Seg], level: &HashMap<u32, f32>) {
         let g = &mut segs[k];
         g.fill = [fill(v, g.depth[0]), fill(end, g.depth[1])];
         let len = (g.b - g.a).length().max(1e-3) as f32;
-        let slope = ((g.bed[0] - g.bed[1]) / len).max(0.0);
+        // (a fall's own drop drives no flow along it: as fast as in a gentle reach)
+        let slope = if g.lip > 1.0 { ((g.bed[0] - g.bed[1]) / len).max(0.0) } else { 0.01 };
         let q = |f: f32, hw: f32| (f.powf_same(2.0 / 3.0) * slope.sqrt() / MANNING).clamp(V_MIN, V_MAX) * 2.0 * hw * f;
         g.q = [q(g.fill[0], g.hw[0]), q(g.fill[1], g.hw[1])];
     }
@@ -552,13 +665,13 @@ impl Map {
             }
             let (t, dist) = g.nearest(p);
             let at = |v: [f32; 2]| v[0] + (v[1] - v[0]) * t;
-            let (hw, wl) = (at(g.hw), at(g.wl));
-            if dist >= hw || wl <= at(g.bed) || near.is_some_and(|n| n.0 <= dist) {
+            let (hw, wl) = (at(g.hw), g.level_at(t));
+            if dist >= hw || wl <= if g.lip > 1.0 { at(g.bed) } else { g.bed_at(t).0 } || near.is_some_and(|n| n.0 <= dist) {
                 continue;
             }
             let len = (g.b - g.a).length().max(1e-3) as f32;
             let w = 2.0 * hw;
-            near = Some((dist, Water { level: wl, reach: g.reach, q: at(g.q) / w, fall: (g.wl[0] - g.wl[1]) / len, gain: (g.q[1] - g.q[0]) / len / w, seg: k }));
+            near = Some((dist, Water { level: wl, reach: g.reach, q: at(g.q) / w, fall: if g.lip > 1.0 { (g.wl[0] - g.wl[1]) / len } else { 0.0 }, gain: (g.q[1] - g.q[0]) / len / w, seg: k }));
         }
         if let Some((_, w)) = near {
             take(w);
@@ -596,6 +709,62 @@ mod tests {
     use super::*;
     use crate::world::World;
     use std::sync::{Arc, LazyLock};
+
+    /// A steep river falls (map version 26): the ground stands at its bed up to the lip and at the gorge's from there on, a cliff a block
+    /// wide, with the pool under it; its water stands high over the lip and low under it; and nothing of it changed the worlds before.
+    #[test]
+    fn a_steep_river_falls_over_a_lip_into_a_pool() {
+        let map = MAP.clone();
+        let w = World::with_grid(map.n, 64, map.seed, Some(map.clone()), None, 0.0, 0);
+        let b = &w.bodies[0];
+        let l = &map.lines;
+        let falls: Vec<usize> = (0..l.segs.len()).filter(|&k| l.segs[k].falls() > 0.0).collect();
+        assert!(falls.len() >= 5, "{} falls", falls.len());
+        let (mut off, mut wet) = (0, 0);
+        for &k in &falls {
+            let g = &l.segs[k];
+            assert!(g.falls() >= 1.5 && g.wl[0] >= g.wl[1] && l.segs[g.next as usize].bed[0] == g.bed[1], "segment {k}: {g:?}");
+            let len = (g.b - g.a).length();
+            let at = |m: f64| (g.a + (g.b - g.a) * (g.lip as f64 + m / len)).normalize();
+            let zero = b.radius - crate::world::SEA_DEPTH;
+            let over = |m: f64| b.height(at(m)) - zero;
+            let (up, down) = (over(-1.2), over(1.2));
+            off += ((up - g.bed[0] as f64).abs() > 0.3 || down > g.bed[1] as f64 + 0.3) as usize;
+            let level = |m: f64| {
+                let c = w.block_at(at(m) * b.radius);
+                b.water_at(c.face, c.pos.x, c.pos.y).map(|w| b.layer_r(w.0) - zero)
+            };
+            if let (Some(hi), Some(lo)) = (level(-1.5), level(1.5)) {
+                assert!((hi - lo - g.falls() as f64).abs() < 0.6, "segment {k}: water from {hi:.2} to {lo:.2}, a fall of {:.2}", g.falls());
+                wet += 1;
+            }
+        }
+        // (another river's or a lake's cut may cross one)
+        assert!(off * 5 <= falls.len() && wet > 0, "{off} of {} lips not where they should be, {wet} wet", falls.len());
+        let mut was = Map::from_bytes(&map.to_bytes()).unwrap();
+        was.version = super::super::BEFORE_FALLS;
+        was.finish(&was.to_bytes());
+        assert!(was.lines.segs.iter().all(|g| g.falls() == 0.0 && g.pool == 0.0));
+    }
+
+    /// Falls by numbers and where to stand by the best (PROBE_SEED, PROBE_N): the bed along each and the ground beside it.
+    #[test]
+    #[ignore = "prints"]
+    fn probe_falls() {
+        let env = |k: &str, d: i32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+        let (seed, n) = (env("PROBE_SEED", 1337), env("PROBE_N", 6144));
+        let map = crate::bake::get(seed, n);
+        let l = &map.lines;
+        let mut f: Vec<usize> = (0..l.segs.len()).filter(|&k| l.segs[k].falls() > 0.0 && l.segs[k].fill[0] > 0.0).collect();
+        let over = |m: f32| f.iter().filter(|&&k| l.segs[k].falls() >= m).count();
+        println!("{} segments, {} fall; over 5 m {}, 8 m {}, 12 m {}, 20 m {}, 30 m {}", l.segs.len(), f.len(), over(5.0), over(8.0), over(12.0), over(20.0), over(30.0));
+        f.sort_by(|&a, &b| (l.segs[b].falls() * l.segs[b].hw[0]).total_cmp(&(l.segs[a].falls() * l.segs[a].hw[0])));
+        for &k in f.iter().take(12) {
+            let g = &l.segs[k];
+            let d = (g.a + (g.b - g.a) * 1.3).normalize();
+            println!("falls {:.1} m, {:.1} wide, {:.2} deep, flow {:.2}, len {:.1}: at={:.6},{:.6},{:.6}", g.falls(), 2.0 * g.hw[0], g.fill[0], map.rivers[k].flow, (g.b - g.a).length(), d.x, d.y, d.z);
+        }
+    }
 
     /// The 1 km planet (Luna's size from W6) with smaller rivers counted, as the prototype's test has them.
     static MAP: LazyLock<Arc<Map>> = LazyLock::new(|| Arc::new(Map::bake_with(2, 1536, &crate::bake::land::Params { river_area_m2: 2e4, ..Default::default() })));
@@ -725,7 +894,8 @@ mod tests {
                     let h = b.height(d);
                     let (f, i, j) = b.locate(d);
                     // (the lake's sill, raised to hold its water, is what a river spills over)
-                    if b.lip(f, i, j, d, h) {
+                    // (nor the pool under a fall: it climbs out of it)
+                    if b.lip(f, i, j, d, h) || g.nearest(d * map.radius()).0 > g.lip {
                         continue;
                     }
                     let z = b.layer_of(b.col_height(f as u8, i.floor() as i32, j.floor() as i32)).floor() as i32;
