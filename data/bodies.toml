@@ -334,7 +334,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [700.0, 800.0, 1250.0]
-pull = 0.9
+pull = 1.5
 
 # 9.1 Terra radii, lighter than water. The keys of a gas row mean what they do on Jupiter's
 [[body]]
@@ -369,7 +369,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [940.0, 1080.0, 1700.0]
-pull = 0.9
+pull = 1.5
 
 # the whitest world: fresh snow from its own geysers
 [[body]]
@@ -388,7 +388,7 @@ kind = "icy"
 iron = 0.7
 heat = 0.0
 density = [940.0, 1000.0, 2760.0]
-pull = 0.9
+pull = 1.5
 
 # nearly all ice
 [[body]]
@@ -407,7 +407,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [930.0, 950.0, 1200.0]
-pull = 0.9
+pull = 1.5
 
 # bright cliffs of ice
 [[body]]
@@ -426,7 +426,7 @@ kind = "icy"
 iron = 0.6
 heat = 0.0
 density = [940.0, 1180.0, 2560.0]
-pull = 0.9
+pull = 1.5
 
 # old, icy and full of craters
 [[body]]
@@ -445,7 +445,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [940.0, 1130.0, 1980.0]
-pull = 0.9
+pull = 1.5
 
 # the one moon with thick air: 1.45 bar, half as much again as Terra's (its twentieth of methane waits for the gas itself)
 [[body]]
@@ -486,7 +486,7 @@ kind = "icy"
 iron = 0.4
 heat = 0.0
 density = [930.0, 1030.0, 1930.0]
-pull = 0.9
+pull = 1.5
 
 # a sponge of ice
 [[body]]
@@ -504,7 +504,7 @@ kind = "icy"
 iron = 0.4
 heat = 0.0
 density = [500.0, 540.0, 580.0]
-pull = 0.9
+pull = 1.5
 
 # a dark stray that goes round the wrong way
 [[body]]
@@ -522,7 +522,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [1300.0, 1550.0, 2250.0]
-pull = 0.9
+pull = 1.5
 
 # 4 Terra radii, lying on its side: each pole has the sun for half of its year
 [[body]]
@@ -601,7 +601,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [940.0, 1090.0, 1970.0]
-pull = 0.9
+pull = 1.5
 
 # the brightest of Uranus's moons, cut by valleys
 [[body]]
@@ -621,7 +621,7 @@ kind = "icy"
 iron = 0.6
 heat = 0.0
 density = [940.0, 1250.0, 2830.0]
-pull = 0.9
+pull = 1.5
 
 # the darkest of them
 [[body]]
@@ -641,7 +641,7 @@ kind = "icy"
 iron = 0.55
 heat = 0.0
 density = [940.0, 1200.0, 2340.0]
-pull = 0.9
+pull = 1.5
 
 # the largest of them
 [[body]]
@@ -661,7 +661,7 @@ kind = "icy"
 iron = 0.65
 heat = 0.0
 density = [940.0, 1300.0, 2800.0]
-pull = 0.9
+pull = 1.5
 
 # the farthest out of them, old and reddish
 [[body]]
@@ -681,7 +681,7 @@ kind = "icy"
 iron = 0.63
 heat = 0.0
 density = [940.0, 1280.0, 2680.0]
-pull = 0.9
+pull = 1.5
 
 # a dark little moon close in
 [[body]]
@@ -699,7 +699,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [900.0, 1200.0, 2000.0]
-pull = 0.9
+pull = 1.5
 
 # 3.9 Terra radii, blue and windy, the last of the planets
 [[body]]
@@ -786,7 +786,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [900.0, 1200.0, 2000.0]
-pull = 0.9
+pull = 1.5
 
 # far out, on a lean of its own
 [[body]]
@@ -804,7 +804,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [900.0, 1200.0, 2000.0]
-pull = 0.9
+pull = 1.5
 
 # the far dwarf, with a pale heart of frozen nitrogen: 1 Pa of air, on its side as Uranus is
 [[body]]
@@ -846,7 +846,7 @@ kind = "icy"
 iron = 0.65
 heat = 0.0
 density = [940.0, 1300.0, 2765.0]
-pull = 0.9
+pull = 1.5
 
 # the largest of the asteroids: dark clay over brine and ice, with bright salt in its craters
 [[body]]
@@ -866,7 +866,7 @@ kind = "icy"
 iron = 0.5
 heat = 0.0
 density = [1300.0, 1900.0, 4000.0]
-pull = 0.9
+pull = 1.5
 
 # Mars's near moon goes round it in less than its day, so it rises in the west (a hundred metres of rock: at its real size it would be 15)
 [[body]]
@@ -884,7 +884,7 @@ kind = "rocky"
 iron = 0.5
 heat = 0.0
 density = [1700.0, 1800.0, 2400.0]
-pull = 0.9
+pull = 1.5
 
 # Mars's far moon
 [[body]]
@@ -902,4 +902,4 @@ kind = "rocky"
 iron = 0.5
 heat = 0.0
 density = [1300.0, 1400.0, 1970.0]
-pull = 0.9
+pull = 1.5
