@@ -2,7 +2,7 @@
 
 - **Status:** living document, started 2026-11-16 in a brainstorm with the developer; reworked the same day
   after the developer settled how the Indigenti reached Terra. The story is the developer's; lines marked
-  *proposal* are Claude's and open. Nothing here is built. It answers the open questions of ADR 0027 (the
+  *proposal* are Claude's and open. Nothing of the story is built; of the fuel ladder, chemical and fusion engines are (ADR 0572). It answers the open questions of ADR 0027 (the
   hostile creatures and the exotic resource; its corners call is dropped, ADR 0136) and would change
   `progression.md` (the fuel ages and two more systems); that rewrite waits until the story is settled.
 

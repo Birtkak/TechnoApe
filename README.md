@@ -45,42 +45,64 @@ The full plan, with dates and the decision behind each step, is in
 
 | Area | What is built |
 |:-----|:--------------|
-| **Engine** | Rust + wgpu from scratch · cube-sphere planets of 1 m blocks · streaming and meshing on worker threads · ray-traced light with coloured block light and soft shadows |
-| **Terra** | Baked from a seed: plates, mountains, erosion, rivers and lakes, climate, biomes · seasons, weather · plants and herds of animals |
-| **Luna** | Craters, maria and polar shadow · highland and mare rock · ilmenite, merrillite and meteoritic iron · lava tubes with skylights |
-| **The deep world** | Mantle and liquid metal core · gravity and pressure from each body's mass · rock that forms by pressure and heat, warmer with depth · lava tubes, fissures and karst caves by rock |
-| **Volcanoes** | Cones on the plates' arcs, some alive: a chamber held hot, a lava lake, a bare upper cone · eruptions when a chamber bursts its plug, pouring lava that runs down the cone and freezes to basalt |
-| **Fluids and heat** | Ground water with springs and flooded caves · snow and ice in eighths of a block · water, lava and oil as one counted system, lying in layers by density · lava and water react to basalt and steam · ponds freeze from the top, ice melts, water boils by the air's pressure · one rule of heat for all of it · the temperature you feel, from the weather, the depth and the lava in sight |
-| **The sky** | Day and night, eclipses, Luna's phases · a magnetic field per body, seen as the aurora · a seamless flight from the ground to orbit and over to Luna |
-| **Survival** | Digging along a rock's own cracks · rubble, piles and undercut roofs that fall · meteorite impacts and lava bombs as falling bodies · inventory, flint tools, crafting grid and workbench · fire lit with a bow drill, and fire that spreads · the crucible and the bloomery: copper, tin, bronze and iron · simple farming, fish, a bed and a chest · a recipe window as JEI's |
-| **Needs and the journal** | Hunger and eating, breath, body temperature and clothes against the cold, what death costs · a journal book that explains the game, readable from the start |
+| **Engine** | Rust + wgpu from scratch · cube-sphere planets of 1 m blocks · streaming and meshing on worker threads · ray-traced light with coloured block light and soft shadows · TAA, FSR 3 and DLSS |
+| **Terra** | Baked from a seed: plates, mountains, erosion, rivers and lakes, climate, biomes · seasons, live weather, lightning · forests, crops, herds of animals, wolves at night |
+| **The deep world** | Mantle and liquid metal core · gravity and pressure from each body's mass · rock that forms by pressure and heat · lava tubes, fissures and karst caves by rock |
+| **Volcanoes and impacts** | Living volcanoes whose lava runs and freezes · meteorites from pebbles to planet killers, with craters by the real scaling law |
+| **Fluids, heat and air** | Water, lava, oil and molten metals as one counted system · ground water, snow and ice · each body's own air, breathed, burnt and warmed · radiation and solar storms |
+| **Survival** | Digging along a rock's own cracks, rubble and falling roofs · hunger, breath, body temperature, clothes and armour · farming, fish, cooking · building and decoration blocks, and any shape cut from a block |
+| **The Steam Age** | Flint, fire, copper, bronze, iron and steel · boilers, shafts, cogs and pipes · rails and carts · a steam jetpack, drill and grapple gun · the first circuit |
+| **The Electric age** | Generators, cables that lose power and melt, pole lines · machines in lines, an assembler, belts and sorters · chemistry, oil, aluminium · silicon to chips to the Compute Box · quarries, silos and trains that run themselves · power up to a uranium reactor |
+| **The Compute age** | Batch machines and the rocket works · thirty rocket parts, from turbine blades to the engine core |
+| **Orbit** | Unmanned rockets · survey, mapping, weather, relay and power satellites · a space station to live in · cargo routes between worlds |
+| **Spaceships** | Built of blocks in any shape, flown by hand or by autopilot · kerosene and fusion engines, life support, airlock hatches · Luna in 5 minutes, Mars in 20, Jupiter in 15 on fusion |
+| **Across worlds** | A camera drone to look round a far base · factories that run while nobody is there · flying robots that carry, build and repair · a space elevator built in five stages |
+| **The journal** | A quest book with a page for everything, ticked off as you go, and one main path from flint to the space elevator |
 | **Multiplayer** | Authoritative dedicated server · client prediction · scripted bots · recordings that replay to the same state · saves of what changed |
-| **Tools** | The Studio for textures, models, effects, sounds and maps · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints |
+| **Tools** | The Studio for textures, models, effects and sounds · a gate of tests, a 50-bot soak, a speed guard and fixed viewpoints |
+
+### The worlds
+
+| World | What it is | What it gives |
+|:------|:-----------|:--------------|
+| **Terra** | Home: seas, forests, deserts, ice caps | Everything up to the first rocket |
+| **Luna** | No air, low gravity, craters and lava tubes | Helium-3 for fusion, titanium, thorium, rare earths; a mass driver that throws cargo home |
+| **Mars** | Thin air, rust highlands, dust storms | Perchlorate salt, and rocket fuel made from her air and buried ice |
+| **Venus** | 92 bar of CO₂ at 460 °C | Metal frost on the peaks: lead, and bismuth for superconductors |
+| **Mercury** | No air, 346 °C at noon and -184 °C at night | Samarium and cobalt for the robots' magnets; a solar furnace |
+| **Jupiter and Callisto** | A gas giant to circle, and her icy moon to land on | The view, so far |
+
+Most of the space part was built on 22 and 23 December 2026 and has hardly been played: expect its numbers to change.
 
 ### In work
 
-- [ ] **A bug round** from play-testing, and one calendar for the world: a 25-minute day and a 36-day year
-- [ ] **A world that reacts:** real waterfalls on rivers, a sea that rises with its water, burning that makes smog and warms the planet
-- [ ] **The first machines and the shaft:** a line that turns ore into ingots with no ape touching it
+- [ ] **Ships that look like spacecraft**, with engine plumes that hit hard
+- [ ] **Venus's haze:** an overcast sky and hills lost in orange murk
+- [ ] **Seeing it all run:** the elevator ride, the drone in flight, a storm on Mars and the long trips have only been tested by machine
 
 ### To do
 
-- [ ] **Finding ore:** the pan, the prospecting pickaxe, a core drill and a survey you can turn in 3D
-- [ ] **The Electric age:** generators, wires and machines in lines
-- [ ] **The climb to orbit by your own means:** the jetpack, rockets, real orbits, then Luna
-- [ ] **Speed:** winning back the frame time the deep world and the fluids cost
-- [ ] **Mars** as a third body: its map is baked; next it joins the world
-- [ ] **Later:** blasting, blueprints, more bodies
+- [ ] **Refuelling at the space station,** for ships on longer trips
+- [ ] **Danger in space:** solar storms, meteor hits and hull leaks
+- [ ] **Pace and balance:** a playthrough from bare hands to the first rocket, aimed at about 20 hours
+- [ ] **Speed:** winning back frame time, over forests first
+- [ ] **Finding ore:** the pan, the prospecting pickaxe, and a core drill with a survey you can turn in 3D
+- [ ] **A world that reacts:** waterfalls on rivers, a sea that rises with its water, smog from what burns
+- [ ] **A Dyson swarm**, the next giant build after the space elevator
+- [ ] **Antimatter engines**, the last rung of the fuel ladder
+- [ ] **Two more star systems**, with nothing faster than light before the way to the last one
+- [ ] **Later:** hostile creatures, blasting, more bodies
 
 ### The ages
 
-The game is played through four ages: Steam, Electric, Compute and Space.
+The game is played through four ages. What comes after the space elevator is being decided step by step.
 
 | Age | From | To |
 |:----|:-----|:---|
-| **Steam** | Bare hands, flint, fire, copper and bronze | Shafts and cogs, machines that work alone, iron, the first generator |
-| **Electric** | Wires, generators, machines in lines | A factory that processes ore, the instruments and drills, the rocket |
-| **Space** | First orbit | The satellite, Luna visited, then lived on |
+| **Steam** | Bare hands, flint, fire, copper and bronze | Shafts and cogs, iron and steel, machines that work alone, the first circuit |
+| **Electric** | Wires, generators, machines in lines | A factory that processes ore, chemistry, big power, silicon, the Compute Box |
+| **Compute** | The Compute Box built into machines | Metal and ore by the batch, engines and hulls, the first rocket |
+| **Space** | Satellites and a station | A ship of your own, Luna, fusion, the planets, robots, the space elevator |
 
 ## Build and run
 
@@ -95,7 +117,7 @@ The title menu opens; Singleplayer makes a new universe (the first bake of a new
 Keys, chat commands and the arguments that run the game off-screen are in `docs/playing.md`.
 
 `cargo test` runs the logic tests. `bash tools/check.sh fast` is the gate the project holds itself to: tests,
-a 50-bot soak and its replay, a speed guard against a frame budget of 8.3 ms, and fixed viewpoints.
+a 50-bot soak and its replay, a speed guard against a frame budget of 12.5 ms (80 fps), and fixed viewpoints.
 
 ## Layout
 
@@ -106,10 +128,10 @@ a 50-bot soak and its replay, a speed guard against a frame budget of 8.3 ms, an
 | `crates/client` | Window, renderer, sound, the game itself, benchmark runs |
 | `crates/bot` | Windowless scripted players, for tests |
 | `crates/studio` | The Studio: the project's own tool for textures, models, effects and maps |
-| `data/` | Content as data: blocks, items, rocks, minerals, caves, bodies, creatures, textures |
+| `data/` | Content as data: blocks, items, rocks, minerals, caves, bodies, creatures, machines, satellites, textures |
 | `docs/design/vision.md` | What the game is: the ground truth |
 | `docs/decisions/` | What has been decided and why, by topic; `INDEX.md` resolves every "ADR NNNN" cited in code |
-| `docs/plans/roadmap.md` | What is done and what comes next |
+| `docs/plans/roadmap.md` | What is done, what is in work and what comes next |
 | `CLAUDE.md` | The working agreement between the developer and Claude Code |
 | `prototypes/` | Throwaway spikes, each with a README of its question and measured answer |
 
