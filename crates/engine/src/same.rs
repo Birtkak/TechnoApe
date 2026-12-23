@@ -28,11 +28,21 @@ pub fn on_this_thread<R>(system: bool, f: impl FnOnce() -> R) -> R {
     f()
 }
 
+/// What each thread of `system`'s pool does first: the client lowers its priority, as its own workers' (a planet of an older world
+/// loads during play, and must not take the frame thread's time).
+pub static THREAD_START: std::sync::OnceLock<fn()> = std::sync::OnceLock::new();
+
 /// A pool of `threads` whose threads do the maths this one does: a bake makes its pools here, or an old map's would
 /// lose the system's maths.
 pub fn pool(threads: usize) -> rayon::ThreadPool {
     let system = is_system();
-    rayon::ThreadPoolBuilder::new().num_threads(threads).start_handler(move |_| SYSTEM.set(system)).build().expect("a pool of threads")
+    let start = move |_| {
+        SYSTEM.set(system);
+        if let Some(f) = THREAD_START.get().filter(|_| system) {
+            f();
+        }
+    };
+    rayon::ThreadPoolBuilder::new().num_threads(threads).start_handler(start).build().expect("a pool of threads")
 }
 
 /// Runs `f`, the bake of an old map, with the system's maths on every thread it uses: a pool of its own.
@@ -298,9 +308,12 @@ mod tests {
     #[test]
     fn an_old_bake_asks_the_system_on_all_its_threads() {
         use rayon::prelude::*;
+        static STARTED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+        let _ = THREAD_START.set(|| drop(STARTED.fetch_add(1, std::sync::atomic::Ordering::SeqCst)));
         assert!(!is_system());
         let all = |want: bool| (0..1000).into_par_iter().all(|_| is_system() == want);
         assert!(system(|| is_system() && all(true) && pool(2).install(|| all(true)) && system(|| all(true))));
+        assert!(STARTED.load(std::sync::atomic::Ordering::SeqCst) > 0, "its threads do `THREAD_START` first");
         assert!(!is_system() && all(false) && pool(2).install(|| all(false)));
         assert!(system(|| on_this_thread(false, || !is_system()) && is_system()));
     }
