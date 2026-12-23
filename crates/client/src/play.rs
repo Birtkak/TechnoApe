@@ -24,6 +24,8 @@ pub(crate) const PLAYTEST: &[(&str, sights::Event)] = {
         ("Luna waning gibbous", Phase(5)),
         ("Luna at last quarter", Phase(6)),
         ("Luna a waning crescent", Phase(7)),
+        ("A comet, the next bright one", Comet),
+        ("A night of shooting stars", Shower),
     ]
 };
 
@@ -2052,6 +2054,8 @@ impl App {
         let lead = if e == (sights::Event::Solar { body: 0, kind: sights::Cover::Total }) { 20.0 } else { 0.0 };
         let what = match e {
             sights::Event::Phase(_) => format!("{:.0}% lit", s.share * 100.0),
+            sights::Event::Comet => engine::comets::brightest(&w.sky, w.pose(0, s.t).centre, DVec3::ZERO, s.t).map_or(String::new(), |c| engine::comets::COMETS[c.row].name.clone()),
+            sights::Event::Shower => "they come from where you look".into(),
             sights::Event::Lunar { .. } => format!("{:.0} of 5 points of her disc in the umbra", s.share * 5.0),
             _ => format!("{:.1}% of Sol hidden from the eye", share * 100.0),
         };

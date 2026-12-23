@@ -187,6 +187,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   a tall thing to strike, and sets alight what burns round it. `/strike [m]` (creative or spectator) strikes the ground m
   metres ahead (40 if left out) now, as a storm's strike would, and says what it met. Film it: `run=play save=0 time=900 seconds=40
   acts="1:say:/weather storm" gif=out/storm.gif`.
+- Sky sights: `/weather fog`, `/weather hail` and `/weather rainbow` (stand with your back to a low sun) bring them at once, `/weather auto`
+  lets them come by themselves; F10 has "A comet, the next bright one" and "A night of shooting stars". Pictures: `fog=0..1`,
+  `bow=0..1`, `whirls=1`, `comet=0`, and `look=sun`, `bow` or `comet` for a `run=stand`.
 - Looking at something (`run=stand`, CLAUDE.md): `weather=clear` (or another `/weather` name) forces the weather from
   the start, `creatures=0` makes the local server keep no animals (no herd is made, live data is off, no save is read or written), so a fixed
   viewpoint is the same picture however long its load took, and `flow=0` holds the local server's water still (no step, no fall), so a

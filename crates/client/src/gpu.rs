@@ -1217,6 +1217,9 @@ pub(crate) struct Globals {
     /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
     /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
+    /// The comet (ADR 0633, engine `comets`), directions in the camera's frame: xyz its head, w its brightness (0: none); the
+    /// ends of its thin and its broad tail; a shooting star's head, w its brightness, and its trail's end.
+    pub(crate) comet: [[f32; 4]; 5],
     /// The eclipse masks (`eclipse_masks`, `eclipse_words`; ADR 0359): a bit a slot, the sun's eight words in rows
     /// 0-1, the moon's in rows 2-3.
     pub(crate) eclipse: [[u32; 4]; 4],

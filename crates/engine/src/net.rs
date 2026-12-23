@@ -1062,7 +1062,7 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
                 (Some("time"), Some("set"), 2) => &["sunrise", "day", "noon", "sunset", "night", "midnight", "spring", "summer", "autumn", "winter"],
                 (Some("start"), None, 1) => &starts,
                 (Some("playmode" | "gamemode"), None, 1) => &["creative", "survival", "spectator"],
-                (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "snow", "auto"],
+                (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "windy", "snow", "fog", "hail", "rainbow", "auto"],
                 (Some("fluid"), None, 1) => &fluids,
                 (Some("meteor"), None, 1) => &["ahead", "destroyer"],
                 (Some("meteor"), Some("ahead"), 2) => &["destroyer"],

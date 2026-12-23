@@ -1091,6 +1091,28 @@ Open: the developer's look at it in play; from orbit at small windows the cells'
   200 m). A later strike's flash keeps the latest; thunder's queue clears on a clock jump. The lightning's height is
   the slab's base (`CL_BASE`) [0076, 0105].
 
+### Morning fog, rainbows, hail, whirlwinds, comets and shooting stars (ADR 0633, 2026-12-23)
+Six things to see, asked for by the developer (the list; the numbers are defaults they have not judged). Each comes from the
+live air or a real orbit, none hurts, breaks or moves anything, and none is saved.
+- **Fog** (`engine::mist`): thick where the air is damp, the night cooled the ground under a clear sky and the wind is still; it
+  grows from sunset, is thickest at sunrise and is burnt off by the time the sun stands 26 degrees up (where the winter
+  noon sun stays under that, it thins over the afternoon). On the 6144 planet some
+  11 % of mornings in a forest, 7 % on grass, 23 to 30 % at a coast, half in the highlands, 1 % in a desert. The server works it
+  out for each player's place (`weather::Here::fog`); the client lays it on the country's mean height (whole up to 12 m over
+  it, thinner by e every 16 m), so it fills valleys and hills stand out of it. Drawn in closed form in a full-screen pass (`post.wgsl
+  fs_veil`) that runs only in fog or under a rainbow; with volumetric fog on, 0.6 of it goes into that march for the shafts.
+- **Rainbow**: 42 degrees round the point across from the sun (the second at 52, turned about), when the sun shines where you stand and
+  rain falls on the far side, so only while the sun is under 42 degrees.
+- **Hail**: bursts inside a strong warm downpour (`weather::hail`); it bounces and rattles, and does no harm.
+- **Whirlwinds** (`engine::whirl`): thin dust columns on hot dry still ground, on Terra and Mars, each from the seed and the clock,
+  so all players see the same one. A sight only.
+- **Comets** (`data/comets.toml`, `engine::comets`): five, by Kepler's laws on long ellipses on the sky's clock; blue gas tail
+  straight from the sun, yellow dust tail lagging. No bodies to land on. On a new world (a year of 472 days) the first
+  stands in the sky from the second week, the great one from day 128, then one every few months, each for some weeks.
+- **Shooting stars**: one now and then on any night, many on two nights of every forty (a dozen showers a year), the same for all players.
+`/weather fog`, `hail` and `rainbow` force the first three; F10 goes to the next bright comet and the next night of shooting stars.
+Pictures: `fog=0..1`, `bow=0..1`, `whirls=1`, `comet=0`, `look=sun|bow|comet|streak`.
+
 ## Light snapped to texels [0108]
 
 - **Where.** `terrain_lit` (every block face, cutout blocks and the crowns' fluff cards) takes its direct light at

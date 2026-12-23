@@ -693,6 +693,77 @@ size = [0.02, 0.03]
 look = "square"
 colour = [0.75, 0.82, 0.9]
 
+# hail in a warm cloudburst (ADR 0633; engine `weather::hail`): ice that falls fast, jumps where it lands
+# and lies a moment; a splash on water
+[[effect]]
+name = "hail"
+count = 1
+start = "point"
+gravity = 1.0
+ground = "bounce"
+life = [3.5, 5.5]
+size = [0.07, 0.12]
+shrink = 0.3
+look = "square"
+colour = [0.88, 0.93, 0.98]
+
+[[effect]]
+name = "hail.sea"
+count = 1
+start = "point"
+gravity = 1.0
+ground = "die"
+life = [4.0, 4.0]
+size = [0.05, 0.08]
+look = "square"
+colour = [0.88, 0.93, 0.98]
+then = "rain.ripple"
+
+# a whirlwind of hot dry ground (ADR 0633; `weather::Fall::whirls` throws them round its column): billows
+# of its dust, on Mars red, and grains of the block it stands on
+[[effect]]
+name = "whirl dust"
+count = 1
+start = "point"
+gravity = 0.0
+wind = 0.1
+drag = 0.15
+life = [0.9, 1.7]
+size = [1.1, 2.0]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 1.7]]
+shrink = 0.4
+look = "square"
+face = "puff"
+gradient = [[0.0, "sandstone lit"], [1.0, "sandstone light"]]
+
+[[effect]]
+name = "whirl dust.red"
+count = 1
+start = "point"
+gravity = 0.0
+wind = 0.0
+drag = 0.15
+life = [0.9, 1.7]
+size = [1.1, 2.0]
+size_curve = [[0.0, 0.5], [0.3, 1.0], [1.0, 1.7]]
+shrink = 0.4
+look = "square"
+face = "puff"
+colour = [0.72, 0.43, 0.28]
+
+[[effect]]
+name = "whirl grit"
+count = 1
+start = "point"
+gravity = 0.1
+wind = 0.1
+drag = 0.1
+life = [0.6, 1.2]
+size = [0.05, 0.12]
+shrink = 0.3
+look = "debris"
+spin = 9.0
+
 # a snowflake (falling at gravity's pull over its drag, about 1.6 m/s): drifting down with the wind and a little noise, lying a moment where it lands
 [[effect]]
 name = "snow"
