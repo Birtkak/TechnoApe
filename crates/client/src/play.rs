@@ -3915,7 +3915,8 @@ impl App {
                 hud::menu(&mut paint, title, items, sliders, tones, pics, hint, hover, marks, self.scroll, ease);
             }
             if let (Menu::Screen, Some((_, Ok(r)))) = (m, &self.screen) {
-                hud::screen(&mut paint, &hud::screen_sections(r));
+                let left = boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) + 24.0;
+                self.dock_scroll = self.dock_scroll.min(hud::screen(&mut paint, &hud::screen_sections(r), left, self.dock_scroll));
             }
             self.waypoint_buttons(&mut paint, &boxes, hover);
             self.menu_boxes = boxes;

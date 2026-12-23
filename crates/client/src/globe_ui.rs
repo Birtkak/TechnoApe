@@ -664,7 +664,7 @@ impl App {
             for k in 1..n {
                 let u = k as f64 / n as f64;
                 if let Some((x, y)) = at((s.orbit.at(w, from + u * rounds * s.orbit.period) - body.centre).normalize() * body.radius) {
-                    p.rect(x - 1.0, y - 1.0, 2.0, 2.0, [c[0], c[1], c[2], 0.85 - 0.6 * u as f32], 0);
+                    p.rect(x.round() - 1.0, y.round() - 1.0, 3.0, 3.0, [c[0], c[1], c[2], 0.95 - 0.6 * u as f32], 0);
                 }
             }
         }

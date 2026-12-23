@@ -110,7 +110,7 @@ pub(crate) const NW_MODE: usize = 6;
 pub(crate) const NW_LAND: usize = 7;
 pub(crate) const NW_CREATE: usize = 8;
 /// Mission control's buttons ([draft]), each with what it asks for (`ToServer::Choose`; none: the next destination).
-const CONTROL: [(&str, Option<&str>); 6] = [("Next destination", None), ("Satellite path", Some("path")), ("Low point", Some("low")), ("High point", Some("high")), ("Tilt", Some("tilt")), ("Turn it round", Some("linger"))];
+pub(crate) const CONTROL: [(&str, Option<&str>); 6] = [("Next destination", None), ("Satellite path", Some("path")), ("Low point", Some("low")), ("High point", Some("high")), ("Tilt", Some("tilt")), ("Turn it round", Some("linger"))];
 const NW_HEADS: [usize; 3] = [0, 3, 5];
 /// What a size is called, and its colour (`hud::TINTS`): the larger, the warmer.
 const SIZE_WORDS: [(&str, u8); 2] = [("Terra", 6), ("giant Terra", 7)];
@@ -937,6 +937,11 @@ impl App {
         }
         if self.menu == Some(Menu::Guide) {
             return self.guide_wheel(d);
+        }
+        // a screen's panel, by the pointer off the buttons; how far it goes is held as it is drawn (`hud::screen`)
+        if self.menu == Some(Menu::Screen) && self.pointer.0 > self.menu_boxes.iter().map(|b| b[0] + b[2]).fold(0.0, f32::max) {
+            self.dock_scroll = (self.dock_scroll as i32 + d).max(0) as usize;
+            return;
         }
         let most = self.menu_items().len().saturating_sub(self.menu_fit());
         self.scroll = (self.scroll as i32 + d).clamp(0, most as i32) as usize;

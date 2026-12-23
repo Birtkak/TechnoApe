@@ -282,6 +282,7 @@ pub(crate) struct App {
     pub(crate) inv_query: String,
     pub(crate) inv_scroll: usize,
     /// Creative's recipe viewer: its rows scrolled apart from the grid's (bugs/2026-11-25_20-03-16).
+    /// On a screen's page: the first of its sections shown (`hud::screen`).
     pub(crate) dock_scroll: usize,
     /// The open chat's wheel turned short of a line, lines (a touchpad's pixel steps).
     pub(crate) chat_wheel: f64,
