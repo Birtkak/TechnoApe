@@ -1935,7 +1935,7 @@ layer = [
   { wave = "triangle", freq = [1250, 1750], attack = 0.03, decay = 0.3, delay = 0 },
   { wave = "triangle", freq = [1750, 1150], attack = 0.03, decay = 0.55, delay = 0.2 },
   { wave = "triangle", freq = [1700, 1150], attack = 0.03, decay = 0.4, delay = 0.72 },
-  { wave = "triangle", freq = [1650, 1100], attack = 0.03, decay = 0.4, delay = 1.12 },
+  { wave = "triangle", freq = [1650, 1100], attack = 0.03, decay = 0.4, delay = 1.0 },
 ]
 chain = [{ vibrato = 9, depth = 0.4 }, { highpass = 500 }, { reverb = 0.5, damping = 0.4, mix = 0.2 }]
 spread = { vibrato = 2 }
@@ -1967,7 +1967,7 @@ layer = [
   { wave = "square", freq = [1250, 820], attack = 0.01, decay = 0.3, gain = 0.45, delay = 0.3 },
   { wave = "noise", freq = [2700, 1900], q = 2.5, attack = 0.01, decay = 0.28, gain = 0.6, delay = 0.3 },
 ]
-chain = [{ tremolo = 45, depth = 0.5 }, { lowpass = 4500 }, { reverb = 0.45, damping = 0.4, mix = 0.2 }]
+chain = [{ tremolo = 38, depth = 0.5 }, { lowpass = 4500 }, { reverb = 0.45, damping = 0.4, mix = 0.2 }]
 
 [[sound]]
 name = "heron.croak"

@@ -1390,8 +1390,10 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
             Some("spawn") => {
                 // a real animal three metres ahead (ADR 0083); the client keeps `/spawn <creature>` as its preview
                 let names = self.herds.kinds.iter().map(|k| k.name.as_str()).collect::<Vec<_>>().join(", ");
-                let (Some(name), Some("live"), 3) = (w.get(1), w.get(2).copied(), w.len()) else {
-                    return format!("usage: /spawn <creature> live   a real one three metres ahead. There are: {names}");
+                // (a name may be two words: `reef fish`)
+                let name = match w.as_slice() {
+                    [_, name @ .., "live"] if !name.is_empty() => &name.join(" "),
+                    _ => return format!("usage: /spawn <creature> live   a real one three metres ahead. There are: {names}"),
                 };
                 let c = &self.clients[i];
                 if self.world.frame_at(c.phys.pos) != 0 {
