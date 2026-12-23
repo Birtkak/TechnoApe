@@ -74,9 +74,14 @@ fn own(c: IVec3, long: i32) -> Option<u16> {
     }
 }
 
+/// The berth at the elevator's last stage.
+fn longest() -> i32 {
+    RULES.stages.iter().map(|s| s.yard).max().unwrap_or(1)
+}
+
 /// Whether `c` is near enough to a yard to be built on, whatever its stage.
 fn near(c: IVec3) -> bool {
-    let long = RULES.stages.iter().map(|s| s.yard).max().unwrap_or(0);
+    let long = longest();
     c.cmpge(IVec3::splat(-ROUND)).all() && c.cmplt(IVec3::new(PORCH + long + ROUND, WIDE + ROUND, YARD_HIGH + 1)).all()
 }
 
@@ -232,6 +237,11 @@ impl Server {
         got
     }
 
+    /// Whether the store of the yard `id` is has a block `m` to spare.
+    pub(super) fn yard_has(&self, id: u32, m: u16) -> bool {
+        self.lifters.yards.values().find(|y| y.body == id).and_then(|y| self.chests.get(&key(store(&self.world, y.at)))).is_some_and(|s| spare(s, m) > 0)
+    }
+
     /// One of block `m` out of the store of the yard `id` is, for whoever builds there; whether it had one to spare.
     pub(super) fn from_yard(&mut self, id: u32, m: u16) -> bool {
         let Some(k) = self.lifters.yards.values().find(|y| y.body == id).map(|y| key(store(&self.world, y.at))) else { return false };
@@ -252,6 +262,9 @@ impl Server {
         }
         if m != AIR && !near(c) {
             return Some("the yard's frame holds nothing further out: build within 7 m of it, and no higher than the berth");
+        }
+        if m != AIR && own(c, longest()).is_some() {
+            return Some("the berth grows here with the elevator's next stages: build over or under its floor");
         }
         // (its own desk is what the yard is found by)
         if m != AIR && m == *DESK_ID {
@@ -282,15 +295,22 @@ impl Server {
                 let to = store(&self.world, b);
                 self.clients[i].chest = Some(to);
                 self.clients[i].sent_chest = None;
-                self.clients[i].link.send(ToClient::Opened(to));
+                let mid = r.to_world(at.as_dvec3() + 0.5).to_array();
+                self.clients[i].link.send(ToClient::Opened(to, mid));
                 None
             }
             DESK => Some(self.yard_says(k)),
-            _ if ship::is_helm(m) => match self.take_out(i, k, at) {
-                Ok(line) => Some(line),
-                Err(e) => Some(format!("Cockpit: {e}")),
-            },
+            _ if ship::is_helm(m) => {
+                // (walking a hull is work: twice a second at most, as on the ground, `use_helm`)
+                let now = self.tick0.wrapping_add(self.tick);
+                if now.wrapping_sub(c.helm_used) < TICK_HZ as u64 / 2 && c.helm_used != 0 {
+                    return true;
+                }
+                self.clients[i].helm_used = now;
+                Some(self.take_out(i, k, at).unwrap_or_else(|e| format!("Cockpit: {e}")))
+            }
             c if self.lifters.yards[&k].laid.iter().any(|l| l.chests.iter().any(|x| x.0 == c) || l.furnaces.iter().any(|x| x.0 == c)) => Some(self.unload_laid(k, c)),
+            _ if BLOCKS.get(m).is_some_and(|d| d.window.is_some()) => Some("It does not work while it is part of the yard.".into()),
             _ => {
                 if let Some(to) = BLOCKS.get(m).and_then(|d| d.opens).filter(|_| !self.clients[i].busy(self.tick, 4)) {
                     let halves: Vec<(IVec3, u16)> = [IVec3::Z, -IVec3::Z].into_iter().filter_map(|s| half(r, at, s)).collect();
@@ -334,19 +354,19 @@ impl Server {
         let to = store(&self.world, at);
         for (_, slots) in s.chests.iter_mut().filter(|c| ship::is_air(body.cell(c.0)) && !luna::has_oxygen(&c.1)) {
             let tank = |s: &Slot| luna::has_oxygen(std::slice::from_ref(s));
+            // (a unit full of other things gets none)
+            let Some(k) = slots.iter().position(Option::is_none).or_else(|| slots.iter().position(|s| s.map(|s| s.item) == ITEMS.named("empty tank"))) else { continue };
             let full = if creative {
                 ITEMS.named("oxygen tank").map(|t| Stack::new(t, 1)).inspect(|t| *self.item_made.entry(t.item).or_default() += 1)
             } else {
                 // (the last one stays, asking for more)
                 let Some(v) = self.chests.get_mut(&key(to)).filter(|v| v.iter().filter(|s| tank(s)).flatten().map(|s| s.n as u32).sum::<u32>() > 1) else { continue };
-                let k = v.iter().position(tank).expect("counted above");
-                let st = v[k].expect("a tank");
-                v[k] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
+                let j = v.iter().position(tank).expect("counted above");
+                let st = v[j].expect("a tank");
+                v[j] = (st.n > 1).then_some(Stack { n: st.n - 1, ..st });
                 Some(Stack { n: 1, ..st })
             };
-            // (what is in there is an empty tank or nothing)
-            let free = slots.iter().position(Option::is_none).or(slots.iter().position(Option::is_some));
-            if let (Some(k), Some(full)) = (free, full) {
+            if let Some(full) = full {
                 if let Some(old) = std::mem::replace(&mut slots[k], Some(full)) {
                     let n = self.fill(to, old);
                     if n > 0 {
@@ -528,7 +548,7 @@ impl Server {
             let mut y = y.clone();
             let held = |c: &IVec3| c.abs().max_element() <= FAR;
             y.laid.retain(|l| held(&l.lo) && held(&l.hi));
-            y.long = y.long.clamp(1, RULES.stages.iter().map(|s| s.yard).max().unwrap_or(1));
+            y.long = y.long.clamp(1, longest());
             for l in &mut y.laid {
                 l.chests.retain(|c| held(&c.0));
                 l.furnaces.retain(|c| held(&c.0));

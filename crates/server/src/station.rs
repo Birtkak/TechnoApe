@@ -274,7 +274,7 @@ impl Server {
         };
         r.asleep = true;
         let docked = self.hatch_ship();
-        if self.ships.iter().all(|s| s.dock == engine::ship::Dock::Away) {
+        if self.ships.iter().all(|s| s.yard.is_some() || s.dock == engine::ship::Dock::Away) {
             self.space.visiting.clear();
         }
         for i in 0..self.clients.len() {

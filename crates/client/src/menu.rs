@@ -1512,7 +1512,7 @@ impl App {
         // Inventory closing puts the crafting grid away on the server and closes a workbench (draft ADR crafting-grid).
         if self.menu == Some(Menu::Inventory) && m != Some(Menu::Inventory) {
             self.link.send(ToServer::Close);
-            (self.bench, self.furnace, self.chest, self.lack) = (None, None, None, Vec::new());
+            (self.bench, self.furnace, self.chest, self.store, self.lack) = (None, None, None, None, Vec::new());
             self.cutter = None;
             self.recipe_view.close();
             self.search_on = false;

@@ -1170,6 +1170,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         bench: None,
         furnace: None,
         chest: None,
+        store: None,
         drill: None,
         screen: None,
         cutter: None,

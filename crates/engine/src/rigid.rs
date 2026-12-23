@@ -205,15 +205,11 @@ impl Rigid {
     fn make_shape(&self) -> Shape {
         let d = self.dims;
         let (mut n, mut sum) = (0usize, DVec3::ZERO);
-        for z in 0..d.z {
-            for y in 0..d.y {
-                for x in 0..d.x {
-                    let c = IVec3::new(x, y, z);
-                    if self.solid(c) {
-                        n += 1;
-                        sum += c.as_dvec3() + 0.5;
-                    }
-                }
+        for (row, cells) in self.cells.chunks_exact(d.x.max(1) as usize).enumerate() {
+            let (y, z) = (row as i32 % d.y, row as i32 / d.y);
+            for (x, _) in cells.iter().enumerate().filter(|c| BLOCKS.solid(*c.1)) {
+                n += 1;
+                sum += IVec3::new(x as i32, y, z).as_dvec3() + 0.5;
             }
         }
         let com = if n > 0 { sum / n as f64 } else { d.as_dvec3() / 2.0 };

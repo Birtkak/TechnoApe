@@ -407,8 +407,9 @@ pub enum ToClient {
     Tethers(Vec<crate::tether::Hung>),
     /// Single cells of rigid bodies set, in order ([draft], a yard in orbit): the body, the cell in the box it had then, the block.
     Cells(Vec<(u32, [i32; 3], u16)>),
-    /// The chest kept under this cell opened for this player ([draft], a yard's store): its window opens.
-    Opened(Block),
+    /// The chest kept under this cell opened for this player ([draft], a yard's store), and where the block that opens it stands: its window
+    /// opens, until the player is out of reach of there.
+    Opened(Block, [f64; 3]),
     /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
@@ -650,7 +651,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
         // (a box that would grow past its bound is refused as it is set: `Rigid::set_cell`)
         ToClient::Cells(v) => v.iter().all(|(_, c, m)| c.iter().all(|x| x.abs() < 1 << 12) && crate::blocks::BLOCKS.get(*m).is_some()),
-        ToClient::Opened(at) => ok(at),
+        ToClient::Opened(at, p) => ok(at) && p.iter().all(|x| x.is_finite()),
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,

@@ -104,7 +104,7 @@ fn a_yard_is_built_on_from_its_store() {
     s.tick();
     let under = s.clients[0].chest.expect("open");
     let got = drain(&l);
-    assert!(got.iter().any(|m| matches!(m, ToClient::Opened(b) if *b == under)) && got.iter().any(|m| matches!(m, ToClient::Chest { at, .. } if *at == under)));
+    assert!(got.iter().any(|m| matches!(m, ToClient::Opened(b, p) if *b == under && DVec3::from(*p).distance(s.clients[0].phys.pos) < 3.0)) && got.iter().any(|m| matches!(m, ToClient::Chest { at, .. } if *at == under)));
     // one of a thing asks for more
     let hull = BLOCKS.id("ship hull");
     assert_eq!(s.fill(under, Stack::new(hull, 1)), 0);
@@ -128,6 +128,10 @@ fn a_yard_is_built_on_from_its_store() {
     mine.set_cell(deck + IVec3::Z, hull);
     let now = s.world.rigid.get(id).unwrap();
     assert!(mine.cells == now.cells && mine.pos == now.pos);
+    // nothing is built where its floor is to grow, nor by who has nothing to pay with
+    assert!(s.yard_forbids(id, IVec3::new(7 + 64, 20, 0), hull).is_some() && s.yard_forbids(id, IVec3::new(7 + 64, 20, 1), hull).is_none());
+    assert!(!s.body_edit(0, id, deck + IVec3::Z * 2, BLOCKS.id("planks")));
+    drain(&l);
     // its own floor cannot be dug
     s.clients[0].creative = true;
     assert!(!s.body_edit(0, id, deck, engine::blocks::AIR));

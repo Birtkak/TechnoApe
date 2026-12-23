@@ -1079,6 +1079,10 @@ impl Server {
         if !fits {
             return false;
         }
+        // (who cannot pay costs no copy of a whole yard)
+        if m != AIR && !c.creative && !self.yard_has(id, paid) && !c.slots.iter().flatten().any(|s| s.item == paid) {
+            return false;
+        }
         let mut after = b.clone();
         if !after.set_cell(at, m) {
             return false;

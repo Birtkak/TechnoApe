@@ -416,9 +416,10 @@ impl App {
                     crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
                 }
                 // a yard's store ([draft]): its chest's window, which stands in no cell here
-                Recv::Msg(ToClient::Opened(at)) => {
+                Recv::Msg(ToClient::Opened(at, by)) => {
                     if self.menu.is_none() {
                         self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
+                        self.store = Some(by.into());
                         self.lifted = None;
                         self.set_menu(Some(crate::menu::Menu::Inventory));
                     }

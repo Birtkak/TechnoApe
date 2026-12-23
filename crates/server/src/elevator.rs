@@ -187,7 +187,9 @@ impl Server {
             Ok(t) => t,
             Err(e) => return e,
         };
-        let old = self.lifters.list.keys().map(|k| unkey(*k)).filter(|b| b.body as usize == body).min_by_key(|b| key(*b));
+        // (one dug away since, or where no tether can hang, is none; of several the nearest)
+        let far = |b: &Block| self.world.block_centre(*b).distance(p);
+        let old = self.lifters.list.keys().map(|k| unkey(*k)).filter(|b| b.body as usize == body && tether::is_elevator(self.world.block(*b)) && self.stands(*b).is_ok()).min_by(|a, b| far(a).total_cmp(&far(b)));
         let Some(at) = old.or_else(|| self.elevator_site(body, p)) else { return "nowhere near her equator is dry and free enough for an anchor".into() };
         if let Err(e) = self.stands(at) {
             return e;

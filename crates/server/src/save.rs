@@ -678,7 +678,7 @@ impl Save {
         });
         // a stack over its item's size (a smaller `stack` in data/items.toml) loads: the server re-packs it
         let known = |v: &[Slot]| v.iter().flatten().all(|s| ITEMS.known(s.item));
-        if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| [items::PILE_SLOTS, items::CHEST_SLOTS].contains(&p.1.len()) && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) || !ships.flying.iter().all(|s| s.chests.iter().all(|c| known(&c.1)) && s.furnaces.iter().all(|f| known(&f.1.slots))) {
+        if !players.iter().all(|p| known(&p.slots)) || !held.piles.iter().all(|p| [items::PILE_SLOTS, items::CHEST_SLOTS].contains(&p.1.len()) && known(&p.1)) || !held.furnaces.iter().all(|f| known(&f.1.slots)) || !ships.flying.iter().all(|s| s.chests.iter().all(|c| known(&c.1)) && s.furnaces.iter().all(|f| known(&f.1.slots))) || !yards.0.iter().flat_map(|y| &y.laid).all(|l| l.chests.iter().all(|c| known(&c.1)) && l.furnaces.iter().all(|f| known(&f.1.slots))) {
             return Err("the save holds a stack of an unknown block".into());
         }
         held.items = ITEMS.table();
