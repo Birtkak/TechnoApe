@@ -728,7 +728,7 @@ impl App {
             0.0
         };
         // (the shader's mist and haze are the planet's: body 0's sea and ground)
-        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, air, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
+        let vfog = if fog == 0.0 && cf == 0 { fog_numbers(fog_level, sun_h, if over_air > engine::world::AIR_TOP_M { 0.0 } else { air }, self.args.get("fog_k", 1.0), ground, self.args.0.get("fog_rays").map(|v| v.as_str())) } else { None };
         // (a lightning's light in it, for the gas: both passes write the one buffer)
         let vfog = vfog.map(|[a, b, c]| [a, b, [c[0], c[1], c[2], flash]]);
         // Traced scene's lanes (6b): bodies with chunks or players, nearest first; rays read their lane from rot1.w.

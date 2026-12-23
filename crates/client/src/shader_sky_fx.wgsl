@@ -242,7 +242,7 @@ fn noise3(p: vec3f) -> vec3f {
 // (`sky`: the sky's own colour that way, so they come out overhead first on a climb and never shine through the planet's lit rim)
 fn stars(dc: vec3f, px: f32, sky: vec3f) -> vec3f {
     // (stars[2].w: the share of starlight the dust overhead takes, frame.rs `dusty`)
-    let dark = (1.0 - smoothstep(0.07, 0.28, dot(sky, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
+    let dark = (1.0 - smoothstep(0.07, 0.14, dot(sky, vec3f(0.3, 0.5, 0.2)))) * (1.0 - g.stars[2].w);
     // none in front of the sun's disc
     let to_sun = normalize(g.sun_pos.xyz);
     let behind = dot(dc, to_sun) > cos(g.sun_pos.w / length(g.sun_pos.xyz));

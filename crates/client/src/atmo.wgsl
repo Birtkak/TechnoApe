@@ -116,9 +116,9 @@ fn atmo_span(o: vec3f, d: vec3f, tmax: f32, rg: f32) -> AtmoSpan {
     return out;
 }
 
-// the eye's horizon in the air (each step's own from orbit), eased between over the air's top half
+// the eye's horizon in the air (each step's own from orbit), eased between while the sky darkens
 fn atmo_k(o: vec3f, rg: f32) -> f32 {
-    return 1.0 - smoothstep(ATMO_TOP * 0.5, ATMO_TOP, length(o) - rg);
+    return 1.0 - smoothstep(500.0, 1800.0, length(o) - rg);
 }
 
 // the sky's light on the screen's scale from the light x gathered along d: rolled off softly, and for an eye in the
@@ -131,7 +131,7 @@ fn atmo_tone(x: vec3f, o: vec3f, d: vec3f, s: vec3f, rg: f32) -> vec3f {
     let c = ATMO_ROLL * (1.0 - exp(-l));
     let up = normalize(o);
     let mu = dot(up, s);
-    let k = in_air * (1.0 - smoothstep(0.08, 0.36, mu)) * smoothstep(-0.4, -0.1, mu);
+    let k = in_air * in_air * (1.0 - smoothstep(0.08, 0.36, mu)) * smoothstep(-0.4, -0.1, mu);
     if (k <= 0.0) { return c; }
     let y = dot(1.0 - exp(-l * (1.0 + 1.8 * (1.0 - smoothstep(-0.12, 0.12, mu)))), vec3f(0.35, 0.4, 0.25));
     let el = clamp(dot(d, up), 0.0, 1.0);
