@@ -66,7 +66,7 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
     }, "Settings".into(), "Credits".into(), "Quit game".into()].map(|t| (t, None)).to_vec()));
     pages.push(("Credits", crate::menu::credits(true).into_iter().map(|r| (r.0.to_string(), None)).collect()));
     let rows = crate::play::PLAYTEST.iter().map(|r| r.0).chain([crate::play::BIG_METEOR_ROW, crate::play::DESTROYER_ROW]).chain(crate::play::COMMAND_ROWS.iter().map(|r| r.0));
-    pages.push(("Playtest", rows.map(|t| (t.to_string(), None)).collect()));
+    pages.push(("Playtest", crate::play::start_rows().chain(rows.map(String::from)).map(|t| (t, None)).collect()));
     pages.push(("Display", vec![("Keep these display settings".into(), None), ("Go back (15 s)".into(), None)]));
     let long = "a line of the chat as long as a line gets, said by someone with a lot to say about it all";
     let chat: Vec<(f32, &str)> = (0..30).map(|_| (0.0, long)).collect();
@@ -124,8 +124,9 @@ fn every_hud_and_menu_screen_keeps_its_text_on_the_screen_at_every_size() {
         hud::chat(&mut p, &chat, Some(&"typed ".repeat(80)), Some(hud::Marks { caret: 480, blink: true, sel: None }), 0, &["/goto".into(), "/give".into()], Some(0), 0);
         check(&p, "the chat");
         let mut p = Paint::new(lw, lh);
-        hud::bug_form(&mut p, &"what went wrong ".repeat(60), hud::Marks { caret: 960, blink: true, sel: None });
-        check(&p, "the bug form");
+        hud::bug_form(&mut p, 0, &"what went wrong ".repeat(60), hud::Marks { caret: 960, blink: true, sel: None });
+        check(&p, "the report's form");
+        assert!(hud::about_boxes(lw, lh).iter().all(|&b| on(b, lw, lh)), "{at}: what a report is about");
         let mut p = Paint::new(lw, lh);
         // as long as the real one: six sections down the left (one with its graph), four down the right
         let col = |n: usize| (0..n).map(|k| Section { graph: (k == 1).then(|| (vec![0.5; 120], 0.8)), ..f3() }).collect::<Vec<_>>();

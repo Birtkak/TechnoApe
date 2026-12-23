@@ -6,6 +6,7 @@ mod looks;
 mod bad_input;
 mod ships;
 mod spectator;
+mod starts;
 mod bodies;
 mod melts;
 mod fire;

@@ -939,7 +939,8 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
   saturated, a turn every 3 s (taste default) [0023, 0041].
 - F9 bug report: the next frame is copied (without the form), then the form takes the text. Enter writes `bugs/<UTC
   time>/` on a thread: `report.md` (text, a `run=stand` line for the same view, F3 lines, inventory, the last 50 chat
-  lines, the arguments), `screen.png` at full size, `world.sav` (a copy of the save when there is one, up to 30 s old).
+  lines, the arguments), `screen.png` at full size, `world.sav` (a copy of the save when there is one, up to 30 s old;
+  what the report is about says whether, below).
   The commit comes from build.rs (`+changes` when tracked files differ). `bugs/` is not in git [0023].
 - Scripted inputs (`acts=`): `t`, `/`, `type:text`, `back`, `enter`, `cancel`, `say:text`, `f3`, `f9`, `space`, `fly`,
   `up`, `down`, `earlier`, `later`, `tab`, `C`/`c`, `warp+`/`warp-`, `esc`, `click:k`, `rclick:k`, `point:x:y`, `remove`.
@@ -960,6 +961,15 @@ keeps its drag. /time and the top bar say the season where you stand on Terra. M
 server's map is a plain loading screen (the logo, what, the stage, a bar), no menu's buttons.
 - Alternatives rejected: a click on the place's own characters only (a row is wide and a place is short; the line is
   the target); repeat in survival (its dig keeps its dig time).
+
+### One report form for everything, and a list of them [0582, 2026-12-23]
+The developer: "lets combine bug report/gameplay feel/ etc.. all the same UI where u choose what this report is
+about". F9's form (0023) has a row of what the report is about, `report::ABOUT`: Bug (chosen as it opens), Gameplay,
+Looks, Sound, Balance, Lag, Idea; Tab, Shift+Tab or a click chooses, the pointer is free while the form is open, and
+each asks its own question. The folder and `report.md` are 0023's, titled `# <about> report <UTC time>`; the save is
+copied for Bug, Looks and Lag only. Each report adds a line to `bugs/reports.md` (folder, about, body, words), so a
+playtest's reports are read in one place. The view line names the body stood on (it was Terra only);
+out in space there is none.
 
 ## Settings pages and key bindings
 

@@ -87,6 +87,11 @@ pub(crate) const COMMAND_ROWS: &[(&str, &str)] = &[
     ("Go home to the spawn", "/goto home"),
 ];
 
+/// The playtest menu's first rows ([draft]): a start of `data/starts.toml` each, `/start` run by a click.
+pub(crate) fn start_rows() -> impl Iterator<Item = String> {
+    engine::starts::STARTS.iter().map(|s| format!("Start: {}", s.title))
+}
+
 /// Stands for the first gas body in `PLAYTEST` (the rows are made before the world is): `playtest` looks it up.
 pub(crate) const GIANT: usize = usize::MAX;
 /// Seconds a prospecting answer's way stays on the compass (ADR 0242).
@@ -1707,6 +1712,23 @@ impl App {
                 let (n, k) = (self.hints().len(), self.pick.unwrap_or(0));
                 self.pick = Some(if a == "earlier" { (k + n - 1) % n } else { (k + 1) % n });
             }
+            // what the report is about: Tab the next, Shift+Tab the one before, about:<name> that one, a click its box
+            "tab" if self.bug.is_some() => {
+                let n = crate::report::ABOUT.len();
+                self.bug_about = (self.bug_about + if self.shift { n - 1 } else { 1 }) % n;
+            }
+            a if a.starts_with("about:") && self.bug.is_some() => {
+                if let Some(k) = crate::report::ABOUT.iter().position(|b| b.name.eq_ignore_ascii_case(&a[6..])) {
+                    self.bug_about = k;
+                }
+            }
+            "bugclick" if self.bug.is_some() => {
+                let ((w, h), (x, y)) = (self.ui_size(), self.pointer);
+                if let Some(k) = hud::about_boxes(w, h).iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]) {
+                    self.bug_about = k;
+                    self.audio.play("ui.click", None, 1.0, 1.0, false);
+                }
+            }
             "tab" => {
                 let Some(t) = self.typing.clone() else { return };
                 let (at, hints) = complete(&t);
@@ -2522,42 +2544,32 @@ impl App {
         (left, right)
     }
 
-    /// F9's report (ADR 0023): bugs/<UTC time>/ gets report.md (text, a line at the same spot, F3's lines, chat,
-    /// arguments), screen.png (the frame at F9) and world.sav (a save copy), written on a thread.
+    /// F9's report (ADR 0023): bugs/<UTC time>/ gets report.md (what it is about, text, a line at the same spot, F3's
+    /// lines, chat, arguments), screen.png (the frame at F9) and, where the world itself may be wrong, world.sav (a save
+    /// copy), written on a thread; bugs/reports.md gets its line.
     pub(crate) fn report_bug(&mut self, text: String) {
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
-        let dir = format!("bugs/{}", sys::utc_stamp(now));
+        let stamp = sys::utc_stamp(now);
+        let dir = format!("bugs/{stamp}");
+        let about = &crate::report::ABOUT[self.bug_about];
         let (left, right) = self.debug_lines();
         let w = &self.world;
         let (pos, fwd, _) = self.cam;
         let bi = w.frame_at(pos);
-        let b = &w.bodies[bi.min(w.bodies.len() - 1)];
-        let up = (pos - b.centre).normalize();
-        let (yaw, pitch) = stand_angles(up, fwd);
-        let stand = if bi == 0 {
-            format!(
-                "technoape.exe run=stand at={:.6},{:.6},{:.6} yaw={yaw:.1} pitch={pitch:.1} eye={:.2} time={:.1} seed={} planet={} capture_ms=2500 sheet=out/bug.png",
-                up.x,
-                up.y,
-                up.z,
-                (pos - b.centre).length() - b.top(up),
-                w.time,
-                self.seed,
-                b.n
-            )
-        } else {
-            "(run=stand stands on Terra only)".into()
-        };
+        let stand = crate::report::stand(w, bi, pos, fwd, self.seed);
         let mut args: Vec<String> = self.args.0.iter().map(|(k, v)| format!("{k}={v}")).collect();
         args.sort();
         let chat: Vec<String> =
             self.chat.iter().rev().take(50).rev().map(|(at, l)| format!("- {:.0} s ago: {l}", at.elapsed().as_secs_f64())).collect();
         let inv: Vec<String> = self.inv.iter().enumerate().filter_map(|(k, s)| s.map(|s| format!("{k}: {} {}", engine::items::ITEMS.name(s.item), s.n))).collect();
         let report = format!(
-            "# Bug report {}\n\n{}\n\n## To look at it again\n\n- The view, without the session's edits: `{stand}`\n- The world: {}\n- The session: {}\n\n## State (F3)\n\n{}\n\n{}\n\nInventory: {}; bucket {} units\n\n## Chat and messages\n\n{}\n\n## Arguments\n\n`{}`\n",
-            sys::utc_stamp(now),
+            "# {} report {}\n\n{}\n\n## To look at it again\n\n- The view, without the session's edits: `{stand}`\n- The world: {}\n- The session: {}\n\n## State (F3)\n\n{}\n\n{}\n\nInventory: {}; bucket {} units\n\n## Chat and messages\n\n{}\n\n## Arguments\n\n`{}`\n",
+            about.name,
+            stamp,
             if text.is_empty() { "(no text)" } else { &text },
-            if self.save_path.as_ref().is_some_and(|s| std::path::Path::new(s).exists()) {
+            if !about.world {
+                "not copied for a report of this kind"
+            } else if self.save_path.as_ref().is_some_and(|s| std::path::Path::new(s).exists()) {
                 "`world.sav` here is the save as it was (up to 30 s old); play a copy with `technoape.exe run=play onscreen=1 save=<copy>`"
             } else {
                 "no save yet (play saves every 30 s), only what the view line shows"
@@ -2570,12 +2582,15 @@ impl App {
             if chat.is_empty() { "(none)".into() } else { chat.join("\n") },
             args.join(" ")
         );
-        let (shot, save, said) = (self.bug_shot.take(), self.save_path.clone(), self.bug_said.0.clone());
+        let (shot, save, said) = (self.bug_shot.take(), self.save_path.clone().filter(|_| about.world), self.bug_said.0.clone());
+        let line = crate::report::line(&stamp, about.name, engine::bodies::BODIES.get(bi).map_or("space", |b| b.name.as_str()), &text);
         std::thread::spawn(move || {
             let out = (|| -> Result<(), String> {
                 let d = std::path::Path::new(&dir);
                 std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
                 std::fs::write(d.join("report.md"), report).map_err(|e| e.to_string())?;
+                // (listed before the slow parts: a game closed right after still has it)
+                let listed = crate::report::list(std::path::Path::new("bugs"), &line);
                 if let Some(img) = shot {
                     img.save(d.join("screen.png")).map_err(|e| e.to_string())?;
                 }
@@ -2586,11 +2601,12 @@ impl App {
                     let w = server::save::Save::read(p).or_else(|_| server::save::Save::read(p))?;
                     w.write(&d.join("world.sav")).map_err(|e| e.to_string())?;
                 }
-                Ok(())
+                // (a list that could not be written, open in an editor say, costs the picture and the world nothing)
+                listed.map_err(|e| format!("bugs/reports.md: {e}"))
             })();
             let _ = said.send(match out {
-                Ok(()) => format!("bug report saved to {dir}/"),
-                Err(e) => format!("the bug report could not be saved to {dir}/: {e}"),
+                Ok(()) => format!("{} report saved to {dir}/", about.name),
+                Err(e) => format!("the report in {dir}/ is not whole: {e}"),
             });
         });
     }
@@ -3944,7 +3960,7 @@ impl App {
         }
         // the bug report's form over everything, the menus too
         if let Some(b) = &self.bug {
-            hud::bug_form(&mut paint, b, self.field.marks(b, caret));
+            hud::bug_form(&mut paint, self.bug_about, b, self.field.marks(b, caret));
         }
         // (a guide's picture goes among the menu's rects, which come after the HUD's)
         match &mut self.guide.pic.get_mut().place {
@@ -4139,7 +4155,7 @@ mod complete_tests {
         assert!(c.contains(&"boar".to_string()) && c.contains(&"ape".to_string()), "{c:?}");
         let f = |l: &str| complete_with(l, &s, &c);
         // the commands themselves, the engine's one list (/help's)
-        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "spawn".into()]));
+        assert_eq!(f("/s"), (1, vec!["sleep".to_string(), "sign".into(), "structure".into(), "start".into(), "spawn".into()]));
         assert!(f("/").1.contains(&"spawn".to_string()) && f("/").1.contains(&"time".to_string()));
         assert_eq!(f("/structure "), (11, s.clone()));
         assert_eq!(f("/structure b"), (11, vec!["boulder".to_string(), "bush".into()]));

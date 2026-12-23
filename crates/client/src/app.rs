@@ -489,6 +489,8 @@ pub(crate) struct App {
     /// F9 grabs the frame first; Enter writes the form to bugs/ on a thread, reporting how.
     pub(crate) bug_grab: bool,
     pub(crate) bug: Option<String>,
+    /// What the open report is about: a row of `report::ABOUT`.
+    pub(crate) bug_about: usize,
     pub(crate) bug_shot: Option<image::RgbaImage>,
     pub(crate) bug_said: (std::sync::mpsc::Sender<String>, std::sync::mpsc::Receiver<String>),
     /// When the state was last noted for a crash's report (`engine::crash::note`), seconds since `start`.
