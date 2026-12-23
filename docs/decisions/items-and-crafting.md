@@ -3003,6 +3003,8 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - What a fire, an impact or a melt takes in reach is built again by itself; what a player or a robot takes is not.
 - A cargo robot's rotors take Mercury's `samarium-cobalt magnet`.
 - Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
+- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight, a block on four square
+  pods), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
 
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
@@ -3022,5 +3024,3 @@ is was not theirs yet. `data/elevator.toml` holds its numbers, `engine::tether` 
 - **Drawn from the clock:** the server says what hangs, when a pod leaves and where the cabin is, once a second at the most
   (`ToClient::Tethers`); the client draws the ribbon in pieces that lengthen with distance, never thinner than about a pixel, with climbers on it.
 Open: things in orbit do not use it yet; pods falling to a pad are not drawn.
-- The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight, a block on four square
-  pods), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
