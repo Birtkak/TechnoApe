@@ -32,7 +32,7 @@ impl Server {
         let mut top = |i: i32, j: i32| {
             *tops.entry((i, j)).or_insert_with(|| {
                 // (nobody camps on the monolith)
-                if b.by_monolith(near.face, i, j, 2) {
+                if b.by_monolith(near.face, i, j, 6) {
                     return None;
                 }
                 let d = b.dir(near.face as usize, i as f64 + 0.5, j as f64 + 0.5);
