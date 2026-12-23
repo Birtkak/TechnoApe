@@ -388,3 +388,55 @@ fn a_gantry_set_to_mars_flies_there() {
     let k = Kept::from_bytes(&old).unwrap();
     assert!((k.next, k.launched, k.probe) == (3, 7, Some(probe)) && k.bound.is_empty());
 }
+
+/// A fuel tanker takes the canisters its launch does not burn up to the station, leaves them empty in the gantry, and its rocket comes back to a
+/// landing pad; with no station, no fuel or full tanks it waits and says why; a version 3 file reads with empty tanks.
+#[test]
+fn a_tanker_fills_the_stations_tanks() {
+    let (mut s, _l, b) = pad(&[("fuel tanker", 1), ("carrier rocket", 1), ("propellant canister", 8)]);
+    let c = Block { pos: b.pos + glam::IVec3::new(0, 4, 0), ..b };
+    put(&mut s, c, "mission control");
+    let f = Block { pos: c.pos + glam::IVec3::Y, ..c };
+    put(&mut s, f, "electric flywheel");
+    s.restore_charges(&[(f, 9.0e6)]);
+    secs(&mut s, 3);
+    assert!(rows(&s, c).contains("A space station to fly to"), "{}", rows(&s, c));
+    println!("{}", s.dock(b));
+    secs(&mut s, 13);
+    assert!(s.space.kept.launched == 0 && rows(&s, c).contains("Fuel to bring"), "{}", rows(&s, c));
+    let home = Block { pos: b.pos + glam::IVec3::new(4, 0, 0), ..b };
+    put(&mut s, home, "landing pad");
+    // (closed by a hand, it goes with what it has)
+    s.space.hand.insert(key(b));
+    fill(&mut s, b, &[("fuel tanker", 1), ("carrier rocket", 1), ("propellant canister", 16), ("propellant canister", 12)]);
+    secs(&mut s, 13);
+    let has = |s: &Server, at: Block, n: &str| s.chests.get(&key(at)).map_or(0, |v| v.iter().flatten().filter(|x| ITEMS.name(x.item) == n).map(|x| x.n).sum::<u16>());
+    assert_eq!((s.space.kept.launched, has(&s, b, "empty canister"), has(&s, b, "propellant canister")), (1, 20, 0));
+    assert_eq!(s.depot_room("chemical"), 32_000.0 - 5_000.0, "what is on its way counts");
+    let t = s.world.time;
+    s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+    secs(&mut s, 2);
+    assert_eq!(s.space.kept.fuel.get("chemical"), Some(&5_000.0));
+    assert_eq!((has(&s, home, "carrier rocket"), has(&s, home, "fuel tanker")), (1, 1));
+    assert_eq!(Kept::from_bytes(&s.space.kept.to_bytes()).unwrap(), s.space.kept);
+    // fusion cells go in tanks of their own
+    s.space.hand.insert(key(b));
+    s.chests.remove(&key(b));
+    fill(&mut s, b, &[("fuel tanker", 1), ("carrier rocket", 1), ("propellant canister", 8), ("fusion cell", 9)]);
+    secs(&mut s, 13);
+    let t = s.world.time;
+    s.space.kept.flights.iter_mut().for_each(|f| f.lands = t);
+    secs(&mut s, 2);
+    assert_eq!((s.space.kept.fuel.get("fusion"), s.space.kept.fuel.get("chemical")), (Some(&108.0), Some(&5_000.0)));
+    // full
+    s.space.kept.fuel.insert("chemical".into(), 32_000.0);
+    s.space.kept.fuel.insert("fusion".into(), 648.0);
+    fill(&mut s, b, &[("fuel tanker", 1), ("carrier rocket", 1), ("propellant canister", 16), ("propellant canister", 16)]);
+    secs(&mut s, 13);
+    assert!(s.space.kept.launched == 2 && rows(&s, c).contains("tanks are full"), "{}", rows(&s, c));
+    // a damaged file: no more than fits, and nothing that is no number
+    s.space.kept.fuel = [("chemical".to_string(), 1e9), ("fusion".into(), f64::NAN), ("steam".into(), 5.0)].into();
+    let mut k = s.space.kept.clone();
+    k.check(&s.world);
+    assert_eq!(k.fuel, [("chemical".to_string(), 32_000.0)].into());
+}

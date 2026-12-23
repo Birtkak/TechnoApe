@@ -84,6 +84,15 @@ orbit = "station"
 trip = 24.0
 does = "Takes whoever stands beside the gantry up to the space station"
 
+# (what it brings: up to 4 stacks of propellant canisters over its own launch's, or fusion cells; crates/server/src/station.rs)
+[[payload]]
+item = "fuel tanker"
+kind = "fuel"
+fuel = 8
+orbit = "station"
+trip = 60.0
+does = "Fills the space station's tanks for ships: with every propellant canister its launch does not burn, or with fusion cells"
+
 [[payload]]
 item = "lab capsule"
 kind = "lab"

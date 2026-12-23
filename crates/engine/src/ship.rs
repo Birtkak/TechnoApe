@@ -5,7 +5,7 @@
 //! and nothing held coasts, and the computer brakes in time over a ground it falls to.
 use crate::blocks::{AIR, BLOCKS};
 use crate::rigid::Rigid;
-use glam::{DVec3, IVec3};
+use glam::{DQuat, DVec3, IVec3};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
 
@@ -59,6 +59,14 @@ pub struct Fuel {
     pub leaves: Option<(String, u32)>,
 }
 
+/// The space station's tanks for one kind of engine: `kg` of its propellant for each module.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Depot {
+    pub engine: String,
+    pub kg: f64,
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ships {
@@ -66,6 +74,9 @@ pub struct Ships {
     pub trip: Vec<Trip>,
     #[serde(default)]
     pub fuel: Vec<Fuel>,
+    /// What the space station's tanks hold for ships that dock there.
+    #[serde(default)]
+    pub depot: Vec<Depot>,
 }
 
 impl Ships {
@@ -86,6 +97,12 @@ impl Ships {
         }
         if let Some(t) = s.trip.iter().find(|t| t.minutes.values().any(|v| !(v.is_finite() && *v >= 0.5)) || t.minutes.keys().any(|n| crate::bodies::BODIES.iter().all(|r| r.name != *n))) {
             return Err(format!("the trips of '{}': known bodies, half a minute or more each", t.engine));
+        }
+        if let Some(t) = s.trip.iter().find(|t| !(t.station.is_finite() && t.station >= 0.5)) {
+            return Err(format!("the trips of '{}': half a minute or more to the station", t.engine));
+        }
+        if s.depot.iter().enumerate().any(|(k, d)| !(d.kg.is_finite() && d.kg > 0.0) || s.fuel.iter().all(|f| f.engine != d.engine) || s.depot[..k].iter().any(|o| o.engine == d.engine)) {
+            return Err("a depot holds over 0 kg of a fuel there is, one a kind of engine".into());
         }
         if let Some(p) = s.part.iter().find(|p| p.engine.is_empty() && p.thrust > 0.0 || !p.engine.is_empty() && (p.thrust + p.fuel <= 0.0 || s.trip.iter().all(|t| t.engine != p.engine))) {
             return Err(format!("ship part '{}': an engine is of a kind with trips", p.block));
@@ -252,6 +269,50 @@ pub const CLEAR: f64 = 3000.0;
 pub struct Trip {
     pub engine: String,
     pub minutes: std::collections::BTreeMap<String, f64>,
+    /// Between the space station and the ground under it, either way.
+    pub station: f64,
+}
+
+/// The code of the space station as a goal (`Goal`).
+pub const STATION: u16 = u16::MAX;
+/// Added to a body's code: by way of the station.
+const VIA: u16 = 0x8000;
+
+/// Where the autopilot is bound: a body, the space station, or a body by way of the station, where it fills its tanks. The save and the
+/// wire hold its `code`, which for a body is the body's own number.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Goal {
+    Body(u16),
+    Station,
+    Via(u16),
+}
+
+impl Goal {
+    pub fn of(code: u16) -> Goal {
+        match code {
+            STATION => Goal::Station,
+            c if c & VIA != 0 => Goal::Via(c & !VIA),
+            c => Goal::Body(c),
+        }
+    }
+    pub fn code(self) -> u16 {
+        match self {
+            Goal::Body(b) => b,
+            Goal::Station => STATION,
+            Goal::Via(b) => b | VIA,
+        }
+    }
+    /// The body it ends at; None: the station.
+    pub fn body(self) -> Option<u16> {
+        match self {
+            Goal::Body(b) | Goal::Via(b) => Some(b),
+            Goal::Station => None,
+        }
+    }
+    /// Whether the station is where it goes next.
+    pub fn docks(self) -> bool {
+        !matches!(self, Goal::Body(_))
+    }
 }
 
 /// What a trip's minutes hold beside the crossing: the climb to `CLEAR` and the landing from it, s.
@@ -264,7 +325,12 @@ pub fn crossing(engine: &str, a: &str, b: &str, home: &str) -> Option<f64> {
     Some((far * 60.0 - ENDS_S).max(20.0))
 }
 
-/// A crossing on its way: from which body to which, where it began from the first's middle (against the stars), and the seconds gone of all.
+/// The seconds of the autopilot's way between `CLEAR` over the ground and the space station with `engine`s.
+pub fn hop(engine: &str) -> f64 {
+    SHIPS.trip.iter().find(|t| t.engine == engine).map_or(60.0, |t| (t.station * 60.0 - ENDS_S / 2.0).max(20.0))
+}
+
+/// A crossing on its way: from which body to which (the same one twice: between the ground and the space station over it, `round`), where it began from the first's middle (against the stars), and the seconds gone of all.
 /// No launch windows: it is a path between where both bodies are at each moment, not an orbit (the one thing about a ship that is not real, the developer, 2026-12-22: a
 /// real crossing on these engines takes hours; it stays far under light's speed), so nobody waits; what is burnt is what leaving and landing take.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
@@ -295,6 +361,15 @@ impl Crossing {
         p0 * ((1.0 - k) * (1.0 - k)) + p1 * (2.0 * k * (1.0 - k)) + p2 * (k * k)
     }
 
+    /// Where it is after `s` seconds on its way round one body with its middle at `a`, to `goal`: never lower than its lower end. Near the
+    /// station, going up to it (`rise`) or down from it, it goes straight up or down, so it does not cut through it.
+    pub fn round(&self, s: f64, a: DVec3, goal: DVec3, rise: bool) -> DVec3 {
+        let turn = self.share(if rise { s * 1.25 } else { s * 1.25 - self.all * 0.25 });
+        let (d0, d1) = (self.off.normalize_or(DVec3::Z), (goal - a).normalize_or(DVec3::Z));
+        let (r0, r1) = (self.off.length(), goal.distance(a));
+        a + DQuat::IDENTITY.slerp(DQuat::from_rotation_arc(d0, d1), turn) * d0 * (r0 + (r1 - r0) * self.share(s))
+    }
+
     /// The share of its burns done after `s` seconds: half in the first fifth, half in the last.
     pub fn burnt(&self, s: f64) -> f64 {
         let k = s / self.all;
@@ -304,7 +379,29 @@ impl Crossing {
 
 /// What a crossing burns beside its climb and its landing, m/s: getting away from `CLEAR` over a body of pull `g` and radius `r`.
 pub fn away(g: f64, r: f64) -> f64 {
-    (2.0 * g * r * r / (r + CLEAR)).sqrt()
+    escape(g, r, r + CLEAR)
+}
+
+/// The speed that gets away from `at` m from the middle of a body of pull `g` and radius `r`, m/s: less the higher it starts.
+pub fn escape(g: f64, r: f64, at: f64) -> f64 {
+    (2.0 * g * r * r / at.max(1.0)).sqrt()
+}
+
+/// The speed that coasts from `low` to `high` m from the middle of a body of pull `g` and radius `r`, or that is braked coming down, m/s.
+pub fn lift(g: f64, r: f64, low: f64, high: f64) -> f64 {
+    (2.0 * g * r * r * (1.0 / low.max(1.0) - 1.0 / high.max(1.0)).abs()).sqrt()
+}
+
+/// How a ship stands at the space station.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Dock {
+    /// Not docked.
+    #[default]
+    Away,
+    Filling,
+    Full,
+    /// Docked, its tanks not full, and nothing for its engines left in the station's.
+    Dry,
 }
 
 /// A ship's flight: its propellant left, kg, its velocity, m/s, and the share of full thrust it burns now.
@@ -385,11 +482,14 @@ pub struct Helm {
     pub speed: f32,
     pub lift: f32,
     pub burn: u8,
-    /// The body the autopilot flies to (`Some` of its index), and whether it is landing.
+    /// Where the autopilot flies to (`Some` of its `Goal`'s code), and whether it is landing.
     pub to: Option<u16>,
     pub landing: bool,
     /// Seconds to there at this speed.
     pub eta: f32,
+    pub dock: Dock,
+    /// The propellant for its engines in the space station's tanks, kg; None: there is no station.
+    pub station: Option<f32>,
 }
 
 #[cfg(test)]
@@ -398,6 +498,29 @@ mod tests {
 
     fn low(h: f64) -> Around {
         Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO }
+    }
+
+    #[test]
+    fn a_goal_is_its_code_and_a_bodys_is_its_number() {
+        for g in [Goal::Body(3), Goal::Station, Goal::Via(3)] {
+            assert_eq!(Goal::of(g.code()), g);
+        }
+        assert_eq!((Goal::Body(3).code(), Goal::Station.body(), Goal::Via(3).body()), (3, None, Some(3)));
+    }
+
+    /// Up to a station on the far side of the planet and down again it never goes through the ground, starts and ends where it should, and
+    /// is right under the station near it.
+    #[test]
+    fn the_way_to_the_station_goes_round_the_planet() {
+        let (low, high) = (DVec3::new(-11e3, 0.0, 0.0), DVec3::new(30e3, 500.0, 0.0));
+        for (from, to, rise) in [(low, high, true), (high, low, false)] {
+            let c = Crossing { from: 0, to: 0, off: from, gone: 0.0, all: 80.0 };
+            let p = |k: i32| c.round(k as f64, DVec3::ZERO, to, rise);
+            assert!(p(0).distance(from) < 1e-3 && p(80).distance(to) < 1e-3, "{} {}", p(0), p(80));
+            assert!((0..=80).all(|k| p(k).length() > 10_999.0));
+            let near = p(if rise { 66 } else { 14 });
+            assert!(near.angle_between(high) < 1e-6 && near.length() < high.length());
+        }
     }
 
     /// 40 t dry with 20 t aboard, an 845 kN engine.

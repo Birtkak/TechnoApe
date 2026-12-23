@@ -267,6 +267,7 @@ acts! {
     Slot7 "slot7" "Hotbar 7" k(KeyCode::Digit7), "7" "";
     Slot8 "slot8" "Hotbar 8" k(KeyCode::Digit8), "8" "";
     Slot9 "slot9" "Hotbar 9" k(KeyCode::Digit9), "9" "";
+    Station "station" "Space station (flying a ship)" k(KeyCode::Digit0), "0" "";
 }
 
 /// The inventory's keys (recipe window's, JEI's R, U, A) work only while it's open, when world keys do nothing; sharing
@@ -302,7 +303,7 @@ pub enum Row {
 const KEY_GROUPS: &[(&str, &[Act])] = &[
     ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight]),
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
-    ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
+    ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9, Act::Station]),
     ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person]),
     ("Recipes (in the inventory)", &[Act::Recipes, Act::Uses, Act::Favourite, Act::Sort]),
     ("Chat, time and testing", &[Act::Chat, Act::Command, Act::WarpUp, Act::WarpDown, Act::Bug, Act::Clip, Act::Playtest, Act::Telescope, Act::Console]),

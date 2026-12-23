@@ -1367,7 +1367,17 @@ known_by = ["have:station module", "have:space-grown crystal"]
 group = "space"
 at = [1, 2]
 main = true
-points_at = ["first-flight"]
+points_at = ["first-flight", "fuel-stop"]
+
+[[entry]]
+name = "fuel-stop"
+age = "space"
+title = "A fuel stop in orbit"
+question = "Most of your fuel goes into the climb. What if you filled up at the top?"
+text = "Put a fuel tanker in the gantry with more propellant canisters than the launch burns, up to four stacks. It fills the space station's tanks. In your ship's cockpit press 0: it flies there, docks and fills up by itself. Pick a world your tanks do not reach and it stops there on the way. A fusion ship takes fusion cells instead."
+known_by = ["have:fuel tanker"]
+group = "space"
+at = [1, 1]
 
 [[entry]]
 name = "space-suit"
