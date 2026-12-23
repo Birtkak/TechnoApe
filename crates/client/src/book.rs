@@ -1612,7 +1612,7 @@ mod tests {
     #[test]
     fn the_main_path_is_gold_and_comes_first() {
         let es = &JOURNAL.entries;
-        assert_eq!((rim(&es[k("flint")]), rim(&es[k("crusher")]), rim(&es[k("recipe:workbench")])), (GOLD, SLOT_INK, SLOT_INK));
+        assert_eq!((rim(&es[k("flint")]), rim(&es[k("sawmill")]), rim(&es[k("recipe:workbench")])), (GOLD, SLOT_INK, SLOT_INK));
         let next = Book::default().next();
         let optional = next.iter().position(|&k| !es[k].main).expect("an optional entry to start on");
         assert!(optional > 0 && next[optional..].iter().all(|&k| !es[k].main), "{next:?}");

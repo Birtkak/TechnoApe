@@ -4,7 +4,8 @@
 //!   cargo run -p engine --example pace -- machine-works     one step in full: what is dug, made and waited for
 //! The recipes, dig times and machine times are the game's. The seconds a click, a placed block and a walk take are `HANDS`'s
 //! guesses, and the ores' distances are `FAR`'s, from the bot's `survey=1` of a few worlds. It knows every recipe and place at once: it does not
-//! read, search, plan, get lost, build a belt or die.
+//! read, search, plan, get lost, build a belt or die, and leaves
+//! out the fuel its fires burn. An ore is walked to anew at every step that wants more of it.
 use engine::{blocks::BLOCKS, costs, costs::COSTS, items::ITEMS, items::Stack, journal::JOURNAL, recipes::RECIPES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -88,9 +89,9 @@ const PLAN: &[(&str, &[(&str, f64)])] = &[
     ("first-launch", &[("launch gantry", 1.0), ("mission control", 1.0), ("carrier rocket", 1.0), ("survey satellite", 1.0)]),
     ("space-station", &[("carrier rocket", 1.0), ("station module", 1.0), ("propellant canister", 16.0)]),
     ("space-suit", &[("space suit", 1.0), ("oxygen tank", 3.0)]),
-    ("first-flight", &[("carrier rocket", 1.0), ("crew capsule", 1.0), ("propellant canister", 16.0)]),
+    ("first-flight", &[("carrier rocket", 1.0), ("crew capsule", 1.0), ("propellant canister", 12.0)]),
     ("luna-probe", &[("carrier rocket", 1.0), ("luna probe", 1.0), ("propellant canister", 24.0)]),
-    ("spaceship", &[("launch pad", 30.0), ("cockpit", 1.0), ("ship engine", 1.0), ("fuel tank", 23.0), ("ship hull", 35.0), ("ship window", 3.0), ("airlock hatch", 1.0), ("ship life support", 1.0), ("propellant canister", 92.0)]),
+    ("spaceship", &[("launch pad", 30.0), ("cockpit", 1.0), ("ship engine", 1.0), ("fuel tank", 23.0), ("ship hull", 38.0), ("ship window", 3.0), ("airlock hatch", 1.0), ("ship life support", 1.0), ("propellant canister", 92.0)]),
     ("luna-landing", &[("propellant canister", 92.0), ("oxygen tank", 2.0), ("regolith harvester", 1.0), ("helium extractor", 1.0)]),
 ];
 
@@ -146,9 +147,10 @@ impl Run {
             At::Machine(m) => self.owned.get(&m).map(|n| (at, *n)),
             At::Fire(heat, crucible) => {
                 let hot = |f: &&engine::recipes::FurnaceDef| if crucible { f.crucible.map_or(0.0, |c| c.1) } else { f.top };
-                let mut v: Vec<_> = RECIPES.furnaces.iter().filter(|f| hot(f) >= heat as f32 && !f.driven).filter_map(|f| Some((At::Machine(f.block), *self.owned.get(&f.block)?))).collect();
+                let mut v: Vec<_> = RECIPES.furnaces.iter().filter(|f| hot(f) >= heat as f32 && !RECIPES.machine(f.block)).filter_map(|f| Some((At::Machine(f.block), *self.owned.get(&f.block)?))).collect();
                 v.sort_by(|a, b| b.1.total_cmp(&a.1));
-                v.first().copied()
+                // (every fire hot enough burns at once, counted at the kind there are most of)
+                Some((v.first()?.0, v.iter().map(|f| f.1).sum()))
             }
         }
     }
@@ -315,6 +317,11 @@ impl Run {
                 self.stock.insert(i, 1.0);
                 self.price();
             }
+        }
+        // (a ship hands back the canisters it is filled from; a gantry's rocket does not)
+        if list.iter().any(|x| x.0 == "fuel tank") {
+            let full = list.iter().find(|x| x.0 == "propellant canister").map_or(0.0, |x| x.1);
+            *self.stock.entry(id("empty canister")).or_default() += full;
         }
         self.work();
         std::mem::take(&mut self.step)
