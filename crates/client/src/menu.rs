@@ -700,7 +700,7 @@ impl App {
                 ]
             }
             Some(Menu::Pick(_, row)) => nav::choices(row).into_iter().chain(["Back".into()]).collect(),
-            Some(Menu::Playtest) => play::PLAYTEST.iter().map(|r| r.0.to_string()).chain([play::BIG_METEOR_ROW.to_string(), play::DESTROYER_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
+            Some(Menu::Playtest) => play::start_rows().chain(play::PLAYTEST.iter().map(|r| r.0.to_string())).chain([play::BIG_METEOR_ROW.to_string(), play::DESTROYER_ROW.to_string()]).chain(play::COMMAND_ROWS.iter().map(|r| r.0.to_string())).chain(["Back to game".to_string()]).collect(),
             Some(Menu::Confirm) => {
                 let left = self.revert.as_ref().map_or(0, |r| r.1.saturating_duration_since(Instant::now()).as_secs() + 1);
                 vec!["Keep these display settings".into(), format!("Go back ({left} s)")]
@@ -1038,8 +1038,12 @@ impl App {
                 self.set_menu(Some(self.waypoint_back()));
             }
             (Some(Menu::Waypoint(_)), _) => self.set_menu(Some(self.waypoint_back())),
-            (Some(Menu::Playtest), k) if k <= play::PLAYTEST.len() + 1 + play::COMMAND_ROWS.len() => {
-                self.playtest(k);
+            (Some(Menu::Playtest), k) if k < engine::starts::STARTS.len() => {
+                self.link.send(ToServer::Chat(format!("/start {}", engine::starts::STARTS[k].name)));
+                self.set_menu(None);
+            }
+            (Some(Menu::Playtest), k) if k - engine::starts::STARTS.len() <= play::PLAYTEST.len() + 1 + play::COMMAND_ROWS.len() => {
+                self.playtest(k - engine::starts::STARTS.len());
                 self.set_menu(None);
             }
             (Some(Menu::Playtest), _) => self.set_menu(None),
@@ -1519,10 +1523,10 @@ impl App {
         self.sync_cursor();
     }
 
-    /// The pointer free and shown over a menu and while the chat is open (bugs/2026-11-25_19-51-24: to scroll
-    /// and click its lines), else held in the window and hidden; asked every frame, it acts on a change only.
+    /// The pointer free and shown over a menu, over the report's form and while the chat is open
+    /// (bugs/2026-11-25_19-51-24: to scroll and click its lines), else held in the window and hidden; asked every frame, it acts on a change only.
     pub(crate) fn sync_cursor(&mut self) {
-        let free = self.menu.is_some() || self.typing.is_some() || self.watched_id().is_some();
+        let free = self.menu.is_some() || self.typing.is_some() || self.bug.is_some() || self.watched_id().is_some();
         if !self.onscreen || self.cursor_free == Some(free) {
             return;
         }

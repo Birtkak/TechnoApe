@@ -28,7 +28,6 @@ const CLIMBER_OUT: f64 = 2.6;
 /// The ring stations over the ground, m, and how many times the model's size each is: one a stage, each seen over the one under it.
 const STATIONS: [(f64, f64); 5] = [(330.0, 2.0), (720.0, 2.8), (1300.0, 3.8), (2200.0, 5.0), (3600.0, 6.5)];
 /// The one at the balance height hangs this far over the anchor's roof there, m: its lit deck over the cabin's roof.
-const TOP_UP: f64 = 4.0;
 /// Climbers, cabins and the claw are drawn this near, m, a station as many times its size, and the tower.
 const CARS_M: f64 = 4000.0;
 const STATION_M: f64 = 12_000.0;

@@ -1,0 +1,178 @@
+//! Playtest starts ([draft], `server::starts`).
+use super::*;
+use engine::furnace::{FUEL, IN};
+use engine::journal::JOURNAL;
+use engine::starts::STARTS;
+
+/// A player on dry land in survival who is told `/start <name>`, and what the server answered.
+fn started(name: &str) -> (Server, Vec<Link<ToServer, ToClient>>, String) {
+    let (mut s, l) = server_with(1);
+    let (pole, _) = on_land(&s);
+    s.put(0, pole, DVec3::X);
+    s.clients[0].creative = false;
+    s.tick();
+    drain(&l[0]);
+    let said = say(&mut s, &l[0], &format!("/start {name}"));
+    (s, l, said)
+}
+
+fn say(s: &mut Server, l: &Link<ToServer, ToClient>, text: &str) -> String {
+    l.send(ToServer::Chat(text.into()));
+    s.tick();
+    drain(l).into_iter().filter_map(|m| if let ToClient::Chat(t) = m { Some(t) } else { None }).collect::<Vec<_>>().join("\n")
+}
+
+fn cells(s: &Server, name: &str) -> Vec<Block> {
+    s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| d.name == name)).map(|e| e.0).collect()
+}
+
+/// The most of its power each cell of `of` got in `secs`, looked at once a second: a small job is soon done, and draws no more.
+fn best(s: &mut Server, of: &[Block], secs: u32) -> Vec<f32> {
+    let mut v = vec![0.0f32; of.len()];
+    for _ in 0..secs {
+        wait(s, 1.0);
+        of.iter().zip(&mut v).for_each(|(b, m)| *m = m.max(s.elec.share(key(*b))));
+    }
+    v
+}
+
+/// Every start is told, puts the gear in the slots, ticks the journal up to where it begins and no further, and leaves the player on their
+/// feet before the chests; a second one keeps what the first gave in chests of its own.
+#[test]
+fn every_start_gives_its_gear_ticks_the_journal_and_stands_the_player_in_its_camp() {
+    for st in STARTS.iter() {
+        let (mut s, l, said) = started(&st.name);
+        assert!(said.contains(&st.title), "{}: {said}", st.name);
+        let c = &s.clients[0];
+        assert_eq!(c.slots, st.slots, "{}", st.name);
+        assert!(!c.creative && !phys::blocked(&s.world, c.phys.pos), "{}: stands free", st.name);
+        let main = |k: &usize| JOURNAL.entries[*k].main && JOURNAL.entries[*k].age != "recipes";
+        let known: Vec<usize> = (0..JOURNAL.entries.len()).filter(main).filter(|k| c.journal[*k] == engine::journal::State::Known).collect();
+        assert!(st.done.iter().filter(|k| main(k)).all(|k| known.contains(k)), "{}: all before it is done", st.name);
+        let more: Vec<&str> = known.iter().filter(|k| !st.done.contains(k)).map(|k| JOURNAL.entries[*k].name.as_str()).collect();
+        println!("{}: {} done; its gear ticks {more:?}", st.name, st.done.len());
+        assert!(more.len() <= 2, "{}: the gear gives the next steps away: {more:?}", st.name);
+        let was = s.clients[0].phys.pos;
+        wait(&mut s, 3.0);
+        assert!(s.clients[0].phys.pos.distance(was) < 1.0 && s.clients[0].vitals.dead.is_none(), "{}: it stays there", st.name);
+        if st.name == "electric" {
+            let again = say(&mut s, &l[0], "/start iron");
+            assert!(again.contains("What you had"), "{again}");
+            let pick = ITEMS.named("steel pick").unwrap();
+            assert!(s.chests.values().flatten().flatten().any(|x| x.item == pick), "the steel pick lies in a chest");
+            assert_eq!(s.clients[0].journal[JOURNAL.index("circuit").unwrap()], engine::journal::State::Unknown, "and the Electric age is ahead again");
+            assert_eq!(cells(&s, "steel boiler").len(), 1, "the first camp still stands");
+        }
+    }
+}
+
+/// Every multiblock of a camp forms, and machines from each of its rows given work get their power from its generators, which light themselves.
+#[test]
+fn a_camps_multiblocks_form_and_its_generators_feed_every_machine() {
+    for name in ["compute", "space"] {
+        let (mut s, _l, said) = started(name);
+        wait(&mut s, 2.0);
+        for (b, m) in s.snapshot().edits {
+            let d = BLOCKS.get(m).unwrap();
+            assert!(!d.name.ends_with(" interface"), "{name}: {} at {b:?} did not form: {said}", d.name);
+        }
+        // every lathe, press and multiblock given work it can do draws at its full share
+        let work = [("lathe", "steel ingot", 2), ("hydraulic press", "steel ingot", 8), ("crusher", "chalcopyrite rubble", 4), ("machine works", "", 0), ("aluminium smelter", "alumina", 8), ("refinery column", "", 0), ("mission control", "", 0)];
+        for (m, item, n) in work {
+            for b in cells(&s, m) {
+                if n > 0 {
+                    s.furnaces.entry(key(b)).or_default().slots[IN] = Some(Stack::new(ITEMS.named(item).unwrap(), n));
+                }
+            }
+        }
+        for b in cells(&s, "aluminium smelter") {
+            let f = s.furnaces.get_mut(&key(b)).unwrap();
+            f.slots[engine::furnace::IN2] = Some(Stack::new(ITEMS.named("coke").unwrap(), 8));
+            f.slots[engine::furnace::IN3] = Some(Stack::new(ITEMS.named("cryolite").unwrap(), 1));
+        }
+        for b in cells(&s, "machine works") {
+            let f = s.furnaces.entry(key(b)).or_default();
+            for (k, (item, n)) in [IN, engine::furnace::IN2, engine::furnace::IN3].into_iter().zip([("reduction gear", 4), ("electric motor", 8), ("steel plate", 64)]) {
+                f.slots[k] = Some(Stack::new(ITEMS.named(item).unwrap(), n));
+            }
+        }
+        let of: Vec<Block> = work.iter().flat_map(|w| cells(&s, w.0)).collect();
+        for (b, share) in of.iter().zip(best(&mut s, &of, 30)) {
+            let m = &BLOCKS.get(s.world.block(*b)).unwrap().name;
+            println!("{name}: {m} {share:.2}");
+            assert!(share > 0.9, "{name}: the {m} gets {share} of its power");
+        }
+        assert!(cells(&s, "diesel generator").iter().any(|b| s.furnaces[&key(*b)].burning()));
+    }
+}
+
+/// The Electric camp runs its machines by its own diesel generator, and its steel boiler, lit, boils the water its intakes were given.
+#[test]
+fn the_electric_camp_has_power_and_a_boiler_ready_to_light() {
+    let (mut s, _l, _) = started("electric");
+    let b = cells(&s, "steel boiler")[0];
+    let inlets = cells(&s, "boiler inlet");
+    assert_eq!((inlets.len(), cells(&s, "boiler generator").len()), (3, 1));
+    assert!(inlets.iter().all(|c| s.pipes.net.water(*c) == Some(U)), "a bucket in each");
+    let crusher = cells(&s, "crusher")[0];
+    s.furnaces.entry(key(crusher)).or_default().slots[IN] = Some(Stack::new(ITEMS.named("chalcopyrite rubble").unwrap(), 32));
+    let share = best(&mut s, &[crusher], 15)[0];
+    assert!(share > 0.9, "the crusher gets {share}");
+    let f = s.furnaces.get_mut(&key(b)).unwrap();
+    assert!(f.slots[FUEL].is_some());
+    (f.burn, f.flame, f.heat) = (600.0, 1540.0, 150.0);
+    wait(&mut s, 10.0);
+    let left: i64 = inlets.iter().map(|c| s.pipes.net.water(*c).unwrap()).sum();
+    println!("{:.0} C, {left} of {} units", s.furnaces[&key(b)].heat, 3 * U);
+    assert!(left < 3 * U - 500, "it boils: {left}");
+}
+
+/// A build in the way is left alone, a list answers a wrong name, and a ship's start sends a probe on its way and stands a whole ship.
+#[test]
+fn a_start_leaves_builds_alone_and_a_ship_start_sends_its_probe() {
+    let (mut s, l, said) = started("cheese");
+    assert!(STARTS.iter().all(|st| said.contains(&st.name)), "{said}");
+    let feet = s.world.block_at(s.clients[0].phys.pos);
+    let mut built: Vec<Block> = (0..6).map(|k| Block { pos: feet.pos + glam::IVec3::new(k, 3, 2), ..feet }).collect();
+    // a bridge high over the ground, and a chest in the ground
+    for d in [glam::IVec3::new(3, 2, 25), glam::IVec3::new(5, -4, -6)] {
+        built.push(Block { pos: feet.pos + d, ..feet });
+    }
+    for b in &built {
+        s.world.set_block(*b, BLOCKS.id("planks"));
+    }
+    let said = say(&mut s, &l[0], "/start liftoff");
+    assert!(built.iter().all(|b| s.world.block(*b) == BLOCKS.id("planks")), "{said}");
+    assert_eq!(cells(&s, "cockpit").len(), 1);
+    assert_eq!(s.space.kept.flights.len() + s.space.kept.probe.iter().count(), 1, "a probe on its way");
+}
+
+/// Bare hands from spectating inside a hill or from creative flight: on the ground, in survival, and unhurt.
+#[test]
+fn a_start_without_a_camp_brings_a_flyer_down_to_the_ground() {
+    for (up, ghost) in [(-20.0, true), (60.0, false)] {
+        let (mut s, l) = server_with(1);
+        let (pole, _) = on_land(&s);
+        let p = pole + phys::up(&s.world, pole) * up;
+        s.put(0, p, DVec3::X);
+        s.clients[0].slots.fill(None);
+        (s.clients[0].creative, s.clients[0].spectator) = (true, ghost);
+        say(&mut s, &l[0], "/start steam");
+        wait(&mut s, 3.0);
+        let c = &s.clients[0];
+        assert!(!c.creative && !c.spectator && !phys::blocked(&s.world, c.phys.pos) && c.vitals.dead.is_none());
+        let ground = phys::open_ground(&s.world, c.phys.pos).unwrap();
+        assert!(c.phys.pos.distance(ground) < 1.0, "from {up}: {:.1} m off the ground", c.phys.pos.distance(ground));
+    }
+}
+
+/// The water a start hands out is on the server's books: in the buckets and in the boiler.
+#[test]
+fn a_camps_water_is_counted() {
+    let (mut s, _l) = server_with(1);
+    let was = s.water_ledger();
+    let mut changed = Vec::new();
+    s.start_at(0, "electric", &mut changed);
+    assert!(s.in_buckets("water") >= 8 * U, "{} units in buckets", s.in_buckets("water"));
+    assert_eq!(s.water_ledger(), was);
+}

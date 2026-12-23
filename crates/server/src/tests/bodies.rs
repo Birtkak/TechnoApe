@@ -149,7 +149,7 @@ fn a_body_is_broken_and_built_on() {
     assert!(got.contains(&ToClient::Done { seq: 1, ok: false }) && got.contains(&ToClient::Done { seq: 7, ok: false }) && got.contains(&ToClient::Done { seq: 2, ok: true }), "{got:?}");
     let b = s.world.rigid.get(id).unwrap();
     assert_eq!((b.cell(hit), b.cells.iter().filter(|&&m| m == stone).count()), (AIR, 26));
-    assert!(got.iter().any(|m| matches!(m, ToClient::Rigid { full, .. } if full.iter().any(|f| f.id == id && f.cells == b.cells))), "told whole again");
+    assert!(got.contains(&ToClient::Cells(vec![(id, hit.to_array(), AIR)])), "told the one cell: {got:?}");
     // away from it, a block over a top block beside the broken one: the box grows, the rest stays put
     let side = [glam::IVec3::X, glam::IVec3::Y, glam::IVec3::Z].into_iter().find(|a| a.dot(before - hit) == 0).unwrap();
     let before = before + side;

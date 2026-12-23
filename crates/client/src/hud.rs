@@ -1,6 +1,6 @@
 //! What the overlay pipelines draw (`overlay.wgsl`, ADR 0017): the ghost of a shape as lines, and the 2D
 //! layer of crosshair and hotbar as rectangles; text is a rectangle per character of the game's own 8 x 8 font (data/font.txt, ADR 0023):
-//! the chat, the F3 overlay and the bug report's form.
+//! the chat, the F3 overlay and the report's form.
 use engine::edit::Shape;
 use engine::world::{FxMap, World};
 use glam::IVec3;
@@ -1118,18 +1118,52 @@ pub fn menu(p: &mut Paint, title: &str, items: &[String], sliders: &[Slider], to
     }
 }
 
-/// The bug report's form (F9): a panel in the middle of the screen with the text written so far.
-pub fn bug_form(p: &mut Paint, text: &str, marks: Marks) {
-    let cols = 60;
-    let (pw, ph) = (cols as f32 * ADV * PX + 40.0, 15.0 * LINE + 50.0);
-    let (x, y) = ((p.w - pw) / 2.0, (p.h - ph) / 2.0);
+/// Characters a line of the report's form holds.
+const BUG_COLS: usize = 60;
+
+/// The report's form on a screen `w` x `h`: x, y, width, height.
+fn bug_panel(w: f32, h: f32) -> [f32; 4] {
+    let (pw, ph) = (BUG_COLS as f32 * ADV * PX + 40.0, 17.0 * LINE + 50.0);
+    [(w - pw) / 2.0, (h - ph) / 2.0, pw, ph]
+}
+
+/// The boxes of what a report is about, one a row of `report::ABOUT`, side by side in the form.
+pub fn about_boxes(w: f32, h: f32) -> Vec<[f32; 4]> {
+    let [x, y, ..] = bug_panel(w, h);
+    let mut at = x + 20.0;
+    crate::report::ABOUT
+        .iter()
+        .map(|a| {
+            let b = [at, y + 14.0 + LINE * 2.0, text_width(a.name) + 20.0, LINE + 8.0];
+            at += b[2] + 8.0;
+            b
+        })
+        .collect()
+}
+
+/// The report's form (F9): a panel in the middle of the screen, what it is about (row `about` of `report::ABOUT`) and
+/// the text written so far.
+pub fn bug_form(p: &mut Paint, about: usize, text: &str, marks: Marks) {
+    let cols = BUG_COLS;
+    let [x, y, pw, ph] = bug_panel(p.w, p.h);
     p.rect(0.0, 0.0, p.w, p.h, [0.0, 0.0, 0.0, 0.35], 0);
     p.rect(x, y, pw, ph, [0.02, 0.04, 0.07, 0.9], 0);
     brackets(p, [x, y, pw, ph], 16.0, true, CYAN);
-    p.text_px(x + 20.0, y + 16.0, "BUG REPORT", [1.0, 1.0, 1.0, 1.0], PX * 1.5);
-    p.text(x + 20.0, y + 20.0 + LINE * 2.0, "What went wrong? A screenshot and the game's state", [0.7, 0.76, 0.82, 1.0]);
-    p.text(x + 20.0, y + 20.0 + LINE * 3.0, "are saved with it. Enter saves, Esc cancels.", [0.7, 0.76, 0.82, 1.0]);
-    let top = y + 20.0 + LINE * 4.6;
+    p.text_px(x + 20.0, y + 16.0, "REPORT", [1.0, 1.0, 1.0, 1.0], PX * 1.5);
+    for (k, (a, b)) in crate::report::ABOUT.iter().zip(about_boxes(p.w, p.h)).enumerate() {
+        let on = k == about;
+        cut(p, b[0], b[1], b[2], b[3], if on { CYAN } else { [CYAN[0], CYAN[1], CYAN[2], 0.14] });
+        let ty = b[1] + (b[3] - 8.0 * PX) / 2.0;
+        if on {
+            p.text_flat(b[0] + 10.0, ty, a.name, [0.01, 0.06, 0.12, 1.0], PX);
+        } else {
+            p.text(b[0] + 10.0, ty, a.name, [0.92, 0.95, 0.98, 0.95]);
+        }
+    }
+    let ask = crate::report::ABOUT[about.min(crate::report::ABOUT.len() - 1)].ask;
+    p.text(x + 20.0, y + 20.0 + LINE * 4.0, ask, [1.0, 1.0, 1.0, 1.0]);
+    p.text(x + 20.0, y + 20.0 + LINE * 5.0, "Tab or a click: what it is about. Enter saves, Esc cancels.", [0.7, 0.76, 0.82, 1.0]);
+    let top = y + 20.0 + LINE * 6.6;
     p.rect(x + 14.0, top - 4.0, pw - 28.0, LINE * 10.0 + 8.0, [0.44, 0.83, 1.0, 0.06], 0);
     p.rect(x + 14.0, top - 4.0, 2.0, LINE * 10.0 + 8.0, [0.44, 0.83, 1.0, 0.5], 0);
     let lines = wrap(text, cols);
@@ -3081,19 +3115,19 @@ fn the_bug_forms_caret_stands_before_its_char_on_the_wrapped_line() {
     let s = "the bucket is placed as a block instead of scooping water and potatoes are not placed on the ground at all when right clicked";
     let caret = s.find("when").unwrap();
     let mut p = Paint::new(1920.0, 1080.0);
-    bug_form(&mut p, s, Marks { caret, blink: true, sel: None });
+    bug_form(&mut p, 0, s, Marks { caret, blink: true, sel: None });
     // the caret: the one white rect no wider than a font pixel
     let bars: Vec<&Rect> = p.out.iter().filter(|r| r.glyph == 0 && r.colour == [1.0; 4] && (r.xy[2] - r.xy[0]) * 960.0 <= PX + 0.01).collect();
     assert_eq!(bars.len(), 1);
     // on the second line, before "when": the text's left edge plus its column
     let lines = wrap(s, 60);
     let col = lines[1].find("when").unwrap();
-    let (pw, ph) = (60.0 * ADV * PX + 40.0, 15.0 * LINE + 50.0);
-    let (x, y) = ((1920.0 - pw) / 2.0 + 20.0, (1080.0 - ph) / 2.0 + 20.0 + LINE * 4.6 + LINE);
+    let (pw, ph) = (60.0 * ADV * PX + 40.0, 17.0 * LINE + 50.0);
+    let (x, y) = ((1920.0 - pw) / 2.0 + 20.0, (1080.0 - ph) / 2.0 + 20.0 + LINE * 6.6 + LINE);
     let at = ((bars[0].xy[0] + 1.0) * 960.0, (1.0 - bars[0].xy[3]) * 540.0);
     assert!((at.0 - (x + col as f32 * ADV * PX - PX)).abs() < 0.01 && (at.1 - (y - PX)).abs() < 0.01, "{at:?}");
     // the blink off: no bar
     let mut q = Paint::new(1920.0, 1080.0);
-    bug_form(&mut q, s, Marks { caret, blink: false, sel: None });
+    bug_form(&mut q, 0, s, Marks { caret, blink: false, sel: None });
     assert_eq!(q.out.len(), p.out.len() - 1);
 }

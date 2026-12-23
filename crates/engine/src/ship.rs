@@ -536,7 +536,7 @@ mod tests {
 
     /// 40 t dry with 20 t aboard, an 845 kN engine.
     fn craft() -> Craft {
-        Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0 }
+        Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0, orbit: false }
     }
 
     /// Up held it climbs, let go it hovers, burning what its weight needs; down held it comes down and touches slowly.

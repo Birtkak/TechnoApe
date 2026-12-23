@@ -234,3 +234,25 @@ fn a_yard_grows_with_its_elevator() {
     assert_eq!((r.dims.x, count(r, "launch pad")), (7 + RULES.stages[4].yard, 200 * 40));
     assert!(r.to_world(helm.as_dvec3()).distance(was) < 0.01 && ship::is_helm(r.cell(helm)));
 }
+
+/// `/elevator 2` builds an anchor on dry ground at the equator and stands who asked in its yard; asked again with more it grows.
+#[test]
+fn a_command_builds_an_elevator_and_its_yard() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    l.send(ToServer::Chat("/elevator 2".into()));
+    run(&mut s, 0.2);
+    assert!(s.lifters.list.is_empty(), "a survival player builds none");
+    s.clients[0].creative = true;
+    for (stage, long) in [(2, 96), (5, 200), (1, 200)] {
+        l.send(ToServer::Chat(format!("/elevator {stage}")));
+        run(&mut s, 1.1);
+        assert_eq!(s.lifters.list.len(), 1);
+        let y = s.lifters.yards.values().next().expect("a yard");
+        assert_eq!(y.long, long, "{:?}", chat(&l));
+        assert!(s.yard_stand(y.at).unwrap().0.distance(s.clients[0].phys.pos) < 1.0);
+    }
+}

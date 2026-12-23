@@ -782,7 +782,7 @@ impl Server {
         let blocks = || BLOCKS.placeable().map(|d| d.name.as_str()).collect::<Vec<&str>>().join(", ");
         let verb = w.first().map(|s| s.to_lowercase());
         // a spectator acts on nothing (ADR 0202): no blocks, no structures, nothing given
-        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "grow" | "sign" | "windmill")) {
+        if self.clients[i].spectator && matches!(verb.as_deref(), Some("give" | "place" | "structure" | "elevator" | "grow" | "sign" | "windmill")) {
             return "a spectator changes nothing: /playmode survival or creative first".into();
         }
         match verb.as_deref() {
@@ -1319,6 +1319,9 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                 self.lay(self.world.block_at(feet + phys::up(&self.world, feet) * 0.5), over, (0, 0));
                 format!("gave {n} {}: {held} held{more}", ITEMS.name(id))
             }
+            // a playtest from an age on ([draft], `starts`)
+            Some("start") => self.start_at(i, w.get(1).copied().unwrap_or(""), changed),
+            Some("elevator") => self.elevator_command(i, w.get(1).copied(), changed),
             Some("grow") => {
                 let name = w[1..].join(" ");
                 self.grow_command(i, &name, changed)

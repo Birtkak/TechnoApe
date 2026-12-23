@@ -874,6 +874,10 @@ pub const HELP: &[&str] = &[
     "                       alone: the saplings within 32 m",
     "  /structure <name>    a file of data/structures stood five",
     "    [seed]             blocks ahead (a grown one: that seed)",
+    "  /start <age>         a playtest from there: its gear and",
+    "                       machines in a camp near you (steam,",
+    "                       iron, electric, compute, space,",
+    "                       ship, liftoff)",
     "  /spawn <creature>    a row of data/creatures.toml ahead",
     "    [:speed] [live]    (live: a real animal)",
     "  /goto <where>        terra (home: the spawn), luna, mars,",
@@ -906,6 +910,7 @@ pub const HELP: &[&str] = &[
     "                       chamber to bursting: it erupts",
     "  /ignite [r]          sets alight what burns within r m",
     "                       of you (1 to 16; 3 if left out)",
+    "  /elevator [1-5]     creative: a space elevator of that stage, and you in its yard",
     "  /robots [cancel]    the flying robots and their work (or drop all planned work)",
     "  /heal, /feed [n]     full health, full hunger (or n)",
     "  /hurt <points>       takes health: 2 points a segment",
@@ -964,12 +969,14 @@ pub fn complete(line: &str) -> (usize, Vec<String>) {
             let cmds = commands();
             let fluids: Vec<String> = crate::fluids::FLUIDS.now().names().split(", ").map(str::to_string).collect();
             let fluids: Vec<&str> = fluids.iter().map(String::as_str).collect();
+            let starts: Vec<&str> = crate::starts::STARTS.iter().map(|s| s.name.as_str()).collect();
             let words: &[&str] = match (first, before.get(1).map(String::as_str), before.len()) {
                 (None, _, _) => &cmds,
                 (Some("timewarp" | "warp"), None, 1) => &["1", "10", "100", "1000", "10000", "up", "down"],
                 (Some("time"), None, 1) => &["set", "add"],
                 (Some("sleep"), None, 1) => &["yes", "8"],
                 (Some("time"), Some("set"), 2) => &["sunrise", "day", "noon", "sunset", "night", "midnight", "spring", "summer", "autumn", "winter"],
+                (Some("start"), None, 1) => &starts,
                 (Some("playmode" | "gamemode"), None, 1) => &["creative", "survival", "spectator"],
                 (Some("weather"), None, 1) => &["clear", "cloudy", "rain", "storm", "snow", "auto"],
                 (Some("fluid"), None, 1) => &fluids,
@@ -1360,9 +1367,9 @@ mod tests {
     fn commands_complete() {
         let c = |l: &str| complete(l);
         // every command /help names (bugs/2026-11-25_20-15-07: /erupt, /look and others were missing)
-        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
+        let all = ["time", "sleep", "sign", "playmode", "give", "place", "grow", "structure", "start", "spawn", "goto", "timewarp", "weather", "heat", "fluid", "body", "fall", "meteor", "dust", "erupt", "ignite", "elevator", "robots", "heal", "feed", "hurt", "journal", "look", "players", "help"];
         assert_eq!(c("/"), (1, all.map(String::from).to_vec()));
-        assert_eq!(c("/e"), (1, vec!["erupt".to_string()]));
+        assert_eq!(c("/e"), (1, vec!["erupt".to_string(), "elevator".to_string()]));
         assert_eq!(c("/h"), (1, ["heat", "heal", "hurt", "help"].map(String::from).to_vec()));
         assert_eq!(c("/g"), (1, vec!["give".to_string(), "grow".to_string(), "goto".to_string()]));
         assert_eq!(c("/time "), (6, vec!["set".to_string(), "add".to_string()]));

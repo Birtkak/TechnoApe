@@ -1,0 +1,210 @@
+# Playtest starts ([draft]): `/start <name>` and F10's first rows put the player at the beginning of an age, with the gear, machines and
+# materials one would have by then, in a camp on level ground near by. Schema and checks in crates/engine/src/starts.rs.
+#
+# `name`: what /start is told. `title`: the F10 row and the first words of the answer. `about`: the rest of the answer, what to do first.
+# `done_to`: the journal's entry it starts after: every main entry of the ages before and of its own age up to that one is ticked.
+# `machines`: [block, how many], stood in rows on the camp's floor over `cable`; a multiblock by its interface stands whole.
+#   A steel boiler's intakes are full. A machine the ticked entries are about that is not in the list is stood too, so a new page in the journal needs no row here; `without` leaves one out.
+# `pieces`: for a multiblock, the pieces to use first where a cell takes any one of several, from its front's bottom row on.
+# `loads`: what lies in a machine: its fuel in the fuel slot, the rest in its first free inputs.
+# `wear`: put on. `hand`: the hotbar, from the first slot. `pack`: the rows under it.
+#   (In `pack` and a chest more than a stack of a thing takes as many slots as it needs.)
+# `[[start.chest]]`: a chest with a sign that says `label` (16 letters); past 18 stacks another beside it.
+# `like`: another start whose machines, pieces, loads, floor and cable it has too, where it gives none itself.
+# `pads`: a square of launch pads that wide behind the camp. `structure`: a ship of data/structures stood there instead, on its own pads.
+# `probe`: a probe of the player's lands on that body in the first seconds.
+
+[[start]]
+name = "steam"
+title = "Steam Age: bare hands"
+about = "Find flint, sticks and plant fibre. J opens the journal."
+
+[[start]]
+name = "iron"
+title = "Steam Age: iron tools"
+about = "You have iron and glass. Next: the portable boiler, shafts and the blast furnace."
+done_to = "glass"
+floor = "asphalt"
+machines = [["workbench", 1], ["campfire", 1], ["bloomery", 2]]
+loads = { "bloomery" = [["charcoal", 32]], "campfire" = [["charcoal", 16]] }
+wear = ["leather cap", "leather chestpiece", "leather pants", "leather boots", "hide pack"]
+hand = [["iron pick", 1], ["iron axe", 1], ["iron shovel", 1], ["iron hammer", 1], ["bow drill", 1], ["torch", 32], ["iron knife", 1], ["copper saw", 1], ["cooked meat", 16]]
+pack = [["tinder", 16], ["bucket", 2]]
+
+[[start.chest]]
+label = "Metal and fuel"
+things = [["copper ingot", 128], ["tin ingot", 32], ["bronze ingot", 64], ["iron ingot", 128], ["charcoal", 128], ["coal lump", 128]]
+
+[[start.chest]]
+label = "Building"
+things = [["oak log", 64], ["planks", 128], ["stick", 64], ["loose stone", 64], ["clay", 64], ["glass", 32], ["plant fibre", 64], ["hide", 16], ["leather", 32], ["crucible", 2], ["pick head mould", 1], ["axe head mould", 1], ["saw blade mould", 1], ["hammer head mould", 1], ["chest", 4], ["torch", 64]]
+
+[[start]]
+name = "electric"
+title = "Electric Age: the first circuit"
+about = "A diesel generator with fuel for hours runs the camp until you make your own power. The steel boiler has coke and two minutes of water: pipe it more from a lake with a pump. Next: rubber, cable and the lamp."
+done_to = "circuit"
+floor = "asphalt"
+cable = "thick cable"
+machines = [["diesel generator", 1], ["steel boiler interface", 1], ["workbench", 1], ["campfire", 1], ["bloomery", 1], ["blast furnace", 1], ["crusher", 1], ["sawmill", 1], ["trip hammer", 1], ["wire drawer", 1], ["vacuum pump", 1]]
+without = ["portable boiler"]
+pieces = { "steel boiler interface" = ["generator", "boiler intake", "boiler intake", "boiler intake", "safety valve"] }
+loads = { "diesel generator" = [["diesel", 16]], "steel boiler interface" = [["coke", 64]], "bloomery" = [["charcoal", 32]], "blast furnace" = [["coke", 64]], "campfire" = [["charcoal", 16]] }
+wear = ["leather cap", "leather chestpiece", "leather pants", "leather boots", "steel chestplate", "steel leggings", "frame pack"]
+hand = [["steel pick", 1], ["steel axe", 1], ["steel shovel", 1], ["steel hammer", 1], ["bow drill", 1], ["torch", 64], ["steel knife", 1], ["copper saw", 1], ["cooked meat", 32]]
+pack = [["tinder", 32], ["bucket", 2], ["copper wrench", 1]]
+
+[[start.chest]]
+label = "Metals"
+things = [["copper ingot", 192], ["tin ingot", 64], ["bronze ingot", 64], ["iron ingot", 128], ["steel ingot", 128], ["lead ingot", 64], ["gold nugget", 32]]
+
+[[start.chest]]
+label = "Parts"
+things = [["copper plate", 64], ["iron plate", 64], ["steel plate", 128], ["copper wire", 128], ["bronze cog", 32], ["iron rivet", 64], ["solder", 64], ["open tube", 8], ["vacuum tube", 16], ["circuit", 8], ["wooden shaft", 32], ["step gear", 4], ["gearbox", 4], ["bellows", 1], ["dynamo", 1], ["pump", 1], ["copper pipe", 64]]
+
+[[start.chest]]
+label = "Fuel and earth"
+things = [["coke", 128], ["charcoal", 64], ["coal lump", 192], ["quartz", 64], ["crushed galena", 32], ["crushed fluorite", 32], ["crushed bauxite", 64], ["loose stone", 64], ["clay", 64], ["glass", 64], ["planks", 128], ["oak log", 64], ["stick", 64], ["latex", 32]]
+
+[[start.chest]]
+label = "Water"
+things = [["water bucket", 8]]
+
+[[start]]
+name = "compute"
+title = "Compute Age: the rocket's parts"
+about = "The camp makes its own power: diesel generators start when a machine works. Next: the hydraulic press and the extruder."
+done_to = "compute-box"
+floor = "asphalt"
+cable = "busway"
+machines = [["diesel generator", 5], ["lead-acid battery", 2], ["workbench", 1], ["blast furnace", 1], ["electric furnace", 2], ["crusher", 1], ["sawmill", 1], ["trip hammer", 1], ["wire drawer", 1], ["vacuum pump", 1], ["ore washer", 1], ["centrifuge", 1], ["chemical reactor", 2], ["lathe", 1], ["milling machine", 1], ["arc welder", 1], ["assembler", 3], ["crystal puller", 1], ["chip fab", 1], ["refinery column interface", 1], ["arc furnace interface", 1], ["machine works interface", 1], ["aluminium smelter interface", 1]]
+without = ["portable boiler", "campfire", "bloomery", "steel boiler interface", "mining drill"]
+loads = { "diesel generator" = [["diesel", 16]], "blast furnace" = [["coke", 64]], "refinery column interface" = [["crude oil bucket", 1]] }
+wear = ["leather cap", "leather chestpiece", "leather pants", "leather boots", "steel chestplate", "steel leggings", "frame pack"]
+hand = [["electric drill", 1], ["chainsaw", 1], ["steel shovel", 1], ["steel hammer", 1], ["battery pack", 1], ["torch", 64], ["steel knife", 1], ["angle grinder", 1], ["cooked meat", 32]]
+pack = [["battery pack", 2], ["multimeter", 1], ["steel pick", 1], ["bow drill", 1], ["tinder", 16], ["copper wrench", 1], ["bucket", 4]]
+
+[[start.chest]]
+label = "Metals"
+things = [["copper ingot", 192], ["refined copper", 64], ["tin ingot", 64], ["bronze ingot", 64], ["iron ingot", 128], ["steel ingot", 256], ["aluminium ingot", 192], ["lead ingot", 64], ["nickel ingot", 32], ["gold nugget", 64]]
+
+[[start.chest]]
+label = "Parts"
+things = [["steel plate", 192], ["welded plate", 128], ["aluminium plate", 64], ["copper plate", 64], ["copper wire", 128], ["true shaft", 64], ["ball bearing", 128], ["cut gear", 64], ["copper pipe", 64], ["rubber", 64], ["plastic", 64], ["glass", 64], ["solder", 64]]
+
+[[start.chest]]
+label = "Computers"
+things = [["compute box", 4], ["reduction gear", 16], ["control board", 16], ["drive unit", 16], ["control unit", 16], ["memory", 16], ["circuit board", 32], ["chip", 64], ["circuit", 32], ["vacuum tube", 32], ["silicon", 32], ["silicon wafer", 32], ["aluminium case", 4], ["electric motor", 16], ["air filter", 8], ["radiator", 16]]
+
+[[start.chest]]
+label = "Fuel and oil"
+things = [["diesel", 64], ["naphtha", 32], ["heavy residue", 16], ["kerosene", 64], ["bitumen", 32], ["crude oil bucket", 4], ["oil derrick", 1], ["coke", 128], ["coal lump", 128]]
+
+[[start.chest]]
+label = "Chemistry, earth"
+things = [["sulfuric acid", 32], ["alumina", 128], ["cryolite", 16], ["quartz", 64], ["graphite", 32], ["planks", 64], ["stick", 64], ["loose stone", 64], ["clay", 64], ["water bucket", 4]]
+
+[[start.chest]]
+label = "Building"
+things = [["mining drill", 2], ["bus casing", 128], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["diesel generator", 3], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
+
+[[start]]
+name = "space"
+title = "Space Age: the first launch"
+about = "The gantry and mission control stand ready. Put the carrier rocket, the propellant and a satellite from the Launch chest in the gantry and close it."
+# (the first rocket ends the Compute Age and is ticked by holding one, as the Launch chest makes the player do)
+done_to = "first-launch"
+floor = "asphalt"
+cable = "busway"
+machines = [["diesel generator", 8], ["lead-acid battery", 2], ["workbench", 1], ["blast furnace", 1], ["crusher", 1], ["sawmill", 1], ["trip hammer", 1], ["wire drawer", 1], ["vacuum pump", 1], ["electric furnace", 2], ["ore washer", 1], ["centrifuge", 1], ["ball mill", 1], ["flotation cell", 1], ["chemical reactor", 2], ["electrolyser", 1], ["lathe", 1], ["milling machine", 1], ["machining centre", 1], ["arc welder", 1], ["assembler", 2], ["industrial assembler", 2], ["hydraulic press", 1], ["extruder", 1], ["autoclave", 1], ["cryocooler", 1], ["crystal puller", 1], ["chip fab", 1], ["mission control", 1], ["launch gantry", 1], ["refinery column interface", 1], ["arc furnace interface", 1], ["induction furnace interface", 1], ["machine works interface", 1], ["aluminium smelter interface", 1], ["rocket works interface", 1]]
+without = ["portable boiler", "campfire", "bloomery", "steel boiler interface", "mining drill"]
+loads = { "diesel generator" = [["diesel", 16]], "blast furnace" = [["coke", 64]], "refinery column interface" = [["crude oil bucket", 1]] }
+wear = ["composite helmet", "leather chestpiece", "leather pants", "composite boots", "composite chestplate", "composite leggings", "frame pack"]
+hand = [["electric drill", 1], ["chainsaw", 1], ["steel shovel", 1], ["steel hammer", 1], ["battery pack", 1], ["torch", 64], ["steel knife", 1], ["angle grinder", 1], ["cooked meat", 32]]
+pack = [["battery pack", 2], ["multimeter", 1], ["steel pick", 1], ["bow drill", 1], ["tinder", 16], ["copper wrench", 1], ["bucket", 4]]
+
+[[start.chest]]
+label = "Launch"
+things = [["carrier rocket", 3], ["propellant canister", 64], ["survey satellite", 1], ["mapping satellite", 1], ["satellite bus", 4], ["guidance unit", 2], ["engine core", 1]]
+
+[[start.chest]]
+label = "Metals"
+things = [["copper ingot", 128], ["refined copper", 128], ["tin ingot", 64], ["bronze ingot", 64], ["iron ingot", 128], ["steel ingot", 256], ["aluminium ingot", 128], ["duralumin billet", 128], ["lead ingot", 64], ["gold nugget", 64]]
+
+[[start.chest]]
+label = "Rocket parts"
+things = [["duralumin plate", 128], ["duralumin tube", 128], ["composite panel", 64], ["heat tile", 64], ["carbon fibre", 64], ["graphite", 64], ["seal", 64], ["turbine blade", 64], ["turbopump", 4], ["propellant valve", 8], ["gyroscope", 8], ["actuator", 16], ["wiring harness", 8], ["hull panel", 32], ["tank section", 16], ["landing strut", 8]]
+
+[[start.chest]]
+label = "Parts"
+things = [["steel plate", 192], ["welded plate", 64], ["aluminium plate", 64], ["copper plate", 64], ["copper wire", 128], ["true shaft", 64], ["ball bearing", 64], ["cut gear", 64], ["copper pipe", 64], ["rubber", 64], ["plastic", 64], ["glass", 64], ["solder", 64], ["electric motor", 16], ["pump", 8]]
+
+[[start.chest]]
+label = "Computers"
+things = [["compute box", 8], ["reduction gear", 32], ["control board", 32], ["drive unit", 32], ["control unit", 32], ["memory", 16], ["circuit board", 32], ["chip", 64], ["circuit", 32], ["vacuum tube", 32], ["silicon", 32], ["silicon wafer", 32], ["air filter", 16], ["radiator", 16], ["empty tank", 8], ["oxygen tank", 4], ["hydrogen tank", 4]]
+
+[[start.chest]]
+label = "Fuel and oil"
+things = [["diesel", 64], ["naphtha", 32], ["kerosene", 128], ["empty canister", 32], ["liquid oxygen canister", 16], ["crude oil bucket", 2], ["oil derrick", 1], ["coke", 128], ["coal lump", 64]]
+
+[[start.chest]]
+label = "Chemistry, earth"
+things = [["sulfuric acid", 32], ["alumina", 64], ["cryolite", 16], ["quartz", 64], ["bitumen", 32], ["planks", 64], ["stick", 64], ["loose stone", 64], ["clay", 64], ["water bucket", 4]]
+
+[[start.chest]]
+label = "Building"
+things = [["mining drill", 2], ["busway", 64], ["thick cable", 64], ["conveyor", 128], ["chute", 32], ["sorter", 16], ["chest", 16], ["floodlight", 8], ["battery rack", 2], ["cooling tower interface", 1], ["tower slat", 26], ["electric pump", 1], ["lagged pipe", 32]]
+
+[[start]]
+name = "ship"
+title = "Spaceship: build your own"
+about = "Launch pads lie behind the camp and the Ship chests hold the parts. Build a closed hull with a cockpit, engines under it and fuel tanks, all joined. A probe is landing on Luna for its computer."
+done_to = "luna-probe"
+like = "space"
+pads = 15
+probe = "Luna"
+wear = ["composite helmet", "space suit", "leather pants", "composite boots", "composite leggings", "frame pack"]
+hand = [["electric drill", 1], ["steel pick", 1], ["steel axe", 1], ["ship hull", 64], ["ship window", 32], ["propellant canister", 16], ["oxygen tank", 1], ["angle grinder", 1], ["cooked meat", 32]]
+pack = [["battery pack", 2], ["oxygen tank", 1], ["steel shovel", 1], ["copper wrench", 1], ["torch", 64]]
+
+[[start.chest]]
+label = "Ship"
+things = [["cockpit", 1], ["ship engine", 8], ["fuel tank", 32], ["ship hull", 192], ["ship window", 64], ["ship life support", 2], ["airlock hatch", 2], ["chest", 4], ["lamp", 16], ["launch pad", 64], ["landing pad", 1]]
+
+[[start.chest]]
+label = "Large ship"
+things = [["large ship engine interface", 2], ["engine frame", 52], ["large fuel tank interface", 2], ["tank plate", 52], ["ship hull", 128]]
+
+[[start.chest]]
+label = "Propellant"
+things = [["propellant canister", 192]]
+
+[[start.chest]]
+label = "For Luna"
+things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]
+
+[[start.chest]]
+label = "Launch"
+things = [["carrier rocket", 2], ["survey satellite", 1], ["luna probe", 1], ["supply pod", 1], ["station module", 1], ["crew capsule", 1]]
+
+[[start]]
+name = "liftoff"
+title = "Spaceship: ready for lift-off"
+about = "Your ship stands behind the camp. Right click a fuel tank with propellant canisters in hand until it is full, then sit down in the cockpit and pick a world."
+done_to = "spaceship"
+machines = [["workbench", 1]]
+without = ["*"]
+floor = "asphalt"
+structure = "ship"
+probe = "Luna"
+wear = ["composite helmet", "space suit", "leather pants", "composite boots", "composite leggings", "frame pack"]
+hand = [["propellant canister", 16], ["propellant canister", 16], ["propellant canister", 16], ["propellant canister", 16], ["electric drill", 1], ["steel axe", 1], ["oxygen tank", 1], ["torch", 64], ["cooked meat", 32]]
+pack = [["battery pack", 2], ["oxygen tank", 1], ["steel shovel", 1]]
+
+[[start.chest]]
+label = "Propellant"
+things = [["propellant canister", 256]]
+
+[[start.chest]]
+label = "For Luna"
+things = [["oxygen tank", 4], ["regolith harvester", 1], ["helium extractor", 1], ["solar panel", 16], ["lead-acid battery", 4], ["thick cable", 64], ["cooked meat", 32]]

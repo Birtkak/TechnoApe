@@ -244,8 +244,7 @@ pub(crate) fn needs(item: u16, held: &dyn Fn(u16) -> u32) -> Vec<(u16, u32, u32)
             }
         }
     } else if let Some(w) = RECIPES.work_making(item) {
-        add(&[w.input.0], w.input.1 as u32, false);
-        if let Some((i, n)) = w.with {
+        for (i, n) in w.inputs() {
             add(&[i], n as u32, false);
         }
         if let Some(m) = w.mould {
@@ -273,15 +272,11 @@ fn live_recipe(item: u16) -> Option<(Vec<u16>, String)> {
             let names = ids.iter().map(|id| ITEMS.name(*id)).collect::<Vec<_>>().join(" or ");
             format!("{}{}", amount(n, &names), if kept { " (keep)" } else { "" })
         }).collect::<Vec<_>>().join(" + ");
-        return Some((ids, format!("{}: {ingredients}{}", if r.bench() { "Workbench" } else { "Inventory" }, if r.out.1 > 1 { format!(" -> {} x {}", r.out.1, ITEMS.name(item)) } else { String::new() })));
+        return Some((ids, format!("{}: {ingredients}{}", if r.assembler { "Assembler only" } else if r.bench() { "Workbench" } else { "Inventory" }, if r.out.1 > 1 { format!(" -> {} x {}", r.out.1, ITEMS.name(item)) } else { String::new() })));
     }
     let w = RECIPES.work_making(item)?;
-    let mut inputs = vec![w.input.0];
-    let mut words = vec![amount(w.input.1, ITEMS.name(w.input.0))];
-    if let Some((id, n)) = w.with {
-        inputs.push(id);
-        words.push(amount(n, ITEMS.name(id)));
-    }
+    let mut inputs: Vec<u16> = w.inputs().map(|i| i.0).collect();
+    let mut words: Vec<String> = w.inputs().map(|(id, n)| amount(n, ITEMS.name(id))).collect();
     if let Some(id) = w.mould {
         inputs.push(id);
         words.push(format!("keep {}", ITEMS.name(id)));
@@ -429,6 +424,10 @@ impl Book {
 
     /// Applies `ToClient::Journal`: ticks known entries, returns newly done ones; done tracked ones are untracked.
     pub fn take(&mut self, v: &[(String, engine::journal::State)]) -> Vec<usize> {
+        // (an entry open again: a playtest's /start of an earlier age)
+        for k in v.iter().filter(|(_, s)| *s != engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n)) {
+            self.done.remove(&k);
+        }
         let known = v.iter().filter(|(_, s)| *s == engine::journal::State::Known).filter_map(|(n, _)| JOURNAL.index(n));
         let new: Vec<usize> = known.filter(|k| self.done.insert(*k)).collect();
         if self.pin.is_some_and(|k| self.done.contains(&k)) {
@@ -443,7 +442,8 @@ impl Book {
         if !std::mem::replace(&mut self.joined, true) {
             return Vec::new();
         }
-        if let Some(&k) = new.iter().find(|&&k| JOURNAL.entries[k].age_over.is_some()) {
+        // (the last of them: a /start past several ages says the one that begins)
+        if let Some(&k) = new.iter().rfind(|&&k| JOURNAL.entries[k].age_over.is_some()) {
             self.over = Some((k, std::time::Instant::now()));
         }
         new

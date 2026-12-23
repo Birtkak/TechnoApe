@@ -162,7 +162,7 @@ heart = "H"
 layers = ["CCCCC CCCCC HCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC", "CCCCC CCCCC CCCCC CCCCC CCCCC"]
 guide = [
     "It takes parts by the stack at its interface: by hand, chute or belt. Each batch wants all three of its inputs.",
-    "It builds combustion chambers, engine nozzles, whole engine cores, heat shields and landing struts.",
+    "It builds engine cores and their parts, heat shields and landing struts, and the ship's own engine, cockpit and fuel tanks.",
     "It draws 60 kW by wire into any of its walls. Short of power it works slower.",
 ]
 
@@ -247,9 +247,10 @@ layers = [
 guide = [
     "Put an elevator desk and an elevator cabin in place of two footings: the desk says what the next stage takes.",
     "Bring it that by belt through any wall, or {act} its interface and put it in by hand. The first stage takes over a hundred tether spools, a tether deployer and a climber car.",
-    "Once the first ribbon hangs, ride the cabin to orbit, or send cargo: place a pod pad anywhere and put one of each thing you want in it.",
-    "Then put those things and cargo pods in the anchor, and bring it power. It lifts what the pads ask for.",
-    "Each stage lifts more, faster. From the second on, its far end slings pods to pads on other worlds.",
+    "Once the first ribbon hangs, bring it power, put on a space suit and ride the cabin up: a yard hangs in orbit, where ships too big for the ground are built.",
+    "Put one of each block you build with in the yard's store and the rest in the anchor: its climbers keep the store filled. What you place there comes out of it.",
+    "Put a cockpit on what you built and use it: it is a ship. It never lands. 0 takes it back to its yard, to fill up or to be built on.",
+    "Each stage lifts more, faster, and makes the yard longer: 64 m, then 96, 128, 160 and 200. From the second on it also slings cargo pods to pod pads on other worlds.",
 ]
 
 [multiblock.key]
@@ -300,3 +301,18 @@ guide = [
 [multiblock.key]
 H = { placed = "fusion ship engine interface", formed = "fusion ship engine" }
 C = { placed = "engine frame", formed = "fusion ship engine frame" }
+
+# The machine works ([draft]): the first hall that wants a factory in front of it. Its walls carry its power as the smelter's do.
+[[multiblock]]
+name = "machine works"
+heart = "H"
+layers = ["CCC HCC CCC", "CCC CCC CCC"]
+guide = [
+    "It builds drive units and control units: the machines after it are made round them.",
+    "Reduction gears and control boards come out of assemblers alone. Lead their belts, one of motors and one of cable, to any of its walls.",
+    "It draws 20 kW by wire into any of its walls. Short of power it works slower.",
+]
+
+[multiblock.key]
+H = { placed = "machine works interface", formed = "machine works" }
+C = { placed = "bus casing", formed = "machine works wall" }

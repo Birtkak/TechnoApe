@@ -676,6 +676,15 @@ impl Server {
         }
     }
 
+    /// A probe on its way to body `to` that lands in `secs` seconds, as if launched from `gantry` ([draft], a playtest's `/start`); none
+    /// when one stands there.
+    pub(super) fn send_probe(&mut self, gantry: Block, to: u16, secs: f64) {
+        if self.beacon(to).is_none() {
+            let lands = self.world.time + secs;
+            self.space.kept.flights.push(Flight { kind: Does::Probe, gantry, to, lands, cargo: Vec::new() });
+        }
+    }
+
     /// The flights whose time is up come down; one bound for ground not in yet waits for it over there.
     fn land_flights(&mut self, changed: &mut Vec<(Block, u16)>) {
         let now = self.world.time;

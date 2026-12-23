@@ -164,6 +164,88 @@ impl Server {
         Err(format!("a tether hangs over {what}: build at least {:.0} m further {to}", far.ceil()))
     }
 
+    /// `/elevator [stage]`, creative's: the one on this body raised to that stage as if fed, or one built where a tether can hang; the asker stands in
+    /// its yard. What to tell them.
+    pub(super) fn elevator_command(&mut self, i: usize, stage: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
+        let most = RULES.stages.len() as u8;
+        let Some(stage) = stage.map_or(Some(most), |s| s.parse::<u8>().ok()).filter(|n| (1..=most).contains(n)) else { return format!("usage: /elevator [1 to {most}]") };
+        if !self.clients[i].creative || self.clients[i].vitals.dead.is_some() {
+            return "an elevator out of nothing is creative's: /playmode creative first".into();
+        }
+        let p = self.clients[i].phys.pos;
+        let body = self.world.nearest(p);
+        let t = match Tether::of(&self.world, body) {
+            Ok(t) => t,
+            Err(e) => return e,
+        };
+        let old = self.lifters.list.keys().map(|k| unkey(*k)).filter(|b| b.body as usize == body).min_by_key(|b| key(*b));
+        let Some(at) = old.or_else(|| self.elevator_site(body, p)) else { return "nowhere near her equator is dry and free enough for an anchor".into() };
+        if let Err(e) = self.stands(at) {
+            return e;
+        }
+        if old.is_none() {
+            let plan = engine::multiblocks::MULTIBLOCKS.named("space elevator").expect("the elevator's shape");
+            let by = Some(self.clients[i].player.id);
+            let put: Vec<(Block, u16)> = plan
+                .cells(0)
+                .map(|(d, _)| {
+                    let what = match (d.x, d.y, d.z) {
+                        (0, 0, 0) => "space elevator",
+                        (0, 1, 0) => "elevator control desk",
+                        (0, -1, 0) => "elevator cabin door",
+                        _ => "anchor wall",
+                    };
+                    (Block { pos: at.pos + d, ..at }, BLOCKS.id(what))
+                })
+                .collect();
+            for &(b, m) in &put {
+                let was = self.world.block(b);
+                self.world.set_block(b, m);
+                changed.push((b, m));
+                self.events.push(Event::Edit { at: b, was, now: m, by });
+            }
+            self.note_elevators(&put);
+        }
+        let e = self.lifters.list.entry(key(at)).or_default();
+        if stage > e.stage {
+            (e.stage, e.got) = (stage, Vec::new());
+        }
+        let stage = e.stage;
+        self.grow_yard(at, &t);
+        if let Some((to, look)) = self.yard_stand(at) {
+            self.put(i, to, look);
+        }
+        format!("the space elevator at face {} {} {}, stage {stage}: this is its yard, for ships up to {} m long", at.face, at.pos.x, at.pos.y, RULES.stages[stage as usize - 1].yard)
+    }
+
+    /// Where an anchor's heart can go on `body`, as near under `p` as it is dry, level and unbuilt.
+    fn elevator_site(&self, body: usize, p: DVec3) -> Option<Block> {
+        let b = &self.world.bodies[body];
+        let from = tether::foot(&self.world, body).unwrap_or_else(|| {
+            let d = p - b.centre;
+            DVec3::new(d.x, d.y, 0.0).try_normalize().unwrap_or(DVec3::X)
+        });
+        let plan = engine::multiblocks::MULTIBLOCKS.named("space elevator")?;
+        // (to both sides by turns, 8 m a step, within the latitudes a tether hangs over on Luna too)
+        let step = 8.0 / b.radius;
+        let most = if tether::foot(&self.world, body).is_some() { (RULES.latitude.to_radians() / step) as i32 } else { (std::f64::consts::PI / step) as i32 };
+        (0..2 * most).map(|k| if k % 2 == 0 { k / 2 } else { -(k + 1) / 2 }).find_map(|k| {
+            let d = glam::DQuat::from_rotation_z(k as f64 * step) * from;
+            let under = self.world.block_at(b.centre + d * (b.height(d) - 0.01));
+            let at = Block { pos: under.pos + glam::IVec3::Z, ..under };
+            let level = plan.cells(0).all(|(d, _)| {
+                let c = Block { pos: at.pos + d, ..at };
+                if c.pos.x < 0 || c.pos.y < 0 || c.pos.x >= b.n || c.pos.y >= b.n {
+                    return false;
+                }
+                let up = b.dir(c.face as usize, c.pos.x as f64 + 0.5, c.pos.y as f64 + 0.5);
+                let z = self.world.block_at(b.centre + up * (b.height(up) - 0.01)).pos.z;
+                (z - under.pos.z).abs() <= 1 && b.water_at(c.face, c.pos.x, c.pos.y).is_none_or(|v| v.0 <= z as f64) && !BLOCKS.solid(self.world.block(Block { pos: glam::IVec3::new(c.pos.x, c.pos.y, c.pos.z.max(z + 1)), ..c }))
+            });
+            level.then_some(at)
+        })
+    }
+
     /// The most the elevator at `b` draws now, as a share of its row's watts in data/power.toml; None when it wants none.
     pub(super) fn elevator_draw(&self, b: Block) -> Option<f64> {
         let e = self.lifters.list.get(&key(b))?;

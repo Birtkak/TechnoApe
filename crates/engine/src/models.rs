@@ -1169,6 +1169,15 @@ key = [
     }
 
     #[test]
+    fn every_model_s_painting_is_in_palette_colours() {
+        // (the game leaves out a model whose painting it refuses: six new ones were missing from it, 2026-12-23)
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/");
+        let p = Palette::parse(&std::fs::read_to_string(format!("{root}palette.toml")).unwrap()).unwrap();
+        let bad: Vec<String> = std::fs::read_dir(format!("{root}models")).unwrap().map(|f| f.unwrap().path()).filter(|f| f.extension().is_some_and(|e| e == "png")).filter_map(|f| painting(&std::fs::read(&f).unwrap(), &p).err().map(|e| format!("{}: {e}", f.display()))).collect();
+        assert!(bad.is_empty(), "{bad:#?}");
+    }
+
+    #[test]
     fn the_mesher_drops_hidden_faces_and_merges_flat_runs() {
         let part = |size: [u32; 3], cells: Vec<u8>| Part { name: "p".into(), parent: String::new(), at: [0; 3], pivot: [0.0; 3], size, voxels: String::new(), turn: [0.0; 3], boxes: vec![], cells };
         assert_eq!(mesh(&part([1, 1, 1], vec![1])).len(), 6);
