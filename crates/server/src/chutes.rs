@@ -122,9 +122,20 @@ impl Server {
 
     /// As many of stack `s` as fit into the holder at `to` put in, one by one; how many are left.
     pub(super) fn fill(&mut self, to: Block, s: Stack) -> u16 {
+        self.fill_by(to, s, false)
+    }
+
+    /// As `fill`, for what a flight brings home: a launch gantry's shares (`shared`) are for belts and chutes alone.
+    pub(super) fn fill_home(&mut self, to: Block, s: Stack) -> u16 {
+        self.fill_by(to, s, true)
+    }
+
+    fn fill_by(&mut self, to: Block, s: Stack, home: bool) -> u16 {
         let Some(z) = self.holds(to) else { return s.n };
         for left in (1..=s.n).rev() {
-            let Some(new) = self.put_into(z, to, Stack { n: 1, ..s }) else { return left };
+            let one = Stack { n: 1, ..s };
+            let new = if home { self.put_onto(z, to, self.slots_at(z, to), one) } else { self.put_into(z, to, one) };
+            let Some(new) = new else { return left };
             match z {
                 Holds::Chest => drop(self.chests.insert(key(to), new)),
                 Holds::Furnace => self.furnaces.entry(key(to)).or_default().slots = new,
@@ -468,19 +479,47 @@ impl Server {
         }
     }
 
-    /// Whether `to` has no holder and no packed belt, or one with room for one of `item` (a mining drill stops when it has none, ADR 0488).
-    pub(super) fn room_for(&self, to: Block, item: u16) -> bool {
+    /// Whether `to` has no holder and no packed belt, or one with room for `n` of `item` (a mining drill stops when it has none, ADR 0488: what
+    /// did not fit would pile up beside it).
+    pub(super) fn room_for(&self, to: Block, (item, n): (u16, u16)) -> bool {
         let packed = |c: &[Vec<Item>; 2]| c.iter().all(|l| l.iter().any(|i| (i.s - GATE).abs() < GAP));
         if self.world.belts.cells.get(&to).is_some_and(packed) {
             return false;
         }
-        self.holds(to).is_none_or(|z| self.put_into(z, to, Stack::new(item, 1)).is_some())
+        let Some(z) = self.holds(to) else { return true };
+        let one = Stack::new(item, 1);
+        let mut slots = self.slots_at(z, to);
+        for _ in 0..n {
+            let Some(after) = self.shared(to, &slots, one).then(|| self.put_onto(z, to, slots, one)).flatten() else { return false };
+            slots = after;
+        }
+        true
     }
 
-    /// The slots of the holder at `to` with `one` put in, or None where it does not fit: a chest onto a stack of the
+    /// The slots of the holder at `to`.
+    fn slots_at(&self, z: Holds, to: Block) -> Vec<Slot> {
+        match z {
+            Holds::Chest => self.chests.get(&key(to)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS]),
+            Holds::Furnace => self.furnace_slots(to),
+        }
+    }
+
+    /// Whether belts and chutes may bring one more of `one` to `to`, that holds `slots`: a launch gantry takes no more of each thing than its
+    /// share, or a belt of rockets leaves its propellant no slot.
+    fn shared(&self, to: Block, slots: &[Slot], one: Stack) -> bool {
+        crate::space::gantry_stacks(self.world.block(to), slots, one.item).is_none_or(|most| slots.iter().flatten().filter(|s| s.item == one.item && s.n >= ITEMS.stack(one.item)).count() < most)
+    }
+
+    /// The slots of the holder at `to` with `one` put in by a belt, a chute or a machine, or None where it does not fit.
+    fn put_into(&self, z: Holds, to: Block, one: Stack) -> Option<Vec<Slot>> {
+        let slots = self.slots_at(z, to);
+        self.shared(to, &slots, one).then(|| self.put_onto(z, to, slots, one)).flatten()
+    }
+
+    /// `slots`, the holder's at `to`, with `one` put in, or None where it does not fit: a chest onto a stack of the
     /// item with room, else the first empty slot; a furnace's fuel slot for a fuel, else the input slot that holds the
     /// item, else the first empty one where it goes with what the others hold (`Furnace::agrees`), by its rules.
-    fn put_into(&self, z: Holds, to: Block, one: Stack) -> Option<Vec<Slot>> {
+    fn put_onto(&self, z: Holds, to: Block, mut slots: Vec<Slot>, one: Stack) -> Option<Vec<Slot>> {
         let merge = |slots: &mut Vec<Slot>, ks: &[usize]| -> bool {
             let full = ITEMS.stack(one.item);
             if let Some(k) = ks.iter().copied().find(|&k| slots[k].is_some_and(|s| s.item == one.item && s.payload == one.payload && s.n < full)) {
@@ -495,7 +534,6 @@ impl Server {
         };
         match z {
             Holds::Chest => {
-                let mut slots = self.chests.get(&key(to)).cloned().unwrap_or_else(|| vec![None; items::CHEST_SLOTS]);
                 // (a silo: one kind, in its first slot; nothing that carries something of its own, as a tool its wear)
                 if crate::goods::is_silo(self.world.block(to)) {
                     let had = slots[0].map_or(0, |s| s.n);
@@ -517,7 +555,7 @@ impl Server {
             }
             Holds::Furnace => {
                 let def = RECIPES.furnace(self.world.block(to))?;
-                let old = self.furnace_slots(to);
+                let old = slots;
                 let choice = self.furnaces.get(&key(to)).and_then(|f| f.choice.clone());
                 let fits = |new: Vec<Slot>| furnace::fits(&new, &old, &RECIPES, def, &choice).then_some(new);
                 if def.fuel(&RECIPES, one.item).is_some() {

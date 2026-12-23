@@ -233,7 +233,7 @@ mod tests {
     #[test]
     fn a_tool_costs_what_its_recipe_takes() {
         let (raw, secs) = COSTS.raw(id("flint pick"), 2.0);
-        assert_eq!(raw, BTreeMap::from([(id("flint"), 6.0), (id("plant fibre"), 2.0), (id("stick"), 2.0)]));
+        assert_eq!(raw, BTreeMap::from([(id("flint"), 6.0), (id("plant fibre"), 2.0), (id("twig"), 2.0)]));
         assert_eq!((secs, COSTS.total(id("flint pick")), COSTS.total(id("flint"))), (0.0, 5.0, 1.0));
     }
 
@@ -347,5 +347,5 @@ mod tests {
     }
 
     /// (latex: a knife on a rubber tree)
-    const FOUND: [&str; 8] = ["flint", "plant fibre", "stick", "loose stone", "raw meat", "hide", "copper nugget", "latex"];
+    const FOUND: [&str; 8] = ["flint", "plant fibre", "twig", "loose stone", "raw meat", "hide", "copper nugget", "latex"];
 }

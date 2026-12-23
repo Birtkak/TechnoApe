@@ -68,7 +68,7 @@ impl Server {
     /// left, no room for what the next gives, or `b` is no mining drill.
     pub(super) fn mine_next(&self, b: Block) -> Option<(Block, u16)> {
         // (and only with room for what it gives in the holder behind it: full, it stops, ADR 0488)
-        self.mine_ahead(b).filter(|c| self.room_for(self.down_chutes(self.mine_out(b)), mined(c.1).0))
+        self.mine_ahead(b).filter(|c| self.room_for(self.down_chutes(self.mine_out(b)), mined(c.1)))
     }
 
     /// `mine_next` whether or not there is room for it.

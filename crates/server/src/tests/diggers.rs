@@ -57,3 +57,40 @@ fn a_tunnel_borer_cuts_three_by_three_and_waits_for_room() {
     assert!(rock.iter().all(|p| s.world.block(cell(p)) == AIR), "all nine dug");
     assert_eq!(s.world.block(cell(&(-2, 2, 0, "stone"))), BLOCKS.id("stone"), "beside its tunnel");
 }
+
+/// Coal gives two lumps a block: with room for one alone in the chest behind it a quarry waits, and nothing piles up beside it.
+#[test]
+fn a_quarry_waits_for_room_for_all_a_block_gives() {
+    let (mut s, l) = server_with(1);
+    let mut put = vec![(0, 0, 0, "quarry 2"), (1, 0, 0, "chest"), (-1, 0, 0, "coal"), (-2, 0, 0, "coal")];
+    put.extend(WHEELS);
+    let b = machines_at(&mut s, &l[0], &put);
+    charge(&mut s, &b);
+    let lump = ITEMS.named("coal lump").unwrap();
+    let mut full = vec![Some(Stack::new(lump, ITEMS.stack(lump))); engine::items::CHEST_SLOTS];
+    full[3].as_mut().unwrap().n -= 1;
+    s.chests.insert(key(b[1]), full.clone());
+    wait(&mut s, 5.0);
+    assert!(s.world.block(b[2]) == BLOCKS.id("coal") && s.world.rigid.list.is_empty(), "{} loose", s.world.rigid.list.len());
+    full[5].as_mut().unwrap().n -= 1;
+    s.chests.insert(key(b[1]), full);
+    wait(&mut s, 5.0);
+    assert!(s.world.block(b[2]) == AIR && s.world.rigid.list.is_empty(), "one lump in each of two stacks");
+}
+
+/// The same of a boiler's fuel slot and of a silo: one lump's room is not enough for two.
+#[test]
+fn a_furnace_and_a_silo_need_room_for_all_a_block_gives() {
+    let (mut s, l) = server_with(1);
+    let b = machines_at(&mut s, &l[0], &[(0, 0, 0, "portable boiler"), (3, 0, 0, "silo")]);
+    let lump = ITEMS.named("coal lump").unwrap();
+    for n in [1, 2] {
+        let mut slots = s.furnace_slots(b[0]);
+        slots[engine::furnace::FUEL] = Some(Stack::new(lump, ITEMS.stack(lump) - n));
+        s.furnaces.entry(key(b[0])).or_default().slots = slots;
+        let mut silo = vec![None; engine::items::CHEST_SLOTS];
+        silo[0] = Some(Stack::new(lump, crate::goods::SILO - n));
+        s.chests.insert(key(b[1]), silo);
+        assert_eq!([b[0], b[1]].map(|b| s.room_for(b, (lump, 2))), [n == 2; 2]);
+    }
+}

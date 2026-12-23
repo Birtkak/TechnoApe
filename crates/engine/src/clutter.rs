@@ -1036,11 +1036,11 @@ mod tests {
         assert!(dx(0).signum() != dx(1).signum() || dx(1).signum() != dx(2).signum(), "they lean by turns");
     }
 
-    /// The pebbles and twigs drawn on the ground look like a stone and a stick to take, and are (bug
+    /// The pebbles and twigs drawn on the ground look like a stone and a twig to take, and are (bug
     /// 2026-11-25_19-49-14: the grey stones on a beach were decoration, aimed through to the sand).
     #[test]
-    fn pebbles_and_twigs_are_taken_as_a_stone_and_a_stick() {
-        for (name, gives) in [("pebbles", "loose stone"), ("twigs", "stick")] {
+    fn pebbles_and_twigs_are_taken_as_a_stone_and_a_twig() {
+        for (name, gives) in [("pebbles", "loose stone"), ("twigs", "twig")] {
             let r = CLUTTER.iter().find(|r| r.name == name).unwrap();
             assert_eq!((r.kind, r.gives.clone()), (Kind::Pickup, Some((gives.to_string(), 1))), "{name}");
         }
@@ -1512,7 +1512,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
     }
 
     /// Bug 2026-11-13_14-24-52 (ADR 0099): twigs, stones and grass too small to read from standing height. A
-    /// row's longest box edge in metres: a fallen branch 0.6 m or more, a stick 0.75, stones 0.3; short grass
+    /// row's longest box edge in metres: a fallen branch 0.6 m or more, a twig 0.75, stones 0.3; short grass
     /// mostly 0.6 m high, with one young outline lower.
     #[test]
     fn clutter_reads_from_standing_height() {
@@ -1522,7 +1522,7 @@ aim_thing(&w, &still, eye, at_it, 8.0, 0.0, 0.0, |_, _| true).map(|a| a.0), Some
         let edge = |f: &[u32; 16], k: usize| glam::Vec3::from_array([k, k + 1, k + 2].map(|i| f32::from_bits(f[i]))).length();
         let row = |name: &str| &s.rows[CLUTTER.iter().position(|r| r.name == name).unwrap()];
         let longest = |&(first, n): &(u32, u32)| (first..first + n).map(|i| edge(&s.faces[i as usize], 4).max(edge(&s.faces[i as usize], 8))).fold(0.0, f32::max);
-        for (name, least) in [("twigs", 0.6), ("stick", 0.75), ("pebbles", 0.3), ("loose stone", 0.3)] {
+        for (name, least) in [("twigs", 0.6), ("twig", 0.75), ("pebbles", 0.3), ("loose stone", 0.3)] {
             for alt in row(name) {
                 assert!(longest(alt) >= least, "{name}: {} m, at least {least}", longest(alt));
             }

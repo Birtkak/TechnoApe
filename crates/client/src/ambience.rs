@@ -44,6 +44,23 @@ pub fn step_gain(speed: f64) -> f32 {
     (0.55 + speed / WALK * 0.45).clamp(0.5, 1.35) as f32
 }
 
+/// How much longer a stride is than a walk's at `speed` m/s: running steps lengthen (stride ~ speed^0.6, as `body`), so a sprint's
+/// footsteps don't crowd each other (bugs/2026-12-23_14-08-15).
+pub fn stretch(speed: f64) -> f64 {
+    (speed / WALK).max(1.0).powf(0.6)
+}
+
+/// No step sounds within this many seconds of the last: a small landing just after one (`frame/eye.rs`).
+pub const STEP_GAP_S: f64 = 0.25;
+
+#[test]
+fn a_sprints_footsteps_come_little_quicker_than_a_walks() {
+    let every = |v: f64| crate::app::STEP_M * stretch(v) / v;
+    let sprint = WALK * engine::phys::SPRINT;
+    assert!((every(WALK) - 0.42).abs() < 0.01 && every(sprint) > 0.34 && every(sprint) < every(WALK), "{} s, {} s", every(WALK), every(sprint));
+    assert_eq!(stretch(1.0), 1.0);
+}
+
 /// 0 below `a`, 1 above `b`, smooth between.
 fn ramp(x: f32, a: f32, b: f32) -> f32 {
     let t = ((x - a) / (b - a)).clamp(0.0, 1.0);

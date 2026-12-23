@@ -6,7 +6,7 @@
 // and from orbit the air is a lit rim round the planet. Shared by the sky (shader_sky_fx.wgsl `sky_colour`) and
 // the composite (post.wgsl). The planet is small (a 3.9 km sea radius against Earth's 6371 km), so the air is
 // Earth's made thicker and lower (the developer's rule: realistic but exaggerated): scale heights of 500 m and
-// 150 m, Rayleigh 12 and Mie 2 times Earth's, its top 1500 m over the sea (engine `AIR_TOP_M`). On a world this
+// 150 m, Rayleigh 12 and Mie 2 times Earth's, thinning to nothing 2500 m over the sea (frame.rs `SKY_TOP`). On a world this
 // curved the sun's path through the air is at most ~4 air masses, too short to redden a sunset, so the sun's own
 // path is taken as on a world ATMO_SUN_X times as wide (up to ~25 air masses, as the old tint's 28), and for an eye in
 // the air the sun's height at every step is its height over the eye's horizon: on so curved a world the sun stands
@@ -22,7 +22,9 @@ const ATMO_G: f32 = 0.6;
 // lavender where the scattering alone leaves a yellow-green grey (Earth's numbers, as much thicker as the air's blue
 // is, twice for its column against the air's, and 2.5 times over: a dusk on so small a world is short)
 const ATMO_BO: vec3f = vec3f(0.65e-6, 1.88e-6, 0.085e-6) * 12.0 * 2.0 * 2.5;
-const ATMO_TOP: f32 = 1500.0;
+const ATMO_TOP: f32 = 2500.0;
+// exp(-ATMO_TOP / ATMO_HR), taken off the density so it is none at the top: cut off, the rim from space had a hard edge
+const ATMO_END: f32 = 0.0067379;
 const ATMO_SUN_X: f32 = 25.0;
 // the light scattered more than once, as a share of the single scattering's with no preferred direction
 const ATMO_MS: f32 = 0.3;
@@ -79,7 +81,7 @@ fn atmo_step(o: vec3f, d: vec3f, t: f32, dt: f32, s: vec3f, rg: f32, eye_up: vec
     let p = o + d * t;
     let r = length(p);
     let h = max(r - rg, 0.0);
-    let rr = exp(-h / ATMO_HR);
+    let rr = max(exp(-h / ATMO_HR) - ATMO_END, 0.0);
     let rm = exp(-h / ATMO_HM);
     let step = (ATMO_BR * rr + vec3f(ATMO_BME * rm)) * dt;
     let tv = exp(-(od + step * 0.5));
@@ -114,9 +116,9 @@ fn atmo_span(o: vec3f, d: vec3f, tmax: f32, rg: f32) -> AtmoSpan {
     return out;
 }
 
-// the eye's horizon in the air (each step's own from orbit), eased between over the air's top half
+// the eye's horizon in the air (each step's own from orbit), eased between while the sky darkens
 fn atmo_k(o: vec3f, rg: f32) -> f32 {
-    return 1.0 - smoothstep(ATMO_TOP * 0.5, ATMO_TOP, length(o) - rg);
+    return 1.0 - smoothstep(500.0, 1800.0, length(o) - rg);
 }
 
 // the sky's light on the screen's scale from the light x gathered along d: rolled off softly, and for an eye in the
@@ -129,7 +131,7 @@ fn atmo_tone(x: vec3f, o: vec3f, d: vec3f, s: vec3f, rg: f32) -> vec3f {
     let c = ATMO_ROLL * (1.0 - exp(-l));
     let up = normalize(o);
     let mu = dot(up, s);
-    let k = in_air * (1.0 - smoothstep(0.08, 0.36, mu)) * smoothstep(-0.4, -0.1, mu);
+    let k = in_air * in_air * (1.0 - smoothstep(0.08, 0.36, mu)) * smoothstep(-0.4, -0.1, mu);
     if (k <= 0.0) { return c; }
     let y = dot(1.0 - exp(-l * (1.0 + 1.8 * (1.0 - smoothstep(-0.12, 0.12, mu)))), vec3f(0.35, 0.4, 0.25));
     let el = clamp(dot(d, up), 0.0, 1.0);

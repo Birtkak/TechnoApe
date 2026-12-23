@@ -23,12 +23,12 @@ near = "tree"
 season = ["autumn", "winter"]
 regrow = "year"
 
-# Pebbles and twigs look like a stone and a stick to take, so they are pick-ups of those (bug
+# Pebbles and twigs look like a stone and a twig to take, so they are pick-ups of those (bug
 # 2026-11-25_19-49-14, ADR 0214): no longer thinned by the Clutter setting.
 [[clutter]]
 name = "twigs"
 kind = "pickup"
-gives = ["stick", 1]
+gives = ["twig", 1]
 on = ["grass", "dirt", "cold grass", "jungle grass", "scrub grass", "savanna grass"]
 
 [[clutter]]
@@ -38,9 +38,9 @@ gives = ["loose stone", 1]
 on = ["grass", "dirt", "sand", "gravel", "tundra grass", "scrub grass", "cold grass", "stone"]
 
 [[clutter]]
-name = "stick"
+name = "twig"
 kind = "pickup"
-gives = ["stick", 1]
+gives = ["twig", 1]
 on = ["grass", "dirt", "cold grass", "jungle grass", "scrub grass", "savanna grass", "meadow grass"]
 near = "tree"
 regrow = "year"

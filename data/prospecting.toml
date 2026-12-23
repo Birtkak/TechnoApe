@@ -1,0 +1,108 @@
+# The ores a prospecting tool can be set to look for (Shift and the wheel with it in hand), in the order the wheel steps
+# through them: engine::ore::SOUGHT. Every element data/minerals.toml `gives` has a row here (a test checks).
+# `gives`: the element; `name`: what the player reads; `colour`: its lines in the chat and its mark on the compass (r, g, b 0..1).
+# `from`: offered to a tool that hears at least this many metres (`prospect` in data/items.toml: flint 16, copper 24, bronze 32,
+#   iron 40, steel 48; a hammer 1.5 times its head's). A strike set to "Any" names every ore whatever the tool.
+# New rows go at the end: a player's choice is kept by its place.
+
+[[ore]]
+gives = "copper"
+name = "Copper"
+colour = [1.0, 0.62, 0.36]
+from = 16
+
+[[ore]]
+gives = "tin"
+name = "Tin"
+colour = [0.80, 0.88, 0.96]
+from = 16
+
+[[ore]]
+gives = "iron"
+name = "Iron"
+colour = [1.0, 0.48, 0.40]
+from = 16
+
+[[ore]]
+gives = "coal"
+name = "Coal"
+colour = [0.66, 0.66, 0.70]
+from = 16
+
+[[ore]]
+gives = "lead"
+name = "Lead"
+colour = [0.62, 0.70, 0.94]
+from = 24
+
+[[ore]]
+gives = "gold"
+name = "Gold"
+colour = [1.0, 0.84, 0.20]
+from = 24
+
+[[ore]]
+gives = "aluminium"
+name = "Aluminium"
+colour = [0.94, 0.72, 0.60]
+from = 32
+
+[[ore]]
+gives = "fluorite"
+name = "Fluorite"
+colour = [0.80, 0.56, 1.0]
+from = 32
+
+[[ore]]
+gives = "oil"
+name = "Oil"
+colour = [0.78, 0.64, 0.42]
+from = 32
+
+[[ore]]
+gives = "uranium"
+name = "Uranium"
+colour = [0.62, 1.0, 0.36]
+from = 40
+
+[[ore]]
+gives = "diamond"
+name = "Diamond"
+colour = [0.50, 0.96, 1.0]
+from = 40
+
+[[ore]]
+gives = "titanium"
+name = "Titanium"
+colour = [0.74, 0.80, 0.84]
+from = 16
+
+[[ore]]
+gives = "thorium"
+name = "Thorium"
+colour = [0.76, 0.92, 0.52]
+from = 16
+
+[[ore]]
+gives = "nickel"
+name = "Nickel"
+colour = [0.88, 0.86, 0.68]
+from = 16
+
+[[ore]]
+gives = "perchlorate"
+name = "Perchlorate"
+colour = [1.0, 0.76, 0.86]
+from = 16
+
+[[ore]]
+gives = "water"
+name = "Ice"
+colour = [0.56, 0.82, 1.0]
+from = 16
+
+[[ore]]
+gives = "samarium"
+name = "Samarium"
+colour = [1.0, 0.68, 0.50]
+from = 16

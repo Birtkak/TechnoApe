@@ -78,6 +78,7 @@ brackets are the ADRs (`archive/NNNN-*.md`) a decision came from; INDEX.md lists
 - Nothing reads the field yet except the mineral windows (air, liquids, collapse, suits are the next steps). [0158]
 
 ### The geotherm: a sphere's steady conduction from the province's gradient [0197, 2026-11-24]
+(Since 2026-12-23 a molten core's own heat comes on top near the core, and the values at the core's top below are conduction's alone: deep-world.md, "Rock at a molten core is as hot as the core".)
 From generation 11 (`world::GEOTHERM`) the rock's heat is the year's mean air at the top plus `Body::geotherm`:
 g R d / (R - d) = g R (R - r) / r, the steady conduction of a sphere (T = a + b / r) whose gradient at the top is the
 province's `heat` g (its heat flow over the rock's conductivity), R the top's radius (the ground in `Body::heat`, the
@@ -254,6 +255,31 @@ planet whether iron always lies within a flint's 800 m: if not, raise `FAR`, not
 The gravimeter's line drops the absolute pulls for plain words: the difference in mm/s2, what it means (heavier: dense ore
 near; lighter: caves or loose ground; plain rock) and the next step (set it down some 20 steps towards the heavy ground and
 read again; heavy with no pull to a side: dig here). The reading itself (0511) is unchanged.
+
+ADR 0595, 2026-12-23: the developer's playtest ended without iron. Eight strikes over 1.5 km named lead and aluminium, never
+iron: it was the seventh ore by nearness, 875 m off. So the ring names the nearest three and always iron and tin
+(`ore::SOUGHT`); `ore::FAR` is 80 (flint 1,280 m, copper 1,920 m), as the open point here asked: in seven worlds on the
+standard planet (12,288 columns) the nearest iron lay 156 to 1,007 m from the start. A shallow body under water counts only
+where that ore has no dry one in reach. No body is moved, no format changed. The journal has a page "Finding iron".
+
+### Choose the ore you prospect for; a strike answers in metres (ADR 0600, 2026-12-23)
+The developer's calls: "let's make it so u can select what u are prospecting for", deep veins must not take an hour of searching, and the
+answer's form "Iron 200m EAST, 21m DOWN". A prospecting tool is set to any ore or to one (`data/prospecting.toml`: name, colour, the
+least range a tool needs to be offered it), with Shift and the wheel; the client keeps the choice (`prospect_for`) and sends it with the
+strike (`ToServer::Seek(block, element)`; `Strike` is any ore), so the server keeps no state for it.
+- `ore::prospect` measures from the player's feet: metres along the ground and one of 8 ways to ore of the body that still stands (within 24 columns the nearest,
+  further off the first on the way to its middle, so a mine dug into it is not pointed at), and metres down to its top (UP: to its underside). With ore in the player's own column there is no way, only the depth, and it is the
+  number of blocks to dig. Reach is `ore::FAR` (80) times the tool's range, near and far alike.
+- Any: the nearest body of each ore, the three nearest ores and always iron and tin. One ore: its nearest body at the ground and its nearest
+  deep one, so a patch never hides the vein. A body with under 1/32 of its ore left is silent (`ore::SPENT`);
+  until then it is told as any other.
+- The nearest's exact way shows on the compass for 30 s in the ore's colour; each chat line is in its ore's colour.
+- Test on a baked planet: iron at 58 m, coal at 12 m and gold at 78 m are each stood over after 2 strikes by the compass mark, 2 to 5 by the
+  words alone.
+- Formats: PROTOCOL 0x7A_0033 (`ToServer::Seek` last; `ToClient::Prospect` is now `ore`, `reach`, `finds`). No save change.
+Replaces: 0138's bands (traces to rich, and their fading as a body is mined), 0242's coarse ways and 0528's faint ring in a strike's answer.
+`ore::Bearing` stays for the gravimeter.
+Open: which ores each tool is offered, and how far it hears, are first guesses for the developer to judge.
 
 ### The gravimeter: prospecting by mass [0511, 2026-12-17]
 The `gravimeter` (block 1006; the draft `gravimeter` model of tools/paint_gravity.py: a riveted steel case on three levelling feet, a
@@ -444,6 +470,8 @@ Locked hashes (`technoape-server report=1 seed=1 planet=6144` `made_hash`):
 - 0063's and 0158's counts, hosts and windows of tin, bog iron, coal, bauxite, lead, gold and uranium: [draft] Nothing keeps
   off the spawn.
 - Fluorite only in limestone, inserted before diamond (the first [draft] of 2026-12-18): appended, any rock (Fluorite veins).
+- A strike answers in bands (traces, some, strong, rich, a mined body's fading) [0138], with a way as coarse as its band [0242], and past
+  its range as a faint ring without a depth [0528]: replaced by 0600 Choose the ore you prospect for.
 - A strike hears only the struck face's bodies; a body across the seam is not heard [0138]: replaced by 0242.
 - 0063's `made_hash` 8ecb5dadddbbf9b5 as a lock: replaced by the table above.
 - 0063's "Luna has no minerals until her own budget" and "the ledger counts the planet only": replaced by 0166.
