@@ -130,11 +130,11 @@ pub(crate) fn draw(p: &mut Paint, l: &Layout, name: &str, o: Option<&Overview>, 
     let Some(o) = o else { return p.text_px(x + 12.0, y + 14.0, "Looking the machines over...", DIM, px) };
     if o.asleep {
         p.text_px(x + 12.0, y + 14.0, &fit(&format!("{name} stands still"), w - 24.0, px * 1.5), INK, px * 1.5);
-        return p.text_px(x + 12.0, y + 44.0, "Go there once: its machines start again.", DIM, px);
+        return p.text_px(x + 12.0, y + 44.0, "Visit once and its machines start.", DIM, px);
     }
     if o.machines == 0 && o.rates.is_empty() {
         p.text_px(x + 12.0, y + 14.0, &fit(&format!("No machines on {name}"), w - 24.0, px * 1.5), INK, px * 1.5);
-        return p.text_px(x + 12.0, y + 44.0, "Build one: what it makes is counted here.", DIM, px);
+        return p.text_px(x + 12.0, y + 44.0, "What you build is counted here.", DIM, px);
     }
     // the one number that matters: how many of them work
     let all = o.working >= o.machines;
@@ -304,14 +304,14 @@ mod tests {
     }
 
     fn full() -> Overview {
-        let names = ["iron ingot", "copper ingot", "charcoal", "gear", "bog iron", "steel ingot", "glass", "planks"];
+        let names = ["iron ingot", "copper ingot", "charcoal", "silicon wafer", "bog iron", "steel ingot", "glass", "planks"];
         Overview {
             working: 41,
             machines: 60,
             drawn: 48_000.0,
             stuck: vec![
                 stuck("", Why::NoPower, "", 9),
-                stuck("industrial assembler", Why::NoInput, "polycrystalline silicon", 4),
+                stuck("industrial assembler", Why::NoInput, "silicon wafer", 4),
                 stuck("electric furnace", Why::Full, "iron ingot", 3),
                 stuck("crusher", Why::NoShaft, "", 1),
                 stuck("mining drill", Why::Done, "", 1),
