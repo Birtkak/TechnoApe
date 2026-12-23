@@ -156,23 +156,31 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
   - **Map and HUD:** the Factory view (0592), edits in the map's picture (0597), a minimap (0598), settings by the names players know.
   - **Playtesting:** `/start` and F10 at any age (0583), F9 as one report form (0582). The first playtest's reports 1 to 19 are fixed (0596, 0599, 0603).
   - **Speed:** plants keep their sun shadows between frames, models draw their depth before the land.
+- **2026-12-23, the second build** (main `8f12e94a`): what had been held back until the developer had played, let in by them that evening.
+  - **Space:** meteoroids, hull leaks and solar storms on a crossing (0610), satellites on any ellipse (0611), engines that count where they stand, the ship check, side
+    thrusters, match speed, the landing view, mirror building and saved ships (0614), dials (0615), the shipyard at the top of the space elevator (0616), the elevator lit at night.
+  - **On the ground:** airships of blocks (0612), funnels between chests and belts (0613), one kind of fuel tank at half the price, a launch gantry,
+    landing pad and fuel loader that a survival player can make, new ape models and movement (0605).
+  - **The world:** breath, fire, torches, sound and drag by one curve of thinning air (0604); one seed, one world on Windows and Linux, generation 37 on (0606).
+  - **Map:** one screen for all that is far away (0608), down to single blocks when zoomed in (0609).
+  - **Scale and speed:** a huge factory to walk through and measure by (0607), a thousand robots in a fifth of the frame time, better far trees, and no more
+    server freezes while another world's air is worked out.
 
 ## In work (2026-12-23)
-Written on branches, each waiting for its check on the PC and its merge (pull request in brackets); one that fails its check stays out. New content was held back until the
-developer had played up to lift-off (2026-12-23, 11:04); the same evening they asked for everything to be finished and merged.
-- **Danger in space** (37): meteoroids, hull leaks and patches, solar storms aboard. Always with a warning, never while someone aboard is logged off.
-- **Building and flying ships** (49): ship check, match speed, landing view, mirror, saved ships, dials.
-- **Airships** (45): a bag of cloth over a burner, a deck of blocks under it.
-- **The map as one screen** (47) and **satellites on orbits of any shape** (46).
-- **Funnels** (50): a chest feeds or takes from a belt only through one. Raises the save version.
-- **New ape models and movement** (61).
-- **Thinning air** (64): breath, fires, torches, sound and drag follow the height.
-- **One seed, one world on Windows and Linux** (55), generation 37 on.
-- **Scale:** a huge test factory, `/start factory` (54); a thousand robots in a fifth of the frame time (36). **The elevator's lights at night** (27).
-- Being worked on without a pull request yet: a shipyard in orbit, and better-looking trees far away.
+Work of the night, on branches (pull request in brackets where there is one). None of it is on main; it goes in once the developer says so.
+- **All planets and round moons, and some small moons:** 37 bodies, for new worlds only (generation 38).
+- **Jupiter's real air** (77), to sink into, for any gas planet by its row. **Venus** (70): live air on the map, vents, plumes and sinking crust.
+- **Terra:** seventeen more animals and birds that fly (76); smoke and smog from what burns (79).
+- **Sound:** music for every world and the sounds of each place (71).
+- **Players:** waving, pointing, sitting and a photo mode (72); a rover for two (78).
+- **Ships:** the shipyard's cranes build from a saved plan (73); flying by hand with holds, walking about on a long flight, a crash that breaks the ship and digs a
+  crater (the later commits of 49).
+- **Looks and guidance:** casings that join into one surface (80), four times the room for painted faces (74), the journal split by world and the pace to
+  Luna worked out (75).
 
 ## Built, not yet seen working in the game
-Their tests pass; nobody has watched them run as of the evening of 2026-12-23. The first things to look at:
+Their tests pass; nobody has watched them run as of the evening of 2026-12-23. The second build passed the full gate that night; what of it has been
+watched in play is not written down here. The first things to look at:
 docking at the space station, the camera drone in flight, a mass driver's shot, a dust storm on Mars, and a whole trip to
 another planet (ships have been watched flying to Luna). Nobody has played the way from bare hands to the first rocket either, so "about 20 hours" is an estimate.
 
