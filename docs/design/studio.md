@@ -43,7 +43,7 @@ it the way a recording replaces a code-made sound (ADR 0032):
   takes the mean of its texture when it loads it (top face for the top, else the side), so `blocks.toml` is
   not rewritten and `colour` stays the look of the unpainted block.
 - In the game the textures are layers in one small storage buffer, read once per fragment (ADR 0045: a
-  texture array cost a 256 MB memory block on `fly`, the buffer is 4 MB). A painted face is drawn exactly as
+  texture array cost a 256 MB memory block on `fly`, the buffer is 16 MB, `textures::LAYERS`). A painted face is drawn exactly as
   painted, with none of the patterns' grain.
 - Open, found by the review: on two of the four sides a painting shows mirrored, as the patterns always
   have. It must be righted before anything that is not symmetric is painted.

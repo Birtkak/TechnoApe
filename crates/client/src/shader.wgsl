@@ -321,10 +321,12 @@ fn season_rows(seasons: u32, sn: vec3f) -> SeasonRows {
     return SeasonRows(select(i, 1u - i, i < 2u) * IDS, select(j, 1u - j, j < 2u) * IDS, q - f32(i));
 }
 
-// look row r's paint of face `dir` (16 bits: layer | variants - 1 << 12 | painted << 15), 0 for none (a
-// season's row without paint of its own has the base's, `looks_of`)
+// look row r's paint of face `dir` (16 bits: layer | variants - 1 << 12 | painted << 15, and the layer's bits 12-15
+// from bit 16), 0 for none (a season's row without paint of its own has the base's, `looks_of`)
 fn face_paint(r: u32, dir: u32) -> u32 {
-    return (select(looks[r].tex, looks[r].tex2, dir == 5u) >> select(0u, 16u, dir < 4u)) & 65535u;
+    let k = select(select(0u, 1u, dir < 4u), 2u, dir == 5u);
+    let face = (select(looks[r].tex, looks[r].tex2, k == 2u) >> select(0u, 16u, k == 1u)) & 65535u;
+    return face | (((looks[r].tex2 >> (16u + 4u * k)) & 15u) << 16u);
 }
 
 fn part_colour(look: Look, i: f32) -> vec3f {
@@ -499,16 +501,17 @@ fn face_xy(ti: vec2i, t: vec2f, dir: u32, root: u32, last: i32) -> vec2i {
 // hash, a step on 2 (a limb through), two on 3 (tips)
 fn paint_texel(painted: u32, cell: vec3i, xy: vec2i, fxy: vec2i, steps: i32) -> vec4f {
     let nv = ((painted >> 12u) & 3u) + 1u;
+    let layer = (painted & 4095u) | ((painted >> 4u) & 0xf000u);
     let hv = hash(cell + vec3i(0, 0, 4099));
     var v = min(u32(hv * f32(nv)), nv - 1u);
     if (steps > 0 && nv == 4u) { v = u32(steps) + 1u; } else if (steps == 0 && nv == 4u) { v = min(u32(hv * 2.0), 1u); }
     if (((painted >> 14u) & 1u) == 1u) {
         let f = vec2u(clamp(fxy, vec2i(0), vec2i(31)));
         let q = (f.y >> 4u) * 2u + (f.x >> 4u);
-        return unpack4x8unorm(tex[((painted & 4095u) + v * 4u + q) * 256u + (f.y & 15u) * 16u + (f.x & 15u)]);
+        return unpack4x8unorm(tex[(layer + v * 4u + q) * 256u + (f.y & 15u) * 16u + (f.x & 15u)]);
     }
     let p = vec2u(clamp(xy, vec2i(0), vec2i(15)));
-    return unpack4x8unorm(tex[((painted & 4095u) + v) * 256u + p.y * 16u + p.x]);
+    return unpack4x8unorm(tex[(layer + v) * 256u + p.y * 16u + p.x]);
 }
 
 // a look's pattern texel (x, y) of face `dir`; h the texel's hash, tone its noise

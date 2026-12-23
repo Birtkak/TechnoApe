@@ -236,7 +236,7 @@ Cutout leaf blocks (`see = "cutout"`) are drawn as cutout quads in two passes wi
   `engine::textures::decode_fine` keeps each fine variant as its four 16 x 16 quarters (top left, top right, bottom
   left, bottom right), so the texture buffer, its layers and `place` stay as they were; the face word's bit 14 marks
   it (`looks_of`); `paint_texel` reads it at 32 texels a metre (`face_xy` maps both grids). A fine face takes four
-  layers a variant of the 4096. The 32 px paintings live in `data/textures/hd/` and are read in place of their 16 px
+  layers a variant of the 16,384. The 32 px paintings live in `data/textures/hd/` and are read in place of their 16 px
   namesakes (`textures::HD`); the watcher looks one folder down. Fine paintings are lit 2 x 2 painting texels a light
   texel [0108]; the inventory shows a fine face's first variant halved to 16 x 16 [0113].
 - **Seasonal looks**: a season's painting is `data/textures/<block>@<season>.png` (spring, autumn, winter; the base is

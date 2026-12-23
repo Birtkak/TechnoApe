@@ -239,7 +239,7 @@ Players' bodies are shadow proxies in the traced scene (`crates/client/src/proxy
   change when files have empty pixels); empty pixels are the reserved colour `art::EMPTY` inside the Studio, alpha 0 in
   the file. A new Kind or a painting with holes reaches the game through a rebuild (blocks.toml is built in). Open
   (low): the reserved colour `[254, 1, 253]` can be made on the Palette page; `check=1` names it [0069].
-- Models' box paintings live in the block textures' buffer (a 4 MB texel storage buffer), in layers after the blocks';
+- Models' box paintings live in the block textures' buffer (a 16 MB texel storage buffer), in layers after the blocks';
   a second buffer only if they outgrow it, and raising the layer count comes first [0068]. The BLAS expand pass and the
   bounce pass bind the texel buffer [0068].
 - The still-model plan: clutter shades like the ground around it but casts no shadow [0068].

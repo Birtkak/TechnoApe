@@ -102,6 +102,10 @@ fn face((variants, fine): (Vec<Pixels>, bool)) -> Face {
 /// Each file's last good variants, by file name: what a running game keeps showing while a file is bad.
 pub type Kept = std::collections::BTreeMap<String, (Vec<Pixels>, bool)>;
 
+/// The most 16 x 16 layers all paintings together may take on the graphics card (1 KB each, so 16 MB; the client's `place`
+/// gives equal faces the same ones). A look's bits name up to 65,536 (gpu.rs `looks_of`).
+pub const LAYERS: u32 = 16_384;
+
 /// `load` for a running game: a file refused now that was good before keeps its last good paint (still named
 /// in `refused`).
 pub fn load_keeping(dir: &Path, reg: &Registry, kept: &mut Kept) -> Set {
@@ -189,6 +193,23 @@ fn load_with(dir: &Path, reg: &Registry, mut kept: Option<&mut Kept>) -> Set {
 mod tests {
     use super::*;
     use crate::blocks::BLOCKS;
+
+    /// Every painting of data/textures is taken and all have room: one past `LAYERS` would leave its block with its bare
+    /// pattern and a line in the log. An eighth is kept free, so this fails before a player sees it.
+    #[test]
+    fn every_painting_has_room() {
+        let set = load(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/textures"), &BLOCKS);
+        assert!(set.refused.is_empty(), "{:?}", set.refused);
+        let mut met: Vec<&Face> = Vec::new();
+        for f in set.blocks.iter().map(|b| &b.1).chain(set.seasons.iter().map(|s| &s.2)).flat_map(|p| p.faces.iter().flatten()) {
+            if !met.contains(&f) {
+                met.push(f);
+            }
+        }
+        let layers: usize = met.iter().map(|f| f.variants.len()).sum();
+        println!("{layers} of {LAYERS} layers");
+        assert!(layers as u32 <= LAYERS - LAYERS / 8, "{layers} layers of {LAYERS}: raise LAYERS (1 KB of graphics memory each) or paint fewer variants");
+    }
 
     fn png(w: u32, h: u32, colour: png::ColorType, depth: png::BitDepth, px: impl Fn(u32, u32) -> Vec<u8>) -> Vec<u8> {
         let mut out = Vec::new();

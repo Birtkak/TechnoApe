@@ -100,7 +100,7 @@ struct Chunk { base: vec3i, info: u32, off: u32, opq: u32, clim: u32, sto: u32 }
 // << 24 | cutout << 25 (ADR 0069) | glass << 26 | joins << 27 | laid << 28 | glow - 1 << 30; patterns 0 plain, 1 grass, 2 stone, 11 leaves (holes)
 // (ADR 0039) and a pattern's second and third colours, its size in texels, amount and grain contrast; the
 // painted faces (ADR 0045, gpu.rs `looks_of`: 16 bits a face, layer | variants - 1 << 12 | painted << 15; top
-// and side in `tex`, the bottom in `tex2`) and a painted block's one colour, unorm 8-bit, painted << 24
+// and side in `tex`, the bottom in `tex2`, over it the layers' bits 12-15, 4 a face from bit 16) and a painted block's one colour, unorm 8-bit, painted << 24
 // (`side`: the block its sides and foot take, `blocks::Def::side`; joins << 27 in `info`, a joining block;
 // `leaf`: not this block's but row k's, the k-th cutout block, far colour's spike)
 struct Look { colour: vec3f, info: u32, colour2: vec3f, size: u32, colour3: vec3f, amount: f32, contrast: f32, tex: u32, mean: u32, tex2: u32, fluff: u32, through: f32, side: u32, leaf: u32 };
