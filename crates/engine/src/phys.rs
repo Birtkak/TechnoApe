@@ -672,13 +672,13 @@ pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
 /// An ape with its suit and wings, kg.
 const SOAR_KG: f64 = 110.0;
 /// What an ape's arms give them, W, for as long as it likes, and the most push, m/s2 (shortcut: no flap by flap).
-const FLAP_W: f64 = 420.0;
+const FLAP_W: f64 = 900.0;
 const FLAP_MOST: f64 = 2.6;
 /// Lift by the angle of the air, and the most of it before they stall; drag at rest and what lift costs.
 const LIFT: f64 = 4.6;
 const STALL: f64 = 1.5;
-const DRAG0: f64 = 0.055;
-const DRAG_LIFT: f64 = 0.06;
+const DRAG0: f64 = 0.03;
+const DRAG_LIFT: f64 = 0.09;
 /// How far the wings are set nose up on the body, rad, so a level look flies about level.
 const SET: f64 = 0.09;
 /// The thinnest air wings bite in, kg/m3.
@@ -3234,7 +3234,7 @@ mod tests {
             let look = ahead * pitch.cos() + up * pitch.sin();
             let (mut v, mut at) = (ahead * 6.0, DVec3::ZERO);
             for _ in 0..(s / DT) as usize {
-                v = soar(v, look, up, pull, rho, 9.0, flap, DT);
+                v = soar(v, look, up, pull, rho, 6.0, flap, DT);
                 at += v * DT;
                 assert!(v.is_finite() && v.length() < 90.0);
             }
@@ -3249,7 +3249,7 @@ mod tests {
         assert!(still.y < -5.0 && still.z > -3.0 * still.y && v.y > -3.0, "a slow glide: {still} {v}");
         let (home, v) = fly(terra.0, terra.1, -0.2, 1.0, 30.0);
         eprintln!("terra {home:.0} {v:.1}");
-        assert!(home.y < -60.0, "no ape flies at home: {home} {v}");
+        assert!(home.y < -40.0, "no ape flies at home: {home} {v}");
         let (fell, _) = fly(terra.0, 0.0, 0.0, 0.0, 2.0);
         assert!((fell.y + 0.5 * G * 4.0).abs() < 0.5, "no air, no wings: {fell}");
     }

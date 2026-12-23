@@ -291,9 +291,10 @@ impl FurnaceDef {
 }
 
 impl Work {
-    /// Whether it can be worked in air of mix `mix` (`AIR`'s order; None: no air): every gas it takes is at least `BREATHES` of it.
+    /// Whether it can be worked in air of mix `mix` (`AIR`'s order; None: no air): every gas it takes is at least `BREATHES` of it
+    /// (what no air holds comes from the place its machine stands in, `FurnaceDef::stands`).
     pub fn breathes(&self, mix: Option<[f64; 4]>) -> bool {
-        self.air.iter().filter(|a| a.1 > 0.0).all(|(g, _)| mix.is_some_and(|m| AIR.iter().zip(m).any(|(n, x)| n == g && x >= BREATHES)))
+        self.air.iter().filter(|a| a.1 > 0.0 && AIR.contains(&a.0.as_str())).all(|(g, _)| mix.is_some_and(|m| AIR.iter().zip(m).any(|(n, x)| n == g && x >= BREATHES)))
     }
 
     /// Its inputs: `input`, `with`, `more`.
@@ -765,8 +766,10 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             return bad("energy is J, 0 or more");
         }
         // (a gas it takes is one of a body's air's; `elements` reads every one for the elements' and the mass's tests)
+        // (a machine that stands in one kind of place alone takes what is there: a lake's methane, a jet's water)
+        let stands = r.machine.as_ref().is_some_and(|m| f.furnace.iter().any(|x| x.block == *m && x.stands.is_some()));
         for (g, x) in &r.air {
-            if !x.is_finite() || *x == 0.0 || *x > 0.0 && !AIR.contains(&g.as_str()) || elements(&format!("1 {g}")).is_err() {
+            if !x.is_finite() || *x == 0.0 || *x > 0.0 && !AIR.contains(&g.as_str()) && !stands || elements(&format!("1 {g}")).is_err() {
                 return bad("air names gases by formula, kmol of each, one of the air's where it takes it");
             }
         }
@@ -1503,7 +1506,7 @@ seconds=8
     #[test]
     fn the_reactor_breathes_carbon_dioxide_alone() {
         let mix = |n: &str| crate::bodies::BODIES.iter().find(|r| r.name == n).unwrap().gases.map(|g| g.mix);
-        let works: Vec<&Work> = RECIPES.works.iter().filter(|w| !w.air.is_empty()).collect();
+        let works: Vec<&Work> = RECIPES.works.iter().filter(|w| w.air.iter().any(|a| a.0 == "CO2")).collect();
         assert!(works.len() >= 2);
         for w in works {
             assert_eq!(["Mars", "Terra", "Luna"].map(|b| w.breathes(mix(b))), [true, false, false], "{}", w.name);

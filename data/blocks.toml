@@ -9608,6 +9608,7 @@ contrast = 0.5
 [[block]]
 id = 3720
 name = "methane pump"
+model = "methane pump"
 tip = ["Fills empty tanks with liquid methane", "yellow: One side must touch a methane lake"]
 window = "crucible"
 hardness = 3.0
@@ -9622,6 +9623,7 @@ pattern = "bricks"
 [[block]]
 id = 3721
 name = "plume catcher"
+model = "plume catcher"
 tip = ["Fills empty tanks with water from an ice jet", "yellow: Must stand on a geyser's mouth, needs no power"]
 window = "crucible"
 hardness = 3.0
