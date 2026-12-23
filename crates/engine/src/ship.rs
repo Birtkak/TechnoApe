@@ -161,6 +161,18 @@ pub fn is_air(m: u16) -> bool {
     SHIPS.of(m).is_some_and(|p| p.air)
 }
 
+/// Whether a body with `m` in it has a floor whose pull holds those aboard, and moves by its own rules: a ship by its cockpit, a yard in orbit
+/// by its launch pads.
+pub fn has_floor(m: u16) -> bool {
+    m != AIR && (m == *PAD_ID || is_helm(m))
+}
+
+/// Whether `m` is one of a yard's own blocks that is used aboard: its desk, its cabin's door or its store.
+pub fn is_yards(m: u16) -> bool {
+    static IDS: LazyLock<[u16; 3]> = LazyLock::new(|| ["elevator control desk", "elevator cabin door", "pod pad"].map(|n| BLOCKS.id(n)));
+    IDS.contains(&m)
+}
+
 /// The cells of the closed rooms the faces of the block in cell `from` of `body` open on; one with a way out of the body, or of more than
 /// `most` cells, is none. A shut door is a wall.
 pub fn cabin(body: &crate::rigid::Rigid, from: IVec3, most: usize) -> std::collections::HashSet<IVec3> {
@@ -215,6 +227,8 @@ pub struct Craft {
     pub area: f64,
     /// How its engines and its weight stand to each other (`trim::Trim::of`).
     pub trim: Trim,
+    /// Built in orbit and too big or too heavy for the ground: it never lands, it circles.
+    pub orbit: bool,
 }
 
 /// Dry timber, kg/m3.
@@ -646,6 +660,9 @@ pub struct Helm {
     pub trim: Option<crate::trim::Shown>,
     /// What its computer keeps it still beside.
     pub beside: Option<Beside>,
+    /// Its station is the yard in orbit it was built in, and whether it never lands (`Craft::orbit`).
+    pub yard: bool,
+    pub orbit: bool,
 }
 
 /// What match speed keeps a ship still beside: it stands still over the ground, or goes as the station or another ship goes.
@@ -689,7 +706,7 @@ mod tests {
 
     /// 40 t dry with 20 t aboard, an 845 kN engine.
     fn craft() -> Craft {
-        Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0, trim: Trim::default() }
+        Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0, trim: Trim::default(), orbit: false }
     }
 
     /// Up held it climbs, let go it hovers, burning what its weight needs; down held it comes down and touches slowly.

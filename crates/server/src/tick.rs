@@ -757,6 +757,8 @@ impl Server {
         // nor the spaceships ([draft])
         self.ships(&mut changed);
         self.cool_airships();
+        // nor the yards in orbit, which stand still (ADR 0616)
+        self.yards();
         // the windmills turn their bodies about their bearings, and are not stepped by the solver either ([draft])
         self.mills(&mut changed);
         // the rockets fly by their own rule too, and the satellites work ([draft])
@@ -767,7 +769,7 @@ impl Server {
         lap.mark("burn_meteors");
         let mut rigid = std::mem::take(&mut self.world.rigid);
         let (flying, balloons, mills, ships) = (&self.flying, &self.balloons, &self.mills, &self.ships);
-        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id)).collect();
+        let aloft: Vec<_> = rigid.list.extract_if(.., |b| flying.iter().any(|f| f.0 == b.id) || balloons.iter().any(|f| f.body == b.id) || mills.iter().any(|m| m.body == b.id) || self.is_rocket(b.id) || ships.iter().any(|s| s.body == b.id) || self.is_yard(b.id)).collect();
         for (b, _) in &changed {
             rigid.wake_near(&self.world, *b);
         }
@@ -1614,6 +1616,12 @@ impl Server {
     /// an unnamed one's things laid where it stood. Bodies' news to every client (ADR 0226): those made since last tick
     /// whole, poses of those awake as the tick began (one asleep sends where it stopped), ids of those gone.
     fn send_rigid(&mut self, moving: &[u32]) {
+        let cells: Vec<(u32, [i32; 3], u16)> = self.world.rigid.take_cells().into_iter().map(|(id, c, m)| (id, c.to_array(), m)).collect();
+        if !cells.is_empty() {
+            for c in &self.clients {
+                c.link.send(ToClient::Cells(cells.clone()));
+            }
+        }
         let (born, gone) = self.world.rigid.take_news();
         let full: Vec<engine::rigid::Rigid> = born.iter().filter_map(|id| self.world.rigid.get(*id).cloned()).collect();
         let poses: Vec<(u32, [f64; 3], [f64; 4])> = moving

@@ -319,6 +319,8 @@ pub(crate) struct App {
     pub(crate) furnace: Option<(Block, engine::furnace::Furnace)>,
     /// The chest used (lane C), while its window is open: its slots as the server last sent them.
     pub(crate) chest: Option<(Block, Vec<engine::items::Slot>)>,
+    /// `chest` is a yard's store, opened by the block standing here (`ToClient::Opened`): none stands in its own cell.
+    pub(crate) store: Option<glam::DVec3>,
     /// The prospecting drill last used (ADR 0475): its cell, how it stands, what its hole found, and whether that is on the map.
     pub(crate) drill: Option<(Block, String, Option<engine::survey::Finding>, bool)>,
     /// The screen whose panel is open and its last reading ([draft], `ToClient::Screen`).

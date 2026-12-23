@@ -1625,6 +1625,11 @@ fn a_stack_lifted_from_a_station_leaves_it_at_once() {
     assert_eq!(rests(Holder::Chest(at), 0, &inv), None, "no room: as before");
 }
 
+/// Whether a player whose feet are at `me` is out of reach of the block at `p` that opened a yard's store, as the server has it.
+pub(crate) fn store_left(p: glam::DVec3, me: glam::DVec3) -> bool {
+    p.distance(me) > items::BENCH_REACH
+}
+
 impl App {
     /// The items creative's grid shows on the open tab: a tab's own, or every one whose name holds the search. On
     /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
@@ -1752,6 +1757,9 @@ impl App {
 
     /// The workbench or furnace open is gone or out of reach: its screen closes (the server puts the cells away too).
     pub(crate) fn bench_left(&self) -> bool {
+        if let Some(p) = self.store {
+            return store_left(p, self.me.pos);
+        }
         self.open_block().is_some_and(|b| BLOCKS.get(self.world.block(b)).is_none_or(|d| d.window.is_none()) && !self.ore_cart_at(b) || self.world.block_centre(b).distance(self.me.pos) > items::BENCH_REACH)
     }
 
@@ -2563,6 +2571,7 @@ impl App {
         let title = match self.screen() {
             Screen::Creative => "CREATIVE".to_string(),
             Screen::Inventory => "INVENTORY".to_string(),
+            _ if self.store.is_some() => "YARD STORE".to_string(),
             _ => self.open_block().and_then(|b| BLOCKS.get(self.world.block(b))).map_or("BLOCK".into(), |d| d.name.to_uppercase()),
         };
         p.text_px(px0 + PAD + 14.0, py0 + 13.0, &title, [1.0; 4], hud::PX * 1.5);

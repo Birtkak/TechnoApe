@@ -80,13 +80,14 @@ fn by_hand(h: &Helm) -> bool {
 /// What the ship is doing, in a few words; `name` names a body.
 pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> String {
     let goal = h.to.map(Goal::of);
+    let port = if h.yard { "the yard" } else { "the station" };
     let on = |s: &str| match goal {
         Some(Goal::Via(b)) => format!("{s}, then {}", name(b)),
         _ => s.to_string(),
     };
     let to = |b: Goal| match b {
         Goal::Body(b) | Goal::Via(b) => name(b),
-        Goal::Station => "the station".into(),
+        Goal::Station => port.into(),
     };
     match (h.pad, goal) {
         (Pad::Stands, _) => return format!("Standing on {here}"),
@@ -99,7 +100,7 @@ pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> Strin
         (Dock::Full, _) => on("Docked, tanks full"),
         (Dock::Dry, _) => "Docked, no fuel here".into(),
         (_, Some(Goal::Body(b))) => format!("Flying to {}", name(b)),
-        (_, Some(_)) => on("Flying to the station"),
+        (_, Some(_)) => on(&format!("Flying to {port}")),
         _ if h.landing => format!("Landing on {here}"),
         _ => match h.beside {
             Some(Beside::Ground) => "Standing still over the ground".into(),
@@ -117,7 +118,7 @@ fn advice(h: &Helm, map: &str, jump: &str, still: &str) -> (String, [f32; 4]) {
         return (format!("Falling fast: hold {jump}"), RED);
     }
     if share < LOW && h.dock == Dock::Away {
-        return (if h.pad == Pad::Off { "Low fuel: land" } else { "Low fuel: fill up" }.into(), RED);
+        return (match h.pad { Pad::Off if h.orbit => "Low fuel: back to the yard", Pad::Off => "Low fuel: land", _ => "Low fuel: fill up" }.into(), RED);
     }
     if h.eta > 0.0 {
         // (between two bodies nothing can be asked of it)
@@ -134,7 +135,7 @@ fn advice(h: &Helm, map: &str, jump: &str, still: &str) -> (String, [f32; 4]) {
     if by_hand(h) {
         return (format!("{map}: pick a world   {still}: {}", if h.beside.is_some() { "let go" } else { "match speed" }), GREY);
     }
-    (format!("{map}: {}", if h.dock == Dock::Away { "pick a world" } else { "fly on, or step inside" }), GREY)
+    (format!("{map}: {}", match h.dock { Dock::Away => "pick a world", _ if h.yard => "fly on, or set it down", _ => "fly on, or step inside" }), GREY)
 }
 
 /// The pilot's strip, top middle: what the ship is doing and how long yet, its fuel as a bar, and one line of advice. Height and speed are shown
@@ -257,7 +258,7 @@ mod tests {
     use engine::ship::STATION;
 
     fn helm() -> Helm {
-        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None }
+        Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, path: None, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0), bag: None, trim: None, beside: None, yard: false, orbit: false }
     }
     fn name(b: u16) -> String {
         ["Terra", "Luna", "Mars"][b as usize].into()
@@ -277,6 +278,7 @@ mod tests {
         assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), ..helm() }), "Flying to the station, then Mars");
         assert_eq!(say(Helm { to: Some(Goal::Via(2).code()), dock: Dock::Filling, ..helm() }), "Docked, filling up, then Mars");
         assert_eq!(say(Helm { to: Some(STATION), dock: Dock::Full, ..helm() }), "Docked, tanks full");
+        assert_eq!(say(Helm { to: Some(STATION), yard: true, ..helm() }), "Flying to the yard");
     }
 
     /// One line of advice: a fall first, then the fuel; between two bodies none; else the key.
@@ -294,6 +296,8 @@ mod tests {
         let path = |lacks: f32, high: f32| Some(engine::ship::Path { low: 2000.0, high, round: 300.0, lacks });
         assert_eq!(say(Helm { path: path(40.0, 9000.0), ..helm() }), "40 m/s more sideways to stay up");
         assert_eq!(say(Helm { path: path(0.0, 9000.0), ..helm() }), "In orbit: it stays, engines off");
+        assert_eq!(say(Helm { dock: Dock::Full, yard: true, ..helm() }), "M: fly on, or set it down");
+        assert_eq!(say(Helm { fuel: 10.0, yard: true, orbit: true, ..helm() }), "Low fuel: back to the yard");
     }
 
     /// An airship's strip says what to do, the worst first, and its words stay on the screen, in two lines on a small one (it has no count to keep clear of).

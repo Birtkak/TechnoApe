@@ -63,6 +63,8 @@ pub(super) struct Elevators {
     pub(super) pads: BTreeSet<PileKey>,
     pub(super) pods: Vec<Pod>,
     pub(super) rides: Vec<Ride>,
+    /// The yards in orbit, by their anchor (`yard`).
+    pub(super) yards: BTreeMap<PileKey, crate::yard::Yard>,
     /// The pods each has sent since the server started, and what the clients were last told of the tethers.
     sent: BTreeMap<PileKey, u32>,
     told: Vec<tether::Hung>,
@@ -112,6 +114,9 @@ fn asks(slots: &[Slot]) -> Vec<(Stack, u32)> {
     kinds.into_iter().map(|(s, n)| (s, (each * ITEMS.stack(s.item) as u32).saturating_sub(n))).collect()
 }
 
+/// How far apart two anchors stand on one body, m: the longest yard and the porch, brought down to the ground, with room between.
+const APART: f64 = 64.0;
+
 impl Server {
     /// What the edits did to the anchors and the pads. An anchor gone is kept: its tether waits for it.
     pub(super) fn note_elevators(&mut self, changed: &[(Block, u16)]) {
@@ -150,6 +155,12 @@ impl Server {
         let up = (self.world.block_centre(b) - self.world.bodies[b.body as usize].centre).normalize();
         let (deg, way) = tether::off(&self.world, b.body as usize, up);
         if deg <= RULES.latitude {
+            // (the yards of two hang side by side only when their anchors stand apart; one that has its tether keeps it)
+            let mid = self.world.block_centre(b);
+            let risen = |k: &PileKey| self.lifters.list.get(k).is_some_and(|e| e.stage > 0);
+            if !risen(&key(b)) && self.lifters.list.keys().any(|k| *k != key(b) && risen(k) && unkey(*k).body == b.body && self.world.block_centre(unkey(*k)).distance(mid) < APART) {
+                return Err(format!("another elevator's yard hangs there: build at least {APART:.0} m from its anchor"));
+            }
             return Ok(t);
         }
         // (which way that is by the sky: +z is north, east the way it turns)
@@ -160,6 +171,90 @@ impl Server {
         let far = (deg - RULES.latitude).to_radians() * t.radius;
         let what = if tether::foot(&self.world, b.body as usize).is_some() { "the middle of the side facing its planet" } else { "the equator" };
         Err(format!("a tether hangs over {what}: build at least {:.0} m further {to}", far.ceil()))
+    }
+
+    /// `/elevator [stage]`, creative's: the one on this body raised to that stage as if fed, or one built where a tether can hang; the asker stands in
+    /// its yard. What to tell them.
+    pub(super) fn elevator_command(&mut self, i: usize, stage: Option<&str>, changed: &mut Vec<(Block, u16)>) -> String {
+        let most = RULES.stages.len() as u8;
+        let Some(stage) = stage.map_or(Some(most), |s| s.parse::<u8>().ok()).filter(|n| (1..=most).contains(n)) else { return format!("usage: /elevator [1 to {most}]") };
+        if !self.clients[i].creative || self.clients[i].vitals.dead.is_some() {
+            return "an elevator out of nothing is creative's: /playmode creative first".into();
+        }
+        let p = self.clients[i].phys.pos;
+        let body = self.world.nearest(p);
+        let t = match Tether::of(&self.world, body) {
+            Ok(t) => t,
+            Err(e) => return e,
+        };
+        // (one dug away since, or where no tether can hang, is none; of several the nearest)
+        let far = |b: &Block| self.world.block_centre(*b).distance(p);
+        let old = self.lifters.list.keys().map(|k| unkey(*k)).filter(|b| b.body as usize == body && tether::is_elevator(self.world.block(*b)) && self.stands(*b).is_ok()).min_by(|a, b| far(a).total_cmp(&far(b)));
+        let Some(at) = old.or_else(|| self.elevator_site(body, p)) else { return "nowhere near her equator is dry and free enough for an anchor".into() };
+        if let Err(e) = self.stands(at) {
+            return e;
+        }
+        if old.is_none() {
+            let plan = engine::multiblocks::MULTIBLOCKS.named("space elevator").expect("the elevator's shape");
+            let by = Some(self.clients[i].player.id);
+            let put: Vec<(Block, u16)> = plan
+                .cells(0)
+                .map(|(d, _)| {
+                    let what = match (d.x, d.y, d.z) {
+                        (0, 0, 0) => "space elevator",
+                        (0, 1, 0) => "elevator control desk",
+                        (0, -1, 0) => "elevator cabin door",
+                        _ => "anchor wall",
+                    };
+                    (Block { pos: at.pos + d, ..at }, BLOCKS.id(what))
+                })
+                .collect();
+            for &(b, m) in &put {
+                let was = self.world.block(b);
+                self.world.set_block(b, m);
+                changed.push((b, m));
+                self.events.push(Event::Edit { at: b, was, now: m, by });
+            }
+            self.note_elevators(&put);
+        }
+        let e = self.lifters.list.entry(key(at)).or_default();
+        if stage > e.stage {
+            (e.stage, e.got) = (stage, Vec::new());
+        }
+        let stage = e.stage;
+        self.grow_yard(at, &t);
+        if let Some((to, look)) = self.yard_stand(at) {
+            self.put(i, to, look);
+        }
+        format!("the space elevator at face {} {} {}, stage {stage}: this is its yard, for ships up to {} m long", at.face, at.pos.x, at.pos.y, RULES.stages[stage as usize - 1].yard)
+    }
+
+    /// Where an anchor's heart can go on `body`, as near under `p` as it is dry, level and unbuilt.
+    fn elevator_site(&self, body: usize, p: DVec3) -> Option<Block> {
+        let b = &self.world.bodies[body];
+        let from = tether::foot(&self.world, body).unwrap_or_else(|| {
+            let d = p - b.centre;
+            DVec3::new(d.x, d.y, 0.0).try_normalize().unwrap_or(DVec3::X)
+        });
+        let plan = engine::multiblocks::MULTIBLOCKS.named("space elevator")?;
+        // (to both sides by turns, 8 m a step, within the latitudes a tether hangs over on Luna too)
+        let step = 8.0 / b.radius;
+        let most = if tether::foot(&self.world, body).is_some() { (RULES.latitude.to_radians() / step) as i32 } else { (std::f64::consts::PI / step) as i32 };
+        (0..2 * most).map(|k| if k % 2 == 0 { k / 2 } else { -(k + 1) / 2 }).find_map(|k| {
+            let d = glam::DQuat::from_rotation_z(k as f64 * step) * from;
+            let under = self.world.block_at(b.centre + d * (b.height(d) - 0.01));
+            let at = Block { pos: under.pos + glam::IVec3::Z, ..under };
+            let level = plan.cells(0).all(|(d, _)| {
+                let c = Block { pos: at.pos + d, ..at };
+                if c.pos.x < 0 || c.pos.y < 0 || c.pos.x >= b.n || c.pos.y >= b.n {
+                    return false;
+                }
+                let up = b.dir(c.face as usize, c.pos.x as f64 + 0.5, c.pos.y as f64 + 0.5);
+                let z = self.world.block_at(b.centre + up * (b.height(up) - 0.01)).pos.z;
+                (z - under.pos.z).abs() <= 1 && b.water_at(c.face, c.pos.x, c.pos.y).is_none_or(|v| v.0 <= z as f64) && !BLOCKS.solid(self.world.block(Block { pos: glam::IVec3::new(c.pos.x, c.pos.y, c.pos.z.max(z + 1)), ..c }))
+            });
+            level.then_some(at)
+        })
     }
 
     /// The most the elevator at `b` draws now, as a share of its row's watts in data/power.toml; None when it wants none.
@@ -186,6 +281,7 @@ impl Server {
             }
             let Ok(t) = self.stands(b) else { continue };
             self.raise(b, &t);
+            self.grow_yard(b, &t);
             let share = self.elec.share(k) as f64;
             let draw = self.elevator_draw(b);
             let top = RULES.stages.last().map_or(0.0, |s| s.watts);
@@ -249,11 +345,12 @@ impl Server {
             let s = &RULES.stages[e.stage as usize - 1];
             let body = self.world.bodies[b.body as usize].name.clone();
             let gives = match (e.stage, s.reach) {
-                (1, _) => "Its cabin rides to orbit, and pods drop to any pod pad on this world.",
+                (1, _) => "Its cabin rides up to a yard in orbit, where ships are built that no ground could lift.",
                 (2, Reach::Escape) => "Its far end now slings pods to pads on other worlds.",
                 _ => "It lifts more, faster.",
             };
-            self.say(format!("The space elevator on {body} has its {}, {:.0} km long. {gives}", s.name, t.length(&RULES, s.reach) / 1000.0));
+            let long = s.yard;
+            self.say(format!("The space elevator on {body} has its {}, {:.0} km long. {gives} The yard takes ships up to {long} m long.", s.name, t.length(&RULES, s.reach) / 1000.0));
         }
     }
 
@@ -292,6 +389,11 @@ impl Server {
             if pad.body != b.body && stage.reach != Reach::Escape || !self.world.loaded(pad.body as usize) {
                 continue;
             }
+            // (a yard is its own elevator's to fill)
+            let up = self.is_store(pad);
+            if up && (pad.pos.x, pad.pos.y, pad.face, pad.body) != (b.pos.x, b.pos.y, b.face, b.body) {
+                continue;
+            }
             let Some(slots) = self.chests.get(&p) else { continue };
             let (mut load, mut stacks) = (Vec::new(), 0.0);
             for (like, more) in asks(slots) {
@@ -317,7 +419,11 @@ impl Server {
         for (like, mut n) in load {
             let each = engine::recipes::mass(like.item).max(0.001);
             while n > 0 && room > 0 {
-                let fits = (((most.min(stage.load) - kg) / each).max(0.0) as u32).min(n).min(ITEMS.stack(like.item) as u32);
+                let mut fits = (((most.min(stage.load) - kg) / each).max(0.0) as u32).min(n).min(ITEMS.stack(like.item) as u32);
+                // (one heavier than the ribbon bears goes up in parts, alone: it holds the ribbon as long, and its work is owed)
+                if fits == 0 && take.is_empty() && each > stage.load {
+                    (fits, room) = (1, 1);
+                }
                 if fits == 0 {
                     break;
                 }
@@ -334,10 +440,10 @@ impl Server {
         self.from_hold(k, &empty, 1);
         *self.item_made.entry(empty.item).or_default() -= 1;
         *self.matter_out.entry("elevators").or_default() += engine::recipes::mass(empty.item);
-        let secs = trip(&self.world, b.body, pad.body);
+        let secs = if self.is_store(pad) { (t.balance - t.radius) / tether::CLIMBS } else { trip(&self.world, b.body, pad.body) };
         let e = self.lifters.list.get_mut(&k).unwrap();
         e.charge -= RULES.lift_j(t, kg);
-        e.wait = stage.every;
+        e.wait = stage.every * (kg / stage.load).ceil().max(1.0);
         *self.lifters.sent.entry(k).or_default() += 1;
         self.lifters.pods.push((pad, secs, take));
     }
@@ -351,7 +457,7 @@ impl Server {
                 self.lifters.pods.push((pad, left.max(0.0), load));
                 continue;
             }
-            if !tether::is_pad(self.world.block(pad)) {
+            if !tether::is_pad(self.world.block(pad)) && !self.is_store(pad) {
                 self.lay(pad, load, (0, 0));
                 continue;
             }
@@ -414,6 +520,22 @@ impl Server {
         Ok(())
     }
 
+    /// Client i, at the cabin's door in the yard over the anchor at `b`, taken down.
+    pub(super) fn go_down(&mut self, i: usize, b: Block) -> Result<(), String> {
+        let t = self.stands(b).map_err(|e| format!("No tether: {e}."))?;
+        if self.lifters.rides.iter().any(|r| r.at == b) {
+            return Err("The cabin is on the tether: wait for it.".into());
+        }
+        let foot = self.world.loaded(b.body as usize).then(|| self.free_ground(b.body as usize, self.world.block_centre(b))).flatten().ok_or("There is no free ground beside the anchor to set you down on.")?;
+        let from = self.world.block_centre(foot) - phys::up(&self.world, self.world.block_centre(foot)) * 0.49;
+        let c = &mut self.clients[i];
+        c.rides = true;
+        self.lifters.rides.push(Ride { rider: c.player.id, at: b, up: t.balance - t.radius, speed: 0.0, stood: None, down: true, from });
+        c.link.send(ToClient::Chat("Going down.".into()));
+        self.rides();
+        Ok(())
+    }
+
     /// The riders the cabins hold, for `carts`, whose seats these are not.
     pub(super) fn cabin_riders(&self) -> impl Iterator<Item = u32> + '_ {
         self.lifters.rides.iter().map(|r| r.rider)
@@ -465,12 +587,26 @@ impl Server {
                     return false;
                 }
                 if !r.down && r.up >= high {
+                    // (into the yard, for one in a suit: it is open to space)
+                    let suited = items::suit_worn(&c.slots).is_some() || c.creative;
+                    if let Some((to, look)) = self.yard_stand(r.at).filter(|_| suited) {
+                        self.put(i, to, look);
+                        let c = &mut self.clients[i];
+                        c.aboard = None;
+                        c.link.send(ToClient::Chat(format!("The yard, {:.0} km up. A hose feeds your suit here. Build a ship over the launch pads; the store keeps what you put one of in it, and the door takes you down.", high / 1000.0)));
+                        return false;
+                    }
+                    let c = &mut self.clients[i];
                     r.stood = Some(0.0);
                     r.speed = 0.0;
+                    if !suited {
+                        c.link.send(ToClient::Chat("The yard outside is open to space: come back in a space suit to build there.".into()));
+                    }
                     c.link.send(ToClient::Chat(format!("The balance height, {:.0} km up. The cabin stands here two minutes: jump to let go and float, in a suit; stay near it to be taken down.", high / 1000.0)));
                 }
             }
             let p = seat(r);
+            let c = &mut self.clients[i];
             // (its stand is its seat: a jump under way only sits down again)
             (c.seat, c.rides, c.aboard) = (Some((p, p)), true, Some(foot));
             (c.phys.pos, c.phys.vel) = (p, DVec3::ZERO);

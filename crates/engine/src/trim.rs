@@ -167,7 +167,7 @@ mod tests {
     #[test]
     fn thrusters_brake_faster_and_balance_counts() {
         let fly = |trim: Trim| {
-            let c = Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0, trim };
+            let c = Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0, trim, orbit: false };
             let a = Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: 100.0, ground: 100.0, rho: 0.0, wind: DVec3::ZERO, round: false, rot: DQuat::IDENTITY };
             let mut f = Flight { fuel: 1e4, v: DVec3::X * 30.0, burn: 0.0 };
             let mut t = 0.0;
@@ -191,7 +191,7 @@ mod tests {
     /// ground, it stops over it.
     #[test]
     fn much_speed_is_shed_with_the_engines_and_a_hold_does_not_dig_in() {
-        let c = Craft { dry: 40e3, thrust: 1690e3, flow: 1690e3 / 2770.0, tank: 40e3, engines: 2, air: false, area: 25.0, trim: Trim::default() };
+        let c = Craft { dry: 40e3, thrust: 1690e3, flow: 1690e3 / 2770.0, tank: 40e3, engines: 2, air: false, area: 25.0, trim: Trim::default(), orbit: false };
         let at = |h: f64| Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 0.0, wind: DVec3::ZERO, round: false, rot: DQuat::IDENTITY };
         let mut f = Flight { fuel: 3e4, v: DVec3::X * 300.0, burn: 0.0 };
         let mut t = 0.0;

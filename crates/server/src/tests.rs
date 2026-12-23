@@ -22,6 +22,7 @@ mod dangers;
 mod radiation;
 mod machines;
 mod elevator;
+mod yard;
 mod instruments;
 mod bigpower;
 mod diggers;

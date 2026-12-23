@@ -43,7 +43,7 @@ fn far_cells(world: &World, g: &impl engine::liquid::Ground, t: Col) -> Vec<(u8,
 impl Server {
     /// Every stack there is: every player's (online or not), every pile's and chest's, what lies loose, on belts and under way.
     pub(super) fn stacks_held(&self) -> impl Iterator<Item = Stack> + '_ {
-        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values()).chain(self.ships.iter().flat_map(|s| s.cargo()));
+        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values()).chain(self.ships.iter().flat_map(|s| s.cargo())).chain(self.yard_cargo());
         // and every loose stack (ADR 0341) and what lies on the belts
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks()).chain(self.bots.stacks());
         // (and what the space elevators' pods bring)
@@ -63,7 +63,7 @@ impl Server {
 
     /// The units of `fluid` every full bucket holds (its payload), wherever it lies (ADR 0217).
     pub(super) fn in_buckets(&self, fluid: &str) -> i64 {
-        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values()).chain(self.ships.iter().flat_map(|s| s.cargo()));
+        let slots = self.clients.iter().map(|c| &c.slots).chain(self.absent.values().map(|p| &p.slots)).chain(self.piles.values().map(|p| &p.slots)).chain(self.furnaces.values().map(|f| &f.slots)).chain(self.chests.values()).chain(self.ships.iter().flat_map(|s| s.cargo())).chain(self.yard_cargo());
         let loose = self.world.rigid.list.iter().filter_map(|b| b.loose.map(|l| l.stack)).chain(self.world.belts.stacks()).chain(self.bots.stacks());
         let kind = engine::fluids::FLUIDS.now().kind(fluid);
         slots.flatten().flatten().copied().chain(loose).filter_map(|st| ITEMS.held_fluid(st)).filter(|h| Some(h.0) == kind).map(|h| h.1).sum()

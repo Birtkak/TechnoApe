@@ -415,6 +415,19 @@ impl App {
                 }
                 Recv::Msg(ToClient::Satellites(v)) => self.globe.sats = v,
                 Recv::Msg(ToClient::Places(v)) => self.globe.places = v,
+                // single blocks of a big build set (ADR 0616, a yard in orbit): in the physics' copy, then as drawn
+                Recv::Msg(ToClient::Cells(v)) => {
+                    crate::rigid::set(&mut self.world, &mut self.rigid, &v, self.posed_at);
+                }
+                // a yard's store (ADR 0616): its chest's window, which stands in no cell here
+                Recv::Msg(ToClient::Opened(at, by)) => {
+                    if self.menu.is_none() {
+                        self.chest = Some((at, vec![None; engine::items::CHEST_SLOTS]));
+                        self.store = Some(by.into());
+                        self.lifted = None;
+                        self.set_menu(Some(crate::menu::Menu::Inventory));
+                    }
+                }
                 Recv::Msg(ToClient::Factory(o)) => self.factory.told = Some(o),
                 Recv::Msg(ToClient::Tethers(v)) => self.models.tethers.told(v, std::time::Instant::now()),
                 Recv::Msg(ToClient::Findings(v)) => self.globe.found(v),

@@ -797,7 +797,18 @@ ordinary and `play` builds have no hooks at all.
 - Feed `tether spool`s (8 steel ingots in the wire drawer) and the stage's parts by belt through any wall. Wire goes to any wall too.
 - `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
-- Right click on the cabin door: up to the balance height, two minutes there, and down again.
+- Right click on the cabin door: two minutes up, to the yard in orbit where huge ships are built, and down again. Wear a space suit: the yard's hose feeds it.
+- **The yard** (ADR 0616): a floor of plates 40 m wide, between arms with cranes over it, 64 m long at the first stage, then 96, 128, 160 and 200. Its store (the pad beside the cabin door)
+  is a `pod pad` that is part of the yard: put one of each block you build with in it, and the climbers keep it filled from the anchor's hold. Blocks you
+  place in the yard come out of the store first, then out of your pack, and what you dig there goes into your pack. Ships are at most 32 m high. Step off
+  the edge and your line draws you back.
+- Use a cockpit in the yard and all that holds on to it is a ship, docked where it was built. Jump casts off. What has no cockpit stays: a
+  station. A ship too big for the ground (over 4,096 blocks, or over 63 m) never lands: from the "Where to?" screen (`M`) it flies into orbit round another body, or back to its yard.
+- Docked at its yard a ship fills its tanks from the store (canisters or fusion cells). "Shipyard" on that screen then sets it down as blocks, to repair it or build it bigger.
+- Beside the berth you can build a station up to 7 m out from the frame. A ship's life support takes full oxygen tanks out of the store when docked. Once
+  a ship is set down, use its chests to empty them into the store.
+- Heavy things (a machine of several tonnes) go up in parts: the climber takes longer over them.
+- `/elevator [1-5]` in creative: an elevator of that stage, and you in its yard.
 - The monolith (ADR 0591, generation 36, new worlds only): a dark tower a kilometre tall with lit seams and carved signs, 2 to 3 km from the start.
   Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot. Its signs go on under the ground, all the way down.
 - Held left click goes on (2026-12-23): in survival from block to block, also after looking at nothing for a moment, and over plants looked at one after another; creative the same at its own pace. Shift and right click with a block or a filled bucket in hand puts it against a chest, a workbench or a door instead of opening it. Low things (a bedroll, a bench, a planter; `low` in `data/blocks.toml`) are walked onto without a jump. A stack taken with the pointer out of a furnace, a chest or the crafting cells has left it at once. Food is eaten only while the hunger bar is not full.

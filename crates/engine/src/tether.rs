@@ -31,6 +31,7 @@ struct RawStage {
     reach: Reach,
     stacks: usize,
     every: f64,
+    yard: i32,
     watts: f64,
     parts: Vec<(String, u32)>,
 }
@@ -61,7 +62,18 @@ pub struct Stage {
     pub every: f64,
     pub watts: f64,
     pub parts: Vec<(u16, u32)>,
+    /// How long the ships are that its yard has room for, m.
+    pub yard: i32,
 }
+
+/// How wide and how high the ships are that a yard has room for, m.
+pub const YARD_WIDE: i32 = 40;
+pub const YARD_HIGH: i32 = 32;
+/// The steel floor before the berth, blocks along, the yard's whole width (the berth's and a lit rail on both sides), and how far the porch is
+/// from the elevator's ribbon, m.
+pub const YARD_PORCH: i32 = 7;
+pub const YARD_ACROSS: i32 = YARD_WIDE + 2;
+pub const YARD_OFF: f64 = 12.0;
 
 #[derive(Clone, Debug)]
 pub struct Rules {
@@ -91,7 +103,7 @@ impl Rules {
         let mut stages: Vec<Stage> = Vec::new();
         for s in r.stage {
             let who = |e: &str| format!("stage '{}': {e}", s.name);
-            let ok = [s.load, s.every, s.watts].iter().all(|x| x.is_finite() && *x > 0.0) && (1..=crate::items::CHEST_SLOTS).contains(&s.stacks);
+            let ok = [s.load, s.every, s.watts].iter().all(|x| x.is_finite() && *x > 0.0) && (8..=200).contains(&s.yard) && (1..=crate::items::CHEST_SLOTS).contains(&s.stacks);
             if !ok || s.parts.iter().any(|p| p.1 == 0) {
                 return Err(who("its load, seconds, watts, stacks and parts are over 0, a pod of a chest's slots at most"));
             }
@@ -99,7 +111,7 @@ impl Rules {
                 return Err(who("it carries more than the one before and reaches as far"));
             }
             let parts = s.parts.iter().map(|(n, k)| Ok((item(n)?, *k))).collect::<Result<Vec<_>, String>>().map_err(|e| who(&e))?;
-            stages.push(Stage { name: s.name, load: s.load, reach: s.reach, stacks: s.stacks, every: s.every, watts: s.watts, parts });
+            stages.push(Stage { name: s.name, load: s.load, reach: s.reach, stacks: s.stacks, every: s.every, watts: s.watts, parts, yard: s.yard });
         }
         if stages.is_empty() {
             return Err("no stage".into());
@@ -249,6 +261,21 @@ pub fn roof(w: &World, b: Block) -> (DVec3, DVec3, DVec3) {
     let up = (at - w.bodies[b.body as usize].centre).normalize_or(DVec3::Z);
     let side = w.block_centre(Block { pos: mid.pos + glam::IVec3::X, ..mid }) - at;
     (at + up * 1.5, up, side.reject_from(up).normalize_or(up.any_orthonormal_vector()))
+}
+
+/// Where a yard is, in its body's frame: the middle of its porch's edge, the way along its berth and the way out of the body.
+#[derive(Clone, Copy, Debug)]
+pub struct Yard {
+    pub middle: DVec3,
+    pub along: DVec3,
+    pub up: DVec3,
+}
+
+/// The yard of the elevator whose anchor's heart is at `b`, at the balance height `balance` from the body's middle.
+pub fn yard(w: &World, b: Block, balance: f64) -> Yard {
+    let (foot, up, _) = roof(w, b);
+    let along = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+    Yard { middle: foot + up * (balance - foot.distance(w.bodies[b.body as usize].centre)) + along * YARD_OFF, along, up }
 }
 
 /// The least a tower is drawn wide, as a share of how far off it is: about a pixel, so it does not break up into dots.
