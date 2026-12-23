@@ -66,6 +66,7 @@ impl Server {
             self.send_sky();
         }
         let landed_of = self.skies_tick();
+        self.show_airs();
         lap.mark("weather");
         self.bodies_in();
         if self.tick == 0 {
@@ -134,6 +135,9 @@ impl Server {
             let melts = self.melts();
             if !melts.is_empty() {
                 link.send(ToClient::Melts(melts));
+            }
+            if self.world.quiet.values().any(|q| !q.is_empty()) {
+                link.send(ToClient::QuietVents(self.world.quiet.clone().into_iter().collect()));
             }
             // the pieces' entries before the edits that name them (ADR 0420)
             let cuts: Vec<(u16, engine::cut::Cut)> = self.world.cuts.all().filter(|c| c.1.shape.count() > 0).collect();
@@ -222,6 +226,8 @@ impl Server {
                 screen: None,
                 factory: None,
                 factory_told: 0,
+                far_sky: None,
+                far_told: None,
                 slots: items::ape(),
                 water: 0,
                 tiles: FxMap::default(),
@@ -243,6 +249,7 @@ impl Server {
                 rad_rate: 0.0,
                 glow: 0.0,
                 crust: None,
+                vent: None,
                 sent_rad: None,
                 burn: 0,
                 marks: save::Marks::default(),
@@ -593,6 +600,7 @@ impl Server {
                     Recv::Msg(ToServer::Mined(at, mined)) => self.mark_mined(i, at, mined),
                     Recv::Msg(ToServer::Close) => self.uncraft(i),
                     Recv::Msg(ToServer::Factory { open, body }) => self.see_factory(i, open, body),
+                    Recv::Msg(ToServer::FarSky(b)) => (self.clients[i].far_sky, self.clients[i].far_told) = (b.map(usize::from).filter(|b| (1..self.world.bodies.len()).contains(b)), None),
                     Recv::Msg(ToServer::Cut { shape }) => self.cut(i, shape),
                     Recv::Msg(ToServer::Design { name, shape }) => self.design(i, name, shape),
                     Recv::Msg(ToServer::Look(at)) => self.look_at_cable(i, at),
@@ -747,6 +755,7 @@ impl Server {
         // (neighbours took 0.45 s a tick of 60,000), until a fall is checked once a column is done. A melt pours from
         // the tick after its crater is open.
         self.run_melts();
+        self.run_vents();
         self.thin_crust(&mut changed);
         self.pour_scars();
         lap.mark("b_pour");

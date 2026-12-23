@@ -90,6 +90,7 @@ impl Server {
             air0: weather.as_ref().map_or(0, |w| w.ledger()),
             weather,
             airs: Vec::new(),
+            shown_airs: Default::default(),
             seas,
             world,
             seed,
@@ -101,6 +102,7 @@ impl Server {
             tick0: 0,
             storm_phase: None,
             dust_phase: Default::default(),
+            vent_phase: Default::default(),
             sleep_vote: None,
             sleeping: None,
             warp: 1,
@@ -385,6 +387,7 @@ impl Server {
         for &(b, m) in save.melts.iter().filter(|m| (m.0 as usize) < n && m.1.dir.is_normalized()) {
             s.world.set_melt(b as usize, m);
         }
+        s.world.quiet = save.quiet.iter().cloned().collect();
         for &(b, sc) in &save.scars {
             if (b as usize) < s.world.bodies.len() {
                 s.world.add_scar(b as usize, sc);
@@ -659,6 +662,7 @@ impl Server {
             elevators: self.elevators_file(),
             old_ends: self.old_ends.iter().map(|o| (unkey(o.0), o.1)).collect(),
             yards: self.yards_file(),
+            quiet: self.world.quiet.clone().into_iter().collect(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {
@@ -815,6 +819,9 @@ impl Server {
         let yards = self.yards_file();
         if yards != crate::yard::YardsFile::default() {
             h = fnv(h, &postcard::to_allocvec(&yards).unwrap());
+        }
+        if !self.world.quiet.is_empty() {
+            h = fnv(h, &postcard::to_allocvec(&self.world.quiet).unwrap());
         }
         let lifters = self.elevators_file();
         if lifters != crate::elevator::Saves::default() {

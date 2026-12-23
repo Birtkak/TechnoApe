@@ -108,6 +108,15 @@ impl Server {
         let hot_ones: Vec<(u32, bool, DVec3)> = rigid.list.iter().filter(|b| b.cells.contains(&hot)).map(|b| (b.id, b.asleep, b.pos)).collect();
         let mut flying = 0;
         for &(id, rest, pos) in &hot_ones {
+            // a vent's (`World::vent_bombs`) comes down in its own lava: it sinks there, and leaves neither a splash that runs nor a block
+            if self.world.frame_at(pos) != 0 {
+                if rest {
+                    rigid.remove(id);
+                } else {
+                    flying += 1;
+                }
+                continue;
+            }
             let cooled = from.iter().all(|f| f.distance(pos) >= BOMB_COOL_M);
             if !cooled && !rest {
                 flying += 1;
@@ -668,7 +677,7 @@ impl Server {
     }
 
     /// Sets the world's clock to world time t (`/time`, `/sleep`); the next tick shows it. The time set.
-    fn set_clock(&mut self, t: f64) -> f64 {
+    pub(super) fn set_clock(&mut self, t: f64) -> f64 {
         // a time before this session's start wraps the tick counter
         // (half `T_MAX` at most: the clock runs on from there for years of the fastest warp)
         let ticks = (t.min(engine::bodies::T_MAX / 2.0) * TICK_HZ).round() as u64;
@@ -1082,6 +1091,33 @@ usage: /timewarp <1 to {MAX_WARP}|up|down>"),
                     }
                 }
                 format!("{n} blocks set alight within {r} m")
+            }
+            // (another world's vents go by the clock: where the next one is due, and when)
+            Some("erupt") if self.world.frame_at(self.clients[i].phys.pos) != 0 => {
+                let b = self.world.frame_at(self.clients[i].phys.pos);
+                let due = (0..self.world.vents(b).len()).filter_map(|k| Some((k, self.world.vent_now(b, k)?.0))).map(|(k, e)| {
+                    let ends = e.start + engine::vents::LASTS_S;
+                    let next = if ends > self.world.time { e.start } else { self.world.vents(b)[k].eruption(self.world.bodies[b].map().map_or(0, |m| m.seed as u64), k, self.world.time + self.world.vents(b)[k].every()).start };
+                    (k, next - self.world.time)
+                });
+                let Some((k, s)) = due.min_by(|a, b| a.1.total_cmp(&b.1)) else { return format!("{} has no vents", self.world.bodies[b].name) };
+                let (v, n, when) = (self.world.vents(b)[k], self.world.vents(b).len(), if s > 0.0 { format!("in {s:.0} s") } else { "now".into() });
+                if w.get(1) == Some(&"go") {
+                    if !self.clients[i].creative {
+                        return "going to a vent is creative's: /playmode creative first".into();
+                    }
+                    // (a few steps outside its ring, looking in from its highest side: no ridge hides the vent)
+                    let body = &self.world.bodies[b];
+                    let (x, t) = (v.dir.any_orthonormal_vector(), ((v.reach + 6.0) / body.radius).tan());
+                    let round = (0..16).map(|k| (v.dir + glam::DQuat::from_axis_angle(v.dir, k as f64 * std::f64::consts::TAU / 16.0) * x * t).normalize());
+                    let off = round.max_by(|p, q| body.height(*p).total_cmp(&body.height(*q))).unwrap();
+                    let at = body.stand_point(off);
+                    let at = phys::open_ground(&self.world, at).unwrap_or(at);
+                    let look = v.dir - off;
+                    self.put(i, at, look);
+                    return format!("at the ring of the next of {n} vents to erupt, {when}");
+                }
+                format!("of {n} vents the next to erupt is at {:.3},{:.3},{:.3}, {when}: `/erupt go` takes you to its ring", v.dir.x, v.dir.y, v.dir.z)
             }
             Some("erupt") => match self.world.force_eruption(self.clients[i].phys.pos) {
                 Some(k) => {

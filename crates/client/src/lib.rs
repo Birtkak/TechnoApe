@@ -70,6 +70,7 @@ mod fsr;
 #[cfg_attr(not(feature = "dlss"), path = "dlss_off.rs")]
 mod dlss;
 mod upscale;
+mod vents;
 mod view;
 mod water;
 #[cfg(test)]
@@ -1115,6 +1116,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),
+        tremor: 0.0,
+        vents_at: 0.0,
         smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),
@@ -1207,6 +1210,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         // `wind=<m/s>`: an east wind to film by on a world with no air (flat=1); a world with air sends its own
         air: Some(wind_arg).filter(|w| *w > 0.0).map(|w| engine::weather::Here { temp: 15.0, wind: [w, 0.0], ..Default::default() }),
         sky: Default::default(),
+        far_sky: Default::default(),
         fall: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),

@@ -85,6 +85,7 @@ mod station;
 mod yard;
 mod starts;
 mod lightning;
+mod vents;
 pub use replay::*;
 
 /// Hash checkpoints in a recording: one a second.
@@ -372,6 +373,9 @@ struct Client {
     /// The factory overview it has open (ADR 0592, `ToServer::Factory`): on which body, None the nearest; and the tick it was last told.
     factory: Option<Option<u16>>,
     factory_told: u64,
+    /// The body whose air its map shows (`ToServer::FarSky`), and the world time of the air it was last sent.
+    far_sky: Option<usize>,
+    far_told: Option<f64>,
     /// Its slots (`items::SLOTS`): the hotbar, the worn pack, the rows the pack opens, the crafting grid's cells.
     slots: Vec<Slot>,
     /// The piles it put down (`Server::put_down`) and still stands at: not taken back until it has stepped away.
@@ -435,6 +439,8 @@ struct Client {
     rad_rate: f64,
     /// The block of a lava sea's fresh crust it stands on and the ticks since it came to it (`thin_crust`).
     crust: Option<(Block, u32)>,
+    /// The vent whose area it is in, by body and vent (`run_vents`): told as it comes in.
+    vent: Option<(usize, usize)>,
     sent_rad: Option<(u32, u32, Option<(bool, u32)>)>,
     /// Steps the feet have been in the liquid metal sea since it last took a point (not saved).
     burn: u32,
@@ -539,6 +545,8 @@ pub struct Server {
     storm_phase: Option<u8>,
     /// Each body's dust storm's phase at the last tick (`duststorm::at`: 0 calm, 1 on, 2 warned): a change is said.
     dust_phase: HashMap<usize, u32>,
+    /// Each vent's eruption and its phase when last looked at, by body and vent (`run_vents`).
+    vent_phase: HashMap<(usize, usize), (u64, engine::vents::Phase)>,
     /// A sleep asked for on a bed (`/sleep`): its hours, the asker's id and the ids of the players who said yes.
     /// It ends when the asker leaves the bed; a new /sleep replaces it.
     sleep_vote: Option<(u32, u32, Vec<u32>)>,
@@ -605,6 +613,8 @@ pub struct Server {
     pub weather: Option<engine::weather::Weather>,
     /// The live air of the other bodies players are on (`skies`), by body.
     pub airs: Vec<(usize, engine::weather::Weather)>,
+    /// The airs run for the maps that show them alone (`skies::Shown`).
+    pub(crate) shown_airs: skies::Shown,
     /// The tick never waits for the air's job: it lands on the first tick it is back by (`weather::Land::Ready`),
     /// recorded (`Ev::Air`). Set by the running loops; a test's server lands it at its due tick, waiting.
     pub air_ready: bool,

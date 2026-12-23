@@ -236,6 +236,9 @@ pub(crate) struct App {
     pub(crate) exhaust_at: Instant,
     /// The lift-offs told of ([0586], `liftoff`).
     pub(crate) liftoff: crate::liftoff::LiftOff,
+    /// How hard a vent shakes the ground underfoot (0 to 1), and the world's second its vents were last played (`vents_play`).
+    pub(crate) tremor: f32,
+    pub(crate) vents_at: f64,
     /// How many ships burnt their engines in view the last frame.
     pub(crate) smoking: usize,
     /// The one moment all of a frame draws the rigid bodies at, the eye aboard one with them: at a crossing's speed a millisecond is metres.
@@ -350,6 +353,7 @@ pub(crate) struct App {
     pub(crate) air: Option<engine::weather::Here>,
     /// The planet's air columns as the server sent them, and the clouds' map made from them (ADR 0076).
     pub(crate) sky: crate::weather::Sky,
+    pub(crate) far_sky: crate::globe::FarSky,
     /// Rain and snow round the camera, lightning and thunder (ADR 0076).
     pub(crate) fall: crate::weather::Fall,
     /// The flames on the burning cells nearest the camera (fire that spreads, ADR 0286).

@@ -131,7 +131,7 @@ pub const MANTLE_STEP: i32 = 256;
 /// anorthosite highlands, mare basalt over anorthosite in the maria; Terra as at 3), 5 Mars, the third body
 /// (`bodies::Row::since`; Terra and Luna as at 4), 6 the gas giant, the fourth (step 6a; the three as at 5),
 /// 7 desert-specific gentler hills (all bodies carry generation 7; only Terra's map version changes).
-pub const GENERATION: u8 = SAME_MATHS;
+pub const GENERATION: u8 = PLUMES;
 /// The generation of real gravity (ADR 0181): every body's pull from its own mass (Luna of the Moon's make-up,
 /// `bodies::Row::makeup_at`), periods by Kepler's law, the sun's mass from its row,
 /// water by its body's pull, and Terra's map baked over that year. Earlier worlds keep it all as it was.
@@ -180,6 +180,8 @@ pub const MONOLITH: u8 = 36;
 /// The generation of maths that rounds the same on every system (`crate::same`): a seed's maps are the same bytes on Windows
 /// and Linux (Terra's version 25, every other body's next one). Earlier worlds keep the maps their own system's maths baked.
 pub const SAME_MATHS: u8 = 37;
+/// The generation of the plumes under Venus's crust (`bake::venus`): every other body's ground as at `SAME_MATHS`.
+pub const PLUMES: u8 = 38;
 /// The block grid's warp of a world of generation `gen` (`Body::warp`): the save and the welcome carry the
 /// generation, so the grid follows from it.
 pub fn grid_warp(gen: u8) -> f64 {
@@ -504,6 +506,8 @@ struct Baked {
     flow_cut: Vec<f32>,
     /// Its map's volcanoes in the grid (`Body::craters`; a map of version 9 on).
     craters: Vec<Crater>,
+    /// The marked places where its crust erupts (`vents`).
+    vents: Vec<crate::vents::Vent>,
     seed: u64,
 }
 
@@ -1029,6 +1033,8 @@ pub struct World {
     /// The rigid bodies (ADR 0226): the server's own, stepped each tick; a client's as the server last told it
     /// (`Bodies::news`). Players stand on them and aim at them (bugs/2026-11-26_14-51-04).
     pub rigid: crate::rigid::Bodies,
+    /// The places, by body, whose vents never erupt (`vents`): someone had built there before there were marks. A body in it has been judged.
+    pub quiet: std::collections::BTreeMap<u16, Vec<[f64; 3]>>,
     /// Fall lakes being stored a few columns a tick (`World::work_falls`, ADR 0236 stage 1): the server's.
     pub(crate) fall_jobs: Vec<falls::FallJob>,
 }

@@ -238,11 +238,16 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   that cannot be loaded sends you back to the spawn and /goto says so.
   `run=approach` (`run=leave`) films the way in from 3,000 km to 2 m over its day side (and out), `body=` another.
   `drop_home=1`: Terra and Luna stream by their size on screen too, as Mars does (off by default for now).
-- Venus (generation 34, a new world only): `/goto venus` lands on her day side. Her air is 92 bar of CO2 at 460 C: bare you die in
+- Venus (generation 34, a new world only; from generation 38 plumes under her crust shape her rises, volcanoes and rifts): `/goto venus` lands on her day side. Her air is 92 bar of CO2 at 460 C: bare you die in
   2 seconds, in a space suit in 4. Her sky is orange and shuts the view in haze past a kilometre. The `hard suit` (6 titanium plates round a space suit, glass over it, an electric motor under)
   holds 120 bar and cools you about 20 minutes, until its battery is flat. `metal frost` on her highest peaks washes to lead
   concentrate or roasts at 700 C to `bismuth ingot`, 2 of which and a copper ingot bake to 4 superconducting tape. `/give hard suit`.
   Check: `cargo test -p server venus -- --nocapture`; `cargo test -p engine venus_air_cost -- --ignored --nocapture` prices her gas.
+- Vents (Venus): red rings on the map, in worlds made before too. Each erupts about once an hour: the ground shakes five minutes ahead, then lava
+  covers part of the area for 100 s and burns what is built there; sometimes the ground falls in after. Outside the ring every building is safe,
+  and a vent under something built before there were rings never erupts and has none.
+  "Sinking crust" rings lie at the edges of the highlands: about every two hours the ground there drops a few metres and lava floods it.
+  The tag beside the compass says when you stand in one. `/erupt` on Venus says where the next one is due and when, `/erupt go` (creative) takes you to its ring.
 - Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` stands you on its cloud tops on
   the day side, 2.5 times Terra's pull. Gas has no blocks: nothing digs or places there, and the cloud tops hold
   you as a floor (the dive under them is not built). Fly up and round it as anywhere; its pull reaches 7.5 Mm.

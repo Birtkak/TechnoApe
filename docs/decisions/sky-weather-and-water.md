@@ -1284,6 +1284,15 @@ OR'd into the client's masks (bugs/2026-11-30_20-01-19: a remote server's surviv
 The client's own `<save>.seen` stays for a local world. At most 1 MiB a message is kept.
 Replaces: 0077's "a client joined with `connect=` ... lasts a session there".
 
+### The map tells another planet's air (ADR 0619, 2026-12-23)
+The Wind, Rain and Heat pictures show the live air of the planet looked at, not Terra's alone (the developer, 2026-12-23: Venus read
+"no air"). The client asks (`ToServer::FarSky`) and is sent every column at each step of the grid (`ToClient::FarSky`: wind in mm/s,
+heat in tenths of a degree, as a `Cell`'s bytes hold neither Venus's 0.1 m/s nor her 460 C). It is the air a player there stands
+in, or, with nobody there, one the server works out for the map from the planet's map alone, its ground not loaded, and drops when nobody
+looks (`skies::Shown`). The ramps stretch over what that air spans. "No air" is said only of a body without `[body.gases]`.
+Mars has such an air now (`Params::thin`, about 3 m/s in the mean), for the map alone: nothing on her ground feels it, her map is unchanged.
+Open: her dust storms do not strengthen it.
+
 ### The map's picture four times finer [0315, 2026-11-30]
 Each body's picture is `globe::DETAIL` = 4 times finer each way than its seen mask (Terra 4096 x 2048, about 12 m a
 texel on the 8 km Terra, near the bake's cells; Luna 2048 x 1024), made on every core (rayon) on the picture's
