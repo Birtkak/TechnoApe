@@ -1799,3 +1799,5 @@ data/models/open airlock hatch top.png
 data/textures/bismuth.png
 data/models/fusion ship engine.toml
 data/models/fusion ship engine.png
+data/models/fuel tanker.toml
+data/models/fuel tanker.png

@@ -1,12 +1,13 @@
 //! Server: the space station ([draft], `space`): a rigid build over a launch gantry's side of the planet, on the orbit that goes round as the
 //! planet turns, so it stands still in the sky and in the world's own frame; the solver leaves it alone. The first station module a rocket
 //! brings is the station, each after it is joined to its end. It is a build as any other: walked in, dug and added to. A crew capsule
-//! takes whoever stands at the gantry up to it, its docking hatch takes them home; inside there is air. Lab capsules grow crystals there, more
+//! takes whoever stands at the gantry up to it, its docking hatch takes them home, or into the ship docked there (`ships`); inside there is air. Lab capsules grow crystals there, more
 //! at once with every module (`LAB`).
 //! shortcut: the station holds no machines that work: a rigid body's cells are only blocks.
 use super::*;
 use engine::orbit::Orbit;
 use engine::rigid::Rigid;
+use engine::ship::{Fuel, SHIPS};
 use glam::{DMat3, DQuat, IVec3};
 
 /// The most modules a station has.
@@ -32,6 +33,21 @@ pub(super) struct Station {
     pub(super) modules: u8,
     /// The gantry the first was launched from: where a crew comes home to.
     pub(super) gantry: Block,
+}
+
+/// What a station of `modules` holds of `engine`'s fuel at most, kg.
+pub(super) fn depot(engine: &str, modules: u8) -> f64 {
+    SHIPS.depot.iter().find(|d| d.engine == engine).map_or(0.0, |d| d.kg * modules as f64)
+}
+
+/// The ship's fuel item `item` is.
+pub(super) fn fuel_of(item: u16) -> Option<&'static Fuel> {
+    SHIPS.fuel.iter().find(|f| ITEMS.named(&f.item) == Some(item))
+}
+
+/// The station's tanks for `engine` with `kg` in them, in words.
+pub(super) fn tanks(engine: &str, kg: f64, modules: u8) -> String {
+    format!("Fuel for {engine} engines: {:.1} of {:.1} t", kg / 1000.0, depot(engine, modules) / 1000.0)
 }
 
 /// The block at `c` of a station of `n` modules as it is brought up.
@@ -153,6 +169,35 @@ impl Server {
         Some((inside, inside && c - IVec3::Z == HATCH))
     }
 
+    /// Where one who comes aboard stands, and which way they look; None: there is no station, or its hatch is gone.
+    pub(super) fn aboard(&self) -> Option<(DVec3, DVec3)> {
+        let r = self.world.rigid.get(self.space.kept.station.as_ref()?.id)?;
+        Some((r.to_world(corner(r)?.as_dvec3() + ABOARD), r.rot * DVec3::X))
+    }
+
+    /// How much more of `engine`'s fuel the station's tanks take, kg, what is on its way there counted.
+    pub(super) fn depot_room(&self, engine: &str) -> f64 {
+        let Some(s) = self.space.kept.station.as_ref() else { return 0.0 };
+        let most = depot(engine, s.modules);
+        let coming: f64 = self.space.kept.flights.iter().filter(|f| f.kind == engine::orbit::Does::Fuel).flat_map(|f| &f.cargo).filter_map(|c| fuel_of(c.item).filter(|f| f.engine == engine).map(|f| f.kg * c.n as f64)).sum();
+        most - self.space.kept.fuel.get(engine).copied().unwrap_or(0.0) - coming
+    }
+
+    /// A tanker with `cargo` docks: its fuel goes into the station's tanks. What to tell.
+    pub(super) fn dock_tanker(&mut self, body: u16, cargo: &[Stack]) -> String {
+        let Some(n) = self.outpost(body).map(|s| s.0.modules) else { return "The fuel tanker found no station: its fuel is lost".into() };
+        let mut told = Vec::new();
+        for d in &SHIPS.depot {
+            let kg: f64 = cargo.iter().filter_map(|c| fuel_of(c.item).filter(|f| f.engine == d.engine).map(|f| f.kg * c.n as f64)).sum();
+            if kg > 0.0 {
+                let v = self.space.kept.fuel.entry(d.engine.clone()).or_default();
+                *v = (*v + kg).min(depot(&d.engine, n));
+                told.push(tanks(&d.engine, *v, n));
+            }
+        }
+        format!("A fuel tanker docked at the space station. {}", told.join(". "))
+    }
+
     /// Every tick: who is in the station, a crew capsule or a ship's cabin has air there (`Client::aired`).
     pub(super) fn air_crew(&mut self) {
         let any = self.space.kept.station.is_some() || !self.space.riding.is_empty() || !self.ships.is_empty();
@@ -169,9 +214,14 @@ impl Server {
         // (all of it broken up: a new one can be begun)
         let Some(r) = self.world.rigid.get_mut(s.id) else {
             self.space.kept.station = None;
+            self.space.kept.fuel.clear();
             return;
         };
         r.asleep = true;
+        let docked = self.hatch_ship();
+        if self.ships.iter().all(|s| s.dock == engine::ship::Dock::Away) {
+            self.space.visiting.clear();
+        }
         for i in 0..self.clients.len() {
             let c = &self.clients[i];
             let id = c.player.id;
@@ -179,12 +229,21 @@ impl Server {
                 self.space.hatch.remove(&id);
                 continue;
             }
+            let ship = docked.filter(|k| self.came_by(i, *k));
             let n = self.space.hatch.entry(id).or_insert(0);
             *n += 1;
             let line = match *n {
+                1 if ship.is_some() => format!("Back aboard the ship in {HATCH_S} s: step off the hatch to stay"),
                 1 => format!("Capsule home in {HATCH_S} s: step off the hatch to stay"),
                 n if n > HATCH_S => {
                     self.space.hatch.remove(&id);
+                    let name = self.clients[i].player.name.clone();
+                    self.space.visiting.remove(&name);
+                    if let Some(k) = ship {
+                        self.step_back(i, k);
+                        self.clients[i].link.send(ToClient::Chat("Aboard the ship".into()));
+                        continue;
+                    }
                     let g = self.world.block_centre(s.gantry);
                     match self.world.loaded(s.gantry.body as usize).then(|| self.free_ground(s.gantry.body as usize, g)).flatten() {
                         Some(at) => {
@@ -219,7 +278,7 @@ impl Server {
                 self.space.riding.push((id, body, pad));
                 continue;
             }
-            let Some((to, look)) = self.space.kept.station.as_ref().and_then(|s| self.world.rigid.get(s.id)).and_then(|r| Some((r.to_world(corner(r)?.as_dvec3() + ABOARD), r.rot * DVec3::X))) else {
+            let Some((to, look)) = self.aboard() else {
                 self.put(i, pad, DVec3::X);
                 self.clients[i].link.send(ToClient::Chat("No station to dock at: the capsule came back down".into()));
                 continue;
