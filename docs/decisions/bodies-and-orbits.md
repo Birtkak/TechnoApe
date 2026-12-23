@@ -731,6 +731,10 @@ of it again, and the autopilot says so before the trip, but flies.
   numbers (7.77 MN at 2580 m/s) and a tank of 27 t in a lighter shell than 27 small ones. Tanks that touch are filled as one.
 - `ship life support` runs on its own fuel cell, no wire: with an oxygen tank in it, it keeps the closed cabin it stands in fit to breathe, in
   flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
+- The look (2026-12-23, the developer: "the shape and look of the ships is not really realistic and the plume for the engines is not impactfull"):
+  hulls are octagons under a one-model nose cone, with dark heat shields, legs or fins, and a ladder to the hatch, instead of boxes. An engine's fire is
+  a stream of glowing cubes 20 bell radii long, laid by the client each frame (it is not particles, so it has no gap at any speed), one lamp a ship, smoke
+  behind it and a bank of it over the ground. In Venus's air and in space it looks as on Terra (a real plume spreads in vacuum): Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
 ## No longer holds

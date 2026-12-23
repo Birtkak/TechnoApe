@@ -1,0 +1,88 @@
+# ship hull corner (a draft of Claude's, listed in data/drafts.txt), painted boxes at 32 px a metre:
+# where two slopes meet: a quarter of a low spire
+colours = ["hematite"]
+
+[[part]]
+name = "body"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [0.0, 0.0, 0.0]
+size = [31, 2, 31]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [0.0, 2.0, 0.0]
+size = [29, 2, 29]
+uv = [124, 0]
+
+[[part.boxes]]
+at = [0.0, 4.0, 0.0]
+size = [27, 2, 27]
+uv = [0, 33]
+
+[[part.boxes]]
+at = [0.0, 6.0, 0.0]
+size = [25, 2, 25]
+uv = [108, 33]
+
+[[part.boxes]]
+at = [0.0, 8.0, 0.0]
+size = [23, 2, 23]
+uv = [0, 62]
+
+[[part.boxes]]
+at = [0.0, 10.0, 0.0]
+size = [21, 2, 21]
+uv = [92, 62]
+
+[[part.boxes]]
+at = [0.0, 12.0, 0.0]
+size = [19, 2, 19]
+uv = [176, 62]
+
+[[part.boxes]]
+at = [0.0, 14.0, 0.0]
+size = [17, 2, 17]
+uv = [0, 87]
+
+[[part.boxes]]
+at = [0.0, 16.0, 0.0]
+size = [15, 2, 15]
+uv = [68, 87]
+
+[[part.boxes]]
+at = [0.0, 18.0, 0.0]
+size = [13, 2, 13]
+uv = [128, 87]
+
+[[part.boxes]]
+at = [0.0, 20.0, 0.0]
+size = [11, 2, 11]
+uv = [180, 87]
+
+[[part.boxes]]
+at = [0.0, 22.0, 0.0]
+size = [9, 2, 9]
+uv = [0, 106]
+
+[[part.boxes]]
+at = [0.0, 24.0, 0.0]
+size = [7, 2, 7]
+uv = [36, 106]
+
+[[part.boxes]]
+at = [0.0, 26.0, 0.0]
+size = [5, 2, 5]
+uv = [64, 106]
+
+[[part.boxes]]
+at = [0.0, 28.0, 0.0]
+size = [3, 2, 3]
+uv = [0, 117]
+
+[[part.boxes]]
+at = [0.0, 30.0, 0.0]
+size = [1, 2, 1]
+uv = [12, 117]

@@ -1307,6 +1307,11 @@ impl Fx {
         self.mout.iter().map(|m| (self.set.rows[m.row as usize].model.as_deref().unwrap_or(""), m))
     }
 
+    /// One more lamp till the next step (a ship's engines').
+    pub fn lamp(&mut self, l: (u16, DVec3, [f32; 3])) {
+        self.lamps.push(l);
+    }
+
     /// The lamps of the lasting effects that glow, this step: (body, place in the world, light).
     pub fn lamps(&self) -> &[(u16, DVec3, [f32; 3])] {
         &self.lamps
