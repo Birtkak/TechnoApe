@@ -125,6 +125,13 @@ impl World {
             bodies.push(b);
             lazy[i] = l;
         }
+        // (a body that keeps one side to its moon turns once in that moon's month, `Row::faces`)
+        for (i, row) in rows.iter().enumerate() {
+            if let Some(m) = row.faces {
+                let month = bodies[m].period;
+                Arc::get_mut(&mut bodies[i]).expect("just made").day = month;
+            }
+        }
         let sky = if real {
             sky.real(bodies[0].period, bodies[moon].period)
         } else {
@@ -136,6 +143,7 @@ impl World {
     /// A world of these bodies with nothing done in it, at time 0.
     fn bare(bodies: Arc<Vec<Arc<Body>>>, rows: Vec<Row>, sky: Sky, moon: usize, lazy: Vec<Option<Lazy>>) -> World {
         World {
+            id: next_id(),
             bodies,
             rows,
             sky,
@@ -203,6 +211,7 @@ impl World {
     }
     /// Body `i` to change, in a test or as it is made: shared with no one yet.
     pub fn body_mut(&mut self, i: usize) -> &mut Body {
+        self.id = next_id();
         Arc::get_mut(&mut Arc::get_mut(&mut self.bodies).expect("the bodies are not shared yet")[i]).expect("the body is not shared yet")
     }
     /// The body named `w` (any case; a row's name or word): `/goto`'s.
@@ -268,6 +277,7 @@ impl World {
             body.set_melt(m);
         }
         let at = self.ore_base(i);
+        self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = body;
         self.water.forget_generated(i as u16);
         // the ledger (the server's) takes the body's ore bodies in as opened, less its cells edited before (a
@@ -298,6 +308,7 @@ impl World {
         for s in scars.into_iter().skip(stub.scars().len()) {
             stub.add_scar(s);
         }
+        self.id = next_id();
         Arc::make_mut(&mut self.bodies)[i] = stub;
         self.water.forget_generated(i as u16);
     }
@@ -379,11 +390,28 @@ impl World {
     /// parent's pose down the rows (0163-n-bodies): the home by the sky, a moon on its circle around its parent, one that
     /// circles the sun not home on its ring (`Sky::round_sun`).
     pub fn pose(&self, f: usize, t: f64) -> Pose {
+        if t.to_bits() != self.time.to_bits() || f >= self.bodies.len() {
+            return self.pose_worked(f, t);
+        }
+        // (now's of every body are kept from the first asked for on, a thread's own: a pull asks them all, and everything that moves
+        // asks a pull every tick)
+        type Kept = (u64, u64, Vec<Pose>);
+        thread_local!(static NOW: std::cell::RefCell<Kept> = const { std::cell::RefCell::new((0, 0, Vec::new())) });
+        NOW.with_borrow_mut(|(id, at, poses)| {
+            if (*id, *at) != (self.id, t.to_bits()) {
+                poses.clear();
+                poses.extend((0..self.bodies.len()).map(|i| self.pose_worked(i, t)));
+                (*id, *at) = (self.id, t.to_bits());
+            }
+            poses[f]
+        })
+    }
+    fn pose_worked(&self, f: usize, t: f64) -> Pose {
         let Some(b) = self.bodies.get(f) else { return Pose { centre: DVec3::ZERO, rot: DQuat::IDENTITY } };
         match (f, b.parent) {
             (0, _) => self.sky.planet(t),
             (_, INERTIAL) => self.sky.round_sun(b.orbit, b.period, b.day, b.lean, t),
-            (_, p) => self.sky.circle(self.pose(p, t).centre, b.orbit, b.period, b.lean, t),
+            (_, p) => self.sky.circle(self.pose_worked(p, t).centre, b.orbit, b.period, b.lean, t),
         }
     }
     /// The local sun time on body `f` at body-frame direction `up` at time t, hours 0 to 24: 12 when Sol stands due
@@ -707,4 +735,10 @@ impl Body {
 /// gas body has no ground to load.
 pub fn lazy_row(rows: &[Row], i: usize) -> bool {
     crate::bodies::moon(rows).is_some_and(|m| i > m) && !rows[i].gas() && rows[i].bake.is_some()
+}
+
+/// A number no other world of this process has had (`World::id`).
+fn next_id() -> u64 {
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+    NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
