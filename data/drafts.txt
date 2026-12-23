@@ -1789,3 +1789,5 @@ data/models/airlock hatch top.png
 data/models/open airlock hatch top.toml
 data/models/open airlock hatch top.png
 data/textures/bismuth.png
+data/models/fusion ship engine.toml
+data/models/fusion ship engine.png

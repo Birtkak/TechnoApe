@@ -18,7 +18,7 @@ pub struct Part {
     pub thrust: f64,
     #[serde(default)]
     pub exhaust: f64,
-    /// An engine's kind: whose `[[trip]]` its crossings take.
+    /// An engine's kind: whose `[[trip]]` its crossings take; of what holds `fuel`, the kind that burns it (none said: `CHEMICAL`).
     #[serde(default)]
     pub engine: String,
     #[serde(default)]
@@ -33,11 +33,27 @@ pub struct Part {
     pub air: bool,
 }
 
+/// The kind of engine a plain fuel tank feeds.
+pub const CHEMICAL: &str = "chemical";
+fn chemical() -> String {
+    CHEMICAL.into()
+}
+
+impl Part {
+    /// The kind of engine its fuel is for; None: it holds none.
+    pub fn feeds(&self) -> Option<&str> {
+        (self.fuel > 0.0).then_some(if self.engine.is_empty() { CHEMICAL } else { &self.engine })
+    }
+}
+
 /// What fills a tank: an item, the kg of propellant in it and what is left of it.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Fuel {
     pub item: String,
+    /// The kind of engine it is for.
+    #[serde(default = "chemical")]
+    pub engine: String,
     pub kg: f64,
     #[serde(default)]
     pub leaves: Option<(String, u32)>,
@@ -71,11 +87,11 @@ impl Ships {
         if let Some(t) = s.trip.iter().find(|t| t.minutes.values().any(|v| !(v.is_finite() && *v >= 0.5)) || t.minutes.keys().any(|n| crate::bodies::BODIES.iter().all(|r| r.name != *n))) {
             return Err(format!("the trips of '{}': known bodies, half a minute or more each", t.engine));
         }
-        if let Some(p) = s.part.iter().find(|p| (p.thrust > 0.0) != s.trip.iter().any(|t| t.engine == p.engine)) {
+        if let Some(p) = s.part.iter().find(|p| p.engine.is_empty() && p.thrust > 0.0 || !p.engine.is_empty() && (p.thrust + p.fuel <= 0.0 || s.trip.iter().all(|t| t.engine != p.engine))) {
             return Err(format!("ship part '{}': an engine is of a kind with trips", p.block));
         }
-        if s.fuel.iter().any(|f| !(f.kg.is_finite() && f.kg > 0.0)) {
-            return Err("a fuel holds over 0 kg".into());
+        if s.fuel.iter().any(|f| !(f.kg.is_finite() && f.kg > 0.0) || s.part.iter().all(|p| p.feeds() != Some(&f.engine))) {
+            return Err("a fuel holds over 0 kg, and a part holds it".into());
         }
         Ok(s)
     }
@@ -216,7 +232,14 @@ pub fn reach(c: &Craft, fuel: f64) -> f64 {
 /// from there, m/s: the speed it climbs at, its weight held up meanwhile (longer coming down: it feels its way over the last 600 m), and
 /// the drag in air of density `rho`.
 pub fn well(c: &Craft, mass: f64, g: f64, rho: f64, down: bool) -> f64 {
-    FASTEST + (g + 0.4 * rho * CD * c.area * FASTEST * FASTEST / mass) * (CLEAR / FASTEST + if down { 24.0 } else { 8.0 })
+    let v = climbs(c, mass, g, rho);
+    v + (g + 0.4 * rho * CD * c.area * v * v / mass) * (CLEAR / v + if down { 24.0 } else { 8.0 })
+}
+
+/// The fastest the computer climbs a ship of `c` weighing `mass` in air of density `rho`, m/s: in thick air (Venus's) only as fast as costs
+/// about the least propellant, its drag one and a half times its weight.
+pub fn climbs(c: &Craft, mass: f64, g: f64, rho: f64) -> f64 {
+    FASTEST.min((1.5 * g * mass / (0.4 * rho * CD * c.area).max(1e-9)).sqrt())
 }
 
 /// Over this the autopilot turns from its climb to the crossing, m; it ends the crossing as high over the goal, and lands from there.
@@ -313,7 +336,7 @@ impl Flight {
             let (f, fast) = (level(s.look), cruise(a.ground));
             let across = (f * s.fwd + f.cross(a.up) * s.right).clamp_length_max(1.0) * fast;
             // (down slower the nearer the ground: a landing touches at under 2 m/s)
-            let rise = if s.rise < 0.0 { s.rise * (1.0 + a.ground.max(0.0) * 0.25).min(fast) } else { s.rise * fast };
+            let rise = if s.rise < 0.0 { s.rise * (1.0 + a.ground.max(0.0) * 0.25).min(fast) } else { s.rise * fast.min(climbs(c, mass, pull, a.rho)) };
             let rise = if late { rise.max(-(2.0 * spare * a.ground.max(0.0)).sqrt() * 0.9) } else { rise };
             (across + a.up * rise - self.v) / EASE - a.g
         } else {

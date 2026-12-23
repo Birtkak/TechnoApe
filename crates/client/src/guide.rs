@@ -25,7 +25,7 @@ const TEXT_LINES: usize = 4;
 const FOOT_H: f32 = 12.0 + 8.0 + 14.0 + TEXT_LINES as f32 * hud::LINE + 10.0 + BUTTON_H + PAD;
 const BUTTON_H: f32 = 30.0;
 /// The list at the left: its width, a guide's row and a group's head.
-const LIST_W: f32 = 262.0;
+const LIST_W: f32 = 274.0;
 const ROW_H: f32 = 28.0;
 const HEAD_H: f32 = 30.0;
 /// Characters a line of a callout, so a long one does not cover the diorama.

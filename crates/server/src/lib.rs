@@ -249,6 +249,17 @@ fn looks_listed(dir: &std::path::Path) -> Vec<String> {
     v
 }
 
+impl Client {
+    /// Whether it asked for something dear less than `ticks` ago; if not, it does now. A hand is never this fast, a changed client can be.
+    fn busy(&mut self, now: u64, ticks: u64) -> bool {
+        let busy = now < self.busy_to;
+        if !busy {
+            self.busy_to = now + ticks;
+        }
+        busy
+    }
+}
+
 /// What a save keeps of a connected player.
 fn saved(c: &Client) -> Saved {
     Saved { name: c.player.name.clone(), pos: c.aboard.or(c.seat.map(|s| s.1)).filter(|p| p.is_finite()).unwrap_or(c.phys.pos).to_array(), fwd: c.phys.fwd.as_vec3().to_array(), creative: c.creative, slots: c.slots.clone(), water: c.water, vitals: c.vitals.clone(), marks: c.marks.clone(), journal: engine::journal::JOURNAL.saved(&c.journal) }
@@ -453,6 +464,8 @@ struct Client {
     aired: bool,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
     helm_used: u64,
+    /// The tick before which it is not heard again on what costs the server a look round (`busy`).
+    busy_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.
     beam: Option<devtools::Beam>,
     /// The other players' beams it was last told (`ToClient::Beams`) and the tick it was. Not saved.

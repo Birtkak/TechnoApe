@@ -156,7 +156,9 @@ impl App {
                     if let ToClient::Rigid { full, poses, gone, .. } = &m {
                         self.carry_news(full, poses, gone);
                     }
-                    crate::rigid::take(&mut self.rigid, m, std::time::Instant::now())
+                    // (as of the moment this frame's eye was worked out at, aboard a ship by its pose then: some ms later the hull is tens of
+                    // metres on, at a crossing's speed)
+                    crate::rigid::take(&self.world, &mut self.rigid, m, self.posed_at)
                 }
                 Recv::Msg(ToClient::Seat(s)) => {
                     let s = s.map(|(a, b)| (DVec3::from_array(a), DVec3::from_array(b)));

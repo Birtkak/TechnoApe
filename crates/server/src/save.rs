@@ -452,11 +452,11 @@ impl Save {
     /// Reads a save and checks it is this version (or 22 to 27, carried over), of a generation still played
     /// (`engine::world::known_generation`: none before `world::OLDEST`, ADR 0470) and its blocks are this build's blocks.
     pub fn from_bytes(b: &[u8]) -> Result<Save, String> {
-        Save::parse(b, Vec::new())
+        Save::parse(b, Vec::new()).map(|s| s.0)
     }
 
-    /// `from_bytes` with `regions`' edits (a region save's, `Regions`) added before the edits are checked.
-    fn parse(b: &[u8], regions: Vec<(Block, u16)>) -> Result<Save, String> {
+    /// `from_bytes` with `regions`' edits (a region save's, `Regions`) added before the edits are checked, and whether some of it could not be read.
+    fn parse(b: &[u8], regions: Vec<(Block, u16)>) -> Result<(Save, bool), String> {
         if let Ok((version @ 1..22, _)) = postcard::take_from_bytes::<u32>(b) {
             return Err(format!("made by an older build: a save of version {version} is no longer played"));
         }
@@ -479,10 +479,10 @@ impl Save {
             .or_else(|| postcard::take_from_bytes::<Save<[u8; 2], ()>>(b).ok().filter(|s| s.0.version == 24).map(|(s, rest)| (s.with([0; 4], DevHeat::default()), rest)))
             .or_else(|| postcard::take_from_bytes::<Save<[u8; 1], ()>>(b).ok().filter(|s| s.0.version == 23).map(|(s, rest)| (s.with([0; 4], DevHeat::default()), rest)))
             .or_else(|| postcard::take_from_bytes::<Save<(), ()>>(b).ok().filter(|s| s.0.version == 22).map(|(s, rest)| (s.with([0; 4], DevHeat::default()), rest)));
-        let Some((mut s, mut rest)) = now else { return Err(format!("not a save of version 22 to {VERSION}")) };
+        let Some((mut s, rest)) = now else { return Err(format!("not a save of version 22 to {VERSION}")) };
         // The tails, in the order they are written. A bad one costs what it held and all after it, not the world.
-        let rest = &mut rest;
-        let more = |rest: &&[u8]| !rest.is_empty();
+        let rest = &mut Tails { b: rest, lost: false };
+        let more = |rest: &Tails| !rest.b.is_empty();
         tail(rest, more(rest), "fluid heat unread, loaded without it", &mut s.heat);
         tail(rest, more(rest), "boiled and pushed-out fluid unread, loaded without it", &mut s.booked);
         tail(rest, more(rest), "heats' fluids unread, loaded without them", &mut s.kinds);
@@ -496,14 +496,14 @@ impl Save {
         // the rigid bodies (ADR 0226), and the flags of the tails after them
         let mut flags = 0;
         if more(rest) {
-            match rigid_tail(s.version, rest) {
+            match rigid_tail(s.version, rest.b) {
                 Ok(((f, r), after)) => {
                     (flags, s.rigid) = (f, r);
-                    *rest = after;
+                    rest.b = after;
                 }
                 Err(e) => {
-                    eprintln!("the save's rigid bodies ({} bytes) unread, loaded without them: {e}", rest.len());
-                    *rest = &[];
+                    eprintln!("the save's rigid bodies ({} bytes) unread, loaded without them: {e}", rest.b.len());
+                    *rest = Tails { b: &[], lost: true };
                 }
             }
         }
@@ -537,11 +537,15 @@ impl Save {
         tail(rest, flags & ELEVATORS_BIT != 0, "space elevators unread, their anchors loaded with no tether", &mut s.elevators);
         // the water cycle's land (ADR 0236 stage 3): unread, it starts from the bake's rest
         if more(rest) {
-            match postcard::from_bytes(rest) {
+            match postcard::from_bytes(rest.b) {
                 Ok(l) => s.land = Some(l),
-                Err(e) => eprintln!("the save's coarse land ({} bytes) unread, loaded at rest: {e}", rest.len()),
+                Err(e) => {
+                    eprintln!("the save's coarse land ({} bytes) unread, loaded at rest: {e}", rest.b.len());
+                    rest.lost = true;
+                }
             }
         }
+        let lost = rest.lost;
         s.edits.extend(regions);
         engine::world::known_generation(s.gen)?;
         // (the dev heat's cells on a body the save has, on its grid: another would index past the bodies; dropped)
@@ -628,6 +632,7 @@ impl Save {
             !deleted(st.item) && ITEMS.known(st.item)
         });
         robots.check(|b| b.pos.z >= 0 && b.face < 6 && bodies.get(b.body as usize).is_some_and(|&(n, _)| (0..n).contains(&b.pos.x) && (0..n).contains(&b.pos.y)));
+        ships.check(on, bodies.len());
         // and what the elevators' pods bring
         for pod in elevators.1.iter_mut() {
             pod.2.retain_mut(|t| {
@@ -669,7 +674,7 @@ impl Save {
         if let Some(id) = bad {
             return Err(format!("the save holds block {id}, which data/blocks.toml does not have"));
         }
-        Ok(s)
+        Ok((s, lost))
     }
 
     pub fn write(&self, path: &Path) -> std::io::Result<()> {
@@ -683,7 +688,15 @@ impl Save {
     /// names (`Regions`).
     pub fn read(path: &Path) -> Result<Save, String> {
         let b = std::fs::read(path).map_err(|e| e.to_string())?;
-        let Some(head) = b.strip_prefix(MAGIC) else { return Save::from_bytes(&b) };
+        // (a part unread is lost with the next autosave: no save is loaded without a copy of it as it was)
+        let kept = |s: Save, lost: bool, index: &[(Region, u64)]| match lost.then(|| keep_unread(path, &b, index)) {
+            Some(Err(e)) => Err(format!("some of the save could not be read, and it could not be copied first: {e}")),
+            _ => Ok(s),
+        };
+        let Some(head) = b.strip_prefix(MAGIC) else {
+            let (s, lost) = Save::parse(&b, Vec::new())?;
+            return kept(s, lost, &[]);
+        };
         let (index, rest) = postcard::take_from_bytes::<Vec<(Region, u64)>>(head).map_err(|e| format!("the save's region index: {e}"))?;
         let dir = path.with_extension("regions");
         let mut edits = Vec::new();
@@ -694,25 +707,61 @@ impl Save {
         }
         // (in `snapshot`'s order, so a save read back is the save written)
         edits.sort_unstable_by_key(|(b, _)| (b.body, b.face, b.pos.x, b.pos.y, b.pos.z));
-        Save::parse(rest, edits)
+        let (s, lost) = Save::parse(rest, edits)?;
+        kept(s, lost, &index)
     }
+}
+
+/// What is left of a save after what was read of it, and whether some of it could not be.
+struct Tails<'a> {
+    b: &'a [u8],
+    lost: bool,
+}
+
+/// The save at `path`, `b` its bytes, of which some could not be read: kept whole with its regions in `<save stem>.unread<n>/`, before the next
+/// autosave writes over it without what was lost. One kept already is not kept again.
+fn keep_unread(path: &Path, b: &[u8], index: &[(Region, u64)]) -> std::io::Result<()> {
+    let name = path.file_name().unwrap_or_default();
+    let mut n = 1;
+    let to = loop {
+        let to = path.with_extension(format!("unread{n}"));
+        match std::fs::read(to.join(name)) {
+            Ok(had) if had == b => return Ok(()),
+            Ok(_) => n += 1,
+            // (a folder without its save: a copy cut short, begun again)
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => break to,
+            Err(e) => return Err(e),
+        }
+    };
+    let save = to.join(name);
+    let (from, regions) = (path.with_extension("regions"), save.with_extension("regions"));
+    std::fs::create_dir_all(&regions)?;
+    for f in index.iter().map(|(r, n)| r.file(*n)) {
+        // (a region's file is never written again, only replaced: a link holds it at no cost where the disk has them)
+        if !regions.join(&f).exists() && std::fs::hard_link(from.join(&f), regions.join(&f)).is_err() {
+            synced(&std::fs::read(from.join(&f))?, &regions.join(&f).with_extension("tmp"), &regions.join(&f))?;
+        }
+    }
+    synced(b, &save.with_extension("tmp"), &save)?;
+    eprintln!("the save as it was is kept in {}", to.display());
+    Ok(())
 }
 
 /// Reads the save's next tail into `to`, if it is there: whether it was read. A bad one says what is lost, and the
 /// bytes after it, whose start is not known then, are left unread.
-fn tail<T: serde::de::DeserializeOwned>(rest: &mut &[u8], there: bool, lost: &str, to: &mut T) -> bool {
+fn tail<T: serde::de::DeserializeOwned>(rest: &mut Tails, there: bool, lost: &str, to: &mut T) -> bool {
     if !there {
         return false;
     }
-    match postcard::take_from_bytes(rest) {
+    match postcard::take_from_bytes(rest.b) {
         Ok((v, after)) => {
             *to = v;
-            *rest = after;
+            rest.b = after;
             true
         }
         Err(e) => {
-            eprintln!("the save's {lost} ({} bytes left): {e}", rest.len());
-            *rest = &[];
+            eprintln!("the save's {lost} ({} bytes left): {e}", rest.b.len());
+            *rest = Tails { b: &[], lost: true };
             false
         }
     }

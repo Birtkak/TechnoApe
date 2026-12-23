@@ -1352,7 +1352,7 @@ known_by = ["at:space"]
 group = "space"
 main = true
 at = [2, 2]
-points_at = ["luna-probe"]
+points_at = ["luna-probe", "spaceship"]
 icon = "crew capsule"
 bring = [["crew capsule", 1], ["space suit", 1], ["oxygen tank", 1]]
 text = "Go where the air ends. The easy way: launch a crew capsule, stand beside the gantry and ride it up to the station. The proud way: fly there in a ship of your own. Wear the suit, filled from an oxygen tank: outside the station nobody breathes."
@@ -1370,6 +1370,18 @@ main = true
 # A fusion engine's parts ([draft]; docs/plans/rocket-parts.md).
 at = [3, 2]
 points_at = ["luna-landing"]
+
+[[entry]]
+name = "spaceship"
+age = "space"
+title = "A ship of your own"
+question = "The rocket flies without you. What would carry you, and all you bring?"
+text = "Lay launch pads as a floor. Build a closed hull on it of any blocks, with a cockpit, a ship engine under it and fuel tanks, all joined. Ship hull is the lightest wall. Fill the tanks with propellant canisters, sit down and pick a world: it flies there and lands by itself, or take the stick."
+known_by = ["have:cockpit", "have:ship engine"]
+points_at = ["luna-landing"]
+group = "space"
+main = true
+at = [3, 3]
 
 [[entry]]
 name = "luna-landing"
@@ -1399,6 +1411,7 @@ at = [5, 2]
 
 [[entry]]
 name = "solar-panel"
+points_at = ["mass-driver"]
 age = "space"
 title = "Solar panel"
 question = "The sun gives light for free, all day."
@@ -1509,7 +1522,7 @@ known_by = ["have:titanium ingot", "have:titanium plate", "have:titanium plating
 group = "metal"
 main = true
 at = [6, 3]
-points_at = ["magnetic-nozzle", "fusion-reactor", "lunar-armour"]
+points_at = ["magnetic-nozzle", "fusion-reactor", "lunar-armour", "mass-driver"]
 
 [[entry]]
 name = "superconductors"
@@ -1570,8 +1583,8 @@ title = "The fusion engine"
 question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing"]
-text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and the giant planets come within reach."
+points_at = ["mars-landing", "hard-suit"]
+text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
 
 [[entry]]
 name = "mars-landing"
@@ -1608,7 +1621,7 @@ title = "Sabatier reactor"
 question = "Why carry the fuel home with you, if you could make it there?"
 text = "Build 17 bus casings and a roof of 9 air intakes round a sabatier reactor interface, and give it 30,000 W. From Mars's air and a water tank it makes a tank of methane and one of oxygen. An empty tank alone fills with oxygen. For water, melt 2 dusty ice into an empty tank. It works only where the air is mostly carbon dioxide."
 known_by = ["have:sabatier reactor interface", "have:air intake"]
-points_at = ["methalox"]
+points_at = ["methalox", "mirror-suit"]
 group = "machines"
 at = [12, 3]
 main = true
@@ -1621,7 +1634,7 @@ question = "Hydrogen leaks out of every tank. What stays put?"
 text = "Strap a methane tank to an oxygen tank for methalox propellant. One run of the sabatier reactor gives one of each. A chemical reactor puts the pair into 16 empty canisters instead: propellant a rocket takes, with no oil and no coal, and both tanks back."
 known_by = ["have:methane tank", "have:methalox propellant"]
 group = "space"
-at = [13, 3]
+at = [13, 4]
 
 [[entry]]
 name = "dust-storms"
@@ -1674,6 +1687,7 @@ group = "space"
 
 [[entry]]
 name = "hard-suit"
+at = [10, 1]
 age = "space"
 title = "Hard suit"
 question = "The probes that landed there were crushed and cooked within the hour. What would last?"
@@ -1684,6 +1698,7 @@ group = "space"
 
 [[entry]]
 name = "venus-landing"
+at = [11, 1]
 age = "space"
 title = "Land on Venus"
 question = "The brightest light in the evening sky is all cloud. What is under it?"
@@ -1696,6 +1711,7 @@ group = "space"
 
 [[entry]]
 name = "metal-frost"
+at = [12, 1]
 age = "space"
 title = "Metal frost"
 question = "Why are the tops of Venus's mountains white?"
@@ -1705,16 +1721,34 @@ group = "space"
 
 [[entry]]
 name = "mirror-suit"
+main = true
+at = [13, 3]
 age = "space"
 title = "Mirror suit"
 question = "Mercury is seven times as bright as home. What do you wear?"
 text = "Put a space suit in aluminium plate with copper pipe and a battery pack. It cools you for about 15 minutes at Mercury's noon (346 C) and warms you for almost an hour at night (-184 C). Land at dawn, and dig in or find a lava tube before the sun is high."
 known_by = ["have:mirror suit"]
-points_at = ["solar-furnace"]
+points_at = ["mercury-landing"]
 group = "space"
 
 [[entry]]
+name = "mercury-landing"
+age = "space"
+title = "Land on Mercury"
+question = "The planet nearest the sun has no air to carry the heat. How bad can noon be?"
+text = "By day it is hot enough to melt lead, by night colder than any winter of home. Land just behind the line where night ends, and dig in before the sun is high. Take a solar furnace: fire does not burn here, and what you came for melts in nothing less."
+known_by = ["at:Mercury"]
+points_at = ["solar-furnace"]
+icon = "mercury regolith"
+bring = [["mirror suit", 1], ["solar furnace", 1]]
+group = "space"
+main = true
+at = [14, 3]
+
+[[entry]]
 name = "solar-furnace"
+main = true
+at = [15, 3]
 age = "space"
 title = "Solar furnace"
 question = "No air, so no fire. But look at that sun."
@@ -1725,26 +1759,31 @@ group = "machines"
 
 [[entry]]
 name = "oldhamite"
+main = true
+at = [16, 3]
 age = "space"
 title = "Oldhamite"
 question = "Bright pits with no rim. Something is missing from the ground."
 text = "The pale hollows of Mercury lie over oldhamite, 6 to 14 m down. Smelt 2 rubble in a solar furnace on Mercury at 1650 C: 2 samarium and 4 cobalt. A regolith harvester on the hollows works too: 16 hollow dust give 1 samarium and 2 cobalt, and the dust hardly ends."
 known_by = ["have:oldhamite", "have:oldhamite rubble", "have:samarium", "have:cobalt", "have:hollow dust"]
-points_at = ["samarium-cobalt-magnet"]
+points_at = ["samarium-cobalt-magnet", "sun-engine"]
 group = "metal"
 
 [[entry]]
 name = "samarium-cobalt-magnet"
+points_at = ["cargo-robots"]
+main = true
+at = [17, 3]
 age = "space"
 title = "Samarium-cobalt magnet"
 question = "A small motor that is strong enough to fly?"
 text = "Sinter 1 samarium and 2 cobalt at 1150 C, in any fire that reaches it, for 2 magnets. Robots are built round them."
 known_by = ["have:samarium-cobalt magnet"]
-points_at = ["sun-engine"]
 group = "metal"
 
 [[entry]]
 name = "sun-engine"
+at = [17, 4]
 age = "space"
 title = "Sun engine"
 question = "Your solar panels cook here. What likes the heat?"
@@ -1760,7 +1799,7 @@ question = "Luna has no air to slow a throw. How hard would you have to throw?"
 text = "Eight driver coils in a line behind a mass driver interface throw cargo off Luna, a stack every ten seconds for 100 kW and no fuel. Wire a cargo catcher (2000 W) at home: it lands there. It only works where there is no air."
 known_by = ["have:mass driver interface", "have:driver coil", "have:cargo catcher"]
 group = "space"
-at = [5, 1]
+at = [7, 2]
 
 [[entry]]
 name = "diesel-generator"
@@ -1828,6 +1867,7 @@ at = [2, 6]
 
 [[entry]]
 name = "quarry"
+points_at = ["lifting-goods", "ore-trains"]
 age = "electric"
 title = "Quarry"
 question = "Why follow a vein when you can take the hill?"
@@ -1838,6 +1878,7 @@ at = [6, 5]
 
 [[entry]]
 name = "tunnel-borer"
+points_at = ["diamond-drill"]
 age = "compute"
 title = "Tunnel borer"
 question = "How do you walk to an ore a hill away?"
@@ -1848,6 +1889,7 @@ at = [1, 7]
 
 [[entry]]
 name = "lifting-goods"
+at = [7, 4]
 age = "electric"
 points_at = ["automatic-switch"]
 title = "Lifting goods"
@@ -1858,6 +1900,7 @@ group = "machines"
 
 [[entry]]
 name = "automatic-switch"
+at = [8, 4]
 age = "electric"
 title = "A factory that stops itself"
 question = "Who turns the machines off when the chest is full?"
@@ -1867,6 +1910,7 @@ group = "power"
 
 [[entry]]
 name = "diamond-drill"
+at = [2, 7]
 age = "compute"
 title = "Diamond drill"
 question = "Why wait for the rock?"
@@ -1885,6 +1929,7 @@ group = "gear"
 
 [[entry]]
 name = "ore-trains"
+at = [7, 5]
 age = "electric"
 title = "Trains that run themselves"
 question = "Who drives the ore home?"
@@ -1894,6 +1939,8 @@ group = "machines"
 
 [[entry]]
 name = "cargo-robots"
+main = true
+at = [18, 3]
 age = "space"
 title = "Cargo robots"
 question = "Must every part ride a belt?"
@@ -1904,6 +1951,9 @@ group = "machines"
 
 [[entry]]
 name = "builder-robots"
+main = true
+at = [19, 3]
+points_at = ["space-elevator"]
 age = "space"
 title = "Builder robots"
 question = "You built it once. Must you build it twice?"
@@ -1913,6 +1963,8 @@ group = "machines"
 
 [[entry]]
 name = "space-elevator"
+main = true
+at = [20, 3]
 age = "space"
 title = "Space elevator"
 question = "Every launch burns a rocket. Could you climb instead?"
@@ -1923,6 +1975,8 @@ group = "space"
 
 [[entry]]
 name = "pod-pads"
+main = true
+at = [21, 3]
 age = "space"
 title = "Pods and pads"
 question = "The ribbon hangs. What goes up, and where does it come down?"
