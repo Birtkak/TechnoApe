@@ -5,6 +5,7 @@
 //! and nothing held coasts, and the computer brakes in time over a ground it falls to.
 use crate::blocks::{AIR, BLOCKS};
 use crate::rigid::Rigid;
+use crate::trim::{Trim, SWING};
 use glam::{DQuat, DVec3, IVec3};
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
@@ -25,6 +26,9 @@ pub struct Part {
     pub fuel: f64,
     #[serde(default)]
     pub kg: f64,
+    /// A side thruster's push the way it points, N (`trim`), on the ship's own propellant.
+    #[serde(default)]
+    pub side: f64,
     /// The seat it is flown from.
     #[serde(default)]
     pub helm: bool,
@@ -96,7 +100,7 @@ impl Ships {
             if BLOCKS.placeable().all(|d| d.name != p.block) || s.part[..k].iter().any(|q| q.block == p.block) {
                 return Err(format!("{who}: a known block, once"));
             }
-            if [p.thrust, p.exhaust, p.fuel, p.kg].iter().any(|v| !v.is_finite() || *v < 0.0) || (p.thrust > 0.0) != (p.exhaust > 0.0) {
+            if [p.thrust, p.exhaust, p.fuel, p.kg, p.side].iter().any(|v| !v.is_finite() || *v < 0.0) || (p.thrust > 0.0) != (p.exhaust > 0.0) {
                 return Err(format!("{who}: its numbers are 0 or more, and an engine has both thrust and exhaust"));
             }
         }
@@ -208,6 +212,8 @@ pub struct Craft {
     pub air: bool,
     /// What it covers seen from above, m², for the air's drag (`area`): it climbs and sinks upright.
     pub area: f64,
+    /// How its engines and its weight stand to each other (`trim::Trim::of`).
+    pub trim: Trim,
 }
 
 /// What block `m` of a hull weighs, kg: its part's own mass, a block with a model a fifth of its cell (a door, a chest, a machine is mostly
@@ -245,6 +251,8 @@ pub struct Stick {
     pub right: f64,
     pub rise: f64,
     pub look: DVec3,
+    /// The velocity its computer brings the ship to, whatever else is asked (match speed).
+    pub hold: Option<DVec3>,
 }
 
 /// Where a ship is, as `Flight::step` needs it: the pull (m/s²), up, the height over the datum and over the ground right under it (m), the
@@ -257,6 +265,8 @@ pub struct Around {
     pub ground: f64,
     pub rho: f64,
     pub wind: DVec3,
+    /// How the ship is turned: its own cells' axes to these.
+    pub rot: DQuat,
 }
 
 /// The change of speed `fuel` kg gives a ship of `c`, m/s (the rocket equation).
@@ -446,7 +456,9 @@ impl Flight {
         // (the landing computer: at what the engines have to spare, it would not stop before the ground any more)
         let spare = (most.min(HARD) - pull).max(0.0) * SURE;
         let late = down > cruise(a.ground) && down * down > 2.0 * spare * (a.ground - 20.0).max(1.0);
-        let want = if a.high < LOW || late {
+        let want = if let Some(v) = stick.and_then(|s| s.hold) {
+            (v - self.v) / EASE - a.g
+        } else if a.high < LOW || late {
             let s = stick.unwrap_or(Stick { rise: -1.0, ..Default::default() });
             let level = |d: DVec3| (d - a.up * d.dot(a.up)).normalize_or_zero();
             let (f, fast) = (level(s.look), cruise(a.ground));
@@ -466,7 +478,17 @@ impl Flight {
         // what holds it up first, the rest with what is left
         let most = most.min(HARD + pull);
         let lift = a.up * want.dot(a.up).clamp(-most, most);
-        let push = lift + (want - lift).clamp_length_max((most * most - lift.length_squared()).max(0.0).sqrt());
+        // forward its engines push with all that is left; to brake and to slide it leans, and its side thrusters push. The computer flying alone,
+        // or shedding much speed, turns it so its engines do that too
+        let left = (most * most - lift.length_squared()).max(0.0).sqrt();
+        let mut across = want - lift;
+        if stick.is_some() && !late {
+            let look = stick.filter(|s| s.fwd > 0.0).map_or(DVec3::ZERO, |s| (s.look - a.up * s.look.dot(a.up)).normalize_or_zero());
+            let ahead = look * across.dot(look).clamp(0.0, left * c.trim.even);
+            let rest = across - look * across.dot(look).max(0.0);
+            across = ahead + if rest.length() * EASE < SWING && most > 0.0 { rest.clamp_length_max(c.trim.across(a.rot.inverse() * rest, mass)) } else { rest };
+        }
+        let push = lift + across.clamp_length_max(left);
         self.burn = if c.thrust > 0.0 { (push.length() * mass / c.thrust).min(1.0) } else { 0.0 };
         self.fuel = (self.fuel - self.burn * c.flow * dt).max(0.0);
         let rel = self.v - a.wind;
@@ -539,6 +561,18 @@ pub struct Helm {
     pub dock: Dock,
     /// The propellant for its engines in the space station's tanks, kg; None: there is no station.
     pub station: Option<f32>,
+    /// How its weight stands over its engines, while it stands on the ground.
+    pub trim: Option<crate::trim::Shown>,
+    /// What its computer keeps it still beside.
+    pub beside: Option<Beside>,
+}
+
+/// What match speed keeps a ship still beside: it stands still over the ground, or goes as the station or another ship goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Beside {
+    Ground,
+    Station,
+    Ship,
 }
 
 #[cfg(test)]
@@ -546,7 +580,7 @@ mod tests {
     use super::*;
 
     fn low(h: f64) -> Around {
-        Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO }
+        Around { g: DVec3::Z * -9.8, up: DVec3::Z, high: h, ground: h, rho: 1.2, wind: DVec3::ZERO, rot: DQuat::IDENTITY }
     }
 
     #[test]
@@ -574,7 +608,7 @@ mod tests {
 
     /// 40 t dry with 20 t aboard, an 845 kN engine.
     fn craft() -> Craft {
-        Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0 }
+        Craft { dry: 40e3, thrust: 845e3, flow: 845e3 / 2770.0, tank: 20e3, engines: 1, air: false, area: 25.0, trim: Trim::default() }
     }
 
     /// Up held it climbs, let go it hovers, burning what its weight needs; down held it comes down and touches slowly.

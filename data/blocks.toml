@@ -8067,6 +8067,23 @@ colour2 = [0.60, 0.62, 0.65]
 pattern = "frame"
 metal = 0.3
 
+# A side thruster ([draft], crates/engine/src/trim.rs): its bell faces who places it, and it pushes the ship the other way.
+[[block]]
+id = 3450
+name = "side thruster"
+density = 45
+model = "side thruster"
+turns = [3451, 3452, 3453]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+tip = ["100 kN sideways: a ship brakes, slides and turns faster", "Pushes away from its bell: put one on each side"]
+colour = [0.35, 0.33, 0.32]
+colour2 = [0.70, 0.44, 0.26]
+pattern = "frame"
+metal = 0.5
+
 # A hull's own block: two thin sheets on a honeycomb, light as real spacecraft walls are for their size. Any other block flies too, only heavier.
 [[block]]
 id = 2307

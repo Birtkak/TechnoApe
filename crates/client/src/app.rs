@@ -214,6 +214,7 @@ pub(crate) struct App {
     /// moved it: the view goes along with that body as it is drawn (`frame/eye.rs`).
     pub(crate) helm: Option<engine::ship::Helm>,
     pub(crate) ways: crate::ways::Ways,
+    pub(crate) landing: crate::landing::Landing,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,

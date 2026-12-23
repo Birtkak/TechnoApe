@@ -250,6 +250,7 @@ acts! {
     Marks "waypoint_overlay" "Show or hide waypoints" k(KeyCode::KeyK), "waypoints" "";
     GasView "gas_overlay" "Gas overlay" k(KeyCode::F7), "gas" "";
     Map "map" "Globe map" k(KeyCode::KeyM), "map" "";
+    Match "match_speed" "Match speed (flying a ship)" k(KeyCode::KeyX), "match" "";
     Journal "journal" "Journal" k(KeyCode::KeyJ), "journal" "";
     Guide "guide" "Ponder guide (on a thing)" k(KeyCode::KeyG), "" "";
     Recipes "recipes" "Item's recipes (inventory)" k(KeyCode::KeyR), "" "";
@@ -300,7 +301,7 @@ pub enum Row {
 
 /// The keys page's groups, in order (bugs/2026-11-11_13-13-42); every action is in one.
 const KEY_GROUPS: &[(&str, &[Act])] = &[
-    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight]),
+    ("Moving", &[Act::Forward, Act::Back, Act::Left, Act::Right, Act::Jump, Act::Sprint, Act::Down, Act::RollLeft, Act::RollRight, Act::Match]),
     ("Hands and tools", &[Act::Dig, Act::Place, Act::Hammer, Act::Shape, Act::Inventory, Act::Pick, Act::Drop, Act::Offhand]),
     ("Hotbar", &[Act::Slot1, Act::Slot2, Act::Slot3, Act::Slot4, Act::Slot5, Act::Slot6, Act::Slot7, Act::Slot8, Act::Slot9]),
     ("Looking and finding", &[Act::Zoom, Act::Marks, Act::Map, Act::Journal, Act::Guide, Act::Overlay, Act::GasView, Act::Person]),

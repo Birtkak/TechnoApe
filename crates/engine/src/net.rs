@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0030;
+pub const PROTOCOL: u32 = 0x7A_0031;
 
 impl ToServer {
     /// This build's first message.
@@ -179,8 +179,10 @@ pub enum ToServer {
     Touch { id: u32, at: [i32; 3] },
     /// The pilot picks where the autopilot flies ([draft]): a body by its row (the one it is at: land here), or none, flown by hand.
     Bound(Option<u16>),
-    /// The pilot looks at where the ship can go ([draft]): answered by `ToClient::Ways`. Last variant.
+    /// The pilot looks at where the ship can go ([draft]): answered by `ToClient::Ways`.
     Ways,
+    /// The pilot asks its computer to stop the ship beside what it looks at ([draft], `ship::Beside`), or to let go of it. Last variant.
+    Match,
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.

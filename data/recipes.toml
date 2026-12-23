@@ -4975,6 +4975,15 @@ heat = 20
 seconds = 60
 
 [[melt]]
+name = "build side thruster"
+machine = "rocket works"
+in = ["combustion chamber", 1]
+with = [["propellant valve", 1], ["wiring harness", 1]]
+out = ["side thruster", 2]
+heat = 20
+seconds = 30
+
+[[melt]]
 name = "build cockpit"
 machine = "rocket works"
 in = ["guidance unit", 1]

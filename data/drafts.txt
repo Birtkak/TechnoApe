@@ -1835,3 +1835,5 @@ data/models/fuel tanker.toml
 data/models/fuel tanker.png
 data/models/fuel loader.toml
 data/models/fuel loader.png
+data/models/side thruster.toml
+data/models/side thruster.png

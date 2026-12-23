@@ -474,7 +474,19 @@ def loader(k):
     lamp(k, 5, 15, 8.4, "glaze green rich", 4)
 
 
+def thruster(k):
+    """Its bell to the front, its plate to the back: placed on a hull it looks at who placed it."""
+    k.box((3, 3, 28), (26, 26, 4), STEEL, 2, 0.03, every=frame(STEEL, 3))
+    k.box((8, 8, 17), (16, 16, 11), IRON, 3, 0.03, side=lambda f: f.seams(5, IRON, 1))
+    for x, y in ((9, 25), (21, 25), (9, 5), (21, 5)):
+        k.box((x, y, 19), (2, 2, 10), COPPER, 3)
+    for z, long, wide in ((14, 4, 8), (10, 4, 12), (6, 4, 16), (2, 4, 19)):
+        k.drum((16, 16, z), (long, wide), "z", DARK if wide > 8 else COPPER, 3, 4, front=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, "ember rich", 1))
+    dial(k, 12, 24, 20)
+
+
 MODELS = {
+    "side thruster": ("a small bell lying on its side on a steel plate, four copper feed pipes", thruster),
     "fuel loader": ("a steel cabinet on a hazard plinth, a hose on its reel, two canisters in their cradle", loader),
     "crushed pitchblende": ("a heap of black sand, green flecks in it", heap("pitchblende pebble rich", 2, ("glaze green rich", 5))),
     "yellowcake": ("a heap of yellow powder", heap("yellow petal rich", 4)),

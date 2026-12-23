@@ -97,7 +97,8 @@ fn a_ship_lifts_off_with_all_aboard_and_lands_as_blocks() {
     assert!(s.clients[0].phys.pos.distance(p) > 15.0);
     assert!(s.clients[0].phys.pos.distance(s.clients[1].phys.pos) < 3.5);
     l[0].send(ToServer::Input(Input::default()));
-    run(&mut s, 6.0);
+    // (without side thrusters it brakes by leaning alone)
+    run(&mut s, 8.0);
     assert!(s.ships[0].flight.v.length() < 0.5, "let go it hovers: {}", s.ships[0].flight.v);
     l[0].send(ToServer::Input(Input { down: true, ..Default::default() }));
     let mut t = 0.0;
@@ -222,6 +223,70 @@ fn a_ship_over_the_air_stays_in_orbit() {
     run(&mut s, 10.0);
     let h = s.world.altitude(s.clients[0].phys.pos);
     assert!(h < 1700.0, "half the speed does not hold it up: {h:.0} m");
+}
+
+/// Match speed: looking at another ship it goes as that one goes; looking at nothing, or asked with the other gone, it stands still over the
+/// ground; asked again, a new hand on the stick or a trip lets go.
+#[test]
+fn a_ship_stops_beside_what_its_pilot_looks_at() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    l[0].send(ToServer::Use(helm));
+    s.tick();
+    l[0].send(ToServer::Match);
+    s.tick();
+    assert!(s.ships[0].beside().is_none(), "not on the pad");
+    l[0].send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 0.5);
+    l[0].send(ToServer::Input(Input::default()));
+    run(&mut s, 25.0);
+    let c = s.world.bodies[0].centre;
+    let up = (s.clients[0].phys.pos - c).normalize();
+    let ahead = up.any_orthonormal_vector();
+    let p = c + up * (s.world.bodies[0].radius + 3000.0);
+    let mine = s.ships[0].body;
+    s.world.rigid.get_mut(mine).unwrap().pos = p;
+    s.ships[0].flight.v = ahead * -60.0;
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    // another ship 300 m ahead, passing at 50 m/s
+    let v = ahead.cross(up) * 50.0;
+    let (dims, cells) = { let b = s.world.rigid.get(mine).unwrap(); (b.dims, b.cells.clone()) };
+    let other = s.world.rigid.spawn(dims, cells, p + ahead * 300.0, glam::DQuat::IDENTITY, false);
+    let mut o = s.ships[0].clone();
+    (o.body, o.pilot, o.flight.v) = (other, None, v);
+    s.ships.push(o);
+    // (the stick held as it is asked does not end it)
+    l[0].send(ToServer::Input(Input { mv: [1.0, 0.0], fwd: ahead.as_vec3().to_array(), ..Default::default() }));
+    s.tick();
+    l[0].send(ToServer::Match);
+    s.tick();
+    assert_eq!(s.ships[0].beside(), Some(ship::Beside::Ship));
+    l[0].send(ToServer::Input(Input { fwd: ahead.as_vec3().to_array(), ..Default::default() }));
+    run(&mut s, 25.0);
+    let (a, b) = (s.ships[0].flight.v, s.ships[1].flight.v);
+    println!("{a:.2} beside {b:.2}");
+    assert!(b.length() > 30.0 && a.distance(b) < 1.0, "{a} beside {b}");
+    // the other gone, it is let go, and asked again it stands still over the ground
+    s.world.rigid.list.retain(|b| b.id != other);
+    run(&mut s, 0.1);
+    assert_eq!(s.ships[0].beside(), None);
+    l[0].send(ToServer::Match);
+    run(&mut s, 15.0);
+    assert_eq!(s.ships[0].beside(), Some(ship::Beside::Ground));
+    assert!(s.ships[0].flight.v.length() < 0.5, "{}", s.ships[0].flight.v);
+    let at = s.world.rigid.get(mine).unwrap().pos;
+    run(&mut s, 5.0);
+    assert!(s.world.rigid.get(mine).unwrap().pos.distance(at) < 3.0);
+    // asked again it lets go, and a new hand on the stick ends it
+    l[0].send(ToServer::Match);
+    s.tick();
+    assert_eq!(s.ships[0].beside(), None);
+    l[0].send(ToServer::Match);
+    run(&mut s, 0.2);
+    assert!(s.ships[0].beside().is_some());
+    l[0].send(ToServer::Input(Input { mv: [1.0, 0.0], ..Default::default() }));
+    run(&mut s, 0.2);
+    assert_eq!(s.ships[0].beside(), None);
 }
 
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
@@ -966,6 +1031,19 @@ fn a_station_that_is_gone_or_empty_leaves_no_ship_stranded() {
     }
     println!("down in {t} s: {:?}", chat(&l));
     assert!(s.ships.is_empty() && s.clients[0].vitals.dead.is_none() && s.world.nearest(s.clients[0].phys.pos) == 0);
+}
+
+/// The ready-made ships stand even over their engines: they lose nothing of their handling.
+#[test]
+fn the_ready_made_ships_stand_even() {
+    for kind in ["ship", "large-ship", "fusion-ship"] {
+        let (mut s, l, helm, _) = by_station(kind);
+        l.send(ToServer::Use(helm));
+        s.tick();
+        assert_eq!(s.ships.len(), 1, "{kind}: {:?}", chat(&l));
+        let t = s.ships[0].craft.trim;
+        assert!(t.even > 0.999, "{kind}: {t:?}");
+    }
 }
 
 /// What a fuel stop saves the ready-made ships: the change of speed each trip asks, from the ground and from the station.

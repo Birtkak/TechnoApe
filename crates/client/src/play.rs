@@ -1499,6 +1499,8 @@ impl App {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);
                 self.note(if self.gas_view { "gas overlay on: oxygen green, CO2 dark red, nitrogen light red, argon purple, steam blue, smoke brown, vacuum grey".into() } else { "gas overlay off".into() });
             }
+            // at a ship's helm: stand still beside what is looked at (the server finds what)
+            "match" if self.helm.is_some() && self.menu.is_none() && !self.texting() => self.link.send(ToServer::Match),
             "waypoints" => {
                 let on = !self.settings.on(S::Marks);
                 self.settings.set(S::Marks, on as u8 as f64);
@@ -3482,6 +3484,8 @@ impl App {
         if !title {
             let mut p = hud::Paint::new(lw, lh);
             self.liftoff_draw(&mut p);
+            self.shipcheck_draw(&mut p);
+            self.landing_draw(&mut p);
             rects.extend(p.out);
         }
         if !title && !self.creative && !self.spectator {

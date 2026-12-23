@@ -596,9 +596,15 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump, or a world picked with the map key, starts the count: 10 s on a ship's first flight, 5 later.
   The engines light at 3 and it climbs to 30 m by itself; the down key, or the same world picked again, stops the count. Everyone on the server is told of a first flight and of a trip to another
   world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
+  The list also says how the ship stands: "Balance" (even, or too heavy on a side) and "Reach" (the worlds its fuel takes it to, with or without the way back), and beside it stands a
+  drawing of the ship from behind and from the side, with an arrow for every engine and a yellow mark at the middle of its weight.
   In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
-  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **The map key (M) opens "Where to?"**: the station and every world as a picture,
+  speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. **X matches speed**: look at another ship or
+  the station (within 3 km) and the ship goes as that goes, look anywhere else and it stands still over the ground; X again, or a new push on the stick, lets go. Under 300 m
+  the landing view at the right shows the ground under the ship from straight above, its footprint green where it stands even and red where it does not.
+  Engines count where they stand: a ship whose weight is far off its engines handles slower (never less than half, and it never tips over), and without `side thruster`s it brakes and
+  slides by leaning only. A side thruster (2 from the rocket works) pushes away from its nozzle, which faces you as you place it; put one on every side. **The map key (M) opens "Where to?"**: the station and every world as a picture,
   with how long it takes or what is missing; a button leads to the globe and one back; point at one for the whole story, click it and the ship flies there and lands by itself (Luna 5 minutes, Venus 15,
   Mars 20). It says how many canisters to take along for the way back. The same world again gives you the helm back, the world you are over lands it. The strip at the top
   says what the ship is doing, the time left and the fuel, and warns when something is wrong. (1 to 9 pick a world without the screen, Terra first.) Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in

@@ -787,6 +787,21 @@ The developer's call (2026-12-23): lift-off with a mission control checklist, a 
 - Formats: `ToClient::LiftOff`, last variant, PROTOCOL 0x7A_002F. No save change.
 Claude's defaults, for the developer to judge: the lengths of the count, the 30 m, the block over the ship and the missing air as no go.
 
+### Engines count where they stand, mildly, and the pilot sees it on the pad [draft, 2026-12-23]
+The developer's call (2026-12-23), of the proposals for flight: the ship check, match speed, the landing view, and engines that push the way they point, in the mild form.
+- `engine::trim`: the middle of a ship's weight against the middle of its engines' push. Up to 0.15 of its half width off costs nothing (the ready-made ships all do); farther off it handles slower, down to
+  half. The computer always keeps it upright: a lopsided ship never spins, and it lifts, climbs, burns and reaches as any other. So no ship built before falls out of the sky.
+- Forward a ship pushes with all its engines have left. Braking and sliding by hand it only leans, 8 m/s2, and turns at 0.45 rad/s. The `side thruster` (ids 3450 to 3453, 100 kN, 120 kg, on
+  the ship's own propellant and at no cost of its own) adds its push to the way it points, and turns the ship faster. With more than 40 m/s to shed, or flown by the autopilot, a ship
+  swings its engines round and brakes with all of them, as before.
+- On the pad the checklist says "Balance" and "Reach", never no go, and a drawing shows the weight and an arrow for every engine (`client::shipcheck`).
+- Match speed (`ToServer::Match`, `ship::Beside`): the server finds what the pilot looks at, within 3 km and 0.15 rad of the middle of the view or anywhere on a big one near by, and the computer
+  holds that thing's velocity; nothing there: it stands still over the ground, which takes propellant. A new push on the stick, a trip or an empty seat ends it. Not saved.
+- The landing view (`engine::landing`, `client::landing`): under 300 m, the columns under the ship from above, even when they differ by 2 layers at most. The client looks at them itself,
+  0.4 ms a frame at the most.
+- Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, PROTOCOL 0x7A_0031. No save change.
+Claude's defaults, for the developer to judge: every number here.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's

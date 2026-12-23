@@ -55,7 +55,9 @@ mod report;
 mod telescope;
 mod drone;
 mod tethers;
+mod landing;
 mod liftoff;
+mod shipcheck;
 mod tips;
 mod textedit;
 mod update;
@@ -1089,6 +1091,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         seat_told: None,
         helm: None,
         ways: Default::default(),
+        landing: Default::default(),
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),
