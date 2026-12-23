@@ -44,7 +44,7 @@ pub const FROM: u32 = 600;
 
 /// The worlds. Versions: 600 to 699 Jupiter's moons, 700 to 799 Saturn's, 800 to 899 Uranus's and Neptune's, 900 to 999
 /// the rest.
-pub const CRUSTS: &[Crust] = &[super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON];
+pub const CRUSTS: &[Crust] = &[super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON, super::dwarfs::PLUTO, super::dwarfs::CHARON, super::dwarfs::CERES, super::rubble::PHOBOS, super::rubble::DEIMOS];
 
 /// The entry of a map's version.
 pub fn of(version: u32) -> Option<&'static Crust> {

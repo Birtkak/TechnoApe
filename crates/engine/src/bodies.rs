@@ -155,6 +155,7 @@ struct Raw {
     air: bool,
     day: Option<f64>,
     turns: Option<f64>,
+    faces: Option<String>,
     colour: Option<[f32; 3]>,
     orbit: Option<f64>,
     orbit_min: Option<f64>,
@@ -410,6 +411,8 @@ pub struct Row {
     /// How often it turns in one of its years, in place of `day`: a planet the sun's tide has locked into step (Mercury's
     /// 1.5: three turns in two years, so one noon to the next is two years). A whole or half number.
     pub turns: Option<f64>,
+    /// The moon (a row below) it always turns the same side to, in place of `day`: its day is that moon's month (Pluto's Charon).
+    pub faces: Option<usize>,
     /// How far its axis leans, degrees (a body that circles the sun and is not home): the axis is the ecliptic's north turned toward
     /// +y, as the home's is (`sky::Sky::planet`), and its moons circle in its equator's plane. Over 90: it turns the other way.
     pub tilt: f64,
@@ -464,7 +467,9 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
     }
     let mut seen: Vec<String> = Vec::new();
     let mut rows: Vec<Row> = Vec::new();
+    let mut faces = Vec::new();
     for (i, r) in f.body.into_iter().enumerate() {
+        faces.extend(r.faces.clone().map(|m| (i, m)));
         for w in std::iter::once(&r.name).chain(&r.words) {
             let w = w.to_lowercase();
             if w == "sun" || seen.contains(&w) {
@@ -635,7 +640,15 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
+        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, faces: None, tilt: r.tilt.unwrap_or(0.0), incline: r.incline, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
+    }
+    for (i, name) in faces {
+        let m = rows.iter().position(|r| r.name == name && r.parent == Some(i));
+        let r = &mut rows[i];
+        if m.is_none() || r.home || r.parent.is_some() || r.day.is_some() || r.turns.is_some() {
+            return Err(format!("body '{}': faces '{name}': it is for a body that circles the sun, is not home, has no day or turns, and names a moon of its own", r.name));
+        }
+        r.faces = m;
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));
@@ -755,6 +768,27 @@ mod tests {
         eprintln!("[bake] a new world of seed {seed} planet {n} generation {gen}: {:.1} s", t.elapsed().as_secs_f64());
         for m in maps {
             eprintln!("[bake]   {} {} version {}: hash {:016x}", m.seed, m.n, m.version, m.hash);
+        }
+    }
+
+    /// Pluto and Charon keep the same side to each other: Charon hangs still in Pluto's sky, over the point the bake counts from
+    /// (`dwarfs::TO_CHARON`), and Pluto in Charon's.
+    #[test]
+    fn pluto_and_charon_look_at_each_other() {
+        let w = crate::world::World::new(256, 64, 1);
+        let (p, c) = (w.find("Pluto").unwrap(), w.find("Charon").unwrap());
+        assert_eq!(w.rows[p].faces, Some(c));
+        assert!(w.bodies[p].day > 0.0 && w.bodies[p].day == w.bodies[c].period);
+        for k in 0..9 {
+            let t = 12_345.0 * k as f64;
+            let (a, b) = (w.pose(p, t), w.pose(c, t));
+            let (up, down) = (a.rot.inverse() * (b.centre - a.centre).normalize(), b.rot.inverse() * (a.centre - b.centre).normalize());
+            assert!((up - crate::bake::dwarfs::TO_CHARON).length() < 1e-6 && (down + glam::DVec3::X).length() < 1e-6, "{t}: {up} {down}");
+        }
+        // (a moon of another, or none, is refused)
+        let text = include_str!("../../../data/bodies.toml");
+        for to in ["Luna", "Pluto", "Nowhere"] {
+            assert!(parse(&text.replace("faces = \"Charon\"", &format!("faces = \"{to}\""))).unwrap_err().contains("'Pluto': faces"), "{to}");
         }
     }
 

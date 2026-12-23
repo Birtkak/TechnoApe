@@ -1668,7 +1668,7 @@ title = "The fusion engine"
 question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit"]
+points_at = ["mars-landing", "hard-suit", "ceres-landing", "pluto-landing"]
 text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
 
 [[entry]]
@@ -1685,7 +1685,7 @@ main = true
 
 # Mars: the world after Luna.
 at = [0, 1]
-points_at = ["mars"]
+points_at = ["mars", "phobos-landing", "deimos-landing"]
 
 [[entry]]
 name = "mars"
@@ -2067,4 +2067,103 @@ title = "A pad that fuels the ship"
 question = "Filling a ship takes stack after stack by hand. Could the factory do it?"
 text = "Stand a fuel loader against the edge of the launch pad. Belts and chutes bring it propellant canisters, or fusion cells for a fusion engine, and it fills every tank over the pad by itself. A belt that starts at it carries the empty canisters back to be filled again. Open it to see how full the ship is."
 known_by = ["have:fuel loader"]
+group = "space"
+
+# Mars's moons, Ceres, Pluto and Charon ([draft]). All optional: nothing on the main path needs them.
+[[entry]]
+name = "phobos-landing"
+age = "Phobos"
+at = [0, 0]
+title = "Land on Phobos"
+question = "A small dark rock hurries over the sky of Mars. What is it?"
+text = "A dark lump of rock 200 m through, all that is left of something bigger. It pulls little, so a jump takes you high. One crater is nearly half as wide as the moon itself: that hit almost broke it."
+known_by = ["at:Phobos"]
+icon = "moonlet dust"
+points_at = ["wet-rock"]
+group = "space"
+
+[[entry]]
+name = "wet-rock"
+age = "Phobos"
+at = [1, 0]
+title = "Wet rock"
+question = "Black rock, as dry as dust. Is it?"
+text = "A tenth of wet rock is water, held in its clay. Heat 4 of them with an empty tank to 600 C, in a furnace that needs no air, and the tank fills. An electrolyser splits the water into fuel for a ship, so Phobos can fill you up on the way home from Mars. Deimos and Ceres are made of it too."
+known_by = ["have:wet rock"]
+group = "metal"
+
+[[entry]]
+name = "deimos-landing"
+age = "Deimos"
+at = [0, 0]
+title = "Land on Deimos"
+question = "The small moon of Mars looks smooth. Where are its craters?"
+text = "Under its own dust. Deimos pulls so little that what an impact throws up falls back slowly, all over it. Walk to the south pole: half of it is one wide hollow. From here Mars fills more of the sky than Terra does over Luna."
+known_by = ["at:Deimos"]
+icon = "moonlet dust"
+group = "space"
+
+[[entry]]
+name = "ceres-landing"
+age = "Ceres"
+at = [0, 0]
+title = "Land on Ceres"
+question = "A world between Mars and Jupiter, black as coal, with a light on it. Who left it on?"
+text = "Nobody: it is salt. Ceres is the largest of the asteroids, and only a fusion ship gets there, in 11 minutes. Look for the wide crater with the bright floor, and for the one mountain that stands alone."
+known_by = ["at:Ceres"]
+icon = "dark clay"
+points_at = ["white-soda"]
+group = "space"
+
+[[entry]]
+name = "white-soda"
+age = "Ceres"
+at = [1, 0]
+title = "White soda"
+question = "What boils up from under the clay, and dries as white as snow?"
+text = "Salt water does: there is an old sea under the crust. What it leaves is soda. Glassmakers have always wanted it: 4 sand and 1 white soda melt into 3 glass at 1000 C instead of 1400."
+known_by = ["have:white soda"]
+group = "fire"
+
+[[entry]]
+name = "pluto-landing"
+age = "Pluto"
+at = [0, 0]
+title = "Land on Pluto"
+question = "It has a heart. You can see it from orbit."
+text = "A fusion ship takes 33 minutes to get here. The sun is only the brightest star, and it is -230 C. The heart is a sea of frozen air, and the mountains on its shore are blocks of ice as hard as rock. Charon hangs over one side and never moves."
+known_by = ["at:Pluto"]
+icon = "nitrogen ice"
+points_at = ["methane-ice", "charon-landing"]
+group = "space"
+
+[[entry]]
+name = "methane-ice"
+age = "Pluto"
+at = [1, 0]
+title = "Ice blades"
+question = "A field of knives, each taller than a house. Who sharpened them?"
+text = "The sun did, very slowly. The blades are methane ice, east of the heart. Melt 1 in a furnace with an empty tank and you have a methane tank, half of the fuel for a rocket. Ice gives the other half: melt it and split the water."
+known_by = ["have:methane ice"]
+group = "power"
+
+[[entry]]
+name = "red-tholin"
+age = "Pluto"
+at = [1, 1]
+title = "Red tar"
+question = "Snow that is red. What dyed it?"
+text = "Sunlight turns methane into tar, and it has been falling on Pluto for four billion years. It lies in a belt round the middle, and the wind has carried it as far as the north pole of Charon."
+known_by = ["have:red tholin"]
+group = "wood"
+
+[[entry]]
+name = "charon-landing"
+age = "Charon"
+at = [0, 0]
+title = "Land on Charon"
+question = "Pluto's moon is half as wide as Pluto. Which of the two goes round the other?"
+text = "Both do, and each always shows the other the same face. A sea under Charon's ice froze once, swelled and burst it open: walk the canyons, 100 m deep. Look for ammonia ice under their floors, and for the mountain that stands in a moat."
+known_by = ["at:Charon"]
+icon = "grey ice"
 group = "space"

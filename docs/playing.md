@@ -249,6 +249,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   `run=stand body=3 eye=50000 look=jupiter` films it from 50 km over its cloud tops (`eye=` is the height over
   them). F3 lists it as "gas" under Size and "Feet in" says the cloud tops hold you. `report=1` gives every body's
   `gas`, `masses` (of Terra's) and `soi_m` under `interior`.
+- The rest of the solar system (generation 38, a new world only): `/goto` takes Io, Europa, Ganymede, Amalthea, Saturn, Mimas, Enceladus, Tethys, Dione, Rhea, Titan,
+  Iapetus, Hyperion, Phoebe, Uranus, Miranda, Ariel, Umbriel, Titania, Oberon, Puck, Neptune, Triton, Proteus, Nereid, Pluto, Charon, Ceres, Phobos and Deimos. On the map
+  a click on a planet opens its moons. A picture of a world's whole ground: `technoape-server bakemap=data/bodies.toml body=Pluto seed=1`.
 - Callisto, the giant's icy moon (generation 7; the name is a working one): `/goto callisto` waits for its ground
   ("going to Callisto: its ground is loading") and stands you on it. Its pull is light (1.85 m/s^2, a third of
   Luna's: high jumps); it keeps one face to the giant, which hangs 14.4 degrees wide and never rises or sets there;
@@ -636,7 +639,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   hatch`es close it. `fuel tank`s that touch, on any side and in any shape, are one tank: they look like one, fill as one, by the stack, and one dug out leaves
   its fuel to the rest as far as that has room. `/structure large-ship` stands a ready-made one. The
   `fusion ship engine` is as large (its interface in 26 `engine frame`s, 12 MN), holds its own 27 `fusion cell`s and flies on no ship with kerosene aboard:
-  Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Jupiter and Callisto 15 (over Jupiter the ship circles). `/structure fusion-ship`.
+  Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Ceres 11, Jupiter 15, Saturn 20, Uranus 25, Neptune 30, Pluto 33, their moons the same (over a gas giant the ship circles). `/structure fusion-ship`.
   To shape a hull: `ship hull slope` and `ship hull overhang` lean in and out, `ship hull edge` rounds an upright corner, `ship hull corner` a slope's; they turn as
   you face. `dark ship hull` and `dark ship hull edge` are the heat shield's colour. `landing leg`s on a `landing foot`; a `ship nose` caps a hull 7 wide, a `large ship nose`
   one 9 wide (one block, set on the middle of the roof). The ready-made large and fusion ship are boarded by the `iron ladder` up their side to the hatch.
