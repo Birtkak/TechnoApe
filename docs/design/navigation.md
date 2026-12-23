@@ -57,7 +57,7 @@ waypoint, your own place and heading marked on it.
 ## One map (built 2026-12-23, first step)
 The map is one screen with many uses (the developer), so the game does not grow a screen for each. **What is far
 away is on the map; what is in front of you is clicked in the world.** It has three parts that stay where they are:
-the views along the top (Land, Travel, Ore, Weather), the list of worlds and what is on them at the left, and the
+the views along the top (Land, Travel, Ore, Weather, Factory), the list of worlds and what is on them at the left, and the
 card of the thing picked at the right, with only what can be done to it. The wheel goes from a base to the planet
 to all planets.
 - A ship's map key opens it in Travel: how long to each world, or what is missing, and Fly here.

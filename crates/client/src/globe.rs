@@ -276,11 +276,17 @@ pub enum Mode {
     Wind,
     Rain,
     Rock,
+    /// The ground as it looks, with the machines that stand still (ADR 0592, factory.rs).
+    Factory,
 }
 impl Mode {
-    pub const ALL: [Mode; 6] = [Mode::Terrain, Mode::Height, Mode::Heat, Mode::Wind, Mode::Rain, Mode::Rock];
+    pub const ALL: [Mode; 7] = [Mode::Terrain, Mode::Height, Mode::Heat, Mode::Wind, Mode::Rain, Mode::Rock, Mode::Factory];
     pub fn name(self) -> &'static str {
-        ["Terrain", "Height", "Heat", "Wind", "Rain", "Rock"][self as usize]
+        ["Terrain", "Height", "Heat", "Wind", "Rain", "Rock", "Factory"][self as usize]
+    }
+    /// The view its picture is made in.
+    pub fn picture(self) -> Mode {
+        if self == Mode::Factory { Mode::Terrain } else { self }
     }
     /// Drawn from the server's air columns, so drawn again as they change.
     pub fn live(self) -> bool {
@@ -351,7 +357,7 @@ pub fn sky_at(sky: &[engine::weather::Cell], d: DVec3) -> Option<engine::weather
 fn field_colour(mode: Mode, map: &Map, c: usize, z: f32, d: DVec3, air: &Fields, heights: &[(f32, [f32; 3])], dust: Option<&engine::world::Dust>) -> [f32; 3] {
     let cool = || engine::bake::air::Params::default().cool(z.max(0.0));
     let rgb = match mode {
-        Mode::Terrain => unreachable!("the terrain is `image`'s"),
+        Mode::Terrain | Mode::Factory => unreachable!("the terrain is `image`'s"),
         Mode::Height => return ramp(heights, z),
         Mode::Rock => return rock_at(map, c).map_or(NONE, |r| ROCK[(r as usize).min(ROCK.len() - 1)]),
         Mode::Heat if dust.is_some() => return ramp(&DUST_HEAT, dust.unwrap().at(d) as f32),
@@ -763,7 +769,7 @@ impl State {
     /// Whether body b's picture is to be made again for the mode shown and the air's `stamp` (`weather::Sky::stamp`;
     /// 0 for a mode that is not live): its first is in and none is on a worker.
     pub fn stale(&self, b: usize, stamp: f64) -> bool {
-        self.got.get(b).is_some_and(|g| *g) && !self.busy[b] && (self.scars_new[b] || self.drawn[b] != (self.mode, if self.mode.live() { stamp } else { 0.0 }))
+        self.got.get(b).is_some_and(|g| *g) && !self.busy[b] && (self.scars_new[b] || self.drawn[b] != (self.mode.picture(), if self.mode.live() { stamp } else { 0.0 }))
     }
     /// Body b's scars are now `list` (ADR 0351), its melted ground `melts`: its picture is drawn again with them (`stale`).
     pub fn set_scars(&mut self, b: usize, list: Vec<engine::world::Scar>, melts: Vec<engine::world::Melt>, radius: f64) {
@@ -775,7 +781,7 @@ impl State {
     }
     /// Makes body b's picture again in the mode shown (`stale`), from its map and the air's columns then.
     pub fn redraw(&mut self, b: usize, map: std::sync::Arc<Map>, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64) {
-        let mode = self.mode;
+        let mode = self.mode.picture();
         self.make(b, mode, sky, dust, if mode.live() { stamp } else { 0.0 }, move || Some(map));
     }
     fn make(&mut self, b: usize, mode: Mode, sky: Option<Vec<engine::weather::Cell>>, dust: Option<engine::world::Dust>, stamp: f64, map: impl FnOnce() -> Option<std::sync::Arc<Map>> + Send + 'static) {

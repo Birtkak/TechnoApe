@@ -130,11 +130,13 @@ impl App {
         }
         let g = &mut self.globe;
         // by the shorter side: a tall window (ADR 0279) holds the whole globe too
-        (g.view.cx, g.view.cy, g.view.r) = (lw as f64 * 0.5, lh as f64 * 0.5, globe::fit(lw.min(lh) as f64) * g.zoom);
+        // (the Factory view's panel stands at the right: the globe in the middle of what it leaves)
+        let mid = if g.mode == globe::Mode::Factory && !globe::system(g.zoom) { places::middle(lw, crate::factory::frame(lw, lh)[0]) } else { lw * 0.5 };
+        (g.view.cx, g.view.cy, g.view.r) = (mid as f64, lh as f64 * 0.5, globe::fit(lw.min(lh) as f64) * g.zoom);
         let b = g.body;
         if let Some(slot) = g.slots.get(b).copied().flatten() {
             // a data mode lit from the viewer, so its colours read on the night side too
-            let sun = if g.mode == globe::Mode::Terrain { w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre } else { g.view.axes(g.zeros[b])[2] };
+            let sun = if g.mode.picture() == globe::Mode::Terrain { w.from_inertial(b, w.sky.sun(w.time)) - w.bodies[b].centre } else { g.view.axes(g.zeros[b])[2] };
             let head = g.view.head(g.zeros[b], PX, sun, slot, self.creative, lw as f64, w.bodies[b].air, g.relief[b]);
             gpu.queue.write_buffer(&gpu.globe_buf, 0, bytemuck::cast_slice(&head));
         }
@@ -191,7 +193,7 @@ impl App {
     }
 
     /// The map in view `v`: its first picture, no ore alone, no card.
-    fn globe_view(&mut self, v: View) {
+    pub(crate) fn globe_view(&mut self, v: View) {
         if v == View::Travel {
             self.ways_pics();
         }
@@ -370,6 +372,10 @@ impl App {
                 _ => return,
             }
         }
+        // (the Factory view picks machines alone, by their rows)
+        if self.factory_on() {
+            return;
+        }
         self.globe.picked = self.globe_mark_under().or_else(|| self.globe_finding_under().map(|f| Pick::Finding(f.at)));
         // (a double click on anything but a waypoint makes none over it)
         if !double || self.globe.picked.is_some_and(|p| !matches!(p, Pick::Waypoint(_))) {
@@ -418,6 +424,9 @@ impl App {
         let mut out = Vec::new();
         if w.frame_at(self.me.pos) == b {
             out.push(row(Pick::You, "You".into(), String::new(), ([1.0, 0.85, 0.2], 3), self.me.pos - w.bodies[b].centre));
+        }
+        if g.page == View::Factory {
+            return out;
         }
         if g.page != View::Ore {
             out.extend(self.marks.iter().filter(|m| m.body == b).map(|m| row(Pick::Mark(m.colour), m.name.clone(), far(m.rel), (nav::colour(m.colour), m.icon), m.rel)));
@@ -537,8 +546,9 @@ impl App {
         }
         let ores = if g.page == View::Ore { g.ores(g.body).into_iter().map(|o| o.0).collect() } else { Vec::new() };
         // (the legend is at most this high: three rows of provinces)
-        let foot = if g.mode == globe::Mode::Terrain { 0.0 } else { 210.0 };
-        Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card(), foot }
+        let foot = if g.mode.picture() == globe::Mode::Terrain { 0.0 } else { 210.0 };
+        let panel = self.factory_on().then(|| self.factory_layout(self.ui_size().0, self.ui_size().1)).map(|l| (l.frame, l.stuck));
+        Shown { views: self.globe_views(), view: g.page, ores, rows, scroll: g.list, card: self.globe_card(), panel, foot }
     }
 
     /// The card of what is picked; at a helm with nothing picked, what to do.
@@ -702,6 +712,7 @@ impl App {
                     self.open_new_waypoint();
                 }
             }
+            Button::Stuck(k) => self.factory_click(k),
             Button::Act(a) => self.globe_do(a),
         }
     }
@@ -750,7 +761,7 @@ impl App {
         // the rock provinces the legend lists, by id (Rock mode's)
         let mut ids = 0..0;
         let (title, bar, unit, swatches): (&str, Vec<(f32, [f32; 3])>, &str, Vec<(String, [f32; 3])>) = match g.mode {
-            Mode::Terrain => return,
+            Mode::Terrain | Mode::Factory => return,
             Mode::Height => ("Height over the sea", globe::height_stops(lo, hi, w.bodies[b].air), "m", Vec::new()),
             Mode::Heat if !w.bodies[b].air => ("The ground's surface, now", globe::DUST_HEAT.to_vec(), "C", globe::MELT_HEAT.iter().filter(|_| w.bodies[b].melts().iter().any(|m| !m.done(w.bodies[b].radius))).map(|m| (m.0.to_string(), m.1)).collect()),
             Mode::Heat => (if live { "Air at the ground, now" } else { "Air at the ground, the year's mean" }, globe::HEAT.to_vec(), "C", Vec::new()),
@@ -874,7 +885,7 @@ impl App {
 
     /// The globe's page (`build`): the system when zoomed out past the globe, the focused globe, the marks on
     /// it, the buttons and what is under the pointer. Returns the buttons' boxes. `fwd` is where the player looks.
-    pub(crate) fn globe_draw(&self, p: &mut hud::Paint, lw: f32, lh: f32, fwd: DVec3) -> Vec<[f32; 4]> {
+    pub(crate) fn globe_draw(&self, p: &mut hud::Paint, lw: f32, lh: f32, fwd: DVec3, season: (f64, f64)) -> Vec<[f32; 4]> {
         let (g, w) = (&self.globe, &self.world);
         let (b, zero, v) = (g.body, g.zeros[g.body], g.view);
         let body = &w.bodies[b];
@@ -934,7 +945,7 @@ impl App {
         let at = |rel: DVec3| g.at(b, &v, rel).map(|(x, y)| (x as f32, y as f32));
         // what building and digging made of the columns the client was told of, once a block is a pixel (a block at
         // the least `PX` wide, so one shows); survival's only on land it has seen
-        if !sys && s >= globe::EDITS_FROM && g.mode == globe::Mode::Terrain {
+        if !sys && s >= globe::EDITS_FROM && g.mode.picture() == globe::Mode::Terrain {
             let seen = g.seen.get(b).and_then(Option::as_ref);
             let k = (s.max(PX) as f32).ceil();
             for t in g.visible(b, body, &v, (lw as f64, lh as f64), EDITS_MAX) {
@@ -1096,7 +1107,9 @@ impl App {
             }
         });
         p.text_px(24.0, 20.0, &body.name, [1.0, 1.0, 1.0, 0.95], hud::PX * 1.5);
-        if !sys {
+        if self.factory_on() {
+            self.factory_draw(p, lw, lh, season);
+        } else if !sys {
             self.globe_legend(p, lw, lh);
         }
         if !sys && g.page == View::Weather && shown.card.is_none() {
@@ -1125,6 +1138,8 @@ impl App {
         let under = g.pick(b, &v, self.pointer.0 as f64, self.pointer.1 as f64).filter(|_| self.creative && !sys).map(|d| format!("{} {}", body.name, nav::geo_text(nav::geo(d, zero))));
         let hint = if sys {
             "Click a world to go to it, wheel to come nearer."
+        } else if self.factory_on() {
+            "Click a row to find the machine."
         } else {
             "Drag to turn, wheel to come nearer."
         };

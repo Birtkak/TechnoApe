@@ -63,6 +63,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   told "a meteorite fell 1.2 km south-west of you". Its crater holds meteoric iron (an iron pick; the bloomery: 2 iron ingots a
   block), one in three a lump of taenite too (the blast furnace: 2 nickel ingots and an iron ingot); nickel makes the
   nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
+- The map's Factory view (ADR 0592): P opens the map on it (P, M or Esc closes; its key along the top and Tab reach it too). At the right: how many machines
+  of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
+  Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:
+  its row in the list. Off-screen: `acts="1:say:/start compute,6:factory"`, `globe:mode:factory`; `factory:0` clicks the first row.
 - The camera drone ([draft], Electric Age): a `drone dock` at a base on any planet or moon keeps one drone; right click on a `drone
   console` with power (150 W by wire) and you fly it, its camera your whole view, from any other planet too: the walk keys fly, jump
   and crouch climb and sink, sprint is fast (9 and 26 m/s), the mouse looks, left click is its lamp, the wheel takes the next
@@ -736,3 +740,5 @@ ordinary and `play` builds have no hooks at all.
 - `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
 - Right click on the cabin door: up to the balance height, two minutes there, and down again.
+- The monolith (ADR 0591, generation 36, new worlds only): a dark tower a kilometre tall with lit seams, 2 to 3 km from the start.
+  Nothing digs, melts or breaks it. `/goto monolith` (creative) goes to its foot.

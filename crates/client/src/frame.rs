@@ -581,10 +581,13 @@ impl App {
         let murk_gpu = (0..self.world.bodies.len())
             .filter(|&i| !title && self.args.get("murk", 1) != 0 && self.world.rows[i].gases.is_some_and(|g| g.pa > MURK_PA) && self.world.bodies[i].air)
             .min_by(|&a, &b| body_dist[a].total_cmp(&body_dist[b]))
-            .map_or([[0.0; 4]; 4], |i| {
+            .map_or([[0.0; 4]; 5], |i| {
                 let q = glam::DQuat::from_mat3(&cams[i].1.transpose()).as_quat();
                 let c = murk_colour(day);
-                [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }]]
+                // (its foot under the camera; from far off, where the deck hides it, or before her ground is there: the datum)
+                let b = &self.world.bodies[i];
+                let foot = if body_dist[i] < 2000.0 && self.world.loaded(i) { murk_foot(b.radius, (cams[i].0 - b.centre).normalize(), |d| b.top(d)) as f32 } else { 0.0 };
+                [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, 0.0, 0.0, 0.0]]
             });
         // the far bodies as points, the giant's disc (step 6a)
         let px = self.fov().to_radians() / h() as f64;
@@ -710,7 +713,9 @@ impl App {
         let b0 = &self.world.bodies[0];
         let ground = if fog_level > 0 && cf == 0 && b0.sea.is_some() {
             let (face, i, j) = b0.locate((p.pos - b0.centre).normalize());
-            (b0.ground_r(face, i, j) - b0.layer_r(b0.sea.unwrap())).max(0.0) as f32
+            // (over the monolith, what it stands on)
+            let h = b0.rock_top(face as u8, i as i32, j as i32, b0.ground_r(face, i, j));
+            (h - b0.layer_r(b0.sea.unwrap())).max(0.0) as f32
         } else {
             0.0
         };
@@ -1388,6 +1393,18 @@ pub(crate) fn murk_haze(open: f32) -> f32 {
     (0.25 + 0.75 * open.clamp(0.0, 1.0)) / MURK_M
 }
 
+/// The height over the datum the haze lies at round direction `d`, m, `top` the ground's radius: the mean of the country some 250 m
+/// about, or 25 m under the hill one stands on where that is higher, so high ground and hilltops are as foggy as the plains
+/// (from the datum alone the haze was gone 150 m up, 2026-12-23). Means of many places, so it glides as one walks or flies.
+pub(crate) fn murk_foot(radius: f64, d: DVec3, top: impl Fn(DVec3) -> f64) -> f64 {
+    let a = d.any_orthonormal_vector();
+    let c = d.cross(a);
+    let ring = |m: f64| (0..6).map(|k| { let t = (k as f64 * 60.0).to_radians(); top((d + (a * t.cos() + c * t.sin()) * (m / radius)).normalize()) - radius }).sum::<f64>() / 6.0;
+    let near = (top(d) - radius + ring(12.0) + ring(25.0)) / 3.0;
+    let wide = (near + ring(120.0) + ring(250.0)) / 3.0;
+    wide.max(near - 25.0).max(0.0)
+}
+
 /// The haze's own colour by the day's share: a dim orange, no more than an overcast lets down; by night the faint
 /// red of ground at 460 C, so a night of a day and more of play is dark but not black.
 pub(crate) fn murk_colour(day: f32) -> Vec3 {
@@ -1543,6 +1560,19 @@ mod tests {
         let rows = engine::bodies::of(engine::world::GENERATION);
         let thick: Vec<&str> = rows.iter().filter(|r| r.air && r.gases.is_some_and(|g| g.pa > MURK_PA)).map(|r| r.name.as_str()).collect();
         assert_eq!(thick, ["Venus"]);
+    }
+
+    /// The haze lies on the country, not on the datum: on a plateau at its height, on a hill near its top, never under the datum.
+    #[test]
+    fn venus_haze_lies_on_high_ground_too() {
+        let r = 4000.0;
+        assert_eq!((murk_foot(r, DVec3::Y, |_| r), murk_foot(r, DVec3::Y, |_| r - 50.0)), (0.0, 0.0));
+        assert!((murk_foot(r, DVec3::Y, |_| r + 150.0) - 150.0).abs() < 1e-6);
+        // a cone 200 m high with a foot 300 m wide
+        let cone = |d: DVec3| r + 200.0 * (1.0 - d.angle_between(DVec3::Y) * r / 300.0).max(0.0);
+        let at = |m: f64| murk_foot(r, DVec3::new(m / r, 1.0, 0.0).normalize(), cone);
+        assert!((150.0..200.0).contains(&at(0.0)) && at(600.0) < 1.0, "{} {}", at(0.0), at(600.0));
+        assert!((0..600).all(|m| (at(m as f64) - at(m as f64 + 1.0)).abs() < 1.5), "it glides");
     }
 
     /// Under the deck her air is whole and over it gone; from the ground the horizon (115 m off) is five sixths lost in the haze and

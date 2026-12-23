@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0030;
+pub const PROTOCOL: u32 = 0x7A_0032;
 
 impl ToServer {
     /// This build's first message.
@@ -179,8 +179,11 @@ pub enum ToServer {
     Touch { id: u32, at: [i32; 3] },
     /// The pilot picks where the autopilot flies ([draft]): a body by its row (the one it is at: land here), or none, flown by hand.
     Bound(Option<u16>),
-    /// The pilot looks at where the ship can go ([0590]): answered by `ToClient::Ways`. Last variant.
+    /// The pilot looks at where the ship can go ([0590]): answered by `ToClient::Ways`.
     Ways,
+    /// The factory overview opened (ADR 0592, `factory`) on a body, or the nearest (None); closed: `open` false. Answered by `Factory` at
+    /// once and once a second while open.
+    Factory { open: bool, body: Option<u16> },
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.
@@ -406,6 +409,8 @@ pub enum ToClient {
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
     /// bodies.
     Ways(Vec<crate::ship::Way>),
+    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`).
+    Factory(crate::factory::Overview),
     /// The ships and the space station, for the map ([draft], `ship::Place`): once it has its name, and whenever one of them moved, looked at
     /// once a second. Last variant.
     Places(Vec<crate::ship::Place>),
@@ -641,6 +646,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
+        ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
         ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),

@@ -1097,7 +1097,7 @@ view of the map or a card on it, not a screen of their own.
 
 - **Three parts, always in the same place** (`crates/client/src/places.rs`): the views along the top, the list of worlds and places at the left, and
   at the right the card of the one thing picked. The globe is between them; a click on a mark there and on its row in the list do the same.
-- **A view is what you look for**, not a kind of picture: Land, Travel, Ore, Weather. The six pictures of ADR 0241 are under the view they belong to.
+- **A view is what you look for**, not a kind of picture: Land, Travel, Ore, Weather, Factory. The six pictures of ADR 0241 are under the view they belong to.
   Each view lists only its own things; the finds are on the globe in Land too. A new player has no Travel view until there is something to travel with or to.
 - **A card says what a thing is and has only the keys that do something to it.** Waypoints get Edit, Hide and Delete there (Edit and Delete stood on the
   globe under the mark, the Waypoints key at the left; the waypoint menu is still in the pause menu).
@@ -1106,13 +1106,13 @@ view of the map or a card on it, not a screen of their own.
 - **A card says a thing in a few words** (the developer, of a card that told a trip in three sentences: "too much text keep it concise"): each line one
   fact of at most 40 letters behind a little sign (a clock, a canister, a warning), and only when it matters: nothing on air that is fit to breathe, or
   while a suit is worn. How flying works is not explained there.
-- **Everyone's map knows every ship and the station** (`ToClient::Places`, once a second when one moved; PROTOCOL): the ground they stand on may not be
+- **Everyone's map knows every ship and the station** (`ToClient::Places`, once a second when one moved; PROTOCOL 0x7A_0032): the ground they stand on may not be
   loaded for a client. A ship is on it once it has flown or somebody sat down in it; until then it is only blocks.
 - The mouse works the map; at a helm the number keys still pick a world without it (the page's arrow keys went with it).
 - From the map things are looked at, not worked, for now; a relay satellite may open that later.
 - Words, boxes, drawing and clicks still have one order (0476): `places::sheet` makes the keys, and the rest goes by them.
 
-Still to come: the factory's overview as a view, mission control, cargo routes and a landing spot picked on the globe.
+Still to come: mission control, cargo routes and a landing spot picked on the globe.
 
 ## Interface scale Auto, clearer words and UI sounds [0274, 2026-11-28]
 The developer: "text can be a small bit bigger", "add GUI scale setting like in minecraft", "make gui scale auto by
@@ -1395,6 +1395,20 @@ From the developer's report bugs/2026-12-20_12-22-26: "add a waypoint menu where
   your feet. The list sorts when it opens, not while it is open, and clears the map's picked waypoint since its
   index changed. Left or right on the keyboard's row hides or shows it. Data and file format unchanged.
 - Not built: groups, sorting by name, sharing one in chat, waypoints kept for a remote server.
+
+### The map's Factory view: what is made, and which machines stand still and why (ADR 0592, 2026-12-23)
+The production overview is a view of the map, not a screen of its own (the developer's call, 2026-12-23: the map is one screen with many
+uses): the view `Factory`, or P, which opens the map on it close to the player. Beside the globe: how many of the body's machines work; those
+that stand still in rows by reason (no power, too little, no shaft, no fuel, unlit, too cold a fire, no water, no input, full, no recipe, too hot, no vacuum, wrong air,
+no sun, nothing left to dig), the most machines first, five at most; and what is made and used a minute, the most first, as many as fit
+(no list scrolls: numbers by the hundred are what the developer calls clunky). A click on a row shows its nearest machine on the globe and marks it in the world until one is there.
+- Counted: what furnaces, machines, drills, quarries, borers and harvesters make and use. Not hand crafting, building, launches, or fluids in pipes.
+- A minute is the last one, but for an item of which under 50 moved in five minutes, which shows the five minutes' average.
+- A machine out of input, fuel or room counts as at work for 10 s after it last made something. A fire furnace out of ore shows for 5 minutes, then it is a hand's.
+- The server counts always (a hash an item made) and looks the machines over only for a player with the view open, once a second.
+- PROTOCOL 0x7A_0031 (`ToServer::Factory`, `ToClient::Factory`). Nothing is saved: the count fills again after a load.
+- Belts are not listed: one without power shows at the machines it feeds.
+Open: ships' own machines in flight; a body nobody went to since the server started says only that it stands still.
 
 ## No longer holds
 - 0298's clothes in a 2 x 2 under the ape and 0402's copper armour in the clothes' slots, as warm as leather: armour's own slots round

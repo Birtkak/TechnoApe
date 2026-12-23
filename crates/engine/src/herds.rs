@@ -585,6 +585,11 @@ pub fn hot(world: &World, d: DVec3) -> bool {
 
 /// `stand`: an animal's place, body clear of trunks and crowns (ADR 0100), not on hot ground (`hot`).
 fn stand_clear(world: &World, d: DVec3) -> Option<DVec3> {
+    // (nor on the monolith's top)
+    let (f, i, j) = world.bodies[0].locate(d);
+    if world.bodies[0].by_monolith(f as u8, i.floor() as i32, j.floor() as i32, 1) {
+        return None;
+    }
     stand(world, d).filter(|&feet| !phys::blocked(world, feet) && !hot(world, d))
 }
 

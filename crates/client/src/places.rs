@@ -24,12 +24,13 @@ pub enum View {
     Travel,
     Ore,
     Weather,
+    Factory,
 }
 
 impl View {
-    pub const ALL: [View; 4] = [View::Land, View::Travel, View::Ore, View::Weather];
+    pub const ALL: [View; 5] = [View::Land, View::Travel, View::Ore, View::Weather, View::Factory];
     pub fn name(self) -> &'static str {
-        ["Land", "Travel", "Ore", "Weather"][self as usize]
+        ["Land", "Travel", "Ore", "Weather", "Factory"][self as usize]
     }
     /// The pictures of the globe it has (ADR 0241), the first the one it opens on.
     pub fn modes(self) -> &'static [Mode] {
@@ -38,6 +39,7 @@ impl View {
             View::Travel => &[Mode::Terrain],
             View::Ore => &[Mode::Terrain, Mode::Rock],
             View::Weather => &[Mode::Heat, Mode::Wind, Mode::Rain],
+            View::Factory => &[Mode::Factory],
         }
     }
     /// The view a mode is found in.
@@ -79,6 +81,8 @@ pub enum Button {
     View(View),
     Mode(Mode),
     Ore(usize),
+    /// A row of machines that stand still on the Factory view's panel (`factory`), which draws it.
+    Stuck(usize),
     Go(Pick),
     Here,
     Close,
@@ -159,6 +163,8 @@ pub struct Shown {
     /// The first row shown, as asked for by the wheel.
     pub scroll: usize,
     pub card: Option<Card>,
+    /// The Factory view's panel in the card's place, and its rows to click.
+    pub panel: Option<([f32; 4], Vec<[f32; 4]>)>,
     /// How much of the page's foot at the right is taken by the legend.
     pub foot: f32,
 }
@@ -207,6 +213,11 @@ pub(crate) fn clip(s: &str, w: f32) -> String {
     if s.chars().count() <= n { s.to_string() } else { s.chars().take(n.saturating_sub(2)).chain("..".chars()).collect() }
 }
 
+/// The middle of what the list leaves of a page `lw` wide with a panel from `x` on.
+pub(crate) fn middle(lw: f32, x: f32) -> f32 {
+    (EDGE + LIST_W[(lw < ROOMY) as usize] + x) / 2.0
+}
+
 /// Keys `ks` beside each other in the middle of a page `lw` wide, at `y`.
 fn across(ks: Vec<(Button, String)>, lw: f32, y: f32) -> Vec<Key> {
     let wide = |s: &str| hud::text_width(s) + 28.0;
@@ -253,6 +264,11 @@ pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
     let here = 28.0 + 28.0 + hud::text_width(HERE);
     out.keys.push(Key { what: Button::Here, words: HERE.into(), at: [EDGE, lh - FOOT - KEY, here, KEY] });
     out.keys.push(Key { what: Button::Close, words: CLOSE.into(), at: [EDGE + here + GAP, lh - FOOT - KEY, list_w - here - GAP, KEY] });
+    if let Some((frame, rows)) = &s.panel {
+        out.keys.extend(rows.iter().enumerate().map(|(k, r)| Key { what: Button::Stuck(k), words: String::new(), at: *r }));
+        out.card = Some(*frame);
+        return out;
+    }
     let Some(c) = &s.card else { return out };
     // the card: its title, its picture where there is room, its words, its keys; what does not fit of the words is left out
     let (cx, cols) = (lw - EDGE - CARD_W, ((CARD_W - 28.0) / (hud::ADV * PX)) as usize);
@@ -327,10 +343,10 @@ fn sign(p: &mut Paint, s: Sign, x: f32, y: f32, c: [f32; 4]) {
 /// `s` drawn as `sh` lays it out: `on` whether a key is the one in force, `ore` an ore's colour, `pic` draws a world's picture at a place.
 pub(crate) fn draw(p: &mut Paint, s: &Shown, sh: &Sheet, pointer: (f32, f32), on: impl Fn(Button) -> bool, ore: impl Fn(usize) -> [f32; 3], pic: impl Fn(&mut Paint, usize, f32, f32, f32)) {
     hud::glass(p, sh.list[0], sh.list[1], sh.list[2], sh.list[3]);
-    if let Some(c) = sh.card {
+    if let Some(c) = sh.card.filter(|_| s.panel.is_none()) {
         hud::glass(p, c[0], c[1], c[2], c[3]);
     }
-    for k in &sh.keys {
+    for k in sh.keys.iter().filter(|k| !matches!(k.what, Button::Stuck(_))) {
         let (b, lit, now) = (k.at, within(k.at, pointer), on(k.what));
         let ty = b[1] + ((b[3] - 7.0 * PX) / 2.0).round();
         if let Button::Go(pick) = k.what {
@@ -401,13 +417,14 @@ mod tests {
     /// As much as a card of a world ever says.
     const LINES: [&str; 5] = ["15 min, one stop", "One way: bring 24 canisters to return", "Fills up at the station on the way", "No ground to land on", "Deadly air: wear a suit"];
 
-    fn full(view: View, card: bool) -> Shown {
+    fn full(view: View, card: bool, lw: f32, lh: f32) -> Shown {
         let mut rows = vec![row(Pick::World(0), "Terra (3)", "You are here", 0, false)];
         rows.extend((0..30).map(|k| row(Pick::Waypoint(k), "a waypoint with quite a long name to it", "12.3 km", 1, true)));
         rows.extend((1..7).map(|k| row(Pick::World(k), "Callisto", "Stop has no fuel", 1, false)));
         let card = card.then(|| Card { title: "Mercury".into(), lines: LINES.map(|t| line(Sign::Fuel, t, WHITE)).to_vec(), acts: vec![(Act::Fly(6), "Fly here".into()), (Act::Mark, "Make a waypoint".into())], pic: Some(1) });
+        let panel = (view == View::Factory).then(|| crate::factory::layout(crate::factory::frame(lw, lh), 5, 12)).map(|l| (l.frame, l.stuck));
         let ores = if view == View::Ore { ["copper", "iron", "tin", "lead", "gold", "uranium"].map(String::from).to_vec() } else { vec![] };
-        Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, foot: if view.modes()[0] == Mode::Terrain { 0.0 } else { 210.0 } }
+        Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, panel, foot: if view.modes()[0].picture() == Mode::Terrain { 0.0 } else { 210.0 } }
     }
 
     /// The developer, of a card that told a trip in three sentences: "too much text keep it concise".
@@ -429,7 +446,7 @@ mod tests {
         for m in Mode::ALL {
             assert!(View::of(m).modes().contains(&m), "{m:?}");
         }
-        assert_eq!((View::of(Mode::Terrain), View::of(Mode::Rock), View::of(Mode::Rain)), (View::Land, View::Ore, View::Weather));
+        assert_eq!((View::of(Mode::Terrain), View::of(Mode::Rock), View::of(Mode::Rain), View::of(Mode::Factory)), (View::Land, View::Ore, View::Weather, View::Factory));
         assert!(View::ALL.iter().all(|v| !v.modes().is_empty()));
     }
 
@@ -438,8 +455,8 @@ mod tests {
     #[test]
     fn the_page_fits_every_window() {
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
-            for (view, card) in View::ALL.into_iter().flat_map(|v| [(v, false), (v, true)]) {
-                let s = full(view, card);
+            for (view, card) in View::ALL.into_iter().flat_map(|v| [(v, false), (v, v != View::Factory)]) {
+                let s = full(view, card, w, h);
                 let sh = sheet(&s, w, h);
                 let at = format!("{view:?} on {w} x {h}");
                 for (k, a) in sh.keys.iter().enumerate() {
@@ -469,7 +486,7 @@ mod tests {
     /// A long list scrolls to its last row and no further, and a key says which row it is.
     #[test]
     fn a_long_list_scrolls_to_its_end() {
-        let mut s = full(View::Land, false);
+        let mut s = full(View::Land, false, 1920.0, 1080.0);
         let n = s.rows.len();
         assert!(sheet(&s, 1024.0, 600.0).rows.len() < n);
         s.scroll = 9999;

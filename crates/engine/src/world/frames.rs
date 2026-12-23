@@ -659,6 +659,7 @@ impl Body {
     /// (the continents where the row says so). `World::of`'s last step, and a lazy body's `loader`'s.
     pub(crate) fn on(self, row: &Row, map: Option<Arc<Map>>, seed: i32) -> Body {
         match (map, &row.bake, row.generator) {
+            (Some(m), Some(_), _) if row.home && self.gen >= MONOLITH => self.with_map(m).with_monolith(),
             (Some(m), Some(_), _) => self.with_map(m),
             (Some(_), None, _) => panic!("body '{}' has no bake, so no map", row.name),
             (None, _, Generator::Continents) => self.with_continents(seed),

@@ -141,6 +141,9 @@ impl App {
             self.audio.play("bird", Some(at), 1.0, 1.0, false);
         }
         self.audio.hold("crickets", crate::ambience::crickets(day, here.temp, here.rain, life, air, room));
+        // the monolith hums, and never stops (docs/design/lore.md)
+        let off = if title || cf != 0 { f64::INFINITY } else { self.world.monolith_off(p.pos) };
+        self.audio.hold("monolith.hum", crate::ambience::monolith(off, day, air));
         // a hurt ape hears its heart, louder the worse (2026-11-28)
         let hurt = if title || self.creative || self.spectator || self.dead.is_some() { 0.0 } else { crate::body::hurt(self.vitals.0) };
         self.audio.hold("heartbeat", hurt as f32);

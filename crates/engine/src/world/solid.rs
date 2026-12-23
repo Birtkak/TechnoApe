@@ -127,7 +127,7 @@ impl Solid<'_> {
         let b = &self.bodies[c.body() as usize];
         let (i, j) = (c.i(), c.j());
         let mut edits: Vec<(i32, bool)> = Vec::new();
-        for zc in 0..=(b.layers + CS) / CS {
+        for zc in 0..=(b.built_to(c.face(), i, j) + CS) / CS {
             let k = Key { body: c.body(), face: c.face(), level: 0, pos: IVec3::new(i.div_euclid(CS), j.div_euclid(CS), zc) };
             if let Some(cells) = self.edits.get(&k) {
                 for z in zc * CS..(zc + 1) * CS {
