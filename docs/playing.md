@@ -596,7 +596,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
-  and the ship says its weight, propellant and thrust. Jump climbs, the down key sinks and lands, forward, back and the sides fly it
+  and the ship says which keys do what. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
+  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump or a world's number starts the count: 10 s on a ship's first flight, 5 later.
+  The engines light at 3 and it climbs to 30 m by itself; the down key, or the number again, stops the count. Everyone on the server is told of a first flight and of a trip to another
+  world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
+  In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
   takes the helm back, the number of the body you are over lands it. Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
@@ -608,7 +612,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   missing. `/give fuel_loader`. Check: `cargo test -p server tests::ships`.
   Larger parts, 3 x 3 x 3 each with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN), 26
   `tank plate`s the `large fuel tank` (27 t). They fly whole or not at all: lay pads under all of one. A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
-  hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one. The
+  hatch`es close it. `fuel tank`s that touch, on any side and in any shape, are one tank: they look like one, fill as one, by the stack, and one dug out leaves
+  its fuel to the rest as far as that has room. `/structure large-ship` stands a ready-made one. The
   `fusion ship engine` is as large (its interface in 26 `engine frame`s, 12 MN), holds its own 27 `fusion cell`s and flies on no ship with kerosene aboard:
   Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Jupiter and Callisto 15 (over Jupiter the ship circles). `/structure fusion-ship`.
   To shape a hull: `ship hull slope` and `ship hull overhang` lean in and out, `ship hull edge` rounds an upright corner, `ship hull corner` a slope's; they turn as

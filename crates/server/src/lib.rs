@@ -60,6 +60,7 @@ mod luna;
 mod elevator;
 mod balloons;
 mod ships;
+mod liftoff;
 mod loader;
 mod chutes;
 mod robots;

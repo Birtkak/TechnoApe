@@ -593,4 +593,6 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0583 | `/start <name>` and F10 start a playtest at any age, in a camp of `data/starts.toml` | [process-gate-and-performance.md](process-gate-and-performance.md) - A playtest starts at any age | in force |
 | 0584 | A `fuel loader` at the launch pad's edge fills the tanks over the pad from belts, without power | [bodies-and-orbits.md](bodies-and-orbits.md) - A pad can fuel the ship by itself | in force |
 | 0585 | The air ends 1,500 m up for ships and balloons, so a ship over it stays in orbit | [bodies-and-orbits.md](bodies-and-orbits.md) - The air ends 1,500 m up for ships too | in force |
+| 0586 | Lift-off: a ship on the ground shows a checklist, counts 10 s (5 after its first flight) and everyone is told of a first flight or a trip | [bodies-and-orbits.md](bodies-and-orbits.md) - Lift-off is a moment | in force |
+| 0587 | Fuel tanks that touch are one tank, of any size and shape, drawn, filled and dug as one | [bodies-and-orbits.md](bodies-and-orbits.md) - Fuel tanks that touch are one tank | in force |
 | [draft] | The map has a Factory view (P): what is made and used a minute, and which machines stand still and why | [player-and-feel.md](player-and-feel.md) - The map's Factory view | in force |

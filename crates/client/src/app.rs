@@ -216,6 +216,8 @@ pub(crate) struct App {
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,
+    /// The lift-offs told of ([0586], `liftoff`).
+    pub(crate) liftoff: crate::liftoff::LiftOff,
     /// How many ships burnt their engines in view the last frame.
     pub(crate) smoking: usize,
     /// The one moment all of a frame draws the rigid bodies at, the eye aboard one with them: at a crossing's speed a millisecond is metres.
