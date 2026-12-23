@@ -619,7 +619,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   missing. `/give fuel_loader`. Check: `cargo test -p server tests::ships`.
   Larger parts, 3 x 3 x 3 each with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN), 26
   `tank plate`s the `large fuel tank` (27 t). They fly whole or not at all: lay pads under all of one. A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
-  hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one. The
+  hatch`es close it. `fuel tank`s that touch, on any side and in any shape, are one tank: they look like one, fill as one, by the stack, and one dug out leaves
+  its fuel to the rest as far as that has room. `/structure large-ship` stands a ready-made one. The
   `fusion ship engine` is as large (its interface in 26 `engine frame`s, 12 MN), holds its own 27 `fusion cell`s and flies on no ship with kerosene aboard:
   Luna 2 minutes, Venus 6, Mars 8, Mercury 10, Jupiter and Callisto 15 (over Jupiter the ship circles). `/structure fusion-ship`.
   To shape a hull: `ship hull slope` and `ship hull overhang` lean in and out, `ship hull edge` rounds an upright corner, `ship hull corner` a slope's; they turn as
