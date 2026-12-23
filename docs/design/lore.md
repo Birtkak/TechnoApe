@@ -2,7 +2,7 @@
 
 - **Status:** living document, started 2026-11-16 in a brainstorm with the developer; reworked the same day
   after the developer settled how the Indigenti reached Terra. The story is the developer's; lines marked
-  *proposal* are Claude's and open. Nothing of the story is built; of the fuel ladder, chemical and fusion engines are (ADR 0572). It answers the open questions of ADR 0027 (the
+  *proposal* are Claude's and open. Of the story the monolith stands in new worlds ([draft] ADR, 2026-12-23); nothing else of it is built. Of the fuel ladder, chemical and fusion engines are (ADR 0572). It answers the open questions of ADR 0027 (the
   hostile creatures and the exotic resource; its corners call is dropped, ADR 0136) and would change
   `progression.md` (the fuel ages and two more systems); that rewrite waits until the story is settled.
 
@@ -82,8 +82,9 @@ Indigenti cannot make it, for three stacked reasons:
 - **The monolith is a few km from the start and 1 km tall** (the developer, 2026-11-16). On flat ground its tip
   shows over the horizon from about 3 km away (the horizon is about 120 m at eye height on a 4 km planet), higher
   from a hill, with a hum or a glow at night. It stands a quarter of the planet's radius high, well above the
-  clouds (250 m) and the highest peaks (350 m), and casts a very long shadow at dusk. Its width and proportions
-  are open. It pulls curiosity from the first hour without forcing the plot. The swarm built it far from its quarry; why
+  clouds (250 m) and the highest peaks (350 m), and casts a very long shadow at dusk. Built as a square tower
+  72 m wide and 1,000 m tall, after the developer's trailer: dark metal, a lit seam down each side and lit bands round it.
+  It pulls curiosity from the first hour without forcing the plot. The swarm built it far from its quarry; why
   (the Indigenti wanted it among the apes) is open.
 - **The crater is a terraced bowl** (the developer, 2026-11-16): wide steps spiralling down to the core, like an
   open-pit mine, that can be walked or ridden the whole way. Each tier holds the swarm's work, its scrap and its
@@ -127,7 +128,7 @@ Indigenti cannot make it, for three stacked reasons:
   under the surface and the crust is 192 m (ADR 0003, ADR 0063); `world-data.md` ("Digging to the centre, kept open,
   not built") and `progression.md` ("Eating a planet") already call for deeper shells with fewer columns. This is the
   largest engine job in the story and needs its own spike and ADR.
-- **Height for the monolith.** A body's grid ends at its build headroom (ADR 0021); a structure 1 km tall needs
+- **Height for the monolith.** (Done 2026-12-23: it is ground of its own, `bake-and-landforms.md`, "The monolith".) A body's grid ends at its build headroom (ADR 0021); a structure 1 km tall needs
   at least that above the ground, and far chunks must keep a thin 1 km structure visible from orbit (roadmap,
   "Big builds seen from afar": a far chunk point-samples edits). Both to check in the spike.
 - **The ship's interior in orbit.** A body's grid ends at its build headroom (ADR 0021) and `roadmap.md` lists builds
@@ -136,7 +137,7 @@ Indigenti cannot make it, for three stacked reasons:
 - **The crater and monolith in the bake**, seen from orbit through the summary pyramid (`world-data.md`), on a
   planet that can be mined out later.
 - **Scrap as counted ore bodies** in the ledger (ADR 0063), so metal from it stays exact.
-- **An indestructible block.** The monolith is sealed and cannot be dug, entered or broken by any tool, to the
+- **An indestructible block.** (Done for the monolith, 2026-12-23: `World::closed_floor`.) The monolith is sealed and cannot be dug, entered or broken by any tool, to the
   end of the game (the developer, 2026-11-16: a permanent mystery). The engine needs a block or structure flagged
   unbreakable that the planet eater and every explosion skip, and the ledger counts it as fixed.
 

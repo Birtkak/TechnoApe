@@ -1042,6 +1042,28 @@ version 24, the worlds of generation 33 (`world::NESTED_WATER`); generation 32 k
 Alternatives rejected: the nested solve to 1e-3 (6.7 cm off), to 1e-4 (the planets' seeping edges swing about
 it: 20,000 sweeps). Open: full multigrid V-cycles would reach millimetres as fast.
 
+## The monolith
+[draft], 2026-12-23. The developer: "let's also add THE MONOLITH as described in lore and our game cinematics".
+
+- **Look** (the developer's trailer): a square tower of dark metal, a lit cyan seam down the middle of each side, lit bands round
+  it (every third one thick) and a lit rim. 1,000 m tall (`lore.md`) and 72 m wide, the trailer's 16 by 220. The seams and bands
+  light what is near them, and it hums: two high notes a hair apart over a drone, louder near and heard farther by night.
+- **Where:** on the flattest dry ground 1.9 to 3.1 km from the start, best 2.5, off volcanoes and off a face's edge. Found from
+  the map and the seed when a world is made, and stored nowhere.
+- **Generation 36.** Worlds made before have none, and neither has a home under 6,144 columns or the flat world.
+- **It is ground, not a building.** A column's height there is the monolith's top (`Body::height_at`), so physics, water,
+  weather, far chunks and rays take it as they take a cliff. Its blocks go down to the grid's floor. It keeps its width by
+  taking fewer columns the higher, as columns widen with the radius. The heat under it is that of the ground it stands on
+  (`Body::rock_top`). Not chosen: a `structure` of edits (some five million blocks in every save, and far chunks point-sample
+  edits), or a model (nothing to stand on, and no far view).
+- **Nothing takes it:** `World::closed_floor` holds for its cells, as for the grid's floor, so no tool, blast, melt or edit
+  changes one, and it can't be entered.
+- **From far off** a cell is wider than a seam: the coarse levels keep one cell of seam and the thick bands, and from 32 m cells on
+  one faintly lit block (`monolith afar`) stands for all of it.
+- **Cost** (`docs/perf-debt.md`): 0.3 s when a world is made, and next to nothing in the far view.
+- **Open:** the journal does not speak of it yet, the globe map does not mark it, and its light does not pulse as the trailer's
+  does. `/goto monolith` (creative) goes to its foot.
+
 ## No longer holds
 
 - Replaced by 0470 (generations before 27 and Terra's maps 1 to 17 dropped), the "Versions on disk" lines that read:

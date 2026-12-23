@@ -19,6 +19,14 @@ pub fn crickets(day: f32, temp: f32, rain: f32, life: f32, air: f32, room: f32) 
     0.5 * (1.0 - ramp(day, 0.1, 0.5)) * ramp(temp, 10.0, 18.0) * dry(rain) * life * air * (1.0 - room.clamp(0.0, 1.0))
 }
 
+/// The monolith's hum (the held row `monolith.hum`), `off` m from its nearest side: whole at its foot, gone 400 m off by day and
+/// 700 m off by night, when little else is heard.
+pub fn monolith(off: f64, day: f32, air: f32) -> f32 {
+    let far = 700.0 - 300.0 * day.clamp(0.0, 1.0);
+    let k = 1.0 - (off as f32 / far).clamp(0.0, 1.0);
+    k * k * air
+}
+
 /// Gusts: 1 when calm, swinging round 1 as `blow` (m/s) rises; never under half or over half again. `t` seconds.
 pub fn gust(t: f64, blow: f32) -> f32 {
     let depth = (blow / 12.0).min(0.5);
@@ -306,6 +314,15 @@ impl Ambience {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_monolith_hums_louder_near_and_farther_by_night() {
+        assert_eq!(monolith(0.0, 1.0, 1.0), 1.0);
+        assert!(monolith(50.0, 1.0, 1.0) > monolith(200.0, 1.0, 1.0));
+        assert_eq!(monolith(500.0, 1.0, 1.0), 0.0);
+        assert!(monolith(500.0, 0.0, 1.0) > 0.0);
+        assert_eq!((monolith(900.0, 0.0, 1.0), monolith(0.0, 1.0, 0.0), monolith(f64::INFINITY, 0.0, 1.0)), (0.0, 0.0, 0.0));
+    }
 
     #[test]
     fn birds_by_day_crickets_by_night() {
