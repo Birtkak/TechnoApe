@@ -801,3 +801,10 @@ watts = 30000.0
 block = "isotope column"
 kind = "use"
 watts = 40000.0
+
+# The geyser turbine ([draft]): a dynamo with no shaft, turned by the share of a geyser it stands on (`server::geysers`); its casing keeps gas
+# enough to turn through the geyser's rests. 200 kW, a steam plant's, with no fuel (a taste default).
+[[machine]]
+block = "geyser turbine"
+kind = "dynamo"
+watts = 200000.0

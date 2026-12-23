@@ -1668,7 +1668,7 @@ title = "The fusion engine"
 question = "The same flame, with one end open?"
 known_by = ["have:fusion engine core"]
 noticed_by = ["have:plasma injector"]
-points_at = ["mars-landing", "hard-suit", "callisto-landing"]
+points_at = ["mars-landing", "hard-suit", "callisto-landing", "triton-landing", "miranda-landing"]
 text = "In the rocket works join two fusion drive cores, a magnetic nozzle and eight plasma injectors into a fusion engine core, and build your ship's fusion engine on it. It burns fusion cells: Luna in 2 minutes instead of 5, Mars in 8 instead of 20, and it is the only engine that reaches Mercury."
 
 [[entry]]
@@ -2206,3 +2206,72 @@ text = "Stand a flux mast on open ground and wire it: 60,000 W on Io, day and ni
 known_by = ["have:flux mast"]
 group = "power"
 at = [1, 0]
+
+# The worlds of Uranus and Neptune ([draft]).
+[[entry]]
+name = "miranda-landing"
+age = "Miranda"
+title = "Land on Miranda"
+question = "A moon so small, and cliffs higher than any mountain at home. What broke it?"
+text = "Miranda circles Uranus, the planet that lies on its side: 25 minutes with a fusion engine. Three ringed fields of ridges lie among old craters, and beside one the ground drops more than 300 m. Everything falls slowly here, but not softly: a jump off the great cliff kills. Bring a jetpack or a grapple gun."
+known_by = ["at:Miranda"]
+icon = "grey ice"
+bring = [["space suit", 1], ["oxygen tank", 4]]
+points_at = ["ammonia-ice"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "ammonia-ice"
+age = "Miranda"
+title = "Ammonia ice"
+question = "The ringed fields welled up from below. What kept the ice soft?"
+text = "Green ammonia ice lies in lenses 5 to 12 m under Miranda's ringed fields, and in patches on top. A pick takes it."
+known_by = ["have:ammonia ice"]
+points_at = ["ammonia-radiator"]
+group = "metal"
+at = [1, 0]
+
+[[entry]]
+name = "ammonia-radiator"
+age = "Miranda"
+title = "Ammonia radiator"
+question = "Hot machines want water pipes. What if there is no water?"
+text = "Seal ammonia ice in copper pipe between six aluminium plates: two ammonia radiators. Set one against a machine's side and it carries the heat off, with no water, no pipe and no pump, in vacuum too. A big machine wants several."
+known_by = ["have:ammonia radiator"]
+group = "machines"
+at = [2, 0]
+
+[[entry]]
+name = "triton-landing"
+age = "Triton"
+title = "Land on Triton"
+question = "Neptune's great moon goes round it the wrong way. Where did it come from?"
+text = "Half an hour with a fusion engine. Triton is the coldest ground there is, -235 C, where air lies frozen as pink snow. Its south is one white and pink cap with long dark streaks. Follow a streak to its dark end."
+known_by = ["at:Triton"]
+icon = "nitrogen ice"
+bring = [["space suit", 1], ["oxygen tank", 4], ["geyser turbine", 1]]
+points_at = ["geysers"]
+group = "space"
+at = [0, 0]
+
+[[entry]]
+name = "geysers"
+age = "Triton"
+title = "Geysers"
+question = "Something blows soot over the snow, always the same way. From where?"
+text = "At the head of each dark streak a geyser blows nitrogen gas for 30 seconds, then rests for 45. Stand in its mouth and it carries you over 100 m up. Lean out of the column to come down, and mind the landing."
+known_by = ["have:geyser soot"]
+points_at = ["geyser-turbine"]
+group = "space"
+at = [1, 0]
+
+[[entry]]
+name = "geyser-turbine"
+age = "Triton"
+title = "Geyser turbine"
+question = "All that gas, and nobody asks it to work. What could it turn?"
+text = "Build a steam turbine into titanium plate, with samarium-cobalt magnets, and set it on the floor of a geyser's mouth: 200 kW, day and night, no fuel. Turbines on one geyser share its gas, so give each its own."
+known_by = ["have:geyser turbine"]
+group = "power"
+at = [2, 0]

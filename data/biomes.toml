@@ -869,3 +869,169 @@ top = "frost"
 band = "grey ice"
 rock = "grey ice"
 patches = [["grey ice", 0.3]]
+
+# Triton's (crates/engine/src/bake/triton.rs `CRUST`): frozen nitrogen over water ice as hard as rock
+# dimple beside dimple, where warm ice rose through the crust
+[[biome]]
+name = "melon skin"
+top = "nitrogen ice"
+band = "ice"
+rock = "ice"
+patches = [["ice", 0.3], ["grey ice", 0.12]]
+
+# its smooth young plains and frozen lakes
+[[biome]]
+name = "nitrogen plain"
+top = "nitrogen ice"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["pink frost", 0.12]]
+
+# the southern cap: nitrogen frost, pink with what the sun makes of the methane in it
+[[biome]]
+name = "pink cap"
+top = "pink frost"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["nitrogen ice", 0.1]]
+
+# where a geyser's soot fell
+[[biome]]
+name = "geyser streak"
+top = "geyser soot"
+band = "nitrogen ice"
+rock = "ice"
+patches = [["pink frost", 0.22]]
+
+[[biome]]
+name = "geyser mouth"
+top = "geyser soot"
+band = "ice"
+rock = "ice"
+
+# clean water ice squeezed up along a crack
+[[biome]]
+name = "double ridge"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["nitrogen ice", 0.18]]
+
+# Miranda's (crates/engine/src/bake/miranda.rs `CRUST`)
+[[biome]]
+name = "miranda old ground"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["ice", 0.05]]
+
+# the bands round a corona: clean ice where a block of crust tipped up, dark dust between
+[[biome]]
+name = "corona ridge"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.15]]
+
+[[biome]]
+name = "corona groove"
+top = "burnt ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.3], ["ammonia ice", 0.015]]
+
+# the great cliff's face
+[[biome]]
+name = "great cliff"
+top = "ice"
+band = "ice"
+rock = "ice"
+
+# the rift's floor under it
+[[biome]]
+name = "ammonia frost"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["frost", 0.35], ["ammonia ice", 0.03]]
+
+# Uranus's four other round moons (crates/engine/src/bake/outer.rs)
+[[biome]]
+name = "ariel plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["ice", 0.12]]
+
+[[biome]]
+name = "ariel canyon floor"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.35]]
+
+[[biome]]
+name = "ariel bright crater"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3]]
+
+[[biome]]
+name = "umbriel dark plain"
+top = "burnt ice"
+band = "burnt ice"
+rock = "ice"
+
+[[biome]]
+name = "umbriel old basin"
+top = "burnt ice"
+band = "grey ice"
+rock = "ice"
+patches = [["grey ice", 0.3]]
+
+[[biome]]
+name = "umbriel bright ring"
+top = "frost"
+band = "ice"
+rock = "ice"
+
+[[biome]]
+name = "titania plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["burnt ice", 0.08]]
+
+[[biome]]
+name = "titania canyon"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["frost", 0.3], ["grey ice", 0.1]]
+
+[[biome]]
+name = "titania bright crater"
+top = "ice"
+band = "ice"
+rock = "ice"
+
+[[biome]]
+name = "oberon plain"
+top = "grey ice"
+band = "grey ice"
+rock = "ice"
+patches = [["burnt ice", 0.25]]
+
+[[biome]]
+name = "oberon dark floor"
+top = "burnt ice"
+band = "burnt ice"
+rock = "ice"
+
+[[biome]]
+name = "oberon bright crater"
+top = "ice"
+band = "ice"
+rock = "ice"
+patches = [["grey ice", 0.2]]

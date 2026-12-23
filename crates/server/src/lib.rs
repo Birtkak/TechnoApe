@@ -71,6 +71,7 @@ mod loader;
 mod chutes;
 mod robots;
 mod gas;
+mod geysers;
 mod atmos;
 mod skies;
 mod fire;

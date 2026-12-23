@@ -382,5 +382,22 @@ about = "Clean ice that came up where Ganymede's old crust was pulled apart, in 
 body = "Ganymede"
 layers = [["grey ice", 0.0]]
 fold = [3.0, 300.0]
+
+# Miranda's (crates/engine/src/bake/miranda.rs `CRUST`), read from its map's kinds: water ice as hard as rock all the way down.
+[[province]]
+name = "miranda crust"
+about = "Miranda's old crust: water ice, as hard as rock in this cold, broken by impacts and put together again."
+body = "Miranda"
+layers = [["grey ice", 12.0], ["ice", 0.0]]
+fold = [6.0, 160.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "corona ice"
+about = "Ice that once welled up warm from below and cracked the ground round it in rings. Ammonia kept it soft, and lies in it in lenses."
+body = "Miranda"
+layers = [["ice", 0.0]]
+fold = [8.0, 90.0]
 heat = 0.02
 caves = "none"

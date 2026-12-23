@@ -1159,6 +1159,15 @@ of version 403 sags the ground in three ring faults to a flat floor; and in ever
 ("sinking crust") that act up every two hours: the ground drops three steps (`world::Scar`, at most six drops a place, as they stay), then
 lava floods what sank. Building there is at one's own risk, nowhere else, as with the vents.
 `Body::add_scar` drops only the heights within the scar's blanket now, not the whole body's.
+## The moons of Uranus and Neptune
+
+### Six crusts in the table, each after the real moon [draft, 2026-12-23]
+In `bake::crusts`, map versions 801 to 851, rows of `data/bodies.toml` naming them by `crust`. Triton (801, `bake::triton`): melon skin in
+the west, plains with stepped frozen lakes in the east, double ridges, a pink nitrogen cap in the south with 14 geysers, each a pit of
+7 m radius at the head of a soot streak 110 to 230 m long. Miranda (811, `bake::miranda`): three coronae of banded ridges and a cliff
+that falls more than 300 m, the highest there is. Ariel (821): bright, cut by canyons. Umbriel (831): dark and old, one bright ring.
+Titania (841): one great rift. Oberon (851): the oldest, dark crater floors, a tall peak (`bake::outer`).
+Block ids 3800 to 3805. No ruins or probes: such places wait for the lore.
 
 ## No longer holds
 

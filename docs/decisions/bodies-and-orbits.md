@@ -881,6 +881,18 @@ dial on a wall its one number, once a second. Nothing is saved: it is read anew.
 - A dial can keep one rule out of a few of its kind (`dials::rules`): ring, or open or shut the doors that touch it. No wires and no numbers to type; what wants a wire hangs an automatic switch on the dial. The
   rule is kept as a sign's text is, so the save has no new format and it flies along with a ship. It acts as its number passes the mark, never on what already held at a load or a landing.
 
+### Triton's geysers are jets every side knows from the map [draft, 2026-12-23]
+`engine::geysers`: a `Jet` is a mouth, a lean with the wind, a height, a gas speed and a rhythm (30 s of blowing in every 75, each its
+own phase). A body has its jets from its map's version and its bake's seed (`geysers::of_map`, a line a world), so the server, the client
+and the drawn plume agree and nothing goes on the wire. The gas drags an ape up toward its own speed (24 to 30 m/s at the mouth, none
+at 130 to 190 m) and never holds one down. All numbers are taste defaults.
+Open: the jets push apes and animals, not ships, dropped items or things in flight, and a lid built over a mouth does not stop one.
+
+### Uranus and Neptune are for looking at, their moons for landing [draft, 2026-12-23]
+Uranus: a pale, nearly even haze, on its side, with six narrow dark rings at the real ones' places, each some ten times as wide as in
+truth so it can be seen. Neptune: deep blue, a dark spot at 20 degrees south, three faint rings. Trips: Neptune 30 minutes by fusion and
+12 by antimatter (the developer's); Uranus 25 and 10 (a guess); a moon takes as long as its planet.
+
 ## No longer holds
 
 - (0540, 2026-12-21) Tides: 0067's sea that follows Luna, 0181's derived sizes (0.55 mm at springs), 0236 stage 2's

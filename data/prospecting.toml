@@ -124,3 +124,9 @@ gives = "iridium"
 name = "Iridium"
 colour = [0.92, 0.90, 1.0]
 from = 16
+
+[[ore]]
+gives = "ammonia"
+name = "Ammonia ice"
+colour = [0.52, 0.96, 0.80]
+from = 16

@@ -1063,6 +1063,12 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
                 let want = JET_RISE * ((JET_TOP - h) / JET_FADE).clamp(0.0, 1.0);
                 v_up += (pull + ((want - v_up) * 6.0).clamp(-pull, JET_PUSH)) * dt;
             }
+            // a geyser's gas ([draft]) drags an ape up towards its own speed, and holds nobody down
+            let near = &world.bodies[world.nearest(p.pos)];
+            if !near.jets.is_empty() && !ladder {
+                let gas = near.jets.iter().map(|j| j.gas(p.pos - near.centre, world.time)).fold(0.0, f64::max);
+                v_up += (gas - v_up).max(0.0) * (crate::geysers::DRAG * dt).min(1.0) * (gas > 0.0) as i32 as f64;
+            }
             // snappy: the horizontal velocity is the wish, on the ground and in the air, and what is left of a blow
             p.vel = wish * (1.0 - (p.push.length() / KNOCK_STUN).min(1.0)) + p.push + up * v_up;
             if p.on_ground {
@@ -1202,6 +1208,31 @@ mod tests {
         let dry = Input { jet: false, ..hold };
         (0..(1.0 / DT) as usize).for_each(|_| drop(step(&w, &mut p, &dry, DT)));
         assert!(height(&p) < 10.0, "{:.2}", height(&p));
+    }
+
+    /// A geyser ([draft]) throws an ape standing on its mouth high up while it blows, more than any jump, and lets them down when
+    /// it stops; one beside it feels nothing.
+    #[test]
+    fn a_geyser_carries_an_ape_up_and_lets_them_down() {
+        let mut w = world();
+        let spot = ground(&w);
+        let up = super::up(&w, spot);
+        let (c, side) = (w.bodies[0].centre, up.any_orthonormal_vector());
+        let mouth = (spot - c).normalize();
+        let jet = crate::geysers::Jet { mouth, foot: (spot - c).length(), wind: side, lean: 0.0, wide: 5.0, flare: 0.09, high: 160.0, speed: 26.0, period: 75.0, blow: 30.0, phase: 0.0 };
+        w.body_mut(0).jets = [jet].into();
+        let mut top = [0.0f64; 2];
+        for (off, top) in [0.0, 12.0].into_iter().zip(&mut top) {
+            let mut p = Player::at(spot + side * off + up * 0.5, side);
+            let start = (p.pos - c).length();
+            for k in 0..(60.0 / DT) as usize {
+                w.time = k as f64 * DT;
+                step(&w, &mut p, &Input::default(), DT);
+                *top = top.max((p.pos - c).length() - start);
+            }
+            assert!(p.on_ground && (p.pos - c).length() < start + 5.0, "down again");
+        }
+        assert!((60.0..160.0).contains(&top[0]) && top[1] < 1.0, "{top:?}");
     }
 
     /// ADR 0402: a grapple gun's hook pulls up a wall and onto its top, hangs its player under a ceiling without falling, lets

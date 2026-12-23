@@ -9706,3 +9706,133 @@ colour = [0.15, 0.2, 0.42]
 colour2 = [0.72, 0.42, 0.26]
 pattern = "plain"
 metal = 0.4
+
+# The ground of Triton and of Uranus's moons ([draft], ids 3800 to 3899; bake/triton.rs, miranda.rs, outer.rs). Nitrogen ice: what Triton's
+# air and snow are made of, at -235 C: clear, soft, a breath of pink.
+[[block]]
+id = 3800
+name = "nitrogen ice"
+tip = ["Frozen air, at -235 C"]
+density = 1030
+hardness = 1.2
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.86, 0.84, 0.82]
+pattern = "speckle"
+colour2 = [0.76, 0.80, 0.84]
+colour3 = [0.95, 0.89, 0.86]
+size = 3
+amount = 0.35
+contrast = 0.5
+
+# Pink frost: nitrogen snow, tinted by what the sun makes of the methane in it.
+[[block]]
+id = 3801
+name = "pink frost"
+density = 300
+hardness = 0.3
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.93, 0.80, 0.75]
+contrast = 0.4
+
+# Geyser soot: dark carbon-rich dust that Triton's geysers carry up, and the wind lays in streaks over the frost.
+[[block]]
+id = 3802
+name = "geyser soot"
+density = 600
+hardness = 0.4
+tool = "shovel"
+loose = true
+sound = "dust"
+colour = [0.30, 0.24, 0.23]
+pattern = "speckle"
+colour2 = [0.20, 0.16, 0.16]
+colour3 = [0.62, 0.50, 0.47]
+size = 1
+amount = 0.25
+
+# Grey ice: water ice with fine dark dust all through it, the common ground of Uranus's moons.
+[[block]]
+id = 3803
+name = "grey ice"
+density = 1100
+hardness = 1.8
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.60, 0.61, 0.63]
+pattern = "speckle"
+colour2 = [0.46, 0.46, 0.49]
+colour3 = [0.80, 0.83, 0.87]
+size = 2
+amount = 0.3
+contrast = 0.7
+
+# Burnt ice: ice whose methane the radiation has turned to tar, over ages.
+[[block]]
+id = 3804
+name = "burnt ice"
+density = 1150
+hardness = 1.6
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.30, 0.27, 0.26]
+pattern = "speckle"
+colour2 = [0.21, 0.18, 0.18]
+colour3 = [0.45, 0.42, 0.41]
+size = 2
+amount = 0.35
+
+# Ammonia ice, Miranda's own resource: it kept her ice soft enough to well up from below.
+[[block]]
+id = 3805
+name = "ammonia ice"
+tip = ["Frozen ammonia from under Miranda's rings"]
+density = 820
+hardness = 1.4
+tool = "pick"
+loose = true
+sound = "glass"
+colour = [0.62, 0.84, 0.76]
+pattern = "speckle"
+colour2 = [0.46, 0.70, 0.64]
+colour3 = [0.86, 0.96, 0.92]
+size = 2
+amount = 0.35
+contrast = 0.6
+
+# The geyser turbine ([draft], ids 3810 on are the machines of Neptune's and Uranus's moons): set in a geyser's mouth it turns by the gas,
+# day and night (`server::geysers`).
+[[block]]
+id = 3810
+name = "geyser turbine"
+model = "geyser turbine"
+tip = ["Set it in the mouth of a geyser: 200 kW, day and night", "Turbines on one geyser share its gas"]
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.46, 0.49, 0.53]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "frame"
+metal = 0.5
+
+# The ammonia radiator ([draft]): ammonia sealed in a finned pipe boils where it is hot and rains back where it is cold, so it carries off
+# a machine's heat with no water and no pump (`server::cooling`).
+[[block]]
+id = 3811
+name = "ammonia radiator"
+model = "ammonia radiator"
+tip = ["Set it against a hot machine: cools it with no water, in vacuum too", "Each one on a machine's side cools it more"]
+hardness = 0.8
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.59, 0.82, 0.75]
+colour2 = [0.73, 0.44, 0.27]
+pattern = "rings"
+metal = 0.5

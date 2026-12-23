@@ -36,6 +36,10 @@
 # gravity (generation 8, ADR 0180), where they were not its own. `sun_density` (the home's row): the sun's, kg/m3.
 # `crust`: the world's own bake, by its name in crates/engine/src/bake/crusts.rs (with `stages`, from "crust" on, and
 # `age`); none: the bake its kind, air and stages say.
+# `[body.clouds]` (a gas body's; left out: even clouds of its `colour`): its cloud tops' look: `bands` 2 to 16 colours from the south pole to the north; `torn`
+# and `eddies` how much the wind tears and shades them (1 is Jupiter's); `ovals` a latitude for a row of white ovals; `polygon` the sides of
+# its north pole's jet; `storm` its great storm (`bodies::Storm`). `[[body.rings]]` (a gas body's): one a ring, from the inside
+# out: `inner` and `outer` in its radii, `depth` how much light it stops (its optical depth), `colour`, `grain` 0 even to 1 all ringlets.
 # `falls`: meteorites that fall on it by themselves in a year of the home's ([draft] the meteorite falls; 0 if left out:
 # none). The home's alone are made today (crates/server/src/tick.rs `sky_falls`).
 
@@ -159,6 +163,17 @@ heat = 0.9
 # the molecular gas's, again, and the fluid's (the core reckoned at the fluid's): a mean of 1114 kg/m3 (the real
 # one's 1326), so 300.7 Terra masses in 11 radii
 density = [500.0, 500.0, 1700.0]
+
+# its cloud tops: belts and zones of ochre, cream and rust, the great storm 22 degrees south and white ovals at 33
+[body.clouds]
+bands = [
+  [0.40, 0.38, 0.37], [0.52, 0.47, 0.42], [0.66, 0.51, 0.35], [0.88, 0.82, 0.69],
+  [0.63, 0.40, 0.25], [0.92, 0.86, 0.73], [0.55, 0.33, 0.21], [0.95, 0.90, 0.78],
+  [0.90, 0.79, 0.60], [0.50, 0.30, 0.20], [0.93, 0.87, 0.74], [0.66, 0.46, 0.30],
+  [0.86, 0.78, 0.64], [0.60, 0.48, 0.36], [0.51, 0.47, 0.42], [0.40, 0.38, 0.37],
+]
+ovals = -33.0
+storm = { at = [57.3, -22.0], size = [9.17, 5.16], eye = [0.80, 0.38, 0.22], arms = [0.55, 0.22, 0.14], collar = [0.95, 0.90, 0.82] }
 
 # The giant's icy moon (planet-model.md step 6c; the working name is the developer's to change), in the worlds of
 # generation 7 on: an old, dark, heavily cratered world of ice and rock, airless, its face to the giant, which hangs
@@ -529,12 +544,56 @@ iron = 0.8
 heat = 0.9
 density = [500.0, 900.0, 1650.0]
 
+# its cloud tops: a haze of methane, next to even, paler over the pole that has the sun
+[body.clouds]
+bands = [[0.60, 0.84, 0.89], [0.64, 0.87, 0.91], [0.67, 0.89, 0.93], [0.69, 0.90, 0.94], [0.73, 0.92, 0.94], [0.82, 0.95, 0.96]]
+torn = 0.12
+eddies = 0.08
+
+# its rings: narrow, and dark as coal; the real ones' places, each wide enough here to see (the outer one the brightest)
+[[body.rings]]
+inner = 1.637
+outer = 1.643
+depth = 0.5
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.747
+outer = 1.753
+depth = 0.6
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.783
+outer = 1.792
+depth = 0.6
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.859
+outer = 1.864
+depth = 0.8
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.888
+outer = 1.895
+depth = 0.7
+colour = [0.14, 0.13, 0.13]
+
+[[body.rings]]
+inner = 1.992
+outer = 2.012
+depth = 1.6
+colour = [0.14, 0.13, 0.13]
+
 # cliffs far too high for so small a moon
 [[body]]
 name = "Miranda"
 parent = "Uranus"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "miranda"
 size = 8.0
 orbit = 5.1
 incline = 4.3
@@ -554,6 +613,7 @@ name = "Ariel"
 parent = "Uranus"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "ariel"
 size = 6.5
 orbit = 7.5
 incline = 1.0
@@ -573,6 +633,7 @@ name = "Umbriel"
 parent = "Uranus"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "umbriel"
 size = 6.6
 orbit = 10.5
 incline = 1.0
@@ -592,6 +653,7 @@ name = "Titania"
 parent = "Uranus"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "titania"
 size = 5.5
 orbit = 14.0
 incline = 1.0
@@ -611,6 +673,7 @@ name = "Oberon"
 parent = "Uranus"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "oberon"
 size = 5.6
 orbit = 18.0
 incline = 1.0
@@ -658,12 +721,43 @@ iron = 0.8
 heat = 0.9
 density = [500.0, 1100.0, 2150.0]
 
+# its cloud tops: deep blue in belts, with the great dark spot 20 degrees south, bright cloud at its edge
+[body.clouds]
+bands = [
+  [0.14, 0.24, 0.58], [0.17, 0.31, 0.72], [0.22, 0.40, 0.84], [0.17, 0.32, 0.76], [0.24, 0.44, 0.90],
+  [0.27, 0.49, 0.93], [0.20, 0.37, 0.82], [0.25, 0.45, 0.90], [0.18, 0.33, 0.75], [0.14, 0.25, 0.60],
+]
+torn = 0.55
+eddies = 0.35
+ovals = -42.0
+storm = { at = [40.0, -20.0], size = [12.0, 5.5], eye = [0.07, 0.13, 0.40], arms = [0.10, 0.19, 0.52], collar = [0.62, 0.74, 0.96] }
+
+# its rings: three, thinner still than those of Uranus
+[[body.rings]]
+inner = 1.69
+outer = 1.71
+depth = 0.05
+colour = [0.20, 0.17, 0.16]
+
+[[body.rings]]
+inner = 2.147
+outer = 2.155
+depth = 0.15
+colour = [0.20, 0.17, 0.16]
+
+[[body.rings]]
+inner = 2.538
+outer = 2.547
+depth = 0.25
+colour = [0.20, 0.17, 0.16]
+
 # caught from farther out, so it goes round the wrong way: geysers of nitrogen, 1.4 Pa of air
 [[body]]
 name = "Triton"
 parent = "Neptune"
 since = 38
 stages = ["crust", "impacts", "ice"]
+crust = "triton"
 size = 4.71
 orbit = 11.0
 incline = 157.0

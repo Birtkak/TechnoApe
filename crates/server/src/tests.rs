@@ -34,6 +34,7 @@ mod luna;
 mod mars;
 mod jupiter;
 mod mercury;
+mod geysers;
 mod wind;
 mod leaves;
 mod building;

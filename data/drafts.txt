@@ -1924,3 +1924,13 @@ data/textures/old dark ice.png
 data/textures/grey ice.png
 data/textures/heavy ice.png
 data/textures/shocked iron.png
+data/models/geyser turbine.toml
+data/models/geyser turbine.png
+data/models/ammonia radiator.toml
+data/models/ammonia radiator.png
+data/textures/nitrogen ice.png
+data/textures/pink frost.png
+data/textures/grey ice.png
+data/textures/burnt ice.png
+data/textures/geyser soot.png
+data/textures/ammonia ice.png

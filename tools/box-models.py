@@ -1212,7 +1212,6 @@ TEXTURES = {
     "serpentinite": ground("serpentinite", (3, 8), [("serpentinite", 4, 9, 4)], 5, ("grey ice", 1)),
     "vent sulfide": ground("vent sulfide", (2, 6), [("acid rich", 3, 13, 3), ("sulfur frost", 2, 9, 3), ("verdigris rich", 2, 6, 2)]),
     "old dark ice": ground("old dark ice", (3, 9), [("grey ice", 0, 9, 3), ("old dark ice", 0, 9, 3)], 2),
-    "grey ice": ground("grey ice", (5, 12), [("old dark ice", 3, 6, 2)], 3),
     "heavy ice": ground("heavy ice", (4, 9), [("heavy ice", 4, 9, 3), ("hard ice", 3, 5, 2)], 3),
     "shocked iron": ground("shocked iron", (3, 7), [("shocked iron", 4, 12, 4), ("old dark ice", 1, 12, 4)], 2),
     "balloon cloth": weave("cord rich", 6),

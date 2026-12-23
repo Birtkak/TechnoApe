@@ -331,6 +331,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   coil, where there is no air and eight blocks before the far end are open: it throws what is put in its interface, a stack every ten seconds, into
   a wired `cargo catcher` (2 kW) on another world. `/give mass_driver_interface`, `/give driver_coil 8`, `/give cargo_catcher`.
   Check: `cargo test -p server tests::luna`.
+- Uranus, Neptune and their moons ([draft], block ids 3800 up; worlds of generation 38 on; `/goto triton`, `/goto miranda`, `/goto uranus` ...). Triton: a geyser
+  at the dark end of each soot streak on the southern cap blows 30 s in every 75; stand in its mouth to ride it. A `geyser turbine` (`["TCT", "MSM", "TCT"]`: titanium
+  plate, copper pipe, samarium-cobalt magnet, steam turbine) on the mouth's floor gives 200 kW. Miranda: a cliff of over 300 m, and `ammonia ice` under the ringed fields;
+  six aluminium plates, two copper pipes and one ammonia ice make 2 `ammonia radiator`, which cool a machine they touch with no water.
 - Mercury ([draft], block ids 2900 up; worlds of generation 35 on; `/goto mercury` lands at dawn). Noon is 346 C and night -184 C; dig in, or find a lava
   tube. The `mirror suit` (`["AAA", "ASA", "PBP"]`: aluminium plate, space suit, copper pipe, battery pack) cools for about 15 minutes at noon.
   Under the bright hollows lies `oldhamite`, 6 to 14 m down. The `solar furnace` (`["AAA", "ACA", "STS"]`: aluminium plate, crucible, steel plate, solar tracker)

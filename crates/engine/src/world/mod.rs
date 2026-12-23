@@ -486,6 +486,8 @@ pub struct Body {
     ore_z: Vec<(f64, f64)>,
     /// The column heights of chunk footprints, shared by every consumer (ADR 0025, E).
     tiles: HeightCache,
+    /// Its geysers (`geysers`): where its map has them, set with it.
+    pub jets: Arc<[crate::geysers::Jet]>,
     /// The home's tower (`monolith`), from `MONOLITH` on.
     pub monolith: Option<Monolith>,
     /// Impacts too wide for blocks (ADR 0351): the ground lowered in a bowl and raised in a rim round each

@@ -2890,6 +2890,14 @@ workbench. Two rows that some grid could match are refused at load, arrangements
 Alternatives rejected: a `shapeless` flag a row (every new row would have to remember it).
 With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 MJ, 400 C).
 
+### Triton gives power and Miranda gives cooling [draft, 2026-12-23]
+Each is one block to place, no multiblock. The **geyser turbine** (3810) gives 200 kW without a pause, for no fuel, on the floor of a
+geyser's mouth (within 3 m of its axis), and nothing elsewhere; turbines on one geyser share its gas. **Ammonia ice** (3805), in lenses 5
+to 12 m under Miranda's coronae, makes the **ammonia radiator** (3811): against a machine's side it carries the casing's heat to the air
+or the sky with 300 W a degree, as a water pipe does, but with no water, pump or loop, in vacuum too; at most 32 count on one machine.
+It counts as the cooling loop an arc furnace and a uranium reactor need.
+What makes antimatter is still the developer's to decide; nothing here does.
+
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
 - 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).

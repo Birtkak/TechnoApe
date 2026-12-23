@@ -72,6 +72,12 @@ pub const CRUSTS: &[Crust] = &[
         province: super::ganymede::province,
         bake: |o| super::ganymede::run(o.stages, o.seed, o.n, o.age, o.high).0,
     },
+    super::triton::CRUST,
+    super::miranda::CRUST,
+    super::outer::ARIEL,
+    super::outer::UMBRIEL,
+    super::outer::TITANIA,
+    super::outer::OBERON,
 ];
 
 /// The entry of a map's version.

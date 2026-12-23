@@ -12222,3 +12222,23 @@ ramp = "shocked iron"
 name = "shocked iron light"
 rgb = "#a8a6a5"
 ramp = "shocked iron"
+
+[[colour]]
+name = "pink frost dark"
+rgb = "#d8b0a8"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost shade"
+rgb = "#e2beb4"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost"
+rgb = "#eac9be"
+ramp = "pink frost"
+
+[[colour]]
+name = "pink frost light"
+rgb = "#f0d5cb"
+ramp = "pink frost"
