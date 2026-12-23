@@ -528,7 +528,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   generator is; formed, it gives up to 15 kW by wire from the boiler's steam (thick cable carries it), and what it gives the shaft loses.
   `/give steam_turbine`. Check: `cargo test -p server steam_turbine`.
 - The `mining drill` ([draft]; `["PMP", "PBP", "P P"]`: 5 steel plates, an electric motor, a steel drill bit): placed facing away from you
-  (its head ahead), on a network it draws 4 kW while it has rock ahead and digs along its line, 16 cells at most, a cell at a time (stone in
+  (its head ahead), on a network it draws 4 kW while it has rock ahead and digs a tunnel 3 by 3 along its line, 16 deep at most, a cell at a time (stone in
   2.5 s at full power), through its own hole and caves; what it digs (a pick's rubble, coal's lumps) goes into the chest or chute behind it
   (while that is full it stops and draws nothing), else lies there. It stops at water or lava, anything built, rock no iron pick takes and the end of its reach. `/give mining_drill`.
   Check: `cargo test -p server mining_drill`.
@@ -546,6 +546,10 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   recipe. Its empty slots show faintly what it waits for. Chutes and belts put parts in and take what it made; it takes only its recipe's
   items. Choosing another recipe hands you what no longer belongs. A recipe that keeps a tool (planks with a saw, plates with a hammer) stays
   handwork. `/give assembler`. Check: `cargo test -p engine assembler`, `cargo test -p server assembler`.
+- The `machine works` ([draft]) is a multiblock: its `machine works interface` (`["SMS", "GAG", "SSS"]`: steel plates, a motor, 2 cut gears, an assembler)
+  with 17 `bus casing`, 3 x 3 x 2, 20 kW. 4 `reduction gear`, 8 motors and 64 steel plates give a `drive unit`; 4 `control board`, 16 copper cable and 32 steel
+  plates give a `control unit`, 60 s each. Gears and boards are made only in an assembler. `/give machine_works_interface`, `/give drive_unit 4`.
+  Check: `cargo test -p engine bigger_machines`, `cargo test -p server rocket_parts mixed_inputs`.
 - Battery tools ([draft], after the machine shop): a `battery pack` (`["PWP", "PBP"]`: steel plates, copper wire, a lead-acid
   battery) holds 300 kJ; carry it anywhere in the hotbar, the rows or the offhand and the tool in hand draws on the first with charge left.
   The `electric drill` (`["DGM", " RP"]`: steel drill bit, cut gear, electric motor, ball bearing, steel plate) mines stone, ore and the rubble rock leaves, the
@@ -590,7 +594,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
   and the ship says its weight, propellant and thrust. Jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
-  takes the helm back, the number of the body you are over lands it. The place button on the cockpit gets you up: walk about in
+  takes the helm back, the number of the body you are over lands it. Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.

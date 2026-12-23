@@ -499,6 +499,18 @@ fn the_ready_made_ship_flies_a_survival_player_to_luna_and_back() {
     s.clients[0].creative = false;
     run(&mut s, 2.0);
     let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
+    // (no map of Luna, no autopilot there, until a probe stands on her)
+    l.send(ToServer::Use(helm));
+    s.tick();
+    chat(&l);
+    l.send(ToServer::Bound(Some(luna as u16)));
+    s.tick();
+    let lines = chat(&l);
+    assert!(lines.iter().any(|t| t.contains("no map of Luna")) && s.ships[0].to.is_none(), "{lines:?}");
+    s.space.kept.probe = Some(s.world.block_at(s.world.bodies[luna].centre + DVec3::Z * s.world.bodies[luna].radius));
+    l.send(ToServer::Use(helm));
+    s.tick();
+    run(&mut s, 1.0);
     let (mut helm, mut more) = (helm, 0.0);
     for to in [luna, 0] {
         l.send(ToServer::Use(helm));
