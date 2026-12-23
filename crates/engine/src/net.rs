@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0033;
+pub const PROTOCOL: u32 = 0x7A_0034;
 
 impl ToServer {
     /// This build's first message.
@@ -410,8 +410,11 @@ pub enum ToClient {
     /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
     /// bodies.
     Ways(Vec<crate::ship::Way>),
-    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`). Last variant.
+    /// The factory overview this player has open (ADR 0592, `ToServer::Factory`).
     Factory(crate::factory::Overview),
+    /// The cells near the player of the rooms a habitat air unit keeps breathable (`World::rooms`), once a second while there is any gas or room
+    /// and once empty after: a torch burns there. Last variant.
+    Rooms(Vec<Block>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -640,7 +643,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Pipes(v) => v.iter().all(|(b, fill, .., kind)| ok(b) && *fill <= 100 && (*kind as usize) < crate::fluids::FLUIDS.now().rows.len()),
         ToClient::Boilers(v) => v.iter().all(|(b, water, used)| ok(b) && *water <= 100 && *used <= 100),
         ToClient::Cable { at, flow, limit, loss, heat, leak } => ok(at) && [flow, limit, loss, leak].iter().all(|x| x.is_finite() && **x >= 0.0) && *heat <= 100,
-        ToClient::Unedit(v) => v.iter().all(ok),
+        ToClient::Unedit(v) | ToClient::Rooms(v) => v.iter().all(ok),
         ToClient::Gauge { at, gauge } => ok(at) && gauge.fits(),
         ToClient::Spans(v) => v.iter().all(|(a, b)| ok(a) && ok(b) && a.body == b.body),
         ToClient::Tethers(v) => v.iter().all(|h| ok(&h.at) && h.fits()),
@@ -1184,6 +1187,7 @@ mod tests {
                 ToClient::Piles(vec![(b, Vec::new())]),
                 ToClient::Marks { death: None, home: Some(b) },
                 ToClient::Fires(vec![(b, true)]),
+                ToClient::Rooms(vec![b]),
                 ToClient::Digging { id: 1, at: Some((Shape::one(b), 0.0, 0.0)) },
                 ToClient::Events(vec![crate::events::Event::Fall { from: b, to: good, block: 1 }]),
             ] {

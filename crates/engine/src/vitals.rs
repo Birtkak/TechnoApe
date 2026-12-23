@@ -192,6 +192,18 @@ pub struct AirClock {
     /// How its heat burns the skin (`scald`), read with it.
     pub hot: Option<Level>,
     pub age: u32,
+    /// How thin the air was when its player was last told (`thin`).
+    pub told: Option<Level>,
+}
+
+impl AirClock {
+    /// What to tell a player whose air has just grown thin, or deadly thin: health alone went down, unexplained.
+    pub fn thin(&mut self, harms: &[(Harm, Level)]) -> Option<&'static str> {
+        let now = harms.iter().find(|h| h.0 == Harm::LowO2).map(|h| h.1);
+        let worse = now > self.told;
+        self.told = now;
+        now.filter(|_| worse).map(|l| if l == Level::Deadly { "The air is too thin to live in" } else { "The air is thin: hard to breathe" })
+    }
 }
 
 /// The breath (needs.md): 0 to MAX points like the other needs, and the steps since none last cost a point. It
@@ -632,6 +644,14 @@ mod tests {
             v.breathe_air(&mut k, if s % 2 == 0 { &co2 } else { &[] }, "ape");
         }
         assert_eq!(v.health, MAX - 2, "two points in 40 s felt of 80");
+    }
+
+    #[test]
+    fn thin_air_is_told_once_as_it_comes_and_once_as_it_turns_deadly() {
+        let (thin, dead) = ([(Harm::LowO2, Level::Hard)], [(Harm::LowO2, Level::Deadly)]);
+        let mut k = AirClock::default();
+        let told: Vec<bool> = [&[][..], &thin, &thin, &dead, &dead, &thin, &[], &thin, &[(Harm::Co2, Level::Deadly)]].iter().map(|h| k.thin(h).is_some()).collect();
+        assert_eq!(told, [false, true, false, true, false, false, false, true, false]);
     }
 
     /// Radiation (`radiation`): under `sick_msv` no harm; over it a point each `sick_s`, over `deadly_msv` each

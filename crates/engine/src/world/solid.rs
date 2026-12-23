@@ -90,7 +90,7 @@ impl<'a> Solid<'a> {
             }
             None => ground(),
         };
-        (t, crate::liquid::phases::pressure(&gases, over, t, self.g(c.body())))
+        (t, crate::liquid::phases::pressure(&gases, over, t, self.g(c.body())) * super::air_left(b.layer_r(z) - b.radius))
     }
     fn water(&self, c: Col) -> Option<(f64, u32, Option<(f64, f64, f64)>)> {
         self.bodies[c.body() as usize].water_at(c.face(), c.i(), c.j())
@@ -264,7 +264,13 @@ impl Ground for Solid<'_> {
     fn air(&self, c: Col, z: f64) -> (f64, f64) {
         match &self.air {
             Some(a) => self.air_at(a, c, z),
-            None => (crate::liquid::AMBIENT as f64, crate::liquid::phases::ATM),
+            // (an atmosphere at the datum, falling with height as `open_air`'s does)
+            None => {
+                let (b, t) = (&self.bodies[c.body() as usize], crate::liquid::AMBIENT as f64);
+                let over = b.layer_r(z) - b.sea.map_or(b.radius, |s| b.layer_r(s));
+                let fall = self.gases(c.body()).map_or(1.0, |g| crate::liquid::phases::pressure(&g, over, t, self.g(c.body())) / g.pa.max(1.0));
+                (t, crate::liquid::phases::ATM * fall * super::air_left(b.layer_r(z) - b.radius))
+            }
         }
     }
     fn gases(&self, body: u16) -> Option<crate::bodies::Gases> {

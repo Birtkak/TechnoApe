@@ -426,7 +426,7 @@ impl App {
             .filter(|&i| self.world.bodies[i].air)
             .map(|i| ((x - self.world.pose(i, wt).centre).length() - self.world.bodies[i].radius, i))
             .fold((f64::MAX, 0), |a, b| if b.0 < a.0 { b } else { a });
-        let air = (1.0 - over_air.max(0.0) / engine::world::AIR_TOP_M).clamp(0.0, 1.0) as f32;
+        let air = engine::world::air_left(over_air) as f32;
         let Heard { title, here, blow, t, wet, flash } = self.hear(dt, &p, cf, day, air, over_air);
         let air = sky_left(over_air);
         let (sky_m, b0) = (&self.world.sky, &self.world.bodies[0]);

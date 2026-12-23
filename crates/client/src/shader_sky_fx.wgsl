@@ -122,11 +122,13 @@ fn sky_colour(d: vec3f) -> vec3f {
     var c = g.sky.rgb;
     // in the air the sky is lighter and a little warmer towards the horizon and deeper overhead: up is away
     // from the nearest body (their centres are from the camera; an unused slot has radius 0)
-    var ctr = g.bodies[0].ctr.xyz;
+    var ctr = g.bodies[0].ctr;
     for (var i = 1u; i < u32(g.gas2.y); i++) {
-        if (g.bodies[i].ctr.w > 0.0 && dot(g.bodies[i].ctr.xyz, g.bodies[i].ctr.xyz) < dot(ctr, ctr)) { ctr = g.bodies[i].ctr.xyz; }
+        if (g.bodies[i].ctr.w > 0.0 && dot(g.bodies[i].ctr.xyz, g.bodies[i].ctr.xyz) < dot(ctr.xyz, ctr.xyz)) { ctr = g.bodies[i].ctr; }
     }
-    let el = clamp(dot(d, normalize(-ctr)), 0.0, 1.0);
+    // from the horizon seen, which lies lower the higher the eye is: from the level the sky was one flat band under it
+    let dip = sqrt(max(1.0 - ctr.w * ctr.w / dot(ctr.xyz, ctr.xyz), 0.0));
+    let el = clamp((dot(d, normalize(-ctr.xyz)) + dip) / (1.0 + dip), 0.0, 1.0);
     c = c * mix(1.0, 0.8, el * air) + vec3f(0.55, 0.60, 0.62) * g.sky.w * pow(1.0 - el, 5.0) * 0.45;
     // the scattered air (ADR 0342, gas2.z): the planet's air marched to its top, the hand-made sky above only under
     // cloud (gas2.w the overcast's share, whose grey the scattering does not know)

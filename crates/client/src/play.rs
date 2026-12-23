@@ -3328,7 +3328,7 @@ impl App {
         match BLOCKS.get(id).filter(|_| was != now) {
             Some(d) => {
                 // a torch placed catches with a whoosh over its place sound (ADR 0447)
-                if crate::ambience::lit(was, now) {
+                if crate::ambience::lit(was, now) && !self.world.flame_out(b) {
                     self.audio.play("torch.light", Some(self.world.block_centre(b)), 1.0, 1.0, touch);
                 }
                 self.audio.play(&format!("{what}.{}", d.sound), Some(self.world.block_centre(b)), 1.0, 1.0, touch)

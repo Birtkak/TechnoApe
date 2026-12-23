@@ -917,10 +917,13 @@ pub const INERTIAL: usize = usize::MAX;
 /// Where the air ends, metres over a body with air (needs.md "Breath": 1,500 m, where the sky thins to none):
 /// above it the ape cannot breathe (`World::over_air`).
 pub const AIR_TOP_M: f64 = 1500.0;
-/// The share of the air's own density and pressure still there `high` m over a body's datum: all of it up to where balloons float, none from
-/// `AIR_TOP_M` on, so what goes round a body over that is never slowed. (The real air thins over 8 km; these planets are a thousandth of theirs.)
+/// Up to where the air is whole, over every mountain; from there it thins to none at `AIR_TOP_M`.
+pub const AIR_WHOLE_M: f64 = 800.0;
+/// The share of the air's own density and pressure still there `high` m over a body's datum, one curve for all that breathes, burns, floats, falls
+/// or drifts: none from `AIR_TOP_M` on, so what goes round a body over that is never slowed. (The real air thins over 8 km; these planets are a
+/// thousandth of theirs.)
 pub fn air_left(high: f64) -> f64 {
-    let k = ((AIR_TOP_M - high) / 300.0).clamp(0.0, 1.0);
+    let k = ((AIR_TOP_M - high) / (AIR_TOP_M - AIR_WHOLE_M)).clamp(0.0, 1.0);
     k * k * (3.0 - 2.0 * k)
 }
 
@@ -968,8 +971,8 @@ pub struct World {
     /// The air warmer than at rest near this client, C (ADR 0257: `ToClient::WarmAir`, the near gas over lava): what
     /// the felt temperature and the look-at panel read for the air in those cells.
     pub warm_air: FxMap<Block, f32>,
-    /// The cells of the sealed rooms a habitat air unit keeps breathable ([draft], the server's `luna`; empty on a client, which is told their
-    /// air's heat as `warm_air`).
+    /// The cells of the sealed rooms a habitat air unit keeps breathable ([draft], the server's `luna`; a client is told those near it,
+    /// and their air's heat as `warm_air`).
     pub rooms: std::collections::HashSet<Block>,
     /// The blocks the dev heat gun has warmed near this client, K over the place's rest (`ToClient::DevHot`): what the
     /// look-at panel adds to their temperature. Empty on the server, whose heat is `Server::dev_heat`.

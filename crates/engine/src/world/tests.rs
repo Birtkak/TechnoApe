@@ -611,6 +611,60 @@ fn the_air_ends_1500_m_over_terra_and_luna_has_none() {
     assert!(w.over_air(l.centre + DVec3::Y * (l.radius + 2.0)) > AIR_TOP_M, "Luna's ground has no air");
 }
 
+/// "have atmospheres be an gradient" (the developer, 2026-12-23): one curve, whole over every mountain, then ever thinner with no step, and what is
+/// breathed and burnt in at a height follows it (it stopped at 1,500 m with four fifths of its oxygen left).
+#[test]
+fn the_air_thins_out_with_height_and_so_does_its_oxygen() {
+    assert_eq!((air_left(AMP + BUILD_HEADROOM), air_left(AIR_TOP_M), air_left(1e6)), (1.0, 0.0, 0.0));
+    for m in 0..1600 {
+        let (a, b) = (air_left(m as f64), air_left(m as f64 + 1.0));
+        assert!(a >= b && a - b < 0.0025, "a step at {m} m: {a} to {b}");
+    }
+    let w = World::new(256, 32, 1);
+    let mut g = w.ground();
+    g.air = Some(Air { sky: &w.sky, t: 0.0, temp: None, humid: None });
+    let b = &w.bodies[0];
+    let o2 = |m: f64| {
+        let at = Block { body: 0, face: 2, pos: IVec3::new(100, 100, b.layer_of(b.radius + m) as i32) };
+        crate::gas::amb(&g, World::col(at), at.pos.z).map_or(0.0, |a| a.o2())
+    };
+    // the air at rest with no weather asked, which a fire at rest and a torch go by, says the same of a fire within some 30 m of height
+    let still = |m: f64| {
+        let at = Block { body: 0, face: 2, pos: IVec3::new(100, 100, b.layer_of(b.radius + m) as i32) };
+        crate::gas::amb(&w.ground(), World::col(at), at.pos.z).map_or(0.0, |a| a.o2())
+    };
+    let out = |o2: &dyn Fn(f64) -> f64| (800..1500).find(|m| o2(*m as f64) < crate::fire::MIN_O2).unwrap();
+    println!("fires go out at {} m, at rest {} m; hard to breathe {:?} m, deadly {:?} m", out(&o2), out(&still), (0..1500).find(|m| o2(*m as f64) * 101_325.0 < 16e3), (0..1500).find(|m| o2(*m as f64) * 101_325.0 < 10e3));
+    assert!((out(&o2) - out(&still) as i32).abs() < 30);
+    let up: Vec<f64> = [50.0, 400.0, 900.0, 1100.0, 1300.0].map(o2).to_vec();
+    assert!(up.windows(2).all(|p| p[0] > p[1]), "ever less: {up:?}");
+    assert!(up[0] > 0.2 && up[1] > 0.18 && up[2] > crate::fire::MIN_O2 && up[3] < crate::fire::MIN_O2 && up[4] < 0.05, "{up:?}");
+    assert_eq!(o2(1600.0), 0.0);
+}
+
+/// Atmospheres that fade (the developer's wish, 2026-12-23): a flame is out where there is too little oxygen, on Luna and over the
+/// air, burns in a kept room there.
+#[test]
+fn a_flame_is_out_without_oxygen_and_burns_in_a_kept_room() {
+    let mut w = World::new(256, 32, 1);
+    let at = |w: &World, body: u16, m: f64| {
+        let b = &w.bodies[body as usize];
+        Block { body, face: 2, pos: IVec3::new(b.n / 2, b.n / 2, b.layer_of(b.radius + m) as i32) }
+    };
+    let (low, high, luna) = (at(&w, 0, 600.0), at(&w, 0, 1200.0), at(&w, w.moon as u16, 60.0));
+    assert_eq!([low, high, luna].map(|b| w.flame_out(b)), [false, true, true]);
+    for b in [high, luna] {
+        w.warm_air.insert(b, 21.0);
+        assert!(w.flame_out(b), "warm air alone (a heater's, lava's) is no oxygen");
+        w.rooms.insert(b);
+        assert!(!w.flame_out(b), "a kept room");
+        assert!(!w.flame_out(Block { pos: b.pos + IVec3::X, ..b }), "a light in the room's wall");
+        assert!(w.flame_out(Block { pos: b.pos + IVec3::X * 2, ..b }), "past it");
+        w.rooms.clear();
+        assert!(w.flame_out(b), "the air let out");
+    }
+}
+
 /// Rows of a test: a home, its moon, the moon's moon and a body that circles the sun (0163-n-bodies).
 const FOUR: &str = "
 [[body]]\nname = \"A\"\nparent = \"sun\"\nhome = true\nn = 512\ngenerator = \"hills\"\nground = [\"stone\", \"stone\", \"stone\"]\nair = true\nsun = 2000.0

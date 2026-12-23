@@ -343,6 +343,11 @@ pub(crate) fn gather_lamps(w: &World, cams: &[DVec3]) -> Vec<(u16, DVec3, [f32; 
     let mut out: Vec<(f64, u16, DVec3, [f32; 3])> = w
         .lights
         .iter()
+        // (a torch, candle or fireplace without oxygen stands there unlit: only those in reach asked)
+        .filter(|(b, _)| {
+            let far = || (w.block_centre(**b) - cams[b.body as usize]).length() >= LAMP_REACH;
+            !w.models.get(*b).and_then(|m| engine::blocks::BLOCKS.get(*m)).is_some_and(|d| d.flame) || !far() && !w.flame_out(**b)
+        })
         .map(|(b, l)| (b.body, w.block_centre(*b), *l))
         .chain(w.fluid_lamps(cams, LAMP_REACH))
         .filter_map(|(bi, x, l)| {
@@ -369,10 +374,10 @@ pub(crate) fn cap_lamps<'a>(all: impl Iterator<Item = &'a (u16, DVec3, [f32; 3])
 
 /// The lamp of the block in hand (bug 2026-11-13_14-31-01): a block that gives light lights the world from the
 /// hand, 0.4 m ahead of the eye and 0.3 m under it, as `cap_lamps` takes it (body `cf`, world place, light).
-/// A flame (a torch, ADR 0117) under water there is out: none.
+/// A flame (a torch, ADR 0117) that is out there (`World::held_flame_out`: water, no oxygen) gives none.
 pub(crate) fn held_lamp(world: &World, d: Option<&engine::blocks::Def>, cf: u16, eye: DVec3, fwd: DVec3, up: DVec3) -> Option<(u16, DVec3, [f32; 3])> {
     let at = eye + fwd * 0.4 - up * 0.3;
-    d.filter(|d| d.light != [0.0; 3] && !(d.flame && world.water_surface(at).is_some())).map(|d| (cf, at, d.light))
+    d.filter(|d| d.light != [0.0; 3] && !(d.flame && world.held_flame_out(at))).map(|d| (cf, at, d.light))
 }
 
 /// Lamps other players hold (ADR 0117): from each roster entry (`net::Player::hand`, once a second), at its hand as
@@ -466,6 +471,24 @@ mod lamp_tests {
         assert!(w.water_surface(eye + fwd * 0.4 - d * 0.3).is_some(), "the hand is under water");
         assert!(held_lamp(&w, b.get(b.id("torch")), 0, eye, fwd, d).is_none(), "the torch is out");
         assert!(held_lamp(&w, b.get(b.id("lamp")), 0, eye, fwd, d).is_some(), "the lamp is lit");
+    }
+
+    /// A torch standing over the air gives no light, a lamp there does; in a kept room the torch does too, and a torch held there.
+    #[test]
+    fn a_placed_torch_without_oxygen_is_dark() {
+        let b = &engine::blocks::BLOCKS;
+        let mut w = World::new(768, 256, 1);
+        let r = w.bodies[0].radius + 1200.0;
+        let at = w.block_at(w.bodies[0].centre + DVec3::Z * r);
+        let lamp = engine::world::Block { pos: at.pos + glam::IVec3::X * 3, ..at };
+        w.set_block(at, b.id("torch"));
+        w.set_block(lamp, b.id("lamp"));
+        let eye = w.block_centre(at);
+        let cams = vec![eye; w.bodies.len()];
+        let lit = |w: &World| (gather_lamps(w, &cams).len(), held_lamp(w, b.get(b.id("torch")), 0, eye, DVec3::X, DVec3::Z).is_some());
+        assert_eq!(lit(&w), (1, false));
+        w.rooms.insert(at);
+        assert_eq!(lit(&w), (2, true));
     }
 
     /// ADR 0117: another player's held torch is a lamp in this client's list, at its hand; this player's own
