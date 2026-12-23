@@ -37,7 +37,10 @@ text = "Clay is soft when wet ..."
 points_at = ["crucible"]
 ```
 
-- `age`: `steam`, `electric`, `compute` or `space` (ADR 0411, 0562). The file covers everything made
+- `age`: `steam`, `electric`, `compute` or `space` (ADR 0411, 0562), or a body's name as `data/bodies.toml` writes it
+  (`"Luna"`, `"Mars"`; [draft] journal-worlds): that world's own part. Space ends with the landing on Luna. **A new world's part**
+  is only its entries: `age = "<Name>"`, its landing (`at:<Name>`) first, `at` cells from [0, 0] of its own map; its row in the
+  book's list appears by itself. A line is drawn only within one part; a lead to another part is on the page. The file covers everything made
   today, a family of things an entry, and its order is the order the goal walks the main path (ADR 0410).
 - `points_at`: the entries its page leads to ("LEADS TO", a click opens them). It no longer notices anything.
 - `noticed_by` and `known_by` (`look:block:<block>`, `have:<item>`) are still read and checked, so the file and
@@ -71,7 +74,8 @@ points_at = ["crucible"]
 ## The book
 - J opens it in the HUD's glass (ADR 0151), a quest book since ADR 0403 (the developer, 2026-12-08: as a
   modpack's quest book, colour coded, tied to the recipe window and the guides, the things' own textures and
-  models on the nodes): a tab an age, then the recipes; the tab's map of nodes, each the entry's item as the
+  models on the nodes): a tab an age, one for all the worlds, then the recipes (WORLDS shows a list left of the map: the
+  planets from the sun outwards, their moons set in under them, those with entries only; [draft] journal-worlds); the tab's map of nodes, each the entry's item as the
   inventory draws it in a gold frame on the age's main path (the row's `main = true`, ADR 0408) and a grey one
   when optional, its group's colour a tint inside, a line to each entry it points at, and under the map a line "NEXT" naming the entries to do next (not done, every entry that leads to them done; ADR 0407; the groups' legend stood there until then).
   The chosen entry's page: icon, title and group; its goal first (ADR 0410: the things `known_by` names,
