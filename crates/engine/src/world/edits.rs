@@ -117,6 +117,9 @@ impl World {
         let body = &self.bodies[b.body as usize];
         let solid = if body.gas {
             false
+        } else if let Some(m) = body.monolith_at(b.face, b.pos) {
+            // (its sides are carved: air deep under its columns' heights)
+            BLOCKS.solid(m)
         } else if height - body.layer_r(b.pos.z as f64 + 0.5) < 4.0 {
             BLOCKS.solid(self.generated_under(b, height))
         } else {

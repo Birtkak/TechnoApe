@@ -17,7 +17,7 @@ use std::sync::Arc;
 mod body;
 mod heights;
 mod monolith;
-pub use monolith::Monolith;
+pub use monolith::{Monolith, WIDE as MONOLITH_WIDE};
 pub use heights::{CEILING_RAISED, FAR_COVER, FLAT_CANOPY};
 mod ceiling;
 pub use ceiling::Ceiling;
