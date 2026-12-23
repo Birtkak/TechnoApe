@@ -1,4 +1,4 @@
-size = [9, 5, 11]
+size = [9, 11, 10]
 anchor = [4, 0, 0]
 layers = """
 ppppppppp
@@ -11,66 +11,140 @@ ppppppppp
 ppppppppp
 ppppppppp
 ppppppppp
-ppppppppp
 
 .........
-.........
-..hhhhh..
-.hhhhhhh.
-.ehhhhhe.
-..hhhhh..
-..hhhhh..
-.ehhhhhe.
-..hhhhh..
-.........
-.........
-
-.........
-.........
-..hhDhh..
-.thb_aht.
-.th___ht.
-..h___h..
-..h_c_h..
-.th___ht.
-..hwwwh..
-.........
+....r....
+..__f__..
+._______.
+._______.
+.f_____f.
+._______.
+._______.
+..__f__..
 .........
 
 .........
-.........
-..hhThh..
-.th___ht.
-.th___ht.
-..w___w..
-..w___w..
-.th___ht.
-..hwwwh..
-.........
+....r....
+..__L__..
+._______.
+.__e_e__.
+.L_____L.
+.__e_e__.
+._______.
+..__L__..
 .........
 
 .........
+....r....
+..NdddM..
+.NdddddM.
+.ddddddd.
+.ddddddd.
+.ddddddd.
+.OdddddJ.
+..OdddJ..
 .........
-..hhhhh..
-.thtttht.
-.thtttht.
-..htlth..
-..httth..
-.thtttht.
-..hhhhh..
+
 .........
+...._....
+..AhDh9..
+.A_____9.
+.h_____h.
+.ha___bh.
+.h__c__h.
+.B_____8.
+..Bhhh8..
+.........
+
+.........
+...._....
+..AhTh9..
+.A_____9.
+.h_____h.
+.w_____w.
+.w_____w.
+.B_____8.
+..Bwww8..
+.........
+
+.........
+...._....
+..Ahhh9..
+.Attttt9.
+.httttth.
+.httltth.
+.httttth.
+.Bttttt8.
+..Bhhh8..
+.........
+
+.........
+...._....
+..Ahhh9..
+.Attttt9.
+.httttth.
+.httttth.
+.httttth.
+.Bttttt8.
+..Bhhh8..
+.........
+
+.........
+...._....
+..Ahhh9..
+.Attttt9.
+.httttth.
+.httttth.
+.httttth.
+.Bttttt8.
+..Bhhh8..
+.........
+
+.........
+...._....
+..NdddM..
+.NdddddM.
+.ddddddd.
+.ddddddd.
+.ddddddd.
+.OdddddJ.
+..OdddJ..
+.........
+
+.........
+...._....
+.._____..
+._______.
+._______.
+.___n___.
+._______.
+._______.
+.._____..
 .........
 """
 
 [key]
-D = "sliding door"
-T = "sliding door top"
+8 = "ship hull edge"
+9 = "ship hull edge 1"
+A = "ship hull edge 2"
+B = "ship hull edge 3"
+D = "airlock hatch"
+J = "dark ship hull edge"
+L = "landing leg"
+M = "dark ship hull edge 1"
+N = "dark ship hull edge 2"
+O = "dark ship hull edge 3"
+T = "airlock hatch top"
 a = "ship life support"
 b = "chest"
 c = "cockpit"
+d = "dark ship hull"
 e = "ship engine"
+f = "landing foot"
 h = "ship hull"
 l = "lamp"
+n = "ship nose"
 p = "launch pad"
+r = "iron ladder"
 t = "fuel tank"
 w = "ship window"
