@@ -58,6 +58,20 @@ fn a_loaded_gantry_launches_its_satellite() {
     assert!(s.world.rigid.list.is_empty(), "out of sight");
 }
 
+/// Belts bringing rockets, satellites and propellant for ever, one after the other, never fill a gantry with one of them: it keeps launching.
+#[test]
+fn belts_never_jam_a_gantry_with_one_thing() {
+    let (mut s, _l, b) = pad(&[]);
+    let item = |n: &str| ITEMS.named(n).unwrap();
+    let mut bring = |s: &mut Server| ["carrier rocket", "survey satellite", orbit::FUEL].map(|n| 200 - s.fill(b, Stack::new(item(n), 200)));
+    assert_eq!(bring(&mut s), [2, 2, 64], "enough for the longest trip and two launches' worth");
+    for _ in 0..3 {
+        secs(&mut s, 20);
+        bring(&mut s);
+    }
+    assert!(s.space.kept.launched >= 3, "{}", s.space.kept.launched);
+}
+
 /// Solid booster charges (of Mars's salt) stand in for half of a launch's canisters, two each, and no more of them burn than that.
 #[test]
 fn booster_charges_launch_a_satellite_on_half_the_canisters() {
@@ -66,6 +80,20 @@ fn booster_charges_launch_a_satellite_on_half_the_canisters() {
     assert_eq!(s.space.kept.launched, 1);
     let left: Vec<_> = s.chests[&key(b)].iter().flatten().map(|x| (ITEMS.name(x.item), x.n)).collect();
     assert_eq!(left, [("solid booster charge", 1)]);
+}
+
+/// One good on a belt fills a supply pod's nine stacks, and propellant a tanker's four over what its launch burns, beside all else the launch
+/// takes; what a flight brings home goes in over a belt's share.
+#[test]
+fn belts_fill_a_pod_and_a_tanker() {
+    let item = |n: &str| ITEMS.named(n).unwrap();
+    let (mut s, _l, b) = pad(&[]);
+    let mut bring = |n: &str| 999 - s.fill(b, Stack::new(item(n), 999));
+    let stack = |n: &str| ITEMS.stack(item(n));
+    assert_eq!([orbit::BOOSTER, "carrier rocket", "supply pod", orbit::FUEL, "stone"].map(&mut bring), [stack(orbit::BOOSTER), 2, 2, 64, 9 * stack("stone")]);
+    let (mut s, _l, b) = pad(&[("fuel tanker", 1)]);
+    assert_eq!(999 - s.fill(b, Stack::new(item(orbit::FUEL), 999)), 128);
+    assert_eq!((s.fill(b, Stack::new(item("carrier rocket"), 3)), s.fill_home(b, Stack::new(item("carrier rocket"), 1))), (1, 0));
 }
 
 /// What a gantry lacks is said in plain words and it does not launch: no rocket, too little propellant, something built over it, its window
