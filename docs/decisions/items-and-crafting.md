@@ -2951,7 +2951,7 @@ taste defaults, chosen overnight; raw cost is what is dug, by the cheapest way (
 - A `fusion casing` recipe gives 1, not 4: the fusion reactor costs 356 raw, not 96.
 - The `multimeter` takes a steel ingot in place of the rare earth magnet: an Electric age tool needed Luna's ore.
 
-### The machine works: bigger machines need a factory joined up [NNNN, 2026-12-23]
+### The machine works: bigger machines need a factory joined up [0580, 2026-12-23]
 The developer: "the player to be needed to build multiple multiblocks and assemblers all connected so we have some early game automation"; of three
 ways offered, the one where only the machine works makes the units, in the Electric age, the first hours left alone.
 - `machine works`: 3 x 3 x 2 of bus casings round its interface, 20 kW, blocks 3400 to 3408. It joins 4 reduction gears, 8 motors and 64 steel plates into
@@ -2967,7 +2967,7 @@ ways offered, the one where only the machine works makes the units, in the Elect
   ship: each page's thing must be made with the tools, fires, machines and power of the pages before it.
 - The early game's threats stay cold, hunger and bites; the guide aims at a small first ship. Both the developer's.
 
-### Oil and a probe come before a flight [NNNN, 2026-12-23]
+### Oil and a probe come before a flight [0581, 2026-12-23]
 The developer's calls: rocket fuel needs oil, and a probe lands on Luna before a ship does.
 - Kerosene is made in the refinery column alone: `kerosene from coal` is gone, and ships no longer take `rocket propellant` (hydrogen and oxygen out of
   water), which went round it. Mars's methalox still fills canisters. Fuel for the way home from Luna is taken along: the autopilot says how much.
