@@ -1168,8 +1168,10 @@ mod tests {
         let spawn = &mut w.body_mut(luna).spawn;
         *spawn = -*spawn;
         let b = &w.bodies[luna];
-        assert_eq!(crate::ore::place(b, seed), ores, "her ores with her spawn moved");
-        assert_eq!(crate::caves::make(b, seed), caves, "her caves with her spawn moved");
+        // (a world this old is laid with the system's maths)
+        let (o, c) = crate::same::system(|| (crate::ore::place(b, seed), crate::caves::make(b, seed)));
+        assert_eq!(o, ores, "her ores with her spawn moved");
+        assert_eq!(c, caves, "her caves with her spawn moved");
         // the ledger: the planet's bodies (none on this unbaked planet), then hers; a dig on her books against her
         w.open_ledger();
         let open = w.ore_left.clone().unwrap();

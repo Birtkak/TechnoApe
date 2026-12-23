@@ -726,7 +726,7 @@ mod tests {
         let s = Sky { tilt: 0.0, ..sky() };
         for t in [0.0, 225.0, 1234.5, YEAR / 3.0, 0.7 * PERIOD] {
             let u = t.rem_euclid(PERIOD);
-            let old = DQuat::from_rotation_z(SPIN0 + TAU * u * (1.0 / DAY + 1.0 / YEAR));
+            let old = turn_z(SPIN0 + TAU * u * (1.0 / DAY + 1.0 / YEAR));
             assert_eq!(s.planet(t).rot, old);
             assert_eq!(s.declination(t), 0.0);
         }
