@@ -4,6 +4,7 @@
 use crate::globe::Mode;
 use crate::hud::{self, Paint, CYAN, PX};
 use engine::orbit::Does;
+use engine::ship::{Can, Way};
 use engine::world::Block;
 use glam::DVec3;
 use std::ops::Range;
@@ -98,11 +99,51 @@ pub struct Row {
     pub at: Option<DVec3>,
 }
 
+/// The little picture before a line of the card.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Sign {
+    /// None: the line starts at the card's edge.
+    Bare,
+    Time,
+    Fuel,
+    Warn,
+    Do,
+    Spot,
+    Ape,
+}
+
+/// A line of the card: one thing worth knowing, in a few words (`BRIEF`), never a sentence on how things work.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Line {
+    pub sign: Sign,
+    pub text: String,
+    pub ink: [f32; 4],
+}
+
+pub(crate) fn line(sign: Sign, text: impl Into<String>, ink: [f32; 4]) -> Line {
+    Line { sign, text: text.into(), ink }
+}
+
+/// The most letters a line of the card has.
+#[cfg(test)]
+pub(crate) const BRIEF: usize = 40;
+
+/// What the card says of a trip: its time, or why there is none, then only what else matters (`Way::say`, a line each).
+pub(crate) fn trip(way: &Way) -> Vec<Line> {
+    let (first, rest) = match way.can {
+        Can::Go => ((Sign::Time, GREEN), (Sign::Fuel, WHITE)),
+        Can::Here => ((Sign::Spot, GREY), (Sign::Do, WHITE)),
+        Can::No => ((Sign::Warn, AMBER), (Sign::Do, WHITE)),
+    };
+    let more = way.say.lines().map(|l| l.trim().trim_end_matches('.')).filter(|l| !l.is_empty());
+    std::iter::once(line(first.0, way.short.as_str(), first.1)).chain(more.map(|l| line(rest.0, l, rest.1))).collect()
+}
+
 /// The card of what is picked.
 #[derive(Clone, Debug, Default)]
 pub struct Card {
     pub title: String,
-    pub lines: Vec<(String, [f32; 4])>,
+    pub lines: Vec<Line>,
     pub acts: Vec<(Act, String)>,
     /// The world's picture shown on it, by its place in `Way`s' order (the station first).
     pub pic: Option<usize>,
@@ -136,7 +177,8 @@ pub struct Sheet {
     pub list: [f32; 4],
     pub rows: Range<usize>,
     pub card: Option<[f32; 4]>,
-    pub lines: Vec<(String, [f32; 4], f32)>,
+    /// (a line's sign only where it begins, and how far in its words stand)
+    pub lines: Vec<(Line, f32, f32)>,
     pub pic: Option<(f32, f32, f32)>,
     /// Not all of the card's words fit it.
     pub cut: bool,
@@ -151,6 +193,8 @@ const EDGE: f32 = 12.0;
 const TOP: f32 = 58.0;
 const ROW: f32 = 28.0;
 const KEY: f32 = 30.0;
+/// How far in the words of a line with a sign stand.
+const INSET: f32 = 24.0;
 const STEP: f32 = 8.0 * PX + 6.0;
 /// What the page's foot keeps free under the list and the card.
 pub(crate) const FOOT: f32 = 48.0;
@@ -215,12 +259,15 @@ pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
     let keys = c.acts.len() as f32 * (KEY + GAP);
     let head = 14.0 + 7.0 * PX + 14.0;
     let room = (lh - s.foot.max(FOOT) - TOP - head - keys - 14.0).max(STEP);
-    let words: Vec<(String, [f32; 4])> = c.lines.iter().flat_map(|(l, ink)| hud::wrap(l, cols).into_iter().map(|t| (t, *ink))).collect();
+    let words: Vec<(Line, f32)> = c.lines.iter().flat_map(|l| {
+        let (inset, cols) = if l.sign == Sign::Bare { (0.0, cols) } else { (INSET, cols - (INSET / (hud::ADV * PX)).ceil() as usize) };
+        hud::wrap(&l.text, cols).into_iter().enumerate().map(move |(k, t)| (line(if k == 0 { l.sign } else { Sign::Bare }, t, l.ink), inset))
+    }).collect();
     let fit = (room / STEP) as usize;
     out.cut = words.len() > fit;
     let mut words: Vec<_> = words.into_iter().take(fit).collect();
     if let Some(l) = words.last_mut().filter(|_| out.cut) {
-        l.0 = l.0.chars().take(cols - 3).chain(" ..".chars()).collect();
+        l.0.text = l.0.text.chars().take(cols - 5).chain(" ..".chars()).collect();
     }
     let tall = words.len() as f32 * STEP;
     let px = ((room - tall - 12.0) / 64.0).floor().min(3.0);
@@ -229,7 +276,7 @@ pub(crate) fn sheet(s: &Shown, lw: f32, lh: f32) -> Sheet {
         out.pic = Some(((cx + (CARD_W - 64.0 * px) / 2.0).round(), TOP + head, px));
     }
     let y0 = TOP + head + side;
-    out.lines = words.into_iter().enumerate().map(|(k, (t, ink))| (t, ink, y0 + k as f32 * STEP)).collect();
+    out.lines = words.into_iter().enumerate().map(|(k, (l, inset))| (l, inset, y0 + k as f32 * STEP)).collect();
     let y1 = y0 + tall + 4.0;
     for (k, (a, t)) in c.acts.iter().enumerate() {
         out.keys.push(Key { what: Button::Act(*a), words: t.clone(), at: [cx + 14.0, y1 + k as f32 * (KEY + GAP), CARD_W - 28.0, KEY] });
@@ -252,6 +299,28 @@ impl Sheet {
     }
     pub(crate) fn on_list(&self, p: (f32, f32)) -> bool {
         within(self.list, p)
+    }
+}
+
+/// A line's sign, 14 pixels wide round (`x`, `y`), in the line's colour.
+fn sign(p: &mut Paint, s: Sign, x: f32, y: f32, c: [f32; 4]) {
+    let bars: &[[f32; 4]] = match s {
+        Sign::Bare => &[],
+        // a clock
+        Sign::Time => &[[-4.0, -7.0, 8.0, 2.0], [-4.0, 5.0, 8.0, 2.0], [-7.0, -4.0, 2.0, 8.0], [5.0, -4.0, 2.0, 8.0], [-6.0, -6.0, 2.0, 2.0], [4.0, -6.0, 2.0, 2.0], [-6.0, 4.0, 2.0, 2.0], [4.0, 4.0, 2.0, 2.0], [-1.0, -4.0, 2.0, 5.0], [1.0, -1.0, 3.0, 2.0]],
+        // a canister
+        Sign::Fuel => &[[-5.0, -4.0, 10.0, 11.0], [-5.0, -7.0, 4.0, 3.0], [1.0, -7.0, 4.0, 2.0]],
+        // a triangle with its mark left open
+        Sign::Warn => &[[-1.0, -7.0, 2.0, 2.0], [-3.0, -5.0, 2.0, 4.0], [1.0, -5.0, 2.0, 4.0], [-5.0, -1.0, 4.0, 4.0], [1.0, -1.0, 4.0, 4.0], [-7.0, 3.0, 6.0, 2.0], [1.0, 3.0, 6.0, 2.0], [-7.0, 5.0, 14.0, 2.0]],
+        // an arrow
+        Sign::Do => &[[-6.0, -1.0, 8.0, 2.0], [1.0, -5.0, 2.0, 10.0], [3.0, -3.0, 2.0, 6.0], [5.0, -1.0, 2.0, 2.0]],
+        // a pin
+        Sign::Spot => &[[-3.0, -7.0, 6.0, 2.0], [-5.0, -5.0, 3.0, 5.0], [2.0, -5.0, 3.0, 5.0], [-3.0, 0.0, 6.0, 2.0], [-1.0, 2.0, 2.0, 5.0]],
+        // a head and shoulders
+        Sign::Ape => &[[-3.0, -7.0, 6.0, 6.0], [-6.0, 1.0, 12.0, 6.0]],
+    };
+    for b in bars {
+        p.rect(x + b[0], y + b[1], b[2], b[3], c, 0);
     }
 }
 
@@ -310,8 +379,9 @@ pub(crate) fn draw(p: &mut Paint, s: &Shown, sh: &Sheet, pointer: (f32, f32), on
     }
     if let (Some(c), Some(b)) = (&s.card, sh.card) {
         p.text(b[0] + 14.0, b[1] + 14.0, &clip(&c.title, b[2] - 28.0), CYAN);
-        for (t, ink, y) in &sh.lines {
-            p.text(b[0] + 14.0, *y, t, *ink);
+        for (l, inset, y) in &sh.lines {
+            sign(p, l.sign, b[0] + 21.0, *y + 7.0, l.ink);
+            p.text(b[0] + 14.0 + inset, *y, &l.text, l.ink);
         }
         if let (Some(k), Some((x, y, px))) = (c.pic, sh.pic) {
             pic(p, k, x, y, px);
@@ -328,14 +398,30 @@ mod tests {
     }
 
     /// A page as full as it gets: every world with the longest the server says of one, and thirty places on the first.
+    /// As much as a card of a world ever says.
+    const LINES: [&str; 5] = ["15 min, one stop", "One way: bring 24 canisters to return", "Fills up at the station on the way", "No ground to land on", "Deadly air: wear a suit"];
+
     fn full(view: View, card: bool) -> Shown {
         let mut rows = vec![row(Pick::World(0), "Terra (3)", "You are here", 0, false)];
         rows.extend((0..30).map(|k| row(Pick::Waypoint(k), "a waypoint with quite a long name to it", "12.3 km", 1, true)));
         rows.extend((1..7).map(|k| row(Pick::World(k), "Callisto", "Stop has no fuel", 1, false)));
-        let say = "To Mercury, about 25 minutes, with a stop at the space station: the tanks alone do not reach, so it fills up there and goes on by itself. Full tanks would not bring it back from there: it needs more tanks for that, or a lighter hull.";
-        let card = card.then(|| Card { title: "Mercury".into(), lines: vec![(say.into(), WHITE), ("There is no air: wear a suit.".into(), RED)], acts: vec![(Act::Fly(6), "Fly here".into()), (Act::Mark, "Make a waypoint".into())], pic: Some(1) });
+        let card = card.then(|| Card { title: "Mercury".into(), lines: LINES.map(|t| line(Sign::Fuel, t, WHITE)).to_vec(), acts: vec![(Act::Fly(6), "Fly here".into()), (Act::Mark, "Make a waypoint".into())], pic: Some(1) });
         let ores = if view == View::Ore { ["copper", "iron", "tin", "lead", "gold", "uranium"].map(String::from).to_vec() } else { vec![] };
         Shown { views: View::ALL.to_vec(), view, ores, rows, scroll: 0, card, foot: if view.modes()[0] == Mode::Terrain { 0.0 } else { 210.0 } }
+    }
+
+    /// The developer, of a card that told a trip in three sentences: "too much text keep it concise".
+    #[test]
+    fn a_trip_is_told_in_short_lines_and_nothing_is_said_twice() {
+        let way = |can, short: &str, say: &str| Way { to: 1, can, short: short.into(), say: say.into() };
+        assert_eq!(trip(&way(Can::Go, "5 min", "")), [line(Sign::Time, "5 min", GREEN)]);
+        assert_eq!(trip(&way(Can::Go, "5 min", "One way: bring 24 canisters to return."))[1], line(Sign::Fuel, "One way: bring 24 canisters to return", WHITE));
+        let no = trip(&way(Can::No, "Too little fuel", "Fuel for 60 % of the way.\nFill the tanks."));
+        assert_eq!(no.iter().map(|l| (l.sign, l.text.as_str())).collect::<Vec<_>>(), [(Sign::Warn, "Too little fuel"), (Sign::Do, "Fuel for 60 % of the way"), (Sign::Do, "Fill the tanks")]);
+        assert!(LINES.iter().all(|l| l.len() <= BRIEF));
+        for p in engine::orbit::PAYLOADS.iter() {
+            assert!(p.brief.len() <= BRIEF, "{}", p.name);
+        }
     }
 
     #[test]
@@ -370,7 +456,7 @@ mod tests {
                     let c = sh.card.unwrap();
                     assert!(c[1] + c[3] <= h - FOOT + 0.1, "{at}: the card ends at {}", c[1] + c[3]);
                     // (over a legend a card may have to leave words out, and says so)
-                    assert!(sh.lines.last().unwrap().0.ends_with(if sh.cut { ".." } else { "suit." }) && (!sh.cut || s.foot > 0.0), "{at}: {:?}", sh.lines.last());
+                    assert!(sh.lines.last().unwrap().0.text.ends_with(if sh.cut { ".." } else { "suit" }) && (!sh.cut || s.foot > 0.0), "{at}: {:?}", sh.lines.last());
                     assert!(sh.keys.iter().filter(|k| matches!(k.what, Button::Act(_))).all(|k| within(c, (k.at[0], k.at[1])) && k.at[1] + k.at[3] <= c[1] + c[3]));
                 }
                 let mut p = Paint::new(w, h);

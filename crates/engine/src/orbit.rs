@@ -127,6 +127,8 @@ struct Raw {
     #[serde(default)]
     trip: f64,
     does: String,
+    #[serde(default)]
+    brief: String,
 }
 
 #[derive(Deserialize)]
@@ -169,6 +171,8 @@ pub struct Payload {
     pub watts: f64,
     pub trip: f64,
     pub does: String,
+    /// The same for the map's card, in a few words; empty for what stays in no orbit.
+    pub brief: String,
 }
 
 /// The rocket every payload rides and what it burns.
@@ -206,7 +210,7 @@ fn parse(text: &str, items: &Items) -> Result<(Vec<Payload>, Vec<Far>), String> 
         if !ok {
             return Err(format!("{who}: fuel over 0, days over 0 or none, a height with polar, a trip with luna and station, a swath with survey and map, watts with power"));
         }
-        rows.push(Payload { item, name: r.item, kind: r.kind, fuel: r.fuel, way: r.orbit, height: r.height, days: r.days, swath: r.swath, watts: r.watts, trip: r.trip, does: r.does });
+        rows.push(Payload { item, name: r.item, kind: r.kind, fuel: r.fuel, way: r.orbit, height: r.height, days: r.days, swath: r.swath, watts: r.watts, trip: r.trip, does: r.does, brief: r.brief });
     }
     for (k, p) in f.planet.iter().enumerate() {
         if p.trip.is_nan() || p.trip <= 0.0 || p.fuel == 0 || f.planet[..k].iter().any(|o| o.name == p.name) {

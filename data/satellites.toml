@@ -16,6 +16,7 @@ height = 900.0
 days = 8.0
 swath = 350.0
 does = "Finds ore bodies near the surface and marks them on everyone's map as it passes over"
+brief = "Marks ore on the map"
 
 [[payload]]
 item = "mapping satellite"
@@ -26,6 +27,7 @@ height = 1500.0
 days = 8.0
 swath = 900.0
 does = "Uncovers everyone's map along its track"
+brief = "Uncovers the map"
 
 [[payload]]
 item = "weather satellite"
@@ -34,6 +36,7 @@ fuel = 10
 orbit = "still"
 days = 16.0
 does = "Warns of meteorites and says where they land, and of solar storms"
+brief = "Warns of meteorites and storms"
 
 [[payload]]
 item = "power satellite"
@@ -43,6 +46,7 @@ orbit = "still"
 days = 16.0
 watts = 15000.0
 does = "Beams 15 kW day and night to a rectenna on its side of the planet"
+brief = "Beams 15 kW to a rectenna"
 
 [[payload]]
 item = "relay satellite"
@@ -51,6 +55,7 @@ fuel = 12
 orbit = "still"
 days = 16.0
 does = "Carries pictures and radio: camera drones on this planet fly out to 1200 m"
+brief = "Camera drones fly farther"
 
 [[payload]]
 item = "luna probe"

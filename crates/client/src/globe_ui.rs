@@ -7,7 +7,7 @@
 //! pictures as they are made and the seen-masks when they changed.
 use crate::app::App;
 use crate::menu::Menu;
-use crate::places::{self, Act, Button, Card, Pick, Row, Shown, View, AMBER, GREEN, GREY, RED, WHITE};
+use crate::places::{self, line, Act, Button, Card, Pick, Row, Shown, Sign, View, AMBER, GREEN, GREY, RED, WHITE};
 use crate::{globe, hud, nav, ways};
 use engine::blocks::BLOCKS;
 use engine::net::ToServer;
@@ -544,25 +544,25 @@ impl App {
     /// The card of what is picked; at a helm with nothing picked, what to do.
     fn globe_card(&self) -> Option<Card> {
         let (g, w) = (&self.globe, &self.world);
-        let far = |body: usize, rel: DVec3| self.far_from(body, rel).map_or(String::new(), |m| format!("{} from you", nav::far_text(m)));
+        let far = |body: usize, rel: DVec3| self.far_from(body, rel).map_or(String::new(), |m| format!("{} away", nav::far_text(m)));
         let act = |a: Act, s: &str| (a, s.to_string());
         match g.picked {
-            None if self.helm.is_some() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: vec![(self.globe_busy().unwrap_or("Pick a world or the station in the list, or on the map.".into()), WHITE)], ..Default::default() }),
+            None if self.helm.is_some() && g.page == View::Travel => Some(Card { title: "Where to?".into(), lines: self.globe_busy().unwrap_or(vec![line(Sign::Bare, "Pick a world", WHITE)]), ..Default::default() }),
             None | Some(Pick::You) => None,
             Some(Pick::World(b)) => {
-                let (mut lines, acts) = self.globe_trip(b as u16, "Sit down in a ship's cockpit to fly here.");
+                let (mut lines, acts) = self.globe_trip(b as u16, "Needs a ship");
                 let body = w.bodies.get(b)?;
                 if w.frame_at(self.me.pos) == b && self.helm.is_none() {
-                    lines = vec![("You are here.".into(), WHITE)];
+                    lines = vec![line(Sign::Spot, "You are here", GREY)];
                 }
                 if body.gas {
-                    lines.push(("There is no ground to land on.".into(), AMBER));
+                    lines.push(line(Sign::Warn, "No ground to land on", AMBER));
                 }
-                lines.push(self.globe_air(b));
+                lines.extend(self.globe_air(b));
                 Some(Card { title: body.name.clone(), lines, acts, pic: Some(b + 1) })
             }
             Some(Pick::Place(STATION_ID)) => {
-                let (lines, acts) = self.globe_trip(STATION, "Fly a ship here, or go up in a crew capsule from a launch gantry.");
+                let (lines, acts) = self.globe_trip(STATION, "Needs a ship or a crew capsule");
                 Some(Card { title: STATION_NAME.into(), lines, acts, pic: Some(0) })
             }
             Some(Pick::Place(id)) => {
@@ -570,79 +570,86 @@ impl App {
                 let there = far(p.body as usize, glam::IVec3::from_array(p.at).as_dvec3());
                 let on = w.bodies.get(p.body as usize).map_or("", |b| b.name.as_str());
                 let does = match p.what {
-                    What::Docked => "Docked at the space station.".to_string(),
-                    What::Flies => format!("Flying, nearest to {on}."),
-                    _ => format!("Standing on {on}."),
+                    What::Docked => "Docked at the station".to_string(),
+                    What::Flies => format!("Flying near {on}"),
+                    _ => format!("On {on}"),
                 };
-                let who = if p.pilot.is_empty() { "Nobody is flying it.".into() } else if self.globe_mine(p) { "You are at the helm.".into() } else { format!("{} is at the helm.", p.pilot) };
+                let mut lines = vec![line(Sign::Spot, does, WHITE)];
+                if !p.pilot.is_empty() && !self.globe_mine(p) {
+                    lines.push(line(Sign::Ape, p.pilot.clone(), WHITE));
+                }
+                lines.push(line(Sign::Do, there, GREY));
                 let acts = if p.what == What::Stands { vec![act(Act::Mark, "Make a waypoint")] } else { Vec::new() };
-                Some(Card { title: "Ship".into(), lines: vec![(does, WHITE), (who, WHITE), (there, GREY)], acts, pic: None })
+                Some(Card { title: if self.globe_mine(p) { "Your ship" } else { "Ship" }.into(), lines, acts, pic: None })
             }
             Some(Pick::Mark(k)) => {
                 let m = self.marks.iter().find(|m| m.colour == k)?;
-                let what = if m.colour == nav::DEATH_K { "You died here. What you dropped lies here until you take it." } else { "You wake up here when you die." };
-                Some(Card { title: m.name.clone(), lines: vec![(what.into(), WHITE), (far(m.body, m.rel), GREY)], ..Default::default() })
+                let what = if m.colour == nav::DEATH_K { "What you dropped lies here" } else { "You wake up here" };
+                Some(Card { title: m.name.clone(), lines: vec![line(Sign::Spot, what, WHITE), line(Sign::Do, far(m.body, m.rel), GREY)], ..Default::default() })
             }
             Some(Pick::Waypoint(k)) => {
                 let p = self.waypoints.get(k)?;
-                let mut lines = vec![(far(p.body, p.rel), WHITE)];
+                let mut lines = vec![line(Sign::Do, far(p.body, p.rel), WHITE)];
                 if p.hidden {
-                    lines.push(("Hidden: only the map shows it.".into(), GREY));
+                    lines.push(line(Sign::Bare, "Hidden outside the map", GREY));
                 }
                 Some(Card { title: p.name.clone(), lines, acts: vec![act(Act::Edit, "Edit"), act(Act::Hide, if p.hidden { "Show it" } else { "Hide it" }), act(Act::Delete, "Delete")], pic: None })
             }
             Some(Pick::Finding(at)) => {
                 let f = g.findings.iter().find(|f| f.at == at)?;
                 let body = at.body as usize;
-                let mut lines = vec![(far(body, w.block_centre(at) - w.bodies.get(body)?.centre), GREY)];
-                lines.extend(f.ore_lines().into_iter().map(|l| (l, WHITE)));
-                lines.push((TOP_DOWN.into(), hud::CYAN));
-                lines.extend(f.layer_lines().into_iter().map(|l| (l, GREY)));
+                let mut lines = vec![line(Sign::Do, far(body, w.block_centre(at) - w.bodies.get(body)?.centre), GREY)];
+                lines.extend(f.ore_lines().into_iter().map(|l| line(Sign::Bare, l, WHITE)));
+                lines.push(line(Sign::Bare, TOP_DOWN, hud::CYAN));
+                lines.extend(f.layer_lines().into_iter().map(|l| line(Sign::Bare, l, GREY)));
                 Some(Card { title: found_by(f), lines, acts: vec![act(Act::Mined, if f.mined { "Not mined out" } else { "Mined out" }), act(Act::Mark, "Make a waypoint")], pic: None })
             }
             Some(Pick::Sats(kind)) => {
                 let pay = engine::orbit::of(kind);
                 let n = g.sats.iter().filter(|s| s.kind == kind && s.orbit.body as usize == g.body).count();
-                (n > 0).then(|| Card { title: pay.name.clone(), lines: vec![(format!("{}.", pay.does.trim_end_matches('.')), WHITE)], ..Default::default() })
+                (n > 0).then(|| Card { title: pay.name.clone(), lines: vec![line(Sign::Bare, pay.brief.as_str(), WHITE)], ..Default::default() })
             }
         }
     }
 
     /// What a ship between two worlds says, which nothing can be asked of.
-    fn globe_busy(&self) -> Option<String> {
+    fn globe_busy(&self) -> Option<Vec<places::Line>> {
         let h = self.helm.filter(|h| h.eta > 0.0)?;
         let name = |b: usize| self.world.rows.get(b).map_or(String::new(), |r| r.name.clone());
-        Some(format!("{}, there in {}. The ship cannot turn round on the way.", ways::doing(&h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize)), ways::clock(h.eta)))
+        Some(vec![line(Sign::Do, ways::doing(&h, &name(self.world.nearest(self.me.pos)), |b| name(b as usize)), WHITE), line(Sign::Time, ways::clock(h.eta), WHITE)])
     }
 
     /// The card's words and key about a trip to `to` with the ship flown; `without`: what is said with none.
-    fn globe_trip(&self, to: u16, without: &str) -> (Vec<(String, [f32; 4])>, Vec<(Act, String)>) {
+    fn globe_trip(&self, to: u16, without: &str) -> (Vec<places::Line>, Vec<(Act, String)>) {
         if self.helm.is_none() {
-            return (vec![(without.into(), WHITE)], Vec::new());
+            return (vec![line(Sign::Do, without, GREY)], Vec::new());
         }
         if let Some(s) = self.globe_busy() {
-            return (vec![(s, WHITE)], Vec::new());
+            return (s, Vec::new());
         }
         let docked = self.helm.is_some_and(|h| h.dock != Dock::Away) && to == STATION;
         match self.globe_way(to) {
-            None => (vec![("Asking the ship's computer...".into(), GREY)], Vec::new()),
-            Some((_, true)) => (vec![("The ship is set to go here.".into(), hud::CYAN)], vec![(Act::Stop, "Call it off".into())]),
-            Some((v, _)) if v.can == Can::Go => (vec![(v.say.clone(), WHITE)], vec![(Act::Fly(to), if docked { "Step inside" } else { "Fly here" }.into())]),
-            Some((v, _)) => (vec![(v.say.clone(), if v.can == Can::No { AMBER } else { WHITE })], Vec::new()),
+            None => (vec![line(Sign::Time, "...", GREY)], Vec::new()),
+            Some((_, true)) => (vec![line(Sign::Do, "On the way", hud::CYAN)], vec![(Act::Stop, "Call it off".into())]),
+            Some((v, _)) if v.can == Can::Go => (places::trip(v), vec![(Act::Fly(to), if docked { "Step inside" } else { "Fly here" }.into())]),
+            Some((v, _)) => (places::trip(v), Vec::new()),
         }
     }
 
-    /// Whether an ape breathes on world `b`, in words (the air's lines, `globe::air_lines`).
-    fn globe_air(&self, b: usize) -> (String, [f32; 4]) {
+    /// What the air of world `b` does to an ape without a suit; nothing when it is fit to breathe or a suit is worn (`globe::air_lines`).
+    fn globe_air(&self, b: usize) -> Option<places::Line> {
+        if engine::items::suit_worn(&self.inv).is_some() {
+            return None;
+        }
         let gases = match self.globe.totals.iter().find(|t| t.body as usize == b) {
             Some(t) => t.air.map(|a| a.gases()),
             None => self.world.rows.get(b).and_then(|r| r.gases),
         };
         match globe::air_lines(gases.as_ref(), 0.0).into_iter().map(|l| l.1).max() {
-            _ if gases.is_none() => ("There is no air: wear a suit.".into(), RED),
-            Some(globe::Safe::Deadly) => ("The air there kills: wear a suit.".into(), RED),
-            Some(globe::Safe::Hard) => ("The air there is hard to breathe.".into(), AMBER),
-            _ => ("You can breathe there.".into(), GREEN),
+            _ if gases.is_none() => Some(line(Sign::Warn, "No air: wear a suit", RED)),
+            Some(globe::Safe::Deadly) => Some(line(Sign::Warn, "Deadly air: wear a suit", RED)),
+            Some(globe::Safe::Hard) => Some(line(Sign::Warn, "Air is hard to breathe", AMBER)),
+            _ => None,
         }
     }
 

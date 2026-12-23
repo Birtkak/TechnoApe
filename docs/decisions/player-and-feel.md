@@ -1102,7 +1102,10 @@ view of the map or a card on it, not a screen of their own.
 - **A card says what a thing is and has only the keys that do something to it.** Waypoints get Edit, Hide and Delete there (Edit and Delete stood on the
   globe under the mark, the Waypoints key at the left; the waypoint menu is still in the pause menu).
 - **Travel replaces the "Where to?" page** a ship's map key opened for some hours: each world has its minutes or what is missing in the list, its card the
-  picture, the whole story and Fly here.
+  picture, and Fly here.
+- **A card says a thing in a few words** (the developer, of a card that told a trip in three sentences: "too much text keep it concise"): each line one
+  fact of at most 40 letters behind a little sign (a clock, a canister, a warning), and only when it matters: nothing on air that is fit to breathe, or
+  while a suit is worn. How flying works is not explained there.
 - **Everyone's map knows every ship and the station** (`ToClient::Places`, once a second when one moved; PROTOCOL): the ground they stand on may not be
   loaded for a client. A ship is on it once it has flown or somebody sat down in it; until then it is only blocks.
 - The mouse works the map; at a helm the number keys still pick a world without it (the page's arrow keys went with it).
