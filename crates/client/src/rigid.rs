@@ -14,13 +14,13 @@ use std::time::Instant;
 
 /// Bodies farther than this are not drawn, m.
 const DRAWN: f64 = 256.0;
-/// A rocket's ([draft]), seen all the way up.
+/// A rocket's or a ship's ([draft]), seen all the way up.
 const ROCKET_DRAWN: f64 = 2500.0;
 
 /// How far off body `s` is drawn, m.
 fn drawn(s: &Seen) -> f64 {
     let nose = engine::blocks::BLOCKS.id("rocket nose");
-    if s.body.cells.contains(&nose) { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
+    if s.body.cells.iter().any(|m| *m == nose || engine::ship::is_helm(*m)) { ROCKET_DRAWN } else { DRAWN + s.body.dims.max_element() as f64 }
 }
 /// A block of a body drawn turned by the body (shader_sky_fx.wgsl `vs_fx`, `fx_colour`).
 pub(crate) const BODY_BIT: u32 = 1 << 14;
@@ -309,6 +309,7 @@ impl App {
     /// The fire under the engines of the ships in flight ([draft]) and the smoke and dust it blows about: this player's own by its throttle,
     /// another's while it moves (its throttle is not told); none on the long glide between bodies.
     fn exhaust(&mut self, now: Instant) {
+        self.liftoff.roar = 0.0;
         if self.world.rigid.decks.is_empty() {
             return;
         }
@@ -331,9 +332,15 @@ impl App {
             let burn = match self.helm.filter(|h| h.body == s.body.id) {
                 Some(h) if h.burn > 0 => 0.4 + 0.6 * (h.burn as f32 / 100.0).min(1.0),
                 None if (0.05..1500.0).contains(&v.length()) => 1.0,
-                _ => 0.0,
+                // (on its pad, by the count everyone near is told)
+                _ => match self.liftoff.lit(s.body.id, now) {
+                    l if l > 0.0 => 0.4 + 0.6 * l,
+                    _ => 0.0,
+                },
             };
-            if burn == 0.0 || pos.distance(self.view_at()) > DRAWN {
+            let off = pos.distance(self.view_at());
+            self.liftoff.roar = self.liftoff.roar.max(crate::liftoff::roar(burn, off));
+            if burn == 0.0 || off > drawn(s) {
                 continue;
             }
             let (was, (bi, pos, rot)) = (rot, on_body(&self.world, pos, rot));

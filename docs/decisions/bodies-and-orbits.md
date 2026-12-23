@@ -745,6 +745,19 @@ of it again, and the autopilot says so before the trip, but flies.
   behind it and a bank of it over the ground. In Venus's air and in space it looks as on Terra (a real plume spreads in vacuum): Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
+### Lift-off is a moment: a checklist, a count and a word to everyone [0586, 2026-12-23]
+The developer's call (2026-12-23): lift-off with a mission control checklist, a countdown and a message to everyone on the server.
+- A ship gathered on the ground is held there (`server::liftoff`). Its pilot is told a checklist once a second; each line is go, check (flown at the pilot's own risk) or no go.
+  No go: engines too weak, no fuel, a solid block within 64 m over the ship or earth inside its hull, and a trip to another body with someone aboard who has neither a cabin fit to
+  breathe nor a suit with air. A ship that cannot be gathered shows all its faults on the same list.
+- Jump or a world's number starts the count: 10 s for a cockpit that has never flown, 5 s after that. The down key, the number again, an empty helm or a line gone to no go stops it.
+  The engines light at 3; the propellant of those seconds is not counted. It climbs to 30 m by itself, then its pilot flies.
+- Those within 400 m see the count. A first flight and a trip to another body are told to everyone, their count once each time a ship is boarded; a hop is told only to those near.
+- Not saved: a ship saved on its pad stands there as blocks after the load, its trip called off, and its next count is the short one. Otherwise a cockpit that never left its pad keeps
+  its first flight.
+- Formats: `ToClient::LiftOff`, last variant, PROTOCOL 0x7A_002F. No save change.
+Claude's defaults, for the developer to judge: the lengths of the count, the 30 m, the block over the ship and the missing air as no go.
+
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
 The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and

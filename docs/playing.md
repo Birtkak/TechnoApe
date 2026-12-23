@@ -592,7 +592,11 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
-  and the ship says its weight, propellant and thrust. Jump climbs, the down key sinks and lands, forward, back and the sides fly it
+  and the ship says its weight, propellant and thrust. Before it leaves the ground a checklist stands at the left (destination, engines, fuel, life support, way up, crew,
+  the map of Luna): GO, CHECK (your own risk) or NO GO. With no NO GO, a tap of jump or a world's number starts the count: 10 s on a ship's first flight, 5 later.
+  The engines light at 3 and it climbs to 30 m by itself; the down key, or the number again, stops the count. Everyone on the server is told of a first flight and of a trip to another
+  world. A ship that cannot fly shows all that is wrong with it on the same list. Check: `cargo test -p server tests::liftoff`.
+  In flight jump climbs, the down key sinks and lands, forward, back and the sides fly it
   the way you look; let go and it hovers. Over 1,500 m the air has ended and it flies free: a push goes on until you brake (back), and with enough
   speed sideways (about 350 m/s, 2 km over Terra) it goes round with the engines off; with less it falls. 1 to 9 pick a body, and it flies there and lands by itself (Luna 5 minutes, Venus 15, Mars 20) and says how many canisters to take along for the way back; the number again
   takes the helm back, the number of the body you are over lands it. Luna wants a `luna probe` landed there first, for its map (not in creative, nor by hand). The place button on the cockpit gets you up: walk about in

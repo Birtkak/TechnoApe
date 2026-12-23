@@ -208,10 +208,11 @@ fn a_flood_of_dear_messages_is_heard_once() {
     wait(&mut s, 0.5);
     drain(&l[0]);
     for _ in 0..40 {
-        l[0].send(ToServer::Bound(None));
+        // (the world the ship stands on: it answers, and stays)
+        l[0].send(ToServer::Bound(Some(0)));
     }
     s.tick();
-    assert_eq!(chats(&drain(&l[0])).iter().filter(|c| c.starts_with("Autopilot")).count(), 1);
+    assert_eq!(chats(&drain(&l[0])).iter().filter(|c| c.starts_with("You are on")).count(), 1);
 }
 
 /// A full silo comes back full from a save: packed as a chest is, nearly all of it lay on the ground.
