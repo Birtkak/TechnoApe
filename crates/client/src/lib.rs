@@ -55,6 +55,7 @@ mod report;
 mod telescope;
 mod drone;
 mod tethers;
+mod liftoff;
 mod tips;
 mod textedit;
 mod update;
@@ -1088,6 +1089,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         helm: None,
         aboard: None,
         exhaust_at: Instant::now(),
+        liftoff: Default::default(),
         smoking: 0,
         posed_at: Instant::now(),
         jetted: Vec::new(),

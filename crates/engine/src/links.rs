@@ -26,7 +26,9 @@ pub fn linked(a: u16, b: u16, d: IVec3) -> bool {
     };
     let pump = |id: u16| crate::blocks::BLOCKS.get(id).is_some_and(|d| named(d.upright(), "pump") || named(d.upright(), "electric pump"));
     let pipe = crate::pipes::is_pipe(a) && (crate::pipes::is_cell(b) || pump(b) || boiler(b));
-    crate::shaft::linked(a, b, d) || fence || carpet || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
+    // fuel tanks on any side, one tank of any size and shape (the developer, 2026-12-23)
+    let tank = a == b && named(a, "fuel tank");
+    crate::shaft::linked(a, b, d) || tank || fence || carpet || cable || pipe || blown || d.z != 0 && chute(a) && chute(b) || d.z > 0 && blast(a).is_some() && chute(b)
 }
 
 /// Quarter turns of block `id`'s model, `next` a grid step away: its row's; a shaft's load (the crusher, joined on four
@@ -108,6 +110,16 @@ pub fn blade(id: u16, next: impl Fn(IVec3) -> u16) -> Option<(Piece, IVec3)> {
 mod tests {
     use super::*;
     use crate::blocks::BLOCKS;
+
+    /// Fuel tanks join on all six sides, and to nothing else.
+    #[test]
+    fn a_fuel_tank_joins_its_like() {
+        let id = |n: &str| BLOCKS.id(n);
+        for d in [IVec3::X, IVec3::Y, IVec3::Z] {
+            assert!(linked(id("fuel tank"), id("fuel tank"), d) && linked(id("fuel tank"), id("fuel tank"), -d));
+            assert!(["ship hull", "ship engine", "large fuel tank wall"].iter().all(|n| !linked(id("fuel tank"), id(n), d)));
+        }
+    }
 
     /// [draft] offshore pump: a pump's base with its intake is drawn by its own turn, in line with the intake, whichever side a shaft
     /// joins it; one of an older save with no intake still lines up with the shaft. A pipe joins every pump's base, turned or electric.

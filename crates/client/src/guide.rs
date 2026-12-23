@@ -394,12 +394,12 @@ const FACES: [([f32; 3], [f32; 3], [f32; 3], [f32; 3]); 6] = [
 /// A model's quads at rest in its cell's metres: (corner, width edge, height edge, normal, colour), from what
 /// `Loaded::new` meshed (the quads `vs_model` draws); made once a model (0.18 ms for the crucible's 5,896).
 /// Each quad: corner, edges, normal, colour, and the side it waits for (`Loaded::links`, 0 always drawn).
-pub fn model_quads(m: &crate::models::Loaded) -> &[(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)] {
+pub fn model_quads(m: &crate::models::Loaded) -> &[(Vec3, Vec3, Vec3, Vec3, [u8; 3], u16)] {
     m.rest.get_or_init(|| posed_quads(m, None, 0.0, false))
 }
 
 /// `model_quads` at `t` seconds into its clip `clip`, its `models::FIRE` with them while it burns.
-fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32, fire: bool) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u8)> {
+fn posed_quads(m: &crate::models::Loaded, clip: Option<&str>, t: f32, fire: bool) -> Vec<(Vec3, Vec3, Vec3, Vec3, [u8; 3], u16)> {
     let rest = m.model.pose(clip, t);
     let mut out = Vec::new();
     for (k, qs) in m.quads.iter().enumerate() {
@@ -563,15 +563,7 @@ fn beside(scene: &Scene, cell: [i32; 3], s: glam::IVec3) -> u16 {
 /// The sides (bits of `models::LINKS`) of block `id`'s model in diorama cell `cell` joined to the cells beside it
 /// (`engine::links::linked`); the diorama's x is the grid's j and its z the grid's i, as a cell's axes are.
 fn joined_in(scene: &Scene, cell: [i32; 3], id: u16) -> u8 {
-    let turn = engine::links::turn(id, |s| beside(scene, cell, s));
-    let mut on = 0;
-    for k in 0..crate::models::LINKS.len() {
-        let s = crate::models::side_step(turn, k);
-        if engine::links::linked(id, beside(scene, cell, s), s) {
-            on |= 1 << k;
-        }
-    }
-    crate::models::run_on(id, on)
+    crate::models::joined_sides(id, |s| beside(scene, cell, s))
 }
 
 trait Zip3 {
