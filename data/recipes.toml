@@ -5181,7 +5181,7 @@ stands = "methane"
 name = "methane from a lake"
 in = ["empty tank", 1]
 out = ["methane tank", 1]
-heat = 20
+heat = 40
 seconds = 10
 machine = "methane pump"
 air = { CH4 = 25.0 }
@@ -5205,7 +5205,7 @@ stands = "geyser"
 name = "water from a jet"
 in = ["empty tank", 1]
 out = ["water tank", 1]
-heat = 20
+heat = 40
 seconds = 12
 machine = "plume catcher"
 air = { H2O = 50.0 }

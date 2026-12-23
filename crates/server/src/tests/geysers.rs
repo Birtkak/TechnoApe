@@ -43,7 +43,16 @@ fn a_plume_catcher_fills_tanks_on_a_jet_alone() {
     let r = s.world.block_centre(b[0]) - s.world.bodies[0].centre;
     let mouth = r.normalize();
     let jet = engine::geysers::Jet { mouth, foot: r.length() - 0.5, wind: mouth.any_orthonormal_vector(), lean: 0.1, wide: 5.0, flare: 0.09, high: 300.0, speed: 33.0, period: 90.0, blow: 62.0, phase: 0.0 };
-    s.world.body_mut(0).jets = [jet].into();
+    // the same place in a world with a jet under it
+    let mut world = World::new(256, 32, 1);
+    world.body_mut(0).jets = [jet].into();
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(world, 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    assert_eq!(machines_at(&mut s, &l, &put), b);
     let filled = |s: &mut Server| {
         for b in &b {
             s.furnaces.insert(key(*b), tanks(4));

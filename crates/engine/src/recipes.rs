@@ -773,6 +773,9 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
                 return bad("air names gases by formula, kmol of each, one of the air's where it takes it");
             }
         }
+        if stands && r.heat < 30.0 {
+            return bad("a machine that stands in one kind of place alone works at 30 C or more, or it would run on the air's own warmth anywhere");
+        }
         if !r.air.is_empty() && (cast || machine.is_none() || !r.air.values().any(|x| *x > 0.0)) {
             return bad("air only on a machine's melt that takes some");
         }
