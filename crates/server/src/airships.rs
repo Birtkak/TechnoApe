@@ -80,6 +80,8 @@ pub(super) struct Aloft {
     pub(super) lit: [bool; 2],
     /// How hard its burner burns, 0 to 1, and what everyone was last told of it (`ToClient::Airship`).
     burn: f64,
+    /// The height of its keel over what is under it, m.
+    ground: f64,
     told: (u8, bool),
     low: bool,
 }
@@ -163,6 +165,7 @@ impl Aloft {
     /// drawn, and its speed, as `stick` asks (None: down) along `nose` in the air `a`, which `burns` when a fire has something to breathe.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn step(&mut self, s: &mut Ship, stick: Option<Stick>, nose: DVec3, a: &Around, burns: bool, creative: bool, dt: f64, made: &mut Vec<(u16, i64)>) {
+        self.ground = a.ground;
         let gas = if creative { self.rig.heats <= 0.0 } else { self.gas(&s.chests) };
         let mut rig = self.rig;
         let mut feed = |chests: &mut [(IVec3, Vec<Slot>)], of: &[IVec3], left: &mut f64, want: f64| {
@@ -223,15 +226,15 @@ impl Aloft {
         s.flight.burn = self.burn;
     }
 
-    /// What its pilot reads, `rho` the air's density about it and `ground` the height over what is under it.
-    pub(super) fn reading(&self, s: &Ship, rho: f64, ground: f64, creative: bool) -> Reading {
+    /// What its pilot reads, `rho` the air's density about it.
+    pub(super) fn reading(&self, s: &Ship, rho: f64, creative: bool) -> Reading {
         let f = self.kept.float;
         let hydrogen = f.gas > 0.01 * self.rig.bag.volume || self.rig.heats <= 0.0;
         let full = if hydrogen { f.gas / self.rig.bag.volume.max(1.0) } else { f.hot };
         let wired = if creative || s.charge.iter().any(|c| c.1 > 0.0) { self.wired } else { 0 };
         let steam = if creative || self.kept.steam > 0.0 || stocked(&s.chests, &self.engines) > 0.0 { self.steam } else { 0 };
         let left = (!hydrogen && !creative).then(|| ((self.kept.fire + stocked(&s.chests, &self.fires)) / self.rig.holding(rho).max(1.0)) as f32);
-        Reading { full: (full * 100.0).round() as u8, hydrogen, left, leaks: self.rig.bag.leaks > 0.0, props: self.rig.props.min(255) as u8, turned: (wired + steam).min(self.rig.props).min(255) as u8, ground: ground as f32 }
+        Reading { full: (full * 100.0).round() as u8, hydrogen, left, leaks: self.rig.bag.leaks > 0.0, props: self.rig.props.min(255) as u8, turned: (wired + steam).min(self.rig.props).min(255) as u8, ground: self.ground as f32 }
     }
 }
 
@@ -245,6 +248,11 @@ impl Server {
     /// Whether anyone on the server stands aboard ship `s`.
     pub(super) fn manned(&self, s: &Ship) -> bool {
         s.pilot.is_some() || self.clients.iter().any(|c| !c.spectator && c.vitals.dead.is_none() && s.riders.contains_key(&c.player.name))
+    }
+
+    /// Whether ship `s` burns no fuel: a creative player flies it, or stands aboard an airship.
+    pub(super) fn free_fire(&self, s: &Ship) -> bool {
+        self.clients.iter().any(|c| c.creative && (s.pilot == Some(c.player.id) || self.bags.contains_key(&s.body) && s.riders.contains_key(&c.player.name)))
     }
 
     /// Whether a fire finds oxygen in body `b`'s air.
@@ -297,7 +305,9 @@ impl Server {
         } else {
             Check::new("Weight", Go::Go, t(kg))
         };
-        let fuel = if burns {
+        let fuel = if !gas && !a.fires.is_empty() && !self.air_burns(at.body as usize) {
+            Check::new("Air", Go::No, "nothing burns in this air: float on a hydrogen valve and hydrogen tanks")
+        } else if burns {
             Check::new("Fuel", Go::Go, "the burner has fuel")
         } else if gas && (tanks > 0 || a.kept.float.gas + a.kept.float.store > 0.0) {
             Check::new("Fuel", Go::Go, "floats on hydrogen")
@@ -369,9 +379,9 @@ impl Server {
             self.tell_aboard(&self.ships[k], &format!("The hydrogen caught fire! It is gone, and {} burnt. The airship sinks.", count(cloth.len(), "block of cloth").replace("block of cloths", "blocks of cloth")));
             return;
         }
-        let creative = s.pilot.is_some_and(|p| self.clients.iter().any(|c| c.player.id == p && c.creative));
+        let creative = self.free_fire(s);
         let rho = self.air_at(body.pos).map_or(0.0, |a| a.rho);
-        let left = a.reading(s, rho, 0.0, creative).left;
+        let left = a.reading(s, rho, creative).left;
         let low = left.is_some_and(|l| (l as f64) < LOW_S);
         let was = a.low;
         if low && !was && s.flew {

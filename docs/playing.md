@@ -622,7 +622,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   charcoal or coal in the burner and use the wheel: jump climbs, the down key sinks and lands, let go and it hangs in the wind. The strip on top says how hot the bag is and how long the fuel
   lasts; the wheel says what is wrong when it cannot fly, and how much more bag it needs. Use the place button on the burner in flight with fuel in hand to feed it.
   `airship propeller`s looking the way the wheel looks, with an `airship engine` (coal) or an electric motor and batteries: forward and back push it, left and right turn it. A
-  `hydrogen valve` with a hydrogen tank floats it for no fuel; any fire aboard then sets it alight. To try it: `/start airship`. Numbers in `data/airships.toml`.
+  `hydrogen valve` with a hydrogen tank floats it for no fuel; any fire aboard then sets it alight. To try it: `/start airship`. Breaking the wheel lets the bag's hydrogen go. Numbers in `data/airships.toml`.
   Check: `cargo test -p server tests::airships`, `cargo test -p engine airship::`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`
   and `extruder` make plates, tubes and wire 8 at a time, the `ball mill` and `flotation cell` do ore in batches, the `machining centre`,

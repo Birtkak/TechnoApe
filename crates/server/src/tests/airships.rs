@@ -338,7 +338,13 @@ fn a_save_keeps_its_bag_and_a_floor_stays_behind() {
     land(&mut s);
     let back = Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
     assert_eq!((back.airships.moored.len(), &back.airships), (1, &s.airships_file()));
-    assert!(Server::from_save(back, channel().1).moored == s.moored);
+    let mut again = Server::from_save(back, channel().1);
+    assert!(again.moored == s.moored);
+    // (dug away, a block of that floor is forgotten: what is built there next is the airship's)
+    let by = again.moored.values().next().unwrap().shore[0];
+    again.world.set_block(by, AIR);
+    again.note_ships(&[(by, AIR)]);
+    assert!(!again.moored.values().next().unwrap().shore.contains(&by));
     let wheel = s.moored.keys().map(|k| Block { body: k.0, face: k.1, pos: IVec3::new(k.2, k.3, k.4) }).next().unwrap();
     s.clients[0].phys.pos = s.world.block_centre(Block { pos: wheel.pos + IVec3::Z, ..wheel });
     key_down(&l[0], Input::default());
@@ -355,6 +361,66 @@ fn a_save_keeps_its_bag_and_a_floor_stays_behind() {
     bad.aloft[0].1.fire = -1.0;
     bad.check(|_| true);
     assert_eq!((bad.aloft[0].1.float.hot, bad.aloft[0].1.fire), (0.0, 0.0));
+}
+
+/// A gale on its bag carries it off while it sinks, and still its deck holds on the ground it comes down on; nobody aboard is hurt when it
+/// is blown against a wall.
+#[test]
+fn a_gale_neither_keeps_it_from_landing_nor_hurts() {
+    let (mut s, l) = server_with(1);
+    let wheel = moored(&mut s, &[]);
+    put_in(&mut s, at(wheel, BURNER), "coal lump", 40);
+    // a wall right across the end of the floor
+    for y in -14..=14 {
+        for z in 0..=20 {
+            s.world.set_block(at(wheel, IVec3::new(13, y, z)), BLOCKS.id("stone"));
+        }
+    }
+    l[0].send(ToServer::Use(wheel));
+    key_down(&l[0], up());
+    run(&mut s, 3.0);
+    let along = s.world.rigid.get(s.ships[0].body).unwrap().rot * s.ships[0].nose;
+    s.ships[0].flight.v += along * 25.0;
+    key_down(&l[0], down());
+    let mut t = 0;
+    while !s.ships.is_empty() && t < 1200 {
+        // (2 m/s2: a storm's push)
+        s.ships[0].flight.v += along * 0.1;
+        s.tick();
+        t += 1;
+    }
+    assert!(s.ships.is_empty(), "still up after {t} ticks: {:?} {:?}, {:?}", s.ships[0].still, s.ships[0].flight.v, chat(&l[0]));
+    assert!(s.clients[0].vitals.dead.is_none() && s.clients[0].vitals.health == Vitals::default().health);
+}
+
+/// A wheel joined to more than a body holds is told so, as is propellant that would be lost, and neither takes the server down.
+#[test]
+fn what_cannot_be_an_airship_is_told_so() {
+    let (mut s, l) = server_with(1);
+    let wheel = moored(&mut s, &[(IVec3::new(4, 0, 1), "fuel tank")]);
+    put_in(&mut s, at(wheel, BURNER), "coal lump", 40);
+    s.tanks.insert(key(at(wheel, IVec3::new(4, 0, 1))), 500.0);
+    l[0].send(ToServer::Use(wheel));
+    s.tick();
+    let line = chat(&l[0]).join(" ");
+    assert!(s.ships.is_empty() && line.contains("fuel tank aboard still holds"), "{line}");
+    assert_eq!(s.tanks.values().sum::<f64>(), 500.0);
+    s.world.set_block(at(wheel, IVec3::new(4, 0, 1)), AIR);
+    // arms of planks out both ways along each axis
+    for k in 6..=58 {
+        for o in [IVec3::X * k, IVec3::X * -k, IVec3::Y * k, IVec3::Y * -k] {
+            s.world.set_block(at(wheel, o), BLOCKS.id("planks"));
+        }
+    }
+    for k in 2..6 {
+        s.world.set_block(at(wheel, IVec3::Y * k), BLOCKS.id("planks"));
+        s.world.set_block(at(wheel, IVec3::Y * -k), BLOCKS.id("planks"));
+    }
+    run(&mut s, 1.0);
+    l[0].send(ToServer::Use(wheel));
+    s.tick();
+    let line = chat(&l[0]).join(" ");
+    assert!(s.ships.is_empty() && line.contains("too big to fly"), "{line}");
 }
 
 /// The parts of data/airships.toml weigh in data/ships.toml what they are given there, and its wheel is a helm.
