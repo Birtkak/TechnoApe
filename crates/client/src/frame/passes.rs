@@ -540,6 +540,8 @@ impl App {
             rp.draw(0..self.ghost_n, 9..18); // nine times, a pixel apart: overlay.wgsl ghost_vs
         }
         if self.ui_n > 0 && hud {
+            // (nothing has set it when the map covers the world and no picture is scaled or smoothed)
+            rp.set_bind_group(0, &gpu.bind, &[]);
             rp.set_pipeline(&gpu.ui_pipeline);
             rp.set_vertex_buffer(0, gpu.ui_buf.borrow().slice(..));
             // (a guide's picture lies over the rects before it and under those after, guide.rs)
