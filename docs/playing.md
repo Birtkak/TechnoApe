@@ -598,6 +598,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   flight; with nobody at the helm it lands itself. F5 shows the whole ship. Landed, it is blocks again. In creative: `/structure ship`, five blocks
   ahead of you, filled when you sit down. Off-screen: `acts="1:say:/playmode creative,2:say:/structure ship"`. Check: `cargo test -p server tests::ships`,
   `cargo test -p engine ship::`.
+  A `fuel loader` against the edge of the launch pad (level with it, or on the ground beside a pad laid flush) fills every tank over that pad by itself, four
+  canisters or fusion cells a second. Belts and chutes put only fuel into it and take only the empties out. Open it to hear how full the ship is or what is
+  missing. `/give fuel_loader`. Check: `cargo test -p server tests::ships`.
   Larger parts, 3 x 3 x 3 each with its interface at the middle of the bottom: 26 `engine frame`s make the `large ship engine` (7.77 MN), 26
   `tank plate`s the `large fuel tank` (27 t). They fly whole or not at all: lay pads under all of one. A `ship life support` with an oxygen tank in it keeps a closed cabin fit to breathe; `airlock
   hatch`es close it. Tanks that touch fill as one, by the stack. `/structure large-ship` stands a ready-made one. The
