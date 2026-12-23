@@ -176,7 +176,7 @@ things = [["cockpit", 1], ["ship engine", 8], ["fuel tank", 32], ["ship hull", 1
 
 [[start.chest]]
 label = "Large ship"
-things = [["large ship engine interface", 2], ["engine frame", 52], ["large fuel tank interface", 2], ["tank plate", 52], ["ship hull", 128]]
+things = [["large ship engine interface", 2], ["engine frame", 52], ["fuel tank", 54], ["ship hull", 128]]
 
 [[start.chest]]
 label = "Propellant"

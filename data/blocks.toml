@@ -8073,7 +8073,7 @@ metal = 0.5
 [[block]]
 id = 2306
 name = "fuel tank"
-density = 26
+density = 13
 model = "fuel tank"
 hardness = 4.0
 tool = "pick"
@@ -8864,6 +8864,7 @@ metal = 0.4
 [[block]]
 id = 2315
 name = "tank plate"
+density = 4
 hardness = 4.0
 tool = "pick"
 loose = true
