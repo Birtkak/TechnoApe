@@ -181,3 +181,40 @@ fn the_crust_sinks_away_in_its_area_alone() {
     let told = drain(&c).into_iter().filter(|m| matches!(m, ToClient::Scars(v) if v.len() == 1)).count();
     assert!(told >= DROPS as usize, "{told}");
 }
+
+/// In a world from before the vents somebody may have built where one now is: that one never erupts, is not marked and says so to every
+/// client, through a save too. What is built in the others' areas from then on is not spared.
+#[test]
+fn a_vent_under_an_older_base_stays_quiet() {
+    let (mut s, c) = on_venus(None);
+    s.clients[0].creative = true;
+    let b = engine::bodies::find("venus").unwrap();
+    assert_eq!(s.world.quiet.get(&(b as u16)), Some(&Vec::new()), "a new world's are all awake");
+    let vents = s.world.vents(b).to_vec();
+    let (body, steel) = (s.world.bodies[b].clone(), BLOCKS.id("steel"));
+    let far = |v: &engine::vents::Vent, d: DVec3| v.far(d, body.radius);
+    let home = vents[1].dir;
+    let at = s.world.air_over_ground(b, home);
+    s.world.set_block(at, steel);
+    // (as a save of an older build comes in: nobody judged them yet)
+    s.world.quiet.clear();
+    (0..25).for_each(|_| s.tick());
+    let quiet = |s: &Server| vents.iter().map(|v| s.world.vent_quiet(b, v)).collect::<Vec<_>>();
+    let want: Vec<bool> = vents.iter().map(|v| far(v, home) < v.reach + 8.0).collect();
+    assert!(want[1] && want.iter().filter(|w| **w).count() < vents.len());
+    assert_eq!(quiet(&s), want);
+    assert!(s.world.vent_now(b, 1).is_none() && drain(&c).iter().any(|m| matches!(m, ToClient::QuietVents(v) if v[0].1.len() == want.iter().filter(|w| **w).count())));
+    // its hour comes, and nothing happens
+    let e = vents[1].eruption(body.map().unwrap().seed as u64, 1, 3.0 * vents[1].every());
+    s.set_clock(e.start + engine::vents::LASTS_S * 0.9);
+    (0..45).for_each(|_| s.tick());
+    assert!(s.world.block(at) == steel && s.world.bodies[b].melts().iter().all(|m| m.dir != vents[1].dir));
+    // a later build in another's area wakes nobody's mercy, and the save keeps it all
+    let other = want.iter().position(|w| !w).unwrap();
+    let late = s.world.air_over_ground(b, vents[other].dir);
+    s.world.set_block(late, steel);
+    (0..25).for_each(|_| s.tick());
+    assert_eq!(quiet(&s), want);
+    let save = crate::save::Save::from_bytes(&s.snapshot().to_bytes()).unwrap();
+    assert_eq!(save.quiet, s.world.quiet.clone().into_iter().collect::<Vec<_>>());
+}
