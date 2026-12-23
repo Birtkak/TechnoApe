@@ -194,7 +194,6 @@ impl Body {
         // plants were looked at for the spawn before the caves were in
         self.baked.as_ref().unwrap().spots.lock().unwrap().clear();
         self.tiles.plants.lock().unwrap().clear();
-        self.tiles.grottos.lock().unwrap().clear();
         self
     }
     /// The map it was baked from, if it was.
@@ -665,6 +664,11 @@ impl Body {
         };
         let _grottos = {
             let mut m = self.tiles.grottos.lock().unwrap_or_else(|e| e.into_inner());
+            self.tiles.epoch.fetch_add(1, SeqCst);
+            std::mem::take(&mut *m)
+        };
+        let _grown = {
+            let mut m = self.tiles.grown.lock().unwrap_or_else(|e| e.into_inner());
             self.tiles.epoch.fetch_add(1, SeqCst);
             std::mem::take(&mut *m)
         };
@@ -1241,6 +1245,22 @@ impl Body {
         }
         s
     }
+    /// `grown`, kept, for what asks a column again and again (`grotto::at`).
+    pub(crate) fn kept_grown(&self, face: u8, i: i32, j: i32) -> Arc<[crate::grotto::Grown]> {
+        if let Some(g) = self.tiles.grown.lock().unwrap().get(&(face, i, j)) {
+            return g.clone();
+        }
+        let epoch = self.scar_epoch();
+        let g: Arc<[crate::grotto::Grown]> = self.grown(face, i, j).into();
+        let mut m = self.tiles.grown.lock().unwrap();
+        if self.scar_epoch() == epoch {
+            if m.len() >= 1 << 14 {
+                m.clear();
+            }
+            m.insert((face, i, j), g.clone());
+        }
+        g
+    }
     /// `col_caves` as it was before the merged table: each cave's span in the cave order (the test's reference).
     #[cfg(test)]
     pub(crate) fn col_caves_slow(&self, face: u8, i: i32, j: i32) -> Vec<(i32, i32)> {
@@ -1351,7 +1371,8 @@ impl Body {
         let mut hollow = 0;
         for (f, i, j) in cols {
             let mut slow = self.col_caves_slow(f, i, j);
-            slow.extend(self.pool(f, i, j));
+            // (a lake's pit runs up to the floor it was dug in: at its banks' or a step over it)
+            slow.extend(self.pool(f, i, j).map(|(lo, l)| (lo, if slow.iter().any(|s| s.0 == l) { l } else { l + 1 })));
             hollow += !slow.is_empty() as usize;
             assert_eq!(self.col_caves(f, i, j), union(slow), "column ({f}, {i}, {j})");
         }
@@ -1364,6 +1385,10 @@ impl Body {
     /// Puts these caves in the ground, in place of any before.
     pub fn set_caves(&mut self, caves: Vec<Cave>) {
         self.cave_tiles.clear();
+        // (the lakes were dug in the old ones, and what grew stood on them)
+        self.pools = Default::default();
+        self.tiles.grottos.lock().unwrap().clear();
+        self.tiles.grown.lock().unwrap().clear();
         for (k, c) in caves.iter().enumerate() {
             let span = |v: f64| ((v - c.r - 2.0).floor() as i32).div_euclid(CS)..=((v + c.r + 2.0).floor() as i32).div_euclid(CS);
             for x in span(c.at.x) {

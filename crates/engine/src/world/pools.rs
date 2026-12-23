@@ -1,7 +1,7 @@
 //! Small lakes on the floors of the home's caves, from generation `CAVE_LAKES` on: a pit dug where a cave's floor is level,
 //! full of still water to just under the floor round it. Every side and the bottom is rock, so the water lies at rest as
 //! generated: the server stores and steps nothing until somebody digs into it.
-use super::{mix, unit, Body, FxMap, CS};
+use super::{mix, unit, Body, FxMap, Melt, CS};
 use crate::caves::CAVES;
 use crate::fluids::WATER;
 use crate::liquid::U;
@@ -17,6 +17,8 @@ const REACH: [f32; 2] = [4.5, 11.0];
 const LEAST: usize = 14;
 /// How much rock is left over the cave's roof, layers.
 const ROOF: i32 = 4;
+/// Under melted ground a lake nearer than this to the top boils away, layers.
+const MELT_DEEP: i32 = 8;
 /// Columns tried a footprint.
 const TRIES: usize = 6;
 /// The water stands this far under the floor round it, `liquid::U`.
@@ -32,8 +34,11 @@ struct Pool {
 /// A body's cave lakes by level-0 footprint.
 #[derive(Default)]
 pub(super) struct Pools {
-    /// Each footprint's columns (di + dj CS, sorted), the pit's floor and the banks' floor.
-    cols: FxMap<(u8, i32, i32), Vec<(u16, i32, i32)>>,
+    /// Each footprint's columns (di + dj CS, sorted), the pit's floor and the lake it is of.
+    cols: FxMap<(u8, i32, i32), Vec<(u16, i32, u32)>>,
+    lakes: Vec<Pool>,
+    /// Which lakes lost their water with the ground over them, as asked at this scar epoch and count of melts (`drained`).
+    drained: std::sync::Mutex<(u64, usize, FxMap<u32, bool>)>,
     /// The layers [lo, hi) dug in or a column beside each footprint: a chunk there looks at its cells (`generate`).
     dug: FxMap<(u8, i32, i32), (i32, i32)>,
 }
@@ -59,23 +64,26 @@ impl Body {
             if p.cols.keys().flat_map(rim).any(|(i, j)| taken.contains(&(p.face, i, j))) {
                 continue;
             }
+            let id = pools.lakes.len() as u32;
             for (&(i, j), &lo) in &p.cols {
                 taken.insert((p.face, i, j));
                 let foot = |i: i32, j: i32| (p.face, i.div_euclid(CS), j.div_euclid(CS));
                 let k = foot(i, j);
                 let col = (i - k.1 * CS + (j - k.2 * CS) * CS) as u16;
-                pools.cols.entry(k).or_default().push((col, lo, p.level));
+                pools.cols.entry(k).or_default().push((col, lo, id));
                 self.cave_cols.get_mut(&k).unwrap().dig(col, lo, p.level);
                 for (a, b) in [(-1, -1), (-1, 1), (1, -1), (1, 1)] {
                     let z = pools.dug.entry(foot(i + a, j + b)).or_insert((lo, p.level));
                     *z = (z.0.min(lo), z.1.max(p.level));
                 }
             }
+            pools.lakes.push(p);
         }
         pools.cols.values_mut().for_each(|v| v.sort_unstable());
         self.pools = pools;
-        // (plants and growth were asked for while the caves were dry)
+        // (what grows was asked for while the caves were dry)
         self.tiles.grottos.lock().unwrap().clear();
+        self.tiles.grown.lock().unwrap().clear();
         self
     }
 
@@ -157,17 +165,49 @@ impl Body {
 
     /// The lake in a cave of column (i, j) of `face`: its pit's floor and its banks'.
     pub fn pool(&self, face: u8, i: i32, j: i32) -> Option<(i32, i32)> {
+        self.pool_of(face, i, j).map(|(lo, id)| (lo, self.pools.lakes[id as usize].level))
+    }
+    fn pool_of(&self, face: u8, i: i32, j: i32) -> Option<(i32, u32)> {
         let (x, y) = (i.div_euclid(CS), j.div_euclid(CS));
         let v = self.pools.cols.get(&(face, x, y))?;
         let k = (i - x * CS + (j - y * CS) * CS) as u16;
         v.binary_search_by_key(&k, |c| c.0).ok().map(|n| (v[n].1, v[n].2))
     }
-    /// Its water as `ground_water_col` gives it; none once the ground over it was blown off.
-    pub(super) fn pool_water(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
-        let Some((lo, level)) = self.pool(face, i, j) else { return Vec::new() };
-        if self.first_air(self.col_height(face, i, j)) <= level + ROOF.min(2) {
-            return Vec::new();
+    /// Whether lake `id` lost its water: an impact cut the rock over some of it, or melted the ground near over it. The whole
+    /// lake at once, so no wall of water is left standing at the crater's rim.
+    fn drained(&self, id: u32) -> bool {
+        let (epoch, melts) = (self.scar_epoch(), self.melts().len());
+        if epoch == 0 && melts == 0 {
+            return false;
         }
+        {
+            let mut kept = self.pools.drained.lock().unwrap_or_else(|e| e.into_inner());
+            if (kept.0, kept.1) != (epoch, melts) {
+                *kept = (epoch, melts, FxMap::default());
+            }
+            if let Some(&d) = kept.2.get(&id) {
+                return d;
+            }
+        }
+        let p = &self.pools.lakes[id as usize];
+        let over = |i: i32, j: i32| self.first_air(self.col_height(p.face, i, j)) - p.level;
+        let dry = p.cols.keys().any(|&(i, j)| {
+            let d = over(i, j);
+            d < ROOF.min(3) || d < MELT_DEEP && {
+                let up = self.dir(p.face as usize, i as f64 + 0.5, j as f64 + 0.5);
+                self.melts().iter().any(|m| Melt { reach: m.end.max(m.reach), ..*m }.over(up, self.radius))
+            }
+        });
+        let mut kept = self.pools.drained.lock().unwrap_or_else(|e| e.into_inner());
+        if (kept.0, kept.1) == (epoch, melts) {
+            kept.2.insert(id, dry);
+        }
+        dry
+    }
+    /// Its water as `ground_water_col` gives it.
+    pub(super) fn pool_water(&self, face: u8, i: i32, j: i32) -> Vec<(i64, i64, i64, u8)> {
+        let Some((lo, id)) = self.pool_of(face, i, j).filter(|p| !self.drained(p.1)) else { return Vec::new() };
+        let level = self.pools.lakes[id as usize].level;
         vec![(lo as i64 * U, level as i64 * U - UNDER, 0, WATER)]
     }
     /// Whether a lake's pit reaches the layers [lo, hi) in or beside level-0 footprint (x, y).
@@ -176,6 +216,6 @@ impl Body {
     }
     /// How many columns hold a lake (reports, tests).
     pub fn pool_columns(&self) -> impl Iterator<Item = (u8, i32, i32, i32, i32)> + '_ {
-        self.pools.cols.iter().flat_map(|(&(f, x, y), v)| v.iter().map(move |&(k, lo, l)| (f, x * CS + k as i32 % CS, y * CS + k as i32 / CS, lo, l)))
+        self.pools.cols.iter().flat_map(move |(&(f, x, y), v)| v.iter().map(move |&(k, lo, id)| (f, x * CS + k as i32 % CS, y * CS + k as i32 / CS, lo, self.pools.lakes[id as usize].level)))
     }
 }

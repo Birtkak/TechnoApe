@@ -199,7 +199,8 @@ impl Body {
                 *out = on.into_iter().take(SPOT_TRIES).find_map(|(h, c)| {
                     let spans = self.col_caves(face, c.x, c.y);
                     let (lo, hi) = spans[(h >> 8) as usize % spans.len()];
-                    if hi - lo < 2 {
+                    // (no patch in a lake: its heart would drown and the banks glow without their lamp)
+                    if hi - lo < 2 || k == 1 && self.pool(face, c.x, c.y).is_some() {
                         return None;
                     }
                     // a pocket on the floor, up a wall or in the roof; a patch on the floor
@@ -307,7 +308,7 @@ pub fn at(world: &World, b: Block) -> Option<Thing> {
     if !body.col_caves(b.face, b.pos.x, b.pos.y).iter().any(|&(lo, hi)| (lo..hi).contains(&b.pos.z)) {
         return None;
     }
-    let g = body.grown(b.face, b.pos.x, b.pos.y).into_iter().find(|g| g.at == b.pos)?;
+    let g = body.kept_grown(b.face, b.pos.x, b.pos.y).iter().copied().find(|g| g.at == b.pos)?;
     g.cells().all(|p| world.edit(Block { pos: p, ..b }).is_none()).then_some(g.th)
 }
 

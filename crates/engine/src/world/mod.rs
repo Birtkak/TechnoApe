@@ -756,6 +756,8 @@ struct HeightCache {
     plants: std::sync::Mutex<FxMap<(u8, i32, i32), Vec<(i32, u16)>>>,
     /// The pocket and the patch of each footprint with a cave (`Body::kept_spots`), the same way.
     grottos: std::sync::Mutex<FxMap<(u8, i32, i32), crate::grotto::Spots>>,
+    /// What grows in each cave column a click asked (`Body::kept_grown`), the same way: a ray asks its columns many times a frame.
+    grown: std::sync::Mutex<FxMap<(u8, i32, i32), Arc<[crate::grotto::Grown]>>>,
     /// Each column's baked year (`Body::col_climate`): the map's alone, which no scar changes.
     climate: std::sync::Mutex<FxMap<(u8, i32, i32), Option<(f32, f32, f32)>>>,
 }

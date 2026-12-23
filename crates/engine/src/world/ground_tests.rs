@@ -851,3 +851,21 @@ fn a_caves_lake_lies_still_until_its_bank_is_dug() {
     let low = w.water.surface_at(&w.ground(), c, level as f64 - 1.5).unwrap_or(0.0);
     assert!(low < top - 0.02, "it ran into the trench: {low} from {top}");
 }
+
+/// An impact that cuts the rock over a lake drains the whole of it, not the columns it cut alone; one far off nothing.
+#[test]
+fn a_crater_over_a_lake_drains_all_of_it() {
+    let mut w = World::with_grid(1536, 32, 5, Some(MAP.clone()), None, 0.0, CAVE_LAKES);
+    let all: std::collections::BTreeSet<_> = w.bodies[0].pool_columns().collect();
+    let b = &w.bodies[0];
+    // the middle of one some 6 to 14 m down
+    let &(f, i, j, _, level) = all.iter().find(|p| (6..14).contains(&(b.first_air(b.col_height(p.0, p.1, p.2)) - p.4))).unwrap();
+    let lake: Vec<Col> = all.iter().filter(|p| p.0 == f && p.4 == level && (p.1 - i).abs() < 24 && (p.2 - j).abs() < 24).map(|p| Col::new(0, p.0, p.1, p.2)).collect();
+    let (dir, far) = (b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5), -b.dir(f as usize, i as f64 + 0.5, j as f64 + 0.5));
+    let wet = |w: &World| lake.iter().filter(|&&c| !w.ground().generated_other(c).is_empty()).count();
+    assert_eq!(wet(&w), lake.len());
+    w.add_scar(0, Scar { dir: far, radius: 60.0, depth: 20.0, rim: 0.0 });
+    assert_eq!(wet(&w), lake.len(), "one round the planet");
+    w.add_scar(0, Scar { dir, radius: 60.0, depth: 20.0, rim: 0.0 });
+    assert_eq!(wet(&w), 0, "of {}", lake.len());
+}
