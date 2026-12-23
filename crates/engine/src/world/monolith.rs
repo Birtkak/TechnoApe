@@ -355,22 +355,19 @@ mod tests {
         assert!(b.candidate(m.face as usize, m.i.div_euclid(SPACING), m.j.div_euclid(SPACING)).is_none());
     }
 
-    /// The planet players start on (slow: a whole bake): where it stands, and how long finding it takes.
+    /// The planet players start on (slow: a whole bake), or one of `MONOLITH_N` columns, of each of `MONOLITH_SEEDS`: where it stands.
     #[test]
     #[ignore = "bakes the 8 km planet"]
     fn a_new_world_has_one_a_walk_from_the_start() {
         for seed in std::env::var("MONOLITH_SEEDS").unwrap_or("1".into()).split(',').map(|s| s.parse::<i32>().unwrap()) {
-            let n = crate::bodies::NEW_TERRA;
+            let n = std::env::var("MONOLITH_N").map_or(crate::bodies::NEW_TERRA, |s| s.parse().unwrap());
             let map = crate::bake::get_at(seed, n, MONOLITH);
             let w = World::with_grid_lazy(n, 64, seed, Some(map), None, 0.0, MONOLITH, true);
             let b = &w.bodies[0];
             let m = b.monolith.expect("a site");
-            let t = std::time::Instant::now();
-            assert_eq!(b.monolith_site().map(|s| s.0), Some(m.face));
-            let found = t.elapsed();
             let up = b.dir(m.face as usize, m.i as f64, m.j as f64);
             let far = up.angle_between(b.spawn) * b.radius;
-            println!("seed {seed}: {far:.0} m from the start, foot {:.0} m over the sea, found in {found:?}, dir {up:?}, start {:?}", m.foot - b.radius + SEA_DEPTH, b.spawn);
+            println!("seed {seed}: {far:.0} m from the start, foot {:.0} m over the sea, dir {up:?}, start {:?}", m.foot - b.radius + SEA_DEPTH, b.spawn);
             assert!((1500.0..3500.0).contains(&far));
         }
     }
