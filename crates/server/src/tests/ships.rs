@@ -170,6 +170,55 @@ fn the_autopilot_flies_to_luna_and_lands() {
     assert!(s.clients.iter().all(|c| c.vitals.dead.is_none()));
 }
 
+/// A ship going round Terra just over her air, engines off, goes on doing so and burns nothing; without the speed for it, it falls.
+#[test]
+fn a_ship_over_the_air_stays_in_orbit() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(12288, 256, 1, None, None, 0.0, engine::world::GENERATION), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    s.tick();
+    let helm = built(&mut s);
+    l.send(ToServer::Use(helm));
+    s.tick();
+    assert_eq!(s.ships.len(), 1, "{:?}", chat(&l));
+    // (off the ground: a ship standing stays where it is put)
+    l.send(ToServer::Input(Input { jump: true, ..Default::default() }));
+    run(&mut s, 5.0);
+    l.send(ToServer::Input(Input::default()));
+    run(&mut s, 0.5);
+    // (this world is made without its air)
+    s.world.gases = s.world.rows.iter().map(|r| r.gases).collect();
+    let c = s.world.bodies[0].centre;
+    let up = (s.clients[0].phys.pos - c).normalize();
+    assert!(s.air_at(c + up * (s.world.bodies[0].radius + 100.0)).unwrap().rho > 1.0);
+    let r = s.world.bodies[0].radius + 2000.0;
+    let start = |s: &mut Server, share: f64| {
+        let p = c + up * r;
+        // (the speed a circle takes against the stars, less what the ground turns by)
+        let round = DVec3::Z.cross(up).normalize() * (s.world.gravity(p).length() * r).sqrt() * share;
+        s.world.rigid.get_mut(s.ships[0].body).unwrap().pos = p;
+        s.ships[0].flight.v = round - crate::ships::turning(&s.world, 0).cross(p - c);
+        s.ships[0].flight.fuel
+    };
+    let fuel = start(&mut s, 1.0);
+    // (about 220 s round: eight times)
+    let (mut seen, mut far) = (s.clients[0].phys.pos, 0.0);
+    for k in 1..=180 {
+        run(&mut s, 10.0);
+        far += seen.distance(s.clients[0].phys.pos) / (std::f64::consts::TAU * r);
+        seen = s.clients[0].phys.pos;
+        let h = s.world.altitude(s.clients[0].phys.pos);
+        assert!((1980.0..2020.0).contains(&h), "{k}0 s: {h:.0} m up, {:.0} m/s", s.ships[0].flight.v.length());
+    }
+    assert_eq!(s.ships[0].flight.fuel, fuel);
+    assert!(far > 7.0, "{far:.1} times round");
+    start(&mut s, 0.5);
+    run(&mut s, 10.0);
+    let h = s.world.altitude(s.clients[0].phys.pos);
+    assert!(h < 1700.0, "half the speed does not hold it up: {h:.0} m");
+}
+
 /// The review of 2026-12-22: a ship too wide is refused, not a crash; one who leaves the server in flight comes back aboard; a battery keeps
 /// its charge; a dead pilot's helm is let go and the ship lands; a tank dug up takes its propellant with it.
 #[test]
