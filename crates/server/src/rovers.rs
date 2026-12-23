@@ -31,6 +31,9 @@ pub(super) struct Rover {
     pub(super) plugged: bool,
     /// Metres its driver may still move it now; the tick of the last word, and of the last time it was put back, and how often it was.
     allow: f64,
+    /// The speed that grows by, m/s: a rover that ran out still rolls.
+    pace: f64,
+    pub(super) empty: bool,
     heard: u64,
     back: u64,
     pub(super) put: u8,
@@ -40,7 +43,7 @@ pub(super) struct Rover {
 
 impl Rover {
     fn new(id: u32, at: Drive, battery: f64) -> Rover {
-        Rover { id, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, heard: 0, back: 0, put: 0, still: 0 }
+        Rover { id, at, battery, lamp: false, seats: [None; 2], aboard: None, sun: 0.0, plugged: false, allow: 0.0, pace: rover::FAST, empty: battery <= 0.0, heard: 0, back: 0, put: 0, still: 0 }
     }
 
     fn seen(&self) -> Seen {
@@ -50,6 +53,7 @@ impl Rover {
             seats: self.seats,
             // (what is left of the last percent still shows as one)
             battery: (self.battery / rover::RANGE * 100.0).ceil().clamp(0.0, 100.0) as u8,
+            empty: self.empty,
             filling: self.plugged || self.sun > 0.0 && self.battery < rover::RANGE,
             lamp: self.lamp,
             put: self.put,
@@ -106,6 +110,11 @@ impl Server {
         rover::of_rack(b).and_then(|id| self.rovers.list.iter().find(|r| r.id == id))
     }
 
+    /// Where the things in the chest cell `b` are: a rover's crate where the rover is.
+    pub(super) fn chest_place(&self, b: Block) -> DVec3 {
+        self.rack_of(b).map_or_else(|| self.world.block_centre(b), |r| r.at.pos)
+    }
+
     /// Whether feet at `p` reach the rack kept under `b`.
     pub(super) fn reaches_rack(&self, b: Block, p: DVec3) -> bool {
         self.rack_of(b).is_some_and(|r| r.at.pos.distance(p) <= items::BENCH_REACH)
@@ -124,8 +133,9 @@ impl Server {
         // (looked at right before the feet, it stands ahead of them, not round them)
         let (up, fwd) = (phys::up(&self.world, mid), c.phys.fwd);
         let ahead = phys::tangent(fwd, up, fwd);
-        let short = (rover::LONG + 0.6 - (mid - c.phys.pos).dot(ahead)).clamp(0.0, rover::LONG + 0.6);
-        let d = Drive::at(&self.world, mid - up * 0.45 + ahead * short, fwd);
+        let short = (rover::WIDE + 0.7 - (mid - c.phys.pos).dot(ahead)).clamp(0.0, rover::WIDE + 0.7);
+        // (across, the driver's seat to who puts it down: its crate is not what the next click finds)
+        let d = Drive::at(&self.world, mid - up * 0.45 + ahead * short, ahead.cross(up));
         let taken = self.rovers.list.iter().any(|r| r.at.pos.distance(d.pos) < 2.0 * rover::WIDE);
         if BLOCKS.solid(self.world.block(over)) || taken || !rover::fits(&self.world, d.pos, d.fwd) {
             c.link.send(ToClient::Chat("No room for a rover here: it is three blocks long and two wide".into()));
@@ -203,8 +213,12 @@ impl Server {
                 let tick = self.tick;
                 let r = &mut self.rovers.list[k];
                 (r.heard, r.lamp) = (tick, lamp);
-                let far = at.pos.distance(r.at.pos);
-                if at.sound() && far <= r.allow && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && rover::clear(&self.world, r.at.pos, at.pos) {
+                // (a fall is no driving; going up needs ground near under it)
+                let up = phys::up(&self.world, r.at.pos);
+                let went = at.pos - r.at.pos;
+                let far = went.reject_from(up).length().hypot(went.dot(up).max(0.0));
+                let held = || went.dot(up) < 0.05 || [0.3, 1.3, 2.3].iter().any(|d| BLOCKS.solid(self.world.block(self.world.block_at(at.pos - up * *d))));
+                if at.sound() && far <= r.allow && held() && self.world.frame_at(at.pos) == self.world.frame_at(r.at.pos) && rover::clear(&self.world, r.at.pos, at.pos) {
                     r.allow -= far;
                     r.battery = (r.battery - far).max(0.0);
                     r.at = at;
@@ -263,6 +277,7 @@ impl Server {
     /// Every rover a tick on, after the ships.
     pub(super) fn rovers(&mut self) {
         if self.rovers.list.is_empty() && self.rovers.told.is_empty() {
+            self.rovers.busy.clear();
             return;
         }
         let dt = 1.0 / TICK_HZ;
@@ -288,8 +303,10 @@ impl Server {
             if !self.world.loaded(self.world.block_at(r.at.pos).body as usize) {
                 continue;
             }
-            let most = if r.battery > 0.0 { rover::FAST } else { rover::CRAWL };
-            r.allow = (r.allow + most * 1.4 * dt).min(most * rover::SLACK_S);
+            // (one that ran out slows down as its driver's client lets it roll, and a little slower)
+            r.empty = r.battery <= 0.0 || r.empty && r.battery < rover::WAKES * rover::RANGE;
+            r.pace = if r.empty { (r.pace - rover::ROLL * dt).max(rover::CRAWL) } else { rover::FAST };
+            r.allow = (r.allow + r.pace * 1.4 * dt).min(r.pace.max(rover::CRAWL * 2.0) * rover::SLACK_S);
             let driven = r.seats[0].is_some() && self.tick < r.heard + SILENT;
             if !driven && (r.still < REST || self.tick.wrapping_add(r.id as u64).is_multiple_of(LOOK)) {
                 let was = r.at.pos;

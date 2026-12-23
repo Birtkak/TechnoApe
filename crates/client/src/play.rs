@@ -518,6 +518,9 @@ impl App {
         let live = self.air.map(|a| a.temp as f64);
         let pile = pile_aimed(&self.world, &self.piles, p.pos, p.fwd);
         let body = felt_point(&self.world, p.pos, self.eye_h());
+        // (a rover's own two look at the way ahead, not at what they pass)
+        let pile = pile.filter(|_| self.rover_in().is_none());
+        let rides = self.rover_in().is_some();
         let s = &mut self.sensed;
         if s.rays.is_some_and(|(at, _)| at.distance(body) > RESTART_M) {
             s.rays = None;
@@ -571,7 +574,7 @@ impl App {
                     item: Some(st.item),
                     model: None,
                 }),
-                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none()).map(|l| looked(&self.world, l, live)),
+                None => edit::look(&self.world, p.pos, p.fwd, AIM_REACH).filter(|_| !self.spectator && self.helm.is_none() && !rides).map(|l| looked(&self.world, l, live)),
             };
             s.at = Some((Instant::now(), key));
         }

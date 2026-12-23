@@ -81,7 +81,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   seat. The walk keys drive, jump brakes, left click is its lamps, right click or crouch gets out, F5 shows it from outside. Right click on the crate on its back
   opens it (27 slots); left click takes the rover up when the crate is empty. It drives up one block, not two. 12 km on a full battery; its roof fills that in
   the sun, a `rover charger` (2 kW by wire) within 5 m in a minute and a half, and an empty one still crawls. Park it in a ship's cabin to take it along.
-  Off-screen: `/give rover`, then `acts=` with `R` on the ground and `R` on the rover.
+  Off-screen: `/give rover`, then `acts=` with `R` on the ground, `R` on the rover, `walk`, `jump` to brake and `steer:0.5` (left).
 - A flat-world scene of pipes, cables, clear pipe states or boiler parts, framed and scored (a sheet with only grass fails rather than
   passing): `python -I tools/scene_shot.py --scene pipes --out out/scene-pipes.png`, `--scene clear` for a 3 x 3
   window patch, `--scene clearline` for a clear line between copper caps, `--gif out/scene-pipes.gif` for the game's clip, `--model "copper pipe"` for one model, `--close` or

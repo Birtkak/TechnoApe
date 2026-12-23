@@ -1,6 +1,7 @@
 //! The rovers ([draft], `server::rovers`).
 use super::*;
 use engine::rover::{self, Drive, Order, Seen, Stick};
+use engine::items::Holder;
 use glam::IVec3;
 
 type L = Link<ToServer, ToClient>;
@@ -168,6 +169,46 @@ fn a_rack_keeps_its_things() {
     assert!(s.clients[0].chest.is_none());
 }
 
+/// A client names any cell it likes: only the rover's own is its rack, and no other does harm.
+#[test]
+fn a_forged_rack_is_no_rack() {
+    let (mut s, l, mid) = floor(1);
+    s.put_rover(0, under(mid));
+    let rack = rover::rack(s.rovers.list[0].id);
+    s.clients[0].slots[4] = Some(Stack::new(ITEMS.named("iron plate").unwrap(), 9));
+    let up = IVec3::Y;
+    for b in [Block { body: 60000, ..rack }, Block { face: 3, ..rack }, Block { pos: rack.pos + up, ..rack }, rover::rack(99)] {
+        l[0].send(ToServer::Items { seq: 1, from: (Holder::Ape, 4), to: (Holder::Chest(b), 0), n: 1 });
+        run(&mut s, 0.2);
+        assert!(s.chests.is_empty() && s.clients[0].slots[4].is_some_and(|x| x.n == 9), "{b:?}");
+    }
+    l[0].send(ToServer::Items { seq: 1, from: (Holder::Ape, 4), to: (Holder::Chest(rack), 0), n: 1 });
+    run(&mut s, 0.2);
+    assert_eq!(s.chests.get(&key(rack)).and_then(|c| c[0]).map(|x| x.n), Some(1));
+}
+
+/// Run out at full speed in the sun it rolls out and crawls on, and its driver is never put back for it.
+#[test]
+fn an_empty_battery_does_not_jerk() {
+    let (mut s, l, mid) = floor(1);
+    s.put_rover(0, under(mid));
+    let id = s.rovers.list[0].id;
+    l[0].send(ToServer::Rover(Order::Ride(id)));
+    run(&mut s, 0.6);
+    s.rovers.list[0].battery = 12.0;
+    let (from, put) = (s.rovers.list[0].at, s.rovers.list[0].put);
+    let mut at = from;
+    for _ in 0..200 {
+        let empty = s.rovers.list[0].empty;
+        at = drive(&mut s, &l[0], id, at, Stick { empty, left: 0.7, ..GO }, 0.05);
+        let r = &mut s.rovers.list[0];
+        // (the sun's trickle)
+        r.battery += 0.2;
+        assert_eq!(r.put, put, "put back at {}", at.pos.distance(from.pos));
+    }
+    assert!(s.rovers.list[0].empty && (1.5..3.0).contains(&at.speed()), "{} m/s", at.speed());
+}
+
 /// A charger with power fills it in its time and draws no more after; without one the sun does, slowly; at an empty battery it crawls.
 #[test]
 fn a_battery_fills() {
@@ -265,7 +306,7 @@ fn cost_of_rovers() {
     s.load_rovers(&files);
     let mut time = |name: &str, s: &mut Server| {
         let t = std::time::Instant::now();
-        for _ in 0..100 {
+        for _ in 0..200 {
             s.rovers();
         }
         println!("{name}: {:.1} us a tick for 64", t.elapsed().as_secs_f64() * 1e4);

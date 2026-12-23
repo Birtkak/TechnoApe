@@ -19,6 +19,8 @@ pub const BACK: f64 = 5.0;
 pub const CRAWL: f64 = 2.5;
 /// Metres a full battery drives (taste default: a quarter of the way round Terra).
 pub const RANGE: f64 = 12_000.0;
+/// The share of a full battery an empty one needs before it drives as before.
+pub const WAKES: f64 = 0.01;
 /// Seconds a charger with power takes to fill an empty one, and the sun at its best at home.
 pub const CHARGE_S: f64 = 90.0;
 pub const SUN_S: f64 = 2400.0;
@@ -42,7 +44,7 @@ const NEAR: f64 = 1.25;
 const DROP: i32 = 4;
 /// Speeding up, letting it roll and braking, and how hard the wheels hold sideways, m/s2 at a pull of `phys::G`.
 const PUSH: f64 = 7.0;
-const ROLL: f64 = 2.0;
+pub const ROLL: f64 = 2.0;
 const BRAKE: f64 = 14.0;
 const HOLD: f64 = 22.0;
 /// The front wheels' farthest turn, rad, and how fast they come to it, a second.
@@ -50,6 +52,8 @@ pub const LOCK: f64 = 0.6;
 const STEER: f64 = 5.0;
 /// The highest it hops off the top of a ledge, m: more would throw it about on blocks.
 const HOP: f64 = 0.25;
+/// The fastest it falls, m/s.
+const FALL: f64 = 60.0;
 /// Its springs reach this far down after the ground, m.
 const REACH: f64 = 0.12;
 /// How far from its driver's last word the server lets it be, seconds of its best speed.
@@ -99,6 +103,8 @@ pub struct Seen {
     pub seats: [Option<u32>; 2],
     /// Its battery, percent; whether something fills it; its lamps.
     pub battery: u8,
+    /// It ran out, and crawls until `WAKES` of it is filled again.
+    pub empty: bool,
     pub filling: bool,
     pub lamp: bool,
     /// Counts the times the server put it back: a driver takes `at` when it goes up.
@@ -113,9 +119,10 @@ pub fn rack(id: u32) -> Block {
 }
 const RACKS: i32 = -9000;
 
-/// The rover whose rack cell `b` is.
+/// The rover whose rack cell `b` is: the very cell, since a client may name any.
 pub fn of_rack(b: Block) -> Option<u32> {
-    (b.pos.z == RACKS).then_some(b.pos.x as u32)
+    let id = b.pos.x as u32;
+    (b == rack(id)).then_some(id)
 }
 
 impl Drive {
@@ -310,7 +317,7 @@ pub fn step(w: &World, r: &mut Drive, s: Stick, dt: f64) -> (f64, f64) {
     };
     let struck = (level - went).length();
     // up and down: falling, held by the ground, or following it down as far as its springs reach
-    rise -= g * dt;
+    rise = (rise - g * dt).max(-FALL);
     let (mut h, was) = (rise * dt, r.on);
     r.on = h <= on.0 || was && rise < 0.5 && h - on.0 < REACH;
     if r.on {
@@ -478,6 +485,10 @@ mod tests {
     fn a_rack_is_told_from_a_chest() {
         assert_eq!(of_rack(rack(7)), Some(7));
         assert_eq!(of_rack(Block { body: 0, face: 0, pos: IVec3::new(7, 0, 100) }), None);
+        // (a client's word: nothing but that cell)
+        for b in [Block { body: 60000, ..rack(7) }, Block { face: 3, ..rack(7) }, Block { pos: rack(7).pos + IVec3::Y, ..rack(7) }] {
+            assert_eq!(of_rack(b), None, "{b:?}");
+        }
         assert!(w_has_nothing_there());
     }
 

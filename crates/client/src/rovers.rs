@@ -51,6 +51,8 @@ pub(crate) struct Rovers {
     way: Option<DVec3>,
     since: Option<Instant>,
     out: Option<Instant>,
+    /// Steered by a film's script (`steer:<left>`).
+    film: f64,
     /// The one looked at, and whether at its crate.
     aim: Option<(u32, bool)>,
 }
@@ -156,8 +158,8 @@ impl App {
         self.rovers.since.get_or_insert_with(Instant::now);
         let k = |a: Act| self.settings.held(&self.keys, a) as i32 as f64;
         let still = self.menu.is_some() || self.typing.is_some();
-        let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.battery == 0);
-        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back), left: k(Act::Left) - k(Act::Right), brake: self.settings.held(&self.keys, Act::Jump), empty } };
+        let empty = self.rovers.near.get(&id).is_some_and(|n| n.seen.empty);
+        let stick = if still { Stick::default() } else { Stick { go: k(Act::Forward) - k(Act::Back) + self.act_walk as i32 as f64, left: k(Act::Left) - k(Act::Right) + self.rovers.film, brake: self.settings.held(&self.keys, Act::Jump) || self.act_jump, empty } };
         if !still && self.settings.held(&self.keys, Act::Down) {
             self.rover_out();
         }
@@ -197,9 +199,12 @@ impl App {
         }
         let up = phys::up(&self.world, seat);
         let way = way.reject_from(up).normalize_or_zero();
-        if let Some(was) = self.rovers.way.replace(way) {
-            self.turn += was.cross(way).dot(up).atan2(was.dot(way));
-        }
+        let was = self.rovers.way.replace(way).unwrap_or_else(|| {
+            // (just got in: the look goes ahead)
+            self.pitch = -0.1;
+            phys::tangent(self.me.fwd, up, self.me.fwd)
+        });
+        self.turn += was.cross(way).dot(up).atan2(was.dot(way));
         // (nowhere to stand up to: the server puts who leaves beside it)
         (self.me.pos, self.prev, self.smooth, self.seat) = (seat, seat, DVec3::ZERO, Some((seat, DVec3::INFINITY)));
         self.seat_told = self.seat;
@@ -217,6 +222,10 @@ impl App {
     pub(crate) fn rover_act(&mut self, a: &str) -> bool {
         if self.menu.is_some() || self.typing.is_some() {
             return false;
+        }
+        if let Some(x) = a.strip_prefix("steer:").and_then(|x| x.parse().ok()) {
+            self.rovers.film = x;
+            return true;
         }
         if self.rover_in().is_some() {
             match a {
@@ -333,7 +342,7 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     let Some((id, seat)) = app.rover_in() else { return };
     let Some(n) = app.rovers.near.get(&id) else { return };
     let (w, cx) = (190.0, paint.w / 2.0);
-    let (x, y) = (cx - w / 2.0, paint.h - 178.0);
+    let (x, y) = (cx - w / 2.0, paint.h - 194.0);
     let left = n.seen.battery as f32 / 100.0;
     let low = left < 0.15;
     hud::glass(paint, x, y, w, 26.0);
@@ -343,10 +352,10 @@ pub(crate) fn draw(app: &App, paint: &mut hud::Paint) {
     paint.rect(bx + bw, by + 3.0, 3.0, bh - 6.0, [0.6, 0.68, 0.75, 0.9], 0);
     let ink = if low { [0.95, 0.36, 0.26, 1.0] } else { [0.36, 0.85, 0.48, 1.0] };
     paint.rect(bx + 1.0, by + 1.0, (bw - 2.0) * left, bh - 2.0, ink, 0);
-    let say = if n.seen.battery == 0 { "Empty".to_string() } else { format!("{}%{}", n.seen.battery, if n.seen.filling { " +" } else { "" }) };
+    let say = if n.seen.empty { "Empty".to_string() } else { format!("{}%{}", n.seen.battery, if n.seen.filling { " +" } else { "" }) };
     paint.text_px(bx + bw + 14.0, y + 8.0, &say, [0.92, 0.96, 1.0, 1.0], hud::SMALL);
     let mid = |paint: &mut hud::Paint, y: f32, s: &str, c: [f32; 4]| paint.text_px(cx - hud::text_width(s) / 2.0, y, s, c, hud::SMALL);
-    if n.seen.battery == 0 {
+    if n.seen.empty {
         mid(paint, y - 20.0, "It still crawls. The sun fills it, or a rover charger.", [1.0, 0.85, 0.7, 0.95]);
     }
     let age = app.rovers.since.map_or(f32::MAX, |t| t.elapsed().as_secs_f32());
