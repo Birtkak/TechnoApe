@@ -907,7 +907,7 @@ Cost: about 0.5 ms of the frame thread while a guide is open at 2560 x 1440 (doc
 - Tab completes a command: `engine::net::complete` lists the words that can stand at the cursor (commands, options,
   block names); once the list shows, arrows pick from it. A server test runs every line the list can build [0023].
 - The soak sends a chat line or a command now and then, so they run under the replay check [0023].
-- Esc menu (play): the game darkens under "Paused": Back to game, Settings, Waypoints, Main menu, Quit game; the pointer is free
+- Esc menu (play): the game darkens under "Menu" (it does not pause): Back to game, Settings, Waypoints, Main menu, Quit game; the pointer is free
   and the world runs on. Left click goes to the next value, right click to the one before; each change applies at once
   and is written to `settings.txt` (`settings=` names another). Only play reads it. A new size remakes the surface, depth,
   capture buffer and bounce light's targets (`App::resize`) [0023, 0028]. Arrows change values on the settings pages

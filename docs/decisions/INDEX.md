@@ -600,4 +600,5 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0590 | In flight one strip says what matters; the map key opens the map's Travel view, answered by the server | [bodies-and-orbits.md](bodies-and-orbits.md) - A pilot sees what matters now, and picks a world by its picture | in force |
 | 0591 | The monolith: 1,000 m tall and 72 m wide, 2 to 3 km from the start of worlds of generation 36 on; it is ground nothing can dig | [bake-and-landforms.md](bake-and-landforms.md) - The monolith | in force |
 | 0592 | The map has a Factory view (P): what is made and used a minute, and which machines stand still and why | [player-and-feel.md](player-and-feel.md) - The map's Factory view | in force |
+| 0593 | The monolith's sides are carved inward with signs (cut cells are air, its outline as before), its light has a `glow` over its colour and a halo in the air | [bake-and-landforms.md](bake-and-landforms.md) - The monolith | in force |
 | [draft] | One map: views along the top, a list of worlds and places, a card with what can be done to the one picked | [player-and-feel.md](player-and-feel.md) - One map for all that is far away | in force |

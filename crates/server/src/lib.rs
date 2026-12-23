@@ -472,6 +472,8 @@ struct Client {
     aired: bool,
     /// The tick it last used a cockpit on the ground or a fuel tank ([draft], `ships`): walking a hull is work, so twice a second at most.
     helm_used: u64,
+    /// The tick this player was last told why a fire did not catch (`kindle`): the button repeats while it is held.
+    fire_said: u64,
     /// The tick before which it is not heard again on what costs the server a look round (`busy`).
     busy_to: u64,
     /// A dev tool's beam while its use button is held (`ToServer::Beam`, `devtools`). Not saved.

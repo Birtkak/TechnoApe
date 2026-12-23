@@ -833,7 +833,7 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     if ((dir & 1u) == 1u) { hn = -hn; }
     if ((q.x >> 31u) == 1u && dir == 4u) { hn = slope_normal(c, b, q, h.primitive_index & 1u); }
     let m = quad_id(q.y);
-    if (((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)), vec3f(0.0), bounce) * tint; }
+    if (((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)) * f32((looks[m].info >> 30u) + 1u), vec3f(0.0), bounce) * tint; }
     one_ray = true;
     // (lit as the hit chunk's body, whose eclipse row holds what shades it: not the ray's start body's)
     let l = light(p + d * h.t, brot(b, hn), (c.info >> 8u) & 255u);

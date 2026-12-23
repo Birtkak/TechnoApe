@@ -423,7 +423,7 @@ impl App {
                     let new = self.book.news(&v);
                     if let Some(k) = self.book.latest(&new) {
                         self.book.fresh = Some((k, Instant::now()));
-                        self.audio.play("ui.pick", None, 1.0, 1.0, false);
+                        self.audio.play("ui.done", None, 1.0, 1.0, false);
                     }
                 }
                 // (the air over lava the near gas warmed, ADR 0257)
