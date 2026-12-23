@@ -325,6 +325,7 @@ impl App {
         let mut view = View::new(p.pos, frustum_planes(vp), &self.world);
         let vp = Mat4::from_translation(Vec3::new(jit_ndc[0], jit_ndc[1], 0.0)) * vp;
         // (Telescope zoom: body drawn by screen size, `View::lod_dist`; set zoom not eased, so walked once.)
+        self.models.planes = Some(view.planes);
         view.zoom = if self.run == "play" && self.looking { self.glass } else { 1.0 };
         let mut draws: Vec<DrawChunk> = Vec::new();
         let mut reqs = Vec::new();
