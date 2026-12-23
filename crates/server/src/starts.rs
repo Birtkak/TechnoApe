@@ -161,7 +161,7 @@ impl Server {
         } else {
             None
         };
-        for st in s.slots.iter().flatten().chain(camp.loads.iter().flat_map(|l| l.1.iter().flatten())).chain(s.chests.iter().flat_map(|c| &c.1)).chain(&s.loader) {
+        for st in s.slots.iter().flatten().chain(camp.loads.iter().flat_map(|l| l.1.iter().flatten())).chain(s.chests.iter().flat_map(|c| &c.1)).chain(&s.loader).chain(&camp.air) {
             *self.item_made.entry(st.item).or_default() += st.n as i64;
             if let Some((engine::fluids::WATER, units, _)) = ITEMS.held_fluid(*st) {
                 self.made += units;

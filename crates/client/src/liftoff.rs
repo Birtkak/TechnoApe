@@ -84,12 +84,12 @@ impl LiftOff {
         self.list = None;
     }
 
-    /// `jump` and `down`: the keys' names, for the line under the list.
-    fn draw(&self, p: &mut Paint, now: Instant, jump: &str, down: &str) {
+    /// `start`: how the count is started, `down`: the key that stops it, for the line under the list.
+    fn draw(&self, p: &mut Paint, now: Instant, start: &str, down: &str) {
         let since = |t: &Instant| now.saturating_duration_since(*t).as_secs_f32();
         if let Some((v, _)) = self.list.as_ref().filter(|l| since(&l.1) < LIST_S) {
             let counting = matches!(&self.shown, Some((_, Shown::Count(_), t)) if since(t) < COUNT_S);
-            list(p, v, counting, jump, down);
+            list(p, v, counting, start, down);
         }
         let Some((_, s, t)) = &self.shown else { return };
         let t = since(t);
@@ -126,14 +126,14 @@ fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
     }
 }
 
-fn list(p: &mut Paint, v: &[Check], counting: bool, jump: &str, down: &str) {
+fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
     let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (c, hud::wrap(&c.say, COLS))).collect();
     let foot = if v.iter().any(|c| c.go == Go::No) {
         ("NO GO: fix the red lines first".to_string(), RED)
     } else if counting {
         (format!("Counting down. {down} stops it"), AMBER)
     } else {
-        (format!("READY. {jump} starts the countdown, or press a world's number"), GREEN)
+        (format!("READY. {start}"), GREEN)
     };
     let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let mark = hud::text_width("CHECK ");
@@ -185,7 +185,7 @@ impl App {
 
     pub(crate) fn liftoff_draw(&self, p: &mut Paint) {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
-        self.liftoff.draw(p, Instant::now(), &key("{jump}"), &key("{down}"));
+        self.liftoff.draw(p, Instant::now(), &key("{jump} starts the countdown. {map}: pick a world"), &key("{down}"));
     }
 }
 
