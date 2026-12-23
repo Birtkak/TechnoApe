@@ -116,6 +116,8 @@ struct FurnaceRow {
     /// How many suns its mirrors gather (`FurnaceDef::suns`); left out, none: it is heated by wire.
     #[serde(default)]
     suns: f64,
+    /// Where alone it works (`FurnaceDef::stands`): "methane" or "geyser"; left out, anywhere.
+    stands: Option<Stands>,
     /// Makes the grid recipe chosen in it (`FurnaceDef::assembles`).
     #[serde(default)]
     assembles: bool,
@@ -216,6 +218,8 @@ pub struct FurnaceDef {
     /// Heated by sunlight in place of wire (the solar furnace, [draft]): how many times over its mirrors gather it; 0 none. A `powered`
     /// one whose `drive` is what the sun reaches there (`sun_heat`).
     pub suns: f64,
+    /// The one kind of place it works in (`Stands`); None: any.
+    pub stands: Option<Stands>,
     /// The assembler ([draft]): it works no melt or cast but the grid recipe chosen in it (`Furnace::choice`, `Recipes::assembly`).
     pub assembles: bool,
     /// Seconds of work a driven one does a second at its full rate: 1, the industrial assembler's 4.
@@ -228,6 +232,34 @@ pub struct FurnaceDef {
     pub generates: bool,
     /// The only fuels it burns; empty: any that is no other furnace's own.
     pub burns: Vec<u16>,
+}
+
+/// A place a machine must stand in to work ([draft], Saturn's moons).
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Stands {
+    /// One of its six sides touches liquid methane (Titan's lakes).
+    Methane,
+    /// On a geyser's mouth, whose blow drives it in place of wire (`FurnaceDef::powered` without a row in data/power.toml).
+    Geyser,
+}
+
+impl Stands {
+    /// How hard the place at block `b` drives such a machine now, 0 to 1 (methane: 1); None: it is no such place.
+    pub fn drive(self, w: &crate::world::World, b: crate::world::Block) -> Option<f64> {
+        let at = w.block_centre(b);
+        match self {
+            Stands::Methane => {
+                let kind = crate::fluids::FLUIDS.kind("methane")?;
+                crate::pipes::FACES.iter().any(|d| w.fluid_at(w.block_centre(crate::world::Block { pos: b.pos + *d, ..b })) == Some(kind)).then_some(1.0)
+            }
+            Stands::Geyser => {
+                let body = &w.bodies[b.body as usize];
+                let r = at - body.centre;
+                body.jets.iter().find(|j| j.under(r)).map(|j| j.blows(w.time))
+            }
+        }
+    }
 }
 
 impl FurnaceDef {
@@ -779,6 +811,9 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
         if !(0.0..=10_000.0).contains(&r.suns) || r.suns > 0.0 && !r.powered {
             return Err(format!("{who}: suns 0 to 10,000, of a powered one only"));
         }
+        if r.stands.is_some() && !r.powered {
+            return Err(format!("{who}: stands, of a powered one only"));
+        }
         let burns = r.burns.iter().flatten().map(|n| item(&who, n).and_then(|i| fuels.iter().any(|x| x.item == i).then_some(i).ok_or(format!("{who}: burns '{n}', no fuel")))).collect::<Result<Vec<u16>, String>>()?;
         if r.generates && (r.driven || r.powered || r.assembles || r.open || r.crucible.is_some() || r.blast.is_some()) {
             return Err(format!("{who}: a generator is a closed fire and nothing else"));
@@ -798,7 +833,7 @@ fn works(f: &File, items: &Items, grid: &[Recipe]) -> Result<(Vec<Work>, Vec<Fue
             }
             None => None,
         };
-        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, suns: r.suns, assembles: r.assembles, speed, blast, generates: r.generates, burns });
+        furnaces.push(FurnaceDef { block: d.id, top: heat(&format!("{who} top"), r.top)?, rise: r.rise, fall: r.fall, open: r.open, crucible, hrr: r.hrr, driven: r.driven, powered: r.powered, suns: r.suns, stands: r.stands, assembles: r.assembles, speed, blast, generates: r.generates, burns });
     }
     Ok((works, fuels, furnaces))
 }

@@ -265,6 +265,70 @@ pub(crate) fn orbit_start(w: &World) -> f64 {
     t
 }
 
+/// The first time the sun stands `deg` degrees over a stand's place (`sun=`), or where it is highest if it never does.
+pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
+    let (up, b) = (crate::stand_at(a).unwrap_or(DVec3::Y), a.get("body", 0usize).min(w.bodies.len() - 1));
+    let high = |t: f64| engine::power::sun_at(w, b, t).0.dot(up);
+    let (mut t, mut best) = (0.0, (f64::MIN, 0.0));
+    while t < 200_000.0 {
+        let h = high(t);
+        if h >= deg.to_radians().sin() {
+            return t;
+        }
+        if h > best.0 {
+            best = (h, t);
+        }
+        t += 10.0;
+    }
+    best.1
+}
+
+/// One line of a `stops=` file: the picture's name and the stand's arguments there (`shore body=17 yaw=40 sun=30`); what a
+/// line leaves out stays as the lines before it had it. Each picture is written whole beside `shot=`.
+pub(crate) struct Stop {
+    name: String,
+    args: Vec<(String, String)>,
+}
+
+pub(crate) fn stops(text: &str) -> std::collections::VecDeque<Stop> {
+    text.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(|l| {
+            let mut f = l.split_whitespace();
+            Stop { name: f.next().unwrap().into(), args: f.filter_map(|a| a.split_once('=')).map(|(k, v)| (k.into(), v.into())).collect() }
+        })
+        .collect()
+}
+
+impl Stop {
+    pub(crate) fn put(&self, a: &mut Args) {
+        for (k, v) in &self.args {
+            a.0.insert(k.clone(), v.clone());
+        }
+    }
+}
+
+impl App {
+    /// Writes this stop's picture and moves to the next; true after the last.
+    pub(crate) fn next_stop(&mut self) -> bool {
+        let Some(at) = self.stops.pop_front() else { return true };
+        let file = std::path::Path::new(self.shot.as_deref().unwrap_or("out/stops.png")).with_file_name(format!("{}.png", at.name));
+        match image::DynamicImage::ImageRgba8(self.read_frame()).to_rgb8().save(&file) {
+            Ok(()) => eprintln!("[technoape] stop {} at time {:.0}: {}", at.name, self.time0, file.display()),
+            Err(e) => eprintln!("[technoape] stop {}: {e}", at.name),
+        }
+        let Some(next) = self.stops.front() else { return true };
+        next.put(&mut self.args);
+        self.time0 = match self.args.0.get("sun").and_then(|d| d.parse().ok()) {
+            Some(d) => sun_time(&self.world, &self.args, d),
+            None => self.args.get("time", self.time0),
+        };
+        (self.loaded_at, self.settled_at, self.start) = (None, None, Instant::now());
+        false
+    }
+}
+
 pub(crate) static LOW_WORKERS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Whether a run keeps every frame's numbers for its JSON line: an open-ended play (no `seconds=`) keeps none, as they

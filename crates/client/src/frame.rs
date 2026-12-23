@@ -257,7 +257,7 @@ impl App {
         }
         let tick = Tick { now, dt, t, measuring };
         let len = if self.run == "play" || self.run == "view" { a.get("seconds", f64::INFINITY) } else { run_len(&self.run, warm, q) };
-        if t >= len && self.loaded_at.is_some() {
+        if t >= len && self.loaded_at.is_some() && self.stops.is_empty() {
             self.finish();
             return;
         }
@@ -602,6 +602,11 @@ impl App {
             let side = |i: usize| (cams[0].1 * sides[i].0).as_vec3().extend(sides[i].1 as f32).to_array();
             [at(foot).extend(strength).to_array(), at(top).extend(engine::world::MONOLITH_WIDE as f32 * 0.55).to_array(), side(0), side(1)]
         });
+        // the jets of the nearest world with geysers (plume.wgsl), from its ground and from space; `jets=0`: none, to compare
+        let jets = (0..self.world.bodies.len())
+            .filter(|&i| !self.world.bodies[i].jets.is_empty() && fog == 0.0 && !title && self.args.get("jets", 1) != 0 && body_dist[i] < 60_000.0)
+            .min_by(|&a, &b| body_dist[a].total_cmp(&body_dist[b]))
+            .map_or([[0.0; 4]; 65], |i| plumes(&self.world.bodies[i], self.world.rows[i].gases.is_some(), cams[i].0, cams[i].1, wt));
         // the far bodies as points, the giant's disc (step 6a)
         let px = self.fov().to_radians() / h() as f64;
         let held: Vec<bool> = (0..self.world.bodies.len()).map(|b| self.world.lazy[b].is_some() && !self.streamer.ready(b)).collect();
@@ -858,7 +863,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, aura, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, aura, jets, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
@@ -873,7 +878,7 @@ impl App {
         // shot beside a build came out dark, 2026-11-12); a quiet PC averaged more than a busy one (ADR 0073).
         let cap_at = if self.shot.is_some() { 0.0 } else { self.next_cap };
         let film = self.shot.is_some() || self.args.get("capture_ms", 0.0) > 0.0;
-        let settled = self.shot.is_none() || bench::shot_settled(self.streamer.frame - self.loaded_frame);
+        let settled = self.shot.is_none() || self.streamer.frame - self.loaded_frame >= self.args.get("settle", 0u64) && (!self.stops.is_empty() || bench::shot_settled(self.streamer.frame - self.loaded_frame));
         let cap_now = film && gpu.capture.is_some() && self.loaded_at.is_some() && t >= cap_at && settled;
         // F9: this frame, without the form, is the report's screenshot
         let bug_now = self.bug_grab && gpu.capture.is_some();
@@ -960,7 +965,11 @@ impl App {
         if view_now {
             self.view_send();
         }
-        if cap_now && self.shot.is_some() {
+        if cap_now && !self.stops.is_empty() {
+            if self.next_stop() {
+                self.finish();
+            }
+        } else if cap_now && self.shot.is_some() {
             self.take_shot();
             self.finish();
         } else if cap_now {
@@ -1472,6 +1481,34 @@ const TITAN: Murk = Murk {
     haze: [Vec3::new(0.80, 0.50, 0.20), Vec3::new(0.026, 0.017, 0.009)],
     top: Vec3::new(0.95, 0.63, 0.24),
 };
+
+/// The jets of body `b`'s geysers as plume.wgsl takes them, seen from `eye` (its frame) and turned into the camera's by `m`, at world
+/// time `t`: those that blow, up to 16. Drawn half as high again as their gas carries an ape: the grains fly on.
+pub(crate) fn plumes(b: &engine::world::Body, soot: bool, eye: DVec3, m: glam::DMat3, t: f64) -> crate::gi::Jets {
+    let mut out = [[0.0; 4]; 65];
+    let mut n = 0;
+    for j in b.jets.iter().take(16) {
+        let blows = j.blows(t) as f32;
+        if blows <= 0.0 {
+            continue;
+        }
+        // (its foot is not known before the world's ground is there)
+        let foot = if j.foot > 0.0 { j.foot } else { b.radius };
+        let at = |v: DVec3, w: f64| (m * v).as_vec3().extend(w as f32).to_array();
+        // clean ice from an icy world without air, soot from one whose thin air holds the dust up (Triton's)
+        let colour = if soot { [0.34, 0.29, 0.28] } else { [0.93, 0.97, 1.0] };
+        let k = 1 + 4 * n;
+        out[k] = at(b.centre + j.mouth * foot - eye, blows as f64);
+        out[k + 1] = at(j.mouth + j.wind * j.lean, 1.5 * j.high);
+        out[k + 2] = at(j.mouth, j.wide);
+        out[k + 3] = [colour[0], colour[1], colour[2], j.flare as f32];
+        out[0][3] = foot as f32;
+        n += 1;
+    }
+    out[0][0] = n as f32;
+    out[0][1] = t.rem_euclid(3600.0) as f32;
+    out
+}
 
 /// The murk of a world by its air at the datum and whether it is one of ice; None: its sky opens.
 pub(crate) fn murk_of(gases: Option<engine::bodies::Gases>, air: bool, icy: bool) -> Option<&'static Murk> {

@@ -54,6 +54,8 @@ struct Post {
     // the monolith's light in the air round it (frame.rs `aura`): the middle of its foot and of its top from the camera; how
     // bright (0: there is none in view) and how far from its middle its sides are, m
     aura: array<vec4f, 4>,
+    // the jets of the nearest world's geysers (plume.wgsl)
+    jets: array<vec4f, 65>,
 };
 
 @group(0) @binding(0) var<uniform> u: Post;
@@ -395,6 +397,10 @@ fn composite(px: vec2i, tp: vec2i) -> vec4f {
     if (u.murk[2].w > 0.0) {
         let m = murk_look(normalize(point_at(px, 1.0)), gb.w);
         c = c * m.a + m.rgb;
+    }
+    if (u.jets[0].x > 0.0) {
+        let j = plume_look(normalize(point_at(px, 1.0)), gb.w, fract(52.9829189 * fract(dot(vec2f(px), vec2f(0.06711056, 0.00583715)))));
+        c = c * j.a + j.rgb;
     }
     if (u.aura[0].w > 0.0) { c += aura(normalize(point_at(px, 1.0)), gb.w); }
     if (u.amb.y != 0.0) {

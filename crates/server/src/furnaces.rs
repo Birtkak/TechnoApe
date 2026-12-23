@@ -204,6 +204,12 @@ impl Server {
             let airs = RECIPES.works_of(Some(def.block)).any(|w| !w.air.is_empty());
             let mix = self.world.gases.get(b.body as usize).copied().flatten().or(self.world.rows[b.body as usize].gases).map(|a| a.mix);
             let drive = if airs && self.furnaces[&k].wants(def, &RECIPES).is_some_and(|w| !w.breathes(mix)) { 0.0 } else { drive };
+            // one that works in one kind of place alone (Titan's methane pump), or by a geyser's blow in place of wire
+            let drive = match def.stands.map(|p| (p, p.drive(&self.world, b))) {
+                Some((_, None)) => 0.0,
+                Some((engine::recipes::Stands::Geyser, Some(blow))) => blow as f32,
+                _ => drive,
+            };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);

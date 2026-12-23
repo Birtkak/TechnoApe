@@ -9602,3 +9602,32 @@ colour3 = [0.94, 0.88, 0.74]
 size = 2
 amount = 0.3
 contrast = 0.5
+
+# The methane pump: a steel box with its hose over the side. Where a face of it touches a methane lake it fills empty tanks, by wire
+# (data/recipes.toml `stands`, data/power.toml).
+[[block]]
+id = 3720
+name = "methane pump"
+tip = ["Fills empty tanks with liquid methane", "yellow: One side must touch a methane lake"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.78, 0.52, 0.22]
+colour2 = [0.40, 0.42, 0.45]
+pattern = "bricks"
+
+# The plume catcher: a cold hood on a geyser's mouth that the jet's ice sticks to. The jet itself drives it, no wire.
+[[block]]
+id = 3721
+name = "plume catcher"
+tip = ["Fills empty tanks with water from an ice jet", "yellow: Must stand on a geyser's mouth, needs no power"]
+window = "crucible"
+hardness = 3.0
+tool = "pick"
+loose = true
+sound = "metal"
+colour = [0.70, 0.80, 0.88]
+colour2 = [0.36, 0.44, 0.52]
+pattern = "bricks"

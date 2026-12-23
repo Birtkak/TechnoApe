@@ -4,7 +4,7 @@ use super::*;
 use engine::factory::{Count, Overview, Stuck, Why, BUCKET_S, ROWS, SLOW, SPOTS};
 use engine::furnace::{Furnace, FUEL};
 use engine::power::{Kind, MACHINES};
-use engine::recipes::RECIPES;
+use engine::recipes::{Stands, RECIPES};
 
 /// A machine that finished something this many seconds ago or less is at work though it stands now: a line's gaps are no trouble.
 const LULL_S: u64 = 10;
@@ -220,6 +220,13 @@ impl Server {
         let mix = self.world.gases.get(b.body as usize).copied().flatten().or(self.world.rows[b.body as usize].gases).map(|a| a.mix);
         if !w.air.is_empty() && !w.breathes(mix) {
             return Some(Waits(Why::WrongAir, 0));
+        }
+        match def.stands.map(|p| (p, p.drive(&self.world, b))) {
+            Some((Stands::Methane, None)) => return Some(Waits(Why::NoMethane, 0)),
+            Some((Stands::Geyser, None)) => return Some(Waits(Why::NoGeyser, 0)),
+            // (it blows by turns, so between two blows it is at work too)
+            Some((Stands::Geyser, _)) => return Some(Works),
+            _ => {}
         }
         if def.suns > 0.0 {
             return Some(if self.suns.get(&k).is_some_and(|s| f.settles(def, s.1) < w.heat) { Waits(Why::NoSun, 0) } else { Works });

@@ -784,3 +784,10 @@ block = "machine works wall"
 kind = "wire"
 copper = 600.0
 carries = 300000.0
+
+# The methane pump: 1.5 kW lifts a tank's 400 kg out of a lake in a few seconds; most of its time goes on keeping its bearings from
+# freezing at -179 C (taste default).
+[[machine]]
+block = "methane pump"
+kind = "use"
+watts = 1500.0

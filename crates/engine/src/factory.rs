@@ -29,6 +29,9 @@ pub enum Why {
     NoVacuum,
     WrongAir,
     NoSun,
+    /// Not in the one kind of place it works in (`recipes::Stands`): no methane touches it, no geyser is under it.
+    NoMethane,
+    NoGeyser,
     /// A drill or a digger with nothing left to dig.
     Done,
 }

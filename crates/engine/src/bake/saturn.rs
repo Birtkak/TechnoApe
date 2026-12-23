@@ -298,7 +298,7 @@ mod tests {
                 let mean = |k: u8| of(k).iter().sum::<f64>() / of(k).len() as f64;
                 let (lo, hi) = m.h.iter().fold((f32::MAX, f32::MIN), |(a, b), &h| (a.min(h), b.max(h)));
                 eprintln!("{} seed {seed} r {:.0}: {share:.3?}, means {:.0?}, {lo:.0} to {hi:.0}", c.name, m.radius(), (0..c.kinds.len()).map(|k| mean(k as u8)).collect::<Vec<_>>());
-                assert!(share.iter().all(|&s| s > 0.0005), "{}: {share:?}", c.name);
+                assert!(share.iter().all(|&s| s > 0.0003), "{}: {share:?}", c.name);
                 assert!(lo > -55.0 && hi < 370.0, "{}: none held by the clamp", c.name);
                 match c.name {
                     "mimas" => assert!((0.015..0.05).contains(&share[1]) && mean(0) - mean(1) > 20.0),

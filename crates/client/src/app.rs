@@ -95,6 +95,8 @@ pub(crate) struct App {
     pub(crate) run: String,
     /// World time at run start: `time=` seconds, default 0 (9 am at spawn); `orbit_start` for orbit (ADR 0022).
     pub(crate) time0: f64,
+    /// The places a `stops=` run has yet to photograph, the one it is at first (`bench::next_stop`).
+    pub(crate) stops: std::collections::VecDeque<bench::Stop>,
     pub(crate) start: Instant,
     pub(crate) loaded_at: Option<Instant>,
     /// When the view's chunks were first all in; the load's short grace starts here (the turn-around guarantee).
