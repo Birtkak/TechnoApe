@@ -1,5 +1,5 @@
 //! Server: the yards in orbit ([draft]): what a space elevator is for. Where its cabin stops, at the balance height, stands a rigid build with a
-//! floor of launch pads: the berth, as long as the stage allows (`data/elevator.toml` `yard`). Ships are built on it block by block as on a pad
+//! floor of plates: the berth, as long as the stage allows (`data/elevator.toml` `yard`). Ships are built on it block by block as on a pad
 //! on the ground, at any weight; the cockpit takes one out of the yard (`take_out`), and docked in its berth again it can be set down and built on
 //! (`lay_up`). What is built beside the berth stays: a station. One the ground could not carry (`Craft::orbit`) never lands.
 //! Its store is a chest kept under a cell of the elevator's column, asking as a pod pad does: the elevator keeps up to `ASKS` stacks of each thing
@@ -10,20 +10,15 @@ use crate::ships::{fitted, Moored, Ship};
 use engine::blocks::AIR;
 use engine::rigid::Rigid;
 use engine::ship::{self, Dock, SHIPS};
-use engine::tether::{Tether, RULES, YARD_HIGH, YARD_WIDE};
+use engine::tether::{self, Tether, RULES, YARD_ACROSS as WIDE, YARD_HIGH, YARD_PORCH as PORCH, YARD_WIDE};
 use glam::{DMat3, DQuat, IVec3};
 use std::collections::HashSet;
 
-/// The steel floor before the berth, cells along, and the yard's whole width: the berth's and a lit rail on both sides.
-const PORCH: i32 = 7;
-const WIDE: i32 = YARD_WIDE + 2;
 /// The desk, the cabin's door and the store on the porch, and where one who comes up stands, from the yard's corner.
 const DESK: IVec3 = IVec3::new(2, WIDE / 2 - 3, 1);
 const DOOR: IVec3 = IVec3::new(2, WIDE / 2, 1);
 const STORE: IVec3 = IVec3::new(2, WIDE / 2 + 3, 1);
 const STAND: DVec3 = DVec3::new(4.5, WIDE as f64 / 2.0 + 0.5, 1.02);
-/// How far the porch is from the ribbon, m.
-const OFF: f64 = 12.0;
 /// Whoever is this far under the floor, or this far off, is drawn back by the line; farther than `LOST` it is another's fall.
 const UNDER: f64 = 12.0;
 const ASIDE: f64 = 60.0;
@@ -72,7 +67,10 @@ fn own(c: IVec3, long: i32) -> Option<u16> {
         _ if c.z == 1 && rail && c.x % 8 == 3 => Some(id("blue lamp")),
         _ if c.z != 0 => None,
         _ if rail || c.x < PORCH => Some(id("steel")),
-        _ => Some(*ship::PAD_ID),
+        // (the berth: plates between striped edges, a striped line across it every 16 m with lamps let into it)
+        _ if (c.x - PORCH) % 16 == 0 && c.y % 5 == 1 && c.y > 1 && c.y < YARD_WIDE => Some(id("blue lamp")),
+        _ if c.y == 1 || c.y == YARD_WIDE || (c.x - PORCH) % 16 == 0 => Some(*ship::PAD_ID),
+        _ => Some(id("titanium plating")),
     }
 }
 
@@ -140,8 +138,7 @@ impl Server {
                 return;
             }
         }
-        let up = (self.world.block_centre(b) - self.world.bodies[b.body as usize].centre).normalize();
-        let along = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+        let tether::Yard { middle, along, up } = tether::yard(&self.world, b, t.balance);
         let dims = IVec3::new(PORCH + long, WIDE, 2);
         let mut cells = vec![AIR; (dims.x * dims.y * dims.z) as usize];
         for (c, m) in all(long) {
@@ -151,8 +148,7 @@ impl Server {
         let id = self.world.rigid.spawn(dims, cells, DVec3::ZERO, rot, false);
         let r = self.world.rigid.get_mut(id).expect("just spawned");
         let com = r.shape().com;
-        // (the middle of the porch's edge `OFF` from the ribbon)
-        r.pos = self.world.bodies[b.body as usize].centre + up * t.balance + along * OFF + rot * (com - DVec3::new(0.0, WIDE as f64 / 2.0, 0.0));
+        r.pos = middle + rot * (com - DVec3::new(0.0, WIDE as f64 / 2.0, 0.0));
         r.asleep = true;
         self.lifters.yards.insert(k, Yard { at: b, body: id, long, laid: Vec::new() });
         self.lifters.pads.insert(key(store(&self.world, b)));
@@ -375,7 +371,7 @@ impl Server {
         let r = self.world.rigid.get(y.body).ok_or("the yard is gone")?;
         let o = corner(r).ok_or("the yard's desk is gone")?;
         if !berths(at - o, y.long) {
-            return Err("this one is not over the launch pads: what is built beside the berth is part of the station".into());
+            return Err("this one is not over the berth: what is built beside the berth is part of the station".into());
         }
         // (what stands on the pads and is joined to it; the pads themselves and what is beside them stay)
         let mut ours = HashSet::from([at]);
@@ -398,7 +394,7 @@ impl Server {
             let mut hearts = engine::multiblocks::owners_in(&grid, *c).peekable();
             let whole = |h: IVec3| engine::multiblocks::heart(r.cell(h)).is_some_and(|(p, t, _)| p.cells(t).all(|(d, _)| ours.contains(&(h + d))));
             if hearts.peek().is_none() || !hearts.all(whole) {
-                return Err(format!("the {} is not all over the launch pads: build it further in", p.name));
+                return Err(format!("the {} is not all over the berth: build it further in", p.name));
             }
         }
         let (lo, hi) = ours.iter().fold((at, at), |(lo, hi), c| (lo.min(*c), hi.max(*c)));

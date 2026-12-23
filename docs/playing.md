@@ -721,7 +721,7 @@ ordinary and `play` builds have no hooks at all.
 - `pod pad`: put one of each thing you want in it. An anchor with a tether, power, `cargo pod`s and those things in its hold sends them; from
   the second stage to pads on other bodies too. A belt from the pad always leaves one of each behind.
 - Right click on the cabin door: two minutes up, to the yard in orbit where huge ships are built, and down again. Wear a space suit: the yard's hose feeds it.
-- **The yard** ([draft]): a floor of pads 40 m wide, 64 m long at the first stage, then 96, 128, 160 and 200. Its store (the pad beside the cabin door)
+- **The yard** ([draft]): a floor of plates 40 m wide, between arms with cranes over it, 64 m long at the first stage, then 96, 128, 160 and 200. Its store (the pad beside the cabin door)
   is a `pod pad` that is part of the yard: put one of each block you build with in it, and the climbers keep it filled from the anchor's hold. Blocks you
   place in the yard come out of the store first, then out of your pack, and what you dig there goes into your pack. Ships are at most 32 m high. Step off
   the edge and your line draws you back.

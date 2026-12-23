@@ -55,6 +55,7 @@ mod report;
 mod telescope;
 mod drone;
 mod tethers;
+mod yards;
 mod tips;
 mod textedit;
 mod update;

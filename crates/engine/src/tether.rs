@@ -68,6 +68,11 @@ pub struct Stage {
 /// How wide and how high the ships are that a yard has room for, m.
 pub const YARD_WIDE: i32 = 40;
 pub const YARD_HIGH: i32 = 32;
+/// The steel floor before the berth, blocks along, the yard's whole width (the berth's and a lit rail on both sides), and how far the porch is
+/// from the elevator's ribbon, m.
+pub const YARD_PORCH: i32 = 7;
+pub const YARD_ACROSS: i32 = YARD_WIDE + 2;
+pub const YARD_OFF: f64 = 12.0;
 
 #[derive(Clone, Debug)]
 pub struct Rules {
@@ -255,6 +260,21 @@ pub fn roof(w: &World, b: Block) -> (DVec3, DVec3, DVec3) {
     let up = (at - w.bodies[b.body as usize].centre).normalize_or(DVec3::Z);
     let side = w.block_centre(Block { pos: mid.pos + glam::IVec3::X, ..mid }) - at;
     (at + up * 1.5, up, side.reject_from(up).normalize_or(up.any_orthonormal_vector()))
+}
+
+/// Where a yard is, in its body's frame: the middle of its porch's edge, the way along its berth and the way out of the body.
+#[derive(Clone, Copy, Debug)]
+pub struct Yard {
+    pub middle: DVec3,
+    pub along: DVec3,
+    pub up: DVec3,
+}
+
+/// The yard of the elevator whose anchor's heart is at `b`, at the balance height `balance` from the body's middle.
+pub fn yard(w: &World, b: Block, balance: f64) -> Yard {
+    let (foot, up, _) = roof(w, b);
+    let along = DVec3::Z.cross(up).try_normalize().unwrap_or(DVec3::X);
+    Yard { middle: foot + up * (balance - foot.distance(w.bodies[b.body as usize].centre)) + along * YARD_OFF, along, up }
 }
 
 /// The least a tower is drawn wide, as a share of how far off it is: about a pixel, so it does not break up into dots.

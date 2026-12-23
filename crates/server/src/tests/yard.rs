@@ -75,6 +75,9 @@ fn build(s: &mut Server, id: u32, long: i32, wide: i32, high: i32) -> IVec3 {
     helm
 }
 
+/// The plates in the longest berth's floor: all but its two striped edges and the 13 striped lines across it.
+const FLOOR_5: usize = 200 * 40 - 2 * 200 - 13 * 38;
+
 /// It hangs at the balance height; whoever is on it stands, breathes and is drawn back when they fall; a block placed is taken from the store, and told alone; the
 /// yard's own blocks stay; and the elevator fills the store with what lies in it.
 #[test]
@@ -83,7 +86,7 @@ fn a_yard_is_built_on_from_its_store() {
     let t = s.stands(at).unwrap();
     let r = s.world.rigid.get(id).unwrap().clone();
     assert!((s.clients[0].phys.pos.distance(s.world.bodies[0].centre) - t.balance).abs() < 5.0);
-    assert_eq!((count(&r, "launch pad"), r.dims.x), (64 * 40, 71));
+    assert_eq!((count(&r, "titanium plating"), r.dims.x), (64 * 40 - 2 * 64 - 4 * 38, 71));
     s.clients[0].creative = false;
     let feet = s.clients[0].phys.pos;
     for _ in 0..60 {
@@ -231,7 +234,7 @@ fn a_yard_grows_with_its_elevator() {
     run(&mut s, 1.1);
     println!("{:.0} ms for the second it grew in", t0.elapsed().as_secs_f64() * 1000.0);
     let r = s.world.rigid.get(id).unwrap();
-    assert_eq!((r.dims.x, count(r, "launch pad")), (7 + RULES.stages[4].yard, 200 * 40));
+    assert_eq!((r.dims.x, count(r, "titanium plating")), (7 + RULES.stages[4].yard, FLOOR_5));
     assert!(r.to_world(helm.as_dvec3()).distance(was) < 0.01 && ship::is_helm(r.cell(helm)));
 }
 
@@ -329,7 +332,7 @@ fn a_yard_refuses_what_would_break_it() {
     s.put(0, r.to_world(helm.as_dvec3() + DVec3::new(-1.5, 0.5, 0.02)), DVec3::X);
     chat(&l);
     s.touch(0, id, helm);
-    assert!(s.ships.is_empty() && chat(&l).iter().any(|t| t.contains("not all over the launch pads")));
+    assert!(s.ships.is_empty() && chat(&l).iter().any(|t| t.contains("not all over the berth")));
     let hull = BLOCKS.id("ship hull");
     assert!(s.yard_forbids(id, IVec3::new(20, 60, 0), hull).is_some() && s.yard_forbids(id, IVec3::new(20, 48, 0), hull).is_none());
     assert!(s.yard_forbids(id, IVec3::new(20, 44, 0), BLOCKS.id("elevator control desk")).is_some());
@@ -343,7 +346,7 @@ fn a_yard_refuses_what_would_break_it() {
     s.lifters.list.get_mut(&key(at)).unwrap().stage = 5;
     run(&mut s, 1.1);
     let r = s.world.rigid.get(id).unwrap();
-    assert_eq!((count(r, "launch pad"), r.dims), (200 * 40, IVec3::new(221, 56, 40)));
+    assert_eq!((count(r, "titanium plating"), r.dims), (FLOOR_5, IVec3::new(221, 56, 40)));
 }
 
 /// What the largest yard costs with a hull of its whole berth in it: `docs/perf-debt.md` has the numbers.

@@ -1814,3 +1814,21 @@ data/models/drive unit.png
 data/models/control unit.toml
 data/models/control unit.png
 data/textures/machine works wall.png
+data/models/yard rib.toml
+data/models/yard rib.png
+data/models/yard bay.toml
+data/models/yard bay.png
+data/models/yard gangway.toml
+data/models/yard gangway.png
+data/models/yard crane.toml
+data/models/yard crane.png
+data/models/yard trolley.toml
+data/models/yard trolley.png
+data/models/yard tower.toml
+data/models/yard tower.png
+data/models/yard hub.toml
+data/models/yard hub.png
+data/models/yard brace.toml
+data/models/yard brace.png
+data/models/yard wing.toml
+data/models/yard wing.png

@@ -3061,6 +3061,9 @@ The developer: goods for the same planet hardly need it; it is "what u need to g
 ships stay in orbit". Pods between pads (0577) stay possible. `server::yard` holds the rules, `yard` in `data/elevator.toml` the lengths.
 - **The yard** hangs at the balance height, 12 m from the ribbon: a rigid body that never moves, with a porch (desk, cabin door, store) and a berth 40 m wide,
   32 high and 64, 96, 128, 160 or 200 long by the stage. Its own blocks cannot be dug. It replaces the bare ring drawn there.
+- **Its look** (the developer: "make the shipyard look pretty"): in the elevator's style, jointed orange arms along both sides of the berth with cranes going
+  over it, a control tower, a hub on the elevator's tower with solar wings. Models the client places from the yard's frame (`client::yards`): nothing on
+  the wire or in the save, nothing solid, clear of the berth and but for struts of the 7 m that are built on. The floor is titanium plates with striped lines.
 - **The store** is a pod pad's chest: it keeps one of each thing and asks its elevator for more. Building in the yard takes from it before the pack.
   A thing too heavy for one trip goes up in parts, over as many trips' time.
 - **Blocks are built on a body one cell at a time** (`ToClient::Cells`), as sending the whole of it took 344 kB at 90,000 blocks. Multiblocks form there.
