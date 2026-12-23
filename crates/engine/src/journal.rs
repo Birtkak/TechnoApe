@@ -572,7 +572,7 @@ mod tests {
         assert_eq!(j.entries.iter().map(|e| e.main).collect::<Vec<_>>(), [true, false]);
         let j = &*JOURNAL;
         let main = |n: &str| j.entries[j.index(n).unwrap_or_else(|| panic!("no entry {n}"))].main;
-        assert!(main("flint") && main("circuit") && !main("crusher") && !main("chest"));
+        assert!(main("flint") && main("circuit") && main("crusher") && !main("sawmill") && !main("chest"));
         assert!(j.entries.iter().filter(|e| e.age == "recipes").all(|e| !e.main));
         for (k, e) in j.entries.iter().enumerate().filter(|(_, e)| e.main) {
             let from: Vec<&Entry> = j.entries.iter().filter(|f| f.points_at.contains(&k)).collect();
