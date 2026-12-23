@@ -102,7 +102,7 @@ name = "flint-tools"
 age = "steam"
 title = "Flint tools"
 question = "A flint bound to a twig would reach further than a hand."
-text = "At a workbench, bind flint to a twig with plant fibre. Make a pick, axe, shovel or knife."
+text = "At a workbench, bind flint to a twig with plant fibre. Make a pick, axe, shovel or knife. The pick also finds ore: right-click bare rock with it."
 noticed_by = ["have:twig", "have:stick"]
 known_by = ["have:flint pick", "have:flint axe", "have:flint shovel", "have:flint knife"]
 points_at = ["leather"]
@@ -260,6 +260,19 @@ points_at = ["portable-boiler", "bronze-tools"]
 group = "metal"
 main = true
 at = [2, 8]
+
+[[entry]]
+name = "iron-ore"
+age = "steam"
+title = "Finding iron"
+question = "Rust, but no one left anything here to rust."
+text = "Right-click bare rock with a pick and it tells you which way ores lie, iron too. No rock in sight? Dig down a few blocks. Walk that way and strike again as you go. Look for a rusty brown patch of bog iron, about 25 steps wide, or small rusty pebbles lying loose."
+noticed_by = ["look:block:bog iron", "look:block:hematite"]
+known_by = ["have:bog iron", "have:hematite rubble", "have:iron pebble"]
+points_at = ["bloomery"]
+group = "metal"
+main = true
+at = [3, 4]
 
 [[entry]]
 name = "bloomery"

@@ -641,32 +641,43 @@ pub fn prospect(w: &crate::world::World, at: crate::world::Block, range: f64, op
 
 /// Times a tool's range within which a strike still hears which way a body lies, though not how near (the
 /// developer, 2026-12-18: early prospecting gave no heading to go and find iron by).
-pub const FAR: f64 = 50.0;
+/// 80, for the flint pick's 1,280 m: seven worlds had their nearest dry iron 156 to 1,007 m from the start (2026-12-23).
+pub const FAR: f64 = 80.0;
+/// The elements a far answer names whenever they are in reach, besides the nearest ones: the metals that hold up the next
+/// tools. At the start of five worlds of seven iron came fourth or further, and the developer's playtest ended after eight
+/// strikes that named lead and aluminium and never iron (2026-12-23).
+pub const SOUGHT: [&str; 2] = ["iron", "tin"];
 
 /// What a strike hears past its range (`prospect`) up to `FAR` times: per element not in `heard`, with ore left, the
-/// way to its nearest body (of 8, no depth), nearest first, at most `PROSPECT_NAMES`.
+/// way to its nearest body (of 8, no depth), nearest first, at most `PROSPECT_NAMES` and what of `SOUGHT` they leave out. A body
+/// near the surface with water over its middle counts only where the element has no dry one in reach: no one digs a lake bed.
 pub fn prospect_far(w: &crate::world::World, at: crate::world::Block, range: f64, heard: &[(String, u8)]) -> Vec<(String, Bearing)> {
     let Some(b) = w.bodies.get(at.body as usize) else { return Vec::new() };
     let p = b.dir(at.face as usize, at.pos.x as f64 + 0.5, at.pos.y as f64 + 0.5) * b.layer_r(at.pos.z as f64 + 0.5);
-    let mut far: Vec<(f64, &String, DVec3)> = Vec::new();
+    // (whether under water, how far, the element, the body's middle)
+    let mut far: Vec<(bool, f64, &String, DVec3)> = Vec::new();
     for (k, o) in b.ores.iter().enumerate() {
         let gives = &MINERALS.kinds[o.kind as usize].gives;
         let out = w.ore_left.as_ref().and_then(|l| l.get(w.ore_base(at.body as usize) + k)).is_some_and(|&n| n <= 0);
         let m = o.middle(b);
         let d = (m - p).length();
         // (a body in reach that `prospect` did not name, faded or past its three, is not further off: the review)
-        if gives.is_empty() || out || d > FAR * range || heard.iter().any(|h| h.0 == *gives) || o.distance_from(b, p) < range {
+        // (one sought is, unless the line's own way is to it: "iron: far off" alone gives no heading)
+        let sought = SOUGHT.contains(&gives.as_str()) && heard.first().is_none_or(|h| h.0 != *gives || h.1 == 0);
+        if gives.is_empty() || out || d > FAR * range || !sought && (heard.iter().any(|h| h.0 == *gives) || o.distance_from(b, p) < range) {
             continue;
         }
-        match far.iter_mut().find(|f| f.1 == gives) {
-            Some(f) if d < f.0 => *f = (d, gives, m),
+        let (i, j) = (o.at.x as i32, o.at.y as i32);
+        let wet = MINERALS.kinds[o.kind as usize].shape.follows_ground() && b.water_at(o.face, i, j).is_some_and(|w| b.layer_r(w.0) > b.col_height(o.face, i, j));
+        match far.iter_mut().find(|f| f.2 == gives) {
+            Some(f) if (wet, d) < (f.0, f.1) => *f = (wet, d, gives, m),
             Some(_) => {}
-            None => far.push((d, gives, m)),
+            None => far.push((wet, d, gives, m)),
         }
     }
-    far.sort_by(|x, y| x.0.total_cmp(&y.0));
-    far.truncate(PROSPECT_NAMES);
-    far.into_iter().filter_map(|(_, e, m)| bearing(p, m, 2).map(|w| (e.clone(), if w.ways > 0 { Bearing { tilt: None, ..w } } else { w }))).collect()
+    far.sort_by(|x, y| x.1.total_cmp(&y.1));
+    let named = far.into_iter().enumerate().filter(|(k, f)| *k < PROSPECT_NAMES || SOUGHT.contains(&f.2.as_str()));
+    named.filter_map(|(_, (_, _, e, m))| bearing(p, m, 2).map(|w| (e.clone(), if w.ways > 0 { Bearing { tilt: None, ..w } } else { w }))).collect()
 }
 
 /// Way from `p` to `to` (body frame), as coarse as `band` allows (ADR 0242): traces none; some the nearest of 4; strong
@@ -1019,6 +1030,8 @@ mod tests {
         };
         let (e, ne, below) = (at(p + east * 8.0 - up * 6.0), at(p + (north + east) * 5.0), at(p - up * 9.0 + east * 0.3));
         let far = at(p + north * 60.0);
+        let body = |name: &str, q: DVec3| OreBody { kind: MINERALS.kinds.iter().position(|k| k.name == name).unwrap() as u16, ..at(q) };
+        let five = vec![body("tin vein", p + north * 60.0), body("coal seam", p + east * 70.0), body("lead pocket", p - north * 80.0), body("gold vein", p + (north + east) * 60.0), body("banded iron", p - east * 90.0)];
         let strike = Block { body: 0, face: f, pos: glam::IVec3::new(i, j, z) };
         w.body_mut(0).set_ores(vec![e]);
         let (heard, way) = prospect(&w, strike, 16.0, &[100]);
@@ -1048,12 +1061,20 @@ mod tests {
         w.body_mut(0).set_ores(vec![far]);
         assert!(prospect(&w, strike, 4.0, &[100]).0.is_empty());
         assert_eq!(prospect_far(&w, strike, 4.0, &[]), vec![("lead".to_string(), Bearing { ways: 8, sector: 0, tilt: None })]);
-        assert!(prospect_far(&w, strike, 1.0, &[]).is_empty(), "past FAR ranges");
+        assert!(prospect_far(&w, strike, 0.5, &[]).is_empty(), "past FAR ranges");
         assert!(prospect_far(&w, strike, 4.0, &[("lead".to_string(), 0)]).is_empty(), "what is heard near is not named again");
         assert!(prospect_far(&w, strike, 60.0, &[]).is_empty(), "a body in reach is not further off");
         w.ore_left = Some(vec![0]);
         assert!(prospect_far(&w, strike, 4.0, &[]).is_empty(), "a body mined out is silent");
         w.ore_left = None;
+        // five ores further off: the nearest three, and iron though it is the last; not the gold between
+        w.body_mut(0).set_ores(five);
+        let far = prospect_far(&w, strike, 4.0, &[]);
+        assert_eq!(far.iter().map(|f| (f.0.as_str(), f.1.text())).collect::<Vec<_>>(), [("tin", "N".to_string()), ("coal", "E".to_string()), ("lead", "S".to_string()), ("iron", "W".to_string())]);
+        // iron in reach, but not the one the line points at: its way is still told, once; the strongest's is not told twice
+        let named = |heard: &[(String, u8)]| prospect_far(&w, strike, 100.0, heard).into_iter().map(|f| f.0).collect::<Vec<_>>();
+        assert_eq!(named(&[("coal".to_string(), 2), ("iron".to_string(), 0)]), ["tin", "iron"]);
+        assert_eq!(named(&[("iron".to_string(), 1), ("tin".to_string(), 1)]), ["tin"]);
     }
 
     /// Across a face's seam (ADR 0242): a lump just over the edge of the struck face is heard and pointed at,

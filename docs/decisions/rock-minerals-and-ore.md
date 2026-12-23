@@ -255,6 +255,12 @@ The gravimeter's line drops the absolute pulls for plain words: the difference i
 near; lighter: caves or loose ground; plain rock) and the next step (set it down some 20 steps towards the heavy ground and
 read again; heavy with no pull to a side: dig here). The reading itself (0511) is unchanged.
 
+ADR 0595, 2026-12-23: the developer's playtest ended without iron. Eight strikes over 1.5 km named lead and aluminium, never
+iron: it was the seventh ore by nearness, 875 m off. So the ring names the nearest three and always iron and tin
+(`ore::SOUGHT`); `ore::FAR` is 80 (flint 1,280 m, copper 1,920 m), as the open point here asked: in seven worlds on the
+standard planet (12,288 columns) the nearest iron lay 156 to 1,007 m from the start. A shallow body under water counts only
+where that ore has no dry one in reach. No body is moved, no format changed. The journal has a page "Finding iron".
+
 ### The gravimeter: prospecting by mass [0511, 2026-12-17]
 The `gravimeter` (block 1006; the draft `gravimeter` model of tools/paint_gravity.py: a riveted steel case on three levelling feet, a
 dial and lamp in its hatch, the spring's glass tube on top; steel plates, glass, copper wire and a steel ingot): placed, the place button
