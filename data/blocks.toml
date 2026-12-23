@@ -8893,3 +8893,19 @@ colour = [0.24, 0.33, 0.27]
 colour2 = [0.85, 0.66, 0.2]
 pattern = "plain"
 metal = 0.4
+
+# The fuel loader ([draft], `server::loader`): a chest beside a launch pad that fills the ship on it; belts bring fuel and take the empties.
+[[block]]
+id = 3410
+name = "fuel loader"
+model = "fuel loader"
+tip = ["Stands beside a launch pad and fills the tanks of the ship on it", "Belts and chutes bring it propellant canisters or fusion cells", "They take away only the empties"]
+window = "chest"
+hardness = 4.0
+tool = "pick"
+loose = true
+sound = "metal"
+metal = 0.3
+colour = [0.29, 0.32, 0.37]
+colour2 = [0.85, 0.66, 0.16]
+pattern = "plain"

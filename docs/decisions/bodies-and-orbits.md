@@ -735,7 +735,21 @@ of it again, and the autopilot says so before the trip, but flies.
   numbers (7.77 MN at 2580 m/s) and a tank of 27 t in a lighter shell than 27 small ones. Tanks that touch are filled as one.
 - `ship life support` runs on its own fuel cell, no wire: with an oxygen tank in it, it keeps the closed cabin it stands in fit to breathe, in
   flight and landed, at the habitat air unit's figures. An open hatch or a hole loses the air. A small ship may fly without it, in suits.
+- **A pad can fuel the ship by itself** (0584; the developer's yes, 2026-12-23; the details are Claude's): the `fuel loader` is a chest that touches the edge
+  of a launch pad and pours one canister or fusion cell every quarter second into the tanks standing over that pad, by the same rule as a
+  hand (`Server::pour`). Belts and chutes put only fuel into 12 of its 18 slots and draw only empties, so one belt loop refills them. It needs no power.
+  Two ships on one pad are filled as one. Nothing new is saved: it is a chest and the tanks' propellant.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
+
+### The air ends 1,500 m up for ships too [0585, 2026-12-23]
+
+The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and
+pressure go from their real value at 1,200 m to none at `AIR_TOP_M`, 1,500 m (`world::air_left`), the height where breath ends, the sky is
+black and the flight computer lets go. The real air thins over 8 km, a whole planet's radius here, so it had pulled a ship at 15 km down in
+4 minutes. A balloon's usual ceiling on Terra lies below that; one in very cold air, or on Venus, now stops just under 1,500 m.
+Open: a stretched orbit that comes down fast makes the landing computer brake though it would miss the ground.
+Free flight turns the velocity by the frame's spin (half before a step, half after) instead of adding it as a push, which had lowered a
+2 km orbit by some 190 m in half an hour; now it keeps its height within 20 m.
 
 ## No longer holds
 
