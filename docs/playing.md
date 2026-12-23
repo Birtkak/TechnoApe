@@ -63,6 +63,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   told "a meteorite fell 1.2 km south-west of you". Its crater holds meteoric iron (an iron pick; the bloomery: 2 iron ingots a
   block), one in three a lump of taenite too (the blast furnace: 2 nickel ingots and an iron ingot); nickel makes the
   nickel-iron battery (5 kWh, 4000 W). `/meteor` leaves meteoric iron now too. `/fall` (creative or spectator) sets the clock a second before the next fall and tells you where it will land (`/goto` takes the place); filmed from 1.5 km: `planet=6144 seed=1 acts="1:say:/playmode creative,2:say:/goto 3567,-2340,778,4:pitch:12,4.1:yaw:57,5:say:/fall" seconds=74 gif=out/x.gif`.
+- The minimap ([draft]): the ground round you at the top left, north up, you in the middle, with your waypoints and the other players. Settings, Accessibility, "Minimap" turns it off.
 - The map's Factory view (ADR 0592): P opens the map on it (P, M or Esc closes; its key along the top and Tab reach it too). At the right: how many machines
   of the planet work, which stand still and why, and what is made and used a minute; on the globe a red square on each that stands still.
   Click a row to see its nearest machine on the map and have it marked in the world until you are there. Another planet's factory:

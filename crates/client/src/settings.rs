@@ -124,6 +124,8 @@ settings! {
     Marks "waypoints_shown" "Waypoints shown" Kind::Choice(OFF_ON), 1.0;
     // the journal's goal as a card on the HUD (ADR 0410)
     Goal "goal_shown" "Goal on the HUD" Kind::Choice(OFF_ON), 1.0;
+    // the ground round you at the top left (minimap.rs)
+    Minimap "minimap" "Minimap" Kind::Choice(OFF_ON), 1.0;
     // the sleep panel's hours (a bed's right click), on no page: the last chosen kept
     SleepHours "sleep_hours" "Hours to sleep" Kind::Slider { lo: 1.0, hi: 24.0, step: 1.0, max: 24.0, unit: Unit::Hours }, 8.0;
     // first-hour hints (tips.rs): shown or not, and which were shown, a bit a trigger (on no page)
@@ -341,7 +343,7 @@ pub fn page_rows(page: usize) -> Vec<Row> {
             Row::Group("Volume"), Set(S::Volume), Set(S::VolWorld), Set(S::VolSteps), Set(S::VolUi), Set(S::VolMusic),
             Row::Group("Output"), Set(S::SoundDevice), Set(S::MuteBack), Set(S::SpaceSound), Set(S::WeatherSound),
         ],
-        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Marks), Set(S::Goal), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
+        _ => vec![Set(S::UiScale), Set(S::ViewerCols), Set(S::Contrast), Set(S::Minimap), Set(S::Marks), Set(S::Goal), Set(S::Hints), Set(S::Outline), Set(S::ZoomMode), Set(S::AutoJump), Set(S::Textures), Set(S::Brightness), Set(S::HeadBob)],
     }
 }
 
@@ -441,6 +443,7 @@ pub fn help(row: Row) -> &'static str {
         S::Contrast => "Makes the menus' backing nearly solid and their numbers full strength, easier to read over a bright world.",
         S::ViewerCols => "How many items a row the inventory's item list shows. Its grip can be dragged to the same end.",
         S::Marks => "Shows your waypoints in the world and on the compass. Their key shows or hides them while you play.",
+        S::Minimap => "Shows the ground around you at the top left while you play. North is up.",
         S::Goal => "Shows the journal's goal as a card on the screen while you play.",
         S::SleepHours => "How many hours you sleep in a bed. Chosen on the bed's own panel; the last one is kept.",
         S::Hints => "Short tips under the compass the first time something happens, such as your first night.",

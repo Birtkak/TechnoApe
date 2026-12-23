@@ -602,3 +602,5 @@ States: `in force`; `amended by NNNN` (the topic document states the current for
 | 0592 | The map has a Factory view (P): what is made and used a minute, and which machines stand still and why | [player-and-feel.md](player-and-feel.md) - The map's Factory view | in force |
 | 0593 | The monolith's sides are carved inward with signs (cut cells are air, its outline as before), its light has a `glow` over its colour and a halo in the air | [bake-and-landforms.md](bake-and-landforms.md) - The monolith | in force |
 | [draft] | One map: views along the top, a list of worlds and places, a card with what can be done to the one picked | [player-and-feel.md](player-and-feel.md) - One map for all that is far away | in force |
+| [draft] | Edits are mixed into the map's terrain picture, a texel by the share of it edited; single blocks are not drawn | [sky-weather-and-water.md](sky-weather-and-water.md) - Edits are part of the map's picture | in force |
+| [draft] | The minimap: a window on the map's own terrain picture at the top left, north up, with a setting to turn it off | [sky-weather-and-water.md](sky-weather-and-water.md) - The minimap | in force |
