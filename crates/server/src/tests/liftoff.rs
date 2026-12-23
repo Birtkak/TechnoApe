@@ -244,6 +244,8 @@ fn the_lift_off_camp_leads_to_a_lift_off() {
     let list = last_list(&t);
     println!("{filled:?}\n{list:#?}");
     assert!(list.iter().all(|c| c.go != Go::No) && line(&list, "Map of Luna").go == Go::Go, "{list:?} {chat:?}");
+    // (in words, not in weights and thrusts)
+    assert_eq!((line(&list, "Engines").say.as_str(), line(&list, "Fuel").say.as_str()), ("4 engines, strong enough to lift off", "tanks full"));
     let luna = s.world.rows.iter().position(|r| r.name == "Luna").unwrap();
     l[0].send(ToServer::Bound(Some(luna as u16)));
     run(&mut s, FIRST_S as f64 + 20.0);

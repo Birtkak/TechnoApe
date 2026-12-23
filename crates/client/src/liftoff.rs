@@ -129,11 +129,11 @@ fn centred(p: &mut Paint, y: f32, s: &str, c: [f32; 4], px: f32) {
 fn list(p: &mut Paint, v: &[Check], counting: bool, start: &str, down: &str) {
     let rows: Vec<(&Check, Vec<String>)> = v.iter().map(|c| (c, hud::wrap(&c.say, COLS))).collect();
     let foot = if v.iter().any(|c| c.go == Go::No) {
-        ("NO GO: put the red lines right first".to_string(), RED)
+        ("NO GO: fix the red lines first".to_string(), RED)
     } else if counting {
-        (format!("Counting down. {down}: stop"), AMBER)
+        (format!("Counting down. {down} stops it"), AMBER)
     } else {
-        (format!("GO FOR LIFT-OFF. {start}"), GREEN)
+        (format!("READY. {start}"), GREEN)
     };
     let name = v.iter().map(|c| hud::text_width(&c.name)).fold(0.0, f32::max) + 16.0;
     let mark = hud::text_width("CHECK ");
@@ -185,7 +185,7 @@ impl App {
 
     pub(crate) fn liftoff_draw(&self, p: &mut Paint) {
         let key = |k: &str| crate::guide::keyed(k, &self.settings);
-        self.liftoff.draw(p, Instant::now(), &key("{jump}: start. {map}: pick a world"), &key("{down}"));
+        self.liftoff.draw(p, Instant::now(), &key("{jump} starts the countdown. {map}: pick a world"), &key("{down}"));
     }
 }
 
