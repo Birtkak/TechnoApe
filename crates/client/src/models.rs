@@ -1947,7 +1947,7 @@ fn rover_pose(m: &Model, s: &crate::rovers::Shown) -> Vec<Mat4> {
 }
 
 /// A figure sat down: its thighs level, its shins down, and a driver's arms out to the wheel.
-fn seated(m: &Model, poses: &mut [Mat4], drives: bool) {
+fn riding(m: &Model, poses: &mut [Mat4], drives: bool) {
     let part = |n: &str| m.parts.iter().position(|p| p.name == n);
     for (upper, lower, up, down) in [("leg_l", "shin_l", -1.45, 1.25), ("leg_r", "shin_r", -1.45, 1.25), ("arm_l", "fore_l", -0.75, -0.35), (ARM, FORE, -0.75, -0.35)] {
         let (Some(i), Some(j)) = (part(upper), part(lower)) else { continue };
@@ -1982,7 +1982,7 @@ fn tweak(m: &Model, poses: &mut [Mat4], a: &Act) {
         }
     }
     if let Some(drives) = a.rides {
-        seated(m, poses, drives);
+        riding(m, poses, drives);
     }
     carry(m, poses, a);
     let mut turn = |i: Option<usize>, r: Mat4| {
