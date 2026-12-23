@@ -82,6 +82,7 @@ fn a_death_in_the_giants_air_takes_its_things_down() {
     wait(&mut s, 80.0);
     assert_eq!(pile(&s), None);
     assert!(drain(&l).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("sank into Jupiter"))));
+    assert_eq!(s.item_ledger(), [], "what sank is booked as gone");
     l.send(ToServer::Chat("/playmode creative".into()));
     l.send(ToServer::Chat("/goto jupiter".into()));
     s.tick();

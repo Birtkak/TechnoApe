@@ -1666,7 +1666,8 @@ impl Server {
             let rise = up * v.dot(up);
             let keep = [rise, v - rise, DVec3::ZERO].into_iter().find(|v| !self.hits(body, &s.shell, up, *v * (dt / n as f64)) && !sea(body.pos, *v * (dt / n as f64))).unwrap_or(DVec3::ZERO);
             // (a bag that the wind lays against a hill gives way: only how hard its deck comes down counts)
-            knock = knock.max(if floats { (v - keep).dot(up).abs() } else { (v - keep).length() });
+            // (what stops it in a giant's air is ever thicker air, not a floor it strikes)
+            knock = knock.max(if in_gas { 0.0 } else if floats { (v - keep).dot(up).abs() } else { (v - keep).length() });
             // (coming down, its deck holds on the ground, or it would slide before the wind for ever)
             let keep = if floats && v.dot(up) <= 0.0 && keep.dot(up).abs() < 1e-6 && flown.is_none_or(|k| k.rise < 0.0) { keep * (1.0 - GRIP * dt / n as f64 / keep.length().max(1e-9)).max(0.0) } else { keep };
             if v.dot(up) > 0.0 && keep.dot(up) < 1e-6 && !s.held {

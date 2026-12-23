@@ -631,6 +631,32 @@ fn a_fusion_ship_reaches_jupiter() {
         assert!(b == jupiter && (2000.0..5000.0).contains(&h), "{k}0 s: {h} m over {b}");
     }
     assert_eq!(s.ships[0].flight.fuel, fuel);
+    // without fuel it sinks to where the air bears its hull, and nobody aboard is hurt by the stop
+    let air = |s: &Server| s.world.deep_at(s.world.rigid.list[0].pos).unwrap().vel;
+    let up = (s.world.rigid.list[0].pos - s.world.bodies[jupiter].centre).normalize();
+    let ship = s.ships[0].body;
+    let at = s.world.bodies[jupiter].centre + up * (s.world.bodies[jupiter].radius + s.world.hull_floor(jupiter) + 500.0);
+    s.world.rigid.list.iter_mut().find(|b| b.id == ship).unwrap().pos = at;
+    s.clients[0].phys.pos = at;
+    (s.ships[0].landing, s.ships[0].flight.fuel, s.ships[0].flight.v) = (false, 0.0, air(&s) - up * 40.0);
+    s.tick();
+    s.clients[0].creative = false;
+    let mut fast: f64 = 0.0;
+    for _ in 0..(20.0 * TICK_HZ) as usize {
+        s.tick();
+        let sinks = -s.ships[0].flight.v.dot(up);
+        if over(&s).1 < s.world.hull_floor(jupiter) + 60.0 && sinks.abs() < 1.0 {
+            break;
+        }
+        fast = fast.max(sinks);
+    }
+    s.clients[0].creative = true;
+    let told = chat(&l);
+    println!("{fast:.0} m/s down to {:.0} m, health {}, {told:?}", over(&s).1, s.clients[0].vitals.health);
+    assert!(fast > 20.0 && s.clients[0].vitals.dead.is_none() && !told.iter().any(|t| t.contains("crashed")), "{told:?}");
+    let high = s.world.bodies[jupiter].centre + up * (s.world.bodies[jupiter].radius + 1400.0);
+    s.world.rigid.list.iter_mut().find(|b| b.id == ship).unwrap().pos = high;
+    s.clients[0].phys.pos = high;
     // down into its clouds, as deep as the hull holds and no deeper; let go there it hangs in the wind that carries it round
     s.ships[0].flight.fuel = s.ships[0].craft.tank;
     l.send(ToServer::Input(Input { down: true, ..Default::default() }));

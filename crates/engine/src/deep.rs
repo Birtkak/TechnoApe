@@ -99,13 +99,15 @@ pub struct Here {
 impl Deep {
     pub fn check(&self) -> Result<(), String> {
         let ok = |what: &str, good: bool| if good { Ok(()) } else { Err(format!("deep: {what}")) };
+        let all = [self.pa, self.t, self.molar, self.cp].into_iter().chain(self.deck.iter().flat_map(|d| [d.from, d.to, d.thick as f64])).chain(self.storm.iter().flat_map(|s| [s.at[0], s.at[1], s.half[0], s.half[1]]));
+        ok("every number is finite", all.into_iter().all(f64::is_finite))?;
         ok("pa, molar and cp are over 0", self.pa > 0.0 && self.molar > 0.0 && self.cp > 0.0)?;
         ok("t is over absolute zero, C", self.t > -T0K)?;
         ok("cp is more than the gas constant over its molar mass", self.cp * self.molar > R_GAS)?;
         ok("winds go from south to north, two at least, within 90 degrees", self.winds.len() >= 2 && self.winds.windows(2).all(|w| w[0][0] < w[1][0]) && self.winds.iter().all(|w| w[0].abs() <= 90.0 && w[1].abs() < 1000.0))?;
         ok("gust is 0 to 100 m/s", (0.0..=100.0).contains(&self.gust))?;
-        ok("a storm has a size", self.storm.is_none_or(|s| s.half[0] > 0.0 && s.half[1] > 0.0 && s.at[1].abs() < 80.0))?;
-        ok("one to three decks, each under the one before, thick over 0 and cover 0 to 1", (1..=3).contains(&self.deck.len()) && self.deck.iter().all(|d| d.from < d.to && d.thick > 0.0 && (0.0..=1.0).contains(&d.cover)) && self.deck.windows(2).all(|d| d[0].to <= d[1].from))
+        ok("a storm has a size, within 80 degrees, its wind under 1000 m/s", self.storm.is_none_or(|s| s.wind.abs() < 1000.0 && s.half[0] > 0.0 && s.half[1] > 0.0 && s.at[1].abs() < 80.0))?;
+        ok("one to three decks, each under the one before, thick over 0 and cover over 0, to 1", (1..=3).contains(&self.deck.len()) && self.deck.iter().all(|d| d.from < d.to && d.thick > 0.0 && d.cover > 0.0 && d.cover <= 1.0) && self.deck.windows(2).all(|d| d[0].to <= d[1].from))
     }
 
     /// Kelvin a metre it grows hotter with depth under a pull of `g`: dry air's own rate, squeezed.
@@ -167,7 +169,7 @@ impl Deep {
         }
         // gusts: three waves of air a few hundred metres long, moving on
         let p = d * r;
-        let storms = self.deck.last().filter(|k| k.lightning).map_or(0.0, |k| 1.0 - ((depth - 0.5 * (k.from + k.to)) / (k.to - k.from)).abs().min(1.0));
+        let storms = self.deck.iter().find(|k| k.lightning).map_or(0.0, |k| 1.0 - ((depth - 0.5 * (k.from + k.to)) / (k.to - k.from)).abs().min(1.0));
         let gust = self.gust * (0.4 + 0.6 * storms) * (depth / 150.0 + 0.6).clamp(0.0, 1.0);
         let wave = |a: DVec3, metres: f64, secs: f64, from: f64| (TAU * (p.dot(a) / metres + t / secs + from)).sin_same();
         let (a, b, c) = (wave(DVec3::new(0.6, 0.8, 0.0), 710.0, 37.0, 0.0), wave(DVec3::new(-0.48, 0.36, 0.8), 430.0, 23.0, 0.3), wave(DVec3::new(0.64, -0.48, 0.6), 270.0, 13.0, 0.7));
@@ -228,9 +230,15 @@ impl World {
         })
     }
 
+    /// Whether nothing can stop a move of `far` m from `p`: in a gas planet's air (no blocks there), off its floor, and no body of blocks near.
+    pub fn open_gas(&self, p: DVec3, far: f64) -> bool {
+        let Some(air) = self.deep_at(p) else { return false };
+        air.over + self.bodies[air.body].radius - self.gas_floor(air.body) > far && self.rigid.list.iter().all(|b| b.loose.is_some() || b.pos.distance(p) > far + b.dims.as_dvec3().length())
+    }
+
     /// How low a ship may go in gas body `b`'s air, m over its cloud tops (under 0): where it presses all a hull holds.
     pub fn hull_floor(&self, b: usize) -> f64 {
-        self.rows.get(b).and_then(|r| r.deep.as_ref()).map_or(0.0, |d| -d.depth(HULL_PA, self.surface_g(b)).max(0.0))
+        self.rows.get(b).and_then(|r| r.deep.as_ref()).map_or(0.0, |d| (-d.depth(HULL_PA, self.surface_g(b)).max(0.0)).max(self.gas_floor(b) - self.bodies[b].radius))
     }
 }
 

@@ -72,7 +72,7 @@ fn deep_look(d: vec3f, dist: f32, c: vec3f, px: vec2f) -> vec3f {
     let decks = i32(u.deep[2].w);
     let over = u.deep[3].z;
     // the disc drawn behind the gas is its cloud tops' own colour there, bands, storm and all: from over them the top deck wears it
-    let disc = select(0.0, smoothstep(1200.0, 5000.0, over), dist <= 0.0 && murk_ball(b, h2, rr).x > 0.0);
+    let disc = select(0.0, smoothstep(1200.0, 5000.0, over), dist <= 0.0 && h2 < rr * rr && b > 0.0 && over > 0.0);
     let end = min(top.y, far);
     var t = max(top.x, 0.0);
     // (each pixel's steps, in a deck and between, begin with a part of one, so no step shows as a line)

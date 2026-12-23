@@ -1648,10 +1648,19 @@ impl Server {
             return;
         }
         let w = &self.world;
-        let gone: Vec<(u32, u64, u16)> = rigid.list.iter().filter_map(|b| b.loose.map(|l| (b, l.mark))).filter_map(|(b, m)| w.deep_at(b.pos).filter(|a| a.over < -engine::deep::LOST_M.min(0.5 * (w.bodies[a.body].radius - w.gas_floor(a.body)))).map(|a| (b.id, m, a.body as u16))).collect();
+        let gone: Vec<(u32, engine::rigid::Loose, u16)> = rigid
+            .list
+            .iter()
+            .filter_map(|b| Some((b, b.loose?, w.deep_at(b.pos)?)))
+            // (half way to its floor on a small giant)
+            .filter(|(_, _, a)| a.over < -engine::deep::LOST_M.min(0.5 * (w.bodies[a.body].radius - w.gas_floor(a.body))))
+            .map(|(b, l, a)| (b.id, l, a.body as u16))
+            .collect();
         let mut told: Vec<u64> = Vec::new();
-        for (id, mark, body) in gone {
+        for (id, engine::rigid::Loose { stack, mark, .. }, body) in gone {
             rigid.remove(id);
+            *self.item_made.entry(stack.item).or_default() -= stack.n as i64;
+            *self.matter_out.entry("sank").or_default() += engine::recipes::mass(stack.item) * stack.n as f64;
             if mark != 0 && !told.contains(&mark) {
                 told.push(mark);
                 if let Some(c) = self.clients.iter().find(|c| super::piles::mark_of(&c.player.name) == mark) {

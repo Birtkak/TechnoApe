@@ -1088,7 +1088,9 @@ fn step_in(world: &World, p: &mut Player, inp: &Input, dt: f64) -> bool {
 
     let total = p.vel * dt;
     // over every body's top layer nothing can be in the way: one move, not the 670 substeps of 10 km/s
-    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length() && !world.near_monolith(p.pos, HEIGHT + 1.0 + total.length());
+    let clear = flying && world.altitude(p.pos) > crate::world::AMP + crate::world::BUILD_HEADROOM + HEIGHT + 1.0 + total.length() && !world.near_monolith(p.pos, HEIGHT + 1.0 + total.length())
+        // (the winds of a gas planet carry a player hundreds of metres a second, through nothing)
+        || total.length() > SUBSTEP && !p.on_ground && world.open_gas(p.pos, HEIGHT + 1.0 + total.length());
     let n = if clear { 1.0 } else { (total.length() / SUBSTEP).ceil().max(1.0) };
     let d = total / n;
     let (dr, df, du) = (right * d.dot(right), fwd * d.dot(fwd), up * d.dot(up));
