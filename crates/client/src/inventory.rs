@@ -1214,6 +1214,51 @@ fn stuck_text(s: &engine::furnace::Stuck) -> Option<String> {
     })
 }
 
+/// The items whose name holds `query`, those with a recipe first when `made` (`find`), kept until the query or the item rows change:
+/// the layout asks for it several times a frame while the inventory is open.
+fn found(query: &str, made: bool) -> Vec<u16> {
+    type Kept = Option<(usize, String, Vec<u16>)>;
+    thread_local!(static KEPT: std::cell::RefCell<[Kept; 2]> = const { std::cell::RefCell::new([None, None]) });
+    let rows = std::ptr::from_ref(ITEMS.now()) as usize;
+    KEPT.with_borrow_mut(|kept| {
+        let kept = &mut kept[made as usize];
+        if kept.as_ref().is_none_or(|k| k.0 != rows || k.1 != query) {
+            *kept = Some((rows, query.to_string(), find(query, made)));
+        }
+        kept.as_ref().unwrap().2.clone()
+    })
+}
+
+/// `found` worked out.
+fn find(query: &str, made: bool) -> Vec<u16> {
+    let q = query.to_lowercase();
+    let mut v: Vec<u16> = ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect();
+    if made {
+        v.sort_by_cached_key(|&i| RECIPES.making(i).is_none() && RECIPES.work_making(i).is_none());
+    }
+    v
+}
+
+/// The kept lists are the ones worked out, whatever was asked before; and asking again costs less.
+#[test]
+fn the_item_list_is_kept_and_right() {
+    for q in ["", "iron", "", "IRON", "no such thing", "iron"] {
+        for made in [true, false] {
+            assert_eq!(found(q, made), find(q, made), "{q:?} {made}");
+        }
+    }
+    let time = |f: &dyn Fn() -> Vec<u16>| {
+        let t = std::time::Instant::now();
+        for _ in 0..20 {
+            assert!(!std::hint::black_box(f()).is_empty());
+        }
+        t.elapsed().as_secs_f64() * 50.0
+    };
+    let (kept, whole) = (time(&|| found("", true)), time(&|| find("", true)));
+    println!("the item list: kept {kept:.4} ms, worked out {whole:.4} ms");
+    assert!(kept < whole, "kept {kept} ms, worked out {whole} ms");
+}
+
 /// The heading over a furnace's inputs: how many go in together.
 fn in_head(two: bool, three: bool, mould: bool) -> &'static str {
     // ("In (three to mix)" would run into Out's heading)
@@ -1546,17 +1591,10 @@ impl App {
     /// The items creative's grid shows on the open tab: a tab's own, or every one whose name holds the search. On
     /// the crafting screen the recipe viewer's: every one whose name holds the search, those with a recipe first.
     pub(crate) fn grid_items(&self) -> Vec<u16> {
-        let q = self.inv_query.to_lowercase();
-        let named = ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q));
-        if self.crafting() {
-            let mut v: Vec<u16> = named.collect();
-            v.sort_by_key(|&i| RECIPES.making(i).is_none() && RECIPES.work_making(i).is_none());
-            return v;
-        }
-        if self.inv_tab < TABS.len() {
+        if !self.crafting() && self.inv_tab < TABS.len() {
             return ITEMS.tabs[self.inv_tab].clone();
         }
-        named.collect()
+        found(&self.inv_query, self.crafting())
     }
 
     /// The recipe viewer's items: the crafting screen's are the grid's (`grid_items`); creative's grid keeps its
@@ -1565,8 +1603,7 @@ impl App {
         if self.crafting() {
             return self.grid_items();
         }
-        let q = self.inv_query.to_lowercase();
-        ITEMS.shown.iter().copied().filter(|&i| ITEMS.name(i).to_lowercase().contains(&q)).collect()
+        found(&self.inv_query, false)
     }
 
     /// The viewer's first row in view: the grid's scroll on the crafting screen, its own in creative.
