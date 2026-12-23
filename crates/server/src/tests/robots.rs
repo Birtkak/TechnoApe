@@ -211,3 +211,60 @@ fn a_robot_stays_with_its_own_network() {
     assert!(until(&mut s, 60, |s| !s.world.rigid.list.is_empty()), "{}", s.robots_line(""));
     assert_eq!(n_of(&s, far, "cargo robot"), 0);
 }
+
+/// What a late game's thousand cost (the developer, 2026-12-23: "a 1000 robots going around"): 60 stations and 400 chests in one network,
+/// four players, every request chest emptied as it fills. The server a tick, and what one client is sent a second
+/// (`cargo test -p server --lib a_thousand_robots_cost -- --ignored --nocapture`).
+#[test]
+#[ignore]
+fn a_thousand_robots_cost() {
+    let (mut s, l) = server_with(4);
+    let mut more: Vec<(i32, i32, i32, &str)> = Vec::new();
+    more.extend((0..60).map(|k| (-20 + k % 10 * 4, 4 + k / 10 * 8, 0, "robot station")));
+    more.extend((0..200).flat_map(|k| [(24 + k % 10 * 2, k / 10 * 2, 0, "supply chest"), (-26 - k % 10 * 2, k / 10 * 2, 0, "request chest")]));
+    let b = yard(&mut s, &l[0], &more);
+    let kinds = ["iron ingot", "copper ingot", "tin ingot", "planks", "stone"];
+    let (stations, chests) = b[2..].split_at(60);
+    for st in stations {
+        put(&mut s, *st, 0, "cargo robot", 20);
+    }
+    let (mut spent, mut worst, mut air, mut sent, mut flights) = (Vec::new(), 0.0f64, 0, 0, 0);
+    for t in 0..1200 {
+        for st in stations {
+            s.bots.fill_store(key(*st));
+        }
+        if t % 20 == 0 {
+            for (k, c) in chests.chunks(2).enumerate() {
+                for j in 0..18 {
+                    put(&mut s, c[0], j, kinds[k % 5], 60);
+                    if j < 5 {
+                        put(&mut s, c[1], j, kinds[(k + j) % 5], 9);
+                    } else if let Some(slots) = s.chests.get_mut(&key(c[1])).filter(|_| j >= robots::ASKS) {
+                        slots[j] = None;
+                    }
+                }
+            }
+        }
+        l.iter().for_each(|l| drop(drain(l)));
+        let at = std::time::Instant::now();
+        let mut changed = Vec::new();
+        s.robots(&mut changed);
+        s.tell_robots();
+        let ms = at.elapsed().as_secs_f64() * 1e3;
+        let told = drain(&l[1]);
+        s.tick();
+        if t >= 600 {
+            (worst, air) = (worst.max(ms), air.max(s.bots.flying()));
+            spent.push(ms);
+            for m in told.iter().filter(|m| matches!(m, ToClient::Robots { .. })) {
+                sent += postcard::to_stdvec(m).unwrap().len();
+                if let ToClient::Robots { seen, .. } = m {
+                    flights += seen.len();
+                }
+            }
+        }
+    }
+    let secs = spent.len() as f64 / TICK_HZ;
+    spent.sort_by(f64::total_cmp);
+    println!("{air} in the air: {:.3} ms a tick, p95 {:.3}, the longest {worst:.3}; a client is told of {:.0} flights and {:.1} KB a second", spent.iter().sum::<f64>() / spent.len() as f64, spent[spent.len() * 95 / 100], flights as f64 / secs, sent as f64 / secs / 1e3);
+}
