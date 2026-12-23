@@ -819,18 +819,16 @@ fn light_by(p: vec3f, n: vec3f, sn: vec3f, body: u32) -> Light {
     return o;
 }
 
-// a player's body in a metal's mirror, met at p: its boxes (proxy.rs `triangles`: 12 triangles a part, two a side, the sides
-// across x, y and z) in the ape's fur, the head and every other limb a shade lighter
-fn player_seen(h: RayIntersection, p: vec3f, body: u32) -> vec3f {
+// a player's body in a metal's mirror: which way the side that was met looks, in its body's frame, of its boxes (proxy.rs
+// `triangles`: 12 triangles a part, two a side, the sides across x, y and z); and the ape's fur there, the head and
+// every other limb a shade lighter
+fn player_side(h: RayIntersection) -> vec3f {
     let side = (h.primitive_index / 2u) % 6u;
     var axes = h.object_to_world;
-    var n = axes[side / 2u];
-    if ((side & 1u) == 0u) { n = -n; }
-    one_ray = true;
-    let l = light(p, brot(g.bodies[body], normalize(n)), body);
-    one_ray = false;
-    let fur = select(vec3f(0.47, 0.29, 0.18), vec3f(0.72, 0.45, 0.28), ((h.primitive_index / 12u) & 1u) == 1u);
-    return fur * (l.l + ambient(l.day));
+    return normalize(select(axes[side / 2u], -axes[side / 2u], (side & 1u) == 0u));
+}
+fn player_fur(h: RayIntersection) -> vec3f {
+    return select(vec3f(0.47, 0.29, 0.18), vec3f(0.72, 0.45, 0.28), ((h.primitive_index / 12u) & 1u) == 1u);
 }
 
 // what a ray from p sees: the terrain it hits, lit, or the sky. A metal's reflection (bounce false) sees the
@@ -846,9 +844,12 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     // what the glass on the way lets through, before `light` traces again
     let tint = ray_tint;
     if (h.kind == RAY_QUERY_INTERSECTION_NONE) { return select(sky_colour(d), sky_light(p, body), bounce) * tint; }
-    if (h.instance_custom_data >= PROXY_INST) { met_player = true; return player_seen(h, p + d * h.t, body) * tint; }
-    let c = chunks[h.instance_custom_data];
-    let q = hit_quad(h.instance_custom_data, h.geometry_index, h.primitive_index);
+    met_player = h.instance_custom_data >= PROXY_INST;
+    // (a player's body reads the first chunk's row, and leaves with its own colour below: `light` is called once, as every
+    // call of it is a copy that the driver compiles, a minute and a half of a first start)
+    let id = select(h.instance_custom_data, 0u, met_player);
+    let c = chunks[id];
+    let q = hit_quad(id, h.geometry_index, select(h.primitive_index, 0u, met_player));
     let dir = (q.x >> 28u) & 7u;
     let a = dir / 2u;
     let b = g.bodies[(c.info >> 8u) & 255u];
@@ -860,11 +861,14 @@ fn seen(p: vec3f, d: vec3f, body: u32, px: vec2u, bounce: bool, tmax: f32) -> ve
     if ((dir & 1u) == 1u) { hn = -hn; }
     if ((q.x >> 31u) == 1u && dir == 4u) { hn = slope_normal(c, b, q, h.primitive_index & 1u); }
     let m = quad_id(q.y);
-    if (((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)) * f32((looks[m].info >> 30u) + 1u), vec3f(0.0), bounce) * tint; }
+    if (!met_player && ((looks[m].info >> 24u) & 1u) == 1u) { return select(seen_colour(m, vec3f(0.0)) * f32((looks[m].info >> 30u) + 1u), vec3f(0.0), bounce) * tint; }
     one_ray = true;
     // (lit as the hit chunk's body, whose eclipse row holds what shades it: not the ray's start body's)
-    let l = light(p + d * h.t, brot(b, hn), (c.info >> 8u) & 255u);
+    if (met_player) { hn = player_side(h); }
+    let owner = select((c.info >> 8u) & 255u, body, met_player);
+    let l = light(p + d * h.t, brot(g.bodies[owner], hn), owner);
     one_ray = false;
+    if (met_player) { return player_fur(h) * (l.l + ambient(l.day)) * tint; }
     // the light from around at the hit: a flat share, the second bounce
     let sn = season(b, p + d * h.t);
     var hit = seen_colour(m, sn);

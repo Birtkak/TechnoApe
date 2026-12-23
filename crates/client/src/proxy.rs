@@ -1,7 +1,7 @@
 //! The players' bodies in the traced scene (ADR 0119): a few boxes from the ape's parts at rest, one small BLAS
 //! shared by every player, one TLAS instance a player near the camera (rt.rs), seen by shadow and lamp rays
 //! and in a metal's mirror (mask `17 << lane`, shader_light.wgsl `PROXY_INST`), so a body shades the ground under the sun and the
-//! lamps, shows in a shiny wall (`player_seen`), and is never drawn, nor met by the bounce. The camera's own player is the first; a lamp held by a
+//! lamps, shows in a shiny wall (`player_fur`), and is never drawn, nor met by the bounce. The camera's own player is the first; a lamp held by a
 //! player passes through its own body (its `col.w`, the body's place in the list plus one), and the bare arm
 //! and the held item through the camera's own.
 use engine::models::Model;
