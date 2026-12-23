@@ -9,6 +9,7 @@
 //!
 //! Only awake nodes are visited. A node sleeps when it and its links have been still for a while; settled
 //! water costs nothing, and untouched sea is not stored at all: it is generated from the seed like terrain.
+use crate::same::Same;
 use crate::interior::{HEAT_PACE, LIGHT};
 use crate::world::FxMap;
 /// A byte of `drops`' answers, read and written by the flows' threads at once: a race can only lose an answer kept
@@ -561,7 +562,7 @@ const H_AIR: f64 = 10.0;
 /// Heat a body at `t` C gives a second through `r_in` m^2 K/W of itself, then from its surface of emissivity `e` to air
 /// at `ta` C by radiation and convection, both at `HEAT_PACE`, W/m^2: the surface's heat where the two flows meet.
 pub fn surface(t: f64, ta: f64, r_in: f64, e: f64) -> f64 {
-    let k4 = |c: f64| (c + 273.15).powi(4);
+    let k4 = |c: f64| (c + 273.15).powi_same(4);
     let (mut lo, mut hi) = (t.min(ta), t.max(ta));
     for _ in 0..48 {
         let s = 0.5 * (lo + hi);
@@ -1417,7 +1418,7 @@ impl Liquids {
                 // the gap's own wetted height, not the aquifer's thickness: a gallery two blocks high is no well
                 // through 100 m of rock (ADR 0527)
                 let b = (h.max(head).min(n.ceil as f64) - (n.floor as f64).max(aq.base)).max(0.0);
-                let wi = 2.0 * std::f64::consts::PI * aq.k * b / (0.198 * aq.dx / R_W).ln();
+                let wi = 2.0 * std::f64::consts::PI * aq.k * b / (0.198 * aq.dx / R_W).ln_same();
                 // never past the cell's head: an open gap rises a unit a unit, a full closed one K units of head a unit
                 let full = n.ceil != OPEN && n.fill() >= n.cap();
                 let most = ((diff.abs() * U as f64 / if full { K as f64 } else { 1.0 }) as i64) * SUB;
@@ -4678,7 +4679,7 @@ pub mod test_ground {
         fn air(&self, _c: Col, z: f64) -> (f64, f64) {
             if self.lapse != 0.0 {
                 let (t, t0) = (self.air.0 - self.lapse * z, self.air.0 + 273.15);
-                return (t, self.air.1 * ((t + 273.15) / t0).powf(self.g * 0.02896 / (8.314 * self.lapse)));
+                return (t, self.air.1 * ((t + 273.15) / t0).powf_same(self.g * 0.02896 / (8.314 * self.lapse)));
             }
             self.air
         }

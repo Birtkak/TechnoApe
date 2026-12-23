@@ -498,6 +498,9 @@ pub fn main() {
     // workers below normal priority can never preempt the frame thread (speed-lever spike, ADR 0012)
     let low = args.get("low_workers", 1) == 1;
     LOW_WORKERS.store(low, std::sync::atomic::Ordering::Relaxed);
+    if low {
+        let _ = engine::same::THREAD_START.set(sys::below_normal);
+    }
     rayon::ThreadPoolBuilder::new().num_threads(threads).thread_name(|i| format!("worker {i}")).start_handler(move |_| if low { sys::below_normal() }).build_global().unwrap();
     // one window for the whole program (ADR 0073): the title menu and every world are sessions on one event loop,
     // each starting the next in the same window (a fresh process per world swapped windows, bug 2026-11-11_17-37-12)

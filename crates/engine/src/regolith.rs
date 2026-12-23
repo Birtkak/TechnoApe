@@ -8,6 +8,7 @@
 //! The world's heat (`interior::HEAT_PACE` on flows, `LIGHT` under stored heat) runs a block's heat 300 times real,
 //! so a day of `period` world seconds is the real model's day of `period * HEAT_PACE * LIGHT`: the same
 //! temperatures, at the world's pace.
+use crate::same::Same;
 
 /// The dust's Bond albedo and emissivity (the Moon's 0.12, and lunar regolith's 0.95).
 pub const ALBEDO: f64 = 0.12;
@@ -25,7 +26,7 @@ const Q_BELOW: f64 = 0.018;
 
 /// The regolith's heat capacity at T K, J/(kg K) (Hayne 2017 eq. A6, Ledlow and others' fit).
 fn heat_capacity(t: f64) -> f64 {
-    (-3.6125 + 2.7431 * t + 2.3616e-3 * t * t - 1.2340e-5 * t.powi(3) + 8.9093e-9 * t.powi(4)).max(20.0)
+    (-3.6125 + 2.7431 * t + 2.3616e-3 * t * t - 1.2340e-5 * t.powi_same(3) + 8.9093e-9 * t.powi_same(4)).max(20.0)
 }
 
 /// The cells of the column: thickness, m, from 2 mm at the top growing by 15 % a cell, about 1.2 m deep (the
@@ -77,7 +78,7 @@ type Key = (usize, i64, i64);
 static CYCLES: std::sync::LazyLock<std::sync::Mutex<crate::world::FxMap<Key, Option<std::sync::Arc<Cycle>>>>> = std::sync::LazyLock::new(Default::default);
 
 fn key(body: usize, flux: f64, period: f64) -> Key {
-    (body, (flux.ln() * 100.0).round() as i64, (period.ln() * 100.0).round() as i64)
+    (body, (flux.ln_same() * 100.0).round() as i64, (period.ln_same() * 100.0).round() as i64)
 }
 
 /// Body `body`'s table under sunlight `flux` W/m2 and a day of `period` real seconds, if solved: a first ask solves it
@@ -109,12 +110,12 @@ pub fn cycle(body: usize, flux: f64, period: f64, wait: bool) -> Option<std::syn
 fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
     let cs = cells();
     let n = cs.len();
-    let rho: Vec<f64> = cs.iter().map(|&(z, _)| RHO_D - (RHO_D - RHO_S) * (-z / H_M).exp()).collect();
+    let rho: Vec<f64> = cs.iter().map(|&(z, _)| RHO_D - (RHO_D - RHO_S) * (-z / H_M).exp_same()).collect();
     let kc: Vec<f64> = rho.iter().map(|&r| K_D - (K_D - K_S) * (RHO_D - r) / (RHO_D - RHO_S)).collect();
-    let k = |i: usize, t: f64| kc[i] * (1.0 + CHI * (t / 350.0).powi(3));
+    let k = |i: usize, t: f64| kc[i] * (1.0 + CHI * (t / 350.0).powi_same(3));
     let dt = period / STEPS as f64;
     // a start near the day's mean: the noon balance's mean over the day, a quarter of it
-    let noon = ((1.0 - ALBEDO) * flux * lat.cos() / (EPS * SIGMA)).powf(0.25);
+    let noon = ((1.0 - ALBEDO) * flux * lat.cos_same() / (EPS * SIGMA)).powf_same(0.25);
     let mut t = vec![0.7 * noon.max(60.0); n];
     let mut out = vec![0.0; STEPS];
     let (mut a, mut b, mut c, mut d) = (vec![0.0; n], vec![0.0; n], vec![0.0; n], vec![0.0; n]);
@@ -122,7 +123,7 @@ fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
         let (start, deep) = (t[0], t[n - 1]);
         for s in 0..STEPS {
             let hour = (s as f64 + 1.0) / STEPS as f64 * std::f64::consts::TAU - std::f64::consts::PI;
-            let sun = (1.0 - ALBEDO) * flux * (lat.cos() * hour.cos()).max(0.0);
+            let sun = (1.0 - ALBEDO) * flux * (lat.cos_same() * hour.cos_same()).max(0.0);
             for i in 0..n {
                 let cap = rho[i] * heat_capacity(t[i]) * cs[i].1 / dt;
                 let up = if i > 0 { 2.0 / (cs[i - 1].1 / k(i - 1, t[i - 1]) + cs[i].1 / k(i, t[i])) } else { 0.0 };
@@ -130,7 +131,7 @@ fn day(lat: f64, flux: f64, period: f64) -> Vec<f64> {
                 (a[i], b[i], c[i], d[i]) = (-up, cap + up + down, -down, cap * t[i]);
             }
             // the top: sunlight in, radiation out linearised about the last step (e s T0^4 + 4 e s T0^3 (T - T0))
-            let r = EPS * SIGMA * t[0].powi(3);
+            let r = EPS * SIGMA * t[0].powi_same(3);
             b[0] += 4.0 * r;
             d[0] += sun + 3.0 * r * t[0];
             d[n - 1] += Q_BELOW;

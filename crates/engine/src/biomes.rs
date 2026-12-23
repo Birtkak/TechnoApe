@@ -1,6 +1,7 @@
 //! Terra's biomes and still plants as rows of data, from `data/biomes.toml` (ADR 0042, 0043): each biome's
 //! ground (top, band, rock, patches, snow on the heights) and the plants that stand on it, generated as
 //! plain blocks. The rows follow the bake's biomes (`bake::life::BIOMES`) in order.
+use crate::same::Same;
 use crate::bake::life;
 use crate::blocks::BLOCKS;
 use serde::Deserialize;
@@ -375,7 +376,7 @@ impl Plant {
         // how deep in the lens a cell is (0 its middle, 1 its skin), and whether it holds a leaf
         let depth = |x: i32, y: i32, zz: i32| {
             let q = (x * x + y * y) as f32;
-            q / (rim * rim) + ((zz as f32 - mid(q)) / cv).powi(2)
+            q / (rim * rim) + ((zz as f32 - mid(q)) / cv).powi_same(2)
         };
         let lens = |x: i32, y: i32, zz: i32| {
             let e = depth(x, y, zz);
@@ -476,7 +477,7 @@ impl Plant {
             }
         }
         // the leaves: in any clump
-        let depth = |e: &([f32; 3], f32), x: f32, y: f32, zz: f32| ((x - e.0[0]).powi(2) + (y - e.0[1]).powi(2)) / (e.1 * e.1) + ((zz - e.0[2]) / (0.85 * e.1)).powi(2);
+        let depth = |e: &([f32; 3], f32), x: f32, y: f32, zz: f32| ((x - e.0[0]).powi_same(2) + (y - e.0[1]).powi_same(2)) / (e.1 * e.1) + ((zz - e.0[2]) / (0.85 * e.1)).powi_same(2);
         let leaf = clumps.iter().any(|e| {
             let q = depth(e, c[0], c[1], c[2]);
             if q > 1.0 {

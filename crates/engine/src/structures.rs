@@ -2,6 +2,7 @@
 //! of whole 1 m world blocks named through a letter key, written as layers like a model's voxels, with an anchor
 //! cell; or a `[grow]` recipe of numbers and a seed that grows a tree or a bush into such a box. No GPU: the
 //! Studio, the client's stand runs and later the world generator call the same code.
+use crate::same::Same;
 use crate::blocks::{Registry, AIR};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -309,7 +310,7 @@ pub fn grow(r: &Recipe) -> Structure {
                         let k = 1.0 - (d[1] + ry) / (2.0 * ry);
                         (0.0..=1.0).contains(&k) && (d[0] * d[0] + d[2] * d[2]).sqrt() <= rx * k + 0.3
                     } else {
-                        (d[0] / rx).powi(2) + (d[1] / ry).powi(2) + (d[2] / rx).powi(2) <= 1.0
+                        (d[0] / rx).powi_same(2) + (d[1] / ry).powi_same(2) + (d[2] / rx).powi_same(2) <= 1.0
                     };
                     if inside && chance(r.seed, [x, y, z]) < r.leaf_density {
                         cells.entry([x, y, z]).or_insert(l);
@@ -329,7 +330,7 @@ pub fn grow(r: &Recipe) -> Structure {
         let y0 = h as f32 * (0.45 + 0.5 * next());
         let az = b as f32 * 2.399_963 + next() * 0.6;
         let el = (r.branch_angle + (next() - 0.5) * 20.0).clamp(0.0, 90.0).to_radians();
-        let dir = [el.sin() * az.cos(), el.cos(), el.sin() * az.sin()];
+        let dir = [el.sin_same() * az.cos_same(), el.cos_same(), el.sin_same() * az.sin_same()];
         let len = r.branch_length as f32;
         let mut t = 0.0;
         while t <= len {

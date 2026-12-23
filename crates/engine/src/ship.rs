@@ -3,6 +3,7 @@
 //! `Flight::step`: real thrust, propellant burnt at the engines' exhaust speed, the pull of the bodies, the air's drag. The pilot flies by
 //! wire: near the ground the stick asks for a speed and the computer holds it against the pull; out in space forward burns along the look
 //! and nothing held coasts, and the computer brakes in time over a ground it falls to.
+use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::rigid::Rigid;
 use glam::{DQuat, DVec3, IVec3};
@@ -261,7 +262,7 @@ pub struct Around {
 
 /// The change of speed `fuel` kg gives a ship of `c`, m/s (the rocket equation).
 pub fn reach(c: &Craft, fuel: f64) -> f64 {
-    if c.flow > 0.0 && c.dry > 0.0 { c.thrust / c.flow * ((c.dry + fuel) / c.dry).ln() } else { 0.0 }
+    if c.flow > 0.0 && c.dry > 0.0 { c.thrust / c.flow * ((c.dry + fuel) / c.dry).ln_same() } else { 0.0 }
 }
 
 /// What climbing to `CLEAR` from the ground of a body of pull `g` takes a ship of `c` weighing `mass` under the computer, or (`down`) landing

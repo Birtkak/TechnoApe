@@ -2,6 +2,7 @@
 //! filling the pilot's view while the pilot's body stays at the console. It pushes itself about on jets of cold gas, so it flies
 //! where there is no air. The pilot's client flies it (`step`) and tells the server, which holds it to its speed, its range and
 //! the open cells (`clear`, `server::drones`).
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::phys;
 use crate::world::{Block, World};
@@ -130,7 +131,7 @@ pub fn step(w: &World, dock: Block, f: &mut Flight, s: Stick, reach: f64, dt: f6
     f.fwd = phys::tangent(f.fwd, up, f.fwd);
     let way = f.fwd * s.ahead + f.fwd.cross(up) * s.right + up * s.up;
     let want = way.clamp_length_max(1.0) * if s.fast { FAST } else { SPEED };
-    f.vel += (want - f.vel) * (1.0 - (-dt / EASE_S).exp());
+    f.vel += (want - f.vel) * (1.0 - (-dt / EASE_S).exp_same());
     let from = f.pos;
     let go = f.vel * dt;
     let n = (go.length() / 0.2).ceil().max(1.0);

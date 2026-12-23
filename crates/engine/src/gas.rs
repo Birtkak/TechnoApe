@@ -14,6 +14,7 @@
 //! giving back exactly what it holds; what the store took from the air at rest is counted (`lent`), and what
 //! sources added (`made`), so per species `sum of the cells = lent + made` in whole units through every step. What air
 //! moving up or down turns of its heat into height, or back (`climb`), is booked as made too.
+use crate::same::Same;
 use crate::liquid::{Col, Ground, OPEN};
 use crate::world::FxMap;
 
@@ -194,8 +195,8 @@ pub fn h_free(ts: f64, ta: f64, g: f64) -> f64 {
     }
     let tf = 0.5 * (ts + ta);
     let r = tf / 300.0;
-    let (k, nu, alpha) = (0.0262 * r.powf(0.8), 1.57e-5 * r.powf(1.7), 2.22e-5 * r.powf(1.8));
-    0.15 * k * (g * (ts - ta) / tf / (nu * alpha)).cbrt()
+    let (k, nu, alpha) = (0.0262 * r.powf_same(0.8), 1.57e-5 * r.powf_same(1.7), 2.22e-5 * r.powf_same(1.8));
+    0.15 * k * (g * (ts - ta) / tf / (nu * alpha)).cbrt_same()
 }
 
 const SOLID: u32 = u32::MAX;
@@ -1066,9 +1067,9 @@ impl Gas {
     fn slack(&self) -> f64 {
         #[cfg(test)]
         if self.fine > 0 {
-            return (self.cells.len() as f64 / self.fine as f64).max(1.0).powi(2);
+            return (self.cells.len() as f64 / self.fine as f64).max(1.0).powi_same(2);
         }
-        (self.cells.len() as f64 / FINE_CELLS as f64).max(1.0).powi(2)
+        (self.cells.len() as f64 / FINE_CELLS as f64).max(1.0).powi_same(2)
     }
 
     /// Cell i is off the air at rest by more than `k` tolerances: a species, its temperature, its pressure, or a face moving.

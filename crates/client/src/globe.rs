@@ -192,7 +192,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
     let lake: std::collections::HashSet<u32> = map.lakes.iter().map(|l| l.0).collect();
     // an airless crust's map (Luna's, Mars's): its kinds' colours and relief below the datum too
     let venus = engine::bake::venus::is(map.version);
-    let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), map.version == engine::bake::icy::VERSION);
+    let (luna, mars, icy) = (map.crust(), engine::bake::mars::is(map.version), engine::bake::icy::is(map.version));
     // the ground's height a texel, the sea's level over a sea: its span over the body's radius (the columns, a metre
     // each, 4 n round) is how far the globe's surface stands out (`RELIEF`)
     let ground: Vec<f32> = height.iter().zip(&dry).map(|(&z, &dry)| if luna || dry { z } else { z.max(0.0) }).collect();
@@ -219,7 +219,7 @@ pub fn picture(map: &Map, zero: DVec3, size: (usize, usize), cap: f64, mode: Mod
                 ICY[(map.biome[c].saturating_sub(engine::bake::icy::PLAIN) as usize).min(3)].map(f32::from)
             } else if venus {
                 VENUS[(map.biome[c].saturating_sub(engine::bake::venus::PLAIN) as usize).min(7)].map(f32::from)
-            } else if map.version == engine::bake::mercury::VERSION {
+            } else if engine::bake::mercury::is(map.version) {
                 MERCURY[(map.biome[c].saturating_sub(engine::bake::mercury::FIRST) as usize).min(8)].map(f32::from)
             } else if mars {
                 MARS[(map.biome[c].saturating_sub(engine::bake::mars::HIGHLAND) as usize).min(10)].map(f32::from)
@@ -455,7 +455,7 @@ pub fn rock_at(map: &Map, c: usize) -> Option<u8> {
     if engine::bake::venus::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::venus::province(k));
     }
-    if map.version == engine::bake::mercury::VERSION {
+    if engine::bake::mercury::is(map.version) {
         return map.biome.get(c).map(|&k| engine::bake::mercury::province(k));
     }
     map.rock.get(c).copied()

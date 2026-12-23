@@ -10,6 +10,7 @@
 //! What the game keeps is a `bake::Map` of `VERSION` (Terra's maps count from 1, Luna's from 101, so the
 //! two never share a file or a hash): per 2 m cell the height and the kind (rows of `data/biomes.toml`
 //! after Terra's), and the tubes' balls.
+use crate::same::Same;
 use super::grid::Grid;
 use super::land::Rng;
 use super::Map;
@@ -20,8 +21,11 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 /// Changes whenever this bake makes other ground or bytes: 100 + Luna's own version (102: the map gained W4's
-/// empty rock field; 103: her later kinds, ADR 0330, `MORE`; 104: the lit rims, `LIT_RIM`). A new world takes it.
-pub const VERSION: u32 = 104;
+/// empty rock field; 103: her later kinds, ADR 0330, `MORE`; 104: the lit rims, `LIT_RIM`; 105: maths the same on every system, `crate::same`).
+/// A new world takes it.
+pub const VERSION: u32 = 105;
+/// Her map before `world::SAME_MATHS`, and every older one: baked with the system's own maths (`super::old`).
+pub const BEFORE_SAME: u32 = 104;
 /// Her map before the lit rims: a world made on it keeps it, found by the hash its save names (`for_hash`).
 pub const BEFORE_RIMS: u32 = 103;
 /// Her map before the later kinds: the worlds before generation 29 (`world::ISLES`) keep it (`get_at`).
@@ -29,7 +33,7 @@ pub const BEFORE_MORE: u32 = 102;
 
 /// Whether a map of `version` is Luna's, of any of her versions.
 pub fn is(version: u32) -> bool {
-    version == VERSION || version == BEFORE_RIMS || version == BEFORE_MORE
+    [VERSION, BEFORE_SAME, BEFORE_RIMS, BEFORE_MORE].contains(&version)
 }
 
 /// The kinds, rows of `data/biomes.toml` after Terra's 15: what the surface is and how deep its dust.
@@ -134,7 +138,7 @@ impl Crater {
         // shallower and lower rimmed as they age (worn by the debris of later ones)
         let fresh = 0.35 + 0.65 * t;
         // a basin is shallow for its width but far deeper than a crater (the real ones: a few km in hundreds)
-        let dep = if basin { 0.025 * d } else { (0.15 * d).min(3.0 * (d / 20.0).powf(0.45)) * fresh };
+        let dep = if basin { 0.025 * d } else { (0.15 * d).min(3.0 * (d / 20.0).powf_same(0.45)) * fresh };
         Crater { c, d, t, basin, metal, dep, rim: if basin { 0.15 } else { 0.25 } * dep, h0: 0.0 }
     }
     /// How far out it reaches, m: its debris to 3 radii (a basin's to 1.5), a rayed one's rays to 8.
@@ -150,7 +154,7 @@ impl Crater {
         let (d, dep, rim) = (self.d, self.dep, self.rim);
         if x >= 1.0 {
             let fade = if self.basin { 1.0 - smooth(1.2, 1.5, x) } else { 1.0 - smooth(2.0, 3.0, x) };
-            return rim * x.powi(-3) * fade;
+            return rim * x.powi_same(-3) * fade;
         }
         // large ones have a flat floor
         let f = 0.45 * smooth(30.0, 80.0, d);
@@ -161,7 +165,7 @@ impl Crater {
             let step = (dep + rim) / 5.0;
             p += ((p / step).round() * step - p) * 0.6 * terr;
         }
-        p + 0.5 * dep * (1.0 - x / 0.18).max(0.0).powi(2) * smooth(100.0, 200.0, d)
+        p + 0.5 * dep * (1.0 - x / 0.18).max(0.0).powi_same(2) * smooth(100.0, 200.0, d)
     }
 }
 
@@ -189,7 +193,7 @@ impl Land {
         for ring in [0.5, 1.0] {
             for k in 0..24 {
                 let w = k as f64 / 24.0 * TAU;
-                put((c * (a * ring).cos() + (e1 * w.cos() + e2 * w.sin()) * (a * ring).sin()).normalize());
+                put((c * (a * ring).cos_same() + (e1 * w.cos_same() + e2 * w.sin_same()) * (a * ring).sin_same()).normalize());
             }
         }
         for (fc, b) in boxes.iter().enumerate() {
@@ -255,7 +259,7 @@ impl Land {
                 *k = if mare { MARE } else { HIGHLAND };
             } else if cr.rayed() && x > 1.3 {
                 let v = self.g.d(cell as u32) - cr.c;
-                let phi = v.dot(e2).atan2(v.dot(e1));
+                let phi = v.dot(e2).atan2_same(v.dot(e1));
                 let on = rays.iter().any(|&(a, len)| {
                     let da = (phi - a + TAU * 1.5).rem_euclid(TAU) - TAU * 0.5;
                     da.abs() < 0.04 + 0.2 / x && x < 2.0 + 6.0 * len
@@ -295,16 +299,22 @@ pub fn bake_stats(seed: i32, n: i32) -> (Map, Stats) {
     run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), VERSION)
 }
 
+/// Luna's map before maths the same on every system (version 104): the worlds before generation 37.
+pub fn bake_v104(seed: i32, n: i32) -> Map {
+    let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
+    super::old_map(BEFORE_SAME, || run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), BEFORE_SAME).0)
+}
+
 /// Luna's map before the lit rims (version 103): the worlds made on it before them.
 pub fn bake_v103(seed: i32, n: i32) -> Map {
     let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
-    run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), BEFORE_RIMS).0
+    super::old_map(BEFORE_RIMS, || run_more(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit), BEFORE_RIMS).0)
 }
 
 /// Luna's map before her later kinds (version 102): the worlds before generation 29.
 pub fn bake_v102(seed: i32, n: i32) -> Map {
     let luna = &crate::bodies::BODIES[crate::bodies::moon(&crate::bodies::BODIES).expect("the home has a moon (bodies::parse)")];
-    run(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit)).0
+    super::old_map(BEFORE_MORE, || run(&super::Stage::LUNA, seed, n, sun_high(luna.size, luna.orbit)).0)
 }
 
 /// The sun's highest over the equator of a body `size` times smaller than the home and `orbit` radii of its
@@ -312,7 +322,7 @@ pub fn bake_v102(seed: i32, n: i32) -> Map {
 /// Terra's ground, a little less: sky.rs `SUN_UNDER_MOON`). Without a size or an orbit, Luna's.
 pub fn sun_high(size: Option<f64>, orbit: Option<(f64, f64)>) -> f64 {
     let (size, orbit) = (size.unwrap_or(3.7), orbit.map_or(60.0, |o| o.0));
-    crate::sky::INCLINATION + crate::sky::SUN_UNDER_MOON * (1.0 / (size * (orbit - 1.0))).asin()
+    crate::sky::INCLINATION + crate::sky::SUN_UNDER_MOON * (1.0 / (size * (orbit - 1.0))).asin_same()
 }
 
 /// The bake of a list (`super::check`ed) on a crust without plates, the stages in its order, and what it
@@ -322,7 +332,7 @@ pub fn run(stages: &[super::Stage], seed: i32, n: i32, high: f64) -> (Map, Stats
 }
 
 /// `run`, as her map of `version`: with Luna's later kinds (`more_kinds`) laid last from `BEFORE_RIMS`, and the lit
-/// rims with them at `VERSION`; every other body's of `BEFORE_MORE` as before.
+/// rims with them from `BEFORE_SAME`; every other body's of `BEFORE_MORE` as before.
 fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, version: u32) -> (Map, Stats) {
     use super::Stage::*;
     super::check(stages, true).unwrap_or_else(|e| panic!("a bake of {stages:?}: {e}"));
@@ -339,7 +349,7 @@ fn run_more(stages: &[super::Stage], seed: i32, n: i32, high: f64, version: u32)
         super::body_lap("luna", &format!("{st:?}"), &mut t);
     }
     let out = if version != BEFORE_MORE {
-        more_kinds(&mut w, version == VERSION);
+        more_kinds(&mut w, version >= BEFORE_SAME);
         super::body_lap("luna", "more kinds", &mut t);
         w.finish_as(version)
     } else {
@@ -379,7 +389,7 @@ fn more_kinds(w: &mut Work, rims: bool) {
         let (e1, e2) = (b.c.any_orthonormal_vector(), b.c.cross(b.c.any_orthonormal_vector()));
         for _ in 0..2 + rng.u64() % 2 {
             let a = rng.range(0.0, TAU);
-            let at = (b.c + (e1 * a.cos() + e2 * a.sin()) * (0.62 * b.d / r)).normalize();
+            let at = (b.c + (e1 * a.cos_same() + e2 * a.sin_same()) * (0.62 * b.d / r)).normalize();
             let reach = rng.range(0.05, 0.09) * b.d;
             land.cap(at, reach, |cell, _| {
                 if matches!(kind[cell], MARE | HIGHLAND | KREEP) {
@@ -392,7 +402,7 @@ fn more_kinds(w: &mut Work, rims: bool) {
     if let Some(b) = craters.iter().filter(|b| flooded(b)).max_by(|a, b| a.d.total_cmp(&b.d)) {
         let (e1, e2) = (b.c.any_orthonormal_vector(), b.c.cross(b.c.any_orthonormal_vector()));
         let a = rng.range(0.0, TAU);
-        let at = (b.c + (e1 * a.cos() + e2 * a.sin()) * (rng.range(0.1, 0.35) * b.d / r)).normalize();
+        let at = (b.c + (e1 * a.cos_same() + e2 * a.sin_same()) * (rng.range(0.1, 0.35) * b.d / r)).normalize();
         let wave = noise(w.seed, 0x5317, (1.0 / (0.04 * b.d)) as f32, 2);
         land.cap(at, 0.12 * b.d, |cell, dist| {
             let p = land.g.d(cell as u32) * r;
@@ -416,7 +426,7 @@ fn more_kinds(w: &mut Work, rims: bool) {
             }
         }
         let d = land.g.d(land.g.idx(f, 4 * i + 2, 4 * j + 2));
-        lit_rim.push((d.z.abs().min(1.0).acos(), frac));
+        lit_rim.push((d.z.abs().min(1.0).acos_same(), frac));
     }
     w.stats.lit_rim = lit_rim;
     w.land.kind = kind;
@@ -561,7 +571,7 @@ pub fn volcanism(w: &mut Work) {
         let mut kind = std::mem::take(&mut land.kind);
         land.cap(b.c, 1.6 * rb, |cell, dist| {
             let v = land.g.d(cell as u32) - b.c;
-            let da = ((v.dot(e2).atan2(v.dot(e1)) - a0 + TAU * 1.5).rem_euclid(TAU) - TAU * 0.5).abs();
+            let da = ((v.dot(e2).atan2_same(v.dot(e1)) - a0 + TAU * 1.5).rem_euclid(TAU) - TAU * 0.5).abs();
             if dist > rb && da < 1.0 && kind[cell] == HIGHLAND {
                 kind[cell] = KREEP;
             }
@@ -574,7 +584,7 @@ pub fn volcanism(w: &mut Work) {
         for _ in 0..1 + rng.u64() % 2 {
             let (e1, e2) = (b.c.any_orthonormal_vector(), b.c.cross(b.c.any_orthonormal_vector()));
             let w = rng.range(0.0, TAU);
-            let mut d = (b.c + (e1 * w.cos() + e2 * w.sin()) * (rng.range(0.1, 0.35) * b.d / r)).normalize();
+            let mut d = (b.c + (e1 * w.cos_same() + e2 * w.sin_same()) * (rng.range(0.1, 0.35) * b.d / r)).normalize();
             let mut head = e1 * rng.range(-1.0, 1.0) + e2 * rng.range(-1.0, 1.0);
             let rt = rng.range(3.5, 5.5);
             let steps = 30 + rng.u64() % 40;
@@ -596,7 +606,7 @@ pub fn volcanism(w: &mut Work) {
                 any = true;
                 head = (head - d * head.dot(d)).normalize();
                 let turn = rng.range(-0.25, 0.25);
-                head = (head * turn.cos() + d.cross(head) * turn.sin()).normalize();
+                head = (head * turn.cos_same() + d.cross(head) * turn.sin_same()).normalize();
                 d = (d + head * (1.2 * rt / r)).normalize();
             }
             stats.tubes += any as usize;
@@ -638,7 +648,7 @@ pub(super) fn polar_shadow(land: &Land, high: f64) -> Vec<(usize, f64)> {
             let dz = high * d.z.signum();
             let lit = (0..32).any(|k| {
                 let w = k as f64 / 32.0 * TAU;
-                let s = DVec3::new(dz.cos() * w.cos(), dz.cos() * w.sin(), dz.sin());
+                let s = DVec3::new(dz.cos_same() * w.cos_same(), dz.cos_same() * w.sin_same(), dz.sin_same());
                 s.dot(d) > 0.0 && sky.sees(c, d, s)
             });
             (!lit).then_some((c, from_pole))
@@ -655,10 +665,10 @@ fn polar_sunlit(land: &Land) -> Vec<(usize, f32)> {
     let Some(sky) = Polar::new(land) else { return Vec::new() };
     let suns: Vec<DVec3> = (0..SEASONS)
         .flat_map(|y| {
-            let dec = crate::sky::INCLINATION * (TAU * (y as f64 + 0.5) / SEASONS as f64).sin();
+            let dec = crate::sky::INCLINATION * (TAU * (y as f64 + 0.5) / SEASONS as f64).sin_same();
             (0..HOURS).map(move |k| {
                 let w = k as f64 / HOURS as f64 * TAU;
-                DVec3::new(dec.cos() * w.cos(), dec.cos() * w.sin(), dec.sin())
+                DVec3::new(dec.cos_same() * w.cos_same(), dec.cos_same() * w.sin_same(), dec.sin_same())
             })
         })
         .collect();
@@ -711,7 +721,7 @@ impl<'a> Polar<'a> {
         let q = self.q;
         let (f, i, j) = (c / (q * q), c % q, (c / q) % q);
         let d = self.coarse.dir_at(f, i as f64 + 0.5, j as f64 + 0.5);
-        let from_pole = d.z.abs().min(1.0).acos();
+        let from_pole = d.z.abs().min(1.0).acos_same();
         (from_pole <= POLAR).then_some((d, from_pole))
     }
     /// Whether the sun along s is seen from 1 m over cell c (its middle d): no ground over the ray within 700 m.
@@ -744,7 +754,7 @@ pub(super) fn spawn(land: &Land, cell: i32) -> [f64; 3] {
             let (f, i, j) = land.g.fij(c);
             let at = |i: usize, j: usize| land.h[(f * m + j) * m + i];
             i > 0 && j > 0 && i + 1 < m && j + 1 < m && land.g.d(c).y > 0.9 && {
-                let s = (at(i + 1, j) - at(i - 1, j)).hypot(at(i, j + 1) - at(i, j - 1)) / (2.0 * cell as f32);
+                let s = (at(i + 1, j) - at(i - 1, j)).hypot_same(at(i, j + 1) - at(i, j - 1)) / (2.0 * cell as f32);
                 s < 0.15
             }
         })
@@ -764,21 +774,25 @@ pub fn get(seed: i32, n: i32) -> Arc<Map> {
 
 /// `get` for a world of generation `gen`: before generation 29 (`world::ISLES`) her map before the later kinds.
 pub fn get_at(seed: i32, n: i32, gen: u8) -> Arc<Map> {
-    if gen >= crate::world::ISLES {
+    if gen >= crate::world::SAME_MATHS {
         return get(seed, n);
+    }
+    if gen >= crate::world::ISLES {
+        return super::find_in(seed, n, None, &[BEFORE_SAME]).unwrap_or_else(|| super::keep(bake_v104(seed, n)));
     }
     super::find_in(seed, n, None, &[BEFORE_MORE]).unwrap_or_else(|| super::keep(bake_v102(seed, n)))
 }
 
 /// `file` for a world of generation `gen`.
 pub fn file_at(seed: i32, n: i32, gen: u8) -> std::path::PathBuf {
-    super::file_v(seed, n, if gen >= crate::world::ISLES { VERSION } else { BEFORE_MORE })
+    super::file_v(seed, n, if gen >= crate::world::SAME_MATHS { VERSION } else if gen >= crate::world::ISLES { BEFORE_SAME } else { BEFORE_MORE })
 }
 
 /// The map a save names by `hash`: kept, or baked now (of any version); None if this bake makes another.
 pub fn for_hash(seed: i32, n: i32, hash: u64) -> Option<Arc<Map>> {
-    super::find_in(seed, n, Some(hash), &[VERSION, BEFORE_RIMS, BEFORE_MORE])
+    super::find_in(seed, n, Some(hash), &[VERSION, BEFORE_SAME, BEFORE_RIMS, BEFORE_MORE])
         .or_else(|| Some(super::keep(bake(seed, n))).filter(|m| m.hash == hash))
+        .or_else(|| Some(super::keep(bake_v104(seed, n))).filter(|m| m.hash == hash))
         .or_else(|| Some(super::keep(bake_v103(seed, n))).filter(|m| m.hash == hash))
         .or_else(|| Some(super::keep(bake_v102(seed, n))).filter(|m| m.hash == hash))
 }
@@ -907,8 +921,9 @@ mod tests {
     /// change nothing else: her heights, her tubes, and the map of version 102 (the worlds before generation 29).
     #[test]
     fn her_later_kinds_lie_where_their_craters_put_them() {
-        let (new, old) = (bake(7, 1664), bake_v102(7, 1664));
-        assert_eq!((new.version, old.version), (VERSION, BEFORE_MORE));
+        // (both with the system's maths, so all but the kinds is the same to the bit)
+        let (new, old) = (bake_v104(7, 1664), bake_v102(7, 1664));
+        assert_eq!((new.version, old.version), (BEFORE_SAME, BEFORE_MORE));
         assert!(new.h == old.h && new.tubes == old.tubes, "her heights and tubes as before");
         assert!(!old.biome.iter().any(|&k| k >= DARK_MANTLE), "no later kind on the old map");
         for (k, name) in MORE.iter().enumerate() {
@@ -933,8 +948,8 @@ mod tests {
     /// too) finds it again by the hash its save names, without them; a new world's map has them.
     #[test]
     fn a_save_on_her_map_before_the_lit_rims_finds_it_again() {
-        let (old, new) = (bake_v103(5, 416), bake(5, 416));
-        assert_eq!((old.version, new.version), (BEFORE_RIMS, VERSION));
+        let (old, new) = (bake_v103(5, 416), bake_v104(5, 416));
+        assert_eq!((old.version, new.version), (BEFORE_RIMS, BEFORE_SAME));
         assert!(!old.biome.contains(&LIT_RIM) && new.biome.contains(&LIT_RIM) && old.h == new.h);
         assert!(is(BEFORE_RIMS));
         assert_eq!(for_hash(5, 416, old.hash).map(|m| (m.version, m.hash)), Some((BEFORE_RIMS, old.hash)));
@@ -945,8 +960,8 @@ mod tests {
     /// (review of ADR 0330: `World::baked_warp` took `get` whatever the generation).
     #[test]
     fn a_world_of_an_older_generation_has_her_older_map() {
-        use crate::world::{World, ISLES};
-        for (gen, want) in [(ISLES - 1, BEFORE_MORE), (ISLES, VERSION)] {
+        use crate::world::{World, ISLES, SAME_MATHS};
+        for (gen, want) in [(ISLES - 1, BEFORE_MORE), (ISLES, BEFORE_SAME), (SAME_MATHS, VERSION)] {
             let w = World::baked_warp(256, 416, 7, 0.0, gen);
             assert_eq!(w.bodies[1].map().map(|m| m.version), Some(want), "generation {gen}");
         }
@@ -1153,8 +1168,10 @@ mod tests {
         let spawn = &mut w.body_mut(luna).spawn;
         *spawn = -*spawn;
         let b = &w.bodies[luna];
-        assert_eq!(crate::ore::place(b, seed), ores, "her ores with her spawn moved");
-        assert_eq!(crate::caves::make(b, seed), caves, "her caves with her spawn moved");
+        // (a world this old is laid with the system's maths)
+        let (o, c) = crate::same::system(|| (crate::ore::place(b, seed), crate::caves::make(b, seed)));
+        assert_eq!(o, ores, "her ores with her spawn moved");
+        assert_eq!(c, caves, "her caves with her spawn moved");
         // the ledger: the planet's bodies (none on this unbaked planet), then hers; a dig on her books against her
         w.open_ledger();
         let open = w.ore_left.clone().unwrap();

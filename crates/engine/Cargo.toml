@@ -11,6 +11,9 @@ fastnoise-lite = "1"
 serde.workspace = true
 postcard.workspace = true
 toml = "0.8"
+# maths that rounds the same on every system (`src/same.rs`): another version of it is another world of every seed, so it is
+# held to the digit
+libm = "=0.2.16"
 png = "0.18"
 # the Tracy profiler (ADR 0469), only in a `--features tracy` build; 0.19.1 speaks to the Tracy 0.15.0 GUI
 tracy-client = { version = "=0.19.1", optional = true, default-features = false, features = ["enable", "ondemand", "broadcast"] }

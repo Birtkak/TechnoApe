@@ -2,6 +2,7 @@
 //! pressure (`bodies::Gases`) and changed by what burns, oxygen to carbon dioxide mole for mole. Its mix and its
 //! pressure at the datum are the air at rest the world takes (`World::gases`: the near gas, a fire's breath, water's
 //! phases), and its CO2 over the row's warms the planet's weather (`warming`). The server keeps it and saves it.
+use crate::same::Same;
 use crate::bodies::Gases;
 use crate::gas::{CO2, O2, SPECIES};
 use serde::{Deserialize, Serialize};
@@ -83,7 +84,7 @@ impl Atmos {
     /// 0 with no CO2 in the row.
     pub fn warming(&self) -> f64 {
         let (x, x0) = (self.gases().mix[CO2], Gases::of_kg(self.pa0, self.kg0).mix[CO2]);
-        if x0 > 0.0 && x > 0.0 { K_PER_DOUBLING * (x / x0).log2() } else { 0.0 }
+        if x0 > 0.0 && x > 0.0 { K_PER_DOUBLING * (x / x0).log2_same() } else { 0.0 }
     }
 }
 
@@ -101,7 +102,7 @@ pub struct Totals {
 /// shortcut: every cell the same area (the cube-sphere's cells differ by about a quarter between a face's middle and its
 /// corners); a cell's own area when a share must be closer than a few percent.
 pub fn sea_m3(map: &crate::bake::Map, r: f64) -> f64 {
-    let cell = 4.0 * std::f64::consts::PI * r * r / (6.0 * (map.m as f64).powi(2));
+    let cell = 4.0 * std::f64::consts::PI * r * r / (6.0 * (map.m as f64).powi_same(2));
     let sea: f64 = map.h.iter().map(|&h| (-h).max(0.0) as f64).sum();
     let lakes: f64 = map.lakes.iter().map(|&(c, l)| (l - map.h[c as usize]).max(0.0) as f64).sum();
     (sea + lakes) * cell

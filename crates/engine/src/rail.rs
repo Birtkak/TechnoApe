@@ -2,6 +2,7 @@
 //! high end, at its top. A rail laid turns to meet the rails beside it (`shape`). A cart is a place on a rail and a speed along it, stepped by the
 //! server (`step`); a cell holds one cart at most, so what an ore cart carries is kept as a chest's, by its cell.
 //! shortcut: a line ends at a face seam of the grid; every cart weighs the same.
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::edit::TURNS;
 use crate::shaft::{pace, Kind, SHAFTS};
@@ -185,7 +186,7 @@ pub fn place(world: &World, b: Block, s: f64) -> Option<(DVec3, DVec3)> {
     let at = |s: f64| {
         // (a curve is a quarter circle about the corner between its ends)
         let g = if a.dot(z).abs() < 1e-9 && a.z + z.z == 0.0 {
-            let (sin, cos) = (s * std::f64::consts::FRAC_PI_2).sin_cos();
+            let (sin, cos) = (s * std::f64::consts::FRAC_PI_2).sin_cos_same();
             (a + z) - z * cos - a * sin
         } else {
             a.lerp(z, s)

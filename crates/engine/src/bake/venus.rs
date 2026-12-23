@@ -13,6 +13,7 @@
 //! What the game keeps is a `bake::Map` of `VERSION` (from 401) under its row's name (`mars::file`): per 8 m cell the
 //! height and the kind (`KINDS`), and the climate her live air starts from. Its rock is read off the kinds (`province`),
 //! as Luna's is.
+use crate::same::Same;
 use super::climate::Climate;
 use super::grid::Grid;
 use super::land::Rng;
@@ -25,10 +26,12 @@ use std::collections::HashMap;
 use std::f64::consts::{PI, TAU};
 
 /// Changes whenever this bake makes other ground or bytes: 400 + its own version.
-pub const VERSION: u32 = 401;
+pub const VERSION: u32 = 402;
+/// Its maps before `world::SAME_MATHS`: the same bake with the system's own maths (`super::old`).
+pub const BEFORE_SAME: u32 = 401;
 /// Whether `version` is a map of such a crust.
 pub fn is(version: u32) -> bool {
-    version == VERSION
+    version == VERSION || version == BEFORE_SAME
 }
 
 /// The kinds, rows of `data/biomes.toml` after the molten plain.
@@ -149,7 +152,7 @@ fn crust(seed: i32, n: i32, r: f64, rng: &mut Rng, stats: &mut Stats) -> Land {
         let (c, a) = (rng.dir(), rng.range(0.07, 0.15));
         if up.len() < 8 && up.iter().all(|u| angle(u.c, c) > u.a * u.long + a + 0.12) {
             let turn = rng.range(0.0, PI);
-            up.push(Upland { c, along: east(c) * turn.cos() + northward(c) * turn.sin(), a, long: 1.3, height: HIGHLAND * rng.range(0.45, 0.75) });
+            up.push(Upland { c, along: east(c) * turn.cos_same() + northward(c) * turn.sin_same(), a, long: 1.3, height: HIGHLAND * rng.range(0.45, 0.75) });
         }
     }
     stats.features.extend(up.iter().map(|u| Feature { kind: TESSERA, c: u.c, size: u.a * r }));
@@ -162,7 +165,7 @@ fn crust(seed: i32, n: i32, r: f64, rng: &mut Rng, stats: &mut Stats) -> Land {
             let w = rng.range(0.0, PI);
             let (e, nn) = (east(u.c), northward(u.c));
             let cross = w + rng.range(1.0, 1.5);
-            [e * w.cos() + nn * w.sin(), e * cross.cos() + nn * cross.sin()]
+            [e * w.cos_same() + nn * w.sin_same(), e * cross.cos_same() + nn * cross.sin_same()]
         })
         .collect();
     // the range: along the northern continent, a third of the way to its edge
@@ -174,7 +177,7 @@ fn crust(seed: i32, n: i32, r: f64, rng: &mut Rng, stats: &mut Stats) -> Land {
             let d = g.d(c);
             let p = d * r;
             // wrinkle ridges: thin low lines where the cooling lava was squeezed
-            let line = (1.0 - (at(&wrinkle, p).abs() as f64 * 9.0).min(1.0)).powi(2);
+            let line = (1.0 - (at(&wrinkle, p).abs() as f64 * 9.0).min(1.0)).powi_same(2);
             let mut h = PLAINS + 11.0 * at(&broad, p) as f64 + 1.6 * at(&rough, p) as f64 + 3.5 * line;
             let mut kind = PLAIN;
             for (k, u) in up.iter().enumerate() {
@@ -185,13 +188,13 @@ fn crust(seed: i32, n: i32, r: f64, rng: &mut Rng, stats: &mut Stats) -> Land {
                 let v = d - u.c * d.dot(u.c);
                 let x = v.dot(u.along) / u.long;
                 let y = v.dot(u.c.cross(u.along));
-                let e = x.hypot(y) / u.a + 0.32 * at(&lobe, p) as f64;
+                let e = x.hypot_same(y) / u.a + 0.32 * at(&lobe, p) as f64;
                 let w = 1.0 - smooth(0.86, 1.0, e);
                 if w <= 0.0 {
                     continue;
                 }
                 let wob = 26.0 * at(&warp, p) as f64;
-                let ridge = |a: DVec3, len: f64| 1.0 - ((p.dot(a) + wob) / len * PI).sin().abs();
+                let ridge = |a: DVec3, len: f64| 1.0 - ((p.dot(a) + wob) / len * PI).sin_same().abs();
                 let crumple = 15.0 * ridge(sets[k][0], 74.0) + 9.0 * ridge(sets[k][1], 118.0) - 10.0;
                 h += w * (u.height + 14.0 * at(&broad, p * 2.3) as f64 + crumple);
                 if w > 0.55 {
@@ -201,7 +204,7 @@ fn crust(seed: i32, n: i32, r: f64, rng: &mut Rng, stats: &mut Stats) -> Land {
             // the range, 0.26 rad long and 0.075 wide, its crest broken into peaks
             let v = d - range_c * d.dot(range_c);
             let (x, y) = (v.dot(range_u) / 0.26, v.dot(range_c.cross(range_u)) / 0.075);
-            let q = x.hypot(y);
+            let q = x.hypot_same(y);
             if q < 1.3 && d.dot(range_c) > 0.0 {
                 let crest = (1.0 - smooth(0.0, 1.3, q)) * (0.80 + 0.35 * at(&warp, p * 1.7) as f64 + 0.2 * at(&rough, p) as f64);
                 h += (TOP - HIGHLAND) * crest.max(0.0);
@@ -233,8 +236,8 @@ fn impacts(land: &mut Land, rng: &mut Rng, age: f64, stats: &mut Stats) {
         let turn = rng.range(0.0, TAU);
         Work::each(land, c, 1.1 * d / r, |cell, ang| {
             let v = land.g.d(cell as u32) - c;
-            let w = v.dot(e2).atan2(v.dot(e1)) + turn;
-            if ang * r < d * (0.72 + 0.2 * (3.0 * w).sin()) {
+            let w = v.dot(e2).atan2_same(v.dot(e1)) + turn;
+            if ang * r < d * (0.72 + 0.2 * (3.0 * w).sin_same()) {
                 kind[cell] = CRATER;
             }
         });
@@ -253,7 +256,7 @@ fn volcanism(land: &mut Land, seed: i32, rng: &mut Rng, stats: &mut Stats) {
     for _ in 0..2 {
         let c = plain(land, rng);
         let w = rng.range(0.0, TAU);
-        let mut head = east(c) * w.cos() + northward(c) * w.sin();
+        let mut head = east(c) * w.cos_same() + northward(c) * w.sin_same();
         let (len, half) = (rng.range(0.7, 1.1), 0.012 * r);
         let mut d = c;
         let mut path = Vec::new();
@@ -264,7 +267,7 @@ fn volcanism(land: &mut Land, seed: i32, rng: &mut Rng, stats: &mut Stats) {
             path.push(d);
         }
         cut(land, &path, half * 2.2, |h, q, s| {
-            let ends = (PI * s).sin().powf(0.6);
+            let ends = (PI * s).sin_same().powf_same(0.6);
             let q = q * 2.2;
             h + ends * if q < 1.0 { -34.0 * (1.0 - smooth(0.45, 1.0, q)) + 7.0 * smooth(0.8, 1.0, q) } else { 7.0 * (1.0 - smooth(1.0, 2.2, q)) }
         }, |q, k| if q * 2.2 < 0.8 && k == PLAIN { CANALI } else { k });
@@ -287,7 +290,7 @@ fn volcanism(land: &mut Land, seed: i32, rng: &mut Rng, stats: &mut Stats) {
             if x >= 1.0 {
                 return;
             }
-            let flank = |x: f64| (1.0 - x.powf(1.4)).max(0.0).powf(1.5);
+            let flank = |x: f64| (1.0 - x.powf_same(1.4)).max(0.0).powf_same(1.5);
             let mut v = top * flank(x) + 2.0 * at(&tongue, p * 2.0) as f64 * smooth(rc, 2.0 * rc, x) * (1.0 - smooth(0.85, 1.0, x));
             if x < rc {
                 v = top * flank(rc) - 0.14 * top * (1.0 - smooth(0.75 * rc, rc, x));
@@ -310,7 +313,7 @@ fn volcanism(land: &mut Land, seed: i32, rng: &mut Rng, stats: &mut Stats) {
         Work::each(land, c, 1.6 * rm / r, |cell, ang| {
             let p = land.g.d(cell as u32) * r;
             let x = ang * r / rm + 0.10 * at(&tongue, p) as f64;
-            let bump = |at: f64, w: f64| (-((x - at) / w).powi(2)).exp();
+            let bump = |at: f64, w: f64| (-((x - at) / w).powi_same(2)).exp_same();
             // two rings of ridge and a moat round a sunken middle, cracked
             let v = 17.0 * bump(0.92, 0.075) + 9.0 * bump(0.70, 0.06) - 11.0 * bump(1.16, 0.10) - 5.0 * (1.0 - smooth(0.3, 0.65, x));
             let c = if x < 0.65 { (1.0 - (at(&crack, p).abs() as f64 * 12.0).min(1.0)) * 4.0 } else { 0.0 };
@@ -326,13 +329,13 @@ fn volcanism(land: &mut Land, seed: i32, rng: &mut Rng, stats: &mut Stats) {
     for _ in 0..((0.03 * km2) as usize).clamp(4, 14) {
         let c = plain(land, rng);
         let w0 = rng.range(0.0, TAU);
-        let (mut d, mut head) = (c, east(c) * w0.cos() + northward(c) * w0.sin());
+        let (mut d, mut head) = (c, east(c) * w0.cos_same() + northward(c) * w0.sin_same());
         let (half, step) = (rng.range(11.0, 17.0), 5.0);
         let (wave, phase) = (rng.range(260.0, 520.0), rng.range(0.0, TAU));
         let len = rng.range(1800.0, 4200.0);
         let mut path = Vec::new();
         for k in 0..(len / step) as usize {
-            head = bend(d, head, 0.022 * (k as f64 * step / wave * TAU + phase).sin() + rng.range(-0.01, 0.01));
+            head = bend(d, head, 0.022 * (k as f64 * step / wave * TAU + phase).sin_same() + rng.range(-0.01, 0.01));
             d = (d + head * (step / r)).normalize();
             if on(land, d) != PLAIN {
                 break;
@@ -373,7 +376,7 @@ fn volcanism(land: &mut Land, seed: i32, rng: &mut Rng, stats: &mut Stats) {
                 stats.features.push(Feature { kind: DOME, c, size: rm });
             }
             let w = rng.range(0.0, TAU);
-            c = toward(c, east(c) * w.cos() + northward(c) * w.sin(), 1.8 * rm / r);
+            c = toward(c, east(c) * w.cos_same() + northward(c) * w.sin_same(), 1.8 * rm / r);
         }
     }
     // the small domes: fields of low cones, a few metres high
@@ -381,7 +384,7 @@ fn volcanism(land: &mut Land, seed: i32, rng: &mut Rng, stats: &mut Stats) {
         let c0 = plain(land, rng);
         for _ in 0..10 + (rng.f() * 14.0) as usize {
             let w = rng.range(0.0, TAU);
-            let c = toward(c0, east(c0) * w.cos() + northward(c0) * w.sin(), rng.range(10.0, 260.0) / r);
+            let c = toward(c0, east(c0) * w.cos_same() + northward(c0) * w.sin_same(), rng.range(10.0, 260.0) / r);
             let (rm, high) = (rng.range(16.0, 34.0), rng.range(4.0, 11.0));
             if on(land, c) != PLAIN {
                 continue;
@@ -414,7 +417,7 @@ fn plain(land: &Land, rng: &mut Rng) -> DVec3 {
 /// The heading `head` at `d`, turned `by` radians and laid level again.
 fn bend(d: DVec3, head: DVec3, by: f64) -> DVec3 {
     let h = (head - d * head.dot(d)).normalize();
-    h * by.cos() + d.cross(h) * by.sin()
+    h * by.cos_same() + d.cross(h) * by.sin_same()
 }
 
 /// Reshapes the ground within `half` m of a path: each cell's height by (its height, its distance as a share of `half`,

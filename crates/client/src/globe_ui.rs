@@ -517,7 +517,7 @@ impl App {
                         let k = engine::bake::venus::province(engine::bake::venus::PLAIN) as usize;
                         k..k + 3
                     }
-                    Some(m) if m.version == engine::bake::mercury::VERSION => engine::bake::rock::MERCURY_CRUST as usize..engine::bake::rock::NAMES.len(),
+                    Some(m) if engine::bake::mercury::is(m.version) => engine::bake::rock::MERCURY_CRUST as usize..engine::bake::rock::NAMES.len(),
                     Some(m) if !m.rock.is_empty() => 0..6,
                     _ => 0..0,
                 };

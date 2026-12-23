@@ -349,12 +349,29 @@ Replaces: 0470's "A save layout older than 22 is still read" and "branches for X
   stage pipeline, so the caches stay valid [0165].
 - Every map cache writes through `<file>.<pid>.tmp`, so two processes baking one map never rename each other's
   half-written file [0167].
-- Windows and Linux must bake the same bytes: maps are never sent, each side bakes its own and `state.rs` compares
-  hashes. Platform `sin`/`cos`/`acos`/`powf` and float thresholds could differ in the last bit (the Mars bake adds
-  some: the canyon's width, the valley depth law `powf(0.3)`, the bulge's azimuth, the frost line `|z| > 0.87`, lake
-  water `>= 2 m`, `SHORE` -12 m, crater age against the ground's age, the cover test of seen craters). A Linux bake of seeds 1 and 2 must be compared with Windows' hash first [0167, 0060].
-  They do differ: seed 77140 at 256 columns bakes another map on Linux (`process-gate-and-performance.md`, "Sharing the
-  PC"); not solved [2026-12-22].
+- Windows and Linux bake the same bytes from generation 37 on ("The same world on every system" below). Older maps differ:
+  the platform's `sin`, `cos`, `acos` and `powf` round the last bit otherwise.
+
+### The same world on every system: maths that rounds the same (ADR 0606, 2026-12-23)
+One seed makes the same world on Windows and Linux from generation 37 on (`world::SAME_MATHS`): the engine takes its
+`sin`, `exp`, `powf` and kin from the `libm` crate (pure Rust, pinned to one version, so IEEE 754 fixes every bit) through
+`engine::same`, not from the system's C library. A test reads the engine's source and refuses the system's functions, glam's
+turns and angles among them; `tests/same_ground.rs` holds maps, caves, ores and blocks of a new world to numbers that are
+the same on every system, so those hashes may be accepted from any of them.
+- **New map versions:** Terra 25, Luna 105, Mars 203, Callisto 302, Venus 402, Mercury 502. Nothing else changed in them:
+  a new world is as the old one but for rounding (a cell on the edge between two biomes, a few heights).
+- **Older worlds stay as they were, to the bit.** Their maps are found by hash; one that is lost is baked again with the
+  system's maths (`same::system`), and so are a loaded map's roughness and the world's spawn, caves and ores made: with a
+  height 1e-5 m off, one cave walk in some thousand goes another way and a tunnel moves (0.4 % of the balls on the 8 km planet). The
+  heights of single columns, asked live, use the new maths (less than a millimetre). Compared before and after: seed 10,
+  generation 36, 8 km: maps and cave files byte for byte, ores, and all of 3.3 billion cells.
+- **What older worlds keep of the problem:** an old map cannot be baked on the other system (the save's file from
+  `saves/bakes` goes along, as the hourly backup does), and a Windows client on a Linux server may walk a few caves of such a
+  world otherwise. Only a world of generation 37 on is free of it.
+- **Cost:** none to be seen: a new 8 km world of all six bodies took 79.6 and 78.5 s against 83.5 and 84.3 before (4 cores, Linux).
+- `libm` is built at opt-level 3 in the tests: LLVM fails on its `acoshf` for Windows at 2.
+Alternatives rejected: the server sending caves and maps (it does send a map a client lacks, but a save moved to another
+system would still not open); fixed-point maths in the bake (every formula rewritten).
 
 ## The bake in the engine
 

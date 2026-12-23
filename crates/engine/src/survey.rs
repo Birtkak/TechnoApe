@@ -1,5 +1,6 @@
 //! What a prospecting drill finds (ADR 0475): the ore bodies within `REACH` of its hole and the rock it went through. The server reads a finding when
 //! a hole is done (`crates/server/src/drills.rs`); a saved one is everyone's, drawn on the map.
+use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::items::ITEMS;
 use crate::ore::MINERALS;
@@ -66,7 +67,7 @@ pub fn read(w: &World, at: Block) -> Finding {
         // on the drill's face in its grid; over a seam about its middle (as `ore::prospect`)
         let same = o.face == at.face;
         let wide = o.a.max(o.b).max(o.h) + REACH;
-        let far = if same { (at.pos.x as f64 + 0.5 - o.at.x).hypot(at.pos.y as f64 + 0.5 - o.at.y) > wide } else { (o.middle(b) + b.centre).distance(w.block_centre(at)) > wide + DEEP as f64 };
+        let far = if same { (at.pos.x as f64 + 0.5 - o.at.x).hypot_same(at.pos.y as f64 + 0.5 - o.at.y) > wide } else { (o.middle(b) + b.centre).distance(w.block_centre(at)) > wide + DEEP as f64 };
         if far {
             continue;
         }

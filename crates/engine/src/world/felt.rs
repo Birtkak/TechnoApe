@@ -3,6 +3,7 @@
 //! radiant temperature from what a fixed set of rays from the eye meets. And the temperatures the look-at panel shows:
 //! a block's and a fluid's at its cell. Read by the client a few rays a frame, never in one frame; nothing here changes
 //! the simulation.
+use crate::same::{turn_z, Same};
 use super::*;
 
 /// Stefan-Boltzmann's constant, W/m2K4.
@@ -64,11 +65,11 @@ impl Dust {
     /// column's latitude from the sun's path and its hour from local noon (`World::dust_temp`).
     pub fn at(&self, up: DVec3) -> f64 {
         let d = self.to_sun;
-        let hour = (d.x * up.y - d.y * up.x).atan2(d.x * up.x + d.y * up.y);
-        let lat = up.z.clamp(-1.0, 1.0).asin() - d.z.clamp(-1.0, 1.0).asin();
+        let hour = (d.x * up.y - d.y * up.x).atan2_same(d.x * up.x + d.y * up.y);
+        let lat = up.z.clamp(-1.0, 1.0).asin_same() - d.z.clamp(-1.0, 1.0).asin_same();
         match &self.cycle {
             Some(c) => c.at(lat, hour * self.sign) - 273.15,
-            None => ((1.0 - DUST_ALBEDO) * self.s * up.dot(d).max(0.0) / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi(4)).powf(0.25) - 273.15,
+            None => ((1.0 - DUST_ALBEDO) * self.s * up.dot(d).max(0.0) / (DUST_EPS * SIGMA) + DUST_NIGHT_K.powi_same(4)).powf_same(0.25) - 273.15,
         }
     }
 
@@ -80,11 +81,11 @@ impl Dust {
         let sum: f64 = match &self.cycle {
             Some(c) => {
                 let d = self.to_sun;
-                let hour = (d.x * up.y - d.y * up.x).atan2(d.x * up.x + d.y * up.y) * self.sign;
-                let lat = up.z.clamp(-1.0, 1.0).asin() - d.z.clamp(-1.0, 1.0).asin();
+                let hour = (d.x * up.y - d.y * up.x).atan2_same(d.x * up.x + d.y * up.y) * self.sign;
+                let lat = up.z.clamp(-1.0, 1.0).asin_same() - d.z.clamp(-1.0, 1.0).asin_same();
                 (0..N).map(|k| c.at(lat, hour + turn(k)) - 273.15).sum()
             }
-            None => (0..N).map(|k| Dust { to_sun: DQuat::from_rotation_z(turn(k)) * self.to_sun, sign: self.sign, s: self.s, cycle: None }.at(up)).sum(),
+            None => (0..N).map(|k| Dust { to_sun: turn_z(turn(k)) * self.to_sun, sign: self.sign, s: self.s, cycle: None }.at(up)).sum(),
         };
         sum / N as f64
     }
@@ -130,9 +131,9 @@ impl Rays {
     /// a solid block or nothing sees the surroundings. View factors, what hides what, a hemisphere's 0.5 and a sum
     /// at or under 1 all follow from the count.
     pub fn mrt(&self, surr: f64) -> f64 {
-        let ts4 = (surr + 273.15).powi(4);
+        let ts4 = (surr + 273.15).powi_same(4);
         let n = RAYS as f64;
-        (ts4 * (1.0 - self.eps / n) + self.eps_t4 / n).max(0.0).powf(0.25) - 273.15
+        (ts4 * (1.0 - self.eps / n) + self.eps_t4 / n).max(0.0).powf_same(0.25) - 273.15
     }
 }
 
@@ -142,7 +143,7 @@ pub fn ray_dir(k: usize) -> DVec3 {
     let z = 1.0 - (2.0 * k as f64 + 1.0) / RAYS as f64;
     let r = (1.0 - z * z).max(0.0).sqrt();
     let a = k as f64 * PI * (3.0 - 5f64.sqrt());
-    DVec3::new(r * a.cos(), r * a.sin(), z)
+    DVec3::new(r * a.cos_same(), r * a.sin_same(), z)
 }
 
 /// The operative temperature, C, in air at `surr` C with mean radiant temperature `mrt` C, `air`: whether there is
@@ -150,7 +151,7 @@ pub fn ray_dir(k: usize) -> DVec3 {
 /// two (kelvin), h_c `H_C` with air and 0 without (then it is the mean radiant temperature).
 pub fn operative(surr: f64, air: bool, mrt: f64) -> Felt {
     let (ts, tm) = (surr + 273.15, mrt + 273.15);
-    let hr = 4.0 * SKIN_EPS * SIGMA * ((tm + ts) / 2.0).powi(3);
+    let hr = 4.0 * SKIN_EPS * SIGMA * ((tm + ts) / 2.0).powi_same(3);
     let hc = if air { H_C } else { 0.0 };
     let temp = (hc * ts + hr * tm) / (hc + hr);
     // (+ 0.0: no "-0.00" in the JSON)
@@ -160,7 +161,7 @@ pub fn operative(surr: f64, air: bool, mrt: f64) -> Felt {
 /// The emissivity a flame's cell at t C is seen with so that it sends out no more than `RADIANT_FRACTION` of its heat
 /// release `hrr` W over `FLAME_AREA`, at most `FLAME_EPS`.
 fn flame_eps(t: f64, hrr: f64) -> f64 {
-    (RADIANT_FRACTION * hrr / (SIGMA * (t + 273.15).powi(4) * FLAME_AREA)).min(FLAME_EPS)
+    (RADIANT_FRACTION * hrr / (SIGMA * (t + 273.15).powi_same(4) * FLAME_AREA)).min(FLAME_EPS)
 }
 
 /// A lit furnace's flame as the rays see it, C and emissivity: an open one's at its top; none for one that burns
@@ -227,7 +228,7 @@ impl World {
         while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
             if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, Some(&mut seen), Some(bi)) {
                 r.eps += eps;
-                r.eps_t4 += eps * (t + 273.15).powi(4);
+                r.eps_t4 += eps * (t + 273.15).powi_same(4);
             }
             r.done += 1;
         }
@@ -344,7 +345,7 @@ impl World {
         while r.done < RAYS && (r.probes - start).saturating_add(RAY_CELLS) <= budget {
             if let Some((t, eps)) = self.ray(&g, rows, p, ray_dir(r.done), &mut r.probes, None, None) {
                 r.eps += eps;
-                r.eps_t4 += eps * (t + 273.15).powi(4);
+                r.eps_t4 += eps * (t + 273.15).powi_same(4);
             }
             r.done += 1;
         }
@@ -429,7 +430,7 @@ impl World {
                 (!b.air && !b.gas && self.loaded(bi)).then(|| {
                     let pose = self.pose(bi, self.time);
                     let to = pose.rot.inverse() * (sun - pose.centre);
-                    (to.normalize(), S0 * (home / to.length()).powi(2))
+                    (to.normalize(), S0 * (home / to.length()).powi_same(2))
                 })
             })
             .collect()
@@ -440,13 +441,13 @@ impl World {
     pub fn dust(&self, bi: usize, turn: f64, wait: bool) -> Dust {
         let sun_at = |t: f64| {
             let (pose, sun) = (self.pose(bi, t), self.sky.sun(t));
-            DQuat::from_rotation_z(turn) * (pose.rot.inverse() * (sun - pose.centre))
+            turn_z(turn) * (pose.rot.inverse() * (sun - pose.centre))
         };
         let to_sun = sun_at(self.time);
         let sun = self.sky.sun(self.time);
-        let s = S0 * ((self.pose(0, self.time).centre - sun).length() / to_sun.length()).powi(2);
+        let s = S0 * ((self.pose(0, self.time).centre - sun).length() / to_sun.length()).powi_same(2);
         // how fast the hour turns (a minute on): the sun's longitude's change, the same under every column
-        let lon = |d: DVec3| d.y.atan2(d.x);
+        let lon = |d: DVec3| d.y.atan2_same(d.x);
         let turned = (lon(to_sun) - lon(sun_at(self.time + 60.0)) + std::f64::consts::PI).rem_euclid(std::f64::consts::TAU) - std::f64::consts::PI;
         let day = std::f64::consts::TAU / (turned.abs() / 60.0).max(1e-12);
         use crate::interior::{HEAT_PACE, LIGHT};

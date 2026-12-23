@@ -7,6 +7,7 @@
 //! taken out, as a surveyor's terrain correction takes out the land they can see: so what it reads is what is hidden or
 //! changed. shortcut: the felt pull leaves these out (under a thousandth of it); a cave or an ore in the soil band is
 //! held against rock, not soil; edits over a face's seam are not counted.
+use crate::same::Same;
 use crate::blocks::BLOCKS;
 use crate::ore::Bearing;
 use crate::world::{Block, World};
@@ -142,7 +143,7 @@ pub fn read(w: &World, cache: &mut Cache, at: Block) -> Reading {
     let mut pull = DVec3::ZERO;
     let mut add = |q: DVec3, d: f64| {
         let r = q - p;
-        pull += r * (k * d / r.length().powi(3));
+        pull += r * (k * d / r.length().powi_same(3));
     };
     let cols = columns(w, at);
     fill(w, cache, at, &cols, usize::MAX);

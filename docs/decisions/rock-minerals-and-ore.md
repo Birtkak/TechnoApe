@@ -140,10 +140,8 @@ Alternatives rejected: a new number per body (an interior temperature): not need
   gives the mantle's depths; Luna's part follows Terra's as `"luna": {n, made_hash, provinces, baked_tubes, caves,
   minerals}`; a kind's cave line also gives `longest_m`. `made_hash` and `made_hash_crust` (caves and the crust's
   kinds' bodies) are printed. [0063, 0095, 0138, 0158, 0166]
-- Cross-platform risk (not proven): caves and bodies are made with the platform's `sin`, `cos`, `exp`, `ln`; one
-  ulp can add or drop a cave or body between a Linux server and a Windows client. `made_hash` is the check (run it on
-  the server before a remote game); the fix, if they differ, is a pure-Rust `libm` for these paths or the server
-  sends the lists. Halo cells share this risk. [0063, 0095]
+- Caves and bodies are made with `engine::same`'s maths, the same to the bit on Windows and Linux on one map
+  (`bake-and-landforms.md`, "The same world on every system"); `made_hash` compares two machines. [0063, 0095, draft 2026-12-23]
 
 ## Alteration halos
 - Six block rows (ids 100 to 105): iron-stained rock, copper-stained rock, quartz-veined rock, greisen, bleached

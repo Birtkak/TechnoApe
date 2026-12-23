@@ -13,12 +13,19 @@
 //!
 //! What the game keeps is a `bake::Map` of `VERSION` (an icy crust's from 301), kept under its row's name and hash
 //! as a planet's crust's (`mars::file`).
+use crate::same::Same;
 use super::luna::{self, Work};
 use super::{Map, Stage};
 use glam::DVec3;
 
 /// Changes whenever this bake makes other ground or bytes: 300 + its own version.
-pub const VERSION: u32 = 301;
+pub const VERSION: u32 = 302;
+/// Its maps before `world::SAME_MATHS`: the same bake with the system's own maths (`super::old`).
+pub const BEFORE_SAME: u32 = 301;
+/// Whether `version` is a map of an icy body's crust.
+pub fn is(version: u32) -> bool {
+    version == VERSION || version == BEFORE_SAME
+}
 
 /// The kinds, rows of `data/biomes.toml` after Mars's 22..=32.
 pub const PLAIN: u8 = 33;
@@ -90,8 +97,8 @@ fn rings(w: &mut Work) -> Vec<(DVec3, f64, usize)> {
     let mut out = Vec::new();
     for (c, d) in chosen {
         let rb = 0.5 * d / r;
-        let ang = |dist: f64| 2.0 * (dist / (2.0 * r)).min(1.0).asin();
-        let chord = |a: f64| 2.0 * r * (0.5 * a.min(std::f64::consts::PI)).sin() * 1.0001;
+        let ang = |dist: f64| 2.0 * (dist / (2.0 * r)).min(1.0).asin_same();
+        let chord = |a: f64| 2.0 * r * (0.5 * a.min(std::f64::consts::PI)).sin_same() * 1.0001;
         // the middle: the ice flowed flat, toward the mean of its ground
         let (mut sum, mut cells) = (0.0f64, 0.0f64);
         land.cap(c, chord(0.7 * rb), |cell, _| {
@@ -121,7 +128,7 @@ fn rings(w: &mut Work) -> Vec<(DVec3, f64, usize)> {
                 return;
             }
             let u = (x - (RING0 + RING_STEP * k)).abs() * rb * r;
-            let cut = if u < TROUGH_W { -TROUGH_DEP * (1.0 - (u / TROUGH_W).powi(2)) } else if u < 2.0 * TROUGH_W { 0.6 * (1.0 - (u / TROUGH_W - 1.5).abs() * 2.0).max(0.0) } else { 0.0 };
+            let cut = if u < TROUGH_W { -TROUGH_DEP * (1.0 - (u / TROUGH_W).powi_same(2)) } else if u < 2.0 * TROUGH_W { 0.6 * (1.0 - (u / TROUGH_W - 1.5).abs() * 2.0).max(0.0) } else { 0.0 };
             h[cell] += cut as f32;
         });
         (land.h, land.kind) = (h, kind);
@@ -200,7 +207,7 @@ mod tests {
         let p = bake.2.as_ref().unwrap();
         let path = bake.file(seed, n);
         let name = path.file_name().unwrap().to_str().unwrap().to_string();
-        assert!(name.starts_with("seed--777-planet-256-callisto-") && name.ends_with("-v301.map"), "{name}");
+        assert!(name.starts_with("seed--777-planet-256-callisto-") && name.ends_with("-v302.map"), "{name}");
         let mars = &BODIES[2].bake.as_ref().unwrap();
         assert!(![super::super::file(seed, n), super::super::luna::file(seed, n), mars.file(seed, n)].contains(&path));
         let _ = std::fs::remove_file(&path);
@@ -258,12 +265,17 @@ mod tests {
         }
     }
 
-    /// Its map's bytes, locked: seed 1 at the 4 km planet's 1536 and at 384 (the tests' worlds).
+    /// Its map's bytes, locked: seed 1 at the 4 km planet's 1536 and at 384 (the tests' worlds); and those a world from
+    /// before `world::SAME_MATHS` was made on, baked back.
     #[test]
     fn the_map_is_as_it_was_baked() {
-        for (n, want) in [(384, 0x32ac890dc737b146u64), (1536, 0x7984d03437d95554)] {
+        for (n, want, before) in [(384, 0x7d2c3f421db8779bu64, 0x32ac890dc737b146u64), (1536, 0x1c4e0bddd9b4bdf1, 0x7984d03437d95554)] {
             let m = &shared(1, n).0;
             assert_eq!(m.hash, want, "n {n}: {:016x}", m.hash);
+            let (_, bake) = row();
+            let old = bake.get_at(1, n, crate::world::SAME_MATHS - 1);
+            assert_eq!((old.version, old.hash), (BEFORE_SAME, before), "n {n} before: {:016x}", old.hash);
+            assert_eq!(bake.for_hash(1, n, before).map(|m| m.version), Some(BEFORE_SAME), "found by the hash a save names");
         }
     }
 

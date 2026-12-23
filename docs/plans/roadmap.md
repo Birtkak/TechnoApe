@@ -225,6 +225,14 @@ chiselling, voltage tiers but the pole line's, AI players except as play-testing
 - **On the material ledger** (opened by W4's ores, exact through every dig and build as the water's is):
   world miners that remove whole chunks; a planet scanner that tells how much copper a body still holds.
   A finite sea whose level follows its water is `reactive-world.md` stage 1.
+- **A Linux client** (the developer, 2026-12-23: "in the future"). The world, the server and the bots run there already. A trial
+  copy of the client built, started and drew a world on Linux on a software graphics driver, so the renderer (wgpu on Vulkan), sound
+  and input need no rewrite. What is left:
+  the `windows` crate as a Windows-only dependency, with Linux versions of what uses it (memory, VRAM and process checks in `sys.rs`,
+  the console in `console.rs`, the loading window in `boot.rs`); the clipboard (`textedit.rs`); the updater's file names and the
+  server's second download (`update.rs`); the watchdog's thread stacks; DLSS switched off or its Linux library added; the
+  Studio's Windows calls; a package players can start; and a test on a real Linux PC with a graphics card, speed included.
+  Until then new code that calls Windows goes behind `cfg(windows)`.
 - **Radiation's other half** (ADR 0010): waste and fallout that travel with wind and rain. Space, solar storms, shielding and a working
   reactor's dose are built (ADR 0364, 0573).
 - **Builds in free space** (a ring around Luna) past what ships and the space station do, which are rigid bodies (ADR 0563, 0572): a

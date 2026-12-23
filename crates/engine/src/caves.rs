@@ -3,6 +3,7 @@
 //! a few metres under rift basalt; from generation 3 the karst of `data/caves.toml` in their place
 //! (0161-karst-caves). Made from the map and the seed when a planet loads, on the server and every
 //! client alike, as balls of air (`world::Cave`) that the readers ask through `Body::col_caves`.
+use crate::same::Same;
 use crate::rock::{Caves, Rock, ROCKS};
 use crate::world::{Body, Reach, Cave, FxMap, SEA_DEPTH};
 use glam::DVec3;
@@ -596,7 +597,7 @@ impl Probe<'_> {
     fn crowds(&self, i: f64, j: f64, r: f64, except: Option<usize>) -> bool {
         let (x, y) = ((i / AXES).floor() as i32, (j / AXES).floor() as i32);
         let n = ((r + self.widest + WALL) / AXES).ceil() as i32;
-        (-n..=n).flat_map(|a| (-n..=n).map(move |c| (x + a, y + c))).filter_map(|c| self.axes.get(&c)).flatten().any(|&(pi, pj, pr, s)| Some(s) != except && (pi - i).hypot(pj - j) < r + pr + WALL)
+        (-n..=n).flat_map(|a| (-n..=n).map(move |c| (x + a, y + c))).filter_map(|c| self.axes.get(&c)).flatten().any(|&(pi, pj, pr, s)| Some(s) != except && (pi - i).hypot_same(pj - j) < r + pr + WALL)
     }
     /// The water table's radius under the middle of column (i, j).
     fn table(&mut self, i: i32, j: i32) -> f64 {
@@ -637,7 +638,7 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
     let roof = kind.depth[0] + rng.f() * (kind.depth[1] - kind.depth[0] - kind.height[1]).clamp(0.0, 1.5);
     let len = lerp(rng, kind.length) as usize;
     let (phase, wave) = (rng.f() * std::f64::consts::TAU, rng.f() * std::f64::consts::TAU);
-    let width = |s: usize| (w0 * (1.0 + 0.12 * (s as f64 / 41.0 + wave).sin())).clamp(kind.width[0], kind.width[1]);
+    let width = |s: usize| (w0 * (1.0 + 0.12 * (s as f64 / 41.0 + wave).sin_same())).clamp(kind.width[0], kind.width[1]);
     let mid = roof + w0 / 3.0;
     let (mut a, mut floor) = match fork {
         Some((_, a, f, _)) => (a, Some(f)),
@@ -650,7 +651,7 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
             }
             for _ in 0..400 {
                 let (gx, gy) = p.grad_over(i, j, FLANK);
-                let g = gx.hypot(gy);
+                let g = gx.hypot_same(gy);
                 if g < 2.0 * kind.slope || p.off(i, j, w0) {
                     break;
                 }
@@ -661,7 +662,7 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
                 (i, j) = (ni, nj);
             }
             let (gx, gy) = p.grad_over(i, j, FLANK);
-            ((-gy).atan2(-gx), None)
+            ((-gy).atan2_same(-gx), None)
         }
     };
     let except = fork.map(|f| f.0);
@@ -678,7 +679,7 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
             break;
         }
         let (gx, gy) = p.grad_over(i, j, FLANK);
-        if gx.hypot(gy) < kind.slope {
+        if gx.hypot_same(gy) < kind.slope {
             break;
         }
         let f = floor.map_or(ground - roof - hgt, |f: f64| f.min(ground - roof - hgt));
@@ -699,10 +700,10 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
             forks.push((axis.len() - 1, a + side * (0.6 + rng.f() * 0.4), side));
         }
         // downhill, winding a little; a branch bends on off to its side over its first 80 m
-        let mut wind = 0.25 * (step as f64 / 23.0 + phase).sin() + fork.map_or(0.0, |f| f.3 * 0.5 * (1.0 - step as f64 / 80.0).max(0.0));
+        let mut wind = 0.25 * (step as f64 / 23.0 + phase).sin_same() + fork.map_or(0.0, |f| f.3 * 0.5 * (1.0 - step as f64 / 80.0).max(0.0));
         // and round water ahead (a river in the valley, a lake): towards the drier side, as a flow is held off
         // by the ground a valley's stream later cut
-        let wet_at = |p: &mut Probe, t: f64| p.wet(i + AHEAD * (a + t).cos(), j + AHEAD * (a + t).sin());
+        let wet_at = |p: &mut Probe, t: f64| p.wet(i + AHEAD * (a + t).cos_same(), j + AHEAD * (a + t).sin_same());
         if wet_at(p, 0.0) {
             wind += match (wet_at(p, -0.6), wet_at(p, 0.6)) {
                 (false, true) => -0.6,
@@ -710,8 +711,8 @@ fn round_tube(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut 
                 _ => 0.0,
             };
         }
-        a += wrap((-gy).atan2(-gx) + wind - a).clamp(-0.1, 0.1);
-        (i, j) = (i + a.cos(), j + a.sin());
+        a += wrap((-gy).atan2_same(-gx) + wind - a).clamp(-0.1, 0.1);
+        (i, j) = (i + a.cos_same(), j + a.sin_same());
     }
     if axis.len() < MIN_RUN {
         return;
@@ -785,9 +786,9 @@ fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
     let p0 = province(i, j);
     let Some((t, a0)) = (0..8).filter_map(|d| {
         let a = d as f64 * std::f64::consts::FRAC_PI_4;
-        (1..=24).find(|&t| province(i + t as f64 * a.cos(), j + t as f64 * a.sin()) != p0).map(|t| (t, a))
+        (1..=24).find(|&t| province(i + t as f64 * a.cos_same(), j + t as f64 * a.sin_same()) != p0).map(|t| (t, a))
     }).min_by_key(|x| x.0) else { return };
-    (i, j) = (i + (t as f64 - 0.5) * a0.cos(), j + (t as f64 - 0.5) * a0.sin());
+    (i, j) = (i + (t as f64 - 0.5) * a0.cos_same(), j + (t as f64 - 0.5) * a0.sin_same());
     let mut a = a0 + if rng.f() < 0.5 { 1.0 } else { -1.0 } * std::f64::consts::FRAC_PI_2;
     let r = (lerp(rng, kind.width) / 2.0).max(0.6);
     let (tall, top0) = (lerp(rng, kind.height), kind.depth[0] + rng.f() * 3.0);
@@ -809,18 +810,18 @@ fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
         }
         if step % 2 == 0 {
             // the border across the heading, nearest first: step towards it, turn a little with it
-            let (nx, ny) = ((a + std::f64::consts::FRAC_PI_2).cos(), (a + std::f64::consts::FRAC_PI_2).sin());
+            let (nx, ny) = ((a + std::f64::consts::FRAC_PI_2).cos_same(), (a + std::f64::consts::FRAC_PI_2).sin_same());
             let at = |t: i32| province(i + t as f64 * nx, j + t as f64 * ny);
             let Some(c) = (0..=10).flat_map(|t| [t, -t - 1]).find(|&t| at(t) != at(t + 1)).map(|t| t as f64 + 0.5) else { break };
             (i, j) = (i + nx * c.clamp(-0.5, 0.5), j + ny * c.clamp(-0.5, 0.5));
-            a += (c * 0.03).clamp(-0.06, 0.06) + 0.02 * (d / 17.0 + ph).sin();
+            a += (c * 0.03).clamp(-0.06, 0.06) + 0.02 * (d / 17.0 + ph).sin_same();
         }
         // open over its open stretch (ramping up and down over 5 m), where no water stands
         let up = open.map_or(0.0, |(s0, s1)| ((d - s0).min(s1 - d) / 5.0).clamp(0.0, 1.0));
         let up = if up > 0.0 && p.wet(i, j) { 0.0 } else { up };
         let top = top0 + (-2.0 - top0) * up;
         // (a metre to spare over the least height: a slot's cells are whole layers)
-        let foot = (top.max(0.0) + (tall * (0.8 + 0.2 * (d / 41.0 + ph2).sin())).max(kind.height[0] + 1.0)).min(kind.depth[1]);
+        let foot = (top.max(0.0) + (tall * (0.8 + 0.2 * (d / 41.0 + ph2).sin_same())).max(kind.height[0] + 1.0)).min(kind.depth[1]);
         let mid = ground - (top + foot) / 2.0;
         let c = Cave { face, at: DVec3::new(i, j, b.layer_of(mid)), r, h: (foot - top) / 2.0, floor: (foot - top) / 2.0, kind: k };
         if p.fits(&c, kind, top < 0.0) {
@@ -834,7 +835,7 @@ fn fissure(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
                 }
             }
         }
-        (i, j) = (i + 0.5 * a.cos(), j + 0.5 * a.sin());
+        (i, j) = (i + 0.5 * a.cos_same(), j + 0.5 * a.sin_same());
     }
     if balls.len() >= MIN_RUN {
         out.push(System { kind: k, face, axis, openings, balls, halls: Vec::new(), mouths: Vec::new() });
@@ -868,7 +869,7 @@ fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, e
         }
         let (q, r) = (axis[s], rs[s]);
         let (a, c) = (axis[s.saturating_sub(2)], axis[(s + 2).min(n - 1)]);
-        let h = (c.y - a.y).atan2(c.x - a.x);
+        let h = (c.y - a.y).atan2_same(c.x - a.x);
         let half = std::f64::consts::FRAC_PI_2;
         let mut dirs = vec![h + half, h - half];
         if s == 0 {
@@ -879,7 +880,7 @@ fn mouths(p: &mut Probe, kind: &Kind, axis: &[DVec3], rs: &[f64], height: f64, e
         }
         let mut best: Option<(usize, f64, f64)> = None;
         for t in dirs {
-            let (dx, dy) = (t.cos(), t.sin());
+            let (dx, dy) = (t.cos_same(), t.sin_same());
             for d in 1..=MOUTH_REACH {
                 let (x, y) = (q.x + dx * d as f64, q.y + dy * d as f64);
                 if best.is_some_and(|m| d >= m.0) || p.off(x, y, r) || p.wet(x, y) {
@@ -944,7 +945,7 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
             break;
         }
         let (gx, gy) = p.grad(i, j);
-        let g = gx.hypot(gy);
+        let g = gx.hypot_same(gy);
         if g < 1e-3 {
             return;
         }
@@ -954,10 +955,10 @@ fn sea_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j:
         return;
     }
     let (gx, gy) = p.grad(i, j);
-    let a0 = gy.atan2(gx);
+    let a0 = gy.atan2_same(gx);
     let f = sea + FLOOR_OVER_SEA;
     // a cliff: somewhere 2 to `STEEP` m up the slope the ground stands a block over the mouth's roof
-    if !p.steep(i, j, a0.cos(), a0.sin(), f + h0 + 1.0) {
+    if !p.steep(i, j, a0.cos_same(), a0.sin_same(), f + h0 + 1.0) {
         return;
     }
     into_cliff(p, kind, k, i, j, a0, f, (w0, h0, len, phase), out);
@@ -1006,8 +1007,8 @@ fn into_cliff(p: &mut Probe, kind: &Kind, k: u8, mut i: f64, mut j: f64, a0: f64
                 break;
             }
         }
-        let a = a0 + 0.4 * (s as f64 / 11.0 + phase).sin();
-        (i, j) = (i + a.cos(), j + a.sin());
+        let a = a0 + 0.4 * (s as f64 / 11.0 + phase).sin_same();
+        (i, j) = (i + a.cos_same(), j + a.sin_same());
     }
     let Some(m) = mouth else { return };
     if axis.len() < m + least {
@@ -1046,13 +1047,13 @@ fn hill_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j
             return;
         }
         let (gx, gy) = p.grad(i, j);
-        let g = gx.hypot(gy);
+        let g = gx.hypot_same(gy);
         if g < 1e-3 {
             return;
         }
         let (ux, uy) = (gx / g, gy / g);
         if p.steep(i, j, ux, uy, f + h0 + 1.0) && p.r(i - 2.0 * ux, j - 2.0 * uy) > f - MOUTH_DROP {
-            into_cliff(p, kind, k, i, j, uy.atan2(ux), f - 0.5, (w0, h0, len, phase), out);
+            into_cliff(p, kind, k, i, j, uy.atan2_same(ux), f - 0.5, (w0, h0, len, phase), out);
             return;
         }
         (i, j) = (i - ux, j - uy);
@@ -1092,10 +1093,10 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
         }
         let start = p.r(i, j);
         let (gx, gy) = p.grad_over(i, j, FLANK);
-        let a0 = if gx.hypot(gy) > 0.02 { gy.atan2(gx) } else { any };
+        let a0 = if gx.hypot_same(gy) > 0.02 { gy.atan2_same(gx) } else { any };
         // (the ramp's foot: covered, and over the ground water)
-        let foot = (1..RAMP_LONG).map(|s| (s, start - s as f64 * RAMP)).find(|&(s, f)| p.r(i + s as f64 * a0.cos(), j + s as f64 * a0.sin()) - f - h0 >= kind.depth[0]);
-        if start - sea > DRY && foot.is_some_and(|(s, f)| f > table(i + s as f64 * a0.cos(), j + s as f64 * a0.sin(), w0 / 2.0) + OVER_TABLE) {
+        let foot = (1..RAMP_LONG).map(|s| (s, start - s as f64 * RAMP)).find(|&(s, f)| p.r(i + s as f64 * a0.cos_same(), j + s as f64 * a0.sin_same()) - f - h0 >= kind.depth[0]);
+        if start - sea > DRY && foot.is_some_and(|(s, f)| f > table(i + s as f64 * a0.cos_same(), j + s as f64 * a0.sin_same(), w0 / 2.0) + OVER_TABLE) {
             from = Some((i, j, start, a0));
         }
     }
@@ -1112,12 +1113,12 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
             }
             let lip = ramp.is_none();
             // (its own passages too, but for the last metres and those a side passage leaves by)
-            let own = |r: f64| s >= FORK && axis[..axis.len() - FORK].iter().zip(&rs).any(|(q, o)| (q.x - i).hypot(q.y - j) < o + r + WALL);
+            let own = |r: f64| s >= FORK && axis[..axis.len() - FORK].iter().zip(&rs).any(|(q, o)| (q.x - i).hypot_same(q.y - j) < o + r + WALL);
             if p.off(i, j, w0) || p.wet(i, j) || ground - sea < DRY || lip && s >= RAMP_LONG || !lip && ground - f - h0 < kind.depth[0] || ground - f > kind.depth[1] {
                 break;
             }
             // the chambers: a swell every 40 m or so, where the cover, the ground water and its neighbours allow
-            let swell = if lip { 0.0 } else { (s as f64 / 6.5 + ph).sin().max(0.0).powi(3) };
+            let swell = if lip { 0.0 } else { (s as f64 / 6.5 + ph).sin_same().max(0.0).powi_same(3) };
             // (the mouth's hole wide and tall, so it is seen from a way off, narrowing down the ramp)
             let gape = if lip { (1.0 - s as f64 / 14.0).max(0.0) } else { 0.0 };
             let wide = [swell, 0.0].into_iter().map(|t| (t, ball(i, j, f, w0 * (1.0 + 1.2 * t + gape), h0 * (1.0 + 0.8 * t + gape)))).find(|(t, c)| {
@@ -1127,13 +1128,13 @@ fn joint_cave(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, i: f64, j: f64, 
             axis.push(DVec3::new(i, j, f));
             rs.push(c.r);
             balls.push(c);
-            let a = a0 + if lip { 0.0 } else { 0.8 * ((s as f64 / 21.0 + ph2).sin() - ph2.sin()) + 0.3 * (s as f64 / 8.0).sin() };
+            let a = a0 + if lip { 0.0 } else { 0.8 * ((s as f64 / 21.0 + ph2).sin_same() - ph2.sin_same()) + 0.3 * (s as f64 / 8.0).sin_same() };
             if swell > 0.9 && sides < SIDES && s > last + 30 && s + MIN_RUN < len {
                 (sides, last) = (sides + 1, s);
                 let side = if rng.f() < 0.5 { 1.2 } else { -1.2 };
                 todo.push((i, j, f, a + side, (len - s) / 2));
             }
-            (i, j) = (i + a.cos(), j + a.sin());
+            (i, j) = (i + a.cos_same(), j + a.sin_same());
             // down toward its depth, never nearer the ground water under the next metres; up with it, a block in four
             let low = (p.r(i, j) - deep).max(table(i, j, w0 * 0.5 + 3.0) + OVER_TABLE + 0.2);
             f = if lip { f - RAMP } else { low.clamp(f - fall * (1.0 - swell), f + 0.25) };
@@ -1203,7 +1204,7 @@ fn passage(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
         Some((_, a, f, _)) => (a, Some(f)),
         None => {
             let (gx, gy) = p.grad_over(i, j, FLANK);
-            ((-gy).atan2(-gx) + lean, None)
+            ((-gy).atan2_same(-gx) + lean, None)
         }
     };
     // across the passage at (i, j) (its middle and a radius out four ways): the lowest ground and the highest
@@ -1235,7 +1236,7 @@ fn passage(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
             }
             let (ground, t) = across(p, i, j);
             let (gx, gy) = p.grad_over(i, j, FLANK);
-            let g = gx.hypot(gy).max(1e-9);
+            let g = gx.hypot_same(gy).max(1e-9);
             let up = if ground - t - LIFT < hgt + BAND + 1.5 { 1.0 } else { -1.0 };
             (i, j) = (i + up * gx / g, j + up * gy / g);
         }
@@ -1267,10 +1268,10 @@ fn passage(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
         // along the contour with its lean, winding; where the limestone or the depth ends 8 m ahead, toward the
         // nearest heading where it goes on (the gallery keeps to the rock the water table lies in)
         let (gx, gy) = p.grad_over(i, j, FLANK);
-        let want = (-gy).atan2(-gx) + lean + 0.35 * (step as f64 / 19.0 + phase).sin();
-        let turn = [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5].into_iter().find(|t| runs(p, i + 8.0 * (want + t).cos(), j + 8.0 * (want + t).sin())).unwrap_or(0.0);
+        let want = (-gy).atan2_same(-gx) + lean + 0.35 * (step as f64 / 19.0 + phase).sin_same();
+        let turn = [0.0, 0.5, -0.5, 1.0, -1.0, 1.5, -1.5].into_iter().find(|t| runs(p, i + 8.0 * (want + t).cos_same(), j + 8.0 * (want + t).sin_same())).unwrap_or(0.0);
         a += wrap(want + turn - a).clamp(-0.15, 0.15);
-        (i, j) = (i + a.cos(), j + a.sin());
+        (i, j) = (i + a.cos_same(), j + a.sin_same());
     }
     let n = axis.len();
     if n < MIN_RUN {
@@ -1316,7 +1317,7 @@ fn passage(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, mut i: f64, mut j: 
     }
     for (q, side) in forks {
         let back = axis[q] - axis[q.saturating_sub(2)];
-        let heading = back.y.atan2(back.x) + std::f64::consts::PI + side * (0.6 + 0.4 * rng.f());
+        let heading = back.y.atan2_same(back.x) + std::f64::consts::PI + side * (0.6 + 0.4 * rng.f());
         if let Some(h) = room(p, axis[q]).then(|| hall(p, kind, k, rng, &axis, q, id)).flatten() {
             p.keep(id, &[axis[q]], &[h.r]);
             sys.halls.push(sys.balls.len());
@@ -1339,7 +1340,7 @@ fn sinkhole(p: &mut Probe, kind: &Kind, k: u8, rng: &mut Rng, c: &Cave, id: usiz
     }
     let wb = lerp(rng, kind.sinkhole);
     let rb = wb / 2.0 + 0.5;
-    let ring = (0..16).map(|q| q as f64 * std::f64::consts::TAU / 16.0).flat_map(|t| [0.5, 1.0].map(|s| (s * rb * t.cos(), s * rb * t.sin())));
+    let ring = (0..16).map(|q| q as f64 * std::f64::consts::TAU / 16.0).flat_map(|t| [0.5, 1.0].map(|s| (s * rb * t.cos_same(), s * rb * t.sin_same())));
     let gs: Vec<f64> = std::iter::once((0.0, 0.0)).chain(ring).map(|(x, y)| p.r(c.at.x + x, c.at.y + y)).collect();
     let (lo, hi) = gs.iter().fold((f64::MAX, f64::MIN), |(l, h), &g| (l.min(g), h.max(g)));
     let depth = (wb / 4.0).max((hi - lo + 1.5) / 0.5);
@@ -1429,7 +1430,8 @@ mod tests {
     /// Cave systems of the real planets (`systems`: karst, tubes, fissures, sea and hillside caves; the 768 planet has
     /// no mantle, so none), pinned for `CACHE_VERSION`: Terra's and Luna's (a start every 24 columns). Terra's changed
     /// with map version 24 (ADR 0465: caves read the water table; cached by map hash, no new `CACHE_VERSION`), and
-    /// again at `CACHE_VERSION` 6: no cave keeps off the spawn (developer, 2026-12-18).
+    /// again at `CACHE_VERSION` 6: no cave keeps off the spawn (developer, 2026-12-18), and with map version 25 (`crate::same`; an older world's caves
+    /// are walked with the system's maths, so its kept ones hold and `CACHE_VERSION` stayed).
     #[test]
     fn a_planet_with_a_mantle_walks_the_caves_it_did() {
         let w = crate::world::World::baked(1536, crate::bodies::moon_columns(1536), 7);
@@ -1440,9 +1442,30 @@ mod tests {
         let balls: [Vec<Cave>; 2] = [make(&w.bodies[0], w.bodies[0].baked_seed().unwrap()), systems_of(luna, luna.baked_seed().unwrap(), &dense).into_iter().flat_map(|s| s.balls).collect()];
         assert!(balls.iter().all(|b| !b.is_empty()));
         let got = balls.map(|b| b.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat())));
-        // (a Windows build's numbers: Linux's maths library rounds otherwise and makes another map and other caves)
-        if cfg!(windows) {
-            assert_eq!(got, [0x0d5daf3134ad1d13, 0x98e0e6e53f363d16], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here");
+        assert_eq!(got, [0x814c9c08afcc53f9, 0xa0cb91e1326efa2f], "{got:#x?}: the walk gives other caves than it did: bump CACHE_VERSION, then write these numbers here (the same on every system)");
+    }
+
+    /// A world from before `world::SAME_MATHS` keeps its caves to the bit: walked with the system's maths, on whatever thread
+    /// they are made (a height 1e-5 m off sends one walk in some thousand another way).
+    #[test]
+    fn an_older_worlds_caves_are_walked_as_they_were() {
+        use crate::world::{World, SAME_MATHS};
+        for (gen, system) in [(SAME_MATHS - 1, true), (SAME_MATHS, false)] {
+            let w = World::baked_warp(1536, crate::bodies::moon_columns(1536), 7, 0.0, gen);
+            let b = &w.bodies[0];
+            // (a volcano's hollows are its own, and take the walks' at its foot)
+            let own: usize = b.craters().iter().map(|c| b.crater_caves(c).len()).sum();
+            let made = |s: bool| -> std::collections::HashSet<[u64; 3]> {
+                let make = || make(b, b.baked_seed().unwrap());
+                let caves = if s { crate::same::system(make) } else { make() };
+                caves.iter().map(|c| [c.at.x, c.at.y, c.h].map(f64::to_bits)).collect()
+            };
+            let other = |s: bool| {
+                let made = made(s);
+                b.caves.iter().filter(|c| !made.contains(&[c.at.x, c.at.y, c.h].map(f64::to_bits))).count()
+            };
+            assert_eq!(other(system), own, "generation {gen}: its caves are the walk's and its volcanoes'");
+            assert!(other(!system) > own, "the two maths differ here, or this tests nothing");
         }
     }
 
@@ -1463,7 +1486,7 @@ mod tests {
         std::fs::write(&other, b"other").unwrap();
         let fresh = make(b, seed);
         let is = fresh.iter().fold(START, |h, c| crate::world::fnv(h, &[c.at.x, c.at.y, c.at.z, c.r, c.h, c.floor].map(f64::to_le_bytes).concat()));
-        assert_eq!(is, 0x2818_a9fa_0705_0736, "{is:#x}: the walk gives other caves than it did: bump CACHE_VERSION (a kept cache would hold the old ones), then write this number here");
+        assert_eq!(is, 0x5f51_9f10_fc4f_611e, "{is:#x}: the walk gives other caves than it did: bump CACHE_VERSION (a kept cache would hold the old ones), then write this number here");
         // the walk's caves kept, and the same ones read back
         let kept = make_cached(b, seed);
         assert!(path.exists(), "the walk's caves are kept beside the maps");
@@ -1585,7 +1608,7 @@ pub fn mouth_stats(b: &Body, sys: &[System]) -> MouthStats {
     let land = |s: i32| (0..6u8).flat_map(move |f| (s / 2..b.n).step_by(s as usize).flat_map(move |i| (s / 2..b.n).step_by(s as usize).map(move |j| (f, i, j)))).filter(move |&(f, i, j)| b.col_height(f, i, j) > sea);
     let land_km2 = land(8).count() as f64 * 64.0 / 1e6;
     let ms: Vec<DVec3> = sys.iter().filter(|s| CAVES.kinds[s.kind as usize].shape != Shape::Sea).flat_map(|s| s.mouths.iter().map(|m| b.dir(s.face as usize, m.0.x, m.0.y))).collect();
-    let nearest = |d: DVec3, skip: Option<usize>| ms.iter().enumerate().filter(|(k, _)| Some(*k) != skip).map(|(_, m)| m.angle_between(d)).fold(f64::INFINITY, f64::min) * b.radius;
+    let nearest = |d: DVec3, skip: Option<usize>| ms.iter().enumerate().filter(|(k, _)| Some(*k) != skip).map(|(_, &m)| crate::same::angle(m, d)).fold(f64::INFINITY, f64::min) * b.radius;
     let median = |mut v: Vec<f64>| {
         v.sort_by(f64::total_cmp);
         v.get(v.len() / 2).copied().unwrap_or(f64::INFINITY)
@@ -1819,11 +1842,11 @@ fn walk(b: &Body, rng: &mut Rng, worm: Worm, face: usize, mut i: f64, mut j: f64
             Worm::Limestone => (rng.f() - 0.5) * 0.7,
             // downhill, as lava ran
             Worm::Tube => {
-                let slope = |da: f64| b.ground_r(face, i + 6.0 * (a + da).cos(), j + 6.0 * (a + da).sin());
+                let slope = |da: f64| b.ground_r(face, i + 6.0 * (a + da).cos_same(), j + 6.0 * (a + da).sin_same());
                 if slope(0.4) < slope(-0.4) { 0.15 } else { -0.15 }
             }
         };
         let step = 0.8 * r;
-        (i, j) = (i + a.cos() * step, j + a.sin() * step);
+        (i, j) = (i + a.cos_same() * step, j + a.sin_same() * step);
     }
 }

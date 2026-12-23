@@ -3,6 +3,7 @@
 //! wings, its sounds and its gait numbers. `walk` and `idle` make ordinary model clips from those, so a walk is
 //! never keyed by hand. No GPU and no world: the Studio, the client's stand runs and later the server's creatures
 //! call the same code. Nothing spawns creatures yet.
+use crate::same::Same;
 use crate::models::{Clip, Ease, Event, Key, Model};
 use serde::{Deserialize, Serialize};
 
@@ -360,7 +361,7 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
     for i in 0..=KEYS {
         let f = i as f32 / KEYS as f32;
         let t = f * length;
-        let wave = |phase: f32, beats: f32| ((f + phase) * beats * std::f32::consts::TAU).sin();
+        let wave = |phase: f32, beats: f32| ((f + phase) * beats * std::f32::consts::TAU).sin_same();
         let turn = |part: &str, axis: usize, deg: f32, key: &mut Vec<Key>| {
             let mut r = [0.0; 3];
             r[axis] = deg;
@@ -386,13 +387,13 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         }
         // the leg's turn is a sin(cycle + phase), its foot swinging forward while that falls: a cos under 0
         for &(p, phase) in &knees {
-            let k = (-((f + phase) * std::f32::consts::TAU).cos()).max(0.0);
+            let k = (-((f + phase) * std::f32::consts::TAU).cos_same()).max(0.0);
             turn(p, 0, fold * k * k, &mut key);
         }
         if c.elbows.len() == 2 && c.arms.len() == 2 {
             for (p, phase) in [(c.elbows[0].as_str(), 0.5), (c.elbows[1].as_str(), 0.0)] {
                 // bent the most as its arm swings forward
-                turn(p, 0, elbow * (1.0 + give * (-((f + phase) * std::f32::consts::TAU).cos()).max(0.0)), &mut key);
+                turn(p, 0, elbow * (1.0 + give * (-((f + phase) * std::f32::consts::TAU).cos_same()).max(0.0)), &mut key);
             }
         }
         for &(p, phase) in &wave_parts {
@@ -408,7 +409,7 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
         }
         // the body lowest where the legs reach furthest (a quarter and three quarters in), so the feet stay down
         if let Some(b) = body(m).filter(|b| !swings.iter().any(|s| s.0 == *b) && c.plan != Plan::Snake) {
-            let wave = 0.5 * (1.0 - (f * 2.0 * std::f32::consts::TAU).cos());
+            let wave = 0.5 * (1.0 - (f * 2.0 * std::f32::consts::TAU).cos_same());
             let dip = if runs { c.bob * 1.5 * wave } else { -c.bob * wave };
             key.push(Key { part: b.into(), t, shift: [0.0, dip, 0.0], turn: own, ease: Ease::Linear });
         }
@@ -420,7 +421,7 @@ pub fn walk(m: &Model, c: &Creature, speed: f32) -> Clip {
 /// How the body turns at `f` of a stride, degrees: ahead by its lean, its shoulders against the legs, over the foot it stands on.
 fn body_turn(c: &Creature, run: f32, f: f32) -> [f32; 3] {
     let a = f * std::f32::consts::TAU;
-    [c.lean + c.run_lean * run, -c.twist * a.sin(), -c.roll * a.cos()]
+    [c.lean + c.run_lean * run, -c.twist * a.sin_same(), -c.roll * a.cos_same()]
 }
 
 /// How arm `k` (0 left, 1 right) hangs at rest, its turn in degrees.
@@ -453,7 +454,7 @@ pub fn steps(c: &Creature, speed: f32) -> Vec<Event> {
 /// the 0.6), so a run takes longer strides rather than only quicker ones (the developer, 2026-11-27: the walk and the
 /// run "too quick"; a player's ape at 4.3 m/s took 9.6 steps a second, now 4.2).
 fn step_at(c: &Creature, speed: f32) -> f32 {
-    if c.walk_speed > 0.0 { c.step * (speed / c.walk_speed).powf(0.6) } else { c.step }
+    if c.walk_speed > 0.0 { c.step * (speed / c.walk_speed).powf_same(0.6) } else { c.step }
 }
 
 /// A walk cycle's length at `speed`, None for the idle (see `walk`): two steps over the ground they cover.
@@ -484,9 +485,9 @@ pub fn act(m: &Model, c: &Creature, name: &str) -> Clip {
                 let f = i as f32 / KEYS as f32;
                 hang_arms(c, f * 1.6, &mut key);
                 // down for the whole clip but its ends, three nods while down
-                let down = (1.0 - (f * tau).cos()) * 0.5;
+                let down = (1.0 - (f * tau).cos_same()) * 0.5;
                 if let Some(p) = part(true) {
-                    key.push(Key { part: p.into(), t: f * 1.6, shift: [0.0; 3], turn: [down * (35.0 + 8.0 * (f * 3.0 * tau).sin()), 0.0, 0.0], ease: Ease::Linear });
+                    key.push(Key { part: p.into(), t: f * 1.6, shift: [0.0; 3], turn: [down * (35.0 + 8.0 * (f * 3.0 * tau).sin_same()), 0.0, 0.0], ease: Ease::Linear });
                 }
             }
             (1.6, true)
@@ -554,7 +555,7 @@ pub fn idle(m: &Model, c: &Creature) -> Clip {
     for i in 0..=KEYS {
         let f = i as f32 / KEYS as f32;
         let t = f * length;
-        let wave = |phase: f32| ((f + phase) * std::f32::consts::TAU).sin();
+        let wave = |phase: f32| ((f + phase) * std::f32::consts::TAU).sin_same();
         hang_arms(c, t, &mut key);
         // (the weight goes from foot to foot, the chest up with a breath)
         let own = [c.lean - 0.12 * c.lean * wave(0.75), 0.0, c.roll * 0.3 * wave(0.0)];
@@ -568,7 +569,7 @@ pub fn idle(m: &Model, c: &Creature) -> Clip {
             key.push(Key { part: c.tail.clone(), t, shift: [0.0; 3], turn: [0.0, c.wag * 0.3 * wave(0.5), 0.0], ease: Ease::Linear });
         }
         if let Some(b) = body(m).filter(|b| !c.legs.iter().any(|l| l == b)) {
-            let breathe = c.bob * 0.15 * (1.0 - (f * std::f32::consts::TAU).cos());
+            let breathe = c.bob * 0.15 * (1.0 - (f * std::f32::consts::TAU).cos_same());
             key.push(Key { part: b.into(), t, shift: [0.0, breathe, 0.0], turn: own, ease: Ease::Linear });
         }
     }

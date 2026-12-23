@@ -1,4 +1,5 @@
 //! LOD octree selection, job scheduling on worker threads, GPU sub-allocation of chunk meshes.
+use crate::same::Same;
 use crate::mesh::{mesh_cracked, Mesh};
 use crate::liquid::{Col, TILE};
 use crate::world::{cave_quads, fold, generate_raw, lava_quads, metal_quads, pidx, skirt, river_quads, sea_quads, Block, Bounds, Facing, FxMap, Gen, Key, World, CS, P};
@@ -464,7 +465,7 @@ pub const OUT_PX: f64 = 0.5;
 
 /// How many pixels across a ball of radius r is from distance d, a pixel being `px` radians.
 pub fn apparent_px(r: f64, d: f64, px: f64) -> f64 {
-    2.0 * (r / d.max(r)).asin() / px
+    2.0 * (r / d.max(r)).asin_same() / px
 }
 
 pub struct View {
@@ -1461,7 +1462,7 @@ impl Streamer {
     pub fn touch_ring(&mut self, world: &World, body: u16, dir: DVec3, from_m: f64, reach_m: f64) {
         let b = &world.bodies[body as usize];
         let near = |bd: &Bounds| {
-            let far = (bd.c - b.centre).normalize_or(dir).dot(dir).clamp(-1.0, 1.0).acos() * b.radius;
+            let far = (bd.c - b.centre).normalize_or(dir).dot(dir).clamp(-1.0, 1.0).acos_same() * b.radius;
             far < reach_m + bd.rad && far > from_m - bd.rad
         };
         let keys: Vec<Key> = self.slots.iter_mut().filter(|(k, sl)| k.body == body && near(&sl.bounds)).map(|(k, _)| k).collect();

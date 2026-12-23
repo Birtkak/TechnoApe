@@ -8,6 +8,7 @@
 //! - A cell's receiver is the slot of its neighbour (0 to 7), its donors a bit a slot: each basin is walked from the
 //!   sea up its donors on its own thread, with no order of the land kept.
 //! - Distances and the diffusion's shares are laid once, and the passes over the grid go many cells at a time.
+use crate::same::Same;
 use super::grid::{Grid, NONE, OFFS};
 use super::land::{key, quantile_without, Params, Shared, EPS, LAKE};
 use rayon::prelude::*;
@@ -170,7 +171,7 @@ impl<'a> Steps<'a> {
             (0..n as u32).into_par_iter().map(there).collect::<Vec<f32>>()
         });
         let ease = |c: u32| {
-            let wsum = g.around(c).fold(0.0, |s, o| s + 1.0 / g.dist(c, o).powi(2));
+            let wsum = g.around(c).fold(0.0, |s, o| s + 1.0 / g.dist(c, o).powi_same(2));
             (dt * p.kappa * wsum).min(0.5) / wsum.max(1e-12)
         };
         let mut seams = Vec::new();
@@ -953,7 +954,7 @@ impl<'a> Steps<'a> {
                     let r = &cells[to as usize];
                     if r.lvl - r.h > LAKE { r.lvl } else { r.h }
                 };
-                let f = self.k * area.powf(self.m_exp) / dist;
+                let f = self.k * area.powf_same(self.m_exp) / dist;
                 ((hc + self.dt * u) + f * base) / (1.0 + f)
             };
             cells[i].h = new;
@@ -974,7 +975,7 @@ impl<'a> Steps<'a> {
         let z = &self.w;
         let one = |c: u32, v: &mut f32| {
             if !ocean[c as usize] {
-                let s = g.around(c).fold(0.0, |s, o| s + (z[o as usize] - z[c as usize]) / g.dist(c, o).powi(2));
+                let s = g.around(c).fold(0.0, |s, o| s + (z[o as usize] - z[c as usize]) / g.dist(c, o).powi_same(2));
                 *v = z[c as usize] + ease[c as usize] * s;
             }
         };

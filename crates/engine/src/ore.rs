@@ -3,6 +3,7 @@
 //! planet loads (the same on the server and every client) where its geology is, and the first of a kind in the
 //! ring from the spawn the budget names. Its cells are the solid generated ground inside it: `Body::generated`
 //! puts the ore there, the mesher's fill too (`world::generate`), and `count` counts them for the ledger.
+use crate::same::Same;
 use crate::bake::rock::NAMES;
 use crate::biomes::ROWS;
 use crate::blocks::BLOCKS;
@@ -52,7 +53,7 @@ impl Shape {
             return (a, 1.0, 0.6 * a);
         }
         let (w, h) = self.form();
-        let a = if h < 0.0 { (v / (w * -h)).cbrt() } else { (v / (w * h)).sqrt() };
+        let a = if h < 0.0 { (v / (w * -h)).cbrt_same() } else { (v / (w * h)).sqrt() };
         (a, w * a, if h < 0.0 { -h * a } else { h })
     }
 }
@@ -234,7 +235,7 @@ impl OreBody {
     /// Where column (i, j) lies across it: 0 at its middle, 1 at its rim; None outside.
     pub fn across(&self, i: i32, j: i32) -> Option<f64> {
         let (dx, dy) = (i as f64 + 0.5 - self.at.x, j as f64 + 0.5 - self.at.y);
-        let (c, s) = (self.angle.cos(), self.angle.sin());
+        let (c, s) = (self.angle.cos_same(), self.angle.sin_same());
         let (u, v) = ((dx * c + dy * s) / self.a, (dy * c - dx * s) / self.b);
         let q = u * u + v * v;
         (q < 1.0).then_some(q)
@@ -266,7 +267,7 @@ impl OreBody {
     /// Cell (i, j, z) in its own frame: along, across, up, metres from its middle.
     fn local(&self, i: i32, j: i32, z: i32) -> (f64, f64, f64) {
         let (dx, dy) = (i as f64 + 0.5 - self.at.x, j as f64 + 0.5 - self.at.y);
-        let (c, s) = (self.angle.cos(), self.angle.sin());
+        let (c, s) = (self.angle.cos_same(), self.angle.sin_same());
         (dx * c + dy * s, dy * c - dx * s, z as f64 + 0.5 - self.at.z)
     }
     /// Whether a point of its frame (`local`) lies inside it with each half axis grown by `t` metres: a vein's
@@ -300,7 +301,7 @@ impl OreBody {
     pub fn halo_span(&self, i: i32, j: i32) -> Option<(i32, i32)> {
         let r = MINERALS.kinds[self.kind as usize].halo_m * (1.0 + FRAY) + 1.0;
         let (dx, dy) = (i as f64 + 0.5 - self.at.x, j as f64 + 0.5 - self.at.y);
-        let (c, s) = (self.angle.cos(), self.angle.sin());
+        let (c, s) = (self.angle.cos_same(), self.angle.sin_same());
         let (u, v) = (dx * c + dy * s, dy * c - dx * s);
         (u.abs() < self.a + r && v.abs() < self.b + r).then(|| ((self.at.z - self.h - r).floor() as i32, (self.at.z + self.h + r).ceil() as i32 + 1))
     }
@@ -335,7 +336,7 @@ impl OreBody {
         let (ti, tj, d) = (col(0.5, 0.0), col(0.0, 0.5), p - c);
         let (dx, dy) = (d.dot(ti) / ti.length_squared(), d.dot(tj) / tj.length_squared());
         let w = if MINERALS.kinds[self.kind as usize].shape.follows_ground() { p.length() - c.length() } else { body.layer_of(p.length()) - self.at.z };
-        let (cs, sn) = (self.angle.cos(), self.angle.sin());
+        let (cs, sn) = (self.angle.cos_same(), self.angle.sin_same());
         to_surface([dx * cs + dy * sn, dy * cs - dx * sn, w], [self.a, self.b, self.h])
     }
     /// Its footprint's columns, a column to spare.
@@ -395,7 +396,7 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
         .iter()
         .map(|r| {
             let ((f, i, j), (ft, it, jt)) = (cell_at(r.cell), cell_at(r.to));
-            (f, i, j, if ft == f { (jt - j).atan2(it - i) } else { 0.0 })
+            (f, i, j, if ft == f { (jt - j).atan2_same(it - i) } else { 0.0 })
         })
         .collect();
     let mut out: Vec<OreBody> = Vec::new();
@@ -410,7 +411,7 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
             return None;
         }
         let ground = b.ground_r(face, i, j);
-        let near = |(o, f): (&OreBody, &bool)| (ring || !f) && o.face as usize == face && (o.at.x - i).hypot(o.at.y - j) < o.a + a;
+        let near = |(o, f): (&OreBody, &bool)| (ring || !f) && o.face as usize == face && (o.at.x - i).hypot_same(o.at.y - j) < o.a + a;
         if ground - sea < 2.0 || out.iter().zip(follows).any(near) {
             return None;
         }
@@ -423,7 +424,7 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
     };
     for (k, kind) in minerals.kinds.iter().enumerate() {
         // the mantle's kinds on a body with a mantle only; each kind on its own body, scaled by that body's area
-        let scale = (n / crate::bodies::columns(kind.body, 6144) as f64).powi(2);
+        let scale = (n / crate::bodies::columns(kind.body, 6144) as f64).powi_same(2);
         let want = if kind.count == 0 || kind.deep() && b.mantle == 0 || kind.body != me { 0 } else { ((kind.count as f64 * scale).round() as u32).max(1) };
         let mut rng = Rng(seed ^ 0x0e0e ^ (k as u64) << 40);
         // the dry bed's own draws: the kind's own stream stays as it was, so the other kinds' bodies never follow the spawn
@@ -437,7 +438,7 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
             let ring = kind.near.filter(|_| placed == 0 && tries < 400 && kind.body == 0);
             // a gravel kind keeps to the streams, but its first lies in its ring even where no stream runs there: an old,
             // dry stream bed (3 of 6 worlds of 8 km had no stream within 150 m of the spawn, 2026-12-15)
-            let from = |r: &(usize, f64, f64, f64)| (r.1 - si).hypot(r.2 - sj);
+            let from = |r: &(usize, f64, f64, f64)| (r.1 - si).hypot_same(r.2 - sj);
             let streams: Vec<&(usize, f64, f64, f64)> = match ring {
                 _ if kind.shape != Shape::Gravel => Vec::new(),
                 Some([lo, hi]) => rivers.iter().filter(|r| r.0 == sf && (lo..hi).contains(&from(r))).collect(),
@@ -457,7 +458,7 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
                 }
                 (_, Some([lo, hi])) => {
                     let (dist, t) = (lo + rng.f() * (hi.min(n) - lo), rng.f() * std::f64::consts::TAU);
-                    (sf, si + dist * t.cos(), sj + dist * t.sin(), rng.f() * std::f64::consts::PI)
+                    (sf, si + dist * t.cos_same(), sj + dist * t.sin_same(), rng.f() * std::f64::consts::PI)
                 }
                 _ => ((rng.f() * 6.0) as usize % 6, rng.f() * n, rng.f() * n, rng.f() * std::f64::consts::PI),
             };
@@ -498,10 +499,10 @@ fn place_with(b: &Body, seed: u64, minerals: &Minerals) -> Vec<OreBody> {
             placed += 1;
             if let Some(g) = kind.gravel {
                 // the stream bed below it, where a stream runs within 300 m: a few cells downstream of the nearest
-                let near = rivers.iter().filter(|r| r.0 == face).min_by(|x, y| (x.1 - i).hypot(x.2 - j).total_cmp(&(y.1 - i).hypot(y.2 - j)));
-                if let Some(&(f, ri, rj, ra)) = near.filter(|r| (r.1 - i).hypot(r.2 - j) < 300.0) {
+                let near = rivers.iter().filter(|r| r.0 == face).min_by(|x, y| (x.1 - i).hypot_same(x.2 - j).total_cmp(&(y.1 - i).hypot_same(y.2 - j)));
+                if let Some(&(f, ri, rj, ra)) = near.filter(|r| (r.1 - i).hypot_same(r.2 - j) < 300.0) {
                     let along = 12.0 + rng.f() * 30.0;
-                    let (gi, gj) = (ri + ra.cos() * along, rj + ra.sin() * along);
+                    let (gi, gj) = (ri + ra.cos_same() * along, rj + ra.sin_same() * along);
                     let gk = &minerals.kinds[g];
                     let (ga, gw, gh) = gk.shape.axes(gk.blocks as f64);
                     if fits(&out, &follows, rings, g, f, gi, gj, ga).is_some() {
@@ -528,13 +529,13 @@ pub const SAMPLE_SPREAD_M: f64 = 6.0;
 /// Metres from point `p` to the surface of the ellipsoid of half axes `e` about the origin; 0 inside.
 pub fn to_surface(p: [f64; 3], e: [f64; 3]) -> f64 {
     let p = p.map(f64::abs);
-    if (0..3).map(|k| (p[k] / e[k]).powi(2)).sum::<f64>() <= 1.0 {
+    if (0..3).map(|k| (p[k] / e[k]).powi_same(2)).sum::<f64>() <= 1.0 {
         return 0.0;
     }
     // the nearest point is x_k = e_k^2 p_k / (t + e_k^2) for the t >= 0 where it lies on the surface (the sum
     // falls with t; at t = |e p| it is at most 1): bisected
-    let f = |t: f64| (0..3).map(|k| (e[k] * p[k] / (t + e[k] * e[k])).powi(2)).sum::<f64>();
-    let (mut lo, mut hi) = (0.0, (0..3).map(|k| (e[k] * p[k]).powi(2)).sum::<f64>().sqrt());
+    let f = |t: f64| (0..3).map(|k| (e[k] * p[k] / (t + e[k] * e[k])).powi_same(2)).sum::<f64>();
+    let (mut lo, mut hi) = (0.0, (0..3).map(|k| (e[k] * p[k]).powi_same(2)).sum::<f64>().sqrt());
     for _ in 0..64 {
         let mid = 0.5 * (lo + hi);
         if f(mid) > 1.0 {
@@ -543,7 +544,7 @@ pub fn to_surface(p: [f64; 3], e: [f64; 3]) -> f64 {
             hi = mid;
         }
     }
-    (0..3).map(|k| (p[k] - e[k] * e[k] * p[k] / (hi + e[k] * e[k])).powi(2)).sum::<f64>().sqrt()
+    (0..3).map(|k| (p[k] - e[k] * e[k] * p[k] / (hi + e[k] * e[k])).powi_same(2)).sum::<f64>().sqrt()
 }
 
 /// A coarse way (ADR 0242; the gravimeter's): `ways` compass sectors (`sector` 0 north,
@@ -688,7 +689,7 @@ pub fn prospect(w: &crate::world::World, body: u16, feet: DVec3, reach: f64, wan
             told.extend(find(w, body, feet, o, wet).map(|f| (shallow, f)));
         }
     }
-    let off = |f: &Find| f.way.map_or(0.0, |w| w.1 as f64).hypot(f.down as f64);
+    let off = |f: &Find| f.way.map_or(0.0, |w| w.1 as f64).hypot_same(f.down as f64);
     told.sort_by(|x, y| off(&x.1).total_cmp(&off(&y.1)));
     let named = told.into_iter().enumerate().filter(|(k, (_, f))| !want.is_empty() || *k < NEAREST || ALWAYS.contains(&f.ore.as_str()));
     named.map(|(_, (_, f))| f).collect()
@@ -715,7 +716,7 @@ fn find(w: &crate::world::World, body: u16, feet: DVec3, o: &OreBody, wet: bool)
     let col = |di: f64, dj: f64| (b.dir(o.face as usize, x + di, y + dj) - b.dir(o.face as usize, x - di, y - dj)) * c.length();
     let (ti, tj, d) = (col(0.5, 0.0), col(0.0, 0.5), feet - c);
     let (dx, dy) = if f as u8 == o.face { (fi - x, fj - y) } else { (d.dot(ti) / ti.length_squared(), d.dot(tj) / tj.length_squared()) };
-    let (away, rim) = (dx.hypot(dy), o.a.max(o.b) + 1.0);
+    let (away, rim) = (dx.hypot_same(dy), o.a.max(o.b) + 1.0);
     let round = || {
         if away > rim + ROUND as f64 {
             return None;
@@ -743,8 +744,8 @@ fn find(w: &crate::world::World, body: u16, feet: DVec3, o: &OreBody, wet: bool)
     // north and east as the compass has them (client `nav::north_east`); at a pole the body's +x is north
     let n = DVec3::Z - up * up.z;
     let n = if n.length() < 1e-6 { DVec3::X } else { n.normalize() };
-    let deg = to.dot(n.cross(up)).atan2(to.dot(n)).to_degrees().rem_euclid(360.0).round() as u16 % 360;
-    let off = (up.angle_between(to) * feet.length()).round().max(1.0) as u32;
+    let deg = to.dot(n.cross(up)).atan2_same(to.dot(n)).to_degrees().rem_euclid(360.0).round() as u16 % 360;
+    let off = (up.cross(to).length().atan2_same(up.dot(to)) * feet.length()).round().max(1.0) as u32;
     // from the cell the feet stand in: digging `down` blocks takes the first of the ore
     let z = (b.layer_of(feet.length()) + 0.01).floor() as i32;
     let metres = |a: i32, c: i32| (b.layer_r(a as f64) - b.layer_r(c as f64)).round() as i32;
@@ -767,9 +768,9 @@ pub fn bearing(p: DVec3, to: DVec3, band: u8) -> Option<Bearing> {
     let n = if n.length() < 1e-6 { DVec3::X } else { n.normalize() };
     let e = n.cross(up);
     let (vert, flat) = (d.dot(up), (d - up * d.dot(up)).length());
-    let deg = d.dot(e).atan2(d.dot(n)).to_degrees().rem_euclid(360.0);
+    let deg = d.dot(e).atan2_same(d.dot(n)).to_degrees().rem_euclid(360.0);
     let sector = (deg / (360.0 / ways as f64)).round() as u8 % ways;
-    let el = vert.atan2(flat).to_degrees();
+    let el = vert.atan2_same(flat).to_degrees();
     if el.abs() > STEEP_DEG {
         return Some(Bearing { ways: 0, sector: 0, tilt: Some(el.signum() as i8) });
     }

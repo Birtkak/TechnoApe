@@ -1,4 +1,5 @@
 //! Body: construction, the baked map's lookups, ground, plants' feet, caves and ores.
+use crate::same::Same;
 use super::*;
 
 #[cfg(test)]
@@ -27,10 +28,10 @@ impl Body {
         noise.set_fractal_gain(Some(0.5));
         noise.set_frequency(Some(1.0 / 120.0));
         let radius = Body::radius_of(n);
-        let lnq = (1.0 + BLOCK / radius).ln();
+        let lnq = (1.0 + BLOCK / radius).ln_same();
         // small bodies keep half their radius; the deep ground lies under the old floor, layer for layer
-        let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp();
-        let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln() / lnq).ceil() as i32;
+        let r0 = (radius - CRUST.min(radius * 0.5)) * (-lnq * deep_layers(n) as f64).exp_same();
+        let layers = (((radius + AMP + BUILD_HEADROOM) / r0).ln_same() / lnq).ceil() as i32;
         Body { name: String::new(), air: false, gas: false, icy: false, parent: INERTIAL, orbit: 0.0, period: 0.0, year: crate::sky::YEAR, day: 0.0, centre, radius, n, root_level: (n / CS).trailing_zeros() as u8, r0, lnq, warp: 0.0, layers, mantle: 0, gen: 0, noise, sea: None, core: None, interior: Interior::new(&BODIES[0].makeup, radius, crate::interior::spin(None, crate::sky::YEAR, crate::sky::YEAR), None), land: None, spawn: DVec3::Y, ground: *GEN, caves: Vec::new(), cave_tiles: FxMap::default(), cave_cols: FxMap::default(), ores: Vec::new(), ore_tiles: FxMap::default(), ore_z: Vec::new(), tiles: HeightCache::default(), monolith: None, scars: Default::default(), melts: Default::default(), baked: None }
     }
     /// The body as it was before its map (step 6b): a stub of a body whose ground is not in, and what `World::loader`
@@ -60,7 +61,7 @@ impl Body {
     pub fn with_mantle(mut self) -> Self {
         assert!(self.baked.is_none() && self.caves.is_empty() && self.ores.is_empty(), "the mantle goes in before the map");
         let k = mantle_layers(self.n, self.interior.core_share());
-        self.r0 *= (-self.lnq * k as f64).exp();
+        self.r0 *= (-self.lnq * k as f64).exp_same();
         (self.layers, self.mantle) = (self.layers + k, k);
         // the liquid outer core under it (draft the metal sea): one level, at the floor until metal is taken
         self.core = (k > 0 && self.interior.liquid > 0.0).then_some(0.0);
@@ -169,7 +170,7 @@ impl Body {
         // a volcano's foot holds its own hollows alone: its lava lies in them and nowhere else
         let craters = self.craters().to_vec();
         if !craters.is_empty() {
-            caves.retain(|k| !craters.iter().any(|c| c.face == k.face && (k.at.x - c.at.0).hypot(k.at.y - c.at.1) < c.v.radius as f64 + k.r + 2.0));
+            caves.retain(|k| !craters.iter().any(|c| c.face == k.face && (k.at.x - c.at.0).hypot_same(k.at.y - c.at.1) < c.v.radius as f64 + k.r + 2.0));
             caves.extend(craters.iter().flat_map(|c| self.crater_caves(c)));
         }
         // on the warped grid a column is not a metre: a cave's reach sideways is counted in the columns of its
@@ -204,7 +205,7 @@ impl Body {
     }
     /// Whether `rock_at` answers a province here: a map with a rock layer, Luna's (0165-bake-stages), Mars's or Mercury's. Without one no ore body or cave by rock is made.
     pub fn rock_field(&self) -> bool {
-        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version) || m.version == crate::bake::mercury::VERSION)
+        self.map().is_some_and(|m| !m.rock.is_empty() || crate::bake::luna::is(m.version) || crate::bake::mars::is(m.version) || crate::bake::venus::is(m.version) || crate::bake::mercury::is(m.version))
     }
     /// The row of `data/bodies.toml` whose provinces its rock field names (`Map::rock`): a mineral or cave kind is made
     /// only on the body its provinces are of.
@@ -212,7 +213,7 @@ impl Body {
         match self.map() {
             Some(m) if crate::bake::luna::is(m.version) => crate::bodies::moon(&BODIES).unwrap_or(0),
             // shortcut: the first row whose bake makes a map of this version; a second such row needs its index in the body
-            Some(m) if m.version > crate::bake::VERSION => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.version() == m.version)).unwrap_or(0),
+            Some(m) if m.version > crate::bake::VERSION => BODIES.iter().position(|r| r.bake.as_ref().is_some_and(|b| b.makes(m.version))).unwrap_or(0),
             _ => 0,
         }
     }
@@ -222,7 +223,7 @@ impl Body {
         let f = if a.x >= a.y && a.x >= a.z { (d.x < 0.0) as usize } else if a.y >= a.z { 2 + (d.y < 0.0) as usize } else { 4 + (d.z < 0.0) as usize };
         let [nn, s, t] = AX[f].map(|v| v.as_dvec3());
         let dn = d.dot(nn);
-        let col = |w: f64| ((w / dn).atan() / FRAC_PI_2 * 2.0 + 1.0) * 0.5 * self.n as f64;
+        let col = |w: f64| ((w / dn).atan_same() / FRAC_PI_2 * 2.0 + 1.0) * 0.5 * self.n as f64;
         if self.warp == 0.0 {
             return (f, col(d.dot(s)), col(d.dot(t)));
         }
@@ -557,7 +558,7 @@ impl Body {
         self.reshaped(|face, level, x, y| {
             let (s, half) = ((1 << level) as f64, CS as f64 / 2.0);
             let d = self.dir(face as usize, (x as f64 * CS as f64 + half) * s, (y as f64 * CS as f64 + half) * s);
-            let (far, rad) = (d.dot(m.dir).clamp(-1.0, 1.0).acos() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
+            let (far, rad) = (d.dot(m.dir).clamp(-1.0, 1.0).acos_same() * self.radius, 2.5 * (half + 2.0) * s * size + 16.0);
             far < m.reach + rad && far > from - rad
         });
     }
@@ -676,8 +677,8 @@ impl Body {
     fn scars_offset(&self, d: DVec3, dry_only: bool) -> f64 {
         let s = self.scars.read().unwrap_or_else(|e| e.into_inner());
         s.iter()
-            .filter(|c| (c.1 || !dry_only) && d.dot(c.0.dir) > (3.0 * c.0.radius.max(1.0) / self.radius).min(std::f64::consts::PI).cos())
-            .map(|c| c.0.offset(self.radius * d.dot(c.0.dir).clamp(-1.0, 1.0).acos()))
+            .filter(|c| (c.1 || !dry_only) && d.dot(c.0.dir) > (3.0 * c.0.radius.max(1.0) / self.radius).min(std::f64::consts::PI).cos_same())
+            .map(|c| c.0.offset(self.radius * d.dot(c.0.dir).clamp(-1.0, 1.0).acos_same()))
             .sum()
     }
     /// Surface radius `h` at unit direction `d` with the scars on it, kept within the heights generation's
@@ -700,7 +701,7 @@ impl Body {
     fn height_unscarred(&self, face: usize, i: f64, j: f64, d: DVec3, level: u8) -> f64 {
         let Some(b) = &self.baked else { return self.height(d) };
         let s = b.map.m as f64 / self.n as f64;
-        let k = (level as i32 - (1.0 / s).log2().round() as i32).max(0) as usize;
+        let k = (level as i32 - (1.0 / s).log2_same().round() as i32).max(0) as usize;
         let p = d * self.radius;
         // (below, i and j only say where the map is read)
         let (i, j) = self.warp_col(i, j);
@@ -725,7 +726,7 @@ impl Body {
     /// The radius of ground `h` metres over the sea's datum, held within what the body's layers leave it.
     pub(super) fn held_ground(&self, b: &Baked, h: f64) -> f64 {
         // maps from before ADR 0105's peaks keep the clamp of AMP 140, so their worlds keep their ground to the bit
-        let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) || crate::bake::venus::is(b.map.version) || b.map.version == crate::bake::mercury::VERSION { AMP } else { 140.0 };
+        let amp = if (6..=crate::bake::VERSION).contains(&b.map.version) || crate::bake::mars::is(b.map.version) || crate::bake::venus::is(b.map.version) || crate::bake::mercury::is(b.map.version) { AMP } else { 140.0 };
         self.radius - SEA_DEPTH + h.clamp(-FLOOR, amp - SEA_DEPTH - 2.0 - TALLEST as f64)
     }
     /// What the coast's cliff adds to a column whose smooth ground stands `smooth` m over the sea, at map point (x, y),
@@ -768,7 +769,7 @@ impl Body {
             return 0.0;
         }
         // (inland first: it ends here for most columns)
-        let k = (CLIFF_BLUR * b.map.m as f64 / self.n as f64).log2().round().max(0.0) as usize;
+        let k = (CLIFF_BLUR * b.map.m as f64 / self.n as f64).log2_same().round().max(0.0) as usize;
         let blur = b.map.height(face, x, y, k) as f64;
         let t = ((CLIFF_LAND - blur) / (CLIFF_LAND - CLIFF_SEA)).clamp(0.0, 1.0);
         if t == 0.0 {
@@ -867,7 +868,7 @@ impl Body {
             return far;
         }
         let hot = CORE_HOT * (1.0 - inner / core);
-        (far as f64 + (hot - far as f64).max(0.0) * (-up).exp()) as f32
+        (far as f64 + (hot - far as f64).max(0.0) * (-up).exp_same()) as f32
     }
     /// The rock's temperature at layer z of column (face, i, j), C (ADR 0063): the year's mean air at the
     /// ground, and under it `geotherm` by the province's `heat`. None without a map's climate and rock.
@@ -1432,5 +1433,5 @@ fn fibonacci(k: usize, n: usize) -> DVec3 {
     let z = 1.0 - (2.0 * k as f64 + 1.0) / n as f64;
     let a = k as f64 * PI * (3.0 - 5f64.sqrt());
     let s = (1.0 - z * z).sqrt();
-    DVec3::new(s * a.cos(), s * a.sin(), z)
+    DVec3::new(s * a.cos_same(), s * a.sin_same(), z)
 }

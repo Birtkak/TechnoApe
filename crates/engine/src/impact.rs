@@ -10,6 +10,7 @@
 //! ADR 0338: past `ROCK_VAPOUR` the ground is vaporised, past `IRON_VAPOUR` the impactor too: what condenses from the
 //! vapour, and a gassed carbonate's lime, is fine dust (`Crater::dust`) the server lofts into the air grid.
 //! shortcut: a plant or other non-solid block in the bowl is blown away uncounted.
+use crate::same::Same;
 use crate::blocks::{AIR, BLOCKS};
 use crate::world::{fold, Block, World, CS};
 use glam::{DVec3, IVec3};
@@ -60,7 +61,7 @@ const HEAT_SHARE: f64 = 0.3;
 
 /// The heat strike `s` leaves in the ground, J: its share of the impactor's kinetic energy.
 pub fn heat(s: &Strike) -> f64 {
-    let mass = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3);
+    let mass = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi_same(3);
     HEAT_SHARE * 0.5 * mass * s.speed * s.speed
 }
 
@@ -80,7 +81,7 @@ const ROCK_US: (f64, f64) = (3680.0, 1.24);
 /// The exponent n the peak pressure falls by, as (a/r)^n past the impactor's radius a: Pierazzo, Vickery and Melosh
 /// (1997)'s fit to the speed, n = -1.84 + 2.61 log10(v km/s), held to 1.5..3 outside the 10-50 km/s it was fit on.
 pub fn decay(s: &Strike) -> f64 {
-    (-1.84 + 2.61 * (s.speed / 1000.0).max(1e-3).log10()).clamp(1.5, 3.0)
+    (-1.84 + 2.61 * (s.speed / 1000.0).max(1e-3).log10_same()).clamp(1.5, 3.0)
 }
 /// The pressures past which the ground's rock and the impactor's iron are vaporised, Pa (incipient vaporisation:
 /// Pierazzo et al. 1997, about 100 GPa for silicates; Ahrens and O'Keefe, about 200 GPa for iron).
@@ -92,7 +93,7 @@ pub const GAS_K: f64 = 1500.0;
 /// The peak shock pressure of strike `s` at contact, Pa: the planar impedance match of the impactor on the ground,
 /// along the vertical part of its speed (Melosh 1989, ch. 4).
 pub fn shock(s: &Strike) -> f64 {
-    let v = s.speed * s.angle.to_radians().sin();
+    let v = s.speed * s.angle.to_radians().sin_same();
     let p = |rho: f64, (c, k): (f64, f64), u: f64| rho * (c + k * u) * u;
     // the ground's particle speed u: its pressure equals the impactor's at v - u (both rise with their speed)
     let (mut lo, mut hi) = (0.0, v);
@@ -114,7 +115,7 @@ pub fn energy(s: &Strike) -> f64 {
 
 /// The impactor's mass, kg: its iron-nickel sphere.
 pub fn impactor_kg(s: &Strike) -> f64 {
-    IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3)
+    IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi_same(3)
 }
 
 /// Leinhardt and Stewart (2012)'s c* for strengthless (gravity-held) bodies, 1.9 +- 0.3.
@@ -149,10 +150,10 @@ pub fn disruption(m_tar: f64, r_tar: f64, m_imp: f64, v: f64, big_g: f64) -> Dis
     let mu = m_tar * m_imp / m_tot;
     let q_r = 0.5 * mu * v * v / m_tot;
     let gamma = m_imp / m_tar;
-    let r_c = r_tar * (m_tot / m_tar).cbrt();
-    let q_rd = C_STAR * 0.6 * big_g * m_tot / r_c * ((gamma + 1.0).powi(2) / (4.0 * gamma)).powf(RATIO_EXP);
+    let r_c = r_tar * (m_tot / m_tar).cbrt_same();
+    let q_rd = C_STAR * 0.6 * big_g * m_tot / r_c * ((gamma + 1.0).powi_same(2) / (4.0 * gamma)).powf_same(RATIO_EXP);
     let k = q_r / q_rd;
-    let lr = if k < 1.8 { 1.0 - 0.5 * k } else { 0.24 * k.powf(-1.5) };
+    let lr = if k < 1.8 { 1.0 - 0.5 * k } else { 0.24 * k.powf_same(-1.5) };
     Disruption { q_r, q_rd, lr }
 }
 
@@ -164,13 +165,13 @@ pub fn tnt_t(joules: f64) -> f64 {
 /// The radius of the fireball of an explosion of `joules`, m: Glasstone and Dolan's 66 m x (kilotons)^0.4 (an
 /// impact's vapour plume is such a fireball; ADR 0340).
 pub fn fireball_m(joules: f64) -> f64 {
-    66.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.4)
+    66.0 * (tnt_t(joules) / 1000.0).max(0.0).powf_same(0.4)
 }
 
 /// How high the hot cloud of an explosion of `joules` rises, m: a buoyant plume's top grows as its energy to the
 /// quarter (Morton, Taylor and Turner), 3 km x (kilotons)^0.25 (a megaton some 17 km; ADR 0340).
 pub fn cloud_m(joules: f64) -> f64 {
-    3000.0 * (tnt_t(joules) / 1000.0).max(0.0).powf(0.25)
+    3000.0 * (tnt_t(joules) / 1000.0).max(0.0).powf_same(0.25)
 }
 
 /// Holsapple's crater scaling for rock-like ground (Holsapple 1993; Holsapple and Housen 2007): the exponents mu and
@@ -200,17 +201,17 @@ pub fn crater_m(s: &Strike, g: f64, y: f64) -> f64 {
 
 /// `crater_m` without its cap (ADR 0351): past `MAX_DIAMETER` the crater is a scar on the land (`scar`).
 pub fn crater_full(s: &Strike, g: f64, y: f64) -> f64 {
-    let u = s.speed * s.angle.to_radians().sin().max(0.0);
+    let u = s.speed * s.angle.to_radians().sin_same().max(0.0);
     if u <= 0.0 || s.size <= 0.0 {
         return 0.0;
     }
     let r = GROUND_RHO / IMPACTOR_RHO;
-    let mass = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3);
+    let mass = IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi_same(3);
     let pi2 = g * s.size / 2.0 / (u * u);
     let pi3 = y / (GROUND_RHO * u * u);
-    let sum = pi2 * r.powf((6.0 * NU - 2.0 - MU) / (3.0 * MU)) + (K2 * pi3 * r.powf((6.0 * NU - 2.0) / (3.0 * MU))).powf((2.0 + MU) / 2.0);
-    let volume = K1 * sum.powf(-3.0 * MU / (2.0 + MU)) * mass / GROUND_RHO;
-    1.25 * 2.0 * KR * volume.cbrt()
+    let sum = pi2 * r.powf_same((6.0 * NU - 2.0 - MU) / (3.0 * MU)) + (K2 * pi3 * r.powf_same((6.0 * NU - 2.0) / (3.0 * MU))).powf_same((2.0 + MU) / 2.0);
+    let volume = K1 * sum.powf_same(-3.0 * MU / (2.0 + MU)) * mass / GROUND_RHO;
+    1.25 * 2.0 * KR * volume.cbrt_same()
 }
 
 /// The scar of a crater `diameter` m across at unit direction `up` from the body's centre (ADR 0351): the bowl `DEPTH`
@@ -251,7 +252,7 @@ pub fn scar_heat(world: &World, hit: Block, s: &Strike, radius: f64, depth: f64,
     let (mut water_m, mut kinds) = (0.0, std::collections::HashMap::<u16, usize>::new());
     for _ in 0..SCAR_SAMPLES {
         let (x, a) = (radius * rng.f().sqrt(), rng.f() * std::f64::consts::TAU);
-        let q = (up * (x / body.radius).cos() + (e1 * a.cos() + e2 * a.sin()) * (x / body.radius).sin()).normalize();
+        let q = (up * (x / body.radius).cos_same() + (e1 * a.cos_same() + e2 * a.sin_same()) * (x / body.radius).sin_same()).normalize();
         let top = world.air_over_ground(hit.body as usize, q);
         let (lo, hi) = crate::liquid::Ground::generated(&g0, World::col(top));
         water_m += (hi - lo).max(0) as f64 / crate::liquid::U as f64;
@@ -272,9 +273,9 @@ pub fn scar_heat(world: &World, hit: Block, s: &Strike, radius: f64, depth: f64,
     // the gas: each kind's share of the samples, out to where the shock falls to its pressure
     let (p0, a, n) = (shock(s), s.size / 2.0, decay(s));
     // (each shell within the bowl: a strike larger than its scar's cap drives off no more than the bowl held)
-    let shell = |p: f64| if p0 > p { 2.0 / 3.0 * std::f64::consts::PI * ((a * (p0 / p).powf(1.0 / n)).min(radius).powi(3) - a.min(radius).powi(3)).max(0.0) } else { 0.0 };
+    let shell = |p: f64| if p0 > p { 2.0 / 3.0 * std::f64::consts::PI * ((a * (p0 / p).powf_same(1.0 / n)).min(radius).powi_same(3) - a.min(radius).powi_same(3)).max(0.0) } else { 0.0 };
     let iron_gone = p0 >= IRON_VAPOUR;
-    let (mut gas, mut dust) = (Vec::new(), shell(ROCK_VAPOUR) * GROUND_RHO + if iron_gone { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) } else { 0.0 });
+    let (mut gas, mut dust) = (Vec::new(), shell(ROCK_VAPOUR) * GROUND_RHO + if iron_gone { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi_same(3) } else { 0.0 });
     let mut kinds: Vec<(u16, usize)> = kinds.into_iter().collect();
     kinds.sort();
     for (m, k) in kinds {
@@ -289,14 +290,14 @@ pub fn scar_heat(world: &World, hit: Block, s: &Strike, radius: f64, depth: f64,
         // (its rock inside the vapour's shell counted there as dust: gassed instead, its lime the dust)
         dust += kg * (1.0 - *share as f64) - f * shell(ROCK_VAPOUR) * GROUND_RHO;
     }
-    let iron_m3 = if iron_gone { 0.0 } else { std::f64::consts::PI / 6.0 * s.size.powi(3) };
+    let iron_m3 = if iron_gone { 0.0 } else { std::f64::consts::PI / 6.0 * s.size.powi_same(3) };
     ScarHeat { water_m3, steam_kg, melt_m3, gas, dust: dust.max(0.0), iron_m3 }
 }
 
 /// The impactor's iron in a scar's floor (ADR 0351): a half sphere of `m3` (at most `LENS_MAX` cells) under the ground
 /// at unit direction `up` on body `bi`, as it is after the scar, `iron` in each cell.
 pub fn scar_lens(world: &World, bi: usize, up: DVec3, m3: f64, iron: u16) -> Vec<(Block, u16)> {
-    let rho = (3.0 * m3.min(LENS_MAX) / std::f64::consts::TAU).cbrt();
+    let rho = (3.0 * m3.min(LENS_MAX) / std::f64::consts::TAU).cbrt_same();
     let mut out = Vec::new();
     for (top, r) in disc(world, bi, up, rho) {
         for dz in 1..=((rho * rho - r * r).sqrt().round() as i32).max(1) {
@@ -332,7 +333,7 @@ pub fn scar_pool(world: &World, bi: usize, scar: &crate::world::Scar, m3: f64) -
     let mut cols = disc_cols(world, bi, scar.dir, wide);
     cols.sort_by(|a, b| a.1.total_cmp(&b.1).then(key(a.0).cmp(&key(b.0))));
     // each column's share of the lens (as deep as the level over its floor), scaled so all of `m3` is poured
-    let share: Vec<f64> = cols.iter().map(|&(_, x)| (1.0 - (x / wide).powi(2)).max(0.0) + 0.05).collect();
+    let share: Vec<f64> = cols.iter().map(|&(_, x)| (1.0 - (x / wide).powi_same(2)).max(0.0) + 0.05).collect();
     let sum: f64 = share.iter().sum::<f64>().max(1e-9);
     let (mut want, mut poured) = (0.0, 0);
     let mut out: Vec<(Block, i64)> = Vec::with_capacity(cols.len());
@@ -374,7 +375,7 @@ fn disc_cols(world: &World, bi: usize, up: DVec3, rho: f64) -> Vec<(Block, f64)>
             let (f, i, j) = fold(mid.face as usize, mid.pos.x + di, mid.pos.y + dj, body.n);
             let col = Block { body: mid.body, face: f as u8, pos: IVec3::new(i, j, mid.pos.z) };
             let d = (world.block_centre(col) - body.centre).normalize();
-            let r = d.dot(up).clamp(-1.0, 1.0).acos() * body.radius;
+            let r = d.dot(up).clamp(-1.0, 1.0).acos_same() * body.radius;
             // (the monolith's columns are no ground to melt or to pour on)
             if r < rho && !body.in_monolith(col.face, i, j) {
                 out.push((col, r));
@@ -397,26 +398,26 @@ pub fn scar_ejecta(world: &World, hit: Block, s: &Strike, dir: DVec3, radius: f6
     let up = (world.block_centre(hit) - body.centre).normalize();
     let g = world.gravity(world.block_centre(hit)).length().max(0.1);
     let ahead = (dir - up * dir.dot(up)).normalize_or_zero();
-    let fastest = s.speed * s.angle.to_radians().sin().max(0.0) / 2.0;
+    let fastest = s.speed * s.angle.to_radians().sin_same().max(0.0) / 2.0;
     let (e1, e2) = (up.any_orthonormal_vector(), up.cross(up.any_orthonormal_vector()));
     let mut out = Vec::new();
     for _ in 0..THROWN {
         // (within 0.9 radii: past it the rim has risen over where it lay)
         let (x, a) = (0.9 * radius * rng.f().sqrt(), rng.f() * std::f64::consts::TAU);
-        let side = e1 * a.cos() + e2 * a.sin();
-        let q = (up * (x / body.radius).cos() + side * (x / body.radius).sin()).normalize();
+        let side = e1 * a.cos_same() + e2 * a.sin_same();
+        let q = (up * (x / body.radius).cos_same() + side * (x / body.radius).sin_same()).normalize();
         let top = world.air_over_ground(hit.body as usize, q);
         let ground = Block { pos: top.pos - IVec3::Z, ..top };
         let m = world.block(ground);
         if !BLOCKS.solid(m) || world.closed_floor(ground) {
             continue;
         }
-        let housen = 0.55 * (g * radius).sqrt() * (x.max(s.size / 2.0) / radius).powf(-1.0 / MU);
+        let housen = 0.55 * (g * radius).sqrt() * (x.max(s.size / 2.0) / radius).powf_same(-1.0 / MU);
         let speed = housen.min(fastest).max((1.2 * g * radius).sqrt());
         let flat = (side + ahead * 0.3).normalize();
         let lift = (40.0 + 10.0 * rng.f()).to_radians();
         let w = DVec3::new(rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5) * 8.0;
-        out.push(Thrown { block: m, pos: world.block_centre(ground), v: (flat * lift.cos() + q * lift.sin()) * speed, w });
+        out.push(Thrown { block: m, pos: world.block_centre(ground), v: (flat * lift.cos_same() + q * lift.sin_same()) * speed, w });
     }
     out
 }
@@ -433,11 +434,11 @@ pub const PLUME_BINS: usize = 6;
 /// spherules did), and no drag: until the air slows a plume.
 pub fn plume(s: &Strike, g: f64, body_r: f64, crater_r: f64) -> [(f64, f64); PLUME_BINS] {
     let lo = (g * crater_r).max(1e-6).sqrt();
-    let hi = (s.speed * s.angle.to_radians().sin().max(0.0) / 2.0).max(lo);
-    let faster = |v: f64| (v / lo).powf(-3.0 * MU).min(1.0);
-    let k = (hi / lo).powf(1.0 / PLUME_BINS as f64);
+    let hi = (s.speed * s.angle.to_radians().sin_same().max(0.0) / 2.0).max(lo);
+    let faster = |v: f64| (v / lo).powf_same(-3.0 * MU).min(1.0);
+    let k = (hi / lo).powf_same(1.0 / PLUME_BINS as f64);
     std::array::from_fn(|i| {
-        let (a, b) = (lo * k.powi(i as i32), lo * k.powi(i as i32 + 1));
+        let (a, b) = (lo * k.powi_same(i as i32), lo * k.powi_same(i as i32 + 1));
         let share = if i + 1 == PLUME_BINS { faster(a) } else { faster(a) - faster(b) };
         (share, thrown((a * b).sqrt(), g, body_r).max(crater_r))
     })
@@ -450,7 +451,7 @@ fn thrown(v: f64, g: f64, r: f64) -> f64 {
     if nu >= 2.0 {
         return f64::INFINITY;
     }
-    r * 2.0 * (nu / 2.0).atan2(1.0 - nu / 2.0)
+    r * 2.0 * (nu / 2.0).atan2_same(1.0 - nu / 2.0)
 }
 
 /// The final crater's diameter (m) on stone pulling `g` m/s² (`crater_m`).
@@ -587,7 +588,7 @@ pub fn dig(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64) -> Crat
 /// The diameter of the iron sphere of a 1 m block's mass, m: a block flying as a meteoroid (ADR 0350) strikes as that,
 /// the impact's law being for an iron impactor.
 pub fn block_size() -> f64 {
-    (6.0 / std::f64::consts::PI * GROUND_RHO / IMPACTOR_RHO).cbrt()
+    (6.0 / std::f64::consts::PI * GROUND_RHO / IMPACTOR_RHO).cbrt_same()
 }
 
 /// `dig` by an impactor of `matter` (laid in its floor), throwing at most `throw_max` blocks as bodies, the rest laid
@@ -664,10 +665,10 @@ pub fn dig_with(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64, ma
                 let (h, r) = place(world.block_centre(b));
                 // (walking down, a cell over `clear` or outside the rim is passed, not an end: the columns close in
                 // on the axis with depth, and a cliff's foot is still in the bowl; the review)
-                if !above && h > -depth * (1.0 - (r / radius).min(1.0).powi(2)) && (r >= radius || h > clear) {
+                if !above && h > -depth * (1.0 - (r / radius).min(1.0).powi_same(2)) && (r >= radius || h > clear) {
                     return Some(false);
                 }
-                if r >= radius || (!above && h <= -depth * (1.0 - (r / radius).powi(2))) || h > clear {
+                if r >= radius || (!above && h <= -depth * (1.0 - (r / radius).powi_same(2))) || h > clear {
                     return None;
                 }
                 let m = world.block(b);
@@ -708,7 +709,7 @@ pub fn dig_with(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64, ma
     let iron = matter;
     // (vaporised past `IRON_VAPOUR`: none of it is left, it is dust)
     let iron_gone = shock(s) >= IRON_VAPOUR;
-    let impactor = if iron_gone { 0 } else { ((std::f64::consts::PI / 6.0 * s.size.powi(3)).round() as usize).max(1) };
+    let impactor = if iron_gone { 0 } else { ((std::f64::consts::PI / 6.0 * s.size.powi_same(3)).round() as usize).max(1) };
     let mut floor: Vec<usize> = (0..solid.len()).collect();
     floor.par_sort_by(|&a, &b| (solid[a].2 + solid[a].3).total_cmp(&(solid[b].2 + solid[b].3)));
     let floor_cells: HashSet<Block> = floor.iter().take(impactor).map(|&k| solid[k].0).collect();
@@ -721,12 +722,12 @@ pub fn dig_with(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64, ma
     // `ROCK_VAPOUR` (not the impactor's cells): the block gone, its gas left in its cell, the rest of it dust
     let (p0, a, n_dec) = (shock(s), s.size / 2.0, decay(s));
     let mut gas = Vec::new();
-    let (mut vaporised, mut dust) = (0, if iron_gone { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi(3) } else { 0.0 });
+    let (mut vaporised, mut dust) = (0, if iron_gone { IMPACTOR_RHO * std::f64::consts::PI / 6.0 * s.size.powi_same(3) } else { 0.0 });
     solid.retain(|&(b, m, h, r)| {
         if floor_cells.contains(&b) {
             return true;
         }
-        let p = p0 * (a / (h * h + r * r).sqrt()).min(1.0).powf(n_dec);
+        let p = p0 * (a / (h * h + r * r).sqrt()).min(1.0).powf_same(n_dec);
         if let Some((name, share, _)) = BLOCKS.get(m).and_then(|d| d.gas.as_ref()).filter(|g| p >= g.2 as f64 * 1e9) {
             let sp = crate::gas::SPECIES.iter().position(|x| x.name == name).expect("blocks.rs checks a gas's species");
             gas.push((b, sp, *share as f64 * GROUND_RHO));
@@ -750,7 +751,7 @@ pub fn dig_with(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64, ma
     // sideways along the flight's own heading, a little (an oblique strike throws more downrange)
     let ahead = (dir - up * dir.dot(up)).normalize_or_zero();
     // the fastest leave at half the speed into the ground (`plume`)
-    let fastest = s.speed * s.angle.to_radians().sin().max(0.0) / 2.0;
+    let fastest = s.speed * s.angle.to_radians().sin_same().max(0.0) / 2.0;
     for (k, &(b, m, _, r)) in solid.iter().enumerate() {
         // (not from the impactor's cells, whose iron a body would start inside: the review)
         if k % every == 0 && thrown.len() < throw_max && !floor_cells.contains(&b) {
@@ -761,18 +762,18 @@ pub fn dig_with(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64, ma
             } else {
                 let a = rng.f() * std::f64::consts::TAU;
                 let s0 = up.any_orthonormal_vector();
-                s0 * a.cos() + up.cross(s0) * a.sin()
+                s0 * a.cos_same() + up.cross(s0) * a.sin_same()
             };
             let out = (out + ahead * 0.3).normalize();
             // from near the middle the fastest (Housen: speed falls with the launch distance), landing 1.2 to 3 radii off
             let range = radius * (1.2 + 1.8 * (1.0 - r / radius) * (0.6 + 0.4 * rng.f()));
             let lift = (40.0 + 20.0 * rng.f()).to_radians();
-            let speed = (g * range / (2.0 * lift).sin()).sqrt();
+            let speed = (g * range / (2.0 * lift).sin_same()).sqrt();
             // and from nearer the middle faster still, as Housen and Holsapple's v = C1 sqrt(g R) (x/R)^(-1/mu) (C1
             // 0.55), from the impactor's radius out, at most `fastest` (ADR 0350: a large strike's past orbit)
-            let housen = 0.55 * (g * radius).sqrt() * (r.max(s.size / 2.0) / radius).powf(-1.0 / MU);
+            let housen = 0.55 * (g * radius).sqrt() * (r.max(s.size / 2.0) / radius).powf_same(-1.0 / MU);
             let speed = speed.max(housen.min(fastest));
-            let v = (out * lift.cos() + up * lift.sin()) * speed;
+            let v = (out * lift.cos_same() + up * lift.sin_same()) * speed;
             let w = DVec3::new(rng.f() - 0.5, rng.f() - 0.5, rng.f() - 0.5) * 8.0;
             thrown.push(Thrown { block: m, pos: c, v, w });
         } else {
@@ -799,7 +800,7 @@ pub fn dig_with(world: &World, hit: Block, s: &Strike, dir: DVec3, seed: u64, ma
     cols.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
     // (a crater of 0.6 m or more always has columns round it; none would lose what was dug)
     debug_assert!(!cols.is_empty());
-    let weight: Vec<f64> = cols.iter().map(|c| (radius / c.1).powi(3)).collect();
+    let weight: Vec<f64> = cols.iter().map(|c| (radius / c.1).powi_same(3)).collect();
     let (on_ground, buried) = (share(&weight, lay.len()), share(&weight, standing.len()));
     // where each column's share starts in what lay and what stood, so the columns are built on every core
     let starts = |n: &[usize]| n.iter().scan(0, |a, &x| { let s = *a; *a += x; Some(s) }).collect::<Vec<usize>>();
@@ -878,7 +879,7 @@ pub fn boil(world: &mut World, hit: Block, c: &Crater, joules: f64) -> (Vec<(Blo
                 let q = world.block_centre(b) - p;
                 let (h, r) = (q.dot(up), (q - up * q.dot(up)).length());
                 // over the bowl's floor (a cell under it, as `dig`'s): water in a cave below is not reached (the review)
-                if b.pos.z >= 0 && r < c.radius && h > -c.depth * (1.0 - (r / c.radius).powi(2)) - 1.0 {
+                if b.pos.z >= 0 && r < c.radius && h > -c.depth * (1.0 - (r / c.radius).powi_same(2)) - 1.0 {
                     cells.push((q.length(), b));
                 }
             }
@@ -956,7 +957,7 @@ impl Meteoroid {
         let depth = top - at.distance(world.bodies[world.nearest(at)].centre);
         let wet = (depth / (-dir.dot(up)).max(0.05)).clamp(0.0, len);
         let per_m = 0.75 * FORM_DRAG * crate::fluids::FLUIDS.now().get(kind).density as f64 / (IMPACTOR_RHO * self.size.max(0.01));
-        self.v *= (-per_m * wet).exp();
+        self.v *= (-per_m * wet).exp_same();
     }
 
     /// The path that meets the point `at` at velocity `v` after `secs` s of flight: flown backward from there,
@@ -991,7 +992,7 @@ impl Meteoroid {
     pub fn strike(&self, world: &World, hit: Block) -> (Strike, DVec3) {
         let dir = self.v.normalize_or_zero();
         let up = crate::phys::up(world, world.block_centre(hit));
-        let angle = (-dir.dot(up)).clamp(0.0, 1.0).asin().to_degrees().max(1.0);
+        let angle = (-dir.dot(up)).clamp(0.0, 1.0).asin_same().to_degrees().max(1.0);
         (Strike { size: self.size, speed: self.v.length(), angle }, dir)
     }
 }

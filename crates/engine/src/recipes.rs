@@ -1,6 +1,7 @@
 //! Recipes of the crafting grid (`data/recipes.toml`; ADR 0140, superseding ADR 0139's list): a
 //! shaped pattern of items and what it makes. The grid is 9 of the player's own slots (`items::CRAFT_AT`): the
 //! inventory's 2 x 2 is its top left, a workbench's 3 x 3 all of it. The wire names a recipe by its name.
+use crate::same::Same;
 use crate::items::{self, Items, Slot, Stack, CRAFT, CRAFT_AT, ITEMS};
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -252,7 +253,7 @@ impl FurnaceDef {
     /// The share of its top a solar furnace reaches in sunlight of `flux` W/m2 (its `drive`): its pot heats until it glows away all it is
     /// given (Stefan-Boltzmann), so its kelvin go by the fourth root of the light. The mirrors turn to the sun: its height does not matter.
     pub fn sun_share(&self, flux: f64) -> f32 {
-        let c = (self.suns * flux.max(0.0) * MIRRORED / crate::world::SIGMA).powf(0.25) - 273.15;
+        let c = (self.suns * flux.max(0.0) * MIRRORED / crate::world::SIGMA).powf_same(0.25) - 273.15;
         ((c as f32 - crate::furnace::AIR_C) / (self.top - crate::furnace::AIR_C)).clamp(0.0, 1.0)
     }
 }
