@@ -2423,7 +2423,7 @@ tip = ["Builds, clears and repairs from plans", "yellow: Put it in a wired robot
 name = "building plan"
 stack = 16
 look = "blue lamp"
-tip = ["Copies what stands between two corners", "yellow: Place button on one corner, then on the opposite one"]
+tip = ["Copies what stands between two corners, or a whole ship", "yellow: Place button on one corner, then on the opposite one; on a cockpit: the ship"]
 
 [[item]]
 name = "drawn plan"

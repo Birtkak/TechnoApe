@@ -97,6 +97,11 @@ impl App {
         crate::piles::planned(w, &set, &|n| models.lying_scale(n))
     }
 
+    /// The block laid out at `b`, when `m` is what goes there: it goes down turned as its ghost.
+    pub(crate) fn plan_at(&self, b: Block, m: u16) -> Option<u16> {
+        self.robots.plans.get(&b).copied().filter(|w| *w != AIR && engine::edit::turns_into(m, *w))
+    }
+
     /// The block the plan in hand would be used on.
     pub(crate) fn plan_target(&self) -> Option<Block> {
         let (hit, _) = self.aim.filter(|_| self.dead.is_none() && !self.hammer && !self.spectator)?;

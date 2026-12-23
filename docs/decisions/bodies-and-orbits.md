@@ -799,7 +799,10 @@ The developer's call (2026-12-23), of the proposals for flight: the ship check, 
   holds that thing's velocity; nothing there: it stands still over the ground, which takes propellant. A new push on the stick, a trip or an empty seat ends it. Not saved.
 - The landing view (`engine::landing`, `client::landing`): under 300 m, the columns under the ship from above, even when they differ by 2 layers at most. The client looks at them itself,
   0.4 ms a frame at the most.
-- Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, PROTOCOL 0x7A_0031. No save change.
+- Mirror building (`engine::mirror`, `ToServer::Mirror`): an upright plane along the look through the aimed block or beside it. The server places the other half after the first, by the same rules and
+  paid the same, up to 64 blocks from where the plane was set, beyond the player's own reach. A row with `diagonal` (a hull's corners) turns as one that lies between two ways. Placing only.
+- Saved ships are the robots' drawn plans: a building plan used on a cockpit draws the ship, its first corner under the cockpit. A ghost filled in by hand takes the ghost's turn.
+- Formats: `Helm::trim`, `Helm::beside`, `ToServer::Match`, `ToServer::Mirror`, PROTOCOL 0x7A_0031. No save change.
 Claude's defaults, for the developer to judge: every number here.
 
 ## No longer holds

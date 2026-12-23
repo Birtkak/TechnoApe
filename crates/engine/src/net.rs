@@ -181,8 +181,10 @@ pub enum ToServer {
     Bound(Option<u16>),
     /// The pilot looks at where the ship can go ([draft]): answered by `ToClient::Ways`.
     Ways,
-    /// The pilot asks its computer to stop the ship beside what it looks at ([draft], `ship::Beside`), or to let go of it. Last variant.
+    /// The pilot asks its computer to stop the ship beside what it looks at ([draft], `ship::Beside`), or to let go of it.
     Match,
+    /// The plane this player builds on both sides of ([draft]), or none any more. Last variant.
+    Mirror(Option<crate::mirror::Mirror>),
 }
 
 /// A dev tool's power, least and most (ADR draft-dev-tools): the wheel steps it by `DEV_STEP` a notch.

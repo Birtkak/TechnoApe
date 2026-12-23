@@ -134,7 +134,7 @@ pub(super) struct Robots {
     air: BTreeMap<u32, Robot>,
     next: u32,
     /// The cells laid out, and the plans drawn on items, by number.
-    plans: BTreeMap<PileKey, Want>,
+    pub(super) plans: BTreeMap<PileKey, Want>,
     drawn: BTreeMap<u64, Plan>,
     /// Each player's first corner, and whether to clear.
     corner: BTreeMap<u32, (Block, Tool)>,
@@ -179,9 +179,15 @@ impl Robots {
         self.stations.get(&k).is_some_and(|j| *j <= STORE - watts)
     }
 
-    fn unplan(&mut self, k: PileKey) {
+    pub(super) fn unplan(&mut self, k: PileKey) {
         if self.plans.remove(&k).is_some() {
             self.laid.push(k);
+        }
+    }
+    /// Block `now` put at `k` by hand: what was laid out there is done.
+    pub(super) fn filled(&mut self, k: PileKey, now: u16) {
+        if self.plans.get(&k).is_some_and(|w| w.block == robots::planned(now)) {
+            self.unplan(k);
         }
     }
     fn plan(&mut self, k: PileKey, w: Want) {
@@ -229,6 +235,16 @@ impl Free {
     fn none(&self) -> bool {
         self.flying.is_empty() && self.docked.iter().all(|d| d.2 == 0)
     }
+}
+
+/// So many of each item, the most first: "35 ship hull, 23 fuel tank and 2 other kinds".
+fn listed(need: std::collections::BTreeMap<u16, u32>) -> String {
+    const KINDS: usize = 8;
+    let mut v: Vec<(u16, u32)> = need.into_iter().collect();
+    v.sort_by_key(|n| std::cmp::Reverse(n.1));
+    let more = v.len().saturating_sub(KINDS);
+    let said: Vec<String> = v.iter().take(KINDS).map(|(item, n)| format!("{n} {}", ITEMS.name(*item))).collect();
+    said.join(", ") + &if more > 0 { format!(" and {more} other kinds") } else { String::new() }
 }
 
 impl Server {
@@ -810,7 +826,12 @@ impl Server {
         let c = &self.clients[i];
         let (id, look) = (c.player.id, edit::look_turn(&self.world, at, c.phys.fwd) as u8);
         let line = if tool == Tool::Lay {
-            self.lay_out(at, held.payload, look)
+            let line = self.lay_out(at, held.payload, look);
+            // (what a builder without robots goes and gets)
+            let lacks = if line.starts_with("Laid out") && !self.clients[i].creative { self.still_needs(i, held.payload) } else { None };
+            line + &lacks.unwrap_or_default()
+        } else if tool == Tool::Draw && engine::ship::is_helm(self.world.block(at)) && self.bots.corner.get(&id).is_none_or(|c| c.1 != tool) {
+            self.draw_ship(i, k, at, look)
         } else {
             match self.bots.corner.remove(&id).filter(|c| c.1 == tool && (c.0.body, c.0.face) == (at.body, at.face)) {
                 None => {
@@ -848,8 +869,47 @@ impl Server {
     }
 
     fn draw_plan(&mut self, i: usize, k: usize, from: Block, lo: glam::IVec3, hi: glam::IVec3, look: u8) -> String {
+        self.draw_cells(i, k, from, self.built_in(from, lo, hi), look)
+    }
+
+    /// The whole ship the cockpit at `at` is of ([draft]), on the plan in client i's slot `k`; laid out, its cockpit stands over the block used.
+    fn draw_ship(&mut self, i: usize, k: usize, at: Block, look: u8) -> String {
+        let hull = match self.hull(at) {
+            Ok(h) => h,
+            Err(e) => return format!("Cockpit: {e}"),
+        };
+        let cell = |o: glam::IVec3| Block { pos: at.pos + o, ..at };
+        let low = hull.iter().map(|o| o.z).min().unwrap_or(0);
+        let mut built: Vec<_> = hull.iter().map(|o| (cell(*o), self.world.block(cell(*o)))).collect();
+        built.sort_by_key(|c| c.0.pos.z);
+        let mut need = std::collections::BTreeMap::new();
+        for (_, m) in built.iter().filter(|c| robots::holds(c.1)) {
+            *need.entry(robots::made_of(robots::planned(*m))).or_insert(0u32) += 1;
+        }
+        let said = self.draw_cells(i, k, cell(glam::IVec3::Z * low), built, look);
+        if !said.starts_with("Drawn") {
+            return said;
+        }
+        format!("The ship is saved on the plan: {}. Use it on a launch pad: the ship stands there as a ghost, its cockpit over that block, to fill in by hand or by robots.", listed(need))
+    }
+
+    /// What client i has not on them of plan `id`'s blocks; None: they have it all.
+    fn still_needs(&self, i: usize, id: u64) -> Option<String> {
+        let mut need = std::collections::BTreeMap::new();
+        for (_, w) in &self.bots.drawn.get(&id)?.cells {
+            *need.entry(robots::made_of(w.block)).or_insert(0u32) += 1;
+        }
+        for (item, n) in &mut need {
+            *n = n.saturating_sub(items::count(&self.clients[i].slots, *item));
+        }
+        need.retain(|_, n| *n > 0);
+        (!need.is_empty()).then(|| format!(" To build it by hand you still need {}.", listed(need)))
+    }
+
+    /// What is built in cells `built` drawn on the plan in client i's slot `k`, its first corner at `from`.
+    fn draw_cells(&mut self, i: usize, k: usize, from: Block, built: Vec<(Block, u16)>, look: u8) -> String {
         let choice = |b: Block| self.furnaces.get(&key(b)).and_then(|f| f.choice.clone());
-        let cells: Vec<_> = self.built_in(from, lo, hi).into_iter().filter(|c| robots::holds(c.1)).map(|(b, m)| ((b.pos - from.pos).to_array(), Want { block: robots::planned(m), choice: choice(b) })).collect();
+        let cells: Vec<_> = built.into_iter().filter(|c| robots::holds(c.1)).map(|(b, m)| ((b.pos - from.pos).to_array(), Want { block: robots::planned(m), choice: choice(b) })).collect();
         if cells.is_empty() {
             return "Nothing built between those corners.".into();
         }

@@ -1092,6 +1092,8 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         helm: None,
         ways: Default::default(),
         landing: Default::default(),
+        mirror: None,
+        ghost_mirror: None,
         aboard: None,
         exhaust_at: Instant::now(),
         liftoff: Default::default(),

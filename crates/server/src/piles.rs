@@ -61,7 +61,26 @@ impl Server {
     /// Client `i` digs or places `shape`: all of it or none. False when the shape fails `valid_shape`, a
     /// survival dig was not held for its time, or a survival player cannot pay for every block it places.
     pub(super) fn edit(&mut self, i: usize, shape: &Shape, m: u16, put: Option<u16>, changed: &mut Vec<(Block, u16)>) -> bool {
-        if self.clients[i].vitals.dead.is_some() || !self.valid_shape(shape, m, DVec3::from_array(self.clients[i].player.pos)) {
+        self.edit_from(i, shape, m, put, DVec3::from_array(self.clients[i].player.pos), changed)
+    }
+
+    /// The other half of `shape`, just placed of `m` by client i, when it builds in a mirror ([draft]): paid for as the first, and as far off as the
+    /// mirror reaches.
+    pub(super) fn mirrored(&mut self, i: usize, shape: &Shape, m: u16, changed: &mut Vec<(Block, u16)>) {
+        let Some(mirror) = self.clients[i].mirror else { return };
+        let Some(other) = mirror.shape(shape).filter(|s| s.fits(&self.world)) else { return };
+        let first = Block { body: shape.body, face: shape.face, pos: shape.min };
+        let put = (shape.min == shape.max).then(|| mirror.block(self.world.block(first)));
+        let from = self.world.block_centre(Block { pos: (other.min + other.max) / 2, ..first });
+        let short = !self.clients[i].creative && items::count(&self.clients[i].slots, m) < (other.size().x * other.size().y * other.size().z) as u32;
+        if !self.edit_from(i, &other, m, put, from, changed) && short && !self.clients[i].busy(self.tick, 40) {
+            self.clients[i].link.send(ToClient::Chat("Mirror: no more of it for the other side.".into()));
+        }
+    }
+
+    /// `edit` reached from point `from`.
+    fn edit_from(&mut self, i: usize, shape: &Shape, m: u16, put: Option<u16>, from: DVec3, changed: &mut Vec<(Block, u16)>) -> bool {
+        if self.clients[i].vitals.dead.is_some() || !self.valid_shape(shape, m, from) {
             return false;
         }
         // a dig of one cell with snow in eighths on it takes the snow, not the block (ADR 0189)
@@ -220,6 +239,11 @@ impl Server {
                 self.world.set_block(b, m);
                 changed.push((b, m));
                 self.events.push(Event::Edit { at: b, was, now: m, by: Some(id) });
+            }
+        }
+        if m != AIR {
+            for &(b, _) in &cells {
+                self.bots.filled(key(b), self.world.block(b));
             }
         }
         for (b, m) in halves {

@@ -61,6 +61,7 @@ pub mod liftoff;
 pub mod lightning;
 pub mod lines;
 pub mod liquid;
+pub mod mirror;
 pub mod live;
 pub mod map;
 pub mod meteorites;

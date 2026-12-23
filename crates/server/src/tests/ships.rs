@@ -1204,3 +1204,51 @@ fn cost_of_loaders() {
         }
     }
 }
+
+/// A building plan used on a cockpit saves the whole ship: laid out on another pad its ghost stands there with every block, says what is missing, and
+/// filled in by hand in the ghost's own turns it flies.
+#[test]
+fn a_ship_is_saved_on_a_plan_and_built_again_on_another_pad() {
+    let (mut s, l) = server_with(1);
+    let helm = built(&mut s);
+    // (a block that turns, and one the plan has to turn with it)
+    let slope = Block { pos: helm.pos + IVec3::new(0, 0, 3), ..helm };
+    s.world.set_block(slope, BLOCKS.id("ship hull slope 1"));
+    let n = s.hull(helm).unwrap().len();
+    s.clients[0].slots[0] = Some(Stack::new(ITEMS.named("building plan").unwrap(), 1));
+    s.clients[0].hand = 0;
+    l[0].send(ToServer::Strike(helm));
+    s.tick();
+    let said = chat(&l[0]);
+    assert!(said.iter().any(|t| t.starts_with("The ship is saved") && t.contains("ship hull") && t.contains("1 cockpit")), "{said:?}");
+    let plan = s.clients[0].slots[0].unwrap();
+    assert_eq!(ITEMS.name(plan.item), "drawn plan");
+    // another pad, as high, 12 blocks on
+    let pad = |x: i32, y: i32| Block { pos: helm.pos + IVec3::new(12 + x, y, -3), ..helm };
+    for x in -5..=5 {
+        for y in -5..=5 {
+            s.world.set_block(pad(x, y), BLOCKS.id("launch pad"));
+        }
+    }
+    let stand = s.world.block_centre(Block { pos: pad(-4, -4).pos + IVec3::Z, ..helm });
+    (s.clients[0].phys.pos, s.clients[0].player.pos, s.clients[0].creative) = (stand, stand.to_array(), false);
+    wait(&mut s, 1.0);
+    drain(&l[0]);
+    // (looking the other way now: the ship turns with the look)
+    l[0].send(ToServer::Strike(pad(0, 0)));
+    s.tick();
+    let said = chat(&l[0]);
+    assert!(said.iter().any(|t| t.starts_with(&format!("Laid out: {n} blocks.")) && t.contains("you still need") && t.contains("ship hull")), "{said:?}");
+    assert_eq!(s.bots.plans.len(), n);
+    s.clients[0].creative = true;
+    let mut want: Vec<_> = s.bots.plans.iter().map(|(k, w)| (unkey(*k), w.block)).collect();
+    want.sort_by_key(|w| w.0.pos.z);
+    for (seq, (b, w)) in want.iter().enumerate() {
+        let up = s.world.block_centre(*b);
+        s.clients[0].player.pos = up.to_array();
+        assert!(s.edit(0, &Shape::one(*b), engine::robots::made_of(*w), Some(*w), &mut Vec::new()), "{seq}: {}", BLOCKS.get(*w).unwrap().name);
+    }
+    assert!(s.bots.plans.is_empty(), "every ghost filled: {}", s.bots.plans.len());
+    let again = want.iter().find(|w| engine::ship::is_helm(w.1)).unwrap().0;
+    assert_eq!(s.hull(again).unwrap().len(), n);
+}

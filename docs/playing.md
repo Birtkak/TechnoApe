@@ -589,6 +589,9 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   ball bearings from a steel ingot; `["GBG"]` (gravel, bitumen) lays 3 `asphalt`, walked on 1.3 times as fast. `/give oil_derrick`,
   `/give refinery_column_interface`, `/give column_section 5`, `/give crude_oil_bucket` or `/give steel bucket of oil`. Check: `cargo test -p server tests::oil`,
   `cargo test -p engine oil`, `cargo test -p engine road_of_asphalt`.
+- Mirror building ([draft]): look at the block in the middle of what you build, along its length, and press N: what you place on one side also goes down on the other, turned as in a
+  mirror and paid for from your pack. N again puts the middle between two blocks (for an even width), and once more turns it off. The plane is drawn, and the other half's ghost
+  shows before you place. Digging takes one side only. Check: `cargo test -p server a_mirror`, `cargo test -p engine mirror::`.
 - Spaceships ([draft]): lay `launch pad` blocks as a floor and build on them, of any blocks: what is joined to the `cockpit` is the ship. It
   needs a `ship engine` (845 kN, lifts about 60 t) under it with nothing right below it but the pad, and a `fuel tank` (1000 kg); `ship hull` and `ship window`
   are the light walls. Use `propellant canister`s on a tank to fill it (250 kg each, the empty canister comes back). The place button on the cockpit sits you down
@@ -677,8 +680,8 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
 - Carrying: robots take from **supply chests** and **storage chests** and fill **request chests**. A request chest's top row says what it
   wants: one item there asks for a full stack, two for two. Belts, chutes and robots leave that row alone.
 - Building: with a **building plan** in hand, the place button on two corners draws what is built between them (at most 48 blocks a side,
-  4096 blocks); the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
-  robots take the blocks from the chests. A **clearing plan** on two corners marks what is to go, and again unmarks it.
+  4096 blocks); used on a ship's cockpit it saves the whole ship on its pad at once, and says how many of each block it takes; the place button with the **drawn plan** lays it out on the block looked at, turned with you, and again takes it back. The
+  robots take the blocks from the chests, or fill the ghosts in by hand: each block goes down turned as its ghost, and the plan says what you still need. A **clearing plan** on two corners marks what is to go, and again unmarks it.
 - Repair: what a fire, an impact or a melt takes within a station's reach is laid out to be built again by itself.
 - `/robots` says how the networks stand; `/robots cancel` drops all work laid out.
 

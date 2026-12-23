@@ -215,6 +215,9 @@ pub(crate) struct App {
     pub(crate) helm: Option<engine::ship::Helm>,
     pub(crate) ways: crate::ways::Ways,
     pub(crate) landing: crate::landing::Landing,
+    /// The plane this player builds on both sides of ([draft]), and the one whose lines are drawn.
+    pub(crate) mirror: Option<engine::mirror::Mirror>,
+    pub(crate) ghost_mirror: Option<engine::mirror::Mirror>,
     pub(crate) aboard: Option<(u32, Instant)>,
     /// When the ships' engines last flamed (`rigid::exhaust`).
     pub(crate) exhaust_at: Instant,

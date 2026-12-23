@@ -252,6 +252,7 @@ impl Server {
                 aboard: None,
                 aired: false,
                 helm_used: 0,
+                mirror: None,
                 busy_to: 0,
                 beam: None,
                 beams_sent: (Vec::new(), 0),
@@ -447,6 +448,9 @@ impl Server {
                             c.player.fwd = c.phys.fwd.as_vec3().to_array();
                         }
                         let ok = self.edit(i, &shape, material, put, &mut changed);
+                        if ok && material != AIR {
+                            self.mirrored(i, &shape, material, &mut changed);
+                        }
                         self.clients[i].done.push((seq, ok));
                         self.clients[i].swing = self.clients[i].swing.wrapping_add(ok as u8);
                         // the dig is done: its hold ends, and the others' cracks with it
@@ -558,6 +562,7 @@ impl Server {
                     Recv::Msg(ToServer::Touch { id, at }) => self.touch(i, id, glam::IVec3::from_array(at)),
                     Recv::Msg(ToServer::Bound(to)) => self.bound(i, to),
                     Recv::Msg(ToServer::Ways) => self.ways(i),
+                    Recv::Msg(ToServer::Mirror(m)) => self.clients[i].mirror = m.filter(|m| self.exists(m.at)),
                     Recv::Msg(ToServer::Match) => self.match_speed(i),
                     Recv::Msg(ToServer::Wrench(at)) => self.wrench(i, at, &mut changed),
                     Recv::Msg(ToServer::Survey(at)) => self.save_finding(i, at),
