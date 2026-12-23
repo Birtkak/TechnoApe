@@ -929,6 +929,8 @@ pub const MOON_AT: DVec3 = DVec3::new(1.0e7, 0.0, 0.0);
 /// A gas body's grid lies its index times this out instead (step 6a): its sphere of influence from its mass
 /// (`World::soi`, 7.5 Mm for the giant) would reach the grids MOON_AT apart.
 pub const GAS_AT: DVec3 = DVec3::new(1.0e8, 0.0, 0.0);
+/// Where the row of the grids of the bodies from generation `PLANETS` on starts (`frames::grid_at`).
+pub const ROW2_AT: DVec3 = DVec3::new(0.0, -1.0e9, 0.0);
 /// The inertial frame's origin (the sun's centre) in the shared coordinates: far enough that the sun's
 /// surroundings (/goto sun, some million km out at 23,500 planet radii) never fall in a body's frame.
 pub const INERTIAL_AT: DVec3 = DVec3::new(0.0, 0.0, -1.0e10);

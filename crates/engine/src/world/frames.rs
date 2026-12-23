@@ -118,7 +118,7 @@ impl World {
             crate::bake::window(0.05 + step * i as f32, 0.05 + step * (i + 1) as f32);
             crate::bake::part("building the world", 0.0);
             let t = std::time::Instant::now();
-            let (b, l) = make_body(rows, i, n, map, if rows[i].gas() { GAS_AT } else { MOON_AT } * i as f64, &bodies, &sky, seed, warp, gen);
+            let (b, l) = make_body(rows, i, n, map, grid_at(&rows[i], i), &bodies, &sky, seed, warp, gen);
             if laps {
                 eprintln!("[world] {} ({} columns): {:.2} s", rows[i].name, n, t.elapsed().as_secs_f64());
             }
@@ -581,6 +581,16 @@ impl World {
             }
         }
         best
+    }
+}
+
+/// Where the grid of body `i` of `rows` lies (ADR 0022): a gas body's `GAS_AT` apart, the others' `MOON_AT`; those of `PLANETS` on
+/// in a row of their own, since thirty of them in the first would reach the giants' spheres.
+fn grid_at(row: &Row, i: usize) -> DVec3 {
+    match row.gas() {
+        true => GAS_AT * i as f64,
+        false if row.since >= PLANETS => ROW2_AT + MOON_AT * i as f64,
+        false => MOON_AT * i as f64,
     }
 }
 
