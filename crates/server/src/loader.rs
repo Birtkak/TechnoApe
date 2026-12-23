@@ -4,6 +4,7 @@
 //! shortcut: two ships on one pad are filled as one, tank after tank.
 use super::*;
 use crate::ships::{level, step, SIDES};
+use engine::blocks::AIR;
 use engine::items::Stack;
 use engine::ship::{self, SHIPS};
 use glam::IVec3;
@@ -18,13 +19,17 @@ const LOOK: u64 = TICK_HZ as u64;
 /// Where fuel is loaded: each loader with the tanks over its pad as last looked at, and every tank block that stands.
 #[derive(Default)]
 pub(super) struct Fuelling {
-    loaders: BTreeMap<PileKey, Vec<PileKey>>,
-    tanks: BTreeSet<PileKey>,
+    pub(super) loaders: BTreeMap<PileKey, Vec<PileKey>>,
+    pub(super) tanks: BTreeSet<PileKey>,
 }
 
 /// Whether `item` fills a ship's tank.
 pub(super) fn is_fuel(item: u16) -> bool {
     SHIPS.fuel_of(item).is_some()
+}
+
+pub(super) fn fuel_in(s: &Slot) -> bool {
+    s.is_some_and(|s| is_fuel(s.item))
 }
 
 /// `s` put into `slots` whole, or not at all.
@@ -48,8 +53,8 @@ impl Server {
     /// The loaders and tanks the edits add or take (`changed`, or a save's edits).
     pub(super) fn note_loaders(&mut self, changed: &[(Block, u16)]) {
         for (b, _) in changed {
-            // (as it stands now: a cell may change twice in a tick)
-            let (k, m) = (key(*b), self.world.block(*b));
+            // (as it stands now: a cell may change twice in a tick; and as edited, for a body whose ground is not in yet reads as air)
+            let (k, m) = (key(*b), self.world.edit(*b).unwrap_or(AIR));
             if ship::is_loader(m) {
                 self.fuelling.loaders.entry(k).or_default();
             } else {
@@ -101,7 +106,7 @@ impl Server {
         let mut loaders = std::mem::take(&mut self.fuelling.loaders);
         for (k, tanks) in &mut loaders {
             let b = unkey(*k);
-            let Some(slots) = self.chests.get(k).filter(|s| self.world.loaded(b.body as usize) && s.iter().flatten().any(|s| is_fuel(s.item))) else {
+            let Some(slots) = self.chests.get(k).filter(|s| self.world.loaded(b.body as usize) && s.iter().any(fuel_in)) else {
                 continue;
             };
             if self.tick.is_multiple_of(LOOK) {
@@ -151,7 +156,7 @@ impl Server {
                 ", full".into()
             } else if !slots.iter().flatten().any(|s| fits(&s)) {
                 format!(". Bring {}s by belt, chute or hand", f.item)
-            } else if slots.iter().all(|s| s.is_some()) && slots.iter().flatten().filter(fits).all(|s| s.n > 1) {
+            } else if slots.iter().flatten().filter(fits).all(|s| s.n > 1 && SHIPS.fuel_of(s.item).and_then(|g| g.empties(1)).is_some_and(|e| stow(&slots, e).is_none())) {
                 ". No room for the empties: take them out by belt, chute or hand".into()
             } else {
                 ", filling".into()

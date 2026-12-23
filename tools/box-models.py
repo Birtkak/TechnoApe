@@ -459,7 +459,7 @@ def loader(k):
     k.drum((14, 11.5, 6.5), (6, 13), "z", DARK, 2, 4, front=lambda f: f.rect(1, 1, f.w - 2, f.h - 2, DARK, 3))
     k.box((12, 9.5, 2.8), (4, 4, 1), "bronze rich", 4)
     k.box((22, 6, 5), (5, 3, 5), COPPER, 3)
-    k.box((23.5, 7, 1), (2, 2, 5), "bronze rich", 3)
+    k.box((23.5, 6.6, 1), (2, 2, 5), "bronze rich", 3)
     dial(k, 22, 11, 7.6)
     lamp(k, 5, 15, 8.4, "glaze green rich", 4)
 

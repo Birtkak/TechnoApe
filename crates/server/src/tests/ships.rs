@@ -740,9 +740,56 @@ fn a_loader_says_what_it_lacks() {
     // the belts leave slots for the empties
     s.chests.remove(&key(near));
     assert_eq!(s.fill(near, Stack::new(ITEMS.named("propellant canister").unwrap(), 400)), 400 - 16 * 12);
+    // a chute under it takes the empties alone too, and so would a bucket elevator
+    let under = |z: i32| Block { pos: near.pos + IVec3::Z * z, ..near };
+    stand(&mut s, &[(under(-1), "chute"), (under(-2), "chest")]);
+    put_in(&mut s, near, 4, "empty canister", 3);
+    run(&mut s, 3.0);
+    assert_eq!((in_chest(&s, under(-2), "empty canister"), in_chest(&s, under(-2), "propellant canister")), (3, 0));
+    assert!(!s.passes(near, under(-2)), "only fuel left in it");
+    // one full of fuel with room in a stack of empties is not stuck
+    s.tanks.clear();
+    (0..items::CHEST_SLOTS).for_each(|k| put_in(&mut s, near, k, "propellant canister", 16));
+    put_in(&mut s, near, 17, "empty canister", 3);
+    assert!(s.loader_line(near).contains("filling"), "{}", s.loader_line(near));
     // a save knows its loaders again
     let mut t = Server::from_save(s.snapshot(), channel().1);
     t.tanks.clear();
     run(&mut t, 4.0);
     assert_eq!(t.tanks.get(&key(tank)), Some(&1000.0));
+}
+
+/// What loaders cost a tick on the widest pad there is, with fuel left over a full ship: ten of them, each looking once a second.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_loaders() {
+    let (mut s, _l) = server_with(0);
+    let (_, air) = on_land(&s);
+    let o = |x: i32, y: i32, z: i32| Block { pos: air.pos + IVec3::new(x, y, 12 + z), ..air };
+    for (x, y) in (0..64).flat_map(|x| (0..64).map(move |y| (x, y))) {
+        s.world.set_block(o(x, y, 0), BLOCKS.id("launch pad"));
+    }
+    let tanks: Vec<(Block, &str)> = (0..2000).map(|k| (o(k % 20, k / 20 % 20, 1 + k / 400), "fuel tank")).collect();
+    stand(&mut s, &tanks);
+    let loaders: Vec<(Block, &str)> = (0..10).map(|k| (o(-1, k, 0), "fuel loader")).collect();
+    for full in [false, true] {
+        for n in [0, 10] {
+            let mut v: Vec<f64> = Vec::new();
+            stand(&mut s, &loaders[..n]);
+            for l in &loaders[..n] {
+                (0..12).for_each(|k| put_in(&mut s, l.0, k, "propellant canister", 16));
+            }
+            if full {
+                tanks.iter().for_each(|t| drop(s.tanks.insert(key(t.0), 1000.0)));
+            }
+            for _ in 0..200 {
+                let t = std::time::Instant::now();
+                s.fuel_loaders();
+                v.push(t.elapsed().as_secs_f64() * 1e3);
+                s.tick += 1;
+            }
+            v.sort_by(f64::total_cmp);
+            println!("full {full}, {n} loaders: p50 {:.3} ms, p90 {:.3}, max {:.3}", v[100], v[180], v[199]);
+        }
+    }
 }
