@@ -50,7 +50,8 @@ Two rules keep the ages from becoming a list:
 What each big step is and what it gives you. Rows are cut and moved as content is made.
 
 ### The Steam Age
-**Built, all of it that the main path needs** (`docs/plans/steam-age.md`). Not built from the table: the fan and the hand crank.
+**Built, all of it that the main path needs** (`docs/plans/steam-age.md`). Not built from the table: the hand crank, the fan, the
+millstone and flour (bread is baked from the grain), and the multiblock blast furnace with a hot blast.
 
 There is no stone age of its own (the developer, 2026-11-16; ADR 0137): flint tools, fire and copper are the
 Steam Age's first half hour, so the time goes to steam, cogs and logistics.
@@ -90,9 +91,9 @@ One electricity: no voltage tiers but one, a pole line's 11 kV through a transfo
 (the developer, 2026-12-17; ADR 0482; steps 2, 4, 6's refined copper, 7, 9 and 10 added the same day).
 From step 7 on the important machines are multiblocks, and nearly all of them in the Space age (ADR 0506).
 
-**Built: all twelve steps have their machines** (`docs/plans/electric-age.md`), and of the side branches oil and a powered fridge. On 2026-12-22 came the assembler, belts
+**Built: all twelve steps but step 5's core drill and survey** (`docs/plans/electric-age.md`), and of the side branches oil and a powered fridge. On 2026-12-22 came the assembler, belts
 on two lanes, and what fills the stretch to the rocket (`docs/plans/electric-to-space.md`): diesel generators, a steam plant, quarries, bucket
-elevators, silos, a switch that decides, and rails by wire. Not built: water pumped uphill as a store, the cold room, the locomotive,
+elevators, silos, a switch that decides, and rails by wire. Also not built: water pumped uphill as a store, the cold room, the locomotive,
 smoke filters and scrubbers (a chimney is decoration today).
 
 | # | Milestone | What it is | What it gives |

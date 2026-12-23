@@ -106,6 +106,6 @@ The space age was built in one night from the developer's asks; these choices in
 - **Trip times** not in the developer's table: Venus 15 minutes on kerosene, 6 on fusion; Mercury on fusion alone, 10 (ADR 0572).
 - **A kerosene ship can land on Venus and not leave.** The autopilot warns and flies. Refuse the trip, or leave the choice?
 - **The Lunar Armour's flight:** 10 minutes on 64 helium-3, 10 m/s, up to 400 m (ADR 0561).
-- **The order:** robots only after the fusion engine and Mercury; fusion is over half of the space path's cost (ADR 0564).
+- **The order:** robots only after the fusion engine and Mercury; fusion is the dearest part of the space path (ADR 0564).
 - **What a ship does at the space station:** nothing yet. *Proposal:* refuel there for longer trips.
 - **Danger in space** (storms, meteor hits, hull leaks): a proposal, not approved.

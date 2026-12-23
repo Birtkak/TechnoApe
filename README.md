@@ -84,7 +84,7 @@ Most of the space part was built on 22 and 23 December 2026 and has hardly been 
 
 - [ ] **Pace and balance:** a playthrough from bare hands to the first rocket, aimed at about 20 hours
 - [ ] **Speed:** winning back frame time, over forests first
-- [ ] **Finding ore:** the pan, and a core drill with a survey you can turn in 3D
+- [ ] **Finding ore:** the pan, the prospecting pickaxe, and a core drill with a survey you can turn in 3D
 - [ ] **A world that reacts:** waterfalls on rivers, a sea that rises with its water, smog from what burns
 - [ ] **A Dyson swarm**, the next giant build after the space elevator
 - [ ] **Antimatter engines**, the last rung of the fuel ladder

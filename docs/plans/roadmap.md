@@ -109,7 +109,7 @@ The ages are `docs/design/progression.md` (four: Steam, Electric, Compute, Space
     rivers (0295); fire that spreads (0286).
   - **The early game:** the first minutes (0288), fire lighting (0283), charcoal and iron from the bloomery
     (0284), simple farming (0285), the bed and `/sleep` (0287), the chest (0261), the water pouch and pot
-    still (0294; removed again, see below), body temperature and clothes (0296, 0298, 0300), live fish
+    still (0294; removed again, 0309), body temperature and clothes (0296, 0298, 0300), live fish
     (0299), guides (0239), the journal open from the start (0302).
   - **Feel, look and sound:** the body felt through the eye (0263), the ground answering the feet (0266),
     animals answering the player (0269, 0270), the land's sounds and music (0268), diegetic health and heat
@@ -181,20 +181,23 @@ The new graphics settings, DLSS, the credits page and the splash are merged (ADR
 3. **A playthrough** from bare hands to the first rocket, by a bot and by the developer: is it near 20 hours (ADR 0553)?
 4. **An optimisation batch** down `docs/perf-debt.md`: `sim`'s GPU time is over its baseline, and the forest seen from low above is the
    dearest view.
-5. **The home server's update,** when the developer asks. First its backup must also copy what stands beside the save (`<save>.space`
-   holds the satellites, the station and the routes).
+5. **The home server's update,** when the developer asks. First check that the installed backup is `deploy/backup.sh`'s, which
+   takes the files beside the save too: `<save>.space` holds the satellites, the station and the routes.
 
 **Still open from the plan of 2026-11-30**, agreed then and not built:
-- **Finding ore:** the pan, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). The prospecting drill, the gravimeter and the
+- **Finding ore:** the pan, the prospecting pickaxe, the core drill and its 3D survey (`prospecting.md`, `core-drill.md`). The prospecting drill, the gravimeter and the
   survey satellite are built and do part of it.
 - **The reactive world** (`reactive-world.md`): a sea that rises with its water, waterfalls on rivers, smog from what burns, a
   body's mass counted, terraforming. Burning already uses up the air's oxygen and its CO2 warms the planet (ADR 0333).
 - **The calendar:** a 25-minute day and a 36-day year (today a day is 30 minutes and the year follows Kepler's law).
 
+**How a day goes** (agreed 2026-11-30): by day, GIFs and shots for taste calls and a bot that plays from bare hands and times each step; each
+evening `build/` is handed over stable, played by a bot first, with a short note of what is new, what to try and what is known broken.
+
 **Proposed, not decided:** danger in space (solar storms that matter to ships, meteor hits, hull leaks); ships that dock at the space
 station to refuel; machines that work aboard a ship or station.
 
-**Parked until a call:** blasting (`mining.md`); felled trees and living plants (W7); sea caves and coastal cliffs; soil; glaciers and the
+**Parked until a call:** blasting (`mining.md`); the attitude ball (`navigation.md` part 4; the autopilot does its job for now); felled trees and living plants (W7); sea caves and coastal cliffs; soil; glaciers and the
 ice sheet's thickness; vents and their rocks; Jupiter's real gas; what the hostile creatures are (waits on the story, `lore.md`).
 
 **Dropped:** a megaproject for every age (ADR 0301: decided per milestone; the space elevator is the one so far, ADR 0577); fine cells and
