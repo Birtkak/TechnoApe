@@ -163,8 +163,100 @@ struct Raw {
     #[serde(default)]
     since: u8,
     gases: Option<RawGases>,
+    deep: Option<crate::deep::Deep>,
     #[serde(default)]
     falls: f64,
+    clouds: Option<Clouds>,
+    #[serde(default)]
+    rings: Vec<Ring>,
+}
+
+/// A gas body's look (`[body.clouds]`), drawn by the sky's shader (`giant`).
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Clouds {
+    /// Its belts and zones from the south pole to the north, even in the sine of latitude: 2 to `BANDS` colours.
+    pub bands: Vec<[f32; 3]>,
+    /// How far the wind tears the bands' edges, and how strongly the eddies shade them: 1 is Jupiter's.
+    #[serde(default = "one")]
+    pub torn: f32,
+    #[serde(default = "one")]
+    pub eddies: f32,
+    /// White ovals in a row at this latitude, degrees (none if left out).
+    pub ovals: Option<f32>,
+    /// Its north pole's jet runs in a polygon of this many sides (Saturn's 6; 0: round).
+    #[serde(default)]
+    pub polygon: u8,
+    /// Its great storm.
+    pub storm: Option<Storm>,
+}
+
+/// A great storm: an oval at `at` (longitude and latitude, degrees), `size` across half its length and height, degrees; its eye's
+/// colour and its arms', and the pale collar's round it.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Storm {
+    pub at: [f32; 2],
+    pub size: [f32; 2],
+    pub eye: [f32; 3],
+    pub arms: [f32; 3],
+    pub collar: [f32; 3],
+}
+
+/// One ring (`[[body.rings]]`) round a gas body's equator: from `inner` to `outer`, in its planet's radii; `depth` how much light it
+/// stops (its optical depth, straight through); its colour; `grain` how unevenly it is spread in ringlets, 0 even to 1.
+#[derive(Deserialize, Clone, Debug, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Ring {
+    pub inner: f32,
+    pub outer: f32,
+    pub depth: f32,
+    pub colour: [f32; 3],
+    #[serde(default)]
+    pub grain: f32,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+/// The most cloud bands and rings a gas body's row holds: the shader's arrays (client `gpu::GiantGpu`).
+pub const BANDS: usize = 16;
+pub const RINGS: usize = 12;
+
+/// Whether a gas body's look can be drawn: its clouds, and its rings outward, none over another.
+fn check_look(gas: bool, clouds: Option<&Clouds>, rings: &[Ring]) -> Result<(), String> {
+    if !gas {
+        return if clouds.is_some() || !rings.is_empty() { Err("only a gas body has clouds or rings".into()) } else { Ok(()) };
+    }
+    let colour = |c: &[f32; 3]| c.iter().all(|v| (0.0..=1.0).contains(v));
+    if let Some(c) = clouds {
+        if !(2..=BANDS).contains(&c.bands.len()) || !c.bands.iter().all(colour) {
+            return Err(format!("clouds: 2 to {BANDS} bands, each red, green and blue from 0 to 1"));
+        }
+        if !(0.0..=2.0).contains(&c.torn) || !(0.0..=2.0).contains(&c.eddies) || c.ovals.is_some_and(|l| !(-80.0..=80.0).contains(&l)) || !matches!(c.polygon, 0 | 3..=12) {
+            return Err("clouds: torn and eddies 0 to 2, ovals a latitude to 80, polygon 0 or 3 to 12 sides".into());
+        }
+        if let Some(s) = &c.storm {
+            if !(-80.0..=80.0).contains(&s.at[1]) || !s.size.iter().all(|v| (0.1..=40.0).contains(v)) || ![&s.eye, &s.arms, &s.collar].into_iter().all(colour) {
+                return Err("clouds: a storm's latitude is to 80, its size 0.1 to 40 degrees, its colours 0 to 1".into());
+            }
+        }
+    }
+    if rings.len() > RINGS {
+        return Err(format!("{} rings; at most {RINGS}", rings.len()));
+    }
+    let mut last = 1.0;
+    for r in rings {
+        if !(r.inner >= last && r.outer > r.inner && r.outer <= 20.0) {
+            return Err(format!("a ring from {} to {}: over the cloud tops (1), outward, none over another", r.inner, r.outer));
+        }
+        if !(r.depth > 0.0 && r.depth <= 10.0) || !colour(&r.colour) || !(0.0..=1.0).contains(&r.grain) {
+            return Err(format!("a ring's depth is over 0 to 10, its colour and grain 0 to 1: {r:?}"));
+        }
+        last = r.outer;
+    }
+    Ok(())
 }
 
 /// A row's `[body.gases]`: the pressure at its datum, Pa, and its mix by mole fraction, by gas.
@@ -308,9 +400,14 @@ pub struct Row {
     pub colour: [f32; 3],
     /// Its air (`[body.gases]`); None: airless. `air` is its sky's colour, which a thin air may not have yet (Mars).
     pub gases: Option<Gases>,
+    /// A gas body's own air (`[body.deep]`, deep.rs): what is sunk into under its cloud tops. None: they hold as a floor.
+    pub deep: Option<crate::deep::Deep>,
     /// Meteorites that fall on it by themselves a year of the home's (`meteorites`; 0: none). The server makes the
     /// home's alone.
     pub falls: f64,
+    /// A gas body's look: its clouds (none stated: even ones in its `colour`) and its rings.
+    pub clouds: Option<Clouds>,
+    pub rings: Vec<Ring>,
 }
 
 /// The world's clock is held well short of this, s (some 30,000 years; `/time`).
@@ -420,6 +517,7 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
         }
         // gas has no blocks (step 6a): no ground, generator or bake; a rocky body has its ground
         let gas = r.kind == Kind::Gas;
+        check_look(gas, r.clouds.as_ref(), &r.rings).map_err(|e| format!("body '{}': {e}", r.name))?;
         let mut ground = [crate::blocks::AIR; 3];
         match (gas, &r.ground, r.generator) {
             (true, None, None) if r.stages.is_none() => {}
@@ -486,7 +584,13 @@ pub fn parse(text: &str) -> Result<Vec<Row>, String> {
             None if r.air => return Err(format!("body '{}': air = true needs its gases ([body.gases])", r.name)),
             None => None,
         };
-        rows.push(Row { gases, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls });
+        if let Some(d) = &r.deep {
+            if !gas {
+                return Err(format!("body '{}': only a gas body is deep ([body.deep])", r.name));
+            }
+            d.check().map_err(|e| format!("body '{}': {e}", r.name))?;
+        }
+        rows.push(Row { gases, deep: r.deep, name: r.name, parent, home: r.home, bake: r.stages.map(|s| Bake(s, high, planet)), words: r.words.iter().map(|w| w.to_lowercase()).collect(), n, generator: r.generator.unwrap_or(Generator::Hills), ground, air: r.air, orbit, size: r.size, sun: r.sun, makeup, old, sun_density: r.sun_density, since: r.since, day: r.day, turns: r.turns, colour: r.colour.unwrap_or([0.7; 3]), falls: r.falls, clouds: r.clouds, rings: r.rings });
     }
     if moon(&rows).is_none() {
         return Err(format!("body '{}': the home body needs a moon (its first sizes the sun)", rows[0].name));
@@ -954,5 +1058,22 @@ mix = { xe = 1.0 }
             let e = parse(&bad).expect_err(why);
             assert!(e.contains(says), "{why}: {e}");
         }
+    }
+
+    /// A gas body's clouds and rings come from its row: only a gas body has them, the rings outward and none over
+    /// another, and the giant has the look it had when it was the shader's own.
+    #[test]
+    fn a_gas_bodys_clouds_and_rings_are_its_rows() {
+        let j = &BODIES[find("jupiter").unwrap()];
+        let c = j.clouds.as_ref().unwrap();
+        assert_eq!((c.bands.len(), c.torn, c.eddies, c.polygon, j.rings.len()), (16, 1.0, 1.0, 0, 0));
+        assert!((c.storm.as_ref().unwrap().at[1].to_radians() + 0.384).abs() < 1e-3);
+        assert!(BODIES.iter().all(|r| r.gas() || (r.clouds.is_none() && r.rings.is_empty())));
+        let ring = |inner, outer| Ring { inner, outer, depth: 1.0, colour: [0.5; 3], grain: 0.0 };
+        assert!(check_look(true, None, &[ring(1.2, 1.5), ring(1.5, 2.0)]).is_ok());
+        for (gas, rings) in [(false, vec![ring(1.2, 1.5)]), (true, vec![ring(0.9, 1.5)]), (true, vec![ring(1.2, 1.5), ring(1.4, 2.0)]), (true, vec![ring(1.5, 1.2)]), (true, vec![Ring { depth: 0.0, ..ring(1.2, 1.5) }])] {
+            assert!(check_look(gas, None, &rings).is_err(), "{gas} {rings:?}");
+        }
+        assert!(check_look(false, Some(c), &[]).is_err() && check_look(true, Some(&Clouds { bands: vec![[0.5; 3]], ..c.clone() }), &[]).is_err());
     }
 }

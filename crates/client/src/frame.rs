@@ -460,6 +460,9 @@ impl App {
         };
         // under an air so thick that its cloud never opens (Venus's): an orange sky, no sun in it, the land gone in it soon
         let (sky_c, dust_sun, dust_sky, grey) = murky(sky_c, (dust_sun, dust_sky, grey), day, murk);
+        // in a gas planet's clouds: ever browner and darker with depth, until the gas glows itself
+        let gas_air = self.world.deep_at(p.pos).filter(|_| !title);
+        let (sky_c, dust_sun, dust_sky, grey) = gas_air.map_or((sky_c, dust_sun, dust_sky, grey), |a| crate::deep::sky(sky_c, (dust_sun, dust_sky, grey), day, &a));
         let sky_c = sky_c + Vec3::new(0.30, 0.065, 0.014) * ember * air;
         // the bounce light on or off (off: a flat fill from the sky), and the screen's brightness
         let fill = sky_c * 0.35 + Vec3::splat(0.01);
@@ -514,6 +517,7 @@ impl App {
             far: [[0.0; 4]; MAX_BODIES],
             gas: [-1.0, 0.0, 0.0, 0.0],
             gas2: [0.0; 4],
+            giants: [bytemuck::Zeroable::zeroed(); crate::gpu::MAX_GIANTS],
             // by slot, each body's own layers (`Sea::place`, ADR 0359)
             kept: bytemuck::Zeroable::zeroed(),
             waves: std::array::from_fn(|s| {
@@ -590,6 +594,12 @@ impl App {
                 let foot = if body_dist[i] < 2000.0 && self.world.loaded(i) { murk_foot(b.radius, (cams[i].0 - b.centre).normalize(), |d| b.top(d)) as f32 } else { 0.0 };
                 [ctrs[i], q.to_array(), [c.x, c.y, c.z, if fog == 0.0 { murk_haze(open) } else { 0.0 }], [DECK.0, DECK.1, MURK_H, if self.shot.is_some() { 0.0 } else { wt.rem_euclid(36000.0) as f32 }], [foot, 0.0, 0.0, 0.0]]
             });
+        // a gas planet's air and clouds, near and in them (deep.wgsl); `deep=0`: only its disc, to compare
+        let deep_gpu = (0..self.world.bodies.len())
+            .filter(|&i| !title && i == cf && self.world.bodies[i].gas && self.args.get("deep", 1) != 0)
+            .map(|i| self.deep.gpu(&self.world, i, cams[i].0, cams[i].1, Vec3::new(ctrs[i][0], ctrs[i][1], ctrs[i][2])))
+            .next()
+            .unwrap_or([[0.0; 4]; 12]);
         // the monolith's light in the air round it (post.wgsl `aura`), stronger as the sky darkens; `aura=0`: none, to compare
         let aura = self.world.monolith_line().filter(|_| fog == 0.0 && self.args.get("aura", 1) != 0).map_or([[0.0; 4]; 4], |(foot, top)| {
             let at = |v: DVec3| (cams[0].1 * (v - cams[0].0)).as_vec3();
@@ -616,8 +626,10 @@ impl App {
                 [s.x, s.y, s.z, 0.5 * ember]
             },
         ];
-        let far_points;
-        (g.far, g.gas, g.gas2, far_points) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &ctrs, &frustum_planes(vp), field_scale(&self.args), &held);
+        let (far_points, giants);
+        (g.far, giants, g.gas2, far_points) = far_lights(&self.world, self.world.to_inertial(p.pos), sky_c, px, &ctrs, &frustum_planes(vp), field_scale(&self.args), &held);
+        g.gas[0] = giants.len() as f32;
+        g.giants[..giants.len()].copy_from_slice(&giants);
         if !far_points.is_empty() {
             gpu.queue.write_buffer(&gpu.far_buf, 0, bytemuck::cast_slice(&far_points));
         }
@@ -854,7 +866,7 @@ impl App {
         self.drawn.rt_pending = rt_pending;
         stamps.at(&mut enc, 1);
         lap!("rt");
-        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, aura, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
+        let scene = Scene { p: &p, vp, jit, cf, air, sky, flash, in_lava, tune, movers: &movers, cl, atmo, murk: murk_gpu, deep: deep_gpu, aura, clouds_on, clouds_seen, aurora_on, ring, tl, vfog, frame: &frame, fview: &fview };
         self.draw_scene(&mut enc, &stamps, &lists, &scene);
         let gpu = self.gpu.as_ref().unwrap();
         stamps.at(&mut enc, 7);
@@ -1214,7 +1226,7 @@ fn a_held_point_never_sits_on_a_wide_disc() {
 /// colour; none where another body is in the way (`sky::hidden`) or the sky is light (`sky_c`); the giant's slot only
 /// while its disc is a pixel or more, in the frustum, not wholly behind a body. `px`: pixel angle; `ctrs`: body centres
 /// from the camera; w: radius (`BodyGpu::ctr`); `planes`: camera-centred frustum; `field`: the `field=` scale.
-pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: &[[f32; 4]], planes: &[Vec4; 6], field: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], [f32; 4], [f32; 4], Vec<crate::gpu::FarGpu>) {
+pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: &[[f32; 4]], planes: &[Vec4; 6], field: f64, held: &[bool]) -> ([[f32; 4]; MAX_BODIES], Vec<crate::gpu::GiantGpu>, [f32; 4], Vec<crate::gpu::FarGpu>) {
     let t = world.time;
     let sun = world.sky.sun(t);
     let balls: Vec<(DVec3, f64)> = (0..world.bodies.len()).map(|i| (world.pose(i, t).centre, world.bodies[i].radius)).collect();
@@ -1222,10 +1234,14 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
     let x = (sky_c.dot(Vec3::new(0.3, 0.5, 0.2)) as f64 - 0.004) / (0.08 - 0.004);
     let dark = 1.0 - x.clamp(0.0, 1.0).powi(2) * (3.0 - 2.0 * x.clamp(0.0, 1.0));
     // (by slot, ADR 0356; gas2.y the slots in use, the sky's loops)
-    let (mut far, mut gas, mut gas2, mut points) = ([[0.0; 4]; MAX_BODIES], [-1.0, 0.0, 0.0, 0.0], [0.0, world.bodies.len().min(MAX_BODIES) as f32, 0.0, 0.0], Vec::new());
+    let (mut far, mut giants, gas2, mut points) = ([[0.0; 4]; MAX_BODIES], Vec::<(f64, crate::gpu::GiantGpu, Option<usize>)>::new(), [0.0, world.bodies.len().min(MAX_BODIES) as f32, 0.0, 0.0], Vec::new());
     for (i, &(c, r)) in balls.iter().enumerate() {
         let slot = crate::gpu::slot(i as u16);
         let dist = (c - eye).length();
+        // (inside a giant its clouds are still drawn, round the camera; no disc: `giant`)
+        if let (true, true, Some(s)) = (dist <= r, world.bodies[i].gas, slot) {
+            giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), 1.0, 0.0], 0.0), None));
+        }
         if dist <= r {
             continue;
         }
@@ -1253,19 +1269,55 @@ pub(crate) fn far_lights(world: &World, eye: DVec3, sky_c: Vec3, px: f64, ctrs: 
         far[s] = lit;
         if world.bodies[i].gas {
             let share = engine::sky::disc_share(r, dist, px);
-            let seen = planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -(r as f32));
+            // (its rings reach as far as the last one's outer edge)
+            let wide = world.rows[i].rings.last().map_or(1.0, |e| e.outer) * r as f32;
+            let seen = planes.iter().all(|p| p.truncate().dot(ctr) + p.w >= -wide);
             if share > 0.0 && seen {
-                let day = world.rows[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
                 let a = engine::sky::aurora(world.field(i) * field);
-                gas = [s as f32, (std::f64::consts::TAU * t.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32, share as f32, a.colat as f32];
-                gas2[0] = a.bright as f32;
-                if let Some(p) = points.last_mut().filter(|p| p.pos == ctrs[i]) {
-                    p.col[3] = 1.0;
-                }
+                let own = (points.last().is_some_and(|p| p.pos == ctrs[i])).then(|| points.len() - 1);
+                giants.push((dist, giant_gpu(&world.rows[i], [s as f32, giant_turn(world, i), share as f32, a.colat as f32], a.bright as f32), own));
             }
         }
     }
-    (far, gas, gas2, points)
+    // the nearest few, the farthest of them first: each is drawn over those behind it
+    giants.sort_by(|a, b| a.0.total_cmp(&b.0));
+    giants.truncate(crate::gpu::MAX_GIANTS);
+    giants.reverse();
+    for (k, g) in giants.iter().enumerate() {
+        if let Some(p) = g.2 {
+            points[p].col[3] = (k + 1) as f32;
+        }
+    }
+    (far, giants.into_iter().map(|g| g.1).collect(), gas2, points)
+}
+
+/// How far a gas giant's bands have turned about its pole now, radians.
+fn giant_turn(world: &World, i: usize) -> f32 {
+    let day = world.rows[i].day.map_or(f64::INFINITY, |d| d * engine::sky::DAY);
+    (std::f64::consts::TAU * world.time.rem_euclid(world.sky.repeat) / day).rem_euclid(std::f64::consts::TAU) as f32
+}
+
+/// A gas giant's row as the sky's shader draws it (`GiantGpu`), at `at` with an aurora of brightness `glow`.
+fn giant_gpu(row: &engine::bodies::Row, at: [f32; 4], glow: f32) -> crate::gpu::GiantGpu {
+    let v = |c: [f32; 3]| [c[0], c[1], c[2], 0.0];
+    let mut g = crate::gpu::GiantGpu { at, look: [glow, 2.0, row.rings.len() as f32, 9.0], ..bytemuck::Zeroable::zeroed() };
+    g.bands = [v(row.colour); engine::bodies::BANDS];
+    if let Some(c) = &row.clouds {
+        for (b, &c) in g.bands.iter_mut().zip(&c.bands) {
+            *b = v(c);
+        }
+        (g.look[1], g.look[3]) = (c.bands.len() as f32, c.ovals.map_or(9.0, f32::to_radians));
+        g.wind = [c.torn, c.eddies, c.polygon as f32, 0.0];
+        if let Some(s) = &c.storm {
+            g.storm = [s.at[0], s.at[1], s.size[0], s.size[1]].map(f32::to_radians);
+            (g.eye, g.arms, g.collar) = (v(s.eye), v(s.arms), v(s.collar));
+        }
+    }
+    for (k, r) in row.rings.iter().enumerate() {
+        g.rings[k] = [r.inner, r.outer, r.depth, r.grain];
+        g.ring_col[k] = v(r.colour);
+    }
+    g
 }
 
 /// Aurora numbers for post.wgsl (`Post::aurora`, 0164-magnetic-field): oval colatitude, brightness at field × `scale`

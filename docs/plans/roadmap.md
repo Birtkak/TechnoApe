@@ -224,7 +224,7 @@ evening `build/` is handed over stable, played by a bot first, with a short note
 **Proposed, not decided:** machines that work aboard a ship or station.
 
 **Parked until a call:** blasting (`mining.md`); the attitude ball (`navigation.md` part 4; the autopilot does its job for now); felled trees and living plants (W7); sea caves and coastal cliffs; soil; glaciers and the
-ice sheet's thickness; vents and their rocks; Jupiter's real gas; what the hostile creatures are (waits on the story, `lore.md`).
+ice sheet's thickness; vents and their rocks; what the hostile creatures are (waits on the story, `lore.md`).
 
 **Dropped:** a megaproject for every age (ADR 0301: decided per milestone; the space elevator is the one so far, ADR 0577); fine cells and
 chiselling, voltage tiers but the pole line's, AI players except as play-testing bots (ADR 0303); the tiers LV to Exotic (ADR 0301); tides (ADR 0540).

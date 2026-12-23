@@ -16,6 +16,7 @@ mod console;
 mod devtools;
 mod dials;
 mod boot;
+mod deep;
 pub mod frame;
 mod factory;
 pub mod fx;
@@ -1216,6 +1217,7 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         sky: Default::default(),
         far_sky: Default::default(),
         fall: Default::default(),
+        deep: Default::default(),
         burning: Default::default(),
         vitals: (engine::vitals::MAX, engine::vitals::MAX),
         health_min: engine::vitals::MAX,

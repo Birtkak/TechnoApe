@@ -909,6 +909,8 @@ fn a_body_past_fifteen_survives_every_packer_and_shader() {
     assert!(vertex.contains(&format!("const MAX_BODIES: u32 = {MAX_BODIES}u;")) && MAX_BODIES == 256, "shader_vertex.wgsl MAX_BODIES");
     assert!(vertex.contains("bodies: array<Body, MAX_BODIES>,") && vertex.contains("far: array<vec4f, MAX_BODIES>,") && vertex.contains("eclipse: array<vec4u, 4>,"));
     assert!(include_str!("overlay.wgsl").contains(&format!("bodies: array<Body, {MAX_BODIES}>,")), "overlay.wgsl's copy of the globals");
+    let (bands, rings) = (engine::bodies::BANDS, engine::bodies::RINGS);
+    assert!(vertex.contains(&format!("giants: array<Giant, {MAX_GIANTS}>,")) && vertex.contains(&format!("bands: array<vec4f, {bands}>, rings: array<vec4f, {rings}>, ring_col: array<vec4f, {rings}>,")), "a giant's arrays");
     // (wgpu's default uniform binding, which the device asks for)
     assert!(std::mem::size_of::<Globals>().is_multiple_of(16) && std::mem::size_of::<Globals>() <= 65536, "{}", std::mem::size_of::<Globals>());
     let all = [vertex, include_str!("shader_light.wgsl"), include_str!("shader.wgsl"), include_str!("shader_water.wgsl"), include_str!("shader_sky_fx.wgsl"), include_str!("shader_models.wgsl"), include_str!("post.wgsl")];
@@ -1207,11 +1209,11 @@ pub(crate) struct Globals {
     /// The far bodies' points of light (step 6a, frame.rs `far_lights`): per body slot its row's colour times its
     /// brightness here (engine `sky::point_light`; 0 for none), w 0.
     pub(crate) far: [[f32; 4]; MAX_BODIES],
-    /// The gas giant (step 6a, shader_sky_fx.wgsl `giant`): x its body slot (negative: none to draw this frame), y
-    /// its bands' turn about its pole, radians, from the clock, z its disc's share (engine `sky::disc_share`), w
-    /// its aurora oval's colatitude (0164's rule from its field); and x the oval's brightness.
+    /// x how many of `giants` are drawn this frame; `gas2` y the world's bodies (the sky's loops), z and w the air's (frame.rs).
     pub(crate) gas: [f32; 4],
     pub(crate) gas2: [f32; 4],
+    /// The gas giants drawn this frame, the farthest first (step 6a, shader_sky_fx.wgsl `giant`).
+    pub(crate) giants: [GiantGpu; MAX_GIANTS],
     /// The wind seas (ADR 0255, water.rs `Sea`), by slot: x its surface gravity, m/s^2, y its cells a face edge, z its
     /// first layer in `waves_tex` (ADR 0359: `Sea::place`'s block), w 1 once a cell came and it holds a block (0: a flat sea).
     pub(crate) waves: [[f32; 4]; MAX_BODIES],
@@ -1220,6 +1222,30 @@ pub(crate) struct Globals {
     pub(crate) eclipse: [[u32; 4]; 4],
     /// The kept sun shadows (shader_light.wgsl `sk_find`; sunkeep.rs, written after the traced scene's builds).
     pub(crate) kept: crate::sunkeep::Kept,
+}
+/// The most gas giants a frame draws: the nearest.
+pub(crate) const MAX_GIANTS: usize = 4;
+/// A gas giant as the sky's shader draws it (`giant`; shader_vertex.wgsl `Giant`): its row's clouds and rings
+/// (engine `bodies::Clouds`, `Ring`) and where it is this frame.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct GiantGpu {
+    /// Its body slot, its bands' turn about its pole (radians, from the clock), its disc's share (engine
+    /// `sky::disc_share`) and its aurora oval's colatitude (0164's rule from its field).
+    pub(crate) at: [f32; 4],
+    /// Its aurora's brightness, how many bands and how many rings it has, and its ovals' latitude (radians; 9: none).
+    pub(crate) look: [f32; 4],
+    /// How torn its bands are, how strong its eddies, the sides of its north pole's jet, 0.
+    pub(crate) wind: [f32; 4],
+    /// Its great storm: longitude, latitude, half its length and height, radians (0: none), and its colours.
+    pub(crate) storm: [f32; 4],
+    pub(crate) eye: [f32; 4],
+    pub(crate) arms: [f32; 4],
+    pub(crate) collar: [f32; 4],
+    pub(crate) bands: [[f32; 4]; engine::bodies::BANDS],
+    /// Its rings: inner and outer radius over its own, optical depth, grain; and their colours.
+    pub(crate) rings: [[f32; 4]; engine::bodies::RINGS],
+    pub(crate) ring_col: [[f32; 4]; engine::bodies::RINGS],
 }
 /// The balls whose shade is traced anew each frame (`Globals::sk_balls`).
 pub(crate) const SK_BALLS: usize = 8;

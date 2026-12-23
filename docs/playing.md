@@ -253,11 +253,12 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   and a vent under something built before there were rings never erupts and has none.
   "Sinking crust" rings lie at the edges of the highlands: about every two hours the ground there drops a few metres and lava floods it.
   The tag beside the compass says when you stand in one. `/erupt` on Venus says where the next one is due and when, `/erupt go` (creative) takes you to its ring.
-- Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` stands you on its cloud tops on
-  the day side, 2.5 times Terra's pull. Gas has no blocks: nothing digs or places there, and the cloud tops hold
-  you as a floor (the dive under them is not built). Fly up and round it as anywhere; its pull reaches 7.5 Mm.
+- Jupiter, the gas giant (generation 6; the name is a working one): `/goto jupiter` puts you 300 m over its clouds on the day side,
+  2.5 times Terra's pull, and you fall in. Gas has no blocks: nothing digs or places there. The air carries you round with it; it has no
+  oxygen, and it gets denser and hotter until it kills you, bare in some 20 s, a hard suit after five minutes and some 4 km. A ship
+  flies down to 10 bar, some 1.2 km, and out again (Down key, Jump). What you drop is lost.
   `run=stand body=3 eye=50000 look=jupiter` films it from 50 km over its cloud tops (`eye=` is the height over
-  them). F3 lists it as "gas" under Size and "Feet in" says the cloud tops hold you. `report=1` gives every body's
+  them; under 0 is in the clouds; `deep=0` leaves its air undrawn). F3 lists it as "gas" under Size, and "Feet in" gives the pressure, heat and wind. `report=1` gives every body's
   `gas`, `masses` (of Terra's) and `soi_m` under `interior`.
 - Callisto, the giant's icy moon (generation 7; the name is a working one): `/goto callisto` waits for its ground
   ("going to Callisto: its ground is loading") and stands you on it. Its pull is light (1.85 m/s^2, a third of

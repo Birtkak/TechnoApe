@@ -26,6 +26,14 @@ struct Body {
 };
 // sun: the direction to the sun, w the water's clock in s; sun_pos: the sun's centre from the camera, w its
 // radius; sun_col: its light through the air here, w the camera's body (`sun_on`); moon_col: the moon's light (rgb, w its body index); sky: the sky's colour here
+// a gas giant (gpu.rs `GiantGpu`): at x its body, y its bands' turn, z its disc's share, w its aurora's colatitude; look x the
+// aurora's brightness, y its bands, z its rings, w its white ovals' latitude (9: none); wind x how torn its bands are, y its
+// eddies' strength, z the sides of its north pole's jet; storm its longitude, latitude and half axes, radians (z 0: none);
+// rings x inner and y outer radius over its own, z optical depth, w grain
+struct Giant {
+    at: vec4f, look: vec4f, wind: vec4f, storm: vec4f, eye: vec4f, arms: vec4f, collar: vec4f,
+    bands: array<vec4f, 16>, rings: array<vec4f, 12>, ring_col: array<vec4f, 12>,
+};
 struct Globals {
     view_proj: mat4x4f,
     sun: vec4f,
@@ -64,11 +72,12 @@ struct Globals {
     sway: vec4f,
     // the far bodies' points (step 6a, gpu.rs `Globals::far`): per body its colour times its brightness here
     far: array<vec4f, MAX_BODIES>,
-    // the gas giant (gpu.rs `Globals::gas`): x its body (negative: none), y its bands' turn, z its disc's share,
-    // w its aurora's colatitude; gas2.x the aurora's brightness, gas2.y the world's body count (the sky's loops),
-    // gas2.z 1 plus the sun's share an eclipse leaves for the scattered air (ADR 0342, atmo.wgsl; the flat sky: minus that share), gas2.w the overcast's share of the flat sky under it
+    // gas.x how many of `giants` are drawn; gas2.y the world's body count (the sky's loops), gas2.z 1 plus the sun's share an
+    // eclipse leaves for the scattered air (ADR 0342, atmo.wgsl; the flat sky: minus that share), gas2.w the overcast's share of the flat sky under it
     gas: vec4f,
     gas2: vec4f,
+    // the gas giants, the farthest first (shader_sky_fx.wgsl `giant`)
+    giants: array<Giant, 4>,
     // the wind seas (ADR 0255, gpu.rs `Globals::waves`), by slot: x its gravity, y its cells a face edge, z its first
     // layer in `waves_t` (ADR 0359), w 1 once a cell came and it holds layers
     waves: array<vec4f, MAX_BODIES>,

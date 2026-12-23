@@ -35,6 +35,9 @@ const FILL_S: f64 = 15.0;
 /// crossing.
 const OFF: f64 = 14.0;
 const NEAR: f64 = 60.0;
+/// How far over a giant's cloud tops a ship is in its air, m, and how many times its weight there its engines must push to bring it out again.
+const AIR_IN: f64 = 800.0;
+const ENOUGH: f64 = 1.1;
 /// From this high on a landing ship is brought down by a crossing: falling and braking all the way would burn its tanks dry, m.
 const FAR_UP: f64 = ship::CLEAR + 1000.0;
 /// What a trip is reckoned to burn over what it should.
@@ -785,12 +788,18 @@ impl Server {
         (self.world.surface_g(b), self.world.bodies[b].radius)
     }
 
-    /// What it takes ship `c` weighing `mass` to climb from `p` to where crossings begin; nothing when it is as high. A giant is circled, not
-    /// climbed from.
+    /// What it takes ship `c` weighing `mass` to climb from `p` to where crossings begin; nothing when it is as high. A giant is circled, and
+    /// climbed from by as much as the ship sank into its air.
     fn climb_cost(&self, c: &Craft, mass: f64, p: DVec3) -> f64 {
         let b = self.world.nearest(p);
-        if self.world.bodies[b].gas || self.world.altitude(p) >= ship::CLEAR {
+        let high = self.world.altitude(p);
+        if high >= ship::CLEAR {
             return 0.0;
+        }
+        if self.world.bodies[b].gas {
+            // (at the speed it has it goes round over the air: only under the air's top is there a climb)
+            let deep = (engine::world::AIR_TOP_M - high).max(0.0) / ship::CLEAR;
+            return if c.thrust > mass * self.ball(b).0 * ENOUGH && deep > 0.0 { deep.max(0.5) * ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho), false) } else { 0.0 };
         }
         ship::well(c, mass, self.ball(b).0, self.air_at(p).map_or(0.0, |a| a.rho), false)
     }
@@ -1589,7 +1598,14 @@ impl Server {
         // the ground under its keel
         let keel = s.shell.iter().map(|c| (body.to_world(*c) - p).dot(up)).fold(0.0, f64::min) - 0.5;
         // (one too big to land circles there as over a giant, and goes no lower than where the air ends)
-        let floor = if s.craft.orbit && !world.bodies[near].gas { self.airless(near) } else { 0.0 };
+        let in_gas = world.bodies[near].gas;
+        // (over a giant: as deep in its air as a hull holds, one that never lands not into it at all)
+        let floor = match (s.craft.orbit, in_gas) {
+            (true, true) => engine::world::AIR_TOP_M,
+            (true, false) => self.airless(near),
+            (false, true) => world.hull_floor(near),
+            _ => 0.0,
+        };
         let gas = world.bodies[near].gas || s.craft.orbit;
         s.landing &= !gas;
         let ground = if gas { high + keel - floor } else if high < engine::world::AMP + 400.0 + r || world.near_monolith(p, 500.0) { engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| (p + up * keel - world.block_centre(h.0)).dot(up) - 0.5) } else {
@@ -1662,7 +1678,11 @@ impl Server {
             b.step(s, flown, nose, &a, burns, creative, dt, &mut made);
             airships::steer(flown, nose, up, b.turned)
         } else {
-            s.flight.step(&s.craft, &a, flown, dt);
+            // (in a giant's air its computer flies it against the air that carries it, not against the stars)
+            let drift = world.deep_at(p).filter(|_| !s.craft.orbit).map_or(DVec3::ZERO, |h| h.vel * h.share);
+            s.flight.v -= drift;
+            s.flight.step(&s.craft, &Around { wind: a.wind - drift, ..a }, flown.map(|k| Stick { hold: k.hold.map(|v| v - drift), ..k }), dt);
+            s.flight.v += drift;
             flown
         };
         s.flight.v = veer * s.flight.v;
@@ -1675,7 +1695,7 @@ impl Server {
         }
         let was = body.rot;
         body.rot = (DQuat::from_axis_angle(up, rot.1) * DQuat::from_scaled_axis(rot.0) * was).normalize();
-        let land = high < engine::world::AMP + engine::world::BUILD_HEADROOM + r + s.flight.v.length() * dt || world.near_monolith(p, r + s.flight.v.length() * dt);
+        let land = !in_gas && high < engine::world::AMP + engine::world::BUILD_HEADROOM + r + s.flight.v.length() * dt || world.near_monolith(p, r + s.flight.v.length() * dt);
         if land && body.rot.angle_between(was) > 1e-6 && self.hits(body, &s.shell, up, DVec3::ZERO) {
             body.rot = was;
         }
@@ -1687,7 +1707,7 @@ impl Server {
         let n = if land { (s.flight.v.length() * dt / 0.8).ceil().max(1.0) as usize } else { 1 };
         for _ in 0..n {
             let d = s.flight.v * (dt / n as f64);
-            if !land || !self.hits(body, &s.shell, up, d) && !sea(body.pos, d) {
+            if !land && !clouds(body.pos, d) || land && !self.hits(body, &s.shell, up, d) && !sea(body.pos, d) {
                 body.pos += d;
                 continue;
             }
@@ -1696,7 +1716,8 @@ impl Server {
             let rise = up * v.dot(up);
             let keep = [rise, v - rise, DVec3::ZERO].into_iter().find(|v| !self.hits(body, &s.shell, up, *v * (dt / n as f64)) && !sea(body.pos, *v * (dt / n as f64))).unwrap_or(DVec3::ZERO);
             // (a bag that the wind lays against a hill gives way: only how hard its deck comes down counts)
-            knock = knock.max(if floats { (v - keep).dot(up).abs() } else { (v - keep).length() });
+            // (what stops it in a giant's air is ever thicker air, not a floor it strikes)
+            knock = knock.max(if in_gas { 0.0 } else if floats { (v - keep).dot(up).abs() } else { (v - keep).length() });
             // (coming down, its deck holds on the ground, or it would slide before the wind for ever)
             let keep = if floats && v.dot(up) <= 0.0 && keep.dot(up).abs() < 1e-6 && flown.is_none_or(|k| k.rise < 0.0) { keep * (1.0 - GRIP * dt / n as f64 / keep.length().max(1e-9)).max(0.0) } else { keep };
             if v.dot(up) > 0.0 && keep.dot(up) < 1e-6 && !s.held {
@@ -1707,6 +1728,15 @@ impl Server {
             }
             s.flight.v = keep;
             body.pos += keep * (dt / n as f64);
+        }
+        if in_gas && !s.craft.orbit {
+            let now = world.altitude(body.pos);
+            let sank = |to: f64| now < to && high >= to;
+            if sank(AIR_IN) && s.craft.thrust < (s.craft.dry + s.flight.fuel) * pull.length() * ENOUGH {
+                self.tell_aboard(s, &format!("{} pulls harder than these engines push: the ship is sinking", world.bodies[near].name));
+            } else if sank(floor + 150.0) {
+                self.tell_aboard(s, "The hull groans: it goes no deeper than this");
+            }
         }
         let down = s.flight.v.dot(up) <= 0.05 && s.flight.v.length() < 0.5 && land && (self.hits(body, &s.shell, up, -up * 0.12) || sea(body.pos, -up * 0.12));
         s.still = if down && stick.is_none_or(|k| k.rise <= 0.0) && s.to.is_none() { s.still + dt } else { 0.0 };
@@ -1793,7 +1823,7 @@ impl Server {
                 let round = w.cross(from);
                 (s.landing, s.flight.v) = (false, round.try_normalize().unwrap_or(up.any_orthonormal_vector()) * (world.gravity(body.pos).length() * from.length()).sqrt() - round);
                 if let Some(p) = self.clients.iter().find(|p| Some(p.player.id) == s.pilot) {
-                    let (name, why) = (&world.rows[c.to as usize].name, if circles { "This ship is too big to land." } else { "No ground to land on." });
+                    let (name, why) = (&world.rows[c.to as usize].name, if circles { "This ship is too big to land." } else if world.rows[c.to as usize].deep.is_some() { "No ground to land on, but you can fly down into its clouds." } else { "No ground to land on." });
                     p.link.send(ToClient::Chat(format!("Circling {name}. {why}")));
                 }
             }
@@ -1940,7 +1970,8 @@ impl Server {
             tank: s.craft.tank as f32,
             high: self.world.altitude(b.pos) as f32,
             climb: s.flight.v.dot(up) as f32,
-            speed: s.flight.v.length() as f32,
+            // (in a giant's air against that air: it carries everything along)
+            speed: (s.flight.v - self.world.deep_at(b.pos).map_or(DVec3::ZERO, |h| h.vel * h.share)).length() as f32,
             lift: bag.map_or(s.craft.thrust / ((s.craft.dry + s.flight.fuel) * g.max(0.01)), |b| b.1).min(99.0) as f32,
             burn: (s.flight.burn * 100.0) as u8,
             to: s.to,

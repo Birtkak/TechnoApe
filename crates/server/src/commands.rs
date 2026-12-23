@@ -87,6 +87,9 @@ const SINK_M: f64 = 256.0;
 /// a cluster thrown together lands together, each a dig on the tick).
 const MAX_CONTACTS: usize = 4;
 
+/// How far over a gas planet's cloud tops /goto lets a player go, m.
+const OVER_CLOUDS: f64 = 300.0;
+
 impl Server {
     /// A block thrown (ejecta, a lava bomb) made a body of one block, moving as it was thrown: its id.
     pub(super) fn throw_body(&mut self, t: &engine::impact::Thrown) -> u32 {
@@ -670,7 +673,9 @@ impl Server {
                     let up: f64 = if !w.bodies[i].air && engine::power::sun_at(w, i, w.time).1 > HOT_SUN { 3f64.to_radians() } else { std::f64::consts::FRAC_PI_4 };
                     let side = if up < 0.5 { s.cross(DVec3::Z).normalize_or(s.any_orthonormal_vector()) } else { s.any_orthonormal_vector() };
                     let d = (s * up.sin() + side * up.cos()).normalize();
-                    Some((w.bodies[i].stand_point(d), s))
+                    // (into a gas planet's air from over its clouds: time to look at them)
+                    let over = if w.rows[i].deep.is_some() { d * OVER_CLOUDS } else { DVec3::ZERO };
+                    Some((w.bodies[i].stand_point(d) + over, s))
                 }
             },
         }
