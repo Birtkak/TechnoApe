@@ -63,6 +63,7 @@ pub mod lines;
 pub mod liquid;
 pub mod live;
 pub mod map;
+pub mod megafactory;
 pub mod meteorites;
 pub mod mesh;
 pub mod models;

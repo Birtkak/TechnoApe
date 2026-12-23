@@ -113,6 +113,16 @@ server is not measured.
   within 16.7 ms and 0 corrections are allowed. Landing jerk is reported, not gated [0018].
 - New controls get an `act` for `acts=` scripts [0018].
 
+### A huge factory to judge size and measure by (ADR 0607, 2026-12-23)
+The developer asked for it: "for future performance testing", and to see if the size feels right ("I want to feel an impact of huge factories").
+`/start factory` stands a factory that turns ore into rockets and launches them, and `technoape-server factory=1` measures the same one. It is
+not laid out by hand: the recipes say how many machines each step takes (`engine::megafactory::plan`) and each step becomes a piece of floor,
+so it stays right as prices and speeds change, and the plan answers how big a sensible factory is. Against: it looks more regular than a
+player's. A camp drawn by hand was not chosen: one changed price would jam it. Faults it showed were mended with it: a sorter goes on serving its side when the
+line past it is full; belts put in a gantry a share of each thing (two rockets and payloads, 64 canisters, a pod's nine stacks), so none crowds out the rest; a robot
+goes home to a station of its network with room; a quarry
+waits for room for all a block gives; robots share out what is short between request chests.
+
 ### The freeze watchdog [0467, 2026-12-15]
 A loop that stops beating writes `bugs/<UTC time>-freeze/freeze.md` (`engine::watchdog`), as a panic writes
 `-crash/`: the client's frame (`watchdog=` s late, 5 by default), the server's tick (the dedicated server's

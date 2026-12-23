@@ -41,6 +41,10 @@ fn best(s: &mut Server, of: &[Block], secs: u32) -> Vec<f32> {
 #[test]
 fn every_start_gives_its_gear_ticks_the_journal_and_stands_the_player_in_its_camp() {
     for st in STARTS.iter() {
+        if st.factory.is_some() {
+            // (no room for it on this small world: the next test)
+            continue;
+        }
         let (mut s, l, said) = started(&st.name);
         assert!(said.contains(&st.title), "{}: {said}", st.name);
         let c = &s.clients[0];
@@ -64,6 +68,58 @@ fn every_start_gives_its_gear_ticks_the_journal_and_stands_the_player_in_its_cam
             assert_eq!(cells(&s, "steel boiler").len(), 1, "the first camp still stands");
         }
     }
+}
+
+/// A size that is none is answered, and changes nothing.
+#[test]
+fn a_wrong_size_is_said() {
+    let (mut s, l) = server_with(1);
+    for word in ["factory nan", "factory big", "factory 9", "iron 2"] {
+        let said = say(&mut s, &l[0], &format!("/start {word}"));
+        assert!(said.contains("from 0.1 to 3"), "{word}: {said}");
+    }
+}
+
+/// What someone built far under the ground, where the factory's pits would come, keeps it off that place.
+#[test]
+fn a_camp_with_pits_keeps_off_what_lies_deep() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, engine::world::FLAT), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let camp = engine::megafactory::build(0.2, &[]);
+    let near = s.world.block_at(s.clients[0].phys.pos);
+    let at = s.camp_site(near, &camp, 0).unwrap();
+    let deep = Block { pos: at.pos + glam::IVec3::new(camp.size[0] / 2, camp.size[1] / 2, -40), ..at };
+    s.world.set_block(deep, BLOCKS.id("chest"));
+    let to = s.camp_site(near, &camp, 0).unwrap();
+    let d = deep.pos - to.pos;
+    assert!(!((0..camp.size[0]).contains(&d.x) && (0..camp.size[1]).contains(&d.y)), "{at:?} {to:?}");
+}
+
+/// The huge factory, a small one here, works from the first minute: every multiblock forms, robots fly, a rocket goes up, and nothing falls beside a
+/// full chest or station.
+#[test]
+fn the_factory_flies_robots_and_launches_a_rocket() {
+    let (tx, rx) = channel();
+    let mut s = Server::with_world(World::with_grid(1536, 32, 1, None, None, 0.0, engine::world::FLAT), 1, rx);
+    let (l, sv) = local();
+    tx.send(sv).unwrap();
+    l.send(ToServer::hello("ape".into()));
+    s.tick();
+    let said = say(&mut s, &l, "/start factory 0.2");
+    assert!(!s.bots.stations_none(), "{said}");
+    let mut most = 0;
+    for _ in 0..30 {
+        wait(&mut s, 1.0);
+        most = most.max(s.bots.flying());
+    }
+    let unformed = s.snapshot().edits.iter().filter(|e| BLOCKS.get(e.1).is_some_and(|d| d.name.ends_with(" interface"))).count();
+    let loose = s.world.rigid.list.iter().filter(|b| b.loose.is_some()).count();
+    println!("{most} robots at the most, {} launched", s.space.kept.launched);
+    assert!(unformed == 0 && loose == 0 && most > 20 && s.space.kept.launched >= 1, "{unformed} unformed, {loose} loose, {most} robots, {} launched", s.space.kept.launched);
 }
 
 /// Every multiblock of a camp forms, and machines from each of its rows given work get their power from its generators, which light themselves.

@@ -218,6 +218,9 @@ impl Server {
             self.factory.note(self.tick, k, &moved);
             for (item, d) in moved {
                 *self.item_made.entry(item).or_default() += d;
+                if let Some(w) = self.worked.as_mut().filter(|_| d > 0) {
+                    *w.entry(item).or_default() += d as u64;
+                }
                 // what burnt and the melts' slag leave the items (lane C's matter)
                 *self.matter_out.entry("fire").or_default() -= d as f64 * engine::recipes::mass(item);
             }

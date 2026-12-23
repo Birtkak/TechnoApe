@@ -57,6 +57,7 @@ struct Row {
     loader: Vec<Count>,
     structure: Option<String>,
     probe: Option<String>,
+    factory: Option<f64>,
 }
 
 pub struct Start {
@@ -80,6 +81,8 @@ pub struct Start {
     yard: Vec<(IVec3, u16)>,
     /// What the fuel loaders at the pads' front edge hold.
     pub loader: Vec<Stack>,
+    /// The huge factory in place of a camp (`megafactory`), at so many times its goals.
+    pub factory: Option<f64>,
 }
 
 /// A camp laid out: every cell from its corner, x away from who stands at its front, y along the front, z up, 0 the first over the floor.
@@ -91,14 +94,17 @@ pub struct Camp {
     pub cells: Vec<(IVec3, u16)>,
     /// What lies in its chests and its machines (a furnace's slots).
     pub chests: Vec<(IVec3, Vec<Slot>)>,
-    /// What of that lies in a ship's life supports.
-    pub air: Vec<Stack>,
     pub loads: Vec<(IVec3, Vec<Slot>)>,
     pub signs: Vec<(IVec3, String)>,
     /// Where the player stands, looking along x.
     pub stand: IVec3,
     /// The launch gantry, if it has one.
     pub gantry: Option<IVec3>,
+    /// The recipes its assemblers are set to, and its robot stations, their stores full (`megafactory`).
+    pub choices: Vec<(IVec3, String)>,
+    pub stations: Vec<IVec3>,
+    /// How uneven the ground it is set on may be, blocks; 0: a camp's own measure.
+    pub rough: i32,
 }
 
 /// The most cells a row of machines is wide, and the free ones before each row.
@@ -255,6 +261,7 @@ fn start(r: &Row, all: &[Row]) -> Result<Start, String> {
         loads,
         yard: yard(&r)?,
         loader: stacks(&r.loader, usize::MAX)?,
+        factory: r.factory,
         name: r.name,
         title: r.title,
         about: r.about,
@@ -294,6 +301,9 @@ impl Start {
     /// The camp: a row of chests at its front (`kept`, what the player had, in more of them), the machines in rows behind it with their
     /// fronts to it, one cable under each row's front and one that joins the rows, lamps in the floor, and the yard at the back.
     pub fn camp(&self, kept: &[Stack]) -> Camp {
+        if let Some(size) = self.factory {
+            return crate::megafactory::build(size, kept);
+        }
         let mut c = Camp { floor: self.floor, stand: IVec3::new(1, 4, 0), ..Camp::default() };
         let (chest, sign) = (BLOCKS.id("chest"), BLOCKS.id("wooden sign"));
         let mut chests = self.chests.clone();
@@ -345,7 +355,6 @@ impl Start {
             // (a ship that stands ready has oxygen in its life support: a suit's battery does not last the way to Luna)
             let (unit, tank) = (BLOCKS.id("ship life support"), Stack::new(ITEMS.named("oxygen tank").expect("in items.toml"), 1));
             for (d, _) in self.yard.iter().filter(|b| b.1 == unit) {
-                c.air.push(tank);
                 c.chests.push((at + *d, std::iter::once(Some(tank)).chain(std::iter::repeat(None)).take(CHEST_SLOTS).collect()));
             }
             // (fuel loaders on the ground from the middle of the pads' front edge on, each with room left for its empties)
@@ -379,10 +388,10 @@ mod tests {
     use std::collections::{HashMap, HashSet};
 
     /// The file reads, and in every camp each block has a cell of its own inside the floor, every chest and load stands on its block, and the
-    /// player has room.
+    /// player has room. (The huge factory has a test of its own: `megafactory`.)
     #[test]
     fn every_camp_is_laid_out_without_two_things_in_one_cell() {
-        for s in STARTS.iter() {
+        for s in STARTS.iter().filter(|s| s.factory.is_none()) {
             for n in [1, 18, 19] {
                 let c = s.camp(&vec![Stack::new(BLOCKS.id("dirt"), 1); n]);
                 assert!(c.stand.x < c.size[0] && c.stand.y < c.size[1], "{}: {n} stacks kept, and one stands off the floor", s.name);
@@ -407,7 +416,8 @@ mod tests {
     /// Each start ticks more of the journal than the one before it, and stands every machine the ticked entries are about, but those left out.
     #[test]
     fn the_starts_go_on_through_the_journal_and_stand_its_machines() {
-        for w in STARTS.windows(2) {
+        let camps: Vec<&Start> = STARTS.iter().filter(|s| s.factory.is_none()).collect();
+        for w in camps.windows(2) {
             let (a, b): (HashSet<_>, HashSet<_>) = (w[0].done.iter().collect(), w[1].done.iter().collect());
             assert!(a.is_subset(&b) && a.len() < b.len(), "{} after {}", w[1].name, w[0].name);
         }
