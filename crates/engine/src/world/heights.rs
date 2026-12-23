@@ -536,6 +536,55 @@ impl Body {
         drop(gone);
         tile
     }
+    /// What generation shows of a chunk's columns from above (ADR 0609, the map's blocks): from its height tile when the stream
+    /// has it, else from one made here and not kept, so a look at the map throws out none of the stream's. A worker's.
+    pub fn roofs(&self, face: u8, x: i32, y: i32) -> Roofs {
+        let t = self.tile_if_built(face, 0, x, y).unwrap_or_else(|| Arc::new(self.build_tile(face as usize, 0, x, y)));
+        let mut out = Roofs { z: [0; P * P], block: [AIR; P * P], water: [f32::MIN; CS as usize * CS as usize] };
+        for k in 0..P * P {
+            let (i, j) = (x * CS - 1 + (k % P) as i32, y * CS - 1 + (k / P) as i32);
+            let (h, g) = (t.h[k], &t.g[k]);
+            let mut z = self.first_air(h) - 1;
+            let own = (0..self.n).contains(&i) && (0..self.n).contains(&j);
+            // (a cave's mouth: its floor. A padding column past the face's seam is the next face's, told by its height alone)
+            while let Some(&(lo, _)) = self.col_caves(face, i, j).iter().find(|c| own && (c.0..c.1).contains(&z)) {
+                z = lo - 1;
+            }
+            // (the monolith's top, down past what is carved from its edge)
+            let mut tower = own.then(|| self.monolith_at(face, IVec3::new(i, j, z))).flatten();
+            while tower == Some(AIR) {
+                z -= 1;
+                tower = self.monolith_at(face, IVec3::new(i, j, z));
+            }
+            let r = self.layer_r(z as f64 + 0.5);
+            let ore = own.then(|| self.ore_at(face, i, j, z, h)).flatten();
+            let m = match ore {
+                _ if tower.is_some() => tower.unwrap_or(AIR),
+                Some(o) => self.ore_block(o),
+                None if z < 0 => g[2],
+                None if h - r >= 4.0 => match self.halo_at(face, i, j, z).filter(|_| own) {
+                    Some((o, at)) => self.halo_block(o, at),
+                    None => self.rock(t.rock[k], r as f32, g[2]),
+                },
+                None => material(h - r, g),
+            };
+            (out.z[k], out.block[k]) = (z, m);
+        }
+        // (by column, then layer: a column's last is its highest)
+        for &(k, z, m) in &t.plants {
+            let k = k as usize;
+            if z > out.z[k] {
+                (out.z[k], out.block[k]) = (z, m);
+            }
+        }
+        for (k, w) in out.water.iter_mut().enumerate() {
+            let (u, v) = (k as i32 % CS, k as i32 / CS);
+            // (as `open_water`: the sea's level is told under dry land too, where a pit is dry)
+            let over = self.first_air(t.h[(u + 1) as usize + (v + 1) as usize * P]) as f64;
+            *w = self.water_at(face, x * CS + u, y * CS + v).filter(|w| w.0 > over).map_or(f32::MIN, |w| w.0 as f32);
+        }
+        out
+    }
     pub(super) fn build_tile(&self, face: usize, level: u8, x: i32, y: i32) -> HeightTile {
         self.build_tile_as(face, level, x, y, FAR_COVER.load(std::sync::atomic::Ordering::Relaxed))
     }

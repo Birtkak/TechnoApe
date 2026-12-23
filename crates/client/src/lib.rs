@@ -47,6 +47,7 @@ mod nav;
 mod sights;
 mod rt;
 mod settings;
+mod sharp;
 mod settings_ui;
 pub mod sprite;
 mod sunkeep;
@@ -69,6 +70,7 @@ mod view;
 mod water;
 #[cfg(test)]
 mod ui_fit;
+mod places;
 mod ways;
 mod weather;
 
@@ -284,7 +286,7 @@ impl ApplicationHandler for App {
                             KeyCode::Tab if !repeat && self.menu == Some(Menu::Globe) => self.act("globe:mode"),
                             // the globe's own key closes it as it opened it
                             c if !repeat && self.menu == Some(Menu::Globe) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Factory) => self.act("factory"),
-                            c if !repeat && matches!(self.menu, Some(Menu::Globe | Menu::Ways)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
+                            c if !repeat && matches!(self.menu, Some(Menu::Globe)) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Map) => self.act("map"),
                             KeyCode::Space if self.menu == Some(Menu::Guide) => self.guide_act("pause"),
                             KeyCode::KeyR if self.menu == Some(Menu::Guide) => self.guide_act("again"),
                             c if !repeat && self.menu == Some(Menu::Book) && self.settings.acts_of(Bind::Key(c)).any(|a| a == settings::Act::Journal) => self.act("journal"),
@@ -338,7 +340,7 @@ impl ApplicationHandler for App {
                     MouseScrollDelta::LineDelta(_, y) => y as f64,
                     MouseScrollDelta::PixelDelta(p) => p.y / 40.0,
                 };
-                self.act(&format!("globe:zoom:{}", 1.25f64.powf(y)));
+                self.globe_wheel(y);
             }
             WindowEvent::Resized(size) if (self.run == "play" && self.onscreen) || self.run == "view" => self.resize(size.width, size.height),
             WindowEvent::Focused(f) => {

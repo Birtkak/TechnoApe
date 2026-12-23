@@ -24,9 +24,9 @@ grid's own numbers (face, column, layer) stay in F3 for finding bugs.
 - **The compass** is a strip top middle: 60° either side of where you look, a tick every 15°, the four
   winds by letter, north in the accent colour.
 - **A waypoint** is a name at a place on a body. It is made and edited from the globe map (ADR 0476): two
-  quick clicks make one there, a click on one offers Edit and Delete, a button marks where you stand. The map's
-  Waypoints button and Pause > Waypoints open the list of all of them, nearest first, with a Hide/Show button
-  beside each and New waypoint here for one at your feet (ADR 0533). It shows in the world as its icon with its
+  quick clicks make one there, a click on one opens its card (Edit, Hide, Delete), a button marks where you stand.
+  The map lists those of the world it shows; Pause > Waypoints opens the list of all of them, nearest first, with a
+  Hide/Show button beside each and New waypoint here for one at your feet (ADR 0533). It shows in the world as its icon with its
   name and distance (the nearest sixteen), and on the compass at its bearing, held at the strip's end
   when it is further round. Kept beside the save, as the player's own notes.
 - **A waypoint's page** (ADR 0036): Edit on the map or a click in the list opens it, to type its name, pick its colour (twenty), its icon
@@ -53,6 +53,17 @@ waypoint, your own place and heading marked on it.
 - Cost: it is the bake's coarse map as one textured sphere, no chunks, so it can open in a frame.
 - Open questions for the developer: is the globe a tool to be made (proposed: yes, paper and ink in the
   stone or steam age), and does a map made by one player show to their friends?
+
+## One map (built 2026-12-23, first step)
+The map is one screen with many uses (the developer), so the game does not grow a screen for each. **What is far
+away is on the map; what is in front of you is clicked in the world.** It has three parts that stay where they are:
+the views along the top (Land, Travel, Ore, Weather, Factory), the list of worlds and what is on them at the left, and the
+card of the thing picked at the right, with only what can be done to it. The wheel goes from a base to the planet
+to all planets.
+- A ship's map key opens it in Travel: how long to each world, or what is missing, and Fly here.
+- To come: mission control and cargo routes, a
+  landing spot picked on the globe, looking through a camera drone. Machines are only looked at from the map until
+  a relay satellite is up.
 
 ## 4. Out in space (proposal; with the jetpack and the climb to orbit)
 North means nothing between bodies. There the strip gives way to **an attitude ball**: a small sphere that

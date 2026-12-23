@@ -1,6 +1,6 @@
 //! The minimap (ADR 0598): the ground round the player at the screen's top left, a small window on the globe map's own
-//! picture (`globe.rs`, the same buffer and shader, looked at from straight above: `globe::FLAT`), north up, the player in
-//! the middle. A frame costs one rectangle, the marks on it and the map's 128-byte view, and the seen masks (some 300 KB) at
+//! blocks (`sharp.rs`, the same buffer and shader, looked at from straight above: `globe::FLAT`), north up, the player in
+//! the middle; its coarse picture where a chunk is not in yet. A frame costs one rectangle, the marks on it and the map's 128-byte view, and the seen masks (some 300 KB) at
 //! most twice a second while new ground is uncovered. The setting `minimap` turns it off.
 use crate::app::App;
 use crate::globe::{Mode, View};
@@ -11,7 +11,9 @@ use glam::DVec3;
 /// Its side and its distance from the screen's corner, UI pixels; and the metres of ground in one.
 const SIDE: f32 = 176.0;
 const EDGE: f32 = 12.0;
-const M_PX: f64 = 1.5;
+const M_PX: f64 = 1.0;
+/// Where it is on the screen: left, top, width, height.
+pub const WINDOW: [f64; 4] = [EDGE as f64, EDGE as f64, SIDE as f64, SIDE as f64];
 /// Half the compass's width (`hud::compass`), which it stays clear of.
 const COMPASS: f32 = 280.0;
 
@@ -106,8 +108,8 @@ mod tests {
                 assert!((got.0 - x).abs() < 1.0 && (got.1 - y).abs() < 1.0, "{lat} {lon}: {got:?}, not {x} {y}");
             };
             near(me, mid, mid);
-            near(globe::dir(lat + deg, lon, zero), mid, mid - 20.0);
-            near(globe::dir(lat, lon + deg / lat.to_radians().cos(), zero), mid + 20.0, mid);
+            near(globe::dir(lat + deg, lon, zero), mid, mid - 30.0);
+            near(globe::dir(lat, lon + deg / lat.to_radians().cos(), zero), mid + 30.0, mid);
             assert_eq!(spot(&v, globe::dir(lat + 10.0 * deg, lon, zero), zero, 3.0), None, "300 m off is past its edge");
             assert_eq!(spot(&v, -me, zero, 3.0), None, "the far side of the world");
         }

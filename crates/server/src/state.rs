@@ -206,6 +206,7 @@ impl Server {
             ships: Vec::new(),
             tanks: BTreeMap::new(),
             flown: BTreeSet::new(),
+            places_sent: Vec::new(),
             fuelling: Default::default(),
             grav: Default::default(),
             grav_wait: Default::default(),

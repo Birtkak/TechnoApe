@@ -1178,7 +1178,7 @@ didn't update when you build or mine", "add it so the server holds them".
   "drawing the map..." meanwhile); the head names the focused one's place, so the shader reads any. A body with no
   picture (a gas body) is a plain ball in its colour. The buffer is 5.4 MB (was 2.7). `<save>.seen`
   holds the masks one after another in row order, so a file from before reads as it did.
-- **Buttons.** One per body, a moon indented under its planet (`globe::order`), then Back; each goes to its
+- **Buttons.** One per body, a moon indented under its planet (`globe::order`), now rows of the map's list (player-and-feel.md, One map); each goes to its
   body's globe at zoom 1 from any zoom. `acts=`: `globe:zoomto:<z>` (0 the whole system), `globe:focus:<body>`.
 - **Edits.** The server already holds every edit (its save) and sends all of them to every client on join and as
   they happen, so the client has the world's edits wherever they are; the map takes them from there and needs no
@@ -1216,12 +1216,31 @@ without the globe's light. Now the edits are mixed into the terrain picture itse
 colour of its edited columns by the share of it they fill, none under 6 % (a felled tree, a few holes), all of it from
 40 %. So they lie in the ground's own grid, light and relief, show at every zoom, and are hidden on uncharted land by the
 same test as the rest. Only the texels of the columns worked out this frame are written again (64 at most).
-Given up: single blocks and a building's outline at the deepest zoom; a finer picture round the player would bring them back.
+Single blocks and a building's outline are the next entry's.
+
+### Zoomed in, the map is blocks one to one (ADR 0609, 2026-12-23)
+The developer: "Have the map be 1 to 1 when fully zoomed in". Every block column is a square of its own in its highest
+block's colour in the season there, a tree's crown, a torch and what was built or dug included, water over the bottom by its
+depth, a step up lighter and a step down darker. The coarse picture fades into the blocks between 1.5 and 3 UI pixels a
+metre; the wheel now goes on to 16 a metre (`globe::most`; it ended at 64 times the whole globe, some 2 on Terra, and still
+does on bodies so small that this is closer).
+As the blocks come in the relief is laid flat (or the squares would tear where one 12 m texel stands higher than the next) and the
+night's dark goes, so a base is read at any hour. Uncharted land stays bare.
+- The blocks come from the generated body itself (`Body::roofs`, 32 x 32 columns at a time, on a worker), not from loaded
+  chunks: charted land shows them wherever it is, and nothing seen has to be kept. What was edited is laid over them from
+  the edits the client has anyway (`State::cuts`).
+- The GPU keeps 1024 such chunks (4 MB, a word a column) and a directory a face to find them; a chunk not in yet shows the
+  coarse picture. At most 16 chunks go up a frame.
+- The minimap shows the same blocks at one pixel a metre.
+Not shown: water in ponds players made, seas of open lava after a planet is melted (their floor shows), lying snow, plants smaller than a block, and what a machine looks like (a square of its colour).
+Views that colour the ground by something else (heights, heat, ores) stay coarse.
+Alternatives rejected: a finer picture of the whole planet (12 m texels to 1 m is 144 times Terra's 32 MB); the loaded
+chunks' own blocks (a hole wherever the player is not).
 
 ### The minimap (ADR 0598, 2026-12-23)
-The developer: "Add a minimap". In play a 176 px square at the screen's top left shows the ground within some 130 m, north
+The developer: "Add a minimap". In play a 176 px square at the screen's top left shows the ground within some 90 m, north
 up, the player in the middle with a tail the way they look, waypoints and other players on it; uncharted land is as bare on it as on
-the map. The setting `Minimap` (on) turns it off. It is a window on the globe map's own terrain picture, edits included: one
+the map. The setting `Minimap` (on) turns it off. It is a window on the globe map itself, its blocks one to one (the entry above): one
 rectangle of the same shader, seen from straight above (`globe::FLAT`: no march into the relief), lit from above so it
 reads at night. It hides behind any page, an open chat and F3, in space, at a ship's helm, with a telescope or drone or through
 another's eyes, and on a screen too small to leave the compass and the gas legend clear. A map left in another mode has its terrain
@@ -1232,7 +1251,7 @@ that turns with the player (the map and the compass's words are north up).
 
 ### The map's view modes [0241, 2026-11-26]
 The developer: "add more view modes to the map, like heat, wind, height etc." The globe shows one of six modes
-(`globe::Mode`), switched by Tab on the map's page, a row of tabs along its top, or `acts=` `globe:mode` (the next) and
+(`globe::Mode`), switched by the keys under the view they belong to (player-and-feel.md, One map; Tab goes to the next view) or `acts=`
 `globe:mode:<name>`; each but Terrain has a legend with its units in the page's lower right.
 - **Terrain**: the picture of 0077 and 0201, unchanged. **Height**: the ground over the sea level, the sea pale to
   dark by its depth to the body's deepest, the land green to tan to brown to white at its highest (`height_stops`,

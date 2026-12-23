@@ -1,16 +1,14 @@
 //! What a ship's pilot sees ([0590]; the developer, 2026-12-23: the cockpit was "a bit clunky with all the numbers and planets listed there"):
-//! while flying one strip with what matters now, in words, and on the map key the "Where to?" screen, where every world is a picture to click
-//! that says whether the ship gets there, how long it takes and what is missing. What it says is the server's (`ship::Way`).
+//! while flying one strip with what matters now, in words. Where the ship can go is the map's Travel view (`places`, `globe_ui`), told by the
+//! server (`ship::Way`).
 use crate::app::App;
-use crate::hud::{self, Paint, CYAN, LINE, PX};
-use crate::menu::Menu;
+use crate::hud::{self, Paint, CYAN, LINE};
 use engine::net::ToServer;
-use engine::ship::{Can, Dock, Goal, Helm, Pad, Way, STATION};
+use engine::ship::{Dock, Goal, Helm, Pad, Way};
 use std::cell::Cell;
 use std::path::Path;
 use std::time::Instant;
 
-const AMBER: [f32; 4] = [1.0, 0.78, 0.35, 1.0];
 const GREEN: [f32; 4] = [0.45, 0.95, 0.55, 1.0];
 const RED: [f32; 4] = [1.0, 0.45, 0.3, 1.0];
 const WHITE: [f32; 4] = [0.95, 0.96, 0.98, 1.0];
@@ -23,27 +21,21 @@ const NEAR_M: f32 = 400.0;
 /// The strip's place and width: under the compass, clear of the lift-off's checklist and count (`liftoff.rs`).
 const STRIP_Y: f32 = 92.0;
 const STRIP_W: f32 = 440.0;
-/// The screen asks again this often while it is open, s: tanks fill and drain.
+/// The map asks again this often while it is open, s: tanks fill and drain.
 const ASK_S: f32 = 1.0;
-/// The most worlds beside each other.
-pub(crate) const COLS: usize = 4;
-/// The most lines a world is told in, for the longest there is on the narrowest screen.
-const SAY_LINES: usize = 4;
-/// The buttons under the worlds.
-const BUTTONS: [&str; 2] = ["Map of this world", "Back"];
-
 /// A world's picture as rows of one colour: x, y and width in its pixels.
-struct Pic {
+pub(crate) struct Pic {
     size: f32,
     runs: Vec<(f32, f32, f32, [f32; 4])>,
 }
 
-/// The "Where to?" screen: what the server last said, when it was last asked, and the pictures, read as it first opens.
+/// Where the ship flown can go: what the server last said, when it was last asked, and the worlds' pictures, the station first, read as the
+/// map first opens at a helm.
 #[derive(Default)]
 pub(crate) struct Ways {
     pub(crate) list: Vec<Way>,
     asked: Cell<Option<Instant>>,
-    pics: Vec<Option<Pic>>,
+    pub(crate) pics: Vec<Option<Pic>>,
 }
 
 impl Pic {
@@ -60,15 +52,17 @@ impl Pic {
         Some(Pic { size: im.width() as f32, runs })
     }
 
-    fn draw(&self, p: &mut Paint, x: f32, y: f32, px: f32, dim: f32) {
+    /// Drawn at (x, y) in a square of 64 pictures' pixels of `px`.
+    pub(crate) fn draw(&self, p: &mut Paint, x: f32, y: f32, px: f32) {
+        let x = x + (64.0 - self.size) / 2.0 * px;
         for r in &self.runs {
-            p.rect(x + r.0 * px, y + r.1 * px, r.2 * px, px, [r.3[0] * dim, r.3[1] * dim, r.3[2] * dim, 1.0], 0);
+            p.rect(x + r.0 * px, y + r.1 * px, r.2 * px, px, r.3, 0);
         }
     }
 }
 
 /// Seconds as a clock shows them.
-fn clock(s: f32) -> String {
+pub(crate) fn clock(s: f32) -> String {
     format!("{}:{:02}", s as u32 / 60, s as u32 % 60)
 }
 
@@ -78,7 +72,7 @@ fn by_hand(h: &Helm) -> bool {
 }
 
 /// What the ship is doing, in a few words; `name` names a body.
-fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> String {
+pub(crate) fn doing(h: &Helm, here: &str, name: impl Fn(u16) -> String) -> String {
     let goal = h.to.map(Goal::of);
     let on = |s: &str| match goal {
         Some(Goal::Via(b)) => format!("{s}, then {}", name(b)),
@@ -146,116 +140,20 @@ pub(crate) fn strip(p: &mut Paint, h: &Helm, here: &str, name: impl Fn(u16) -> S
     p.text(x + 14.0, by + 14.0, &line, colour);
 }
 
-/// The boxes of `n` worlds, then of the buttons, on a screen `w` x `h`, and a picture pixel's size.
-pub(crate) fn boxes(w: f32, h: f32, n: usize) -> (Vec<[f32; 4]>, f32) {
-    let (gap, top, foot) = (14.0, 82.0, 172.0);
-    let cols = COLS.min(n.max(1));
-    let rows = n.div_ceil(cols).max(1);
-    let bw = ((w - 48.0 - gap * (cols - 1) as f32) / cols as f32).min(380.0).floor();
-    let bh = ((h - top - foot - gap * (rows - 1) as f32) / rows as f32).min(320.0).floor();
-    let px = (((bh - 58.0).min(bw - 20.0)) / 64.0).floor().max(1.0);
-    let x0 = ((w - bw * cols as f32 - gap * (cols - 1) as f32) / 2.0).round();
-    let mut out: Vec<[f32; 4]> = (0..n).map(|k| [x0 + (k % cols) as f32 * (bw + gap), top + (k / cols) as f32 * (bh + gap), bw, bh]).collect();
-    let (b, total) = (230.0, 230.0 * 2.0 + gap);
-    out.extend((0..BUTTONS.len()).map(|k| [((w - total) / 2.0).round() + k as f32 * (b + gap), h - 48.0, b, 32.0]));
-    (out, px)
-}
-
-/// The "Where to?" screen: `lit` the box under the pointer or the keys, `busy` what the ship is doing that it cannot leave.
-#[allow(clippy::too_many_arguments)]
-fn screen(p: &mut Paint, ways: &[Way], names: &[String], pics: &[Option<Pic>], to: Option<u16>, lit: Option<usize>, busy: Option<&str>) -> Vec<[f32; 4]> {
-    // (opaque: the world behind it is not drawn, `frame::map_hides_world`)
-    p.rect(0.0, 0.0, p.w, p.h, [0.004, 0.01, 0.025, 1.0], 0);
-    let title = "Where to?";
-    p.text_px(((p.w - title.len() as f32 * hud::ADV * 4.0) / 2.0).round(), 30.0, title, WHITE, 4.0);
-    let (b, px) = boxes(p.w, p.h, names.len());
-    let mut say = (busy.map_or("Click a world.".to_string(), String::from), GREY);
-    for (k, name) in names.iter().enumerate() {
-        let [x, y, w, h] = b[k];
-        let way = ways.get(k);
-        let bound = way.is_some_and(|v| to.map(Goal::of).is_some_and(|g| g == Goal::of(v.to) || g.body().is_some_and(|b| b == v.to)));
-        let can = way.map(|v| v.can);
-        let c = if bound { CYAN } else { match can { Some(Can::Go) => GREEN, Some(Can::Here) => WHITE, Some(Can::No) => AMBER, None => GREY } };
-        hud::glass(p, x, y, w, h);
-        if lit == Some(k) {
-            p.rect(x, y, w, h, [CYAN[0], CYAN[1], CYAN[2], 0.16], 0);
-            hud::brackets(p, [x - 3.0, y - 3.0, w + 6.0, h + 6.0], 14.0, true, CYAN);
-        }
-        let side = 64.0 * px;
-        let (ix, iy) = ((x + (w - side) / 2.0).round(), (y + (h - 50.0 - side) / 2.0).round());
-        let dim = if matches!(can, Some(Can::No) | None) && !bound { 0.42 } else { 1.0 };
-        if let Some(pic) = pics.get(k).and_then(Option::as_ref) {
-            pic.draw(p, ix + (side - pic.size * px) / 2.0, iy, px, dim);
-        }
-        let mut centred = |t: &str, y: f32, c| p.text((x + (w - hud::text_width(t)) / 2.0).round(), y, t, c);
-        centred(name, y + h - 50.0, if dim < 1.0 { GREY } else { WHITE });
-        centred(if bound { "On the way" } else { way.map_or("", |v| v.short.as_str()) }, y + h - 26.0, c);
-        if let (true, Some(v)) = (lit == Some(k), way) {
-            say = if bound { ("Click again to cancel.".into(), CYAN) } else { (if v.say.is_empty() && v.can == Can::Go { "Click to go.".into() } else { v.say.clone() }, if v.can == Can::No { AMBER } else { WHITE }) };
-        }
-    }
-    for (k, t) in hud::wrap(&say.0, (p.w * 0.86 / (hud::ADV * PX)) as usize).iter().take(SAY_LINES).enumerate() {
-        p.text(((p.w - hud::text_width(t)) / 2.0).round(), p.h - 164.0 + k as f32 * (LINE + 4.0), t, say.1);
-    }
-    for (k, t) in BUTTONS.iter().enumerate() {
-        hud::button(p, b[names.len() + k], t, None, lit == Some(names.len() + k), false);
-    }
-    b
-}
-
 impl App {
-    /// The names on the screen, the station first, as `ToClient::Ways` has them.
-    fn way_names(&self) -> Vec<String> {
-        std::iter::once("Space station".to_string()).chain(self.world.rows.iter().map(|r| r.name.clone())).collect()
-    }
-
-    pub(crate) fn way_items(&self) -> Vec<String> {
-        self.way_names().into_iter().chain(BUTTONS.iter().map(|b| b.to_string())).collect()
-    }
-
-    /// The map key at a ship's helm: the screen opened, or closed again.
-    pub(crate) fn ways_open(&mut self) {
-        self.set_menu(if self.menu == Some(Menu::Ways) { None } else { Some(Menu::Ways) });
-        (self.ways.list, self.ways.asked) = (Vec::new(), Cell::new(None));
+    /// The worlds' pictures read, once.
+    pub(crate) fn ways_pics(&mut self) {
         if self.ways.pics.is_empty() {
             let dir = Path::new("data/pictures/worlds");
-            self.ways.pics = std::iter::once("station".to_string()).chain(self.world.rows.iter().map(|r| r.name.clone())).map(|n| Pic::read(dir, &n)).collect();
+            self.ways.pics = std::iter::once("station").chain(self.world.rows.iter().map(|r| r.name.as_str())).map(|n| Pic::read(dir, n)).collect();
         }
     }
 
-    /// The screen drawn: its boxes and the lit one.
-    pub(crate) fn ways_draw(&self, p: &mut Paint) -> (Vec<[f32; 4]>, Option<usize>) {
-        let Some(h) = self.helm else { return (Vec::new(), None) };
-        if self.ways.asked.get().is_none_or(|t| t.elapsed().as_secs_f32() > ASK_S) {
+    /// The server asked where the ship flown can go, again and again while the map shows it.
+    pub(crate) fn ways_ask(&self) {
+        if self.helm.is_some() && self.ways.asked.get().is_none_or(|t| t.elapsed().as_secs_f32() > ASK_S) {
             self.ways.asked.set(Some(Instant::now()));
             self.link.send(ToServer::Ways);
-        }
-        let names = self.way_names();
-        let (x, y) = self.pointer;
-        let under = boxes(p.w, p.h, names.len()).0.iter().position(|b| x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
-        let lit = self.sel.or(under);
-        let here = self.world.rows.get(self.world.nearest(self.me.pos)).map_or(String::new(), |r| r.name.clone());
-        let busy = (h.eta > 0.0).then(|| format!("{}, there in {}", doing(&h, &here, |b| names.get(b as usize + 1).cloned().unwrap_or_default()), clock(h.eta)));
-        let boxes = screen(p, &self.ways.list, &names, &self.ways.pics, h.to.filter(|_| h.dock == Dock::Away || h.to != Some(STATION)), lit, busy.as_deref());
-        (boxes, lit)
-    }
-
-    /// World or button `k` pressed.
-    pub(crate) fn ways_press(&mut self, k: usize) {
-        let n = self.world.rows.len() + 1;
-        if k >= n {
-            self.set_menu(None);
-            if k == n {
-                self.globe_open();
-            }
-            return;
-        }
-        let (Some(h), Some(v)) = (self.helm, self.ways.list.get(k)) else { return };
-        let bound = h.to.map(Goal::of).is_some_and(|g| g == Goal::of(v.to) || g.body() == Some(v.to)) && (h.dock == Dock::Away || v.to != STATION);
-        // (what cannot be done stays on the screen, with why)
-        if bound || v.can == Can::Go {
-            self.link.send(ToServer::Bound((!bound).then_some(v.to)));
-            self.set_menu(None);
         }
     }
 
@@ -270,6 +168,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use engine::ship::STATION;
 
     fn helm() -> Helm {
         Helm { body: 1, seat: [0.0; 3], fuel: 500.0, tank: 1000.0, high: 1200.0, climb: 0.0, speed: 0.0, lift: 2.0, burn: 0, to: None, landing: false, pad: Pad::Off, eta: 0.0, dock: Dock::Away, station: Some(0.0) }
@@ -305,25 +204,12 @@ mod tests {
         assert_eq!(say(Helm { dock: Dock::Full, fuel: 10.0, ..helm() }), "M: fly on, or step inside");
     }
 
-    /// Every world has its picture, and at every size of the screen every box is on it, none over another, and the words in their boxes.
+    /// Every world has its picture, and the strip stays over the lift-off's count at every size of the screen.
     #[test]
-    fn the_worlds_fit_the_screen() {
-        let names: Vec<String> = std::iter::once("Space station".into()).chain(engine::bodies::BODIES.iter().map(|b| b.name.clone())).collect();
+    fn every_world_has_a_picture_and_the_strip_fits() {
         let dir = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../data/pictures/worlds"));
-        let pics: Vec<Option<Pic>> = std::iter::once("station").chain(names[1..].iter().map(String::as_str)).map(|n| Pic::read(dir, n)).collect();
-        assert!(pics.iter().all(Option::is_some), "a picture for every body: tools/world-pictures.py");
-        let long = "a reason as long as the longest the server gives, with what to do about it, the item it takes and where to launch it from, said in full; ".repeat(2);
-        let ways: Vec<Way> = (0..names.len()).map(|k| Way { to: k as u16, can: [Can::Go, Can::No, Can::Here][k % 3], short: "Stop has no fuel".into(), say: long.clone() }).collect();
+        assert!(std::iter::once("station").chain(engine::bodies::BODIES.iter().map(|b| b.name.as_str())).all(|n| Pic::read(dir, n).is_some()), "a picture for every body: tools/world-pictures.py");
         for (_, _, _, w, h) in crate::ui_fit::ui_sizes() {
-            for lit in [None, Some(0), Some(names.len())] {
-                let mut p = Paint::new(w, h);
-                let b = screen(&mut p, &ways, &names, &pics, Some(1), lit, None);
-                assert!(p.out.iter().all(|r| r.xy.iter().all(|c| (-1.0..=1.0).contains(c))) && p.out.len() < 60_000, "{w} x {h}: {} rectangles", p.out.len());
-                for (k, a) in b.iter().enumerate() {
-                    assert!(b[..k].iter().all(|b| b[0] + b[2] <= a[0] || b[1] + b[3] <= a[1]), "{w} x {h}: box {k}");
-                    assert!(k >= names.len() || a[3] >= 58.0 + 64.0 && a[2] >= hud::text_width("Stop has no fuel"), "{w} x {h}: {a:?}");
-                }
-            }
             let mut p = Paint::new(w, h);
             strip(&mut p, &Helm { to: Some(Goal::Via(2).code()), eta: 200.0, ..helm() }, "Terra", name, "M", "Space");
             assert!(p.out.iter().all(|r| 1.0 - r.xy[1] * 1.0 <= 2.0 && (1.0 - r.xy[1]) / 2.0 * h <= 160.0), "the strip stays over the count");

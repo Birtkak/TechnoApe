@@ -13,7 +13,7 @@ pub const DEFAULT_PORT: u16 = 7777;
 /// told `other_version`'s reason and let go. Raise it with every change to a message's layout,
 /// or to what the ground is made of from it (a melt's stages).
 /// (High, so no player id an older server put first in its Welcome, from 1 up, reads as this one.)
-pub const PROTOCOL: u32 = 0x7A_0034;
+pub const PROTOCOL: u32 = 0x7A_0035;
 
 impl ToServer {
     /// This build's first message.
@@ -413,8 +413,11 @@ pub enum ToClient {
     /// The factory overview this player has open (ADR 0592, `ToServer::Factory`).
     Factory(crate::factory::Overview),
     /// The cells near the player of the rooms a habitat air unit keeps breathable (`World::rooms`), once a second while there is any gas or room
-    /// and once empty after: a torch burns there. Last variant.
+    /// and once empty after: a torch burns there.
     Rooms(Vec<Block>),
+    /// The ships and the space station, for the map (ADR 0608, `ship::Place`): once it has its name, and whenever one of them moved, looked at
+    /// once a second. Last variant.
+    Places(Vec<crate::ship::Place>),
 }
 
 /// A player's dev tool beam as others see it (`ToClient::Beams`): who fires it, from where (its eye, world
@@ -650,6 +653,7 @@ pub fn fits(world: &crate::world::World, m: &ToClient) -> bool {
         ToClient::Factory(o) => o.fits() && (o.body as usize) < world.bodies.len() && o.stuck.iter().map(|s| &s.at).chain(o.spots.iter().map(|s| &s.0)).all(ok),
         ToClient::Screen { at, reading, .. } => ok(at) && reading.as_ref().map_or_else(|why| why.len() <= 200, |r| r.fits()),
         ToClient::Spectator(_) | ToClient::Near(_) | ToClient::Looks(_) | ToClient::Seat(_) | ToClient::Helm(_) | ToClient::LiftOff(_) | ToClient::Ways(_) => true,
+        ToClient::Places(v) => v.iter().all(|p| (p.body as usize) < world.bodies.len()),
         // a body's grid as `Rigid::cell` reads it: its cells fill its box, each a known block, the box bounded
         ToClient::Rigid { full, loose, .. } => {
             full.iter().all(|b| {

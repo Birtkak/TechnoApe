@@ -1167,6 +1167,56 @@ fn cost_of_loaders() {
     }
 }
 
+/// Everyone's map is told of the station and every ship, whoever they are: one that stands where it landed, one with a pilot, in flight and
+/// back; nothing while nothing moves; and one who joins later is told them all.
+#[test]
+fn the_map_is_told_of_the_ships_and_the_station() {
+    use engine::ship::What;
+    let (mut s, l, helm, _) = by_station("ship");
+    let told = |l: &Link<ToServer, ToClient>| drain(l).into_iter().filter_map(|m| if let ToClient::Places(v) = m { Some(v) } else { None }).last();
+    let kinds = |v: &[ship::Place]| v.iter().map(|p| (p.what, p.pilot.clone())).collect::<Vec<_>>();
+    run(&mut s, 1.1);
+    let v = told(&l).expect("the station is told");
+    assert_eq!(kinds(&v), [(What::Station, String::new())], "a ship nobody has flown is blocks yet");
+    s.flown.insert(key(helm));
+    run(&mut s, 1.1);
+    let v = told(&l).expect("a ship that has landed is told");
+    assert_eq!(kinds(&v), [(What::Station, String::new()), (What::Stands, String::new())]);
+    let at = glam::IVec3::from_array(v[1].at).as_dvec3() + s.world.bodies[0].centre;
+    assert!(v[1].body == 0 && at.distance(s.world.block_centre(helm)) < 1.0);
+    run(&mut s, 2.1);
+    assert_eq!(told(&l), None, "nothing moved");
+    s.clients[0].player.name = "ape".into();
+    l.send(ToServer::Use(helm));
+    s.tick();
+    s.ships[0].flight.fuel = s.ships[0].craft.tank;
+    run(&mut s, 1.1);
+    assert_eq!(kinds(&told(&l).unwrap())[1..], [(What::Stands, "ape".to_string())], "on its pad, one ship and not two");
+    l.send(ToServer::Bound(Some(ship::STATION)));
+    run(&mut s, 25.0);
+    let v = told(&l).unwrap();
+    assert_eq!(kinds(&v)[1..], [(What::Flies, "ape".to_string())]);
+    assert!(v.iter().map(|p| p.id).collect::<std::collections::HashSet<_>>().len() == 2);
+}
+
+/// A ship between two worlds is told at the world really nearest it, not by coordinates that mean nothing out there.
+#[test]
+fn a_ship_between_worlds_is_nearest_the_right_one() {
+    let (s, _l) = server_with(0);
+    let w = &s.world;
+    let mars = w.rows.iter().position(|r| r.name == "Mars").unwrap();
+    let (a, b) = (w.pose(0, w.time).centre, w.pose(mars, w.time).centre);
+    for (share, want) in [(0.35, 0), (0.65, mars)] {
+        let (p, f) = w.locate(a.lerp(b, share));
+        assert_eq!(f, engine::world::INERTIAL, "out of every body's reach");
+        let (body, rel) = w.whereabouts(p);
+        assert!(body == want || w.bodies[body].parent == want, "{share} of the way: {}", w.rows[body].name);
+        assert!((rel.length() - (w.to_inertial(p) - w.pose(body, w.time).centre).length()).abs() < 1.0);
+    }
+    let p = w.bodies[mars].centre + DVec3::X * (w.bodies[mars].radius + 5.0);
+    assert_eq!(w.whereabouts(p), (mars, p - w.bodies[mars].centre));
+}
+
 /// The developer, of the map's text: "too much text keep it concise". What a pilot is told of each world is a few words, on the pad, short of
 /// fuel and docked; the time and the reason stand in the label.
 #[test]

@@ -1147,7 +1147,7 @@ fn hand_shown(play: bool, tool: bool, f3: bool, home: Menu, menu: Option<Menu>) 
 
 /// Whether the frame omits the world: the globe map or a pilot's "Where to?" open with HUD on, unless `map_world=1` (ADR 0534).
 fn map_hides_world(menu: Option<Menu>, hud: bool, map_world: bool) -> bool {
-    matches!(menu, Some(Menu::Globe | Menu::Ways)) && hud && !map_world
+    menu == Some(Menu::Globe) && hud && !map_world
 }
 
 impl App {
@@ -1463,7 +1463,7 @@ mod tests {
 
     #[test]
     fn the_map_leaves_the_world_out_unless_asked_to_draw_it() {
-        assert!(super::map_hides_world(Some(Menu::Globe), true, false) && super::map_hides_world(Some(Menu::Ways), true, false));
+        assert!(super::map_hides_world(Some(Menu::Globe), true, false));
         assert!(!super::map_hides_world(Some(Menu::Globe), true, true), "map_world=1 keeps the old path");
         assert!(!super::map_hides_world(Some(Menu::Globe), false, false), "hud=0 draws the world for a film");
         assert!(!super::map_hides_world(Some(Menu::Pause), true, false));

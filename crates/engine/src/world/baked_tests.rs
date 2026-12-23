@@ -2732,3 +2732,37 @@ fn a_height_that_is_no_number_is_answered_at_once() {
     });
     assert!(rx.recv_timeout(std::time::Duration::from_secs(10)).is_ok(), "a height of no number still climbs");
 }
+
+/// The map's blocks: what a chunk's columns show from above is the highest block generation has in each, wherever it is: found
+/// here the slow way, down every column. Round the start, in a wood, at the water and over ores and cave mouths.
+#[test]
+fn a_columns_roof_is_its_highest_generated_block() {
+    let w = World::baked(1536, crate::bodies::moon_columns(1536), 7);
+    let b = &w.bodies[0];
+    let (f, i, j) = b.locate(b.spawn_point().normalize());
+    let mut seen = (0, 0, 0);
+    let mut tiles: Vec<(u8, i32, i32)> = (0..9).map(|k| (f as u8, i as i32 / CS + (k % 3 - 1) * 3, j as i32 / CS + (k / 3 - 1) * 3)).collect();
+    tiles.extend(b.caves.iter().map(|c| (c.face, c.at.x as i32 / CS, c.at.y as i32 / CS)).step_by(b.caves.len() / 20 + 1));
+    let t = std::time::Instant::now();
+    let all: Vec<Roofs> = tiles.iter().map(|&(f, x, y)| b.roofs(f, x, y)).collect();
+    eprintln!("{:.2} ms a chunk", t.elapsed().as_secs_f64() * 1e3 / tiles.len() as f64);
+    for (&(face, x, y), r) in tiles.iter().zip(&all) {
+        for (u, v) in (0..CS).step_by(3).flat_map(|v| (0..CS).step_by(3).map(move |u| (u, v))) {
+            let k = pidx(u as usize + 1, v as usize + 1, 0);
+            let (i, j) = (x * CS + u, y * CS + v);
+            let h = b.col_height(face, i, j);
+            let at = |z: i32| w.generated_under(Block { body: 0, face, pos: IVec3::new(i, j, z) }, h);
+            let plants = b.col_plants(face, i, j);
+            let top = plants.iter().map(|p| p.0).fold(b.first_air(h), i32::max);
+            let z = (0..=top).rev().find(|&z| at(z) != AIR).unwrap();
+            assert_eq!((r.z[k], r.block[k]), (z, at(z)), "{face} {i} {j}");
+            let water = b.water_at(face, i, j).filter(|_| b.open_water(face, i, j)).map(|w| w.0 as f32);
+            assert_eq!(r.water[(v * CS + u) as usize], water.unwrap_or(f32::MIN));
+            seen.0 += (z >= b.first_air(h)) as i32;
+            seen.1 += water.is_some() as i32;
+            seen.2 += (z < b.first_air(h) - 1) as i32;
+        }
+    }
+    eprintln!("plants, water, cave mouths: {seen:?}");
+    assert!(seen.0 > 50 && seen.1 > 0 && seen.2 > 0, "{seen:?}");
+}
