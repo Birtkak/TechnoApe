@@ -439,6 +439,13 @@ impl Server {
         }
     }
 
+    /// Whether a ship's computer has a map to land on body `t` by ([draft]; the developer, 2026-12-23): of Luna, the first world flown to, only
+    /// once a probe stands there, so nobody skips the rockets; the worlds after her are seen from the ship.
+    fn mapped(&self, t: usize) -> bool {
+        let k = &self.space.kept;
+        self.world.rows[t].name != "Luna" || k.probe.iter().chain(k.probes.values()).any(|p| p.body as usize == t)
+    }
+
     /// The pilot, client i, picks where the autopilot flies (`ToServer::Bound`): a body, the one it is at to land here, or none, by hand.
     pub(super) fn bound(&mut self, i: usize, to: Option<u16>) {
         let id = self.clients[i].player.id;
@@ -591,6 +598,9 @@ impl Server {
             return format!("{name} has no ground to land on: the ship can only circle it.");
         }
         let kind = kind_of(&b.cells);
+        if t != here && !creative && !self.mapped(t) {
+            return format!("The ship's computer has no map of {name} to land by. Send a Luna probe there from a launch gantry first, or fly by hand.");
+        }
         // (the way down from the station is its hop; anywhere lower it just lands)
         let time = if t == here { Some(ship::hop(kind) - 35.0) } else { trip(&self.world, &b.cells, here, t) };
         let Some(time) = time else { return format!("{name} is out of reach of these engines. It takes a better kind.") };

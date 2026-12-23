@@ -253,4 +253,99 @@ mod tests {
             assert!(*t > 1e-6, "{} costs {t}", ITEMS.name(*i));
         }
     }
+
+    /// The dead-end check (the developer, 2026-12-23): from bare hands to lift-off, page by page of the guide's main path, something each page asks
+    /// for can be made with what the pages up to it give: its ore dug by a tool had, its fire hot enough, its machine built, a multiblock of all its
+    /// pieces, and power for it. A thing a later page introduces counts as not had.
+    #[test]
+    fn every_step_to_lift_off_can_be_made_with_what_came_before() {
+        use crate::journal::{Trigger, JOURNAL};
+        let named = |e: &crate::journal::Entry| e.known_by.iter().filter_map(|t| if let Trigger::Have(i) = *t { Some(i) } else { None }).collect::<Vec<u16>>();
+        let end = JOURNAL.entries.iter().position(|e| e.name == "spaceship").unwrap();
+        let path: Vec<_> = JOURNAL.entries[..=end].iter().filter(|e| e.main).collect();
+        let mut have = HashSet::new();
+        let mut stuck = Vec::new();
+        for (k, e) in path.iter().enumerate() {
+            let late: HashSet<u16> = path[k + 1..].iter().flat_map(|e| named(e)).filter(|i| !path[..=k].iter().any(|e| named(e).contains(i))).collect();
+            grow(&mut have, &late);
+            let asks = named(e);
+            if !asks.is_empty() && !asks.iter().any(|i| have.contains(i)) {
+                stuck.push(format!("{}: {:?}", e.name, asks.iter().map(|&i| lacks(i, &have, &late)).collect::<Vec<_>>()));
+            }
+        }
+        assert!(stuck.is_empty(), "{}", stuck.join("\n"));
+        for n in ["launch pad", "ship hull", "ship engine", "cockpit", "fuel tank", "ship life support", "airlock hatch", "propellant canister", "launch gantry", "mission control", "carrier rocket", "luna probe", "space suit", "oxygen tank"] {
+            assert!(have.contains(&id(n)), "at lift-off: {}", lacks(id(n), &have, &HashSet::new()));
+        }
+    }
+
+    /// What of `i` is missing: each way to it, and what that way lacks.
+    fn lacks(i: u16, have: &HashSet<u16>, late: &HashSet<u16>) -> String {
+        let no = |v: &mut dyn Iterator<Item = u16>| v.filter(|x| !have.contains(x)).map(|x| ITEMS.name(x).to_string()).collect::<Vec<_>>().join(", ");
+        let grid = RECIPES.rows.iter().filter(|r| r.out.0 == i).map(|r| no(&mut r.cells.iter().flatten().filter(|any| !any.iter().any(|x| have.contains(x))).map(|any| any[0])));
+        let work = RECIPES.works.iter().filter(|w| w.outputs().any(|o| o.0 == i)).map(|w| format!("{} (in {})", no(&mut w.inputs().map(|x| x.0)), w.machine.map_or("a fire", |m| ITEMS.name(m))));
+        format!("{}{} lacks [{}]", ITEMS.name(i), if late.contains(&i) { " (later)" } else { "" }, grid.chain(work).collect::<Vec<_>>().join(" | "))
+    }
+
+    /// `have` and all that can be made of it, dug or found at home, without what is in `late`.
+    fn grow(have: &mut HashSet<u16>, late: &HashSet<u16>) {
+        let foreign = foreign();
+        let made: HashSet<u16> = RECIPES.rows.iter().map(|r| r.out.0).chain(RECIPES.works.iter().flat_map(|w| w.outputs().map(|o| o.0))).collect();
+        loop {
+            let before = have.len();
+            let had = |h: &HashSet<u16>, n: &str| h.contains(&id(n));
+            // the ground's: every block no recipe makes, with a tool that takes it
+            for d in BLOCKS.placeable().filter(|d| !made.contains(&d.id) && !foreign.contains_key(&d.id) && d.model.is_none() && !d.drops.is_some_and(|i| made.contains(&i))) {
+                let tool = d.loose || d.tool.is_none() || have.iter().any(|t| ITEMS.get(*t).and_then(|t| t.tool.as_ref()).is_some_and(|t| t.kind == d.tool && t.grade >= d.grade));
+                if tool && !late.contains(&d.id) {
+                    let (i, _) = crate::edit::yields(d.id).unwrap_or((d.rubble.or(d.drops).unwrap_or(d.id), 1));
+                    have.insert(i);
+                }
+            }
+            // what no recipe makes and no block gives: beasts, plants, water and oil
+            for n in FOUND {
+                have.insert(id(n));
+            }
+            if had(have, "bucket") {
+                have.insert(id("water bucket"));
+                if had(have, "oil derrick") {
+                    have.insert(id("crude oil bucket"));
+                }
+            }
+            for r in &RECIPES.rows {
+                let bench = !r.bench() || had(have, "workbench");
+                let by = !r.assembler || had(have, "assembler");
+                if bench && by && !late.contains(&r.out.0) && r.cells.iter().flatten().all(|any| any.iter().any(|i| have.contains(i))) {
+                    have.insert(r.out.0);
+                }
+            }
+            let shaft = had(have, "wooden shaft") && (had(have, "portable boiler") || had(have, "water wheel"));
+            let wire = shaft && had(have, "dynamo") && (had(have, "copper cable") || had(have, "bare wire"));
+            for w in &RECIPES.works {
+                let place = match w.machine {
+                    Some(m) => {
+                        let built = pieces(m).map_or(vec![m], |p| p.into_iter().map(|x| x.0).collect()).iter().all(|i| have.contains(i));
+                        // (a machine a shaft turns runs by it; the rest wait for wire)
+                        let by_shaft = ["crusher", "sawmill", "trip hammer", "wire drawer"].iter().any(|n| id(n) == m);
+                        built && (wire || shaft && by_shaft || !RECIPES.furnace(m).is_some_and(|f| f.driven || f.powered))
+                    }
+                    None => RECIPES.furnaces.iter().filter(|f| !RECIPES.machine(f.block) && have.contains(&f.block)).any(|f| {
+                        let top = if w.crucible { f.crucible.filter(|c| have.contains(&c.0)).map(|c| c.1) } else { Some(f.top) };
+                        let blown = f.blast.filter(|b| have.contains(&b.0) && shaft).map_or(0.0, |b| b.1);
+                        let fuel = if f.powered { if wire { f32::MAX } else { 0.0 } } else { RECIPES.fuels.iter().filter(|x| x.only.is_empty() && have.contains(&x.item)).map(|x| x.heat).fold(0.0, f32::max) };
+                        top.is_some_and(|t| t.min(fuel + blown) >= w.heat)
+                    }),
+                };
+                if place && w.mould.is_none_or(|m| have.contains(&m)) && w.inputs().all(|i| have.contains(&i.0)) {
+                    have.extend(w.outputs().map(|o| o.0).filter(|o| !late.contains(o)));
+                }
+            }
+            if have.len() == before {
+                return;
+            }
+        }
+    }
+
+    /// (latex: a knife on a rubber tree)
+    const FOUND: [&str; 8] = ["flint", "plant fibre", "stick", "loose stone", "raw meat", "hide", "copper nugget", "latex"];
 }
