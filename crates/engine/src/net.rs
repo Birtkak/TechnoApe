@@ -179,7 +179,7 @@ pub enum ToServer {
     Touch { id: u32, at: [i32; 3] },
     /// The pilot picks where the autopilot flies ([draft]): a body by its row (the one it is at: land here), or none, flown by hand.
     Bound(Option<u16>),
-    /// The pilot looks at where the ship can go ([draft]): answered by `ToClient::Ways`.
+    /// The pilot looks at where the ship can go ([0590]): answered by `ToClient::Ways`.
     Ways,
     /// The factory overview opened ([draft], `factory`) on a body, or the nearest (None); closed: `open` false. Answered by `Factory` at
     /// once and once a second while open.
@@ -404,9 +404,9 @@ pub enum ToClient {
     Robots { seen: Vec<crate::robots::Seen>, gone: Vec<u32>, plans: Vec<(Block, Option<u16>)> },
     /// Every tether that hangs ([draft], `tether::Hung`): on join, and once a second while anything on one changed.
     Tethers(Vec<crate::tether::Hung>),
-    /// A ship's lift-off ([draft], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
+    /// A ship's lift-off ([0586], `liftoff`): the checklist to its pilot, the count to those near, the news of it to everyone.
     LiftOff(crate::liftoff::Told),
-    /// Where the ship this player flies can go ([draft], `ship::Way`), the space station first; none of it while it is on its way between two
+    /// Where the ship this player flies can go ([0590], `ship::Way`), the space station first; none of it while it is on its way between two
     /// bodies.
     Ways(Vec<crate::ship::Way>),
     /// The factory overview this player has open ([draft], `ToServer::Factory`). Last variant.
