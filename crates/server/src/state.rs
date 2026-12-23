@@ -173,6 +173,9 @@ impl Server {
             shafts: Default::default(),
             chutes: BTreeSet::new(),
             loaders: Vec::new(),
+            funnels: BTreeSet::new(),
+            takers: Vec::new(),
+            old_ends: Default::default(),
             split: BTreeSet::new(),
             belts_told: false,
             bots: Default::default(),
@@ -317,6 +320,10 @@ impl Server {
         s.restore_works(&save.edits, &save.works);
         s.note_shafts(&save.edits);
         s.note_chutes(&save.edits);
+        s.old_ends = save.old_ends.iter().map(|o| (key(o.0), o.1)).collect();
+        if save.version < 29 {
+            s.find_old_ends(&save.edits);
+        }
         s.note_space(&save.edits);
         s.note_loaders(&save.edits);
         s.note_drones(&save.edits);
@@ -646,6 +653,7 @@ impl Server {
             airships: self.airships_file(),
             spans: self.span_list(),
             elevators: self.elevators_file(),
+            old_ends: self.old_ends.iter().map(|o| (unkey(o.0), o.1)).collect(),
             cooling: self.cooling_file(),
             pipe_kinds: self.pipes.net.cells().filter(|c| c.1 > 0).filter_map(|c| Some((c.0, self.pipes.net.kind(c.0).filter(|&k| k != engine::fluids::WATER)?))).collect(),
             belts: {

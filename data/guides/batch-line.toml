@@ -6,17 +6,18 @@ size = [4, 2, 7]
 floor = "grass"
 
 [[step]]
-text = "A hydraulic press works 8 ingots at a time. Set a chest and two belts running into it."
+text = "A hydraulic press works 8 ingots at a time. Set a chest, a funnel and two belts running into it."
 place = [
     { at = [1, 0, 0], block = "chest" },
     { at = [1, 0, 1], to = [1, 0, 2], block = "conveyor" },
+    { at = [1, 1, 1], block = "funnel 2" },
     { at = [1, 0, 3], block = "hydraulic press" },
 ]
 callout = [{ at = [1, 0, 3], text = "hydraulic press" }]
 
 [[step]]
-text = "Lead a belt out of its other side into a second chest, or into the next machine."
-place = [{ at = [1, 0, 4], to = [1, 0, 5], block = "conveyor" }, { at = [1, 0, 6], block = "chest" }]
+text = "Lead a belt out of its other side through a funnel into a second chest, or straight into the next machine."
+place = [{ at = [1, 0, 4], to = [1, 0, 5], block = "conveyor" }, { at = [1, 1, 5], block = "funnel in" }, { at = [1, 0, 6], block = "chest" }]
 callout = [{ at = [1, 0, 6], text = "plates" }]
 
 [[step]]

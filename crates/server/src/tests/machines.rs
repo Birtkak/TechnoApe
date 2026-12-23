@@ -1991,6 +1991,7 @@ fn conveyors_carry_from_chest_to_chest() {
             s.world.set_block(b, m);
         }
         wired(&mut s, at(4, 1), &edits);
+        s.find_old_ends(&edits);
         let log = ITEMS.named("log").unwrap();
         let mut from = vec![None; items::CHEST_SLOTS];
         from[3] = Some(Stack::new(log, 30));
@@ -2159,6 +2160,7 @@ fn an_ore_cart_carries_from_a_conveyor_to_a_chute() {
         s.rails(&mut changed);
     }
     wired(&mut s, at(1, -2, 2), &edits);
+    s.find_old_ends(&edits);
     let mut from = vec![None; items::CHEST_SLOTS];
     from[0] = Some(Stack::new(log, 24));
     s.chests.insert(key(at(0, -3, 2)), from);
@@ -2576,6 +2578,7 @@ fn a_sorter_sends_its_chosen_item_aside_and_the_rest_straight_on() {
         s.world.set_block(b, m);
     }
     wired(&mut s, at(4, -1), &edits);
+    s.find_old_ends(&edits);
     let (log, planks) = (ITEMS.named("log").unwrap(), ITEMS.named("planks").unwrap());
     let c = &mut s.clients[0];
     c.phys.pos = s.world.block_centre(at(2, -1));
@@ -2602,6 +2605,7 @@ fn a_sorter_sends_its_chosen_item_aside_and_the_rest_straight_on() {
 fn one_belt_of_mixed_parts_never_jams_an_assembler() {
     let (mut s, l) = server_with(1);
     let b = super::power::machines_at(&mut s, &l[0], &[(4, 0, 1, "electric flywheel"), (0, 0, 0, "chest"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "conveyor"), (4, 0, 0, "assembler"), (5, 0, 0, "conveyor"), (6, 0, 0, "chest")]);
+    super::funnels::fit(&mut s, &b);
     for k in [2, 3, 4, 6] {
         assert!(engine::belt::runs(s.world.block(b[k])).is_some());
     }
@@ -2633,6 +2637,7 @@ fn a_sorter_without_a_filter_splits_evenly() {
             s.world.turning.insert(b, engine::shaft::LEVEL1);
         }
     }
+    super::funnels::fit(&mut s, &[at(0, 0), at(1, 0), at(3, 0), at(4, 0), at(2, 1), at(2, 2)]);
     let log = ITEMS.named("log").unwrap();
     let mut from = vec![None; items::CHEST_SLOTS];
     from[0] = Some(Stack::new(log, 40));

@@ -1254,6 +1254,13 @@ grid = ["P P", "P P"]
 key = { P = "planks" }
 out = ["chute", 2]
 
+# The funnel (ADR 0613), between a chest and a belt: as cheap as the chute, copper for its throat.
+[[recipe]]
+name = "funnel"
+grid = ["PCP", " P "]
+key = { P = "planks", C = "copper ingot" }
+out = ["funnel", 2]
+
 # The gearbox and the sawmill (ADR 0398): a copper frame and wheels round crossed shafts; a plank table
 # with a cast saw blade on a shaft. At a workbench.
 [[recipe]]
@@ -5081,7 +5088,7 @@ out = ["orange balloon cloth", 8]
 [[recipe]]
 name = "airship wheel"
 grid = ["SCS", "CSC", "PPP"]
-key = { S = "stick", C = "copper ingot", P = "planks" }
+key = { S = ["twig", "stick"], C = "copper ingot", P = "planks" }
 out = ["airship wheel", 1]
 
 [[recipe]]

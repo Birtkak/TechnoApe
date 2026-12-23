@@ -1,0 +1,242 @@
+//! ADR 0613 Funnels: what a chest gives to a belt and takes from one goes by them alone (`server::chutes`, `engine::belt::Funnel`).
+use super::machines::wired;
+use super::*;
+use glam::IVec3;
+
+/// The belts among `cells` that start or end at a chest get their funnels, as those of an old save do.
+pub(super) fn fit(s: &mut Server, cells: &[Block]) {
+    let edits: Vec<(Block, u16)> = cells.iter().map(|&b| (b, s.world.block(b))).collect();
+    s.find_old_ends(&edits);
+}
+
+/// `put` in the air over land, wired from a wheel at `wheel`; the way to a cell of it.
+fn stand(s: &mut Server, wheel: (i32, i32, i32), put: &[(i32, i32, i32, &str)]) -> impl Fn(i32, i32, i32) -> Block + use<> {
+    let (_, air) = on_land(s);
+    let at = move |i: i32, j: i32, z: i32| Block { pos: air.pos + IVec3::new(i, j, 6 + z), ..air };
+    let edits: Vec<(Block, u16)> = put.iter().map(|&(i, j, z, n)| (at(i, j, z), BLOCKS.id(n))).collect();
+    edits.iter().for_each(|&(b, m)| s.world.set_block(b, m));
+    s.note_chutes(&edits);
+    wired(s, at(wheel.0, wheel.1, wheel.2), &edits);
+    at
+}
+
+fn fill(s: &mut Server, b: Block, v: &[(&str, u16)]) {
+    let slots = v.iter().map(|(n, k)| Some(Stack::new(ITEMS.named(n).unwrap(), *k))).chain(std::iter::repeat(None)).take(items::CHEST_SLOTS).collect();
+    s.chests.insert(key(b), slots);
+}
+
+fn has(s: &Server, b: Block, n: &str) -> u32 {
+    let id = ITEMS.named(n).unwrap();
+    s.chests.get(&key(b)).into_iter().flatten().flatten().filter(|t| t.item == id).map(|t| t.n as u32).sum()
+}
+
+const LINE: [(i32, i32, i32, &str); 5] = [(0, 0, 0, "chest"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "conveyor"), (4, 0, 0, "chest")];
+
+/// A chest behind a belt and one before it pass nothing by themselves; with a funnel over the belt's start and one over its end all goes over. The
+/// place button turns one round: then nothing more leaves.
+#[test]
+fn a_chest_and_a_belt_need_a_funnel() {
+    let (mut s, l) = server_with(1);
+    let at = stand(&mut s, (2, 1, 0), &LINE);
+    fill(&mut s, at(0, 0, 0), &[("log", 30)]);
+    wait(&mut s, 6.0);
+    assert_eq!((has(&s, at(0, 0, 0), "log"), s.world.belts.stacks().count()), (30, 0), "the belt takes nothing by itself");
+    s.world.belts.put(at(1, 0, 0), 0, engine::belt::Item::new(Stack::new(ITEMS.named("planks").unwrap(), 1), 0.0, 0));
+    wait(&mut s, 6.0);
+    assert_eq!((has(&s, at(4, 0, 0), "planks"), s.world.belts.stacks().count()), (0, 1), "nor gives");
+    // (turn 0's back is towards +i, turn 2's towards -i)
+    let funnels = [(at(1, 0, 1), BLOCKS.id("funnel 2")), (at(3, 0, 1), BLOCKS.id("funnel in"))];
+    funnels.iter().for_each(|&(b, m)| s.world.set_block(b, m));
+    s.note_chutes(&funnels);
+    wait(&mut s, 12.0);
+    assert_eq!((has(&s, at(0, 0, 0), "log"), has(&s, at(4, 0, 0), "log"), has(&s, at(4, 0, 0), "planks")), (0, 30, 1));
+    // turned round, both
+    s.clients[0].phys.pos = s.world.block_centre(at(2, -1, 1));
+    fill(&mut s, at(0, 0, 0), &[("log", 30)]);
+    l[0].send(ToServer::Use(funnels[0].0));
+    s.tick();
+    assert_eq!(s.world.block(funnels[0].0), BLOCKS.id("funnel in 2"));
+    wait(&mut s, 5.0);
+    assert_eq!(has(&s, at(0, 0, 0), "log"), 30, "it fills now: none leaves");
+}
+
+/// In line, a chest, a funnel, belts, a funnel and a chest, all at one level; and a funnel between two holders with no belt, as slow as a chute.
+#[test]
+fn a_funnel_stands_in_line_too() {
+    let (mut s, _l) = server_with(0);
+    let put = [(0, 0, 0, "chest"), (1, 0, 0, "funnel 2"), (2, 0, 0, "conveyor"), (3, 0, 0, "conveyor"), (4, 0, 0, "funnel in"), (5, 0, 0, "chest"), (0, 5, 0, "chest"), (1, 5, 0, "funnel 2"), (2, 5, 0, "chest")];
+    let at = stand(&mut s, (2, 1, 0), &put);
+    fill(&mut s, at(0, 0, 0), &[("log", 30)]);
+    fill(&mut s, at(0, 5, 0), &[("log", 30)]);
+    wait(&mut s, 10.0);
+    assert_eq!((has(&s, at(0, 0, 0), "log"), has(&s, at(5, 0, 0), "log")), (0, 30));
+    assert!((18..=21).contains(&has(&s, at(2, 5, 0), "log")), "two a second: {}", has(&s, at(2, 5, 0), "log"));
+}
+
+/// Beside a belt that runs by: one puts logs onto the lane on its side, the next takes all that comes, planks from up the line too; once its chest is
+/// full they go on past it into the crate at the end.
+#[test]
+fn a_funnel_serves_a_belt_that_runs_by() {
+    let (mut s, _l) = server_with(0);
+    let mut put: Vec<(i32, i32, i32, &str)> = (0..6).map(|i| (i, 0, 0, "conveyor")).collect();
+    // (turn 1's back is towards +j, the left of the belts' run; turn 3's towards -j)
+    put.extend([(1, 0, 1, "funnel 1"), (1, 1, 1, "chest"), (3, 0, 1, "funnel in 3"), (3, -1, 1, "chest"), (5, 0, 1, "funnel in"), (6, 0, 0, "chest")]);
+    let at = stand(&mut s, (0, 1, 0), &put);
+    fill(&mut s, at(1, 1, 1), &[("log", 20)]);
+    wait(&mut s, 1.0);
+    for _ in 0..10 {
+        s.tick();
+        let b = &s.world.belts.cells;
+        assert!(b.values().all(|c| c[1].is_empty()), "the left lane alone");
+    }
+    s.world.belts.put(at(0, 0, 0), 1, engine::belt::Item::new(Stack::new(ITEMS.named("planks").unwrap(), 1), 0.0, 0));
+    wait(&mut s, 8.0);
+    assert_eq!((has(&s, at(3, -1, 1), "log"), has(&s, at(3, -1, 1), "planks"), has(&s, at(6, 0, 0), "log")), (20, 1, 0));
+    s.chests.insert(key(at(3, -1, 1)), vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS]);
+    fill(&mut s, at(1, 1, 1), &[("log", 20)]);
+    wait(&mut s, 10.0);
+    assert_eq!(has(&s, at(6, 0, 0), "log"), 20, "past the full one");
+}
+
+/// A machine gives to a belt and takes from one with no funnel, and what a funnel puts on a belt to a machine is only what that takes.
+#[test]
+fn a_machine_needs_no_funnel() {
+    let (mut s, _l) = server_with(0);
+    let at = stand(&mut s, (2, 1, 0), &[(0, 0, 0, "chest"), (1, 0, 1, "funnel 2"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "crusher")]);
+    fill(&mut s, at(0, 0, 0), &[("dirt", 9), ("cassiterite rubble", 9)]);
+    wait(&mut s, 8.0);
+    let got = s.furnaces.get(&key(at(3, 0, 0))).map_or(0, |f| f.slots.iter().flatten().map(|t| t.n).sum::<u16>());
+    assert_eq!((has(&s, at(0, 0, 0), "dirt"), got), (9, 9));
+}
+
+/// A save of before funnels: its belts go on as they did, a funnel standing over each end at a chest within a second; one with something over it goes on
+/// without, through a save too, until that is gone. Belts laid since at a chest get none.
+#[test]
+fn an_old_factory_goes_on_and_gets_its_funnels() {
+    let (mut s, _l) = server_with(0);
+    let mut put = LINE.to_vec();
+    put.push((3, 0, 1, "stone"));
+    let at = stand(&mut s, (2, 1, 0), &put);
+    fill(&mut s, at(0, 0, 0), &[("log", 40)]);
+    let old = Save { version: 28, ..s.snapshot() };
+    let load = |v: Save| Server::from_save(Save::from_bytes(&v.to_bytes()).unwrap(), channel().1);
+    let mut t = load(old);
+    wait(&mut t, 2.0);
+    assert_eq!((t.world.block(at(1, 0, 1)), t.world.block(at(3, 0, 1))), (BLOCKS.id("funnel 2"), BLOCKS.id("stone")));
+    let mut t = load(t.snapshot());
+    wait(&mut t, 12.0);
+    assert_eq!(has(&t, at(4, 0, 0), "log"), 40, "all of it over");
+    t.world.set_block(at(3, 0, 1), AIR);
+    wait(&mut t, 1.0);
+    assert_eq!((t.world.block(at(3, 0, 1)), t.old_ends.len()), (BLOCKS.id("funnel in"), 0));
+    let mut t = load(s.snapshot());
+    wait(&mut t, 4.0);
+    assert_eq!((t.world.block(at(1, 0, 1)), has(&t, at(0, 0, 0), "log")), (AIR, 40), "a save of today's rules");
+}
+
+/// A funnel that picks out of a mixed belt at full pace lets nothing of its own by: an all but full chest takes the iron and not the stone.
+#[test]
+fn a_funnel_misses_nothing_on_a_mixed_belt() {
+    let (mut s, _l) = server_with(0);
+    let mut put: Vec<(i32, i32, i32, &str)> = (0..6).map(|i| (i, 0, 0, "conveyor")).collect();
+    put.extend([(3, 0, 1, "funnel in 3"), (3, -1, 1, "chest"), (5, 0, 1, "funnel in"), (6, 0, 0, "chest")]);
+    let at = stand(&mut s, (0, 1, 0), &put);
+    let full = |s: &mut Server| {
+        let mut slots = vec![Some(Stack::new(BLOCKS.id("dirt"), 64)); items::CHEST_SLOTS];
+        slots[0] = Some(Stack::new(ITEMS.named("log").unwrap(), 1));
+        s.chests.insert(key(at(3, -1, 1)), slots);
+    };
+    full(&mut s);
+    wait(&mut s, 2.0);
+    let mut logs = 0;
+    for k in 0..200 {
+        // (twelve of stone, then one log)
+        let n = if k % 13 == 12 { "log" } else { "stone" };
+        let i = Stack::new(ITEMS.named(n).unwrap(), 1);
+        let mut ticks = 0;
+        while !s.world.belts.put(at(0, 0, 0), 0, engine::belt::Item::new(i, 0.0, 0)) {
+            s.tick();
+            ticks += 1;
+            assert!(ticks < 100, "item {k} stands: {:?}", s.world.belts.cells);
+        }
+        logs += (n == "log") as u32;
+    }
+    wait(&mut s, 6.0);
+    assert_eq!((has(&s, at(3, -1, 1), "log"), has(&s, at(6, 0, 0), "log")), (1 + logs, 0));
+}
+
+/// A funnel over the last belt does not starve the machine that belt runs into: once its chest is full, what the machine takes still comes.
+#[test]
+fn a_full_side_chest_does_not_starve_the_machine_at_the_end() {
+    let (mut s, _l) = server_with(0);
+    let at = stand(&mut s, (2, 1, 0), &[(0, 0, 0, "chest"), (1, 0, 1, "funnel 2"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (2, 0, 1, "funnel in 3"), (2, -1, 1, "chest"), (3, 0, 0, "crusher")]);
+    s.chests.insert(key(at(2, -1, 1)), vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS]);
+    fill(&mut s, at(0, 0, 0), &[("cassiterite rubble", 9)]);
+    wait(&mut s, 8.0);
+    assert_eq!(has(&s, at(0, 0, 0), "cassiterite rubble"), 0);
+}
+
+/// A funnel between two holders keeps what a belt's start keeps: a pod pad's last of a thing, its standing order.
+#[test]
+fn a_funnel_leaves_a_pod_pad_its_last() {
+    let (mut s, _l) = server_with(0);
+    let at = stand(&mut s, (2, 3, 0), &[(0, 0, 0, "pod pad"), (1, 0, 0, "funnel 2"), (2, 0, 0, "chest"), (2, 2, 0, "conveyor")]);
+    fill(&mut s, at(0, 0, 0), &[("log", 5)]);
+    wait(&mut s, 6.0);
+    assert_eq!((has(&s, at(0, 0, 0), "log"), has(&s, at(2, 0, 0), "log")), (1, 4));
+}
+
+/// An old belt that was filled from a chest over the belt behind it is too.
+#[test]
+fn an_old_chest_over_the_belt_behind_goes_on() {
+    let (mut s, _l) = server_with(0);
+    let at = stand(&mut s, (2, 1, 0), &[(0, 0, 0, "conveyor"), (0, 0, 1, "chest"), (1, 0, 0, "conveyor"), (2, 0, 0, "conveyor"), (3, 0, 0, "crusher")]);
+    fill(&mut s, at(0, 0, 1), &[("cassiterite rubble", 9)]);
+    fit(&mut s, &[at(0, 0, 0), at(0, 0, 1), at(1, 0, 0), at(2, 0, 0)]);
+    wait(&mut s, 8.0);
+    assert_eq!((s.world.block(at(1, 0, 1)), has(&s, at(0, 0, 1), "cassiterite rubble")), (BLOCKS.id("funnel 2"), 0));
+}
+
+/// What 2,000 funnels cost a tick: 1,000 lines of three belts from a chest into a chest, running and then stuck full. Numbers, no bound.
+#[test]
+#[ignore = "a measurement"]
+fn cost_of_two_thousand_funnels() {
+    for with in [false, true] {
+        let (mut s, _l) = server_with(0);
+        let mut put = Vec::new();
+        for k in 0..1000 {
+            let (x, y, z) = (k % 20 * 6 - 60, k / 20 % 25 * 2 - 25, k / 500 * 3);
+            put.extend(LINE.map(|(i, _, _, n)| (x + i, y, z, n)));
+            if with {
+                put.extend([(x + 1, y, z + 1, "funnel 2"), (x + 3, y, z + 1, "funnel in")]);
+            }
+        }
+        let at = stand(&mut s, (100, 0, 0), &put);
+        for c in put.iter().filter(|c| c.3 == "conveyor") {
+            s.world.turning.insert(at(c.0, c.1, c.2), engine::shaft::LEVEL1);
+        }
+        if !with {
+            // (as it was before funnels: every end by itself)
+            fit(&mut s, &put.iter().map(|c| at(c.0, c.1, c.2)).collect::<Vec<_>>());
+        }
+        for c in put.iter().filter(|c| c.3 == "chest") {
+            fill(&mut s, at(c.0, c.1, c.2), &[("log", 64), ("log", 64), ("log", 64)]);
+        }
+        for what in ["running", "stuck"] {
+            if what == "stuck" {
+                for c in put.iter().filter(|c| c.3 == "chest").skip(1).step_by(2) {
+                    s.chests.insert(key(at(c.0, c.1, c.2)), vec![Some(Stack::new(BLOCKS.id("stone"), 64)); items::CHEST_SLOTS]);
+                }
+            }
+            let mut ms: Vec<f64> = (0..200).map(|_| {
+                s.tick += 1;
+                let t = std::time::Instant::now();
+                s.chutes();
+                s.conveyors();
+                t.elapsed().as_secs_f64() * 1e3
+            }).collect();
+            ms.sort_by(f64::total_cmp);
+            eprintln!("funnels {with}, {what}: p50 {:.2} ms, p90 {:.2}, max {:.2}; {} on the belts", ms[100], ms[180], ms[199], s.world.belts.stacks().count());
+        }
+    }
+}

@@ -133,7 +133,8 @@ const INTERFACE: &str = " interface";
 /// The sides model `name` shows joined where it is in no cell (a slot's picture, the hand, a pile): a pipe or a cable is a straight
 /// length of itself, not the bare joint it is with nothing beside it (the developer, 2026-12-12); any other none.
 fn alone(name: &str) -> u8 {
-    if name.ends_with(" pipe") || name.ends_with(" cable") { 0b11 } else { 0 }
+    // (a funnel as it stands on a belt before a chest)
+    if name.starts_with("funnel") { 0b10_0100 } else if name.ends_with(" pipe") || name.ends_with(" cable") { 0b11 } else { 0 }
 }
 
 /// The side part `i` of `m` waits for: its own name's or its nearest parent's of `LINKS` (with `OPEN` for an `open`), else 0.

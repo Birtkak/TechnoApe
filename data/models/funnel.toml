@@ -1,0 +1,118 @@
+# funnel (a draft of Claude's, listed in data/drafts.txt; drawn by tools/box-models.py), painted boxes at 32 px a metre:
+# a copper throat on plank sides, wide at the chest and narrow over the belt, yellow arrows from the chest
+colours = []
+
+[[part]]
+name = "link-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 1.0, 4.0]
+size = [10, 10, 6]
+uv = [148, 87]
+
+[[part.boxes]]
+at = [9.0, 1.0, 10.0]
+size = [14, 13, 7]
+uv = [64, 87]
+
+[[part.boxes]]
+at = [6.0, 1.0, 17.0]
+size = [20, 17, 7]
+uv = [0, 63]
+
+[[part.boxes]]
+at = [3.0, 1.0, 24.0]
+size = [26, 21, 5]
+uv = [0, 37]
+
+[[part.boxes]]
+at = [2.0, 0.8, 28.4]
+size = [28, 23, 3]
+uv = [62, 37]
+
+[[part.boxes]]
+at = [0.6, 0.0, 4.0]
+size = [2, 10, 25]
+uv = [108, 0]
+
+[[part.boxes]]
+at = [29.4, 0.0, 4.0]
+size = [2, 10, 25]
+uv = [162, 0]
+
+[[part.boxes]]
+at = [11.0, 21.6, 5.0]
+size = [10, 1, 22]
+uv = [108, 63]
+
+[[part.boxes]]
+at = [14.5, 9.0, 9.0]
+size = [3, 13, 3]
+uv = [180, 87]
+
+[[part]]
+name = "when -y !+z"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [8.0, -7.0, 31.0]
+size = [16, 14, 9]
+uv = [172, 63]
+
+[[part]]
+name = "open-y"
+box = [1, 1, 1]
+voxels = "."
+
+[[part.boxes]]
+at = [11.0, 21.0, 4.0]
+size = [10, 10, 6]
+uv = [192, 87]
+
+[[part.boxes]]
+at = [9.0, 18.0, 10.0]
+size = [14, 13, 7]
+uv = [106, 87]
+
+[[part.boxes]]
+at = [6.0, 14.0, 17.0]
+size = [20, 17, 7]
+uv = [54, 63]
+
+[[part.boxes]]
+at = [3.0, 10.0, 24.0]
+size = [26, 21, 5]
+uv = [124, 37]
+
+[[part.boxes]]
+at = [2.0, 9.8, 28.4]
+size = [28, 23, 3]
+uv = [186, 37]
+
+[[part.boxes]]
+at = [0.6, 0.0, 4.0]
+size = [2, 12, 25]
+uv = [0, 0]
+
+[[part.boxes]]
+at = [29.4, 0.0, 4.0]
+size = [2, 12, 25]
+uv = [54, 0]
+
+[[part.boxes]]
+at = [2.0, 0.1, 6.0]
+size = [28, 3, 4]
+uv = [0, 110]
+
+[[part.boxes]]
+at = [2.0, 0.1, 22.0]
+size = [28, 3, 4]
+uv = [64, 110]
+
+[[part.boxes]]
+at = [11.0, 31.05, 5.0]
+size = [10, 1, 22]
+uv = [0, 87]

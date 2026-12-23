@@ -702,6 +702,11 @@ pub struct Server {
     /// The belts that start at a holder, looked for twice a second (`conveyors`); the sorters with no filter that send the next item aside; and
     /// whether the last look told anything lying on belts.
     loaders: Vec<chutes::Loader>,
+    /// Every funnel, by its cell, found as the crops are; those that take off a belt, looked for with the loaders; and the belts' ends of a save of
+    /// before funnels that still wait for theirs (saved).
+    funnels: BTreeSet<PileKey>,
+    takers: Vec<chutes::Taker>,
+    old_ends: chutes::OldEnds,
     split: BTreeSet<PileKey>,
     belts_told: bool,
     /// The flying robots, their stations and plans (`robots::Robots`, [draft]).

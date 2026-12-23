@@ -1983,6 +1983,23 @@ An existing world's shaft-driven belts stand until a cable or a dynamo reaches t
 Alternatives rejected: a motor block a line needs (one more thing to place, what the developer asked to be rid of); belts that draw only
 when loaded (a line's draw would jump about). Open: belts up a slope, underground belts.
 
+### A funnel joins a chest and a belt (ADR 0613, 2026-12-23)
+The developer's call: a chest beside a belt must not empty itself; some hopper or funnel pulls things out or puts them in. All else here is
+a taste default.
+- What only stores (`belt::stores`: chest, supply, request and storage chest, fridge, silo) gives nothing to a belt and takes nothing off it
+  by itself. Machines, sorters, chutes, carts, the bucket elevator, pads and gantries are as they were.
+- One item, `funnel`, two blocks: `funnel` (3480 to 3483, out of the chest) and `funnel in` (3484 to 3487, into it); the place button with an
+  empty hand turns one into the other. Its turn is the way to the chest. No power. `["PCP", " P "]`, 3 planks and a copper ingot, makes 2.
+- It stands on a belt, its back to a chest at its own level or the belt's, or in line between chest and belt. Over a passing belt
+  `funnel` fills the lane on its side, and `funnel in` takes what passes and lets go on what does not fit. A belt keeps its full pace.
+  Between two holders with no belt it passes 2 items a second, as a chute does.
+- Laid by hand it finds the chest and its way itself: out where the belt starts, in where it ends.
+- An older save (before version 29) remembers each belt end it had at a store and works it as before; a funnel is stood over it, free, as
+  soon as the cell above is empty, so no factory stops. Not carried over: belts at chests aboard a ship in flight when that save was made,
+  and robots' plans drawn before; those take a funnel set by hand.
+Alternatives rejected: a funnel with a window and a list to pick by (the sorter does that); power (it comes with the first belts).
+Replaces: 0556's "what reaches the last belt goes into the holder there" where that holder only stores.
+
 ### Belts carry items on two lanes, not loose stacks [0556, 2026-12-22]
 The developer's call: the factory part feels like Factorio's, so belts must carry far more and cost less than bodies do. Replaces the
 conveyor's load of 8 every 2 seconds (0402) and the sorter's look at bodies that pass it (0485, 0488).
@@ -2864,6 +2881,7 @@ With it: a nugget stacks to 64 (was 16); plant fibre burns, half a tinder (1.4 M
 
 ## No longer holds
 - 0402's conveyor turned by a shaft line, at the line's speed: run by wire (0559).
+- 0556's belt that fills or empties a chest it touches by itself: a funnel does (draft, 2026-12-23).
 - 0402's conveyor load of 8 every 2 seconds, its stacks loose bodies, and 0485's and 0488's sorter looking at the bodies that
   pass it: single items on two lanes, a sorter with nothing set splits (0556).
 - 0513's casings and pumps not saved (a load started them at the air's heat and pressure): saved ([draft] Casing heat and

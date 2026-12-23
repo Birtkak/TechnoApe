@@ -8511,7 +8511,7 @@ id = 3037
 name = "silo"
 model = "silo"
 shows = [[0.5, 1.0, 0.5, 0.45]]
-tip = ["8192 of one thing", "Belts, chutes and elevators fill and empty it", "Use a stack on it to put it in, anything else to take one"]
+tip = ["8192 of one thing", "Funnels, chutes and elevators fill and empty it", "Use a stack on it to put it in, anything else to take one"]
 hardness = 4.0
 tool = "pick"
 loose = true
@@ -9300,3 +9300,37 @@ sound = "grass"
 colour = [0.72, 0.36, 0.18]
 colour2 = [0.48, 0.22, 0.11]
 pattern = "weave"
+
+# The funnel (ADR 0613; the developer, 2026-12-23: a chest beside a belt should not give and take by itself): planks and copper, wide where things
+# go in and narrow where they come out. It stands on a belt, or in line with one, its back to a chest, a silo or a machine (crates/server/src/chutes.rs);
+# placed, it finds the holder and the way by itself (`belt::lay_funnel`), and the place button turns the way round.
+
+[[block]]
+id = 3480
+name = "funnel"
+model = "funnel"
+tip = ["Takes things out of a chest onto a belt, or off a belt into it", "Set it on a belt beside the chest, or between the two", "Use it to turn the way round"]
+turns = [3481, 3482, 3483]
+opens = "funnel in"
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.80, 0.46, 0.27]
+pattern = "frame"
+
+[[block]]
+id = 3484
+name = "funnel in"
+model = "funnel in"
+turns = [3485, 3486, 3487]
+opens = "funnel"
+drops = "funnel"
+hardness = 1.0
+tool = "axe"
+loose = true
+sound = "wood"
+colour = [0.55, 0.40, 0.24]
+colour2 = [0.80, 0.46, 0.27]
+pattern = "frame"

@@ -21,6 +21,7 @@ place = [
     { at = [2, 0, 7], to = [2, 0, 10], block = "stone" },
     { at = [2, 1, 7], to = [2, 1, 9], block = "conveyor" },
     { at = [2, 1, 10], block = "chest" },
+    { at = [2, 2, 9], block = "funnel in" },
     { at = [3, 1, 6], block = "thick cable" },
 ]
 callout = [{ at = [3, 1, 6], text = "4000 W" }, { at = [2, 1, 10], text = "chest" }]

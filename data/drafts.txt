@@ -1859,3 +1859,7 @@ data/textures/red balloon cloth.png
 data/textures/black balloon cloth.png
 data/textures/green balloon cloth.png
 data/textures/orange balloon cloth.png
+data/models/funnel.toml
+data/models/funnel.png
+data/models/funnel in.toml
+data/models/funnel in.png

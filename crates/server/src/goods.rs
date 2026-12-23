@@ -113,7 +113,7 @@ impl Server {
                 slots[0] = (h.n > taken).then_some(Stack { n: h.n - taken, ..h });
                 None
             }
-            _ => Some("the silo is empty: use a stack of anything on it, or run a belt into it".to_string()),
+            _ => Some("the silo is empty: use a stack of anything on it, or run a belt and a funnel into it".to_string()),
         };
         let line = line.unwrap_or_else(|| slots[0].map_or("the silo is empty".into(), |s| format!("in the silo: {} {}, room for {}", s.n, ITEMS.name(s.item), SILO - s.n)));
         c.inv_dirty = true;
