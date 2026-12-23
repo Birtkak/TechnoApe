@@ -243,7 +243,7 @@ acts! {
     Command "command" "Command" k(KeyCode::Slash), "/" "";
     Overlay "overlay" "Numbers overlay" k(KeyCode::F3), "f3" "";
     Person "person" "Third person view" k(KeyCode::F5), "f5" "";
-    Bug "bug" "Bug report" k(KeyCode::F9), "f9" "";
+    Bug "bug" "Report (bug, feel, idea)" k(KeyCode::F9), "f9" "";
     Clip "clip" "Save the last 30 s as a GIF" k(KeyCode::F8), "f8" "";
     WarpUp "warp_up" "Time warp faster" k(KeyCode::Period), "warp+" "";
     WarpDown "warp_down" "Time warp slower" k(KeyCode::Comma), "warp-" "";
