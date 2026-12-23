@@ -9,12 +9,23 @@ use engine::vitals::{self, Level};
 /// Every dial that stands, and what everyone was last told of them (not saved: read anew).
 #[derive(Default)]
 pub(super) struct Dials {
-    at: BTreeMap<PileKey, Dial>,
+    pub(super) at: BTreeMap<PileKey, Dial>,
     walls: BTreeMap<PileKey, (f32, u8)>,
     ships: BTreeMap<u32, Reading>,
-    /// The dials that keep a rule: whether it holds, and the seconds its alarm rings on.
-    kept: BTreeMap<Place, (bool, u8)>,
+    /// The dials that keep a rule.
+    kept: BTreeMap<Place, Kept>,
 }
+
+/// How a dial stands with its rule: whether it holds, the seconds its alarm rings on, and whether a door it should move is still held by someone in it.
+#[derive(Clone, Copy, Debug, Default)]
+struct Kept {
+    on: bool,
+    rings: u8,
+    owes: bool,
+}
+
+/// The tanks walked in one reading, each cell of one with what the whole of it holds and could hold: many gauges on a big tank walk it once.
+type Tanks = HashMap<PileKey, (f64, f64)>;
 
 /// Where a dial is: standing in a cell, or in a cell of a rigid body.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -29,9 +40,14 @@ fn kept(slots: Option<&Vec<Slot>>) -> u8 {
 }
 
 /// The rule after `n` of dial `m`, as its slots, and in words.
-fn next(m: u16, d: Dial, n: u8) -> (Option<Vec<Slot>>, String) {
+pub(super) fn next(m: u16, d: Dial, n: u8) -> (Option<Vec<Slot>>, String) {
     let n = if dials::rule(d, n + 1).is_some() { n + 1 } else { 0 };
-    let slots = (n > 0).then(|| vec![Some(Stack { item: engine::edit::turned_of(m), n: 1, payload: n as u64 })]);
+    let slots = (n > 0).then(|| {
+        // (as many slots as a chest's: a save holds no other kind of list)
+        let mut v = vec![None; items::CHEST_SLOTS];
+        v[0] = Some(Stack { item: engine::edit::turned_of(m), n: 1, payload: n as u64 });
+        v
+    });
     let name = ITEMS.name(engine::edit::turned_of(m));
     (slots, match dials::rule(d, n) {
         Some(r) => format!("{name}: {}. Use it again for another rule.", r.words(d)),
@@ -39,7 +55,7 @@ fn next(m: u16, d: Dial, n: u8) -> (Option<Vec<Slot>>, String) {
     })
 }
 
-/// `v` to two figures: a needle does not show more, and a reading is sent only as it changes.
+/// `v` to a hundredth, or to three figures: a needle does not show more, and a reading is sent only as it changes.
 fn round(v: f64) -> f32 {
     if v.abs() < 1.0 { return ((v * 100.0).round() / 100.0) as f32 }
     let e = 10f64.powf(v.abs().log10().floor() - 2.0);
@@ -72,12 +88,17 @@ impl Server {
         let mut ships: Vec<(u32, Option<Reading>)> = now.iter().filter(|(b, r)| self.dials.ships.get(b) != Some(r)).map(|(b, r)| (*b, Some(*r))).collect();
         ships.extend(self.dials.ships.keys().filter(|b| !now.contains_key(b)).map(|b| (*b, None)));
         self.dials.ships = now;
-        let mut walls = Vec::new();
-        if self.tick.is_multiple_of(TICK_HZ as u64) {
-            let now: BTreeMap<PileKey, (f32, u8)> = self.dials.at.iter().filter(|(k, _)| self.world.loaded(k.0 as usize)).map(|(k, d)| (*k, (self.wall_dial(unkey(*k), *d), kept(self.chests.get(k))))).collect();
-            walls.extend(now.iter().filter(|(k, v)| self.dials.walls.get(k) != Some(v)).map(|(k, v)| (unkey(*k), Some(*v))));
-            walls.extend(self.dials.walls.keys().filter(|k| !now.contains_key(k)).map(|k| (unkey(*k), None)));
-            self.dials.walls = now;
+        // (a quarter of those on walls each time, so each once a second)
+        let turn = self.tick / (TICK_HZ as u64 / 4) % 4;
+        let mut tanks = Tanks::new();
+        let read: Vec<(PileKey, (f32, u8))> = self.dials.at.iter().filter(|(k, _)| (k.2 + k.3 + k.4).rem_euclid(4) as u64 == turn && self.world.loaded(k.0 as usize)).map(|(k, d)| (*k, (self.wall_dial(unkey(*k), *d, &mut tanks), kept(self.chests.get(k))))).collect();
+        let gone: Vec<PileKey> = self.dials.walls.keys().filter(|k| !self.dials.at.contains_key(k) || !self.world.loaded(k.0 as usize)).copied().collect();
+        let mut walls: Vec<(Block, Option<(f32, u8)>)> = gone.iter().map(|k| (unkey(*k), None)).collect();
+        gone.iter().for_each(|k| { self.dials.walls.remove(k); });
+        for (k, v) in read {
+            if self.dials.walls.insert(k, v) != Some(v) {
+                walls.push((unkey(k), Some(v)));
+            }
         }
         if !ships.is_empty() || !walls.is_empty() {
             for c in &self.clients {
@@ -99,7 +120,7 @@ impl Server {
         }
         let (slots, line) = next(m, d, kept(self.chests.get(&key(at))));
         // (a rule just set acts at once if it holds already)
-        self.dials.kept.insert(Place::Wall(key(at)), (false, 0));
+        self.dials.kept.insert(Place::Wall(key(at)), Kept::default());
         match slots { Some(s) => self.chests.insert(key(at), s), None => self.chests.remove(&key(at)) };
         self.clients[i].link.send(ToClient::Chat(line));
         true
@@ -116,7 +137,7 @@ impl Server {
         let (slots, line) = next(m, d, kept(has.map(|h| &s.chests[h].1)));
         has.map(|h| s.chests.remove(h));
         s.chests.extend(slots.map(|v| (at, v)));
-        self.dials.kept.insert(Place::Aboard(s.body, at.to_array()), (false, 0));
+        self.dials.kept.insert(Place::Aboard(s.body, at.to_array()), Kept::default());
         self.clients[i].link.send(ToClient::Chat(line));
         true
     }
@@ -138,22 +159,32 @@ impl Server {
         let was = std::mem::take(&mut self.dials.kept);
         for (at, d, rule, v) in all {
             let old = was.get(&at).copied();
-            let (on, mut rings) = old.unwrap_or((rule.holds(v, false), 0));
-            let now = rule.holds(v, on);
-            let begins = now && !on;
+            let mut k = old.unwrap_or(Kept { on: rule.holds(v, false), ..Default::default() });
+            let now = rule.holds(v, k.on);
+            let begins = now && !k.on;
             let Some(p) = self.place_of(at) else { continue };
             if begins && rule.act == dials::Act::Alarm {
-                rings = dials::RINGS;
-                let line = format!("Alarm: {} {}", dials::name(d).to_lowercase(), rule.mark(d));
+                k.rings = dials::RINGS;
+                let line = format!("Alarm: {} {}", self.alarm_of(at, d), rule.mark(d));
                 self.to_near(p, ToClient::Chat(line));
-            } else if begins {
-                self.swing_beside(at, rule.act == dials::Act::Open, changed);
+            } else if begins || k.owes && now {
+                // (someone in the doorway: again next second, until it has moved once)
+                k.owes = !self.swing_beside(at, rule.act == dials::Act::Open, changed);
             }
-            if now && rings > 0 {
+            if now && k.rings > 0 {
                 self.to_near(p, ToClient::Alarm(p.to_array()));
             }
-            self.dials.kept.insert(at, (now, if now { rings.saturating_sub(1) } else { 0 }));
+            self.dials.kept.insert(at, if now { Kept { on: true, rings: k.rings.saturating_sub(1), ..k } } else { Kept::default() });
         }
+    }
+
+    /// What the alarm of dial `d` is about: a gauge on a wall says what it hangs on.
+    fn alarm_of(&self, at: Place, d: Dial) -> String {
+        let on = match at {
+            Place::Wall(k) if d == Dial::Fuel => self.hangs_on(unkey(k)).map(|b| self.world.block(b)).filter(|m| *m != AIR),
+            _ => None,
+        };
+        on.map_or_else(|| dials::name(d).to_lowercase(), |m| engine::multiblocks::formed(m).map_or_else(|| ITEMS.name(engine::edit::turned_of(m)).to_string(), |p| p.name.clone()))
     }
 
     fn place_of(&self, at: Place) -> Option<DVec3> {
@@ -170,33 +201,40 @@ impl Server {
         }
     }
 
-    /// The doors and hatches that touch the dial at `at`, a corner too, opened or shut.
-    fn swing_beside(&mut self, at: Place, open: bool, changed: &mut Vec<(Block, u16)>) {
-        // (a door that is open is its twin's by its name)
-        let turns = |m: u16| BLOCKS.get(m).filter(|d| d.name.starts_with("open ") != open).and_then(|d| d.opens);
+    /// The doors and hatches that touch the dial at `at`, a corner too, opened or shut; false when one is held by someone in it.
+    fn swing_beside(&mut self, at: Place, open: bool, changed: &mut Vec<(Block, u16)>) -> bool {
+        // (a door has a swing's sound, which a switch, a breaker and a clutch do not; an open one is named so)
+        let turns = |m: u16| BLOCKS.get(m).filter(|d| d.swing.is_some() && d.name.starts_with("open ") != open).and_then(|d| d.opens);
+        let mut all = true;
         for k in 0..27 {
             let o = glam::IVec3::new(k % 3, k / 3 % 3, k / 9) - 1;
             match at {
                 Place::Wall(w) => {
                     let Some(b) = ships::step(&self.world, unkey(w), o) else { continue };
                     if let Some(to) = turns(self.world.edit(b).unwrap_or(AIR)) {
-                        self.swing(None, b, to, changed);
+                        all &= self.swing(None, b, to, changed);
                     }
                 }
                 Place::Aboard(id, c) => {
                     let c = glam::IVec3::from_array(c) + o;
                     let Some(to) = self.world.rigid.get(id).and_then(|b| turns(b.cell(c))) else { continue };
                     if let Some(k) = self.ships.iter().position(|s| s.body == id) {
-                        self.swing_aboard(k, c, to);
+                        all &= self.swing_aboard(k, c, to);
                     }
                 }
             }
         }
+        all
+    }
+
+    #[cfg(test)]
+    pub(super) fn swing_beside_test(&mut self, b: Block, open: bool) {
+        self.swing_beside(Place::Wall(key(b)), open, &mut Vec::new());
     }
 
     /// Whether the rule of the dial at `b` holds, for a switch that hangs on it; None: it is no dial with a rule.
     pub(super) fn dial_holds(&self, b: Block) -> Option<bool> {
-        self.dials.kept.get(&Place::Wall(key(b))).map(|k| k.0)
+        self.dials.kept.get(&Place::Wall(key(b))).map(|k| k.on)
     }
 
     /// What the dials aboard `s` read; None: it has none.
@@ -216,11 +254,12 @@ impl Server {
     }
 
     /// What dial `d` on the wall at `b` reads: the height it hangs at, the wind there, how full the thing it hangs on is, the air.
-    fn wall_dial(&self, b: Block, d: Dial) -> f32 {
+    fn wall_dial(&self, b: Block, d: Dial, tanks: &mut Tanks) -> f32 {
         match d {
             Dial::Height => round(self.world.altitude(self.world.block_centre(b))),
-            Dial::Speed => round(self.wind_on(b).0.length()),
-            Dial::Fuel => self.full(b),
+            // (whole metres a second: the wind is never still, and each change is told)
+            Dial::Speed => self.wind_on(b).0.length().round() as f32,
+            Dial::Fuel => self.full(b, tanks),
             Dial::Air => match self.rooms.iter().find(|r| r.1.contains(&b)) {
                 Some((unit, _)) => luna::oxygen(self.chests.get(unit).into_iter()),
                 None => self.fit_air(self.world.block_centre(b)),
@@ -229,13 +268,23 @@ impl Server {
         }
     }
 
-    /// How full what the gauge at `b` hangs on is, 0 to 1: a ship's tanks, a pipe or tank of a liquid, a battery, or a chest by its slots.
-    fn full(&self, b: Block) -> f32 {
+    /// The cell the dial at `b` hangs on, at its back.
+    fn hangs_on(&self, b: Block) -> Option<Block> {
         let t = engine::edit::TURNS[BLOCKS.get(self.world.block(b)).map_or(0, |d| d.turn as usize) % 4];
-        let Some(on) = ships::step(&self.world, b, glam::IVec3::new(t[0], t[1], 0)) else { return 0.0 };
+        ships::step(&self.world, b, glam::IVec3::new(t[0], t[1], 0))
+    }
+
+    /// How full what the gauge at `b` hangs on is, 0 to 1: a ship's tanks, a pipe or tank of a liquid, a battery, or a chest by its slots.
+    fn full(&self, b: Block, tanks: &mut Tanks) -> f32 {
+        let Some(on) = self.hangs_on(b) else { return 0.0 };
         let share = |has: f64, most: f64| if most > 0.0 { round((has / most).clamp(0.0, 1.0)) } else { 0.0 };
-        if let Some((has, most)) = self.tank_level(on) {
-            return share(has, most);
+        if !tanks.contains_key(&key(on)) {
+            if let Some((cells, level)) = self.tank_level(on) {
+                tanks.extend(cells.into_iter().map(|c| (c, level)));
+            }
+        }
+        if let Some((has, most)) = tanks.get(&key(on)) {
+            return share(*has, *most);
         }
         if let Some(units) = self.pipes.net.units(on) {
             return share(units as f64, self.pipes.net.full(on).unwrap_or(engine::pipes::FULL) as f64);

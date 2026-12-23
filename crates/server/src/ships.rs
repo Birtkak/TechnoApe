@@ -496,10 +496,11 @@ impl Server {
         c.link.send(ToClient::Helm(None));
     }
 
-    /// The door or hatch in cell `at` of ship k becomes `to`, its twin, and its other half with it.
-    pub(super) fn swing_aboard(&mut self, k: usize, at: IVec3, to: u16) {
+    /// The door or hatch in cell `at` of ship k becomes `to`, its twin, and its other half with it; one that would close on a player stays
+    /// open, and this is false.
+    pub(super) fn swing_aboard(&mut self, k: usize, at: IVec3, to: u16) -> bool {
         let id = self.ships[k].body;
-        let Some(body) = self.world.rigid.get_mut(id) else { return };
+        let Some(body) = self.world.rigid.get(id) else { return false };
         let top = |m: u16| BLOCKS.get(m).is_some_and(|d| d.name.contains(" top"));
         let m = body.cell(at);
         let mut cells = vec![(at, to)];
@@ -509,12 +510,18 @@ impl Server {
                 cells.push((o, t));
             }
         }
+        let shuts = |at: IVec3| cells.iter().any(|&(c, to)| c == at && BLOCKS.solid(to));
+        if self.clients.iter().any(|c| !c.spectator && phys::box_meets(body, c.phys.pos, phys::up(&self.world, c.phys.pos), shuts)) {
+            return false;
+        }
+        let body = self.world.rigid.get_mut(id).expect("found above");
         for (c, to) in cells {
             body.set_cell(c, to);
         }
         self.ships[k].shell = ship::shell(body);
         self.ships[k].bow = bow(&self.ships[k].shell, self.ships[k].nose);
         self.world.rigid.changed(id);
+        true
     }
 
     /// Client i's place button on cell `at` of body `id` (`ToServer::Touch`): a flying ship's cockpit taken or let go, its door swung.
@@ -1030,10 +1037,12 @@ impl Server {
         body.centre + d.normalize_or(DVec3::Z) * (body.radius + ship::CLEAR)
     }
 
-    /// What the tank that the one at `at` is part of holds and could hold, kg; None: there is none.
-    pub(super) fn tank_level(&self, at: Block) -> Option<(f64, f64)> {
+    /// The cells of the tank that the one at `at` is part of, and what it holds and could hold, kg; None: there is none.
+    pub(super) fn tank_level(&self, at: Block) -> Option<(Vec<PileKey>, (f64, f64))> {
         let kind = self.world.edit(at).and_then(|m| SHIPS.of(m))?.feeds()?;
-        Some(level(&self.tanks, &self.joined_tank(at, kind, &BTreeMap::new())))
+        let all = self.joined_tank(at, kind, &BTreeMap::new());
+        let level = level(&self.tanks, &all);
+        Some((all.into_iter().map(|c| c.0).collect(), level))
     }
 
     /// The one tank that the tanks touching the one at `at` make with it, those that feed engines of `kind`: each with what it holds at most,

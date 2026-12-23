@@ -1294,6 +1294,8 @@ impl App {
                     self.link.send(ToServer::Bound((!again).then_some(to)));
                 }
             }
+            // (a nav table aboard, [draft])
+            "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| d.window.as_deref() == Some("map"))) => self.act("map"),
             "R" if self.aim_body.is_some_and(|(id, _, hit, _)| self.world.rigid.get(id).and_then(|b| BLOCKS.get(b.cell(hit))).is_some_and(|d| engine::ship::is_helm(d.id) || d.opens.is_some() || d.dial.is_some_and(|k| !engine::dials::rules(k).is_empty()))) => {
                 let (id, _, hit, _) = self.aim_body.unwrap();
                 self.link.send(ToServer::Touch { id, at: hit.to_array() });

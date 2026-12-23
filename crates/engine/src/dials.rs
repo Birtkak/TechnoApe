@@ -129,7 +129,7 @@ pub fn name(k: Kind) -> &'static str {
     match k {
         Kind::Height => "Height",
         Kind::Speed => "Speed",
-        Kind::Fuel => "Level",
+        Kind::Fuel => "Fuel",
         Kind::Air => "Air",
         Kind::Level => "Lean",
         Kind::Globe => "Bound for",

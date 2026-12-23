@@ -631,7 +631,7 @@ Moved out of CLAUDE.md (principle 15) so a feature's keys do not touch the file 
   the open air; look at one for its number. Aboard they show the ship's own fuel, height, speed and the oxygen left, the same for everyone, and red is low. The height dial ends at
   1,500 m, where the air does, with more room for the last 100 m; each quarter of the speed dial is ten times as fast as the one before. The ball's blue half stays up. The nav table shows a globe of
   the world you fly to, and the place button on it opens the map.
-  **A dial can act**: the place button on it (empty hand, or aboard in flight) goes through its rules and back to none. Gauge: alarm under 20 %, under 50 %, or when full; air: alarm, or shut the doors beside
+  **A dial can act**: the place button on it (no block in hand; aboard in flight too) goes through its rules and back to none. Gauge: alarm under 20 %, under 50 %, or when full; air: alarm, or shut the doors beside
   it, under 20 %; height: alarm under 100 m, shut the doors beside it over 1,400 m, or open them under that; speed: alarm over 20 or 100 m/s. The alarm rings six seconds and says why to all within 48 m.
   An `automatic switch` hanging on a dial is closed while its rule holds, for a lamp or a pump. Check: `cargo test -p server tests::dials`.
 - Rocket parts ([draft]; the whole chain and its costs are in `docs/plans/rocket-parts.md`): ten machines run by wire. The `hydraulic press`

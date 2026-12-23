@@ -404,11 +404,16 @@ pub fn in_a_body(world: &World, pos: DVec3) -> bool {
 
 /// Whether the box at `pos`, standing along `up`, overlaps a solid block of body `b` (`in_a_body`).
 pub fn box_in(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3) -> bool {
+    box_meets(b, pos, up, |c| b.solid(c))
+}
+
+/// Whether the box at `pos`, standing along `up`, reaches a cell of body `b` that `on` picks.
+pub fn box_meets(b: &crate::rigid::Rigid, pos: DVec3, up: DVec3, on: impl Fn(glam::IVec3) -> bool) -> bool {
     let a = up.any_orthonormal_vector();
     let (a, c, e) = (a * (WIDTH * 0.5 - 1e-3), up.cross(a) * (WIDTH * 0.5 - 1e-3), 1e-3);
     (0..5).any(|k| {
         let h = up * (e + (HEIGHT - 2.0 * e) * k as f64 / 4.0);
-        (-1..=1).any(|i| (-1..=1).any(|j| b.solid(b.to_local(pos + h + a * i as f64 + c * j as f64).floor().as_ivec3())))
+        (-1..=1).any(|i| (-1..=1).any(|j| on(b.to_local(pos + h + a * i as f64 + c * j as f64).floor().as_ivec3())))
     })
 }
 

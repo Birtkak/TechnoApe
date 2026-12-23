@@ -126,13 +126,15 @@ fn a_gauge_rings_as_the_tank_runs_low() {
     s.tanks.insert(key(at(1)), kg * 0.1);
     run(&mut s, 12.0);
     let (rings, lines) = heard(&l[0]);
-    assert_eq!((rings, lines), (engine::dials::RINGS as usize, vec!["Alarm: level under 20%".to_string()]));
+    assert_eq!((rings, lines), (engine::dials::RINGS as usize, vec!["Alarm: fuel tank under 20%".to_string()]));
     assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(true), "the switch on it closed");
     s.tanks.insert(key(at(1)), kg);
     run(&mut s, 2.1);
     assert_eq!(crate::goods::auto(s.world.block(at(-1))), Some(false));
-    // the rule is saved with the world, as a sign's text is
-    assert!(s.chests.contains_key(&key(at(0))));
+    // the rule is saved with the world, as a sign's text is, and the save loads
+    let back = Server::from_save(Save::from_bytes(&s.snapshot().to_bytes()).unwrap(), channel().1);
+    assert_eq!(back.chests.get(&key(at(0))), s.chests.get(&key(at(0))));
+    assert!(back.chests.contains_key(&key(at(0))) && back.dials.at.contains_key(&key(at(0))));
     set(&mut s, at(0), "air");
     run(&mut s, 0.2);
     assert!(!s.chests.contains_key(&key(at(0))) && s.piles.is_empty(), "gone with it, nothing laid down");
@@ -165,11 +167,46 @@ fn a_dial_aboard_shuts_the_hatch_beside_it() {
     }
     assert!(drain(&l[1]).iter().any(|m| matches!(m, ToClient::Chat(t) if t.contains("Shuts the doors"))));
     assert!(find(&s, open).is_some(), "low down it stays open");
+    // (the hand finds the dial, though one walks through it)
+    let b = s.world.rigid.get(id).unwrap();
+    let eye = b.to_world(c.as_dvec3() + DVec3::new(1.5, 0.5, 0.5));
+    assert_eq!(b.aim(eye, (b.to_world(c.as_dvec3() + 0.5) - eye).normalize(), 3.0).map(|h| h.1), Some(c));
+    // someone in the doorway: it waits
+    let h = find(&s, open).unwrap() as i32;
+    let way = IVec3::new(h % dims.x, h / dims.x % dims.y, h / dims.x / dims.y);
+    let kept = s.clients[1].phys.pos;
     let up = phys::up(&s.world, p);
     s.world.rigid.get_mut(id).unwrap().pos += up * 1450.0;
+    let in_it = |s: &mut Server| {
+        let p = s.world.rigid.get(id).unwrap().to_world(way.as_dvec3() + DVec3::new(0.5, 0.5, 0.05));
+        s.clients[1].phys.pos = p;
+    };
+    for _ in 0..(1.5 * TICK_HZ) as usize {
+        in_it(&mut s);
+        s.tick();
+    }
+    assert!(find(&s, open).is_some(), "it does not shut on who stands in it");
+    s.clients[1].phys.pos = kept;
     run(&mut s, 2.1);
     assert!(find(&s, open).is_none() && find(&s, door).is_some(), "shut");
     assert_eq!(s.ships[0].chests.iter().filter(|c| c.1.iter().flatten().any(engine::signs::is_text)).count(), 1);
+}
+
+/// A rule for doors leaves a switch and a clutch beside the dial alone.
+#[test]
+fn a_rule_for_doors_moves_no_switch() {
+    let (mut s, _l) = server_with(1);
+    let (_, air) = on_land(&mut s);
+    let at = |x: i32, y: i32| Block { pos: air.pos + IVec3::new(x, y, 20), ..air };
+    set(&mut s, at(0, 0), "height dial");
+    for (x, m) in [(-1, "switch"), (0, "clutch"), (1, "wooden trapdoor")] {
+        s.world.set_block(at(x, 1), BLOCKS.id(m));
+    }
+    let (_, low) = super::super::dials::next(BLOCKS.id("height dial"), engine::dials::Kind::Height, 2);
+    assert!(low.contains("Opens the doors"), "{low}");
+    s.swing_beside_test(at(0, 0), true);
+    let name = |x: i32| BLOCKS.get(s.world.block(at(x, 1))).unwrap().name.clone();
+    assert_eq!([name(-1), name(0), name(1)], ["switch", "clutch", "open wooden trapdoor"]);
 }
 
 /// What a factory full of dials costs the tick.
@@ -182,6 +219,13 @@ fn cost_of_dials() {
         let b = Block { pos: air.pos + IVec3::new(k % 25, k / 25, 6), ..air };
         set(&mut s, b, ["gauge", "air dial", "height dial", "speed dial"][k as usize % 4]);
     }
+    // (and a tank of 1,000 blocks with a gauge on each of 100 of them)
+    for k in 0..1000 {
+        s.world.set_block(Block { pos: air.pos + IVec3::new(1 + k % 10, 30 + k / 10 % 10, 2 + k / 100), ..air }, BLOCKS.id("fuel tank"));
+    }
+    for k in 0..100 {
+        set(&mut s, Block { pos: air.pos + IVec3::new(0, 30 + k % 10, 2 + k / 10), ..air }, "gauge");
+    }
     run(&mut s, 1.0);
     let mut all = Vec::new();
     for _ in 0..200 {
@@ -191,5 +235,5 @@ fn cost_of_dials() {
         all.push(t.elapsed().as_secs_f64() * 1e3);
     }
     all.sort_by(f64::total_cmp);
-    println!("500 dials on walls: p50 {:.3} ms, worst {:.3}", all[100], all[199]);
+    println!("600 dials on walls: p50 {:.3} ms, worst {:.3}", all[100], all[199]);
 }

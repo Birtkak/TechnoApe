@@ -731,8 +731,8 @@ impl Server {
     }
 
     /// Client i (or a dial's rule, none) swings the door at `at` (ADR 0213): it becomes `to`, its twin, and its other half its own; a door
-    /// that would close on a player stays open.
-    pub(super) fn swing(&mut self, i: Option<usize>, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) {
+    /// that would close on a player stays open, and this is false.
+    pub(super) fn swing(&mut self, i: Option<usize>, at: Block, to: u16, changed: &mut Vec<(Block, u16)>) -> bool {
         // it and its other half (a wooden door's top or bottom, ADR 0215), each into its own twin
         let from = self.world.block(at);
         let mut cells = vec![(at, from, to)];
@@ -744,7 +744,7 @@ impl Server {
         }
         let (world, clients) = (&self.world, &self.clients);
         if cells.iter().any(|&(b, _, to)| BLOCKS.solid(to) && clients.iter().any(|c| !c.spectator && phys::holds(world, &c.phys, b))) {
-            return;
+            return false;
         }
         let by = i.map(|i| self.clients[i].player.id);
         for (b, from, to) in cells {
@@ -752,6 +752,7 @@ impl Server {
             changed.push((b, to));
             self.events.push(Event::Edit { at: b, was: from, now: to, by });
         }
+        true
     }
 
     /// Whether client i's workbench is open: it used one that is still there and within `BENCH_REACH`.
