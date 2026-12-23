@@ -13,6 +13,10 @@ const SEAM: f64 = 2.0;
 const BAND_M: f64 = 1000.0 / 12.0;
 const BAND: f64 = 2.0;
 const THICK: f64 = 6.0;
+/// The least height over its foot a ring of its columns is made for, m.
+const LEAST_M: f64 = 24.0;
+/// How many columns round it blocks may be built as high as its top.
+const BESIDE: i32 = 10;
 /// From this level on a cell is as wide as half of it: one block stands for its metal and its light.
 const FAR: u8 = 5;
 /// How far from the start it may stand, m along the ground, and how far it does if the land lets it.
@@ -37,6 +41,8 @@ pub struct Monolith {
     /// The ground's radius at its middle, and its top's.
     pub foot: f64,
     pub top: f64,
+    /// The layers its body's grid had without it: blocks are built up to there, and higher only on it (`Body::built_to`).
+    low: i32,
     /// Half its width in columns at a radius of 1 m: columns widen with the radius, so it takes fewer the higher.
     half: f64,
 }
@@ -58,7 +64,8 @@ impl Monolith {
         }
         let off = self.off(i, j, level);
         let h = if off == 0.0 { self.top } else { self.top.min(self.half / off) };
-        (h > self.foot).then_some(h)
+        // (a ring of columns that ends just over the ground would be a trench on a slope: left out)
+        (h > self.foot + LEAST_M).then_some(h)
     }
     /// The block its cell (i, j, z) of `level` is, z's middle at radius r (a cell `height` holds).
     fn block(&self, i: i32, j: i32, r: f64, level: u8) -> u16 {
@@ -95,11 +102,20 @@ impl Body {
         (r <= h).then(|| m.block(p.x, p.y, r, 0))
     }
     /// The rock's own top in a column whose surface is at radius `h`: under the monolith the ground it stands on.
-    pub(super) fn rock_top(&self, face: u8, i: i32, j: i32, h: f64) -> f64 {
+    pub fn rock_top(&self, face: u8, i: i32, j: i32, h: f64) -> f64 {
         match &self.monolith {
             Some(m) if m.height(face as usize, i as f64 + 0.5, j as f64 + 0.5, 0).is_some() => h.min(m.foot),
             _ => h,
         }
+    }
+    /// Whether column (face, i, j) is the monolith's.
+    pub fn in_monolith(&self, face: u8, i: i32, j: i32) -> bool {
+        self.monolith_height(face as usize, i as f64 + 0.5, j as f64 + 0.5, 0).is_some()
+    }
+    /// The layer blocks end under in column (face, i, j): the grid's top on the monolith and close by, and elsewhere where it would
+    /// be without it. So nothing stands in the sky where fliers and ships are not stopped (`phys::step`), nor is it looked through.
+    pub fn built_to(&self, face: u8, i: i32, j: i32) -> i32 {
+        self.monolith.filter(|_| !self.by_monolith(face, i, j, BESIDE)).map_or(self.layers, |m| m.low)
     }
     /// Whether column (face, i, j) is the monolith's or within `by` columns of it.
     pub fn by_monolith(&self, face: u8, i: i32, j: i32, by: i32) -> bool {
@@ -148,7 +164,7 @@ impl Body {
     fn monolith_on(mut self, (face, i, j): (u8, i32, i32)) -> Self {
         let foot = self.ground_r(face as usize, i as f64 + 0.5, j as f64 + 0.5);
         let half = WIDE * 0.5 * self.radius / self.col_m(face as usize, i as f64, j as f64);
-        let m = Monolith { face, i, j, foot, top: foot + TALL, half };
+        let m = Monolith { face, i, j, foot, top: foot + TALL, low: self.layers, half };
         let w = half / foot + 4.0;
         let mut caves = std::mem::take(&mut self.caves);
         caves.retain(|c| c.face != face || (c.at.x - i as f64).abs().max((c.at.y - j as f64).abs()) > w + c.r);
@@ -205,14 +221,18 @@ impl Body {
 }
 
 impl World {
-    /// Whether something at `p` may meet the home's monolith within `reach` m: over the peaks nothing else is in a flier's way.
+    /// Whether something at `p` may meet the home's monolith, or what is built on it, within `reach` m: over the peaks nothing else is
+    /// in a flier's way.
     pub fn near_monolith(&self, p: DVec3, reach: f64) -> bool {
-        self.bodies.iter().any(|b| {
-            b.monolith.is_some_and(|m| {
-                let q = p - b.centre;
-                let up = b.dir(m.face as usize, m.i as f64, m.j as f64);
-                q.length() < m.top + reach && q.dot(up) > 0.0 && q.reject_from(up).length() < WIDE + reach
-            })
+        self.over_monolith(p, reach).is_some_and(|h| h < BUILD_HEADROOM + reach)
+    }
+    /// How far `p` is over the monolith's top, m (less than 0 beside it), where it is over it or within `reach` m of that.
+    pub fn over_monolith(&self, p: DVec3, reach: f64) -> Option<f64> {
+        self.bodies.iter().find_map(|b| {
+            let m = b.monolith?;
+            let q = p - b.centre;
+            let up = b.dir(m.face as usize, m.i as f64, m.j as f64);
+            (q.dot(up) > 0.0 && q.reject_from(up).length() < WIDE + reach).then(|| q.length() - m.top)
         })
     }
     /// How far `p` is from the home's monolith, m, to its nearest side or its top; infinite where there is none.
@@ -324,6 +344,26 @@ mod tests {
         }
     }
 
+    fn b_layer(w: &World, r: f64) -> i32 {
+        w.bodies[0].layer_of(r) as i32
+    }
+
+    /// No strike throws its blocks or pours its melt on its top.
+    #[test]
+    fn a_strike_over_it_leaves_it_alone() {
+        let w = tower();
+        let b = &w.bodies[0];
+        let m = b.monolith.unwrap();
+        let up = b.dir(m.face as usize, m.i as f64, m.j as f64 + 45.0);
+        let scar = Scar { dir: up, radius: 150.0, depth: 30.0, rim: 5.0 };
+        let pool = crate::impact::scar_pool(&w, 0, &scar, 100_000.0);
+        assert!(pool.len() > 1000 && pool.iter().all(|(c, _)| !b.in_monolith(c.face, c.pos.x, c.pos.y)));
+        let s = crate::impact::Strike { size: 20.0, speed: 2000.0, angle: 45.0 };
+        let hit = w.air_over_ground(0, up);
+        let thrown: Vec<u16> = (0..20).flat_map(|k| crate::impact::scar_ejecta(&w, hit, &s, up.any_orthonormal_vector(), 100.0, k)).map(|t| t.block).collect();
+        assert!(!thrown.is_empty() && !thrown.iter().any(|t| [*HULL, *LIT].contains(t)));
+    }
+
     /// Nothing takes it: an edit, a dig, a strike's hole; and what is built beside it stays.
     #[test]
     fn nothing_breaks_it() {
@@ -334,6 +374,14 @@ mod tests {
         w.set_block(at, AIR);
         assert_eq!((w.block(at), w.closed_floor(at)), (was, true));
         assert!(crate::edit::changes(&w, &crate::edit::Shape::one(at), AIR, |_| false).is_empty());
+        // blocks are built up to its top beside it, and no higher than ever elsewhere
+        let high = b_layer(&w, m.foot + 900.0);
+        let wall = (m.half / m.foot).ceil() as i32;
+        for (di, up) in [(-wall - 5, true), (-wall - 30, false)] {
+            let c = Block { pos: IVec3::new(m.i + di, m.j, high), ..at };
+            w.set_block(c, BLOCKS.id("stone"));
+            assert_eq!(w.block(c) != AIR, up, "{di} columns off");
+        }
         let side = Block { pos: at.pos + IVec3::X * 60, ..at };
         w.set_block(side, BLOCKS.id("stone"));
         assert_eq!(w.block(side), BLOCKS.id("stone"));

@@ -335,7 +335,7 @@ impl Server {
     /// Whether nothing at all is over `b`, up to where blocks end.
     fn open_sky(&self, b: Block) -> bool {
         let body = &self.world.bodies[b.body as usize];
-        (1..body.layers - b.pos.z).all(|k| self.world.block(over(b, k)) == AIR)
+        (1..body.built_to(b.face, b.pos.x, b.pos.y) - b.pos.z).all(|k| self.world.block(over(b, k)) == AIR)
     }
 
     /// The gantry at cell key `k`, once a second: its rocket stood on it or taken off, its count begun, stopped or ended.

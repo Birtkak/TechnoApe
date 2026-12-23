@@ -401,10 +401,11 @@ impl World {
     }
     /// Whether cell b is a closed floor (ADR 0179): layer 0 of a body with no metal sea under it, which nothing digs or
     /// edits. From generation 9 (`DEEP_BODIES`) on a deep-grid body it is the top of its solid core (iron-nickel,
-    /// `Body::rock`); on a smaller body, or in an older world, the old rock floor. And any of the monolith's cells.
+    /// `Body::rock`); on a smaller body, or in an older world, the old rock floor. And any of the monolith's cells, and the
+    /// sky over where blocks end (`Body::built_to`).
     pub fn closed_floor(&self, b: Block) -> bool {
         let body = &self.bodies[b.body as usize];
-        b.pos.z == 0 && body.core.is_none() || body.monolith_at(b.face, b.pos).is_some()
+        b.pos.z == 0 && body.core.is_none() || body.monolith.is_some() && (body.monolith_at(b.face, b.pos).is_some() || b.pos.z >= body.built_to(b.face, b.pos.x, b.pos.y))
     }
     pub fn set_block(&mut self, b: Block, m: u16) {
         // gas has no blocks (step 6a): nothing is placed or dug there; nor on a closed floor (a save's edit from before

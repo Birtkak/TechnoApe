@@ -8926,7 +8926,7 @@ colour3 = [0.13, 0.145, 0.17]
 pattern = "tiles"
 size = 8
 amount = 0.3
-metal = 0.25
+metal = 0.1
 
 [[block]]
 id = 3421

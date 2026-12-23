@@ -794,7 +794,10 @@ impl Server {
         let keel = s.shell.iter().map(|c| (body.to_world(*c) - p).dot(up)).fold(0.0, f64::min) - 0.5;
         let gas = world.bodies[near].gas;
         s.landing &= !gas;
-        let ground = if gas { high + keel } else if high < engine::world::AMP + 400.0 + r || world.near_monolith(p, 500.0) { engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| (p + up * keel - world.block_centre(h.0)).dot(up) - 0.5) } else { high - engine::world::AMP };
+        let ground = if gas { high + keel } else if high < engine::world::AMP + 400.0 + r || world.near_monolith(p, 500.0) { engine::edit::aim(world, p + up * keel, -up, 500.0).map_or(500.0, |h| (p + up * keel - world.block_centre(h.0)).dot(up) - 0.5) } else {
+            // (a guess that is never too high: over the peaks, or over the monolith where it is near)
+            world.over_monolith(p, 500.0).map_or(f64::MAX, |h| h + keel).min(high - engine::world::AMP)
+        };
         let air = self.air_at(p);
         // the turning of the frame it flies in, as pushes: so a climb is one against the stars
         let f = world.frame_at(p);

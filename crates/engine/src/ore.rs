@@ -760,7 +760,7 @@ pub fn count_halo(b: &Body) -> Vec<Vec<u32>> {
 pub fn cells(b: &Body, k: usize) -> Vec<glam::IVec3> {
     let o = &b.ores[k];
     let (mut out, mut before) = (Vec::new(), Vec::new());
-    for (i, j) in o.columns().into_iter().filter(|&(i, j)| !b.by_monolith(o.face, i, j, 0)) {
+    for (i, j) in o.columns().into_iter().filter(|&(i, j)| !b.in_monolith(o.face, i, j)) {
         // (`Body::col_height` without its look at the heights kept, whose locks every thread of `count` would wait for)
         let ground = b.ground_r(o.face as usize, i as f64 + 0.5, j as f64 + 0.5);
         let Some((lo, hi)) = o.span(b, i, j, ground) else { continue };

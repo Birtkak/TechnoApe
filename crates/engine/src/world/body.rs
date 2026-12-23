@@ -1362,7 +1362,7 @@ impl Body {
     /// The ore body whose ore generated layer z of column (face, i, j) is, under ground at radius `ground`:
     /// the one rule `World::generated_under`, `generate` and the ledger's count share.
     pub fn ore_at(&self, face: u8, i: i32, j: i32, z: i32, ground: f64) -> Option<u32> {
-        if z < 0 || self.by_monolith(face, i, j, 0) || self.tile_ores(face, i.div_euclid(CS), j.div_euclid(CS)).is_empty() || ground < self.layer_r(z as f64 + 0.5) {
+        if z < 0 || self.in_monolith(face, i, j) || self.tile_ores(face, i.div_euclid(CS), j.div_euclid(CS)).is_empty() || ground < self.layer_r(z as f64 + 0.5) {
             return None;
         }
         // (`col_ores`'s first match, without its list)
