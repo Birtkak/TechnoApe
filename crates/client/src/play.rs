@@ -1495,6 +1495,7 @@ impl App {
             a if a == "map" || a.starts_with("globe:") => self.globe_act(a),
             // P: the map on its Factory view ([draft])
             "factory" => self.toggle_factory(),
+            a if a.starts_with("factory:") => self.factory_row(a[8..].parse().unwrap_or(0)),
             // F7: the 3D gas overlay (ADR 0337)
             "gas" => {
                 (self.gas_view, self.gas_dirty) = (!self.gas_view, true);

@@ -154,12 +154,12 @@ impl Count {
         if self.past.is_empty() {
             take(&self.now, true);
         }
-        let mins = |most: usize| self.past.len().clamp(1, most) as f32 * BUCKET_S as f32 / 60.0;
+        let secs = |most: usize| (self.past.len().clamp(1, most) as u32 * BUCKET_S) as f32;
         let mut v: Vec<Rate> = by
             .into_iter()
             .map(|(item, [minute, all])| {
-                let (t, m) = if all.0.saturating_add(all.1) < FEW { (all, mins(BUCKETS)) } else { (minute, mins(MINUTE)) };
-                Rate { item, made: t.0 as f32 / m, used: t.1 as f32 / m }
+                let (t, s) = if all.0.saturating_add(all.1) < FEW { (all, secs(BUCKETS)) } else { (minute, secs(MINUTE)) };
+                Rate { item, made: t.0 as f32 * 60.0 / s, used: t.1 as f32 * 60.0 / s }
             })
             .filter(|r| r.made + r.used > 0.0)
             .collect();

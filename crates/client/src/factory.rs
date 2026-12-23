@@ -259,6 +259,15 @@ impl App {
         self.factory.mark = Some(Waypoint { name: format!("{name}: {}", why(&s)), view: nav::View::Always, icon: 0, ..Waypoint::new(String::new(), b, rel, ORANGE) });
     }
 
+    /// factory:<k> (acts=): the pointer put on stuck row `k`, from 0, and pressed, as by hand.
+    pub(crate) fn factory_row(&mut self, k: usize) {
+        let (lw, lh) = self.ui_size();
+        if let Some(r) = self.factory_layout(lw, lh).stuck.get(k).filter(|_| self.factory_on()) {
+            self.pointer = (r[0] + 60.0, r[1] + r[3] / 2.0);
+            self.menu_click(false);
+        }
+    }
+
     /// Whether the pointer is on the panel.
     pub(crate) fn factory_under(&self) -> bool {
         let ((lw, lh), (x, y)) = (self.ui_size(), self.pointer);
