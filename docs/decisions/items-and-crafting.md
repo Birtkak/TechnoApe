@@ -3005,6 +3005,8 @@ saved: a load starts its 5 s again. No save, protocol or map version changes.
 - Saved behind bit 15 of the save's flags, after the ships' tail: an older save loads with none.
 - The developer, 2026-12-23, on the first film: the robots "a bit bigger and blockier" (about a metre in flight; their pick, after
   two rounds of four shapes, is a cube with two lit eyes and a rotor on each corner), and the ghosts, a plan's and a multiblock's, "more see trough": 40 % opaque, the nearest face alone, over the finished frame.
+- Seen on the PC, 2026-12-23: robots of stations side by side flew as one long box, so each flies in one of six lanes by its number,
+  1.5 m apart (`robots::lane`), and is back over the cell at its ends. At night a ghost lights itself, with a blue sheen (`ghost_lit`).
 
 ### The space elevator: the sink between spaceships and a Dyson swarm [0577, 2026-12-22]
 The developer asked for a resource sink there; that sets one planet-scale build at this milestone, as 0301 left open. Which build it
