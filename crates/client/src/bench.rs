@@ -284,7 +284,7 @@ pub(crate) fn sun_time(w: &World, a: &Args, deg: f64) -> f64 {
 }
 
 /// `over=saturn,12,90`: moves a stop's place to where that world stands 12 degrees over the ground, on the side 90 degrees round.
-fn over(w: &World, a: &mut Args, t: f64) {
+pub(crate) fn over(w: &World, a: &mut Args, t: f64) {
     let spec = a.s("over", "");
     let v: Vec<&str> = spec.split(',').collect();
     let Some(it) = engine::bodies::find(v[0]).filter(|&j| j < w.bodies.len()) else { return };

@@ -22,6 +22,10 @@ use std::f64::consts::{PI, TAU};
 
 /// Columns a cell, as Luna's.
 pub(super) const CELL: i32 = luna::CELL;
+/// Columns a cell of a world `n` columns wide: Mars's 4 on one as wide as Luna or wider, a quarter of the work, the memory and the file.
+pub(super) const fn cell(n: i32) -> i32 {
+    if n >= 3000 { 4 } else { CELL }
+}
 /// Heights the world's columns hold (`world::Body::held_ground`).
 const HELD: (f32, f32) = (-55.0, 370.0);
 
@@ -48,7 +52,7 @@ impl Work {
     pub fn new(o: &Order, version: u32, datum: f64, rough: f64) -> Work {
         assert!(o.stages[0] == Stage::Crust, "a crust: {:?}", o.stages);
         let r = o.n as f64 / (2.0 * PI / 3.0).sqrt();
-        let g = Grid::new((o.n / CELL).max(4) as usize, r);
+        let g = Grid::new((o.n / cell(o.n)).max(4) as usize, r);
         let (small, wide) = (luna::noise(o.seed, version as i32, 1.0 / 90.0, 4), luna::noise(o.seed, version as i32 ^ 0x77, 1.0 / 500.0, 2));
         let h = (0..g.n() as u32)
             .into_par_iter()
@@ -145,7 +149,7 @@ impl Work {
     /// The map of what was made.
     pub fn finish(mut self, version: u32) -> Map {
         self.land.h.iter_mut().for_each(|h| *h = h.clamp(HELD.0, HELD.1));
-        let spawn = luna::spawn(&self.land, CELL);
+        let spawn = luna::spawn(&self.land, cell(self.n));
         let mut map = Map { version, seed: self.seed, n: self.n, m: self.land.g.m as u32, h: self.land.h, biome: self.land.kind, spawn, ..Map::empty() };
         map.finish(&map.to_bytes());
         map

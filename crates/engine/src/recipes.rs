@@ -238,7 +238,7 @@ pub struct FurnaceDef {
 #[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Stands {
-    /// One of its six sides touches liquid methane (Titan's lakes).
+    /// One of its six sides touches one of the methane lakes its world came with (Titan's): what a bucket poured is no lake.
     Methane,
     /// On a geyser's mouth, whose blow drives it in place of wire (`FurnaceDef::powered` without a row in data/power.toml).
     Geyser,
@@ -251,7 +251,9 @@ impl Stands {
         match self {
             Stands::Methane => {
                 let kind = crate::fluids::FLUIDS.kind("methane")?;
-                crate::pipes::FACES.iter().any(|d| w.fluid_at(w.block_centre(crate::world::Block { pos: b.pos + *d, ..b })) == Some(kind)).then_some(1.0)
+                let (level, _) = w.bodies[b.body as usize].lakes.filter(|l| l.1 == kind)?;
+                let wet = |d: &glam::IVec3| ((b.pos.z + d.z) as f64) < level && w.fluid_at(w.block_centre(crate::world::Block { pos: b.pos + *d, ..b })) == Some(kind);
+                crate::pipes::FACES.iter().any(wet).then_some(1.0)
             }
             Stands::Geyser => {
                 let body = &w.bodies[b.body as usize];

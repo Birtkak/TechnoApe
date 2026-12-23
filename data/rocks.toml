@@ -345,3 +345,85 @@ layers = [["stained ice", 14.0], ["ammonia ice", 8.0], ["stained ice", 0.0]]
 fold = [8.0, 90.0]
 heat = 0.04
 caves = "none"
+
+# Pluto's, Charon's and Ceres's (crates/engine/src/bake/dwarfs.rs), then Mars's moons' (bake/rubble.rs)
+[[province]]
+name = "pluto crust"
+about = "Water ice, as hard as rock at -230 C. Everything soft on Pluto lies on it: frozen nitrogen, methane and red tar."
+body = "Pluto"
+layers = [["grey ice", 14.0], ["ice", 0.0]]
+fold = [6.0, 200.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "heart ice"
+about = "Frozen nitrogen that fills a basin some great impact left. It is soft: warmth from below turns it over in cells, like a pan of soup."
+body = "Pluto"
+layers = [["nitrogen ice", 60.0], ["ice", 0.0]]
+fold = [3.0, 300.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "blade ice"
+about = "Methane ice that the sun carves into blades: it turns to gas on the bright side of each and settles again in the shade."
+body = "Pluto"
+layers = [["methane ice", 75.0], ["ice", 0.0]]
+fold = [5.0, 200.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "charon crust"
+about = "Old water ice, scarred by impacts in the north and drowned in the south by ice that came up as lava."
+body = "Charon"
+layers = [["grey ice", 20.0], ["ice", 0.0]]
+fold = [6.0, 180.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "canyon ice bed"
+about = "A sea under Charon's ice froze long ago, swelled and burst the crust open here. Ammonia from that sea still lies in the ice."
+body = "Charon"
+layers = [["ice", 0.0]]
+fold = [4.0, 160.0]
+heat = 0.01
+caves = "none"
+
+[[province]]
+name = "ceres crust"
+about = "Dark clay over rock with water locked in it, and ice further down: a quarter of Ceres is water."
+body = "Ceres"
+layers = [["dark clay", 24.0], ["wet rock", 45.0], ["ice", 0.0]]
+fold = [5.0, 180.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "brine chimney"
+about = "Salt water rose here through the crust, broke out, and dried in the vacuum. What it left is the brightest ground on Ceres."
+body = "Ceres"
+layers = [["white soda", 30.0], ["dark clay", 20.0], ["ice", 0.0]]
+fold = [4.0, 60.0]
+heat = 0.02
+caves = "none"
+
+[[province]]
+name = "phobos rubble"
+about = "A heap of dark, wet rock that its own weight barely holds together. Mars pulls it lower every year and will break it up."
+body = "Phobos"
+layers = [["wet rock", 0.0]]
+fold = [3.0, 60.0]
+heat = 0.0
+caves = "none"
+
+[[province]]
+name = "deimos rubble"
+about = "Dark, wet rock under metres of its own dust."
+body = "Deimos"
+layers = [["moonlet dust", 26.0], ["wet rock", 0.0]]
+fold = [3.0, 50.0]
+heat = 0.0
+caves = "none"

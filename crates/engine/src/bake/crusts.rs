@@ -47,6 +47,7 @@ pub const FROM: u32 = 600;
 pub const CRUSTS: &[Crust] = &[
     super::triton::CRUST, super::miranda::CRUST, super::outer::ARIEL, super::outer::UMBRIEL, super::outer::TITANIA, super::outer::OBERON,
     super::titan::CRUST, super::saturn::MIMAS, super::saturn::ENCELADUS, super::saturn::TETHYS, super::saturn::DIONE, super::saturn::RHEA, super::saturn::IAPETUS,
+    super::dwarfs::PLUTO, super::dwarfs::CHARON, super::dwarfs::CERES, super::rubble::PHOBOS, super::rubble::DEIMOS,
 ];
 
 /// The entry of a map's version.

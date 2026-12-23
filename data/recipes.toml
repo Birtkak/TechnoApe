@@ -858,6 +858,15 @@ out = ["glass", 3]
 heat = 1400
 seconds = 12
 
+# Glass with Ceres's soda in place of the limestone ([draft]): soda melts sand at some 1000 C (the glass before Rome's; it weathers, not followed).
+[[melt]]
+name = "glass with soda"
+in = ["sand", 4]
+with = ["white soda", 1]
+out = ["glass", 3]
+heat = 1000
+seconds = 12
+
 # Glass blown into bulbs (ADR 0402; shortcut: a block of glass is 2.5 t, what the bulbs do not weigh is lost).
 [[melt]]
 name = "blow glass"
@@ -1718,6 +1727,7 @@ seconds = 10
 "rocket propellant" = "50 H2 + 25 O2 + 2 tank"
 "methane tank" = "25 CH4 + 1 tank"
 "methalox propellant" = "25 CH4 + 25 O2 + 2 tank"
+"methane ice" = "25 CH4"
 
 # Steam on your back (ADR 0402): a pressure tank on leather straps with its gauge, and the jetpack: a second tank and two nozzles.
 [[recipe]]
@@ -4292,6 +4302,27 @@ out = ["water tank", 1]
 heat = 100
 seconds = 30
 energy = 3.005e8
+
+# Wet rock ([draft], Mars's moons and Ceres): a tenth of its 2000 kg is water held in its clay, let go past 600 C: four of them, 44 kmol,
+# taken as a tank. Heated dry first, so far more energy than ice asks.
+[[melt]]
+name = "water from wet rock"
+in = ["wet rock", 4]
+with = ["empty tank", 1]
+out = ["water tank", 1]
+heat = 600
+seconds = 60
+energy = 5.0e9
+
+# Methane ice ([draft], Pluto): 424 kg of it in a block, melted into a tank (0.94 kJ/mol of fusion, and warmed from -230 C).
+[[melt]]
+name = "methane from ice"
+in = ["methane ice", 1]
+with = ["empty tank", 1]
+out = ["methane tank", 1]
+heat = 20
+seconds = 20
+energy = 1.0e8
 
 # Air and water into fuel: the water split, its hydrogen over nickel with the air's carbon dioxide (Sabatier's reaction, 4 H2 + CO2 ->
 # CH4 + 2 H2O), its water split again: CO2 + 2 H2O -> CH4 + 2 O2 in all, 890 kJ a mole of methane. A tank of water makes 25 kmol of

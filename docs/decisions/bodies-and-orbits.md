@@ -829,6 +829,26 @@ of it again, and the autopilot says so before the trip, but flies.
   behind it and a bank of it over the ground. In Venus's air it looks as on Terra: Claude's pick, open.
 - Not yet: ships over a cube face's seam, machines at work in flight, turning round halfway, chests opened in flight.
 
+### Every planet and every known moon is a world of its own [draft solar-system, 2026-12-23]
+
+The developer: "For sure i want all the planets and moons from the solar system added". World generation 38 (`world::PLANETS`) adds 30 rows to `data/bodies.toml`:
+Saturn, Uranus, Neptune, Pluto and Ceres, every round moon (Io, Europa, Ganymede; Mimas, Enceladus, Tethys, Dione, Rhea, Titan, Iapetus; Miranda, Ariel, Umbriel, Titania,
+Oberon; Triton; Charon) and the best known small ones (Amalthea, Hyperion, Phoebe, Puck, Proteus, Nereid, Phobos, Deimos). Older worlds keep their seven. Claude's reading:
+the hundreds of nameless rocks stay out. The rest here is Claude's too, for the developer to judge.
+
+- Sizes keep their real order against Terra, moons a little larger than real, so that each has ground to walk on. Phobos and Deimos are 176 m through: at their real size against Terra they would be 30 and 17.
+- Real tilts (`tilt`), real leans of the moons' orbits (`incline`), real days in Terra's days. Saturn's inner moons lean more than real, so that Saturn's rings are not always seen edge on.
+- `pull = 1.5`: the least a small world pulls, m/s2, where its own rock would give a few cm/s2. At 0.9 a jump took 17 s. Its mass follows, so its orbits and sphere stay whole.
+- The sphere of a small moon reaches at least 4 radii and 4,000 m up, but no more than a quarter of its orbit (`frames::soi`): room for a ship to arrive and circle. So Phobos, Deimos and Charon have a least distance (`orbit_min`), and Phobos circles at 3.4 Mars radii, not the real 2.8. A ship too big to land circles a small moon close to its planet low, two radii or so up: further out (half its Hill sphere) its pull holds nothing.
+- `faces`: Pluto turns once in Charon's month, so each hangs still in the other's sky, as in reality.
+- **Pluto, Charon, Ceres, Phobos and Deimos** have ground of their own (`bake/dwarfs.rs`, `bake/rubble.rs`), each with what the probes found: the nitrogen heart in its cells, ice mountains on
+  its west shore, methane blades and an ice volcano; Charon's canyons, its mountain in a moat and red pole; Ceres's bright salt and lone mountain; Phobos's great crater and grooves; Deimos under its dust.
+- What they give (ids 3950 to 3955): methane ice (a methane tank a block), wet rock (4 give a tank of water at 600 C: Phobos fills a ship up beside Mars), white soda (glass at 1000 C), and red tholin,
+  dark clay and moonlet dust to build with. No new machine, and nothing on the main path needs them.
+- Trips: the approved table of 0572 stands. A moon is as far as its planet; between a planet and its moons, or two of them, a trip takes what Luna takes from home (5, 2, 1 minutes). Ceres 11, Saturn 20,
+  Uranus 25 and Pluto 33 minutes on fusion (5, 8, 10, 13 on antimatter) are filled in between the approved ones.
+- The map's list goes from the sun outwards and opens the moons of the planet looked at alone; the other planets say how many they have. A moon with a player on it, picked or flown to, always shows.
+
 ### The air ends 1,500 m up for ships too [0585, 2026-12-23]
 
 The developer: things in orbit stay up by their sideways speed, and nothing drags them down out there. On every body with air its density and

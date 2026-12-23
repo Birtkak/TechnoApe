@@ -1,6 +1,7 @@
 //! Titan's rain ([draft]): showers of methane that come and go by a schedule of the seed and the world's clock alone, as the dust
 //! storms' (`duststorm`), so the client works it out with no word on the wire. A few hang over her at any time, most of them
 //! by the poles, where her seas lie. The drops are great and slow: her pull is weak and her air thick.
+use crate::same::Same;
 use crate::world::World;
 use glam::DVec3;
 
@@ -29,7 +30,7 @@ pub fn shower(seed: u64, d: DVec3, r: f64, t: f64) -> f64 {
         let [lon, lat, _] = hash(seed, at.floor() as i64 as u64, i);
         // (two in three past 50 degrees, north and south)
         let z = if i % 3 == 0 { 1.5 * lat - 0.75 } else { (0.77 + 0.23 * lat) * if i % 3 == 1 { 1.0 } else { -1.0 } };
-        let (s, c) = (lon * std::f64::consts::TAU).sin_cos();
+        let (s, c) = (lon * std::f64::consts::TAU).sin_cos_same();
         let mid = DVec3::new(c * (1.0 - z * z).sqrt(), s * (1.0 - z * z).sqrt(), z);
         let off = (d - mid).length() * r / WIDE;
         let x = at.fract();

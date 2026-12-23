@@ -1348,7 +1348,7 @@ pub(crate) fn eye_fog(world: &World, eye: DVec3) -> f32 {
         -LAVA_FOG
     } else if world.water_surface(eye).is_some() {
         WATER_FOG
-    } else if world.bodies.iter().any(|b| b.lakes.is_some()) && world.fluid_at(eye).is_some() {
+    } else if world.fluid_at(eye).is_some_and(|k| engine::fluids::FLUIDS.kind("methane") == Some(k)) {
         METHANE_FOG
     } else {
         0.0

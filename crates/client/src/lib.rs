@@ -966,7 +966,10 @@ fn session(mut args: Args, el: &mut EventLoop<()>, threads: usize, mut window: O
         s.put(&mut args);
         args.0.entry("shot".into()).or_insert_with(|| "out/stops.png".into());
     }
+    let begin = args.get("time", 0.0);
+    bench::over(&world, &mut args, begin);
     let time0 = args.0.get("sun").and_then(|d| d.parse().ok()).map_or_else(|| args.get("time", if run == "orbit" { orbit_start(&world) } else { 0.0 }), |d| bench::sun_time(&world, &args, d));
+    bench::over(&world, &mut args, time0);
     let server_at = args.0.get("connect").map_or("on this machine".to_string(), |a| a.clone());
     // effects play in play and their own benchmark; elsewhere only with fx=1, so pictures repeat (ADR 0031)
     let fx = {

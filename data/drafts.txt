@@ -1914,3 +1914,9 @@ data/models/plume catcher.toml
 data/models/plume catcher.png
 data/models/wings.toml
 data/models/wings.png
+data/textures/red tholin.png
+data/textures/methane ice.png
+data/textures/dark clay.png
+data/textures/white soda.png
+data/textures/moonlet dust.png
+data/textures/wet rock.png

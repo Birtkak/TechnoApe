@@ -210,6 +210,8 @@ impl Server {
                 Some((engine::recipes::Stands::Geyser, Some(blow))) => blow as f32,
                 _ => drive,
             };
+            // (the catchers on one jet share what it throws)
+            let share = if def.stands == Some(engine::recipes::Stands::Geyser) { self.catch_share(b, def.block) } else { 1.0 };
             // (a steel boiler's heat is its pressure: ADR 0402)
             let pressed = self.pressed(b, def);
             let def = pressed.as_ref().unwrap_or(def);
@@ -221,7 +223,7 @@ impl Server {
             // water a work takes out of a container leaves the world's water as steam: booked as removed
             let water = |f: &engine::furnace::Furnace| f.slots.iter().flatten().filter(|s| ITEMS.get(s.item).and_then(|d| d.full.as_ref()).is_some_and(|w| w.0 == "water")).map(|s| s.payload as i64).sum::<i64>();
             let before = water(f);
-            let moved = f.step(def, &RECIPES, dt, drive);
+            let moved = f.step(def, &RECIPES, dt * share, drive);
             let lit = fuel_burnt(&moved);
             self.removed += before - water(f);
             self.factory.note(self.tick, k, &moved);

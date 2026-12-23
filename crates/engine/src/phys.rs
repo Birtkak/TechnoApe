@@ -667,7 +667,7 @@ pub fn jetting(world: &World, p: &Player, inp: &Input) -> Option<f64> {
 
 /// Wings ([draft], made for Titan): worn on the back and spread while jump is held in the air. Nothing names a world: the air's
 /// density and the pull say what they can do. On Titan, four times Terra's air and a seventh of her pull, an ape's arms keep
-/// them up for good; on Terra they only glide, fast and steeply; in a vacuum they do nothing.
+/// them up for good; on Terra they only glide, some 13 m along for each down; in a vacuum they do nothing.
 /// An ape with its suit and wings, kg.
 const SOAR_KG: f64 = 110.0;
 /// What an ape's arms give them, W, for as long as it likes, and the most push, m/s2 (shortcut: no flap by flap).

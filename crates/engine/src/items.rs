@@ -710,6 +710,9 @@ impl Items {
             if r.pack != 0 && (![9, 18, 27].contains(&r.pack) || r.stack != 1) {
                 return Err(format!("item '{}': a pack opens 9, 18 or 27 slots and stacks by one", r.name));
             }
+            if r.wings != 0.0 && (!(0.5..=50.0).contains(&r.wings) || r.stack != 1 || r.pack > 0 || r.steam.is_some() || r.wear.is_some()) {
+                return Err(format!("item '{}': wings are 0.5 to 50 m2, stack by one and are no pack, steam gear or clothes", r.name));
+            }
             let look = block(&r.look).ok_or(format!("item '{}': no block '{}' to look like", r.name, r.look))?;
             let tool = match (&r.tool, &r.head) {
                 (None, None) => None,
