@@ -952,18 +952,18 @@ def rover(k):
     # two seats, red cushions on aluminium
     for x in (-2.6, 18.6):
         k.box((x, 14, 1), (15, 5, 15), STEEL, 3, 0.02)
-        k.box((x + 1, 18.4, 2), (13, 3, 14), "red petal rich", 2, top=lambda f: f.seams(4, "red petal rich", 1))
+        k.box((x + 1, 18.4, 2.1), (13, 3, 14), "red petal rich", 2, top=lambda f: f.seams(4, "red petal rich", 1))
         k.box((x + 1, 20.6, -1.2), (13, 17, 3), "red petal rich", 2, turn=[-9.0, 0.0, 0.0], back=lambda f: f.seams(4, "red petal rich", 1), front=lambda f: f.metal(STEEL, 3, 0.02))
     # the battery between them, its green lamp, and the dashboard over the nose
-    k.box((13, 14, -4), (6, 9, 22), "yellow petal rich", 2, 0.02, top=lambda f: (f.rect(1, 2, 4, 5, DARK, 2), f.rect(2, 12, 2, 2, "glaze green rich", 7)))
+    k.box((13, 13.9, -4), (6, 9, 22), "yellow petal rich", 2, 0.02, top=lambda f: (f.rect(1, 2, 4, 5, DARK, 2), f.rect(2, 12, 2, 2, "glaze green rich", 7)))
     k.box((0, 23, 33.4), (32, 5, 5), DARK, 3, front=lambda f: (f.rect(6, 1, 6, 3, "glaze green rich", 5), f.rect(14, 1, 2, 2, mark, 5), f.rect(18, 1, 9, 3, "indigo rich", 4)))
     k.box((22.6, 20.4, 26.4), (2, 2, 10), frame_, 2, turn=[28.0, 0.0, 0.0])
     # the cage and the panel it carries
     for x in (-3.6, 33.6):
         k.box((x, 13, -8), (2, 48, 2), white, 5)
         k.box((x, 22, 33), (2, 40, 2), white, 5, turn=[-9.0, 0.0, 0.0])
-        k.box((x, 59, -8.4), (2, 2, 40), white, 5)
-        k.box((x, 13, -8), (2, 2, 46), frame_, 3)
+        k.box((x - 0.05, 59.05, -8.4), (2, 2, 40), white, 5)
+        k.box((x + 0.05, 12.95, -7.95), (2, 2, 46), frame_, 3)
     for z in (-7.4, 28.6):
         k.box((-3, 59.2, z), (38, 2, 2), white, 4)
 
@@ -981,11 +981,11 @@ def rover(k):
     # a guard over each wheel, a whip aerial and a small dish
     for x in (-13.4, 35.4):
         for z in (-16, 48):
-            k.box((x, 30.2, z - 10), (10, 1, 20), white, 4, 0.02)
+            k.box((x, 30.2, z - 10.1), (10, 1, 20), white, 4, 0.02)
             for d, a in ((-16.4, 32.0), (9.0, -32.0)):
                 k.box((x + 0.02, 27.2, z + d), (10, 1, 8), white, 3, 0.02, turn=[-a, 0.0, 0.0])
             k.box((3.0 if x < 0 else 26.0, 27, z - 1), (3, 3, 3), frame_, 3)
-            k.box((-4 if x < 0 else 28, 28.6, z - 1), (8, 2, 2), frame_, 3)
+            k.box((-4 if x < 0 else 28, 28.6, z - 0.9), (8, 2, 2), frame_, 3)
     k.box((-1.4, 62, -10), (1, 26, 1), DARK, 4)
     k.box((-2.4, 87.6, -11), (3, 2, 3), "red petal rich", 4)
     k.box((29, 62.8, 30), (2, 6, 2), DARK, 3)
@@ -1024,7 +1024,7 @@ def rover_charger(k):
     k.box((13, 28.4, 13), (6, 3, 6), "glaze green rich", 6)
     k.drum((25.6, 17, 16), (3, 13), "x", "ember rich", 3, 5)
     k.drum((27.4, 17, 16), (3, 6), "x", DARK, 3, 4)
-    k.box((24.6, 5, 11), (2, 9, 2), "ember rich", 3)
+    k.box((24.6, 4.9, 11), (2, 9, 2), "ember rich", 3)
     k.box((19.4, 5, 8.6), (6, 2, 3), "ember rich", 3)
 
 

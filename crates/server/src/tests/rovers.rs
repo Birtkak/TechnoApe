@@ -309,7 +309,7 @@ fn cost_of_rovers() {
         for _ in 0..200 {
             s.rovers();
         }
-        println!("{name}: {:.1} us a tick for 64", t.elapsed().as_secs_f64() * 1e4);
+        println!("{name}: {:.1} us a tick for 64", t.elapsed().as_secs_f64() * 5e3);
     };
     time("rolling out", &mut s);
     time("at rest", &mut s);
